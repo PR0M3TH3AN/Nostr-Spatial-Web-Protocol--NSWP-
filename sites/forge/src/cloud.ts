@@ -12,6 +12,7 @@ import {
   fileAt,
   hintProblem,
   BITRELAY,
+  cleanRelayUrl,
   DEFAULT_RELAYS,
   SAVE_KIND,
   SAVE_LIMITS,
@@ -38,7 +39,8 @@ import { earlierMayGo, allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
 import { Missing, TakenDown, takenDown, within } from "./taken-down.js";
-import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
+import { askOwn, relaysOf, sendWell } from "../../../packages/sdk/src/relay-book.js";
+import { copy, inTwoPlaces, onlyOnce, type Piece, type Refusals, type Rests } from "./copies.js";
 import {
   beginning,
   id,
@@ -165,6 +167,53 @@ export class Cloud {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
   }
+  /** BitRelay asked for a sign-in, which isn't given yet: that says nothing of how much it would take. */
+  get asksSignIn() {
+    return this.bitrelay === "today" && ![...this.missed.values()].includes("today");
+  }
+  /** The records this save is made of, and which relays said they took each. None for one that was sent on an earlier visit. */
+  private took = new Map<string, { address: string; at: Set<string> }>();
+  /** Those records of the last save that aren't known to be in two places. Nothing: it was there already, and nothing new is known. */
+  thin: Piece[] | undefined;
+  /** What relays refuse with is noted here. */
+  refusals: Refusals | undefined;
+  /** The account's own relays and the usual ones. */
+  private async whereto() {
+    this.check();
+    const own = await relaysOf(this.owner, { usual: DEFAULT_RELAYS, mine: true, query: this.query, publish: this.publish });
+    this.check();
+    return [...new Set([...own.map(cleanRelayUrl).filter(Boolean).slice(0, 6), ...DEFAULT_RELAYS])];
+  }
+  /** Another place for one record of this version: see `copy`. `rest`: relays that are left alone for now. */
+  async copy(piece: Piece, of: { world: string; root: string }, rest: Rests, heard?: (relay: string, said: string) => void) {
+    // The list as the account has it now, not as this page read it: another device may have deleted the version since.
+    const still = async () => (await this.index()).some((r) => r.world === of.world && r.root === of.root);
+    return copy(piece, { owner: this.owner, relays: await this.whereto(), query: this.query, publish: this.publish, rest, no: this.refusals, still, heard });
+  }
+  /** Those records of a version in the account that aren't in two places. Nothing: it can't be told now. `newest`: the world's own record names it, too. */
+  async onlyOnce(r: Entry, rest: Rests, newest: boolean): Promise<Piece[] | undefined> {
+    const o = { owner: this.owner, relays: await this.whereto(), query: this.query, rest }, head = await onlyOnce([r.event!], o), e = head.found.get(r.event!);
+    this.check();
+    if (!e) return;
+    const { slot: name, data } = await this.opened(e), ids: string[] = JSON.parse(data).ids;
+    if (!Array.isArray(ids) || !ids.every(isHex64) || ids.length >= READ_PARTS) return;
+    const { left } = await onlyOnce(ids, o), thin: Piece[] = [];
+    this.check();
+    for (const id of [...head.left, ...left]) thin.push([id, await this.address(id === r.event ? name : name + "-" + (ids.indexOf(id) + 1))]);
+    if (newest) {
+      const address = await this.address(slot(r.world)), tip = (await this.standing(o.relays, [address])).at(address);
+      if (tip && JSON.parse((await this.opened(tip)).data).event === r.event && (await onlyOnce([tip.id], o)).left.length) thin.push([tip.id, address]);
+      this.check();
+    }
+    return thin;
+  }
+  /** Every record of a version in the account. */
+  private async piecesOf(event: string): Promise<Piece[]> {
+    const e = (await this.read({ ids: [event] }))[0];
+    if (!e) throw new Late("The save can't be read just now.");
+    const { slot: name, data } = await this.opened(e), ids: unknown = JSON.parse(data).ids;
+    return Promise.all([event, ...(Array.isArray(ids) ? ids.filter(isHex64) : [])].map(async (id, n) => [id, await this.address(n ? name + "-" + n : name)] as Piece));
+  }
   /** How many bytes BitRelay said the account has there, while it is full. */
   roomSize: number | undefined;
   /** Whether the last save stands in the place of an older one. */
@@ -183,6 +232,8 @@ export class Cloud {
   }
   /** So long BitRelay may take at the end of a save. */
   patience = 4000;
+  /** So long a second relay may take to say that it has the last records (ms). */
+  lateYes = 2000;
   /** The page knows that BitRelay is full, from a save before. */
   private isFull = false;
   /** What BitRelay took of this save. */
@@ -792,8 +843,10 @@ export class Cloud {
     if (reused && this.held && name === "fg-v-" + this.held.base) this.held.first = e.id;
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
     let took = false;
+    const { at } = this.took.get(e.id) ?? this.took.set(e.id, { address: d, at: new Set() }).get(e.id)!;
     const heard: string[] = [], hear = (relays: Record<string, string>) => {
       heard.push(...Object.values(relays));
+      for (const [r, s] of Object.entries(relays)) if (s === "ok") at.add(r); else this.refusals?.add(r, e.id, s);
       const said = relays[BITRELAY];
       if (said === "ok") {
         this.missed.delete(e.id);
@@ -876,7 +929,9 @@ export class Cloud {
   /** Whether this piece is in the account as it should be. */
   private async there(event: string, name: string, data: string) {
     const e = (await this.read({ ids: [event] }))[0];
-    return !!e && (await this.opened(e, name)).data === data;
+    if (!e || (await this.opened(e, name)).data !== data) return false;
+    if (!this.took.has(event)) this.took.set(event, { address: getTagValue(e, "d")!, at: new Set() });
+    return true;
   }
   /**
    * Save a version into the account. `over`: versions made here on the way to this one that were never confirmed
@@ -885,6 +940,8 @@ export class Cloud {
   async save(doc: Document, known: Entry[], over: string[] = []): Promise<Entry[]> {
     this.missed.clear();
     this.taken.clear();
+    this.took.clear();
+    this.thin = undefined;
     this.tookMore = this.madeWay = this.isFull = false;
     try {
       return await this.write(doc, known, over);
@@ -964,8 +1021,8 @@ export class Cloud {
       return all;
     }
     const listOnly = !!whole;
-    /** The pieces, where they were sent as new ones. */
-    let anew: (string | null)[] = [];
+    /** The pieces, and those that were sent as new ones. */
+    let anew: (string | null)[] = [], parted: (string | null)[] = [];
     if (!whole) {
       // Every version has slots of its own. The first piece is written last: with it, all of them can be read.
       const sum = await sha256Hex(packed);
@@ -1025,6 +1082,7 @@ export class Cloud {
       whole = ids[0]!;
       if (reused) left.push(...Array.from({ length: Math.max(0, reused - parts.length) }, (_, i) => base + "-" + (parts.length + i)));
       this.over = left;
+      parted = ids;
       if (!reused) anew = ids;
     }
     const event = whole;
@@ -1043,12 +1101,19 @@ export class Cloud {
     // A slow relay may give the edits one time and not the other. Only ones that weren't looked at yet say anything.
     if (lastEdits && lastEdits.id !== edits?.id) await allIn(lastEdits);
     const data = await packIndex(withoutGone(merge(all, fresh, [row]), this.older), this.marks);
-    if (!listOnly) await this.put(slot(world), JSON.stringify({ event, root, world }));
+    const tipId = listOnly ? currentEvent && current!.id : (await this.put(slot(world), JSON.stringify({ event, root, world }))).id;
     await this.put(indexSlot, data);
     const confirmed = await this.index();
     if (confirmed.find((r) => r.world === world)?.event !== event) throw new Late("Your list of worlds doesn't show this version yet.");
     this.unsent?.drop(world);
     await this.settled();
+    // Sent on an earlier visit: then nobody here heard who took it, and it is looked at like one that is missing.
+    const made: Piece[] = listOnly ? await this.piecesOf(event).catch(() => []) : parted.flatMap((id) => (id && this.took.has(id) ? [[id, this.took.get(id)!.address] as Piece] : []));
+    const thin = () => [...made, ...(tipId ? [[tipId, address] as Piece] : [])].filter(([id]) => !inTwoPlaces(this.took.get(id)?.at ?? []));
+    // The second yes often comes a moment after the first: nobody has to read of it.
+    for (let n = 0; n < 10 && !listOnly && thin().length && this.lateYes; n++) await new Promise((done) => setTimeout(done, this.lateYes / 10));
+    this.check();
+    this.thin = thin();
     // Older ones go by themselves once the owner has agreed, a few at a time: it takes a signature. Only now that the new one is there.
     const going = this.older?.agreed ? mayGo(confirmed.filter((r) => r.world === world), this.older, new Set([...this.open(), ...ours].filter((r): r is string => !!r))) : [];
     if (going.length >= 3) await this.letGo(going.filter((r) => confirmed.filter((o) => o.event === r.event).length === 1)).catch(() => {});

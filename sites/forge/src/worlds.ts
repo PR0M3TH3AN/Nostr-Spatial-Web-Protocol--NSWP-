@@ -36,6 +36,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { Caretaker } from "./copies.js";
 import { Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
@@ -568,6 +569,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (offerDraft && f.startOffer && f.recipe() === initial) void offerLast(newestOffer());
       tellLate();
       goOnSending(4);
+      takeCare();
       void tryDowns();
       status = counted = remote.length + " account revisions · " + living(rows, marks).filter((r) => !r.event).length + " local only";
     } else
@@ -586,6 +588,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       /* The line says "In your account", as it does with it. */
     }
   }
+  /** Looks after versions in the account that aren't in two places yet, by itself: see copies.ts. One for each account. */
+  let care: Caretaker | undefined;
+  function caring(): Caretaker | undefined {
+    if (!who) return;
+    return care ??= new Caretaker(near, localPrefix(who), {
+      rows: () => living(rows, marks).filter((r) => r.event && r.address), older: () => older, cloud: connect, changed: () => c.add(),
+      free: () => signed() && !busy && !sending, quiet: () => listed && quiet(), slow: () => f.inXR,
+    });
+  }
+  /** A test world's page measures: nothing goes on behind it. */
+  const takeCare = (saved = false) => { if (!isTestMap(f.performanceSample?.test)) caring()?.start(saved); };
   const makers = new Map<string, string>();
   /** Somebody else's world on screen, as they made it: who that is, by their own profile. */
   function theirWorld(): { name: string; maker?: string } | undefined {
@@ -627,7 +640,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return standing({
       name: active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!it, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
-      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(),
+      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(), thin: it && caring()?.since(it),
       ...(lacks ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
     });
   }
@@ -651,6 +664,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // On this device alone: whether it goes to the account is another press.
       if (p === "full-copy") return void soon(() => fullCopy());
       if (p === "download") return void c.run("fg-download");
+      if (p === "files") return void c.run("fg-backup");
       if (p === "sign-in") {
         if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
         if (!c.run("signer")) say("Open BitPortal to sign in.");
@@ -781,6 +795,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.signings = new Signings(near, localPrefix(who) + "signed");
     cloud.slow = refusedForNow;
+    cloud.refusals = caring()?.refusals;
     // As the last save heard it: a page just opened knows it, too, and lets nothing go in a smaller room.
     if (isFull() > 1) cloud.roomSize = isFull();
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
@@ -1140,6 +1155,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!doc.made) tableless.add(row.event!);
     unsure.delete(row.world);
     heardLacking(row, cloud.bitrelay);
+    if (cloud.thin) caring()?.put(row.world, row.root, cloud.thin);
+    takeCare(true);
     const unkept = await Promise.resolve(library().put(row)).then(() => "", (e) => " · This device " + (noSpace(e) ? "has no room for a copy" : "couldn't keep a copy"));
     check(owner);
     inHand.delete(row.root);
@@ -1226,10 +1243,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       tries = 0;
       sendingNow = "";
       fullUntil.delete(versionOf(next.info));
-      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay ? "public" : "in") ? round : undefined;
-      const words = (cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
-        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
-      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : several?.count ?? words;
+      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay && !cloud.asksSignIn ? "public" : "in") ? round : undefined;
+      const words = (cloud.thin?.length || caring()?.since(row) !== undefined ? "Saved. More copies are on their way." + (cloud.bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
+        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay && !cloud.asksSignIn ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
+      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : (several && several.count + (cloud.thin?.length ? " More copies are on their way." : "")) ?? words;
       if (several?.done) round = undefined;
       if (busy) c.say(all); else say(all);
       await cloud.tidy();
@@ -1299,7 +1316,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     }
   }
-  addEventListener("online", () => { if (!sending) goOnSending(3); });
+  addEventListener("online", () => { if (!sending) goOnSending(3); care?.again(); });
   /** Whether the account's list has been read since signing in, and drawings that are listed here and can't be read. */
   let listed = false;
   const unread = new Set<string>(), testNames = Object.values(testMaps).map((m) => m.name.split(" m")[0]!);
@@ -3275,6 +3292,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!previous && next) handOver();
     accountSession = Symbol();
     clearTimeout(nextTry);
+    care?.stop();
+    care = undefined;
     sending?.cloud.stop();
     inHand.clear();
     round = undefined;

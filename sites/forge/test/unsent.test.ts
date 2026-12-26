@@ -43,6 +43,7 @@ function setup() {
   const page = () => {
     const c = new Cloud(signer, query, publish);
     c.waits = [0, 1, 1, 1];
+    c.lateYes = 20;
     c.unsent = unsent;
     c.signings = new Signings({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) }, "signed");
     return c;
