@@ -33,7 +33,6 @@ const MAIN = { title: "Cyberspace", url: `${CLIENT}/walk/cyberspace/` };
 const DIST = join(NSWP, "engines", "godot", "dist");
 if (!existsSync(join(DIST, "nswp-engine.js"))) throw new Error("The Godot example isn't exported in this checkout. Run `npm run build:godot` first.");
 const PORT = Number(process.env.PORT ?? 4383);
-const ORIGIN = `https://${HOST}:${PORT}`;
 const WORKSHOP = "https://workshop.bitblocks.network/";
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".ogg": "audio/ogg", ".wasm": "application/wasm", ".pck": "application/octet-stream", ".glb": "model/gltf-binary", ".webp": "image/webp" };
 const OUT = join(SHOTS, "main-door");
@@ -54,6 +53,7 @@ const server = await new Promise((ok) => {
     res.writeHead(200, { ...siteRules(DIST)(path), "content-type": TYPES[extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
   }).listen(PORT, HOST, () => ok(s));
 });
+const ORIGIN = `https://${HOST}:${server.address().port}`;
 
 const results = {};
 const fail = [];

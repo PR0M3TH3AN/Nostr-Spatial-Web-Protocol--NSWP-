@@ -130,7 +130,7 @@ async function visit({ immersive, refuseFirst = false, terrain }) {
           atDoor.visible && atDoor.overview && (vr ? atDoor.scale === .017 : atDoor.scale < .1), atDoor);
         if (process.env.FORGE_PREVIEW && vr) {
           await page.waitForTimeout(680);
-          await page.screenshot({ path: "/tmp/forge-vr-opening.png" });
+          await page.screenshot({ path: (process.env.SHOTS ?? "/tmp") + "/forge-vr-opening.png" });
         }
       }
       if (seen.at(-1) !== s) seen.push(s);

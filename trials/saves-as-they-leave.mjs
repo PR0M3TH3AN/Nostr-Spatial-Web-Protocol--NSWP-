@@ -20,9 +20,7 @@ const { build } = await import(`${ROOT}/node_modules/esbuild/lib/main.js`);
 const { WebSocketServer } = await import(`${ROOT}/node_modules/ws/wrapper.mjs`);
 setTimeout(() => (console.error("saves-as-they-leave: stopped after 5 minutes"), process.exit(2)), 300_000).unref();
 
-const PORT = Number(process.env.PORT ?? 4391);
 const AWAY_MS = 150;
-const SITE = `https://${HOST}:${PORT}`;
 // The kit dials no relay whose address is a number, so the one here has a name, which only this browser knows.
 const RELAY = "relay.trial.test";
 const page = await build({
@@ -39,7 +37,7 @@ const page = await build({
         find: async (slot) => saveAddress(mine, world, slot),
         open: async (event) => openSave(event, { conversationKey: mine, pubkey: me, world }),
       };
-      window.trial = { saves: createSaves({ signer, relays: ["wss://${RELAY}:${PORT}/relay"] }), home: () => portal.home({ airlock: "${SITE}/airlock" }) };
+      window.trial = { saves: createSaves({ signer, relays: ["wss://${RELAY}:" + location.port + "/relay"] }), home: () => portal.home({ airlock: location.origin + "/airlock" }) };
     `,
     loader: "ts",
   },
@@ -81,7 +79,8 @@ server.on("upgrade", (req, socket, head) => later(() => !socket.destroyed && rel
     }, AWAY_MS / 2);
   });
 })));
-await new Promise((ok) => server.listen(PORT, "0.0.0.0", ok));
+await new Promise((ok) => server.listen(Number(process.env.PORT ?? 4391), "0.0.0.0", ok));
+const SITE = `https://${HOST}:${server.address().port}`;
 
 const checks = [];
 const check = (name, ok, saw) => (checks.push({ name, ok: !!ok }), console.log(`${ok ? "✓" : "✗"} ${name}${ok ? "" : ` · ${JSON.stringify(saw)}`}`));

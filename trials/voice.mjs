@@ -21,7 +21,6 @@ import { NO_ICE, ROOT as NSWP, SEALED, siteRules } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const PORT = Number(process.env.VOICE_PORT ?? 8447);
-const WORLD = `https://127.0.0.1:${PORT}`;
 const DIST = join(NSWP, "sites", "tour", "dist");
 const GROVE = join(NSWP, "sites", "grove", "dist");
 const ASSETS = join(NSWP, "packages", "sdk", "assets", "voice");
@@ -77,6 +76,7 @@ const server = createServer({ cert: readFileSync(join(certs, "cert.pem")), key: 
   res.writeHead(200, { ...siteRules(DIST)(url.pathname), "content-type": TYPES[extname(on)] ?? "application/octet-stream", "cache-control": "no-cache" }).end(readFileSync(on));
 });
 await new Promise((ok) => server.listen(PORT, "127.0.0.1", ok));
+const WORLD = `https://127.0.0.1:${server.address().port}`;
 const SERVED = [`--ignore-certificate-errors-spki-list=${spki}`];
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED("127.0.0.1"), ...SERVED, "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=user-gesture-required"] });

@@ -26,7 +26,6 @@ const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 const PORT = Number(process.env.PORT ?? 4378);
 const MODE = process.env.MODE ?? "draw";
 const LOOKS = MODE === "none" ? null : MODE === "own" ? { formats: ["vrm", "glb"], dress: "own" } : { formats: ["vrm", "glb"] };
-const SITE = `https://${HOST}:${PORT}`;
 const tls = join(homedir(), ".config/nswp/dev-https");
 const types = { ".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml" };
 const server = await new Promise((ok) => {
@@ -38,6 +37,7 @@ const server = await new Promise((ok) => {
     res.writeHead(200, { ...siteRules(join(K, "sites/grove/dist"))(path), "content-type": types[extname(f)] ?? "application/octet-stream" }).end(readFileSync(f));
   }).listen(PORT, HOST, () => ok(s));
 });
+const SITE = `https://${HOST}:${server.address().port}`;
 const vrm = Buffer.from(tinyVrm({ height: 1 }));
 const vrmSha = hex(sha256(vrm));
 const adaKey = crypto.getRandomValues(new Uint8Array(32)); // a throwaway, made here and gone with the test

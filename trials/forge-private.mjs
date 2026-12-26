@@ -239,7 +239,7 @@ export async function exerciseInbox(page, run, book, load, mode) {
   await wait("confirm");
   assert.equal(wraps.size, before);
   if (mode === "desk") {
-    await page.screenshot({ path: "/tmp/forge-private-confirm.png" });
+    await page.screenshot({ path: (process.env.SHOTS ?? "/tmp") + "/forge-private-confirm.png" });
     await click("cancel");
     assert.equal(wraps.size, before);
     await click("send");

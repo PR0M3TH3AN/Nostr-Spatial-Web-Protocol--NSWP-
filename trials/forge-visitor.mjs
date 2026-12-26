@@ -84,7 +84,7 @@ async function profile(mode) {
       const game = page.getByLabel("Game HUD", {exact:true});
       await game.getByText("Health").waitFor();
       await page.waitForTimeout(900);
-      await page.screenshot({path: "/tmp/woodland-dive-" + mode + ".png"});
+      await page.screenshot({path: (process.env.SHOTS ?? "/tmp") + "/woodland-dive-" + mode + ".png"});
       const size = page.viewportSize();
       for (const viewport of [size, {width:320,height:568}, {width:844,height:390}]) {
         await page.setViewportSize(viewport);
@@ -176,7 +176,7 @@ async function profile(mode) {
       console.log("Gate, Mira, feet and interaction capsule stayed level across",delta(0),"m",delta(4),delta(5));
       await page.evaluate(()=>window.__nswpTest.teleport(-0.65,-6.25));
       await page.waitForTimeout(700);
-      await page.screenshot({path:"/tmp/woodland-cascade.png"});
+      await page.screenshot({path:(process.env.SHOTS ?? "/tmp") + "/woodland-cascade.png"});
     }
     if(process.argv.includes("--dive-only"))return;
     const landscapes = catalog.filter(row => row !== dive);

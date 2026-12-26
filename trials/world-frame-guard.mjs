@@ -13,7 +13,7 @@
 //   npm run trial -- trials/world-frame-guard.mjs
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { SEALED, ROOT as NSWP, siteRules, fulfill, releaseRead, openArmMenu } from "./lib.mjs";
+import { SEALED, ROOT as NSWP, SHOTS, siteRules, fulfill, releaseRead, openArmMenu } from "./lib.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const WORLD = "https://grove.test";
@@ -168,7 +168,7 @@ try {
     await breakIt(w, "desk");
     const shown = await until(() => page.locator("nswp-hud").getByText(WORDS).first().isVisible(), 5000);
     check("desk: the words are on the screen", !!shown, null);
-    await page.screenshot({ path: join(NSWP, ".shots", "world-frame-guard-desk.png") });
+    await page.screenshot({ path: join(SHOTS, "world-frame-guard-desk.png") });
     const at = await ev(() => { let top = window.__nswpTest.console.group; while (top.parent) top = top.parent; let cam = null; top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; }); return cam.parent.position.toArray(); });
     await page.keyboard.down("KeyW");
     await page.waitForTimeout(800);
