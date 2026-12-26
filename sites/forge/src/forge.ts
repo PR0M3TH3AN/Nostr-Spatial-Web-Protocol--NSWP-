@@ -103,7 +103,6 @@ import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
 import { stillRight, type Drawn } from "./voxel/drawn.js";
-import { touchedGround } from "./voxel/touched.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
@@ -1069,8 +1068,6 @@ export class Forge {
   /** Previews that are the finished ground of the stroke being finished: nothing throws them away any more. */
   private readonly finished = new Map<string, THREE.Mesh>();
   /** Pieces kept as they were drawn, still without lighter copies for a distance. */
-  /** The ground the plants stand on now. */
-  private planted: Recipe | undefined;
   private readonly heavy = new Set<string>();
   private lightening = false;
   private landedAt = 0;
