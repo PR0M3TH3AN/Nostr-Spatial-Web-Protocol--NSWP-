@@ -1800,6 +1800,21 @@ await askSoon(filter, { own: [], usual: DEFAULT_RELAYS }, (got, whole) => show(g
 const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kept } }); // { events, state, relays, own }
 ```
 
+- **A signed-in person's records can have more room on BitRelay** than
+  anyone's do, once their account has claimed it. Saves use it by
+  themselves. For what else your page sends for them (a score, an
+  achievement, their bag, records of your own through `sendWell`), give
+  `publish: worldPublish()`. It is called like
+  `publishEvent` and answers the same. Where BitRelay asks for a sign-in,
+  it hands the record to the visitor's sign-in address, which sends it as
+  them. With an address that can't, everything stays as it was. Its answer
+  for BitRelay says "restricted: … is full" where making room helps, and
+  "rate-limited: … today …" where only the next day (UTC) does.
+  A save that BitRelay hasn't said it has is remembered on the device, by
+  its id. Where the visitor left halfway, the next visit finds it on their
+  other relays and hands it over, some fifteen seconds after the world has
+  loaded, and says nothing about it. A page that tells people where a save
+  is can ask `savesOwed(theirKey)`: the ids of those BitRelay still lacks.
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
   no backup loses its place. It holds nobody up either: once the other
@@ -1985,13 +2000,14 @@ Optional. If your world keeps score, name a board and record what a visitor
 makes ([NSWP-15](../protocol/15-scores.md)):
 
 ```ts
-import { addScoreControls, createScores, worldSigner } from "nswp-sdk/three";
+import { addScoreControls, createScores, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const scores = createScores({
   world: "37300:<your publisher key>:<your world's d>",
   worldUrl: location.origin,
   boards: [{ id: "lantern-run", title: "Lantern Run", order: "low", format: "time" }],
   hand: { pubkey: () => worldSigner().pubkey, sign: (w, b, s) => worldSigner().score(w, b, s) },
+  publish: worldPublish(), // sent with the room their account has on BitRelay
 });
 addScoreControls(controls, { scores, signedIn: () => worldSigner().state === "unlocked" });
 
@@ -2012,7 +2028,7 @@ Optional, and built like scores. Name your achievements, and say when a
 visitor earns one ([NSWP-16](../protocol/16-achievements.md)):
 
 ```ts
-import { addAchievementControls, createAchievements, worldSigner } from "nswp-sdk/three";
+import { addAchievementControls, createAchievements, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const achievements = createAchievements({
   world: "37300:<your publisher key>:<your world's d>",
@@ -2022,6 +2038,7 @@ const achievements = createAchievements({
     { id: "under-thirty", title: "Lamplighter", about: "In less than thirty seconds", hidden: true },
   ],
   hand: { pubkey: () => worldSigner().pubkey, sign: (w, id, title) => worldSigner().achieve(w, id, title) },
+  publish: worldPublish(),
 });
 addAchievementControls(controls, { achievements, signedIn: () => worldSigner().state === "unlocked" });
 
@@ -2075,13 +2092,13 @@ presence somewhere to fetch items from. A world that doesn't do this can't
 draw them, and says `"items": "none"` in its announcement:
 
 ```ts
-import { addBagControls, createBag, createItems, createPresence, worldSigner } from "nswp-sdk/three";
+import { addBagControls, createBag, createItems, createPresence, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const items = createItems();
 const presence = createPresence({ scene, camera, items, itemsRule: () => "allowed" /* …the rest */ });
 const me = () => (worldSigner().state === "unlocked" ? worldSigner().pubkey : null);
 addBagControls(controls, {
-  bag: createBag({ me }),
+  bag: createBag({ me, publish: worldPublish() }),
   items,
   me,
   rule: () => "allowed",
