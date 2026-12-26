@@ -1,6 +1,6 @@
 // The line beside a world's name: whether it is kept, and where. A guest, signed in and not saved, saved, drawn on since, and
 // not kept, each on a desk, a phone and the wrist; the guest's sentence once by itself; two fingers on a phone. No account and
-// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--doubt] [--times] [--vulkan]     (SHOTS=<folder>)
+// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--doubt] [--times [--silent]] [--vulkan]     (SHOTS=<folder>, DIST=<another build>)
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -12,7 +12,7 @@ import { checked, thumbnail } from "../sites/forge/src/library.ts";
 import { stateRoot, newRecipe } from "../sites/forge/src/voxel/recipe.ts";
 import { prepareParts } from "../sites/forge/src/release.ts";
 
-const dist = join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
+const dist = process.env.DIST ?? join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("-")), devices = asked.length ? asked : ["desk", "phone", "headset"];
 setTimeout(() => { console.error("forge-kept-line: over 12 minutes"); process.exit(2); }, 720000).unref();
@@ -373,6 +373,8 @@ async function times(browser, later) {
   kept.late = () => 100;
   kept.relay = (url, t, e, _filters, send) => {
     const host = new URL(url).host;
+    // `--silent`: BitRelay is reached, and never says a word.
+    if (host === "relay.bitblocks.network" && process.argv.includes("--silent")) return true;
     if (t !== "EVENT" || e.kind !== 37304) return false;
     setTimeout(() => {
       if (later && host === "relay.bitblocks.network") return send("OK", e.id, false, "auth-required: sign in as the author to use your BitLogin allowance");
@@ -391,7 +393,7 @@ async function times(browser, later) {
     const begin = page.getByRole("button", { name: "Start creating" });
     if (await begin.isVisible().catch(() => false)) await begin.click();
     const note = () => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return String(typeof s.note === "function" ? s.note() : s.note); });
-    await until(note, (s) => /(?:versions?|Nothing) in your account/.test(s));
+    await until(note, (s) => /(?:versions?|Nothing) in your account|account revisions/.test(s));
     await until(() => ev(() => window.__forge.theForge().ready));
     // The page itself writes down every change of what stands there.
     await ev(() => {
@@ -412,7 +414,7 @@ async function times(browser, later) {
     console.log("TIMES " + (later ? "sign-in" : "all") + ' from "On its way" to "In your account": ' + since + " ms");
     check(name("a world of several records"), saves >= 4, saves);
     check(name("it ends in the account, and stays there"), done >= 0 && seen.at(-1)[1] === "In your account", seen);
-    check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
+    if (!process.argv.includes("--silent")) check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
     check(name("the end of it says that it is being checked, not that all of it went"), seen.some((s) => /Checking that it's all there\./.test(s[2])) && !seen.some((s) => { const [, a, b] = /(\d+) of (\d+)\./.exec(s[2]) ?? []; return a && a === b; }), seen);
     check(name("no page errors"), !errors.length, errors);
   } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-stopped.png") }).catch(() => {}); }
