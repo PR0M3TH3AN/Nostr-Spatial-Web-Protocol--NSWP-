@@ -424,6 +424,8 @@ async function visit(mode, browser) {
     check(name("it can be brought back"), await until(blocks, (b) => b === all, 30000) === all, await blocks());
     await press("agent-undo");
     check(name("and taken back again"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
+    const there = () => ev(() => window.__forge.theForge().saveState().kept);
+    check(name("as it stands now it goes to the account by itself"), await until(there, (k) => k === "account", 60000) === "account", [await there(), await stands()]);
     await press("agent-away");
     check(name("sent away, it is told"), !!await a.told("sent-away"));
     await state(/^Taken back\.|^Claude has left\./, "and the wrist says so");
@@ -442,10 +444,41 @@ async function visit(mode, browser) {
     await until(() => b.got.find((o) => o.commands));
     const first = await b.run("build", { job: "tower", steps: [hut] });
     check(name("it builds"), first?.ok && await blocks() === before + 1, first);
+    // Stopped, all of it taken back, and then told what they want instead: that is what lets it go on.
+    await press("agent-stop");
+    await press("agent-undo");
+    check(name("stopped, and then taken back"), await until(blocks, (n) => n === before, 30000) === before, await blocks());
+    await until(() => row("agent-more"), (r) => r?.length);
+    const left = (await rows()).map(([i]) => i).filter((i) => i.startsWith("agent-"));
+    check(name("then nothing there lets it build the same again"), left.includes("agent-more") && left.includes("agent-bring") && left.includes("agent-away") && !left.includes("agent-resume"), left);
+    await wrist("stopped-and-taken-back");
+    await comment("A stone tower instead.");
+    await press("comment-to-agent");
+    check(name("what they ask for next lets it go on, with no second press"), !!await b.told("resumed") && b.got.findIndex((o) => o.event === "words") < b.got.findIndex((o) => o.event === "resumed"), b.got.slice(-4));
+    const anew = await b.run("build", { job: "tower", steps: [hut] });
+    check(name("and it builds what they asked for"), anew?.ok && await blocks() === before + 1, anew);
     await ahead(3600 - 170);
     await state(/^Claude has until \d\d?:\d\d( [AP]M)?\. Give it another hour\?$/, "shortly before the hour is over it asks");
     check(name("with both answers, the second by its time"), (await row("agent-longer"))[0] === "Yes, one more hour" && /^No, end at \d/.test((await row("agent-enough"))[0]), await rows());
     await wrist("almost-over");
+    if (!xr) {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await sleep(600);
+      if (!await inspector.isVisible().catch(() => false)) await page.getByLabel("Forge workspace").locator('[data-tool="Comments"]').click({ timeout: 5000 }).catch(() => {});
+      await sleep(500);
+      await picture("almost-over-on-a-phone");
+      const both = [];
+      for (const id of ["fg-agent-longer", "fg-agent-enough"]) {
+        const answer = inspector.locator('[data-id="' + id + '"]');
+        await answer.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+        const box = await answer.boundingBox({ timeout: 3000 }).catch(() => null);
+        both.push(!!box && box.x >= 0 && box.x + box.width <= 375 && box.y >= 0 && box.y + box.height <= 812);
+      }
+      check(name("on a phone both answers can be reached"), both.every(Boolean), both);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await sleep(600);
+      await ev(() => window.__nswpTest.controls.run("fg-tab-comments"));
+    }
     b.say({ id: "last", call: "build", input: { job: "tower", steps: [1, 2, 3, 4].map((n) => ({ ...hut, set: { ...hut.set, x: x + 7 * n, w: 3, d: 3 } })) } });
     await sleep(150);
     await ahead(175);
@@ -456,8 +489,15 @@ async function visit(mode, browser) {
     await sleep(3000);
     check(name("nothing more is built after it, and what stands is whole"), await blocks() === stood && [before + 1, before + 5].includes(stood), [stood, await blocks()]);
     await wrist("the-hour-is-over");
+    // As after a very long hour, when the first of its pieces can't be told apart any more: then only the version from before is left to go back to.
+    await ev(() => { window.__forge.theForge().guest.lost = true; });
     await press("agent-undo");
-    check(name("and all of it can still be taken back"), await until(blocks, (n) => n === before, 30000) === before, await blocks());
+    await state(/^Not all of it can be taken back\. Go back to before Claude came\? What you built since goes too\.$/, "where not all of it can go, it asks first");
+    check(name("with both answers"), (await row("agent-before"))[0] === "Go back" && (await row("agent-not-before"))[0] === "No", await rows());
+    await wrist("go-back-to-before");
+    await press("agent-before");
+    check(name("and the world is as it was before"), await until(blocks, (n) => n === before, 30000) === before, await blocks());
+    await state(/^It's as it was before Claude came\./, "and it says so");
     check(name("no page errors"), !errors.length, errors);
   } catch (e) {
     check(name("got to the end"), false, String(e.message ?? e).slice(0, 600));

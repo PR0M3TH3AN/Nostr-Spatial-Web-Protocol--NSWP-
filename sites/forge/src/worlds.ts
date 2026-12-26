@@ -101,7 +101,7 @@ import { catalog, currentDoors, type Door } from "./doors.js";
 import { defaults, visitorPolicy, type Policy } from "./policy.js";
 const pageSize = 4;
 /** A world of its own that keeps how another stood before an agent built there. `of`: that other's id. */
-type KeptAside = { world: string; of: string; at: number };
+type KeptAside = { world: string; of: string; at: number; by?: string };
 /** So many of them stay in the list for each world. */
 const BESIDES = 3;
 const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
@@ -774,6 +774,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return elsewhere.row;
   }
+  /** The version of a world that another device of theirs opens: the newest one the account has. */
+  const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && r.event) : undefined;
   function whereKept(): Said | undefined {
     if (shutIn) return;
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
@@ -789,12 +791,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const inside = sent.filter(shownThere), once = open(sent), sure = open(inside);
     const doubt = once && !sure ? (answer.torn.has(once.event!) ? "torn" : "gone") : !answer.events && answer.silent ? "silent" : undefined;
     const it = sure ?? once, last = it ?? inside.find((r) => r.date <= active!.date);
-    const two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
+    const newest = newestThere(active?.world), two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
     const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
     return standing({
       name: nameNow() ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
-      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
+      saved: last && { at: last.date, all: !!it }, later: it && newest && newest.root !== it.root ? newest.date : undefined, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
       ...(two ? { two: { looked: !!two.pair.looked,
         now: { label: "On screen now", small: sideWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => mapNow(active!.world, root ?? active!.root) },
         other: { label: "The other one", small: sideWords(theirSide, two.other.date), picture: picturesOf(two.other) } } } : {}),
@@ -1512,6 +1514,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await lib.put(doc.info, doc.recipe,true,doc.made);
     if (doc.made && lasting) lasting.world = doc.info.world;
     check(lib.who);
+    lost.delete(doc.info.root);
     images.forget(doc.info.root);
     f.prefix = lib.prefix;
     rows = merge(rows, lib.list());
@@ -1937,13 +1940,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function onlyHere(): Pick<NonNullable<typeof seen>, "rows" | "stayed"> {
     if (!who || !listed || isTestMap(f.performanceSample?.test)) return { rows: [], stayed: [] };
     // Asked for with every look at the menu: worked out only when something it is made of has changed.
-    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending"), near.getItem(lib.prefix + "stayed"), near.getItem(lib.prefix + "both")];
+    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending"), near.getItem(lib.prefix + "stayed"), near.getItem(lib.prefix + "both"), near.getItem(besideKey())];
     if (seen && of.every((v, i) => v === seen!.of[i])) return seen;
-    const here = lib.list(), all = living(merge(rows, here), marks), kept = readStayed(near.getItem(lib.prefix + "stayed"));
+    const here = lib.list(), every = merge(rows, here), all = living(every, marks), kept = readStayed(near.getItem(lib.prefix + "stayed"));
     seen = {
       of,
       // One that stayed would be refused again.
-      rows: notSent(here, all, unsent(who).all()).filter((r) => !kept.some(([world, root]) => r.world === world && r.root === root) && !unread.has(r.root) && r.root !== waiting?.info.root && !testNames.some((n) => r.name.startsWith(n))),
+      rows: notSent(here, all, unsent(who).all()).filter((r) => !kept.some(([world, root]) => r.world === world && r.root === root) && !unread.has(r.root) && r.root !== waiting?.info.root && !asItWas(r.world, every) && !testNames.some((n) => r.name.startsWith(n))),
       stayed: stayedHere(kept, here, all).filter((r) => !unread.has(r.root) && !pairOf(r.world)),
     };
     return seen;
@@ -1997,7 +2000,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // of their own, both are versions of the one world, and the second goes (docs/backlog/forge-agents-build-too.md).
   const besideKey = () => localPrefix(who) + "agent-before";
   const besides = (): KeptAside[] => { try { const all: unknown = JSON.parse(near.getItem(besideKey()) ?? "[]"); return Array.isArray(all) ? all.filter((b: KeptAside) => b && validId(b.world) && typeof b.of === "string" && Number.isFinite(b.at)) : []; } catch { return []; } };
-  const isBeside = (world: string) => besides().some((b) => b.world === world);
+  const isBeside = (world: string) => world !== active?.world && besides().some((b) => b.world === world);
+  /** A copy from before an agent that nobody has built on: only a way back, and no world that still has to go to the account. */
+  const asItWas = (world: string, all: Entry[]) => besides().some((b) => b.world === world) && all.filter((r) => r.world === world).length === 1;
   const free = () => !busy && f.ready && !f.hydrating && !f.busyDrawing;
   const beforeWhat = () => active?.world ?? openGuest?.world ?? f.root ?? "";
   f.keepAside = async (agent) => {
@@ -2018,8 +2023,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (twin) doc.info.date = twin.date - 1000;
     await lib.put(doc.info, doc.recipe, false, doc.made);
     check(lib.who);
-    near.setItem(besideKey(), JSON.stringify([{ world: doc.info.world, of, at: now.getTime() }, ...all].slice(0, 200)));
+    // The same drawing, opened from the account, wasn't on this device until now.
+    lost.delete(doc.info.root);
+    near.setItem(besideKey(), JSON.stringify([{ world: doc.info.world, of, at: now.getTime(), by: agent }, ...all].slice(0, 200)));
     rows = merge(rows, lib.list());
+    display();
     // The three newest of a world stay. An older one goes where every deleted world goes, and comes back from there.
     const old = besides().filter((b) => b.of === of).slice(BESIDES).flatMap((b) => living(rows, marks).find((r) => r.world === b.world && !r.event) ?? []);
     if (!old.length) return;
@@ -2044,8 +2052,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (kept === "none" || (kept === "device" && who)) await save(undefined, false, true);
   };
   f.saveState = () => {
-    const { root } = f, row = rows.find((r) => r.root === root && !isBeside(r.world));
-    return { account: !!who, kept: row?.event ? "account" : who && !held && (sending?.root === root || waiting?.info.root === root || inHand.has(root!)) ? "going" : row ? "device" : "none" };
+    // An older version of it is safe there, too, but it isn't the one that their other devices open. One that another device
+    // has saved since is their own question, and nothing goes over it by itself.
+    const { root } = f, row = rows.find((r) => r.root === root && !isBeside(r.world)), there = !!row?.event && (newestThere(row.world)?.root === root || !!newerElsewhere());
+    return { account: !!who, kept: there ? "account" : who && !held && (sending?.root === root || waiting?.info.root === root || inHand.has(root!)) ? "going" : row ? "device" : "none" };
   };
   // The answer to a deletion is given where it is asked, never by a row that says something else.
   f.saveNow = () => { const row = asksBack(); return row && row.world === active?.world ? c.say(question() + " My Worlds has both answers.") : save(); };
@@ -3274,7 +3284,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
             dated(selected),
             "Seed " + selected.seed,
             ...madeOf(selected.count, holds.get(selected.root) ?? 0),
-            shownThere(selected) ? "Account" : lost.has(selected.root) ? "" : selected.event ? "Not found in your account" : "Only in this browser",
+            shownThere(selected) ? "Account" : lost.has(selected.root) ? "" : selected.event ? "Not found in your account" : asItWas(selected.world, rows) ? "The copy from before " + (besides().find((b) => b.world === selected!.world)!.by ?? "your agent") + " is only in this browser." : "Only in this browser",
           ].filter(Boolean).join(" · ")
         : "",
     hidden: none,

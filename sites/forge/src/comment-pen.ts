@@ -633,7 +633,7 @@ export class CommentPen {
     // Not "send": that is a row of the private reviews, and of two rows with one id only the last is shown.
     const guest = () => this.f.guest;
     const sendLabel = (otherwise: () => string) => (guest()?.hears ? "Tell " + guest()!.name : direct() ? this.straight.send().label : otherwise());
-    const sendDetail = () => (direct() && !guest()?.hears ? this.straight.send().detail : "");
+    const sendDetail = () => (guest()?.restarts ? "It goes on with this." : direct() && !guest()?.hears ? this.straight.send().detail : "");
     row(
       "to-agent",
       () => sendLabel(() => (this.sends.done(this.selected) ? "Send to an agent again" : "Send to an agent")),

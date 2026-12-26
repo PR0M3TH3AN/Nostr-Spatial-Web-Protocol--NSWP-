@@ -345,8 +345,8 @@ it("one Send; what it doesn't do is said, and where Send stood they can let it b
   await p.press("let-in");
   await later();
   expect(l.builds).toEqual([undefined]);
-  expect(p.row("let-in")).toMatchObject({ label: "Let Forge build here", detail: "In Bellwater only, for one hour." });
-  expect(p.row("let-in-2")?.label).toBe("It can also change or remove what's there. Bellwater is kept as it is now, so you can go back. Forge can't publish. Your world is saved when it's done. Until you press this, Forge can only answer.");
+  expect(p.row("let-in")).toMatchObject({ label: "Let Forge build here", detail: "In this world only, for one hour." });
+  expect(p.row("let-in-2")?.label).toBe("It can also change or remove what's there. This world is kept as it is now, so you can go back. Forge can't publish. Your world is saved when it's done. Until you press this, Forge can only answer.");
   // How the comment itself stands is said right under it.
   const at = (id: string) => p.rows.filter((r) => !is(r.hidden)).findIndex((r) => r.id === "fg-comment-" + id);
   expect(at("sent")).toBe(at("status") + 1);

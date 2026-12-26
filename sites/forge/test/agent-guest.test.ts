@@ -83,15 +83,16 @@ describe("letting an agent in", () => {
     expect(asideName("Friday night, 25 December", "Claude")).toBe("Fri night, 25 Dec before Claude");
     expect(asideName("Friday afternoon, 25 December", "Claude")).toBe("Fri afternoon, 25 Dec before Claude");
     expect(asideName("Friday afternoon, 25 December", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Fri afternoon before Claude, " + hour(2026, 11, 25, 15, 40));
-    expect(YES("Wednesday afternoon 2, 25 December", "Claude")).toMatch(/^In Wednesday afternoon 2, 25 December only, .* Wednesday afternoon 2, 25 December is kept as it is now/);
+    expect(YES("Claude")).toMatch(/^In this world only, for one hour\. .* This world is kept as it is now, so you can go back\. /);
     for (const at of [undefined, new Date()]) expect(asideName("A very long name for a small world", "An agent with a name", at).length).toBeLessThanOrEqual(36);
     const w = world();
-    expect(w.guest.yes("Claude")).toEqual(["In Harbor only, for one hour. It can also change or remove what's there. Harbor is kept as it is now, so you can go back. Claude can't publish. Your world is saved when it's done."]);
+    expect(w.guest.yes("Claude")).toEqual(["In this world only, for one hour. It can also change or remove what's there. This world is kept as it is now, so you can go back. Claude can't publish. Your world is saved when it's done."]);
     w.at.headset = true;
     // A button there has one small line. The rest stands below it, in one piece.
-    for (const [name, first] of [["Harbor", "In Harbor only, for one hour."], ["this world", "In this world only, for one hour."], ["St. Ives", "In St. Ives only, for one hour."]] as const) {
+    // A world called "Saturday morning" would make a time of it, so it never stands there by name.
+    for (const name of ["Harbor", "Saturday morning"]) {
       w.at.name = name;
-      expect(w.guest.yes("Claude")).toEqual([first, expect.stringMatching(/^It can also .* Claude can't publish\. Your world is saved when it's done\.$/)]);
+      expect(w.guest.yes("Claude")).toEqual(["In this world only, for one hour.", expect.stringMatching(/^It can also .* Claude can't publish\. Your world is saved when it's done\.$/)]);
     }
   });
   it("lets nobody in where this version can't be kept", async () => {
@@ -429,7 +430,7 @@ describe("taking back", () => {
     w.press("Take back what Claude built");
     await settle();
     expect(w.t.state().blocks).toHaveLength(1);
-    expect(w.shown()).toEqual(["Taken back. One piece you changed stayed.", "Go on", "Bring it back", "Send Claude away"]);
+    expect(w.shown()).toEqual(["Taken back. One piece you changed stayed.", "Ask for more", "Bring it back", "Send Claude away"]);
     w.press("Bring it back");
     await settle();
     expect([w.undone() > 0, w.said.at(-1)]).toEqual([true, "It's back."]);
@@ -444,7 +445,67 @@ describe("taking back", () => {
     w.at.root = "mine";
     w.guest.update();
     expect(w.shown()).not.toContain("Bring it back");
-    expect(w.shown()[0]).toBe("Claude has stopped. What it built stays.");
+    // Nothing of it stands, and it never begins the same again by itself.
+    expect(w.shown()).toEqual(["Claude has stopped.", "Ask for more", "Send Claude away"]);
+  });
+  it("stopped and taken back: what they ask for next lets it go on, with no second press", async () => {
+    for (const how of ["", "cut-off"]) {
+      const w = await inside();
+      await build(w);
+      w.press("Stop");
+      if (how) await w.h.put({ event: "asleep", how });
+      expect(w.guest.restarts).toBe(false);
+      w.press("Take back what Claude built");
+      await settle();
+      expect([w.guest.restarts, w.guest.hears, w.shown()]).toEqual([true, true, ["Taken back.", "Ask for more", "Send Claude away"]]);
+      const before = w.h.got().length;
+      w.guest.tell("c2", "A tower instead.");
+      await settle();
+      // The words are there before it is let go on: it doesn't begin with the old wish.
+      expect(w.h.got().slice(before).map((m: { event?: string }) => m.event).filter(Boolean)).toEqual(["words", "resumed"]);
+      expect([w.guest.building, w.held.at(-1), w.guest.saidOf("c2")]).toEqual([true, false, "Told Claude."]);
+      // Before it has built anything: no word of what was taken back, and Stop alone.
+      expect(w.shown()).toEqual([OPEN, "Stop"]);
+      await build(w, "tower");
+      w.guest.update();
+      w.press("Stop");
+      // It has built something since: now Go on means that.
+      expect(w.shown().slice(0, 3)).toEqual(["Claude has stopped. What it built stays.", "Go on", "Take back what Claude built"]);
+    }
+  });
+  it("stopped, its allowance used up, and taken back: Go on stays, and says why it can't", async () => {
+    const w = await inside();
+    await build(w);
+    w.press("Stop");
+    await w.h.put({ event: "asleep", how: "allowance" });
+    w.press("Take back what Claude built");
+    await settle();
+    expect([w.guest.restarts, w.guest.hears, w.shown()]).toEqual([false, false, ["Taken back.", "Go on", "Send Claude away"]]);
+  });
+  it("taken back and brought back: kept by itself, and where that didn't get to the account it says so", async () => {
+    const w = await inside();
+    await build(w);
+    await w.h.put({ event: "asleep", how: "finished" });
+    await settle();
+    const kept = w.ended(), run = w.t.w.run.bind(w.t.w);
+    vi.spyOn(w.t.w, "run").mockImplementation(async (...a) => { const r = await run(...a); if (a[1] === "take_back" && r.ok) w.stepped(); return r; });
+    w.press("Take back what Claude built");
+    await settle();
+    expect([w.ended(), w.shown()]).toEqual([kept + 1, ["Taken back.", "Ask for more", "Bring it back", "Send Claude away"]]);
+    w.at.kept = "going";
+    expect(w.shown()[0]).toBe("Taken back.");
+    w.at.kept = "device";
+    expect(w.shown()).toEqual(["Taken back. So far only here. Save it, so your other devices have it too.", "Save", "Ask for more", "Bring it back", "Send Claude away"]);
+    expect([w.bright("Save"), w.guest.asks]).toEqual([true, true]);
+    // Without an account there are no other devices.
+    w.at.account = false;
+    expect(w.shown()[0]).toBe("Taken back.");
+    w.at.kept = "none";
+    expect(w.shown().slice(0, 2)).toEqual(["Taken back. That isn't kept yet. Save it before you close this page.", "Save"]);
+    Object.assign(w.at, { account: true, kept: "account" });
+    w.press("Bring it back");
+    await settle();
+    expect(w.ended()).toBe(kept + 2);
   });
   it("a second press right after Stop starts nothing: it stays stopped, wherever the hand is", async () => {
     for (const headset of [false, true]) {

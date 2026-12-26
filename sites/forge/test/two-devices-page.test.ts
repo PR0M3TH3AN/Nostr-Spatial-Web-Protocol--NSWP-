@@ -410,3 +410,73 @@ test("a list the account shows again is opened only once, over every save of thi
     expect(await now()).toEqual([1, 2, 2, 2, 3, 4]);
   } finally { account.db.set = set; account.db.values = values; }
 }, 60_000);
+
+/** Harbor is open here, with one stroke, and is in the account. */
+async function harborOpen() {
+  const first = await world(1);
+  await save(first);
+  const page = await open(empty), line = () => { const s = page.f.keeping.said()!; return [s.line, s.more, s.presses.join(" ")]; };
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  expect(await page.until(() => page.root() === first.info.root)).toBe(true);
+  return { first, page, line };
+}
+/** What another device of the account opens: how many strokes the newest version has. */
+const opensThere = async () => { const c = await other(), rows = await c.index(); return living(rows, c.marks).filter((r) => r.name === "Harbor").sort((a, b) => b.date - a.date)[0]!.count; };
+
+test("what an agent built is taken back: the account goes along by itself, and so does bringing it back", async () => {
+  const { page, line } = await harborOpen();
+  for (const [strokesNow, before] of [[2, "account"], [1, "device"], [2, "device"]] as const) {
+    await page.draw(strokes(strokesNow));
+    // The same drawing is an earlier version there already: that isn't the one their other devices open.
+    if (before === "device") expect([page.f.saveState().kept, await opensThere() === strokesNow]).toEqual(["device", false]);
+    await page.f.keepAfter();
+    expect(await page.until(() => page.f.saveState().kept === "account" && line()[0] === "In your account"), JSON.stringify([line(), page.said.slice(-3)])).toBe(true);
+    expect(await opensThere()).toBe(strokesNow);
+  }
+  // Nothing to do: nothing is sent.
+  const sent = account.signed.length;
+  await page.f.keepAfter();
+  expect(account.signed.length).toBe(sent);
+}, 60_000);
+
+test("Undo to an earlier version: the line says what the other devices open, and one press makes it this one", async () => {
+  const { page, line } = await harborOpen();
+  await page.draw(strokes(2));
+  page.f.saveNow();
+  expect(await page.until(() => line()[0] === "In your account")).toBe(true);
+  await page.draw(strokes(1));
+  expect(line()).toEqual(["An older version is open", expect.stringMatching(/^Your other devices open the one from .+\. Save this one, and they open it too\.$/), "save"]);
+  page.f.keeping.press("save");
+  expect(await page.until(() => line()[0] === "In your account"), JSON.stringify(line())).toBe(true);
+  expect(await opensThere()).toBe(1);
+}, 60_000);
+
+test("saved on another device meanwhile: nothing goes over that one by itself", async () => {
+  const { page, first, line } = await harborOpen();
+  await save(await world(3, first.info.world, first.info.root));
+  await page.press("fg-refresh");
+  expect(await page.until(() => line()[0] === "Newer on another device"), JSON.stringify(line())).toBe(true);
+  const sent = account.signed.length;
+  await page.f.keepAfter();
+  expect([account.signed.length, await opensThere()]).toEqual([sent, 3]);
+}, 60_000);
+
+test("the copy from before an agent isn't counted as a world that still has to go to the account, until they build on it", async () => {
+  const { page } = await harborOpen();
+  await page.f.keepAside("Claude");
+  expect([page.label("fg-behind-line"), page.label("fg-behind-save")]).toEqual(["", ""]);
+  // It has a place of its own in the list, and says there what it is.
+  expect(await page.until(() => page.all().some((l: string) => l.startsWith("Harbor before Claude ·")))).toBe(true);
+  await page.press("fg-tile-" + [0, 1, 2, 3].find((i) => page.label("fg-tile-" + i).startsWith("Harbor before Claude")));
+  expect(page.label("fg-meta")).toContain("The copy from before Claude is only in this browser.");
+  await page.press("fg-open");
+  expect(await page.until(() => page.f.keeping.said()!.name === "Harbor before Claude"), page.f.keeping.said()!.name).toBe(true);
+  await page.draw(strokes(4));
+  page.f.saveNow();
+  expect(await page.until(() => page.f.keeping.said()!.line === "In your account"), JSON.stringify([page.f.keeping.said(), page.f.saveState(), page.said.slice(-3)])).toBe(true);
+  expect(page.f.saveState().kept).toBe("account");
+  // An agent may build in it, too: the way back is a copy of its own.
+  await page.f.keepAside("Claude");
+  expect(await page.until(() => page.all().some((l: string) => /^Harbor be.* before Claude ·/.test(l))), JSON.stringify(page.all())).toBe(true);
+}, 60_000);

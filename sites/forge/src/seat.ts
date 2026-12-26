@@ -85,6 +85,8 @@ export class Seat {
   working = 0;
   /** Its turn ended because the person stopped it: let go on, it begins again by itself. */
   private halted = false;
+  /** Asleep because it was stopped: let go on, it begins again by itself. */
+  get wakes() { return this.asleep && this.halted; }
   private readonly road: Road;
   private readonly kept: KeptSeat;
   private readonly answers = new Map<string, { text: string; answer?: object }>();
