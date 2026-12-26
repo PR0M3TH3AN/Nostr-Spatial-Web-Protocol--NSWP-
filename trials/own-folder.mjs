@@ -222,7 +222,10 @@ const signIn = async (ctx, p, atCard = async () => {}) => {
   await atCard(win);
   await win.waitForTimeout(1200);
   await allow.click();
-  return until(() => how(p), signedIn, 60_000);
+  const now = await until(() => how(p), signedIn, 60_000);
+  // Its window counts down to going from here on: a press right at that moment is a matter of luck, and not tried.
+  await goes(win, "signed in");
+  return now;
 };
 /** Its question about the folder: `yes`, `no`, or its window closed. */
 const answer = async (win, press, shot) => {
