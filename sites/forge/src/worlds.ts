@@ -41,6 +41,7 @@ import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.j
 import { Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
 import { noteWorldLeft, worldLeft } from "./room-and-back.js";
+import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
 import { type Lacking, Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
@@ -517,6 +518,42 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = await lib.recoverDraft(current);
     if (row && lib.who) unsent(lib.who).draft(row.world, row.root);
   }
+  /** Drawings that had no room anywhere when their account went (tab-shelf.ts), as long as this device still has none for them. */
+  let inTab: Document[] = [], toldTab = false;
+  async function fromTab(owner: string | null) {
+    if (!owner) {
+      if (!toldTab && anyInTab()) c.say("Your last drawing waits in this tab. Sign in with the same account to get it back.");
+      return void (toldTab = true);
+    }
+    const prefix = localPrefix(owner), all = await heldInTab(prefix), lib = library(), left: Document[] = [], back: string[] = [];
+    check(owner);
+    for (const doc of all)
+      try {
+        if (!lib.has(doc.info)) await lib.put(doc.info, doc.recipe, false, doc.made);
+        // It goes to the account when they press Save, as before.
+        unsent(owner).draft(doc.info.world, doc.info.root);
+        letGoInTab(prefix, doc.info.root);
+        back.push(doc.info.name);
+      } catch {
+        left.push(doc);
+      }
+    check(owner);
+    inTab = left;
+    if (back[0]) c.say(back[0] + " is back. It's on this device now.");
+  }
+  /** Still no room for it: it is opened, so that it can be saved to the account or downloaded. */
+  async function openFromTab(doc: Document) {
+    leftHere = undefined;
+    await soon(() => (f.recipe() === initial && inTab.includes(doc) ? load(async () => doc) : undefined));
+  }
+  /** The account has it, or a version made from it. */
+  function outOfTab() {
+    inTab = inTab.filter((d) => {
+      if (!rows.some((r) => r.event && r.world === d.info.world && (r.root === d.info.root || r.parent === d.info.root))) return true;
+      letGoInTab(localPrefix(who), d.info.root);
+      return false;
+    });
+  }
   // Only a world of one's own that is saved here. A drawing on anybody else's, or on one that nothing may be saved over, is a world of its own.
   f.goesOnFrom = () => {
     if (!active || isShut() || f.stream || f.prefix !== localPrefix(who) || (f.team?.active && !f.team.hosting)) return;
@@ -528,6 +565,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await device.prepare(localPrefix(owner));
     await near.ready;
     check(owner);
+    await fromTab(owner);
     if (!level && !active) {
       try {
         await comeBack(library(), f.root);
@@ -540,6 +578,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = library().marks();
     readPublic();
     void findBuilt().then(() => c.add());
+    if (inTab.length && offerDraft && f.recipe() === initial && !f.exploring && !f.editing && !f.team?.active) void openFromTab(inTab[0]!);
     goBack();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       seekingFrom ||= Date.now();
@@ -559,6 +598,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
       beside = cloud.beside;
       rows = merge(rows, remote);
+      outOfTab();
       await heed(cloud.marks);
       check(owner);
       await settle(cloud);
@@ -1201,6 +1241,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const remote = await save();
     check(owner);
     rows = merge(rows, remote);
+    outOfTab();
     await heed(cloud.marks);
     check(owner);
     heardFull(cloud);
@@ -1434,9 +1475,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const safe = () => !busy && !sending && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
     !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
     (!f.bench || f.bench.safeToRefresh) && who === account(signer);
+  /** What is on screen is kept neither on this device nor in the account. */
+  const nowhere = () => f.unkept && !rows.some((r) => r.root === f.root);
   f.leavingCosts = () => costsSomething({
     drawing: f.unfinished,
-    unkept: f.unkept && f.root !== active?.root && !rows.some((r) => r.root === f.root),
+    // Being the open one says nothing: a full device keeps none of it. The list has only what this device or the account keeps.
+    unkept: nowhere() || inTab.length > 0 || (!who && anyInTab()),
     saving: !!sending || !!handing || (busy && writes(job)),
     comment: f.pen.unsaved,
     model: !!f.bench && !f.bench.safeToRefresh,
@@ -1544,7 +1588,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         }
         // Without its table it isn't noted down as if it had none.
         else if (info && !lacks) {
-          await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
+          try {
+            await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
+          } catch (e) {
+            check(owner);
+            const doc = inTab.find((d) => d.info === info);
+            if (!doc) throw e;
+            unkeptHere(doc);
+          }
           images.forget(info.root);
         }
       } finally {
@@ -3342,6 +3393,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     previewFor(f)?.reset();
     const previous = who;
+    if (previous && !f.stream && f.root && nowhere()) {
+      // The version that was to go, else what is on screen now.
+      const doc = inHand.get(f.root);
+      try { holdInTab(localPrefix(previous), doc ?? snapshot()); } catch { /* Somebody else's to decide: a shared room. */ }
+    }
+    inTab = [];
     if (previous) reviewAfterLogin = undefined;
     const commenting = !previous && f.pen.enabled && f.panel === "comments";
     if (f.pen.enabled) f.setMode("off");
