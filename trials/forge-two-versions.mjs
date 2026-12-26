@@ -1,7 +1,7 @@
 // One world changed on two devices, on a desk, a phone and the wrist: both side by side, a look at the other one at the same
 // spot, the choice, and where the other one stands afterwards. Then a save that waited while its world was deleted, a drawing
 // that is there again after signing out and in, and a browser whose worlds lie in both of its stores.
-// A made-up account, no outside network. After building Forge: node --import tsx trials/forge-two-versions.mjs [desk] [phone] [headset] [--vulkan]     (SHOTS=<folder>)
+// A made-up account, no outside network. After building Forge: node --import tsx trials/forge-two-versions.mjs [desk] [phone] [headset] [stores] [--vulkan]     (SHOTS=<folder>, OLD=<the build that writes the worlds of both stores>)
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -13,20 +13,24 @@ if (shots) mkdirSync(shots, { recursive: true });
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("-")), devices = asked.length ? asked : ["desk", "phone", "headset"];
 setTimeout(() => { console.error("forge-two-versions: over 12 minutes"); process.exit(2); }, 720000).unref();
 console.log("build", readFileSync(join(dist, "nswp-build.json"), "utf8").slice(0, 120));
-const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
+const app = readFileSync(join(dist, "app.js"), "utf8"), reach = (js) => js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&"), opened = reach(app);
 if (!app.includes("fg-two-instead") || opened === app) { console.error("forge-two-versions: this build isn't made from this code"); process.exit(2); }
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".webp": "image/webp", ".ogg": "audio/ogg", ".svg": "image/svg+xml", ".glb": "model/gltf-binary" };
 let bad = 0;
+// Which build the site has at this moment. An earlier Forge can write first what this one opens.
+let live = { dist, opened };
+const older = process.env.OLD ? { dist: process.env.OLD, opened: reach(readFileSync(join(process.env.OLD, "app.js"), "utf8")) } : undefined;
+if (older) console.log("the worlds of both stores are written by", readFileSync(join(older.dist, "nswp-build.json"), "utf8").slice(0, 120));
 const check = (name, ok, got = "") => { console.log(ok ? "ok  " : "FAIL", name, ok ? "" : typeof got === "string" ? got : JSON.stringify(got)?.slice(0, 700)); if (!ok) bad++; };
 const until = async (what, ok = Boolean, ms = 20000) => { const end = performance.now() + ms; for (;;) { const got = await Promise.resolve().then(what).catch(() => undefined); if (ok(got) || performance.now() > end) return got; await new Promise((r) => setTimeout(r, 150)); } };
 const serve = (ctx) => ctx.route("**/*", (route) => {
   const u = new URL(route.request().url());
   if (u.protocol === "blob:" || u.protocol === "data:") return route.continue();
   if (u.origin !== origin) return route.abort();
-  const file = normalize(join(dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
-  if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
-  return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? opened : readFileSync(file) });
+  const file = normalize(join(live.dist, u.pathname.endsWith("/") ? u.pathname + "index.html" : u.pathname));
+  if (!file.startsWith(live.dist + "/") || !existsSync(file)) return route.abort();
+  return fulfill(route, { status: 200, headers: siteRules(live.dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? live.opened : readFileSync(file) });
 });
 // The notes stand in a shadow root, which nothing sees from the page itself.
 const hears = (ctx) => ctx.addInitScript(() => {
@@ -214,21 +218,27 @@ async function stores(browser) {
   const only = (which) => ev((which) => which ? sessionStorage.setItem("trial:only", which) : sessionStorage.removeItem("trial:only"), which);
   const names = async () => (await me.rows()).filter(([id]) => id.startsWith("fg-tile-")).map(([, label]) => label.split(" · ")[0]).sort().join();
   try {
+    if (older) live = older;
     await me.come(); await only("large"); await me.come(); await me.light(1); await me.run("fg-as", "Harbor"); await until(names, (n) => n === "Harbor");
     await only("small"); await me.come(); await me.run("fg-blank").catch(() => {}); await me.light(1, 2); await me.run("fg-as", "Orchard");
     check(name("one is only in each"), await until(names, (n) => n === "Orchard") === "Orchard", await names());
-    await only(""); await me.come();
+    await only("");
+    // The earlier Forge too has been open with both, before this one comes.
+    if (older) { await me.come(); await page.waitForTimeout(4000); live = { dist, opened }; }
+    await me.come();
+    check(name("this Forge is the one that opens them"), await ev(async () => (await (await fetch("/nswp-build.json", { cache: "no-store" })).text()).slice(0, 120)) === readFileSync(join(dist, "nswp-build.json"), "utf8").slice(0, 120));
     check(name("opened with both, both are in My Worlds"), await until(names, (n) => n === "Harbor,Orchard", 20000) === "Harbor,Orchard", await names());
     check(name("and both open"), await me.opens("Harbor", 1) && await me.opens("Orchard", 2), [await me.said(), await me.lights()]);
     await me.come();
     check(name("and still on the next visit"), await until(names, (n) => n === "Harbor,Orchard", 20000) === "Harbor,Orchard", await names());
     check(name("no page errors"), !me.errors.length, me.errors);
   } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); }
+  live = { dist, opened };
   await page.close(); await me.ctx.close();
 }
 
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-for (const d of devices) { await two(d, browser); await signedOut(d, browser); }
-if (devices.includes("desk")) await stores(browser);
+for (const d of devices.filter((d) => d !== "stores")) { await two(d, browser); await signedOut(d, browser); }
+if (devices.includes("desk") || devices.includes("stores")) await stores(browser);
 await browser.close();
 console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);
