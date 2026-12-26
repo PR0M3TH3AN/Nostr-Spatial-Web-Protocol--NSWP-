@@ -94,7 +94,7 @@ try {
   /** Every tab shown, what it says, and its rows in order. */
   const tabs = () =>
     page.evaluate(() =>
-      window.__nswpTest.controls.view().sections.map((s) => ({ id: s.id, note: s.note, items: s.items.map((i) => ({ id: i.id, label: i.label })) })),
+      window.__nswpTest.controls.view().sections.map((s) => ({ id: s.id, note: s.note, card: s.card && { title: s.card.title, tag: s.card.tag }, items: s.items.map((i) => ({ id: i.id, label: i.label })) })),
     );
   /**
    * A tab shown that tells the visitor to sign in, in its words or a row's: not You, whose own row is the sign-in. A
@@ -111,7 +111,8 @@ try {
     asking.map((t) => ({ id: t.id, first: t.items[0]?.id })),
   );
   check("signed out: the row says whose sign-in it is, as You's does", asking.every((t) => t.items[0]?.label === "Sign in, at bitlogin.network"), asking.map((t) => t.items[0]?.label));
-  check("no tab that doesn't say to sign in has the row", out.filter((t) => !says(t)).every((t) => !t.items.some((i) => i.id.startsWith("sign-in-"))), out.filter((t) => !says(t) && t.items.some((i) => i.id.startsWith("sign-in-"))).map((t) => t.id));
+  // You has a row of its own for the other ways, `sign-in-other`.
+  check("no tab but You that doesn't say to sign in has the row", out.filter((t) => t.id !== "you" && !says(t)).every((t) => !t.items.some((i) => i.id.startsWith("sign-in-"))), out.filter((t) => t.id !== "you" && !says(t) && t.items.some((i) => i.id.startsWith("sign-in-"))).map((t) => t.id));
 
   // One real press, in the Achievements tab: the sign-in window opens, as from You's row.
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "achievements"));
@@ -159,7 +160,8 @@ try {
   await page.waitForTimeout(500);
   const after = await tabs();
   check("signed in: no Sign in row in any tab", after.every((t) => !t.items.some((i) => i.id.startsWith("sign-in-"))), after.filter((t) => t.items.some((i) => i.id.startsWith("sign-in-"))).map((t) => t.id));
-  check("signed in: You's row says so", after.find((t) => t.id === "you")?.items.some((i) => /^Signed in as /.test(i.label)), after.find((t) => t.id === "you")?.items.map((i) => i.label));
+  const you = after.find((t) => t.id === "you");
+  check("signed in: You's card says who, and its row signs out", you?.card?.title === "Trial visitor" && you.card.tag === "Signed in" && you.items.some((i) => i.label === "Sign out"), { card: you?.card, rows: you?.items.map((i) => i.label) });
 } finally {
   await browser.close();
 }
