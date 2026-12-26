@@ -76,8 +76,11 @@ describe("letting an agent in", () => {
   it("names what is kept, also twice a day, and what the yes means", () => {
     expect(asideName("Harbor", "Claude")).toBe("Harbor before Claude");
     expect(asideName("Harbor", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Harbor before Claude, 15:40");
-    expect(asideName("Friday afternoon, 25 December", "Claude")).toBe("Friday afternoon before Claude");
-    expect(YES("Friday afternoon, 25 December", "Claude")).toMatch(/^In Friday afternoon only, .* Friday afternoon is kept as it is now/);
+    // "Friday afternoon" may be another world in the same list.
+    expect(asideName("Friday night, 25 December", "Claude")).toBe("Fri night, 25 Dec before Claude");
+    expect(asideName("Friday afternoon, 25 December", "Claude")).toBe("Fri afternoon, 25 Dec before Claude");
+    expect(asideName("Friday afternoon, 25 December", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Fri afternoon before Claude, 15:40");
+    expect(YES("Wednesday afternoon 2, 25 December", "Claude")).toMatch(/^In Wednesday afternoon 2, 25 December only, .* Wednesday afternoon 2, 25 December is kept as it is now/);
     for (const at of [undefined, new Date()]) expect(asideName("A very long name for a small world", "An agent with a name", at).length).toBeLessThanOrEqual(36);
     const w = world();
     expect(w.guest.yes("Claude")).toEqual(["In Harbor only, for one hour. It can also change or remove what's there. Harbor is kept as it is now, so you can go back. Claude can't save or publish."]);

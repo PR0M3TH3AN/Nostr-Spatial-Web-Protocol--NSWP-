@@ -217,16 +217,19 @@ async function visit(mode, browser) {
     check(name("Stop stands in every panel, on a phone too, and a press on it stops"), !missed.length && tabs.length > 8, [missed, tabs]);
     check(name("and always in the same place"), places.desk.size === 1 && places.phone.size === 1, [[...places.desk], [...places.phone]]);
     // The world's name and where it is kept stand on the left of the same row (kept-bar.ts), also in a narrow window.
-    const kept = page.getByLabel("Forge workspace").locator(".kept"), over = [];
+    const kept = page.getByLabel("Forge workspace").locator(".kept"), over = [], out = [];
     for (const width of [1280, 960]) {
       await page.setViewportSize({ width, height: 900 });
       await run("fg-tab-build");
       await sleep(500);
       const a = await line.boundingBox({ timeout: 3000 }).catch(() => null), b = await kept.boundingBox({ timeout: 3000 }).catch(() => null);
       if (!a || !b || (a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height)) over.push([width, a, b]);
+      const inside = await kept.evaluate((bar) => { const r = bar.getBoundingClientRect(), of = ["b", "span"].map((q) => bar.querySelector(q).getBoundingClientRect()); return of.every((p) => p.width > 40 && p.left >= r.left && p.right <= r.right && p.top >= r.top && p.bottom <= r.bottom) ? null : [r, ...of].map((p) => [p.left, p.top, p.right, p.bottom].map(Math.round)); }, undefined, { timeout: 3000 }).catch(String);
+      if (inside) out.push([width, inside]);
       await picture("beside-the-name-" + width);
     }
     check(name("and it doesn't lie over the world's name"), !over.length, over);
+    check(name("the world's name and where it is kept both stand in their box"), !out.length, out);
     await run("fg-tab-build");
     await sleep(300);
     await line.locator(".words").click({ timeout: 3000 }).catch(() => {});

@@ -18,6 +18,7 @@ export const PAUSE_MS = 2500;
 export const keptStyle = (wide: string) => `
     .kept{justify-content:flex-start;text-align:left;gap:8px;font-size:12px;font-weight:500;color:var(--muted)}
     .kept b{color:var(--ink);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .kept span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .kept[data-warn] span,.said[data-warn] p{color:#ff9d8f}
     .said p{margin:0;font-size:13px;line-height:1.4;color:var(--ink);text-wrap:pretty}
     .said div{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -28,8 +29,8 @@ export const keptStyle = (wide: string) => `
     :host([data-drawing]) .kept,:host([data-drawing]) .said{pointer-events:none}
     @media ${wide}{
       .kept,.said{position:fixed;left:156px;pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
-      .kept{top:64px;min-height:30px;padding:0 11px;border-radius:8px;max-width:calc(100vw - var(--side) - 180px)}
-      .kept b{max-width:230px}
+      .kept{top:64px;min-height:30px;padding:3px 11px;border-radius:8px;flex-wrap:wrap;row-gap:0;line-height:14px;max-width:calc(100vw - var(--side) - 180px)}
+      .kept b{max-width:min(230px,100%)}
       .said{top:100px;width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
       :host([data-kept]) .options{top:102px}
       :host([data-kept]) .resume:not([hidden])~nav .options{top:146px}
@@ -38,6 +39,7 @@ export const keptStyle = (wide: string) => `
       .kept,.said{width:0;min-width:100%;box-sizing:border-box;border-radius:0;border-top:1px solid var(--line)}
       .kept{display:block;min-height:44px;padding:6px 10px;white-space:normal;line-height:1.35}
       .kept b{display:block;font-size:13px}
+      .kept span{white-space:normal}
       .said{padding:8px 10px 10px}
       .said div{flex-direction:column}
       .said button{min-height:44px;font-size:14px}
@@ -85,7 +87,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     name.textContent = whole(said.name);
     line.textContent = said.line;
     more.textContent = said.more;
-    bar.title = said.name;
+    bar.title = said.line ? said.name + " · " + said.line : said.name;
     for (const el of [bar, card]) el.toggleAttribute("data-warn", said.warn);
     presses.replaceChildren(...said.presses.map((p) => {
       const b = document.createElement("button");

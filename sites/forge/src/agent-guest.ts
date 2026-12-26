@@ -79,21 +79,26 @@ export interface GuestPage {
 }
 interface Stands { seat: KeptSeat; id: string | null; root: string; work?: { tag: string; memory: Memory } }
 
-/** So many characters at most, and no half word: "Friday afternoon, 25 December" is "Friday afternoon". */
+const DAY_NAME = /^(\w{3})\w*day (\w+(?: \d+)?, \d+ \w{3})\w*$/;
+/** So many characters at most, and no half word. "Friday afternoon, 25 December" keeps its date as long as it can, since "Friday afternoon" may be another world: "Fri afternoon, 25 Dec". */
 const short = (s: string, most: number) => {
-  const all = Array.from(s.trim());
+  let all = Array.from(s.trim());
+  if (all.length > most) all = Array.from(all.join("").replace(DAY_NAME, "$1 $2"));
   if (all.length <= most) return all.join("");
   const cut = all.slice(0, most).join(""), comma = cut.lastIndexOf(","), space = all[most] === " " ? cut.length : cut.lastIndexOf(" ");
   return (comma > 4 ? cut.slice(0, comma) : space > 4 ? cut.slice(0, space) : cut).trim();
 };
 /** At this time, as a clock shows it. */
 const clock = (s: number) => { const d = new Date(s * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
-export const YES = (world: string, name: string) => { const w = short(world, 22); return `In ${w} only, for one hour. It can also change or remove what's there. ${w[0]!.toUpperCase() + w.slice(1)} is kept as it is now, so you can go back. ${name} can't save or publish.`; };
+export const YES = (world: string, name: string) => { const w = short(world, 36); return `In ${w} only, for one hour. It can also change or remove what's there. ${w[0]!.toUpperCase() + w.slice(1)} is kept as it is now, so you can go back. ${name} can't save or publish.`; };
 export const NO_ROOM = (name: string) => `There's no room on this device to keep this version first, so ${name} isn't let in.`;
 export const CANT_BUILD = "This chat can't build yet. Start a new one on your computer.";
 export const NOT_COME = (name: string) => `${name} didn't come. Send it again?`;
 /** A list of worlds takes 36 characters. `at`: where there is one of that name already. */
-export const asideName = (world: string, name: string, at?: Date) => `${short(world, at ? 11 : 18)} before ${short(name, 10)}${at ? ", " + clock(at.getTime() / 1000) : ""}`;
+export const asideName = (world: string, name: string, at?: Date) => {
+  const rest = " before " + short(name, 10) + (at ? ", " + clock(at.getTime() / 1000) : "");
+  return short(world, 36 - rest.length) + rest;
+};
 
 /** Sentences in rows a wrist can show: a new row for each sentence that doesn't fit behind the one before. */
 export function inLines(words: string, most = LINE): string[] {
@@ -429,7 +434,7 @@ export class AgentGuest {
     const { account, kept } = this.page.saves(), on = this.page.headset() ? "headset" : "device";
     return !this.did && kept !== "none" ? end
       : seat.how !== "finished" && (kept === "account" || kept === "going") ? `${end} What it built stays.`
-      : kept === "account" ? `${end} Kept in your account as ${short(this.page.world().name, 22)}.`
+      : kept === "account" ? `${end} Kept in your account as ${short(this.page.world().name, 36)}.`
       : kept === "going" ? `${end} It goes to your account now.`
       : kept === "none" ? `This ${on} is full. What ${name} built isn't kept yet. Save it before you ${on === "headset" ? "take the headset off" : "close this page"}.`
       : account ? `${end} Kept on this ${on}, not in your account yet.` : `${end} Kept in this browser only. Sign in to keep it everywhere.`;
