@@ -65,23 +65,26 @@ describe("the ground that was drawn is the finished ground", () => {
     const r = world(12), s = line(13, -8000, 6000, 14, 5000, brush), { kept, all } = draw(r, s, [...r.edits, s]);
     expect(kept).toBe(all);
   });
-  it.each(brushes)("%s on a low map, whose hills are solid: the same", (_, brush) => {
+  it.each(brushes)("%s on a low map: the same", (_, brush) => {
     const r: Recipe = { ...world(6), boundsMm: low }, s = line(7, -8000, 6000, 8, 4000, brush), focus = [{ x: -8, z: 8, radius: 4 }], tiles = tilePlan(r, focus);
-    const drawn = new Map<string, Drawn>();
+    const drawn = new Map<string, Drawn>(), over = new Map<string, string>();
     for (let i = 1; i <= s.pointsMm.length; i++) {
       const wanted = new Map<string, Tile>(), stroke = { ...s, pointsMm: s.pointsMm.slice(0, i) };
-      previewTiles(r, tiles, { ...s, pointsMm: s.pointsMm.slice(Math.max(0, i - 2), i) }, wanted);
+      previewTiles(r, tiles, { ...s, pointsMm: s.pointsMm.slice(Math.max(0, i - 2), i) }, wanted, over, (key) => drawn.has(key));
       for (const key of wanted.keys()) drawn.set(key, { base: r, stroke });
     }
     const edits = [...r.edits, s], next = { ...r, edits };
     let kept = 0, all = 0;
     for (const [key, tile] of tilePlan(next, focus)) {
       const of = drawn.get(key);
-      if (!of || !solid(tile)) continue;
+      if (!of) continue;
       all++;
-      if (!onlyHills(next, tile) || !stillRight(of, tile, next)) continue;
+      // Weathered rock comes in blocks, every other hill as one height for each place.
+      if (tile.span === 8) expect(solid(tile)).toBe(brush.op === "erode");
+      if (solid(tile) && !onlyHills(next, tile) || !stillRight(of, tile, next)) continue;
       kept++;
-      expect(block({ ...r, edits: [...of.base.edits, of.stroke] }, tile)).toBe(block(next, tile));
+      const made = solid(tile) ? block : bytes;
+      expect(made({ ...r, edits: [...of.base.edits, of.stroke] }, tile)).toBe(made(next, tile));
     }
     expect(all).toBeGreaterThan(4);
     expect(kept / all).toBeGreaterThan(0.8);

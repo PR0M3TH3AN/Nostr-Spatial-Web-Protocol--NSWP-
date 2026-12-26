@@ -30,7 +30,7 @@ it("streams ordinary sculpting at a distance without pinning the entire edit his
   const brush=activeFocus(focus,{x:148,z:-148,radius:1000});
   expect(activeFocus(focus,{x:147,z:-147,radius:900},brush)).toBe(brush);
   const moved=streamedPlan(r,brush,initial.tiles,[],false);
-  expect(moved.tiles.has("18,0,-19")).toBe(true);
+  expect([...moved.tiles.values()].some(t=>t.x===144 && t.z===-152 && t.span===8)).toBe(true);
   expect(moved.tiles.size).toBeLessThan(240);
   expect(moved.removed.length).toBeGreaterThan(0);
   expect(moved.keys.length).toBeLessThan(moved.tiles.size);

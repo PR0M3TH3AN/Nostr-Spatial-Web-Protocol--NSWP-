@@ -86,8 +86,9 @@ it("keeps village water and cave layers across visits and admits the 320 m grid"
     }
     expect(plan.size).toBeLessThan(800);
   }
-  expect(edge.get("18,0,-18")?.span).toBe(8);
-  expect(initial.has("18,0,-18")).toBe(false);
+  const there=(plan:typeof edge)=>[...plan.values()].filter(t=>t.x===144 && t.z===-144).map(t=>t.span);
+  expect(there(edge)).toEqual([8]);
+  expect(there(initial)).not.toContain(8);
   const extra=[...edge.keys()].filter(k=>!initial.has(k));
   expect(extra.length).toBeGreaterThan(0);
   expect(extra.length).toBeLessThan(150);
