@@ -304,7 +304,7 @@ describe("a save left halfway, at the next visit", () => {
       const t = device();
       await halfway(t);
       const v = t.visit(async () => answer);
-      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 1000);
+      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 8000);
       expect([v.handed.length, t.owed().size], JSON.stringify(answer)).toEqual([asked, left]);
     }
   });
@@ -336,6 +336,17 @@ describe("a save left halfway, at the next visit", () => {
         // It isn't asked on and on while it is busy.
         expect([w.owed().size, v.handed.length], `later, ${why}: ${said}`).toEqual(left ? [3, 2] : [0, 3]);
       }
+    }
+  });
+
+  it("is still owed where they changed who is signed in while it was on its way, heard of before the answer or just after", async () => {
+    for (const after of [false, true]) {
+      const t = device();
+      const ids = await halfway(t);
+      const change = () => ((v.signer.pubkey = "f".repeat(64)), v.changed());
+      const v = t.visit(async () => (after ? void setTimeout(change, 200) : change(), { ok: false, why: "not-ours" }));
+      await vi.advanceTimersByTimeAsync(FINISH_AFTER_MS + 8000);
+      expect([v.handed.length, t.owed()]).toEqual([1, new Set(ids.slice(3))]);
     }
   });
 
@@ -500,7 +511,9 @@ describe("older saves a page names by their ids", () => {
       [null, 0, 2, "offline"],
     ] as [RelayPublished | null, number, number, string | undefined][]) {
       const t = library(3, { answer: async () => answer });
-      const got = await t.give();
+      const giving = t.give();
+      await vi.advanceTimersByTimeAsync(8000);
+      const got = await giving;
       expect([got.done, got.gone.length, got.left.length, t.handed.length, got.why], JSON.stringify(answer)).toEqual([0, gone, 3 - gone, handed, why]);
       // Ended for today, or for good in this visit: another list asks nobody anything.
       if (why !== "today" && why !== "unclaimed") continue;
@@ -556,6 +569,13 @@ describe("older saves a page names by their ids", () => {
       s.silent.add(quiet);
       expect([await s.give(), s.handed]).toEqual([{ done: 0, left: s.ids, gone: [], why: "offline" }, []]);
     }
+  });
+
+  it("a switch of who is signed in, heard of just after a no, puts nothing among those that are gone", async () => {
+    const t = library(3, { answer: async () => (setTimeout(() => (t.signer.pubkey = "f".repeat(64)), 200), { ok: false, why: "not-ours" }) });
+    const giving = t.give();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect([await giving, t.handed.length]).toEqual([{ done: 0, left: t.ids, gone: [], why: "signed-out" }, 1]);
   });
 
   it("end with the one who was signed in, and need a sign-in address that can", async () => {

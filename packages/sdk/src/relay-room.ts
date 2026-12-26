@@ -225,9 +225,12 @@ const fetchSaves = async (ids: readonly string[], from: readonly string[], who: 
   }
   return { found, said };
 };
+/** So long after "not ours" until it counts: the page may only then hear that someone else is signed in. */
+const SWITCH_MS = 1000;
 /**
  * One save of an earlier time, in the same line as what the person saves now, and holding that up no longer than another
  * would. `may` is asked as its turn comes. `elsewhere`: handed over meanwhile, by a page that read it: its answer comes there.
+ * `not-now` also where someone else is signed in by the time of a no: that says nothing of this save.
  */
 const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean, store: Store | null): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
   const turn = mine.last.then(async () => {
@@ -237,6 +240,9 @@ const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () =>
     mine.records.set(event.id, now);
     const answer = await s.relayPublish(event).catch(() => null);
     if (answer?.ok) now.said = "ok";
+    // "Not ours" is also what is said where someone else was signed in by then, and the page can hear of that a moment later.
+    if (answer?.why === "not-ours") await pause(SWITCH_MS);
+    if (!answer?.ok && s.pubkey !== event.pubkey) return mine.records.delete(event.id), "not-now" as const;
     // BitRelay full or busy as a whole is no fault of this one's.
     if (!answer?.said?.startsWith("restricted:") && unclear(answer)) noteTried(store, event.id, true);
     else if (answer?.ok || answer?.why === "not-ours" || settles(`rejected: ${answer?.said}`)) noteTried(store, event.id, false);

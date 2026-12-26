@@ -18664,6 +18664,7 @@ ${e.o.says}`;
     }
     return { found: found2, said: said3 };
   };
+  var SWITCH_MS = 1e3;
   var handOne = (s, mine, event, may, store2) => {
     const turn2 = mine.last.then(async () => {
       if (!may()) return "not-now";
@@ -18672,6 +18673,8 @@ ${e.o.says}`;
       mine.records.set(event.id, now);
       const answer = await s.relayPublish(event).catch(() => null);
       if (answer?.ok) now.said = "ok";
+      if (answer?.why === "not-ours") await pause(SWITCH_MS);
+      if (!answer?.ok && s.pubkey !== event.pubkey) return mine.records.delete(event.id), "not-now";
       if (!answer?.said?.startsWith("restricted:") && unclear(answer)) noteTried(store2, event.id, true);
       else if (answer?.ok || answer?.why === "not-ours" || settles(`rejected: ${answer?.said}`)) noteTried(store2, event.id, false);
       return answer;
