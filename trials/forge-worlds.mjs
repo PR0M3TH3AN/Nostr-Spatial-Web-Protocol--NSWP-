@@ -65,12 +65,12 @@ try {
   await a.button(/^Old mill ·/).click();
   await a.shot("world");
   await a.button("Delete world…").click();
-  await a.says(/Delete Old mill\? It leaves My Worlds on all your devices/);
+  await a.says(/Delete Old mill\? It goes from your account and all your devices/);
   await a.shot("ask");
   await a.button("Keep it").click();
   await a.button("Delete world…").click();
-  await a.button("Delete world").click();
-  await a.says("Deleted Old mill · Deleted worlds can bring it back for 30 days");
+  await a.button("Delete Old mill").click();
+  await a.says("Old mill was deleted. You can bring it back for 30 days.");
   assert.equal(await a.button(/^Old mill ·/).count(), 0);
   await a.shot("deleted");
   console.log("a world is deleted after one question, and can be kept at that question");
@@ -143,7 +143,7 @@ try {
   kept.slow = 1200;
   await d.panel.getByLabel("Save as", { exact: true }).fill("Meadow");
   await d.panel.getByRole("button", { name: "Apply Save as", exact: true }).click();
-  await d.says(/^Safe on this device\. Saving to your account: 2 of \d+\./);
+  await d.says(/^Safe on this device\. Saving Meadow to your account…/);
   await d.shot("large-going");
   const root = () => d.page.evaluate(() => window.__nswpTest.state.forge.root), first = await root();
   const note = (words) => d.page.waitForFunction((w) => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes(w), words, { polling: 50 });
@@ -152,7 +152,7 @@ try {
   await d.page.waitForFunction((was) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.root !== was, first);
   const second = await root();
   // Still on its way, so the next one waits behind it.
-  await note("Saving to your account: ");
+  await note("Saving Meadow to your account");
   // Whoever reads "Saved" closes the page: from here on it is never said before this very version is there. Both times are of one clock.
   const cameAt = new Map(), put = kept.db.set;
   kept.db.set = function (id, e) { if (!cameAt.has(id)) cameAt.set(id, Date.now()); return put.call(this, id, e); };

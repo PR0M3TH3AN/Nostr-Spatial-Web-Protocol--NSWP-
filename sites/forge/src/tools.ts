@@ -92,6 +92,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const kept = () => (f.inXR ? f.keeping?.said() : undefined);
   const actions: UiAction[] = [
     { id: "fg-kept", kind: "line", section: "forge", tone: () => kept()?.warn ? "warn" : "normal", label: () => { const s = kept(); return s ? whole(s.name) + (s.line ? " · " + s.line : "") : ""; }, hidden: () => !kept(), act() {} },
+    // Only looked at: a press on it moves nothing.
+    { id: "fg-kept-part", kind: "slider", section: "forge", label: () => { const s = kept(); return s?.also ? whole(s.also.name) + " is saving to your account" : "Saving"; }, hidden: () => !kept()?.also && kept()?.part === undefined,
+      slider: { max: () => 100, value: () => Math.round(100 * (kept()?.also?.part ?? kept()?.part ?? 0)), text: () => "" }, act() {} },
     { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
     ...[0, 1].map((n): UiAction => ({ id: "fg-kept-side-" + n, kind: "tile", section: "forge", hidden: () => !kept()?.two, picture: () => kept()?.two?.[n]?.picture() ?? null,
       label: () => { const side = kept()?.two?.[n]; return side ? side.label + " · " + side.small : ""; }, act: () => { if (n) void f.keeping?.press("see-other"); } })),
