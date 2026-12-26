@@ -414,6 +414,86 @@ test("BitRelay is still taking it in: said, and gone by itself once it has it", 
   expect(await page.until(() => /^Saved at /.test(page.f.keeping.said().more), 20_000)).toBe(true);
 }, 90_000);
 
+test("the room at BitRelay is full: Save pressed once more, with nothing changed, signs nothing and forgets nothing", async () => {
+  const page = await ready(), full = "Your BitRelay storage is full. Only public relays have this version.";
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async () => ({ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full: 10 MB kept." }) });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => page.f.keeping.said().more === full, 30_000)).toBe(true);
+  await page.until(() => !page.f.saving?.());
+  const note = small.raw.get(prefix + "full"), signed = account.signed.length, before = page.said.length;
+  expect(note).toBe("10000000");
+  await page.press("fg-save");
+  expect(await page.until(() => page.said.slice(before).some((s) => /^Saved(?! on this)/.test(s)), 30_000)).toBe(true);
+  expect([account.signed.length, small.raw.get(prefix + "full"), page.f.keeping.said().more]).toEqual([signed, note, full]);
+  expect(page.said.slice(before).filter((s) => /^Saved(?! on this)/.test(s))[0]).toMatch(/BitRelay storage is full/);
+}, 60_000);
+
+test("BitLogin gave no answer for BitRelay: it is asked again on this visit, a record at a time, and stops at the first that gets none", async () => {
+  const page = await ready();
+  let answers = false;
+  const asked: string[] = [];
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async (e: { id: string }) => (asked.push(e.id), answers ? { ok: true } : null) });
+  Object.assign((await import("../src/copies.js")).ASK_AGAIN, { gaps: [1], busy: 1 });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => page.said.some((s) => s.startsWith("Saved. More")), 30_000)).toBe(true);
+  const signed = account.signed.length, first = asked.length;
+  expect(page.f.keeping.said().more).toMatch(/BitRelay doesn't have it yet/);
+  expect(await page.until(() => asked.length > first, 10_000)).toBe(true);
+  // One for each round, never the whole save again.
+  expect(asked.length - first).toBeLessThan(3);
+  answers = true;
+  expect(await page.until(() => /^Saved at /.test(page.f.keeping.said().more), 20_000)).toBe(true);
+  expect([account.signed.length, small.raw.has("nswp:bitrelay-owed")]).toEqual([signed, false]);
+  const through = asked.length;
+  await new Promise((r) => setTimeout(r, 2500));
+  expect(asked.length).toBe(through);
+}, 90_000);
+
+for (const next of ["Save is pressed again", "another world is saved"]) test("BitRelay hasn't said yet, and " + next + ": what is known of the first one stays, and it still gets there", async () => {
+  const page = await ready(), lacking = () => JSON.parse(small.raw.get(prefix + "lacking") ?? "[]") as [string, string, string][];
+  let answers = false;
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async () => (answers ? { ok: true } : null) });
+  // The first round comes after the second save: the kit hands one record over three times in a visit at most.
+  Object.assign((await import("../src/copies.js")).ASK_AGAIN, { gaps: [22, 1], busy: 1 });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => lacking()[0]?.[2] === "later", 30_000)).toBe(true);
+  const first = lacking()[0]!, before = page.said.length;
+  if (next.startsWith("Save")) await page.press("fg-save");
+  else {
+    await page.draw(strokes(2));
+    await page.press("fg-as", "Harbor");
+  }
+  expect(await page.until(() => page.said.slice(before).some((s) => /^Saved(?! on this)/.test(s)), 30_000)).toBe(true);
+  // Longer than the first one waits between two looks.
+  await new Promise((r) => setTimeout(r, 6000));
+  expect(lacking()).toContainEqual(first);
+  answers = true;
+  expect(await page.until(() => !lacking().some(([world]) => world === first[0]), 40_000)).toBe(true);
+}, 120_000);
+
+test("BitLogin gave no answer for BitRelay, and the world was deleted on another device meanwhile: nothing of it is handed over again", async () => {
+  const page = await ready(), asked: string[] = [];
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async (e: { id: string }) => (asked.push(e.id), null) });
+  Object.assign((await import("../src/copies.js")).ASK_AGAIN, { gaps: [3, 1], busy: 1 });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => page.said.some((s) => s.startsWith("Saved. More")), 30_000)).toBe(true);
+  const { Cloud } = await import("../src/cloud.js"), other = new Cloud({ ...signer, canRelayPublish: false } as never);
+  other.waits = [0, 1, 1, 1];
+  const rows = await other.index();
+  await other.remove(rows[0]!.world, rows);
+  const before = asked.length;
+  await new Promise((r) => setTimeout(r, 6000));
+  expect(asked.slice(before)).toEqual([]);
+}, 90_000);
+
 test("two saves of one world: what comes of the older one doesn't take away what the newer one says", async () => {
   const page = await ready(), lacking = () => JSON.parse(small.raw.get(prefix + "lacking") ?? "[]") as [string, string, string][];
   let has = false, full = false, came = 0;
