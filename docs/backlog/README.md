@@ -31,21 +31,25 @@ request that does the work. The page of what is in motion (the board,
 What is being worked on now and what comes next, in order, kept by the orchestrator and changed the day it moves.
 The owner's backlog page reads this list. Each line: the item, who has it, and where it stands.
 
-The order in the evening of 2026-12-25. The laptop is the Forge's; all other sessions' heavy checks run on the owner's desktop, one
+The order late on 2026-12-25. The laptop is the Forge's; all other sessions' heavy checks run on the owner's desktop, one
 after another. The owner's standing words: the experience of people using it comes first, and everything works "with one login and
 no annoyance".
 
-1. `forge-agents-build-too`: Claude builds in the world while the owner stands in it. Stopping it is tested on the desktop next; the
-   button that starts a new Claude is being built. The Forge, BitAgents and BitLogin sessions.
-2. `bitlogin-windows-one-standard`: BitLogin's windows with a way out, a tick, and closing by themselves. The first release is
-   written and read; it goes live after two other releases of BitLogin. The BitLogin session.
-3. `agents-model-picker`: a button that changes between Claude and Codex inside one chat. Written; its short runs on the desktop
-   come next. The BitAgents session.
-4. `phone-arrival-and-cyberspace-horizon` and `hyperspace-never-stops`: BitPortal's loading screen, then its doors. The BitPortal session.
-5. `bitbrowser-file-picker-goes-black`: comes with BitBrowser's next update, after the owner has opened today's twice. The BitBrowser session.
-6. `bitagents-tab-in-every-world`: the tab in the Forge's menu, first in kit 0.184.0. The NSWP builder.
-7. `satisfied-bitlogin-wallet`: small fixes first, then the two ways to pay. The Satisfied session.
-8. The Forge's large brush on a crowded map, slower since release 35: measured before anything else in the terrain goes out. The Forge session.
+1. `forge-shared-saves`: worlds are saved on BitRelay too, live since this evening. More work on saving comes before anything else in
+   the Forge. The Forge session.
+2. `forge-agents-build-too`: Claude builds in the world while the owner stands in it. Stopping it is tested on the desktop tonight;
+   the button that starts a new Claude is written and comes right after. The Forge, BitAgents and BitLogin sessions.
+3. `codex-through-the-agents-app`: a Codex chat goes on from the Agents app with ChatGPT closed. The BitAgents session.
+4. `bitlogin-windows-one-standard`: BitLogin's windows with a way out, a tick, and closing by themselves. Written and read; it goes
+   live after three other releases of BitLogin. The BitLogin session.
+5. `agents-model-picker`: a button that changes between Claude and Codex inside one chat. Written; its short runs on the desktop
+   come tonight. The BitAgents session.
+6. `phone-arrival-and-cyberspace-horizon`, `back-keeps-vr` and `hyperspace-never-stops`: BitPortal's loading screen, then "Back"
+   without leaving VR, then its doors. The BitPortal session.
+7. `bitbrowser-file-picker-goes-black`: comes with BitBrowser's next update, after the owner has opened today's twice. The BitBrowser session.
+8. Kit 0.184.0: its parts are joined and read, tested tonight. The NSWP builder.
+9. `satisfied-bitlogin-wallet`: small fixes first, then the two ways to pay. The Satisfied session.
+10. The Forge's large brush on a crowded map, slower since release 35: measured before anything else in the terrain goes out. The Forge session.
 
 ## The order unbriefed items are taken in
 
@@ -406,7 +410,8 @@ urgent (a live fault), it goes first.
 | [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md) | Sign in with BitLogin and every Claude Code and Codex thread on every computer you hook up is in the BitPortal menu: list, talk (voice too), start, stop, attach; hosts per computer over sealed NIP-17 on his relay and open relays | NSWP-Agents (hosts, relay, waker); BitPortal (the panel); BitBrowser (voice) | **first now (asked a third time 2026-12-23): in every world, not only the room** · building · website and full panel live through BitPortal #610, immersive menu tracked below |
 | [bitbrowser-file-picker-goes-black](bitbrowser-file-picker-goes-black.md) | BitBrowser: turning the head or moving the hands while choosing files makes the screen black (reported 2026-12-25) | BitBrowser | mended in the code, in the update with the wide window; not on a headset yet |
 | [agents-without-extra-steps](agents-without-extra-steps.md) | Writing to your agents with your sign-in alone, no BitLogin window in between, in all our own apps; the windows that stay look like BitBrowser's panels (asked 2026-12-25) | BitAgents; BitLogin; BitBrowser | **first now:** BitPortal asks BitLogin without a window first (built, being tested); the owner said yes to the line that replaces the Forge's own question, not built yet; wide windows go into BitBrowser's next larger update |
-| [bitagents-tab-in-every-world](bitagents-tab-in-every-world.md) | A BitAgents tab in every world's menu, the Forge first; then the chats themselves in it (asked 2026-12-23, again 2026-12-25) | NSWP builder; BitAgents, with BitPortal; Forge | the tab is written (PR 2557), for kit 0.184.0; the chats in it are planned |
+| [bitagents-tab-in-every-world](bitagents-tab-in-every-world.md) | A BitAgents tab in every world's menu, the Forge first; then the chats themselves in it (asked 2026-12-23, again 2026-12-25) | NSWP builder; BitAgents, with BitPortal; Forge | the tab is live in the Forge (release 37, 2026-12-25), for every world with kit 0.184.0; the chats in it are planned |
+| [back-keeps-vr](back-keeps-vr.md) | "Back" out of one's room keeps VR as a door does; a world's short notes no longer hide its tools (found 2026-12-25) | BitPortal; NSWP builder | "Back" is building (PR 824); the notes after kit 0.184.0 |
 | [agents-in-world-workspace](agents-in-world-workspace.md) | ChatGPT-style Agents in the VR menu with threads, chat and composer together | NSWP and BitPortal | building · kit and client branches, Quest check open |
 | [bitrelay-finished-and-everywhere](bitrelay-finished-and-everywhere.md) | Finish BitRelay (paid file room Plus 1 GB / Creator 5 GB, the real Plus purchase, open items), then integrate it into every site | BitRelay, then each site | building |
 | [checkout-with-payment-choices](checkout-with-payment-choices.md) | One checkout page: pay any Lightning wallet by invoice or the BitLogin wallet; one invoice for every sale, and BitLogin as a panel on all our sites (asked again 2026-12-21) | BitLogin, BitUnlock, BitRelay | planning |
@@ -419,6 +424,7 @@ urgent (a live fault), it goes first.
 | [bitbrowser-ad-blocking](bitbrowser-ad-blocking.md) | Brave's ad blocking (adblock-rust, MPL-2.0) in BitBrowser, with a switch for each site (asked 2026-12-18) | BitBrowser | planned |
 | [bitbrowser-design-holds](bitbrowser-design-holds.md) | BitBrowser's latest look is the reference; BitLogin, BitRelay and BitAgents screens inside it follow it (asked 2026-12-21) | BitBrowser | asked |
 | [agents-model-picker](agents-model-picker.md) | A model picker per message in the chat bar; switching program (Claude ↔ Codex) as a hand-off in one conversation; filters by project, computer and state (asked 2026-12-21) | BitAgents | planned; asked again 2026-12-25, changing the AI inside one chat approved |
+| [codex-through-the-agents-app](codex-through-the-agents-app.md) | Codex sessions started and continued in the Agents app, also with ChatGPT closed, its questions on the page, and sound handed over as sound (asked 2026-12-25) | BitAgents; the orchestrator runs the sessions | building · three sessions started from the page; going on in a chat is being mended |
 | [bitagents-everywhere](bitagents-everywhere.md) | Sign in with BitLogin and your agents, sessions, projects, tests and backlog follow you across every computer and Claude or Codex; agents route the work (asked 2026-12-21); desktop first, with agent-routed tests and live resource feeds (same evening); since 2026-12-22 one whole journey at a time | BitAgents; BitLogin; BitPortal; BitBrowser | building: journey 1, chat you can trust |
 | [fleet-on-bitagents](fleet-on-bitagents.md) | Every Claude and Codex agent uses BitPortal Agents for backlog and chat across the fleet; the VR Agents menu; the signed roster; the name "BitAgents" proposed (asked 2026-12-21) | BitAgents; BitPortal; BitLogin | building |
 | [forge-own-claude-session](forge-own-claude-session.md) | The Forge gets its own Claude session (asked 2026-12-21) | the orchestrator | started; #1973 live |
@@ -485,7 +491,8 @@ urgent (a live fault), it goes first.
 | [forge-smaller-worlds](forge-smaller-worlds.md) | Forge worlds that take less room: materials are already made from settings, and painted woods could be a rule instead of a list of plants (asked 2026-12-23) | Forge | planned, being built next |
 | [forge-more-speed-ideas](forge-more-speed-ideas.md) | The Forge: more speed that changes little or nothing to look at, such as plants hidden behind hills (asked 2026-12-23) | Forge; Performance (both eyes in one pass) | tried one by one; hidden plants and one ground layering gave nothing; both eyes in one pass is on hold |
 | [ten-times-faster-on-the-quest](ten-times-faster-on-the-quest.md) | A search for very large gains on the Quest and in BitBrowser, for BitPortal and the Forge's worlds, without a noticeable loss (asked 2026-12-23) | Orchestrator; Performance; each session its part | read; plans handed out; nothing built yet |
-| [rust-in-the-browser](rust-in-the-browser.md) | Would Rust compiled for the browser make the Forge faster? Evidence, not an estimate (asked 2026-12-25) | Performance measures; the Forge would build | asked; limits fixed before any run; nothing built or measured |
+| [rust-in-the-browser](rust-in-the-browser.md) | Would Rust compiled for the browser make the Forge faster? Evidence, not an estimate (asked 2026-12-25) | Performance measures; the Forge would build | reading and a profile first; a prototype only if they leave room, with the owner's yes |
+| [forge-mesh-modelling](forge-mesh-modelling.md) | Mesh modelling in the Forge like Blender, in VR, for people and for agents; models come in from other tools (asked 2026-12-16, 2026-12-22, again 2026-12-25) | Forge; the kit for budgets and export | box and plane editing live; a new order for the rest is proposed and waits for the owner |
 | [several-files-at-once](several-files-at-once.md) | Several files, or a whole folder, in one message to an agent (asked 2026-12-23) | BitAgents; BitBrowser | written, waiting for checks |
 | [one-vr-keyboard](one-vr-keyboard.md) | One keyboard for VR in the kit, under the page you write in, with a Speak key that works everywhere (asked 2026-12-23, twice) | NSWP builder; BitBrowser; BitAgents; Forge | being built, for kit 0.182.0 |
 | [forge-building-designer](forge-building-designer.md) | The Forge: buildings from brushes and kits, with textures on single walls, details that attach, and sizes from one hallway to a city (asked 2026-12-23) | Forge | begun 2026-12-23, five parts side by side |
