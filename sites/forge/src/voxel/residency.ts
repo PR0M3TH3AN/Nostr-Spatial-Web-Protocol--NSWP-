@@ -181,6 +181,28 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
   });
 }
 
+/**
+ * Hills alone, with no river, floor or tunnel in or right beside them: what a preview makes of these is all there is to make. A
+ * river is cut anew for the whole of a stroke.
+ */
+export function onlyHills(r:Recipe,t:Tile) {
+  return (!solid(t) || (t.span===base && t.edges.every(e=>e===.25))) && alone(r,t,true);
+}
+/** Solid ground at full detail, with no river or floor in or right beside it. A tunnel may run through: later hills lift it as a whole. */
+export function solidAlone(r:Recipe,t:Tile) {
+  return t.span===base && !t.surface && t.edges.every(e=>e===.25) && alone(r,t,false);
+}
+function alone(r:Recipe,t:Tile,hills:boolean) {
+  const {contacts,limits}=index(r);
+  for(let i=t.x/base-1;i<=(t.x+t.span)/base;i++)for(let j=t.z/base-1;j<=(t.z+t.span)/base;j++)
+    if(contacts.has(i*128+j) || (hills && limits.has(i*128+j)))return false;
+  return true;
+}
+/** Whether a piece is made of blocks in layers. The others are one height for each place. */
+export const solid=(t:Patch)=>!t.surface && (t.span===base || !!t.volume);
+/** How far beside its own ground a piece can still see a stroke (mm): one sample for the light, two at a seam to a coarser one. */
+export const pieceHalo=(t:Patch,s:Stroke)=>t.span*1000/32*(t.edges.some(e=>e>.25)?2:1)+(s.profile || s.op==="smooth" || s.op==="erode"?0:1000);
+
 // On mixed-resolution borders both meshes follow
 // one piecewise-linear profile, including extra horizontal crossings.
 // Preserve all vertical crossings on the matching volumetric edges.
@@ -397,7 +419,11 @@ export function activeFocus(eye:Focus,brush:Focus|undefined,prior?:Focus,scale=1
 // again per point would repeatedly move every seam underneath the stroke.
 // Project a segment onto whole columns with a halo for shared normals.
 // New peaks or cuts can cross an unoccupied vertical layer before commit.
-export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Stroke,wanted:Map<string,Tile>) {
+/**
+ * A flat piece can't show a tunnel. Where one reaches it, solid ones take its place, under the names they have in the finished
+ * ground. `over` hears which flat piece each of them stands for, and `there` says which already stand.
+ */
+export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Stroke,wanted:Map<string,Tile>,over?:Map<string,string>,there?:(key:string)=>boolean) {
   const [x0,y0,z0,x1,y1,z1]=strokeBox(segment);
   const residentOnly=segment.profile && y1-y0>32000 && r.boundsMm[4]>24000;
   // tilePlan emits the layers in a column consecutively.
@@ -407,12 +433,27 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
     if(!residentOnly && previous && previous.x===x && previous.z===z)continue;
     previous=tile;
     const stride=span*1000, step=stride/32;
-    const halo=tile.edges.some(e=>e>.25)?step*2:step;
+    const halo=pieceHalo(tile,segment);
     if(x*1000>x1+halo || z*1000>z1+halo || x*1000+stride<x0-halo || z*1000+stride<z0-halo)continue;
-    if(tile.surface || (span>base && !tile.volume)){
-      // A height grid cannot preview an undercut. Leave it in place
-      // until the atomic commit switches to the volumetric mesher.
-      if(segment.profile)wanted.set(tileKey(tile,0),tile);
+    if(!solid(tile)){
+      const flat=tileKey(tile,0);
+      if(segment.profile)wanted.set(flat,tile);
+      // From far away a tunnel is thinner than the samples, and a very large sphere takes hundreds of blocks at every step:
+      // those come with the finished ground.
+      else if(over && segment.radiusMm<=8000 && span<=(segment.radiusMm<500?8:segment.radiusMm<2000?16:32)){
+        const {surface:_,...rest}=tile, block:Tile=span>base?{...rest,volume:true}:rest, layers=new Set(occupiedLayers(r,block));
+        const low=Math.floor((y0-halo)/stride), high=Math.floor((y1+halo)/stride);
+        for(let cy=low;cy<=high;cy++)if(cy>=Math.floor(r.boundsMm[1]/stride) && cy<Math.ceil(r.boundsMm[4]/stride))layers.add(cy);
+        // The finished plan makes a flat piece solid from a metre away (`dependencies`): here the same ones. What is solid already
+        // is made again as far as it can see the stroke.
+        const near=x*1000<=x1+1000 && z*1000<=z1+1000 && x*1000+stride>=x0-1000 && z*1000+stride>=z0-1000;
+        if(!near && ![...layers].some(cy=>there?.(tileKey(block,cy))))continue;
+        for(const cy of layers){
+          const key=tileKey(block,cy);
+          over.set(key,flat);
+          if(cy>=low && cy<=high || !there?.(key))wanted.set(key,{...block,cy});
+        }
+      }
       continue;
     }
     // Never request every vertical layer of a mountain for a moving hand.
@@ -424,8 +465,8 @@ export function previewTiles(r:Recipe,tiles:ReadonlyMap<string,Tile>,segment:Str
       if((tile.cy+1)*stride+step>=y0 && tile.cy*stride-step<=y1)wanted.set(tileKey(tile,tile.cy),tile);
       continue;
     }
-    const first=Math.max(Math.floor(r.boundsMm[1]/stride),Math.floor((y0-step-1)/stride));
-    const last=Math.min(Math.ceil(r.boundsMm[4]/stride)-1,Math.floor((y1+step)/stride));
+    const first=Math.max(Math.floor(r.boundsMm[1]/stride),Math.floor((y0-halo-1)/stride));
+    const last=Math.min(Math.ceil(r.boundsMm[4]/stride)-1,Math.floor((y1+halo)/stride));
     for(let cy=first;cy<=last;cy++)wanted.set(tileKey(tile,cy),{...tile,cy});
   }
 }

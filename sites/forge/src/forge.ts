@@ -102,6 +102,7 @@ import { putModel, assetId, studioStamps } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
+import { stillRight, type Drawn } from "./voxel/drawn.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
@@ -299,6 +300,7 @@ export class Forge {
       this.approachDistrict(0,0);
     }
     if(this.tiles || this.stream?.spatial)this.updateAdaptive(eye);
+    void this.lighten();
     if(!this.switching)this.horizon.sync(this.stream);
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
@@ -1061,11 +1063,23 @@ export class Forge {
   private requested = 0;
   private historyLength = 0;
   private readonly previews = new Map<string, THREE.Mesh | null>();
+  /** Of which ground each preview was made (voxel/drawn.ts). */
+  private readonly made = new Map<string, Drawn>();
+  /** Previews that are the finished ground of the stroke being finished: nothing throws them away any more. */
+  private readonly finished = new Map<string, THREE.Mesh>();
+  /** Pieces kept as they were drawn, still without lighter copies for a distance. */
+  private readonly heavy = new Set<string>();
+  private lightening = false;
+  private landedAt = 0;
+  /** A preview of the stroke in the hand had to go: it is drawn anew as a whole. */
+  private lost = false;
   private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; under?:boolean; over?:boolean } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
   private previewPlan?: Map<string,Tile>;
+  /** Solid pieces of a tunnel being drawn, and the flat piece each stands for. That one is hidden for as long. */
+  private readonly over = new Map<string,string>();
   private previewBusy = false;
   private previewWanted: Stroke[] = [];
   /** The stroke let go of last, until its finished ground is there or anything else changes the ground: its last preview may still land. */
@@ -1259,6 +1273,8 @@ export class Forge {
     initialSwapMs: 0,
     chunks: 0,
     hillHits: 0,
+    /** Pieces of finished strokes that were the finished ground already as they were drawn. */
+    kept: 0,
     bytes: 0,
     triangles: 0,
   };
@@ -1455,11 +1471,31 @@ export class Forge {
     return a.mesh ? terrainMesh(a.key,a.mesh,this.recipe().grid,this.blockout.terrainMaterial(a.mesh.worn)) : null;
   }
 
-  private clearPreviews(): void {
+  /** `past`: these strokes are finished ground now, and what was drawn on top of them in the meantime stays. */
+  private clearPreviews(past?: { edits: readonly Stroke[]; tiles?: ReadonlyMap<string, Tile> }): void {
+    this.lost = false;
+    const n = past?.edits.length ?? 0, stay = new Map<string, THREE.Mesh | null>();
     for (const [key, mesh] of this.previews) {
+      const base = this.made.get(key)?.base.edits;
+      if (this.finished.get(key) === mesh && mesh) {
+        if (!past) stay.set(key, mesh);
+        continue;
+      }
+      if (past && this.stroke && base && n && base.length >= n && base[n - 1] === past.edits[n - 1] && (past.tiles?.has(key) || past.tiles?.has(this.over.get(key) ?? ""))) {
+        stay.set(key, mesh);
+        continue;
+      }
+      if (this.stroke && (!base || this.made.get(key)!.stroke.id === this.stroke.s.id)) this.lost = true;
       if (mesh) {
         mesh.removeFromParent();
         mesh.geometry.dispose();
+      }
+      // Under a line that is given up lies the one before it, which is on its way in.
+      const under = this.finished.get(key);
+      if (under && !past) {
+        under.visible = true;
+        stay.set(key, under);
+        continue;
       }
       const original = this.meshes.get(key);
       if (original) original.visible = true;
@@ -1467,22 +1503,77 @@ export class Forge {
     const previewed=this.previews.size>0;
     this.blockout.planting.restore();
     this.previews.clear();
+    for (const [key, mesh] of stay) this.previews.set(key, mesh);
+    for (const key of this.made.keys()) if (!stay.has(key)) this.made.delete(key);
     this.previewPlan=undefined;
     if(previewed)this.blockout.followSoil();
-    this.previewField = null;
+    for (const [key, flat] of this.over) if (!stay.has(key)) {
+      this.over.delete(key);
+      const mesh = this.meshes.get(flat);
+      if (mesh) mesh.visible = !this.previews.has(flat);
+    }
+    for (const flat of this.over.values()) { const mesh = this.meshes.get(flat); if (mesh) mesh.visible = false; }
+    if (!stay.size || !past) this.previewField = null;
     this.ending = null;
   }
 
+  /** The stroke whose ground was kept didn't come in after all. */
+  private dropFinished(): void {
+    for (const [key, mesh] of this.finished) if (this.previews.get(key) !== mesh) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    this.finished.clear();
+  }
+
+  /** The line in the hand stays on the table while the one before it comes in. Its plants stand on it again. */
+  private liftPreviewed(): void {
+    const columns = new Set<number>();
+    for (const key of this.previews.keys()) {
+      const tile = this.tiles?.get(key) ?? this.tiles?.get(this.over.get(key) ?? "");
+      if (tile) for (let i = tile.x / 8; i < (tile.x + tile.span) / 8; i++) for (let j = tile.z / 8; j < (tile.z + tile.span) / 8; j++) columns.add(i * 128 + j);
+    }
+    this.blockout.planting.preview(columns, this.blockout.soil!, this.blockout.halfExtent);
+    this.blockout.followSoil();
+  }
+
+  /** Pieces kept as they were drawn get their lighter copies in a pause, a few at a time: the ground is the same. */
+  private async lighten(): Promise<void> {
+    if (!this.heavy.size || this.lightening || !this.ready || this.stream || performance.now() - this.landedAt < 600) return;
+    const r = this.recipe(), tiles = this.tiles, keys: string[] = [];
+    for (const key of this.heavy) {
+      if (!this.meshes.has(key) || !tiles?.has(key)) this.heavy.delete(key);
+      else if (keys.push(key) === 8) break;
+    }
+    if (!keys.length) return;
+    this.lightening = true;
+    try {
+      const answers = await this.jobs.run(r, keys, false, undefined, undefined, false, tiles);
+      if (this.ready && this.recipe() === r && this.tiles === tiles) this.draw(answers.filter((a) => this.heavy.has(a.key)), false, true);
+    } catch { this.heavy.clear(); }
+    finally { this.lightening = false; }
+  }
+
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
-  private draw(answers: MeshAnswer[], preview: boolean, refining=false,prepared?:(THREE.Mesh|null)[]): void {
+  private draw(answers: MeshAnswer[], preview: boolean, refining=false,prepared?:(THREE.Mesh|null)[],of?:Drawn,past?:{edits:readonly Stroke[];tiles?:ReadonlyMap<string,Tile>}): void {
     const start = performance.now();
     if(!preview){
-      if(!refining&&answers.length)this.blockout.atmosphere.invalidate();
+      if(!refining&&(answers.length||this.finished.size))this.blockout.atmosphere.invalidate();
       this.terrainSample.invalidate();
       this.terrainBatches.dirty=true;
     }
     const staged = prepared??answers.map((a) => this.makeMesh(a));
-    if (!preview) this.clearPreviews();
+    if (!preview) {
+      this.clearPreviews(past);
+      for (const [key, mesh] of this.finished) {
+        const old = this.meshes.get(key);
+        if (old) { old.removeFromParent(); old.geometry.dispose(); }
+        this.meshes.set(key, mesh);
+        mesh.visible = !this.previews.has(key);
+        this.heavy.add(key);
+      }
+      this.finished.clear();
+    }
     const target = preview ? this.previews : this.meshes;
     answers.forEach((a, i) => {
       if (!refining && a.hillHit) this.stats.hillHits++;
@@ -1497,7 +1588,8 @@ export class Forge {
         this.stats.chunkMs.push(a.fieldMs + a.meshMs);
       }
       const old = target.get(a.key);
-      if (old) {
+      if (old && preview && this.finished.get(a.key) === old) old.visible = false;
+      else if (old) {
         old.removeFromParent();
         if(refining)this.retired.push(old.geometry);
         else old.geometry.dispose();
@@ -1507,7 +1599,12 @@ export class Forge {
         const original = this.meshes.get(a.key);
         if (original) original.visible = false;
         this.previews.set(a.key, m);
-      } else if (m) this.meshes.set(a.key, m);
+        if (of && !a.slow) this.made.set(a.key, of); else this.made.delete(a.key);
+      } else if (m) {
+        this.meshes.set(a.key, m);
+        m.visible = !this.previews.has(a.key);
+        this.heavy.delete(a.key);
+      }
       else this.meshes.delete(a.key);
       if (m) this.group.add(m);
     });
@@ -1792,10 +1889,11 @@ export class Forge {
     if (this.previewBusy || !this.stroke || !this.previewWanted.length) return;
     const r=this.editBase(), segments=this.previewWanted.splice(0);
     let patches: Map<string,Tile>|undefined;
+    const over=new Map<string,string>();
     let send: string[];
     if(this.tiles){
       patches=new Map();
-      for(const part of segments)previewTiles(r,this.tiles,part,patches);
+      for(const part of segments)previewTiles(r,this.tiles,part,patches,over,key=>this.previews.has(key));
       send=[...patches.keys()];
     }else send=[...new Set(segments.flatMap(part=>chunksTouched(r,part).map(keyOf)))];
     if (!send.length) return;
@@ -1823,7 +1921,12 @@ export class Forge {
           this.clearPreviews();
           return;
         }
-        this.draw(answers, true);
+        this.draw(answers, true, false, undefined, { base: r, stroke: extra });
+        for(const [key,flat] of over)if(this.previews.has(key)){
+          this.over.set(key,flat);
+          const mesh=this.meshes.get(flat);
+          if(mesh)mesh.visible=false;
+        }
         this.lightLine(extra);
         if(!this.stroke)this.fresh?.release(performance.now());
         const columns=new Set<number>();
@@ -1833,7 +1936,11 @@ export class Forge {
           const prior=this.previewPlan??this.tiles!;
           let extended:Map<string,Tile>|undefined;
           for(const [key,tile] of patches){
-            if(!prior.has(key))(extended??=new Map(prior)).set(key,tile);
+            if(!prior.has(key)){
+              (extended??=new Map(prior)).set(key,tile);
+              const flat=over.get(key);
+              if(flat)extended.delete(flat);
+            }
             const {x,z,span}=tile;
             for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++)columns.add(i*128+j);
           }
@@ -2521,7 +2628,9 @@ export class Forge {
       // A committed swap clears every preview. Show the stroke still being
       // drawn again, now on the ground that just landed.
       const st = this.stroke;
-      if (st) this.preview({ ...st.s, pointsMm: st.s.pointsMm.slice() });
+      if (!st) continue;
+      if (this.previews.size && !this.lost) this.liftPreviewed();
+      else this.preview({ ...st.s, pointsMm: st.s.pointsMm.slice() });
     }
   }
 
@@ -2577,7 +2686,7 @@ export class Forge {
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
     if (kind !== "commit") this.ending = null;
-    let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [], opened: Opened | undefined;
+    let preparedAt = start, meshedAt = start, kept = 0, made: MeshAnswer[] = [], opened: Opened | undefined;
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;
     const remapping=kind==="load" && resizing && r.boundsMm[3]===previous.boundsMm[3];
@@ -2653,7 +2762,18 @@ export class Forge {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
       if (!prepared && !crossing && new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
-      const mesh = () => this.jobs.run(r, plan?.keys ?? keys, false, undefined, repaint, false, plan?.tiles);
+      // What the hand has drawn is the finished ground, wherever nothing that came later reaches it.
+      if(kind==="commit" && prepared && plan && !this.stream && r.boundsMm[4]===previous.boundsMm[4]){
+        const hills=new Set(prepared.hills);
+        for(const key of [...hills,...prepared.blocks]){
+          const drawn=this.previews.get(key),of=this.made.get(key);
+          if(drawn && of && stillRight(of,plan.tiles.get(key)!,r,!hills.has(key)))this.finished.set(key,drawn);
+        }
+      }
+      kept=this.finished.size;
+      if(kept)this.stats.kept+=kept;
+      const making=plan && kept ? plan.keys.filter(key=>!this.finished.has(key)) : plan?.keys;
+      const mesh = () => this.jobs.run(r, making ?? keys, false, undefined, repaint, false, plan?.tiles);
       let batch = crossing ? Promise.resolve(crossing.answers) : interfaceOnly || !ground ? Promise.resolve([]) : mesh();
       if (!this.built && kind === "load") {
         batch = batch.catch(error => {
@@ -2679,7 +2799,7 @@ export class Forge {
       if (stood) this.tops.set(r, stood);
       meshedAt = performance.now();
       made = answers;
-      if (!valid()) return false;
+      if (!valid()) { this.dropFinished(); return false; }
       if (cover) {
         opened = await this.stageOpening(r, answers, cover, valid);
         if (!opened) return false;
@@ -2708,7 +2828,7 @@ export class Forge {
         }
       }else if(!interfaceOnly){
         if(crossing)for(const m of crossing.meshes)if(m)m.castShadow=true;
-        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes);
+        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes,undefined,kind==="commit"?{edits:r.edits,tiles:plan?.tiles}:undefined);
         if(opened)opened.meshes=[];
         if(crossing){
           this.stream?.cancel();
@@ -2754,6 +2874,7 @@ export class Forge {
     } catch (err) {
       for(const m of opened?.meshes??[])m?.geometry.dispose();
       opened?.maps.dispose();
+      this.dropFinished();
       this.clearPreviews();
       this.refuse("Ground unchanged. " + String(err),{
         operation:kind==="layout"||kind==="commit"?"edit":kind,
@@ -2804,7 +2925,8 @@ export class Forge {
       this.historyLength = history.length;
     } else if (kind === "commit") {
       this.stats.strokeMs.push(ms);
-      this.strokeClock.land(r.edits.at(-1)?.id ?? 0, { started: start, prepared: preparedAt, meshed: meshedAt }, performance.now(), made);
+      this.strokeClock.land(r.edits.at(-1)?.id ?? 0, { started: start, prepared: preparedAt, meshed: meshedAt, kept }, performance.now(), made);
+      this.landedAt=performance.now();
       // The finished ground of a line: lit once more, unless they are drawing the next one already.
       const last=r.edits.at(-1);
       if(last && !this.stroke){this.lightLine(last);this.fresh?.release(performance.now());}
