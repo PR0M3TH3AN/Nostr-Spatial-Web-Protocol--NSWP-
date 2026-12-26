@@ -428,7 +428,8 @@ try {
   // `unseen`: the drawing's last moments that weren't on the table yet as the hand let go. A hand at rest counts too, so it is the most it can be.
   for (const text of await ev(() => { const { ends, batches } = window.__forge.strokes(); return ends.slice(-12).map((e, i) => {
     const after = (v) => (v === undefined ? "-" : Math.round(v - e.released)), own = batches.filter((b) => b.drawn >= e.began && b.drawn <= e.released), behind = own.map((b) => (b.shown ?? b.drawn) - b.asked).sort((a, b) => a - b);
-    return `     LINES ${["heapSmall", "riverLarge", "heapLarge", "smallAfterLarge"][Math.floor(i / 3)]} ${i % 3 + 1}: finished ${after(e.shown)} · prepared ${after(e.prepared)} meshed ${after(e.meshed)} · ${e.patches} pieces, helpers ${Math.round(e.workMs)} · ${own.length} previews, behind ${Math.round(behind[behind.length >> 1] ?? 0)} at most ${Math.round(behind.at(-1) ?? 0)}, unseen ${own.length ? Math.round(e.released - Math.max(...own.map((b) => b.sent))) : "all"}`;
+    const last = batches.find((b) => b.sent <= e.released && b.drawn > e.released && b.asked >= e.began && b.drawn < (e.drawn ?? Infinity));
+    return `     LINES ${["heapSmall", "riverLarge", "heapLarge", "smallAfterLarge"][Math.floor(i / 3)]} ${i % 3 + 1}: finished ${after(e.shown)} · prepared ${after(e.prepared)} meshed ${after(e.meshed)} · ${e.patches} pieces, helpers ${Math.round(e.workMs)} · ${own.length} previews, behind ${Math.round(behind[behind.length >> 1] ?? 0)} at most ${Math.round(behind.at(-1) ?? 0)}, unseen ${own.length ? Math.round(e.released - Math.max(...own.map((b) => b.sent))) : "all"}${last ? `, another landed at ${after(last.shown)}, then unseen ${Math.round(e.released - last.sent)}` : ""}`;
   }); })) console.log(text);
   if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, JSON.stringify([drawn, dense], null, 1));
   sends = 0; takes = false;
