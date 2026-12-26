@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { account, open, pubkey, signer } from "./worlds-page.js";
+import { account, first, open, pubkey, signer } from "./worlds-page.js";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
@@ -21,6 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   signer.state = "locked";
+  first.answer = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -34,7 +35,7 @@ function device() {
   vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 }
 type Page = Awaited<ReturnType<typeof open>>;
-const listed = async (page: Page) => expect(await page.until(() => /account revisions/.test(page.line())), page.line()).toBe(true);
+const listed = async (page: Page) => expect(await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line())), page.line()).toBe(true);
 /** Draws two strokes, and presses Save: neither the device nor the account takes it. */
 async function unkept() {
   const page = await open(bare);
@@ -142,7 +143,9 @@ test("the tab refuses too: the page stays, hidden, with one card, and goes only 
   const page = await unkept(), name = page.f.keeping.said().name, { reload, seen } = shut(page);
   expect([reload.mock.calls.length, seen]).toEqual([0, [true]]);
   expect(page.all()).toEqual(card);
-  expect(page.all().join() + page.line()).not.toContain(name);
+  expect(page.all().join()).not.toContain(name);
+  // Not even how many worlds that account has.
+  expect(page.line()).toBe("");
   expect(page.f.keeping.said()).toBeUndefined();
   expect(page.f.leavingCosts()).toBe(true);
   page.press("fg-alone-leave");
@@ -192,6 +195,40 @@ test("the same account comes back to the page: everything is there, still not sa
   await page.press("fg-save");
   expect(await page.until(() => account.db.size && !page.f.leavingCosts()), [...page.said, ...page.warned].join(" | ")).toBe(true);
 }, 40_000);
+
+test("somebody else signs in while one waits in the tab: they read the same line, and closing the tab asks", async () => {
+  const before = await unkept(), name = before.f.keeping.said().name;
+  goes(before);
+  const page = await open(bare, true);
+  expect(await page.until(() => page.label("fg-waits"))).toBe(true);
+  page.said.length = 0;
+  signer.pubkey = other;
+  page.signIn();
+  await listed(page);
+  expect(page.label("fg-waits")).toMatch(/^A drawing here isn't saved anywhere yet\./);
+  expect(page.f.leavingCosts()).toBe(true);
+  expect(page.said.join() + page.all().join()).not.toContain(name);
+  // It was said once, and it is still there for its own account.
+  expect([page.said.some((s) => /isn't saved anywhere/.test(s)), tab.raw.size]).toEqual([false, 1]);
+}, 30_000);
+
+test("a page that opens for its own account says nothing of somebody's drawing before BitLogin has answered", async () => {
+  const before = await unkept(), name = before.f.keeping.said().name;
+  goes(before);
+  let answers = () => {};
+  first.answer = new Promise((done) => (answers = done));
+  const page = await open(bare, true);
+  await page.until(() => false, 300);
+  // The question on closing names nothing, and is there from the first moment on.
+  expect([page.label("fg-waits"), page.f.leavingCosts()]).toEqual(["", true]);
+  full = false;
+  device();
+  page.signIn();
+  answers();
+  expect(await page.until(() => page.said.includes(name + " is back. It's on this device now.")), page.said.join(" | ")).toBe(true);
+  await listed(page);
+  expect([page.said.some((s) => /isn't saved anywhere/.test(s)), page.label("fg-waits"), tab.raw.size]).toEqual([false, "", 0]);
+}, 30_000);
 
 test("the tab was closed: a new one says nothing of a drawing, to anybody", async () => {
   goes(await unkept());

@@ -12,6 +12,7 @@ const VERSIONS = 10;
 /** A list read this lately still says what is in the account (ms): at the first question of a record, and at every later one. */
 const FRESH = { first: 10_000, later: 60_000 };
 const DAY = 86_400_000;
+type Wait = { misses: number; until: number };
 
 export interface HandPage {
   rows(): Entry[];
@@ -34,7 +35,7 @@ export interface HandPage {
  * Nothing is said of it, and nothing cleared for it.
  */
 export class Handing {
-  /** Versions that need nothing more: BitRelay has all of it, or never will. */
+  /** Versions BitRelay has in full. */
   private given: Looked;
   private untold = new Set<string>();
   private made = new Map<string, string[]>();
@@ -44,7 +45,8 @@ export class Handing {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   constructor(private store: Pick<Storage, "getItem" | "setItem">, private prefix: string, private page: HandPage) {
-    this.given = new Looked(store, prefix + "handed");
+    // Check earlier visits' shorter notes once more, under the usual visit limits.
+    this.given = new Looked(store, prefix + "handed", 24);
   }
   start() {
     if (!this.timer) this.in(HAND.arrived);
@@ -71,6 +73,35 @@ export class Handing {
       /* Then the next visit tries one record more. */
     }
   }
+  private waits(rows: Entry[]) {
+    const waits = new Map<string, Wait>(), listed = new Set(rows.map((r) => r.event));
+    try {
+      const saved: unknown = JSON.parse(this.store.getItem(this.prefix + "hand-waits") ?? "[]");
+      if (Array.isArray(saved)) for (const item of saved) {
+        if (!Array.isArray(item)) continue;
+        const [event, misses, until] = item;
+        if (listed.has(event) && Number.isInteger(misses) && misses > 0 && Number.isSafeInteger(until) && until <= Date.now() + DAY)
+          waits.set(event, { misses, until });
+      }
+    } catch {
+      /* The next visit can ask again. */
+    }
+    return waits;
+  }
+  private later(waits: Map<string, Wait>, event: string) {
+    // Try once at the very next visit. Repeated misses wait ten minutes, twenty, up to a day.
+    const misses = Math.min(10, (waits.get(event)?.misses ?? 0) + 1);
+    const pause = misses === 1 ? 0 : Math.min(DAY, 600_000 * 2 ** (misses - 2));
+    waits.set(event, { misses, until: Date.now() + pause });
+    this.untold.add(event);
+  }
+  private remember(waits: Map<string, Wait>) {
+    try {
+      this.store.setItem(this.prefix + "hand-waits", JSON.stringify([...waits].map(([event, w]) => [event, w.misses, w.until])));
+    } catch {
+      /* Only the pause between visits is lost. */
+    }
+  }
   /** One list. In how many seconds the next one may go; nothing: not in this visit. */
   async next(): Promise<number | undefined> {
     if (this.stopped || this.left <= 0) return;
@@ -78,18 +109,20 @@ export class Handing {
     if (this.rests > Date.now() && this.rests < Date.now() + 2 * DAY) return;
     if (!this.page.quiet() || !this.page.can()) return HAND.busy;
     const all = toLookAt(this.page.rows(), this.page.older(), false), newest = (r: Entry) => all.find((o) => o.world === r.world) === r;
-    const some = all.filter((r) => !this.given.has(r.event!) && !this.untold.has(r.event!)).slice(0, VERSIONS), of = new Map<string, { row: Entry; tip: boolean }>();
+    const waits = this.waits(all);
+    const some = all.filter((r) => !this.given.has(r.event!) && !this.untold.has(r.event!) && (waits.get(r.event!)?.until ?? 0) <= Date.now()).slice(0, VERSIONS);
+    const of = new Map<string, { row: Entry; tip: boolean }>();
     if (!some.length) return;
     for (const row of some) {
       const ids = this.made.get(row.event!) ?? (await this.page.records(row, newest(row)).catch(() => undefined));
       if (this.stopped) return;
-      if (!ids) { this.untold.add(row.event!); continue; }
+      if (!ids) { this.later(waits, row.event!); continue; }
       this.made.set(row.event!, ids);
       // One of them after the version's own record is the world's, which names its newest version.
       ids.forEach((id, n) => of.set(id, { row, tip: n > ids.indexOf(row.event!) }));
       if (!this.page.quiet()) return HAND.busy;
     }
-    if (!of.size) return HAND.next;
+    if (!of.size) { this.remember(waits); return HAND.next; }
     const asked = new Map<string, number>(), out = new Set<string>();
     const got = await this.page.hand([...of.keys()], { most: this.left, may: async (id) => {
       const { row, tip } = of.get(id)!, n = (asked.get(id) ?? 0) + 1;
@@ -100,15 +133,22 @@ export class Handing {
       return may;
     } });
     if (this.stopped || got.why === "signed-out") return;
-    const lacks = new Set(got.left);
+    const lacks = new Set(got.left), absent = new Set(got.gone);
     // Asked again as its turn came: it went, or was about to.
     this.left -= [...asked].filter(([id, n]) => n > 1 && !lacks.has(id)).length;
     for (const row of some) {
       const ids = this.made.get(row.event!);
-      if (ids?.every((id) => !lacks.has(id)) && !out.has(row.event!)) this.given.add(row.event!);
+      if (!ids) continue;
+      if (ids.some((id) => absent.has(id))) this.later(waits, row.event!);
+      else if (ids.every((id) => !lacks.has(id)) && !out.has(row.event!)) {
+        waits.delete(row.event!);
+        this.given.add(row.event!);
+      }
+      else if (!got.why && this.left > 0) this.later(waits, row.event!);
       // No clear answer for it: another visit.
       else this.untold.add(row.event!);
     }
+    this.remember(waits);
     if (got.why === "full") this.restUntil(Date.now() + DAY);
     if (got.why === "today") this.restUntil((Math.floor(Date.now() / DAY) + 1) * DAY);
     // Any other no, or silence: the kit sends the same record only once in a visit, so the next visit goes on.

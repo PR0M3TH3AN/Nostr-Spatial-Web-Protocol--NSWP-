@@ -23,7 +23,12 @@ export const keptStyle = (wide: string) => `
     .said div{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
     .said div:empty{display:none}
     .said button{background:#343434;padding:0 12px;border-radius:7px;font-size:13px}
-    .said button:first-child{background:#eee;color:#181818;font-weight:650}
+    .said .two{flex-wrap:nowrap}
+    .said .two button{flex:1;min-width:0;display:block;padding:0 0 7px;text-align:left;background:none;color:var(--ink);font-weight:400;font-size:12px;line-height:1.3;white-space:normal;height:auto}
+    .said .two canvas{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;background:#222;margin-bottom:6px;box-sizing:border-box}
+    .said .two button:first-child canvas{outline:2px solid #eee;outline-offset:-2px}
+    .said .two b{display:block;font-weight:650}
+    .said div:not(.two) button:first-child{background:#eee;color:#181818;font-weight:650}
     :host([data-explore]) .kept:not([data-warn]){display:none}
     :host([data-drawing]) .kept,:host([data-drawing]) .said{pointer-events:none}
     @media ${wide}{
@@ -39,7 +44,7 @@ export const keptStyle = (wide: string) => `
       .kept{display:block;min-height:44px;padding:6px 10px;white-space:normal;line-height:1.35}
       .kept b{display:block;font-size:13px}
       .said{padding:8px 10px 10px}
-      .said div{flex-direction:column}
+      .said div:not(.two){flex-direction:column}
       .said button{min-height:44px;font-size:14px}
     }
     @media(max-width:940px) and (max-height:440px){.kept:not([data-warn]),.said{display:none}.kept{min-height:0;padding:3px 10px}:host([data-kept=warn]){max-height:112px}}
@@ -48,7 +53,7 @@ export const keptStyle = (wide: string) => `
 /** The name and its state in the bar, and the small card a press on it opens. */
 export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, say: (words: string) => void) {
   const bar = document.createElement("button"), name = document.createElement("b"), line = document.createElement("span"),
-    card = document.createElement("section"), more = document.createElement("p"), presses = document.createElement("div");
+    card = document.createElement("section"), more = document.createElement("p"), two = document.createElement("div"), presses = document.createElement("div");
   bar.type = "button";
   bar.className = "kept";
   bar.hidden = card.hidden = true;
@@ -56,12 +61,28 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   card.className = "said";
   card.id = "kept-card";
   card.setAttribute("aria-label", "Where this world is kept");
-  card.append(more, presses);
+  two.className = "two";
+  card.append(more, two, presses);
   bar.setAttribute("aria-controls", card.id);
-  let said: Said | undefined, drawn = "", still = 0;
+  let said: Said | undefined, drawn = "", still = 0, painted = 0;
+  /** The pictures get finer while they stand there: painted again now and then. */
+  const paint = (now = performance.now()) => {
+    if (card.hidden || !said?.two || now - painted < 400) return;
+    painted = now;
+    two.querySelectorAll("canvas").forEach((to, n) => {
+      const from = said!.two![n]!.picture();
+      if (!from) return;
+      if (to.width !== from.width || to.height !== from.height) { to.width = from.width; to.height = from.height; }
+      const g = to.getContext("2d");
+      g?.clearRect(0, 0, to.width, to.height);
+      g?.drawImage(from, 0, 0);
+    });
+  };
   const open = (on: boolean) => {
     card.hidden = !on || !said?.more;
     bar.setAttribute("aria-expanded", String(!card.hidden));
+    painted = 0;
+    paint();
   };
   open(false);
   bar.onclick = () => { bar.blur(); open(!!card.hidden); };
@@ -77,7 +98,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   const draw = () => {
     said = keeping()?.said();
     const now = JSON.stringify(said ?? null);
-    if (now === drawn) return;
+    if (now === drawn) return paint();
     drawn = now;
     bar.hidden = !said;
     if (!said) { host.removeAttribute("data-kept"); return open(false); }
@@ -87,6 +108,19 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     more.textContent = said.more;
     bar.title = said.name;
     for (const el of [bar, card]) el.toggleAttribute("data-warn", said.warn);
+    two.replaceChildren(...(said.two ?? []).map((side, n) => {
+      const b = document.createElement("button"), label = document.createElement("b"), small = document.createElement("span");
+      b.type = "button";
+      label.textContent = side.label;
+      small.textContent = side.small;
+      b.append(document.createElement("canvas"), label, small);
+      // A press on the other one's picture shows it. What is on screen is on screen.
+      b.disabled = !n;
+      b.onclick = () => { b.blur(); open(false); keeping()?.press("see-other"); };
+      return b;
+    }));
+    painted = 0;
+    paint();
     presses.replaceChildren(...said.presses.map((p) => {
       const b = document.createElement("button");
       b.type = "button";

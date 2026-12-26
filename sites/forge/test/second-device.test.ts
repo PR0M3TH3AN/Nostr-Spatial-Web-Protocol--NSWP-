@@ -17,7 +17,7 @@ type Page = Awaited<ReturnType<typeof open>>;
 const HOUR = 3600_000, start = Date.now() - 48 * HOUR;
 const line = (page: Page) => page.f.keeping.said()?.line, offered = (page: Page) => (page.f.startOffer.visible() ? page.f.startOffer.name() : "");
 const now = (page: Page) => page.f.startOffer.now(), opening = (page: Page) => page.f.startOffer.visible() && now(page).waiting;
-const listed = (page: Page) => page.until(() => /account revisions/.test(page.line()));
+const listed = (page: Page) => page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
 /** What the open page gets when it asks the account for one version. Every page loads its own code: this is its. */
 const fetched = async () => vi.spyOn((await import("../src/cloud.js")).Cloud.prototype, "exact");
 const unreached = async () => new (await import("../src/sending.js")).Late("Account relays unavailable. Try Refresh.");
@@ -76,7 +76,7 @@ test("somebody who signs in on the open page is offered it too, unless they have
   page = await arrive(true);
   await page.draw(strokes(3));
   page.signIn();
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   await new Promise((r) => setTimeout(r, 300));
   expect(offered(page)).toBe("");
 }, 30_000);
@@ -107,7 +107,7 @@ test("while the account doesn't answer, this device's own stands there, and it s
   expect(await page.until(() => offered(page))).toBe(true);
   expect(offered(page)).toBe("Island");
   answer();
-  await page.until(() => (seen.add(offered(page)), /account revisions/.test(page.line())));
+  await page.until(() => (seen.add(offered(page)), /(?:versions?|Nothing) in your account/.test(page.line())));
   await page.until(() => (seen.add(offered(page)), false), 600);
   expect([...seen]).toEqual(["Island"]);
 }, 30_000);
@@ -195,7 +195,7 @@ test("the same world later in the account: that version opens, and this device's
   const page = await arrive();
   await page.until(() => offered(page));
   answer();
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   page.f.startOffer.go();
   expect(await page.until(() => page.f.strokes === 3), JSON.stringify([page.said, page.warned])).toBe(true);
   expect(line(page)).toBe("In your account");
@@ -209,10 +209,10 @@ for (const [when, at] of [["earlier", 1.5], ["later", 2.5]] as const) test("what
   await elsewhere("Island", 3, 2);
   const page = await arrive();
   expect(await page.until(() => offered(page) === "Island")).toBe(true);
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   page.f.startOffer.go();
   expect(await page.until(() => page.f.strokes === 2), JSON.stringify([page.said, page.warned])).toBe(true);
-  expect(await page.until(() => line(page) === "Changed here and on another device"), String(line(page))).toBe(true);
+  expect(await page.until(() => line(page) === "Changed on two devices"), String(line(page))).toBe(true);
 }, 30_000);
 
 test("one that can't be had stays offered, and says why once", async () => {

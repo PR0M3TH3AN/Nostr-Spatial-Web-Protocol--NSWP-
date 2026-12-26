@@ -129,15 +129,35 @@ test("one that refuses is left alone for a while, but still asked; the next one 
 test("a record that a newer one stands in for is let go, and none goes to BitRelay from here", async () => {
   const { net, cloud, c, next, rows, of } = await again((net) => [NOS, SNORT, MOM, BITRELAY].forEach((r) => net.silent.add(r)));
   const tip = c.thin!.at(-1)!;
+  const queued = { ...of, since: clock * 1000 };
+  now = queued.since;
   net.silent.clear(); net.silent.add(NOS); net.silent.add(SNORT); net.silent.add(MOM); net.sent.length = 0;
   expect(await cloud().copy(c.thin![0]!, of, new Rests())).toBe("later");
   expect(net.sent).toEqual([]);
   net.silent.clear();
   await cloud().save(await draw(next), rows);
+  expect(await cloud().copy(tip, queued, new Rests())).toBe("gone");
+});
+
+test("both signed heads establish their order without a local date", async () => {
+  const { net, cloud, c, next, rows, of, db } = await again((net) => [NOS, SNORT, MOM, BITRELAY].forEach((r) => net.silent.add(r)));
+  const tip = c.thin!.at(-1)!, earlier = db.get(PRIMAL)!.get(tip[1])!;
+  net.silent.clear();
+  await cloud().save(await draw(next), rows);
+  expect(await cloud().copy(tip, of, new Rests())).toBe("later");
+  db.get(PRIMAL)!.set(tip[1], earlier);
   expect(await cloud().copy(tip, of, new Rests())).toBe("gone");
 });
 
 const hex = (n: number) => n.toString(16).padStart(64, "0");
+test("a newly signed piece starts a fresh wait at the same root", () => {
+  const list = new Copies(small().store, "k"), world = "a".repeat(24);
+  list.put(world, hex(1), [[hex(2), hex(3)]]);
+  now += 60_000;
+  list.put(world, hex(1), [[hex(4), hex(3)]]);
+  expect(list.all()[0]![3]).toBe(now);
+});
+
 test("the note on the device: by version, record by record, and nothing it doesn't understand", () => {
   const { raw, store } = small();
   const [w, v] = ["a".repeat(24), "b".repeat(24)], list = new Copies(store, "k");
@@ -377,6 +397,43 @@ async function toHand(hands: (e: NostrEvent, n: number) => { ok: boolean; why?: 
   const has = async (r: Entry) => (await all.cloud().records(r, true))!.map((id) => [...all.db.get(BITRELAY)!.values()].some((e) => e.id === id));
   return { ...all, order, state, seen, visit, goes, has };
 }
+
+test("a part is sought at increasing intervals while other versions go on", async () => {
+  const { store } = small(), part = hex(1), startDate = now;
+  const rows = await Promise.all(Array.from({ length: 11 }, async (_, i) => ({
+    ...(await draw()).info, date: startDate + i, event: (i + 1).toString(16).repeat(64), address: hex(i + 2),
+  })));
+  const first = rows.at(-1)!, batches: string[][] = [];
+  store.setItem("p:handed", JSON.stringify([first.event.slice(0, 16)]));
+  const visit = async () => {
+    const h = new Handing(store, "p:", {
+      rows: () => rows, older: () => undefined, account: async () => rows, quiet: () => true, can: () => true,
+      records: async (r) => r === first ? [part, r.event!] : [r.event!],
+      hand: async (ids, o) => {
+        batches.push(ids);
+        expect(o.most).toBeLessThanOrEqual(40);
+        const gone = ids.filter((id) => id === part);
+        return { done: ids.length - gone.length, left: [], gone };
+      },
+    });
+    for (let i = 0; i < 4 && await h.next() === HAND.next; i++) now += HAND.next * 1000;
+  };
+  await visit();
+  expect(batches.map((ids) => ids.length)).toEqual([11, 1]);
+  expect(batches.flat()).toEqual([part, ...rows.map((r) => r.event).reverse()]);
+  batches.length = 0;
+  const start = now;
+  for (const minutes of [0, 9, 10, 20, 30, 60, 70]) {
+    now = start + minutes * 60_000;
+    await visit();
+    expect(batches).toHaveLength([0, 10, 30, 70].filter((m) => m <= minutes).length);
+  }
+  expect(batches.every((ids) => ids.length === 2 && ids[0] === part && ids[1] === first.event)).toBe(true);
+  rows.pop();
+  now += 86_400_000;
+  await visit();
+  expect(batches).toHaveLength(4);
+});
 
 test("ten worlds from before go to the person's room by themselves: one version after the other, its own record after its parts", async () => {
   const { order, rows, cloud, net, visit, goes, has } = await toHand(), want: string[] = [];

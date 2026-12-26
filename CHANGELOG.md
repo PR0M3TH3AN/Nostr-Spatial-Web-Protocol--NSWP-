@@ -192,6 +192,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a drawing that finds no room on a full device** waits in its tab while its account is signed out (`sites/forge/src/tab-shelf.ts`), and is there
   again after signing in. Where the tab has no room either, the page stays, closed, with one card, until that account is back
   (`sites/forge/src/alone.ts`).
+- **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
+  spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
+  (`sites/forge/src/both.ts`).
 
 ## 0.183.0
 
