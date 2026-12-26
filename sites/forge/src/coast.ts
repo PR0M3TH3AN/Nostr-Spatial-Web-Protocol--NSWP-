@@ -67,6 +67,7 @@ export class Coast {
   private seen = new Uint8Array(0);
   private plan?: Landscape;
   private staged?: ShoreGround;
+  private still?: ReadonlySet<number>;
   private ready?: { plan: Landscape; ready: ReadyShore };
   private rolls = false;
   private asked = false;
@@ -145,9 +146,10 @@ export class Coast {
   stale(columns: Iterable<number>) {
     for (const c of columns) this.known[c] = 0;
   }
-  /** Ground the worker has read already, for the next update. */
-  stage(ground?: ShoreGround) {
+  /** Ground the worker has read already, for the next update. `still`: columns of the changed chunks that keep theirs, so nobody read them. */
+  stage(ground?: ShoreGround, still?: ReadonlySet<number>) {
     this.staged = ground;
+    this.still = ground && still;
   }
   /** A whole shore that is worked out already, for the next update. */
   prepare(shore?: { plan: Landscape; ready: ReadyShore }) {
@@ -385,7 +387,7 @@ export class Coast {
     this.scatter.length = 0;
     if (!plan?.wet) {
       if (this.pieces) this.pieces.visible = false;
-      this.staged = undefined;
+      this.staged = this.still = undefined;
       // Without water nobody keeps the ground up to date.
       this.known.fill(0);
       this.plan = undefined;
@@ -401,12 +403,12 @@ export class Coast {
   private work(plan: Landscape, sample: Bed, fx: WaterFX | undefined, keys: string[] | undefined, land: Land | undefined, again: boolean, fresh = false) {
     this.resize(plan.half);
     const { side } = this, rolls = fx?.surf !== undefined, changed = none();
-    if (keys) this.stale(chunkColumns(keys, plan.half));
+    if (keys) this.stale([...chunkColumns(keys, plan.half)].filter((c) => !this.still?.has(c)));
     else this.known.fill(0);
     if (again) this.take(plan, changed);
     this.plan = plan;
     if (this.staged) this.install(this.staged, sample, changed);
-    this.staged = undefined;
+    this.staged = this.still = undefined;
     this.read(sample, changed, plan.half > 32000 ? land : undefined);
     if (changed.x0 <= changed.x1 || (rolls && !this.rolls)) {
       const part = changed.x0 <= changed.x1 ? this.near(changed) : none();

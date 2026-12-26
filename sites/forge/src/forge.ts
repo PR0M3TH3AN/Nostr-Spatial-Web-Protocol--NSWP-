@@ -103,7 +103,7 @@ import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
 import { stillRight, type Drawn } from "./voxel/drawn.js";
-import { touchedGround } from "./voxel/touched.js";
+import { stillColumns, touchedGround } from "./voxel/touched.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
@@ -1011,11 +1011,11 @@ export class Forge {
       this.retryAt=0;
   }
   /** The columns of the shore to read for this world: those that changed, and those that nobody has read. */
-  private shoreWanted(land:Studio|undefined,half:number,moved?:Set<number>){
+  private shoreWanted(land:Studio|undefined,half:number,moved?:Set<number>,still?:Set<number>){
     const all=shoreColumns(land,half);
     if(!moved)return all;
     const unread=new Set(this.blockout.water.coast.unread(all,half));
-    return all.filter(c=>moved.has(c)||unread.has(c));
+    return all.filter(c=>moved.has(c)&&!still?.has(c)||unread.has(c));
   }
   private installRegion(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     try{this.installPieces(recipe,ground,cover,maps);}
@@ -2760,7 +2760,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined, touched: ReturnType<typeof touchedGround>;
+    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined, touched: ReturnType<typeof touchedGround>, still: Set<number> | undefined;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2786,7 +2786,9 @@ export class Forge {
       }
       // The shore reads the same exact ground, off the page. It waits for the ground's own answers, never the other way round.
       const moved=!interfaceOnly && ground && wide && !crossing ? kind==="load"||groundChanged ? undefined : chunkColumns(kind!=="layout"||recut?keys:[],r.boundsMm[3]) : null;
-      const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
+      // Of a stroke's chunks only the columns it reaches: the others keep the ground they have.
+      still=moved && prepared && !recut && this.planted ? stillColumns(this.planted,r,moved) : undefined;
+      const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved,still),!!still?.size).catch(()=>undefined);
       // The plants near a stroke stand on that ground too: some thousand heights, each through all older strokes.
       // So do the signs held above it and the figure at the map's edge, wherever the stroke was.
       // Where no stroke came or went, the plants keep the heights they have. A river cut anew moves ground further away.
@@ -3000,7 +3002,7 @@ export class Forge {
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
     this.blockout.resolvedLand(land,recut);
-    this.blockout.water.coast.stage(shore);
+    this.blockout.water.coast.stage(shore,still);
     this.blockout.water.coast.prepare(opened?.cover.shore && {plan:opened.cover.plan,ready:opened.cover.shore});
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
