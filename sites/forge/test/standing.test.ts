@@ -17,6 +17,11 @@ test.each<[string, Partial<Standing>, string, string[]]>([
   ["saved, in one place only for more than a day", { saved: all, thin: at(21, 4, 30), bitrelay: {} }, "In your account, one copy only", ["files"]],
   ["drawn on since a version in one place only", { saved: part, thin: at(21, 4) }, "In your account as of 21:04, the rest in this browser", ["save"]],
   ["saved, but BitRelay lacks it", { saved: all, bitrelay: {} }, "In your account", []],
+  ["remembered, but the account's list doesn't have it", { saved: all, doubt: "gone" }, "Not found in your account", ["save"]],
+  ["on the list, but a piece is missing", { saved: all, doubt: "torn" }, "Not complete in your account", ["save"]],
+  ["the account doesn't answer", { saved: all, doubt: "silent" }, "Your account can't be reached", ["ask-again"]],
+  ["the account doesn't answer, drawn on since", { saved: part, doubt: "silent" }, "Your account can't be reached", ["ask-again", "save"]],
+  ["never saved, and the account doesn't answer", { doubt: "silent" }, "Only in this browser so far", ["save"]],
   ["newer elsewhere", { saved: all, newer: true }, "Newer on another device", ["open-newer", "keep-own"]],
   ["changed here and elsewhere", { saved: part, newer: true }, "Changed here and on another device", ["open-account", "keep-own"]],
   ["changed here and elsewhere, never saved here", { newer: true }, "Changed here and on another device", ["open-account", "keep-own"]],
@@ -45,6 +50,9 @@ test("lost work is said before anything else, and never that something is safe t
 
 test("it says \"in your account\" only of what is there", () => {
   for (const s of [{}, { going: true }, { account: false, saved: all }, { newer: true, saved: all }, { kept: false, saved: all }]) expect(say(s).line).not.toContain("In your account");
+  for (const doubt of ["gone", "torn", "silent"] as const) expect(say({ saved: all, doubt, thin: at(21, 4, 30), bitrelay: {} }).line).not.toContain("In your account");
+  // No answer says nothing of what is there.
+  expect(say({ saved: all, doubt: "silent" }).more).toBe("This version was saved there at 21:04. Whether it's still there can't be told now. What you see is kept in this browser.");
 });
 
 test("what BitRelay lacks is said on a press, with its own words where it is full, and with no button that would do nothing", () => {
