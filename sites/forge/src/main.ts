@@ -251,7 +251,8 @@ void startWorld({
     let failed = false;
     let offeredRetry = false;
     let stage = "world data";
-    void load
+    // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
+    void load.finally(() => kit.stands)
       .then(async (o) => {
         stage = "scene";
         shutRows(kit.controls, () => !!forge?.away);

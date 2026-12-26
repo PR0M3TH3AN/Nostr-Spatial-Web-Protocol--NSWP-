@@ -4675,6 +4675,19 @@ var NSWP = (() => {
     const said3 = only(e.tags, "nswp:for")?.[1] ?? "";
     return { ok: true, listing: { coordinate: wanted, seller: e.pubkey, name: name2, sats, term, for: /^3730[0-9]:[0-9a-f]{64}:[^\s]{1,200}$/.test(said3) ? said3 : "", issuer } };
   }
+  function saysForSale(event) {
+    const tags = event?.tags;
+    if (!Array.isArray(tags))
+      return false;
+    return tags.some((t) => {
+      const name2 = Array.isArray(t) ? t[0] : null;
+      if (typeof name2 !== "string")
+        return false;
+      if (name2 === "price")
+        return !/^0+(\.0+)?$/.test(String(t[1] ?? ""));
+      return name2 === PLATFORM_TAG || name2 === SHARE_TAG || name2 === "nswp:term" || name2.startsWith("br:");
+    });
+  }
   function readThingForSale(event, coordinate2, o = {}) {
     const no6 = (why) => ({ ok: false, why });
     const wanted = cleanThingSold(coordinate2);
@@ -10951,31 +10964,31 @@ ${roomName}`)));
     };
   }
   function roomImpulse(sampleRate, reverb) {
+    return [roomImpulseFor(0, sampleRate, reverb), roomImpulseFor(1, sampleRate, reverb)];
+  }
+  function roomImpulseFor(ear, sampleRate, reverb) {
     const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
     const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
     const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
     const length = pre + tail;
     const fall = 6.907755 / (decay * sampleRate);
-    const ears = [new Float32Array(length), new Float32Array(length)];
-    for (let ear = 0; ear < 2; ear++) {
-      const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
-      const out = ears[ear];
-      let dull = 0;
-      let energy = 0;
-      const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
-      for (let i = 0; i < tail; i++) {
-        const corner = reverb.tone * (1 - 0.75 * (i / tail));
-        const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
-        dull += k * (next() * 2 - 1 - dull);
-        const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
-        out[pre + i] = v2;
-        energy += v2 * v2;
-      }
-      const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
-      for (let i = pre; i < length; i++)
-        out[i] *= scale;
+    const out = new Float32Array(length);
+    const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
+    let dull = 0;
+    let energy = 0;
+    const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
+    for (let i = 0; i < tail; i++) {
+      const corner = reverb.tone * (1 - 0.75 * (i / tail));
+      const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+      dull += k * (next() * 2 - 1 - dull);
+      const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
+      out[pre + i] = v2;
+      energy += v2 * v2;
     }
-    return ears;
+    const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+    for (let i = pre; i < length; i++)
+      out[i] *= scale;
+    return out;
   }
 
   // packages/core/dist/item-box.js
@@ -11624,13 +11637,13 @@ postMessage({ t: "started" });
     const asked2 = localMap();
     if (!onLocalHost())
       return asked2;
-    let came = false;
+    let came2 = false;
     const late = setTimeout(() => {
-      if (!came)
+      if (!came2)
         console.warn(`[nswp] local map late: still waiting for it before ${url}`);
     }, LOCAL_MAP_WAIT);
     return asked2.then((map) => {
-      came = true;
+      came2 = true;
       clearTimeout(late);
       return map;
     });
@@ -13242,6 +13255,9 @@ postMessage({ t: "started" });
   function sayToClient(word) {
     if (framed()) say({ ...word, nswp: "menu" });
   }
+  function sayLeaving(going) {
+    if (framed()) say({ nswp: "leaving", going });
+  }
   function askClientForScreen(fill) {
     if (framed()) say({ nswp: "screen", fill });
   }
@@ -13443,14 +13459,14 @@ postMessage({ t: "started" });
   var watchers2 = /* @__PURE__ */ new Set();
   function showsPictures() {
     if (shown !== null) return shown;
-    const came = arrivedSettings().pictures;
+    const came2 = arrivedSettings().pictures;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(PICTURES_KEY);
     } catch {
     }
-    shown = came ?? kept3 !== "0";
-    if (came !== void 0) keep(shown);
+    shown = came2 ?? kept3 !== "0";
+    if (came2 !== void 0) keep(shown);
     reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
     return shown;
   }
@@ -14364,14 +14380,14 @@ ${e.o.says}`;
   var watchers3 = /* @__PURE__ */ new Set();
   function showsChat() {
     if (shown2 !== null) return shown2;
-    const came = arrivedSettings().chat;
+    const came2 = arrivedSettings().chat;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(CHAT_KEY);
     } catch {
     }
-    shown2 = came ?? kept3 !== "0";
-    if (came !== void 0) keep2(shown2);
+    shown2 = came2 ?? kept3 !== "0";
+    if (came2 !== void 0) keep2(shown2);
     reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
     return shown2;
   }
@@ -14821,14 +14837,14 @@ ${e.o.says}`;
   };
   function ownLookOn() {
     if (on !== null) return on;
-    const came = arrivedSettings().ownLook;
+    const came2 = arrivedSettings().ownLook;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(KEY4) ?? null;
     } catch {
     }
-    on = came === true || kept3 === "on";
-    if (came === true) keep3(true);
+    on = came2 === true || kept3 === "on";
+    if (came2 === true) keep3(true);
     reportSettings(
       "own-look",
       () => ownLookOn() ? { ownLook: true } : {},
@@ -14986,8 +15002,8 @@ ${e.o.says}`;
     const movingFns = /* @__PURE__ */ new Set();
     const coverFns = /* @__PURE__ */ new Set();
     let visitor = loadVisitorTheme();
-    const came = arrivedSettings();
-    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
+    const came2 = arrivedSettings();
+    const brought = { ...came2.text !== void 0 ? { scale: came2.text } : {}, ...came2.motion !== void 0 ? { motion: came2.motion } : {}, ...came2.wrist !== void 0 ? { wrist: came2.wrist } : {} };
     if (Object.keys(brought).length) {
       visitor = { ...visitor, ...brought };
       saveVisitorTheme(visitor);
@@ -15006,8 +15022,8 @@ ${e.o.says}`;
       }
     );
     let pins = loadPins();
-    if (came.pins !== void 0) {
-      pins = [...came.pins];
+    if (came2.pins !== void 0) {
+      pins = [...came2.pins];
       savePins(pins);
     }
     reportSettings(
@@ -15822,14 +15838,14 @@ ${e.o.says}`;
       meetClient();
       return;
     }
-    const came = arrivedSettings().full;
+    const came2 = arrivedSettings().full;
     let kept3 = false;
     try {
       kept3 = localStorage.getItem(FULL_KEY) === "1";
     } catch {
     }
-    if (came === void 0) prefers = kept3;
-    else keepFull(came);
+    if (came2 === void 0) prefers = kept3;
+    else keepFull(came2);
     reportSettings("screen", () => ({ full: prefers }));
     meetClient();
     const mayAsk = framed();
@@ -16173,14 +16189,14 @@ ${e.o.says}`;
   };
   function ownHostsOnly() {
     if (ownOnly !== null) return ownOnly;
-    const came = arrivedSettings().filesOwnHosts;
+    const came2 = arrivedSettings().filesOwnHosts;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
     } catch {
     }
-    ownOnly = came === true || kept3 === "on";
-    if (came === true) keep4(true);
+    ownOnly = came2 === true || kept3 === "on";
+    if (came2 === true) keep4(true);
     reportSettings(
       "files-own-hosts",
       () => ownHostsOnly() ? { filesOwnHosts: true } : {},
@@ -18228,6 +18244,7 @@ ${e.o.says}`;
     const still = () => {
       if (over) return;
       stop();
+      sayLeaving(false);
       stayed("unanswered");
     };
     const gone = () => {
@@ -18249,6 +18266,7 @@ ${e.o.says}`;
     addEventListener("pagehide", gone);
     navigation?.addEventListener?.("navigate", hear);
     leavingOnPurpose();
+    sayLeaving(true);
     location.assign(to);
   };
   var leaveNoted = (how, way, opts) => {
@@ -18491,6 +18509,7 @@ ${e.o.says}`;
   var ONE_MOMENT = "One moment, then try again.";
   var PAYMENT_FIRST = "Finish the payment that's open first.";
   var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
+  var BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Try again in a little while.";
   var onDevice = false;
   var askedToWait = false;
   var openWords = "";
@@ -19405,6 +19424,7 @@ ${e.o.says}`;
     buy: () => Promise.resolve(null),
     buyAnswer: () => Promise.resolve({ is: "unanswered" }),
     have: () => Promise.resolve(null),
+    haveAnswer: () => Promise.resolve({ is: "unanswered" }),
     panel: false,
     lock() {
     },
@@ -19471,6 +19491,17 @@ ${e.o.says}`;
       kept3.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
       tell2(request);
     });
+    const haveAnswer = async (listing) => {
+      const asked2 = cleanListing(listing) || cleanThingSold(listing);
+      if (state !== "unlocked" || !frame2 || !asked2) return { is: "unanswered" };
+      const answer = await askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
+        if (reply.t === "none") return { is: "none" };
+        if (reply.t !== "receipt") return null;
+        const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
+        return checked.ok ? { is: "yours", ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : { is: "none" };
+      });
+      return answer ?? { is: "unanswered" };
+    };
     const put = /* @__PURE__ */ new Map();
     let state = "none";
     let pubkey = null;
@@ -19817,7 +19848,9 @@ ${e.o.says}`;
       const forAsk = askedFor ?? reply.id;
       const personal = put.get(forAsk);
       if (personal) {
-        if (reply.t !== "refused" || reply.why !== "open") endBefore(personal);
+        const notPut = reply.t === "refused" && reply.why === "slow" && askedFor === void 0 && !personal.shown && personal.at === void 0;
+        const lateSlow = reply.t === "refused" && reply.why === "slow" && !!personal.money && !notPut;
+        if (reply.t !== "refused" || reply.why !== "open" && !notPut) endBefore(personal);
         const end = (answer) => {
           put.delete(forAsk);
           clearTimeout(personal.timer);
@@ -19851,8 +19884,8 @@ ${e.o.says}`;
           changed();
           return;
         }
-        if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
-        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : reply);
+        if (reply.t === "refused" && reply.why !== "unclear" && !lateSlow) heard(reply.words);
+        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : lateSlow ? { t: "refused", id: reply.id, why: "unclear" } : reply);
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
@@ -20276,6 +20309,7 @@ ${e.o.says}`;
           { t: "buy", id: id2, listing: asked2 },
           (reply) => {
             if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+            if (reply.t === "refused" && reply.why === "slow") return { is: "refused", words: BUY_TOO_OFTEN, why: "slow" };
             if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
             if (reply.t !== "bought") return null;
             const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
@@ -20285,15 +20319,13 @@ ${e.o.says}`;
         );
         return unlessClosed(id2, answer.then((a) => a ?? { is: "unanswered" }));
       },
-      have(listing) {
-        const asked2 = cleanListing(listing) || cleanThingSold(listing);
-        if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
-        return askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
-          if (reply.t !== "receipt") return null;
-          const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
-          return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
-        });
+      async have(listing) {
+        const answer = await haveAnswer(listing);
+        if (answer.is !== "yours") return null;
+        const { is: _is, ...got } = answer;
+        return got;
       },
+      haveAnswer,
       async pay(invoice) {
         const answer = await payAnswer(invoice);
         return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;
@@ -20478,6 +20510,36 @@ ${e.o.says}`;
         state = "none";
       }
     };
+  }
+
+  // packages/sdk/src/reloaded.ts
+  var RELOADED_KEY = "nswp:reloaded";
+  var RELOADED_SEC = 60;
+  var secondsNow = () => Math.floor(Date.now() / 1e3);
+  function takeReloaded(path, o = {}) {
+    try {
+      const storage = o.storage === void 0 ? sessionStorage : o.storage;
+      const kept3 = storage?.getItem(RELOADED_KEY);
+      if (kept3 == null) return false;
+      storage.removeItem(RELOADED_KEY);
+      const mark = JSON.parse(kept3);
+      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
+    } catch {
+      return false;
+    }
+  }
+  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
+
+  // packages/sdk/src/stay.ts
+  var STAY_BACK_SEC = 30 * 60;
+  function wasRefreshed() {
+    if (reloadedFromAround) return true;
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      return nav?.type === "reload";
+    } catch {
+      return false;
+    }
   }
 
   // packages/sdk/src/ui/vr-aside.ts
@@ -21607,6 +21669,7 @@ ${e.o.says}`;
     let closedBuy = null;
     const closedIs = () => closedBuy && !isOpen() && closedBuy.me === (opts.signer()?.pubkey ?? null) ? closedBuy.is : "";
     const isOpen = () => state === "open";
+    let refusal = "";
     let changing = false;
     let starting = null;
     let disposed = false;
@@ -22017,7 +22080,11 @@ ${e.o.says}`;
         if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
         return { ok: true, said: `${done} Anyone can read this list.` };
       },
+      get refusal() {
+        return refusal;
+      },
       async buy(listing) {
+        refusal = "";
         const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
         const signer = opts.signer();
         if (disposed || buying || !wanted || !offers3.has(wanted) || !signer || signer.state !== "unlocked") return false;
@@ -22034,6 +22101,7 @@ ${e.o.says}`;
         buying = true;
         changed();
         const answer = signer.buyAnswer ? await signer.buyAnswer(wanted).catch(() => null) : null;
+        if (answer?.is === "refused" && answer.why === "slow") refusal = answer.words;
         const got = signer.buyAnswer ? answer?.is === "bought" ? answer : null : await signer.buy(wanted).catch(() => null);
         buying = false;
         if (answer?.is === "unanswered" && answer.later) {
@@ -22141,6 +22209,7 @@ ${e.o.says}`;
         () => {
           const buying = gate2.buy(offer.listing).then((bought) => {
             if (bought) return opened(offer);
+            if (gate2.refusal) return controls2.say(gate2.refusal);
             if (gate2.closedBuy) {
               waitsFor = offer;
               return controls2.say(CHECKING_PAID);
@@ -22361,9 +22430,9 @@ ${e.o.says}`;
       kept3 = JSON.parse(localStorage.getItem(DESK_PREFS_KEY) ?? "{}") ?? {};
     } catch {
     }
-    const came = arrivedSettings();
-    prefs = { look: clampLook(came.look ?? kept3.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept3.fov) };
-    if (came.look !== void 0 || came.fov !== void 0) keep5(prefs);
+    const came2 = arrivedSettings();
+    prefs = { look: clampLook(came2.look ?? kept3.look), fov: came2.fov !== void 0 ? clampFov(came2.fov) : clampFov(kept3.fov) };
+    if (came2.look !== void 0 || came2.fov !== void 0) keep5(prefs);
     reportSettings(
       "desk",
       () => ({ look: load().look, ...load().fov === null ? {} : { fov: load().fov } }),
@@ -22497,6 +22566,7 @@ ${e.o.says}`;
       }
     };
   }
+  var EDGE_TURNS = [10, 20, 30, 40, 50, 60, 70, 80, 88].map((d) => d * Math.PI / 180);
 
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
@@ -22619,7 +22689,7 @@ ${e.o.says}`;
     let now = null;
     let heard = true;
     const wetLevel = () => now && heard ? now.wet : 0;
-    const build = (r) => {
+    const build = (r, answer) => {
       const pre = ctx.createDelay(1);
       pre.delayTime.value = r.predelay;
       const dull = ctx.createBiquadFilter();
@@ -22633,7 +22703,7 @@ ${e.o.says}`;
       if (r.way === "room") {
         const echo = ctx.createConvolver();
         echo.normalize = false;
-        const [left, right] = roomImpulse(ctx.sampleRate, r);
+        const [left, right] = answer ?? roomImpulse(ctx.sampleRate, r);
         const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
         buffer.copyToChannel(left, 0);
         buffer.copyToChannel(right, 1);
@@ -22685,6 +22755,17 @@ ${e.o.says}`;
       m.wet.gain.cancelScheduledValues(t);
       m.wet.gain.setTargetAtTime(level2, t, 0.15);
     };
+    const put = (r, answer) => {
+      const old = made;
+      now = r;
+      made = r ? build(r, answer) : null;
+      if (made) fadeTo(made, wetLevel());
+      if (old) {
+        fadeTo(old, 0);
+        setTimeout(() => takeApart(old), 1e3);
+      }
+    };
+    let asked2 = 0;
     const bus = {
       input,
       output,
@@ -22695,20 +22776,27 @@ ${e.o.says}`;
         return heard;
       },
       set(r) {
-        const old = made;
-        now = r;
-        made = r ? build(r) : null;
-        if (made) fadeTo(made, wetLevel());
-        if (old) {
-          fadeTo(old, 0);
-          setTimeout(() => takeApart(old), 1e3);
+        asked2++;
+        put(r);
+      },
+      async setInTurns(r, turn2) {
+        const mine = ++asked2;
+        let answer;
+        if (r?.way === "room") {
+          await turn2();
+          const left = roomImpulseFor(0, ctx.sampleRate, r);
+          await turn2();
+          answer = [left, roomImpulseFor(1, ctx.sampleRate, r)];
         }
+        await turn2();
+        if (mine === asked2) put(r, answer);
       },
       setHeard(on4) {
         heard = on4;
         if (made) fadeTo(made, wetLevel());
       },
       dispose() {
+        asked2++;
         if (made) takeApart(made);
         made = null;
         input.disconnect();
@@ -23125,12 +23213,12 @@ ${e.o.says}`;
       } catch {
       }
     };
-    const came = arrivedSettings().sound;
-    let levels = cleanLevels({ ...read6(levelsKey), ...came });
+    const came2 = arrivedSettings().sound;
+    let levels = cleanLevels({ ...read6(levelsKey), ...came2 });
     let songs = cleanSongs(read6(songsKey));
     let how = cleanHow(read6(howKey));
     let disposed = false;
-    if (came) write(levelsKey, levels);
+    if (came2) write(levelsKey, levels);
     const stopReporting = reportSettings(
       "sound",
       () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words, nudge: levels.nudge } }),
@@ -23818,6 +23906,10 @@ ${e.o.says}`;
       },
       setAcoustics(acoustics2) {
         room3.set(cleanAcoustics(acoustics2).reverb);
+        changed();
+      },
+      async setAcousticsInTurns(acoustics2, turn2) {
+        await room3.setInTurns(cleanAcoustics(acoustics2).reverb, turn2);
         changed();
       },
       async decode(bytes) {
@@ -24730,10 +24822,10 @@ ${e.o.says}`;
     stays: 15
   };
   function keepComfort(o) {
-    const came = arrivedSettings();
-    let answered = came.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
-    let comfort = { ...loadComfort(), ...came.headset === "intense" ? INTENSE_COMFORT : came.headset === "casual" ? CASUAL_COMFORT : {}, ...came.turn !== void 0 ? { turnStep: came.turn } : {}, ...came.hand !== void 0 ? { moveHand: came.hand } : {}, ...came.narrow !== void 0 ? { narrow: came.narrow } : {}, ...came.fade !== void 0 ? { fade: came.fade } : {} };
-    if (came.turn !== void 0 || came.hand !== void 0 || came.narrow !== void 0 || came.fade !== void 0 || came.headset !== void 0) saveComfort(comfort);
+    const came2 = arrivedSettings();
+    let answered = came2.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
+    let comfort = { ...loadComfort(), ...came2.headset === "intense" ? INTENSE_COMFORT : came2.headset === "casual" ? CASUAL_COMFORT : {}, ...came2.turn !== void 0 ? { turnStep: came2.turn } : {}, ...came2.hand !== void 0 ? { moveHand: came2.hand } : {}, ...came2.narrow !== void 0 ? { narrow: came2.narrow } : {}, ...came2.fade !== void 0 ? { fade: came2.fade } : {} };
+    if (came2.turn !== void 0 || came2.hand !== void 0 || came2.narrow !== void 0 || came2.fade !== void 0 || came2.headset !== void 0) saveComfort(comfort);
     reportSettings("hands", () => ({ turn: comfort.turnStep, hand: comfort.moveHand, narrow: comfort.narrow, fade: comfort.fade, ...answered ? { headset: isIntense(comfort) ? "intense" : "casual" } : {} }), (now) => {
       const patch = { ...now.headset === "intense" ? INTENSE_COMFORT : now.headset === "casual" ? CASUAL_COMFORT : {}, ...now.turn !== void 0 ? { turnStep: now.turn } : {}, ...now.hand !== void 0 ? { moveHand: now.hand } : {}, ...now.narrow !== void 0 ? { narrow: now.narrow } : {}, ...now.fade !== void 0 ? { fade: now.fade } : {} };
       if (now.headset !== void 0) answered = true;
@@ -25285,7 +25377,6 @@ ${e.o.says}`;
   // packages/sdk/src/paid-shown.ts
   var CHECKED_MOST = 512;
   function createPaidShown(o) {
-    const open3 = o.open ?? SELLING_OPEN;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const issuers = o.issuers;
     const checked = /* @__PURE__ */ new Map();
@@ -25310,12 +25401,7 @@ ${e.o.says}`;
         changed();
       }, Math.max(0, Math.min(2147e6, (ends - now()) * 1e3 + 50)));
     };
-    const paid2 = (thing) => {
-      if (!open3) return false;
-      const note = o.note(thing);
-      if (!note) return false;
-      return readThingForSale(note, thing, { ...issuers ? { issuers } : {}, ...o.platform ? { platform: o.platform } : {} }).ok;
-    };
+    const paid2 = (thing) => saysForSale(o.note(thing));
     const signed = (word, thing, holder) => {
       const k = `${holder}
 ${thing}
@@ -61447,14 +61533,14 @@ void main() {
   };
   function showsItems() {
     if (shown4 !== null) return shown4;
-    const came = arrivedSettings().items;
+    const came2 = arrivedSettings().items;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
     } catch {
     }
-    shown4 = came ?? kept3 !== "off";
-    if (came !== void 0) keep6(shown4);
+    shown4 = came2 ?? kept3 !== "off";
+    if (came2 !== void 0) keep6(shown4);
     reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown4 && setShowsItems(now.items)));
     return shown4;
   }
@@ -64663,6 +64749,99 @@ if (fuv.x <= 1.0) {
     if (!runs.includes(run2)) runs.push(run2);
   }
 
+  // packages/sdk/src/hyperspace.ts
+  var hyperspaceField = `
+      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      vec3 hyperspace(vec3 D, vec2 o, float axial, bool surrounding){
+        float into = abs(D.z) + 1e-4;
+        vec2 dxy = D.xy;
+        vec3 c = uBlue * 0.05;
+        float a = dot(dxy, dxy) + 1e-6;
+        for (int i = 0; i < 3; i++) {
+          if (float(i) >= uLayers) break;
+          float fi = float(i);
+          float R = 1.5 + fi * 0.75;
+          float b = dot(o, dxy);
+          float cc = dot(o, o) - R * R;
+          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
+          vec2 q = o + dxy * t;
+          // Signed distance keeps the same particles continuous through the side view.
+          float w = surrounding ? axial + t * D.z : t * into;
+          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
+          float N = 70.0 + fi * 40.0;
+          float cell = floor(ang * N);
+          float h = hash(cell + fi * 101.0);
+          float across = abs(fract(ang * N) - 0.5);
+          float line = 1.0 - smoothstep(0.0, 0.18, across);
+          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
+          float streak = (1.0 - smoothstep(0.0, 0.42, seg)) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
+          float fade = exp(-abs(w) * 0.045);
+          if (!surrounding) fade *= smoothstep(0.0, 1.2, w);
+          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
+          c += tint * line * streak * fade * (1.1 - fi * 0.22);
+          // Diffuse blue light only. No opaque surface at the particle radii.
+          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
+        }
+        // Far away, down the axis: a dark heart with a few still stars.
+        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
+        vec2 sp = D.xy / into * 45.0;
+        vec2 sc = floor(sp);
+        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * (1.0 - smoothstep(0.0, 0.12, length(fract(sp) - 0.5)));
+        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+        return c;
+      }`;
+
+  // packages/sdk/src/stars.ts
+  var FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 ray;
+uniform vec3 front, eye, uBlue;
+uniform float uTime, uLayers, opening;
+out vec4 colour;
+${hyperspaceField}
+void main() {
+  vec3 v = normalize(ray);
+  vec3 right = vec3(-front.z, 0.0, front.x);
+  vec3 D = vec3(dot(v, right), v.y, dot(v, front));
+  float alpha = 1.0;
+  if (opening > 0.0) alpha = smoothstep(-min(0.16, 0.3 * opening), 0.0, 1.0 - D.z - 2.16 * opening * opening);
+  vec3 c = hyperspace(D, vec2(dot(eye, right), eye.y), dot(eye, front), true);
+  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  colour = vec4(c * alpha, alpha);
+}`;
+
+  // packages/sdk/src/reduced-motion.ts
+  var reducedMotionQuery = null;
+  function prefersReducedMotion() {
+    try {
+      if (typeof matchMedia !== "function") return false;
+      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+      return reducedMotionQuery.query.matches;
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/arrive.ts
+  var ARRIVAL_CHARS = 16 * 1024;
+  var came = (() => {
+    const no6 = { immersive: false };
+    try {
+      if (typeof location === "undefined" || typeof location.hash !== "string") return no6;
+      const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
+      if (!value || value.length > ARRIVAL_CHARS) return no6;
+      const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const json = JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof json?.v !== "string" || !json.v.startsWith("nswp/arrival/")) return no6;
+      const motion = json.settings?.motion;
+      return { immersive: json.immersive === true, ...typeof motion === "boolean" ? { motion } : {} };
+    } catch {
+      return no6;
+    }
+  })();
+  var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
+  var turnAt = -STARS_TURN.afterMs;
+
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {
     const f = Math.fround(v2);
@@ -64795,7 +64974,7 @@ void main() {
 }
 `
   );
-  var FRAGMENT = (
+  var FRAGMENT2 = (
     /* glsl */
     `
 uniform sampler2D atlas;
@@ -64841,7 +65020,7 @@ void main() {
         name: "nswp label atlas",
         uniforms,
         vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
+        fragmentShader: FRAGMENT2,
         depthTest: (state.flags & 1) !== 0,
         depthWrite: (state.flags & 2) !== 0,
         transparent: (state.flags & 4) !== 0,
@@ -66324,11 +66503,11 @@ void main() {
     const landedFns = /* @__PURE__ */ new Set();
     const landings = [];
     const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
-    const toldLanded = (came) => {
-      landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
+    const toldLanded = (came2) => {
+      landings.push({ ...came2, object: came2.object ? `${came2.object.type}:${came2.object.name}` : null });
       if (landings.length > 16) landings.shift();
-      o.onLanded?.(came);
-      for (const fn of landedFns) fn(came);
+      o.onLanded?.(came2);
+      for (const fn of landedFns) fn(came2);
     };
     const headMiddle = (eyes, turn2) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new Quaternion()));
     const partOf = (thing, middle) => {
@@ -67189,9 +67368,9 @@ void main() {
   };
   function drawnAtOwnSize() {
     if (ownSizeOn !== null) return ownSizeOn;
-    const came = arrivedSettings().ownSize;
-    ownSizeOn = came ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
-    if (came !== void 0) ownSizeStore(OWN_SIZE_KEY, came ? null : "off");
+    const came2 = arrivedSettings().ownSize;
+    ownSizeOn = came2 ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
+    if (came2 !== void 0) ownSizeStore(OWN_SIZE_KEY, came2 ? null : "off");
     reportSettings(
       "ownSize",
       () => ownSizeOn === false ? { ownSize: false } : {},
@@ -67218,8 +67397,8 @@ void main() {
   function keptSize() {
     if (!drawnAtOwnSize()) return null;
     if (ownSizeKept !== void 0) return ownSizeKept;
-    const came = arrivedSettings().size;
-    if (came && typeof came === "object") return ownSizeKept = came;
+    const came2 = arrivedSettings().size;
+    if (came2 && typeof came2 === "object") return ownSizeKept = came2;
     try {
       const kept3 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
       ownSizeKept = kept3 && typeof kept3.eye === "number" && typeof kept3.reach === "number" ? { eye: kept3.eye, reach: kept3.reach, sitting: kept3.sitting === true } : null;
@@ -67439,14 +67618,14 @@ void main() {
   };
   function showsModels() {
     if (showing !== null) return showing;
-    const came = arrivedSettings().models;
+    const came2 = arrivedSettings().models;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(MODELS_KEY) ?? null;
     } catch {
     }
-    showing = came ?? kept3 !== "off";
-    if (came !== void 0) keepModels(showing);
+    showing = came2 ?? kept3 !== "off";
+    if (came2 !== void 0) keepModels(showing);
     reportSettings("models", () => ({ models: showsModels() }), (now) => void (now.models !== void 0 && now.models !== showing && setShowsModels(now.models)));
     return showing;
   }
@@ -67807,6 +67986,8 @@ void main() {
     return Math.sqrt(sum / samples.length);
   }
   function createPresence(d) {
+    const paidThings = d.paid ?? (d.items?.note ? createPaidShown({ note: (thing) => d.items.note(thing), cancelled: createCancelled() }) : void 0);
+    const ownPaid = d.ownPaid ?? ((item) => paidThings?.paid(item) ? { proof: null } : null);
     const rulesNow = () => d.worldRules?.() ?? pageRules();
     const takeRules = () => {
       const now = rulesNow();
@@ -67932,14 +68113,14 @@ void main() {
     let myHat = null;
     let wearTurn = Promise.resolve();
     const told = (item) => {
-      const paid2 = item ? d.ownPaid?.(item) : null;
+      const paid2 = item ? ownPaid(item) : null;
       if (!paid2) return item;
       return paid2.proof && d.showsBought?.() !== false ? item : "";
     };
     const sayProofs = () => {
       const proofs = [];
       for (const item of [mine, myHat?.item ?? ""]) {
-        const paid2 = item ? d.ownPaid?.(item) : null;
+        const paid2 = item ? ownPaid(item) : null;
         if (paid2?.proof && told(item)) proofs.push(paid2.proof);
       }
       session2?.setProofs(proofs);
@@ -68244,7 +68425,7 @@ void main() {
       if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
       if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
-      if (d.paid && !d.paid.shows(a.member, item)) return;
+      if (paidThings && !paidThings.shows(a.member, item)) return;
       if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
       const model2 = await d.items.model(described, a.tints);
       if (a.heldItem !== item) return;
@@ -68298,7 +68479,7 @@ void main() {
       if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
       if (!described || a.wornSaid !== said3 || !canBeWorn(described) || described.use === "granted") return;
-      if (d.paid && !d.paid.shows(a.member, item)) return;
+      if (paidThings && !paidThings.shows(a.member, item)) return;
       if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
       const got = await d.items.worn(described, cleanTints(described, said3.tints));
       if (!got.ok || a.wornSaid !== said3 || !avatars.has(a.member.pubkey)) return;
@@ -68307,12 +68488,12 @@ void main() {
       changed();
     };
     const regatePaid = (a) => {
-      if (!a || !d.paid) return;
-      if (a.heldItem && d.paid.paid(a.heldItem) && d.paid.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
+      if (!a || !paidThings) return;
+      if (a.heldItem && paidThings.paid(a.heldItem) && paidThings.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
       const worn = a.wornSaid;
-      if (worn?.item && d.paid.paid(worn.item) && d.paid.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
+      if (worn?.item && paidThings.paid(worn.item) && paidThings.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
     };
-    d.paid?.onChange(() => {
+    paidThings?.onChange(() => {
       for (const a of avatars.values()) regatePaid(a);
     });
     d.items?.onChange?.((coordinate2) => {
@@ -69635,7 +69816,7 @@ void main() {
             hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
             // How many proofs they showed beside paid things, and whether what they wear may be drawn on them: for tests.
             proofs: a.member.proofs?.length ?? 0,
-            wornShown: a.wornSaid?.item && d.paid ? { paid: d.paid.paid(a.wornSaid.item), shows: d.paid.shows(a.member, a.wornSaid.item) } : null,
+            wornShown: a.wornSaid?.item && paidThings ? { paid: paidThings.paid(a.wornSaid.item), shows: paidThings.shows(a.member, a.wornSaid.item) } : null,
             // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
             size: a.member.size ?? null,
             drawnSize: isDocent(a.figure) ? a.figure.size : null,
@@ -69721,10 +69902,11 @@ void main() {
     };
     presence = createPresence({
       // Paid things others hold or wear: drawn only beside a proof that checks out, the same as in the Three.js kit
-      // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof. Closed while the
-      // kit's SELLING_OPEN is false, as all selling is: then every thing is drawn as always.
+      // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof.
       // And this visitor's own: said to the room only with its proof, and not at all where they don't show what they bought.
-      ...SELLING_OPEN ? { paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled(), open: true }), ownPaid: (item) => ownSelling?.own(item) ?? null, showsBought } : {},
+      paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled() }),
+      ownPaid: (item) => ownSelling?.own(item) ?? null,
+      showsBought,
       // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, unless its add-on said it draws
       // the Docent (`people({ docent: true })`, docs/plans/godot-docent.md). Asked each time someone is dressed.
       get figure() {
@@ -70119,36 +70301,6 @@ void main() {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
-  // packages/sdk/src/reloaded.ts
-  var RELOADED_KEY = "nswp:reloaded";
-  var RELOADED_SEC = 60;
-  var secondsNow = () => Math.floor(Date.now() / 1e3);
-  function takeReloaded(path, o = {}) {
-    try {
-      const storage = o.storage === void 0 ? sessionStorage : o.storage;
-      const kept3 = storage?.getItem(RELOADED_KEY);
-      if (kept3 == null) return false;
-      storage.removeItem(RELOADED_KEY);
-      const mark = JSON.parse(kept3);
-      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
-    } catch {
-      return false;
-    }
-  }
-  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
-
-  // packages/sdk/src/stay.ts
-  var STAY_BACK_SEC = 30 * 60;
-  function wasRefreshed() {
-    if (reloadedFromAround) return true;
-    try {
-      const nav = performance.getEntriesByType("navigation")[0];
-      return nav?.type === "reload";
-    } catch {
-      return false;
-    }
-  }
-
   // packages/sdk/src/ui/lent-tab.ts
   var LENT = "lent:";
   var OPENS_WITHIN_MS = 5e3;
@@ -70372,14 +70524,14 @@ void main() {
   var unseen2 = null;
   function arrivesUnseen() {
     if (unseen2 !== null) return unseen2;
-    const came = arrivedSettings().unseen;
+    const came2 = arrivedSettings().unseen;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(UNSEEN_KEY);
     } catch {
     }
-    unseen2 = came ?? kept3 === "1";
-    if (came !== void 0) keepUnseen(unseen2);
+    unseen2 = came2 ?? kept3 === "1";
+    if (came2 !== void 0) keepUnseen(unseen2);
     reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen2 && setArrivesUnseen(now.unseen)));
     return unseen2;
   }
@@ -76575,7 +76727,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/selling.ts
   var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
+  var ASK_AGAIN_MS = [5e3, 15e3, 45e3, 12e4];
   var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
+  var NOT_SOLD_HERE = "This world can't sell this yet.";
+  var NOT_LOOKED = `Couldn't look for it just now. Press "Look again" in a moment.`;
+  var SALE_WAITS = {
+    "sign-in": "This is for sale. Sign in if you have it already.",
+    again: "Couldn't check whether you have this. Trying again.",
+    press: "Couldn't check whether you have this. Press Check again."
+  };
   function salePrice(thing) {
     const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
     if (thing.term === null) return sats;
@@ -76587,13 +76747,24 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const got = await signer.buy(thing);
     return got ? { is: "bought", delivery: null, ...got, proof: got.proof ?? null } : { is: "unanswered" };
   };
+  var haveFrom = async (signer, thing) => {
+    try {
+      if (signer.haveAnswer) return await signer.haveAnswer(thing);
+      const got = await signer.have(thing);
+      return got ? { is: "yours", ...got, proof: got.proof ?? null } : { is: "none" };
+    } catch {
+      return { is: "unanswered" };
+    }
+  };
   function createSelling(o) {
     const open3 = o.open ?? SELLING_OPEN;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const answered = /* @__PURE__ */ new Map();
-    const asking = /* @__PURE__ */ new Set();
+    const asking = /* @__PURE__ */ new Map();
+    const silent = /* @__PURE__ */ new Map();
     const unfinished = /* @__PURE__ */ new Map();
     const unsure = /* @__PURE__ */ new Map();
+    const none = /* @__PURE__ */ new Set();
     const listeners = /* @__PURE__ */ new Set();
     const changed = () => {
       for (const fn of [...listeners]) {
@@ -76610,6 +76781,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const read6 = readThingForSale(note, thing, { ...o.issuers ? { issuers: o.issuers } : {}, ...o.platform ? { platform: o.platform } : {} });
       return read6.ok ? read6.thing : null;
     };
+    const sold = (thing) => saysForSale(o.note(thing));
     const check2 = (thing, event) => {
       const me = o.me();
       if (!event || !me) return null;
@@ -76617,26 +76789,45 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return r.ok ? { until: r.receipt.expiresAt } : null;
     };
     const key = (thing) => `${o.me() ?? ""} ${thing}`;
-    const ask = (thing) => {
+    const waits = (k) => {
+      if (!o.me()) return "sign-in";
+      const s = silent.get(k);
+      return !s ? null : s.timer || asking.has(k) ? "again" : "press";
+    };
+    const ask = (thing, atOnce = false) => {
       const signer = o.signer();
       const k = key(thing);
-      if (!signer || !o.me() || answered.has(k) || asking.has(k)) return;
-      asking.add(k);
-      void signer.have(thing).then((r) => answered.set(k, r ? { event: r.event, proof: r.proof ?? null } : null), () => answered.set(k, null)).finally(() => {
-        asking.delete(k);
-        changed();
-      });
+      if (!signer || !o.me() || answered.get(k) || asking.has(k) || !atOnce && (answered.has(k) || silent.has(k))) return;
+      clearTimeout(silent.get(k)?.timer ?? void 0);
+      asking.set(
+        k,
+        haveFrom(signer, thing).then((r) => {
+          asking.delete(k);
+          if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+          if (answered.has(k)) silent.delete(k);
+          else {
+            const times = (silent.get(k)?.times ?? 0) + 1;
+            const wait = ASK_AGAIN_MS[times - 1];
+            const timer = wait === void 0 ? null : setTimeout(() => key(thing) === k ? ask(thing, true) : silent.delete(k), wait);
+            silent.set(k, { times, timer });
+          }
+          changed();
+        })
+      );
     };
     const lookAgain = async (thing, k, name2) => {
       const mine = {};
       unfinished.set(k, mine);
+      none.delete(k);
       changed();
       for (const ms of LOOK_AGAIN_MS) {
         await new Promise((ok) => setTimeout(ok, ms));
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-        const got = await o.signer()?.have(thing).catch(() => null) ?? null;
+        const signer = o.signer();
+        const got = signer ? await haveFrom(signer, thing) : null;
+        if (got?.is === "none") none.add(k);
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-        if (!got || !check2(thing, got.event)) continue;
+        if (got?.is !== "yours" || !check2(thing, got.event)) continue;
         keep7(k, got);
         return `The receipt came: ${name2} is yours, in every world.`;
       }
@@ -76646,13 +76837,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       answered.set(k, { event: got.event, proof: got.proof ?? null });
       unfinished.delete(k);
       unsure.delete(k);
+      clearTimeout(silent.get(k)?.timer ?? void 0);
+      silent.delete(k);
       changed();
     };
     const lookNow = async (thing, k, name2) => {
-      const got = await o.signer()?.have(thing).catch(() => null) ?? null;
-      const theirs = key(thing) === k ? got : null;
-      if (theirs && check2(thing, theirs.event)) keep7(k, theirs);
+      const signer = o.signer();
+      const got = signer ? await haveFrom(signer, thing) : { is: "unanswered" };
+      if (got.is === "yours" && key(thing) === k && check2(thing, got.event)) keep7(k, got);
       if (check2(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name2} is yours, in every world.` };
+      if (got.is === "unanswered") return { ok: false, said: NOT_LOOKED };
       if (unsure.has(k)) unsure.set(k, "looked");
       changed();
       return { ok: false, said: NO_RECEIPT_YET };
@@ -76662,7 +76856,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return new Promise((say3) => {
         void lookAgain(thing, k, name2).then((words2) => {
           if (!words2 || !unsure.has(k)) return say3(words2);
-          unsure.set(k, "looked");
+          if (none.has(k)) unsure.set(k, "looked");
           changed();
           say3(null);
         });
@@ -76685,17 +76879,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
     };
     return {
+      open: open3,
+      async settled(thing, pressed = false) {
+        if (!sold(thing)) return true;
+        ask(thing, pressed);
+        await asking.get(key(thing));
+        return answered.has(key(thing));
+      },
       answer(thing) {
+        if (!sold(thing)) return { is: "free" };
         const sale = forSale(thing);
-        if (!sale) return { is: "free" };
         const k = key(thing);
-        if (!answered.has(k)) {
-          ask(thing);
-          return { is: "not-known", thing: sale };
+        if (!answered.has(k)) ask(thing);
+        if (!answered.has(k) && !(sale && (unfinished.has(k) || unsure.has(k)))) {
+          const why = waits(k);
+          return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) }, ...why ? { waits: why } : {} };
         }
         const got = answered.get(k) ?? null;
         const held2 = check2(thing, got?.event ?? null);
-        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} };
+        if (held2 && got) return { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof };
+        return sale ? { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} } : { is: "not-here", asking: false };
       },
       own(thing) {
         const a = this.answer(thing);
@@ -76704,7 +76907,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       async buy(thing, meanwhile) {
         const sale = forSale(thing);
-        if (!sale) return { ok: false, said: "That isn't for sale." };
+        if (!sale) return { ok: false, said: sold(thing) ? NOT_SOLD_HERE : "That isn't for sale." };
         const signer = o.signer();
         if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
         const k = key(thing);
@@ -76721,8 +76924,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           });
           answer = await closedWord(later) ?? answer;
           if (answer.is === "unanswered" && key(thing) === k) {
-            const got = await signer.have(thing).catch(() => null) ?? null;
-            if (key(thing) === k && got && check2(thing, got.event)) {
+            const got = await haveFrom(signer, thing);
+            if (key(thing) === k && got.is === "yours" && check2(thing, got.event)) {
               keep7(k, got);
               return { ok: true, said: `${sale.name} is yours, in every world.` };
             }
@@ -76748,6 +76951,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
         if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
+        if (answer.is === "refused" && answer.why === "slow" && unfinished.has(k)) return { ok: false, said: `Nothing more was paid for ${sale.name}. Try again in a little while.` };
         return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
       },
       onChange(fn) {
@@ -76818,11 +77022,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return "";
     }
   }
-  var forSaleWords = (sale) => sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? showsBought() ? ", yours" : ", yours, only you see it" : "";
+  var forSaleWords = (sale) => sale.is === "not-here" ? ": for sale, not here yet" : sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? showsBought() ? ", yours" : ", yours, only you see it" : "";
   function addBagControls(controls2, opts) {
     const allowedHere = (item) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
     const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`;
     const { bag, items: items2 } = opts;
+    const selling = opts.selling ?? (items2.note ? createSelling({ note: (thing) => items2.note(thing), signer: () => null, me: opts.me }) : void 0);
     let shown5 = [];
     let chosen = null;
     let pages = 1;
@@ -76869,7 +77074,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       void now();
     };
     const buyIt = async (item) => {
-      const done = await opts.selling.buy(item, say3);
+      const done = await selling.buy(item, say3);
       refresh();
       void done.later?.then((words2) => {
         if (words2) say3(words2);
@@ -76877,19 +77082,33 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
       return done;
     };
-    const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
+    const saleOf = (item) => selling?.answer(item) ?? { is: "free" };
     const priced = (item) => {
       const sale = saleOf(item);
+      if (sale.is === "not-here") return { elsewhere: true };
       if (sale.is === "yours") return { bought: true };
       return sale.is === "for-sale" || sale.is === "not-known" ? { price: salePrice(sale.thing) } : {};
     };
     const notTheirs = (item) => {
       const sale = saleOf(item);
+      if ((sale.is === "not-here" || sale.is === "not-known") && sale.waits) return SALE_WAITS[sale.waits];
+      if (sale.is === "not-here") return sale.asking ? "Checking whether you have it already: a moment." : `${titleOf(item)} is for sale, but not here. ${NOT_SOLD_HERE}`;
       return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
     };
+    const maybeSold = (item) => !items2.known(item) || saleOf(item).is !== "free";
+    const lockedNow = async (item) => {
+      if (!items2.known(item)) await items2.describe(item);
+      await selling?.settled(item, true);
+      return notTheirs(item);
+    };
     const holdIt = async (item) => {
-      const locked = notTheirs(item);
-      if (locked) return { ok: false, said: locked };
+      if (maybeSold(item)) {
+        taking = item;
+        refresh();
+        const locked = await lockedNow(item);
+        taking = "";
+        if (locked) return { ok: false, said: locked };
+      }
       const wasOff = !showsItems();
       if (wasOff) setShowsItems(true);
       taking = item;
@@ -76906,8 +77125,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
     };
     const wearIt = async (item) => {
-      const locked = notTheirs(item);
-      if (locked) return { ok: false, said: locked };
+      if (maybeSold(item)) {
+        puttingOn = item;
+        refresh();
+        const locked = await lockedNow(item);
+        puttingOn = "";
+        if (locked) return { ok: false, said: locked };
+      }
       const wasOff = !showsItems();
       if (wasOff) setShowsItems(true);
       puttingOn = item;
@@ -76980,9 +77204,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     let cardActs = [];
     let pinned = (() => {
-      const came = arrivedSettings().pinnedItems;
-      if (came) keepPinned(came);
-      return came ? [...came] : keptPinned();
+      const came2 = arrivedSettings().pinnedItems;
+      if (came2) keepPinned(came2);
+      return came2 ? [...came2] : keptPinned();
     })();
     const setPinned = (list) => {
       pinned = list.slice(0, PINNED_ITEMS_MOST);
@@ -77002,20 +77226,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let tookOff = false;
     let puttingOn = "";
     let cameWearing = (() => {
-      const came = arrivedSettings().wearing ?? keptWearing();
-      return came && typeof came === "object" ? came : null;
+      const came2 = arrivedSettings().wearing ?? keptWearing();
+      return came2 && typeof came2 === "object" ? came2 : null;
     })();
     const wearOn = async (has) => {
-      const came = cameWearing;
+      const came2 = cameWearing;
       cameWearing = null;
-      if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
-      const described = await items2.describe(came.item);
+      if (!came2 || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came2.item)) return;
+      const described = await items2.describe(came2.item);
       if (!described || !canBeWorn(described) || wearing()) return;
-      puttingOn = came.item;
+      if (selling && !await selling.settled(came2.item)) return void (cameWearing ?? (cameWearing = came2));
+      if (notTheirs(came2.item) || wearing()) return;
+      puttingOn = came2.item;
       refresh();
       let done = { ok: false, said: "" };
       try {
-        done = await opts.wear(came.item, came.tints ?? bag.tints(came.item));
+        done = await opts.wear(came2.item, came2.tints ?? bag.tints(came2.item));
       } catch {
       }
       puttingOn = "";
@@ -77023,25 +77249,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh();
     };
     let cameHolding = (() => {
-      const came = arrivedSettings().holding ?? keptHolding();
-      return came && typeof came === "object" ? came : null;
+      const came2 = arrivedSettings().holding ?? keptHolding();
+      return came2 && typeof came2 === "object" ? came2 : null;
     })();
     const carryOn = async (has) => {
-      const came = cameHolding;
+      const came2 = cameHolding;
       cameHolding = null;
-      if (!came || opts.holding() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
-      const described = await items2.describe(came.item);
+      if (!came2 || opts.holding() || opts.rule() === "none" || !showsItems() || !has.includes(came2.item)) return;
+      const described = await items2.describe(came2.item);
       if (!described || opts.holding()) return;
-      if (described.script && came.script === described.script.sha256) allowScript(described.script.sha256);
-      taking = came.item;
+      if (selling && !await selling.settled(came2.item)) return void (cameHolding ?? (cameHolding = came2));
+      if (notTheirs(came2.item) || opts.holding()) return;
+      if (described.script && came2.script === described.script.sha256) allowScript(described.script.sha256);
+      taking = came2.item;
       refresh();
       let done = { ok: false, said: "" };
       try {
-        done = await opts.hold(came.item, came.tints ?? bag.tints(came.item));
+        done = await opts.hold(came2.item, came2.tints ?? bag.tints(came2.item));
       } catch {
       }
       taking = "";
-      if (done.ok) say3(`${items2.known(came.item)?.title ?? "What you were holding"} is still in your hand.`);
+      if (done.ok) say3(`${items2.known(came2.item)?.title ?? "What you were holding"} is still in your hand.`);
       refresh();
     };
     let drawnHolding = "";
@@ -77192,7 +77420,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             refresh();
           }
         });
-        if (opts.selling)
+        if (selling && (selling.open || (has ?? []).some((i) => selling.answer(i).is === "yours")))
           add({
             id: "bag-shows-bought",
             icon: "check",
@@ -77259,8 +77487,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (sale.is === "yours")
           add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}${showsBought() ? "" : `. Only you see it held or worn: "Show what I bought" is off`}`, act: () => {
           } });
-        if (sale.is === "for-sale" || sale.is === "not-known") {
-          const buying = sale.is === "not-known";
+        if (sale.is === "not-here") {
+          const words2 = sale.waits ? SALE_WAITS[sale.waits] : sale.asking ? "Checking whether you have it already: a moment." : NOT_SOLD_HERE;
+          add({ id: "bag-not-sold-here", kind: "line", icon: "save", label: words2, act: () => say3(words2) });
+          if (sale.waits && sale.waits !== "sign-in" && !sale.asking)
+            add({
+              id: "bag-check-again",
+              icon: "check",
+              tone: "primary",
+              label: "Check again",
+              act: async () => {
+                const locked = await lockedNow(item);
+                say3(locked ?? `${titleOf(item)} is yours.`);
+              }
+            });
+        } else if (sale.is === "for-sale" || sale.is === "not-known") {
+          const buying = sale.is === "not-known" && !sale.waits;
           const unfinished = sale.is === "for-sale" && !!sale.unfinished;
           const unsure = sale.is === "for-sale" ? sale.closed : void 0;
           add({
@@ -77421,7 +77663,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
     };
     bag.onChange(soon2);
-    opts.selling?.onChange(soon2);
+    selling?.onChange(soon2);
     onItemsChange(soon2);
     items2.onChange?.(() => soon2());
     previews?.onChange(soon2);
@@ -77536,7 +77778,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return out;
       },
       async buy(item) {
-        if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
+        if (!selling) return { ok: false, said: "Nothing is sold here." };
         return buyIt(item);
       },
       async wear(item) {
@@ -77684,7 +77926,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function addBagControls2(controls2, opts) {
     const model2 = opts.items.model;
     const previews = opts.previews === void 0 ? model2 ? createItemPreviews({ model: (item, tints) => model2(item, tints) }) : null : opts.previews;
-    return addBagControls(controls2, { ...opts, previews });
+    const signedIn = () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null;
+    const selling = opts.selling ?? (opts.items.note ? createSelling({ note: (thing) => opts.items.note(thing), signer: signedIn, me: opts.me }) : void 0);
+    return addBagControls(controls2, { ...opts, previews, ...selling ? { selling } : {} });
   }
 
   // packages/sdk/src/thumb-presses.ts
@@ -78037,12 +78281,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presses: null
     };
     const bag = createBag({ me, publish: worldPublish(), ...relays?.length ? { relays } : {} });
-    const selling = SELLING_OPEN ? createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me, open: true }) : void 0;
-    setEngineSelling(selling ?? null);
+    const selling = createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me });
+    setEngineSelling(selling);
     const bagging = addBagControls2(controls2, {
       bag,
       items: engineItemStore(),
-      ...selling ? { selling } : {},
+      selling,
       me,
       rule: () => rule,
       itemLists: () => lists2,
@@ -78057,7 +78301,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presenting: () => world2.presenting
     });
     onHereAs(() => bagging.refresh());
-    selling?.onChange(() => presence3.retellPaid());
+    selling.onChange(() => presence3.retellPaid());
     onBoughtChange(() => presence3.retellPaid());
     state.presses = addItemControls(controls2, {
       play: () => play2,
@@ -80664,18 +80908,6 @@ ${who2}`;
     return off < mainHalf + seen2 * (1 - 2 * hiddenMost);
   }
   var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
-
-  // packages/sdk/src/reduced-motion.ts
-  var reducedMotionQuery = null;
-  function prefersReducedMotion() {
-    try {
-      if (typeof matchMedia !== "function") return false;
-      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
-      return reducedMotionQuery.query.matches;
-    } catch {
-      return false;
-    }
-  }
 
   // packages/sdk/src/engine.ts
   var VERSION = 33;

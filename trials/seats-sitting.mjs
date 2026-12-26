@@ -48,6 +48,8 @@ const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors 
 const errors = [];
 const visit = async (name, { phone = false, headset = false, room = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+  // At a desk, the casual way: a press on the floor or a thing walks there. A desk starts the intense way (deskIntense), where a click never does.
+  if (!phone && !headset) await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "0"); } catch { /* a page that keeps nothing */ } });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     if (!room) return ws.close();

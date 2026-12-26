@@ -4,6 +4,7 @@ export * from "./event.js";
 export * from "./nip19.js";
 export * from "./destination.js";
 export * from "./world.js";
+export { worldFieldIssue } from "./world-fields.js";
 export * from "./world-media.js";
 export * from "./world-details.js";
 export * from "./offers.js";

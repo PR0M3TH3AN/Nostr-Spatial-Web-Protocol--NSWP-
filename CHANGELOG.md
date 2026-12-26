@@ -4,10 +4,40 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **From "Who you are" and "Change how you look" people come back where they stood** (`packages/sdk/src/ui/identity.ts`), as from "Go to your agents". Pressed and stayed
+  after all, the next arrival is an ordinary one. For a page that keeps more than where they stand: `goingToComeBack()` from `nswp-sdk/three` says, as the page goes, that they
+  are leaving for their own room to come back.
 - **A sign-in closed without a yes lets go of what was pressed for it**, however soon it is closed: in its own window (`packages/sdk/src/window-gone.ts`) and in the panel a client draws, for
   a guest asked to secure their account too. Signing in later, for something else, does nothing they pressed before.
 - **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
   again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
+- **Buy pressed too often says that nothing was paid.** A sign-in address takes only so many questions from one site in a while. Where it says so at once (`why: "slow"`), the
+  visitor was never asked, and now reads "Not paid. Your sats are still yours. Try again in a little while." Buy can be pressed again. Before, a paid entrance said that it
+  didn't finish, and what to do if they did pay. It holds for a thing for sale and for a paid entrance (`gate.refusal`); your own code reads `why: "slow"` from
+  `signer.buyAnswer`. Any other end is said as before.
+- **A tapped walk goes along an edge and doesn't stick to it** (`createStroll`). Tap a door or the floor past a corner, a pillar or a table, and you slide along
+  it as with the keys, or go round it where the way is short. The line on the floor shows that way. Where there is none, the walk ends and its marks go. It
+  never turns into a doorway you are only passing, and never holds a frame to look. A headset's step slides the same way (`stepAlong`), and lands a moment later where the looking takes more than one frame. A world that uses `createStroll` gets it by itself.
+- **A thing for sale is never treated as free** (`saysForSale` in the core; `createSelling`, `createPaidShown`, the Bag, "Your look"). Where a thing's
+  note says any word of a sale and this kit can't sell it, whether it can't read that sale or sells nothing itself, the Bag says "This world can't sell
+  this yet." It can be looked at, and tried on the preview, and only someone who has it holds or wears it. On others it is drawn beside a proof, as paid
+  things are. A thing with no such words is free, as before. Worlds and engines get this without a line of their own. For a page that uses the answers:
+  `SaleAnswer` has `not-here`, `yours` may have no `thing`, and `createPaidShown` no longer takes `open` or `platform`.
+  Where their sign-in address gives no answer to whether they have it, that is never taken for a no: it is asked again by itself, and at once when they
+  press Hold, Wear or **Check again**. What they arrived wearing goes back on once the answer is there. (`haveAnswer` of the signer, `SaleAnswer`'s `waits`.)
+- **`nswp sign-world` refuses a name written slightly wrong** (`worldFieldIssue`, `packages/core/src/world-fields.ts`). What an announcement doesn't know is
+  passed over, so `acces` for `access` announced a paid world as free, and `by_invitation` for `byInvitation` one by invitation as open. Now it says which
+  name was meant, and signs nothing. A site's own names in `world.json` (`music`, `sky`) are passed over as before.
+- **The stars keep moving while a world is built** (`packages/sdk/src/arrive.ts`, `sites/shared/world.ts`). Coming through a door in a headset, the new
+  world was built in one go and the picture stood still for as long. It is now built in pieces, with a frame of the stars between them: the
+  longest stop fell from 0.6 to 0.13 s in the Grove and from 0.9 to 0.15 s in the Cathedral (a made-up headset, a processor slowed four times). The world
+  stands 0.1 to 0.2 s later, and the picture is calm about 0.1 s later. On a screen nothing changes. A world of its own does it with
+  `await pauseForStars()` (docs/controls-kit.md), and ours with `kit.pause()` in an `async build`. Shader programs and pictures are made a few at a
+  time then, too. No key or press reaches a world before its visitor sees it. Not yet tried on a Quest (check 155).
+- **A world says when it leaves** (`packages/sdk/src/client-frame.ts`, `index.ts`; NSWP-02, "The world is leaving"). A world shown inside its visitor's client
+  tells the page above just before it goes through a door, home or to their doors, and again if they stay after all. It never says where to. A client that draws the
+  stars between worlds can then keep them up from the first moment, where the frame went dark until the Airlock had loaded. Nothing changes in a world opened by
+  itself, or in a client that doesn't listen for it. Every world gets it with the kit and changes nothing.
 - **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,
   Show, joining a room for signed-in people, the post box and Buy at a paid world's way in started the sign-in and then forgot the press. Now it is carried
   out: "Signed in. You follow Ada." Once, within five minutes, on the same page, for the newest press; a guest's once the account is their own. Closing

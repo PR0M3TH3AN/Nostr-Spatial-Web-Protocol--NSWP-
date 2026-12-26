@@ -6,8 +6,8 @@
 // - shows the mug's tile with its price, and "Buy" where Hold would be; nothing holds it;
 // - buys it on a press, believing it only on the receipt it checked;
 // - then says "You have this", and holds it: its model, fetched and checked by its hash, in the visitor's hand.
-// And first, as every world is while the kit's SELLING_OPEN is false: no selling handed in, so the same mug has no
-// price, no "Buy", and is held as any thing is.
+// And first, as every world is while the kit's SELLING_OPEN is false: nothing is sold, so the same mug says it is for
+// sale and not here, has no "Buy", and one press on it holds nothing and fetches nothing.
 // The trial against BitUnlock's own sandbox, with real signatures over pretend sats, is trials/selling-sandbox.ts.
 //
 //   npm run build && npm run trial -- trials/selling-in-a-world.mjs
@@ -112,20 +112,17 @@ const visit = async (open) => {
   };
   const tileOf = (rows) => rows.find((r) => r.kind === "tile" && /paid mug/i.test(r.label ?? ""));
   if (!open) {
-    // Selling closed: the same mug, whose note says it is for sale, is a thing like any other.
-    const rows = await until((r) => !!tileOf(r));
+    // Selling closed: the same mug, whose note says it is for sale, is shown as that, and isn't handed out.
+    const rows = await until((r) => /for sale/.test(tileOf(r)?.label ?? ""));
     const tile = tileOf(rows);
-    check("closed: its tile has no price", tile?.label === "A paid mug", tile);
-    // One press on its tile holds it, as on any thing's tile: no price stands in the way, and no "Buy" is offered.
+    check("closed: its tile says it is for sale, not here yet", tile?.label === "A paid mug: for sale, not here yet", tile);
     await ev((id) => window.__nswpTest.controls.run(id), tile?.id);
-    const chosen = await until((r) => r.some((x) => x.id === "bag-away"));
-    check(`closed: one press on its tile holds it, and no "Buy" is offered`, chosen.some((r) => r.id === "bag-away") && !chosen.some((r) => r.id === "bag-buy" || r.id === "bag-yours"), chosen.filter((r) => r.kind !== "tile"));
-    let onView = null;
-    for (let i = 0; i < 40 && !onView; i++) {
-      await page.waitForTimeout(250);
-      onView = await ev(() => window.__nswpTest.heldOnView());
-    }
-    check("closed: it is held as any thing is, and nothing was bought", !!onView && bought.length === 0, { onView, bought });
+    const chosen = await until((r) => r.some((x) => x.id === "bag-not-sold-here"));
+    const offered = chosen.filter((r) => ["bag-buy", "bag-yours", "bag-hold", "bag-away"].includes(r.id));
+    check("closed: chosen, it says this world can't sell it yet, with no Buy and no Hold", chosen.some((r) => r.id === "bag-not-sold-here" && r.label === "This world can't sell this yet.") && !offered.length, chosen.filter((r) => r.kind !== "tile"));
+    await page.waitForTimeout(1500);
+    const onView = await ev(() => window.__nswpTest.heldOnView());
+    check("closed: nothing is in their hand, its model wasn't fetched, and nothing was bought", !onView && !fetchedModel.length && bought.length === 0, { onView, fetchedModel, bought });
     check("closed: no page errors", errors.length === 0, errors);
     await ctx.close();
     return;

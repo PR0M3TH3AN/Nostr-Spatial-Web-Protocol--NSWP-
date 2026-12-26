@@ -21,7 +21,7 @@ import type { ItemKeep } from "./item-keep.js";
 import type { ItemPreviews } from "./item-preview.js";
 import { keptStills } from "./kept-stills.js";
 import { CHECKING_PAID } from "./pay-answer.js";
-import { salePrice, type Buying, type SaleAnswer, type Selling } from "./selling.js";
+import { createSelling, NOT_SOLD_HERE, SALE_WAITS, salePrice, type Buying, type SaleAnswer, type Selling } from "./selling.js";
 import { onItemsChange, setShowsItems, showsItems, type ItemStore } from "./item-store.js";
 import { setShowsBought, showsBought } from "./shows-bought.js";
 import type { Items } from "./items.js";
@@ -35,14 +35,15 @@ export interface BaggingOptions {
   /**
    * Things for sale through a platform (selling.ts; docs/plans/selling-a-paid-item-and-skin.md): what each is to this
    * visitor (free, theirs, for sale, not known yet), and buying one. A paid thing that isn't theirs is shown with its
-   * price and "Buy", and can't be held or worn. Left out, every thing is as it always was.
+   * price and "Buy", and can't be held or worn. Left out, nothing is sold here, and a thing whose note says it is for
+   * sale is shown and neither held nor worn.
    */
   selling?: Selling;
   /**
    * What looks items up. Their descriptions are all that is needed; where it can also give a model (items.ts),
    * each thing is shown as itself, drawn from that model. Without, each is shown by its first letter.
    */
-  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain">> & Partial<Pick<Items, "model" | "elsewhere" | "fault">>;
+  items: Pick<ItemStore, "known" | "describe"> & Partial<Pick<ItemStore, "onChange" | "thumb" | "trying" | "lookAgain" | "note">> & Partial<Pick<Items, "model" | "elsewhere" | "fault">>;
   /**
    * What draws each thing's picture. Left out or `null`, each is shown by its first letter, and the Bag works the
    * same. Drawing a thing from its model needs the renderer, which this file doesn't load: a world gets its
@@ -168,16 +169,16 @@ export interface Bagging {
    * row (`addLookEditor`, `hats`). Empty where hats aren't worn here (no `wear`), for a guest, or with nothing that fits
    * the head. A thing not yet described is asked for, and counted once it is.
    */
-  hats(): { item: string; title: string; price?: string; bought?: true }[];
+  hats(): { item: string; title: string; price?: string; bought?: true; elsewhere?: true }[];
   /**
    * Of these hats offered to everyone (a client's own, by coordinate: ours from `sites/items/hats.json`), the ones that
    * can be worn here and aren't in their bag yet, by coordinate and name: for "Your look"'s Hat row (`LookHats.offered`),
    * never the Bag tab. A thing not yet described is asked for, and counted once it is.
    */
-  hatsOffered(items: readonly string[]): { item: string; title: string; price?: string; bought?: true }[];
+  hatsOffered(items: readonly string[]): { item: string; title: string; price?: string; bought?: true; elsewhere?: true }[];
   /**
    * Buy a thing for sale (selling.ts), on the visitor's sign-in address's own panel: what to say. Where this page sells
-   * nothing (no `selling`, or the kit's SELLING_OPEN false), it buys nothing and says so.
+   * nothing (the kit's SELLING_OPEN false), it buys nothing and says so.
    */
   buy(item: string): Promise<{ ok: boolean; said: string }>;
   /**
@@ -211,13 +212,14 @@ export function itemIn(text: unknown): string {
 /** The words on a paid thing that isn't theirs: its price, plainly. */
 /** A thing's words for sale on its tile. One that is theirs where they don't show what they bought: seen by them alone. */
 const forSaleWords = (sale: SaleAnswer): string =>
-  sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? (showsBought() ? ", yours" : ", yours, only you see it") : "";
+  sale.is === "not-here" ? ": for sale, not here yet" : sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? (showsBought() ? ", yours" : ", yours, only you see it") : "";
 
 export function addBagControls(controls: Controls, opts: BaggingOptions): Bagging {
   /** Whether this place takes a thing, by its rule and its own lists; its words where it doesn't. */
   const allowedHere = (item: string) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
   const refusedHere = (item: string) => (allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`);
   const { bag, items } = opts;
+  const selling = opts.selling ?? (items.note ? createSelling({ note: (thing) => items.note!(thing), signer: () => null, me: opts.me }) : undefined);
   let shown: string[] = [];
   let chosen: string | null = null;
   let pages = 1;
@@ -284,7 +286,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
   /** What a thing is to this visitor: free where nothing sells it. */
   /** Buy it, and where the receipt is still to come, say later how that went. */
   const buyIt = async (item: string): Promise<Buying> => {
-    const done = await opts.selling!.buy(item, say);
+    const done = await selling!.buy(item, say);
     refresh();
     void done.later?.then((words) => {
       if (words) say(words);
@@ -292,24 +294,40 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     });
     return done;
   };
-  const saleOf = (item: string): SaleAnswer => opts.selling?.answer(item) ?? { is: "free" };
+  const saleOf = (item: string): SaleAnswer => selling?.answer(item) ?? { is: "free" };
   /**
    * A paid thing that isn't theirs: its price, for "Your look"'s Hat row; one that is theirs: `bought`, so it can say
-   * where others don't see it. Nothing where it is free.
+   * where others don't see it; one this page can't sell: `elsewhere`. Nothing where it is free.
    */
-  const priced = (item: string): { price?: string; bought?: true } => {
+  const priced = (item: string): { price?: string; bought?: true; elsewhere?: true } => {
     const sale = saleOf(item);
+    if (sale.is === "not-here") return { elsewhere: true };
     if (sale.is === "yours") return { bought: true };
     return sale.is === "for-sale" || sale.is === "not-known" ? { price: salePrice(sale.thing) } : {};
   };
   /** A paid thing that isn't theirs is neither held nor worn, wherever the press comes from. */
   const notTheirs = (item: string): string | null => {
     const sale = saleOf(item);
+    if ((sale.is === "not-here" || sale.is === "not-known") && sale.waits) return SALE_WAITS[sale.waits];
+    if (sale.is === "not-here") return sale.asking ? "Checking whether you have it already: a moment." : `${titleOf(item)} is for sale, but not here. ${NOT_SOLD_HERE}`;
     return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
   };
+  /** The same, with the thing's note read first and their sign-in address's answer waited for. Free ones wait for nothing. */
+  const maybeSold = (item: string) => !items.known(item) || saleOf(item).is !== "free";
+  const lockedNow = async (item: string): Promise<string | null> => {
+    if (!items.known(item)) await items.describe(item);
+    await selling?.settled(item, true);
+    return notTheirs(item);
+  };
   const holdIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
-    const locked = notTheirs(item);
-    if (locked) return { ok: false, said: locked };
+    if (maybeSold(item)) {
+      // On its way already, while its note is read and their sign-in address is asked.
+      taking = item;
+      refresh();
+      const locked = await lockedNow(item);
+      taking = "";
+      if (locked) return { ok: false, said: locked };
+    }
     const wasOff = !showsItems();
     if (wasOff) setShowsItems(true);
     taking = item;
@@ -331,8 +349,13 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
    * holding, the press is their word that they want items. Returns what to say.
    */
   const wearIt = async (item: string): Promise<{ ok: boolean; said: string }> => {
-    const locked = notTheirs(item);
-    if (locked) return { ok: false, said: locked };
+    if (maybeSold(item)) {
+      puttingOn = item;
+      refresh();
+      const locked = await lockedNow(item);
+      puttingOn = "";
+      if (locked) return { ok: false, said: locked };
+    }
     const wasOff = !showsItems();
     if (wasOff) setShowsItems(true);
     puttingOn = item;
@@ -461,6 +484,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
     const described = await items.describe(came.item);
     if (!described || !canBeWorn(described) || wearing()) return;
+    // One for sale is still on their head only where they have it. Where they can't be asked yet, it waits.
+    if (selling && !(await selling.settled(came.item))) return void (cameWearing ??= came);
+    if (notTheirs(came.item) || wearing()) return;
     puttingOn = came.item;
     refresh();
     let done: { ok: boolean; said: string } = { ok: false, said: "" };
@@ -490,6 +516,8 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     if (!came || opts.holding() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
     const described = await items.describe(came.item);
     if (!described || opts.holding()) return;
+    if (selling && !(await selling.settled(came.item))) return void (cameHolding ??= came);
+    if (notTheirs(came.item) || opts.holding()) return;
     if (described.script && came.script === described.script.sha256) allowScript(described.script.sha256);
     taking = came.item;
     refresh();
@@ -671,8 +699,9 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
           refresh();
         },
       });
-      // Where things are sold here: whether others see the paid things they hold or wear (decision 14).
-      if (opts.selling)
+      // Where things are sold here, or they have one that is: whether others see the paid things they hold or wear
+      // (decision 14).
+      if (selling && (selling.open || (has ?? []).some((i) => selling.answer(i).is === "yours")))
         add({
           id: "bag-shows-bought",
           icon: "check",
@@ -744,10 +773,27 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       const sale = saleOf(item);
       if (sale.is === "yours")
         add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}${showsBought() ? "" : `. Only you see it held or worn: "Show what I bought" is off`}`, act: () => {} });
-      if (sale.is === "for-sale" || sale.is === "not-known") {
+      if (sale.is === "not-here") {
+        // For sale, and this page can't sell it: said where Hold or Wear would be. It can still be looked at.
+        const words = sale.waits ? SALE_WAITS[sale.waits] : sale.asking ? "Checking whether you have it already: a moment." : NOT_SOLD_HERE;
+        add({ id: "bag-not-sold-here", kind: "line", icon: "save", label: words, act: () => say(words) });
+        // No answer came: it is asked again by itself, and now where they press.
+        if (sale.waits && sale.waits !== "sign-in" && !sale.asking)
+          add({
+            id: "bag-check-again",
+            icon: "check",
+            tone: "primary",
+            label: "Check again",
+            act: async () => {
+              const locked = await lockedNow(item);
+              say(locked ?? `${titleOf(item)} is yours.`);
+            },
+          });
+      } else if (sale.is === "for-sale" || sale.is === "not-known") {
         // A paid thing that isn't theirs: its price and "Buy", where Hold or Wear would be. The panel that buys it is
         // their sign-in address's own, which this page can't press.
-        const buying = sale.is === "not-known";
+        // With no answer to whether they have it, Buy is there: their sign-in address looks for what was paid first.
+        const buying = sale.is === "not-known" && !sale.waits;
         const unfinished = sale.is === "for-sale" && !!sale.unfinished;
         const unsure = sale.is === "for-sale" ? sale.closed : undefined;
         add({
@@ -921,7 +967,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     });
   };
   bag.onChange(soon);
-  opts.selling?.onChange(soon);
+  selling?.onChange(soon);
   onItemsChange(soon);
   // A newer note for a thing in the bag, or its maker deleted it: its tile is drawn again from what is known now.
   items.onChange?.(() => soon());
@@ -1019,7 +1065,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     press: (item) => pressThing(item)(),
     hats() {
       if (!opts.wear || !opts.me()) return [];
-      const out: { item: string; title: string; price?: string; bought?: true }[] = [];
+      const out: { item: string; title: string; price?: string; bought?: true; elsewhere?: true }[] = [];
       for (const item of bag.items() ?? []) {
         if (!items.known(item)) {
           want(item);
@@ -1032,7 +1078,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
     hatsOffered(offered) {
       if (!opts.wear) return [];
       const mine = new Set(opts.me() ? (bag.items() ?? []) : []);
-      const out: { item: string; title: string; price?: string; bought?: true }[] = [];
+      const out: { item: string; title: string; price?: string; bought?: true; elsewhere?: true }[] = [];
       for (const item of offered) {
         if (mine.has(item) || out.some((o) => o.item === item)) continue;
         if (!items.known(item)) {
@@ -1044,7 +1090,7 @@ export function addBagControls(controls: Controls, opts: BaggingOptions): Baggin
       return out;
     },
     async buy(item) {
-      if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
+      if (!selling) return { ok: false, said: "Nothing is sold here." };
       return buyIt(item);
     },
     async wear(item) {
