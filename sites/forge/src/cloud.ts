@@ -195,8 +195,12 @@ export class Cloud {
     if (why && !(why === "today" && this.asksSignIn)) return why;
     // It hasn't said yet that it has all of it: the kit goes on handing it over, also at the next visit.
     const owed = this.took.size ? savesOwed(this.owner) : undefined;
-    return owed && [...this.took.keys()].some((id) => owed.has(id)) ? "later" : why;
+    if (owed && [...this.took.keys()].some((id) => owed.has(id))) return (this.handed = true, "later");
+    // All that was still to go is settled. One that only wanted a sign-in then has a newer one in its place: the list, once another world was saved.
+    return this.handed ? undefined : why;
   }
+  /** BitLogin was still handing some of the last save over when it was looked at. */
+  private handed = false;
   private get lacks(): "full" | "relay" | "today" | undefined {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
@@ -209,6 +213,37 @@ export class Cloud {
   private took = new Map<string, { address: string; at: Set<string>; before?: boolean }>();
   /** Those records of the last save that aren't known to be in two places. Nothing: it was there already, and nothing new is known. */
   thin: Piece[] | undefined;
+  /** The last save found all of it there already: nothing was sent, so nothing new is known of who has it. */
+  already = false;
+  /** Where the next round of `askAgain` begins: one record that gets no answer doesn't hold up the others for good. */
+  private turn = 0;
+  /**
+   * BitRelay lacks records of the last save, and nobody said why: they are handed over once more, signed as they are, until one
+   * doesn't get through. Only while this is the world's newest version in the account: another device may have deleted it, or saved since.
+   */
+  async askAgain(of: { world: string; root: string }) {
+    const owed = savesOwed(this.owner), left = [...this.took.keys()].filter((id) => owed.has(id));
+    if (this.bitrelay !== "later" || !left.length) return;
+    const now = living(await this.index(), this.marks).filter((r) => r.world === of.world).sort((a, b) => b.date - a.date)[0];
+    this.check();
+    if (now?.root !== of.root) return;
+    const from = this.turn++ % left.length;
+    for (const id of [...left.slice(from), ...left.slice(0, from)]) {
+      const e = (await this.read({ ids: [id] }))[0];
+      this.check();
+      // A newer one stands in its place, the list's say, or no relay shows it now.
+      if (!e) continue;
+      const said = (await this.publish([BITRELAY], e)).relays[BITRELAY];
+      this.check();
+      if (said && saysFull(said)) {
+        this.missed.set(id, saysMine(said) ? "full" : "relay");
+        this.roomSize = saysRoom(said) ?? this.roomSize;
+      } else if (said && saysToday(said)) this.missed.set(id, "today");
+      if (said !== "ok") return;
+      this.missed.delete(id);
+      this.taken.add(id);
+    }
+  }
   /** What relays refuse with is noted here. */
   refusals: Refusals | undefined;
   /** The account's own relays and the usual ones. */
@@ -1311,7 +1346,7 @@ export class Cloud {
     this.taken.clear();
     this.took.clear();
     this.thin = undefined;
-    this.tookMore = this.madeWay = this.isFull = this.mute = false;
+    this.tookMore = this.madeWay = this.isFull = this.mute = this.already = this.handed = false;
     this.revived = undefined;
     try {
       return await this.write(doc, known, over);
@@ -1410,6 +1445,7 @@ export class Cloud {
     const prior = all.find((r) => r.world === world && r.root === root);
     // Nothing to do where all of it is there. A piece of it is gone: it is sent anew, which makes the world whole again.
     if (prior && conflict?.root === root && currentEvent === prior.event && !this.revived && await this.exact(prior.event!).then(() => true, (e) => { if (e instanceof Late) throw e; return false; })) {
+      this.already = true;
       this.unsent?.drop(world);
       return all;
     }

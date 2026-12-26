@@ -57,6 +57,8 @@ export class Handing {
   }
   private in(seconds: number | undefined) {
     clearTimeout(this.timer);
+    // At its end: the next save begins it again, for the version that came with it.
+    this.timer = undefined;
     if (seconds !== undefined && !this.stopped) this.timer = setTimeout(() => void this.next().catch(() => undefined).then((s) => this.in(s)), seconds * 1000);
   }
   private get rests() {

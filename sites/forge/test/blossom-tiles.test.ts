@@ -197,6 +197,22 @@ it("verifies extended profile work across regional pages and reopens every bend"
   expect(()=>compose(readScene({...old,work:old.work!+1},27),new Map(),true)).toThrow();
 });
 
+it("a published world with more sculpting than the old count allows is signed with the strips, and opens whole or in parts",async()=>{
+  const r=newRecipe(27,640);
+  r.studio=studio();
+  for(let n=0;n<4;n++)r.edits.push({id:n+1,op:"dig",radiusMm:6000,pointsMm:Array.from({length:101},(_,i)=>[Math.round(-200000+n*120000+30000*Math.cos(i*.04)),4000,Math.round(30000*Math.sin(i*.04))])} as Stroke);
+  expect(()=>checkBudget(r,"surface")).toThrow(/budget/);
+  const {doc,index,bodies}=await fixture(r);
+  const {scene}=partition(doc.recipe);
+  expect([scene.stripWork,scene.surfaceWork,scene.columnWork]).toEqual([true,undefined,undefined]);
+  expect(()=>readScene({...scene,surfaceWork:true},27)).toThrow();
+  expect(()=>compose(readScene({...scene,work:scene.work!+1},27),new Map(),true)).toThrow();
+  expect(await assemble(index,bodies)).toEqual(doc);
+  const {stream}=await BlossomTiles.start(index);
+  expect(stream.sculptWork(r)).toBe(scene.work);
+  expect(await stream.editable()).toEqual(doc.recipe);
+});
+
 it("signs the surface reservation only when needed, with exact verification on reassembly",async()=>{
   const r=newRecipe(27,640);
   r.studio=studio();

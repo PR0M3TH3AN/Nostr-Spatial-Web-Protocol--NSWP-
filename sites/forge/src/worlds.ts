@@ -40,7 +40,7 @@ import { type Beside, type Crossed, type Lists, type Look, Changed, Cloud, accou
 import { SavedHere } from "./saved-here.js";
 import { beforeLeaving } from "../../../packages/sdk/src/leaving.js";
 import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
-import { Caretaker } from "./copies.js";
+import { ASK_AGAIN, Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
 import { noteWorldLeft, worldLeft } from "./room-and-back.js";
 import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
@@ -699,6 +699,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** Which version BitRelay lacks is heard only while it is sent: this device remembers it for the line beside its name. */
   const lackingAt = () => localPrefix(who) + "lacking";
+  const lacksOf = (r: Pick<Entry, "world" | "root">) => readLacking(near.getItem(lackingAt())).find(([world, root]) => world === r.world && root === r.root)?.[2];
   function heardLacking(row: Entry, why?: Lacking[2]) {
     const all = readLacking(near.getItem(lackingAt())), rest = all.filter(([world]) => world !== row.world);
     if (!why && rest.length === all.length) return;
@@ -713,11 +714,27 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner = who;
     setTimeout(() => {
       // A newer save of this world has its own word by now: this one says nothing any more.
-      if (owner !== who || !times || !readLacking(near.getItem(lackingAt())).some(([world, root]) => world === row.world && root === row.root)) return;
+      if (owner !== who || !times || !lacksOf(row)) return;
       if (cloud.bitrelay === "later") return hearLater(row, cloud, times - 1);
       heardLacking(row, cloud.bitrelay);
       c.add();
     }, 5000);
+  }
+  /** BitLogin gave no answer for it. The same records are handed over again on this visit, however long it lasts. */
+  function askLater(row: Entry, cloud: Cloud, n = 0, seconds = ASK_AGAIN.gaps[Math.min(n, ASK_AGAIN.gaps.length - 1)]!) {
+    const owner = who;
+    if (isTestMap(f.performanceSample?.test)) return;
+    setTimeout(async () => {
+      const mine = () => owner === who && lacksOf(row) === "later" && cloud.bitrelay === "later";
+      if (!mine()) return;
+      if (busy || sending || !signed()) return askLater(row, cloud, n, ASK_AGAIN.busy);
+      await cloud.askAgain(row).catch(() => {});
+      if (mine()) return askLater(row, cloud, n + 1);
+      if (owner !== who || lacksOf(row) !== "later") return;
+      heardLacking(row, cloud.bitrelay);
+      heardFull(cloud);
+      c.add();
+    }, seconds * 1000);
   }
   /** Of an earlier visit: once the kit has handed over all this device owed, BitRelay has it. Looked up a few times a minute at most. */
   let owing: { of: string; at: number; any: boolean } | undefined;
@@ -774,6 +791,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return elsewhere.row;
   }
+  /** The version of a world that another device of theirs opens: the newest one the account has. */
+  const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && r.event) : undefined;
   function whereKept(): Said | undefined {
     if (shutIn) return;
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
@@ -789,12 +808,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const inside = sent.filter(shownThere), once = open(sent), sure = open(inside);
     const doubt = once && !sure ? (answer.torn.has(once.event!) ? "torn" : "gone") : !answer.events && answer.silent ? "silent" : undefined;
     const it = sure ?? once, last = it ?? inside.find((r) => r.date <= active!.date);
+    // Only once the account itself has shown the newer one on this visit: what is remembered here says nothing about their other devices.
+    const newest = answer.events && newestThere(active?.world), later = it && newest && newest.root !== it.root && shownThere(newest) ? newest.date : undefined;
     const two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
-    const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
+    const lacks = it && lacksOf(it);
     return standing({
       name: nameNow() ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
-      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
+      saved: last && { at: last.date, all: !!it }, later, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
       ...(two ? { two: { looked: !!two.pair.looked,
         now: { label: "On screen now", small: sideWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => mapNow(active!.world, root ?? active!.root) },
         other: { label: "The other one", small: sideWords(theirSide, two.other.date), picture: picturesOf(two.other) } } } : {}),
@@ -1725,7 +1746,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     outOfTab();
     await heed(cloud.marks);
     check(owner);
-    heardFull(cloud);
+    if (!cloud.already) heardFull(cloud);
     await settle(cloud);
     check(owner);
     const row = remote.find((r) => key(r) === key(doc.info))!;
@@ -1734,8 +1755,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // It was read whole before it was said to be there.
     answer.torn.delete(row.event!);
     answer.whole.add(row.event!);
-    heardLacking(row, cloud.bitrelay);
-    if (cloud.bitrelay === "later") hearLater(row, cloud);
+    if (!cloud.already) heardLacking(row, cloud.bitrelay);
+    if (cloud.bitrelay === "later") hearLater(row, cloud), askLater(row, cloud);
     if (cloud.thin) caring()?.put(row.world, row.root, cloud.thin);
     takeCare(true);
     const unkept = await Promise.resolve(library().put(row)).then(() => "", (e) => " · This device " + (noSpace(e) ? "has no room for a copy" : "couldn't keep a copy"));
@@ -1832,10 +1853,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       tries = 0;
       sendingNow = "";
       fullUntil.delete(versionOf(next.info));
-      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay && cloud.bitrelay !== "later" && !cloud.asksSignIn ? "public" : "in") ? round : undefined;
-      const words = (cloud.bitrelay === "later" || cloud.thin?.length || caring()?.since(row) !== undefined ? "Saved. More copies are on their way." + (cloud.bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
-        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay && !cloud.asksSignIn ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
-      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : (several && several.count + (cloud.thin?.length ? " More copies are on their way." : "")) ?? words;
+      // Nothing went out: what was heard when it did still holds.
+      const noted = lacksOf(row), bitrelay = !cloud.already ? cloud.bitrelay : noted === "today" || (noted === "later" && !stillOwed()) ? undefined : noted;
+      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, bitrelay && bitrelay !== "later" && !cloud.asksSignIn ? "public" : "in") ? round : undefined;
+      const words = (bitrelay === "later" || cloud.thin?.length || caring()?.since(row) !== undefined ? "Saved. More copies are on their way." + (bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : bitrelay === "full" && smaller() ? LESS_ROOM : bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
+        : bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : bitrelay && !cloud.asksSignIn ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
+      const all = several?.over ? several.words + (bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : (several && several.count + (cloud.thin?.length ? " More copies are on their way." : "")) ?? words;
       if (several?.done) round = undefined;
       const pressedMore = () => waiting as Wanted | undefined;
       if (cloud.revived) {

@@ -5,8 +5,8 @@ import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type
 import { DEFAULTS, newerWords, normalize, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
-import { sculptBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
-export { checkBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, sculptBudget, sculptWork } from "./voxel/sculpt-budget.js";
+import { readBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
+export { checkBudget, countWork, MAX_BYTES, READ_BUDGET, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, sculptBudget, sculptWork } from "./voxel/sculpt-budget.js";
 
 export const indexSlot = "forge-library-v1";
 export const id = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
@@ -75,9 +75,9 @@ export function checked(input: unknown): Recipe {
   const r = normalize(input);
   if (r.studio?.backdrop) {
     if (r.studio.backdrop.source.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
-    sculptBudget(r.studio.backdrop.source);
+    readBudget(r.studio.backdrop.source);
   }
-  sculptBudget(r);
+  readBudget(r);
   return r;
 }
 export async function verify(info: Revision, input: unknown): Promise<Document> {
