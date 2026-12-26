@@ -36,9 +36,11 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { beforeLeaving } from "../../../packages/sdk/src/leaving.js";
 import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
+import { noteWorldLeft, worldLeft } from "./room-and-back.js";
 import { type Lacking, Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
@@ -538,6 +540,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = library().marks();
     readPublic();
     void findBuilt().then(() => c.add());
+    goBack();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       seekingFrom ||= Date.now();
       void offerLast(lastHere());
@@ -568,6 +571,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
       listed = true;
+      goBack();
       if (offerDraft && f.startOffer && f.recipe() === initial) void offerLast(newestOffer());
       tellLate();
       goOnSending(4);
@@ -819,6 +823,27 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     fromNewer = got === "newer";
     c.add();
   }
+  /** Back from their own room, where the menu's BitAgents tab took them: the world they left opens by itself, unless they began something else. */
+  let leftHere = offerDraft && !link && !level ? worldLeft() : undefined;
+  function goBack() {
+    if (!leftHere || leftHere.prefix !== localPrefix(who)) return;
+    if (!offerDraft || suggested || f.recipe() !== initial || f.exploring || f.editing || f.team?.active) return void (leftHere = undefined);
+    const { root } = leftHere, row = living(rows, marks).find((r) => r.root === root);
+    // Only in the account, whose list comes later.
+    if (!row) return;
+    leftHere = undefined;
+    suggested = row;
+    void goOnWith(row, row);
+  }
+  /** Any of the kit's ways out, which wait up to a second: what is drawn here is kept as a world of its own first, as with the Forge's own ways out. */
+  if (!level) beforeLeaving(async () => {
+    const free = () => f.ready && !f.busyDrawing && !f.hydrating;
+    for (let n = 0; n < 16 && !free(); n++) await new Promise((r) => setTimeout(r, 50));
+    if (f.stream || f.team?.active || f.recipe() === initial || !f.root) return;
+    // First the note: it takes no time. A stroke not finished by now stays out, the ones before it are kept already.
+    noteWorldLeft(f.prefix, f.root);
+    await preserveDraft(who, f.root);
+  });
   /** The account's saves, with what this device knows of older versions. */
   function connect() {
     const cloud = new Cloud(signer), name = localPrefix(who) + "kept";
