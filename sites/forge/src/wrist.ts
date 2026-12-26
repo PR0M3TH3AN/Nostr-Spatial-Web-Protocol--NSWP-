@@ -204,6 +204,13 @@ export class Wrist {
         f.refreshActions();
       }
     });
+    // Whoever builds here, in a line of its own under the title, on every page: what it does, and Stop.
+    actions.push({
+      id:"arm-guest", section:"forge", label:() => f.guest?.atWork ?? "", careful:false, hidden:() => unavailable() || !f.guest?.atWork,
+      act:() => { this.asked = true; this.resetScroll?.(); },
+    }, {
+      id:"arm-stop", section:"forge", label:"Stop", careful:false, hidden:() => unavailable() || !f.guest?.building, act:() => f.guest?.pause(),
+    });
     actions.push({
       id:"arm-properties", section:"forge", label:"Properties", hidden:unavailable,
       act:()=>{

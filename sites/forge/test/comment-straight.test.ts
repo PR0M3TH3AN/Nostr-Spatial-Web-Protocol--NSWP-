@@ -345,10 +345,11 @@ it("one Send; what it doesn't do is said, and where Send stood they can let it b
   await p.press("let-in");
   await later();
   expect(l.builds).toEqual([undefined]);
-  expect([p.row("sent-only")?.label, p.row("let-in")]).toMatchObject(["It can answer, but not build.", { label: "Let Forge build here", detail: "In Bellwater only, for one hour." }]);
-  const lines = [2, 3, 4, 5].flatMap((n) => p.row("let-in-" + n)?.label ?? []);
-  expect(lines.join(" ")).toBe("It can also change or remove what's there. Bellwater is kept as it is now, so you can go back. Forge can't save or publish.");
-  expect(Math.max(...lines.map((s) => s.length))).toBeLessThanOrEqual(47);
+  expect(p.row("let-in")).toMatchObject({ label: "Let Forge build here", detail: "In Bellwater only, for one hour." });
+  expect(p.row("let-in-2")?.label).toBe("It can also change or remove what's there. Bellwater is kept as it is now, so you can go back. Forge can't save or publish. Until you press this, it can answer, but not build.");
+  // How the comment itself stands is said right under it.
+  const at = (id: string) => p.rows.filter((r) => !is(r.hidden)).findIndex((r) => r.id === "fg-comment-" + id);
+  expect(at("sent")).toBe(at("status") + 1);
 });
 it("no other press lets anybody in: not Send, not B, not opening or leaving", async () => {
   const { l, p, guest, aside, arrives } = await went();

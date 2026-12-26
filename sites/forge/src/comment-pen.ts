@@ -609,9 +609,15 @@ export class CommentPen {
     );
     // The yes itself, where Send stood: this row's own press, never B's and never another row's.
     const lets = () => { const to = this.letsIn; return to?.can === false ? undefined : to; };
-    const yes = (n: number) => { const to = this.letsIn; return to ? (to.can === false ? guest()!.cant : guest()!.yes(to.name))[n] ?? "" : ""; };
+    // What a plain comment doesn't do is said here, beside what would change it, before anybody waits for a house.
+    const yes = (n: number) => {
+      const to = this.letsIn;
+      if (!to) return "";
+      const all = to.can === false ? guest()!.cant : guest()!.yes(to.name);
+      return n in all ? all[n] + (to.can !== false && n === all.length - 1 ? " Until you press this, it can answer, but not build." : "") : "";
+    };
     row("let-in", () => `Let ${lets()?.name ?? "it"} build here`, () => this.letIn(), () => !!lets(), { tone: "primary", careful: true, detail: () => (lets() ? yes(0) : "") });
-    for (let n = 0; n < 5; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => !!yes(n) && (n > 0 || !lets()), { kind: "line" });
+    for (let n = 0; n < 2; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => !!yes(n) && (n > 0 || !lets()), { kind: "line" });
     if (straight.agentCard) {
       row("other", () => this.straight.other(this.selected).label, () => this.straight.pressOther(this.selected),
         () => direct() && !guest()?.hears && selected() && !this.removal && !this.sends.busy(this.selected) && !this.straight.has(this.selected),
@@ -625,10 +631,6 @@ export class CommentPen {
         this.leave();
       });
     }
-    const became = () => guest()?.saidOf(this.selected?.id) || (direct() && this.straight.said(this.selected)) || this.sends.said(this.selected);
-    row("sent", became, () => {}, () => selected() && !!became(), { kind: "line" });
-    // What a plain comment doesn't do is said before anybody waits for a house.
-    row("sent-only", "It can answer, but not build.", () => {}, () => !!this.letsIn, { kind: "line" });
     const stepColor = () => row(
       "step-color",
       () => "Color · " + this.book!.draft!.ink,
@@ -746,6 +748,9 @@ export class CommentPen {
       () => true,
       { kind: "line" },
     );
+    // Where it is stands right under the comment itself, away from what is said about whoever builds.
+    const became = () => guest()?.saidOf(this.selected?.id) || (direct() && this.straight.said(this.selected)) || this.sends.said(this.selected);
+    row("sent", became, () => {}, () => selected() && !!became(), { kind: "line" });
     row(
       "version",
       () => versionWords(this.selected!, this.book!.root, this.f.reviewAbout().versions),

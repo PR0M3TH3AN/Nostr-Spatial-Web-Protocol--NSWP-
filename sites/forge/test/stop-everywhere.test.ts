@@ -92,9 +92,43 @@ it("from every page of the wrist one press stops whoever builds", async () => {
   expect(seen.length).toBeGreaterThan(20);
 }, 60_000);
 
+it("in the large panel one line under the title holds what it does, and Stop, on every page", async () => {
+  const w = await building(), sheet = () => w.f.wrist.workspace(), section = () => w.controls.view().sections.find((s) => s.id === "forge")!;
+  vi.stubGlobal("Path2D", class {});
+  const g = nothing({ measureText: (s: string) => ({ width: s.length * 7 }) });
+  const drawn = () => sheet()!.draw(g, section(), null, 0, () => ({ left: 0, wide: 1 }));
+  const line = () => { const { fixed, rows } = drawn(); return { strip: fixed.filter((b) => /^act:arm-(guest|stop)$/.test(b.id)), under: rows.filter((r) => /stop/.test(r.id)) }; };
+  w.f.wrist.home();
+  const { strip } = line(), places = JSON.stringify(strip);
+  expect(strip.map((b) => b.label)).toEqual(["Claude is building", "Stop"]);
+  for (const tab of w.rows().map((r) => r.id).filter((id) => id.startsWith("fg-tab-"))) {
+    w.f.wrist.home();
+    await w.run(tab);
+    // Pages the kit draws as a list have Stop as their first row.
+    if (sheet()) expect([tab, JSON.stringify(line().strip), line().under]).toEqual([tab, places, []]);
+  }
+  // Nothing of the page's own rows lies under it.
+  w.f.wrist.home();
+  const { viewport } = drawn();
+  for (const b of strip) expect(b.y + b.h).toBeLessThan(viewport.y);
+  // It asks something: the line says so, and a press on it leads there.
+  await w.claude.put({ id: "s1", call: "say", input: { text: "Shall the door be wider?" } });
+  await settle();
+  expect(line().strip[0]!.label).toBe("Claude asks you something");
+  await w.run("arm-guest");
+  expect(w.rows().map((r) => r.label)).toEqual(expect.arrayContaining(["Shall the door be wider?", "Answer", "Stop"]));
+  await w.run("fg-wrist-tools");
+  await w.run("arm-stop");
+  expect([w.guest.halted, line().strip.map((b) => b.label)]).toEqual([true, ["Claude has stopped."]]);
+  await w.run("arm-guest");
+  await w.run("fg-agent-resume");
+  expect(w.guest.building).toBe(true);
+}, 60_000);
+
 it("with nobody building there is no Stop anywhere", async () => {
   const w = await building();
   await w.claude.put({ event: "asleep" });
   await settle();
   for (const s of ["forge", "my-worlds", "world-settings"]) expect(w.rows(s).map((r) => r.label)).not.toContain("Stop");
+  expect(w.controls.view().sections.find((s) => s.id === "forge")!.items.map((r) => r.id)).not.toContain("arm-guest");
 }, 60_000);

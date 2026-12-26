@@ -31,8 +31,6 @@ export const COMES_S = 1800;
 const THINKS_S = 60, QUIET_S = 180;
 /** The memory is written once the world has stood still for so long. */
 const STILL_MS = 1500;
-/** A wrist's line. Longer ones are squeezed until nobody can read them, so sentences go on in the next row. */
-const LINE = 47, LINES = 5, SAYS = 8;
 
 /** The builder, as it is used here (builder.ts). */
 export interface Here {
@@ -102,19 +100,6 @@ export const asideName = (world: string, name: string, at?: Date) => {
   return short(world, 36 - rest.length) + rest;
 };
 
-/** Sentences in rows a wrist can show: a new row for each sentence that doesn't fit behind the one before. */
-export function inLines(words: string, most = LINE): string[] {
-  const out: string[] = [];
-  let row = "";
-  const put = (part: string) => { if (!row) row = part; else if (row.length + 1 + part.length <= most) row += " " + part; else { out.push(row); row = part; } };
-  for (const sentence of words.match(/[^.?!]+[.?!]*\s*/g) ?? []) {
-    const s = sentence.trim();
-    if (s.length <= most) put(s); else for (const word of s.split(" ")) put(word);
-  }
-  if (row) out.push(row);
-  return out;
-}
-
 export class AgentGuest {
   private seat?: Seat;
   private here?: Here;
@@ -156,11 +141,13 @@ export class AgentGuest {
 
   /** The switch, for a trial. */
   readonly allowed = guests;
-  /** What the press on "Let … build here" says yes to. */
-  yes(name: string) { return this.split(YES(this.page.world().name, name)); }
-  get cant() { return this.split(CANT_BUILD); }
+  /** What the press on "Let … build here" says yes to. On a wrist only its first sentence stands in the button, the others below it. */
+  yes(name: string) {
+    const all = YES(this.page.world().name, name), end = all.indexOf("one hour. ") + 9;
+    return this.page.headset() ? [all.slice(0, end), all.slice(end + 1)] : [all];
+  }
+  get cant() { return [CANT_BUILD]; }
   get onItsWay() { return `${this.name} is on its way. You can walk on.`; }
-  private split(words: string) { return this.page.headset() ? inLines(words) : words ? [words] : []; }
   get name() { return this.seat?.name || this.asked || "The agent"; }
   /**
    * What the invitation called this world. While the seat stands every comment calls it so, whatever it is called by now: the
@@ -510,10 +497,10 @@ export class AgentGuest {
     const row = (id: string, label: string | (() => string), show: () => boolean, act: () => void, extra: Partial<UiAction> = {}) =>
       add({ id: "fg-agent-" + id, label, hidden: () => !show(), act: () => { if (show()) act(); }, ...extra } as UiAction);
     const is = (...of: Seat["state"][]) => !!this.seat && of.includes(this.seat.state) && !this.left && !this.undoing && !this.back;
-    for (let n = 0; n < LINES; n++) row(n ? "state-" + (n + 1) : "state", () => this.split(this.state())[n] ?? "", () => !!this.split(this.state())[n], () => {}, { kind: "line" });
+    row("state", () => this.state(), () => !!this.state(), () => {}, { kind: "line" });
     // What it asks stands under "… asks:", in its own words alone. Beside any other state its name goes before them.
-    const says = () => !this.words ? [] : this.split(this.waits && this.state().endsWith(" asks:") ? this.words : `${this.name}${this.waits ? " asks" : ""}: ${this.words}`);
-    for (let n = 0; n < SAYS; n++) row(n ? "words-" + (n + 1) : "words", () => says()[n] ?? "", () => !!says()[n], () => {}, { kind: "line" });
+    const says = () => this.waits && this.state().endsWith(" asks:") ? this.words : `${this.name}${this.waits ? " asks" : ""}: ${this.words}`;
+    row("words", says, () => !!this.words, () => {}, { kind: "line" });
     row("answer", "Answer", () => this.waits, () => this.page.ask(), { tone: () => (this.unsaved ? "normal" : "primary"), careful: false });
     row("go-on", "Yes, go on", () => !!this.left, () => this.goOn(), { tone: "primary", careful: true });
     row("not-on", "Leave it as it is", () => !!this.left, () => { this.goOn(); this.seat?.end("sent-away"); }, { careful: true });

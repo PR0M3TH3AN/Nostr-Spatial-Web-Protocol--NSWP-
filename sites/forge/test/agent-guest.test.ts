@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentGuest, asideName, CANT_BUILD, guests, inLines, NO_ROOM, YES, type GuestPage } from "../src/agent-guest.js";
+import { AgentGuest, asideName, CANT_BUILD, guests, NO_ROOM, YES, type GuestPage } from "../src/agent-guest.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { AgentWorkshop, type Memory } from "../src/workshop.js";
 import { helper, now, Relay, settle, time } from "./seat-relay.js";
@@ -87,10 +87,11 @@ describe("letting an agent in", () => {
     const w = world();
     expect(w.guest.yes("Claude")).toEqual(["In Harbor only, for one hour. It can also change or remove what's there. Harbor is kept as it is now, so you can go back. Claude can't save or publish."]);
     w.at.headset = true;
-    for (const name of ["Harbor", "this world", "A very long name for a small world"]) { w.at.name = name; for (const line of w.guest.yes("Claude")) expect(line.length).toBeLessThanOrEqual(47); }
-    w.at.name = "this world";
-    expect(w.guest.yes("Claude").join(" ")).toContain("In this world only, for one hour.");
-    expect(inLines("One. Two. " + "word ".repeat(12) + "end.").every((l) => l.length <= 47)).toBe(true);
+    // A button there has one small line. The rest stands below it, in one piece.
+    for (const [name, first] of [["Harbor", "In Harbor only, for one hour."], ["this world", "In this world only, for one hour."], ["St. Ives", "In St. Ives only, for one hour."]] as const) {
+      w.at.name = name;
+      expect(w.guest.yes("Claude")).toEqual([first, expect.stringMatching(/^It can also .* Claude can't save or publish\.$/)]);
+    }
   });
   it("lets nobody in where this version can't be kept", async () => {
     const w = world();
@@ -272,15 +273,13 @@ describe("while it builds", () => {
       expect([text, q.shown().includes("Answer")]).toEqual([text, stands]);
     }
   });
-  it("long words go on in the next row on the wrist, whole", async () => {
+  it("long words stand on the wrist in one piece", async () => {
     const w = world();
     w.at.headset = true;
     const g = await inside(w), long = "I would put a hut here with two windows to the sea and a wide porch for the evening sun, and then a path of flat stones down to the water where a small boat could lie. Would you like the roof in dark wood or in light straw, and shall I leave the old tree beside it?";
     await g.h.put({ id: "l1", call: "say", input: { text: long } });
     const rows = g.shown();
-    expect(rows[0]).toBe("Claude asks:");
-    expect(rows.slice(1, rows.indexOf("Answer")).join(" ")).toBe(long);
-    expect(Math.max(...rows.map((r) => r.length))).toBeLessThanOrEqual(47);
+    expect(rows.slice(0, 3)).toEqual(["Claude asks:", long, "Answer"]);
   });
   it("asks shortly before the hour is over, and only while it is at work", async () => {
     const w = await inside();
@@ -332,7 +331,7 @@ describe("the end", () => {
       [{ kept: "device", account: false }, "Claude is done. Kept in this browser only. Sign in to keep it everywhere.", "Sign in"],
       [{ kept: "none" }, "This device is full. What Claude built isn't kept yet. Save it before you close this page.", "Save"],
     ] as const) expect((await done(set)).shown().slice(0, 2)).toEqual([words, press]);
-    expect((await done({ kept: "none", headset: true })).shown().slice(0, 3)).toEqual(["This headset is full.", "What Claude built isn't kept yet.", "Save it before you take the headset off."]);
+    expect((await done({ kept: "none", headset: true })).shown()[0]).toBe("This headset is full. What Claude built isn't kept yet. Save it before you take the headset off.");
   });
   it("a turn that broke off is never called done, and what it built is kept all the same", async () => {
     const broken = async (how: string, at: object = {}) => {

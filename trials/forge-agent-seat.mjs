@@ -101,8 +101,8 @@ async function visit(mode, browser) {
   const rows = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => /^fg-(comment|agent|wrist-tools)/.test(i.id) && !is(i.hidden)).map((i) => [i.id.slice(3), String(is(i.label) ?? ""), String(is(i.detail) ?? "")]); });
   const row = async (id) => (await rows()).find(([i]) => i === id)?.slice(1) ?? [];
   const says = async (id, words, what, ms) => { const got = await until(() => row(id), (r) => r?.[0] === words, ms); check(name(what), got?.[0] === words, { want: words, got: await rows() }); };
-  /** What the state's rows say, as one text. */
-  const stands = async () => (await rows()).filter(([i]) => i.startsWith("agent-state")).map(([, l]) => l).join(" ");
+  /** What the state's row says. */
+  const stands = async () => (await rows()).filter(([i]) => i === "agent-state").map(([, l]) => l).join(" ");
   const state = async (words, what, ms) => { const got = await until(stands, (s) => words.test(s), ms); check(name(what), words.test(got ?? ""), got); };
   const BUILDS = /^Claude may build until \d\d?:\d\d( [AP]M)?\.$/;
   const blocks = () => ev(() => window.__forge.theForge().recipe().studio?.blocks.length ?? 0);
@@ -248,8 +248,9 @@ async function visit(mode, browser) {
     await press("comment-to-agent");
     await says("comment-let-in", "Let Claude build here", "where Send stood they can let it build");
     const said = await rows(), about = said.filter(([i]) => i.startsWith("comment-let-in")).flatMap(([i, l, d]) => (i === "comment-let-in" ? [d] : [l])).join(" ");
-    check(name("it says what a plain comment does"), said.some(([, l]) => /^(On its way|Sent) to Claude\.$/.test(l)) && said.some(([, l]) => l === "It can answer, but not build."), said);
-    check(name("and what the yes is to"), /^In .* only, for one hour\. It can also change or remove what's there\. .* is kept as it is now, so you can go back\. Claude can't save or publish\.$/.test(about), about);
+    const order = said.map(([i]) => i);
+    check(name("how the comment stands is said right under it"), /^(On its way|Sent) to Claude\.$/.test(said.find(([i]) => i === "comment-sent")?.[1] ?? "") && order.indexOf("comment-sent") === order.indexOf("comment-status") + 1, said);
+    check(name("and what the yes is to"), /^In .* only, for one hour\. It can also change or remove what's there\. .* is kept as it is now, so you can go back\. Claude can't save or publish\. Until you press this, it can answer, but not build\.$/.test(about), about);
     check(name("a plain comment has no invitation"), sent.length === 1 && !sent[0].build, sent);
     await wrist("let-it-build");
     const before = await blocks();
@@ -289,7 +290,12 @@ async function visit(mode, browser) {
     await says("agent-state", "Claude asks:", "a question is one");
     await says("agent-words", "The hut stands. Shall the door be wider?", "and stands under it in its own words");
     await wrist("asks");
-    if (xr) await ev(() => window.__nswpTest.console.setOpen(false));
+    if (xr) {
+      if (await aim("Claude asks you something")) { await sleep(450); await button("trigger", 1); await sleep(180); await button("trigger", 0); }
+      check(name("a press on the line under the title leads to the question"), !!(await until(() => row("wrist-tools"), (r) => r?.length))?.length && !!(await row("agent-answer")).length, await rows());
+      await wrist("the-question");
+      await ev(() => window.__nswpTest.console.setOpen(false));
+    }
     await sleep(900);
     await picture("the-hut-and-its-question");
     await press("agent-answer");
