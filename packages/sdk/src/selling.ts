@@ -236,7 +236,7 @@ export function createSelling(o: SellingOptions): Selling {
     if (!r.ok) return null;
     if (cancelledLists().answer(cancelledMark(r.receipt.fulfillment), r.receipt.issuer.pubkey) !== "cancelled") return { until: r.receipt.expiresAt };
     // Off the device, and nothing remembers it: once a newer list no longer names it, it is theirs and kept again.
-    dropReceipt(me, thing, store);
+    dropReceipt(me, thing, event.id, store);
     takenBack.add(key(thing));
     return null;
   };

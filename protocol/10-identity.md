@@ -1114,7 +1114,7 @@ receipts: asked of everyone's, it would tell the service who stands in a
 room with whom. For others, the service publishes **one signed list**: a
 replaceable note signed by its service key, kind 30078, `d`
 `bitunlock:cancelled:v1`, also at `GET /v1/cancelled`, which answers with
-the signed note itself, to anyone, cached five minutes.
+the signed note itself, to anyone, cached five minutes at most.
 - **Its content:** `{ v, issuedAt, validUntil, cancelled }`, each entry
   `[mark, expiresAt]` or `[mark]`, sorted by mark. `validUntil` is the
   service's own choice, and a reader goes by what the note says. BitUnlock's

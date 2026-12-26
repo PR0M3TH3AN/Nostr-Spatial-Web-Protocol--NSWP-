@@ -12,7 +12,7 @@ import { CHECKING_PAID, CLOSED_WORD_MS, NO_RECEIPT_YET } from "../src/pay-answer
 import type { BuyAnswer, HaveAnswer } from "../src/signer.js";
 import { setShowsBought, showsBought } from "../src/shows-bought.js";
 import { createCancelled } from "../src/cancelled.js";
-import { forgetReceipts, RECEIPTS_KEPT } from "../src/receipts-kept.js";
+import { forgetReceipts, keepReceipt, readKeptReceipt, RECEIPTS_KEPT } from "../src/receipts-kept.js";
 import { arriveWith, resetSettings } from "../src/settings.js";
 import { createItemStore } from "../src/item-store.js";
 import { addBagControls } from "../src/bagging.js";
@@ -822,7 +822,21 @@ describe("a bought thing stays in their hand when nobody answers", () => {
     expect(visit(kept, null).answer(HAT).is).toBe("not-known");
   });
 
-  it("counts again once it was given back: with the page open, and as a receipt fetched afresh", async () => {
+  it("a tab that still holds a cancelled receipt leaves the newer one another tab kept", async () => {
+    const list = finalizeEvent({ kind: 30078, created_at: T, tags: [["d", "bitunlock:cancelled:v1"]], content: JSON.stringify({ v: 1, issuedAt: T, validUntil: T + 86_400, cancelled: [[cancelledMark(`fulfillment_test_${ME.slice(0, 8)}`)]] }) }, SERVICE_KEY);
+    const storage = await bought();
+    const cancelled = createCancelled({ issuers, now: () => T + 10, source: async () => null, storage: null });
+    const old = visit(storage, null, { cancelled });
+    expect(old.answer(HAT).is).toBe("yours");
+    // Bought again in another tab: another receipt, for the same thing.
+    const newer = { ...receiptFor(ME), id: "f".repeat(64) };
+    keepReceipt(ME, HAT, { event: newer, proof: null }, storage);
+    cancelled.take(list);
+    expect(old.answer(HAT).is).toBe("not-known");
+    expect(readKeptReceipt(ME, HAT, storage)?.event.id).toBe(newer.id);
+  });
+
+  it("counts again once it was given back: with the page open, and on the next visit", async () => {
     const mark = cancelledMark(`fulfillment_test_${ME.slice(0, 8)}`);
     const list = (cancelled: string[][], at: number) => finalizeEvent({ kind: 30078, created_at: at, tags: [["d", "bitunlock:cancelled:v1"]], content: JSON.stringify({ v: 1, issuedAt: at, validUntil: T + 86_400, cancelled }) }, SERVICE_KEY);
     const lists = () => createCancelled({ issuers, now: () => T + 10, source: async () => null, storage: null });
@@ -836,9 +850,14 @@ describe("a bought thing stays in their hand when nobody answers", () => {
     expect(s.answer(HAT).is).toBe("yours");
     expect(kept.held.size).toBe(1);
 
+    // Closed on one visit, given back before the next: that device kept nothing, and nothing that says "never again".
+    const empty = await bought();
+    const closed = lists();
+    closed.take(list([[mark]], T));
+    expect(visit(empty, null, { cancelled: closed }).answer(HAT).is).toBe("not-known");
+    expect(empty.held.size).toBe(0);
     const later = lists();
     later.take(list([], T + 5));
-    const empty = device();
     const next = visit(empty, answers("yours").signer, { cancelled: later });
     await next.settled(HAT);
     expect(next.answer(HAT).is).toBe("yours");

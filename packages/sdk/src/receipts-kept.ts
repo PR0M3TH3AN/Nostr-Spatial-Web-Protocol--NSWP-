@@ -69,10 +69,10 @@ export function keepReceipt(me: string, thing: string, got: KeptReceipt, store: 
   writeReceipts(me, [...all.filter((e) => e !== had), [thing, got.event, got.proof]], store);
 }
 
-/** It was taken back: gone from here too. */
-export function dropReceipt(me: string, thing: string, store: ReceiptStore | null): void {
+/** One that was taken back: gone from here too. Only that one: another tab may have kept a newer one for the same thing. */
+export function dropReceipt(me: string, thing: string, id: string, store: ReceiptStore | null): void {
   const all = receiptsOf(me, store);
-  const left = all.filter((e) => e[0] !== thing);
+  const left = all.filter((e) => e[0] !== thing || e[1].id !== id);
   if (left.length < all.length) writeReceipts(me, left, store);
 }
 

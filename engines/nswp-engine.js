@@ -19416,9 +19416,9 @@ ${e.o.says}`;
     if (had && had[1].id === got.event.id && had[2] === got.proof) return;
     writeReceipts(me, [...all.filter((e) => e !== had), [thing, got.event, got.proof]], store2);
   }
-  function dropReceipt(me, thing, store2) {
+  function dropReceipt(me, thing, id2, store2) {
     const all = receiptsOf(me, store2);
-    const left = all.filter((e) => e[0] !== thing);
+    const left = all.filter((e) => e[0] !== thing || e[1].id !== id2);
     if (left.length < all.length) writeReceipts(me, left, store2);
   }
   function forgetReceipts(except = null, store2 = receiptStore()) {
@@ -76967,7 +76967,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const r = readReceipt(event, { listing: thing, buyer: me, now: now(), ...o.issuers ? { issuers: o.issuers } : {} });
       if (!r.ok) return null;
       if (cancelledLists().answer(cancelledMark(r.receipt.fulfillment), r.receipt.issuer.pubkey) !== "cancelled") return { until: r.receipt.expiresAt };
-      dropReceipt(me, thing, store2);
+      dropReceipt(me, thing, event.id, store2);
       takenBack.add(key(thing));
       return null;
     };

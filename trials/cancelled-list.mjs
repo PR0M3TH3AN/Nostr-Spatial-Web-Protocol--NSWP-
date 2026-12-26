@@ -61,6 +61,14 @@ const sql = (text, ...values) => {
     db.close();
   }
 };
+/** Until the server itself says what was changed: it may hand out an answer up to a minute old, or five at most. */
+const served = async (is) => {
+  for (let i = 0; i < 100; i++) {
+    if (await is(await fetch(`${base}/v1/cancelled`, { cache: "no-store" }))) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("the server never said what was changed in its database");
+};
 let failed = 0;
 const check = (name, ok, said) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${said === undefined ? "" : `: ${JSON.stringify(said)}`}`);
@@ -140,12 +148,14 @@ try {
   }, { issuer, id: RECEIPT });
   await new Promise((r) => setTimeout(r, 1100)); // a newer list is one signed in a later second
   const freed = sql("UPDATE fulfillments SET revoked_at = NULL WHERE fulfillment_id = ?", RECEIPT);
+  await served(async (res) => res.ok && JSON.parse((await res.json()).content).cancelled.length === 0);
   const tabNow = browser?.contexts()[0].pages()[0];
   const after = tabNow ? await tabNow.evaluate(() => globalThis.giveBack()) : await globalThis.giveBack();
   check("given back: the same page asks again once its list is an hour old, and it counts again", freed === 1 && back === "cancelled" && after.heard && after.after === "clear", { back, ...after });
 
   sql("UPDATE fulfillments SET revoked_at = 1795000002 WHERE fulfillment_id = ?", RECEIPT);
   sql("INSERT INTO cancelled_list_split (id, split_at) VALUES (1, 1800000000)");
+  await served((res) => res.status === 409);
   const split = await run(async ({ issuer, id }) => {
     const { createCancelled, fetchCancelled, cancelledMark } = globalThis.kit;
     const lists = createCancelled({ issuers: [issuer], relays: null, storage: null });
