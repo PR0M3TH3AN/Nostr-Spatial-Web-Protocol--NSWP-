@@ -351,6 +351,23 @@ it("one Send; what it doesn't do is said, and where Send stood they can let it b
   const at = (id: string) => p.rows.filter((r) => !is(r.hidden)).findIndex((r) => r.id === "fg-comment-" + id);
   expect(at("sent")).toBe(at("status") + 1);
 });
+it("whoever builds here is told which later comments went to its own chat, and of no others", async () => {
+  const { l, p, id } = await went(), wished: string[] = [];
+  Object.assign((p.f as unknown as { guest: object }).guest, { comment: id, wished: (c: string) => wished.push(c) });
+  await p.write("And a tower.");
+  await p.press("step-send");
+  await later();
+  expect(l.sent.map(([to]) => to)).toEqual([handle("Forge"), handle("Forge")]);
+  expect(wished).toEqual([l.sent[1]![1].id]);
+  await p.write("Is the sky blue?");
+  await p.press("step-other");
+  await later();
+  await p.press("who-2");
+  await later();
+  await p.press("step-send");
+  await later();
+  expect([l.sent.at(-1)![0], wished.length]).toEqual([handle("Worlds"), 1]);
+});
 it("no other press lets anybody in: not Send, not B, not opening or leaving", async () => {
   const { l, p, guest, aside, arrives } = await went();
   p.pen.finish(); p.pen.finish();
