@@ -122,7 +122,7 @@ describe("npm run release:prepare", () => {
 
     const merge = place("merge").go([], { FAIL_AT: "gh pr merge" });
     expect(merge.status).toBe(1);
-    expect(merge.asked.some((l) => l.startsWith("npm run vendor") || l.startsWith("git pull") || l.startsWith("npm run release:all"))).toBe(false);
+    expect(after(merge.asked, "gh pr merge").some((l) => l.startsWith("npm run vendor") || l.startsWith("git pull") || l.startsWith("npm run release:all"))).toBe(false);
 
     const vendor = place("vendor").go([], { FAIL_AT: "npm run vendor -- --only nswp" });
     expect(vendor.status).toBe(1);
@@ -154,12 +154,36 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(r.left).toEqual([]);
   }, 90_000); // it spawns the script, as its neighbours do: 5 s timed out at load 11 and stopped kit 0.115.0's deploy
 
+  it("runs BitPortal's own check of the menu's rows first: a row it hasn't decided on stops it before anything is cut", () => {
+    const good = place("rows-known").go([]);
+    expect(good.status).toBe(0);
+    expect(good.out).toContain("BitPortal has decided on every row of the kit's menu");
+    // With the kit as main has it, and before the version is built, gated or pushed. Then once more, from the merge.
+    const row = good.asked.findIndex((l) => l === "npm test -- test/exact-press.test.ts");
+    const vendored = good.asked.flatMap((l, i) => (l === "npm run vendor -- --only nswp" ? [i] : []));
+    expect(vendored).toHaveLength(2);
+    expect(vendored[0]).toBeLessThan(row);
+    expect(row).toBeLessThan(good.asked.indexOf("npm run gate"));
+    expect(vendored[1]).toBeGreaterThan(good.asked.findIndex((l) => l.startsWith("gh pr merge")));
+
+    for (const args of [[], ["--dry-run"]]) {
+      const r = place(`rows-new-${args.length}`).go(args, { FAIL_AT: "npm test -- test/exact-press.test.ts" });
+      expect(r.status).toBe(1);
+      expect(r.out).toContain("src/shared/exact-press.ts");
+      expect(r.out).toContain("Nothing was cut");
+      expect(after(r.asked, "npm test -- test/exact-press.test.ts").filter((l) => !l.startsWith("git worktree remove") && !l.startsWith("git branch -D"))).toEqual([]);
+      expect(r.asked.some((l) => l.startsWith("npm run gate") || l.startsWith("git commit") || l.startsWith("git push") || l.startsWith("gh "))).toBe(false);
+      expect(r.left).toEqual([]);
+    }
+  }, 90_000);
+
   it("merges nothing when GitHub shows another commit, a conflict, or never shows it mergeable", () => {
     for (const env of [{ HEAD_SEEN: "b".repeat(40) }, { MERGEABLE: "CONFLICTING" }, { MERGEABLE: "UNKNOWN" }]) {
       const r = place(`pr-${Object.values(env)[0]!.slice(0, 6)}`).go([], env);
       expect(r.status).toBe(1);
       expect(r.out).toContain("Nothing was merged");
-      expect(r.asked.some((l) => l.startsWith("gh pr merge") || l.startsWith("npm run vendor"))).toBe(false);
+      expect(r.asked.some((l) => l.startsWith("gh pr merge"))).toBe(false);
+      expect(after(r.asked, "gh pr create").some((l) => l.startsWith("npm run vendor"))).toBe(false);
     }
   }, 90_000);
 
@@ -185,7 +209,10 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(r.out).toContain("Kit 0.83.0 -> 0.83.1");
     expect(r.out).toContain("would run: git push -u origin kit-0.83.1");
     expect(r.asked.some((l) => l.startsWith("npm run gate"))).toBe(true);
-    expect(r.asked.some((l) => l.startsWith("git push") || l.startsWith("gh ") || l.startsWith("git pull") || l.startsWith("npm run vendor") || l.startsWith("npm run release:all"))).toBe(false);
+    expect(r.asked.some((l) => l.startsWith("git push") || l.startsWith("gh ") || l.startsWith("git pull") || l.startsWith("npm run release:all"))).toBe(false);
+    // BitPortal's kit is vendored once, for its check of the rows, and never for a commit.
+    expect(r.asked.filter((l) => l.startsWith("npm run vendor"))).toHaveLength(1);
+    expect(after(r.asked, "npm run gate").some((l) => l.startsWith("npm run vendor"))).toBe(false);
     expect(r.left).toEqual([]);
   }, 90_000);
 

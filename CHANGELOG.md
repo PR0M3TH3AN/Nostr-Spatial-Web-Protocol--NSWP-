@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A release asks BitPortal about the menu's rows before anything is cut** (`scripts/release-prepare.mjs`). BitPortal decides for every row whether a press just beside it may set it
+  off; its own test for that now runs at the start, with the kit as `main` has it. A row it doesn't know stops the release there, where stopping costs nothing.
+
 ## 0.184.0
 
 - **The kit's plugin, cut for kit 0.184.0** (`plugins/bitportal-kit/`, version 0.184.0): changed since kit 0.183.0: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
