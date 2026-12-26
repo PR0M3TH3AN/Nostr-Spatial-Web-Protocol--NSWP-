@@ -31,8 +31,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   until the finished ground takes its place (`sites/forge/src/forge.ts`). Never over a new line, and not after undo or a change of world.
 - **Forge: Claude hears how to get a window beside the door.** Where the wall is too short for it, the answer says how long the wall has to be for this very window and at
   which place it then fits, and which other walls take it as they are. The description of the openings says it beforehand (`sites/forge/src/workshop.ts`).
-- **Forge: after Undo to a version you saved earlier, the line beside the name says "An older version is open"** and when the one was saved that
-  your other devices open. **Save to account** makes it this one there, too.
+- **Forge: the line beside the name says which version your other devices open.** After Undo to one you saved earlier it
+  reads "An older version is open", and when the one was saved that they open. **Save to account** makes it this one there, too.
 - **Forge: what your agent built and you took back is taken back on your other devices as well.** The world as it stands then goes to your account by
   itself, and so does **Bring it back**. Where that doesn't work, it says so, with **Save**. Taken back after **Stop**, nothing there begins the same
   again: what you ask for next lets the agent go on. The copy from before it came is no longer counted as a world that still has to be saved.

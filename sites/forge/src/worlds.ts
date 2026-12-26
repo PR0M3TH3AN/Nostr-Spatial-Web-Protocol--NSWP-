@@ -791,12 +791,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const inside = sent.filter(shownThere), once = open(sent), sure = open(inside);
     const doubt = once && !sure ? (answer.torn.has(once.event!) ? "torn" : "gone") : !answer.events && answer.silent ? "silent" : undefined;
     const it = sure ?? once, last = it ?? inside.find((r) => r.date <= active!.date);
-    const newest = newestThere(active?.world), two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
+    // Only once the account itself has shown the newer one on this visit: what is remembered here says nothing about their other devices.
+    const newest = answer.events && newestThere(active?.world), later = it && newest && newest.root !== it.root && shownThere(newest) ? newest.date : undefined;
+    const two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
     const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
     return standing({
       name: nameNow() ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
-      saved: last && { at: last.date, all: !!it }, later: it && newest && newest.root !== it.root ? newest.date : undefined, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
+      saved: last && { at: last.date, all: !!it }, later, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
       ...(two ? { two: { looked: !!two.pair.looked,
         now: { label: "On screen now", small: sideWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => mapNow(active!.world, root ?? active!.root) },
         other: { label: "The other one", small: sideWords(theirSide, two.other.date), picture: picturesOf(two.other) } } } : {}),

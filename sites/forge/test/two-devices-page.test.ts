@@ -423,6 +423,73 @@ async function harborOpen() {
 }
 /** What another device of the account opens: how many strokes the newest version has. */
 const opensThere = async () => { const c = await other(), rows = await c.index(); return living(rows, c.marks).filter((r) => r.name === "Harbor").sort((a, b) => b.date - a.date)[0]!.count; };
+const older = ["An older version is open", expect.stringMatching(/^Your other devices open the one from .+\. Save this one, and they open it too\.$/), "save"];
+/** The same with a second save on top, by this page. */
+async function savedTwice() {
+  const it = await harborOpen();
+  await it.page.draw(strokes(2));
+  it.page.f.saveNow();
+  expect(await it.page.until(() => it.line()[0] === "In your account")).toBe(true);
+  return it;
+}
+
+test("Undo to an earlier version: the line says what the other devices open, and Redo needs no save", async () => {
+  const { page, line } = await savedTwice(), sent = account.signed.length;
+  await page.draw(strokes(1));
+  expect(line()).toEqual(older);
+  await page.draw(strokes(2));
+  expect(line()[0]).toBe("In your account");
+  expect([account.signed.length, await opensThere()]).toEqual([sent, 2]);
+}, 60_000);
+
+test("Save pressed on the earlier one: the other devices open it, as the newest version of the same world", async () => {
+  const { page, first, line } = await savedTwice(), c = await other(), before = living(await c.index(), c.marks);
+  await page.draw(strokes(1));
+  page.f.keeping.press("save");
+  expect(await page.until(() => line()[0] === "In your account"), JSON.stringify(line())).toBe(true);
+  expect(await opensThere()).toBe(1);
+  const d = await other(), after = living(await d.index(), d.marks);
+  expect(after.map((r) => [r.world, r.name])).toEqual(after.map(() => [first.info.world, "Harbor"]));
+  // The same drawing twice is one version, with the time of the last save. The later one stays, too.
+  expect([before.length, after.map((r) => r.count).sort()]).toEqual([2, [1, 2]]);
+  expect(after.find((r) => r.count === 1)!.date).toBeGreaterThan(before.find((r) => r.count === 2)!.date);
+}, 60_000);
+
+test("an earlier version from My Worlds comes as a copy with its own name: it says so, and nothing is saved by itself", async () => {
+  const { page, first, line } = await savedTwice(), sent = account.signed.length;
+  await page.press("fg-tile-" + [0, 1, 2, 3].find((i) => page.label("fg-tile-" + i).startsWith("Harbor ·")));
+  await page.press("fg-history");
+  const at = [0, 1, 2, 3].find((i) => /^Harbor ·/.test(page.label("fg-tile-" + i)) && !/on screen now/.test(page.label("fg-tile-" + i)));
+  expect(at, JSON.stringify(page.all())).toBeDefined();
+  await page.press("fg-tile-" + at);
+  expect([page.label("fg-open"), page.label("fg-copy")]).toEqual(["", "Restore as a copy"]);
+  await page.press("fg-copy");
+  expect(await page.until(() => page.root() === first.info.root && page.f.keeping.said()!.name === "Harbor copy")).toBe(true);
+  expect(line()[0]).toBe("Only in this browser so far");
+  expect([account.signed.length, await opensThere()]).toEqual([sent, 2]);
+}, 60_000);
+
+for (const says of ["nothing", "only the earlier one"] as const) test("the account shows " + says + " on this visit: no word about the other devices", async () => {
+  // This device remembers both. On the next visit the relays give no list, or one from before the second save.
+  const first = await world(1), second = await world(2, first.info.world, first.info.root);
+  await save(first);
+  const before = new Map(account.db);
+  await save(second);
+  let page = await open(empty);
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  await page.until(() => page.root() === second.info.root);
+  const now = new Map(account.db);
+  if (says === "nothing") account.silent = () => true;
+  else for (const [k, v] of before) if (now.get(k) !== v) account.db.set(k, v);
+  page = await open(empty);
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  await page.draw(strokes(1));
+  await page.until(() => !/…$/.test(page.line()));
+  expect(page.f.keeping.said()!.line).toBe(says === "nothing" ? "Your account can't be reached" : "In your account");
+  expect(page.f.keeping.said()!.more).not.toMatch(/open the one from/);
+}, 60_000);
 
 test("what an agent built is taken back: the account goes along by itself, and so does bringing it back", async () => {
   const { page, line } = await harborOpen();
@@ -438,18 +505,6 @@ test("what an agent built is taken back: the account goes along by itself, and s
   const sent = account.signed.length;
   await page.f.keepAfter();
   expect(account.signed.length).toBe(sent);
-}, 60_000);
-
-test("Undo to an earlier version: the line says what the other devices open, and one press makes it this one", async () => {
-  const { page, line } = await harborOpen();
-  await page.draw(strokes(2));
-  page.f.saveNow();
-  expect(await page.until(() => line()[0] === "In your account")).toBe(true);
-  await page.draw(strokes(1));
-  expect(line()).toEqual(["An older version is open", expect.stringMatching(/^Your other devices open the one from .+\. Save this one, and they open it too\.$/), "save"]);
-  page.f.keeping.press("save");
-  expect(await page.until(() => line()[0] === "In your account"), JSON.stringify(line())).toBe(true);
-  expect(await opensThere()).toBe(1);
 }, 60_000);
 
 test("saved on another device meanwhile: nothing goes over that one by itself", async () => {

@@ -556,6 +556,21 @@ describe("taking back", () => {
     await settle();
     expect(w.ended()).toBe(kept + 2);
   });
+  it("taken back before anything of it went to the account: nothing is sent, and nothing asks for a save", async () => {
+    const w = await inside();
+    await build(w);
+    const run = w.t.w.run.bind(w.t.w);
+    vi.spyOn(w.t.w, "run").mockImplementation(async (...a) => { const r = await run(...a); if (a[1] === "take_back" && r.ok) w.stepped(); return r; });
+    w.at.kept = "device";
+    w.press("Stop");
+    await w.h.put({ event: "asleep", how: "cut-off" });
+    await settle();
+    for (const label of ["Take back what Claude built", "Bring it back"]) {
+      w.press(label);
+      await settle();
+      expect([w.ended(), w.shown().includes("Save"), w.shown()[0]!.includes("far only here")]).toEqual([0, false, false]);
+    }
+  });
   it("a second press right after Stop starts nothing: it stays stopped, wherever the hand is", async () => {
     for (const headset of [false, true]) {
       const w = await inside();

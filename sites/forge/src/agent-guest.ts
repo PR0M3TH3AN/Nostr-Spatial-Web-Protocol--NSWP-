@@ -326,11 +326,18 @@ export class AgentGuest {
       if (tell && first && this.seat!.how !== "finished") this.page.say(this.state());
       return;
     }
+    this.went = true;
     void this.page.keepAfter().catch(() => {}).then(() => { this.tried = true; if (tell && this.seat?.asleep) this.page.say(this.state()); this.page.refresh(); });
   }
-  /** Taken back, or brought back: the account goes along by the same rule, or their other devices would still open the other one. */
+  /** What it built has gone to the account by itself, or was on its way there. */
+  private went = false;
+  /**
+   * Taken back, or brought back: the account goes along if what was built had gone there by itself, or their other devices
+   * would still open that. A world that was only on this device stays there until its owner saves it.
+   */
   private keepThis() {
     this.settled = false;
+    if (!this.went) return;
     const { gone } = this;
     void this.page.keepAfter().catch(() => {}).then(() => { if (this.gone !== gone) return; this.settled = true; this.page.refresh(); });
   }
@@ -357,7 +364,7 @@ export class AgentGuest {
     this.here?.gone();
   }
   private end(why: "sent-away" | "closed") {
-    this.wish = this.back = this.enough = this.tried = this.lost = false;
+    this.wish = this.back = this.enough = this.tried = this.lost = this.went = false;
     this.seat?.end(why);
     this.seat = this.here = this.work = this.kept = this.gone = this.took = undefined;
     this.before = undefined;
