@@ -3268,6 +3268,14 @@ its first step, before anything is cut, and stops on an entry it doesn't
 know. Kit 0.112.0 stopped at BitPortal's vendor step for `nswp-sdk/keep-open`,
 after its version was merged; that check is why it stops first now.
 
+**A new row of the menu** (`controls.add({ id: … })` anywhere in the kit) is
+decided in BitPortal: may a press just beside it, in a headset, set it off?
+Yes for a row that only opens, shows or looks again
+(`src/shared/exact-press.ts`), else no (`test/exact-press.test.ts`).
+`npm run release:prepare` runs that test with the kit as `main` has it before
+anything is cut, and stops on a row it doesn't know. Kit 0.184.0 stopped
+halfway for `bag-check-again`.
+
 So what keeps them together is knowing when they aren't. Every world says
 the kit it was built with, in its manifest (`"kit"`), and BitPortal says its
 own in `/version.json`. One command sets them side by side:
@@ -3311,6 +3319,16 @@ open, the words on how to move stand aside, so the log has the tab to itself.
   was new in the worst one; a part of the frame that stopped (`frame-guard`);
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
+- **How long the arrival took** (`arrival`): from the page's start to the first
+  picture (`drawn`), to the first in the headset for someone who arrives in VR
+  without a press (`headset`), and the long tasks in the ten seconds after,
+  added up (`busy`). While the stars are up nothing counts as a picture: that
+  time is in the first two, and not in `busy`. A page that keeps daily totals of its own hears them, in
+  ms, with `onArrivalTimed((figure, ms) => …)` from `nswp-sdk/three`, and counts
+  them in coarse steps. The kit sends nothing, and a figure it can't have isn't
+  given. **If your world draws before it is there** (a sky while the ground is
+  still loading), say so before `addViewControls`:
+  `const here = arrivalWaits();`, and call `here()` when it is.
 - **What it ran in** is its first line: the browser and its version,
   BitBrowser's build, the kit, the day, and the device where the browser says
   which. BitBrowser names no Quest, so there it says "Device not given".

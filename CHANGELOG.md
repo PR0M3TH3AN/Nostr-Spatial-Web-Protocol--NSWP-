@@ -12,6 +12,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A site can keep its large saves in a folder of its own among its visitor's files, once their sign-in offers it** (`signer.own`, `signer.useOwnFiles`;
   `packages/sdk/src/own-files.ts`, `protocol/10-identity.md`). Allowed once, it then saves with no question at each save. A version may build on earlier
   files, and one that would pass over a newer version from another device isn't saved: the site is told, and asks. Nothing changes until a sign-in address offers it.
+- **The Following tab stays while the list is looked for** (`packages/sdk/src/following.ts`). It says so in a row of its own, "Getting your list…", so the menu of a visitor's client keeps the tab too:
+  it left it for another one until the list had come. And while the list is still on its way the tab no longer says it couldn't be read. Where it can't be, it says "Your list couldn't be read just now." with "Look again". Nothing to do for a world.
+- **In a headset, one press on "Chat" always brings the chat** (`packages/sdk/src/console-sheet.ts`). On a tab a page draws itself (`localPanel`) it did nothing to be seen: now the menu goes to its Room tab with the
+  chat beside it. The same for "Post". And a chat that was left up out of sight comes back at the first press, where that press used to put it away. Nothing to do for a world.
+- **"Sit" on the bar works however you move at a desk** (`sites/shared/world.ts`). Moving the intense way, the kit now walks you to the seat and you sit down, as it did only the casual
+  way. A key of your own on the way puts it aside.
+- **A world knows how long an arrival takes** (`packages/sdk/src/arrival-time.ts`, `docs/controls-kit.md`, "The fault log"): from the page's start to its first picture, to the first in the headset for someone who arrives in VR, and the long tasks in the ten seconds after. The figures are in the fault log, on the visitor's own device. A page can hear them with `onArrivalTimed`; a world that draws before it is there says so with `arrivalWaits`. The kit sends nothing.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
@@ -48,6 +55,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   New strokes are still held to the old count: that changes with the next release, once every open page can read such a world
   (`sites/forge/src/voxel/sculpt-budget.ts`).
 - **Forge: a save asks for its place at BitRelay again on the same visit.** Where BitLogin gave no answer for BitRelay, the same signed records are handed over once more after two minutes, then at longer pauses, one at a time, and only while this is still the world's newest version in the account. Until now that waited for the next visit. Pressing Save again with nothing changed no longer forgets that BitRelay is full or still lacks this version. A world saved later in a visit gets its place there in the same visit, and what is known of one world is never told of another.
+- **A release asks BitPortal about the menu's rows before anything is cut** (`scripts/release-prepare.mjs`). BitPortal decides for every row whether a press just beside it may set it
+  off; its own test for that now runs at the start, with the kit as `main` has it. A row it doesn't know stops the release there, where stopping costs nothing.
+  And `npm run release:all` builds BitPortal before its tests, which end with a look at the built page, so the build that was looked at is the one deployed.
 
 ## 0.184.0
 

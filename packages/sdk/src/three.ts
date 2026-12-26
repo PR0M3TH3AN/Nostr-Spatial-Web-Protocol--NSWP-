@@ -38,6 +38,7 @@ import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } fr
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
 import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
 import { warmPrograms } from "./warm.js";
+import { timeArrival } from "./arrival-time.js";
 import { skipWhileHidden } from "./hidden-skip.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
@@ -640,6 +641,8 @@ export async function addViewControls(
   addSavesControls(controls, { presenting: () => d.renderer.xr.isPresenting });
   // What goes wrong here, kept on the visitor's device for them to read or copy from Help (world-log.ts).
   if (startWorldLog(d.renderer, controls)) noteWorld("open", { step: "menu", result: "ok", ms: performance.now() });
+  // How long this arrival takes, from the page's start to its first pictures (arrival-time.ts).
+  timeArrival(d.renderer, sceneOf(d.rig), d.camera);
   const xr = navigator.xr;
   // The headset meter, only where the address asks for it (`?meter`; core's meter.ts): one measured run per session.
   const meter = startMeter({
@@ -939,6 +942,7 @@ export { runningBuild, watchFresh, type Fresh, type FreshOptions } from "./fresh
 export { freshAction } from "./ui/fresh.js";
 export { worldLog, type WorldLog } from "./world-log.js";
 export { noteWorld } from "./noted.js";
+export { arrivalWaits, onArrivalTimed, type ArrivalFigure } from "./arrival-time.js";
 export { DebugLog, checkReport, checkSchema, describe as describeLog, forgetKept, readKept, type Report as LogReport, type Schema } from "./debug-log.js";
 export { drawCauses, watchFrames } from "./debug-frames.js";
 export { createDragLook, createStepPace, createStroll, dotsBetween, DOUBLE_TAP, DRAG_LOOK, dragTurn, FACE_RATE, LEVEL_RATE, levelled, TILT_LIMIT, KEY_TURN, PATH_MOST, reachOf, RUN, stepAlong, TAP_REACH, TOP_SPEED, WALK_SPEED, type StepPace, type Stroll } from "./stroll.js";

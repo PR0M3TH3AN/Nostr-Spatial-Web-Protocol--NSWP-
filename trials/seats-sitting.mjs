@@ -7,6 +7,9 @@
 //     B. W: stood up just in front of it, the view back up;
 //     C. a click on it from behind: walked round its nearer end, never through it, and seated;
 //     D. "Stand up", then the bar's own "Sit on the bench" while near it: seated again.
+//     D2. the same the intense way, which is how a desk starts: "Sit on the bench" walks them there and seats them; a
+//        key on the way puts it aside, and a doorway walked into afterwards takes them, as it did before. The mouse
+//        moved on the way turns the view, and it stays exactly where the hand left it while the kit walks.
 //     C2. `kit.bench` 2.4 m long: drawn, solid 2.4 m across, its seat 2.4 m, which seats four.
 //   E. An upright phone: a tap on a bench seats them, the view lower.
 //   F. A made-up headset (iwer), entered by a real press: the trigger on a bench seats them at once, faded, the view
@@ -46,10 +49,10 @@ const relay = [];
 const subs = new Set();
 const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) && Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
 const errors = [];
-const visit = async (name, { phone = false, headset = false, room = false } = {}) => {
+const visit = async (name, { phone = false, headset = false, room = false, intense = false } = {}) => {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: phone ? { width: 390, height: 844 } : { width: 1100, height: 700 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
   // At a desk, the casual way: a press on the floor or a thing walks there. A desk starts the intense way (deskIntense), where a click never does.
-  if (!phone && !headset) await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "0"); } catch { /* a page that keeps nothing */ } });
+  if (!phone && !headset && !intense) await ctx.addInitScript(() => { try { localStorage.setItem("nswp:fps", "0"); } catch { /* a page that keeps nothing */ } });
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true });`);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => {
     if (!room) return ws.close();
@@ -98,6 +101,23 @@ const visit = async (name, { phone = false, headset = false, room = false } = {}
       // A camera looks down its own -Z.
       return Math.round((Math.atan2(-e[8], -e[10]) * 180) / Math.PI);
     }),
+    /** From now on, every frame: on the way to a seat or not, where, and the view's heading and tilt in degrees. */
+    watchView: () => ev(() => {
+      let top = window.__nswpTest.console.group;
+      while (top.parent) top = top.parent;
+      let cam = null;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top) cam = o; });
+      const seen = (window.__view = []);
+      const look = () => {
+        if (window.__view !== seen) return;
+        const e = cam.matrixWorld.elements;
+        seen.push({ going: window.__nswpTest.seating().going, at: window.__nswpTest.where(), heading: window.__nswpTest.heading(), tilt: Math.round((Math.asin(Math.max(-1, Math.min(1, -e[9]))) * 1800) / Math.PI) / 10 });
+        requestAnimationFrame(look);
+      };
+      look();
+    }),
+    /** What `watchView` saw, and no more of it. */
+    viewSeen: () => ev(() => { const seen = window.__view ?? []; window.__view = null; return seen; }),
     rows: () => ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).map((i) => ({ id: i.id, label: i.label }))),
   };
   return t;
@@ -183,6 +203,77 @@ const angleOff = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
   const seatedD = await v.until(async () => ((await v.seating()).place ? true : null), 20000);
   results["desk D"] = { row: sitRow ?? null, seated: !!seatedD };
   check("desk D: near it, the bar's own \"Sit on the bench\" seats them", sitRow?.label === "Sit on the bench" && !!seatedD, results["desk D"]);
+  await v.ctx.close();
+}
+
+// ---- D2. A desk as it starts: the intense way.
+{
+  const v = await visit("desk, intense", { intense: true });
+  const moving = await v.ev(() => window.__nswpTest.controls.moving());
+  await v.ev(() => (window.__nswpTest.teleport(2.4, 4.4), window.__nswpTest.face(-90)));
+  await v.page.waitForTimeout(600);
+  // Put aside: a key pressed on the way, held long enough for a frame or two.
+  await v.ev(() => window.__nswpTest.controls.run("seat-sit"));
+  await v.until(async () => ((await v.seating()).going ? true : null), 5000);
+  await v.page.keyboard.down("KeyS");
+  const aside = await v.until(async () => (!(await v.seating()).going ? true : null), 5000);
+  await v.page.keyboard.up("KeyS");
+  await v.page.waitForTimeout(2500);
+  const after = await v.seating();
+  results["desk D2, put aside"] = { moving, aside: !!aside, seating: after, where: await v.where() };
+  check("desk D2: the intense way, their own key puts the walk to the seat aside, and it stays so", moving === "intense" && !!aside && !after.going && !after.place, results["desk D2, put aside"]);
+  // Not put aside: there, and seated. From further off, with the mouse moved on the way.
+  await v.page.mouse.move(550, 350);
+  await v.ev(() => (window.__nswpTest.teleport(1.7, 4.4), window.__nswpTest.face(-90)));
+  await v.page.waitForTimeout(600);
+  await v.watchView();
+  await v.ev(() => window.__nswpTest.controls.run("seat-sit"));
+  await v.until(async () => ((await v.seating()).going ? true : null), 5000);
+  await v.page.mouse.move(700, 420, { steps: 3 });
+  const seated = await v.until(async () => ((await v.seating()).place ? true : null), 20000);
+  await v.page.waitForTimeout(700);
+  const s = await v.seating();
+  const at = await v.where();
+  results["desk D2"] = { moving: await v.ev(() => window.__nswpTest.controls.moving()), seating: s, where: at };
+  check("desk D2: the intense way, the bar's \"Sit on the bench\" walks them there and seats them, the view lower", !!seated && !s.going && Math.abs(at[0] - 4.4) < 0.15 && Math.abs(s.drop - 0.45) < 0.02, results["desk D2"]);
+  // The mouse on the way: the last frames of the walk, all after the view last changed. In them they go on walking.
+  const way = (await v.viewSeen()).filter((f) => f.going);
+  const [first, last] = [way[0], way.at(-1)];
+  let from = way.length - 1;
+  while (from > 0 && way[from - 1].heading === last.heading && way[from - 1].tilt === last.tilt) from--;
+  const walkedOn = last ? Math.hypot(last.at[0] - way[from].at[0], last.at[1] - way[from].at[1]) : 0;
+  results["desk D2, the mouse"] = { frames: way.length, still: way.length - from, first, last, walkedOn };
+  check("desk D2: the mouse moved on the way turns the view and tilts it", !!last && angleOff(last.heading, first.heading) > 5 && Math.abs(last.tilt - first.tilt) > 2, results["desk D2, the mouse"]);
+  check("desk D2: the view stays where the hand left it while the kit walks them on", way.length - from >= 3 && walkedOn > 0.3, { ...results["desk D2, the mouse"], way });
+  // W stands them, as the casual way.
+  await v.page.keyboard.down("KeyW");
+  await v.page.waitForTimeout(600);
+  await v.page.keyboard.up("KeyW");
+  const up = await v.until(async () => (!(await v.seating()).place ? true : null), 5000);
+  check("desk D2: W stands them", !!up, await v.seating());
+  // Put aside once more, and then straight into a doorway: it takes them. This page is on its way out after it.
+  await v.ev(() => (window.__nswpTest.teleport(2.4, 4.4), window.__nswpTest.face(-90)));
+  await v.page.waitForTimeout(600);
+  await v.ev(() => window.__nswpTest.controls.run("seat-sit"));
+  const goingAgain = await v.until(async () => ((await v.seating()).going ? true : null), 5000);
+  await v.page.keyboard.down("KeyS");
+  await v.until(async () => (!(await v.seating()).going ? true : null), 5000);
+  await v.page.keyboard.up("KeyS");
+  const door = await v.ev(() => {
+    const d = window.__nswpTest.doors()[0];
+    if (!d) return null;
+    // Before its front, looking at it.
+    window.__nswpTest.teleport(d.at[0] + Math.sin(d.turn) * 1.6, d.at[2] + Math.cos(d.turn) * 1.6);
+    window.__nswpTest.face((d.turn * 180) / Math.PI);
+    return { label: d.label, at: d.at, left: window.__nswpTest.state.left ?? null };
+  });
+  await v.page.waitForTimeout(300);
+  const before = { where: await v.where(), left: await v.ev(() => window.__nswpTest.state.left ?? null) };
+  await v.page.keyboard.down("KeyW");
+  const through = await v.until(() => v.ev(() => (window.__nswpTest.state.left === "walked" ? true : null)), 15000);
+  await v.page.keyboard.up("KeyW").catch(() => {});
+  results["desk D2, a doorway"] = { goingAgain: !!goingAgain, door, before, through: !!through, where: await v.where().catch(() => null) };
+  check("desk D2: after a walk to a seat put aside, a doorway walked into takes them", !!goingAgain && !!door && !before.left && !!through, results["desk D2, a doorway"]);
   await v.ctx.close();
 }
 
