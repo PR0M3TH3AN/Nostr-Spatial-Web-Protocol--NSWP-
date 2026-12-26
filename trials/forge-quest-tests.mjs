@@ -6,7 +6,7 @@
 // With --costs: only "What costs what": one press, four pages, every step's switch, with a picture of each. The steps are cut to two seconds. About five minutes.
 // With --shadows: only "Sun shadows": one press, two pages, the shadows on and off by themselves. The steps are cut to two seconds. About three minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
-// With --sculpt: only the sculpting test, both its maps, and three small lines after its large ones. About five minutes.
+// With --sculpt: only the sculpting test, both its maps, three small lines after its large ones, and two large lines quickly after each other. About six minutes.
 // With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -431,6 +431,37 @@ try {
     const last = batches.find((b) => b.sent <= e.released && b.drawn > e.released && b.asked >= e.began && b.drawn < (e.drawn ?? Infinity));
     return `     LINES ${["heapSmall", "riverLarge", "heapLarge", "smallAfterLarge"][Math.floor(i / 3)]} ${i % 3 + 1}: finished ${after(e.shown)} · prepared ${after(e.prepared)} meshed ${after(e.meshed)} · ${e.patches} pieces, helpers ${Math.round(e.workMs)} · ${own.length} previews, behind ${Math.round(behind[behind.length >> 1] ?? 0)} at most ${Math.round(behind.at(-1) ?? 0)}, unseen ${own.length ? Math.round(e.released - Math.max(...own.map((b) => b.sent))) : "all"}${last ? `, another landed at ${after(last.shown)}, then unseen ${Math.round(e.released - last.sent)}` : ""}`;
   }); })) console.log(text);
+  // A hill painted in short strokes: a second large line, let go of while the first is still being finished. In every picture the
+  // height of the ground that is shown where the second line began says whether that line stands there. Told, not judged.
+  await ev(() => { const f = window.__forge.it(); f.view.zoom(0, 14, 0, .0034, [0, 5, 0]); f.profile.height = 22000; f.resize(25 - f.radiusM); });
+  await rest(); await page.waitForTimeout(6000);
+  for (let round = 1; round <= 2; round++) {
+    await ev(() => {
+      const f = window.__forge.it(), first = window.__forge.strokes().ends.length, seen = (window.__second = { first, heights: [] });
+      const look = () => {
+        if (window.__second !== seen) return;
+        if (!seen.at && f.stroke && window.__forge.strokes().ends.length === first + 1) { const [x, , z] = f.stroke.s.pointsMm[0]; seen.at = [x, z]; }
+        if (seen.at) seen.heights.push([performance.now(), f.blockout.soil(...seen.at) / 1000]);
+        window.__session.requestAnimationFrame(look);
+      };
+      window.__session.requestAnimationFrame(look);
+    });
+    for (const from of [0, 9]) { await point(from, -.27); await page.waitForTimeout(100); await trigger(1); for (let i = 0; i < 5; i++) { await point(from + i, -.27); await page.waitForTimeout(60); } await trigger(0); await page.waitForTimeout(60); }
+    await until(() => ev(() => window.__forge.strokes().ends[window.__second.first]?.shown !== undefined), 30000); await pic("7-two-lines-" + round);
+    const both = await until(() => ev(() => { const { ends } = window.__forge.strokes(), n = window.__second.first; return ends.length === n + 2 && ends[n + 1].shown !== undefined && window.__nswpTest.state["forge-ready"]; }), 30000);
+    await page.waitForTimeout(500);
+    console.log("     TWO LINES " + round + ": " + (!both ? "they weren't both finished" : await ev(() => {
+      const { first, heights } = window.__second, [one, two] = window.__forge.strokes().ends.slice(first), after = (v) => Math.round(v - two.released);
+      window.__second = undefined;
+      if (one.shown < two.released) return `the first was finished ${-after(one.shown)} ms before the second was let go of: this says nothing`;
+      const known = heights.filter(([, h]) => Number.isFinite(h)), bare = known[0]?.[1], whole = known.at(-1)?.[1], stands = (h) => h - bare > (whole - bare) / 2;
+      if (!(whole - bare > 1)) return `its ground rose by only ${whole - bare} m: this says nothing`;
+      const came = known.findIndex(([, h]) => stands(h)); let gone = 0, from;
+      for (let i = came + 1; i < known.length; i++) if (!stands(known[i - 1][1])) { const ms = known[i][0] - known[i - 1][0]; gone += ms; from ??= known[i - 1][0]; }
+      const told = `ground ${bare.toFixed(1)} → ${whole.toFixed(1)} m, first line finished ${after(one.shown)}, second ${after(two.shown)}, first seen ${after(known[came][0])}`;
+      return (gone ? `the second line was GONE for ${Math.round(gone)} ms, from ${after(from)}` : known[came][0] >= two.shown - 20 ? "the second line was seen only with its finished ground" : "the second line stayed") + ` · ms after letting go of it: ${told}`;
+    })));
+  }
   if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, JSON.stringify([drawn, dense], null, 1));
   sends = 0; takes = false;
   if (process.argv.includes("--sculpt")) { await close(); await browser.close(); process.exit(); }
