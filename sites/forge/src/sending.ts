@@ -83,6 +83,10 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/** Its world was deleted after this save was made (`at`): it never undoes that by itself. They are asked. */
+export class Since extends Newer {
+  constructor(readonly at: number) { super("This world was deleted since."); }
+}
 /**
  * Why a save that failed waits. It leaves the list only when it is in the account, was deleted, or was read and is damaged;
  * where another device's save is newer (nothing here) it is noted as one that stayed. Whatever else went wrong, it waits.

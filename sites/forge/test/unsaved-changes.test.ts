@@ -19,7 +19,7 @@ type Row = { world: string; root: string; name: string; parent: string | null; d
 const kept = (prefix = mine): Row[] => JSON.parse(small.raw.get(prefix + "library") ?? '{"rows":[]}').rows ?? [];
 const said = (page: Page) => page.f.keeping.said() as { name: string; line: string };
 const offered = (page: Page) => (page.f.startOffer.visible() ? page.f.startOffer.name() : "");
-const listed = (page: Page) => page.until(() => /account revisions/.test(page.line()));
+const listed = (page: Page) => page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
 
 /** A stroke, written down as the Forge does after each one. */
 async function draw(page: Page, n: number) {
@@ -80,9 +80,9 @@ test("a later Harbor from another device: both stay, and the drawing doesn't cou
   expect(await page.until(() => offered(page) === "Harbor")).toBe(true);
   await listed(page);
   await goOn(page, 2);
-  expect(await page.until(() => said(page).line === "Changed here and on another device"), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(await page.until(() => said(page).line === "Changed on two devices"), JSON.stringify([said(page), page.said])).toBe(true);
   expect(kept().find((r) => r.count === 2)!.parent).toBe(rows[0]!.root);
-  page.f.keeping.press("open-account");
+  page.f.keeping.press("see-other");
   expect(await page.until(() => page.f.strokes === 4)).toBe(true);
   expect(kept().some((r) => r.count === 2 && r.name === "Harbor")).toBe(true);
 }, 60_000);

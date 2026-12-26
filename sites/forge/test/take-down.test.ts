@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 type Page = Awaited<ReturnType<typeof open>>;
 const look = async (page: Page, name: string) => {
-  expect(await page.until(() => [0, 1, 2, 3].some((i) => page.label("fg-tile-" + i).startsWith(name + " ·")) && /account revisions/.test(page.line()))).toBe(true);
+  expect(await page.until(() => [0, 1, 2, 3].some((i) => page.label("fg-tile-" + i).startsWith(name + " ·")) && /(?:versions?|Nothing) in your account/.test(page.line()))).toBe(true);
   await page.press("fg-tile-" + [0, 1, 2, 3].find((i) => page.label("fg-tile-" + i).startsWith(name + " ·")));
 };
 const ask = async (page: Page) => {
@@ -202,7 +202,7 @@ test("from the list of what they published, also when it isn't in My Worlds any 
   const island = await doc(2, "Island"), p = await post(island, 1_700_000_000);
   hold(0, p);
   const page = await open(empty);
-  expect(await page.until(() => /account revisions/.test(page.line()))).toBe(true);
+  expect(await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()))).toBe(true);
   page.press("fg-browse-mine");
   expect(await page.until(() => page.label("fg-result-0").startsWith("Island"))).toBe(true);
   page.press("fg-result-0");

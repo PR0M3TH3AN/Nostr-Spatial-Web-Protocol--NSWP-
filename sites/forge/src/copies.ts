@@ -33,7 +33,9 @@ export class Copies {
   put(world: string, root: string, pieces: Piece[], old = false) {
     const all = this.all(), rest = all.filter((t) => t[0] !== world || t[1] !== root), had = all.find((t) => t[0] === world && t[1] === root);
     if (!pieces.length && !had) return;
-    const it: Thin[] = pieces.length ? [[world, root, pieces, had?.[3] ?? Date.now(), old ? 1 : 0]] : [];
+    // A different signed record under the same root starts its own wait.
+    const since = had && pieces.every(([id]) => had[2].some(([e]) => e === id)) ? had[3] : Date.now();
+    const it: Thin[] = pieces.length ? [[world, root, pieces, since, old ? 1 : 0]] : [];
     // Full of others: the last older save steps out. It is looked at again another time.
     if (old && rest.length >= MOST) {
       const last = rest.map((t) => t[4]).lastIndexOf(1);
@@ -98,19 +100,19 @@ export class Refusals {
 
 /** Which older versions were seen in two places, so that nobody looks again: this device's note. */
 export class Looked {
-  constructor(private store: Pick<Storage, "getItem" | "setItem">, private key: string) {}
+  constructor(private store: Pick<Storage, "getItem" | "setItem">, private key: string, private width = 16) {}
   private all(): string[] {
     try {
       const all: unknown = JSON.parse(this.store.getItem(this.key) ?? "[]");
-      return Array.isArray(all) ? all.filter((e) => typeof e === "string").slice(0, 600) : [];
+      return Array.isArray(all) ? all.filter((e) => typeof e === "string" && e.length === this.width).slice(0, 600) : [];
     } catch {
       return [];
     }
   }
-  has(event: string) { return this.all().includes(event.slice(0, 16)); }
+  has(event: string) { return this.all().includes(event.slice(0, this.width)); }
   add(event: string) {
     try {
-      this.store.setItem(this.key, JSON.stringify([...new Set([event.slice(0, 16), ...this.all()])].slice(0, 600)));
+      this.store.setItem(this.key, JSON.stringify([...new Set([event.slice(0, this.width), ...this.all()])].slice(0, 600)));
     } catch {
       /* Looked at again another time. */
     }
@@ -134,10 +136,9 @@ export class Rests { readonly send = new Map<string, number>(); readonly ask = n
  * was removed there on purpose, is decided elsewhere. `still`: asked right before anything goes, whether the version is still in
  * the library; `unlisted`: it isn't, so nothing went. Another device may have deleted it meanwhile.
  */
-export async function copy([event, address]: Piece, o: { owner: string; relays: string[]; query: typeof queryRelays; publish: typeof publishEvent; rest: Rests; no?: Refusals; still?: () => Promise<boolean>; heard?: (relay: string, said: string) => void }): Promise<"whole" | "gone" | "sent" | "unlisted" | "later"> {
+export async function copy([event, address]: Piece, o: { owner: string; since?: number; relays: string[]; query: typeof queryRelays; publish: typeof publishEvent; rest: Rests; no?: Refusals; still?: () => Promise<boolean>; heard?: (relay: string, said: string) => void }): Promise<"whole" | "gone" | "sent" | "unlisted" | "later"> {
   const { no } = o, has: string[] = [], lacks: string[] = [], now = Date.now(), awake = o.relays.filter((r) => (o.rest.ask.get(r) ?? 0) <= now);
   const checked = new Map<string, NostrEvent>();
-  let top: NostrEvent | undefined;
   await Promise.all(awake.map(async (r) => {
     const got = await o.query([r], { kinds: [SAVE_KIND], authors: [o.owner], "#d": [address], limit: 2 }, 6000).catch(() => null);
     const here = (got?.events ?? []).filter((e) => {
@@ -146,13 +147,20 @@ export async function copy([event, address]: Piece, o: { owner: string; relays: 
       if (same) return same.sig === e.sig && same.content === e.content;
       return verifyEvent(e) && !!checked.set(e.id, e);
     });
-    for (const e of here) if (!top || e.created_at > top.created_at || (e.created_at === top.created_at && e.id < top.id)) top = e;
     if (here.some((e) => e.id === event)) has.push(r);
     else if (got?.relays[r] === "eose") lacks.push(r);
     else o.rest.ask.set(r, Date.now() + RESTS.silent);
   }));
-  if (top && top.id !== event) return "gone";
-  if (!top) return "later";
+  const top = checked.get(event);
+  if (!top) {
+    // With only a replacement to compare, use the time the signed record was queued (milliseconds).
+    const since = o.since;
+    if (since !== undefined && Number.isSafeInteger(since) && since > 0 && since < now) {
+      for (const e of checked.values()) if (e.created_at * 1000 > since && e.created_at * 1000 <= now) return "gone";
+    }
+    return "later";
+  }
+  for (const e of checked.values()) if (e.created_at > top.created_at || (e.created_at === top.created_at && e.id < top.id)) return "gone";
   if (inTwoPlaces(has)) return "whole";
   // One after the other: a second place is enough.
   const may = o.relays.filter((r) => lacks.includes(r) && (o.rest.send.get(r) ?? 0) <= now && !no?.closed(r, event) && keeper(r) !== BITRELAY && !has.some((h) => keeper(h) === keeper(r)));
@@ -202,7 +210,7 @@ export interface Page {
   /** The versions in the account, without what was deleted or let go. */
   rows(): Entry[];
   older(): Older | undefined;
-  cloud(): { copy(piece: Piece, of: { world: string; root: string }, rest: Rests): ReturnType<typeof copy>; onlyOnce(r: Entry, rest: Rests, newest: boolean): Promise<Piece[] | undefined> };
+  cloud(): { copy(piece: Piece, of: { world: string; root: string; since: number }, rest: Rests): ReturnType<typeof copy>; onlyOnce(r: Entry, rest: Rests, newest: boolean): Promise<Piece[] | undefined> };
   changed(): void;
   /** Signed in, and no save is going on. */
   free(): boolean;
@@ -285,7 +293,7 @@ export class Caretaker {
     if (this.copies.all().length < before) this.told();
     // What was just saved goes first, then the older ones in the order they are looked at, whatever was noted before.
     const rank = new Map(toLookAt(this.page.rows(), this.page.older()).map((r, n) => [r.world + r.root, n])), place = (t: Thin) => (t[4] ? 1 + (rank.get(t[0] + t[1]) ?? 0) : 0);
-    const all = this.copies.all().filter((t) => !t[4] || this.page.quiet()).sort((a, b) => place(a) - place(b)).flatMap(([world, root, pieces, , old]) => pieces.map((piece) => ({ world, root, piece, old })));
+    const all = this.copies.all().filter((t) => !t[4] || this.page.quiet()).sort((a, b) => place(a) - place(b)).flatMap(([world, root, pieces, since, old]) => pieces.map((piece) => ({ world, root, piece, since, old })));
     const until = (o: { world: string; root: string; piece: Piece }) => Math.max(this.passed.get(o.piece[0])?.until ?? 0, this.stuck.get(o.world + o.root)?.until ?? 0), next = all.find((o) => until(o) <= Date.now());
     if (!next) return !this.copies.all().length ? undefined : all.length ? Math.max(1, Math.min(60, (Math.min(...all.map(until)) - Date.now()) / 1000)) : 30;
     const event = next.piece[0], key = next.world + next.root, was = this.stuck.get(key) ?? { row: 0, n: 0, until: 0 }, how = await this.page.cloud().copy(next.piece, next, this.rest).catch(() => "later" as const);
