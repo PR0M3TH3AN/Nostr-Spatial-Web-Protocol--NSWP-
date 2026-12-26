@@ -255,6 +255,41 @@ async function visit(mode, browser) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await sleep(600);
   }
+  /** Only the pictures of what is behind Claude's page on the arm: with the page as tall as every other, and as tall as its own buttons (`BEHIND=1`). */
+  async function behind(at) {
+    const places = {};
+    for (const where of ["over-the-map", "on-foot"]) {
+      if (where === "on-foot") {
+        await ev(() => window.__nswpTest.controls.run("forge-view"));
+        await until(() => ev(() => window.__forge.theForge().view.active), (on) => !on, 15000);
+        await sleep(2500);
+        // Where the comment was made, the hut six meters ahead.
+        await ev(({ x, z }) => {
+          let top = window.__nswpTest.console.group; while (top.parent) top = top.parent;
+          let c = null; top.traverse((o) => { if (!c && o.isPerspectiveCamera && o.parent && o.parent !== top) c = o; });
+          const rig = c.parent, eyes = c.getWorldPosition(c.position.clone());
+          rig.position.x += x - eyes.x; rig.position.z += z - eyes.z;
+        }, at);
+        await sleep(1500);
+      }
+      for (const short of [false, true]) {
+        await ev((short) => Object.defineProperty(window.__forge.theForge().wrist, "short", { configurable: true, get: () => short }), short);
+        await ev(() => window.__nswpTest.console.setOpen(false));
+        await sleep(300);
+        await ev(() => window.__nswpTest.controls.signal("show:forge"));
+        await until(() => row("wrist-tools"), (r) => r.length);
+        await sleep(1500);
+        const sheet = await ev(() => { const m = window.__nswpTest.console.group.getObjectByName("sheet"), edge = (y) => m.localToWorld(m.position.clone().set(0, y, 0)).toArray(); return { top: edge(.5), foot: edge(-.5) }; });
+        (places[where] ??= []).push(sheet);
+        await picture(where + (short ? "-short" : "-usual"));
+      }
+      const [usual, short] = places[where], far = (a, b) => Math.hypot(...a.map((v, k) => v - b[k])), cm = (m) => Math.round(m * 1000) / 10;
+      console.log(`     ${where}: the sheet is ${cm(far(usual.top, usual.foot))} cm tall, and ${cm(far(short.top, short.foot))} cm with its own buttons only`);
+      check(name(where + ": the upper edge stays where it is"), far(usual.top, short.top) < .003, cm(far(usual.top, short.top)));
+      check(name(where + ": it is shorter"), far(short.top, short.foot) < far(usual.top, usual.foot) * .8, places[where]);
+    }
+    check(name("no page errors"), !errors.length, errors);
+  }
   try {
     await open();
     await comment("Build a hut here with a door.");
@@ -302,6 +337,7 @@ async function visit(mode, browser) {
       const first = (await rows()).map(([i]) => i).filter((i) => !/^agent-(state|words)/.test(i)).sort();
       check(name("the wrist opens on Stop, with one way to the tools"), first.join() === "agent-stop,wrist-tools", first);
       await wrist("is-building");
+      if (process.env.BEHIND) return await behind(i.place);
     }
     await stopFromEverywhere(a);
     await a.run("say", { text: "The hut stands. Shall the door be wider?" });
