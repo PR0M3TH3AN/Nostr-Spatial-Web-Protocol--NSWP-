@@ -4,6 +4,7 @@ import { LARGE_BOUNDS } from "../src/voxel/strokes.js";
 import { hillGrid, onlyHills, previewTiles, solid, solidAlone, tilePlan, type Tile } from "../src/voxel/residency.js";
 import { chunkField } from "../src/voxel/field.js";
 import { meshChunk } from "../src/voxel/mc.js";
+import { studio } from "../src/voxel/studio.js";
 import { stillRight, type Drawn } from "../src/voxel/drawn.js";
 import { landforms } from "../src/voxel/forms.js";
 
@@ -33,15 +34,15 @@ function draw(r: Recipe, s: Stroke, after: Stroke[], stop = s.pointsMm.length) {
   for (let i = 1; i <= stop; i++) {
     const wanted = new Map<string, Tile>(), stroke = { ...s, pointsMm: s.pointsMm.slice(0, i) };
     previewTiles(r, tiles, { ...s, pointsMm: s.pointsMm.slice(Math.max(0, i - 2), i) }, wanted);
-    for (const [key, tile] of wanted) drawn.set(key, { tile, of: { base: r.edits, stroke } });
+    for (const [key, tile] of wanted) drawn.set(key, { tile, of: { base: r, stroke } });
   }
   const next = { ...r, edits: after };
   let kept = 0;
   for (const { tile, of } of drawn.values()) {
     expect(tile.surface || tile.span > 8).toBeTruthy();
-    if (!stillRight(of, tile, after)) continue;
+    if (!stillRight(of, tile, next)) continue;
     kept++;
-    expect(bytes({ ...r, edits: [...of.base, of.stroke] }, tile)).toBe(bytes(next, tile));
+    expect(bytes({ ...r, edits: [...of.base.edits, of.stroke] }, tile)).toBe(bytes(next, tile));
   }
   return { kept, all: drawn.size };
 }
@@ -70,7 +71,7 @@ describe("the ground that was drawn is the finished ground", () => {
     for (let i = 1; i <= s.pointsMm.length; i++) {
       const wanted = new Map<string, Tile>(), stroke = { ...s, pointsMm: s.pointsMm.slice(0, i) };
       previewTiles(r, tiles, { ...s, pointsMm: s.pointsMm.slice(Math.max(0, i - 2), i) }, wanted);
-      for (const key of wanted.keys()) drawn.set(key, { base: r.edits, stroke });
+      for (const key of wanted.keys()) drawn.set(key, { base: r, stroke });
     }
     const edits = [...r.edits, s], next = { ...r, edits };
     let kept = 0, all = 0;
@@ -78,12 +79,20 @@ describe("the ground that was drawn is the finished ground", () => {
       const of = drawn.get(key);
       if (!of || !solid(tile)) continue;
       all++;
-      if (!onlyHills(next, tile) || !stillRight(of, tile, edits)) continue;
+      if (!onlyHills(next, tile) || !stillRight(of, tile, next)) continue;
       kept++;
-      expect(block({ ...r, edits: [...of.base, of.stroke] }, tile)).toBe(block(next, tile));
+      expect(block({ ...r, edits: [...of.base.edits, of.stroke] }, tile)).toBe(block(next, tile));
     }
     expect(all).toBeGreaterThan(4);
     expect(kept / all).toBeGreaterThan(0.8);
+  });
+  it("a road, a bank or the ground itself changed since the line was drawn: every piece is made again", () => {
+    const land = { ...studio(), marks: [] }, r: Recipe = { ...world(12), studio: land }, s = line(13, -8000, 6000, 6, 5000, smooth), edits = [...r.edits, s];
+    const [tile] = tilePlan(r, [{ x: -8, z: 6, radius: 5 }]).values(), of: Drawn = { base: r, stroke: s };
+    expect(stillRight(of, tile!, { ...r, edits })).toBe(true);
+    expect(stillRight(of, tile!, { ...r, edits, studio: { ...land, marks: [] } })).toBe(false);
+    expect(stillRight(of, tile!, { ...r, edits, studio: undefined })).toBe(false);
+    expect(stillRight(of, tile!, { ...r, edits, terrain: { ...r.terrain } })).toBe(false);
   });
   it("the end that wasn't drawn yet takes its pieces with it, and only those", () => {
     const r = world(12), s = line(13, -8000, 6000, 24, 5000, smooth), { kept, all } = draw(r, s, [...r.edits, s], 14);
@@ -122,7 +131,7 @@ describe("a tunnel stands while it is drawn", () => {
       const wanted = new Map<string, Tile>(), stroke = { ...s, pointsMm: s.pointsMm.slice(0, i) };
       previewTiles(r, tiles, { ...s, pointsMm: s.pointsMm.slice(Math.max(0, i - 2), i) }, wanted, over, (key) => drawn.has(key));
       if (i === 1) first = wanted.size;
-      for (const [key, tile] of wanted) drawn.set(key, { tile, of: { base: r.edits, stroke } });
+      for (const [key, tile] of wanted) drawn.set(key, { tile, of: { base: r, stroke } });
     }
     expect(first).toBeGreaterThan(0);
     const edits = [...r.edits, s], next = { ...r, edits }, plan = tilePlan(next, focus);
@@ -134,12 +143,12 @@ describe("a tunnel stands while it is drawn", () => {
       const had = drawn.get(key);
       if (!had || !solid(tile)) continue;
       all++;
-      if (!solidAlone(next, tile) || !stillRight(had.of, tile, edits, true)) continue;
+      if (!solidAlone(next, tile) || !stillRight(had.of, tile, next, true)) continue;
       kept++;
-      expect(block({ ...r, edits: [...had.of.base, had.of.stroke] }, tile)).toBe(block(next, tile));
+      expect(block({ ...r, edits: [...had.of.base.edits, had.of.stroke] }, tile)).toBe(block(next, tile));
     }
     expect(kept / all).toBeGreaterThan(0.8);
     // A hill drawn over it since could lift the whole tunnel.
-    for (const { tile, of } of drawn.values()) expect(stillRight(of, tile, [...edits, line(9, 60000, 60000, 3, 4000, { op: "add" })], true)).toBe(false);
+    for (const { tile, of } of drawn.values()) expect(stillRight(of, tile, { ...next, edits: [...edits, line(9, 60000, 60000, 3, 4000, { op: "add" })] }, true)).toBe(false);
   });
 });

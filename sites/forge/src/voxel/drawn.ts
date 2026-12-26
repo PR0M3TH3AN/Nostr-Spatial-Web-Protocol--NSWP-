@@ -2,10 +2,11 @@
 // nothing that came later reaches it. test/drawn.test.ts holds that making it again gives the same ground to the last bit.
 import { strokeBox } from "./field.js";
 import { pieceHalo, solid, type Tile } from "./residency.js";
-import type { Stroke } from "./recipe.js";
+import type { Recipe, Stroke } from "./recipe.js";
 
-/** Of which ground a piece was made: the strokes before, and the one in the hand with the points it had. */
-export type Drawn = { base: readonly Stroke[]; stroke: Stroke };
+type Ground = Pick<Recipe, "edits" | "studio" | "terrain">;
+/** Of which ground a piece was made: the world with the strokes before, and the one in the hand with the points it had. */
+export type Drawn = { base: Ground; stroke: Stroke };
 
 /** Whether any part of this path from point `from` on reaches the piece, its normals or its seams. A stroke on the land in any height: it lifts all that is there. */
 function reaches(tile: Tile, s: Stroke, from = 0) {
@@ -20,10 +21,12 @@ function reaches(tile: Tile, s: Stroke, from = 0) {
 }
 
 /** Whether the piece is what these strokes make of it. `pierced`: a tunnel may run through it, and any hill drawn since could lift that. */
-export function stillRight({ base, stroke }: Drawn, tile: Tile, edits: readonly Stroke[], pierced = false): boolean {
-  const n = base.length, now = edits[n];
+export function stillRight({ base, stroke }: Drawn, tile: Tile, world: Ground, pierced = false): boolean {
+  // A road painted, a bank or a sea changed meanwhile, here or by somebody else: the piece carries the old one.
+  if (world.studio !== base.studio || world.terrain !== base.terrain) return false;
+  const edits = world.edits, n = base.edits.length, now = edits[n];
   // A stroke stays the same object for as long as it is part of the world, so the last one stands for all before it.
-  if (!now || now.id !== stroke.id || (n && edits[n - 1] !== base[n - 1])) return false;
+  if (!now || now.id !== stroke.id || (n && edits[n - 1] !== base.edits[n - 1])) return false;
   if (pierced && edits.slice(n).some((s) => s.profile)) return false;
   const was = stroke.pointsMm, is = now.pointsMm;
   let same = 0;

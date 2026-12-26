@@ -1476,7 +1476,7 @@ export class Forge {
     this.lost = false;
     const n = past?.edits.length ?? 0, stay = new Map<string, THREE.Mesh | null>();
     for (const [key, mesh] of this.previews) {
-      const base = this.made.get(key)?.base;
+      const base = this.made.get(key)?.base.edits;
       if (this.finished.get(key) === mesh && mesh) {
         if (!past) stay.set(key, mesh);
         continue;
@@ -1921,7 +1921,7 @@ export class Forge {
           this.clearPreviews();
           return;
         }
-        this.draw(answers, true, false, undefined, { base: r.edits, stroke: extra });
+        this.draw(answers, true, false, undefined, { base: r, stroke: extra });
         for(const [key,flat] of over)if(this.previews.has(key)){
           this.over.set(key,flat);
           const mesh=this.meshes.get(flat);
@@ -2767,7 +2767,7 @@ export class Forge {
         const hills=new Set(prepared.hills);
         for(const key of [...hills,...prepared.blocks]){
           const drawn=this.previews.get(key),of=this.made.get(key);
-          if(drawn && of && stillRight(of,plan.tiles.get(key)!,r.edits,!hills.has(key)))this.finished.set(key,drawn);
+          if(drawn && of && stillRight(of,plan.tiles.get(key)!,r,!hills.has(key)))this.finished.set(key,drawn);
         }
       }
       kept=this.finished.size;

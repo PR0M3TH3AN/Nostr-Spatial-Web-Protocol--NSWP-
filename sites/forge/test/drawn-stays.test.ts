@@ -25,7 +25,7 @@ beforeEach(() => {
   }) as Inside;
   f.draw(["a", "b", "c"].map((key) => ({ key, name: "old " + key })), false);
 });
-const drawn = (s: Stroke, base: Stroke[], ...keys: string[]) => f.draw(keys.map((key) => ({ key, name: s.id + key })), true, false, undefined, { base, stroke: s });
+const drawn = (s: Stroke, base: Stroke[], ...keys: string[]) => f.draw(keys.map((key) => ({ key, name: s.id + key })), true, false, undefined, { base: { edits: base } as Drawn["base"], stroke: s });
 const table = () => f.group.children.filter((m) => m.visible).map((m) => m.name).sort();
 /** Line one was let go of. `a` and `b` are the finished ground already, as they were drawn. */
 const letGo = () => { f.stroke = null; for (const key of ["a", "b"]) f.finished.set(key, f.previews.get(key)!); };
