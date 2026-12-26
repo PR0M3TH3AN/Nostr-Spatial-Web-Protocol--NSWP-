@@ -1514,16 +1514,25 @@ export class BrushCache {
     // One stroke short is as good: every question works out the newest by itself.
     if (from && from.of.length >= of.length - 1) return;
     const base = { ...r, studio: undefined };
-    let field = from?.field, n = from?.of.length ?? 0;
-    while (n < of.length) {
-      const next = Math.min(of.length, n + 4);
-      field = chunkField(base, c, this.hills, field, n ? over[n - 1]!.at + 1 : 0, true, cell, over[next - 1]!.at + 1);
+    // So it stops there: taking the newest back would throw all of it away. A broad one is always in it.
+    let least = over.length;
+    while (least && !over[least - 1]!.broad) least--;
+    const count = Math.max(1, least, of.length - 1);
+    let last = prior, have = from;
+    for (let n = have?.of.length ?? 0; n < count;) {
+      const next = Math.min(count, n + 4);
+      const field = chunkField(base, c, this.hills, have?.field, n ? over[n - 1]!.at + 1 : 0, true, cell, over[next - 1]!.at + 1);
+      have = { field, of: of.slice(0, next), asked: of.length, run, guess: !last || last.guess };
+      // Somebody who can't wait goes on from here. Not before the last broad stroke is named: it has lifted this ground already.
+      if (next >= least) {
+        this.keep(key, have, last);
+        last = have;
+      }
       n = next;
-      if (n < of.length) yield;
+      if (n < count) yield;
+      // Let go meanwhile, no room for it, or taken over by somebody.
+      if (this.gone !== gone || this.fields.get(key) !== last) return;
     }
-    // Let go meanwhile, or made by somebody who couldn't wait.
-    if (!field || this.gone !== gone || this.fields.get(key) !== prior) return;
-    this.keep(key, { field, of, asked: of.length, run, guess: !prior || prior.guess }, prior);
   }
   private keep(key: string, kept: Kept, prior?: Kept) {
     if (prior && this.fields.delete(key)) this.bytes -= fieldBytes(prior.field);

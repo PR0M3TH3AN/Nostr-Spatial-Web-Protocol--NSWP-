@@ -1911,7 +1911,7 @@ export class Forge {
       const near = new Map([...wanted].map(([key,tile]) => [far(tile),key,tile] as const).sort((a,b) => a[0] - b[0]).slice(0,24).map(([,key,tile]) => [key,tile] as const));
       this.aimed = { recipe, tiles, x, y, z, radius, near };
     }
-    this.jobs.ahead(recipe, this.aimed!.near, this.inXR ? 1 : 2);
+    this.jobs.ahead(recipe, this.aimed!.near, this.inXR || matchMedia("(pointer:coarse)").matches ? 1 : 2);
   }
 
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */

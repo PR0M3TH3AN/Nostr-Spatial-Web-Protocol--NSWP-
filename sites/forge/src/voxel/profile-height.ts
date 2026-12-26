@@ -19,7 +19,7 @@ function apply(f: number, dy: number, far: number, w: number, delta: number) {
   return by ? Math.max(-32767,Math.min(32767,Math.round(f+by*(delta===delta?delta:dy-f)))) : f;
 }
 
-/** With `keep`, what the older strokes made of this piece is remembered for the next stroke on it. With `ahead`, what all of them made. */
+/** With `keep`, what the older strokes made of this piece is remembered for the next stroke on it. With `ahead` nobody draws yet, and only that is made ready. */
 export function profileHeight(r: Recipe, x: number, z: number, span: number, keep?: KeptHeights, ahead = false) {
   let strokes = profiles.get(r);
   if (!strokes) {
@@ -97,7 +97,7 @@ type Reaching = { s: Stroke; box: Entry["box"]; near: NonNullable<ReturnType<typ
 /** The same search over what is kept. A column that is new, or whose ground moved to heights nobody asked for yet, is worked out whole. */
 function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeights["piece"]>>, counts: KeptHeights,
   reaching: (some: Entry[]) => Reaching[], pads: ReturnType<typeof foundations>, bed: ReturnType<typeof sculptedBasin>, ahead: boolean) {
-  const total = over.length, older = ahead ? total : total-1, bottom = r.boundsMm[1], top = r.boundsMm[4], depth = p.depth;
+  const total = over.length, older = total-1, bottom = r.boundsMm[1], top = r.boundsMm[4], depth = p.depth;
   const waves: Waves = {size:-1,x:0,z:0,warp:0,wide:0,grain:0}, single = new Map<number, Reaching | undefined>();
   const one = (n: number) => { if (!single.has(n)) single.set(n,reaching([over[n]!])[0]); return single.get(n); };
   let all: Reaching[] | undefined;
@@ -114,6 +114,7 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
   return (u: number, v: number) => {
     const c = p.column(u,v);
     let known = p.done[c]!==UNKNOWN, end = -1;
+    if (ahead && known && p.done[c]!>=older) return 0;
     // Whole millimetres, as every step of the ground is.
     if (!known) p.base[c] = hillsHeight(r,u,v);
     const base = p.base[c]!, P = c*depth, B = c*BAND;
@@ -126,7 +127,7 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
       for (let i=0; i<p.wide[c]!; i++) p.band[B+i] = apply(p.band[B+i]!,bottom+(p.from[c]!+i)*STEP-late[0]!-late[1]!,far,w,delta);
       p.low[c] = Math.min(p.low[c]!,Math.floor(lift-far-1)); p.high[c] = Math.max(p.high[c]!,Math.ceil(lift+far+1));
     }
-    let newest = !ahead && (!known || p.done[c]!<total) && put(one(older),u,v,late,0);
+    let newest = (!known || p.done[c]!<total) && put(one(older),u,v,late,0);
     const cut = bed ? bedAt(bed.cut,u,v) : 32767, floor = bed?.fill ? bedAt(bed.fill,u,v,true) : 32767;
     /** The older strokes over this column, for when a height is asked that isn't kept. */
     const whole = () => {
@@ -158,7 +159,7 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
       if (!known) {
         // A new column, or one whose kept heights don't reach: all older strokes, once.
         whole();
-        newest = !ahead && put(one(older),u,v,late,0);
+        newest = put(one(older),u,v,late,0);
         counts.misses++;
       } else counts.hits++;
       if (p.low[c]!>p.high[c]! && !newest && !pads.length && cut===32767) {

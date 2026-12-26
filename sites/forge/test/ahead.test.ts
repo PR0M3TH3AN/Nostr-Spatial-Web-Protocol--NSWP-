@@ -100,3 +100,13 @@ it("a helper lets the hand's preview in between two finished pieces, and gives t
     expect(of(6)[0]![1]).toBeTruthy();
   } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });
+
+it("asks again for a piece the hand had left, because it may have given way meanwhile", () => {
+  try {
+    const { jobs, all } = helpers(1), [a] = all, only = (key: string) => new Map([[key, tiles.get(key)!]]), asked = () => a!.sent.map((m) => m.keys[0]);
+    jobs.ahead(world, only("0,0,0")); a!.back(); jobs.ahead(world, only("0,0,0"));
+    expect(asked()).toEqual(["0,0,0"]);
+    jobs.ahead(world, only("1,0,0")); a!.back(); jobs.ahead(world, only("0,0,0"));
+    expect(asked()).toEqual(["0,0,0", "1,0,0", "0,0,0"]);
+  } finally { vi.unstubAllGlobals(); }
+});

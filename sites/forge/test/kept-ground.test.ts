@@ -183,3 +183,31 @@ it("cubes made ahead get a third of the room, and those somebody drew on keep th
   expect([...drawn, at(0, 1), at(1, -1)].map(there)).toEqual([true, true, true, true, true, true]);
   expect(there(at(1, 0))).toBe(false);
 });
+
+it("a cube half made ahead is taken over where it stands, whatever was drawn or taken back since, and Undo costs nothing", () => {
+  const ball = (id: number, x = id * 300): Stroke => ({ id, op: id % 3 ? "add" : "dig", radiusMm: 6000, pointsMm: [[x, 2000 + id * 90, 0]] });
+  const broad = (id: number, x = 0) => wide(id, x, 0), tall = (edits: Stroke[]) => high(structuredClone(edits));
+  const here = { cx: 0, cy: 0, cz: 0 }, plain = Array.from({ length: 30 }, (_, i) => ball(i + 1)), far = wide(1, 90000, 90000),
+    // One far away keeps the map tall when the near one is taken back.
+    hills = plain.map((s, i) => (i === 14 ? broad(15) : i ? s : far));
+  for (const edits of [plain, hills]) for (const parts of [1, 2, 3, 5, 9]) {
+    const after = (list: Stroke[], more = 0) => {
+      const cache = new BrushCache(), making = cache.ahead(tall(edits), here);
+      for (let i = 0; i < parts; i++) making.next();
+      const was = cache.checkpointHits;
+      same(cache.prepare(tall(list)), tall(list), [here], `${parts} parts, ${list.length} strokes`);
+      const found = cache.checkpointHits - was;
+      // What was begun goes on, or ends because somebody took it over: either way the ground stays right.
+      while (!making.next().done);
+      same(cache.prepare(tall(edits)), tall(edits), [here], "finished late");
+      if (more) same(cache.prepare(tall([...edits, ball(77)])), tall([...edits, ball(77)]), [here], "the next one");
+      return found;
+    };
+    expect(after([...edits, ball(31)], 1)).toBe(edits === plain || parts > 3 ? 1 : 0);
+    after(edits.slice(0, -1)); after([...edits, broad(31)]); after(edits.filter((s) => !s.profile || s === far)); after([...edits.slice(0, 14), broad(15, 9000), ...edits.slice(15)]);
+  }
+  const cache = new BrushCache(), found = (list: Stroke[]) => { const was = cache.checkpointHits; same(cache.prepare(tall(list)), tall(list), [here], "found"); return cache.checkpointHits - was; };
+  for (const _ of cache.ahead(tall(plain), here));
+  expect(found([...plain.slice(0, -1), ball(30, 5000)])).toBe(1);
+  expect(found([...plain, ball(31)])).toBe(1);
+});
