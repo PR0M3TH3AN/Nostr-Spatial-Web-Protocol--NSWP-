@@ -109,9 +109,26 @@ test("the other one chosen after a look: nothing is sent, and this device's stay
   await page.press("fg-history");
   expect(page.label("fg-tile-0")).toMatch(/^The other one · on this device only, \d+ \w+, /);
   await page.press("fg-tile-0");
+  // Save is pressed, in both places, while it is on screen and hasn't its name yet: nothing is saved under another one.
+  const snapshot = page.f.snapshot.bind(page.f), before = (await list()).rows.map((r) => r.root), waits = "Please wait for My Worlds.";
+  let early: string | undefined;
+  page.f.snapshot = () => {
+    if (early === undefined) {
+      early = said(page).name;
+      void page.press("fg-save");
+      page.f.keeping.press("save");
+    }
+    return snapshot();
+  };
   await page.press("fg-two-own");
-  expect(await page.until(() => page.f.strokes === 2)).toBe(true);
+  expect(await page.until(() => /^Harbor from /.test(said(page).name))).toBe(true);
+  expect([page.f.strokes, early]).toEqual([2, expect.not.stringContaining("Harbor")]);
+  expect(page.said).toContain(waits);
+  await page.until(() => false, 1500);
   expect(said(page).name).toMatch(/^Harbor from /);
+  const { rows } = await list();
+  expect(rows.filter((r) => !before.includes(r.root) && !/^Harbor from /.test(r.name)).map((r) => r.name)).toEqual([]);
+  expect(page.all().filter((l) => l.includes(early!))).toEqual([]);
 }, 60_000);
 
 for (const looked of [false, true]) test("Keep both as two worlds" + (looked ? ", with the other one on screen" : ""), async () => {
