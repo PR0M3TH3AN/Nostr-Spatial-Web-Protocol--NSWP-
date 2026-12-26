@@ -22,6 +22,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: with two worlds to save, the page says which one is there** and which one goes next.
 - **Forge: a copy of a shared world has its own name from the first moment.** While **Save a full copy** was at work, the bar could show the
   name of another world for a moment.
+- **Forge: a save goes on while BitRelay says nothing.** Once another relay has a part of it, the next one goes. BitRelay is sent every part all the same, and gets what it
+  missed by itself at the next visit. Until then the page says "More copies are on their way." (`sites/forge/src/cloud.ts`).
 
 ## 0.184.0
 
