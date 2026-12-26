@@ -4,6 +4,21 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
+  again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
+- **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,
+  Show, joining a room for signed-in people, the post box and Buy at a paid world's way in started the sign-in and then forgot the press. Now it is carried
+  out: "Signed in. You follow Ada." Once, within five minutes, on the same page, for the newest press; a guest's once the account is their own. Closing
+  the sign-in without a yes ends it, and so does a plain "Sign in". A post, a message and a purchase only open, ready: sending and paying stay a press of their own. What following or writing needs their say for is asked on the
+  sign-in's own page. Follow and Write stand beside a person for somebody signed out too, where they can sign in. For a world's own rows:
+  `signInFirst(controls, line, { then })` from `nswp-sdk/ui`. Nothing to do for a world that uses the kit's rows.
+- **Three lines are shorter** (`packages/sdk/src/ui/vr-aside.ts`). In a headset the lines for allowing, securing an account and paying no longer say "Close
+  it when you're done.": those windows close by themselves. Files and Wallet still say it.
+- **A closed window is noticed at once** (`packages/sdk/src/window-gone.ts`, `signer.ts`). When somebody closes their sign-in address's window, or their client's
+  panel, without an answer, the world knows it about a second later: what was asked is over, and in a headset the way back into VR is offered. Of a tip or a purchase it says
+  "Checking whether anything was paid…", then "Not paid." where their sign-in address says so. With no word from it, "We don't know yet", with "Look
+  again" in place of the price, in the room, the Bag and at a paid door; an answer or a receipt that comes later still counts
+  and is said. For a world with rows of its own: `later` on the "unanswered" of `tipAnswer`, `payAnswer`, `walletSendAnswer` and `buyAnswer`, and `gate.closedBuy`.
 - **`scripts/sign-as.mjs` signs a public profile and a listing's topics.** `sign-profile` signs a key's own profile (name, about, website, picture), and
   `sign-listing` signs one of its Tessera listings again with only its topics changed. Both write a file and publish nothing. Topics may have spaces and
   capitals now, as Tessera shows them.
@@ -51,6 +66,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **A comment to an agent's session can carry leave to build** (core `readCommentBuild`, `CommentSessionsLine.send` and `CommentChoice.send`,
   protocol/19-spatial-comments.md). A world gives it only at the person's own press for it. The answer says whether it went along, and a leave that
   is wrong or over is refused with `build`, with nothing sent. Without it, a comment goes as before.
+- **A world can show which of your agents' sessions can build, and offer a new one** (`builds` and `starts` in core `comment-to-session.ts`,
+  `CommentChoice.starts`, protocol/19-spatial-comments.md). Both only where the visitor's sign-in address says so. A new session is started by one
+  comment, never twice by the same, and what comes after goes to the session it started. Somebody who let a world send comments before is asked once more,
+  at the press that starts one (`ask`, `allow({ start: true })`). The kit's own comment card is as it was.
 - **Forge: a thing made in the Studio has a name.** **What is it called?** stands above the button that publishes. Without a name, that button asks for one first,
   in a headset with the keyboard. The item, its file and the button carry it, where everything was called "Woodland lantern" before. The name isn't part of the
   model (`sites/forge/src/studio-names.ts`), so worlds and older drafts open as they did, and a thing already published is renamed, not doubled.
@@ -134,6 +153,21 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a comment on a world you never saved is found again, however the page ended.** After more building with Comments closed, a headset or
   browser that ended the page at once left the comment behind, unseen. Now every version is noted before it is written. Comments left behind by an older
   Forge come back when Comments opens, where the drawings kept in this browser show that one led to the other. Their old place stays as it was.
+- **A signed-in person's saves can use the room their account has on BitRelay.** An account can claim a larger room there, but until now a world's saves only
+  had the smaller one anyone gets. The kit now hands such a save to the visitor's sign-in address, which sends it on as them. Nobody is asked anything, and the
+  world gets no sign-in of its own. It starts working once the sign-in address offers it. `publishWithRoom` does the same for records a page sends itself. Where
+  somebody leaves halfway through a save, the next visit hands over the records BitRelay still lacks, a while after the world has loaded. Scores, achievements
+  and the Bag have the same room with `publish: worldPublish()`.
+- **Older saves can go to the person's room on BitRelay too** (`handOverSaves`, `packages/sdk/src/relay-room.ts`). A page that finds them in its own library
+  gives their ids and says when they may go. The kit hands over what BitRelay lacks, one at a time beside what the person saves now, and ends where their room
+  is full or no more goes today. Nothing is cleared for it, and nobody is asked anything.
+- **"No more today" no longer keeps a person's later saves from BitRelay.** One such refusal, or being asked to sign in, used to close it to their saves for up
+  to a week. A full account there still does.
+- **BitAgents is a tab of its own in every world's menu,** right after Travel, in place of the row there (`packages/sdk/src/ui/agents-row.ts`). Its one button
+  says before the press where it leads: "Open BitAgents", over the world, in a browser that shows windows in the headset; "Go to your agents", in your room and
+  back, in any other. In a headset the menu now always opens with Travel and BitAgents in sight, also after its tabs were slid along. A world has nothing to
+  do. The tab's id, `agents`, is the visitor's: a client takes no tab of that name from a world (protocol/02-doors.md), and over a page of its
+  own shows only its own.
 - **Forge: a saved world is kept in two places before it's called safe** (`sites/forge/src/copies.ts`). Until now a save was done as soon as one
   relay had each piece; who refused was forgotten, and the page could say "Saved to your account" with a single copy. Now a version is whole once BitRelay
   has every piece, or two relays that aren't run by the same people do. What is missing is noted on the device and copied on slowly, also at the next
