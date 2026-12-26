@@ -141,6 +141,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   and the Bag have the same room with `publish: worldPublish()`.
 - **"No more today" no longer keeps a person's later saves from BitRelay.** One such refusal, or being asked to sign in, used to close it to their saves for up
   to a week. A full account there still does.
+- **BitAgents is a tab of its own in every world's menu,** right after Travel, in place of the row there (`packages/sdk/src/ui/agents-row.ts`). Its one button
+  says before the press where it leads: "Open BitAgents", over the world, in a browser that shows windows in the headset; "Go to your agents", in your room and
+  back, in any other. In a headset the menu now always opens with Travel and BitAgents in sight, also after its tabs were slid along. A world has nothing to
+  do. The tab's id, `agents`, is the visitor's: a client takes no tab of that name from a world (protocol/02-doors.md), and over a page of its
+  own shows only its own.
 
 ## 0.183.0
 

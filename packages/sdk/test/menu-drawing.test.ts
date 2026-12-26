@@ -547,3 +547,52 @@ describe("what a hand points at", () => {
     expect(come.some((x) => x.endsWith(`, ${edge}) ${line}`))).toBe(true);
   });
 });
+
+describe("the strip of tabs as the menu comes up", () => {
+  /** A world with every tab the kit has, and two of its own: far more than the strip holds. */
+  const busy = () => {
+    const c = createControls({ title: "A world" });
+    for (const id of ["travel", "agents", "you", "room", "people", "bag", "camera", "panels", "view", "moving", "sound", "look", "help", "world-settings", "my-worlds"]) c.add({ id: `${id}-1`, section: id, label: "A row", act });
+    return c;
+  };
+  const drawing = (width: number) => {
+    const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : /Gradient$/.test(String(key)) ? () => ({ addColorStop() {} }) : () => g), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+    vi.stubGlobal("Path2D", class {});
+    return createMenuDrawing(busy(), { width });
+  };
+  const inSight = (d: ReturnType<typeof createMenuDrawing>) => d.sheetLayout!.tabs.map((t) => t.id).filter((id) => boxAt(d.sheetLayout!, id, 0));
+
+  it("starts with Travel and BitAgents, wherever it was slid to before, on the wide sheet and the narrow one", () => {
+    try {
+      for (const width of [SHEET_LOOK.sheet.wide, SHEET_LOOK.sheet.narrow]) {
+        const d = drawing(width);
+        d.openOn("");
+        d.paint();
+        expect(inSight(d).slice(0, 2)).toEqual(["tab:travel", "tab:agents"]);
+        // Slid along with Travel still open, put away, and brought up again.
+        d.tabsScroll = 500;
+        d.paint();
+        expect(inSight(d)).not.toContain("tab:travel");
+        d.openOn("");
+        d.paint();
+        expect([d.section, ...inSight(d).slice(0, 2)]).toEqual(["travel", "tab:travel", "tab:agents"]);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("brought up on a tab further along, that tab is in sight, the second time as the first", () => {
+    try {
+      const d = drawing(SHEET_LOOK.sheet.wide);
+      for (let i = 0; i < 2; i++) {
+        d.openOn("my-worlds");
+        d.paint();
+        expect(inSight(d)).toContain("tab:my-worlds");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
