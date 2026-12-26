@@ -36,7 +36,12 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { type Beside, type Look, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
+import { beforeLeaving } from "../../../packages/sdk/src/leaving.js";
+import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
+import { Caretaker } from "./copies.js";
+import { Handing } from "./handing.js";
+import { noteWorldLeft, worldLeft } from "./room-and-back.js";
+import { type Lacking, Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
 import { allGone, deletionOf, downQuestion, downWords, earlierPublic, HEADSET_MOST, isDeletionOf, lookOut, nobodyReached, readDowns, sendDown, stillTold, stillTried, withDown, type Down, type Out } from "./take-down.js";
@@ -535,6 +540,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = library().marks();
     readPublic();
     void findBuilt().then(() => c.add());
+    goBack();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       seekingFrom ||= Date.now();
       void offerLast(lastHere());
@@ -565,9 +571,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
       listed = true;
+      goBack();
       if (offerDraft && f.startOffer && f.recipe() === initial) void offerLast(newestOffer());
       tellLate();
       goOnSending(4);
+      takeCare();
       void tryDowns();
       status = counted = remote.length + " account revisions · " + living(rows, marks).filter((r) => !r.event).length + " local only";
     } else
@@ -577,7 +585,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** Which version BitRelay lacks is heard only while it is sent: this device remembers it for the line beside its name. */
   const lackingAt = () => localPrefix(who) + "lacking";
-  function heardLacking(row: Entry, why?: "full" | "relay" | "today") {
+  function heardLacking(row: Entry, why?: Lacking[2]) {
     const all = readLacking(near.getItem(lackingAt())), rest = all.filter(([world]) => world !== row.world);
     if (!why && rest.length === all.length) return;
     try {
@@ -586,6 +594,45 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       /* The line says "In your account", as it does with it. */
     }
   }
+  /** BitRelay is still taking it in: what it comes to is said beside the name by itself. */
+  function hearLater(row: Entry, cloud: Cloud, times = 60) {
+    const owner = who;
+    setTimeout(() => {
+      // A newer save of this world has its own word by now: this one says nothing any more.
+      if (owner !== who || !times || !readLacking(near.getItem(lackingAt())).some(([world, root]) => world === row.world && root === row.root)) return;
+      if (cloud.bitrelay === "later") return hearLater(row, cloud, times - 1);
+      heardLacking(row, cloud.bitrelay);
+      c.add();
+    }, 5000);
+  }
+  /** Of an earlier visit: once the kit has handed over all this device owed, BitRelay has it. Looked up a few times a minute at most. */
+  let owing: { of: string; at: number; any: boolean } | undefined;
+  function stillOwed() {
+    if (!who) return false;
+    if (owing?.of !== who || Date.now() - owing.at > 10_000) owing = { of: who, at: Date.now(), any: savesOwed(who).size > 0 };
+    return owing.any;
+  }
+  /** Looks after versions in the account that aren't in two places yet, by itself: see copies.ts. One for each account. */
+  let care: Caretaker | undefined;
+  function caring(): Caretaker | undefined {
+    if (!who) return;
+    return care ??= new Caretaker(near, localPrefix(who), {
+      rows: () => living(rows, marks).filter((r) => r.event && r.address), older: () => older, cloud: connect, changed: () => c.add(),
+      free: () => signed() && !busy && !sending, quiet: () => listed && quiet(), slow: () => f.inXR,
+    });
+  }
+  /** Hands saves from before to the person's own room at BitRelay, by itself: see handing.ts. One for each account. */
+  let hands: Handing | undefined;
+  function handsOn(): Handing | undefined {
+    if (!who) return;
+    return hands ??= new Handing(near, localPrefix(who), {
+      rows: () => living(rows, marks).filter((r) => r.event && r.address), older: () => older, records: (r, newest) => connect().records(r, newest),
+      account: async () => { const cloud = connect(); return living(await cloud.index(), cloud.marks); }, hand: (ids, o) => handOverSaves(signer, ids, o),
+      quiet: () => signed() && !busy && !sending && listed && quiet(), can: () => !!signer.canRelayPublish && !isFull(),
+    });
+  }
+  /** A test world's page measures: nothing goes on behind it. */
+  const takeCare = (saved = false) => { if (!isTestMap(f.performanceSample?.test)) caring()?.start(saved), handsOn()?.start(); };
   const makers = new Map<string, string>();
   /** Somebody else's world on screen, as they made it: who that is, by their own profile. */
   function theirWorld(): { name: string; maker?: string } | undefined {
@@ -627,8 +674,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return standing({
       name: active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!it, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
-      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(),
-      ...(lacks ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
+      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(), thin: it && caring()?.since(it),
+      ...(lacks && (lacks !== "later" || stillOwed()) ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
     });
   }
   /** Pressed while the list is read, or a stroke is still made: it goes ahead right after, instead of not at all. */
@@ -651,6 +698,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // On this device alone: whether it goes to the account is another press.
       if (p === "full-copy") return void soon(() => fullCopy());
       if (p === "download") return void c.run("fg-download");
+      if (p === "files") return void c.run("fg-backup");
       if (p === "sign-in") {
         if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
         if (!c.run("signer")) say("Open BitPortal to sign in.");
@@ -775,12 +823,34 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     fromNewer = got === "newer";
     c.add();
   }
+  /** Back from their own room, where the menu's BitAgents tab took them: the world they left opens by itself, unless they began something else. */
+  let leftHere = offerDraft && !link && !level ? worldLeft() : undefined;
+  function goBack() {
+    if (!leftHere || leftHere.prefix !== localPrefix(who)) return;
+    if (!offerDraft || suggested || f.recipe() !== initial || f.exploring || f.editing || f.team?.active) return void (leftHere = undefined);
+    const { root } = leftHere, row = living(rows, marks).find((r) => r.root === root);
+    // Only in the account, whose list comes later.
+    if (!row) return;
+    leftHere = undefined;
+    suggested = row;
+    void goOnWith(row, row);
+  }
+  /** Any of the kit's ways out, which wait up to a second: what is drawn here is kept as a world of its own first, as with the Forge's own ways out. */
+  if (!level) beforeLeaving(async () => {
+    const free = () => f.ready && !f.busyDrawing && !f.hydrating;
+    for (let n = 0; n < 16 && !free(); n++) await new Promise((r) => setTimeout(r, 50));
+    if (f.stream || f.team?.active || f.recipe() === initial || !f.root) return;
+    // First the note: it takes no time. A stroke not finished by now stays out, the ones before it are kept already.
+    noteWorldLeft(f.prefix, f.root);
+    await preserveDraft(who, f.root);
+  });
   /** The account's saves, with what this device knows of older versions. */
   function connect() {
     const cloud = new Cloud(signer), name = localPrefix(who) + "kept";
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.signings = new Signings(near, localPrefix(who) + "signed");
     cloud.slow = refusedForNow;
+    cloud.refusals = caring()?.refusals;
     // As the last save heard it: a page just opened knows it, too, and lets nothing go in a smaller room.
     if (isFull() > 1) cloud.roomSize = isFull();
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
@@ -1108,7 +1178,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.asksOnce = true;
     cloud.told = ({ done, of, wait }) => {
       if (owner !== who) return;
-      sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? ": " + done + " of " + of + "." : "…") + (wait ? " Goes on in " + wait + " seconds." : "") + (round ? " " + round.count : "");
+      sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? (done < of ? ": " + done + " of " + of + "." : ". Checking that it's all there.") : "…") + (wait ? " Goes on in " + wait + " seconds." : "") + (round ? " " + round.count : "");
       c.add();
     };
     cloud.plain = async (r) => tableless.has(r.event) || library().plain(r);
@@ -1140,6 +1210,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!doc.made) tableless.add(row.event!);
     unsure.delete(row.world);
     heardLacking(row, cloud.bitrelay);
+    if (cloud.bitrelay === "later") hearLater(row, cloud);
+    if (cloud.thin) caring()?.put(row.world, row.root, cloud.thin);
+    takeCare(true);
     const unkept = await Promise.resolve(library().put(row)).then(() => "", (e) => " · This device " + (noSpace(e) ? "has no room for a copy" : "couldn't keep a copy"));
     check(owner);
     inHand.delete(row.root);
@@ -1226,10 +1299,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       tries = 0;
       sendingNow = "";
       fullUntil.delete(versionOf(next.info));
-      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay ? "public" : "in") ? round : undefined;
-      const words = (cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
-        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
-      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : several?.count ?? words;
+      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay && cloud.bitrelay !== "later" && !cloud.asksSignIn ? "public" : "in") ? round : undefined;
+      const words = (cloud.bitrelay === "later" || cloud.thin?.length || caring()?.since(row) !== undefined ? "Saved. More copies are on their way." + (cloud.bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : cloud.bitrelay === "full" && smaller() ? LESS_ROOM : cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
+        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay && !cloud.asksSignIn ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
+      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : (several && several.count + (cloud.thin?.length ? " More copies are on their way." : "")) ?? words;
       if (several?.done) round = undefined;
       if (busy) c.say(all); else say(all);
       await cloud.tidy();
@@ -1299,7 +1372,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     }
   }
-  addEventListener("online", () => { if (!sending) goOnSending(3); });
+  addEventListener("online", () => { if (!sending) goOnSending(3); care?.again(); });
   /** Whether the account's list has been read since signing in, and drawings that are listed here and can't be read. */
   let listed = false;
   const unread = new Set<string>(), testNames = Object.values(testMaps).map((m) => m.name.split(" m")[0]!);
@@ -3275,6 +3348,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!previous && next) handOver();
     accountSession = Symbol();
     clearTimeout(nextTry);
+    care?.stop();
+    hands?.stop();
+    care = hands = undefined;
     sending?.cloud.stop();
     inHand.clear();
     round = undefined;

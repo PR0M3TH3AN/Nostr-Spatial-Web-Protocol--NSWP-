@@ -209,8 +209,9 @@ export interface WorldSigner {
   /**
    * True while the visitor is signing in here: from the press that opened the sign-in address's window, its panel or
    * its phone page (`unlock`, `signInFromPhone`, `createFromPhone`, `secureInWindow`), until they are signed in as an
-   * account, the window it opened has been shut a few seconds, or five minutes pass. Meanwhile the page is not to be
-   * reloaded (fresh.ts asks `signingIn()` in signing-in.ts), and this signer's frame is never loaded again by itself.
+   * account, the window it opened has been shut a few seconds, or five minutes pass (one minute where that window read
+   * closed as it opened, so that nobody can tell when it goes). Meanwhile the page is not to be reloaded (fresh.ts asks
+   * `signingIn()` in signing-in.ts), and this signer's frame is never loaded again by itself.
    */
   readonly signingIn: boolean;
   /**
@@ -685,6 +686,8 @@ const PAYING_MS = 100_000;
 const PANEL_UP_MS = 10_000;
 /** How long after the sign-in window it opened is shut signing in is still counted: the signer's answer comes then. */
 const SIGN_IN_GRACE_MS = 3000;
+/** How long a sign-in counts as going on whose window read closed as it opened, in milliseconds: nobody can tell when it goes. */
+const SIGN_IN_UNSEEN_MS = 60_000;
 
 /**
  * How long after its page was closed a question is still given its answer, where the page's last word is on its way.
@@ -829,7 +832,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     endSignIn();
     signingInNow = true;
     markSigningIn(signInToken, true);
-    signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+    signInCap = setTimeout(endSignIn, opened?.closed ? SIGN_IN_UNSEEN_MS : ASK_PERSON_MS);
     if (opened)
       signInLook = watchWindowGone(opened, () => void (signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS)));
     changed();

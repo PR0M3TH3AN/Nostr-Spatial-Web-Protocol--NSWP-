@@ -18,6 +18,20 @@
   [forge-delete-comments-keyboard-saves](forge-delete-comments-keyboard-saves.md), the study
   [forge-edit-from-inside](../plans/forge-edit-from-inside.md) and [districts and buildings](../plans/forge-districts-and-buildings.md).
 
+## Live since 2026-12-25: a save stands in two places
+
+Forge f98a2023 (NSWP 2569). A world saved to the account is signed records on relays. When only one relay had taken a save, nothing sent it on.
+
+- After a save the page looks which relays said they have each record. Where only one has it, the Forge sends the same signed record to others by itself, also at the next visit. Nobody signs anything again.
+- Saves from before are looked at too: the newest version of each world first, then the named ones, then the rest. That happens while the page is open and nobody plays or shapes.
+- What was deleted or taken down doesn't come back, and an older record never goes where a newer one stands.
+- A version that no relay takes steps aside for a while, so that it doesn't hold up the others.
+- The line beside the world's name says "On its way" while only one relay has it. After a day: "In your account, one copy only", with **Save to Files**.
+
+Tried with made-up relays only. An ordinary save of five records took 4.8 seconds until "In your account" in Chrome on the desktop.
+
+**Next:** older saves also go to the person's own BitRelay storage, with kit 0.184.0. In the last two seconds of a save the count already says "3 of 3"; there it should say that it is being checked.
+
 ## What is there today
 
 | | Today |

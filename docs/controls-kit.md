@@ -1715,8 +1715,8 @@ signing in. And a press of the kit's that needs signing in, made signed out
 in), says why and starts the sign-in there and then. **What they pressed is
 remembered, and done once they are signed in:** "Signed in. You follow Ada."
 It is done once, within five minutes, on the same page, and only the newest
-press counts. Closing the sign-in without a yes ends it, and so does pressing
-a plain "Sign in" row: they are signing in for something else then. Signing in as a guest doesn't do it: a guest is asked to make
+press counts. Closing the sign-in without a yes ends it, however soon, its window or the
+panel a client draws, and so does pressing a plain "Sign in" row: they are signing in for something else then. Signing in as a guest doesn't do it: a guest is asked to make
 the account their own first, and then it is done. What the row named exactly
 is done (follow Ada, post this score, show these). What they would still
 write, or could still change, is only opened: a post, a message, a purchase.
