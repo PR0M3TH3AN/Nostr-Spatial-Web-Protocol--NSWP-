@@ -5,7 +5,7 @@
  */
 export interface Draft {
   root: string;
-  /** What Delete takes: this end, and the states that led up to it and to nothing else that is kept. */
+  /** What Delete takes: this end, and the states that led up to it on the same ground and to nothing else that is kept. */
   roots: string[];
   strokes: number; placed: number; seed: number; side: number; newer: boolean;
   /** A step beside a drawing that is shown or saved: an undone stroke, a thing before it was moved, another setting. */
@@ -17,7 +17,7 @@ export interface Draft {
 type List = { n: number; all: { each: Uint32Array; chain: Float64Array } };
 /** What one kept state says of itself, small enough to remember for the visit: a state never changes. */
 export interface State {
-  root: string; base: string; settings: number; lists: Record<string, List>;
+  root: string; base: string; settings: number; ground: number; lists: Record<string, List>;
   strokes: number; placed: number; seed: number; side: number; newer: boolean;
 }
 /** 53 bits (cyrb53). */
@@ -32,7 +32,7 @@ function hash(text: string, seed = 0) {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return 4294967296 * (2097151 & b) + (a >>> 0);
 }
-const placedIn = ["blocks", "plants", "entities", "effects", "signs", "marks", "models", "zones"];
+const placedIn = ["blocks", "plants", "entities", "effects", "signs", "marks", "models", "zones", "lights"];
 
 /** Read without checking it: a world from a newer Forge must be found too. Nothing drawn yet gives null. */
 export function stateOf(root: string, text: string, reads: number): State | null {
@@ -59,9 +59,16 @@ export function stateOf(root: string, text: string, reads: number): State | null
       if (placedIn.includes(k)) placed += v.length;
     } else settings[k] = v;
   if (!Object.keys(lists).length) return null;
-  return { root, lists, settings: hash(JSON.stringify(settings)), base: JSON.stringify([r.seed, r.boundsMm[0], r.boundsMm[3], r.district ?? null]),
+  return { root, lists, settings: hash(JSON.stringify(settings)), ground: hash(JSON.stringify([r.terrain, r.boundsMm])), base: JSON.stringify([r.seed, r.boundsMm[0], r.boundsMm[3], r.district ?? null]),
     strokes: r.edits.length, placed, seed: Number(r.seed) || 0, side: Math.round((r.boundsMm[3] - r.boundsMm[0]) / 1000) || 0, newer: r.format > reads };
 }
+/** What a version holds, wherever it is described. Of one made of placed things alone nobody hears "0 strokes". */
+export function madeOf(strokes: number, placed: number): string[] {
+  const some = (n: number, what: string) => n + " " + what + (n === 1 ? "" : "s");
+  return [strokes ? some(strokes, "stroke") : "", placed ? some(placed, "thing") + " placed" : ""].filter(Boolean);
+}
+/** How many things stand in a drawing, besides its ground. */
+export const placedOf = (r: unknown) => placedIn.reduce((n, k) => { const list = (r as { studio?: Record<string, unknown> } | null)?.studio?.[k]; return n + (Array.isArray(list) ? list.length : 0); }, 0);
 /** Lets the states given to it one by one share their lists where one is the beginning of another. */
 export function sharing() {
   const held = new Map<string, List["all"][]>();
@@ -88,6 +95,8 @@ function ledTo(a: State, b: State) {
   }
   return size(a) < size(b);
 }
+/** The states that `to` goes on from: all they have is its beginning. */
+export const earlier = (states: readonly State[], to: State) => states.filter((s) => ledTo(s, to)).map((s) => s.root);
 /** "step": at most one stroke or thing of `a` isn't in `b`. "kin": more, but they began or end alike. Else nothing. */
 function beside(a: State, b: State): "step" | "kin" | undefined {
   if (a.base !== b.base) return;
@@ -146,7 +155,8 @@ export function unsaved(states: State[], known: Set<string>, last?: string | nul
       if (!kin.has(s) && ends.some((o) => o !== s && beside(s, o))) kin.add(s);
     }
     for (const s of ends) {
-      const roots = family.filter((a) => !known.has(a.root) && ledTo(a, s) && !all.some((o) => o !== s && ledTo(a, o))).map((a) => a.root);
+      // On other ground the same first strokes may be another drawing: that one stays, and is a row of its own afterwards.
+      const roots = family.filter((a) => !known.has(a.root) && a.ground === s.ground && ledTo(a, s) && !all.some((o) => o !== s && ledTo(a, o))).map((a) => a.root);
       found.push({ s, draft: { root: s.root, roots: [s.root, ...roots], strokes: s.strokes, placed: s.placed, seed: s.seed, side: s.side, newer: s.newer,
         small: small.has(s), kin: kin.has(s) } });
     }

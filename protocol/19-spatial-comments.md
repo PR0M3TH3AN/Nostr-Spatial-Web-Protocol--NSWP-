@@ -110,15 +110,38 @@ an account is signed in, not a guest.
 
 | Ask | Answer |
 |---|---|
-| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed }] }] }` |
-| `{ t: "agentsAllow", id }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
-| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build? } }` |
-| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build? }] }` |
+| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds?, buildsIn? }], starts? }] }` |
+| `{ t: "agentsAllow", id, start? }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
+| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session?, why? } }` |
+| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session?, why? }] }` |
 
 `{ t: "agents-changed" }` comes by itself when the list or a comment's step has changed: the world asks again.
 
 - **What a world learns** is names, what each session is doing (`working`, `idle` or `waiting`), and times in seconds.
   Never a key, a relay or a word of a chat. A session's `id` is a handle the signer makes for that one site.
+- **`builds`** is `"yes"` or `"no"`: whether the session has the tools to build in a world, given leave to (below). Left out, it isn't
+  known, and a world never reads that as a no.
+- **`buildsIn`** is the world a session was started for (`starts`): `{ site, name, id?, address? }`, as the comment had them. A signer
+  hands it only to that site. There, a world can offer the same session again instead of a new one each time.
+- **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind: "claude", ask? }]`, `id` a handle like
+  a session's. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
+  - Sent again, the same comment never starts a second one.
+  - `session` in the comment's answers is the handle of the one it started. It comes once that stands in the list, and
+    after `agents-changed`: until then it is left out, also after `given`. So a world asks at each `agents-changed`, and about once a minute besides,
+    since a signer may stop listening where nobody asks. Every later comment goes `to` that handle.
+  - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
+    `limited` where none was started. `why` then says why not: `"building"`, as many are at work there as that computer takes,
+    `"many"`, too many were started lately, or `"seat"`, the leave to build given with the same comment before still stands
+    and has to end first. Left out, it isn't known. (A comment to a session that is there can be `limited` with `"many"` too.)
+  - One that has started and never comes to stand in the list keeps its step, `given` say, without `session`: a world doesn't
+    wait for another.
+  - `unsure` where nobody can tell whether one started: a world offers to look again, not to send a new comment.
+  - `ask: true` on one: the visitor let this site send comments, and hasn't said yet that it may start a session. The press that
+    is to start one then sends `agentsAllow` with `start: true` first. Until they said yes, a comment `to` it is refused with
+    `not-allowed`, and nothing else changes: comments to sessions that are there go as before. Left out, or anything but `true`,
+    there is nothing to ask.
+  - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
+    `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that
   shows no windows a world doesn't send it. It sends `agents`, and where that is refused with `not-allowed` it says that
   the yes can be given on their phone.

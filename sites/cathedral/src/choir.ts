@@ -146,6 +146,8 @@ export async function openChoir(kit: {
   note(key: string, value: unknown): void;
   controls: JukeboxControls;
   jukeboxChannel(): JukeboxChannel | null;
+  /** Between two pieces, while someone waits behind the stars in a headset (`WorldKit.pause`). */
+  pause(): Promise<void>;
 }, front: number): Promise<HallChoir | null> {
   // Only the first work's performance before the world is ready (the performance session's slow link: the four were
   // 203 KB fetched before ready, the Doxology's 140 KB of it). The rest come once the first frame is drawn, each ready
@@ -184,6 +186,7 @@ export async function openChoir(kit: {
   // and the parts it held let go. A work let go is not fetched further (the kit's AbortSignal). So no more than three
   // works' parts are held, and one set of singers (the performance session's measure of NSWP 1298: 48 Docents and every
   // work's parts decoded on arrival; then NSWP 1323's choir per work, two at a time).
+  await kit.pause();
   const choir = new Choir(works.get(first)!, CATHEDRAL_STAGE, { captions: true, furniture: kit.alloy(), waiting: EVERY_CAST });
   /** Whether the choir has a place for every performer of a work, as `perform` asks. */
   const fits = (perf: Performance): boolean =>
@@ -345,10 +348,12 @@ export async function openChoir(kit: {
   // the nave's columns from its middle. The next three, where the hall has as many works besides the one playing (two
   // asks for the same work share a line). From further back, the menu's "Ask for the next piece" lists the same,
   // anywhere in the hall.
+  await kit.pause();
   const board = jukeboxBoard(jukebox, { readFrom: 20, width: 10, next: Math.min(3, listed.length - 1) || 1 });
   board.name = "cathedral-jukebox-board";
   let channel: JukeboxChannel | null = null;
   jukebox.setChannel(null);
+  await kit.pause();
   jukebox.begin();
   // The other works' performances, once the first frame is drawn.
   void firstDrawn.then(() =>

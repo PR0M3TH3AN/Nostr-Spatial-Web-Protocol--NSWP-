@@ -366,6 +366,81 @@ describe("the one control", () => {
     expect(c.controls.view().hotbar.map((i) => [i.id, i.key])).toEqual([["home", "1"], ["gate-buy", "2"]]);
   });
 
+  it("its page closed with nothing said: not known, the next press only looks for it, and what comes after all opens the way", async () => {
+    const UNKNOWN = "We don't know yet. If you pressed Pay, your 500 sats may have gone. If you didn't, nothing was paid. Press \"Look again\".";
+    for (const how of ["nothing", "held", "heard", "not paid"] as const) {
+      let hear: (a: unknown) => void = () => {};
+      const buyAnswer = vi.fn(async () => ({ is: "unanswered" as const, later: new Promise<never>((ok) => (hear = ok as (a: unknown) => void)) }));
+      const signer = Object.assign(standIn(), { buyAnswer });
+      const gate = await settled(signer);
+      const c = consoleFor(gate);
+      const row = () => c.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "gate-buy");
+      c.controls.run("gate-buy");
+      await pass(0);
+      await pass(0);
+      const CHECKING = "Checking whether anything was paid…";
+      expect([c.said.at(-1), row()!.label, gate.closedBuy, gate.open]).toEqual([CHECKING, CHECKING, "checking", false]);
+      c.controls.run("gate-buy");
+      await pass(0);
+      expect(buyAnswer).toHaveBeenCalledTimes(1);
+      if (how === "not paid") {
+        hear({ is: "declined" });
+        await pass(0);
+        expect([c.said.at(-1), gate.closedBuy, row()!.short]).toEqual(["Not paid.", "not-paid", "Buy"]);
+        await pass(4000);
+        expect(c.said.at(-1)).toBe("Not paid.");
+        gate.dispose();
+        continue;
+      }
+      await pass(3000);
+      await pass(0);
+      expect([c.said.at(-1), gate.closedBuy, gate.open]).toEqual([UNKNOWN, "unknown", false]);
+      expect([row()!.label, row()!.short]).toEqual(["We don't know yet whether An hour here is paid. Look again", "Look again"]);
+      if (how === "heard") hear({ is: "bought", event: receipt(), delivery: null, proof: null });
+      else {
+        if (how === "held") signer.holds[HOUR] = receipt();
+        c.controls.run("gate-buy");
+      }
+      await pass(0);
+      await pass(0);
+      expect([how, buyAnswer.mock.calls.length, gate.closedBuy, gate.open]).toEqual([how, 1, "", how !== "nothing"]);
+      if (how !== "nothing") expect(c.said.at(-1)).toMatch(/^Bought: An hour here\. The way is open/);
+      else {
+        expect(c.said.at(-1)).toMatch(/^No receipt yet\. If you did pay, press Buy again/);
+        expect(row()!.label).toBe("Buy An hour here: 500 sats, for 1 hour");
+        c.controls.run("gate-buy");
+        await pass(0);
+        expect(buyAnswer).toHaveBeenCalledTimes(2);
+      }
+      gate.dispose();
+    }
+  });
+
+  it("its page closed: still checking while the receipt is looked for, whatever else draws the row, and no press buys", async () => {
+    const buyAnswer = vi.fn(async () => ({ is: "unanswered" as const, later: new Promise<never>(() => {}) }));
+    const signer = Object.assign(standIn(), { buyAnswer });
+    const gate = await settled(signer);
+    const c = consoleFor(gate);
+    const row = () => c.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "gate-buy");
+    c.controls.run("gate-buy");
+    await pass(0);
+    const waiting: (() => void)[] = [];
+    signer.have = (() => new Promise((ok) => waiting.push(() => ok(null)))) as typeof signer.have;
+    await pass(3000);
+    expect(waiting.length).toBeGreaterThan(0);
+    void gate.check();
+    await pass(5000);
+    expect([gate.closedBuy, row()!.short, c.said.at(-1)]).toEqual(["checking", "Checking…", "Checking whether anything was paid…"]);
+    c.controls.run("gate-buy");
+    await pass(0);
+    expect(buyAnswer).toHaveBeenCalledTimes(1);
+    for (const go of waiting) go();
+    await pass(0);
+    await pass(0);
+    expect([gate.closedBuy, row()!.short]).toEqual(["unknown", "Look again"]);
+    gate.dispose();
+  });
+
   it("does not believe the word 'bought': a purchase that comes back with no receipt, or the wrong one, opens nothing", async () => {
     for (const back of [null, receipt({ buyerPubkey: OTHER }), receipt({ productCoordinate: GOOD }), receipt({}, key(9)), { paid: true } as unknown as NostrEvent]) {
       const signer = standIn();
@@ -379,6 +454,25 @@ describe("the one control", () => {
       expect(c.said.at(-1)).toBe("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
       gate.dispose();
     }
+  });
+
+  it("asked too often: says that nothing was paid and to wait, and Buy stays; any other end is said as before", async () => {
+    const words = "Not paid. Your sats are still yours. Try again in a little while.";
+    const answers = [{ is: "refused", why: "slow", words }, { is: "unanswered" }];
+    const signer = Object.assign(standIn(), { buyAnswer: vi.fn(async () => answers.shift()!) });
+    const gate = await settled(signer as never);
+    const c = consoleFor(gate);
+    const press = async () => {
+      c.controls.run("gate-buy");
+      await pass(0);
+      await pass(0);
+    };
+    await press();
+    expect([c.said.at(-1), gate.refusal, gate.buying]).toEqual([words, words, false]);
+    expect(c.labels()).toEqual(["Go home", "Buy An hour here: 500 sats, for 1 hour"]);
+    await press();
+    expect(c.said.at(-1)).toMatch(/^That didn't finish, and the way is still shut\. If you did pay/);
+    expect([gate.refusal, signer.buyAnswer.mock.calls.length]).toEqual(["", 2]);
   });
 
   it("offers sign-in first to someone who isn't signed in, and asks nobody to buy", async () => {

@@ -217,13 +217,17 @@ test("a save made without seeing the edits loses none of them", async () => {
   await expect(cloud().save(again, all)).rejects.toBeInstanceOf(Newer);
 });
 
-test("a world without names asks for one more address, and nothing else", async () => {
+test("a world without names asks for the address of its edits with each look at the world, and signs three times", async () => {
   const { cloud, asked, calls } = account(), one = await docOf(strokes(1)), rows = await cloud().save(one, []);
-  // As the account code before this one did it, commit abbc7a24: run there with the same two saves.
-  const list = ["find forge-library-v1", "find forge-older-v1", "find forge-kept-v1"], opened = "open forge-library-v1", piece = ["find fg-v-…", "save fg-v-…", "open fg-v-…"], end = ["save fg-h-…", "open fg-h-…", "find forge-library-v1", "save forge-library-v1", opened, ...list, opened];
-  const first = [...list, "find fg-h-…", ...piece, ...list, "find fg-h-…", ...end], later = [...list, opened, "find fg-h-…", "open fg-h-…", ...piece, ...list, opened, "find fg-h-…", ...end];
+  // Two looks before the world's own save goes out, and two before the list does: what another device wrote meanwhile is joined in.
+  const list = ["find forge-library-v1", "find forge-older-v1", "find forge-kept-v1"], opened = "open forge-library-v1", piece = ["find fg-v-…", "save fg-v-…", "open fg-v-…"];
+  const head = ["find fg-h-…", "save fg-h-…"], sent = ["open fg-h-…", "find forge-library-v1", "save forge-library-v1", ...list, opened];
+  const first = [...list, "find fg-h-…", ...piece, ...head, ...list, "find fg-h-…", ...sent, ...list, opened, "open fg-v-…"];
+  const later = [...list, opened, "find fg-h-…", "open fg-h-…", ...piece, ...head, ...list, "find fg-h-…", opened, ...sent, opened, ...list, opened, "open fg-v-…"];
   const same = async (before: string[]) => {
-    expect(calls.filter((c) => c === "find fg-e-…")).toHaveLength(1);
+    expect(calls.filter((c) => c === "find fg-e-…")).toHaveLength(2);
+    // Every version, head and list is signed once.
+    expect(calls.filter((c) => c.startsWith("save "))).toHaveLength(3);
     expect(calls.filter((c) => c !== "find fg-e-…")).toEqual(before);
     // Never a question of its own: always the one for the world's own save.
     const [head, edits] = [`fg-h-${one.info.world}`, editsSlot(one.info.world)].map((s) => saveAddress(conversationKey, world, s)), about = asked.filter((f) => f["#d"]?.includes(edits!));

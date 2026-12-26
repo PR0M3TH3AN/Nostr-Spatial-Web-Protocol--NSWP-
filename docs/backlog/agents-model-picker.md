@@ -5,7 +5,10 @@
   the other, but there might be some issues with caching costs or compaction or something. Not sure how to think about
   that? Maybe our current method is best? I keep thinking about T3 code and they went with model picker per response in
   the chat bar."
-- **Who:** BitAgents (host and panel). **State:** planned, after the reply-visibility fix and the D353 slice; the plan is below.
+- **Who:** BitAgents (host and panel). **State:** the button that changes between Claude and Codex inside one chat is written and read
+  (BitPortal 819, 2026-12-25), not live: short runs on the desktop and a look at its pictures come first. The rest of the plan
+  is below. In a trial with the real programs Claude's half worked. Codex had no allowance left that day, so its half isn't shown
+  yet; the button then says so in plain words, and the chat with Claude is as it was.
 - **Asked again:** 2026-12-25, by the owner: "Is switching from Claud to codex supported yet in agents?" and "Will i t have all
   the Same context."
 - **Decided 2026-12-25:** first a small step: the window to go on opens with the other AI chosen, the same computer and project,

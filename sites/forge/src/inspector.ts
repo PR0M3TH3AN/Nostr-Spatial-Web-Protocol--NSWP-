@@ -520,7 +520,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           if (line) b.title = line.replies.map(r=>r.say+" → "+r.to).join("\n") || "End";
         } else b.append(row.label);
         // A few words under it, as the headset's menu draws them.
-        if (row.detail && row.id.startsWith("fg-comment-")) {
+        if (row.detail && /^fg-(comment|since)-/.test(row.id)) {
           const under=document.createElement("small");
           under.textContent=row.detail;
           under.style.cssText="display:block;opacity:.78;font-size:12px";

@@ -51,7 +51,7 @@ test("a save over a version whose world only shows up at the second look: it get
   const rows = await cloud().save(one, []), list = account.read("forge-library-v1")!;
   await cloud().save(two, rows);
   account.write("forge-library-v1", list);
-  account.signed.length = 0;
+  account.signed.length = account.asked.length = 0;
   const slot = "fg-h-" + one.info.world;
   let hidden = 0;
   // Not seen until the account was asked for the first version.
@@ -244,7 +244,7 @@ test("the same, and the account shows that it has a table: nothing moves, and th
   const before = await lastingWorld("Named"), event = await inside(before, { edits: "none" }), w = { recipe: before.version, info: { ...before.info, event, address: "f".repeat(64) } } as World;
   left([w], []);
   const page = await open(empty);
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   await page.openWorld("Named");
   expect(page.said.at(-1)).toBe("Opened Named");
   const own = prefix + w.info.root + ":" + w.info.world;
@@ -266,7 +266,7 @@ test("a world opened while its save is just reaching the account: the next save 
   const page = await open(empty), load = page.f.load;
   // Opening takes until the save is through.
   page.f.load = async (...a: unknown[]) => { await page.until(() => page.said.some((s) => /^Saved to your account/.test(s))); return load(...a); };
-  await page.until(() => /account revisions/.test(page.line()) && page.label("fg-save"));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()) && page.label("fg-save"));
   await page.draw(w.recipe);
   await page.press("fg-save");
   await page.press("fg-tile-0");

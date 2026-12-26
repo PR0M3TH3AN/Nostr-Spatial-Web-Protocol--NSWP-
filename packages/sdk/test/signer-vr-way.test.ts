@@ -179,6 +179,7 @@ describe("the VR way", () => {
       say({ t: "state", unlocked: false });
       expect(signer.unlock()).toBe(true);
       expect(signingIn()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
       windowOpened().closed = true;
       await vi.advanceTimersByTimeAsync(400 + 2500);
       expect(signer.signingIn).toBe(true);

@@ -342,14 +342,21 @@ export type SignerRequest =
   | { t: "sessionsSeal"; id: string; to: string; text: string; replyTo?: string }
   | { t: "sessionsOpen"; id: string; event: NostrEvent }
   /**
+   * A record of the visitor's, signed for this page a moment ago, to be sent to BitRelay by the signer, signed in there
+   * as them: only so does it count towards the room their account has. Asked only of a signer whose state says
+   * `supportsRelayPublish`, and with no question put to anyone. Answered by `relayPublished`, or `refused`.
+   */
+  | { t: "relayPublish"; id: string; event: NostrEvent }
+  /**
    * A comment made here, straight to one of the visitor's own agent sessions (comment-to-session.ts), where the signer's
    * state said `agents`: the sessions it can go to; the visitor's yes to it, asked on the sign-in address's own page, from a
    * press; the comment, to a session by the signer's own name for it; and where some of them stand. The comment's id is the
    * comment's and not the press's: the same one never arrives twice. `build` is leave to build here, given with it at the
    * person's own press: read here as it came, and by the signer whole (`readCommentBuild`), which refuses a wrong one.
+   * `start` with `agentsAllow`: that this world may start a session for a comment too (`CommentStart.ask`).
    */
   | { t: "agents"; id: string }
-  | { t: "agentsAllow"; id: string }
+  | { t: "agentsAllow"; id: string; start?: true }
   | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number; build?: unknown }
   | { t: "agentsComments"; id: string; ids: string[] };
 
@@ -395,7 +402,7 @@ export function cleanMore(input: unknown): SignerMore[] {
  */
 export type SignerReply =
   | { t: "ready" }
-  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean; supportsFileBatch?: boolean; agents?: boolean }
+  | { t: "state"; id?: string; unlocked: boolean; pubkey?: string; name?: string; picture?: string; about?: string; until?: number; remembered?: boolean; more?: SignerMore[]; offers?: SignerMore[]; familyTaken?: boolean; guest?: boolean; device?: boolean; vr?: VrPart[]; allowInVr?: boolean; supportsFileBatch?: boolean; agents?: boolean; supportsRelayPublish?: boolean }
   | { t: "signed"; id: string; event: NostrEvent; device?: NostrEvent }
   /** Answers `find`: the `d` of this world's save in that slot. */
   | { t: "found"; id: string; d: string }
@@ -452,7 +459,8 @@ export type SignerReply =
    * To a `buy`, a no with no `why` may also mean the question ran out, so it doesn't prove nothing was paid; `declined`
    * does: the person said no, before any payment.
    * To a `sign` or a `pass`, `slow`: this site has asked for more in a minute or an hour than it gets, and the same
-   * ask may be answered later.
+   * ask may be answered later. To a question put to the person, as the first answer: they were never asked, so nothing
+   * was paid.
    * To a question put to the person: `open`, it wasn't put to them, since an earlier one of this page's is still open
    * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no.
    */
@@ -474,6 +482,8 @@ export type SignerReply =
   | { t: "sessionsSealed"; id: string; message: SessionsRumor; seals: [NostrEvent, NostrEvent] }
   /** Answers `sessionsOpen`: a message of the threads, whole. */
   | { t: "sessionsMessage"; id: string; message: SessionsRumor }
+  /** Answers `relayPublish`. */
+  | ({ t: "relayPublished"; id: string } & RelayPublished)
   /** Answers `agents`, `agentsAllow`, `agentsSend` and `agentsComments`. An id nothing is known of is left out. */
   | ({ t: "agents"; id: string } & CommentSessions)
   | { t: "agents-allowed"; id: string }
@@ -481,6 +491,21 @@ export type SignerReply =
   | { t: "agents-comments"; id: string; comments: CommentStanding[] }
   /** Said by itself: the sessions, or where a comment stands, have changed. It says nothing else: ask again. */
   | { t: "agents-changed" };
+
+/**
+ * How a record handed to the signer for BitRelay went. `said`: BitRelay's own words where it didn't take it. `why`: it
+ * wasn't sent. "unclaimed", their account has no larger room there; "not-ours", not a record signed for this page
+ * lately; "limited", no more goes today (or the same record was asked more than three times); "offline", BitRelay couldn't
+ * be reached; "full", their storage there has no room for a record that adds to it, `said` beside it where BitRelay said so.
+ */
+export interface RelayPublished {
+  ok: boolean;
+  said?: string;
+  why?: (typeof RELAY_NOT_SENT)[number];
+}
+export const RELAY_NOT_SENT = ["offline", "limited", "unclaimed", "not-ours", "full"] as const;
+/** The most of a relay's words that is passed on. */
+export const RELAY_SAID = 160;
 
 const ID = /^[0-9a-z-]{1,40}$/i;
 const wrapped = (data: unknown): Record<string, unknown> | null => {
@@ -544,7 +569,9 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge as string };
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === undefined || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...(isHex64(d.replyTo) ? { replyTo: d.replyTo } : {}) };
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
-  if (d.t === "agents" || d.t === "agentsAllow") return { t: d.t, id: d.id };
+  if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
+  if (d.t === "agents") return { t: "agents", id: d.id };
+  if (d.t === "agentsAllow") return { t: "agentsAllow", id: d.id, ...(d.start === true ? { start: true as const } : {}) };
   if (d.t === "agentsSend" && isCommentSession(d.to)) {
     const comment = readSpatialComment(d.comment);
     return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}), ...(d.build !== undefined ? { build: d.build } : {}) };
@@ -601,6 +628,8 @@ export function readSignerReply(data: unknown): SignerReply | null {
       ...(d.allowInVr === true ? { allowInVr: true } : {}),
       // That it saves many public files at one press (`file-save-batch`). Left out by one that doesn't: one at a time.
       ...(pubkey && d.unlocked && d.supportsFileBatch === true ? { supportsFileBatch: true } : {}),
+      // That it sends their records to BitRelay as them (`relayPublish`). Left out by one that doesn't, and for a guest.
+      ...(pubkey && d.unlocked && d.supportsRelayPublish === true ? { supportsRelayPublish: true } : {}),
       // That a comment made here can go straight to a session of theirs. Left out for a guest and at any other address.
       ...(pubkey && d.unlocked && d.agents === true ? { agents: true } : {}),
     };
@@ -667,6 +696,12 @@ export function readSignerReply(data: unknown): SignerReply | null {
   if (d.t === "sealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2) return { t: "sealed", id: d.id, message: d.message as SealedMessage["message"], seals: d.seals as SealedMessage["seals"] };
   if (d.t === "sessionsSealed" && d.message && typeof d.message === "object" && Array.isArray(d.seals) && d.seals.length === 2 && d.seals.every(hasEventShape)) return { t: "sessionsSealed", id: d.id, message: d.message as SessionsRumor, seals: d.seals as [NostrEvent, NostrEvent] };
   if (d.t === "sessionsMessage" && d.message && typeof d.message === "object") return { t: "sessionsMessage", id: d.id, message: d.message as SessionsRumor };
+  if (d.t === "relayPublished" && typeof d.ok === "boolean") {
+    if (d.ok) return { t: "relayPublished", id: d.id, ok: true };
+    const said = cleanLine(d.said, RELAY_SAID);
+    const why = RELAY_NOT_SENT.find((w) => w === d.why);
+    return { t: "relayPublished", id: d.id, ok: false, ...(said ? { said } : {}), ...(why ? { why } : {}) };
+  }
   if (d.t === "message" && cleanRead(d.message)) return { t: "message", id: d.id, message: cleanRead(d.message)! };
   if (d.t === "opened" && cleanSlot(d.slot) && fitsInSave(d.data) && typeof d.at === "number" && Number.isFinite(d.at)) return { t: "opened", id: d.id, slot: cleanSlot(d.slot), data: d.data, at: d.at };
   return null;

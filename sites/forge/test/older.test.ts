@@ -3,7 +3,7 @@ import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicK
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, daysLeft, earlierMayGo, lessRoom, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { keptName, allThatMayGo, daysLeft, earlierMayGo, lessRoom, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
 import { Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
@@ -43,12 +43,13 @@ function setup() {
     return { relays: Object.fromEntries(urls.map((u) => [u, answering.includes(u) ? "eose" : "timeout"])), events: [...new Map(events.map((e) => [e.id, e])).values()] };
   };
   const publish: typeof publishEvent = async (urls, e, _ms, o) => {
-    const relays: Record<string, string> = {}, d = getTagValue(e, "d")!;
+    // Opened once, and not again for each relay.
+    const relays: Record<string, string> = {}, d = getTagValue(e, "d")!, { slot } = read(e)!;
     for (const u of urls) {
       const all = db.get(u), old = all?.get(d);
       const size = (e?: NostrEvent) => (e ? JSON.stringify(e).length : 0);
       const over = u === BITRELAY && size(e) > size(old) && [...all!.values()].reduce((n, e) => n + size(e), size(e) - size(old)) > net.room;
-      const no = !all || net.silent.has(u) ? "timeout" : net.refuse(u, read(e)!.slot, !old) ?? (over ? net.says : undefined);
+      const no = !all || net.silent.has(u) ? "timeout" : net.refuse(u, slot, !old) ?? (over ? net.says : undefined);
       relays[u] = no ?? "ok";
       if (!no && (!old || old.created_at < e.created_at)) all!.set(d, e);
     }
@@ -67,6 +68,7 @@ function setup() {
     return (chars?: number) => {
       const c = new Cloud(signer, query, publish);
       c.waits = [0, 1, 1];
+      c.lateYes = 20;
       c.unsent = new Unsent(store, "sending");
       c.signings = new Signings(undefined);
       c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1), emptied: () => { const base = empty; empty = undefined; return base; }, keepEmpty: (s) => (empty = s) };
@@ -499,12 +501,17 @@ test("let go on one device while another names it: the one that names it is told
     await c.index();
     await c.letGo([row]);
   });
-  await b().keep(row.event!, "Mine");
+  const told = await b().keep(row.event!, "Mine").then(() => "", (e) => String(e));
   expect(met()).toBe(true);
   net.meanwhile = undefined;
+  const shown = async () => { const c = b(), all = await c.index(); return { listed: all.some((r) => r.event === row.event), name: keptName(c.older, row.event) }; };
+  // Told: then no device shows that name. Not told: then the version is there, and it stays.
+  if (told) expect(told).toMatch(/just made room for a newer one/);
+  expect(await shown()).toEqual(told ? { listed: false, name: null } : { listed: true, name: "Mine" });
   now += 6 * 60_000;
   await saves(a, 10, drawn, undefined, await a().index());
-  expect((await a().exact(row.event!)).info.root).toBe(row.root);
+  expect(await shown()).toEqual(told ? { listed: false, name: null } : { listed: true, name: "Mine" });
+  if (!told) expect((await a().exact(row.event!)).info.root).toBe(row.root);
 });
 
 test("a full device can't note down which places it uses: the save goes into new ones", async () => {
@@ -586,6 +593,12 @@ test("BitRelay full, the others not: after the press it has the list of older ve
   expect((await older()).free).toHaveLength(7);
   await whole(a(), drawn);
 });
+
+/**
+ * A month of real saves, each signed, sealed and read back, is the point of these tests: two to three seconds of work on a
+ * free machine, and near twice that with the whole folder beside it.
+ */
+const MONTH_MS = 15_000;
 
 /** With so many strokes that no two of them are alike: what is saved doesn't get smaller by packing. */
 let dice = 1;
@@ -799,7 +812,7 @@ test("a page just opened after the room got smaller lets nothing go, also where 
     ["storage", false, undefined, true, true, 1],
     ["storage", true, undefined, true, false, 0],
   ]);
-});
+}, MONTH_MS);
 
 test("a full account: a yes from before the size was asked, or from before it was full, lets no earlier day go", async () => {
   const { a, day, listed, older } = await days();
@@ -902,7 +915,7 @@ test.each([[0, 16], [600, 16], [4900, 3]])("full to the brim, %i bytes left: at 
   expect(missed).toBeLessThanOrEqual(most);
   expect((await listed()).length).toBeLessThan(9);
   await whole(a(), drawn);
-});
+}, MONTH_MS);
 
 test("BitRelay answers later than the others: that it is full is still heard, and one that never answers holds nothing up", async () => {
   const { net, device, db } = setup(), a = device();

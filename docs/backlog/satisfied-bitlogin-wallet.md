@@ -5,7 +5,10 @@
   NWC. All the bitconect and manual string should be hidden behind the NWC.and for bitlogin we should make that pull payment
   option a real thing." (NWC, Nostr Wallet Connect, lets an app ask a person's own wallet to pay.)
 - **Who:** Satisfied, with one new call from BitLogin. BitUnlock has what it needs.
-- **State (2026-12-25):** planned; the plan is read as the person who uses it, and approved. No code yet.
+- **State (2026-12-25, evening):** Satisfied has a session of its own. BitLogin's half of paying an order by its number is written
+  and read, not live. Three small fixes in Satisfied are written, among them the way back to an open order after a reload; they
+  wait for the desktop. The two ways to pay are drawn next. For somebody who chooses the BitLogin wallet, the orders are kept
+  with the account.
 - **Related:** [standing-payments](standing-payments.md), [as the person uses it](../plans/as-the-person-uses-it.md).
 
 ## How it is for the person

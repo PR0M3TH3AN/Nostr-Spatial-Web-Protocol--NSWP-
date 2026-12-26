@@ -17,7 +17,7 @@ type Page = Awaited<ReturnType<typeof open>>;
 const HOUR = 3600_000, start = Date.now() - 48 * HOUR;
 const line = (page: Page) => page.f.keeping.said()?.line, offered = (page: Page) => (page.f.startOffer.visible() ? page.f.startOffer.name() : "");
 const now = (page: Page) => page.f.startOffer.now(), opening = (page: Page) => page.f.startOffer.visible() && now(page).waiting;
-const listed = (page: Page) => page.until(() => /account revisions/.test(page.line()));
+const listed = (page: Page) => page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
 /** What the open page gets when it asks the account for one version. Every page loads its own code: this is its. */
 const fetched = async () => vi.spyOn((await import("../src/cloud.js")).Cloud.prototype, "exact");
 const unreached = async () => new (await import("../src/sending.js")).Late("Account relays unavailable. Try Refresh.");
@@ -76,7 +76,7 @@ test("somebody who signs in on the open page is offered it too, unless they have
   page = await arrive(true);
   await page.draw(strokes(3));
   page.signIn();
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   await new Promise((r) => setTimeout(r, 300));
   expect(offered(page)).toBe("");
 }, 30_000);
@@ -107,7 +107,7 @@ test("while the account doesn't answer, this device's own stands there, and it s
   expect(await page.until(() => offered(page))).toBe(true);
   expect(offered(page)).toBe("Island");
   answer();
-  await page.until(() => (seen.add(offered(page)), /account revisions/.test(page.line())));
+  await page.until(() => (seen.add(offered(page)), /(?:versions?|Nothing) in your account/.test(page.line())));
   await page.until(() => (seen.add(offered(page)), false), 600);
   expect([...seen]).toEqual(["Island"]);
 }, 30_000);
@@ -195,7 +195,7 @@ test("the same world later in the account: that version opens, and this device's
   const page = await arrive();
   await page.until(() => offered(page));
   answer();
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   page.f.startOffer.go();
   expect(await page.until(() => page.f.strokes === 3), JSON.stringify([page.said, page.warned])).toBe(true);
   expect(line(page)).toBe("In your account");
@@ -209,10 +209,10 @@ for (const [when, at] of [["earlier", 1.5], ["later", 2.5]] as const) test("what
   await elsewhere("Island", 3, 2);
   const page = await arrive();
   expect(await page.until(() => offered(page) === "Island")).toBe(true);
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   page.f.startOffer.go();
   expect(await page.until(() => page.f.strokes === 2), JSON.stringify([page.said, page.warned])).toBe(true);
-  expect(await page.until(() => line(page) === "Changed here and on another device"), String(line(page))).toBe(true);
+  expect(await page.until(() => line(page) === "Changed on two devices"), String(line(page))).toBe(true);
 }, 30_000);
 
 test("one that can't be had stays offered, and says why once", async () => {
@@ -271,3 +271,65 @@ test("the words: days, today with its time, and a headset", () => {
   expect(openedWords("Island", at, later, "en-GB")).toBe("Island as you left it on another device, 24 December at 21:04.");
   expect(openedWords("Island", at, at, "en-GB")).toBe("Island as you left it on another device, today at 21:04.");
 });
+
+/** The tab, which stays the same while they are in their room. */
+function tab() {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  return kept;
+}
+/** Draws, and keeps it as the Forge does with every stroke. */
+async function draws(page: Page, n: number, guest: boolean) {
+  const prefix = guest ? "forge:" : "forge:user:" + signer.pubkey + ":", recipe = strokes(n);
+  await page.draw(recipe);
+  page.f.prefix = prefix;
+  await (await import("../src/day-names.js")).writeDrawing((await import("../src/device.js")).device, prefix, page.root(), JSON.stringify(recipe));
+  return recipe;
+}
+/** What the kit does as "Go to your agents" is pressed, or a door is taken. Every page loads its own code: this is its. */
+async function leaves(how: "room" | "door") {
+  if (how === "room") (await import("../../../packages/sdk/src/stay.js")).markComingBack();
+  await (await import("../../../packages/sdk/src/leaving.js")).sendLastWords();
+}
+
+test.each([[true, 300], [false, 300], [false, 5000]])("to their agents and back: the drawing nobody saved is open again by itself (guest: %s, the next stroke takes %s ms more)", async (guest, ms) => {
+  const kept = tab(), page = await arrive(guest);
+  await page.until(() => !/…$/.test(page.line()));
+  const drawn = await draws(page, 3, guest);
+  page.f.ready = false;
+  setTimeout(() => (page.f.ready = true), ms);
+  await leaves("room");
+  const back = await arrive(guest);
+  expect(await back.until(() => back.root() === page.root())).toBe(true);
+  expect(back.f.recipe()).toEqual(drawn);
+  // Read once: the next empty map only offers.
+  expect(kept.has("forge:back-to")).toBe(false);
+  const later = await arrive(guest);
+  expect(await later.until(() => offered(later))).toBe(true);
+  expect(later.f.recipe()).toBe(empty);
+}, 60_000);
+
+test("back to a world that is only in the account: it is fetched and opens", async () => {
+  await elsewhere("Island", 1, 1);
+  await elsewhere("Harbor", 2, 2);
+  const kept = tab(), root = await stateRoot(strokes(1));
+  kept.set("forge:back-to", JSON.stringify({ prefix: "forge:user:" + signer.pubkey + ":", root, at: Date.now() / 1000 - 600 }));
+  const page = await arrive();
+  // Not the newest one: the one they left.
+  expect(await page.until(() => page.root() === root)).toBe(true);
+}, 60_000);
+
+test("through a door, or too long ago, or somebody else's: the empty map only offers", async () => {
+  const kept = tab(), page = await arrive(true);
+  await page.until(() => !/…$/.test(page.line()));
+  await draws(page, 3, true);
+  await leaves("door");
+  expect(kept.has("forge:back-to")).toBe(false);
+  for (const note of [{ prefix: "forge:", at: Date.now() / 1000 - 3600 }, { prefix: "forge:user:" + "ab".repeat(32) + ":", at: Date.now() / 1000 }]) {
+    kept.set("forge:back-to", JSON.stringify({ ...note, root: page.root() }));
+    const next = await arrive(true);
+    // The door kept the drawing too.
+    expect(await next.until(() => offered(next))).toBe(true);
+    expect(next.f.recipe()).toBe(empty);
+  }
+}, 60_000);

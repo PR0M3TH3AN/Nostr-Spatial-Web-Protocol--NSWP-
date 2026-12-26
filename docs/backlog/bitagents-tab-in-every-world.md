@@ -12,6 +12,9 @@ and "directly integrate them into bitportal menus in any world".
 - Nobody looks for their agents under Travel.
 - The kit can already draw a tab the client lends (`ui/lend-tab.ts`, `ui/lent-tab.ts`). BitPortal doesn't lend it yet.
 
+**Evening of 2026-12-25:** step 1 is live in the Forge since release 37 (PR 2557); every other world gets it with kit 0.184.0. Step 2 is drawn on paper; showing
+the chats inside the Forge needs a yes of its own from the owner.
+
 ## What comes, in this order
 
 1. **A tab called BitAgents in every world's menu,** right after Travel, in place of the row there. It opens BitAgents over the

@@ -19,7 +19,7 @@ type Row = { world: string; root: string; name: string; parent: string | null; d
 const kept = (prefix = mine): Row[] => JSON.parse(small.raw.get(prefix + "library") ?? '{"rows":[]}').rows ?? [];
 const said = (page: Page) => page.f.keeping.said() as { name: string; line: string };
 const offered = (page: Page) => (page.f.startOffer.visible() ? page.f.startOffer.name() : "");
-const listed = (page: Page) => page.until(() => /account revisions/.test(page.line()));
+const listed = (page: Page) => page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
 
 /** A stroke, written down as the Forge does after each one. */
 async function draw(page: Page, n: number) {
@@ -80,9 +80,9 @@ test("a later Harbor from another device: both stay, and the drawing doesn't cou
   expect(await page.until(() => offered(page) === "Harbor")).toBe(true);
   await listed(page);
   await goOn(page, 2);
-  expect(await page.until(() => said(page).line === "Changed here and on another device"), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(await page.until(() => said(page).line === "Changed on two devices"), JSON.stringify([said(page), page.said])).toBe(true);
   expect(kept().find((r) => r.count === 2)!.parent).toBe(rows[0]!.root);
-  page.f.keeping.press("open-account");
+  page.f.keeping.press("see-other");
   expect(await page.until(() => page.f.strokes === 4)).toBe(true);
   expect(kept().some((r) => r.count === 2 && r.name === "Harbor")).toBe(true);
 }, 60_000);
@@ -217,3 +217,32 @@ test("resumed from My Worlds instead of the offer, it is Harbor too", async () =
   expect(await page.until(() => page.f.strokes === 2), JSON.stringify([page.said, page.warned])).toBe(true);
   expect(await page.until(() => said(page).name === "Harbor"), JSON.stringify(said(page))).toBe(true);
 }, 40_000);
+
+/** What Comments shows when it opens on this page (comment-pen.ts). */
+async function comments(page: Page) {
+  const { Notebook } = await import("../src/comment-book.js"), { near } = await import("../src/device.js");
+  return new Notebook(near, page.f.prefix, page.root(), page.f.reviewWorld(), { versions: page.f.reviewAbout().versions.map((v: Row) => v.root) });
+}
+async function pin(page: Page, words: string) {
+  const T = await import("three"), { viewpoint } = await import("../src/comments.js"), book = await comments(page);
+  book.append({ mode: "surface", pointsMm: [[12, 55, 197]] }, viewpoint(new T.Group(), new T.PerspectiveCamera(), true), "Amber");
+  book.save(words);
+}
+for (const guest of [false, true]) test("a comment on a world nobody saved is there after three reloads, with Comments never opened in between" + (guest ? ", for a guest" : ""), async () => {
+  let page = await open(empty, guest);
+  if (!guest) await listed(page);
+  await draw(page, 1);
+  expect(page.f.reviewWorld()).toBeNull();
+  await pin(page, "A hut here.");
+  for (const n of [1, 2, 3]) {
+    page = await again(guest);
+    expect(await page.until(() => DAY.test(offered(page)))).toBe(true);
+    await goOn(page, n);
+    // It came back as a world of its own, and that keeps every version it was: the one with the comment, too.
+    expect(page.f.reviewWorld()).not.toBeNull();
+    if (n < 3) await draw(page, n + 1);
+  }
+  expect([...small.raw.keys()].filter((k) => k.endsWith(":roots"))).toHaveLength(1);
+  // Opened for the first time since. A book that was opened earlier would have taken the comment along by itself.
+  expect((await comments(page)).saved.map((c) => c.text)).toEqual(["A hut here."]);
+}, 60_000);

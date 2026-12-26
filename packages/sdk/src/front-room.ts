@@ -32,8 +32,9 @@ import { copiedRefused } from "./client-frame.js";
 import { createProfiles, type Profiles, type ProfilesOptions } from "./profiles.js";
 import { askSoon, askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
+import { CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
 import type { Controls } from "./ui/model.js";
-import { guestHere, signInFirst } from "./ui/sign-in-here.js";
+import { guestHere, signInFirst, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { vrOrAside } from "./ui/vr-way.js";
 import { refusedWords } from "./refused.js";
 
@@ -70,7 +71,7 @@ export interface GateOffer {
 }
 
 /** What the gate needs of the page's signer: no more than it uses. */
-export type GateSigner = Pick<WorldSigner, "state" | "pubkey" | "host" | "have" | "buy" | "guests" | "onChange" | "whenAnswered">;
+export type GateSigner = Pick<WorldSigner, "state" | "pubkey" | "host" | "have" | "buy" | "guests" | "onChange" | "whenAnswered"> & Partial<Pick<WorldSigner, "buyAnswer">>;
 
 export interface PaidGateOptions {
   /** The page's own signer, or null where the visitor came with none (`worldGate` gives it). Asked each time. */
@@ -143,6 +144,12 @@ export interface PaidGate {
   readonly host: string;
   /** A purchase is with the visitor now, at their sign-in address. */
   readonly buying: boolean;
+  /**
+   * How a purchase stands whose page was closed with nothing said; "" where there is none. "checking" while their sign-in
+   * address may still say how it ended, "not-paid" once it says that nothing was paid. "unknown" where no word came: the
+   * next `buy` then only looks whether they hold it, with no question and no payment, and buying is offered again after.
+   */
+  readonly closedBuy: "" | "checking" | "unknown" | "not-paid";
   /** The visitor signed in here, where they are one of this world's keepers (their key), or null: "Who comes in" is theirs. */
   readonly keeper: string | null;
   /** Who the guest list itself names, as read (not the keepers, always let in), where the world is by invitation; else null. */
@@ -160,6 +167,11 @@ export interface PaidGate {
    * asks them on its own page. Resolves true only once a receipt that holds up has opened the gate.
    */
   buy(listing?: string): Promise<boolean>;
+  /**
+   * What to say of the last `buy` where it was never put to the visitor, since this site had asked too often: that
+   * nothing was paid, and to wait. "" otherwise.
+   */
+  readonly refusal: string;
   /** Look again now: at what is held, and for any listing that couldn't be read. */
   check(): Promise<void>;
   /** Be told when anything above may have changed. Returns how to stop. */
@@ -289,6 +301,11 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
   const asked = new Map<string, number>();
   let endsAt = 0;
   let buying = false;
+  /** A purchase's page was closed with nothing said, for this person (`PaidGate.closedBuy`). */
+  let closedBuy: { me: string | null; is: PaidGate["closedBuy"] } | null = null;
+  const closedIs = (): PaidGate["closedBuy"] => (closedBuy && !isOpen() && closedBuy.me === (opts.signer()?.pubkey ?? null) ? closedBuy.is : "");
+  const isOpen = (): boolean => state === "open";
+  let refusal = "";
   /** A change to the lists is with the keeper now; and the change a second press would start a new list for. */
   let changing = false;
   let starting: { what: string; at: number } | null = null;
@@ -366,6 +383,26 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
     set("open", "");
     // Open already, by another receipt (a renewal): when it stops has changed.
     if (was === "open") changed();
+  };
+  /** What a purchase brought: with a good receipt of theirs, the way is open. */
+  const takeBought = (event: NostrEvent | null, wanted: string): boolean => {
+    // The word "bought" is not believed: the receipt is, checked again here.
+    const receipt = event ? believe(event, wanted, opts.signer()?.state === "unlocked" ? opts.signer()!.pubkey : null) : null;
+    if (!receipt || disposed) {
+      changed();
+      return false;
+    }
+    // Blocked while the purchase was with them: still kept out.
+    if (isBlocked(receipt.buyer)) {
+      shut("blocked");
+      return false;
+    }
+    // Signed this moment by the service itself: found good now.
+    keepGood(receipt.fulfillment, now());
+    asked.set(receipt.fulfillment, now());
+    round++;
+    openUp(receipt);
+    return true;
   };
   /** Their time ran out while they were inside: told, given a couple of minutes, then shut. */
   const ending = (): void => {
@@ -703,6 +740,9 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
     get buying() {
       return buying;
     },
+    get closedBuy() {
+      return closedIs();
+    },
     get keeper() {
       const signer = opts.signer();
       return signer && signer.state === "unlocked" && signer.pubkey && isKeeper(signer.pubkey) ? signer.pubkey : null;
@@ -753,34 +793,54 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
       if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
       return { ok: true, said: `${done} Anyone can read this list.` };
     },
+    get refusal() {
+      return refusal;
+    },
     async buy(listing) {
+      refusal = "";
       const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
       const signer = opts.signer();
       // Only what was read and shown is bought from here, by someone signed in, one purchase at a time.
       if (disposed || buying || !wanted || !offers.has(wanted) || !signer || signer.state !== "unlocked") return false;
       // Nobody the owner blocked is sold their way in.
       if (state === "free" || state === "open" || reason === "blocked" || isBlocked(signer.pubkey)) return false;
+      // Its page was closed with nothing said: this press only looks whether they hold it. Nothing is put to them.
+      if (closedIs() === "checking") return false;
+      if (closedIs() === "unknown") {
+        await look();
+        closedBuy = null;
+        changed();
+        return isOpen();
+      }
+      closedBuy = null;
+      const me = signer.pubkey;
       buying = true;
       changed();
-      const got = await signer.buy(wanted).catch(() => null);
+      const answer = signer.buyAnswer ? await signer.buyAnswer(wanted).catch(() => null) : null;
+      if (answer?.is === "refused" && answer.why === "slow") refusal = answer.words;
+      const got = signer.buyAnswer ? (answer?.is === "bought" ? answer : null) : await signer.buy(wanted).catch(() => null);
       buying = false;
-      // The word "bought" is not believed: the receipt is, checked again here.
-      const receipt = got ? believe(got.event, wanted, opts.signer()?.state === "unlocked" ? opts.signer()!.pubkey : null) : null;
-      if (!receipt || disposed) {
-        changed();
-        return false;
+      if (answer?.is === "unanswered" && answer.later) {
+        const mine: { me: string | null; is: PaidGate["closedBuy"] } = (closedBuy = { me, is: "checking" });
+        const still = () => !disposed && !isOpen() && opts.signer()?.pubkey === me;
+        void closedWord(answer.later).then(async (word) => {
+          if (word?.is === "declined" || word?.is === "bought" || !still()) return;
+          // No word of it: whether they hold it already, before saying that nobody knows.
+          await look();
+          if (closedBuy !== mine || mine.is !== "checking" || !still()) return;
+          mine.is = "unknown";
+          changed();
+        });
+        // Whenever it comes it counts: a receipt opens the way, and a certain no leaves nothing to look for.
+        void answer.later.then((after) => {
+          if (!still()) return;
+          if (after.is === "bought") return void takeBought(after.event, wanted);
+          if (after.is !== "declined" || closedBuy !== mine) return;
+          mine.is = "not-paid";
+          changed();
+        });
       }
-      // Blocked while the purchase was with them: still kept out.
-      if (isBlocked(receipt.buyer)) {
-        shut("blocked");
-        return false;
-      }
-      // Signed this moment by the service itself: found good now.
-      keepGood(receipt.fulfillment, now());
-      asked.set(receipt.fulfillment, now());
-      round++;
-      openUp(receipt);
-      return true;
+      return takeBought(got?.event ?? null, wanted);
     },
     async check() {
       if (state === "free" || disposed) return;
@@ -842,14 +902,48 @@ export function addGateControls(
   const signIn = opts.signIn ?? (() => controls.run("signer"));
   /** Which state its words were last said for: they are said once as each comes to be so. */
   let saidFor = "";
+  /** What they were buying as its page was closed: said once the way opens after all. */
+  let waitsFor: GateOffer | null = null;
+  let closedWas: PaidGate["closedBuy"] = "";
+  const opened = (offer: GateOffer): void => {
+    waitsFor = null;
+    controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);
+  };
+
+  /**
+   * They pressed Buy, and are signed in now. What they hold already is looked for first: then the way is simply open.
+   * Else what they pressed is put before them with its price, in the menu, for a press of its own: a window can be opened
+   * only from one, and nothing about money goes on by itself.
+   */
+  const thenBuy = (listing: string) => async (): Promise<string> => {
+    const open = (): boolean => gate.state === "open" || gate.state === "free";
+    const decided = (): boolean => open() || (gate.signedIn && gate.state !== "checking" && gate.reason !== "signed-out");
+    await new Promise<void>((ok) => {
+      if (decided()) return ok();
+      const stop = gate.onChange(() => decided() && done());
+      const late = setTimeout(() => done(), 15_000);
+      const done = () => {
+        stop();
+        clearTimeout(late);
+        ok();
+      };
+    });
+    if (open()) return "The way is open.";
+    const offer = gate.offers.find((o) => o.listing === listing);
+    if (!offer || !showing()) return gate.why;
+    controls.signal(`show:${section}`);
+    return `${offer.name} is ${offer.words}. Buy is here, in the menu, and nothing is paid before you say yes.`;
+  };
 
   const press = (listing?: string): void => {
     const offer = gate.offers.find((o) => o.listing === listing) ?? gate.offers[0];
     // A guest account has no wallet: asked to secure it first, in the same press.
-    if (gate.signedIn && guestHere(controls)) return signInFirst(controls, "Sign in to buy.");
+    if (gate.signedIn && guestHere(controls)) return signInFirst(controls, "Sign in to buy.", offer ? { then: thenBuy(offer.listing) } : undefined);
     if (!gate.signedIn) {
       // Signing in is their own sign-in address's to do: this only starts it, as the row under You does.
-      if (!signIn()) controls.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+      if (!signIn()) return controls.say("No sign-in address answered here, so nothing can be bought just now. Reload the page to try again.");
+      // Kept once that row's own press has run (`controls.run`, a moment later): pressed plainly, it lets a wish go.
+      if (offer) void Promise.resolve().then(() => wishOnceSignedIn(controls, { then: thenBuy(offer.listing) }));
       return;
     }
     if (!offer) {
@@ -857,6 +951,15 @@ export function addGateControls(
       return void gate.check();
     }
     if (gate.buying) return controls.say(`${gate.host} is still asking. Answer there.`);
+    if (gate.closedBuy === "checking") return controls.say(CHECKING_PAID);
+    if (gate.closedBuy === "unknown") {
+      waitsFor ??= offer;
+      controls.say("Looking for your receipt…");
+      return void gate.buy(offer.listing).then((theirs) => {
+        if (theirs) return void (waitsFor && opened(waitsFor));
+        controls.say(NO_RECEIPT_YET);
+      });
+    }
     controls.say(`${gate.host} is asking: ${offer.name}, ${offer.words}. Say yes there, and the way opens.`);
     // Buying is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts), unless the
     // visitor chose BitLogin inside VR for buying: then its question is drawn here (ui/vr-way.ts).
@@ -865,8 +968,13 @@ export function addGateControls(
       "buy",
       () => {
         const buying = gate.buy(offer.listing).then((bought) => {
-          if (bought) controls.say(`Bought: ${offer.name}. The way is open ${untilWords(gate.until)}.`);
-          else controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
+          if (bought) return opened(offer);
+          if (gate.refusal) return controls.say(gate.refusal);
+          if (gate.closedBuy) {
+            waitsFor = offer;
+            return controls.say(CHECKING_PAID);
+          }
+          controls.say("That didn't finish, and the way is still shut. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.");
         });
         return { shown: true, gone: buying };
       },
@@ -886,10 +994,12 @@ export function addGateControls(
       icon: "key",
       tone: "primary",
       hotbar: i === 0,
-      short: () => (gate.signedIn ? "Buy" : "Sign in"),
+      short: () => (gate.closedBuy === "checking" ? "Checking…" : gate.closedBuy === "unknown" ? "Look again" : gate.signedIn ? "Buy" : "Sign in"),
       // With nothing that could be read, the first row is still a way to sign in and show what is held, or to ask again.
       label: () => {
         const o = offer();
+        if (o && gate.closedBuy === "checking") return CHECKING_PAID;
+        if (o && gate.closedBuy === "unknown") return `We don't know yet whether ${o.name} is paid. Look again`;
         if (o) return `${gate.signedIn && guestHere(controls) ? "Secure this account to buy" : gate.signedIn ? "Buy" : "Sign in to buy"} ${o.name}: ${o.words}`;
         if (gate.byInvitation && !gate.signedIn) return "Sign in, to show you are invited";
         return gate.signedIn ? "Ask again what this costs" : "Sign in, to show what you hold";
@@ -903,6 +1013,15 @@ export function addGateControls(
     // Said once as it comes to be so: why the way is shut, or that their time has run out. An open gate says
     // nothing, and nothing is said of a price before it has been read.
     const closed = gate.state === "shut" || gate.state === "ending";
+    if (!gate.signedIn) waitsFor = null;
+    if (gate.state === "open" && waitsFor) opened(waitsFor);
+    // How a purchase ended whose page was closed: said once, as it is known, or known not to be.
+    if (gate.closedBuy !== closedWas) {
+      closedWas = gate.closedBuy;
+      if (closedWas === "not-paid") controls.say(NOT_PAID);
+      if (closedWas === "unknown" && waitsFor) controls.say(paymentClosed(waitsFor.sats));
+      if (closedWas === "not-paid") waitsFor = null;
+    }
     if (!closed) saidFor = "";
     else if (saidFor !== gate.state && (gate.state === "ending" || gate.read || !showing())) {
       saidFor = gate.state;

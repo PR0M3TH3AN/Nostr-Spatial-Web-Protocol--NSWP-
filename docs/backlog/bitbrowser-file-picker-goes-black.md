@@ -3,6 +3,9 @@
 **Reported by the owner, 2026-12-25:** "when trying to select files in the filepicker in bitbrowser, if i move my hands or head a
 certain way the screen goes black. it comes back if i move it back to the right spots."
 
+**The owner, asked which way they went in:** "i clicked the + button to attach a file in bitagents". That points to BitBrowser's own
+picker. Whether they were in a world, they didn't say.
+
 ## What is known (BitBrowser session, read in the code, not proven on a headset)
 
 - While BitBrowser's own picker is open over a world, the world goes on. When it can't keep up, its last picture is held in place.

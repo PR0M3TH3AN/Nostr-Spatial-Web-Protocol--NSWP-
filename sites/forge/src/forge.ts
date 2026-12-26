@@ -350,6 +350,8 @@ export class Forge {
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
   reviewWorld: () => string | null = () => null;
+  /** The versions on this device that led to the one that is open. */
+  cameFrom: () => Promise<string[]> = async () => [];
   /** The name of the world that is open, and the versions its list knows. */
   reviewAbout: () => { name: string | null; versions: { root: string; date: number }[] } = () => ({ name: null, versions: [] });
   /** An agent that builds here with them (agent-guest.ts). */
@@ -387,7 +389,26 @@ export class Forge {
   private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
-  private switching = false;
+  private turning = false;
+  /** Something else has the world at the moment: no tool, no save and no key does anything. */
+  private get switching() { return this.turning || this.away; }
+  private set switching(on: boolean) { this.turning = on; }
+  /** Its account has gone, and this page has the only copy (alone.ts): nobody sees the world or reaches it. */
+  away = false;
+  private readonly shroud = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 8), new THREE.MeshBasicMaterial({ color: 0x383838, side: THREE.BackSide, fog: false }));
+  hide(on: boolean) {
+    if (on === this.away) return;
+    if (on) { this.setMode("off"); this.resetMotion(); }
+    this.away = on;
+    this.group.visible = !on;
+    if (this.bench?.view) this.bench.view.root.visible = !on;
+    // Around their head: the sky is the world's, too.
+    this.shroud.frustumCulled = false;
+    if (on) this.kit.scene.add(this.shroud);
+    else this.kit.scene.remove(this.shroud);
+    this.note();
+    this.kit.controls.add();
+  }
   /** Whether they have worlds, from this device or their account; nothing while that is being looked up (worlds.ts). */
   hasWorlds?: () => boolean | undefined;
   prepareRefresh?: () => Promise<boolean>;
@@ -483,11 +504,12 @@ export class Forge {
     return {
       root: this.root,
       recipe: checked(this.recipe()),
-      thumb: thumbnail(
-        Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array),
-        this.recipe(),
-      ),
+      thumb: this.fromAbove(),
     };
+  }
+  /** The tiny map of it that travels with the list of worlds. */
+  fromAbove() {
+    return thumbnail(Array.from(this.meshes.values(), (m) => m.geometry.getAttribute("position").array), this.recipe());
   }
   async startRegionalEdit(strokes:Stroke[]){
     const stream=this.stream;
@@ -2251,7 +2273,7 @@ export class Forge {
       write:async(root,text)=>{
         const at=this.displayed;
         try{
-          if(this.landing?.keeps!==false){await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
+          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
           this.warning(NOT_WRITTEN,{tool:"world",operation:"save",reason:"storage"});
@@ -2798,6 +2820,7 @@ export class Forge {
     }
     if (save && !this.stream) {
       try {
+        this.pen.becomes(root,()=>r);
         // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
         await writeDrawing(device,this.prefix,root,text,this.begun,kind==="load"&&!resizing?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.());
         saved = true;
@@ -3672,6 +3695,9 @@ export class Forge {
   watch(blank: boolean): void {
     // Even on a very slow build, never reveal a partially loaded 1:1 landscape.
     if (blank) this.group.visible = false;
+    // Known before the first picture too: behind the stars of an arrival nothing of the world is drawn yet.
+    this.renderer ??= this.kit.drawnWith?.renderer ?? null;
+    this.camera ??= this.kit.drawnWith?.camera ?? null;
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
@@ -3726,6 +3752,7 @@ export class Forge {
       // Never steer the editor from a reflection probe or thumbnail pass.
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
+      if (this.away) camera.getWorldPosition(this.shroud.position);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.

@@ -87,11 +87,14 @@ export function addScoreControls(controls: Controls, opts: ScoringOptions): Scor
         short: "Post",
         act: async () => {
           if (best === null) return controls.say("Make a score first: it is kept on this device until you post it.");
-          if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to post a score.");
-          const done = await scores.post(b.id);
-          controls.say(done.said);
-          if (done.ok) look(b.id, true);
-          refresh();
+          const post = async (): Promise<string> => {
+            const done = await scores.post(b.id);
+            if (done.ok) look(b.id, true);
+            refresh();
+            return done.said;
+          };
+          if (!opts.signedIn() || guestHere(controls)) return signInFirst(controls, "Sign in to post a score.", { then: post });
+          controls.say(await post());
         },
       });
       const got = read.get(b.id);
