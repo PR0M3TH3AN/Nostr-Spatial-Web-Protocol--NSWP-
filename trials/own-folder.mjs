@@ -7,7 +7,7 @@
 // Made up: the relays, the file server, a page at the Forge's address with the kit's signer and some buttons, and
 // throwaway accounts made at the local copy's pages.
 //
-//   desk   signed in first and asked later: a no, then Save itself asks; versions, an older one, a full server; taken back
+//   desk   signed in first and asked at Save: a no, a window closed, then a yes; versions, an older one, a full server; taken back
 //   phone  asked with the sign-in, and allowed by the phone's one Allow; then two devices from one version
 //   vr     in VR no window opens: the way is said, and once it is allowed on the phone, Save saves
 //   early  only when named: Save pressed while the sign-in's window is still up, and BitLogin's page 3 s in coming. It
@@ -280,15 +280,22 @@ const parts = {
     check("desk: signed in, the folder can be had and isn't allowed", signedIn(h) && h.own && h.allowed === false, h);
     const early = await put(p, 1, 900);
     check("desk: a save before the yes is refused, and nothing is sent", early.why === "not-allowed" && files.uploads === 0, early);
-    for (const press of ["no", "close"]) {
-      await answer(await windowOf(ctx, p, "#allow"), press, press === "no" && "question.png");
-      const no = await p.evaluate(() => window.trial.asked);
-      // A closed window is their no where BitLogin says so, and nobody's where it says nothing. "Not now" is always said.
-      check(`desk: ${press === "no" ? '"Not now" is told as a no' : "the window closed: a no, or nobody answered"}`, no.is === "refused" && (no.why === "not-allowed" || (press === "close" && no.why === "unanswered")), no);
-    }
+    const saidOfSave = () => p.evaluate(() => window.trial.saved);
+    await answer(await windowOf(ctx, p, "#save"), "no", "question.png");
+    const no = await saidOfSave();
+    check('desk: Save, and "Not now": told as their no', no.is === "refused" && no.why === "not-allowed", no);
+    await p.click("#save");
+    const after = await saidOfSave();
+    check("desk: Save again after it: no window in this visit", after.why === "not-allowed" && (await windowsOf(ctx, p)).length === 0, after);
+    // The next visit.
+    await p.reload();
+    await until(() => how(p), (h) => signedIn(h) && h.own, 60_000);
+    await answer(await windowOf(ctx, p, "#save"), "close");
+    const nobody = await saidOfSave();
+    check("desk: Save, and the window closed: nobody answered, and nothing is sent", nobody.why === "unanswered" && files.uploads === 0, nobody);
     await answer(await windowOf(ctx, p, "#save"), "yes");
     const first = await p.evaluate(() => window.trial.saved);
-    check("desk: Save, the question, yes: the same press's save goes on, and is kept", first.is === "saved" && first.listed, first);
+    check("desk: Save again: the question once more, yes, and the same press's save goes on and is kept", first.is === "saved" && first.listed, first);
     check("desk: and it is allowed", (await how(p)).allowed === true, await how(p));
     const second = await put(p, 2, 2000, { base: first.file }), third = await put(p, 3, 3000, { base: second.file, uses: [first.file, second.file] });
     check("desk: two more, each from the one before, with no question", second.is === "saved" && third.is === "saved" && ctx.pages().length === 1, [second, third]);

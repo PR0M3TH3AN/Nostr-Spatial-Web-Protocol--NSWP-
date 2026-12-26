@@ -206,6 +206,9 @@ describe("their yes", () => {
       await end();
       expect(await done).toEqual({ is: "refused", why: "unanswered" });
     }
+    // A save by itself never asks, after that neither.
+    expect(await signer.own!.put(world(bytesOf("w")))).toEqual({ is: "refused", why: "not-allowed" });
+    expect(opened).toHaveBeenCalledTimes(ends.length);
     expect(sent("own-put")).toEqual([]);
     win.closed = false;
     const last = save();
@@ -214,6 +217,52 @@ describe("their yes", () => {
     await pass();
     saved(sent("own-put")[0]!.id, bytesOf("w"));
     expect((await last).is).toBe("saved");
+  });
+
+  it("the signer keeps a question after its window went, under its first id: how that one ends is how the next asking ends", async () => {
+    state({ more: [] });
+    const save = () => signer.own!.put(world(bytesOf("w"), { ask: true }));
+    const unanswered = async () => {
+      win.closed = false;
+      const done = save();
+      const { id } = sent("want").at(-1)!;
+      win.closed = true;
+      await pass(1600 + OWN_FILES_WAIT.graceMs + 1);
+      expect(await done).toEqual({ is: "refused", why: "unanswered" });
+      win.closed = false;
+      return id;
+    };
+    // Its time is over there while it is on screen again.
+    let first = await unanswered();
+    let again = save();
+    say({ t: "refused", id: first });
+    expect(await again).toEqual({ is: "refused", why: "unanswered" });
+    // Not put to them this time: the one before still stands there.
+    first = await unanswered();
+    again = save();
+    say({ t: "refused", id: sent("want").at(-1)!.id, why: "slow" });
+    expect(await again).toEqual({ is: "refused", why: "slow" });
+    // Their no to it.
+    again = save();
+    say({ t: "refused", id: first, why: "declined" });
+    expect(await again).toEqual({ is: "refused", why: "not-allowed" });
+    const windows = opened.mock.calls.length;
+    expect(await save()).toEqual({ is: "refused", why: "not-allowed" });
+    expect(opened).toHaveBeenCalledTimes(windows);
+  });
+
+  it("a no that comes when nobody waits for it any more counts for this visit too; one to something else doesn't", async () => {
+    state({ more: [] });
+    const save = () => signer.own!.put(world(bytesOf("w"), { ask: true }));
+    const done = save();
+    const { id } = sent("want").at(-1)!;
+    win.closed = true;
+    await pass(1600 + OWN_FILES_WAIT.graceMs + 1);
+    expect(await done).toEqual({ is: "refused", why: "unanswered" });
+    say({ t: "refused", id: "another", why: "declined" });
+    say({ t: "refused", id, why: "declined" });
+    expect(await save()).toEqual({ is: "refused", why: "not-allowed" });
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 
   it("a window that says from the start that it is closed may be drawn by the browser: the question stands, and their yes counts", async () => {

@@ -178,8 +178,13 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     if (!line.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line.look(), ms));
   };
   let asking: Own<object> | null = null;
-  /** The question that stands, for what the signer says of it. */
+  /** The question that is waited for, for what the signer says of it. */
   let stands: { id: string; end(no: OwnRefused | OwnUnknown): void; nobody(): void } | null = null;
+  /**
+   * Every asking the signer hasn't ended. It keeps a question after its window went, and shows that one at the next
+   * asking, under its first id: its end is this one's, whichever id it names.
+   */
+  const open = new Set<string>();
   let askedInPut = false;
   let toldInVr = false;
   const wordsInVr = () => allowOwnFilesWords(line.site().name, line.site().saves);
@@ -219,9 +224,11 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
         return { ...how, words: wordsInVr() };
       });
     // Showing the page loads it again: the question that stands there would be lost, or this one never seen.
-    const open = line.busy();
-    if (open) return Promise.resolve(refused("open", { words: open }));
+    const first = line.busy();
+    if (first) return Promise.resolve(refused("open", { words: first }));
     const id = line.nextId();
+    // Said to the signer before the page is shown: it stands there, shown or not.
+    open.add(id);
     const page = line.show(id);
     if (!page) return Promise.resolve(refused("no-window"));
     asking = new Promise<{ is: "done" } | OwnRefused | OwnUnknown>((done) => {
@@ -340,9 +347,11 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
   line.onChange(() => {
     const now = line.who();
     if (looks.length && (line.allowed() || !now)) stopLooking();
+    if (line.allowed()) open.clear();
     if (now === whose) return;
     // Another person's files, or nobody's: what was asked before isn't answered to them.
     if (whose && now) askedInPut = false;
+    open.clear();
     whose = now;
     named.clear();
     dropAll();
@@ -383,14 +392,22 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     },
     heard(reply) {
       // Not taken from the rest of the signer, which keeps the words for it (refused.ts).
-      if (stands && reply.t === "refused" && reply.id === stands.id) {
-        // Their own no, and only that.
-        if (reply.why === "declined") stands.end(refused("not-allowed"));
+      if (reply.t === "refused" && open.has(reply.id)) {
         // Not put to them: another question stands there, or it was asked too often. The next press asks again.
-        else if (reply.why === "open" || reply.why === "slow") {
-          askedInPut = false;
-          stands.end(noFrom(reply));
-        } else stands.nobody();
+        if (reply.why === "open" || reply.why === "slow") {
+          open.delete(reply.id);
+          if (stands?.id === reply.id) {
+            askedInPut = false;
+            stands.end(noFrom(reply));
+          }
+          return false;
+        }
+        open.clear();
+        // Their own no, and only that: for this visit, also where nobody waits for it any more.
+        if (reply.why === "declined") {
+          askedInPut = true;
+          stands?.end(refused("not-allowed"));
+        } else stands?.nobody();
         return false;
       }
       const w = "id" in reply && reply.id ? waiting.get(reply.id) : undefined;
@@ -401,6 +418,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     },
     lost() {
       stopLooking();
+      open.clear();
       dropAll();
     },
     lookForYes,

@@ -946,10 +946,13 @@ choose one, and deletes nothing for good.
   that has just asked asks for `state` again for about a minute before it
   takes the answer to be no. The kit does that by itself.
 - **A no is said.** The visitor's own no to the question (`want` with
-  `own-files`), pressed or by closing its window, is `refused` with that
-  `id` and `why: "declined"`. A window that is gone with no such word is
-  nobody's no: the site says that nobody answered, and may ask at the next
-  press.
+  `own-files`), pressed on the question's page, is `refused` with that `id`
+  and `why: "declined"`. A window that is gone with no such word is nobody's
+  no: the site says that nobody answered, and may ask at the next press. The
+  signer keeps the question for up to five minutes and shows the same one
+  again, under its first `id`, so a site takes the answer for any `want` of
+  its own that hasn't been answered. `refused` without `declined` says that
+  the question is over, and nothing of the visitor.
 
 | From the site | The signer answers |
 |---|---|
