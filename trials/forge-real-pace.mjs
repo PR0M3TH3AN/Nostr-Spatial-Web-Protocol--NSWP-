@@ -1,5 +1,5 @@
 // Sculpting at a real pace: ordinary brushes at a desk, on the same made-up 640 m map with 50, 500 and 5,000 strokes in it.
-// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace (also quick), ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river,lowwood), REST=0, SKIP= (quick: raise), OUT=)
+// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace (also quick,freeze), ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river,lowwood), REST=0, SKIP= (quick: raise), ONLY= (pace: tunnel), OUT=)
 // Two lines quickly one after the other, as somebody sculpts: 0.8 s each, the second pressed 150 ms after letting go of the first.
 //   behind    from the hand's move to the ground on screen that shows it        finished  from letting go to the finished ground
 //   next      from the second press to the first ground that shows it           still     the longest time without a new picture
@@ -23,7 +23,7 @@ import { newRecipe, normalize as whole } from "../sites/forge/src/voxel/recipe.t
 import { GRAPHICS, SEALED, SHOTS, siteRules } from "./lib.mjs";
 const root = process.cwd(), dist = process.env.DIST ?? join(root, "sites/forge/dist"), site = "https://forge.bitblocks.network", rounds = Number(process.env.ROUNDS ?? 1);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
-const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
+const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\s*\(\)\s*=>\s*([\w$]+)\?\./, "theForge:()=>$1,$&");
 if (opened === app) throw Error("This build's page has no way in for the trial.");
 
 /** The smaller map is the beginning of the larger one: the number of strokes is all that differs. */
@@ -42,8 +42,33 @@ export function map(count, land = "tall") {
   return whole({ ...base, edits, ...(land === "lowwood" ? { studio: { ...crowded().studio, sea: 0, marks: crowded().studio.marks.filter((m) => m.kind === "forest") } } : {}) });
 }
 
+/**
+ * What the page did in one go, from `from` to `to` (ms after the marker): each piece over `least` ms with the functions that filled it.
+ * A piece ends where the page had nothing to do for a millisecond. `tree` names a function once it holds a twentieth of its piece.
+ */
+export function pieces({ nodes, samples, timeDeltas, startTime }, from, to, least = 25) {
+  const by = new Map(nodes.map((n) => [n.id, n])), up = new Map(nodes.flatMap((n) => (n.children ?? []).map((c) => [c, n.id])));
+  const name = (n) => (n.callFrame.functionName || "(no name)") + (n.callFrame.url ? ` ${n.callFrame.url.split("/").pop()}:${n.callFrame.lineNumber + 1}` : "");
+  let t = startTime; const at = timeDeltas.map((d) => (t += d) / 1000), mark = samples.findIndex((id) => by.get(id).callFrame.functionName === "nswpMark");
+  if (mark < 0) throw Error("The marker isn't in the profile.");
+  const zero = at[mark], out = []; let now = null, quiet = 0;
+  const close = () => { if (now && now.end - now.start >= least) out.push(now); now = null; };
+  for (let i = 0; i < samples.length - 1; i++) {
+    const a = at[i] - zero, ms = at[i + 1] - at[i]; if (a < from || a > to) continue;
+    if (by.get(samples[i]).callFrame.functionName === "(idle)") { quiet += ms; if (quiet >= 1) close(); continue; }
+    quiet = 0; now ??= { start: a, end: a, ms: new Map() }; now.end = a + ms;
+    for (let id = samples[i], last = true; id !== undefined; id = up.get(id), last = false) { const m = now.ms.get(id) ?? [0, 0]; m[0] += ms; if (last) m[1] += ms; now.ms.set(id, m); }
+  }
+  close();
+  return out.map(({ start, end, ms }) => {
+    const all = end - start, tree = [], root = nodes.find((n) => n.callFrame.functionName === "(root)");
+    const walk = (n, depth) => { for (const c of (n.children ?? []).map((id) => by.get(id)).filter((c) => (ms.get(c.id)?.[0] ?? 0) >= all / 20).sort((a, b) => ms.get(b.id)[0] - ms.get(a.id)[0])) { const [whole, own] = ms.get(c.id); tree.push({ depth, name: name(c), ms: whole, own }); walk(c, depth + 1); } };
+    walk(root, 0); return { start, ms: all, tree };
+  });
+}
+
 const maps = (process.env.MAPS ?? "50,500,5000").split(",").map(Number), places = [["in the heap", [0, 0]], ["away from it", [90, 90]]];
-const brushes = [["smooth", 2], ["smooth", 5], ["smooth", 10], ["smooth", 25], ["raise", 5], ["raise", 10], ["raise", 25], ["dig", 5], ["dig", 10], ["erode", 5], ["erode", 10], ["tunnel", 2], ["tunnel", 5]];
+const brushes = [["smooth", 2], ["smooth", 5], ["smooth", 10], ["smooth", 25], ["raise", 5], ["raise", 10], ["raise", 25], ["dig", 5], ["dig", 10], ["erode", 5], ["erode", 10], ["tunnel", 2], ["tunnel", 5]].filter(([tool]) => !process.env.ONLY || process.env.ONLY.split(",").includes(tool));
 const see = process.env.SEE ?? "close", parts = (process.env.PARTS ?? "first,finish,pace").split(","), long = [["smooth", 10.25], ["smooth", 5], ["raise", 10.25], ["tunnel", 3]], lands = (process.env.LANDS ?? "low,tall").split(","), ending = 500;
 // REST=500: before a line, the hand rests that long (ms) with its brush where the line begins, as somebody does who aims. A Forge
 // that gets ground ready for a resting brush can only show it this way. 0: the hand comes from 30 m away and presses at once.
@@ -147,6 +172,8 @@ try {
   const jobs = [];
   if (parts.includes("first")) for (const count of maps) jobs.push({ part: "first", count, land: "tall", tools: long, passes: ["first", "second", "third"], title: `${count} strokes, a long line over ground not drawn on yet, and the same one again` });
   if (parts.includes("finish")) for (const land of lands) jobs.push({ part: "finish", count: found[land] ? crowded().edits.length : ending, land, at: found[land], far: found[land] && [-130, -130], tools: long.slice(0, 3), passes: ["first long", "long", "long again", "short", "short again"], title: `${found[land] ? "The crowded map" : ending + " strokes on a " + land + " map"}${land === "river" ? ", across the river" : ""}, from letting go to the finished ground` });
+  // What fills the standstill after a line. For readable names, build with NSWP_MINIFY=0. The plain pass says how long it is unwatched.
+  if (parts.includes("freeze")) for (const land of lands) jobs.push({ part: "freeze", count: found[land] ? crowded().edits.length : land === "lowwood" ? maps.at(-1) : ending, land, at: found[land], far: found[land] && [-130, -130], tools: long.slice(0, 1), passes: ["plain", "watched", "watched again"], title: `${land}: what the page does after a long line` });
   for (const { part, count, land, tools, passes, title, at = [0, 0], far = [-200, -200] } of jobs) {
     console.log(`\n${title}:`);
     for (const [tool, radius] of tools) {
@@ -171,6 +198,12 @@ try {
           setTimeout(go, 11);
         });
       }), [what, radius, x, z, span, ms, rest]);
+      const watch = async () => {
+        const eye = await ctx.newCDPSession(page);
+        await eye.send("Profiler.enable"); await eye.send("Profiler.setSamplingInterval", { interval: 250 }); await eye.send("Profiler.start");
+        const zero = await ev(() => { function nswpMark() { const a = performance.now(); while (performance.now() - a < 4); return a; } return nswpMark(); });
+        return { zero, stop: async () => { const { profile } = await eye.send("Profiler.stop"); await eye.detach(); return profile; } };
+      };
       const landed = () => until(() => ev(() => { const s = window.__forge.strokes(); return s.ends.length && s.ends.every((e) => e.shown !== undefined) && window.__landed ? { ...s, pics: window.__pics, posts: window.__posts, landed: window.__landed } : null; }), 90000);
       const near = see === "map" ? 0 : radius > 5 && part === "first" ? 0.006 : 0.012;
       const before = await ev(() => window.__forge.theForge().recipe().edits.length);
@@ -181,7 +214,7 @@ try {
       if (fine) console.log(`  ${tool} ${radius} m: ${fine.kind} in pieces of ${fine.span} m under the brush, the map at ${fine.scale.toFixed(4)}`);
       for (const [n, pass] of passes.entries()) {
         if (!undone) { check(`${count} · ${tool} ${radius} m: Undo`, false); break; }
-        const what = `${part === "finish" ? land + " · " : ""}${count} · ${tool} ${radius} m · ${pass}`, short = pass.startsWith("short"), drew = await draw(tool, ...at, short ? 6 : 44, short ? 400 : 2500), got = drew.ok && await landed();
+        const what = `${part === "finish" ? land + " · " : ""}${count} · ${tool} ${radius} m · ${pass}`, short = pass.startsWith("short"), eye = pass.startsWith("watched") && await watch(), drew = await draw(tool, ...at, short ? 6 : 44, short ? 400 : 2500), got = drew.ok && await landed();
         if (!got) { check(what + " time: the line is finished", false, (await ev(() => window.__said)).join(" ; ")); break; }
         const shown = got.batches.filter((b) => b.shown !== undefined), behind = shown.map((b) => b.shown - b.asked), end = got.ends.at(-1), [one, ...later] = shown;
         const gaps = got.pics.slice(1).map((p, i) => p - got.pics[i]);
@@ -197,6 +230,13 @@ try {
         rows.push(row);
         console.log(`  ${what}: press ${one ? Math.round(row.press) : "nothing shown"} (${one?.patches ?? 0} pieces, begin ${Math.round(drew.begin)}, helpers ${one ? Math.round(one.answered - one.sent) : "-"}, slowest piece ${one ? Math.round(one.slowestMs) : "-"}) | behind the hand after that ${mid(later.map((b) => b.shown - b.asked))}, longest ${most(later.map((b) => b.shown - b.asked))} (slowest piece ${most(later.map((b) => b.slowestMs))}, a batch waits on the hand's side ${most(later.map((b) => b.sent - b.asked))}) | finished ${Math.round(row.finished)} | still ${Math.round(row.still)} | one step at most ${Math.round(drew.step)}${drew.early ? " | STOPPED EARLY" : ""}`);
         console.log(`      one preview (wait / sending / helpers / into the scene / picture): first ${share(shares.slice(0, 1))}, then ${share(shares.slice(1))} | letting go: finished ${Math.round(row.finished)} (queue ${Math.round(row.steps.queue)}, prepare ${Math.round(row.steps.prepare)}, helpers ${Math.round(row.steps.helpers)}, page ${Math.round(row.steps.put)}, picture ${Math.round(row.steps.picture)}), kept ${row.kept} pieces, made again ${row.again}, ${Math.round(row.againMs)} ms of helpers; in the world after ${Math.round(row.landed)}, all quiet after ${row.quiet === null ? "more than a minute" : Math.round(row.quiet)}, lighter copies there after ${row.copies === null ? "more than a minute" : "at most " + Math.round(row.copies)}`);
+        if (eye) {
+          const profile = await eye.stop(), file = (process.env.OUT ?? join(SHOTS, "forge-real-pace.json")).replace(/\.json$/, "") + `-${land}-${n}.cpuprofile`;
+          mkdirSync(SHOTS, { recursive: true }); writeFileSync(file, JSON.stringify(profile));
+          row.long = pieces(profile, end.released - eye.zero, end.released - eye.zero + 3000).map((v) => ({ ...v, start: v.start + eye.zero - end.released }));
+          console.log(`      ground in the scene ${Math.round(end.drawn - end.released)} ms after letting go, first picture with it ${Math.round(end.shown - end.released)}. Pieces of page work over 25 ms: ${row.long.length}`);
+          for (const v of row.long) { console.log(`      from ${Math.round(v.start)} ms, ${Math.round(v.ms)} ms in one go:`); for (const q of v.tree) console.log(`      ${"  ".repeat(Math.min(q.depth, 20) + 1)}${q.ms.toFixed(1)} (own ${q.own.toFixed(1)}) ${q.name}`); }
+        }
         await settle(); undone = await undo(before); await page.waitForTimeout(300);
       }
       check(`${land} · ${count} · ${tool}: no page errors`, !errors.length, errors.join(" ; ")); await ctx.close(); keep();
