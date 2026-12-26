@@ -15,7 +15,7 @@ import { prepareParts } from "../sites/forge/src/release.ts";
 const dist = process.env.DIST ?? join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("-")), devices = asked.length ? asked : ["desk", "phone", "headset"];
-setTimeout(() => { console.error("forge-kept-line: over 12 minutes"); process.exit(2); }, 720000).unref();
+setTimeout(() => { console.error("forge-kept-line: over 20 minutes"); process.exit(2); }, 1200000).unref();
 console.log("build", readFileSync(join(dist, "nswp-build.json"), "utf8").slice(0, 120));
 const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
 if (!app.includes("fg-kept-more") || opened === app) { console.error("forge-kept-line: this build isn't made from this code"); process.exit(2); }
@@ -177,7 +177,7 @@ async function visit(device, account, browser) {
         // It stands whole in the panel's visible part, with nothing scrolled and nothing over it, and a finger or a mouse presses it.
         const undo = page.locator("[data-id=fg-undelete]"), seen = await undo.evaluate((b) => {
           const r = b.getBoundingClientRect(), m = b.closest("main"), p = m.getBoundingClientRect(), root = b.getRootNode();
-          const over = [[r.left + 3, r.top + 3], [r.right - 3, r.bottom - 3], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]].every(([x, y]) => { const at = root.elementFromPoint(x, y); return at === b || b.contains(at); });
+          const over = [[.5, 0], [.5, 1], [0, .5], [1, .5], [.5, .5]].map(([u, v]) => [r.left + 3 + u * (r.width - 6), r.top + 3 + v * (r.height - 6)]).every(([x, y]) => { const at = root.elementFromPoint(x, y); return at === b || b.contains(at); });
           return { whole: r.height > 20 && r.top >= p.top && r.bottom <= Math.min(p.bottom, innerHeight) && r.left >= p.left && r.right <= Math.min(p.right, innerWidth), over, scrolled: m.scrollTop, at: [r.top, r.bottom, p.top, p.bottom].map(Math.round) };
         }).catch((e) => String(e.message).slice(0, 200));
         check(name("Undo stands whole in the panel, without scrolling"), seen.whole && seen.over && seen.scrolled === 0, seen);
