@@ -47,7 +47,8 @@ import { noteWorld } from "./noted.js";
 import { startWorldLog } from "./world-log.js";
 import { accountAction, addSavesControls, filesAction, libraryAction, figureAction, identityAction, identityHost, identitySection, keepGuestAction, otherSignInAction, signerAction, switchAccountAction, walletAction, type Leaving } from "./ui/identity.js";
 import { agentsAction, AGENTS_ROW } from "./ui/agents-row.js";
-import { addCommentTool, type CommentToolWorld } from "./comment-tool.js";
+import { addCommentRows } from "./comment-row.js";
+import type { CommentToolWorld } from "./comment-tool.js";
 import { addVrWayControls } from "./ui/vr-way-controls.js";
 import { portal, type GoOptions } from "./index.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
@@ -630,6 +631,11 @@ export async function addViewControls(
     onFaced?: (degrees: number) => void;
     /** "Comment to an agent" (comment-tool.ts): in every world unless this is false. Or what the world says of itself in one. */
     comments?: false | CommentToolWorld;
+    /**
+     * When this world says it is ready, for what the kit fetches afterwards (late.ts). Unless said, that waits until
+     * the page has loaded and has drawn in peace for a few seconds.
+     */
+    settled?: PromiseLike<unknown>;
   },
 ): Promise<boolean> {
   // The latest, always: a visitor is told when the world has been updated since they opened it, and is given it
@@ -668,8 +674,8 @@ export async function addViewControls(
   watchDocentView(d.renderer, d.camera);
   d.renderer.xr.addEventListener("sessionstart", () => d.hud?.setHidden(true));
   d.renderer.xr.addEventListener("sessionend", () => d.hud?.setHidden(false));
-  // Point at a spot or draw, say a few words, and lay them ready for one's own agents (comment-tool.ts).
-  const comments = d.comments === false || controls.has("comment") ? null : addCommentTool(controls, { ...d.comments, renderer: d.renderer, rig: d.rig, camera: d.camera, scene: () => sceneOf(d.rig) });
+  // Point at a spot or draw, say a few words, and lay them ready for one's own agents (comment-row.ts, comment-tool.ts).
+  const comments = d.comments === false || controls.has("comment") ? null : addCommentRows(controls, { ...d.comments, renderer: d.renderer, rig: d.rig, camera: d.camera, scene: () => sceneOf(d.rig) }, d.settled ? { after: d.settled } : {});
   let offer: HeadsetOffer | null = null;
   const answered = () => {
     if (!offer) return;
@@ -966,8 +972,10 @@ export { heldUntilWarm, holdUntilWarm, warmedInPieces, warmPrograms, WARM, type 
 export { loadPicture, loadPictureDots, onPicturesChange, PICTURE_LIMITS, setShowsPictures, showsPictures } from "./picture.js";
 export { addDeskControls, FOV_STEPS, LOOK_STEPS, lookScale, onDeskChange, setLookScale, setVisitorFov, visitorFov, watchFov } from "./desk.js";
 export { agentsAction, AGENTS_ROW };
-export { addCommentTool, type CommentTool, type CommentToolOptions, type CommentToolWorld } from "./comment-tool.js";
-export { COMMENT_CHOICE_SAYS, createCommentChoice, type CommentChoice, type CommentResult, type CommentTarget } from "./comment-choice.js";
+// "Comment to an agent" comes after the first picture (comment-row.ts): only its types are from here, its parts for a page
+// with a card of its own from nswp-sdk/comments.
+export type { CommentTool, CommentToolOptions, CommentToolWorld } from "./comment-tool.js";
+export type { CommentChoice, CommentResult, CommentTarget } from "./comment-choice.js";
 export { addSavesControls, byName, figureAction, hereAs, identityAction, identityHost, identitySection, identityWords, onHereAs, passWait, passWaitWords, type PassWait, seekPass, signerAction, signerNamed, useWorldSigner, worldGate, worldPeople, worldPublish, worldSaves, worldSigner, youCard, type Leaving } from "./ui/identity.js";
 export { addVrWayControls, VR_WAY_TABS, type VrWayControlsOptions } from "./ui/vr-way-controls.js";
 export { OWN_PAGE_WORDS } from "./ui/vr-way.js";
@@ -975,8 +983,7 @@ export { addGateControls, createPaidGate, GATE_TIMES, type GateOffer, type GateR
 export { createSaves, OTHER_SAVES, SAVE_NEWS, type OtherSave, type Saved, type SaveResult, type Saves, type SavesOptions } from "./saves.js";
 export { foundRelays, publishBacked, queryBacked, relayBackup } from "./relay-book.js";
 export { handOverSaves, type HandedSaves, type MayGo, publishWithRoom, savesOwed } from "./relay-room.js";
-// A comment made in this world, laid ready in the visitor's BitAgents at their press (protocol/19-spatial-comments.md).
-export { COMMENT_SAID, sendCommentToAgents, type CommentSent, type CommentToSend } from "./spatial-comment.js";
+export type { CommentSent, CommentToSend } from "./spatial-comment.js";
 export { createScores, type ScoreHand, type Scores, type ScoresOptions } from "./scores.js";
 export { addScoreControls, type Scoring, type ScoringOptions } from "./scoring.js";
 export { createItems, fitToSize, ITEM_BUDGET, onItemsChange, overHatLimits, setShowsItems, showsItems, withinBudget, type Items, type ItemsOptions, type Worn } from "./items.js";

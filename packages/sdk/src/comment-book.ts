@@ -5,9 +5,9 @@
  */
 import { cleanLine, COMMENT_TO_SESSION, isCommentId, readSpatialComment, type SpatialComment } from "@nswp/core";
 import type { CommentWent } from "./comment-choice.js";
+import { COMMENT_BOOK } from "./comment-row.js";
 
-/** The most that wait in one world, and the most characters they take together. */
-export const COMMENT_BOOK = { most: 20, chars: 600_000, key: "nswp:comments:v1:", went: "nswp:comments-went:v1:", tried: "nswp:comments:try", room: 4000 } as const;
+export { COMMENT_BOOK };
 
 /** "full": as many wait as the book holds. "no-room": this browser's store for the site is full. "not-kept": it keeps nothing here, or not this. */
 export type CommentKept = "kept" | "full" | "no-room" | "not-kept";
