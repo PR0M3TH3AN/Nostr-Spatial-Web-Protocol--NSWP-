@@ -1,5 +1,5 @@
 // Sculpting at a real pace: ordinary brushes at a desk, on the same made-up 640 m map with 50, 500 and 5,000 strokes in it.
-// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace, ROUNDS=1, OUT=)
+// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace, ROUNDS=1, SEE=close, OUT=)
 // Two lines quickly one after the other, as somebody sculpts: 0.8 s each, the second pressed 150 ms after letting go of the first.
 //   behind    from the hand's move to the ground on screen that shows it        finished  from letting go to the finished ground
 //   next      from the second press to the first ground that shows it           still     the longest time without a new picture
@@ -10,6 +10,8 @@
 //   made again    pieces and helper time between letting go and the finished ground: what is kept from the preview isn't in it
 //   all quiet     from letting go until the page has nothing left to do, so work that only moved behind the ground still shows
 //   page/helpers  what one preview waits for: the page (sending, putting it in the scene, the picture), or the helpers
+// It says what it stands on, or stops: a graphics card, pictures at a steady pace before anything is drawn, and the ground under the
+// brush as fine as the page shows it to somebody whose brush is there. SEE=close (as one works) or map (the whole map in view).
 // The brush is moved by the page itself: finding the place under the mouse is not in these figures. No headset either.
 // Half of the older strokes lie in a heap 40 m wide, the rest over 240 m, all but one of them taps: more than 2,700 ordinary lines don't fit.
 // Sealed: nothing leaves the page.
@@ -17,7 +19,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
 import { newRecipe, normalize as whole } from "../sites/forge/src/voxel/recipe.ts";
-import { SEALED, SHOTS, siteRules } from "./lib.mjs";
+import { GRAPHICS, SEALED, SHOTS, siteRules } from "./lib.mjs";
 const root = process.cwd(), dist = process.env.DIST ?? join(root, "sites/forge/dist"), site = "https://forge.bitblocks.network", rounds = Number(process.env.ROUNDS ?? 1);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
 const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
@@ -39,14 +41,21 @@ export function map(count, land = "tall") {
 
 const maps = (process.env.MAPS ?? "50,500,5000").split(",").map(Number), places = [["in the heap", [0, 0]], ["away from it", [90, 90]]];
 const brushes = [["smooth", 2], ["smooth", 5], ["smooth", 10], ["smooth", 25], ["raise", 5], ["raise", 10], ["raise", 25], ["dig", 5], ["dig", 10], ["erode", 5], ["erode", 10], ["tunnel", 2], ["tunnel", 5]];
-const parts = (process.env.PARTS ?? "first,finish,pace").split(","), long = [["smooth", 10.25], ["smooth", 5], ["raise", 10.25], ["tunnel", 3]], lands = ["low", "tall"], ending = 500;
-const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), "--mute-audio"] });
+const see = process.env.SEE ?? "close", parts = (process.env.PARTS ?? "first,finish,pace").split(","), long = [["smooth", 10.25], ["smooth", 5], ["raise", 10.25], ["tunnel", 3]], lands = ["low", "tall"], ending = 500;
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--enable-features=Vulkan", "--mute-audio"] });
 let bad = 0;
 const rows = [], check = (what, ok, got) => { if (ok) return; console.log("FAIL", what, got ?? ""); bad++; };
 const mid = (v) => v.length ? Math.round([...v].sort((a, b) => a - b)[v.length >> 1]) : null, most = (v) => v.length ? Math.round(Math.max(...v)) : null;
 const keep = () => { mkdirSync(SHOTS, { recursive: true }); writeFileSync(process.env.OUT ?? join(SHOTS, "forge-real-pace.json"), JSON.stringify(rows)); };
 setTimeout(() => { keep(); console.error("over 32 minutes: the rows so far are kept"); process.exit(2); }, 1920000).unref();
 try {
+  // The first page of a new browser can lose its graphics once (trials/forge-empty-room.mjs): a plain page that draws takes that.
+  const plain = await browser.newPage();
+  await plain.evaluate(async () => {
+    const gl = document.body.appendChild(document.createElement("canvas")).getContext("webgl2"); if (!gl) return;
+    for (const from = performance.now(); performance.now() - from < 2500 || (gl.isContextLost() && performance.now() - from < 8000);) { gl.clearColor(Math.random(), 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); await new Promise(requestAnimationFrame); }
+  });
+  await plain.close();
   console.log("build", readFileSync(join(dist, "nswp-build.json"), "utf8").trim());
   const open = async (count, told, land) => {
     const made = JSON.stringify(map(count, land)), ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" }), errors = [];
@@ -78,6 +87,30 @@ try {
       window.__pics = []; const tick = () => { window.__pics.push(performance.now()); requestAnimationFrame(tick); }; tick();
     });
     await page.waitForTimeout(1500); await settle();
+    const card = await ev(() => { const gl = window.__forge.theForge().renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); });
+    if (/swiftshader|llvmpipe|software/i.test(card)) throw Error("No graphics card: " + card + ". Every picture would be the processor's, and hide the rest.");
+    const pace = await ev(() => new Promise((done) => { window.__pics.length = 0; setTimeout(() => { const g = window.__pics.slice(1).map((p, i) => p - window.__pics[i]).sort((a, b) => a - b); done([g[g.length >> 1], g.at(-1)]); }, 2000); }));
+    console.log(`  (${count} strokes, ${land ?? "tall"}: ${card.slice(0, 70)}; before anything is drawn a picture each ${pace[0].toFixed(1)} ms, longest ${Math.round(pace[1])})`);
+    check(count + " strokes: pictures at a steady pace before anything is drawn", pace[0] <= 20, pace[0]);
+    /** Shows a place from there, and waits for the ground the page would show under a brush of this size. Says how fine it is. */
+    const look = async (x, z, radius, scale) => {
+      await ev(([x, z, radius, scale]) => {
+        const f = window.__forge.theForge(), y = f.reader(f.recipe()).top(x * 1000, z * 1000) / 1000;
+        f.probeFocus = undefined; f.view.fit(f.camera, false);
+        if (scale) f.view.zoom(x, y, z, scale, [0, 5, 0]);
+        f.brush.position.set(x, y, z); f.brush.scale.setScalar(radius); f.brush.visible = true;
+        // Without a mouse there is no brush over the map: what it would ask for is asked once, and held.
+        f.probeFocus = f.detailFocus(f.localEye, undefined);
+      }, [x, z, radius, scale]);
+      const there = await until(() => ev(() => { const f = window.__forge.theForge(); return f.focus === f.probeFocus && !f.refining && f.ready; }), 30000);
+      await page.waitForTimeout(300);
+      const fine = there && await ev(([x, z]) => {
+        const f = window.__forge.theForge(), under = [...f.tiles.values()].filter((t) => x >= t.x && x < t.x + t.span && z >= t.z && z < t.z + t.span);
+        return under.length ? { span: under[0].span, kind: under[0].surface || under[0].span > 8 && !under[0].volume ? "hillside" : "solid", want: f.probeFocus.minSpan ?? 8, scale: f.view.model.scale.x } : null;
+      }, [x, z]);
+      check(`${count} strokes: the ground at ${x}, ${z} is as fine as a brush of ${radius} m asks`, fine && fine.span <= fine.want, JSON.stringify(fine));
+      return fine;
+    };
     const undo = async (before) => {
       for (let back = 0; back < 4; back++) {
         const left = await ev((b) => window.__forge.theForge().recipe().edits.length - b, before); if (left <= 0) break;
@@ -86,7 +119,7 @@ try {
       }
       return ev((b) => window.__forge.theForge().recipe().edits.length === b, before);
     };
-    return { ctx, ev, until, settle, page, errors, undo };
+    return { ctx, ev, until, settle, page, errors, undo, look };
   };
   const jobs = [];
   if (parts.includes("first")) for (const count of maps) jobs.push({ part: "first", count, land: "tall", tools: long, passes: ["first", "second", "third"], title: `${count} strokes, a long line over ground not drawn on yet, and the same one again` });
@@ -95,7 +128,7 @@ try {
     console.log(`\n${title}:`);
     for (const [tool, radius] of tools) {
       const here = await open(count, false, land); if (!here) continue;
-      const { ctx, ev, until, settle, page, errors, undo } = here;
+      const { ctx, ev, until, settle, page, errors, undo, look } = here;
       // Two dabs far from there first, so that neither the code nor the drawing is new when the line begins.
       const draw = (what, x, z, span, ms) => ev(([tool, radius, x, z, span, ms]) => new Promise((done) => {
         const f = window.__forge.theForge(), V = f.brush.position.constructor, top = f.reader(f.recipe()).top, n = Math.max(2, Math.round(ms / 25));
@@ -116,14 +149,15 @@ try {
         }, 300);
       }), [what, radius, x, z, span, ms]);
       const landed = () => until(() => ev(() => { const s = window.__forge.strokes(); return s.ends.length && s.ends.every((e) => e.shown !== undefined) && window.__landed ? { ...s, pics: window.__pics, posts: window.__posts, landed: window.__landed } : null; }), 90000);
-      const look = async (x, z) => { await ev(([x, z, scale]) => { const f = window.__forge.theForge(); f.view.zoom(x, f.reader(f.recipe()).top(x * 1000, z * 1000) / 1000, z, scale, [0, 5, 0]); }, [x, z, radius > 5 && part === "first" ? 0.006 : 0.012]); await page.waitForTimeout(1200); await settle(); };
+      const near = see === "map" ? 0 : radius > 5 && part === "first" ? 0.006 : 0.012;
       const before = await ev(() => window.__forge.theForge().recipe().edits.length);
-      await look(-200, -200);
+      await look(-200, -200, radius, near);
       for (const z of [-200, -185]) { await draw(tool, -200, z, 4, 200); await landed(); await settle(); }
-      let fine = await undo(before);
-      await look(0, 0);
+      let undone = await undo(before);
+      const fine = await look(0, 0, radius, near);
+      if (fine) console.log(`  ${tool} ${radius} m: ${fine.kind} in pieces of ${fine.span} m under the brush, the map at ${fine.scale.toFixed(4)}`);
       for (const [n, pass] of passes.entries()) {
-        if (!fine) { check(`${count} · ${tool} ${radius} m: Undo`, false); break; }
+        if (!undone) { check(`${count} · ${tool} ${radius} m: Undo`, false); break; }
         const what = `${part === "finish" ? land + " · " : ""}${count} · ${tool} ${radius} m · ${pass}`, short = pass.startsWith("short"), drew = await draw(tool, 0, 0, short ? 6 : 44, short ? 400 : 2500), got = drew.ok && await landed();
         if (!got) { check(what + " time: the line is finished", false, (await ev(() => window.__said)).join(" ; ")); break; }
         const shown = got.batches.filter((b) => b.shown !== undefined), behind = shown.map((b) => b.shown - b.asked), end = got.ends.at(-1), [one, ...later] = shown;
@@ -138,18 +172,17 @@ try {
         rows.push(row);
         console.log(`  ${what}: press ${one ? Math.round(row.press) : "nothing shown"} (${one?.patches ?? 0} pieces, begin ${Math.round(drew.begin)}, helpers ${one ? Math.round(one.answered - one.sent) : "-"}, slowest piece ${one ? Math.round(one.slowestMs) : "-"}) | behind the hand after that ${mid(later.map((b) => b.shown - b.asked))}, longest ${most(later.map((b) => b.shown - b.asked))} (slowest piece ${most(later.map((b) => b.slowestMs))}, a batch waits on the hand's side ${most(later.map((b) => b.sent - b.asked))}) | finished ${Math.round(row.finished)} | still ${Math.round(row.still)} | one step at most ${Math.round(drew.step)}${drew.early ? " | STOPPED EARLY" : ""}`);
         console.log(`      one preview (wait / sending / helpers / into the scene / picture): first ${share(shares.slice(0, 1))}, then ${share(shares.slice(1))} | letting go: finished ${Math.round(row.finished)} (queue ${Math.round(row.steps.queue)}, prepare ${Math.round(row.steps.prepare)}, helpers ${Math.round(row.steps.helpers)}, page ${Math.round(row.steps.put)}, picture ${Math.round(row.steps.picture)}), made again ${row.again} pieces, ${Math.round(row.againMs)} ms of helpers; in the world after ${Math.round(row.landed)}, all quiet after ${row.quiet === null ? "more than a minute" : Math.round(row.quiet)}`);
-        await settle(); fine = await undo(before); await page.waitForTimeout(300);
+        await settle(); undone = await undo(before); await page.waitForTimeout(300);
       }
       check(`${land} · ${count} · ${tool}: no page errors`, !errors.length, errors.join(" ; ")); await ctx.close(); keep();
     }
   }
   if (parts.includes("pace")) for (const count of maps) {
     const here = await open(count, true); if (!here) continue;
-    const { ctx, ev, until, settle, page, errors, undo } = here;
+    const { ctx, ev, until, settle, page, errors, undo, look } = here;
     for (const [place, at] of places) for (let round = 0; round < rounds; round++) for (const [tool, radius] of brushes) {
       const what = `${count} · ${place} · ${tool} ${radius} m`, before = await ev(() => window.__forge.theForge().recipe().edits.length);
-      await ev(([x, z, scale]) => { const f = window.__forge.theForge(); f.view.zoom(x, f.reader(f.recipe()).top(x * 1000, z * 1000) / 1000, z, scale, [0, 5, 0]); }, [...at, radius > 5 ? 0.006 : 0.012]);
-      await page.waitForTimeout(700); await settle();
+      const fine = await look(...at, radius, see === "map" ? 0 : radius > 5 ? 0.006 : 0.012); await settle();
       const drew = await ev(([tool, radius, x, z]) => new Promise((done) => {
         const f = window.__forge.theForge(), V = f.brush.position.constructor, top = f.reader(f.recipe()).top;
         f.setMode({ raise: "add", dig: "dig", tunnel: "dig" }[tool] ?? tool); f.volume = tool === "tunnel"; f.radiusM = radius; if (tool === "erode") f.pattern = "runoff";
@@ -181,7 +214,7 @@ try {
       const gaps = got.pics.slice(1).map((p, i) => p - got.pics[i]), part = (a, b) => mid(got.ends.map((e) => e[b] - e[a]));
       const row = { count, place, tool, radius, behind: shown.map((b) => b.shown - b.asked), finished: got.ends.map((e) => e.shown - e.released), next: first ? first.shown - second.pressed : null, still: most(gaps), own: Math.round(drew.own), refused: drew.marks.filter((m) => m.refused).length, stopped: drew.marks.filter((m) => m.stopped).length, said };
       rows.push(row);
-      console.log(`${what}: behind ${mid(row.behind)}, longest ${most(row.behind)} (to send ${mid(shown.map((b) => b.sent - b.asked))}, helpers ${mid(shown.map((b) => b.answered - b.sent))}, page ${mid(shown.map((b) => b.drawn - b.answered))}) | finished ${row.finished.map(Math.round).join(" and ")} (queue ${part("released", "started")}, prepare ${part("started", "prepared")}, helpers ${part("prepared", "meshed")}, page ${part("meshed", "drawn")}) | next ${row.next === null ? "never shown before it was finished" : Math.round(row.next)} | still ${row.still} | one step of the hand at most ${row.own}`
+      console.log(`${what} (${fine ? fine.kind + " " + fine.span : "?"} m, ${mid(shown.map((b) => b.patches))} pieces): behind ${mid(row.behind)}, longest ${most(row.behind)} (to send ${mid(shown.map((b) => b.sent - b.asked))}, helpers ${mid(shown.map((b) => b.answered - b.sent))}, page ${mid(shown.map((b) => b.drawn - b.answered))}) | finished ${row.finished.map(Math.round).join(" and ")} (queue ${part("released", "started")}, prepare ${part("started", "prepared")}, helpers ${part("prepared", "meshed")}, page ${part("meshed", "drawn")}) | next ${row.next === null ? "never shown before it was finished" : Math.round(row.next)} | still ${row.still} | one step of the hand at most ${row.own}`
         + (row.refused || row.stopped || said.length ? ` | refused ${row.refused}, stopped early ${row.stopped}: ${said.join(" ; ").slice(0, 160)}` : ""));
       if (!await undo(before)) { check(what + ": Undo", false); break; }
     }
