@@ -1141,6 +1141,26 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     `renderer.setAnimationLoop`. It never throws, does nothing in a session
     already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
     finished by then is left to the first frame, as before.
+  - **A world built in pieces behind it** (`pauseForStars()`, from
+    `nswp-sdk/arrive` and `nswp-sdk/three`). In a headset a page draws its own
+    frames, so a world built in one go holds the quiet room, or the stars,
+    still for as long. Put `await pauseForStars()` between heavy pieces of the
+    start: once 90 ms of work are done (`STARS_TURN`) it waits for the next
+    frame of the held room, 100 ms at most, and otherwise it goes straight on.
+    With no carried session it is settled at once, in the same task, so a page
+    on a screen starts just as before. `starsHeld()` says whether one is asked
+    for or held. **What can come in between:** a message, an answer from the
+    network, a key. So let nothing lead to a part that isn't made yet: hold
+    presses back while `starsHeld()`, and keep a client's Home until the
+    world stands. `warmPrograms` makes the programs a few at a time then, and
+    sends up the pictures in sight one by one. The environment's skyline has
+    `horizonLater` and `raiseHorizon(pauseForStars)`, and `createSounds`
+    has `setAcousticsInTurns(acoustics, pauseForStars)`. The kit's own worlds
+    have it as `kit.pause()` in an `async build(kit)`, and `kit.stands` for
+    what a world loads by itself: fulfilled once every part round it is made.
+    Never `await kit.stands` inside `build`, as `kit.pause()` is: it comes
+    after `build` has returned, so the world would wait for ever. Hang the rest
+    on it: `void kit.stands.then(…)`.
   - **What comes after the warm, held until its programs are made**
     (`holdUntilWarm(object)`, from `nswp-sdk/three`). What a scene gains once
     it is standing (a hall's doorways as they arrive, the doors' shared draws,

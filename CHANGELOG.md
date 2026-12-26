@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The stars keep moving while a world is built** (`packages/sdk/src/arrive.ts`, `sites/shared/world.ts`). Coming through a door in a headset, the new
+  world was built in one go and the picture stood still for as long. It is now built in pieces, with a frame of the stars between them: the
+  longest stop fell from 0.6 to 0.13 s in the Grove and from 0.9 to 0.15 s in the Cathedral (a made-up headset, a processor slowed four times). The world
+  stands 0.1 to 0.2 s later, and the picture is calm about 0.1 s later. On a screen nothing changes. A world of its own does it with
+  `await pauseForStars()` (docs/controls-kit.md), and ours with `kit.pause()` in an `async build`. Shader programs and pictures are made a few at a
+  time then, too. No key or press reaches a world before its visitor sees it. Not yet tried on a Quest (check 155).
 - **A world says when it leaves** (`packages/sdk/src/client-frame.ts`, `index.ts`; NSWP-02, "The world is leaving"). A world shown inside its visitor's client
   tells the page above just before it goes through a door, home or to their doors, and again if they stay after all. It never says where to. A client that draws the
   stars between worlds can then keep them up from the first moment, where the frame went dark until the Airlock had loaded. Nothing changes in a world opened by

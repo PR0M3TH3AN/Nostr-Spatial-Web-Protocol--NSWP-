@@ -3617,6 +3617,9 @@ export class Forge {
   watch(blank: boolean): void {
     // Even on a very slow build, never reveal a partially loaded 1:1 landscape.
     if (blank) this.group.visible = false;
+    // Known before the first picture too: behind the stars of an arrival nothing of the world is drawn yet.
+    this.renderer ??= this.kit.drawnWith?.renderer ?? null;
+    this.camera ??= this.kit.drawnWith?.camera ?? null;
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {

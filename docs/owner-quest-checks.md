@@ -113,6 +113,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **152. The stars keep moving between two worlds** (three minutes; once the next kit release is live): walk through five doors in a
   row in BitBrowser. See 152 below.
+- **155. The stars while a world is being built** (two minutes; once the kit release after 0.183.0 is live): arrive in the Grove and the
+  Cathedral, and watch the stars just before each world shows. See 155 below.
 - **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
@@ -3002,6 +3004,19 @@ between the two is its own next step, so a short change there is still expected.
 
 **Say:** how long the stars stood still at most, and in which world; whether the pace feels gentle or too fast; and whether
 any of it made you feel unwell.
+
+## 155. The stars while a world is being built (two minutes; once the kit release after 0.183.0 is live)
+
+You saw the picture stand still at the door. Part of it was the new world being built in one go, about a second. It is now built in
+small pieces, and the stars get a picture in between. In a made-up headset the longest stop fell from 0.7 and 0.9 seconds to 0.15. Not
+tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to the **Grove**. **Right:** the stars keep moving until the Grove stands there. A tiny
+   stutter is expected; a stop you could count isn't.
+2. Go on to the **Cathedral**, our heaviest world. **Right:** the same.
+3. As the Cathedral appears, turn your head at once. **Right:** the picture follows you.
+
+**Say:** in which world the stars stopped, if they did, and whether it was before or after the world showed.
 
 ## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
 
