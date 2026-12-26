@@ -2,7 +2,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
-import { account, open, pubkey, signer } from "./worlds-page.js";
+import { account, open, pubkey, signer, slotOf } from "./worlds-page.js";
 
 const small = memory(), large = largeStore();
 vi.stubGlobal("localStorage", small.store);
@@ -340,11 +340,13 @@ test("deleted while a pressed save was on its way: it asks", async () => {
 
 test("Save pressed while the save before it is on its way: it follows at once, nothing is compared in between, and it says Saved only then", async () => {
   await save(await world(1));
-  const page = await open(empty), { save: sign, open: read } = signer, did: string[] = [];
+  const page = await open(empty), { save: sign } = signer, did: string[] = [];
   await page.openWorld("Harbor");
   await page.until(() => /in your account/.test(page.line()), 5000);
   let again: Promise<unknown> | undefined;
-  signer.open = async (e) => { const got = await read(e); did.push(got!.slot); return got; };
+  // The page's own: every page here has its modules for itself.
+  const { Cloud } = await import("../src/cloud.js"), mend = Cloud.prototype.mend;
+  Cloud.prototype.mend = function (rows) { did.push("compares"); return mend.call(this, rows); };
   signer.save = async (slot, data) => {
     if (!again) { await page.draw(strokes(3)); again = Promise.resolve(page.press("fg-save")); await again; }
     did.push("signs " + slot);
@@ -353,12 +355,36 @@ test("Save pressed while the save before it is on its way: it follows at once, n
   await page.draw(strokes(2));
   await page.press("fg-save");
   expect(await page.until(() => page.said.some((s) => /^Saved to your account/.test(s)))).toBe(true);
-  signer.save = sign; signer.open = read;
+  signer.save = sign;
   // Both are there, and it was said once: between the two the newer one stands as what it is, on its way.
   expect(await now()).toEqual([1, 2, 3]);
   const next = "Safe on this device. It goes to your account next.";
   expect(page.said.slice(page.said.indexOf(next)).map((s) => s.replace(/ · .*/, ""))).toEqual([next, next, "Saved to your account"]);
-  // The second begins with its own look at the list.
-  const heads = did.flatMap((d, i) => (d === "signs " + list ? [i] : [])), rest = did.slice(heads[0]! + 1), then = rest.findIndex((d) => d.startsWith("signs "));
-  expect([heads.length, rest.slice(0, then).filter((d) => d === list).length]).toEqual([2, 4]);
+  // The comparing comes once, behind both.
+  expect(await page.until(() => did.includes("compares"))).toBe(true);
+  expect(did.filter((d) => d === "signs " + list || d === "compares")).toEqual(["signs " + list, "signs " + list, "compares"]);
 }, 40_000);
+
+test("a list the account shows again is opened only once, over every save of this page", async () => {
+  // These relays keep the older lists too, as several do that differ from each other.
+  const every = new Map<string, any>(), set = account.db.set, values = account.db.values, opened: string[] = [];
+  account.db.set = ((d: string, e: any) => (every.set(e.id, e), set.call(account.db, d, e))) as any;
+  account.db.values = (() => [...every.values()].values()) as any;
+  try {
+    const first = await world(1);
+    await save(first);
+    for (const name of ["Mill", "Quay", "Ferry"]) await save(await world(2, undefined, null, name));
+    const page = await open(empty), look = signer.open;
+    signer.open = async (e) => { if (slotOf(e) === list) opened.push(e.id); return look(e); };
+    await page.openWorld("Harbor");
+    for (const n of [3, 4]) {
+      await page.draw(strokes(n));
+      await page.press("fg-save");
+      expect(await page.until(() => page.said.filter((s) => /^Saved/.test(s)).length === n - 2)).toBe(true);
+    }
+    // Four from before, and the one each save has written.
+    expect(opened.length).toBeGreaterThan(3);
+    expect(opened).toHaveLength(new Set(opened).size);
+    expect(await now()).toEqual([1, 2, 2, 2, 3, 4]);
+  } finally { account.db.set = set; account.db.values = values; }
+}, 60_000);

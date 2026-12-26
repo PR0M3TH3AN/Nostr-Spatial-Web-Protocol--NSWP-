@@ -36,7 +36,7 @@ import { outOfVr, refusedForNow, worldSigner, type Opened as Asking } from "nswp
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { type Beside, type Crossed, type Look, Changed, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { type Beside, type Crossed, type Lists, type Look, Changed, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
 import { SavedHere } from "./saved-here.js";
 import { beforeLeaving } from "../../../packages/sdk/src/leaving.js";
 import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
@@ -1253,11 +1253,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   // Back in this tab: another device may have saved meanwhile.
   document.addEventListener?.("visibilitychange", () => { if (!document.hidden && listed && !busy && !sending && Date.now() - comparedAt > 60_000) void compare(); });
+  /** The account's lists this page has opened. Another account begins with none. */
+  let openedLists: Lists = new Map();
   function connect() {
     const cloud = new Cloud(signer), name = localPrefix(who) + "kept";
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.signings = new Signings(near, localPrefix(who) + "signed");
     cloud.slow = refusedForNow;
+    cloud.lists = openedLists;
     const owner = who;
     cloud.here = savedHere(owner);
     cloud.heard = (list, at) => { if (owner === who) heardList(list, at); };
@@ -4039,6 +4042,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     toldOf.clear();
     held = false;
     pressed.clear();
+    openedLists = new Map();
     noRoom.clear();
     unnoted.clear();
     unread.clear();

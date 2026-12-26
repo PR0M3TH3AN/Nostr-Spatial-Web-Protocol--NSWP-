@@ -85,6 +85,8 @@ export class Changed extends Newer {
 const SAME_TIME = 600;
 /** The list of versions let go may have dropped its oldest from about here on (`packOlder`). */
 const GONE_SURE = 300;
+/** The account's lists, opened, by the id of their record. */
+export type Lists = Map<string, { slot: string; data: string }>;
 /** A deletion that didn't hold. Deleted on this device: a save came `during` or `after` it. `saving`: another device deleted it while this one saved. */
 export type Crossed = { world: string; how: "during" | "after" | "saving" };
 type Seen = { rows: Entry[]; marks: Mark[]; older?: Older; listed: boolean; tip?: NostrEvent; edits?: NostrEvent; bitrelay: boolean; most: boolean };
@@ -339,11 +341,21 @@ export class Cloud {
       )
       .sort(newest);
   }
+  /**
+   * Those that were opened here. A record never changes, every look at the account brings the same ones again from several
+   * relays, and the sign-in address opens one after the other. A page keeps them from one save to the next.
+   */
+  lists: Lists = new Map();
   private async opened(e: NostrEvent, expected?: string) {
     this.check();
-    const result = await this.signer.open(e);
+    const list = expected === indexSlot || expected === olderSlot || expected === keptSlot, result = (list && this.lists.get(e.id)) || await this.signer.open(e);
     this.check();
     if (!result || (expected && result.slot !== expected)) throw Error("This save could not be opened here.");
+    if (list) {
+      this.lists.delete(e.id);
+      this.lists.set(e.id, { slot: result.slot, data: result.data });
+      if (this.lists.size > 32) this.lists.delete(this.lists.keys().next().value!);
+    }
     return result;
   }
   private async address(name: string) {
