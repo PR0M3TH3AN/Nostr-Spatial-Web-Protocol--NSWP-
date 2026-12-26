@@ -50,7 +50,9 @@ const build = async (g: Awaited<ReturnType<typeof inside>>, job = "hut") => {
 beforeEach(() => { vi.useFakeTimers(); time.now = 1_900_000_000; guests.open = true; });
 afterEach(() => { vi.useRealTimers(); guests.open = false; });
 
-const OPEN = "Claude may build until " + new Date((1_900_000_000 + 3600) * 1000).toTimeString().slice(0, 5) + ".";
+/** As a clock says it here. */
+const hour = (...at: [number, number?, number?, number?, number?]) => new Date(...(at as [number])).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+const OPEN = "Claude may build until " + hour((1_900_000_000 + 3600) * 1000) + ".";
 
 describe("letting an agent in", () => {
   it("only for a press: without one there is no invitation", async () => {
@@ -75,11 +77,11 @@ describe("letting an agent in", () => {
   });
   it("names what is kept, also twice a day, and what the yes means", () => {
     expect(asideName("Harbor", "Claude")).toBe("Harbor before Claude");
-    expect(asideName("Harbor", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Harbor before Claude, 15:40");
+    expect(asideName("Harbor", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Harbor before Claude, " + hour(2026, 11, 25, 15, 40));
     // "Friday afternoon" may be another world in the same list.
     expect(asideName("Friday night, 25 December", "Claude")).toBe("Fri night, 25 Dec before Claude");
     expect(asideName("Friday afternoon, 25 December", "Claude")).toBe("Fri afternoon, 25 Dec before Claude");
-    expect(asideName("Friday afternoon, 25 December", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Fri afternoon before Claude, 15:40");
+    expect(asideName("Friday afternoon, 25 December", "Claude", new Date(2026, 11, 25, 15, 40))).toBe("Fri afternoon before Claude, " + hour(2026, 11, 25, 15, 40));
     expect(YES("Wednesday afternoon 2, 25 December", "Claude")).toMatch(/^In Wednesday afternoon 2, 25 December only, .* Wednesday afternoon 2, 25 December is kept as it is now/);
     for (const at of [undefined, new Date()]) expect(asideName("A very long name for a small world", "An agent with a name", at).length).toBeLessThanOrEqual(36);
     const w = world();
@@ -178,7 +180,7 @@ describe("while it builds", () => {
     expect([w.shown()[0], w.guest.atWork]).toEqual(["Claude has gone quiet. What it built stays.", "Claude has gone quiet"]);
     expect(w.shown()).toContain("Stop");
     await pass(3300);
-    expect(w.shown()[0]).toBe("Claude's hour is almost over. Let it finish?");
+    expect(w.shown()[0]).toBe("Claude's hour is almost over.");
     await pass(180);
     expect([w.shown()[0], w.guest.atWork, w.ended()]).toEqual(["Claude has left. What it built stays.", "", 1]);
     expect(w.shown()).toContain("Take back what Claude built");
@@ -283,18 +285,32 @@ describe("while it builds", () => {
   it("asks shortly before the hour is over, and only while it is at work", async () => {
     const w = await inside();
     time.now += 3600 - 170;
-    expect(w.shown()).toEqual(["Claude's hour is almost over. Let it finish?", "Stop", "Yes, one more hour", "No"]);
-    w.press("No");
-    expect(w.shown()).not.toContain("Yes, one more hour");
+    expect(w.shown()).toEqual(["Claude's hour is almost over.", "Stop", "One more hour", "Let it end"]);
+    expect(w.guest.atWork).toBe("Claude's hour is almost over");
+    w.press("Let it end");
+    // It works on until then.
+    expect([w.shown(), w.guest.atWork, w.guest.building]).toEqual([["Claude has gone quiet. What it built stays.", "Stop"], "Claude has gone quiet", true]);
     const b = await inside();
     time.now += 3600 - 170;
-    b.press("Yes, one more hour");
-    expect(b.shown()).not.toContain("Yes, one more hour");
+    b.press("One more hour");
+    expect(b.shown()).not.toContain("One more hour");
     const c = await inside();
     await c.h.put({ event: "asleep" });
     time.now += 3600 - 170;
-    expect(c.shown()).not.toContain("Yes, one more hour");
+    expect(c.shown()).not.toContain("One more hour");
   });
+});
+
+it("tells the panels what changes only because time goes by, and nothing in between", async () => {
+  const w = await inside();
+  let at = performance.now();
+  const later = (s: number) => { time.now += s; const was = w.drawn(); w.guest.update(at += 1000); w.guest.update(at += 1000); return w.drawn() - was; };
+  later(0);
+  expect(later(10)).toBe(0);
+  expect([later(60), w.shown()[0]]).toEqual([1, "Claude is thinking."]);
+  expect(later(5)).toBe(0);
+  expect([later(120), w.guest.atWork]).toEqual([1, "Claude has gone quiet"]);
+  expect([later(3600 - 195 - 170), w.guest.atWork, w.shown()[0]]).toEqual([1, "Claude's hour is almost over", "Claude's hour is almost over."]);
 });
 
 describe("the end", () => {
@@ -459,7 +475,7 @@ describe("a page that was closed", () => {
     const w = await again();
     expect([w.guest.waitsIn(w.at.root, "other"), w.guest.waitsIn("other", "w1"), w.guest.waitsIn("other", "w2")]).toEqual([true, true, false]);
     w.guest.opened();
-    expect(w.shown()).toEqual(["What Claude built is here. Let it go on?", "Yes, go on", "No"]);
+    expect(w.shown()).toEqual(["What Claude built is here. Let it go on?", "Yes, go on", "Leave it as it is"]);
     w.press("Yes, go on");
     await settle();
     expect(w.h.told("back")).toBeTruthy();
@@ -482,7 +498,7 @@ describe("a page that was closed", () => {
   it("or is sent away, and hears it", async () => {
     const w = await again();
     w.guest.opened();
-    w.press("No");
+    w.press("Leave it as it is");
     await vi.advanceTimersByTimeAsync(500);
     expect(w.h.told("sent-away")).toBeTruthy();
     expect(w.shelf.size).toBe(0);

@@ -104,7 +104,7 @@ async function visit(mode, browser) {
   /** What the state's rows say, as one text. */
   const stands = async () => (await rows()).filter(([i]) => i.startsWith("agent-state")).map(([, l]) => l).join(" ");
   const state = async (words, what, ms) => { const got = await until(stands, (s) => words.test(s), ms); check(name(what), words.test(got ?? ""), got); };
-  const BUILDS = /^Claude may build until \d\d:\d\d\.$/;
+  const BUILDS = /^Claude may build until \d\d?:\d\d( [AP]M)?\.$/;
   const blocks = () => ev(() => window.__forge.theForge().recipe().studio?.blocks.length ?? 0);
   const spot = (words) => ev((w) => !!window.__nswpTest.console.sheet?.whereIs(w), words);
   const aim = (words) => ev((words) => {
@@ -379,7 +379,7 @@ async function visit(mode, browser) {
     const first = await b.run("build", { job: "tower", steps: [hut] });
     check(name("it builds"), first?.ok && await blocks() === before + 1, first);
     await ahead(3600 - 170);
-    await state(/^Claude's hour is almost over\. Let it finish\?$/, "shortly before the hour is over it asks");
+    await state(/^Claude's hour is almost over\.$/, "shortly before the hour is over it asks");
     await wrist("almost-over");
     b.say({ id: "last", call: "build", input: { job: "tower", steps: [1, 2, 3, 4].map((n) => ({ ...hut, set: { ...hut.set, x: x + 7 * n, w: 3, d: 3 } })) } });
     await sleep(150);

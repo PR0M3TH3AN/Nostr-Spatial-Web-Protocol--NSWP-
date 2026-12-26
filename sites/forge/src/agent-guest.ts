@@ -22,6 +22,8 @@ const SPOKEN_MS = 15_000;
 const ASK_S = 180;
 /** No picture for so long: the headset was off, or the page was behind another. */
 const GAP_MS = 3000;
+/** The panels look so often (ms) whether time alone has changed what they say. */
+const TOLD_MS = 500;
 /** After so long it is said that nobody has come yet, and after so long nobody comes any more (s). */
 const SLOW_S = 60;
 export const COMES_S = 1800;
@@ -88,8 +90,8 @@ const short = (s: string, most: number) => {
   const cut = all.slice(0, most).join(""), comma = cut.lastIndexOf(","), space = all[most] === " " ? cut.length : cut.lastIndexOf(" ");
   return (comma > 4 ? cut.slice(0, comma) : space > 4 ? cut.slice(0, space) : cut).trim();
 };
-/** At this time, as a clock shows it. */
-const clock = (s: number) => { const d = new Date(s * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+/** At this time, as they write it themselves, like every other time in the Forge. */
+const clock = (s: number) => new Date(s * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
 export const YES = (world: string, name: string) => { const w = short(world, 36); return `In ${w} only, for one hour. It can also change or remove what's there. ${w[0]!.toUpperCase() + w.slice(1)} is kept as it is now, so you can go back. ${name} can't save or publish.`; };
 export const NO_ROOM = (name: string) => `There's no room on this device to keep this version first, so ${name} isn't let in.`;
 export const CANT_BUILD = "This chat can't build yet. Start a new one on your computer.";
@@ -134,6 +136,8 @@ export class AgentGuest {
   private seen = 0;
   private still = { place: "", since: 0 };
   private looked = "";
+  /** What the panels were last told. Some of it changes only because time goes by: thinking, gone quiet, the end of the hour. */
+  private shown = { state: "", at: 0 };
   /** One that stood on the device when this page opened. */
   private left?: Stands;
   private undoing = false;
@@ -172,7 +176,7 @@ export class AgentGuest {
   /** The person has stopped it, and it is still here. */
   get halted() { return this.seat?.state === "paused"; }
   /** One line for every panel, while it builds or has been stopped. */
-  get atWork() { return this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.waits ? `${this.name} asks you something`
+  get atWork() { return this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.ending ? `${this.name}'s hour is almost over` : this.waits ? `${this.name} asks you something`
     : this.silent >= QUIET_S ? `${this.name} has gone quiet` : `${this.name} is building`; }
   /** So long (s) nothing was heard of it: its computer may be off. While one of its commands is carried out it is waiting for this page. */
   private get silent() { return !this.seat || this.seat.working ? 0 : this.now - this.seat.heard; }
@@ -393,6 +397,11 @@ export class AgentGuest {
     const place = this.page.prefix() + this.page.root();
     if (this.question !== undefined && (this.here?.workshop.changes ?? 0) > this.question) this.question = undefined, this.page.refresh();
     if (this.words && this.question === undefined && now - this.spoken > SPOKEN_MS) this.quiet();
+    if (now - this.shown.at > TOLD_MS) {
+      const state = this.state() + this.atWork, before = this.shown.state;
+      this.shown = { state, at: now };
+      if (state !== before) this.page.refresh();
+    }
     const gap = this.seen && now - this.seen > GAP_MS;
     this.seen = now;
     if (gap && this.seat && this.seat.state !== "waiting" && this.seat.state !== "over" && this.seat.back() && this.building) this.page.say(`${this.name} is going on where it was.`);
@@ -421,7 +430,7 @@ export class AgentGuest {
     if (!seat || seat.state === "over") return this.note;
     if (seat.state === "waiting") return this.now - this.since > SLOW_S ? `${name} hasn't come yet. Is your computer on?` : this.onItsWay;
     if (seat.state === "paused") return `${name} has stopped. What it built stays.`;
-    if (this.ending) return `${name}'s hour is almost over. Let it finish?`;
+    if (this.ending) return `${name}'s hour is almost over.`;
     if (!seat.asleep) {
       if (this.waits) return `${name} asks:`;
       const quiet = this.silent;
@@ -507,12 +516,13 @@ export class AgentGuest {
     for (let n = 0; n < SAYS; n++) row(n ? "words-" + (n + 1) : "words", () => says()[n] ?? "", () => !!says()[n], () => {}, { kind: "line" });
     row("answer", "Answer", () => this.waits, () => this.page.ask(), { tone: () => (this.unsaved ? "normal" : "primary"), careful: false });
     row("go-on", "Yes, go on", () => !!this.left, () => this.goOn(), { tone: "primary", careful: true });
-    row("not-on", "No", () => !!this.left, () => { this.goOn(); this.seat?.end("sent-away"); }, { careful: true });
+    row("not-on", "Leave it as it is", () => !!this.left, () => { this.goOn(); this.seat?.end("sent-away"); }, { careful: true });
     row("stop-waiting", "Stop waiting", () => this.wish || is("waiting"), () => { this.page.forget(); this.noMore(); }, { careful: false });
     // The first thing under the eyes while it is at work, and never in the way of a hand that wants it: beside it counts too.
     row("stop", "Stop", () => is("open") && this.building, () => this.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false });
-    row("longer", "Yes, one more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
-    row("enough", "No", () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
+    row("longer", "One more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
+    // It works on until the hour is over. Stop halts it now.
+    row("enough", "Let it end", () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
     row("resume", "Go on", () => is("paused"), () => { this.enough = false; this.here?.hold(false); this.seat!.resume(); }, { tone: "primary", careful: true });
     row("save", "Save", () => is("open") && !this.gone && !!this.done && this.tried && this.page.saves().kept === "none", () => this.page.save(), { tone: "primary", careful: true });
     row("sign-in", "Sign in", () => is("open") && !this.gone && !!this.done && this.keptAs === "device" && !this.page.saves().account, () => this.page.signIn(), { tone: "primary", careful: true });

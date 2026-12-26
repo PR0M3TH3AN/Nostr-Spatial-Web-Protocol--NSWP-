@@ -71,7 +71,7 @@ test("a second one carries the time; three stay for a world, older ones go to De
   await page.f.keepAside("Claude");
   for (const n of [2, 3]) { await saved(page, n); await page.f.keepAside("Claude"); }
   expect(names().filter((n) => n.includes("before"))).toHaveLength(3);
-  expect(names().filter((n) => /^Harbor before Claude, \d\d:\d\d$/.test(n))).toHaveLength(2);
+  expect(names().filter((n) => /^Harbor before Claude, \d\d?:\d\d( [AP]M)?$/.test(n))).toHaveLength(2);
   expect(page.said.join(" ")).not.toContain("Deleted worlds");
   await saved(page, 4);
   await page.f.keepAside("Claude");
