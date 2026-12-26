@@ -138,6 +138,9 @@ for (const guest of [false, true]) test("while a copy of a shared world is made"
   let looked = 0;
   page.f.load = async (...a: unknown[]) => { await load(...a); looked++; look(); };
   page.f.snapshot = () => { const s = snapshot(); if (!page.f.stream) { looked++; look(); queueMicrotask(look); } return s; };
+  // The row in My Worlds says what a press does here: it saves nothing into the shared world.
+  await page.until(() => page.label("fg-save"), 2000);
+  expect(page.label("fg-save")).toBe("Save a full copy");
   page.f.keeping.press("full-copy");
   expect(await page.until(() => { look(); return seen.at(-1) === "Lantern Tarn copy · " + (guest ? "Only in this browser" : "Only in this browser so far") && looked > 1; }), JSON.stringify([seen, page.said, page.warned])).toBe(true);
   expect(seen.map((s) => s.split(" · ")[0]).filter((n) => n !== "Lantern Tarn" && n !== "Lantern Tarn copy")).toEqual([]);

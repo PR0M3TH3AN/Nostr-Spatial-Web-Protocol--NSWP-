@@ -280,6 +280,11 @@ for (const what of ["when Claude is done", "on the way back to before Claude"]) 
   if (what.startsWith("when")) await page.f.keepAfter(); else expect(await page.f.goBack()).toBe(true);
   expect(await page.until(() => page.label("fg-since-line") === question, 15_000)).toBe(true);
   expect(await now()).toEqual([]);
+  // A row beside Claude that says "Save" or "Try again" isn't the answer to that.
+  page.f.saveNow();
+  expect(page.said.at(-1)).toBe(question + " My Worlds has both answers.");
+  await page.until(() => false, 500);
+  expect([page.label("fg-since-line"), await now()]).toEqual([question, []]);
   // What was built is on the device all the same, and one press brings it back.
   expect(small.raw.has(prefix + root)).toBe(true);
   await page.press("fg-since-back");

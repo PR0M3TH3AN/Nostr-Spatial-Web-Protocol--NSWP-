@@ -2047,7 +2047,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const { root } = f, row = rows.find((r) => r.root === root && !isBeside(r.world));
     return { account: !!who, kept: row?.event ? "account" : who && !held && (sending?.root === root || waiting?.info.root === root || inHand.has(root!)) ? "going" : row ? "device" : "none" };
   };
-  f.saveNow = () => save();
+  // The answer to a deletion is given where it is asked, never by a row that says something else.
+  f.saveNow = () => { const row = asksBack(); return row && row.world === active?.world ? c.say(question() + " My Worlds has both answers.") : save(); };
   /** What is on screen is kept neither on this device nor in the account. */
   const nowhere = () => f.unkept && !rows.some((r) => r.root === f.root);
   f.leavingCosts = () => costsSomething({
