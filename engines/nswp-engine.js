@@ -15505,6 +15505,12 @@ ${e.o.says}`;
   function forgetWish(controls2) {
     wishes.delete(controlsOf(controls2));
   }
+  var PANEL_WISH_MS = 3e3;
+  function forgetWishSoon(controls2) {
+    const c = controlsOf(controls2);
+    const wish = wishes.get(c);
+    if (wish) setTimeout(() => wishes.get(c) === wish && wishes.delete(c), PANEL_WISH_MS);
+  }
   function carryOutWish(controls2) {
     const c = controlsOf(controls2);
     const offer = offers.get(c);
@@ -19350,7 +19356,7 @@ ${e.o.says}`;
   var askWindow = () => lastShown;
   function watchWindowGone(win, gone) {
     const from = Date.now();
-    let seenOpen = false;
+    let seenOpen = !win.closed;
     const look = setInterval(() => {
       if (!win.closed) seenOpen = true;
       else if (seenOpen && Date.now() - from >= NOT_BEFORE_MS) {
@@ -19466,6 +19472,7 @@ ${e.o.says}`;
   var PAYING_MS = 1e5;
   var PANEL_UP_MS = 1e4;
   var SIGN_IN_GRACE_MS = 3e3;
+  var SIGN_IN_UNSEEN_MS = 6e4;
   var CLOSED_GRACE_MS = 500;
   var CLOSED_SAVING_MS = 1e4;
   function createWorldSigner(opts) {
@@ -19564,7 +19571,7 @@ ${e.o.says}`;
       endSignIn();
       signingInNow = true;
       markSigningIn(signInToken, true);
-      signInCap = setTimeout(endSignIn, ASK_PERSON_MS);
+      signInCap = setTimeout(endSignIn, opened?.closed ? SIGN_IN_UNSEEN_MS : ASK_PERSON_MS);
       if (opened)
         signInLook = watchWindowGone(opened, () => void (signInGrace = setTimeout(endSignIn, SIGN_IN_GRACE_MS)));
       changed();
@@ -20998,6 +21005,7 @@ ${e.o.says}`;
       was = signer.state;
       controls2.signal("signer");
     });
+    onClientSignIn((open3, _failed, allowed) => void (!open3 && !allowed && forgetWishSoon(controls2)));
     onHereAs(() => controls2.signal("signer"));
     onPassWait((began) => {
       const words2 = began ? waitWordsNow() : "";

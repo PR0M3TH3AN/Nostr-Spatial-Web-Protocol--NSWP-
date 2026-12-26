@@ -114,6 +114,16 @@ export function forgetWish(controls: Controls): void {
   wishes.delete(controlsOf(controls));
 }
 
+/** How long after a client's panel went, in milliseconds, a yes said in it may still be on its way. As for a window (signer.ts). */
+const PANEL_WISH_MS = 3000;
+
+/** The client's panel went without a yes: what they pressed goes with it a moment later, unless they press again. */
+export function forgetWishSoon(controls: Controls): void {
+  const c = controlsOf(controls);
+  const wish = wishes.get(c);
+  if (wish) setTimeout(() => wishes.get(c) === wish && wishes.delete(c), PANEL_WISH_MS);
+}
+
 /**
  * Told by You's sign-in row whenever who is signed in may have changed: carries out what was pressed before, where
  * that is an account now and not a guest. Null where there is nothing to do; else whether words about it were said.
