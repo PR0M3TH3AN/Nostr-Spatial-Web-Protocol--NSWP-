@@ -94,13 +94,29 @@ export class TreeBatches {
       worker.postMessage(ask);
     } catch {stop();}
   }
-  add(key:string,{shape,atlas,flex,card}:Result){
+  add(key:string,{shape,atlas,flex,card,mips}:Result){
     this.pending.delete(key);
     const material=this.base.clone();
-    material.onBeforeCompile=this.base.onBeforeCompile;
-    material.map=new T.DataTexture(atlas,128,256);
+    material.flatShading=false;
+    material.onBeforeCompile=(shader,renderer)=>{
+      this.base.onBeforeCompile(shader,renderer);
+      shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
+        bool blade = vMapUv.y < 0.;
+        vec2 tile = blade ? clamp(vec2(vMapUv.x,-.001-vMapUv.y),.002,.998) : fract(vMapUv);
+        tile.y = (blade ? .5 : 0.) + .5*clamp(tile.y,.002,.998);
+        // Gradients must be taken before wrapping, or each seam reads the coarsest mip.
+        diffuseColor *= textureGrad(map,tile,dFdx(vMapUv)*vec2(1.,.5),dFdy(vMapUv)*vec2(1.,.5));
+      `).replace("#include <normal_fragment_begin>",`
+        #include <normal_fragment_begin>
+        if(blade && !gl_FrontFacing){normal=-normal;diffuseColor.rgb*=vec3(.84,.90,.68);}
+      `);
+    };
+    const n=Math.sqrt(atlas.length/8);
+    material.map=new T.DataTexture(atlas,n,n*2);
+    material.map.wrapS=T.RepeatWrapping;
+    material.map.mipmaps=[{data:atlas,width:n,height:2*n},...mips];
     material.map.colorSpace=T.SRGBColorSpace;
-    material.map.generateMipmaps=true;
+    material.map.generateMipmaps=false;
     material.map.minFilter=T.LinearMipmapLinearFilter;
     material.map.magFilter=T.LinearFilter;
     material.map.needsUpdate=true;
@@ -108,8 +124,7 @@ export class TreeBatches {
     const solid=new T.BufferGeometry();
     solid.setIndex(new T.BufferAttribute(shape.index,1));
     solid.setAttribute("forgeFlex",new T.BufferAttribute(flex,2));
-    for(const k of ["position","color","uv"] as const)solid.setAttribute(k,new T.BufferAttribute(shape[k],k==="uv"?2:3));
-    solid.computeVertexNormals();
+    for(const k of ["position","color","normal","uv"] as const)solid.setAttribute(k,new T.BufferAttribute(shape[k],k==="uv"?2:3));
     // A hand-painted design key may span thousands of characters. Append
     // the batch suffix once per design rather than once per instance.
     this.ready.set(key,{shapeKey:key+"@shape",pictureKey:key+"@picture",solid,material,far:{card,material:cardMaterial(card,this.base)}});

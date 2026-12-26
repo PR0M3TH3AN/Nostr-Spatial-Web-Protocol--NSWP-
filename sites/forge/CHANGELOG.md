@@ -2,7 +2,7 @@
 
 ## Next
 
-- **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, three woodland mixes and controls for shaping individual trees. [Preview instructions](tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
+- **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, four woodland mixes, local descriptions, seasonal controls, branch drawing, surface painting and specimen export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves within the existing forest triangle budget. [Preview instructions](tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
 
 - **Forge can open worlds whose woods are saved as a rule.** Such a world says which plants grow in an area and how thick, and your device grows them, the same ones for everyone. That takes far less room than a list of every plant. Nothing plants them this way yet; that comes in the next update. A Forge page opened before this one says it needs a newer Forge.
 - **Forge: send a comment to an agent.** Every comment has **Send to an agent**. One press lays it ready in BitAgents, with your words, the lines, the spot, the view and the version of the world. It goes to an agent only when you send it from there. If it can't go, the Forge says why, and the comment stays in the list.

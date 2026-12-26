@@ -1,3 +1,6 @@
+import fernFalls from "../examples/fern-falls.wood.json" with {type:"json"};
+import seasons from "./tree-seasons.json" with {type:"json"};
+declare const __treePrompt:string;
 import { sketchTools } from "./tree-sketch-tools.js";
 import { surfaceTools } from "./tree-surface-tools.js";
 import { plantFile, openPlant, openWood, woodFile, saveDesign } from "./tree-files.js";
@@ -26,9 +29,9 @@ const groups = {
   "Habitat": {stubs:"Dead branches",stubLength:"Stub length",epiphytes:"Epiphytes",hostScale:"Host plant size"},
   "Details": {day:"Season day",bloom:"Fruit or flowers",bloomSize:"Size"},
 } as const;
-const sections=[...Object.keys(groups),"Custom limb","Draw","Surface","Files"] as const;
+const sections=[...Object.keys(groups),"Describe","Custom limb","Draw","Surface","Files"] as const;
 type Group=typeof sections[number];
-const treeOnly=["Custom limb","Draw","Site","Roots","Habitat"];
+const treeOnly=["Describe","Custom limb","Draw","Site","Roots","Habitat"];
 const around=<T>(list:readonly T[],v:T,delta=1)=>list[(list.indexOf(v)+list.length+delta)%list.length];
 export function mixWeights(weights:[Species,number][]):Sow["plants"]{
   const out:Sow["plants"]=[];
@@ -56,6 +59,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   const label=(k:Slot)=>k.slice(-1)+" · "+title(k,garden()[k]);
   let choosing=false,open=false,browse=false,query="",page=0,category="All",tab:Group="Shape";
   let found:number[]=[];
+  let donor:"barkFrom"|"leafFrom"|undefined;
   const active=()=>b.tool==="plant" && !b.pickPlant;
   const editing=()=>active() && isSlot(b.seed) && (open||!!selected());
   const list=()=>isLow(slot())?plants:trees;
@@ -80,7 +84,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     else s.paint={...(s.paint??original),garden:{...s.paint?.garden,[slot()]:next}};
   });
   const enter=(k:Slot,pick=false)=>{
-    plant(k);choosing=false;open=true;browse=pick;category="All";query="";tab="Shape";search();
+    plant(k);donor=undefined;choosing=false;open=true;browse=pick;category="All";query="";tab="Shape";search();
   };
   const start=(kinds:readonly Slot[])=>kinds.find(k=>garden()[k])??kinds[0];
   add({id:"fg-plant-studio",label:()=>editing()?"Close Tree Gen":"Tree Gen Studio",
@@ -102,7 +106,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     label:"New design",act:()=>enter(list().find(k=>!garden()[k])!,true)});
   add({id:"fg-plant-catalog",hidden:()=>!editing()||choosing,
     label:()=>browse?"Back · "+title(slot(),form()):(selected()?"Only this plant · ":"Change all "+slot().slice(-1)+" · ")+title(slot(),form()),
-    act(){browse=!browse;query="";category="All";search();}});
+    act(){donor=undefined;browse=!browse;query="";category="All";search();}});
   add({id:"fg-plant-search",kind:"field",label:"Search plants",holds:()=>query,fits:"plain",hidden:()=>!searching(),
     act(v){query=(v??"").slice(0,64);search();}});
   add({id:"fg-plant-family",label:()=>"Type · "+category,hidden:()=>!searching()||!isLow(slot()),
@@ -120,6 +124,10 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
         // Normalize to the species' native scale inside the existing Forge placement envelope.
         const height=designHeight(model);
         browse=false;
+        const source=donor;
+        donor=undefined;
+        if(source)return write({[source]:model});
+        if(selected())return write({model,height,fixed:1},true);
         return write({model,height},true);
       }});
   }
@@ -139,6 +147,45 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     add({id:"fg-plant-site-"+key,label:()=>name+" · "+options[form()[key]??0],
       hidden:()=>!setting()||isLow(slot())||(key==="host"?tab!=="Habitat"||!form().epiphytes:tab!=="Site"||!form().years),
       act:()=>write({[key]:((form()[key]??0)+1)%options.length})});
+  }
+  const describing=()=>setting()&&tab==="Describe"&&!isLow(slot());
+  let hint="",proposal:Growth|undefined,request=0,predicting=false;
+  add({id:"fg-plant-prompt",hidden:()=>!describing(),kind:"field",fits:"plain",
+    label:"Describe a tree in English",holds:()=>hint,
+    act(v){hint=(v??"").slice(0,256);proposal=undefined;request++;refresh();}});
+  add({id:"fg-plant-suggest",hidden:()=>!describing()||!hint.trim(),
+    label:()=>predicting?"Growing an idea…":"Suggest design",
+    async act(){
+      if(predicting)return;
+      const ticket=++request;
+      let worker:Worker|undefined,timer=0;
+      predicting=true;refresh();
+      try{
+        worker=new Worker(new URL(__treePrompt,document.baseURI),{type:"module"});
+        const job=worker;
+        const next=await new Promise<Growth|null>((resolve)=>{
+          timer=window.setTimeout(()=>resolve(null),12000);
+          job.onmessage=e=>resolve(e.data);
+          job.onerror=()=>resolve(null);
+          job.postMessage(hint);
+        });
+        if(ticket!==request)return;
+        if(!next)throw Error("Try a short description such as a tall English oak.");
+        proposal=next;
+      }catch(e){f.refuse((e as Error).message);}
+      finally{clearTimeout(timer);worker?.terminate();predicting=false;refresh();}
+    }});
+  add({id:"fg-plant-apply",hidden:()=>!describing()||!proposal||predicting,
+    label:()=>proposal?"Apply · "+title("treeA",proposal)+" · "+(proposal.height??100)/10+" m":"Apply",
+    act:()=>write({...proposal,...(selected()?{fixed:1}:{})},true)});
+  for(const [key,group,part] of [["barkFrom","Bark","Bark"],["leafFrom","Leaves","Leaves"]] as const){
+    const hidden=()=>!setting()||isLow(slot())||group!==tab;
+    add({id:"fg-plant-donor-"+key,hidden,label:()=>part+" · "+(models[form()[key]??-1]?.[0]??"Native"),
+      act(){donor=key;browse=true;query="";category="All";search();}});
+    add({id:"fg-plant-original-"+key,hidden:()=>hidden()||form()[key]===undefined,label:"Restore native "+part.toLowerCase(),
+      act:()=>write({[key]:undefined})});
+    add({id:"fg-plant-suggest-"+key,hidden:()=>!describing()||proposal?.[key]===undefined,kind:"line",
+      label:()=>part+" · "+models[proposal?.[key]??-1]?.[0],act(){}});
   }
   const files=()=>!setting()||tab!=="Files"||f.inXR;
   let busy=false;
@@ -190,7 +237,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   for(const [group,items] of Object.entries(groups))for(const [name,text] of Object.entries(items)){
     const k=name as keyof typeof growthRanges;
     const [min,max,base]=growthRanges[k];
-    slider("fg-plant-tg-"+k,text,()=>!setting() || group!==tab || (treeOnly.includes(group)&&isLow(slot())) ||
+    slider("fg-plant-tg-"+k,text,()=>!setting() || group!==tab || (k==="day"&&!seasons.includes(id())) || (treeOnly.includes(group)&&isLow(slot())) ||
       (group==="Site"&&k!=="years"&&!form().years) || (k==="stubLength"&&!form().stubs) || (k==="hostScale"&&!form().epiphytes),
       ()=>form()[k]??Math.max(min,base),n=>write({[k]:n}),k==="roots"?100:max,min,
       n=>["years","day","water"].includes(k)?(!n&&k!=="water"?"Off":String(n)):form()[k]===undefined && base<min?"Auto":n+(["yaw","hue","barkHue","sunAngle","slope","heading"].includes(k)?"°":["seed","limbs","divisions","teeth"].includes(k)?"":"%"));
@@ -225,6 +272,19 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
         }catch(e){f.refuse((e as Error).message);}
       }});
   }
+  const applyMix=async(text:string)=>{
+    const {next,sow}=openWood(text,garden());
+    await change(s=>{s.paint={...(s.paint??original),garden:next};});
+    if(sow.plants.every(([k])=>!isSlot(k)||JSON.stringify(garden()[k])===JSON.stringify(next[k]))){
+      presets=false;
+      load(sow);
+    }
+  };
+  add({id:"fg-plant-fern-falls",hidden:()=>!forest()||!presets,label:"Fern Falls · Pacific Northwest",
+    async act(){
+      try{await applyMix(JSON.stringify(fernFalls));}
+      catch(e){f.refuse((e as Error).message);}
+    }});
   const choices=[...slots,"oak","pine","fern","grass","coconut","treefern","banana","swordfern","longgrass","elephantear","bamboo"] as const;
   const visible=()=>choices.filter(k=>!isSlot(k)||garden()[k]||weights.some(([key])=>key===k));
   let mixPage=0;
@@ -255,10 +315,9 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     async act(_,file){
       try{
         const target=b.state;
-        const {next,sow}=openWood(await read(file),garden());
+        const text=await read(file);
         if(!forest()||target!==b.state)return;
-        await change(s=>{s.paint={...(s.paint??original),garden:next};});
-        if(sow.plants.every(([k])=>!isSlot(k)||JSON.stringify(garden()[k])===JSON.stringify(next[k])))load(sow);
+        await applyMix(text);
       }catch(e){f.refuse((e as Error).message);}
     }});
   let previous=0;

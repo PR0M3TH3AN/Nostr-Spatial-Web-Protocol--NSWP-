@@ -3407,6 +3407,17 @@ async function worldTrials() {
     const one=(await recipe()).studio;
     check("Art direction leaves the shared design untouched",one.plants[0].form.variant===1 && !one.paint.garden.treeA.variant,one.plants[0]);
     await pick("part");
+    await pick("section-describe");
+    const prompt=prop.locator('[data-id="fg-plant-prompt"]');
+    await prompt.fill("A 12 m English Oak with Silver Birch bark and Japanese Maple leaves, seed 42");
+    await prompt.press("Enter");
+    await pick("suggest");
+    await prop.locator('[data-id="fg-plant-apply"]').waitFor({state:"visible",timeout:18000});
+    await pick("apply");
+    const suggested=(await recipe()).studio.plants[0].form;
+    check("An offline prompt creates a local hybrid without retaining the text",
+      suggested.barkFrom===1&&suggested.leafFrom>1&&suggested.seed===42&&suggested.height===120&&!JSON.stringify(suggested).includes("English"),suggested);
+    await pick("part");
     await pick("section-surface");
     await pick("surface-add");
     await pick("surface-mode");

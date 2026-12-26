@@ -11,9 +11,9 @@ if (!repo || !/^[a-f0-9]{40}$/.test(commit)) throw Error("Give a source checkout
 const files = new Set();
 function copy(name) {
   if(files.has(name)) return;
-  if(!/^(src\/[\w/-]+\.js|docs\/phenology\/michigan-phenology\.json|LICENSE)$/.test(name)) throw Error(name);
+  if(!/^(src\/[\w/-]+\.js|docs\/phenology\/michigan-phenology\.json|editor\/tree-prompt\/(?:encoder\.js|design\.js|settings\.js|recipe\.js|english\.bin|NOTICE\.md|LICENSE-2\.0\.txt)|LICENSE)$/.test(name)) throw Error(name);
   files.add(name);
-  const data = execFileSync("git", ["-C",repo,"show",commit+":"+name], {encoding:"utf8",maxBuffer:4000000});
+  const data = execFileSync("git", ["-C",repo,"show",commit+":"+name], {encoding:name.endsWith(".bin")?null:"utf8",maxBuffer:4000000});
   const path = join(dir,name);
   mkdirSync(dirname(path),{recursive:true});
   writeFileSync(path,data);
@@ -22,6 +22,8 @@ function copy(name) {
 }
 for(const name of ["grow","lod","leaf-wind","rules","maps","catalog"]) copy("src/"+name+".js");
 copy("LICENSE");
+for(const file of ["encoder.js","recipe.js","english.bin","NOTICE.md","LICENSE-2.0.txt"])copy("editor/tree-prompt/"+file);
+const {phenologyId}=await import(pathToFileURL(join(dir,"src/phenology.js")));
 const {speciesCatalog} = await import(pathToFileURL(join(dir,"src/catalog.js")));
 const old = existsSync(catalog) ? JSON.parse(readFileSync(catalog,"utf8")) : {rows:[],variants:[]};
 const variants = old.variants;
@@ -35,6 +37,7 @@ const rows = names.map((name,i)=>{
   if(old.rows[i] && JSON.stringify(old.rows[i])!==JSON.stringify(row)) throw Error("Review changed recipe "+name);
   return row;
 });
+writeFileSync(join(here,"src/tree-seasons.json"),JSON.stringify(rows.flatMap(([name],i)=>phenologyId(name)?[i]:[]))+"\n");
 const manifest=join(dir,"files.txt");
 if(existsSync(manifest)) for(const name of readFileSync(manifest,"utf8").trim().split("\n"))
   if(!files.has(name) && /^src\/[\w/-]+\.js$/.test(name)) unlinkSync(join(dir,name));

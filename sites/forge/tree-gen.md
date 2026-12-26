@@ -9,6 +9,7 @@ Build the kit dependencies as usual. From the repository root, run these under t
 ```sh
 node --import tsx sites/forge/build.mjs --tree-gen
 npm run trial -- trials/forge.mjs --tree-gen
+npm run trial -- trials/forge.mjs --fern-falls
 ```
 
 The normal build includes the reader. Only the preview build enables the new Plant actions. Use a local throwaway map until all readers of format 25 ship together.
@@ -17,7 +18,13 @@ The normal build includes the reader. Only the preview build enables the new Pla
 2. Choose a species, click to plant, or drag to paint. Use **New design** for another population. **Next design** cycles through the designs already made. **Change all** replaces the selected shared design throughout the world.
 3. **Place one and edit** places an independent specimen at the next clear point even with a large brush. For a plant already in a wood, choose **Make unique · Pick** and touch its base. **Rejoin species** or **Return to forest** removes the override. **Copy to design** intentionally updates the shared design.
 4. Cycle **Adjust** for shape, trunk, bark, branches, leaves, leaf shape and flower or fruit settings. For a tree, choose **Custom limb**, select A, B or C and raise Length above zero. Set the attachment height, direction, rise, arch, thickness and shoots. Length zero hides the limb. Species use different growth rules. For instance, a ground-cover card has no editable trunk. **Exact rotation and size** turns off the placement jitter. The paint scale and any explicit scale on a root still apply.
-5. In **Forest**, choose **Woodland mixes** for oak and bluebells, mountain pines or a stream bank. Starters use existing matching designs and fill free slots. Or choose **Mix Tree Gen designs** for a custom mix. Canopy and cover are weighted separately. Set spacing, seed, variation, fringe and brush size, then drag. **Painted mix** cycles backward through saved strokes. **Load painted mix** copies a recipe for reuse. **Update painted mix** changes the chosen stroke, keeping its excluded roots.
+5. In **Forest**, choose **Woodland mixes** for oak and bluebells, mountain pines, a stream bank or Fern Falls. Starters use existing matching designs and fill free slots. Or choose **Mix Tree Gen designs** for a custom mix. Canopy and cover are weighted separately. Set spacing, seed, variation, fringe and brush size, then drag. **Painted mix** cycles backward through saved strokes. **Load painted mix** copies a recipe for reuse. **Update painted mix** changes the chosen stroke, keeping its excluded roots.
+
+## Fern Falls
+
+Open [the editable world](examples/fern-falls.json) with `?recipe=/examples/fern-falls.json` on a local preview. Choose **Explore** at the waterfall. Back in **Edit**, pick a planted tree to change one specimen or reuse the [eight-design mix](examples/fern-falls.wood.json) on another map. It combines Douglas fir, western hemlock, vine maple and western redcedar with two ferns, salal and lupines. An imported mix reuses matching designs and needs enough free slots for the rest.
+
+In **Adjust**, use **Describe** to suggest a design from an English phrase. A separate worker loads the local model on demand. Only the chosen parameters go into the save. Adjust the season, site, growth, roots or texture finish, draw a trunk and branches, or paint the bark and leaf maps. Texture edits are bounded recipes that can be changed again. Desktop file tools support individual plant and woodland JSON, a GLB of the plant and a PNG sheet of the distant views. Keep the JSON to keep editing the design.
 
 ## Saves and cost
 
@@ -27,11 +34,11 @@ Format 25 is shared with the Forge team's packed-size work. Coordinate the combi
 
 One lazy module worker grows each active design once per planting, coalesces pending slider edits and transfers geometry and image buffers. Temporary proxies keep plants visible while it works. The height used by the ground and collisions is decided before drawing. A finished mesh changes neither ground contacts nor saved plant decisions. The performance monitor waits for pending generation.
 
-Trees share the existing near limit of 40 models and 50,000 triangles before fades. Each generated near tree is capped at 4,200 triangles. Generated ground cover uses up to 1,100 triangles per near instance and an 18,000 triangle near budget. At distance a two-triangle card samples 25 rendered views of the design. The shadow pass uses a solid proxy. Active recipes each cost textures and draws, even when many trees share one recipe. Large mixed scenes still need headset measurements. Compare a repeated route, a stationary turn and broad strokes through woods against the same map and lighting on main. Record frame times, draws, triangles, memory and the transition back to close detail in Quest 3S and BitBrowser.
+Trees share the existing near limit of 40 models and 50,000 triangles. More central designs get priority and outgoing generated tree fades count toward the triangle total. Generated ground cover has an 18,000 triangle near budget. The first eight active designs have a 256 px map per surface and allow up to 9,000 triangles per tree or 2,800 per ground plant. Additional designs use 128 px maps and the original 4,200 / 1,100 triangle compact profile. The worker bakes surface relief and filters each atlas half separately. The shader interpolates bark coordinates before wrapping. At distance a two-triangle card samples 25 rendered views of the design. The shadow pass uses a solid proxy. Active recipes each cost textures and draws, even when many trees share one recipe. Large mixed scenes still need headset measurements. Compare a repeated route, a stationary turn and broad strokes through woods against the same map and lighting on main. Record frame times, draws, triangles, memory and the transition back to close detail in Quest 3S and BitBrowser.
 
 ## Updating the upstream code
 
-The [MIT generator](https://github.com/SamG-Coder/ProcThreeTree/tree/478bc102ddba6151a5f59dba212fcb350ad288f1) is pinned in `vendor/tree-gen/revision.txt`. Forge supplies its own UI, placement, materials, lighting, wind and LOD. The upstream app, authored scenes, model weights, export tools, freehand sketch editor, texture painting and shader graph editor are outside this integration.
+The [MIT generator](https://github.com/SamG-Coder/ProcThreeTree/tree/478bc102ddba6151a5f59dba212fcb350ad288f1) is pinned in `vendor/tree-gen/revision.txt`. Forge supplies its own UI, placement, materials, lighting, wind and LOD. Forge imports the generator and optional local English model. The standalone app, example scenes, general shader graph editor and non-plant assets stay upstream. Forge uses bounded sketch and paint controls and its own file formats.
 
 Fetch and review a specific upstream commit in a separate checkout. Run the importer in a clean branch. It imports the reviewed catalog to build the lookup tables.
 
@@ -39,7 +46,7 @@ Fetch and review a specific upstream commit in a separate checkout. Run the impo
 git -C /path/to/ProcThreeTree fetch origin
 node sites/forge/update-tree-gen.mjs /path/to/ProcThreeTree FULL_REVIEWED_COMMIT_SHA
 npm run typecheck
-npm run test:forge -- --maxWorkers=1 sites/forge/test/tree-gen.test.ts
+npm run test:forge -- --maxWorkers=1 sites/forge/test/tree-*.test.ts
 ```
 
 Omit the commit to reproduce the current pin. Check the vendor manifest, third-party license, frozen catalog prefix, growth stages, adapter option ordering and geometry fingerprints from every category. Review newly added models before extending the format bound in `tree-slots.ts`. Repeat the browser trial above and compare close, middle, far and overhead views. A fingerprint change needs investigation before a new rule can ship.

@@ -226,3 +226,20 @@ it("skips only empty air on broad, stacked brush passes and preserves the half-c
     expect(read.top(x,0)).toBe(hi);
   }
 });
+
+it("reuses a Tree Gen wood beside a sculpt and lifts only the reached roots on undo",()=>{
+  const state:Studio={...studio(),plants:[{kind:"treeA",x:-8000,z:-1},{kind:"treeA",x:96000,z:0}],
+    marks:[{kind:"forest",radius:5000,points:[[95000,4000,4000]],sow:{v:1,seed:907,plants:[["treeA",100],["plantA",100]]}}]};
+  let h=4000;
+  const ground=vi.fn((x:number)=>x<24000?h:4000);
+  const b=build(state,ground);
+  const before=snapshot(b);
+  for(h of [6700,4000]){
+    ground.mockClear();
+    b.refreshStroke(["-1,0,-1"],8000);
+    expect(ground.mock.calls.every(([x])=>x<24000)).toBe(true);
+    expect(snapshot(b)).toEqual(snapshot(build(state,ground)));
+    expect(b.planting.clear(-8,h/1000,-.001,1.65)).toBe(false);
+  }
+  expect(snapshot(b)).toEqual(before);
+});

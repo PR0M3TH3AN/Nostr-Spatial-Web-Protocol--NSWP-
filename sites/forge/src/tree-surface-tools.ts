@@ -104,9 +104,10 @@ function drawTexture(atlas:Uint8Array,stage:string,brush:Stroke|undefined,room:n
   dialog.style.cssText="margin:auto;padding:18px;background:#212121;color:#eee;border:1px solid #fff3;border-radius:12px;font:16px system-ui";
   dialog.setAttribute("aria-label","Paint "+stage+" texture");
   const title=document.createElement("div"),canvas=document.createElement("canvas");
-  canvas.width=canvas.height=128;
+  const n=Math.sqrt(atlas.length/8);
+  canvas.width=canvas.height=n;
   canvas.style.cssText="display:block;width:min(72vw,58vh,420px);margin:12px 0;background:#444;touch-action:none;cursor:crosshair";
-  const ctx=canvas.getContext("2d")!,image=ctx.createImageData(128,128);
+  const ctx=canvas.getContext("2d")!,image=ctx.createImageData(n,n);
   const offset=stage==="leaf"?image.data.length:0;
   const source=atlas.subarray(offset,offset+image.data.length);
   const [,,,,r,soft,color,opacity]=brush??[0,0,0,0,4,50,palette[0],95];

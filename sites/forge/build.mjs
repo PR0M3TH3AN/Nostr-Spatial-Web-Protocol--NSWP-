@@ -97,6 +97,16 @@ await build({
   outdir: out,
 });
 appendFileSync(join(out,"tree-worker.js.LEGAL.txt"),"\n"+readFileSync(join(dir,"vendor/tree-gen/LICENSE"),"utf8"));
+let promptFile="";
+if(process.argv.includes("--tree-gen")){
+  const prompt=await build({...common,entryPoints:[join(dir,"src/tree-prompt.ts")],
+    loader:{".bin":"binary"},write:false,outfile:"tree-prompt.js",legalComments:"inline"});
+  const js=prompt.outputFiles[0].contents;
+  promptFile="tree-prompt-"+createHash("sha256").update(js).digest("hex").slice(0,16)+".js";
+  writeFileSync(join(out,promptFile),js);
+  for(const file of ["NOTICE.md","LICENSE-2.0.txt"])
+    cpSync(join(dir,"vendor/tree-gen/editor/tree-prompt",file),join(out,"tree-prompt-"+file));
+}
 const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-worker.js"))).digest("hex").slice(0,16);
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
@@ -104,7 +114,7 @@ const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",

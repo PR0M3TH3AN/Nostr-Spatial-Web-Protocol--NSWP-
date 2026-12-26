@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, three woodland mixes and controls for shaping individual trees. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
+- **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, four woodland mixes, local descriptions, seasonal controls, branch drawing, surface painting and specimen export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves within the existing forest triangle budget. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
 
 - **A site can keep its large saves in a folder of its own among its visitor's files, once their sign-in offers it** (`signer.own`, `signer.useOwnFiles`;
   `packages/sdk/src/own-files.ts`, `protocol/10-identity.md`). Allowed once, it then saves with no question at each save. A version may build on earlier

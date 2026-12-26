@@ -1,5 +1,12 @@
 LICENSE
 docs/phenology/michigan-phenology.json
+editor/tree-prompt/LICENSE-2.0.txt
+editor/tree-prompt/NOTICE.md
+editor/tree-prompt/design.js
+editor/tree-prompt/encoder.js
+editor/tree-prompt/english.bin
+editor/tree-prompt/recipe.js
+editor/tree-prompt/settings.js
 src/attachments.js
 src/autumn.js
 src/bark-patterns.js

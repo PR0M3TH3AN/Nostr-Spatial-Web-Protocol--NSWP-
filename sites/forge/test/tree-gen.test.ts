@@ -137,8 +137,8 @@ it("keeps rule 1 shape fingerprints across upstream refreshes, including a hand-
   for(const [i,expected] of cases){
     const model=Math.max(0,i),kind=models[model][1]==="tree"?"treeA":"plantA";
     const form=i<0?{model,aspan:48,arise:30,barkType:5,leafForm:7,organ:2}:{model};
-    const {shape,card}=buildPlant({key:"check",kind,form});
-    expect(shape.index.length/3).toBeLessThanOrEqual(maxTriangles(kind==="plantA"));
+    const {shape,card}=buildPlant({key:"check",kind,form,compact:true});
+    expect(shape.index.length/3).toBeLessThanOrEqual(maxTriangles(kind==="plantA",true));
     expect(card.data.some((a,j)=>j%4===3&&a>102)).toBe(true);
     const digest=createHash("sha256").update(shape.position).update(shape.index).digest("hex").slice(0,16);
     expect(digest,models[model][0]).toBe(expected);

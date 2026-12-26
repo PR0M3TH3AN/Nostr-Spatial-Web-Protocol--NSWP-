@@ -48,9 +48,13 @@ export function readSurface(value:unknown):TreeSurface {
 
 // A soft capsule in texture pixels. Paint preserves the cutout silhouette.
 export function paintStroke(data:Uint8Array|Uint8ClampedArray,[x,y,u,v,r,soft,rgb,opacity]:Stroke,wrap:boolean) {
-  const n=128,dx=u-x,dy=v-y,len=dx*dx+dy*dy||1, feather=Math.max(.5,soft*r/100);
-  const left=Math.max(wrap?-n:0,Math.min(x,u)-r), right=Math.min(wrap?2*n-1:n-1,Math.max(x,u)+r);
-  const top=Math.max(wrap?-n:0,Math.min(y,v)-r), bottom=Math.min(wrap?2*n-1:n-1,Math.max(y,v)+r);
+  // Saves always use the same 128-cell grid. Scale texel centres, not
+  // corners, so the same branch marking stays put on either LOD.
+  const n=Math.sqrt(data.length/4),scale=n/128,offset=(scale-1)*.5;
+  x=x*scale+offset;y=y*scale+offset;u=u*scale+offset;v=v*scale+offset;r*=scale;
+  const dx=u-x,dy=v-y,len=dx*dx+dy*dy||1, feather=Math.max(.5,soft*r/100);
+  const left=Math.max(wrap?-n:0,Math.ceil(Math.min(x,u)-r)), right=Math.min(wrap?2*n-1:n-1,Math.floor(Math.max(x,u)+r));
+  const top=Math.max(wrap?-n:0,Math.ceil(Math.min(y,v)-r)), bottom=Math.min(wrap?2*n-1:n-1,Math.floor(Math.max(y,v)+r));
   for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
     const t=Math.max(0,Math.min(1,((i-x)*dx+(j-y)*dy)/len));
     const a=i-x-t*dx,b=j-y-t*dy,d=a*a+b*b;

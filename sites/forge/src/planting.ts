@@ -49,6 +49,8 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
 const groundBudget=18000,fadeLimit=4;
+// Continuous, stereo-shared importance avoids a hard cone at the edge of the view.
+const viewRank=(along:number,range:number)=>1-.34*along/Math.max(.01,range);
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
 export const oakNear = 12;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
@@ -409,29 +411,48 @@ export class Planting {
     for (const p of this.trunks) {
       const tall=tallness(p.kind);
       const m=p.matrix.elements;
-      const dx=m[12]-this.head.x,dy=m[13]+2.5*tall*p.size-this.head.y,dz=m[14]-this.head.z;
+      // A wide, low crown must not move its LOD centre high into the sky.
+      // Actual trunk height and spread affect the ranking independently.
+      const custom=isSlot(p.kind);
+      const half=custom?2.5*tall*m[5]*(p.form?.height??100)/100:2.5*tall*p.size;
+      const dx=m[12]-this.head.x,dy=m[13]+half-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
       if(range<radius*tall*p.size)miniature=false;
       const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
       p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
-      if(waiting && isSlot(p.kind))this.generated.consider(p.key,p.distance);
-      if(this.simple || p.distance>=(p.kind==="oak"?oakNear:treeNear))this.change(p,0,blend);
-      else this.closeTrees.push(p);
+      const close=!this.simple && p.distance<(p.kind==="oak"?oakNear:treeNear);
+      // Keep the same radius and peripheral overlap. In a dense mixed
+      // grove favour the centre of view when the detail slots run out.
+      if(custom && (waiting || close))p.distance*=viewRank(along,range);
+      if(waiting && custom)this.generated.consider(p.key,p.distance);
+      if(close)this.closeTrees.push(p);
+      else this.change(p,0,blend);
     }
     if(miniature!==this.miniature){
       this.miniature=miniature;
       for(const p of this.trunks)this.changedKeys.add(p.key);
     }
+    let spent=0,full=0;
     if(this.closeTrees.length){
       this.closeTrees.sort((a,b)=>a.distance-b.distance);
       // The nearest trees are whole, the others pictures of themselves. There is no simplified shape between the two.
-      let spent=0,full=0;
       for(const p of this.closeTrees){
         const n=this.weight(p),whole=full<treeCount && spent+n<=treeBudget;
         if(whole){full++;spent+=n;}
         this.change(p,whole?2:0,blend);
+      }
+    }
+    // A few extra detailed Tree Gen trees can cost almost another
+    // forest. Retain dissolves only while the outgoing meshes fit.
+    if(this.generated.active)for(const p of this.fading)if(p.previous===2){
+      const cost=this.weight(p);
+      if(spent+cost<=treeBudget)spent+=cost;
+      else{
+        p.previous=undefined;
+        this.fading.delete(p);
+        this.changedKeys.add(p.key);
       }
     }
     for (const p of this.localCover()) {
@@ -451,8 +472,9 @@ export class Planting {
       const next = custom || this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
         5 * reach * p.size, 13 * reach * p.size) : 2;
       if(custom){
-        const away=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z < -reach*p.size;
-        p.distance=(away?1000:0)+Math.sqrt(squared)/p.size*(p.detail===2?.86:1);
+        const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
+        const away=along < -reach*p.size,range=Math.sqrt(squared);
+        p.distance=(away?1000:0)+range/p.size*(p.detail===2?.86:1)*viewRank(along,range);
         if(waiting)this.generated.consider(p.key,p.distance);
         if(!this.simple && !away && next===2)this.closeCover.push(p);
         else this.change(p,0,false);

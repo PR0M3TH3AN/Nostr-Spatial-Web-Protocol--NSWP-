@@ -31,6 +31,7 @@ export const sites={
   host:["Mixed","Orchids","Bromeliads","Moss"]
 } as const;
 export const treeControls={
+  barkFrom:[0,2057,-1],leafFrom:[0,2057,-1],
   years:[0,500,0],soil:[0,4,0],terrain:[0,3,0],water:[0,80,24],sunlight:[0,100,85],
   fertility:[0,100,80],sunAngle:[0,359,30],wind:[0,100,15],
   slope:[0,60,0],heading:[0,359,0],exposure:[0,100,72],rootReach:[30,250,100],branching:[0,100,65],
@@ -55,6 +56,9 @@ export type Extra = keyof typeof controls;
 export function checkSlot(kind:Species,form:Growth) {
   if(!isSlot(kind))return;
   const id=form.model??(kind.startsWith("tree")?0:101), family=index[id];
+  for(const donor of [form.barkFrom,form.leafFrom]){
+    if(donor!==undefined && !(index[donor]>16))throw Error("Choose a tree as the texture source.");
+  }
   if(!family || (family>16)!==kind.startsWith("tree") || (form.variant??0)>=(family&15))
     throw Error("Choose a matching plant and growth stage.");
 }
