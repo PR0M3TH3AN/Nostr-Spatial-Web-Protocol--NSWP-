@@ -1,5 +1,5 @@
 import { LightingProbes,probeUniforms,probeLight } from "./lighting-probes.js";
-import {addCanopy} from "./canopy-shade.js";
+import {addCanopy,canopyPlaces} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
 import { Contacts } from "./contact.js";
 import { inWood, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
@@ -54,6 +54,16 @@ export class Shade {
   }
   canopy(x: number, z: number, r: number) {
     if(addCanopy(this.data,this.side,this.width.value,x,z,r))this.any.value=true;
+  }
+  /** The canopy again where these crowns went or came. `trees`: all that stand, in order. Roofs stay as they are. */
+  recanopy(changed: readonly [number, number, number][], trees: Iterable<readonly [number, number, number]>) {
+    const places=new Set<number>();
+    for(const [x,z,r] of changed)canopyPlaces(this.side,this.width.value,x,z,r,places);
+    if(!places.size)return;
+    for(const k of places)this.data[k]=0;
+    for(const [x,z,r] of trees)
+      if(changed.some(([u,v])=>Math.abs(x-u)<20&&Math.abs(z-v)<20)&&addCanopy(this.data,this.side,this.width.value,x,z,r,places))this.any.value=true;
+    this.finish();
   }
   cover(bounds: T.Box3, inverse: T.Matrix4, b: { x: number; z: number; w: number; d: number; y: number; h: number },rim?:Point[]) {
     const N=this.side,size=this.width.value/N,cell=(v:number)=>Math.max(0,Math.min(N-1,Math.floor(v/size+N/2)));
