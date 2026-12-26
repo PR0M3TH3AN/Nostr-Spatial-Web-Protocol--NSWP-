@@ -3369,10 +3369,17 @@ async function worldTrials() {
     await pick("studio");
     await shot("tree-library");
     await pick("result-0");
+    await pick("single");
     await page.mouse.click(542,360);
     const loaded=await h.until(async()=>(await drawn()).length,25000);
     check("Tree Gen grows from the Plant inspector",loaded && (await recipe()).format>=25,await drawn());
     await shot("tree-first");
+    const first=(await recipe()).studio?.plants;
+    check("Place one opens an independent design",first?.length===1 && first[0].form?.fixed===1,first);
+    await pick("variant");
+    const one=(await recipe()).studio;
+    check("Art direction leaves the shared design untouched",one.plants[0].form.variant===1 && !one.paint.garden.treeA.variant,one.plants[0]);
+    await pick("rejoin");
     await pick("next-empty");
     await pick("result-3");
     await pick("group-forest");
@@ -3382,8 +3389,23 @@ async function worldTrials() {
     const wood=(await recipe()).studio?.marks?.at(-1);
     check("Forest saves both designs as one stroke",wood?.sow?.plants.map(p=>p[0]).join()==="treeA,treeB",wood);
     await shot("tree-mix");
+    await pick("groves");
+    await pick("wood-0");
+    await page.mouse.click(474,396);
+    await frames(6);
+    const oakwood=(await recipe()).studio;
+    check("Woodland preset adds canopy and cover without changing the first stroke",
+      oakwood.marks.length===2 && oakwood.marks[1].sow?.plants.length===4 &&
+      oakwood.marks[0].sow.plants.length===2 && oakwood.paint.garden.treeB.model===3,oakwood.marks);
     await page.mouse.move(542,360);
-    for(const delta of [-600,-600,-600]){await page.mouse.wheel(0,delta);await frames(4);}
+    await page.mouse.down({button:"right"});
+    await page.mouse.move(567,166,{steps:5});
+    await page.mouse.up({button:"right"});
+    await page.mouse.move(542,360);
+    await page.mouse.wheel(0,-500);
+    await frames(6);
+    await shot("tree-grove");
+    for(const delta of [-600,-600]){await page.mouse.wheel(0,delta);await frames(4);}
     await shot("tree-close");
     check("Near view uses the generated mesh",await h.until(async()=>(await drawn()).some(([level])=>level===2),9000),await drawn());
     for(const delta of [800,800,800,800]){await page.mouse.wheel(0,delta);await frames(4);}

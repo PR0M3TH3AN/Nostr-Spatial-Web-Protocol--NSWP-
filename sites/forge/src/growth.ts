@@ -1,4 +1,4 @@
-import { controls, isSlot, checkSlot } from "./tree-design.js";
+import { controls, isSlot, checkSlot } from "./tree-slots.js";
 import { flora, isSpecies } from "./flora.js";
 import type { Plant } from "./voxel/studio.js";
 

@@ -16,7 +16,7 @@ import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, lands
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
-import { isSlot } from "../tree-design.js";
+import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
@@ -52,8 +52,8 @@ export { SCHEMA } from "./strokes.js";
  *  23: a number for every piece and stroke, and who made it (`made`), 2026-12-24. Read and kept; it isn't part of the world
  *      itself nor of its hash (lasting-table.ts), so `formatNeeded` never asks for it.
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
+ *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
  */
-/** Tree Gen slots, including in gardens and forest rules. */
 export const FORMAT = 25;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||

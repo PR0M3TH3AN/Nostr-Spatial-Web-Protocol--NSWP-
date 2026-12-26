@@ -502,6 +502,7 @@ export class Blockout {
   onSpawnPreview?: (spawn?:Spawn)=>void;
   private draftPlants?:Plant[];
   private plantGrid?:PlantGrid;
+  singlePlant=false;
   pickPlant=false;
   specimen?:number;
   get selectedPlant(){
@@ -727,8 +728,12 @@ export class Blockout {
       this.plantChanged=true;
       return;
     }
-    if(this.selectedPlant)return;
-    const r=this.plantRadius;
+    if(this.selectedPlant || this.singlePlant&&this.plantChanged)return;
+    if(this.singlePlant && list.filter(p=>p.form).length>=specimenLimit){
+      this.traceError="Eight unique plants already. Rejoin one to its species first.";
+      return;
+    }
+    const r=this.singlePlant?0:this.plantRadius;
     if (this.lastDab && (x-this.lastDab[0])**2+(z-this.lastDab[1])**2 < Math.min(r*.3,350)**2) return;
     this.lastDab=[x,z];
     if(kind==="erase"){
@@ -762,6 +767,10 @@ export class Blockout {
         if(!Number.isFinite(ground)||ground<waterHeight(this.plan,u,v)-30||
           ground/1000+h>ceiling(scale,this.maxHeightM)||!this.clear(u/1000,ground/1000,v/1000,h))continue;
         const plant = {kind,x:u,z:v,...(scale!==100?{scale}:{})};
+        if(this.singlePlant){
+          this.specimen=u*1048576+v;
+          Object.assign(plant,{form:{...this.state.paint?.garden?.[kind],fixed:1}});
+        }
         grid.add(plant);
         list.push(plant);
         left--;
@@ -2203,6 +2212,7 @@ export class Blockout {
     if(plants){
       if(!this.plantChanged)return this.state;
       if(this.pickPlant)this.pickPlant=false;
+      this.singlePlant=false;
       s.plants=plants;
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }

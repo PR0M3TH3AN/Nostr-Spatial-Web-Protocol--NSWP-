@@ -1,9 +1,10 @@
 import * as T from "three";
 import { cardMaterial } from "./plant-card-draw.js";
-import { isSlot } from "./tree-design.js";
+import { isSlot } from "./tree-slots.js";
 import type { Request, Result } from "./tree-worker.js";
 import type { Species } from "./flora.js";
 import type { Growth } from "./growth.js";
+declare const __treeVersion:string;
 type Entry = {
   solid: T.BufferGeometry;
   material: T.MeshLambertMaterial;
@@ -51,7 +52,7 @@ export class TreeBatches {
       console.warn("Tree Gen worker unavailable. Keeping basic plant shapes.");
     };
     try {
-      const worker=this.worker??=new Worker(new URL("./tree-worker.js",document.baseURI),{type:"module"});
+      const worker=this.worker??=new Worker(new URL("./tree-worker.js?v="+__treeVersion,document.baseURI),{type:"module"});
       worker.onerror=stop;
       worker.onmessage=({data}:{data:{key:string;result?:Result;error?:string}})=>{
         if(worker!==this.worker || this.busy!==data.key)return;

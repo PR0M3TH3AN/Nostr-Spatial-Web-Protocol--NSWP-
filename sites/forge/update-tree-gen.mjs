@@ -40,5 +40,11 @@ if(existsSync(manifest)) for(const name of readFileSync(manifest,"utf8").trim().
   if(!files.has(name) && /^src\/[\w/-]+\.js$/.test(name)) unlinkSync(join(dir,name));
 writeFileSync(manifest,[...files].sort().join("\n")+"\n");
 writeFileSync(pin,commit+"\n");
+// Append-only model ids and stage counts are part of the saved format.
+const index=rows.map(([,kind,,v])=>{
+  if(variants[v].length>15)throw Error("New growth stages need a newer reader.");
+  return (kind==="tree"?16:0)+variants[v].length;
+});
+writeFileSync(join(here,"src/tree-index.json"),JSON.stringify(index)+"\n");
 writeFileSync(catalog,'{"variants":'+JSON.stringify(variants)+',"rows":[\n'+rows.map(r=>JSON.stringify(r)).join(",\n")+"\n]}\n");
 console.log(commit,files.size,rows.length);

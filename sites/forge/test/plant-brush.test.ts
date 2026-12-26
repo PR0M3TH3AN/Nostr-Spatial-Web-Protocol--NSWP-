@@ -56,3 +56,12 @@ it("checks adjacent cells across drags and treats grass as a separate layer",()=
   expect(dab(b,"erase",250,-32,-32)).toHaveLength(2);
   expect(dab(b,"pine",250,-32,-32)).toHaveLength(3);
 });
+
+it("places one editable Tree Gen specimen even with a very wide brush",()=>{
+  const b=garden(100);
+  b.singlePlant=true;
+  const plants=dab(b,"treeZ",31000,2,3);
+  expect(plants).toHaveLength(1);
+  expect(b.selectedPlant).toMatchObject({x:2000,z:3000,kind:"treeZ",form:{fixed:1}});
+  expect(b.singlePlant).toBe(false);
+});

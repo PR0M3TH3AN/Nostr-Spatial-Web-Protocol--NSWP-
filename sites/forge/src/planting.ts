@@ -17,7 +17,7 @@ import {evergreen,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
 import {TreeBatches} from "./tree-batches.js";
-import {isSlot} from "./tree-design.js";
+import {isSlot} from "./tree-slots.js";
 import {PlantCards} from "./plant-cards.js";
 import type { Plant } from "./voxel/studio.js";
 import type { Ground } from "./voxel/sketch.js";

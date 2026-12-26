@@ -1,3 +1,10 @@
+import { trees, plants, type Slot } from "./tree-slots.js";
+
+const designs = Object.fromEntries([...trees,...plants].map(k=>{
+  const low=k.startsWith("plant"), name=(low?"Plant ":"Tree ")+k.slice(-1);
+  return [k,{low,spacing:low?1:3.6,height:low?1:10,real:100,name,action:"Plant "+name}];
+})) as Record<Slot,Flora>;
+
 /**
  * Every plant the Forge can grow. Saved worlds hold these names, so none is ever renamed or taken out, and packed
  * rows count by place, so a new one goes in at the end. It also needs a world format of its own (voxel/recipe.ts):
@@ -32,20 +39,7 @@ export const flora = {
   longgrass: { low: true, spacing: 0.6, height: 0.7, real: 100, grown: true, name: "Long grass", action: "Paint long grass" },
   elephantear: { low: true, spacing: 1.3, height: 1.5, real: 100, grown: true, name: "Elephant ear", action: "Plant elephant ear" },
   bamboo: { low: false, spacing: 3.5, height: 9, real: 100, grown: true, foot: 0.45, name: "Bamboo", action: "Plant bamboo" },
-  treeA: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree A", action: "Plant A" },
-  treeB: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree B", action: "Plant B" },
-  treeC: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree C", action: "Plant C" },
-  treeD: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree D", action: "Plant D" },
-  treeE: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree E", action: "Plant E" },
-  treeF: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree F", action: "Plant F" },
-  treeG: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree G", action: "Plant G" },
-  treeH: { low: false, spacing: 3.6, height: 10, real: 100, name: "Tree H", action: "Plant H" },
-  plantA: { low: true, spacing: 1, height: 1, real: 100, name: "Plant A", action: "Plant A" },
-  plantB: { low: true, spacing: 1, height: 1, real: 100, name: "Plant B", action: "Plant B" },
-  plantC: { low: true, spacing: 1, height: 1, real: 100, name: "Plant C", action: "Plant C" },
-  plantD: { low: true, spacing: 1, height: 1, real: 100, name: "Plant D", action: "Plant D" },
-  plantE: { low: true, spacing: 1, height: 1, real: 100, name: "Plant E", action: "Plant E" },
-  plantF: { low: true, spacing: 1, height: 1, real: 100, name: "Plant F", action: "Plant F" },
+  ...designs,
 } as const satisfies Record<string, Flora>;
 export type Species = keyof typeof flora;
 /** The largest scale a world may hold, and the largest there was before plants had real sizes. */

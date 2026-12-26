@@ -817,7 +817,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?(b.riverMode==="rock"?"Tap a rock to select · Drag to move":b.riverMode==="layer"?"Drag downhill over rock or water · [ ] for width":"Drag downhill · Trace over a ledge to make a waterfall"):b.layer==="pond"?(b.enclosePond?"Draw around it and let go · [ ] for bank width":"Drag to paint water · [ ] for width"):b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :
       tool==="erode" ? "Drag to weather · Repeat to deepen · Terrain → Natural ground for full coverage" :
-      tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.selectedPlant?"Editing one "+b.selectedPlant.kind+" · Choose a species to plant again":"Drag to paint · [ ] for brush radius" :
+      tool==="plant" ? b.pickPlant?"Tap the base of a plant to make it independent":b.singlePlant?"Tap open ground to place one plant":b.selectedPlant?"Editing one "+(isSlot(b.selectedPlant.kind)?treeName(b.selectedPlant.kind,b.selectedPlant.form):b.selectedPlant.kind)+" · Choose a species to plant again":"Drag to paint · [ ] for brush radius" :
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :

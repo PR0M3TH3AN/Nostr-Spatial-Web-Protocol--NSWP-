@@ -1,4 +1,4 @@
-import { isSlot, type Extra } from "./tree-design.js";
+import { isSlot, type Extra } from "./tree-slots.js";
 import { isGrown, isLow } from "./flora.js";
 import { oakStyle, oakStyles, growthRanges, type Growth } from "./growth.js";
 import { pavements, streets, lines } from "./road-data.js";
@@ -31,6 +31,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     label: () => (b.pickPlant ? "Tap base · Cancel" : b.selectedPlant ? "Choose another" : "Make unique · Pick"),
     on: () => b.pickPlant,
     act() {
+      b.singlePlant = false;
       b.pickPlant = !b.pickPlant;
       b.specimen = undefined;
       expanded = b.pickPlant;

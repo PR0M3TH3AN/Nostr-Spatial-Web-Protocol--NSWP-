@@ -1,5 +1,5 @@
 import {treeTools} from "./tree-tools.js";
-import {isSlot} from "./tree-design.js";
+import {isSlot} from "./tree-slots.js";
 import { AgentGuest } from "./agent-guest.js";
 import { Builder } from "./builder.js";
 import { near } from "./device.js";
@@ -750,7 +750,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   let erasingCover=false;
   const group=()=>forestActive()?"forest":(b.seed==="erase"?erasingCover:isLow(b.seed))?"cover":"trees";
   const plant=(kind:typeof b.seed)=>{
-    b.specimen=undefined;b.pickPlant=false;
+    b.specimen=undefined;b.pickPlant=false;b.singlePlant=false;
     f.setMode("off","plant");
     if(kind==="erase")erasingCover=group()==="cover";
     b.seed=kind;
@@ -762,10 +762,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else plant(key==="trees"?"oak":"grass");
     }});
   }
+  const inTreeGen=treeTools(f,add,environment.slider,change,plant,()=>c.add());
   for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":flora[kind].action,
-    hidden:()=>group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
+    hidden:()=>inTreeGen()||group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
       const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;
@@ -806,7 +807,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest"&&!m.sow).at(-1);
   add({id:"fg-plant-real",label:"Real-sized trees in last forest",hidden:()=>noForest()||!lastForest()||!!lastForest()!.real,
     act:()=>change(s=>{lastForest(s)!.real=true;})});
-  treeTools(f,add,environment.slider,change,plant,()=>c.add());
   plantTools(f,add,environment.slider,change);
   const geo=()=>b.state.paint?.geology??highland;
   const terrainSetting=(patch:Partial<Geology>)=>change(s=>{

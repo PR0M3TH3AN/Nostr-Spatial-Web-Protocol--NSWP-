@@ -1,31 +1,30 @@
 import library from "./tree-library.json" with { type: "json" };
 import type { Growth } from "./growth.js";
-import type { Species } from "./flora.js";
-
-// Slot keys, row numbers and variants are persistent. Updates may only append.
-// Keep a bounded palette even when an entire district is sown.
-export const trees = ["treeA","treeB","treeC","treeD","treeE","treeF","treeG","treeH"] as const;
-export const plants = ["plantA","plantB","plantC","plantD","plantE","plantF"] as const;
-export const slots = [...trees,...plants] as const;
-export type Slot = typeof slots[number];
-export const isSlot = (kind:string):kind is Slot => (slots as readonly string[]).includes(kind);
+import { trees,plants,type Slot } from "./tree-slots.js";
+import type { Sow } from "./sown.js";
+export * from "./tree-slots.js";
 export const models = library.rows as [string,string,number,number][];
 export const variants = (id:number) => library.variants[models[id][3]];
 export const idOf = (kind:string, f?:Growth) => f?.model ?? (kind.startsWith("tree") ? 0 : 101);
 export const title = (kind:string, f?:Growth) => models[idOf(kind,f)][0];
-export const controls = {
-  model:[0,models.length-1,-1], variant:[0,13,0], yaw:[0,359,0],
-  limbs:[1,20,0], divisions:[1,6,0], startAt:[2,85,0], lift:[0,150,-1],
-  bendBy:[0,200,-1], girth:[25,200,100], flare:[0,250,-1], cut:[0,100,0],
-  foliage:[0,100,100], blade:[30,200,100], autumn:[0,100,0],
-  hang:[0,200,-1], rough:[0,200,-1], noise:[0,200,-1],
-  barkHue:[-180,180,0], bloom:[0,80,-1], bloomSize:[30,200,100],
-  curl:[-40,45,-41], fold:[-45,65,-46], tilt:[-100,100,-101],
+
+// Templates fill only empty slots. A model with a hand-shaped form is never
+// silently substituted or changed under a previously painted wood.
+export const woods = {
+  "Oak and bluebells":[[0,72],[1,28],[173,60],[392,40]],
+  "Mountain pines":[[5,65],[3,35],[113,76],[121,24]],
+  "Stream bank":[[8,50],[2,30],[1,20],[142,60],[392,40]],
 } as const;
-export type Extra = keyof typeof controls;
-export function checkSlot(kind:Species,form:Growth) {
-  if(!isSlot(kind))return;
-  const id=idOf(kind,form);
-  if((models[id][1]==="tree")!==kind.startsWith("tree") || !variants(id)[form.variant??0])
-    throw Error("Choose a matching plant and growth stage.");
+export function woodDesigns(name:keyof typeof woods, garden:Partial<Record<Slot,Growth>>){
+  const next={...garden}, mix:Sow["plants"]=[];
+  for(const [model,weight] of woods[name]){
+    const layer=models[model][1]==="tree"?trees:plants;
+    const same=layer.find(k=>next[k] && idOf(k,next[k])===model);
+    const slot=same??layer.find(k=>!next[k]);
+    if(!slot)throw Error("No free designs for this mix. Choose an existing design instead.");
+    next[slot]??={model,height:designHeight(model)};
+    mix.push([slot,weight]);
+  }
+  return {next,mix};
 }
+export const designHeight=(id:number)=>Math.min(180,Math.max(30,Math.round(models[id][2]/(models[id][1]==="tree"?10:1))));

@@ -11,25 +11,44 @@ import { leafWind } from "../vendor/tree-gen/src/leaf-wind.js";
 // @ts-expect-error Unmodified upstream JS.
 import { generateMaps } from "../vendor/tree-gen/src/maps.js";
 import { takePictures } from "./plant-card.js";
-import { idOf, models, variants, type Slot } from "./tree-design.js";
+import { axes,finishes,idOf, models, variants, type Slot } from "./tree-design.js";
 import { growth, type Growth } from "./growth.js";
 import { flora,isLow } from "./flora.js";
 
 export type Request = {key:string;kind:Slot;form?:Growth};
 export type Result = ReturnType<typeof buildPlant>;
 export const maxTriangles = (low:boolean) => low ? 1100 : 4200;
+// Three independently adjustable limbs. Offsets are fractions of specimen height.
+// A span of zero removes a limb while preserving its other settings for later.
+export function branchSketch(f:Growth){
+  const branches=axes.flatMap((k,i)=>{
+    const span=f[`${k}span`];
+    if(!span)return [];
+    const yaw=(f[`${k}angle`]??0)*Math.PI/180;
+    const x=span*Math.cos(yaw)/100,z=span*Math.sin(yaw)/100,y=(f[`${k}rise`]??10)/100;
+    return [{id:i+1,t:(f[`${k}at`]??55)/100,points:[[x/2,y/2+(f[`${k}arch`]??0)/100,z/2],[x,y,z]],
+      width:(f[`${k}width`]??100)/100,shoots:f[`${k}shoots`]??4}];
+  });
+  return branches.length?{branches}:undefined;
+}
 export function buildPlant({kind, form}:Request) {
   const f=growth(form??{},kind), low=isLow(kind), id=idOf(kind,f), species=models[id][0];
   const variant=variants(id)[f.variant??0];
   const base=rules({species,...(low?{variant}:{habit:variant}),seed:f.seed??359});
   // Bound the source as well as the finished mesh. Some native models make hundreds of thousands of leaves.
-  const recipe=rules({...base,curveRes:.25,ringRes:.25,resolution:128,
+  const surface:Record<string,string>={};
+  for(const name of Object.keys(finishes) as (keyof typeof finishes)[]){
+    const value=f[name];
+    if(value)surface[name]=finishes[name][value];
+  }
+  const recipe=rules({...base,...surface,branchSketch:low?undefined:branchSketch(f),leafTeeth:f.teeth??base.leafTeeth,curveRes:.25,ringRes:.25,resolution:128,
     branches:Math.min(20,f.limbs??base.branches),forks:Math.min(6,f.divisions??base.forks),
     radius:base.radius*(f.girth??100)/100,
     density:Math.min(.95,base.density)*(f.foliage??100)/100,
     leafSize:base.leafSize*(f.blade??100)/100,organSize:base.organSize*(f.bloomSize??100)/100,
     ...Object.fromEntries(Object.entries({lift:f.lift,start:f.startAt,flare:f.flare,irregularity:f.rough,
-      trunkNoise:f.noise,bend:f.bendBy,droop:f.hang,autumn:f.autumn,surfaceRoots:f.roots,
+      scars:f.scars,lichen:f.lichen,grainLean:f.grain,grooveDepth:f.grooves,peelAmount:f.peel,
+      leafCup:f.cup,leafAge:f.age,leafSpacing:f.spacing,trunkNoise:f.noise,bend:f.bendBy,droop:f.hang,autumn:f.autumn,surfaceRoots:f.roots,
       leafTwist:f.tilt,leafCurl:f.curl,leafFold:f.fold,organDensity:f.bloom})
       .filter(([,v])=>v!==undefined).map(([k,v])=>[k,v!/100])),
     ...(f.cut?{cutHeight:f.cut}:{})});
@@ -56,9 +75,12 @@ export function buildPlant({kind, form}:Request) {
   const tint=new T.Color();
   // A few plants have an irreducible number of organs. Sample whole pairs of triangles across
   // the entire mesh, retaining each pair's UV seam and remapping only referenced vertices.
-  const ratio=Math.min(1,(maxTriangles(low)-4)/count(pieces));
+  // Preserve closed stems first. Thin paired foliage faces only after upstream LOD.
+  const budget=maxTriangles(low)-4, woodCost=bark.index!.count/3;
+  const keepWood=woodCost<=budget*.9;
   for(const [i,g] of [bark,leaf].entries()){
     const a=g.attributes, ix=g.index!, seen=new Map<number,number>();
+    const ratio=keepWood?(i?Math.min(1,(budget-woodCost)*3/ix.count):1):Math.min(1,budget/count(pieces));
     const vertex=(id:number)=>{
       let at=seen.get(id);
       if(at!==undefined)return at;

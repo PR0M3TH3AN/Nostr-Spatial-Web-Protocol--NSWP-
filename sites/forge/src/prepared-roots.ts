@@ -1,4 +1,4 @@
-import { isSlot } from "./tree-design.js";
+import { isSlot } from "./tree-slots.js";
 import { footOf, isGrown, isLow, ceiling, tallness } from "./flora.js";
 import type { Paint } from "./catalog.js";
 import { design, oakStyle, plantHeight, type Growth } from "./growth.js";

@@ -3,21 +3,23 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { plantTools } from "./garden-tools.js";
 import { growthRanges, type Growth } from "./growth.js";
 import { flora, isLow, type Species } from "./flora.js";
-import { idOf, isSlot, models, plants, slots, title, trees, variants, type Slot } from "./tree-design.js";
+import { woodDesigns,woods,designHeight,axes, finishes, limbSettings, idOf, isSlot, models, plants, slots, title, trees, variants, type Slot } from "./tree-design.js";
 import { original } from "./catalog.js";
 import type { Sow } from "./sown.js";
 
 declare const __treeGenWrite:boolean;
 // First deployment reads the format. Enable writing in preview builds, then after the reader has shipped.
-export const treeGenWrite = typeof __treeGenWrite === "undefined" || __treeGenWrite;
+export const treeGenWrite = typeof __treeGenWrite !== "undefined" && __treeGenWrite;
 const groups = {
   "Shape": {height:"Height",spread:"Spread",lean:"Lean",yaw:"Rotation",seed:"Seed"},
   "Trunk": {girth:"Thickness",flare:"Flare",bendBy:"Bend",noise:"Surface",roots:"Surface roots",barkHue:"Bark hue"},
+  "Bark": {scars:"Scars",lichen:"Lichen",grain:"Grain lean",grooves:"Groove depth",peel:"Peeling"},
   "Branches": {limbs:"Main limbs",divisions:"Forks",startAt:"First branch",lift:"Lift",rough:"Irregularity",cut:"Cut height"},
   "Leaves": {foliage:"Density",blade:"Leaf size",hang:"Droop",hue:"Leaf hue",autumn:"Autumn"},
-  "Details": {curl:"Curl",fold:"Fold",tilt:"Twist",bloom:"Fruit or flowers",bloomSize:"Size"},
+  "Leaf shape": {curl:"Curl",fold:"Fold",tilt:"Twist",cup:"Cup",age:"Age",teeth:"Teeth",spacing:"Spacing"},
+  "Details": {bloom:"Fruit or flowers",bloomSize:"Size"},
 } as const;
-type Group=keyof typeof groups;
+type Group=keyof typeof groups|"Custom limb";
 const around=<T>(list:readonly T[],v:T,delta=1)=>list[(list.indexOf(v)+list.length+delta)%list.length];
 export function mixWeights(weights:[Species,number][]):Sow["plants"]{
   const out:Sow["plants"]=[];
@@ -35,7 +37,7 @@ export function mixWeights(weights:[Species,number][]):Sow["plants"]{
 }
 export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeof plantTools>[2],
   change:Parameters<typeof plantTools>[3],plant:(kind:Species)=>void,refresh:()=>void){
-  if(!treeGenWrite)return;
+  if(!treeGenWrite)return ()=>false;
   const b=f.blockout;
   const garden=()=>b.state.paint?.garden??{};
   const selected=()=>b.selectedPlant;
@@ -74,14 +76,18 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   add({id:"fg-plant-studio",label:()=>editing()?"Close Tree Gen":"Tree Gen Studio",
     hidden:()=>!active() || !!selected() && !isSlot(b.seed),on:editing,
     act(){
-      if(editing()){open=false;browse=false;b.specimen=undefined;refresh();return;}
+      if(editing()){open=false;browse=false;b.specimen=undefined;b.singlePlant=false;refresh();return;}
       const k=isSlot(b.seed)?b.seed:start(b.seed!=="erase"&&isLow(b.seed)?plants:trees);
       enter(k,!garden()[k]);
     }});
   const setting=()=>editing()&&!browse;
 
-  add({id:"fg-plant-slot",hidden:()=>!setting()||!!selected(),
-    label:()=>"Design "+label(slot()),act:()=>enter(around(list(),slot()))});
+  const used=()=>list().filter(k=>garden()[k] || k===slot());
+  add({id:"fg-plant-single",hidden:()=>!setting()||!!selected(),
+    label:()=>b.singlePlant?"Tap ground · Cancel":"Place one and edit",on:()=>b.singlePlant,
+    act(){b.singlePlant=!b.singlePlant;refresh();}});
+  add({id:"fg-plant-slot",hidden:()=>!setting()||!!selected()||used().length<2,
+    label:()=>"Next design · "+label(slot()),act:()=>enter(around(used(),slot()))});
   add({id:"fg-plant-next-empty",hidden:()=>!setting()||!!selected()||!list().some(k=>!garden()[k]),
     label:"New design",act:()=>enter(list().find(k=>!garden()[k])!,true)});
   add({id:"fg-plant-catalog",hidden:()=>!editing(),
@@ -102,7 +108,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
         const model=row();
         if(model===undefined || !searching())return;
         // Normalize to the species' native scale inside the existing Forge placement envelope.
-        const height=Math.min(180,Math.max(30,Math.round(models[model][2]/flora[slot()].height)));
+        const height=designHeight(model);
         browse=false;
         return write({model,height},true);
       }});
@@ -112,7 +118,30 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   add({id:"fg-plant-variant",hidden:()=>!setting(),label:()=>"Growth · "+variants(id())[form().variant??0],
     act:()=>write({variant:((form().variant??0)+1)%variants(id()).length})});
   add({id:"fg-plant-part",hidden:()=>!setting(),label:()=>"Adjust · "+tab,
-    act(){tab=around(Object.keys(groups) as Group[],tab);refresh();}});
+    act(){
+      const tabs:Group[]=Object.keys(groups) as Group[];
+      if(!isLow(slot()))tabs.splice(tabs.indexOf("Branches")+1,0,"Custom limb");
+      tab=around(tabs,tab);refresh();
+    }});
+  const finishLabels={barkType:["Bark","Bark"],leafForm:["Leaf shape","Outline"],margin:["Leaf shape","Edge"],
+    venation:["Leaf shape","Veins"],arrangement:["Leaves","Arrangement"],organ:["Details","Flower or fruit"]};
+  for(const key of Object.keys(finishes) as (keyof typeof finishes)[]){
+    const options=finishes[key], [group,text]=finishLabels[key];
+    add({id:"fg-plant-tg-"+key,hidden:()=>!setting()||tab!==group,
+      label:()=>text+" · "+options[form()[key]??0],
+      act:()=>write({[key]:((form()[key]??0)+1)%options.length})});
+  }
+  let axis:typeof axes[number]="a";
+  const limbClosed=()=>!setting()||tab!=="Custom limb"||isLow(slot());
+  add({id:"fg-plant-axis",hidden:limbClosed,label:()=>"Limb · "+axis.toUpperCase(),
+    act(){axis=around(axes,axis);refresh();}});
+  const limbNames={span:"Length",at:"Attach height",angle:"Direction",rise:"Rise",arch:"Arch",width:"Thickness",shoots:"Shoots"};
+  for(const key of Object.keys(limbSettings) as (keyof typeof limbSettings)[]){
+    const [min,max,base]=limbSettings[key];
+    slider("fg-plant-axis-"+key,limbNames[key],()=>limbClosed()||key!=="span"&&!form()[`${axis}span`],
+      ()=>form()[`${axis}${key}`]??base,n=>write({[`${axis}${key}`]:n}),max,min,
+      n=>!n&&key==="span"?"Off":n+(key==="angle"?"°":key==="shoots"?"":"%"));
+  }
   add({id:"fg-plant-pose",hidden:()=>!setting()||tab!=="Shape",label:"Exact rotation and size",on:()=>!!form().fixed,
     act:()=>write({fixed:form().fixed?0:1})});
   for(const [group,items] of Object.entries(groups))for(const [name,text] of Object.entries(items)){
@@ -120,7 +149,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     const [min,max,base]=growthRanges[k];
     slider("fg-plant-tg-"+k,text,()=>!setting() || group!==tab,
       ()=>form()[k]??Math.max(min,base),n=>write({[k]:n}),k==="roots"?100:max,min,
-      n=>form()[k]===undefined && base<min?"Auto":n+(["yaw","hue","barkHue"].includes(k)?"°":["seed","limbs","divisions"].includes(k)?"":"%"));
+      n=>form()[k]===undefined && base<min?"Auto":n+(["yaw","hue","barkHue"].includes(k)?"°":["seed","limbs","divisions","teeth"].includes(k)?"":"%"));
   }
   add({id:"fg-plant-revert",hidden:()=>!setting(),label:"Reset adjustments",act:()=>write({model:id()},true)});
   add({id:"fg-plant-share",hidden:()=>!setting()||!selected(),label:()=>"Copy to design "+slot().slice(-1),
@@ -130,20 +159,44 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   const mixing=()=>forest()&&!!b.forestSow;
   let weights:[Species,number][]=[];
   const defaults=()=>slots.filter(k=>garden()[k]).map((k):[Species,number]=>[k,50]);
-  const load=(s:Sow)=>{b.forestSow=structuredClone(s);weights=structuredClone(s.plants);refresh();};
+  const load=(s:Sow)=>{mixPage=0;b.forestSow=structuredClone(s);weights=structuredClone(s.plants);refresh();};
   add({id:"fg-plant-sow",hidden:()=>!forest(),label:()=>mixing()?"Use classic forest":"Mix Tree Gen designs",on:mixing,
     act(){
       if(mixing()){b.forestSow=undefined;refresh();return;}
       const rows=defaults();
       load({v:1,seed:359,plants:mixWeights(rows.length?rows:[["treeA",50],["pine",50]])});
     }});
-  for(const k of [...slots,"oak","pine","fern","grass"] as const){
-    const weight=()=>weights.find(([key])=>k===key);
-    const hidden=()=>!mixing() || isSlot(k)&&!garden()[k]&&!weight();
+  let presets=false;
+  add({id:"fg-plant-groves",hidden:()=>!forest(),label:()=>presets?"Close woodland mixes":"Woodland mixes",
+    act(){presets=!presets;refresh();}});
+  for(const [i,name] of (Object.keys(woods) as (keyof typeof woods)[]).entries()){
+    add({id:"fg-plant-wood-"+i,label:name,hidden:()=>!forest()||!presets,
+      async act(){
+        try{
+          const {next,mix}=woodDesigns(name,garden());
+          await change(s=>{s.paint={...(s.paint??original),garden:next};});
+          if(!mix.every(([k])=>garden()[k]?.model===next[k as Slot]?.model))return;
+          presets=false;
+          load({v:1,seed:359,plants:mix});
+        }catch(e){f.refuse((e as Error).message);}
+      }});
+  }
+  const choices=[...slots,"oak","pine","fern","grass","coconut","treefern","banana","swordfern","longgrass","elephantear","bamboo"] as const;
+  const visible=()=>choices.filter(k=>!isSlot(k)||garden()[k]||weights.some(([key])=>key===k));
+  let mixPage=0;
+  const mixSize=4;
+  const pages=()=>Math.ceil(visible().length/mixSize);
+  add({id:"fg-plant-more-weights",hidden:()=>!mixing()||pages()===1,
+    label:()=>"Mix plants · "+(1+mixPage%pages())+" / "+pages(),
+    act(){mixPage=(mixPage+1)%pages();refresh();}});
+  for(let rowIndex=0;rowIndex<mixSize;rowIndex++){
+    const at=()=>visible()[mixPage%pages()*mixSize+rowIndex];
+    const weight=()=>weights.find(([key])=>at()===key);
+    const hidden=()=>!mixing()||!at();
     // Slider labels are constant in both palettes. Put the species and its normalized share beside each.
-    add({id:"fg-plant-share-"+k,hidden,kind:"line",act(){},label:()=>(isSlot(k)?label(k):flora[k].name)+" · "+(b.forestSow?.plants.find(([key])=>key===k)?.[1]??0)+"%"});
-    slider("fg-plant-ratio-"+k,"Weight",hidden,()=>weight()?.[1]??0,n=>{
-      const row=weight();
+    add({id:"fg-plant-share-"+rowIndex,hidden,kind:"line",act(){},label:()=>{const k=at();return !k?"":(isSlot(k)?label(k):flora[k].name)+" · "+(b.forestSow?.plants.find(([key])=>key===k)?.[1]??0)+"%";}});
+    slider("fg-plant-ratio-"+rowIndex,"Weight",hidden,()=>weight()?.[1]??0,n=>{
+      const k=at(),row=weight();if(!k)return;
       if(!n && !weights.some(([key,w])=>key!==k&&w))return f.refuse("Keep one plant in this mix.");
       if(row)row[1]=n;else weights.push([k,n]);
       b.forestSow!.plants=mixWeights(weights);refresh();
@@ -152,9 +205,15 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   for(const [key,name,min,max,base] of [["gap","Spacing",50,200,100],["vary","Size variation",0,50,20],["seed","Forest seed",0,999,359]] as const)
     slider("fg-plant-sow-"+key,name,()=>!mixing(),()=>b.forestSow?.[key]??base,
       n=>{b.forestSow![key]=n;refresh();},max,min,n=>String(n)+(key==="seed"?"":"%"));
-  const last=()=>b.state.marks?.filter(m=>m.sow).at(-1);
-  add({id:"fg-plant-reuse",hidden:()=>!forest()||!last(),label:"Load last painted mix",
+  let previous=0;
+  const saved=()=>b.state.marks?.filter(m=>m.sow)??[];
+  const last=()=>saved().at(-1-previous%saved().length);
+  add({id:"fg-plant-prev-mix",hidden:()=>!forest()||saved().length<2,
+    label:()=>"Painted mix · "+(saved().length-previous%saved().length)+" of "+saved().length,
+    act(){previous=(previous+1)%saved().length;refresh();}});
+  add({id:"fg-plant-reuse",hidden:()=>!forest()||!last(),label:"Load painted mix",
     act(){const {without,...s}=last()!.sow!;load(s);}});
-  add({id:"fg-plant-retouch",hidden:()=>!mixing()||!last(),label:"Update last painted mix",
-    act:()=>change(s=>{const m=s.marks!.filter(m=>m.sow).at(-1)!;m.sow={...structuredClone(b.forestSow!),without:m.sow?.without};})});
+  add({id:"fg-plant-retouch",hidden:()=>!mixing()||!last(),label:"Update painted mix",
+    act:()=>change(s=>{const m=s.marks![b.state.marks!.indexOf(last()!)];m.sow={...structuredClone(b.forestSow!),without:m.sow?.without};})});
+  return editing;
 }
