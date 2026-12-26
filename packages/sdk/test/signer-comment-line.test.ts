@@ -70,6 +70,7 @@ it("their yes is asked on the sign-in address's own page, opened once", async ()
   const may = signer.commentLine!.allow();
   await settled();
   expect(last()).toMatchObject({ t: "agentsAllow" });
+  expect(last()).not.toHaveProperty("start");
   const { id: ask } = last();
   say({ t: "asking", id: ask });
   say({ t: "asking", id: ask });
@@ -80,6 +81,16 @@ it("their yes is asked on the sign-in address's own page, opened once", async ()
   await settled();
   say({ t: "refused", id: last().id, why: "declined" });
   expect(await no).toBe(false);
+});
+
+it("that a new session may be started too is asked for in the same way, at the same press", async () => {
+  const may = signer.commentLine!.allow({ start: true });
+  // Within the press itself: a window opened later is held back.
+  expect(last()).toMatchObject({ t: "agentsAllow", start: true });
+  say({ t: "asking", id: last().id });
+  expect(opened).toHaveBeenCalledTimes(1);
+  say({ t: "agents-allowed", id: last().id });
+  expect(await may).toBe(true);
 });
 
 it("a yes given before and read only after the question shuts the page just opened, and no other", async () => {

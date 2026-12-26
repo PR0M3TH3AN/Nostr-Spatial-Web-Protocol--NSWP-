@@ -48,6 +48,7 @@
   "tabs": {
     "visitor": [
       "you",
+      "agents",
       "figure",
       "bag",
       "wallet",
@@ -569,6 +570,15 @@
               {
                 "id": "you-x",
                 "label": "Row you-x"
+              }
+            ]
+          },
+          {
+            "id": "agents",
+            "rows": [
+              {
+                "id": "agents-x",
+                "label": "Row agents-x"
               }
             ]
           },

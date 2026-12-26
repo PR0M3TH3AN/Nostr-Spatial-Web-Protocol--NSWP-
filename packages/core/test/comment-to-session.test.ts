@@ -20,6 +20,44 @@ it("reads the list as names and handles, the last used first, and drops what it 
   expect(readCommentSessions({ computers: "none" })).toBeNull();
 });
 
+it("says of a session whether it can build only where the list does, in its two words", () => {
+  const got = readCommentSessions({ computers: [{ name: "Desk", sessions: [session(1, 4, { builds: "yes" }), session(2, 3, { builds: "no" }), session(3, 2), session(4, 1, { builds: true })] }] })!;
+  expect(got.computers[0]!.sessions.map((s) => s.builds)).toEqual(["yes", "no", undefined, undefined]);
+  expect(got.computers[0]!.sessions[3]).not.toHaveProperty("builds");
+});
+
+it("says for which world a session was started, read as a comment's own world is, or not at all", () => {
+  const world = { site: "https://forge.example", name: "Harbor", id: "harbor-1", address: "37300:ab:harbor" };
+  const got = readCommentSessions({ computers: [{ name: "Desk", sessions: [
+    session(1, 5, { builds: "yes", buildsIn: { ...world, folder: "/home/someone" } }), session(2, 4, { buildsIn: { site: world.site, name: "Harbor" } }),
+    session(3, 3, { buildsIn: { ...world, site: "https://forge.example/path" } }), session(4, 2, { buildsIn: { site: world.site } }), session(5, 1, { buildsIn: "Harbor" }),
+  ] }] })!;
+  expect(got.computers[0]!.sessions.map((s) => s.buildsIn)).toEqual([world, { site: world.site, name: "Harbor" }, undefined, undefined, undefined]);
+  expect(got.computers[0]!.sessions[4]).not.toHaveProperty("buildsIn");
+});
+
+it("reads the new sessions a computer can start, each handle once, and only of a kind it knows", () => {
+  const start = (n: number, over = {}) => ({ id: handle(n), kind: "claude", ...over });
+  const got = readCommentSessions({ computers: [
+    { name: "Desk", sessions: [session(1, 4)], starts: [start(9, { path: "/home" }), start(1), start(9), start(8, { kind: "other" }), start(7, { id: "new" })] },
+    { name: "Lap", sessions: [], starts: "yes" }, { name: "Old", sessions: [] },
+  ] })!;
+  expect(got.computers[0]!.starts).toEqual([{ id: handle(9), kind: "claude" }]);
+  for (const c of got.computers.slice(1)) expect(c).not.toHaveProperty("starts");
+  // That they are still to be asked is said by `true` alone.
+  const asks = (ask: unknown) => readCommentSessions({ computers: [{ name: "Desk", sessions: [], starts: [start(9, { ask })] }] })!.computers[0]!.starts;
+  expect(asks(true)).toEqual([{ id: handle(9), kind: "claude", ask: true }]);
+  for (const ask of [false, "true", 1, null, {}]) expect(asks(ask)).toEqual([{ id: handle(9), kind: "claude" }]);
+  // The comment's answer names the one it started, by a handle and nothing else.
+  expect(readCommentStanding({ id, step: "given", session: handle(5) })).toEqual({ id, step: "given", session: handle(5) });
+  expect(readCommentStanding({ id, step: "given", session: "new" })).toEqual({ id, step: "given" });
+  // Why none was started: two words, and only where that is the step.
+  expect(readCommentStanding({ id, step: "limited", why: "building" })).toEqual({ id, step: "limited", why: "building" });
+  expect(readCommentStanding({ id, step: "limited", why: "seat" })).toEqual({ id, step: "limited", why: "seat" });
+  expect(readCommentStanding({ id, step: "limited", why: "full" })).toEqual({ id, step: "limited" });
+  expect(readCommentStanding({ id, step: "given", why: "many" })).toEqual({ id, step: "given" });
+});
+
 it("never reads a step it doesn't know as sent, nor as not sent", () => {
   expect(readCommentStanding({ id, step: "given", again: true, text: "x" })).toEqual({ id, step: "given", again: true });
   expect(readCommentStanding({ id, step: "delivered" })).toEqual({ id, step: "unsure" });
@@ -28,7 +66,8 @@ it("never reads a step it doesn't know as sent, nor as not sent", () => {
 
 it("goes there and back through the signer's own readers", () => {
   const c = comment();
-  for (const ask of [{ t: "agents", id: "g1" }, { t: "agentsAllow", id: "g2" }, { t: "agentsSend", id: "g3", to: handle(1), comment: c, points: 900 }, { t: "agentsComments", id: "g4", ids: [id] }] as const) expect(readSignerRequest(signerMessage(ask as never))).toEqual(ask);
+  for (const ask of [{ t: "agents", id: "g1" }, { t: "agentsAllow", id: "g2" }, { t: "agentsAllow", id: "g2", start: true }, { t: "agentsSend", id: "g3", to: handle(1), comment: c, points: 900 }, { t: "agentsComments", id: "g4", ids: [id] }] as const) expect(readSignerRequest(signerMessage(ask as never))).toEqual(ask);
+  for (const start of [false, "yes", 1]) expect(readSignerRequest(signerMessage({ t: "agentsAllow", id: "g2", start } as never))).toEqual({ t: "agentsAllow", id: "g2" });
   expect(readSignerRequest(signerMessage({ t: "agentsSend", id: "g3", to: "me", comment: c }))).toBeNull();
   expect(readSignerRequest(signerMessage({ t: "agentsComments", id: "g4", ids: Array(21).fill(id) }))).toBeNull();
   const replies: SignerReply[] = [

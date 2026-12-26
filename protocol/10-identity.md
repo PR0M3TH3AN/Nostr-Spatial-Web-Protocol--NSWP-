@@ -845,7 +845,12 @@ always will. A world can put them to the visitor instead:
   said as not finished; with `words`, the world shows the words and adds
   nothing about money. `why: "unclear"` is never read as a no: they said
   yes, and the sign-in address doesn't know how it ended, so the world says
-  what it says when nothing was heard. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
+  what it says when nothing was heard. Where the sign-in address's page is
+  closed with nothing said, the same holds from that moment: the world gives
+  it a few seconds to say how it ended (`why: "declined"` where nothing was
+  paid), then says that it isn't known yet, still takes an answer that comes,
+  and offers no new payment before it was looked up: `have` for a purchase, their wallet
+  for the rest. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
 - **A question that wasn't put.** `refused` with `why: "open"` says that this
   question was never put to the person, since an earlier one of the same
   page's is still open, and `words` what to do. The earlier one goes on, and

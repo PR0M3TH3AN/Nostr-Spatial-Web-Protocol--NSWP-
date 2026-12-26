@@ -2654,7 +2654,7 @@ Press **Join room** once more if you want to be with others again.
 
 You asked why BitAgents only works in your room. In BitBrowser it now opens in every world on the new kit.
 
-1. Go to the Grove in VR. Open the menu, then **Travel**, then **BitAgents**. The row no longer says "opens in your room".
+1. Go to the Grove in VR. Open the menu, then **BitAgents**, right beside **Travel**, then **Open BitAgents**. (Up to kit 0.183.0 it is a row under **Travel**.)
 2. Your agents open over the Grove. Write one line to an agent and send it.
 3. Close the window.
 
