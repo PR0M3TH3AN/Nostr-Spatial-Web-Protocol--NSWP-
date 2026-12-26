@@ -48,7 +48,7 @@ describe("the Following tab while the list is looked for", () => {
   it("is there from the first look, also in the menu of the visitor's client", () => {
     const t = tab();
     expect(t.looks.length).toBe(1);
-    expect(t.above()?.rows.map((r) => r.label)).toEqual(["Looking for who you follow."]);
+    expect(t.above()?.rows.map((r) => r.label)).toEqual(["Getting your list…"]);
     // Said once, not in the note and again in the row.
     expect(t.own()?.note).toBe("");
     expect(t.own()?.items[0]).toMatchObject({ id: "following-looking", kind: "line" });
@@ -77,7 +77,8 @@ describe("the Following tab while the list is looked for", () => {
     t.looks.splice(0)[0]!(null);
     await settle();
     expect(t.rows()).toEqual(["following-again"]);
-    expect(t.own()?.note).toBe("Who you follow couldn't be looked for just now.");
+    expect(t.own()?.items[0]?.label).toBe("Try again");
+    expect(t.own()?.note).toBe("Your list couldn't be read just now.");
     t.controls.run("following-again");
     await settle();
     expect(t.rows()).toEqual(["following-looking"]);

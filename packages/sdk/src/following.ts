@@ -159,7 +159,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
             : follows === null
               ? looking
                 ? "" // its row says so
-                : "Who you follow couldn't be looked for just now."
+                : "Your list couldn't be read just now."
               : follows.length === 0
                 ? "You follow nobody yet. Follow someone from their card in People, or by their key. Who you follow is public."
                 : `You follow ${follows.length === 1 ? "1 person" : `${follows.length} people`}. Select one to see who they are. It is your own Nostr follow list, and it is public.`,
@@ -212,12 +212,12 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
       }
       // A row, and not the note alone: the menu of the visitor's client shows no tab of a world's that has no row
       // (menu-above.ts), and so left this one for another while the list was on its way.
-      if (looking) add({ id: "following-looking", kind: "line", icon: "list", label: "Looking for who you follow.", act: () => {} });
+      if (looking) add({ id: "following-looking", kind: "line", icon: "list", label: "Getting your list…", act: () => {} });
       else {
         add({
           id: "following-again",
           icon: "turn",
-          label: "Look again",
+          label: "Try again",
           act: () => {
             looked = false;
             refresh();
