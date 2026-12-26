@@ -87,6 +87,7 @@ try {
   await b.button(/^Old mill ·/).waitFor();
   console.log("another browser sees it deleted, and brings it back");
 
+  await a.panel.locator("details:not([open]) summary").click();
   await a.button("Refresh My Worlds").click();
   await a.button(/^Old mill ·/).waitFor();
   console.log("the first browser takes that up");

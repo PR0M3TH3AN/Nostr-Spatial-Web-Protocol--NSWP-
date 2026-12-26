@@ -52,11 +52,13 @@ export function begunAt(text: string | null, root: string): number | undefined {
   }
 }
 
-/** Writes the drawing as it is now, and with it its day and the world it goes on from. With no room for both the drawing alone is kept. */
-export async function writeDrawing(store: { getItem(key: string): string | null; write(prefix: string, entries: [string, string][]): Promise<void> }, prefix: string, root: string, text: string, begun?: number, from?: From) {
+/** Writes the drawing as it is now, and with it its day and the world it goes on from. With no room for both the drawing alone is kept.
+ * `edits`: the entries of the changes in it that this device doesn't have yet (stream-writer.ts). Then it is all of it or nothing. */
+export async function writeDrawing(store: { getItem(key: string): string | null; write(prefix: string, entries: [string, string][]): Promise<void> }, prefix: string, root: string, text: string, begun?: number, from?: From, edits: [string, string][] = []) {
   const drawing: [string, string][] = [[prefix + root, text], [prefix + "last", root]], slot = prefix + "begun";
   // Something that changes it without a stroke, as another size, has no day yet.
   const day = begun ?? from?.at;
+  if (edits.length) return store.write(prefix, [...drawing, ...(day || store.getItem(slot) ? [[slot, day ? begunText(day, root, from) : ""] as [string, string]] : []), ...edits]);
   if (!day && !store.getItem(slot)) return store.write(prefix, drawing);
   try {
     await store.write(prefix, [...drawing, [slot, day ? begunText(day, root, from) : ""]]);

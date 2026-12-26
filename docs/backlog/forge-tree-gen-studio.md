@@ -17,16 +17,21 @@ Tree Gen Studio is under the MIT license, so its code may be used with its notic
 - [ ] Check terrain stroke timing, real wrist interaction and frame times on Quest 3S.
 - [ ] Extend scene drag handles to all supported selections, with cancel and ground snap.
 
-## What else is moving in Forge meanwhile
+## Plant menu review
 
-The branch starts from today's main. These pieces are on their way into main and touch the same files. Join main again before asking for a merge.
+The first choice is what to do. Place one plant and edit it, or paint a wood. Use the existing inspector and wrist controls. Show six named pictures at a time, with search, Trees, Plants, Grasses and My designs. Keep the names usable while a worker makes one picture at a time. Cache at most 24 pictures separately from the plants in the scene. Show shaping and surface tools only when editing a design. Make it clear whether a change affects one specimen or all instances of a shared design.
 
-| Where | What changes |
-|---|---|
-| `sites/forge/src/blockout.ts` | After a stroke only the plants under it have their height read again. `planted` holds the world whose ground they stand on, and `refreshPlants` forgets it. |
-| `sites/forge/src/forge.ts` | The same, for the shore, and ground made ready under a resting brush. |
-| `sites/forge/src/worlds.ts` | The new display of where a world is saved. |
-| `sites/forge/src/voxel/recipe.ts` | Format 25, shared: see below. |
+Start a forest from a preset, Fern Falls or a previously painted mix. Adjust canopy and ground cover weights separately and keep the seed so the same stroke draws the same wood again. The world season uses the species calendar where available, with autumn colour on compatible trees. Native preserves the original look. Respect individually set dates and colours. Strength, direction and gusts use the same wind as Sky. Keep file import and export on desktop.
+
+The review branch includes the planting and gated writer work at `17df66c1`. The [placement test](../../sites/forge/test/few-plants.test.ts) compares incremental updates with full planting and reopening across a four-way seam. Outcrops follow the changed bed without stamping a second forest mask. Preview formats 27–29 need compatible readers before release. Packed sizes reserve 26. Test brush latency and both Fern Falls LOD settings on a physical Quest 3S before accepting the 72 fps target.
+
+## Move, turn and scale review
+
+Use one set of handles on the active selection. Show axis arrows for Move, a ring for Turn and a uniform grip for Scale. Size them to stay easy to hit as the editor zooms. A mouse or trigger press captures one handle until release. Measure displacement from the original pose, preview locally and commit one undoable edit on release. Cancel, tracking loss or a selection change restores the original. Give the wrist menu priority while pointing at it.
+
+Share the same allowed operations and validation with the inspector and wrist step controls. Offer coarse and fine increments for exact placement. Hide axes or rotations the selected object cannot store. Show metres, degrees or percent during a drag. Keep ground snap and vertical offset distinct. Preserve a hand-edited tree when its source forest regenerates, without leaving a duplicate.
+
+The separate step-control prototype does not yet provide direct scene dragging. Before integration, check the pinned specimen rules on both planting paths and vertical offsets after ground changes with the planting owner. Test undo, redo, reload, selection through LOD changes, interrupted grabs and both controller hands. Keep idle costs independent of scene size and recheck the same stroke and headset budgets.
 
 ## What has to hold
 

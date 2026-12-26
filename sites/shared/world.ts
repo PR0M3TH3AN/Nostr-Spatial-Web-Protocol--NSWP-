@@ -1754,11 +1754,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A row to type in, and the chat panel, ask for words on the headset's own keyboard (panels, below).
   const palette = (section: string) => section === "forge" && controls.menuOf === "world" && !!handle.xrEditor?.();
   const paletteOpen = (): boolean => xrConsole.open && palette(xrConsole.section);
+  // Worlds shares the wrist's slider capture. It remains modal, so a
+  // press beside the panel never becomes an edit to the open landscape.
+  const wristSheet = (section: string) => palette(section) ||
+    (cfg.site === "forge" && section === "my-worlds" && controls.menuOf === "world" && !!handle.xrEditor?.());
   const toolActive = () => {
     const mode = handle.xrEditor?.();
     return mode === "tool" || mode === "overview";
   };
-  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: palette, reading: () => [...signs, ...readables], ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
+  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: wristSheet, reading: () => [...signs, ...readables], ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
   scene.add(xrConsole.group);
   /** "Your look"'s body beside the headset's menu, where this page offers the editor (a trial's, for now). */
   let lookBeside: LookBeside | null = null;
@@ -2322,7 +2326,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const drag = sliderDrag;
     if (!drag) return;
     if (release || !renderer.xr.isPresenting || !drag.pose.visible || crossing.state !== "none" ||
-        !paletteOpen() || panels?.keyboard.open || panels?.library.showing) {
+        !xrConsole.open || !wristSheet(xrConsole.section) || panels?.keyboard.open || panels?.library.showing) {
       sliderDrag = undefined;
       if (!release) return;
     }

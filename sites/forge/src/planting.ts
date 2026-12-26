@@ -9,7 +9,7 @@ import { detailAt, type Detail } from "./detail.js";
 import {oak} from "./oak.js";
 import type {Growth} from "./growth.js";
 import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
-import { WoodShade, woodPars, woodVertex } from "./wood-shade.js";
+import { woodAt, woodMap, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
 import {windGLSL,type Wind} from "./wind.js";
 import * as T from "three";
 import { LeafPictures } from "./leaf-pictures.js";
@@ -235,6 +235,13 @@ interface Instance {
   hidden?:boolean;
   previous?: Detail;
   since: number;
+}
+const blank=({key,kind}:{key:string;kind:Plant["kind"]}):Instance=>({
+  kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,
+  trunk:0,top:0,open:1,wood:0,since:0,distance:0,detail:0,
+});
+function* standing(trunks:Iterable<Instance>){
+  for(const p of trunks){const m=p.matrix.elements;yield {x:m[12],y:m[13],z:m[14],height:p.top-m[13]};}
 }
 export class Planting {
   readonly batches = new Map<string, T.InstancedMesh>();
@@ -549,28 +556,94 @@ export class Planting {
   }
   // The spatial index is horizontal. Keep its existing references,
   // per-instance detail and fade state while moving roots and colliders.
-  lift(heights:ReadonlyMap<number,number>){
+  lift(heights:ReadonlyMap<number,number>,widthM=0){
     this.changedKeys.clear();
+    if(this.raise(heights,this.changedKeys)&&widthM)this.darken(widthM,this.changedKeys);
+    // A worker may have completed a design during the stroke.
+    // Recount detail slots before the first upload at their actual cost.
+    if(this.changedKeys.size && this.generated.arrived.size)this.redraw([...this.changedKeys]);
+    else if(this.changedKeys.size)this.draw(true);
+  }
+  /** Puts them on their new ground, and says whether a tree was among them. */
+  private raise(heights:ReadonlyMap<number,number>,keys:Set<string>){
+    let tree=false;
     for(const p of this.instances){
       const m=p.matrix.elements;
       const y=heights.get(Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000));
       if(y===undefined)continue;
       p.top=y/1000+2.35*tallness(p.kind)*m[5]*(p.form?.height??100)/100;
       m[13]=y/1000;
-      this.changedKeys.add(p.key);
+      tree||=p.trunk>0;
+      keys.add(p.key);
     }
-    if(this.changedKeys.size){
-      // A worker may have completed a design during the stroke.
-      // Recount detail slots before the first upload at their actual cost.
-      if(this.generated.arrived.size){
-        const lifted=[...this.changedKeys];
-        this.selectDetail();
-        for(const key of lifted)this.changedKeys.add(key);
-        for(const key of this.generated.arrived)this.changedKeys.add(key);
-        this.generated.arrived.clear();
-      }
-      this.draw(true);
+    return tree;
+  }
+  /** How dark it is in the woods, with the trees as they stand now: the same map as after a whole planting (prepared-roots.ts). */
+  private darken(widthM:number,keys:Set<string>){
+    const map=woodMap(standing(this.trunks),widthM), here={open:1,height:0};
+    this.shadeInWoods.set(map);
+    for(const p of this.instances){
+      woodAt(map,p.matrix.elements[12],p.matrix.elements[14],here);
+      if(p.open===here.open&&p.wood===here.height)continue;
+      p.open=here.open;p.wood=here.height;
+      keys.add(p.key);
     }
+  }
+  /**
+   * Takes out the plants that are gone, puts in those that came and moves the others onto their new ground. `old` and `now`: all that
+   * stood and stand, in order. The rest keep their place in memory, their detail and their row. False, and nothing done, where only a whole planting will do.
+   */
+  swap(old:readonly Plant[],now:readonly Plant[],gone:ReadonlySet<Plant>,came:ReadonlySet<Plant>,heights:ReadonlyMap<number,number>,ground:Ground,paint:Paint,
+    clear:(x:number,y:number,z:number,head:number)=>boolean,maxHeightM:number,widthM:number){
+    if(this.instances.length!==old.length||now.length!==old.length-gone.size+came.size)return false;
+    const {rows,designs}=prepareRoots(now.filter(p=>came.has(p)),ground,clear,paint,maxHeightM);
+    if(rows.length!==came.size*rootStride)return false;
+    const next:Instance[]=[],keys=new Set<string>(),out:Instance[]=[];
+    let i=0,row=0;
+    // Those that stay keep their order, so the next one that isn't gone is the next one that stays.
+    const leave=()=>{for(;i<old.length&&gone.has(old[i]);i++)out.push(this.instances[i]);};
+    for(const p of now){
+      if(!came.has(p)){leave();next.push(this.instances[i++]);continue;}
+      const instance=blank(designs[rows[row]]);
+      this.place(instance,rows,row,designs,paint);
+      next.push(instance);keys.add(instance.key);
+      row+=rootStride;
+    }
+    leave();
+    const trunks=next.filter(p=>p.trunk),dense=trunks.length>160,cover=next.length-trunks.length>512;
+    if(dense!==this.dense||cover!==!!this.coverFade.value)return false;
+    this.restore();
+    for(const p of out){keys.add(p.key);this.fading.delete(p);}
+    this.instances=next;this.pool=next.slice();this.trunks=trunks;
+    this.trunkCells=new Map();this.coverCells=new Map();
+    if(dense)for(const _ of this.indexTrunks(trunks,this.trunkCells));
+    if(cover)for(const _ of this.indexCover(next,this.coverCells));
+    const kinds=new Map<string,{key:string;kind:Plant["kind"];form?:Growth;count:number}>();
+    for(const {key,kind,form} of next){const d=kinds.get(key);if(d)d.count++;else kinds.set(key,{key,kind,form,count:1});}
+    this.count([...kinds.values()]);
+    this.raise(heights,keys);
+    if(widthM&&[...out,...next].some(p=>p.trunk))this.darken(widthM,keys);
+    this.redraw(keys);
+    return true;
+  }
+  /** Chooses the detail anew and writes the batches of these plants again, with every design a worker has finished meanwhile. */
+  private redraw(keys:Iterable<string>){
+    this.selectDetail();
+    for(const key of keys)this.changedKeys.add(key);
+    for(const key of this.generated.arrived)this.changedKeys.add(key);
+    this.generated.arrived.clear();
+    this.draw(true);
+  }
+  private count(designs:PreparedRoots["designs"]){
+    this.population.clear();
+    this.activeKeys.clear();
+    for(const {key,count} of designs){
+      this.activeKeys.add(key);
+      this.population.set(key,count);
+    }
+    this.generated.plan(designs);
+    this.cards.plan(designs.filter(d=>!isSlot(d.kind)));
+    for(const key of this.weights.keys())if(!this.activeKeys.has(key))this.weights.delete(key);
   }
   restore(){
     for(const [mesh,saved] of this.lifted){
@@ -634,6 +707,22 @@ export class Planting {
     step.value();
     return this.instances.length===(plants?.length??0);
   }
+  /** Writes one row of prepared roots into its instance. */
+  private place(instance:Instance,rows:Float64Array,i:number,designs:PreparedRoots["designs"],paint:Paint){
+    const {key,kind,form}=designs[rows[i]],[r,g,b]=paint.grass,c=rows[i+5],s=rows[i+6];
+    instance.matrix.set(c,0,s,rows[i+1],0,rows[i+4],0,rows[i+2],-s,0,c,rows[i+3],0,0,0,1);
+    instance.tint.setRGB(.48+r*.00155,.53+g*.001,.55+b*.002).multiplyScalar(rows[i+7]);
+    instance.kind=kind;
+    instance.form=form;
+    instance.key=key;
+    instance.size=rows[i+8];
+    instance.previous=undefined;
+    instance.hidden=false;
+    instance.trunk=rows[i+9];
+    instance.top=rows[i+10];
+    instance.open=rows[i+11];
+    instance.wood=rows[i+12];
+  }
   // Streaming prepares transforms and collision cells in a separate pool.
   // A cancelled job never changes the live slots. Reuse at most one spare
   // pool and choose visual tiers only at commit using the latest eye.
@@ -643,30 +732,12 @@ export class Planting {
     const pool=staged?this.spare:this.pool;
     const instances:Instance[]=[],trunks:Instance[]=[];
     const coverCells:typeof this.coverCells=new Map(),trunkCells:typeof this.trunkCells=new Map();
-    const [r,g,b]=paint.grass;
     for(let i=0;i<rows.length;i+=rootStride){
-      const {key,kind,form}=designs[rows[i]];
       const slot=instances.length;
       if(slot && slot%192===0)yield;
-      const instance=(pool[slot]??={
-        kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,
-        trunk:0,top:0,open:1,wood:0,since:0,distance:0,detail:0,
-      });
-      const c=rows[i+5],s=rows[i+6];
-      instance.matrix.set(c,0,s,rows[i+1],0,rows[i+4],0,rows[i+2],-s,0,c,rows[i+3],0,0,0,1);
-      instance.tint.setRGB(.48+r*.00155,.53+g*.001,.55+b*.002).multiplyScalar(rows[i+7]);
-      const previous=this.pool[slot];
-      instance.detail=previous?.key===key?previous.detail:0;
-      instance.kind=kind;
-      instance.form=form;
-      instance.key=key;
-      instance.size=rows[i+8];
-      instance.previous=undefined;
-      instance.hidden=false;
-      instance.trunk=rows[i+9];
-      instance.top=rows[i+10];
-      instance.open=rows[i+11];
-      instance.wood=rows[i+12];
+      const instance=(pool[slot]??=blank(designs[rows[i]])), previous=this.pool[slot];
+      instance.detail=previous?.key===designs[rows[i]].key?previous.detail:0;
+      this.place(instance,rows,i,designs,paint);
       if(instance.trunk)trunks.push(instance);
       instances.push(instance);
     }
@@ -684,15 +755,7 @@ export class Planting {
       this.trunkCells=trunkCells;
       this.dense=dense;
       this.coverFade.value=Number(cover);
-      this.population.clear();
-      this.activeKeys.clear();
-      for(const {key,count} of designs){
-        this.activeKeys.add(key);
-        this.population.set(key,count);
-      }
-      this.generated.plan(designs);
-      this.cards.plan(designs.filter(d=>!isSlot(d.kind)));
-      for(const key of this.weights.keys())if(!this.activeKeys.has(key))this.weights.delete(key);
+      this.count(designs);
       this.selectDetail();
       this.draw();
     };
