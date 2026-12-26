@@ -6,7 +6,7 @@ import { strokeBox } from "./field.js";
 import type { Recipe, Stroke } from "./recipe.js";
 
 /** Steps between two heights of the search, in mm, and how many of them are kept around the ground: at first, and for a column asked for again. */
-export const STEP = 250, BAND = 16, FEW = 4;
+export const STEP = 250, BAND = 16, FEW = 10;
 /** Nothing known of this column. */
 export const UNKNOWN = 65535;
 const LIMIT = 6 * 1024 * 1024, LETTERS = 4_000_000, SIDE = 35, GRID = SIDE * SIDE;
