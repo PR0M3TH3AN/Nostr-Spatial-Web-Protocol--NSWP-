@@ -571,7 +571,7 @@ export interface Home {
   /** The home's doors, in layout order. */
   portals: PortalGate[];
   /** Placements this renderer doesn't draw (published items), shown as markers. */
-  markers: number;
+  readonly markers: number;
   /**
    * What stands on the floor (docs/plans/seats.md): each bench, table, lamp, plant and plinth's footprint, in the
    * home's own frame (its group's), for a page to make solid where it puts the home.
@@ -579,6 +579,13 @@ export interface Home {
   solids: Footprint[];
   /** Where one may sit, in the same frame: each bench's seat, one place for every 0.6 m of it. */
   seats: Seat[];
+  /**
+   * What stands in the home, changed while it is open: the whole list as it is to be, in a layout's own form. What is
+   * in both lists stays as it is; what only stands elsewhere is moved, with its picture and its words; the rest is made
+   * or taken away. The walls, the sky and the colours stay. `portals`, `solids` and `seats` are the same arrays after
+   * it, with what is there now: a page that handed them on (to its walking, its doors) hands them on again.
+   */
+  setItems(items: readonly Placement[]): void;
   update(t: number, dt: number): void;
 }
 
@@ -596,7 +603,7 @@ function wrapText(text: string, perLine: number): string {
 }
 
 /** Fetch a frame's picture, check it against its hash, and put it on the frame. A failure leaves the frame blank. */
-async function hangPicture(url: string, sha256: string, picture: THREE.Mesh, maxW: number, maxH: number): Promise<void> {
+async function hangPicture(url: string, sha256: string, picture: THREE.Mesh, maxW: number, maxH: number, gone: () => boolean): Promise<void> {
   try {
     // A home's layout is its owner's word, and may be a stranger's: a public name, and no redirect followed.
     if (!mayFetchUnasked(url)) return;
@@ -607,11 +614,13 @@ async function hangPicture(url: string, sha256: string, picture: THREE.Mesh, max
     const image = new Image();
     image.src = URL.createObjectURL(new Blob([bytes]));
     await image.decode();
+    if (gone()) return;
     const texture = new THREE.Texture(image);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
     const fit = Math.min(maxW / image.naturalWidth, maxH / image.naturalHeight);
     picture.scale.set((image.naturalWidth * fit) / maxW, (image.naturalHeight * fit) / maxH, 1);
+    (picture.material as THREE.Material).dispose();
     picture.material = new THREE.MeshBasicMaterial({ map: texture });
   } catch {
     /* the frame stays blank */
@@ -667,16 +676,68 @@ function buildRoom(layout: Layout, b: MeshBuilder): void {
   addWall(b.at([W / 2 + 0.1, 0, mid], -90), D, H);
 }
 
-/**
- * One built-in item, modelled into the home's one mesh. Things that aren't
- * part of that mesh (a picture, a sign, a doorway, a lamp's glow) are returned
- * as an object to place.
- */
-function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Color, opts: HomeOptions, portals: PortalGate[], index: number, made: { solids: Footprint[]; seats: Seat[] }): THREE.Object3D | null {
+/** One placement as it stands in the home: its part of the home's one mesh, and what of it is an object of its own. */
+interface HomePiece {
+  placement: Placement;
+  /** `homeThingIs` and `homeThingAt` of it, to know it again in the next list. */
+  what: string;
+  where: string;
+  shape: THREE.BufferGeometry | null;
+  solid: Footprint | null;
+  seat: Seat | null;
+  object: THREE.Object3D | null;
+  gate: PortalGate | null;
+  gone: boolean;
+}
+
+/** What a thing is, wherever it stands; and with where it stands. */
+const homeThingIs = (p: Placement): string => JSON.stringify([p.source, p.type, p.args]);
+const homeThingAt = (p: Placement): string => JSON.stringify([p.position, p.rotation]);
+
+/** A piece's part of the home's one mesh, where it stands, with its footprint and its seat. */
+function homeShapeOf(piece: HomePiece, tone: THREE.Color, soft: THREE.Color): void {
+  const p = piece.placement;
+  piece.shape = piece.solid = piece.seat = null;
+  if (p.source === "published") return;
+  const b = new MeshBuilder();
+  b.tone = tone;
+  b.at(p.position, p.rotation);
+  switch (p.type) {
+    case "frame":
+      addPictureFrame(b, HOME_FRAME_W, HOME_FRAME_H);
+      break;
+    case "plant":
+      // Every plant grows the same way: one that is put away, or moved in the list, changes no other.
+      piece.solid = addPlant(b, soft).footprint;
+      break;
+    case "lamp":
+      piece.solid = addLamp(b).footprint;
+      break;
+    case "bench": {
+      const bench = addBench(b, soft);
+      piece.solid = bench.footprint;
+      piece.seat = bench.seat;
+      break;
+    }
+    case "table":
+      piece.solid = addTable(b, soft).footprint;
+      break;
+    case "plinth":
+      piece.solid = addPlinth(b).footprint;
+      break;
+  }
+  if (b.triangles > 0) piece.shape = b.geometry();
+}
+
+const HOME_FRAME_W = 1.2;
+const HOME_FRAME_H = 0.9;
+
+/** What of a piece isn't part of the home's one mesh: a picture, a sign, a doorway, a lamp's glow. */
+function homeObjectOf(piece: HomePiece, layout: Layout, opts: HomeOptions): THREE.Object3D | null {
+  const p = piece.placement;
   const accent = new THREE.Color(layout.room.accent);
   const textColor = opts.textColor ?? "#f2f3f6";
   const g = new THREE.Group();
-  b.at(p.position, p.rotation);
   if (p.source === "published") {
     const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.5, 0.5, 0.5)), new THREE.LineBasicMaterial({ color: accent }));
     box.position.y = 0.25;
@@ -685,13 +746,10 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
   }
   switch (p.type) {
     case "frame": {
-      const W = 1.2;
-      const H = 0.9;
-      addPictureFrame(b, W, H);
-      const picture = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x0d1620 }));
+      const picture = new THREE.Mesh(new THREE.PlaneGeometry(HOME_FRAME_W, HOME_FRAME_H), new THREE.MeshBasicMaterial({ color: 0x0d1620 }));
       picture.position.z = 0.012;
       g.add(picture);
-      void hangPicture(p.args[0]!, p.args[1]!, picture, W, H);
+      void hangPicture(p.args[0]!, p.args[1]!, picture, HOME_FRAME_W, HOME_FRAME_H, () => piece.gone);
       return g;
     }
     case "portal": {
@@ -699,20 +757,15 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       if (!target) return null;
       const destination: PortalDestination =
         "url" in target ? { url: target.url } : { naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: target.pubkey, identifier: target.d, relays: (opts.relays ?? []).slice(0, 2) }) };
-      const gate = createPortalGate(destination, { label: p.args[1] || ("url" in target ? "Portal" : target.d), color: accent, textColor });
-      g.add(gate.group);
-      portals.push(gate);
+      piece.gate = createPortalGate(destination, { label: p.args[1] || ("url" in target ? "Portal" : target.d), color: accent, textColor });
+      g.add(piece.gate.group);
       return g;
     }
     case "note": {
       g.add(textSprite(wrapText(p.args[0]!, 30), textColor, 2.2));
       return g;
     }
-    case "plant":
-      made.solids.push(addPlant(b, soft, index + 1).footprint);
-      return null;
     case "lamp": {
-      made.solids.push(addLamp(b).footprint);
       // Nothing here is lit by lights, so a lamp's light is drawn: a glow round the lantern and a pool on the floor.
       const halo = createHalo(accent, 1.5);
       halo.position.y = 1.64;
@@ -722,21 +775,42 @@ function buildItem(p: Placement, layout: Layout, b: MeshBuilder, soft: THREE.Col
       g.add(halo, disc);
       return g;
     }
-    case "bench": {
-      const bench = addBench(b, soft);
-      made.solids.push(bench.footprint);
-      made.seats.push(bench.seat);
-      return null;
-    }
-    case "table":
-      made.solids.push(addTable(b, soft).footprint);
-      return null;
-    case "plinth":
-      made.solids.push(addPlinth(b).footprint);
-      return null;
     default:
       return null;
   }
+}
+
+/** A piece taken away: what only it held is given back. */
+function homePieceAway(piece: HomePiece): void {
+  piece.gone = true;
+  piece.object?.removeFromParent();
+  if (piece.gate) return piece.gate.dispose();
+  piece.object?.traverse((o) => {
+    const { geometry, material } = o as THREE.Mesh;
+    if (!material) return;
+    // A sprite's shape is every sprite's, and the glow on the floor is every lamp's picture.
+    if (!(o as THREE.Sprite).isSprite) geometry.dispose();
+    const map = (material as THREE.MeshBasicMaterial).map;
+    if (map && map !== haloShared) map.dispose();
+    (material as THREE.Material).dispose();
+  });
+}
+
+/** The parts of the home as one shape, in their order. All come from the same builder, so they carry the same things. */
+function joinHomeShapes(parts: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const joined = new THREE.BufferGeometry();
+  for (const [name, first] of Object.entries(parts[0]!.attributes)) {
+    const all = new Float32Array(parts.reduce((n, g) => n + g.getAttribute(name).array.length, 0));
+    let at = 0;
+    for (const g of parts) {
+      const some = g.getAttribute(name).array as Float32Array;
+      all.set(some, at);
+      at += some.length;
+    }
+    joined.setAttribute(name, new THREE.BufferAttribute(all, first.itemSize));
+  }
+  joined.computeBoundingSphere();
+  return joined;
 }
 
 /**
@@ -770,28 +844,71 @@ export function createHome(layout: Layout, opts: HomeOptions = {}): Home {
     edge.position.y = 0.012;
     group.add(edge);
   }
+  const walls = b.triangles > 0 ? b.geometry() : null;
   const portals: PortalGate[] = [];
-  let markers = 0;
-  const made: { solids: Footprint[]; seats: Seat[] } = { solids: [], seats: [] };
-  layout.items.forEach((p, i) => {
-    const object = buildItem(p, layout, b, soft, opts, portals, i, made);
-    if (p.source === "published") markers++;
-    if (!object) return;
-    object.position.set(...p.position);
-    object.rotation.y = THREE.MathUtils.degToRad(p.rotation);
-    group.add(object);
-  });
+  const solids: Footprint[] = [];
+  const seats: Seat[] = [];
+  let pieces: HomePiece[] = [];
   let alloy: Alloy | null = null;
-  if (b.triangles > 0) {
+  let mesh: THREE.Mesh | null = null;
+  const setItems = (items: readonly Placement[]): void => {
+    // What stands as it stood is kept first, then what only moved. The rest is made, and what is left over put away.
+    const left = new Set(pieces);
+    const find = (what: string, where?: string): HomePiece | undefined => {
+      for (const piece of left)
+        if (piece.what === what && (where === undefined || piece.where === where)) {
+          left.delete(piece);
+          return piece;
+        }
+      return undefined;
+    };
+    const next: (HomePiece | undefined)[] = items.map((p) => find(homeThingIs(p), homeThingAt(p)));
+    items.forEach((p, i) => {
+      if (next[i]) return;
+      // A copy: the page may go on writing in its own list.
+      const placement: Placement = { ...p, position: [...p.position], args: [...p.args] };
+      const [what, where] = [homeThingIs(p), homeThingAt(p)];
+      let piece = find(what);
+      if (piece) Object.assign(piece, { placement, where });
+      else {
+        piece = { placement, what, where, shape: null, solid: null, seat: null, object: null, gate: null, gone: false };
+        piece.object = homeObjectOf(piece, layout, opts);
+        if (piece.object) group.add(piece.object);
+      }
+      homeShapeOf(piece, b.tone, soft);
+      piece.object?.position.set(...p.position);
+      if (piece.object) piece.object.rotation.y = THREE.MathUtils.degToRad(p.rotation);
+      next[i] = piece;
+    });
+    left.forEach(homePieceAway);
+    pieces = next as HomePiece[];
+    portals.splice(0, portals.length, ...pieces.flatMap((x) => x.gate ?? []));
+    solids.splice(0, solids.length, ...pieces.flatMap((x) => x.solid ?? []));
+    seats.splice(0, seats.length, ...pieces.flatMap((x) => x.seat ?? []));
+    // One mesh, whatever changed: a home of many things stays one draw.
+    const shapes = [walls, ...pieces.map((x) => x.shape)].filter((x) => x !== null);
+    if (mesh) mesh.visible = shapes.length > 0;
+    if (!shapes.length) return;
+    const shape = joinHomeShapes(shapes);
+    if (mesh) {
+      mesh.geometry.dispose();
+      mesh.geometry = shape;
+      return;
+    }
     alloy = createAlloy(accent, { ground, gloss: 0.55 });
-    group.add(b.build(alloy));
-  }
+    mesh = new THREE.Mesh(shape, alloy);
+    group.add(mesh);
+  };
+  setItems(layout.items);
   return {
     group,
     portals,
-    markers,
-    solids: made.solids,
-    seats: made.seats,
+    get markers() {
+      return pieces.filter((x) => x.placement.source === "published").length;
+    },
+    solids,
+    seats,
+    setItems,
     update(t, dt) {
       environment?.update(t);
       alloy?.tick(t);
