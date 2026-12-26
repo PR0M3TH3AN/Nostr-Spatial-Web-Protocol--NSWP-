@@ -19,7 +19,7 @@ import { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn } 
 import { markSigningIn } from "./signing-in.js";
 import { askWindowShown, watchWindowGone } from "./window-gone.js";
 import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
-import { PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
+import { BUY_TOO_OFTEN, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
 import type { PayAnswer } from "./pay-answer.js";
 import type { RelayPublished } from "@nswp/core";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
@@ -345,6 +345,8 @@ export interface WorldSigner {
    * `proof` as for `buy`.
    */
   have(listing: string): Promise<(Receipt & { event: NostrEvent; proof: string | null }) | null>;
+  /** `have`, telling "they don't" from "no answer came" (`HaveAnswer`): the second says nothing of what they have. */
+  haveAnswer(listing: string): Promise<HaveAnswer>;
   /**
    * Whether `unlock()` shows a panel in the visitor's client rather than a
    * window: this world is in the frame of a client that has one, for this
@@ -541,12 +543,20 @@ export type LookAsked = { event: NostrEvent } | { refused: LookRefusal | null };
 export type ItemAsked = { event: NostrEvent; files: { model: ItemFile; thumb?: ItemFile; script?: ItemFile } } | { refused: ItemRefusal | null; unanswered?: true };
 
 /**
- * What became of asking the visitor to buy. Only `declined` means nothing was paid; only `unconfirmed` means money went.
+/**
+ * What came of asking whether they hold something: "yours", with the receipt, checked here; "none", which their sign-in
+ * address said, or a receipt that isn't one; "unanswered": nobody signed in, no answer in time, or a refusal.
+ */
+export type HaveAnswer = ({ is: "yours"; event: NostrEvent; proof: string | null } & Receipt) | { is: "none" } | { is: "unanswered" };
+
+/**
+ * What became of asking the visitor to buy. Only `declined`, and `refused` with `why: "slow"`, mean nothing was paid; only `unconfirmed` means money went.
  * - `bought`: with the receipt, checked here;
  * - `unconfirmed`: money went, and there is no receipt this world can be given yet. Never asked for as if anew;
  * - `declined`: they said no, before any payment;
  * - `refused`: the sign-in address said no in words of its own, which are what to show; or it was never asked, since
- *   another payment is open, and the words say to finish that one first;
+ *   another payment is open, and the words say to finish that one first. With `why: "slow"`, this site had asked too
+ *   often and they were never asked: nothing was paid, for certain, and the same ask works again in a while;
  * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which). With `later`,
  *   its page was closed with nothing said, and that is what is heard after all: look with `have` before asking again.
  */
@@ -554,7 +564,7 @@ export type BuyAnswer =
   | ({ readonly is: "bought" } & Receipt & { event: NostrEvent; delivery: string | null; proof: string | null })
   | { readonly is: "unconfirmed"; readonly order: string | null }
   | { readonly is: "declined" }
-  | { readonly is: "refused"; readonly words: string }
+  | { readonly is: "refused"; readonly words: string; readonly why?: "slow" }
   | { readonly is: "unanswered"; readonly later?: Promise<BuyAnswer> };
 
 const NONE: WorldSigner = {
@@ -610,6 +620,7 @@ const NONE: WorldSigner = {
   buy: () => Promise.resolve(null),
   buyAnswer: () => Promise.resolve({ is: "unanswered" }),
   have: () => Promise.resolve(null),
+  haveAnswer: () => Promise.resolve({ is: "unanswered" }),
   panel: false,
   lock() {},
   sign: async () => null,
@@ -700,6 +711,17 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       kept.set(request.id, { answer: (reply) => done(reply ? read(reply) : null), timer });
       tell(request);
     });
+  const haveAnswer = async (listing: string): Promise<HaveAnswer> => {
+    const asked = cleanListing(listing) || cleanThingSold(listing);
+    if (state !== "unlocked" || !frame || !asked) return { is: "unanswered" };
+    const answer = await askAbout<HaveAnswer>({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
+      if (reply.t === "none") return { is: "none" };
+      if (reply.t !== "receipt") return null;
+      const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
+      return checked.ok ? { is: "yours", ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : { is: "none" };
+    });
+    return answer ?? { is: "unanswered" };
+  };
   /**
    * Questions put to the visitor themselves ("Asking the person"): answered twice. First "asking", at which the
    * sign-in address's page is shown; then, at their press there, the answer.
@@ -1144,7 +1166,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     const forAsk = askedFor ?? reply.id;
     const personal = put.get(forAsk);
     if (personal) {
-      if (reply.t !== "refused" || reply.why !== "open") endBefore(personal);
+      // "Not so fast" as the first answer: this one was never put to them, so nothing came of it, and an earlier one goes on.
+      const notPut = reply.t === "refused" && reply.why === "slow" && askedFor === undefined && !personal.shown && personal.at === undefined;
+      // Once it was put to them, the same word says nothing certain of a payment.
+      const lateSlow = reply.t === "refused" && reply.why === "slow" && !!personal.money && !notPut;
+      if (reply.t !== "refused" || (reply.why !== "open" && !notPut)) endBefore(personal);
       const end = (answer: SignerReply | null): void => {
         put.delete(forAsk);
         clearTimeout(personal.timer);
@@ -1184,9 +1210,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         return;
       }
       // What isn't known of a payment is said by whatever asked for it.
-      if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
+      if (reply.t === "refused" && reply.why !== "unclear" && !lateSlow) heard(reply.words);
       // A refusal that says why (a look's) goes to the question, to be said; any other is no answer.
-      if (reply.t !== "asking" || askedFor !== undefined) return end((reply.t === "refused" && !reply.why && !personal.whole) || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : reply);
+      if (reply.t !== "asking" || askedFor !== undefined) return end((reply.t === "refused" && !reply.why && !personal.whole) || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : lateSlow ? { t: "refused", id: reply.id, why: "unclear" } : reply);
       if (personal.shown) return;
       personal.shown = true;
       // They have as long as the sign-in address keeps the question, and no longer.
@@ -1653,6 +1679,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         { t: "buy", id, listing: asked },
         (reply) => {
           if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+          // Told only as the first answer: later, it comes here as "unclear".
+          if (reply.t === "refused" && reply.why === "slow") return { is: "refused", words: BUY_TOO_OFTEN, why: "slow" };
           if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
           if (reply.t !== "bought") return null;
           // The word "bought" is not believed as theirs: the receipt is, if it is this listing's and this visitor's. But
@@ -1664,15 +1692,13 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       );
       return unlessClosed(id, answer.then((a): BuyAnswer => a ?? { is: "unanswered" }));
     },
-    have(listing) {
-      const asked = cleanListing(listing) || cleanThingSold(listing);
-      if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
-      return askAbout({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
-        if (reply.t !== "receipt") return null;
-        const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
-        return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
-      });
+    async have(listing) {
+      const answer = await haveAnswer(listing);
+      if (answer.is !== "yours") return null;
+      const { is: _is, ...got } = answer;
+      return got;
     },
+    haveAnswer,
     async pay(invoice) {
       const answer = await payAnswer(invoice);
       return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;

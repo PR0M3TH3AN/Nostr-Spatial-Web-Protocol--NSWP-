@@ -836,8 +836,9 @@ always will. A world can put them to the visitor instead:
   comes at the end of the five minutes is read the same way as nothing
   heard. The world then says it didn't hear whether it was paid, and to look
   in the wallet before sending it again. It says that nothing went only where
-  that is certain: `why: "declined"`, a No to a question the world drew
-  itself, or a question the world itself never put. A `refused` without that
+  that is certain: `why: "declined"`, `why: "slow"` as the first answer
+  (asked too often, so the person was never asked), a No to a question the
+  world drew itself, or a question the world itself never put. A `refused` without that
   word, or with one the world doesn't know, is never certain, whenever it
   comes: also one that comes before `asking`, or where there is none, as in
   the VR way. After a yes to a question the world drew, it is read the same
@@ -856,7 +857,8 @@ always will. A world can put them to the visitor instead:
   page's is still open, and `words` what to do. The earlier one goes on, and
   is answered under its own `id`, so a world ends an earlier question only
   once the sign-in address has taken up the new one (`asking`, `confirm`, or
-  an answer that isn't `open`).
+  an answer that isn't `open`). `why: "slow"` as the first answer says the
+  same for another reason: this site has asked too often.
 - **To be paid, a world asks for one payment** (`pay`). It makes the
   invoice itself, with whoever it takes payments through, and the sign-in
   address shows the visitor the amount and pays at their press. The world
@@ -1038,6 +1040,11 @@ buying.**
   - `refused` with `why: "declined"`: the person said no, before any
     payment. Only then may a world say that nothing was charged. A No to a
     question the world drew itself ("The VR way") is as certain.
+  - `refused` with `why: "slow"` as the first answer, before any `asking` or
+    `confirm`: this site has asked too often, and the person was never
+    asked. As certain: the world says that nothing was paid, and to try
+    again in a while. Once the question was taken up, `slow` says nothing
+    certain, and is read as `unclear`, below.
   - `refused` with `why: "unclear"`: they said yes, and how it ended isn't
     known. Read as no answer, below, whatever `words` it carries.
   - `refused` with `words`: the world shows the words, and adds nothing
@@ -1143,7 +1150,7 @@ the signed note itself, to anyone, cached five minutes.
   others.
 
 **A paid thing held or worn shows its proof** (settled 2026-12-03; built
-in the kit, closed by `SELLING_OPEN`: `proof:` in a room, [NSWP-06](06-rooms.md);
+in the kit: `proof:` in a room, [NSWP-06](06-rooms.md);
 `createPaidShown`; `docs/plans/selling-a-paid-item-and-skin.md` and
 `docs/plans/selling-what-a-world-learns.md`). Others are never handed the
 receipt itself: it names the order, the payments, the shares and the terms,
@@ -1547,6 +1554,15 @@ a world's) is then the listing, and names each platform that may sell it:
 ```
 ["nswp:platform", <the platform's key>]
 ```
+
+**A note that speaks of a sale is never free.** A price (other than `0`), an
+`nswp:platform`, an `nswp:share`, an `nswp:term` or any `br:` tag on a
+thing's note says it is for sale (the kit's `saysForSale`). A reader that
+can't read that sale, or sells nothing itself, shows the thing as for sale
+and not sold there. It lets nobody hold, wear or show it but someone with a
+receipt for it, and never takes "I can't read this" for "it costs nothing":
+a note may be written by rules newer than its reader. A maker who gives a
+thing away takes those tags off.
 
 One tag for each platform. A note with none is sold by nobody but its
 maker. Under a platform, the platform is the **seller**, and the maker is

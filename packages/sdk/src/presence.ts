@@ -47,7 +47,8 @@ import { byName, identityKey, onPageRules, pageRules, signerNamed, worldSigner }
 import type { FileFault } from "./file-hosts.js";
 import { chooseLooks, createLookModels, lookBudget, worldDrawsModels, onModelsChange, ownLookNote, showsModels, type LookModels, type LookRefusal } from "./look-models.js";
 import { LOOK_HEIGHT, lookHeight, markGrid, type NostrEvent } from "@nswp/core";
-import type { PaidShown } from "./paid-shown.js";
+import { createCancelled } from "./cancelled.js";
+import { createPaidShown, type PaidShown } from "./paid-shown.js";
 import { headYaw } from "./turn.js";
 import { watchArrival, type ArrivalStill } from "./arrival-still.js";
 import { makeLabel, setLabelText, type LabelMaker, type LabelOptions } from "./label-atlas.js";
@@ -123,13 +124,13 @@ export interface PresenceOptions {
   /**
    * Paid things others hold or wear (`createPaidShown`; protocol/10-identity.md, "A paid thing held or worn shows its
    * proof"): one is drawn on a member only beside a proof that checks out, and they are seen holding or wearing
-   * nothing otherwise. Left out, every thing is drawn as always, as while selling is closed.
+   * nothing otherwise. Left out, the kit makes one from `items` and the selling services' own cancelled lists.
    */
   paid?: PaidShown;
   /**
    * This visitor's own paid things: for a thing, null where it is free, or the proof they show beside it (null where
    * none has come yet). A paid thing is said to the room only with its proof, and only where they show what they
-   * bought (`showsBought`). Left out, every thing is said as always.
+   * bought (`showsBought`). Left out, a paid thing of theirs is never said to the room: there is no proof to show.
    */
   ownPaid?: (item: string) => { proof: string | null } | null;
   /** Whether this visitor shows others what they bought (decision 14). Asked each time; left out, they do. */
@@ -914,6 +915,10 @@ export function meterLevel(samples: Float32Array): number {
 }
 
 export function createPresence(d: PresenceOptions): Presence {
+  // Whether paid things are drawn on others, and what the room is told of this visitor's own: the kit's own where the
+  // world passes none, so that no world draws a thing for sale on someone who showed nothing for it.
+  const paidThings = d.paid ?? (d.items?.note ? createPaidShown({ note: (thing) => d.items!.note(thing), cancelled: createCancelled() }) : undefined);
+  const ownPaid = d.ownPaid ?? ((item: string) => (paidThings?.paid(item) ? { proof: null } : null));
   /** The world's rules for its rooms: as given, or as this page's gate last read them. */
   const rulesNow = (): { blocked: readonly string[]; namedOnly: boolean; invited?: readonly string[] | null; takesGuests?: boolean; guestItems?: boolean } => d.worldRules?.() ?? pageRules();
   /** A room here takes the world's rules as they now stand. */
@@ -1087,7 +1092,7 @@ export function createPresence(d: PresenceOptions): Presence {
    * with its proof and only where they show what they bought, and otherwise nothing, so nobody sees it on them.
    */
   const told = (item: string): string => {
-    const paid = item ? d.ownPaid?.(item) : null;
+    const paid = item ? ownPaid(item) : null;
     if (!paid) return item;
     return paid.proof && d.showsBought?.() !== false ? item : "";
   };
@@ -1095,7 +1100,7 @@ export function createPresence(d: PresenceOptions): Presence {
   const sayProofs = (): void => {
     const proofs: string[] = [];
     for (const item of [mine, myHat?.item ?? ""]) {
-      const paid = item ? d.ownPaid?.(item) : null;
+      const paid = item ? ownPaid(item) : null;
       if (paid?.proof && told(item)) proofs.push(paid.proof);
     }
     session?.setProofs(proofs);
@@ -1492,7 +1497,7 @@ export function createPresence(d: PresenceOptions): Presence {
     const described = await d.items.describe(item);
     if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
     // A paid thing, beside no proof that checks out: drawn on nobody, as a refused item isn't.
-    if (d.paid && !d.paid.shows(a.member, item)) return;
+    if (paidThings && !paidThings.shows(a.member, item)) return;
     // A guest account's item, where this world or its maker keeps guests from it: not drawn, as nobody here may use it.
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const model = await d.items.model(described, a.tints);
@@ -1556,7 +1561,7 @@ export function createPresence(d: PresenceOptions): Presence {
     const described = await d.items.describe(item);
     if (!described || a.wornSaid !== said || !canBeWorn(described) || described.use === "granted") return;
     // A paid hat, beside no proof that checks out: on nobody's head.
-    if (d.paid && !d.paid.shows(a.member, item)) return;
+    if (paidThings && !paidThings.shows(a.member, item)) return;
     // A guest account's hat, where this world or its maker keeps guests from it: not drawn.
     if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
     const got = await d.items.worn(described, cleanTints(described, said!.tints));
@@ -1571,12 +1576,12 @@ export function createPresence(d: PresenceOptions): Presence {
    * newer cancelled list, a proof ran out): drawn where they now may be, put away where they now may not.
    */
   const regatePaid = (a: Avatar | undefined) => {
-    if (!a || !d.paid) return;
-    if (a.heldItem && d.paid.paid(a.heldItem) && d.paid.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
+    if (!a || !paidThings) return;
+    if (a.heldItem && paidThings.paid(a.heldItem) && paidThings.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
     const worn = a.wornSaid;
-    if (worn?.item && d.paid.paid(worn.item) && d.paid.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
+    if (worn?.item && paidThings.paid(worn.item) && paidThings.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
   };
-  d.paid?.onChange(() => {
+  paidThings?.onChange(() => {
     for (const a of avatars.values()) regatePaid(a);
   });
   // An item's files may come now (the visitor let files come from where their makers keep them, or their own list
@@ -3075,7 +3080,7 @@ export function createPresence(d: PresenceOptions): Presence {
           hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
           // How many proofs they showed beside paid things, and whether what they wear may be drawn on them: for tests.
           proofs: a.member.proofs?.length ?? 0,
-          wornShown: a.wornSaid?.item && d.paid ? { paid: d.paid.paid(a.wornSaid.item), shows: d.paid.shows(a.member, a.wornSaid.item) } : null,
+          wornShown: a.wornSaid?.item && paidThings ? { paid: paidThings.paid(a.wornSaid.item), shows: paidThings.shows(a.member, a.wornSaid.item) } : null,
           // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
           size: a.member.size ?? null,
           drawnSize: isDocent(a.figure) ? a.figure.size : null,
