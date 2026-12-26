@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A home can change while it is open** (`packages/sdk/src/home.ts`): `home.setItems(items)` takes the whole list as it is to be. What is in both lists stays, what only moved keeps its picture and its words, and the rest is made
+  or taken away; the home stays one mesh. `portals`, `solids` and `seats` are the same arrays after it, with what is there now. Every plant of a home now grows the same way, so one that is put away changes no other: plants look
+  a little different from before.
 - **A sign-in closed without a yes lets go of what was pressed for it**, however soon it is closed: in its own window (`packages/sdk/src/window-gone.ts`) and in the panel a client draws, for
   a guest asked to secure their account too. Signing in later, for something else, does nothing they pressed before.
 - **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen

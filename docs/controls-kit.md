@@ -394,6 +394,12 @@ the same way: `createHome(layout)` hands back `solids` (each bench, table, lamp,
 plant and plinth's footprint) and `seats` (each bench's), in the home's own frame,
 for the page that draws it to make solid and seated where it puts the home.
 
+**A home changed while it is open:** `home.setItems(items)` takes the whole list as it
+is to be, in the layout's own form. What stays isn't made again, and what only moved
+keeps its picture and its words. The walls, the sky and the colours stay. `portals`,
+`solids` and `seats` are the same arrays with what is there now, so a page that made
+them solid or seated does so again after a change.
+
 **Sitting** (docs/plans/seats.md, part 3): in our worlds' page, `kit.seat(seat, {
 says, onSit, onStand })` is one press to take, in every way of playing:
 
