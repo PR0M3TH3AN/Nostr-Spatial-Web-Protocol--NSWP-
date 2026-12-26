@@ -118,6 +118,18 @@ async function walk(device,desktop=view){
             bad.push("Incomplete landscape "+tile.dataset.id);
         }
       }
+      const chosen=root.querySelector(".sizes [aria-pressed=true]");
+      // The pointer still lies on it after a press, and that has a colour of its own.
+      if(chosen){
+        const light=c=>c.match(/[\d.]+/g).slice(0,3).reduce((n,v)=>n+ +v/3,0),s=getComputedStyle(chosen);
+        if(Math.abs(light(s.color)-light(s.backgroundColor))<90)bad.push("The chosen size can't be read: "+s.color+" on "+s.backgroundColor);
+      }
+      const shown=root.querySelector("main.details>button.world"),beside=root.querySelector("main.details>article");
+      if(shown&&beside){
+        const a=shown.getBoundingClientRect(),b=beside.getBoundingClientRect(),name=shown.querySelector("span").getBoundingClientRect();
+        if(a.right>b.left+1&&a.bottom>b.top+1)bad.push("A world's details lie on its picture");
+        if(name.bottom>a.bottom+1)bad.push("A world's name is cut off");
+      }
       if(shot==="3-editor"&&innerWidth>=1280&&innerHeight>=800){
         const graph=root.querySelector("canvas[data-elevation]").getBoundingClientRect();
         if(graph.bottom>root.querySelector("article").getBoundingClientRect().bottom+1)

@@ -10,7 +10,7 @@ header strong{font-size:18px}
 button,input{min-height:44px}
 button{border-radius:9px}
 main{flex:1;min-height:0;padding:16px 22px}
-main button[aria-pressed=true]{color:#eee;background:#292f30;border-color:#6ae5cc}
+main button[aria-pressed=true],main button[aria-pressed=true]:hover{color:#eee;background:#292f30;border-color:#6ae5cc}
 main button[data-tone=primary]{background:#eee;color:#171717;font-weight:650}
 main.gallery{display:grid;grid-auto-rows:max-content;gap:13px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));align-content:start}
 .gallery p,.gallery [data-id=fg-worlds-home]{grid-column:1/-1}
@@ -42,8 +42,9 @@ main.maker{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(355px,1fr)
 .maker .sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .maker .sizes button{height:100%;text-align:center;padding:6px 4px;font-size:14px}
 .maker .sizes button small{display:block;margin:0;color:#cbcece;font-size:12px}
-.maker .sizes [aria-pressed=true]{color:#92edd8}
-.maker .sizes:has([data-id=fg-world-size-reset]){grid-template-columns:repeat(3,minmax(0,1fr)) 44px}
+.maker .sizes [aria-pressed=true],.maker .sizes [aria-pressed=true]:hover{color:#92edd8}
+/* Small is one press away already. */
+.maker .sizes [data-id=fg-world-size-reset]{display:none}
 .maker .caption p{flex:1}
 .maker [data-id=fg-reset-view]{background:none;color:#bde5db;font-size:13px}
 .maker article .terrain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}

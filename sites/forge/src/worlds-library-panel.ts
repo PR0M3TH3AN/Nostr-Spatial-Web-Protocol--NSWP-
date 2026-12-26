@@ -36,7 +36,7 @@ main.library button.world.open{border-color:#6ae5cc;box-shadow:inset 0 0 0 1px #
 .library details>label{max-width:640px;margin:12px 0}
 .library details input[type=file]{display:block;width:100%;margin-top:6px}
 .library .extras details>p{margin-top:16px}
-main.details{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-content:start;gap:14px 32px}
+main.details{display:grid;grid-auto-rows:max-content;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-content:start;gap:14px 32px}
 .details .top{grid-column:1/-1}
 .details .top button{background:none;color:#c7dfd9}
 main.details>button.world[data-id=fg-details]{display:flex;width:100%;max-width:none;align-self:start;margin:0;padding:0;gap:0;border:1px solid #414545;overflow:hidden}
