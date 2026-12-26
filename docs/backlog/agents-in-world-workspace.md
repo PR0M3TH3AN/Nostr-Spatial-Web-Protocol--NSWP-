@@ -14,16 +14,18 @@
 conversations. NSWP owns local panel rendering and controller input. The
 [BitBrowser panel](agents-panel-in-bitbrowser.md) has a separate release and test path.
 
-**State 2026-12-21** — building. The local console panel is on kit branch
-`codex/vr-agents-letters` at 16c366ba. The eight quick gate checks passed.
-The Portal integration is on `codex/agents-vr-parity` at d68de95. The paired
-trial passed 32 checks including opening the wrist menu in Room, switching
-threads, editing drafts, cancelling a new thread, saving a verified test file
-and Wake. The browser fixture checked independent scrolling, a fixed composer,
-modal isolation and sign-out. Portal passed 1,017 tests with the integrated kit.
-The Cyberspace controller walk and physical Quest 3S checks remain open.
-Neither branch is a release. Update this entry and BitPortal's `docs/TODO.md` with each completed
-step. Record the merge, public kit and client versions and device results separately.
+**State 2026-12-26** — live in BitPortal Room and Cyberspace as BitAgents.
+[NSWP #1975](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/1975)
+added the local console panel. [#1976](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/1976)
+cut kit 0.171.0. [BitPortal #618](https://github.com/PR0M3TH3AN/bitportal/pull/618)
+merged the workspace at 3042d5e6.
+
+On Portal d917127b the paired Room and Cyberspace trials each passed 32 checks.
+The nine-minute simulated headset, phone and desktop walks passed 30 checks.
+On December 26, 117 public files matched Portal build
+`ce6872a5ccb3a730076ba7e7c401f21b` on kit 0.184.0. Both world entry points
+use the same menu code. The [Portal checklist](https://github.com/PR0M3TH3AN/bitportal/blob/main/docs/TODO.md#bitagents-in-vr)
+keeps physical Quest 3S checks open.
 
 ## Acceptance
 
