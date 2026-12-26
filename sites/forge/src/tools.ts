@@ -65,6 +65,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id: "forge",
     label: "Editor",
     toolRail: true,
+    short: () => f.wrist.short,
     workspace: () => f.wrist.workspace(),
     icon: "raise",
     note: () => f.wrist.hint ?? (

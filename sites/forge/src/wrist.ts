@@ -270,6 +270,8 @@ export class Wrist {
 
   /** Somebody builds here, or waits for a word from them: the wrist has opened on that, with Stop, and on nothing else until they ask for their tools. */
   private asked = false;
+  /** Claude's own page is a few buttons, and the house it builds is behind them: the sheet is only as tall as they need. */
+  get short() { return this.stopFirst; }
   private get stopFirst() { return this.asked && this.f.inXR && !!this.f.guest?.standing; }
   /** How it stood when they went on to their tools. While it builds, the wrist opens on Stop all the same. */
   private passed = "";

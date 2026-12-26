@@ -69,6 +69,8 @@ export interface SheetMenu {
   readonly far: number;
   /** How wide the bar is, in metres at the menu's own size: 0 where none is shown. */
   barWide(presence: string): number;
+  /** How much less tall than usual the sheet is now, in metres: its tab asked to be (`UiSection.short`). */
+  readonly shorter: number;
   aim(hit: string | null): void;
   /** Do what pressing it does. Says "close" where it closed the menu. */
   press(hit: string): "close" | void;
@@ -195,7 +197,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     if (B && mount === "floating") {
       const bh = B.height * per;
       bar.scale.set(B.width * per, bh, 1);
-      bar.position.set(0, TOP - h - BAR_GAP - (bh / 2) * Math.cos(BAR_TILT), 0.03 + (bh / 2) * Math.sin(BAR_TILT));
+      // A tab that is only as tall as its own rows moves nothing but the sheet's lower edge: not the keys under it.
+      bar.position.set(0, TOP - h - (L.shorter ?? 0) * per - BAR_GAP - (bh / 2) * Math.cos(BAR_TILT), 0.03 + (bh / 2) * Math.sin(BAR_TILT));
     }
   };
 
@@ -343,10 +346,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     const show = !!chatSide && mount === "floating" && !!L && !L.local && writing?.on !== "sheet";
     chat.visible = show;
     if (!show || !chatSide || !L) return;
-    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height, w ? { ...w, words: "", caret: 0, says: !!w.says } : null, w ? chatFieldTall(w) : 0, Math.floor(Date.now() / 60000)]);
+    const sig = JSON.stringify([chatSide, view.theme, view.chat.version, view.feed.version, view.letters.version, view.letters.suggestion, sides, chatHot, L.height + (L.shorter ?? 0), w ? { ...w, words: "", caret: 0, says: !!w.says } : null, w ? chatFieldTall(w) : 0, Math.floor(Date.now() / 60000)]);
     if (sig === chatDrawn) return w && typeIn(chat, chatLayout, w);
     chatDrawn = sig;
-    chatLayout = layChat(view, chatSide, { measure, height: w ? CHAT_WRITTEN : L.height, ...(w ? { width: KEY_SHEET.width, writing: w } : {}) });
+    chatLayout = layChat(view, chatSide, { measure, height: w ? CHAT_WRITTEN : L.height + (L.shorter ?? 0), ...(w ? { width: KEY_SHEET.width, writing: w } : {}) });
     chatCanvas.width = Math.round(chatLayout.width * SCALE);
     chatCanvas.height = Math.round(chatLayout.height * SCALE);
     drawChat(chatG, view, chatLayout, { scale: SCALE, glass: 0.95, hot: chatHot, ...(w ? { writing: w } : {}) });
@@ -404,6 +407,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       const B = drawing().barLayout;
       return presence === "full" && B?.keys.length ? B.width * perPx() : 0;
     },
+    get shorter() { return writing ? 0 : (drawing().sheetLayout?.shorter ?? 0) * perPx(); },
     get layout() { return drawing().sheetLayout; },
     grabSlider(hit) {
       if (!hit.startsWith("sheet:act:")) return null;

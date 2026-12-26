@@ -24,6 +24,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   name of another world for a moment.
 - **Forge: a save goes on while BitRelay says nothing.** Once another relay has a part of it, the next one goes. BitRelay is sent every part all the same, and gets what it
   missed by itself at the next visit. Until then the page says "More copies are on their way." (`sites/forge/src/cloud.ts`).
+- **A tab of the headset's menu can be only as tall as its own rows** (`short` in `controls.addSection`): for a page of a few buttons
+  with something behind it that people want to see. The tabs, the bar and the chat stay where they are on the arm; only the sheet's
+  lower edge moves. No tab does so unless its world asks for it.
 
 ## 0.184.0
 

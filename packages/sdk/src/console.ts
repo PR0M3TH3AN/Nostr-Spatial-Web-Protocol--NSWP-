@@ -319,7 +319,10 @@ export function createConsole(
   let armSeenOn = "";
   const flatTurn = new THREE.Quaternion();
   const groupTurn = new THREE.Quaternion();
-  /** The lowest edge of what the menu shows, below the group's middle at its own size: its sheet, its bar, its chat. */
+  /**
+   * The lowest edge of what the menu shows, below the group's middle at its own size: its sheet, its bar, its chat. The
+   * arm holds the menu by it, so a sheet that is shorter on one tab counts as tall as ever: its tabs stay where they are.
+   */
   const menuFoot = () => {
     let low = 0;
     sm.root.updateMatrix();
@@ -329,7 +332,7 @@ export function createConsole(
       if (!g.boundingBox) g.computeBoundingBox();
       c.updateMatrix();
       part.copy(g.boundingBox!).applyMatrix4(c.matrix).applyMatrix4(sm.root.matrix);
-      low = Math.min(low, part.min.y);
+      low = Math.min(low, part.min.y - (c === sm.surface ? sm.shorter : 0));
     }
     return low;
   };

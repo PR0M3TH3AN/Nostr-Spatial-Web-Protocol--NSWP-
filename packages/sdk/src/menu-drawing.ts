@@ -55,6 +55,8 @@ export interface SheetLayout {
   width: number;
   /** One size on every tab: what the tallest of them needs, as the flat menu's is (`sizeSheet`, ui/hud.ts). */
   height: number;
+  /** How much less than that it is, on a tab that asked to be only as tall as its own rows (`UiSection.short`). */
+  shorter?: number;
   section: UiSectionView | null;
   tabs: MenuBox[];
   /** How far the strip of tabs is slid along, and whether there is more to either side. */
@@ -584,7 +586,9 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   const footH = Math.max(LOOK.foot.close.height, 2 + 2 * LOOK.foot.pin.pad[0] + Math.max(LOOK.foot.pin.icon, LOOK.foot.pin.text * S * scale * LH)) + LOOK.foot.pad[2];
   const around = stripBottom + LOOK.says.before + saysH + LOOK.says.after + footH + 1;
   const tallest = Math.max(0, ...view.sections.map((s) => needs(s).h));
-  const height = Math.min(o.most ?? LOOK.sheet.tall.desk, Math.ceil(around + tallest));
+  const usual = Math.min(o.most ?? LOOK.sheet.tall.desk, Math.ceil(around + tallest));
+  // A short tab has no room to spare for a said line of more than one: it grows by the rest.
+  const height = section?.short && !o.writing ? Math.min(usual, Math.ceil(around + needs(section).h + saysNow - saysH)) : usual;
   const written = o.writing && section ? layRows(o, section, scale, inner) : null;
   const field = written?.boxes.find((b) => b.id === o.writing!.id);
   if (o.writing && written && field && section) {
@@ -632,6 +636,7 @@ export function laySheet(view: UiView, sectionId: string, o: LayOptions): SheetL
   return {
     width,
     height,
+    ...(height < usual ? { shorter: usual - height } : {}),
     section,
     tabs,
     tabsScroll,

@@ -169,3 +169,19 @@ it("a chat with a long name never runs under Stop in the headset", async () => {
   for (const [s, x, wide] of words) expect([s, x + wide <= stop.x]).toEqual([s, true]);
   expect(words[0]![0]).toBe("Harbor house plans… is building");
 }, 60_000);
+
+it("Claude's own page is only as tall as its few buttons, and no other page is", async () => {
+  const w = await building(), short = () => w.controls.view().sections.filter((s) => s.short).map((s) => s.id);
+  w.f.wrist.home();
+  expect(short()).toEqual([]);
+  // As the wrist opens, on the question, and stopped.
+  w.f.wrist.opens();
+  expect([w.f.wrist.workspace(), short()]).toEqual([undefined, ["forge"]]);
+  await w.claude.put({ id: "s1", call: "say", input: { text: "Shall the door be wider?" } });
+  await settle();
+  expect(short()).toEqual(["forge"]);
+  await w.run("fg-agent-stop");
+  expect([w.guest.halted, short()]).toEqual([true, ["forge"]]);
+  await w.run("fg-wrist-tools");
+  expect(short()).toEqual([]);
+}, 60_000);

@@ -131,7 +131,12 @@ async function worn(side: "left" | "right", keys: number, arm: Arm) {
     const along = [0.27, 0.38, 0.5, 0.62, 0.73].map((u) => mesh.localToWorld(new THREE.Vector3(w.min.x + (w.max.x - w.min.x) * u, w.max.y - 0.012, 0)));
     return { at: along[2]!.clone().sub(middle("nswp-arch")).dot(up), hidden: along.filter(hidden).length };
   };
-  return { con, pose, measure, middle, line };
+  /** Where the sheet's upper and lower edge are in the room, and the bar's middle. */
+  const edges = () => {
+    const sheet = con.group.getObjectByName("sheet") as THREE.Mesh;
+    return { top: sheet.localToWorld(new THREE.Vector3(0, 0.5, 0)), foot: sheet.localToWorld(new THREE.Vector3(0, -0.5, 0)), bar: bar.visible ? middle("bar") : null };
+  };
+  return { con, controls, pose, measure, middle, line, edges };
 }
 const ALL = { mount: "wrist", arch: 100, world: 100, eyes: "open,world", keys: 100, seen: true };
 
@@ -190,6 +195,28 @@ describe("the open menu on the side of the hand that presses", () => {
       w.pose([0.1, -0.3, 0.32, 0, 0, roll], 1.5);
       expect(Math.abs(off() - at), `rolled ${roll}`).toBeLessThan(0.02);
     }
+  });
+
+  for (const keys of [0, 3]) it(`a tab only as tall as its own rows, ${keys ? "with" : "without"} a bar: the tabs stay where they are, both ways, and only the lower edge moves`, async () => {
+    const { con, controls, pose, edges } = await worn("left", keys, PALM_UP(-0.1));
+    for (let i = 0; i < 6; i++) controls.add({ id: `far${i}`, section: "travel", icon: "door", label: `Place ${i}`, act: () => {} });
+    controls.addSection({ id: "few", label: "Few", icon: "bag", short: () => true });
+    controls.add({ id: "stop", section: "few", icon: "check", label: "Stop", act: () => {} });
+    const on = (tab: string) => {
+      con.press(`sheet:tab:${tab}`);
+      pose(PALM_UP(-0.1));
+      return edges();
+    };
+    const usual = on("travel");
+    const short = on("few");
+    const back = on("travel");
+    expect(short.top.distanceTo(usual.top)).toBeLessThan(0.0005);
+    expect(back.top.distanceTo(usual.top)).toBeLessThan(0.0005);
+    // It is shorter indeed, by its lower edge.
+    expect(short.top.distanceTo(short.foot)).toBeLessThan(usual.top.distanceTo(usual.foot) - 0.005);
+    expect(back.foot.distanceTo(usual.foot)).toBeLessThan(0.0005);
+    expect([!!usual.bar, !!short.bar]).toEqual([keys > 0, keys > 0]);
+    if (keys) expect(short.bar!.distanceTo(usual.bar!)).toBeLessThan(0.0005);
   });
 });
 
