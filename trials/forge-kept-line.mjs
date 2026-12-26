@@ -408,6 +408,7 @@ async function times(browser, later) {
     check(name("a world of several records"), saves >= 4, saves);
     check(name("it ends in the account, and stays there"), done >= 0 && seen.at(-1)[1] === "In your account", seen);
     check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
+    check(name("the end of it says that it is being checked, not that all of it went"), seen.some((s) => /Checking that it's all there\./.test(s[2])) && !seen.some((s) => { const [, a, b] = /(\d+) of (\d+)\./.exec(s[2]) ?? []; return a && a === b; }), seen);
     check(name("no page errors"), !errors.length, errors);
   } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-stopped.png") }).catch(() => {}); }
   await ctx.close();

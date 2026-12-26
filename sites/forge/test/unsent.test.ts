@@ -86,7 +86,11 @@ test("a save cut off in the middle goes on, on a new page too, and keeps what ha
   // Pressed again later: the same drawing under a later date.
   const told: Going[] = [], again = page();
   again.told = (g) => told.push(g);
-  const rows = await again.save({ ...doc, info: { ...doc.info, date: doc.info.date + 60000 } }, []);
+  // What had arrived before gets no late yes any more: nobody waits for one.
+  again.lateYes = 5000;
+  const from = performance.now(), rows = await again.save({ ...doc, info: { ...doc.info, date: doc.info.date + 60000 } }, []);
+  expect(performance.now() - from).toBeLessThan(3000);
+  expect(again.thin!.length).toBeGreaterThan(0);
   expect(net.signed.filter((s) => s === first)).toHaveLength(1);
   expect(pieces(net.signed).length).toBeLessThan(before + 4);
   expect(told[0]!.done).toBe(0);

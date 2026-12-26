@@ -116,11 +116,11 @@ export class Looked {
     }
   }
 }
-/** Versions in the account in the order they are looked at: the newest of each world, those kept by name, then the rest. */
-export function toLookAt(rows: Entry[], older?: Older): Entry[] {
+/** Versions in the account in the order they are looked at: the newest of each world, those kept by name, then the rest (unless `all` is false). */
+export function toLookAt(rows: Entry[], older?: Older, all = true): Entry[] {
   const seen = new Set<string>(), first: Entry[] = [], named: Entry[] = [], rest: Entry[] = [];
   for (const r of rows.filter((r) => r.event && r.address).sort((a, b) => b.date - a.date)) (!seen.has(r.world) ? first : keptName(older, r.event) ? named : rest).push((seen.add(r.world), r));
-  return [...first, ...named, ...rest];
+  return [...first, ...named, ...(all ? rest : [])];
 }
 
 /** So long nothing is sent to a relay that refused, and one that didn't answer isn't asked (ms). */
