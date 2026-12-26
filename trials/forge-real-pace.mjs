@@ -1,5 +1,5 @@
 // Sculpting at a real pace: ordinary brushes at a desk, on the same made-up 640 m map with 50, 500 and 5,000 strokes in it.
-// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace (also quick,freeze,still), ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river,lowwood), REST=0, SKIP= (quick: raise), ONLY= (pace: tunnel), UNCAP=1, OUT=)
+// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace (also quick,freeze,still), ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river,lowwood,lowhills), REST=0, SKIP= (quick: raise), ONLY= (pace: tunnel), UNCAP=1, OUT=)
 // Two lines quickly one after the other, as somebody sculpts: 0.8 s each, the second pressed 150 ms after letting go of the first.
 //   behind    from the hand's move to the ground on screen that shows it        finished  from letting go to the finished ground
 //   next      from the second press to the first ground that shows it           still     the longest time without a new picture
@@ -33,13 +33,15 @@ export function map(count, land = "tall") {
   const between = (a, b) => { n = (n * 16807) % 2147483647; return Math.round(a + (b - a) * (n / 2147483647)); };
   // The low map with the woods of the crowded one, also where the strokes lie thickest. Its sea lies lower, or the woods would drown.
   const kinds = [{ op: "add" }, { op: "dig" }, { op: "smooth", strength: 2 }, { op: "erode", pattern: "runoff", strength: 2 }], base = newRecipe(7, 640);
+  // Weathered ground stays blocks. "lowhills" is "lowwood" with smoothing in its place, so all of it is plain hills.
+  if (land === "lowhills") delete Object.assign(kinds[3], { op: "smooth" }).pattern;
   const edits = Array.from({ length: count }, (_, i) => {
     const reach = i % 2 ? 20000 : 120000, radiusMm = between(8, 24) * 250, x = between(-reach, reach), z = between(-reach, reach), y = between(3000, 7000), kind = kinds[i % 4];
     return { id: i + 1, ...kind, radiusMm, pointsMm: [[x, y, z], [x + Math.round(radiusMm / 4), y, z]], profile: { curve: "round", core: 35, height: between(100, 500), noise: 0, scale: 4000 } };
   });
   // The first one is broad, from the map view: it gives the map high ground, as every map has that was once made with the large brush.
   if (land === "tall" && count) edits[0] = { id: 1, op: "add", radiusMm: 32000, pointsMm: [[-12000, 6000, 0], [12000, 6000, 4000]], profile: { curve: "round", core: 35, height: 6000, noise: 0, scale: 8000, pitchMm: 1000 } };
-  return whole({ ...base, edits, ...(land === "lowwood" ? { studio: { ...crowded().studio, sea: 0, marks: crowded().studio.marks.filter((m) => m.kind === "forest") } } : {}) });
+  return whole({ ...base, edits, ...(land === "lowwood" || land === "lowhills" ? { studio: { ...crowded().studio, sea: 0, marks: crowded().studio.marks.filter((m) => m.kind === "forest") } } : {}) });
 }
 
 /**
@@ -195,7 +197,7 @@ try {
   if (parts.includes("first")) for (const count of maps) jobs.push({ part: "first", count, land: "tall", tools: long, passes: ["first", "second", "third"], title: `${count} strokes, a long line over ground not drawn on yet, and the same one again` });
   if (parts.includes("finish")) for (const land of lands) jobs.push({ part: "finish", count: found[land] ? crowded().edits.length : ending, land, at: found[land], far: found[land] && [-130, -130], tools: long.slice(0, 3), passes: ["first long", "long", "long again", "short", "short again"], title: `${found[land] ? "The crowded map" : ending + " strokes on a " + land + " map"}${land === "river" ? ", across the river" : ""}, from letting go to the finished ground` });
   // What fills the standstill after a line. For readable names, build with NSWP_MINIFY=0. The plain pass says how long it is unwatched.
-  if (parts.includes("freeze")) for (const land of lands) jobs.push({ part: "freeze", count: found[land] ? crowded().edits.length : land === "lowwood" ? maps.at(-1) : ending, land, at: found[land], far: found[land] && [-130, -130], tools: long.slice(0, 1), passes: ["plain", "watched", "watched again"], title: `${land}: what the page does after a long line` });
+  if (parts.includes("freeze")) for (const land of lands) jobs.push({ part: "freeze", count: found[land] ? crowded().edits.length : land.startsWith("low") && land !== "low" ? maps.at(-1) : ending, land, at: found[land], far: found[land] && [-130, -130], tools: long.slice(0, 1), passes: ["plain", "watched", "watched again"], title: `${land}: what the page does after a long line` });
   for (const { part, count, land, tools, passes, title, at = [0, 0], far = [-200, -200] } of jobs) {
     console.log(`\n${title}:`);
     for (const [tool, radius] of tools) {
