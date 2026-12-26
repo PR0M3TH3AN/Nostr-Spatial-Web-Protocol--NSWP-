@@ -1,11 +1,12 @@
 // A bench is solid (docs/plans/seats.md, part 2; solids.ts; sites/shared/world.ts, `canStand`): in this checkout's
 // Gallery as built, whose two benches are made solid by the kit's one list (`kit.solid(addBench(...).footprint)`), a
-// visitor walking into one stops at its edge, a person's width off it, every way they move:
-//   - at a desk, the keys (W held, facing the bench);
-//   - at a desk, a click on the floor past its far end, sighted over its seat (the kit's walk there);
+// visitor is never in one, a person's width off it, every way they move:
+//   - at a desk, the keys (W held, facing the bench) stop at its edge;
+//   - at a desk, a click on the floor past its far end, sighted over its seat, is walked to round the bench (stroll.ts);
 //   - on an upright phone, a tap there (the same walk);
-//   - in a made-up headset (iwer), a step there (straight there, stopping where they may not stand).
-// And the page says what is solid and what is a seat: the two benches, each a seat for two.
+//   - in a made-up headset (iwer), a step there never goes a long way round: it lands at the bench's near end, or, where
+//     sliding along its side is short enough, past it. A few centimetres of where they stand decide which.
+// And the page says what is solid (the two benches, two lamps, six plinths) and what is a seat: the benches, each for two.
 // What is real: the Gallery as built, its rules, the kit in it, a real Chrome. Stand-ins: the headset, and every relay
 // (closed). No name resolves but the Gallery's.
 //
@@ -60,10 +61,10 @@ const visit = async (name, { viewport = { width: 1100, height: 700 }, phone = fa
 };
 // Put them a little way off the bench, facing it (+x), and see how far they get.
 const besideBench = (v) => v.ev(() => (window.__nswpTest.teleport(2.6, 4.4), window.__nswpTest.face(-90)));
-// For a step: in line with the bench, which runs along z, a little way short of its end and facing along it (+z). A
-// step to the floor past its far end is sighted over its seat (from the side, the bench hides the floor beyond it, and
-// there is nothing to step to); the walk there meets its near end. Its near end is at z 3.7; a person stops at 3.5.
-const NEAR_END = 4.4 - 0.7 - 0.2;
+// For a press past it: in line with the bench, which runs along z, a little way short of its end and facing along it (+z),
+// to floor beyond its far end. Sighted over its seat, and over the box that stands on the seat to be pressed (its top is
+// 0.635 m up): the sight of a press at z 7 meets that box, and pressing it is pressing the seat.
+const BEYOND = 7.4;
 const behindBench = (v) => v.ev(() => (window.__nswpTest.teleport(4.4, 2.0), window.__nswpTest.face(180)));
 const where = (v) => v.ev(() => window.__nswpTest.where());
 const settle = async (v, ms) => {
@@ -78,10 +79,26 @@ const settle = async (v, ms) => {
 };
 
 // At a desk: what the page says is solid, the keys, and a click on the floor beyond.
+/** Press on the floor beyond the bench and watch where they are on the way: where it ends, and whether it was ever in the bench. */
+const pressBeyond = async (v, ms) => {
+  await v.ev(() => {
+    window.__way = [];
+    window.__watch = setInterval(() => window.__way.push(window.__nswpTest.where()), 20);
+  });
+  const presses = () => v.ev(() => window.__nswpTest.state.steps ?? 0);
+  const had = await presses();
+  await v.ev((z) => window.__nswpTest.step(4.4, z), BEYOND);
+  const to = await settle(v, ms);
+  const way = await v.ev(() => (clearInterval(window.__watch), window.__way));
+  // The bench's own size and a person's width round it, less 2 cm for the two decimals of a place.
+  const inside = way.filter(([x, z]) => (Math.abs(x - 4.41) < 0.42 && Math.abs(z - 4.4) < 0.88) || x > 5.2);
+  return { taken: (await presses()) > had, to, seen: way.length, inside, widest: Math.max(...way.map(([x]) => Math.abs(x - 4.4))) };
+};
 const desk = await visit("desk");
 const declared = { solids: await desk.ev(() => window.__nswpTest.solids?.() ?? null), seats: await desk.ev(() => window.__nswpTest.seats?.() ?? null) };
 results.declared = declared;
-check("the Gallery says its two benches are solid, and each a seat for two", declared.solids?.length === 2 && declared.seats?.length === 2 && declared.seats.every((s) => s.w === 1.4 && s.height === 0.485), declared);
+const benches = declared.solids?.filter((s) => s.w === 1.4 && s.d === 0.48) ?? [];
+check("the Gallery says its two benches are solid, with its two lamps and six plinths, and each bench a seat for two", benches.length === 2 && declared.solids.length === 10 && declared.seats?.length === 2 && declared.seats.every((s) => s.w === 1.4 && s.height === 0.485), declared);
 await besideBench(desk);
 const from = await where(desk);
 await desk.page.keyboard.down("w");
@@ -91,20 +108,19 @@ const keys = await settle(desk, 2000);
 results["desk, the keys"] = { from, to: keys };
 check("desk: walking into a bench with the keys stops at its edge", keys[0] > from[0] + 0.8 && keys[0] <= NEAR_EDGE + 0.02 && Math.abs(keys[1] - 4.4) < 0.3, results["desk, the keys"]);
 await behindBench(desk);
-await desk.ev(() => window.__nswpTest.step(4.4, 7));
-const walked = await settle(desk, 6000);
+const walked = await pressBeyond(desk, 9000);
 results["desk, a walk to beyond it"] = walked;
-check("desk: a walk to the floor beyond a bench stops at its edge", walked[1] > 2.8 && walked[1] <= NEAR_END + 0.02 && Math.abs(walked[0] - 4.4) < 0.3, walked);
+const round = (w) => w.taken && w.seen > 20 && w.inside.length === 0 && Math.abs(w.to[1] - BEYOND) < 0.1 && Math.abs(w.to[0] - 4.4) < 0.1;
+check("desk: a walk to the floor beyond a bench goes round it and arrives", round(walked), walked);
 const deskErrors = desk.errors;
 await desk.ctx.close();
 
 // On an upright phone: a tap's walk.
 const phone = await visit("phone", { viewport: { width: 390, height: 844 }, phone: true });
 await behindBench(phone);
-await phone.ev(() => window.__nswpTest.step(4.4, 7));
-const tapped = await settle(phone, 6000);
+const tapped = await pressBeyond(phone, 9000);
 results["phone, a walk to beyond it"] = tapped;
-check("phone: a tap's walk to the floor beyond a bench stops at its edge", tapped[1] > 2.8 && tapped[1] <= NEAR_END + 0.02 && Math.abs(tapped[0] - 4.4) < 0.3, tapped);
+check("phone: a tap's walk to the floor beyond a bench goes round it and arrives", round(tapped), tapped);
 const phoneErrors = phone.errors;
 await phone.ctx.close();
 
@@ -124,10 +140,11 @@ await quest.page.waitForTimeout(800);
 await behindBench(quest);
 await quest.page.waitForTimeout(500);
 const startHeadset = await where(quest);
-await quest.ev(() => window.__nswpTest.step(4.4, 7));
-const stepped = await settle(quest, 4000);
-results["headset, a step to beyond it"] = { presenting, from: startHeadset, to: stepped };
-check("headset: a step to the floor beyond a bench stops at its edge", presenting && stepped[1] > startHeadset[1] + 0.3 && stepped[1] <= NEAR_END + 0.02, results["headset, a step to beyond it"]);
+const stepped = await pressBeyond(quest, 4000);
+const long = Math.hypot(stepped.to[0] - startHeadset[0], stepped.to[1] - startHeadset[1]);
+results["headset, a step to beyond it"] = { presenting, from: startHeadset, ...stepped, long };
+const beforeOrPast = stepped.to[1] <= 3.52 || stepped.to[1] >= 5.28;
+check("headset: a step to the floor beyond a bench lands before it or past it, never in it, no further off than a step is long", presenting && stepped.taken && stepped.inside.length === 0 && beforeOrPast && long > 1.2 && long <= 5.02, results["headset, a step to beyond it"]);
 const questErrors = quest.errors;
 await quest.ctx.close();
 
