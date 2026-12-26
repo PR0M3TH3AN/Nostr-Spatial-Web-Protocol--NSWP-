@@ -1,5 +1,5 @@
 // Sculpting at a real pace: ordinary brushes at a desk, on the same made-up 640 m map with 50, 500 and 5,000 strokes in it.
-// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace, ROUNDS=1, SEE=close, OUT=)
+// node --import tsx trials/forge-real-pace.mjs     (after building Forge; DIST=<folder>, MAPS=50,500,5000, PARTS=first,finish,pace, ROUNDS=1, SEE=close, LANDS=low,tall (also wood,river), OUT=)
 // Two lines quickly one after the other, as somebody sculpts: 0.8 s each, the second pressed 150 ms after letting go of the first.
 //   behind    from the hand's move to the ground on screen that shows it        finished  from letting go to the finished ground
 //   next      from the second press to the first ground that shows it           still     the longest time without a new picture
@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
+import { crowded } from "../sites/forge/src/crowded.ts";
 import { newRecipe, normalize as whole } from "../sites/forge/src/voxel/recipe.ts";
 import { GRAPHICS, SEALED, SHOTS, siteRules } from "./lib.mjs";
 const root = process.cwd(), dist = process.env.DIST ?? join(root, "sites/forge/dist"), site = "https://forge.bitblocks.network", rounds = Number(process.env.ROUNDS ?? 1);
@@ -27,6 +28,7 @@ if (opened === app) throw Error("This build's page has no way in for the trial."
 
 /** The smaller map is the beginning of the larger one: the number of strokes is all that differs. */
 export function map(count, land = "tall") {
+  if (land === "wood" || land === "river") return crowded();
   let n = 77;
   const between = (a, b) => { n = (n * 16807) % 2147483647; return Math.round(a + (b - a) * (n / 2147483647)); };
   const kinds = [{ op: "add" }, { op: "dig" }, { op: "smooth", strength: 2 }, { op: "erode", pattern: "runoff", strength: 2 }], base = newRecipe(7, 640);
@@ -41,7 +43,9 @@ export function map(count, land = "tall") {
 
 const maps = (process.env.MAPS ?? "50,500,5000").split(",").map(Number), places = [["in the heap", [0, 0]], ["away from it", [90, 90]]];
 const brushes = [["smooth", 2], ["smooth", 5], ["smooth", 10], ["smooth", 25], ["raise", 5], ["raise", 10], ["raise", 25], ["dig", 5], ["dig", 10], ["erode", 5], ["erode", 10], ["tunnel", 2], ["tunnel", 5]];
-const see = process.env.SEE ?? "close", parts = (process.env.PARTS ?? "first,finish,pace").split(","), long = [["smooth", 10.25], ["smooth", 5], ["raise", 10.25], ["tunnel", 3]], lands = ["low", "tall"], ending = 500;
+const see = process.env.SEE ?? "close", parts = (process.env.PARTS ?? "first,finish,pace").split(","), long = [["smooth", 10.25], ["smooth", 5], ["raise", 10.25], ["tunnel", 3]], lands = (process.env.LANDS ?? "low,tall").split(","), ending = 500;
+// Two places on the sculpting test's crowded map (457 strokes, 320 m): with woods on the ground, and across a river in a wood.
+const found = { wood: [0, 0], river: [80, -60] };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--enable-features=Vulkan", "--mute-audio"] });
 let bad = 0;
 const rows = [], check = (what, ok, got) => { if (ok) return; console.log("FAIL", what, got ?? ""); bad++; };
@@ -126,8 +130,8 @@ try {
   };
   const jobs = [];
   if (parts.includes("first")) for (const count of maps) jobs.push({ part: "first", count, land: "tall", tools: long, passes: ["first", "second", "third"], title: `${count} strokes, a long line over ground not drawn on yet, and the same one again` });
-  if (parts.includes("finish")) for (const land of lands) jobs.push({ part: "finish", count: ending, land, tools: long.slice(0, 3), passes: ["first long", "long", "long again", "short", "short again"], title: `${ending} strokes on a ${land} map, from letting go to the finished ground` });
-  for (const { part, count, land, tools, passes, title } of jobs) {
+  if (parts.includes("finish")) for (const land of lands) jobs.push({ part: "finish", count: found[land] ? crowded().edits.length : ending, land, at: found[land], far: found[land] && [-130, -130], tools: long.slice(0, 3), passes: ["first long", "long", "long again", "short", "short again"], title: `${found[land] ? "The crowded map" : ending + " strokes on a " + land + " map"}${land === "river" ? ", across the river" : ""}, from letting go to the finished ground` });
+  for (const { part, count, land, tools, passes, title, at = [0, 0], far = [-200, -200] } of jobs) {
     console.log(`\n${title}:`);
     for (const [tool, radius] of tools) {
       const here = await open(count, false, land); if (!here) continue;
@@ -154,14 +158,14 @@ try {
       const landed = () => until(() => ev(() => { const s = window.__forge.strokes(); return s.ends.length && s.ends.every((e) => e.shown !== undefined) && window.__landed ? { ...s, pics: window.__pics, posts: window.__posts, landed: window.__landed } : null; }), 90000);
       const near = see === "map" ? 0 : radius > 5 && part === "first" ? 0.006 : 0.012;
       const before = await ev(() => window.__forge.theForge().recipe().edits.length);
-      await look(-200, -200, radius, near);
-      for (const z of [-200, -185]) { await draw(tool, -200, z, 4, 200); await landed(); await settle(); }
+      await look(...far, radius, near);
+      for (const z of [far[1], far[1] + 15]) { await draw(tool, far[0], z, 4, 200); await landed(); await settle(); }
       let undone = await undo(before);
-      const fine = await look(0, 0, radius, near);
+      const fine = await look(...at, radius, near);
       if (fine) console.log(`  ${tool} ${radius} m: ${fine.kind} in pieces of ${fine.span} m under the brush, the map at ${fine.scale.toFixed(4)}`);
       for (const [n, pass] of passes.entries()) {
         if (!undone) { check(`${count} · ${tool} ${radius} m: Undo`, false); break; }
-        const what = `${part === "finish" ? land + " · " : ""}${count} · ${tool} ${radius} m · ${pass}`, short = pass.startsWith("short"), drew = await draw(tool, 0, 0, short ? 6 : 44, short ? 400 : 2500), got = drew.ok && await landed();
+        const what = `${part === "finish" ? land + " · " : ""}${count} · ${tool} ${radius} m · ${pass}`, short = pass.startsWith("short"), drew = await draw(tool, ...at, short ? 6 : 44, short ? 400 : 2500), got = drew.ok && await landed();
         if (!got) { check(what + " time: the line is finished", false, (await ev(() => window.__said)).join(" ; ")); break; }
         const shown = got.batches.filter((b) => b.shown !== undefined), behind = shown.map((b) => b.shown - b.asked), end = got.ends.at(-1), [one, ...later] = shown;
         const gaps = got.pics.slice(1).map((p, i) => p - got.pics[i]);
