@@ -2465,9 +2465,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       const spot = floorUnder();
       if (spot) stepTo(spot);
     },
-    // While an item with a second press is held, B or Y on its hand is that press (Reload), and the menu is the free
-    // hand's (the owner, 2026-12-01). Something held that has none (a lantern), and with the console open, either
-    // hand's B or Y is the menu, as before. A world's own held thing (`presence.holdOwn`) is the same as a Bag item.
+    // While an item with a second press is held, B or Y on its hand is that press (Reload; the owner, 2026-12-01).
+    // Every other B or Y is the world's own (`onUpper`; none here): the menu is on the arm since 2026-12-09. A world's own held thing (`presence.holdOwn`) is the same as a Bag item.
     holding: () => (presence.heldDoes?.second ? presence.holdingHand : -1),
     menuOpen: () => xrConsole.open,
     // No ring on what this hand could take while it holds an item, or while a panel or a crossing is in front.

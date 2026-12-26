@@ -280,18 +280,18 @@ use the live sites for this one. Say whether your hands are in front, in
 both. Then also: hold something large from your
 Bag in front of the menu, and say whether it hides too much.
 
-## 3. The menu in a Godot world (five minutes; live since kit 0.87.0)
+## 3. The menu in a Godot world (five minutes; on the arm since kit 0.152.0)
 
 At `https://foundry.bitblocks.network/`, in VR:
 
-1. Press B or Y, with the hand that isn't holding anything. **It should**
-   open the menu in front of you.
+1. Turn a palm up, and press the arch on that forearm with the other hand's
+   trigger. **It should** open the menu on your arm. (B and Y open nothing.)
 2. Point at a row and press the trigger. **It should** do what the row
    says.
 3. Find the row that leaves VR and press it. **It should** end VR with the
    page in front of you.
 
-**Say:** whether B or Y opened it, whether rows could be pressed, whether
+**Say:** whether the arch opened it, whether rows could be pressed, whether
 the words could be read, and whether the way out worked.
 
 ## 4. Moving in a Godot world (ten minutes; live since kit 0.86.0)
