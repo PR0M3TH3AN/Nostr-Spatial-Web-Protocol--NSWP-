@@ -71,6 +71,7 @@ writeFileSync(join(out,"pump-dusk.json"),JSON.stringify(pumpHouse(true)));
 writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
 writeFileSync(join(out,"split-falls.json"),JSON.stringify(splitFalls()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
+if(process.argv.includes("--tree-gen"))cpSync(join(dir,"examples"),join(out,"examples"),{recursive:true});
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));
 // Explicitly enabled only on the operator's machine. Standard builds and CI

@@ -11,11 +11,13 @@ import { leafWind } from "../vendor/tree-gen/src/leaf-wind.js";
 // @ts-expect-error Unmodified upstream JS.
 import { generateMaps } from "../vendor/tree-gen/src/maps.js";
 import { takePictures } from "./plant-card.js";
-import { axes,finishes,idOf, models, variants, type Slot } from "./tree-design.js";
+import { toBranchSketch } from "./tree-sketch.js";
+import { bakeSurface } from "./tree-surface-bake.js";
+import { sites,axes,finishes,idOf, models, variants, type Slot } from "./tree-design.js";
 import { growth, type Growth } from "./growth.js";
 import { flora,isLow } from "./flora.js";
 
-export type Request = {key:string;kind:Slot;form?:Growth};
+export type Request = {key:string;kind:Slot;form?:Growth;compact?:boolean};
 export type Result = ReturnType<typeof buildPlant>;
 export const maxTriangles = (low:boolean) => low ? 1100 : 4200;
 // Three independently adjustable limbs. Offsets are fractions of specimen height.
@@ -29,9 +31,26 @@ export function branchSketch(f:Growth){
     return [{id:i+1,t:(f[`${k}at`]??55)/100,points:[[x/2,y/2+(f[`${k}arch`]??0)/100,z/2],[x,y,z]],
       width:(f[`${k}width`]??100)/100,shoots:f[`${k}shoots`]??4}];
   });
+  if(f.sketch){
+    const drawn=toBranchSketch(f.sketch);
+    return {...drawn,branches:[...branches,...drawn.branches]};
+  }
   return branches.length?{branches}:undefined;
 }
-export function buildPlant({kind, form}:Request) {
+// Omission keeps the native species defaults, including for older designs.
+function siteOptions(f:Growth){
+  return {
+    ...(f.years?{growth:{age:f.years,soil:sites.soil[f.soil??0],terrain:sites.terrain[f.terrain??0],
+      water:f.water??24,sunlight:f.sunlight??85,fertility:f.fertility??80,sunAngle:f.sunAngle??30,wind:f.wind??15}}:{}),
+    ...(f.day?{phenology:{day:f.day}}:{}),
+    ...(f.stubs?{deadStubs:{amount:f.stubs/100,length:(f.stubLength??35)/100}}:{}),
+    ...(f.epiphytes?{epiphytes:{species:sites.host[f.host??0],density:f.epiphytes/100,scale:(f.hostScale??100)/100}}:{}),
+    ...(f.slope||f.exposure!==undefined||f.rootReach!==undefined||f.branching!==undefined?
+      {rootSite:{slope:f.slope??0,heading:f.heading??0,reach:(f.rootReach??100)/100,
+        exposure:(f.exposure??72)/100,branching:(f.branching??65)/100}}:{})
+  };
+}
+export function buildPlant({kind, form,compact}:Request) {
   const f=growth(form??{},kind), low=isLow(kind), id=idOf(kind,f), species=models[id][0];
   const variant=variants(id)[f.variant??0];
   const base=rules({species,...(low?{variant}:{habit:variant}),seed:f.seed??359});
@@ -41,7 +60,7 @@ export function buildPlant({kind, form}:Request) {
     const value=f[name];
     if(value)surface[name]=finishes[name][value];
   }
-  const recipe=rules({...base,...surface,branchSketch:low?undefined:branchSketch(f),leafTeeth:f.teeth??base.leafTeeth,curveRes:.25,ringRes:.25,resolution:128,
+  const recipe=rules({...base,...surface,...siteOptions(f),branchSketch:low?undefined:branchSketch(f),leafTeeth:f.teeth??base.leafTeeth,curveRes:.25,ringRes:.25,resolution:128,
     branches:Math.min(20,f.limbs??base.branches),forks:Math.min(6,f.divisions??base.forks),
     radius:base.radius*(f.girth??100)/100,
     density:Math.min(.95,base.density)*(f.foliage??100)/100,
@@ -63,10 +82,12 @@ export function buildPlant({kind, form}:Request) {
   }
   const [bark,leaf]=pieces.map(m=>m.geometry);
   const n=128, atlas=new Uint8Array(8*n*n);
+  const sources=[];
   // One sampler for the whole instance. Keep bark and cutout leaves on separate halves.
   for(const [i,g] of [bark,leaf].entries()){
     if(!g.index!.count) continue;
-    const {albedo}=generateMaps(recipe,i?"leaf":"bark");
+    const {albedo,normal,orm}=generateMaps(recipe,i?"leaf":"bark");
+    if(f.surface)sources[i]={normal:normal.image.data,orm:orm.image.data};
     const image=albedo.image;
     if(image.width!==n || image.height!==n)throw Error("Unexpected Tree Gen atlas.");
     atlas.set(image.data,i*4*n*n);
@@ -118,12 +139,13 @@ export function buildPlant({kind, form}:Request) {
       atlas[i]=255*tint.r;atlas[i+1]=255*tint.g;atlas[i+2]=255*tint.b;
     }
   }
+  if(f.surface)bakeSurface(f.surface,atlas,sources);
   const shape={position:new Float32Array(positions),color:new Float32Array(colors),index:new Uint16Array(indices),uv:new Float32Array(tex)};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
   // Forge rasterizes colours in linear space. The near texture is decoded by WebGL.
   const linear=Uint8Array.from({length:256},(_,i)=>Math.round(255*tint.setRGB(i/255,0,0).convertSRGBToLinear().r));
   const data=atlas.map((v,i)=>i%4===3?v:linear[v]);
-  const card=takePictures(shape,{data,width:n,height:2*n,cut:.4},low?64:128,undefined,64,Infinity,false);
+  const card=takePictures(shape,{data,width:n,height:2*n,cut:.4},compact?(low?48:80):(low?64:128),undefined,compact?48:64,Infinity,false);
   // With thin reeds and twigs a texel can have just one covered sample.
   // An alpha-tested card must retain that coverage as the visitor steps back.
   for(let i=3;i<card.data.length;i+=4)if(card.data[i]===64)card.data[i]=112;

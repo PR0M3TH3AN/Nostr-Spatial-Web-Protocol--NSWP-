@@ -3354,6 +3354,33 @@ async function worldTrials() {
     }
     return;
   }
+  if(process.argv.includes("--fern-falls")){
+    const ctx=await context(),h=await open(ctx,"?recipe=/examples/fern-falls.json");
+    const {page,ev,shot,frames}=h;
+    const map=await ev(()=>window.__forge.recipe());
+    check("Fern Falls opens with all eight editable designs",Object.keys(map.studio?.paint?.garden??{}).length===8,map.format);
+    const plants=()=>ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const counts={};
+      scene.traverseVisible(o=>{
+        if(/^forge-(tree|plant)[A-Z]$/.test(o.name)&&o.count&&o.material.map)
+          counts[o.name]=(counts[o.name]??0)+o.count;
+      });
+      return counts;
+    });
+    await h.until(async()=>Object.keys(await plants()).length>=4,35000);
+    await shot("tree-forest");
+    await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:9000});
+    await h.until(async()=>!(await h.forge()).overview,15000);
+    const visible=await h.until(async()=>{const p=await plants();return Object.keys(p).length>=8&&p;},50000);
+    check("All canopy and cover models reach the player",!!visible,await plants());
+    await frames(6);
+    await shot("tree-fern");
+    check("Fern Falls WebGL clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
+    return;
+  }
   if(process.argv.includes("--tree-gen")){
     const ctx=await context(),h=await open(ctx),{page,ev,frames,shot}=h;
     const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
@@ -3379,6 +3406,32 @@ async function worldTrials() {
     await pick("variant");
     const one=(await recipe()).studio;
     check("Art direction leaves the shared design untouched",one.plants[0].form.variant===1 && !one.paint.garden.treeA.variant,one.plants[0]);
+    await pick("part");
+    await pick("section-surface");
+    await pick("surface-add");
+    await pick("surface-mode");
+    await pick("surface-add");
+    const paint=(await recipe()).studio.plants[0].form.surface?.leaf;
+    check("Leaf paint and layers persist together",paint?.layers.length===1&&paint.strokes.length===1,paint);
+    await pick("part");
+    await pick("section-draw");
+    await pick("sketch-branch");
+    await page.mouse.move(542,360);
+    await page.mouse.down();
+    await page.mouse.move(581,339,{steps:5});
+    await page.mouse.up();
+    await frames(6);
+    const branch=(await recipe()).studio.plants[0].form.sketch?.branches;
+    check("Dragging draws an editable branch",branch?.length===1,branch);
+    await pick("part");
+    await pick("section-files");
+    for(const [button,header] of [["save","{"],["export-glb","glTF"],["export-png","89504e47"]]){
+      const d=page.waitForEvent("download",{timeout:30000});
+      await pick(button);
+      const bytes=readFileSync(await (await d).path());
+      check("Local plant "+button,button==="export-png"?bytes.subarray(0,4).toString("hex")===header:
+        bytes.subarray(0,header.length).toString()===header,bytes.length);
+    }
     await pick("rejoin");
     await pick("next-empty");
     await pick("result-3");

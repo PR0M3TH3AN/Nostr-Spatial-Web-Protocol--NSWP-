@@ -78,7 +78,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
         s.paint = { ...paint, garden: { ...paint.garden, oak: { ...current() } } };
       }),
   });
-  const names: Record<Exclude<keyof Growth, Extra | "style" | "fixed" | "classic">, string> = {
+  const names: Record<Exclude<keyof typeof growthRanges, Extra | "style" | "fixed" | "classic">, string> = {
     forks: "Main limbs",
     droop: "Branch droop",
     crown: "Leaf cover",

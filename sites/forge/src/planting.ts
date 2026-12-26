@@ -48,6 +48,7 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 // Original templates remain unchanged for worlds saved before styled oaks.
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
+const groundBudget=18000,fadeLimit=4;
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
 export const oakNear = 12;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
@@ -240,6 +241,7 @@ export class Planting {
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
   private instances: Instance[] = [];
   private readonly closeTrees: Instance[] = [];
+  private readonly closeCover: Instance[] = [];
   private population = new Map<string,number>();
   private dense=false;
   private miniature=false;
@@ -335,7 +337,7 @@ export class Planting {
     if(p.detail===next)return;
     // Limit overlap to four extra trees. Snap on teleports, table changes,
     // bulk rebuilds and explicit quality switches.
-    if (blend && p.trunk && (this.fading.size<4 || this.fading.has(p))) {
+    if (blend && p.trunk && (this.fading.size<fadeLimit || this.fading.has(p))) {
       const now=this.fadeClock.value;
       p.since=p.previous===next ? now-Math.max(0,.32-(now-p.since)) : now;
       p.previous=p.detail;
@@ -368,7 +370,7 @@ export class Planting {
     const arrived=grown || this.cards.arrived.size>0;
     // Reassign the expensive tiers after turning in place. Use a shared
     // head direction for stereo, with ample peripheral overlap.
-    if(camera && this.trunks.length>24){
+    if(camera && (this.trunks.length>24 || this.generated.active)){
       viewCentre(camera,undefined,this.forward);
       this.forward.transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
     }else this.forward.set(0,0,0);
@@ -398,6 +400,8 @@ export class Planting {
     // A distant tree cannot win a detail slot. Keep it in the canopy
     // and collision grid, without sorting the full forest after a turn.
     this.closeTrees.length=0;
+    this.closeCover.length=0;
+    const waiting=this.generated.beginView();
     // Switch the canopy as a whole when even the nearest tree is tiny.
     // Hysteresis prevents rebuilding while hovering over the boundary.
     let miniature=this.dense;
@@ -412,6 +416,7 @@ export class Planting {
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
       p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
+      if(waiting && isSlot(p.kind))this.generated.consider(p.key,p.distance);
       if(this.simple || p.distance>=(p.kind==="oak"?oakNear:treeNear))this.change(p,0,blend);
       else this.closeTrees.push(p);
     }
@@ -429,7 +434,6 @@ export class Planting {
         this.change(p,whole?2:0,blend);
       }
     }
-    let groundBudget=18000;
     for (const p of this.localCover()) {
       if (p.trunk) continue;
       const m = p.matrix.elements;
@@ -443,15 +447,27 @@ export class Planting {
         if(!!p.hidden!==hidden){p.hidden=hidden;this.changedKeys.add(p.key);}
         if(hidden)continue;
       }
-      const next = this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
+      const custom=isSlot(p.kind);
+      const next = custom || this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
         5 * reach * p.size, 13 * reach * p.size) : 2;
-      if(isSlot(p.kind)){
-        const cost=this.weight(p);
-        const close=!this.simple && next===2 && cost<=groundBudget;
-        if(close)groundBudget-=cost;
-        this.change(p,close?2:0,false);
+      if(custom){
+        const away=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z < -reach*p.size;
+        p.distance=(away?1000:0)+Math.sqrt(squared)/p.size*(p.detail===2?.86:1);
+        if(waiting)this.generated.consider(p.key,p.distance);
+        if(!this.simple && !away && next===2)this.closeCover.push(p);
+        else this.change(p,0,false);
       }else this.change(p,next,blend);
     }
+    // Spend the separate ground-cover allowance on projected size, never
+    // recipe order. Only sort the short list of nearby, facing plants.
+    this.closeCover.sort((a,b)=>a.distance-b.distance);
+    let remaining=groundBudget;
+    for(const p of this.closeCover){
+      const cost=this.weight(p),whole=cost<=remaining;
+      if(whole)remaining-=cost;
+      this.change(p,whole?2:0,false);
+    }
+    if(waiting)this.generated.dispatch();
     return this.changedKeys.size > 0;
   }
   trees=0;
@@ -510,7 +526,18 @@ export class Planting {
       m[13]=y/1000;
       this.changedKeys.add(p.key);
     }
-    if(this.changedKeys.size)this.draw(true);
+    if(this.changedKeys.size){
+      // A worker may have replaced cheap placeholders during the stroke.
+      // Recount detail slots before the first upload at their actual cost.
+      if(this.generated.arrived.size){
+        const lifted=[...this.changedKeys];
+        this.selectDetail();
+        for(const key of lifted)this.changedKeys.add(key);
+        for(const key of this.generated.arrived)this.changedKeys.add(key);
+        this.generated.arrived.clear();
+      }
+      this.draw(true);
+    }
   }
   restore(){
     for(const [mesh,saved] of this.lifted){
@@ -709,9 +736,12 @@ export class Planting {
     // Beyond its full shape a tree is a picture of itself, in its own style.
     const custom=isSlot(p.kind), made=custom?this.generated.ready.get(p.key):undefined;
     const far=custom?(detail===0?made?.far:undefined):detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
-    const key = made ? p.key+(far?"@picture":"@shape") : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
+    const key = made ? (far?made.pictureKey:made.shapeKey) : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
-    const needed=this.population.get(p.key)!;
+    let needed=this.population.get(p.key)!;
+    // Whole meshes only need room for their detail slots and overlap.
+    // A district can have thousands of trees sharing one card.
+    if(made && !far)needed=Math.min(needed,p.trunk?treeCount+fadeLimit:Math.floor(groundBudget/this.weight(p)));
     // Allocate for the population of this design, not the world ceiling.
     // Grow geometrically so a painted stroke rarely reallocates a batch.
     if(mesh && (mesh.instanceMatrix.count<needed || (distant && !far && !isGrown(p.kind) && mesh.userData.miniature!==this.miniature) || (far && mesh.material!==far.material))){
@@ -724,7 +754,9 @@ export class Planting {
       const grass = isLow(p.kind);
       const grown=isGrown(p.kind);
       const material = far ? far.material : made ? made.material : grown ? this.frondMaterial() : p.kind==="pine" && detail>0 ? this.pineMaterial() : style && style > 1 ? this.oakMaterial(style === 3 && detail > 0) : this.material;
-      const solid=made && !far ? made.solid.clone() : custom ? template(p.kind,p.form,0) : !grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
+      // Only one near batch owns this design. Keep worker arrays in place
+      // across buffer growth instead of cloning the mesh at each resize.
+      const solid=made && !far ? made.solid : custom ? template(p.kind,p.form,0) : !grown && (distant || far) ? canopy(p.kind==="oak"?"oak":"pine",p.form,this.miniature) : template(p.kind,p.form,detail);
       const geometry=far ? cardGeometry(far.card,solid) : solid;
       if(far && grass)geometry.getAttribute("forgeFlex").setY(0,-1).setY(1,-1).setY(2,-1).setY(3,-1);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));

@@ -25,7 +25,20 @@ export const limbSettings = {
 export type LimbKey=`${typeof axes[number]}${keyof typeof limbSettings}`;
 const limbRanges=Object.fromEntries(axes.flatMap(k=>Object.entries(limbSettings).map(([name,range])=>[k+name,range]))) as
   Record<LimbKey,readonly [number,number,number]>;
+export const sites={
+  soil:["loam","sand","clay","peat","rocky"],
+  terrain:["level","slope","ridge","valley"],
+  host:["Mixed","Orchids","Bromeliads","Moss"]
+} as const;
+export const treeControls={
+  years:[0,500,0],soil:[0,4,0],terrain:[0,3,0],water:[0,80,24],sunlight:[0,100,85],
+  fertility:[0,100,80],sunAngle:[0,359,30],wind:[0,100,15],
+  slope:[0,60,0],heading:[0,359,0],exposure:[0,100,72],rootReach:[30,250,100],branching:[0,100,65],
+  stubs:[0,100,0],stubLength:[0,100,35],host:[0,3,0],epiphytes:[0,100,0],hostScale:[25,300,100],
+} as const;
 export const controls = {
+  ...treeControls,
+  day:[0,365,0],
   ...limbRanges,
   barkType:[0,25,0],leafForm:[0,17,0],margin:[0,6,0],venation:[0,6,0],arrangement:[0,4,0],organ:[0,4,0],
   scars:[0,100,-1],lichen:[0,100,-1],grain:[-50,50,-51],grooves:[0,200,-1],peel:[0,100,-1],

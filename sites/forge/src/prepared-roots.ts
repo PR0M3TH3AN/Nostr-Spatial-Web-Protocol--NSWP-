@@ -19,6 +19,8 @@ export function prepareRoots(
 ):PreparedRoots {
   const rows=new Float64Array(plants.length*rootStride);
   const designs:Design[]=[], ids=new Map<string,number>();
+  // A painted population shares one (possibly large, sketched) recipe.
+  const shared=new Map<Plant["kind"],number>();
   let i=0;
   for(let index=0;index<plants.length;index++){
     const p=plants[index], x=p.x/1000,z=p.z/1000;
@@ -35,12 +37,25 @@ export function prepareRoots(
     // each takes draw calls of its own. Fixed specimens keep their exact pose
     // for art direction.
     if((detailed || grown || p.kind==="pine") && !fixed)form={...form,seed:((form?.seed??359)+((hash>>>12)%(grass?2:4))*223)%1000};
-    const key=form && Object.keys(form).length?p.kind+JSON.stringify(form):p.kind;
-    let id=ids.get(key);
+    const custom=isSlot(p.kind);
+    let id=custom && !p.form ? shared.get(p.kind) : undefined;
     if(id===undefined){
-      id=designs.length;
-      ids.set(key,id);
-      designs.push({kind:p.kind,key,form,count:0});
+      // Pose and variation are already baked into the instance rows below.
+      // Turning or pinning a specimen should never regrow its mesh or card.
+      let shape=form;
+      if(custom && form && (form.yaw!==undefined || form.fixed!==undefined)){
+        shape={...form};
+        delete shape.yaw;
+        delete shape.fixed;
+      }
+      const key=shape && Object.keys(shape).length?p.kind+JSON.stringify(shape):p.kind;
+      id=ids.get(key);
+      if(id===undefined){
+        id=designs.length;
+        ids.set(key,id);
+        designs.push({kind:p.kind,key,form:shape,count:0});
+      }
+      if(custom && !p.form)shared.set(p.kind,id);
     }
     designs[id].count++;
     const size=((fixed?1:.78+(.37*((hash>>>8)%101))/100)*(p.scale??100))/100;
