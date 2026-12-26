@@ -68,6 +68,7 @@ function setup() {
     return (chars?: number) => {
       const c = new Cloud(signer, query, publish);
       c.waits = [0, 1, 1];
+      c.lateYes = 20;
       c.unsent = new Unsent(store, "sending");
       c.signings = new Signings(undefined);
       c.device = { id: me, used: () => used, use: (s) => used.push(s), forget: (s) => used.splice(used.indexOf(s), 1), emptied: () => { const base = empty; empty = undefined; return base; }, keepEmpty: (s) => (empty = s) };
