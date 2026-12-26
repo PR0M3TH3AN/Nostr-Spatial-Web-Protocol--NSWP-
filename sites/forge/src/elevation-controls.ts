@@ -52,7 +52,7 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
       canvas.width=W*2;
       canvas.height=H*2;
     }
-    draw(canvas,curve,index());
+    draw(canvas,curve,index(),prefix==="fg-new-elevation");
     key=next;
     return canvas;
   }
@@ -86,7 +86,12 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
   slider("output","Height",()=>bounds(1),()=>point()[1],percent,y=>move(point()[0],y),10);
   slider("input","Original",()=>bounds(0),()=>point()[0],percent,x=>move(x,point()[1]),10);
   slider("scale","Vertical scale",()=>[25,200],()=>get().scale,n=>n+"%",scale=>{set({...get(),scale});refresh();},5);
+  if(prefix==="fg-new-elevation")add({id:id("scale-reset"),label:"Reset vertical scale",hidden,
+    act(){set({...get(),scale:100});refresh();}});
   slider("terraces","Terraces",()=>[0,32],()=>get().terraces,n=>n?String(n):"Off",terraces=>{set({...get(),terraces});refresh();});
+
+  if(prefix==="fg-new-elevation")add({id:id("terraces-reset"),label:"Reset terraces",hidden,
+    act(){set({...get(),terraces:0});refresh();}});
 
   function gap() {
     const points=get().points;
@@ -122,7 +127,7 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
 
 // The axes always span the editable range before vertical scale. A
 // dashed ramp marks the original terrain, including below the datum.
-function draw(canvas:HTMLCanvasElement,c:ElevationCurve,i:number) {
+function draw(canvas:HTMLCanvasElement,c:ElevationCurve,i:number,fill:boolean) {
   const g=canvas.getContext("2d")!;
   g.setTransform(2,0,0,2,0,0);
   g.fillStyle="#131b20";g.fillRect(0,0,W,H);
@@ -152,6 +157,18 @@ function draw(canvas:HTMLCanvasElement,c:ElevationCurve,i:number) {
     const x=j*1250/span-250;
     g.lineTo(px(x),py(curveValue(raw,x)));
   }
+  if(fill){
+    const gradient=g.createLinearGradient(0,Y+rise,0,Y);
+    for(const [stop,tone] of [[0,"#2384b1"],[.2,"#51b7c5"],[.24,"#70b080"],[.65,"#ba9961"],[1,"#deded8"]] as const)
+      gradient.addColorStop(stop,tone);
+    g.save();g.lineTo(X+span,Y+rise);g.lineTo(X,Y+rise);g.closePath();
+    g.fillStyle=gradient;g.globalAlpha=.55;g.fill();g.restore();
+    g.beginPath();
+    for(let j=0;j<=span;j++){
+      const x=j*1250/span-250;
+      g.lineTo(px(x),py(curveValue(raw,x)));
+    }
+  }
   g.lineWidth=2.3;g.strokeStyle="#6ae5cc";g.stroke();
   g.lineWidth=1;
   for(const n of [...c.points.keys(),i]){
@@ -170,9 +187,13 @@ const redraw=new WeakMap<HTMLCanvasElement,()=>void>();
 // frame while it prepares another, even with the pointer still captured.
 export function watchRelief(thumb:HTMLCanvasElement,row:UiItemView){
   redraw.set(thumb,()=>{
-    // Source-over keeps the last frame while a fresh canvas is transparent.
+    // The model canvas keeps the last frame until its replacement is ready.
     const pic=row.picture?.();
-    if(pic)thumb.getContext("2d")?.drawImage(pic,0,0,thumb.width,thumb.height);
+    const ctx=thumb.getContext("2d");
+    if(pic&&ctx){
+      ctx.clearRect(0,0,thumb.width,thumb.height);
+      ctx.drawImage(pic,0,0,thumb.width,thumb.height);
+    }
   });
 }
 
@@ -184,8 +205,8 @@ export function draggingElevation(main:HTMLElement) {
   sync();
   return true;
 }
-export function elevationRow(main:HTMLElement,row:UiItemView,c:Controls) {
-  if(!/^fg-(new-)?elevation-/.test(row.id))return false;
+export function elevationRow(main:HTMLElement,row:UiItemView,c:Controls,worldEditor=false) {
+  if(!/^fg-(new-)?elevation-/.test(row.id) && !(worldEditor && row.slider))return false;
   const finish=()=>{
     if(drags.delete(main))c.add();
   };
@@ -254,4 +275,43 @@ export function elevationRow(main:HTMLElement,row:UiItemView,c:Controls) {
   };
   main.append(canvas);
   return true;
+}
+
+// Keep the preview canvas under the pointer through worker replies, as
+// with the curve. Arrow and ray controls use the very same two sliders.
+export function turnModel(main:HTMLElement,button:HTMLElement,c:Controls){
+  let moved=false;
+  button.onpointerdown=e=>{
+    if(e.button!==0 || !e.isPrimary)return;
+    moved=false;
+    const rotation=main.querySelector<HTMLInputElement>("#fg-spin")!;
+    const tilt=main.querySelector<HTMLInputElement>("#fg-tilt")!;
+    const x=e.clientX,y=e.clientY,azimuth=+rotation.value,pitch=+tilt.value;
+    button.setPointerCapture(e.pointerId);
+    let last=-Infinity,latest:PointerEvent|undefined;
+    function turn(event:PointerEvent){
+      const dx=event.clientX-x,dy=event.clientY-y;
+      last=event.timeStamp;
+      latest=undefined;
+      c.run("fg-spin",String(((Math.round(azimuth+dx*.6)%360)+360)%360));
+      c.run("fg-tilt",String(Math.round(pitch+dy*.4)));
+    }
+    button.onpointermove=event=>{
+      if(event.pointerId!==e.pointerId || !button.hasPointerCapture(e.pointerId))return;
+      const dx=event.clientX-x,dy=event.clientY-y;
+      if(!moved&&Math.hypot(dx,dy)<4)return;
+      moved=true;
+      drags.set(main,()=>{
+        const thumb=button.querySelector("canvas");
+        if(thumb)redraw.get(thumb)?.();
+      });
+      // Leave time for a full frame between moves and flush on release.
+      if(event.timeStamp-last>=80)turn(event);else latest=event;
+    };
+    button.onlostpointercapture=()=>{
+      if(latest)turn(latest);
+      if(drags.delete(main))c.add();
+    };
+  };
+  button.addEventListener("click",e=>{if(moved&&e.detail)e.stopImmediatePropagation();},true);
 }

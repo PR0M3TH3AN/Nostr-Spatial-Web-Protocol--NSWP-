@@ -1,3 +1,4 @@
+import {worldsSheet} from "./worlds-sheet.js";
 import { lateWords, offerWords, openedWords, SLOW_MS, type OfferWords, type Step } from "./offer.js";
 import { comingNext, tooNew } from "./new-kinds.js";
 import { ourMaps } from "./map-label.js";
@@ -79,12 +80,8 @@ import {
   validId,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
-import { regions } from "./voxel/regions.js";
-import type { GenerationOptions } from "./landscape-generation.js";
-import { elevationControls } from "./elevation-controls.js";
-import { identityCurve } from "./voxel/elevation-curve.js";
-import { seaControls } from "./elevation-tools.js";
-import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
+import { libraryNames, exampleRow } from "./worlds-library.js";
+import { newWorld } from "./new-world.js";
 import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { madeOf, placedOf, type Draft } from "./drafts.js";
 import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
@@ -126,11 +123,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     busy = false,
     job = "",
     status = "",
-    terrain:TerrainChoice = "flat",
-    choosingTerrain = false,
-    relief = 100,
-    roughness = 60,
-    side:64|320|640 = 64,
     page = 0;
   let rows: Entry[] = [],
     selected: Entry | undefined,
@@ -493,8 +485,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     door = undefined;
     confirm = undefined;
   };
-  const images = worldPictures(async root=>await device.body(localPrefix(who)+root) ?? (who ? device.body(localPrefix(null)+root) : null),()=>c.add());
+  let pictureVersion=0;
+  const images = worldPictures(async root=>await device.body(localPrefix(who)+root) ?? (who ? device.body(localPrefix(null)+root) : null),()=>{pictureVersion++;c.add();});
   const image = images.image;
+  const labels=libraryNames(()=>who);
+  let alphabetical=false;
   let shown: Entry[] = [];
   const count = () => bin ? binned().length : loose ? drafts.length : choosing ? guests.length : shown.length;
   function display() {
@@ -505,6 +500,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       seen.add(r.world);
       return true;
     });
+    if(!history && alphabetical)shown.sort((a,b)=>labels.name(a).localeCompare(labels.name(b)));
     const aside = putAside();
     if (aside) shown.sort((a, b) => Number(b.root === aside.root) - Number(a.root === aside.root));
     page = Math.max(0, Math.min(page, Math.ceil(count() / pageSize) - 1));
@@ -2299,6 +2295,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       coming = info && { name: copy ? copyAs ?? title(Array.from(info.name).slice(0, 29).join("") + " copy") : info.name, after: f.stream ? undefined : root };
       if (coming) { status = "Opening " + coming.name + "…"; c.add(); }
       await f.load(recipe, localPrefix(owner), current,stream);
+      maker.close();
       if (!current()) throw Error("Account changed.");
       if(sample)f.openSample(sample);
       if(example)f.mapNamed?.(ourMaps[example]);
@@ -2863,26 +2860,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (await whenFree(() => !kit.editorCovered?.(), () => taken === gone && Date.now() < until, () => false, 100)) f.openWorlds?.();
     else if (taken === gone) c.say(gone.words);
   }
-  const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-  let previewSeed=randomSeed();
-  const preferences=new Map<TerrainChoice,GenerationOptions>();
-  let curveOpen=false;
-  const features=():GenerationOptions=>preferences.get(terrain) ?? (Object.hasOwn(regions,terrain)
-    ? {erosion:60,rivers:true,vegetation:true}
-    : {erosion:0,rivers:false,vegetation:false});
-  function updateTerrain(change:Partial<GenerationOptions>) {
-    preferences.set(terrain,{...features(),...change});
-    c.add();
-  }
-  const landscapeSettings=(seed:number):Parameters<typeof images.generate>=>[seed,side,terrain,relief,roughness,features()];
-  function create(seed: number) {
-    const args=landscapeSettings(seed);
-    const [worldSeed,size,kind,height,detail]=args;
-    const {erosion,rivers,vegetation,curve,sea}=features();
-    return load(async () => ({
-      recipe:erosion || rivers || vegetation || curve || sea!==undefined ? await images.generate(...args) : landscapeWorld(worldSeed,size,kind,height,detail),
-    }));
-  }
   const browse = browser(
     kit,
     () => busy,
@@ -2930,7 +2907,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const actions: UiAction[] = [...browse.actions];
   const add = (a: UiAction) => {
     const hidden = a.hidden;
-    actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || !!hidden?.() });
+    actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || (maker.page!=="library" && !main()) || !!hidden?.() });
   };
   // While a drawing is only in this page, these are all the Forge has in the menu (alone.ts).
   actions.push({ id: "fg-alone", section: "my-worlds", kind: "line", tone: "warn", label: () => (shutIn ? aloneSays(shutIn).words : ""), hidden: () => !shutIn, act() {} },
@@ -2938,6 +2915,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => !shutIn || !aloneSays(shutIn).presses.some(([i]) => i === id), act: () => { if (shutIn) aloneSays(shutIn).presses.find(([i]) => i === id)?.[2](); } })));
   const none = () => !selected || removing || !!taking,
     main = () => makingRoom || !!taking || !!selected || !!history || bin || loose || choosing || !!confirm || !!reviewAfterLogin;
+  const maker=newWorld({
+    refresh:()=>c.add(), blocked:()=>busy||browse.active()||main()||!!shutIn, xr:()=>f.inXR,
+    name:()=>nameNow()??"the current world",
+    pause:()=>f.pen.unsaved?"Finish your comment before changing worlds.":
+      f.unfinished||f.placing?"Finish the current edit before changing worlds.":
+      f.bench&&!f.bench.safeToRefresh?"Save the model in Studio before changing worlds.":
+      f.team?.active?"End co-op before changing worlds.":
+      asksBack() && asksBack()!.world===active?.world?"Return to Your worlds to answer the question about this save.":"",
+    unsaved:()=>f.stream ? !!f.stream.overlay.length :
+      !untouched(f.recipe()) && (f.saveState().kept==="none" || (noRoom.has(f.root??"") && f.saveState().kept!=="account")),
+    save:()=>f.saveNow(),
+    create:recipe=>load(async()=>({recipe})),
+  });
+  actions.push(...maker.rows);
   /** Nothing opens this one: its file isn't on this device any more, and the account never had it. */
   const closed = () => none() || (lost.has(selected!.root) && !selected!.event);
   /** A question that takes something away stands there: the question first, then its yes, then "Keep it". */
@@ -2956,6 +2947,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   c.addSection({ id: "world-settings", label: "World Settings", icon: "look",
     note: () => "Visitor permissions apply in play mode. Save the world to keep changes." });
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save",
+    workspace:()=>f.inXR && !busy && !shutIn && !confirm && !removing && !taking && !reviewAfterLogin ? worldsSheet([maker.page,maker.revision,pictureVersion].join("-")) : undefined,
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
     note: () => shutIn ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
@@ -3399,6 +3391,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   add({ id: "fg-silent", kind: "line", label: ACCOUNT_SILENT, hidden: () => !who || !answer.silent || !!answer.events || main(), act() {} });
+  add({id:"fg-sort",label:()=>alphabetical?"Sort by recent":"Sort by name",hidden:()=>main()||shown.length<2,
+    act(){alphabetical=!alphabetical;page=0;display();}});
+  add({id:"fg-rename",kind:"field",holds:()=>selected?labels.name(selected):"",
+    label:"Rename on this device",hidden:()=>none()||!!history||isOther(selected),
+    act(value){
+      if(!selected || none() || history || isOther(selected))return;
+      try{labels.rename(selected,value??"");say("The saved name stays “"+selected.name+"”.");display();}
+      catch{say("This device couldn't keep the new name.");}
+    }});
   for (let i = 0; i < pageSize; i++) {
     const row = () => shown[page * pageSize + i];
     add({
@@ -3406,7 +3407,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       kind: "tile",
       picture: () => (row() ? image(row()) : null),
       mark: () => (row() && shownThere(row()) && !amiss(row()) ? "check" : "save"),
-      label: () => (isOther(row()) ? otherWords(putAside()!.pair.chose === "here" ? "there" : "here", row()!.date, asideOnlyHere(putAside()!.pair)) : row() ? ((history && keptName(older, row().event)) || row().name) + (history ? " · " + dated(row()) : (amiss(row()) ? " · " + amiss(row()) : (row().world === active?.world ? " · " + OPEN_NOW : "") + " · " + (twoIn(row().world) ? TWO : placeWords(row())))) + (history && row().root === onScreen() ? " · on screen now" : "") : ""),
+      label: () => (isOther(row()) ? otherWords(putAside()!.pair.chose === "here" ? "there" : "here", row()!.date, asideOnlyHere(putAside()!.pair)) : row() ? ((history && keptName(older, row().event)) || (history ? row().name : labels.name(row()))) + (history ? " · " + dated(row()) : (amiss(row()) ? " · " + amiss(row()) : (row().world === active?.world ? " · " + OPEN_NOW : "") + " · " + (twoIn(row().world) ? TWO : placeWords(row())))) + (history && row().root === onScreen() ? " · on screen now" : "") : ""),
       hidden: () => makingRoom || !!taking || !!selected || bin || loose || choosing || !!confirm || !row(),
       act() {
         selected = row();
@@ -3453,7 +3454,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-details",
     kind: "tile",
     picture: () => (selected ? image(selected) : null),
-    label: () => selected?.name ?? "",
+    label: () => selected ? history ? selected.name : labels.name(selected) : "",
     hidden: () => !selected || !!taking,
     act() {},
   });
@@ -3725,93 +3726,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return false;
     }
   }
-  add({
-    id: "fg-world-size", icon:"look", hidden:main,
-    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
-    act(){ side=side===64?320:side===320?640:64; c.add(); },
-  });
-  add({
-    id: "fg-flat", icon: "look", hidden: main,
-    label: () => choosingTerrain ? "Close terrain choices" : "Terrain · " + terrainChoices[terrain] + " ›",
-    act() { choosingTerrain=!choosingTerrain; c.add(); },
-  });
-  for (const kind of Object.keys(terrainChoices) as TerrainChoice[]) add({
-    id:"fg-terrain-"+kind, icon:"raise", label:terrainChoices[kind],
-    hidden:()=>main() || !choosingTerrain,
-    on:()=>kind===terrain,
-    act(){ terrain=kind; curveOpen=false; choosingTerrain=false; c.add(); },
-  });
-  const noHeightmap=()=>main() || choosingTerrain || terrain==="flat" || terrain==="rolling";
-  add({
-    id:"fg-relief", icon:"raise", hidden:noHeightmap,
-    label:()=>"Relief · "+relief+"%",
-    act(){ relief=relief===100?150:relief===150?50:100; c.add(); },
-  });
-  add({
-    id:"fg-roughness", icon:"look", hidden:noHeightmap,
-    label:()=>"Roughness · "+roughness+"%",
-    act(){ roughness=roughness===60?100:roughness===100?20:60; c.add(); },
-  });
-  add({
-    id:"fg-rainfall", icon:"raise", hidden:noHeightmap,
-    label:()=>"Hydraulic erosion · "+(features().erosion ? features().erosion+"%" : "Off"),
-    on:()=>!!features().erosion,
-    act(){updateTerrain({erosion:features().erosion===60?100:features().erosion?0:60});},
-  });
-  for(const key of ["rivers","vegetation"] as const)add({
-    id:"fg-auto-"+key, icon:"look", hidden:noHeightmap,
-    label:()=>(key==="rivers"?"Automatic rivers":"Biome plants")+" · "+(features()[key]?"On":"Off"),
-    on:()=>features()[key],
-    act(){updateTerrain({[key]:!features()[key]});},
-  });
-  add({id:"fg-new-curve",icon:"raise",hidden:noHeightmap,on:()=>curveOpen,
-    label:()=>curveOpen?"Close heightmap curve":"Heightmap curve ›",
-    act(){curveOpen=!curveOpen;c.add();}});
-  const curveHidden=()=>noHeightmap() || !curveOpen;
-  elevationControls(add,{prefix:"fg-new-elevation",hidden:curveHidden,
-    get:()=>features().curve??identityCurve(),set:curve=>preferences.set(terrain,{...features(),curve}),refresh:()=>c.add()});
-  seaControls(add,"fg-new-elevation",curveHidden,
-    ()=>features().sea===null?undefined:features().sea??initialSea(terrain),
-    sea=>updateTerrain({sea:sea??null}),()=>terrain);
-  add({
-    id:"fg-terrain-preview",kind:"tile",icon:"shuffle",hidden:noHeightmap,
-    label:()=>"Shuffle · Seed "+previewSeed,
-    picture:()=>noHeightmap()?null:images.landscape(...landscapeSettings(previewSeed)),
-    act(){ previewSeed=randomSeed(); c.add(); },
-  });
-  add({
-    id:"fg-landscape-details",kind:"line",act(){},
-    hidden:noHeightmap,
-    label:()=>{
-      const r=images.previewRecipe(...landscapeSettings(previewSeed));
-      if(!features().rivers && !features().vegetation)return "Terrain only";
-      if(!r)return "Previewing streams and plants…";
-      const count=r.studio?.marks?.filter(m=>m.kind==="river").length;
-      const details=[];
-      if(features().rivers)details.push(count ? count+(count===1?" stream":" streams") : "No downhill route in range");
-      if(features().vegetation)details.push((r.studio?.plants?.length??0)+" plants");
-      return details.join(" · ");
-    },
-  });
-  add({
-    id: "fg-new",
-    icon: "raise",
-    label: () => noHeightmap() ? "New world · random seed" : "Create "+terrainChoices[terrain],
-    hidden: () => main() || choosingTerrain,
-    act: () => create(noHeightmap() ? randomSeed() : previewSeed),
-  });
-  add({
-    id: "fg-seed",
-    kind: "field",
-    fits: "number",
-    icon: "raise",
-    label: "New from seed",
-    hidden: () => main() || choosingTerrain,
-    act: (s) => {
-      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
-      return create(+s);
-    },
-  });
   add({
     id:"fg-pump-house",icon:"look",label:"Pump House · Effects & lighting",hidden:main,
     act:()=>load(async()=>{
@@ -4191,6 +4105,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
   const first = ["status", "back", "undelete", "since", "undone", "taken", "details", "meta", "down", "waits", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
   const place = (a: UiAction) => {
+    if(exampleRow(a.id))return first.length+1;
     const n = a.section === "my-worlds" ? first.indexOf(/^fg-(bring-yes$|(?:tile|gone|before|guest|bring|room|browse|test|behind|stayed|since|undone|taken|built)(?=-)|down(?=-(?:told|again|fine|more)$)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;
   };
@@ -4281,7 +4196,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     going = [];
     earlier = 0;
     makingRoom = notNow = false;
+    alphabetical=false;
     images.clear();
+    maker.close();
     reset();
     display();
     if (previous && only) shutAway(previous, was, doc);
