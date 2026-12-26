@@ -315,8 +315,8 @@ function* slideLook(x: number, z: number, straight: number, far: number, step: n
   return yield* edgeTurn(x, z, straight, far, step, was, may);
 }
 
-/** How many frames a headset's step may look for its way: after that it lands where it has come to. */
-const STEP_LOOKS = 45;
+/** How many frames a headset's step may look for its way, about a quarter of a second: after that it lands where it has come to. */
+const STEP_LOOKS = 22;
 
 /** The step itself, `at` where it has come to so far. It can be put down wherever it looks along an edge. */
 function* stepWay(at: [number, number], toX: number, toZ: number, may: MayStand): Looking<void> {

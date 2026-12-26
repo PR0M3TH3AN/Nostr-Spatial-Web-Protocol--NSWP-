@@ -1832,6 +1832,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   const stepTowards = (x: number, z: number, landed?: () => void) => {
     camera.getWorldPosition(headAt);
     const where = stepAlong(headAt.x, headAt.z, x, z, canStand);
+    const [rigX, rigZ] = [rig.position.x, rig.position.z];
     const land = ([toX, toZ]: [number, number]) => {
       doorWalk.reset();
       camera.getWorldPosition(headAt);
@@ -1840,6 +1841,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       landed?.();
     };
     landing = () => {
+      // Moved since by something else (a stick, a turn, a door): that counts, and this step is over.
+      if (rig.position.x !== rigX || rig.position.z !== rigZ) return void (landing = null);
       const at = where();
       if (!at) return;
       landing = null;
@@ -3673,8 +3676,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }
     });
     guard("a meaning walked to", () => {
-      // A step that looks for its way over more than one frame. Out of the headset or seated since, it isn't made.
-      if (landing && renderer.xr.isPresenting && !sitting.place) landing();
+      // A step that looks for its way over more than one frame. Out of the headset, seated or leaving since, it isn't made.
+      if (landing && renderer.xr.isPresenting && !sitting.place && !state.leaving) landing();
       else landing = null;
       // Clicked on out of reach, walked to: meant once they have stopped there, and put aside if they didn't get there.
       if (!meaningAfterWalk || stroll.going) return;

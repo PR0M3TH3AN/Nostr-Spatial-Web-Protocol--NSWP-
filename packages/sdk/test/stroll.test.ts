@@ -704,7 +704,7 @@ describe("on ground where every look costs", () => {
       }
       expect(at, String(cost)).toEqual(free.at);
       expect(frames).toBeGreaterThan(1);
-      expect(frames).toBeLessThan(45);
+      expect(frames, String(cost)).toBeLessThan(22);
     }
   });
 
@@ -723,7 +723,7 @@ describe("on ground where every look costs", () => {
 
   it("where every question is very dear it gives up after a while, and lands where it has come to", () => {
     const got = lands(0, 0, 2.5, 4, dear(3, (x, z) => x > 1.8 || z < 2).may);
-    expect(got.frames).toBe(45);
+    expect(got.frames).toBe(22);
     expect(got.at[1]).toBeGreaterThan(1.8);
   });
 });
