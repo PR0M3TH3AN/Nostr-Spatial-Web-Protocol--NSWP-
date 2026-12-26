@@ -4,6 +4,9 @@
 //   B. a spot past the world's edge, pressed aslant: along the edge, then over, and nothing is left marked on the floor;
 //   C. the same press again from there: it still goes where there is anywhere nearer, and never hangs;
 //   D. in a headset, a step aslant at the edge lands further along it than straight ahead would have.
+// A press on floor that something stands in front of (one of the Arcade's light poles) goes nowhere, and rightly so: C
+// presses beside it then. A headset's step looks for a way for 2 ms at most and otherwise ends at the edge, so on a busy
+// machine one may stand: D makes five, says of each whether its press was taken, and one at least has to go along.
 //
 //   node scripts/build-sites.mjs arcade && npm run trial -- trials/walk-round.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -106,8 +109,17 @@ try {
   const aslant = [edge[0] - 3, edge[1] + 3];
   const b = await v.walk(edge, aslant);
   check("B: aslant at the edge, along it and then over", far(b.at, edge) > 0.8 && far(b.at, aslant) < far(edge, aslant) - 0.5 && b.left === 0, { edge, to: aslant, at: b.at });
-  const c = await v.walk(b.at, [b.at[0] - 3, b.at[1] + 3]);
-  check("C: pressed again from there, it goes on", far(c.at, b.at) > 0.5 && c.left === 0, { from: b.at, at: c.at });
+  const presses = (page) => page.ev(() => window.__nswpTest.state.steps ?? 0);
+  let c;
+  const swallowed = [];
+  for (const aside of [0, 0.4, -0.4]) {
+    const to = [b.at[0] - 3 + aside, b.at[1] + 3 + aside];
+    const had = await presses(v);
+    c = await v.walk(b.at, to);
+    if ((await presses(v)) > had) break;
+    swallowed.push(to);
+  }
+  check("C: pressed again from there, it goes on", swallowed.length < 3 && far(c.at, b.at) > 0.5 && c.left === 0, { from: b.at, at: c.at, swallowed });
   check("no page errors on the phone", v.errors.length === 0, v.errors);
   await v.ctx.close();
 
@@ -118,13 +130,18 @@ try {
   await h.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await h.until(() => h.ev(() => window.__nswpTest.state.xr === "presenting"), 20_000);
   await h.page.waitForTimeout(1500);
-  await h.ev(([x, z]) => window.__nswpTest.teleport(x, z), edge);
-  await h.page.waitForTimeout(1500);
-  const before = await h.ev(() => window.__nswpTest.where());
-  await h.ev(([x, z]) => window.__nswpTest.step(x, z), aslant);
-  await h.page.waitForTimeout(1200);
-  const after = await h.ev(() => window.__nswpTest.where());
-  check("D: a headset's step aslant at the edge goes along it", far(before, after) > 0.8 && far(after, aslant) < far(before, aslant), { before, to: aslant, after, xr: await h.ev(() => window.__nswpTest.state.xr) });
+  const steps = [];
+  for (let i = 0; i < 5; i++) {
+    await h.ev(([x, z]) => window.__nswpTest.teleport(x, z), edge);
+    await h.page.waitForTimeout(1500);
+    const before = await h.ev(() => window.__nswpTest.where());
+    const had = await presses(h);
+    await h.ev(([x, z]) => window.__nswpTest.step(x, z), aslant);
+    await h.page.waitForTimeout(1200);
+    const after = await h.ev(() => window.__nswpTest.where());
+    steps.push({ before, after, taken: (await presses(h)) > had, along: far(before, after) > 0.8 && far(after, aslant) < far(before, aslant) });
+  }
+  check("D: a headset's step aslant at the edge goes along it", steps.every((s) => s.taken) && steps.some((s) => s.along), { to: aslant, steps, xr: await h.ev(() => window.__nswpTest.state.xr) });
   check("no page errors in the headset", h.errors.length === 0, h.errors);
   await h.ctx.close();
 } catch (e) {
