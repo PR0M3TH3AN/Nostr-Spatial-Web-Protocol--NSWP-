@@ -1,3 +1,5 @@
+/** One of two versions of the same world: "On screen now", and where and when it was saved. */
+export interface Side { label: string; small: string; picture(): HTMLCanvasElement | null }
 /** Whether what is on screen is kept, and where, in the same words for the bar, a phone and the wrist. */
 export interface Standing {
   name: string;
@@ -22,6 +24,10 @@ export interface Standing {
   going?: boolean;
   /** The account's last version was made on another device, and what is on screen doesn't come from it. */
   newer?: boolean;
+  /** The world was changed on two devices, and both versions are kept. */
+  two?: { now: Side; other: Side; looked: boolean };
+  /** They have just chosen to go on with this one, and can still take that back: the words. */
+  chosen?: string;
   /** What BitRelay lacks of `saved`, though the other relays have it, and the words where it is full. */
   bitrelay?: { full?: string };
   /** Since when (ms) parts of `saved` are in one place only, as far as this device knows. */
@@ -31,9 +37,10 @@ export interface Standing {
   /** In a headset nothing can be downloaded. */
   inXR?: boolean;
 }
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "open-account" | "keep-own" | "full-copy" | "files" | "ask-again";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again";
 export const PRESSES: Record<Press, string> = {
-  "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "open-account": "Open the one from your account", "keep-own": "Keep this as a world of its own",
+  "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
+  "see-other": "See it", "go-on-this": "Go on with this one", "keep-both": "Keep both as two worlds", "undo-choice": "Undo",
   "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Ask again",
 };
 export interface Said {
@@ -45,6 +52,8 @@ export interface Said {
   presses: Press[];
   /** Something has to be done, or work is lost. */
   warn: boolean;
+  /** Both versions of a world that was changed on two devices, the one on screen first. */
+  two?: [Side, Side];
 }
 
 /** "21:04", and with its day once that isn't today: "21:04 on 24 December". */
@@ -73,7 +82,8 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   if (s.maker) return say("Made by " + s.maker, "Yours once you change it.");
   if (!s.built) return { ...say(""), name: "New world" };
   if (!s.account) return say("Only in this browser", "This browser may forget it. Make this your account to keep it.", ["sign-in"]);
-  if (s.newer && !s.saved?.all) return say("Changed here and on another device", "This device has changes that aren't in your account, and your account has others. Both stay, whichever you choose.", ["open-account", "keep-own"]);
+  if (s.two) return { ...say("Changed on two devices", s.name + " was changed on two devices. Both are kept.", s.two.looked ? ["go-on-this", "see-other", "keep-both"] : ["see-other", "go-on-this", "keep-both"]), two: [s.two.now, s.two.other] };
+  if (s.chosen) return say("Going on with this one", s.chosen, ["undo-choice"]);
   if (s.newer) return say("Newer on another device", "What you see here stays on this device, whichever you choose.", ["open-newer", "keep-own"]);
   if (s.going) return say("On its way", "This version is going to your account. It's kept in this browser meanwhile.");
   if (!s.saved) return say("Only in this browser so far", "Your other devices can't open it yet.", ["save"]);

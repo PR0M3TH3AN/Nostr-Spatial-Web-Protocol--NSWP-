@@ -350,6 +350,22 @@ it("keeps deletions beside the device's list, for older Forges too", async () =>
   expect(mine.list().some((r) => r.world === one.info.world)).toBe(false);
   expect(() => mine.put({ ...two.info, root: "e".repeat(64) })).toThrow(/full/);
 });
+it("never clears a version that is nowhere else to make room, and those of a deleted world last", async () => {
+  const mine = device(crypto.getRandomValues(new Uint8Array(32))).library, aside = await doc(1), gone = await doc(2), hash = (n: number) => n.toString(16).padStart(64, "0");
+  // The oldest of all, and never sent.
+  await mine.put({ ...aside.info, date: 1 }, aside.recipe);
+  await mine.put({ ...gone.info, date: 2 }, gone.recipe);
+  for (let n = 0; n < 505; n++) await mine.put({ ...aside.info, root: hash(n), event: hash(n + 1000), date: 1000 + n });
+  for (let n = 0; n < 5; n++) await mine.put({ ...gone.info, root: hash(n + 2000), event: hash(n + 3000), date: 2000 + n });
+  await mine.mark({ world: gone.info.world, at: 9000, name: "Dunes" });
+  const has = (root: string) => mine.list().some((r) => r.root === root);
+  for (let n = 0; n < 5; n++) await mine.put({ ...aside.info, root: hash(n + 4000), date: 9000 + n });
+  expect([mine.list().length, has(aside.info.root), has(gone.info.root)]).toEqual([512, true, true]);
+  await mine.put({ ...aside.info, root: hash(5000), date: 9500 });
+  expect([mine.list().length, has(aside.info.root), has(gone.info.root)]).toEqual([512, true, false]);
+  expect(() => mine.put({ ...aside.info, root: hash(5001), date: 9600 })).toThrow(/full/);
+  expect((await mine.get({ ...aside.info, date: 1 }))?.recipe).toEqual(aside.recipe);
+});
 it("refuses readback loss, locked devices, altered files and oversized layouts", async () => {
   const { signer } = device(crypto.getRandomValues(new Uint8Array(32)));
   const net = relays();

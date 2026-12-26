@@ -5,6 +5,7 @@ const at = (h: number, m: number, day = 31) => new Date(2026, 11, day, h, m).get
 const say = (s: Partial<Standing> = {}) => standing({ name: "Island", account: true, built: true, kept: true, ...s }, now, "en-GB");
 const all = { at: at(21, 4), all: true }, part = { at: at(21, 4), all: false };
 
+const side = { label: "On screen now", small: "saved on this device, 21:04", picture: () => null };
 test.each<[string, Partial<Standing>, string, string[]]>([
   ["nothing built", { built: false }, "", []],
   ["a guest", { account: false }, "Only in this browser", ["sign-in"]],
@@ -23,8 +24,9 @@ test.each<[string, Partial<Standing>, string, string[]]>([
   ["the account doesn't answer, drawn on since", { saved: part, doubt: "silent" }, "Your account can't be reached", ["ask-again", "save"]],
   ["never saved, and the account doesn't answer", { doubt: "silent" }, "Only in this browser so far", ["save"]],
   ["newer elsewhere", { saved: all, newer: true }, "Newer on another device", ["open-newer", "keep-own"]],
-  ["changed here and elsewhere", { saved: part, newer: true }, "Changed here and on another device", ["open-account", "keep-own"]],
-  ["changed here and elsewhere, never saved here", { newer: true }, "Changed here and on another device", ["open-account", "keep-own"]],
+  ["changed here and elsewhere", { saved: part, newer: true, two: { now: side, other: side, looked: false } }, "Changed on two devices", ["see-other", "go-on-this", "keep-both"]],
+  ["changed here and elsewhere, and looked at both", { newer: true, two: { now: side, other: side, looked: true } }, "Changed on two devices", ["go-on-this", "see-other", "keep-both"]],
+  ["just chosen", { saved: part, going: true, chosen: "Going on with this one." }, "Going on with this one", ["undo-choice"]],
   ["not kept", { kept: false, keptAt: at(20, 51), saved: part }, "Not kept since 20:51. What you built before is safe.", ["save", "download"]],
   ["a guest's, not kept", { account: false, kept: false, keptAt: at(20, 51) }, "Not kept since 20:51. What you built before is safe.", ["download", "sign-in"]],
   ["not kept, in a headset", { kept: false, keptAt: at(20, 51), inXR: true }, "Not kept since 20:51. What you built before is safe.", ["save"]],

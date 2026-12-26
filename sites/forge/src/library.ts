@@ -211,6 +211,21 @@ export const behindWords = (n: number) => n === 1 ? "1 world isn't in your accou
   : n + " worlds aren't in your account yet. Only in this browser. Clearing its site data deletes them.";
 /** So many days a world deleted from the account can be brought back. */
 export const BACK_DAYS = 30;
+/** Asked once more, because versions came in that the first question didn't name. */
+export const deleteAgain = (name: string) => name + " was changed on another device since you asked. Delete it anyway?";
+/** A deletion that didn't hold. `saving`: it was another device's, and this one saved. */
+export const undoneWords = (name: string, how: "during" | "after" | "saving") =>
+  how === "during" ? name + " was changed on another device while it was being deleted, so it's still here."
+    : how === "after" ? name + " was changed on another device after you deleted it, so it's back."
+      : name + " was deleted on another device while you were saving it here, so it's still here.";
+/** What stands under My Worlds: how much the account has, and what this device has besides. */
+export const countWords = (there: number, here: number) =>
+  (there ? there + (there === 1 ? " version" : " versions") + " in your account" : "Nothing in your account yet") + (here ? " · " + here + " only on this device" : "");
+/** A save that waited, and its world was deleted meanwhile. */
+export const sinceWords = (name: string) => "You've deleted " + name + " since. Bring it back?";
+/** A save brought a deleted world back, with `versions` older ones. */
+export const backWords = (name: string, versions: number) =>
+  "You deleted " + name + " on another device. This save brought it back" + (versions ? ", with " + versions + " earlier version" + (versions === 1 ? "" : "s") : "") + ".";
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
 export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null, open = false) {
   const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "? It leaves My Worlds";
@@ -286,9 +301,9 @@ export class Library {
   put(info: Entry, recipe?: Recipe, last=false, made?: Made) {
     const row = metadata(info), withIt = (now: Shelf) => {
       let rows = merge(now.rows, [row]);
-      // Full: the oldest versions of deleted worlds make room.
+      // Full: the oldest versions of deleted worlds make room, those that are nowhere else last of all. Nothing of a world that lives does.
       if (rows.length > 512) {
-        const kept = living(rows, now.marks), gone = rows.filter((r) => !kept.includes(r));
+        const kept = living(rows, now.marks), gone = rows.filter((r) => !kept.includes(r)).sort((a, b) => Number(!!a.event) - Number(!!b.event));
         rows = merge(kept, gone.slice(0, Math.max(0, 512 - kept.length)));
       }
       if (rows.length > 512) throw Error("Library full. Existing saves preserved.");

@@ -21,6 +21,8 @@ export interface Offered {
   inAccount: boolean;
   /** The version of the same world that this device has, where the offered one is another: when it was made. */
   here?: number;
+  /** Changed here and on another device. */
+  two?: boolean;
   step?: Step;
   inXR?: boolean;
 }
@@ -48,7 +50,7 @@ export const dayOf = (at: number, now = Date.now(), locale?: string) => today(at
 
 export function offerWords(o: Offered, now = Date.now(), locale?: string): OfferWords {
   const words = (more: Partial<OfferWords> = {}): OfferWords => ({
-    said: "", go: "Go on with " + o.name, named: true, small: o.elsewhere ? dayOf(o.at, now, locale) + ", on another device" : "", other: "", waiting: false, ...more,
+    said: "", go: "Go on with " + o.name, named: true, small: o.two ? "Changed on two devices" : o.elsewhere ? dayOf(o.at, now, locale) + ", on another device" : "", other: "", waiting: false, ...more,
   });
   switch (o.step) {
     case "opening": return words({ go: "Opening " + o.name + "…", small: "", waiting: true });

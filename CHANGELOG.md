@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
+  spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
+  (`sites/forge/src/both.ts`).
+
 ## 0.184.0
 
 - **The kit's plugin, cut for kit 0.184.0** (`plugins/bitportal-kit/`, version 0.184.0): changed since kit 0.183.0: add-the-kit-to-an-existing-site. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.

@@ -13,7 +13,7 @@ vi.stubGlobal("indexedDB", { open: () => large.indexedDB.open() });
 const { newRecipe, normalize, stateRoot } = await import("../src/voxel/recipe.js"), { thumbnail } = await import("../src/library.js");
 const prefix = "forge:user:" + pubkey + ":", flat = newRecipe(1), empty = normalize({ ...flat, terrain: { ...flat.terrain, heightMm: 0 } });
 const strokes = (n: number) => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "dig" as const, pointsMm: [[(i + 1) * 1000, 0, 0]], radiusMm: 1500 })) });
-const ready = async (guest = false) => { const page = await open(empty, guest); await page.until(() => /account revisions|Local only/.test(page.line())); return page; };
+const ready = async (guest = false) => { const page = await open(empty, guest); await page.until(() => /(?:versions?|Nothing) in your account|Local only/.test(page.line())); return page; };
 const line = (page: Awaited<ReturnType<typeof open>>) => { const s = page.f.keeping.said(); return s && [s.name, s.line, s.presses.join(" ")]; };
 
 // A device without any room left: neither store takes another letter.
@@ -151,7 +151,7 @@ test("a guest whose work this device couldn't write signs in: it stays on screen
   expect(page.f.keeping.said()).toMatchObject({ warn: true, presses: ["download", "sign-in"] });
   const name = line(page)![0];
   page.signIn();
-  await page.until(() => /account revisions/.test(page.line()));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
   expect(page.f.recipe()).toBe(drawn);
   expect(page.f.keeping.said()).toMatchObject({ name, warn: true, presses: ["save", "download"] });
   page.f.keeping.press("save");
@@ -203,7 +203,7 @@ test("kept as a world of its own while no relay shows a single record: it isn't 
   expect((await cloud.index()).map((r) => r.name)).toContain("Island copy");
 }, 40_000);
 
-for (const choice of ["open-account", "keep-own"] as const) test("strokes on top that were never saved stay on this device when " + choice + " is pressed, and open again", async () => {
+for (const choice of ["see-other", "keep-both"] as const) test("strokes on top that were never saved stay on this device when " + choice + " is pressed, and open again", async () => {
   const { Cloud } = await import("../src/cloud.js");
   const page = await ready();
   await page.draw(strokes(1));
@@ -213,19 +213,20 @@ for (const choice of ["open-account", "keep-own"] as const) test("strokes on top
   await cloud.save({ recipe: theirs, info: { world: rows[0]!.world, root: await stateRoot(theirs), name: "Island", seed: 5, parent: rows[0]!.root, date: Date.now() + 1000, thumb: thumbnail([]), count: 3 } } as any, rows);
   await page.draw(mine);
   await page.press("fg-refresh");
-  expect(await page.until(() => line(page)![1] === "Changed here and on another device"), JSON.stringify([line(page), page.line()])).toBe(true);
+  expect(await page.until(() => line(page)![1] === "Changed on two devices"), JSON.stringify([line(page), page.line()])).toBe(true);
   page.f.keeping.press(choice);
   const list = () => page.until(() => !/…$/.test(page.line()));
-  if (choice === "keep-own") {
-    expect(await page.until(() => line(page)![0] === "Island copy" && line(page)![1] === "In your account"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  if (choice === "keep-both") {
+    expect(await page.until(() => /^Island from /.test(line(page)![0]!) && line(page)![1] === "In your account"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
     expect(page.f.strokes).toBe(2);
+    const name = line(page)![0]!;
     // The other device's version is untouched, in its own world.
     const now = await cloud.index();
-    expect(now.map((r) => [r.name, r.count]).sort()).toEqual([["Island copy", 2], ["Island", 1], ["Island", 3]]);
+    expect(now.map((r) => [r.name.slice(0, 11), r.count]).sort()).toEqual([["Island from", 2], ["Island", 1], ["Island", 3]].sort());
     await page.openWorld("Island");
     expect(await page.until(() => page.f.strokes === 3)).toBe(true);
     await list();
-    await page.openWorld("Island copy");
+    await page.openWorld(name);
   } else {
     expect(await page.until(() => page.f.strokes === 3)).toBe(true);
     await list();
@@ -261,17 +262,17 @@ for (const saved of [false, true]) test("changes on both devices, the later ones
   await page.draw(strokes(2));
   if (saved) page.f.keeping.press("save");
   else await page.press("fg-refresh");
-  expect(await page.until(() => line(page)![1] === "Changed here and on another device"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
-  expect(page.f.keeping.said()).toMatchObject({ presses: ["open-account", "keep-own"], warn: false, more: "This device has changes that aren't in your account, and your account has others. Both stay, whichever you choose." });
+  expect(await page.until(() => line(page)![1] === "Changed on two devices"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  expect(page.f.keeping.said()).toMatchObject({ presses: ["see-other", "go-on-this", "keep-both"], warn: false, more: "Island was changed on two devices. Both are kept." });
   // Pressed all the same, from My Worlds: the phone's version stays the newest there.
   await page.press("fg-save");
   await page.until(() => false, 1500);
   const now = await cloud.index();
   expect(now.find((r) => r.world === rows[0]!.world)!.root).toBe(root);
   expect(now.some((r) => r.count === 2)).toBe(false);
-  expect(line(page)![1]).toBe("Changed here and on another device");
-  page.f.keeping.press("keep-own");
-  expect(await page.until(() => line(page)!.slice(0, 2).join() === "Island copy,In your account"), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
+  expect(line(page)![1]).toBe("Changed on two devices");
+  page.f.keeping.press("keep-both");
+  expect(await page.until(() => /^Island from .*,In your account$/.test(line(page)!.slice(0, 2).join())), JSON.stringify([line(page), page.said, page.warned])).toBe(true);
   expect((await cloud.index()).filter((r) => r.world === rows[0]!.world).map((r) => r.count).sort()).toEqual([1, 3]);
 }, 60_000);
 
@@ -353,7 +354,7 @@ test("a world saved long ago is looked up at BitRelay by itself, and only where 
     // Every page loads its own copy of the code.
     Object.assign((await import("../src/handing.js")).HAND, { arrived: 1, next: 1, busy: 1 });
     (document as { hidden: boolean }).hidden = false;
-    await page.until(() => /account revisions/.test(page.line()));
+    await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
     return page;
   };
   await visit(false);

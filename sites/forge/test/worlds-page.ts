@@ -22,7 +22,10 @@ export const account = {
   reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.answer = undefined; account.says = () => "ok"; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
 let heardOf: (() => void)[] = [];
+/** BitLogin's first answer, where a test lets it take a moment. */
+export const first: { answer?: Promise<void> } = {};
 const signerOf = () => ({
+  whenAnswered: async (_ms: number) => first.answer,
   state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange(f: () => void) { heardOf.push(f); }, vr: [] as string[], sign: async () => null, propose: async (note: { kind: number; content: string; tags?: string[][] }) => (net.propose ? net.propose(note) : null),
   find: async (slot: string) => account.lost(slot) ? null : saveAddress(conversationKey, site, slot), open: async (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey }),
   save: async (slot: string, data: string) => (account.asks.push(slot), account.refuse(slot)) ? null : (account.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key)),
