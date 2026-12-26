@@ -1,3 +1,4 @@
+import { touchedGround } from "../src/voxel/touched.js";
 import {readFileSync} from "node:fs";
 import {expect,it,vi} from "vitest";
 import {Group,Scene} from "three";
@@ -102,9 +103,13 @@ it("does not plant the whole of Lantern Tarn again for a small stroke, and leave
   for(const [i,[x,z]] of [[-60000,-60000],[90000,-30000]].entries()){
     const s:Stroke={id:last+1+i,op:"add",radiusMm:1500,pointsMm:[[x,4000,z],[x+1200,4000,z]],
       profile:{curve:"round",core:10,height:400,noise:0,scale:2000,pitchMm:500}};
+    const keys=chunksTouched(r,s).map(keyOf), touched=touchedGround(r,{...r,edits:[...r.edits,s]})!;
     r={...r,edits:[...r.edits,s]};
     b.terrain=fieldReader(r).top;
-    b.refreshStroke(chunksTouched(r,s).map(keyOf),8000);
+    // As the Forge does it: only what lies under the stroke is read again.
+    const all=b.plantPlaces(keys,8000).length;
+    expect(b.plantPlaces(keys,8000,touched).length).toBeLessThan(all/4);
+    b.refreshStroke(keys,8000,undefined,touched);
   }
   expect(snapshot(b)).toEqual(snapshot(grown(r)));
   expect(compile).not.toHaveBeenCalled();
