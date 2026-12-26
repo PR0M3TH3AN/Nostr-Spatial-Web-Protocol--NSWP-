@@ -33,6 +33,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   which place it then fits, and which other walls take it as they are. The description of the openings says it beforehand (`sites/forge/src/workshop.ts`).
 - **Forge: the line beside the name says which version your other devices open.** After Undo to one you saved earlier it
   reads "An older version is open", and when the one was saved that they open. **Save to account** makes it this one there, too.
+- **Forge: a save asks for its place at BitRelay again on the same visit.** Where BitLogin gave no answer for BitRelay, the same signed records are handed over once more after two minutes, then at longer pauses, one at a time, and only while this is still the world's newest version in the account. Until now that waited for the next visit. Pressing Save again with nothing changed no longer forgets that BitRelay is full or still lacks this version.
 
 ## 0.184.0
 
