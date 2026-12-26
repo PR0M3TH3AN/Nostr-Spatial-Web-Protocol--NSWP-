@@ -159,7 +159,7 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(good.status).toBe(0);
     expect(good.out).toContain("BitPortal has decided on every row of the kit's menu");
     // With the kit as main has it, and before the version is built, gated or pushed. Then once more, from the merge.
-    const row = good.asked.findIndex((l) => l === "npm test -- test/exact-press.test.ts");
+    const row = good.asked.findIndex((l) => l === "npm exec -- vitest run test/exact-press.test.ts");
     const vendored = good.asked.flatMap((l, i) => (l === "npm run vendor -- --only nswp" ? [i] : []));
     expect(vendored).toHaveLength(2);
     expect(vendored[0]).toBeLessThan(row);
@@ -167,11 +167,11 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(vendored[1]).toBeGreaterThan(good.asked.findIndex((l) => l.startsWith("gh pr merge")));
 
     for (const args of [[], ["--dry-run"]]) {
-      const r = place(`rows-new-${args.length}`).go(args, { FAIL_AT: "npm test -- test/exact-press.test.ts" });
+      const r = place(`rows-new-${args.length}`).go(args, { FAIL_AT: "npm exec -- vitest run test/exact-press.test.ts" });
       expect(r.status).toBe(1);
       expect(r.out).toContain("src/shared/exact-press.ts");
       expect(r.out).toContain("Nothing was cut");
-      expect(after(r.asked, "npm test -- test/exact-press.test.ts").filter((l) => !l.startsWith("git worktree remove") && !l.startsWith("git branch -D"))).toEqual([]);
+      expect(after(r.asked, "npm exec -- vitest run test/exact-press.test.ts").filter((l) => !l.startsWith("git worktree remove") && !l.startsWith("git branch -D"))).toEqual([]);
       expect(r.asked.some((l) => l.startsWith("npm run gate") || l.startsWith("git commit") || l.startsWith("git push") || l.startsWith("gh "))).toBe(false);
       expect(r.left).toEqual([]);
     }

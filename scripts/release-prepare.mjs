@@ -268,7 +268,8 @@ async function main() {
     run("npm", ["ci"], p);
     run("npm", ["run", "vendor", "--", "--only", "nswp"], p, { NSWP_CHECKOUT: cut });
     try {
-      run("npm", ["test", "--", "test/exact-press.test.ts"], p);
+      // The one file by itself: BitPortal's `npm test` ends with a look at its built page, and nothing is built here.
+      run("npm", ["exec", "--", "vitest", "run", "test/exact-press.test.ts"], p);
     } catch (e) {
       stop(`${e.message}.\n  BitPortal's check of the menu's rows is above. A row it doesn't know is decided in BitPortal first: named in src/shared/exact-press.ts where a press just beside it may set it off, else in test/exact-press.test.ts. Nothing was cut`);
     }
