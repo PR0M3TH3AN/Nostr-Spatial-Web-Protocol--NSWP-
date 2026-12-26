@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { newRecipe, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { LARGE_BOUNDS } from "../src/voxel/strokes.js";
-import { hillGrid, previewTiles, tilePlan, type Tile } from "../src/voxel/residency.js";
+import { hillGrid, onlyHills, previewTiles, solid, solidAlone, tilePlan, type Tile } from "../src/voxel/residency.js";
+import { chunkField } from "../src/voxel/field.js";
+import { meshChunk } from "../src/voxel/mc.js";
 import { stillRight, type Drawn } from "../src/voxel/drawn.js";
 import { landforms } from "../src/voxel/forms.js";
 
@@ -44,6 +46,12 @@ function draw(r: Recipe, s: Stroke, after: Stroke[], stop = s.pointsMm.length) {
   return { kept, all: drawn.size };
 }
 
+const low = [-320000, -8000, -320000, 320000, 24000, 320000] as unknown as Recipe["boundsMm"];
+const block = (r: Recipe, t: Tile) => {
+  const m = meshChunk(chunkField(r, { cx: t.x / 8, cy: t.cy, cz: t.z / 8 }), 250, true);
+  return [m.positions, m.normals, m.indices, m.wear].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString("base64")).join();
+};
+
 describe("the ground that was drawn is the finished ground", () => {
   const brushes: [string, Brush][] = [
     ["Smooth", smooth], ["Raise", { op: "add" }], ["Lower", { op: "dig" }],
@@ -55,6 +63,27 @@ describe("the ground that was drawn is the finished ground", () => {
   it.each(brushes)("%s: every piece it keeps is the same to the last bit, and it keeps nearly all", (_, brush) => {
     const r = world(12), s = line(13, -8000, 6000, 14, 5000, brush), { kept, all } = draw(r, s, [...r.edits, s]);
     expect(kept).toBe(all);
+  });
+  it.each(brushes)("%s on a low map, whose hills are solid: the same", (_, brush) => {
+    const r: Recipe = { ...world(6), boundsMm: low }, s = line(7, -8000, 6000, 8, 4000, brush), focus = [{ x: -8, z: 8, radius: 4 }], tiles = tilePlan(r, focus);
+    const drawn = new Map<string, Drawn>();
+    for (let i = 1; i <= s.pointsMm.length; i++) {
+      const wanted = new Map<string, Tile>(), stroke = { ...s, pointsMm: s.pointsMm.slice(0, i) };
+      previewTiles(r, tiles, { ...s, pointsMm: s.pointsMm.slice(Math.max(0, i - 2), i) }, wanted);
+      for (const key of wanted.keys()) drawn.set(key, { base: r.edits, stroke });
+    }
+    const edits = [...r.edits, s], next = { ...r, edits };
+    let kept = 0, all = 0;
+    for (const [key, tile] of tilePlan(next, focus)) {
+      const of = drawn.get(key);
+      if (!of || !solid(tile)) continue;
+      all++;
+      if (!onlyHills(next, tile) || !stillRight(of, tile, edits)) continue;
+      kept++;
+      expect(block({ ...r, edits: [...of.base, of.stroke] }, tile)).toBe(block(next, tile));
+    }
+    expect(all).toBeGreaterThan(4);
+    expect(kept / all).toBeGreaterThan(0.8);
   });
   it("the end that wasn't drawn yet takes its pieces with it, and only those", () => {
     const r = world(12), s = line(13, -8000, 6000, 24, 5000, smooth), { kept, all } = draw(r, s, [...r.edits, s], 14);
@@ -72,5 +101,45 @@ describe("the ground that was drawn is the finished ground", () => {
     expect(draw(r, s, r.edits).kept).toBe(0);
     expect(draw(r, s, [...r.edits.slice(0, -1), { ...r.edits.at(-1)! }, s]).kept).toBe(0);
     expect(draw(r, s, [...r.edits, { ...s, id: 14 }]).kept).toBe(0);
+  });
+});
+
+describe("a tunnel stands while it is drawn", () => {
+  /** Down into the hill and along: a hand holding a sphere. */
+  const tunnel = (id: number, op: "dig" | "add", x: number, z: number, n = 12): Stroke => {
+    let a = rnd() * 6, y = 6000;
+    const pointsMm: [number, number, number][] = [];
+    for (let k = 0; k < n; k++) { pointsMm.push([Math.round(x), Math.round(y), Math.round(z)]); a += (rnd() - 0.5) * 0.9; x += Math.cos(a) * 1500; z += Math.sin(a) * 1500; y -= 500 + rnd() * 400; }
+    return { id, op, radiusMm: 3000, pointsMm } as Stroke;
+  };
+  const cases = (["tall", "low"] as const).flatMap((land) => (["dig", "add"] as const).flatMap((op) => [0, 1, 2, 3, 4, 5].map((n) => [land, op, n] as const)));
+  it.each(cases)("%s map, %s, %i: every solid piece that is kept is the same to the last bit", (land, op) => {
+    const made = world(6), r: Recipe = { ...made, boundsMm: land === "low" ? low : made.boundsMm, edits: [...made.edits, tunnel(7, "dig", 9000, -3000, 5)] };
+    const s = tunnel(8, op, -8000, 6000), focus = [{ x: -8, z: 8, radius: 8 }], tiles = tilePlan(r, focus);
+    const drawn = new Map<string, { tile: Tile; of: Drawn }>(), over = new Map<string, string>();
+    let first = 0;
+    for (let i = 1; i <= s.pointsMm.length; i++) {
+      const wanted = new Map<string, Tile>(), stroke = { ...s, pointsMm: s.pointsMm.slice(0, i) };
+      previewTiles(r, tiles, { ...s, pointsMm: s.pointsMm.slice(Math.max(0, i - 2), i) }, wanted, over, (key) => drawn.has(key));
+      if (i === 1) first = wanted.size;
+      for (const [key, tile] of wanted) drawn.set(key, { tile, of: { base: r.edits, stroke } });
+    }
+    expect(first).toBeGreaterThan(0);
+    const edits = [...r.edits, s], next = { ...r, edits }, plan = tilePlan(next, focus);
+    // Whatever flat piece it took the place of is solid in the finished ground too, under the very names it was drawn by.
+    if (land === "tall") expect(over.size).toBeGreaterThan(0);
+    for (const flat of new Set(over.values())) expect([tiles.has(flat), plan.has(flat)]).toEqual([true, false]);
+    let kept = 0, all = 0;
+    for (const [key, tile] of plan) {
+      const had = drawn.get(key);
+      if (!had || !solid(tile)) continue;
+      all++;
+      if (!solidAlone(next, tile) || !stillRight(had.of, tile, edits, true)) continue;
+      kept++;
+      expect(block({ ...r, edits: [...had.of.base, had.of.stroke] }, tile)).toBe(block(next, tile));
+    }
+    expect(kept / all).toBeGreaterThan(0.8);
+    // A hill drawn over it since could lift the whole tunnel.
+    for (const { tile, of } of drawn.values()) expect(stillRight(of, tile, [...edits, line(9, 60000, 60000, 3, 4000, { op: "add" })], true)).toBe(false);
   });
 });

@@ -1078,6 +1078,8 @@ export class Forge {
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
   private previewPlan?: Map<string,Tile>;
+  /** Solid pieces of a tunnel being drawn, and the flat piece each stands for. That one is hidden for as long. */
+  private readonly over = new Map<string,string>();
   private previewBusy = false;
   private previewWanted: Stroke[] = [];
   /** The stroke let go of last, until its finished ground is there or anything else changes the ground: its last preview may still land. */
@@ -1479,7 +1481,7 @@ export class Forge {
         if (!past) stay.set(key, mesh);
         continue;
       }
-      if (past && this.stroke && base && n && base.length >= n && base[n - 1] === past.edits[n - 1] && past.tiles?.has(key)) {
+      if (past && this.stroke && base && n && base.length >= n && base[n - 1] === past.edits[n - 1] && (past.tiles?.has(key) || past.tiles?.has(this.over.get(key) ?? ""))) {
         stay.set(key, mesh);
         continue;
       }
@@ -1505,6 +1507,12 @@ export class Forge {
     for (const key of this.made.keys()) if (!stay.has(key)) this.made.delete(key);
     this.previewPlan=undefined;
     if(previewed)this.blockout.followSoil();
+    for (const [key, flat] of this.over) if (!stay.has(key)) {
+      this.over.delete(key);
+      const mesh = this.meshes.get(flat);
+      if (mesh) mesh.visible = !this.previews.has(flat);
+    }
+    for (const flat of this.over.values()) { const mesh = this.meshes.get(flat); if (mesh) mesh.visible = false; }
     if (!stay.size || !past) this.previewField = null;
     this.ending = null;
   }
@@ -1522,7 +1530,7 @@ export class Forge {
   private liftPreviewed(): void {
     const columns = new Set<number>();
     for (const key of this.previews.keys()) {
-      const tile = this.tiles?.get(key);
+      const tile = this.tiles?.get(key) ?? this.tiles?.get(this.over.get(key) ?? "");
       if (tile) for (let i = tile.x / 8; i < (tile.x + tile.span) / 8; i++) for (let j = tile.z / 8; j < (tile.z + tile.span) / 8; j++) columns.add(i * 128 + j);
     }
     this.blockout.planting.preview(columns, this.blockout.soil!, this.blockout.halfExtent);
@@ -1881,10 +1889,11 @@ export class Forge {
     if (this.previewBusy || !this.stroke || !this.previewWanted.length) return;
     const r=this.editBase(), segments=this.previewWanted.splice(0);
     let patches: Map<string,Tile>|undefined;
+    const over=new Map<string,string>();
     let send: string[];
     if(this.tiles){
       patches=new Map();
-      for(const part of segments)previewTiles(r,this.tiles,part,patches);
+      for(const part of segments)previewTiles(r,this.tiles,part,patches,over,key=>this.previews.has(key));
       send=[...patches.keys()];
     }else send=[...new Set(segments.flatMap(part=>chunksTouched(r,part).map(keyOf)))];
     if (!send.length) return;
@@ -1913,6 +1922,11 @@ export class Forge {
           return;
         }
         this.draw(answers, true, false, undefined, { base: r.edits, stroke: extra });
+        for(const [key,flat] of over)if(this.previews.has(key)){
+          this.over.set(key,flat);
+          const mesh=this.meshes.get(flat);
+          if(mesh)mesh.visible=false;
+        }
         this.lightLine(extra);
         if(!this.stroke)this.fresh?.release(performance.now());
         const columns=new Set<number>();
@@ -1922,7 +1936,11 @@ export class Forge {
           const prior=this.previewPlan??this.tiles!;
           let extended:Map<string,Tile>|undefined;
           for(const [key,tile] of patches){
-            if(!prior.has(key))(extended??=new Map(prior)).set(key,tile);
+            if(!prior.has(key)){
+              (extended??=new Map(prior)).set(key,tile);
+              const flat=over.get(key);
+              if(flat)extended.delete(flat);
+            }
             const {x,z,span}=tile;
             for(let i=x/8;i<(x+span)/8;i++)for(let j=z/8;j<(z+span)/8;j++)columns.add(i*128+j);
           }
@@ -2745,9 +2763,12 @@ export class Forge {
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
       if (!prepared && !crossing && new TextEncoder().encode(text).length > MAX_BYTES - 4096) throw Error("Keep the landscape and skybox below 1 MiB including save details.");
       // What the hand has drawn is the finished ground, wherever nothing that came later reaches it.
-      if(kind==="commit" && prepared && plan && !this.stream && r.boundsMm[4]===previous.boundsMm[4])for(const key of prepared.hills){
-        const drawn=this.previews.get(key),of=this.made.get(key);
-        if(drawn && of && stillRight(of,plan.tiles.get(key)!,r.edits))this.finished.set(key,drawn);
+      if(kind==="commit" && prepared && plan && !this.stream && r.boundsMm[4]===previous.boundsMm[4]){
+        const hills=new Set(prepared.hills);
+        for(const key of [...hills,...prepared.blocks]){
+          const drawn=this.previews.get(key),of=this.made.get(key);
+          if(drawn && of && stillRight(of,plan.tiles.get(key)!,r.edits,!hills.has(key)))this.finished.set(key,drawn);
+        }
       }
       kept=this.finished.size;
       if(kept)this.stats.kept+=kept;
