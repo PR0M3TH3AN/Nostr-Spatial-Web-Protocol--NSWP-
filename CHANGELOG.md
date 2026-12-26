@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **`nswp sign-world` refuses a name written slightly wrong** (`worldFieldIssue`, `packages/core/src/world-fields.ts`). What an announcement doesn't know is
+  passed over, so `acces` for `access` announced a paid world as free, and `by_invitation` for `byInvitation` one by invitation as open. Now it says which
+  name was meant, and signs nothing. A site's own names in `world.json` (`music`, `sky`) are passed over as before.
 - **The stars keep moving while a world is built** (`packages/sdk/src/arrive.ts`, `sites/shared/world.ts`). Coming through a door in a headset, the new
   world was built in one go and the picture stood still for as long. It is now built in pieces, with a frame of the stars between them: the
   longest stop fell from 0.6 to 0.13 s in the Grove and from 0.9 to 0.15 s in the Cathedral (a made-up headset, a processor slowed four times). The world
