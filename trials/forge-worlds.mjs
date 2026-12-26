@@ -153,13 +153,30 @@ try {
   const second = await root();
   // Still on its way, so the next one waits behind it.
   await note("Saving to your account: ");
-  await d.page.evaluate(() => window.__nswpTest.controls.run("fg-save"));
+  // Whoever reads "Saved" closes the page: from here on it is never said before this very version is there. Both times are of one clock.
+  const cameAt = new Map(), put = kept.db.set;
+  kept.db.set = function (id, e) { if (!cameAt.has(id)) cameAt.set(id, Date.now()); return put.call(this, id, e); };
+  await d.page.evaluate(() => {
+    window.__nswpTest.controls.run("fg-save");
+    const look = setInterval(() => {
+      if (!window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes("Saved to your account · Meadow")) return;
+      window.__savedAt = Date.now();
+      clearInterval(look);
+    }, 50);
+  });
   await note("Safe on this device");
   const versions = () => unpackShelf(kept.read("forge-library-v1").data).then((l) => l.rows.filter((r) => r.name === "Meadow").map((r) => r.root));
   for (const end = Date.now() + 60000; (await versions()).length < 2; await d.page.waitForTimeout(250)) assert.ok(Date.now() < end, "the save made meanwhile didn't follow: " + (await versions()).length);
   kept.slow = 0;
   assert.deepEqual((await versions()).sort(), [first, second].sort());
   await note("Saved to your account · Meadow");
+  const savedAt = await d.page.waitForFunction(() => window.__savedAt).then((h) => h.jsonValue());
+  let bothAt = Infinity;
+  for (const [id, at] of cameAt) {
+    if (at < bothAt && kept.slotOf(id) === "forge-library-v1" && (await unpackShelf(kept.opened(id))).rows.filter((r) => r.name === "Meadow").length > 1) bothAt = at;
+  }
+  delete kept.db.set;
+  assert.ok(bothAt < Infinity && savedAt >= bothAt, "it said Saved " + (bothAt - savedAt) + " ms before the newer one was there");
   await d.shot("large-saved");
   const e = await open({ width: 390, height: 844 });
   await e.button(/^Meadow ·/).click();

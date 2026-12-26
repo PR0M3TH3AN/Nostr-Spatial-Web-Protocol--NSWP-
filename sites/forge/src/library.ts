@@ -222,7 +222,7 @@ export const undoneWords = (name: string, how: "during" | "after" | "saving") =>
 export const countWords = (there: number, here: number) =>
   (there ? there + (there === 1 ? " version" : " versions") + " in your account" : "Nothing in your account yet") + (here ? " · " + here + " only on this device" : "");
 /** A save that waited, and its world was deleted meanwhile. */
-export const sinceWords = (name: string) => "You've deleted " + name + " since. Bring it back?";
+export const sinceWords = (name: string, elsewhere = false) => (elsewhere ? name + " was deleted on another device." : "You've deleted " + name + " since.") + " Bring it back?";
 /** A save brought a deleted world back, with `versions` older ones. */
 export const backWords = (name: string, versions: number) =>
   "You deleted " + name + " on another device. This save brought it back" + (versions ? ", with " + versions + " earlier version" + (versions === 1 ? "" : "s") : "") + ".";

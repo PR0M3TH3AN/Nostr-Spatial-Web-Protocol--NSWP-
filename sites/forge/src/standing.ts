@@ -40,7 +40,7 @@ export interface Standing {
 export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
-  "see-other": "See it", "go-on-this": "Go on with this one", "keep-both": "Keep both as two worlds", "undo-choice": "Undo",
+  "see-other": "See the other one", "go-on-this": "Go on with the one on screen", "keep-both": "Keep both as two worlds", "undo-choice": "Undo",
   "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Ask again",
 };
 export interface Said {

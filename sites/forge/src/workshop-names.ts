@@ -84,6 +84,8 @@ export class Names {
   followAll(before: Recipe, after: Recipe, tag: string) {
     for (const sort of allSorts) this.match(listOf(before, sort), listOf(after, sort), tag);
   }
+  /** A name it had on an earlier page. */
+  call(piece: object, name: string) { this.give(piece, name); }
   private give(piece: object, name: string) { this.names.set(piece, name); }
 
   /** Another world: its pieces are new ones, whatever they look like. */

@@ -7,6 +7,23 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
+- **Forge: the card with both versions stays open while you compare them**, and shows each from above. **Version history** says
+  which version is on screen, and what each one holds, lamps and buildings included. Right after buttons have changed places, a
+  second press does nothing, and **Keep it** stands before **Delete it again**.
+- **The Forge: one of your agents can build in the open world with you** (`sites/forge/src/seat.ts`, `agent-guest.ts`). Shut for now, and not tried on a
+  Quest. A comment goes to a session as before; it can answer, but not build. Where Send stood there is then **Let Claude build here**, which may be
+  pressed at once: the agent is let in by itself as soon as it has the comment. That is for one hour and this world only, and the world is kept first as it
+  is. The agent is a figure with its name. While it builds the wrist opens on one large **Stop**, which
+  holds at once: what is still being prepared doesn't go up, also when one command has many pieces. It
+  is first on its other pages too, and at a desk and on a phone one line in every panel has it; then come **Go on**, **Take back what Claude built** and
+  **Send Claude away**. When it asks something, its question stands there with **Answer**. Taking back can be brought back, and somebody who stands upstairs is let down softly. When it is done a version is kept by itself, and
+  the wrist says where. It can't save or publish, and it is let in by a press on that row and nothing else. A page that was closed opens the world with
+  what was built, and nothing that was said or sent before goes up or is said a second time. When its turn is over, the line says so until you have looked.
+- **Forge: with two worlds to save, the page says which one is there** and which one goes next.
+- **Forge: a copy of a shared world has its own name from the first moment.** While **Save a full copy** was at work, the bar could show the
+  name of another world for a moment.
+- **Forge: a save goes on while BitRelay says nothing.** Once another relay has a part of it, the next one goes. BitRelay is sent every part all the same, and gets what it
+  missed by itself at the next visit. Until then the page says "More copies are on their way." (`sites/forge/src/cloud.ts`).
 
 ## 0.184.0
 

@@ -9,7 +9,7 @@ import { gridColors, construction, profiles } from "./catalog.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { checked, MAX_BYTES } from "./library.js";
-import { CHANGED } from "./landing.js";
+import { CHANGED, STOPPED } from "./landing.js";
 import { largeLimits } from "./regional-budget.js";
 import { defaults, fonts, styles, type Sign } from "./signs.js";
 import { assetId, bodyBounds, type Pose } from "./studio-assets.js";
@@ -22,7 +22,7 @@ import { front, wallLength, walls, type Host, type Opening } from "./voxel/openi
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
-import { Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
+import { items, Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
 import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
@@ -349,6 +349,12 @@ function history(records: EditRecord[]) {
   return all;
 }
 
+/**
+ * What another page needs to go on with this world as it stands: who built, how each piece is called, and what the jobs did.
+ * `names`: in the order of the world's own lists. Good only for exactly the layout it was written for.
+ */
+export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[]; worn?: string[] }
+
 export class AgentWorkshop {
   private shown: Studio;
   private now: State;
@@ -357,6 +363,8 @@ export class AgentWorkshop {
   private log: EditRecord[] = [];
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
+  /** How many changes builders have made here on this visit, taking back included. */
+  changes = 0;
   private answers = new Map<string, { content: string; answer: Promise<Answer> }>();
   private queue: Promise<unknown> = Promise.resolve();
   private landing = false;
@@ -365,16 +373,41 @@ export class AgentWorkshop {
   private readonly before: string;
   private readonly person: string;
   mayTouch: MayTouch = () => true;
-  constructor(private page: Page, readonly names = new Names(), person = "The person at this page") {
+  constructor(private page: Page, readonly names = new Names(), person = "The person at this page", from?: Memory) {
     this.before = names.author({ name: "Here before this visit", kind: "person" });
     this.person = names.author({ name: person, kind: "person" });
     this.shown = page.recipe().studio ?? blank;
     names.start(this.shown, this.before);
+    if (from) this.goOn(from);
     this.now = read(this.shown, names);
     page.watch((s = blank, other) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
   }
   /** Lets somebody in. The tag goes with each of their commands. */
   author(who: Author) { return this.names.author(who); }
+  /** All of it, for the page that comes after this one. */
+  memory(): Memory {
+    this.settle();
+    const all = items(this.shown);
+    return {
+      by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
+      names: sorts.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
+      log: structuredClone(this.log),
+      ...(this.worn.size ? { worn: [...this.worn] } : {}),
+    };
+  }
+  /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
+  private goOn({ by, names, log, worn }: Memory) {
+    const all = items(this.shown), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
+    if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
+    for (const [tag, who, last] of by) this.names.known(tag, who, last);
+    for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
+    this.log = structuredClone(log);
+    this.worn = new Set(worn);
+  }
+  /** The jobs of one builder in this world, oldest first. */
+  jobsOf(tag: string): string[] { return [...new Set(this.log.flatMap((r) => (r.by === tag && r.job ? [r.job] : [])))]; }
+  /** Whether the beginning of a job of this builder's is no longer remembered: then it can't be taken back whole. */
+  partly(tag: string): boolean { return [...this.worn].some((key) => key.startsWith(tag + " ")); }
   /** What each building command did in this world, oldest first: the last ones, up to 16,384 steps. Changes by hand make none. */
   records(): EditRecord[] { return structuredClone(this.log); }
   /** What stands now, by names: what records are applied to. */
@@ -409,6 +442,8 @@ export class AgentWorkshop {
     // The person changed something while it was being prepared: once more, on the world as it is then.
     for (let n = 0; ; n++) {
       const a = await this.once(tag, command, i);
+      // Nothing was done, so the same command may come again.
+      if (a.error === STOPPED) return { ok: false, busy: true, error: STOPPED };
       if (a.error !== CHANGED) return a;
       if (n > 3) return { ok: false, busy: true, error: "The person keeps changing the world. Nothing was done. Send it again later." };
     }
@@ -521,6 +556,7 @@ export class AgentWorkshop {
     if (!steps.length) return;
     const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps } satisfies EditRecord);
     this.log.push(record);
+    this.changes++;
     this.now = { ...this.now, done: { ...was.done, [by]: numberOf(record.n).n } };
     for (let held = this.log.reduce((n, r) => n + r.steps.length, 0); held > rememberedSteps && this.log.length > 1; ) { const old = this.log.shift()!; held -= old.steps.length; this.worn.add(old.by + " " + old.job); }
   }

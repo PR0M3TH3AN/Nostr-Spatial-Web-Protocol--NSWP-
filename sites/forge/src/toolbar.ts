@@ -8,6 +8,7 @@ import { belowTools } from "./below-tools.js";
 import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
+import { buildingBar } from "./building-bar.js";
 import { worldPanel } from "./world-panel.js";
 import { whole } from "./day-names.js";
 import { keptBar, keptStyle } from "./kept-bar.js";
@@ -209,7 +210,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
     @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
-  ` + keptStyle(wide.media);
+  ` + keptStyle(wide.media) + `
+    @media ${wide.media}{:host([data-agent]) .options,:host([data-agent]) .kept{max-width:calc(100vw - var(--side) - 450px)}}
+    @media(max-width:940px) and (max-height:440px){:host([data-agent]){max-height:124px}:host([data-agent][data-kept=warn]){max-height:172px}}
+  `;
   const nav = document.createElement("nav"),
     meter = document.createElement("output"),
     metrics = document.createElement("strong"), hint = document.createElement("span");
@@ -590,6 +594,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     sight.hidden = !picture;
     if (picture) g?.drawImage(picture, 0, 0, sight.width, sight.height);
   };
+  const building = buildingBar(() => f.guest, () => {
+    worlds.dismiss();
+    if (f.exploring) f.explore(false);
+    c.run("fg-tab-comments");
+    sheet.open();
+  });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
   shadow.append(style, resume, nav, kept.bar, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
@@ -676,6 +686,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
+    // On a phone one panel is seen at a time, and the line is in that one. At a desk it stands beside them.
+    const near = browsing ? worlds.header : inspecting && !wide.matches ? sheet.header : nav;
+    const atWork = building.update(f.inXR || covered || greeting ? undefined : { after: near, apart: near === nav && wide.matches });
+    if (host.hasAttribute("data-agent") !== atWork) host.toggleAttribute("data-agent", atWork);
     kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden, f.inXR);
     if (hidden) return;
     if (dirty || root !== f.root || unwritten !== f.unwritten) {

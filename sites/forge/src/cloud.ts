@@ -25,6 +25,7 @@ import {
   fitsInSave,
   queryRelays,
   publishEvent,
+  RELAY_PICK,
   type Filter,
   type NostrEvent,
 } from "@nswp/core";
@@ -268,9 +269,11 @@ export class Cloud {
   }
   /** What BitRelay hasn't answered yet, though others have it. */
   private unheard = new Set<Promise<void>>();
+  /** BitRelay had its time during this save and said nothing. It is still sent everything, but nothing waits for it. The next save asks as usual. */
+  private mute = false;
   /** BitRelay's late answers are in, or it had its time. */
   private async settled() {
-    if (!this.unheard.size) return;
+    if (!this.unheard.size || this.mute) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all(this.unheard), new Promise((done) => (timer = setTimeout(done, this.patience)))]);
     clearTimeout(timer);
@@ -497,6 +500,7 @@ export class Cloud {
       const end = () => { clearTimeout(timer); over = true; done(); };
       const timer = setTimeout(() => {
         for (const r of [BITRELAY, ...others]) if (!ended.has(r)) this.silent.add(r);
+        this.mute ||= !ended.has(BITRELAY);
         end();
       }, this.patience);
       for (const r of [BITRELAY, ...others])
@@ -1196,6 +1200,7 @@ export class Cloud {
       heard.push(...Object.values(relays));
       for (const [r, s] of Object.entries(relays)) if (s === "ok") at.add(r); else this.refusals?.add(r, e.id, s);
       const said = relays[BITRELAY];
+      if (said) this.mute = said === "timeout";
       if (said === "ok") {
         this.missed.delete(e.id);
         this.taken.add(e.id);
@@ -1231,7 +1236,17 @@ export class Cloud {
         const sent = await sendWell(e, { own: without ? this.own.filter((r) => r !== BITRELAY) : this.own, usual, publish, query: this.query });
         took = sent.took > 0 || took;
         // Once it was full, the relay book leaves it out for a while. But it takes what stands in the place of an older save.
-        if (!without && !sent.relays.includes(BITRELAY)) took = (await publish([BITRELAY], e).catch(() => null))?.relays[BITRELAY] === "ok" || took;
+        // Another relay has it by now: then BitRelay gets half a second here too, and none where it is silent. What it says later counts.
+        if (!without && !sent.relays.includes(BITRELAY)) {
+          const alone = publish([BITRELAY], e).then((got) => got.relays[BITRELAY] === "ok", () => false);
+          if (!took) took = await alone;
+          else {
+            const over = alone.then(() => {});
+            this.unheard.add(over);
+            void over.then(() => this.unheard.delete(over));
+            if (!this.mute) await Promise.race([over, this.rest(RELAY_PICK.oneMoreMs)]);
+          }
+        }
       }
       if (!took && heard.some(saysFull)) throw new Full();
       if (!took && heard.some(saysToday)) throw new Today();
@@ -1296,7 +1311,7 @@ export class Cloud {
     this.taken.clear();
     this.took.clear();
     this.thin = undefined;
-    this.tookMore = this.madeWay = this.isFull = false;
+    this.tookMore = this.madeWay = this.isFull = this.mute = false;
     this.revived = undefined;
     try {
       return await this.write(doc, known, over);

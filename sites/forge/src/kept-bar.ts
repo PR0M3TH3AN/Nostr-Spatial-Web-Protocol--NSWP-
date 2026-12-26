@@ -5,7 +5,8 @@ import { PRESSES, type Press, type Said } from "./standing.js";
 export interface Keeping {
   /** Nothing where nobody's work is on screen: a test map, or a world somebody else hosts. */
   said(): Said | undefined;
-  press(p: Press): void;
+  /** False: it came too soon after the presses had changed, or while the other version is still being opened, and does nothing. */
+  press(p: Press): boolean | void;
   /** Whether somebody without an account has built something and still has to hear where it is kept. Asked with every picture, so it costs next to nothing. */
   untold(): boolean;
   /** It is said now, once in this browser: the words, or nothing where they don't fit. */
@@ -18,6 +19,7 @@ export const PAUSE_MS = 2500;
 export const keptStyle = (wide: string) => `
     .kept{justify-content:flex-start;text-align:left;gap:8px;font-size:12px;font-weight:500;color:var(--muted)}
     .kept b{color:var(--ink);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .kept span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .kept[data-warn] span,.said[data-warn] p{color:#ff9d8f}
     .said p{margin:0;font-size:13px;line-height:1.4;color:var(--ink);text-wrap:pretty}
     .said div{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -33,8 +35,8 @@ export const keptStyle = (wide: string) => `
     :host([data-drawing]) .kept,:host([data-drawing]) .said{pointer-events:none}
     @media ${wide}{
       .kept,.said{position:fixed;left:156px;pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
-      .kept{top:64px;min-height:30px;padding:0 11px;border-radius:8px;max-width:calc(100vw - var(--side) - 180px)}
-      .kept b{max-width:230px}
+      .kept{top:64px;min-height:30px;padding:3px 11px;border-radius:8px;flex-wrap:wrap;row-gap:0;line-height:14px;max-width:calc(100vw - var(--side) - 180px)}
+      .kept b{max-width:min(230px,100%)}
       .said{top:100px;width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
       :host([data-kept]) .options{top:102px}
       :host([data-kept]) .resume:not([hidden])~nav .options{top:146px}
@@ -43,6 +45,7 @@ export const keptStyle = (wide: string) => `
       .kept,.said{width:0;min-width:100%;box-sizing:border-box;border-radius:0;border-top:1px solid var(--line)}
       .kept{display:block;min-height:44px;padding:6px 10px;white-space:normal;line-height:1.35}
       .kept b{display:block;font-size:13px}
+      .kept span{white-space:normal}
       .said{padding:8px 10px 10px}
       .said div:not(.two){flex-direction:column}
       .said button{min-height:44px;font-size:14px}
@@ -65,6 +68,12 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   card.append(more, two, presses);
   bar.setAttribute("aria-controls", card.id);
   let said: Said | undefined, drawn = "", still = 0, painted = 0;
+  /**
+   * They look at the other version, and the card stays there with both until they choose or close it, also while they turn the
+   * map. `seen`: when two were last there. The world is opened in between, and says something else for a moment.
+   */
+  let compares = false, seen = 0;
+  const look = () => { if (keeping()?.press("see-other") !== false) { compares = true; seen = performance.now(); } };
   /** The pictures get finer while they stand there: painted again now and then. */
   const paint = (now = performance.now()) => {
     if (card.hidden || !said?.two || now - painted < 400) return;
@@ -85,18 +94,23 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     paint();
   };
   open(false);
-  bar.onclick = () => { bar.blur(); open(!!card.hidden); };
+  bar.onclick = () => { bar.blur(); compares = false; open(!!card.hidden); };
   addEventListener("pointerdown", (e) => {
-    if (!card.hidden && !e.composedPath().includes(card) && !e.composedPath().includes(bar)) open(false);
+    if (!card.hidden && !compares && !e.composedPath().includes(card) && !e.composedPath().includes(bar)) open(false);
   }, true);
   addEventListener("keydown", (e) => {
     if (card.hidden || e.key !== "Escape") return;
+    compares = false;
     open(false);
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
   const draw = () => {
     said = keeping()?.said();
+    if (compares) {
+      if (said?.two) seen = performance.now();
+      else if (performance.now() - seen > 10_000) compares = false;
+    }
     const now = JSON.stringify(said ?? null);
     if (now === drawn) return paint();
     drawn = now;
@@ -106,7 +120,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     name.textContent = whole(said.name);
     line.textContent = said.line;
     more.textContent = said.more;
-    bar.title = said.name;
+    bar.title = said.line ? said.name + " · " + said.line : said.name;
     for (const el of [bar, card]) el.toggleAttribute("data-warn", said.warn);
     two.replaceChildren(...(said.two ?? []).map((side, n) => {
       const b = document.createElement("button"), label = document.createElement("b"), small = document.createElement("span");
@@ -116,7 +130,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       b.append(document.createElement("canvas"), label, small);
       // A press on the other one's picture shows it. What is on screen is on screen.
       b.disabled = !n;
-      b.onclick = () => { b.blur(); open(false); keeping()?.press("see-other"); };
+      b.onclick = () => { b.blur(); look(); };
       return b;
     }));
     painted = 0;
@@ -125,10 +139,16 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = PRESSES[p];
-      b.onclick = () => { b.blur(); open(false); keeping()?.press(p); };
+      b.onclick = () => {
+        b.blur();
+        if (p === "see-other") return look();
+        if (keeping()?.press(p) === false) return;
+        compares = false;
+        open(false);
+      };
       return b;
     }));
-    if (!said.more) open(false);
+    if (compares) open(!!said.two); else if (!said.more) open(false);
   };
   return {
     bar, card, draw,

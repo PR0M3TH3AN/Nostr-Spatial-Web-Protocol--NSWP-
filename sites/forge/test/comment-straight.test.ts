@@ -1,9 +1,10 @@
 // The panel's way straight to a session, against a made-up sign-in address with a made-up computer. Nothing leaves this file.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as T from "three";
-import { readSpatialComment, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
+import { readCommentBuild, readSpatialComment, type CommentBuild, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
 import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
+import { AgentGuest, CANT_BUILD, guests, NOT_COME, NO_ROOM } from "../src/agent-guest.js";
 import { CommentPen } from "../src/comment-pen.js";
 import { straight, visitedCard, type StraightWay } from "../src/comment-straight.js";
 import type { Forge } from "../src/forge.js";
@@ -22,6 +23,8 @@ function made(got: CommentSessions | { refused: string } = TWO) {
   const l = {
     got, here: true, who: "ab".repeat(32), window: true, yes: false,
     answer: "sent" as CommentStanding["step"] | { refused: string }, allows: 0,
+    /** What went along with each: leave to build, or nothing. `leave`: what its computer says of it. */
+    builds: [] as (CommentBuild | undefined)[], leave: true,
     sent: [] as [string, SpatialComment][], stands: new Map<string, CommentStanding["step"]>(), asked: [] as string[][],
     change() { for (const f of [...hears]) f(); },
     signer() { for (const f of [...signs]) f(); },
@@ -29,13 +32,16 @@ function made(got: CommentSessions | { refused: string } = TWO) {
   const line = {
     sessions: async () => l.got as CommentSessions,
     allow: async () => { l.allows++; if (l.yes) l.got = TWO; return l.yes; },
-    async send(to: string, c: SpatialComment) {
+    async send(to: string, c: SpatialComment, build?: CommentBuild) {
       l.sent.push([to, c]);
+      l.builds.push(build);
+      // As the sign-in address does it, with the same reader: one wrong part, and nothing goes.
+      if (build && !readCommentBuild(JSON.parse(JSON.stringify(build)))) return { id: c.id, step: null, refused: "build" } as never;
       if (typeof l.answer !== "string") return l.answer as never;
       l.stands.set(c.id, l.answer);
-      return { id: c.id, step: l.answer };
+      return { id: c.id, step: l.answer, ...(build ? { build: l.leave } : {}) };
     },
-    standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)! }] : [])); },
+    standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)!, ...(l.builds[l.sent.findIndex(([, c]) => c.id === id)] ? { build: l.leave } : {}) }] : [])); },
     onChange: (f: () => void) => { hears.add(f); return () => void hears.delete(f); },
   };
   const way: StraightWay = {
@@ -119,6 +125,29 @@ it("a comment goes only at a press: not when it is written, chosen for, or the l
   expect([l.sent.length, t.leave.mock.calls.length]).toEqual([0, 0]);
   await t.press("to-agent");
   expect(l.sent.map(([to]) => to)).toEqual([handle("Worlds")]);
+});
+
+it("a drawing that is saved for the first time stays open with its comment", async () => {
+  const l = made(), t = await panel(l), off = vi.spyOn(t.f, "setMode");
+  // Begun in a drawing nobody saved.
+  t.f.reviewWorld = (() => null) as never;
+  t.pen.close();
+  t.pen.open();
+  await later();
+  await t.write("Make the porch wider.");
+  await t.press("step-save");
+  await t.write("And a lamp.");
+  await t.press("step-save");
+  const shown = t.pen.selected!.id;
+  t.f.reviewWorld = () => world;
+  t.pen.update();
+  expect([off.mock.calls.length, t.pen.enabled, t.pen.selected?.id, t.pen.book!.world, t.pen.book!.saved.length]).toEqual([0, true, shown, world, 2]);
+  await t.press("to-agent");
+  expect(l.sent[0]![1]).toMatchObject({ id: shown, text: "And a lamp." });
+  // Another world: that closes it, as ever.
+  t.f.reviewWorld = () => "c".repeat(24);
+  t.pen.update();
+  expect(off).toHaveBeenCalledWith("off");
 });
 
 it("B sends only to the one it named", async () => {
@@ -279,4 +308,218 @@ it("the kit's own card in a published world opens with this panel, and not befor
   expect(visitedCard()).toEqual({ siteName: "the Forge" });
   straight.agentCard = false;
   expect(visitedCard()).toEqual({ siteName: "the Forge", toSession: false });
+});
+
+// ---- "Let … build here": an invitation goes out only after that row's own press.
+class Quiet { readyState = 0; close() {} send() {} }
+function letsIn(p: Awaited<ReturnType<typeof panel>>) {
+  guests.open = true;
+  const aside: string[] = [], it = { root, full: false, slow: 0, busy: undefined as string | undefined };
+  const guest = new AgentGuest({
+    store: { getItem: () => null, setItem() {}, removeItem() {} }, prefix: () => "forge:", root: () => it.root, world: () => ({ name: "Bellwater", id: world }), busy: () => it.busy,
+    async keepAside(who) { if (it.slow) await new Promise((r) => setTimeout(r, it.slow)); if (it.full) throw Error("full"); aside.push(who); },
+    headset: () => true, goBack: async () => false, keepAfter: async () => {}, signIn() {}, steps: () => 0, undo: async () => {}, ask() {}, forget: () => p.pen.straight.forget(),
+    come: () => { throw Error("nobody comes here"); }, saves: () => ({ account: true, kept: "account" }), save() {}, say: (s) => void p.said.push(s), refresh() {},
+  }, { socket: () => new Quiet() as unknown as WebSocket });
+  (p.f as unknown as { guest: AgentGuest }).guest = guest;
+  return { guest, aside, it };
+}
+/** A plain comment on its way, half a second later. */
+async function went(l = made(), store = memory()) {
+  const p = await panel(l, { store }), g = letsIn(p);
+  await p.write("Build a hut here.");
+  await p.press("step-send");
+  await later();
+  const { id } = l.sent[0]![1];
+  return { l, p, ...g, id, arrives: async (step: CommentStanding["step"] = "given") => { l.stands.set(id, step); l.change(); await later(); } };
+}
+afterEach(() => { guests.open = false; });
+
+it("one Send; what it doesn't do is said, and where Send stood they can let it build", async () => {
+  const l = made(), p = await panel(l);
+  letsIn(p);
+  await p.write("Build a hut here.");
+  expect(p.rows.filter((r) => !is(r.hidden) && /build here/i.test(String(is(r.label))))).toEqual([]);
+  await p.press("step-send");
+  // The second half of a double press on Send lets nobody in.
+  await p.press("let-in");
+  await later();
+  expect(l.builds).toEqual([undefined]);
+  expect(p.row("let-in")).toMatchObject({ label: "Let Forge build here", detail: "In Bellwater only, for one hour." });
+  expect(p.row("let-in-2")?.label).toBe("It can also change or remove what's there. Bellwater is kept as it is now, so you can go back. Forge can't publish. Your world is saved when it's done. Until you press this, Forge can only answer.");
+  // How the comment itself stands is said right under it.
+  const at = (id: string) => p.rows.filter((r) => !is(r.hidden)).findIndex((r) => r.id === "fg-comment-" + id);
+  expect(at("sent")).toBe(at("status") + 1);
+});
+it("no other press lets anybody in: not Send, not B, not opening or leaving", async () => {
+  const { l, p, guest, aside, arrives } = await went();
+  p.pen.finish(); p.pen.finish();
+  await arrives();
+  p.pen.finish(); p.pen.finish();
+  await later();
+  await p.write("And this.");
+  p.pen.finish(); await later(); p.pen.finish(); p.pen.finish(); await later();
+  for (const r of p.rows) if (!is(r.hidden) && r.id !== "fg-comment-let-in" && !/delete|remove/.test(r.id)) { await r.act(); await later(); }
+  p.pen.close(); p.pen.open();
+  await later(120_000);
+  expect(l.builds.length).toBeGreaterThan(0);
+  expect(l.builds.every((b) => b === undefined)).toBe(true);
+  expect([aside, guest.taken]).toEqual([[], false]);
+});
+it("the comment arrives late: the press counts at once, and the invitation goes by itself, once, and names that comment", async () => {
+  const { l, p, guest, aside, id, arrives } = await went();
+  void p.press("let-in"); void p.press("let-in");
+  await later();
+  expect([p.said.at(-1), guest.taken, aside, p.row("let-in")]).toEqual(["Forge is let in as soon as it has your comment.", true, ["Forge"], undefined]);
+  await later(200_000);
+  await arrives("waiting");
+  expect(l.sent).toHaveLength(1);
+  // It is asked about once a minute, or the sign-in address stops listening.
+  l.asked.length = 0;
+  await later(180_000);
+  expect(l.asked.length).toBeGreaterThanOrEqual(3);
+  const pressed = Date.now();
+  await arrives();
+  expect(l.sent).toHaveLength(2);
+  expect(l.sent[1]).toMatchObject([handle("Forge"), { text: "Build a hut here." }]);
+  expect(l.sent[1]![1].id).not.toBe(id);
+  expect(l.builds[1]).toMatchObject({ v: 1, world: "Bellwater", place: { x: 1, z: 3 }, of: id, relays: ["wss://relay.bitblocks.network"] });
+  expect(Object.keys(l.builds[1]!.place)).toEqual(["x", "z"]);
+  // Made when it went, not at the press.
+  expect(l.builds[1]!.until).toBeGreaterThanOrEqual(Math.floor(pressed / 1000) + 3600);
+  await later(300_000);
+  expect([l.sent.length, guest.state()]).toEqual([2, "Forge hasn't come yet. Is your computer on?"]);
+});
+it("while it is let in, every comment calls the world what the invitation called it, also after another name", async () => {
+  const { l, p, guest, arrives } = await went();
+  await p.press("let-in");
+  await arrives();
+  const name = l.builds[1]!.world;
+  p.f.reviewAbout = () => ({ name: "Harbor", versions: [] });
+  await p.write("And a roof.");
+  await p.press("step-send");
+  await later();
+  expect([name, ...l.sent.slice(1).map(([, c]) => [c.text, c.world.name])]).toEqual(["Bellwater", ["Build a hut here.", "Bellwater"], ["And a roof.", "Bellwater"]]);
+  expect(l.builds[2]).toBeUndefined();
+  // Once nobody is let in any more, it goes by its new name.
+  guest.noMore();
+  await p.write("Look here.");
+  await p.press("step-send");
+  await later();
+  expect(l.sent.at(-1)![1].world.name).toBe("Harbor");
+});
+it("the id it names is the one the comment really went under", async () => {
+  const { l, p, arrives, id } = await went();
+  await arrives("unsure");
+  await p.press("again"); await later(); await p.press("to-agent"); await later();
+  const second = l.sent[1]![1].id;
+  await p.press("let-in");
+  l.stands.set(second, "given"); l.change(); await later();
+  expect([second === id, l.builds[2]?.of]).toEqual([false, second]);
+});
+it("nobody can say whether it arrived: that lets it in as well", async () => {
+  const { l, p, id, arrives } = await went();
+  await p.press("let-in");
+  await arrives("unsure");
+  expect(l.builds[1]?.of).toBe(id);
+});
+it("they give up first: nothing goes, also when the comment arrives after that", async () => {
+  const { l, p, guest, arrives } = await went();
+  await p.press("let-in");
+  await later();
+  p.pen.straight.forget(); guest.noMore();
+  await arrives();
+  await later(120_000);
+  expect([l.sent.length, guest.taken]).toEqual([1, false]);
+  // They may press again.
+  await p.press("let-in"); await later();
+  expect(l.sent).toHaveLength(2);
+});
+it("leaving the world, signing out, the yes taken back, or a comment that never arrives end the press", async () => {
+  for (const how of ["leave", "out", "taken back", "late"] as const) {
+    const { l, p, guest, arrives } = await went();
+    await p.press("let-in");
+    await later();
+    if (how === "leave") guest.leaving();
+    if (how === "out") l.here = false, l.signer();
+    if (how === "taken back") { l.got = { refused: "not-allowed" }; l.change(); }
+    if (how === "late") await arrives("late");
+    await later(61_000);
+    expect([how, guest.taken]).toEqual([how, false]);
+    l.here = true; l.got = TWO; l.signer();
+    await arrives();
+    await later(120_000);
+    expect([how, l.builds.filter(Boolean).length]).toEqual([how, 0]);
+  }
+});
+it("after half an hour it counts no more, and the card says so", async () => {
+  const { l, p, guest, arrives } = await went();
+  await p.press("let-in");
+  await later(31 * 60_000);
+  expect([guest.taken, guest.state(), p.said.at(-1)]).toEqual([false, NOT_COME("Forge"), NOT_COME("Forge")]);
+  await arrives();
+  expect(l.sent).toHaveLength(1);
+});
+it("too many at once, or no answer: the same comment and the same invitation again a minute later", async () => {
+  for (const refused of ["slow", "unanswered"]) {
+    const { l, p, guest, arrives } = await went();
+    await arrives();
+    l.answer = { refused };
+    await p.press("let-in"); await later();
+    expect([l.sent.length, guest.taken]).toEqual([2, true]);
+    await later(30_000);
+    expect(l.sent).toHaveLength(2);
+    l.answer = "given";
+    await later(40_000);
+    expect(l.sent).toHaveLength(3);
+    expect([l.sent[2]![1].id, l.builds[2]]).toEqual([l.sent[1]![1].id, l.builds[1]]);
+    await later(120_000);
+    expect(l.sent).toHaveLength(3);
+  }
+});
+it("it goes to the one who has the comment, whoever is chosen for the next", async () => {
+  const { l, p, arrives } = await went();
+  await p.press("let-in");
+  p.pen.straight.open(); await later(); await p.press("who-2"); await later();
+  await arrives();
+  expect(l.sent.map(([to]) => to)).toEqual([handle("Forge"), handle("Forge")]);
+  await p.write("And a lamp.");
+  expect(p.row("step-send")?.label).toBe("Send to: Worlds");
+});
+it("nobody is let in where this version can't be kept, or a chat has no tools for it", async () => {
+  const a = await went();
+  await a.arrives();
+  a.it.full = true;
+  await a.p.press("let-in"); await later(5000);
+  expect([a.l.sent.length, a.guest.taken, a.p.said.at(-1)]).toEqual([1, false, NO_ROOM("Forge")]);
+  const l = made(), b = await went(l);
+  l.leave = false;
+  await b.arrives();
+  l.answer = "given";
+  await b.p.press("let-in"); await later();
+  expect([l.sent.length, b.guest.taken, b.guest.state()]).toEqual([2, false, CANT_BUILD]);
+});
+it("busy with a change of their own: a moment later", async () => {
+  const { l, p, it: w, arrives } = await went();
+  await p.press("let-in");
+  w.busy = "One moment.";
+  await arrives();
+  expect(l.sent).toHaveLength(1);
+  w.busy = undefined;
+  await later(3000);
+  expect(l.sent).toHaveLength(2);
+});
+it("what an agent that builds here has heard isn't offered again, also after a reload", async () => {
+  const l = made(), store = memory(), p = await panel(l, { store });
+  await p.write("Make the door wider.");
+  await p.press("step-save");
+  await later();
+  expect(p.row("to-agent")).toBeTruthy();
+  p.pen.straight.arrived(p.pen.selected!.id, "Claude");
+  expect([p.row("to-agent"), p.pen.sendable, p.row("sent")?.label]).toEqual([undefined, false, "Sent to Claude."]);
+  const after = await panel(l, { store });
+  expect([after.row("to-agent"), after.row("sent")?.label]).toEqual([undefined, "Sent to Claude."]);
+  await after.press("to-agent");
+  await later();
+  expect(l.sent).toEqual([]);
 });

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Builder } from "../src/builder.js";
 import { Forge } from "../src/forge.js";
 import { handed, land, wayAgain } from "../src/landing-job.js";
-import { AWAY_MS, CHANGED, LANDING_MS } from "../src/landing.js";
+import { AWAY_MS, CHANGED, LANDING_MS, STOPPED } from "../src/landing.js";
 import { made } from "./workshop-page.js";
 import { RegionStage } from "../src/region-stage.js";
 import { house } from "../src/watch-house.js";
@@ -29,7 +29,9 @@ class Workers {
       mesh: { positions: points.slice(), normals: points.slice(), wear: new Uint8Array(3), paint: new Uint8Array(24), worn: false, indices: new Uint32Array([0, 1, 2]) } } satisfies MeshAnswer }));
   }
 }
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+/** The pages' own frames: they end with the test, also with one that fails before its `stop`. */
+const clocks = new Set<ReturnType<typeof setInterval>>();
+afterEach(() => { for (const c of clocks) clearInterval(c); clocks.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 async function forge(at = new THREE.Vector3(20, 1.6, 20), side: 64 | 320 = 64) {
   const { raw, store } = memory();
@@ -46,6 +48,7 @@ async function forge(at = new THREE.Vector3(20, 1.6, 20), side: 64 | 320 = 64) {
   const b = new Builder(f, kit as never, "Claude");
   // The page's own frames.
   const clock = setInterval(() => b.update(0.05), 1);
+  clocks.add(clock);
   let id = 0;
   return { f, b, raw, at, stop: () => { clearInterval(clock); b.gone(); }, build: (...steps: object[]) => b.run("build", { id: "b" + ++id, job: "a", steps }), back: () => b.run("take_back", { id: "t" + ++id, job: "a" }) };
 }
@@ -132,6 +135,45 @@ it("lets their own Undo through where they stand and with the piece chosen", asy
   expect(w.f.recipe().studio!.blocks).toHaveLength(1);
   w.stop();
 });
+
+it("takes the floor from under them when they themselves ask for it, and lets them down softly", async () => {
+  const w = await forge(), up = new THREE.Vector3(2, 1.6, 2), feet = () => (w.f as unknown as { groundOffset: number }).groundOffset;
+  expect(await w.build({ do: "place", kind: "floor", set: { x: 0, z: 0, w: 8, d: 8, y: 4, h: 4 } })).toMatchObject({ ok: true });
+  (w.f as unknown as { groundOffset: number }).groundOffset = 8;
+  w.f.follow(up, 0.01);
+  expect(feet()).toBeCloseTo(8, 1);
+  // Not for the agent itself.
+  expect(await w.back()).toMatchObject({ ok: false });
+  expect(w.f.recipe().studio!.blocks).toHaveLength(1);
+  expect(await w.b.firmly(w.back)).toMatchObject({ ok: true });
+  expect(w.f.recipe().studio?.blocks ?? []).toHaveLength(0);
+  // In small steps, over more than a second, and onto the ground.
+  let s = 0, most = 0;
+  for (let was = feet(); feet() > 4.01 && s < 5; s += 1 / 72, was = feet()) { w.f.follow(up, 1 / 72); most = Math.max(most, was - feet()); }
+  expect(feet()).toBeCloseTo(4, 1);
+  expect(s).toBeGreaterThan(1);
+  expect(most * 72).toBeLessThan(5);
+  // From then on they are asked about again.
+  expect(w.b.landing.firm).toBe(false);
+  w.stop();
+}, 20_000);
+
+it("puts the drawing from before back into the same world as one step of Undo", async () => {
+  const w = await forge(), before = w.f.recipe(), root = await stateRoot(before);
+  await w.build(wall(0));
+  await w.build(wall(5));
+  const with2 = w.f.root, steps = w.f.steps;
+  expect(await w.f.exchange(before)).toBe(true);
+  expect([w.f.root, w.f.steps]).toEqual([root, steps + 1]);
+  await w.f.undo();
+  expect([w.f.root, w.f.steps]).toEqual([with2, steps]);
+  await w.f.redo();
+  expect(w.f.root).toBe(root);
+  await w.f.undo();
+  await w.f.undo();
+  expect(w.f.recipe().studio!.blocks).toHaveLength(1);
+  w.stop();
+}, 20_000);
 
 it("doesn't close them in", async () => {
   const w = await forge(new THREE.Vector3(0, 1.6, 0)), side = (from: number[], to: number[]) => ({ do: "place", kind: "wall", set: { from, to, y: 4 } });
@@ -261,4 +303,88 @@ it("works no longer than its limit in one picture, and not at all while it rests
   // It looks at the clock after each step, so at most the last one goes over.
   expect(Math.max(...per)).toBeLessThan(LANDING_MS + 0.31);
   expect(per.length).toBeGreaterThanOrEqual(5);
+});
+
+// The press comes at the moment itself, not when a look at the clock finds it: a fast machine has the eight walls up in between two looks.
+// Seven walls, a room (its foundation cuts the ground, so new pieces of ground are made) and a sign.
+const street = { id: "street", job: "s", steps: [...Array.from({ length: 7 }, (_, n) => wall((n % 4) * 5 - 10, n > 3 ? 8 : 0)), { do: "place", kind: "room", set: { x: 0, z: 14, w: 4, d: 4, y: 4, base: 1, blend: 1.5 } }, { do: "place", kind: "sign", set: { text: "High Street", x: 0, z: 4, y: 6 } }] };
+/** Presses Stop at one moment of the command that is being put up. */
+async function stopAt(moment: string) {
+  const w = await forge();
+  await w.build(wall(-10, -10));
+  const { landing } = w.b, { site } = landing as unknown as { site: ReturnType<typeof w.f.landingSite> }, place = landing.place.bind(landing), { meshes, prepare, install } = site;
+  let pressed = 0;
+  const press = (at: string) => { if (at === moment && !pressed) { pressed++; w.b.hold(true); } };
+  vi.spyOn(landing, "place").mockImplementation((...a) => { const going = place(...a); press("before the worker's answer"); return going; });
+  site.meshes = (...a) => { const going = meshes(...a); press("while its meshes are made"); return going; };
+  site.prepare = async (...a) => { const made = await prepare(...a); expect(made).toBeTruthy(); press("with every piece made"); return made; };
+  site.install = function* (...a) { const work = install(...a); expect(work.next().done).toBe(false); press("with its walls up and its sign to come"); yield "in place"; yield* work; };
+  const answer = await w.b.run("build", street);
+  press("after it stood");
+  expect(pressed).toBe(1);
+  return { ...w, answer };
+}
+const count = (f: Forge) => [f.recipe().studio!.blocks.length, f.recipe().studio!.signs?.length ?? 0];
+
+it.each(["before the worker's answer", "while its meshes are made", "with every piece made"])("Stop %s: nothing of the command goes up, and the same command can come again", async (moment) => {
+  const w = await stopAt(moment);
+  expect(w.answer).toMatchObject({ ok: false, busy: true, error: STOPPED });
+  // Neither does one that comes while it is stopped.
+  expect(await w.b.run("build", street)).toMatchObject({ ok: false, busy: true, error: STOPPED });
+  expect(count(w.f)).toEqual([1, 0]);
+  // The light shapes of what was to come are gone, and their own changes and Undo go on.
+  expect(w.b.figure.built()).toBe(true);
+  await w.f.change({ ...w.f.blockout.state, sun: 100 });
+  await w.f.undo();
+  expect(count(w.f)).toEqual([1, 0]);
+  w.b.hold(false);
+  expect(await w.b.run("build", street)).toMatchObject({ ok: true });
+  expect(count(w.f)).toEqual([9, 1]);
+  w.stop();
+});
+
+it.each(["with its walls up and its sign to come", "after it stood"])("Stop %s: it stands whole and the answer says so, the next one doesn't go up, and Take back takes it away", async (moment) => {
+  const w = await stopAt(moment);
+  expect(w.answer).toMatchObject({ ok: true, kept: true });
+  expect(count(w.f)).toEqual([9, 1]);
+  expect(w.b.landing.figures.has("signs")).toBe(true);
+  expect(w.raw.get("forge:last")).toBe(w.f.root);
+  expect(await w.build(wall(0, -10))).toMatchObject({ ok: false, busy: true, error: STOPPED });
+  expect(await w.b.firmly(() => w.b.run("take_back", { id: "back", job: "s" }))).toMatchObject({ ok: true, stays: [] });
+  expect(count(w.f)).toEqual([1, 0]);
+  w.stop();
+});
+
+it("Stop in whichever picture: either all of it stands, or nothing", async () => {
+  const w = await forge(), { site } = w.b.landing as unknown as { site: ReturnType<typeof w.f.landingSite> }, { stage } = site;
+  await w.build(wall(-10, -10));
+  let left = 0, stood = false;
+  site.stage = (patient) => {
+    const one = stage(patient), flush = one.flush.bind(one);
+    // Right as the picture came, before anything goes on.
+    one.flush = async () => { await flush(); if (left && !--left) { stood = count(w.f)[0] === 9; w.b.hold(true); } };
+    return one;
+  };
+  let pictures = 0;
+  for (let n = 1; n < 200; n++) {
+    left = n;
+    stood = false;
+    const a = await w.b.run("build", { ...street, id: "n" + n });
+    if (a.ok) { expect(left > 0 || stood).toBe(true); expect(count(w.f)).toEqual([9, 1]); break; }
+    expect([a.error, stood, count(w.f)]).toEqual([STOPPED, false, [1, 0]]);
+    pictures++;
+    w.b.hold(false);
+  }
+  expect(count(w.f)).toEqual([9, 1]);
+  expect(pictures).toBeGreaterThan(2);
+  w.stop();
+}, 30_000);
+
+it("Take back goes on while it is stopped", async () => {
+  const w = await forge();
+  await w.build(wall(0), wall(5));
+  w.b.hold(true);
+  expect(await w.b.firmly(w.back)).toMatchObject({ ok: true, stays: [] });
+  expect(w.f.recipe().studio?.blocks ?? []).toHaveLength(0);
+  w.stop();
 });
