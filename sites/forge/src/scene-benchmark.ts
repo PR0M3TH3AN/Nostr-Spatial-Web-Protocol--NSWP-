@@ -1,3 +1,4 @@
+import { fernRoot, fernRun } from "./fern.js";
 import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { runningBuild } from "nswp-sdk/three";
@@ -86,7 +87,8 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   let status="", verdict="", identity="", drawing="", chip="", paced="", visit="", local="", result:Readout|undefined, load:Measured["load"]=null;
   let lastRecipe:WeakRef<ReturnType<Forge['recipe']>>|undefined;
   let stop:()=>void;
-  const toggle=()=>{
+  const fern=()=>f.performanceSample?.test==="fern-falls" && f.root===fernRoot;
+  const toggle=(tier?:boolean)=>{
     if (f.sceneFrame) { stop(); return; }
     if (!f.ready || f.benchmarkFrame || !f.group.visible || document.hidden) {
       c.say("Finish loading or stop the other test first.");
@@ -94,21 +96,34 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     }
     const run=new SceneRun(), recipe=f.recipe(), xrManager=kit.editorXR?.(), session=xrManager?.getSession();
     const xr=f.inXR, play=f.playing, preview=f.previewMode.mode, lighting=f.previewMode.lighting;
-    const baked=f.bakedGround, simple=f.blockout.planting.lowPoly;
+    const compare=fern();
+    if (tier!==undefined && !compare) return;
+    if (compare && (!play || lighting && lighting!=="off")) {
+      c.say("Open Fern Falls in My Worlds to start at the waterfall in Play.");
+      return;
+    }
+    const plants=f.blockout.planting;
+    const original={simple:plants.lowPoly,middle:plants.middleLOD,baked:f.bakedGround};
+    if(compare){
+      plants.lowPoly=false;
+      plants.middleLOD=tier??true;
+      if(!original.baked)f.bakedGround=true;
+    }
+    const baked=f.bakedGround, simple=f.blockout.planting.lowPoly, middle=f.blockout.planting.middleLOD;
     const mode=[xr?"VR":"Desktop",play?"Play":preview,
-      lighting==="off" || play ? "" : lighting,baked?"baked":"live",simple?"simple trees":"detailed trees"].filter(Boolean).join(" · ");
+      lighting==="off" || play ? "" : lighting,baked?"baked":"live",compare?(middle?"mid-range on":"mid-range off"):simple?"simple trees":middle===false?"mid-range off":"detailed trees"].filter(Boolean).join(" · ");
     lastRecipe=new WeakRef(recipe);
     // Full detail for the whole run, so every run of a map measures the same thing on the headset and the laptop.
     const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail()), shade=f.blockout.atmosphere.holdStart();
     const rate=()=>xr?validHz(session?.frameRate):null, source=f.performanceSample, sample=source?.test;
     const drawn=new DrawnRun(xr?xrManager:undefined,f.tileSmoothing);
     // Only a visitor's own view of a map compares: in Play, lit as the game is, with every tree and the baked ground.
-    const plain=xr && play && (!lighting || lighting==="off") && baked && !simple;
+    const plain=xr && play && (!lighting || lighting==="off") && baked && !simple && (compare || middle!==false);
     let over=false;
     const identity0={
       kind:"forge-readout" as const,version:1 as const,test:"map" as const,
       // Set only by a verified arrival or a built-in sample, and cleared by any edit.
-      mapName:sample && /^[a-z0-9-]{1,48}$/.test(sample) ? sample : null,
+      mapName:compare ? fernRun(middle) : sample && /^[a-z0-9-]{1,48}$/.test(sample) ? sample : null,
       build:short(runningBuild()),map:short(f.root),session:sessionOf(xr),
       level:hold.level,reach:hold.reach,warmupS,seconds:measuredS,
     };
@@ -125,6 +140,11 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       f.testClock.gpu.stop();
       hold.release();
       shade.release();
+      if(compare){
+        if(plants.middleLOD===middle)plants.middleLOD=original.middle;
+        if(plants.lowPoly===simple)plants.lowPoly=original.simple;
+        if(!original.baked && f.bakedGround)f.bakedGround=false;
+      }
       void asked?.then(async back=>{
         if (!back || xrManager?.getSession()!==session) return;
         try { await back(); } catch { c.say("Check the headset refresh setting."); }
@@ -162,11 +182,12 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     f.testClock.gpu.stop();
     const gpu=()=>f.testClock.gpu.take();
     f.sceneFrame=(now,calls,triangles,work)=>{
-      if (f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
+      if ((compare && (!fern() || source!==f.performanceSample)) || f.transitioning || !f.group.visible || f.recipe()!==recipe || f.benchmarkFrame ||
           xr!==f.inXR || play!==f.playing || preview!==f.previewMode.mode || lighting!==f.previewMode.lighting ||
-          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || !shade.same() || (measuring && rate()!==hz)) return cancel();
+          baked!==f.bakedGround || simple!==f.blockout.planting.lowPoly || middle!==f.blockout.planting.middleLOD || !shade.same() || (measuring && rate()!==hz)) return cancel();
       try {
-        const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking);
+        const growing=compare && plants.generated.ready.size<8;
+        const row=run.frame(now,calls,triangles,work,gpu,f.settling || asking || growing);
         if (!measuring && run.measuring) {
           measuring=true;
           hz=rate();
@@ -187,7 +208,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
           log.result(readout);
           finish(mode,readout,more);
         }).catch(cancel);
-      } catch (error) { finish(f.settling && error instanceof Error ? error.message : "Run interrupted"); }
+      } catch (error) { finish(compare && plants.generated.ready.size<8 ? "Plants still loading. Try again." : f.settling && error instanceof Error ? error.message : "Run interrupted"); }
     };
     c.add();
     kit.closeEditor?.();
@@ -197,8 +218,11 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     const shown=()=>!hidden() && lastRecipe?.deref()===f.recipe();
     c.add({
       id,section,hidden,
-      label:()=>f.sceneFrame?"Stop speed test":"Speed test · this map · 30 s",
-      act:toggle,
+      label:()=>f.sceneFrame?"Stop speed test":fern()?"Fern Falls · Mid-range LOD on · 30 s":"Speed test · this map · 30 s",
+      act:()=>toggle(),
+    },{
+      id:id+"-off",section,hidden:()=>hidden() || off() || !fern(),
+      label:"Fern Falls · Mid-range LOD off · 30 s",act:()=>toggle(false),
     },{
       id:id+"-goes",section,kind:"line",hidden:()=>hidden() || off() || !f.performanceSample || !f.inXR,label:()=>goesWhere,act(){},
     },{
@@ -223,5 +247,6 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
     });
   };
   rows(visiting?"travel":"world-settings","fg-access-test-map",()=>false);
+  if(!visiting) rows("my-worlds","fg-fern-test",()=>!fern());
   return rows;
 }

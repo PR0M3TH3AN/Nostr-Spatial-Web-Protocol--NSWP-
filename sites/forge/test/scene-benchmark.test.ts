@@ -1,3 +1,4 @@
+import { fernRoot } from "../src/fern.js";
 import { Atmosphere } from "../src/atmosphere.js";
 import { beforeEach, expect, it, vi, afterEach } from "vitest";
 import { sceneBenchmark, SceneRun } from "../src/scene-benchmark.js";
@@ -39,7 +40,7 @@ function setup(xr=false) {
   const entries:Record<string,Row>={};
   const c={say:vi.fn(),add(...rows:Row[]){for(const r of rows)entries[r.id]=r;}};
   const recipe={};
-  const f={ready:true,recipe:()=>recipe,group:{visible:true},blockout:{planting:{lowPoly:false},atmosphere:{shadowsHere:undefined as boolean|undefined,holdStart:Atmosphere.prototype.holdStart}},previewMode:{mode:"game",lighting:"off"},
+  const f={ready:true,recipe:()=>recipe,group:{visible:true},blockout:{planting:{lowPoly:false,middleLOD:true,generated:{ready:{size:8}}},atmosphere:{shadowsHere:undefined as boolean|undefined,holdStart:Atmosphere.prototype.holdStart}},previewMode:{mode:"game",lighting:"off"},
     inXR:xr,restGround(){},playing:true,bakedGround:true,root:"fedcba9876543210",performanceSample:{test:"lantern-tarn"},
     frameBudget:new FrameBudget(),stream:{pressure:new StreamPressure()},testClock:new TestClock(),
     settling:false,widenDetail(){this.settling=true;},
@@ -244,4 +245,45 @@ it("keeps the effective relief within half a wavelength on large new lifts",()=>
   expect(t.noise).toBeGreaterThan(0);
   expect(landscapeTexture(610,2000,42,1000)).toEqual({noise:42,scale:2000});
   expect(landscapeTexture(2000,500,80)).toEqual({noise:80,scale:500});
+});
+
+it("pairs verified Fern Falls runs and restores device preferences, including after Stop",async()=>{
+  const {f,entries}=setup(true), plants=f.blockout.planting;
+  const on=entries["fg-fern-test"], off=entries["fg-fern-test-off"];
+  expect(on.hidden()).toBe(true);
+  f.performanceSample={test:"fern-falls"};
+  expect(on.hidden()).toBe(true);
+  f.root=fernRoot;
+  f.bakedGround=false;
+  plants.lowPoly=true;
+  plants.middleLOD=false;
+  expect(off.hidden()).toBe(false);
+  for(const middle of [true,false]){
+    (middle?on:off).act();
+    expect(plants.middleLOD).toBe(middle);
+    expect(plants.lowPoly).toBe(false);
+    expect(f.bakedGround).toBe(true);
+    await answered();
+    plants.generated.ready.size=7;
+    for(let i=0;i<500;i++)f.sceneFrame?.(i*13.9,500,12000,6);
+    plants.generated.ready.size=8;
+    for(let i=500;i<2600;i++)f.sceneFrame?.(i*13.9,500,12000,6);
+    await answered();
+    expect(post).not.toHaveBeenCalled();
+    for(let i=2600;i<2900;i++)f.sceneFrame?.(i*13.9,500,12000,6);
+    await answered();
+    expect(post).toHaveBeenCalledTimes(1);
+    const opts=post.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(opts[1].body))).toMatchObject({test:"map",mapRoot:"72962be2",map:middle?"fern-falls-on":"fern-falls-off"});
+    post.mockClear();
+    expect(plants.middleLOD).toBe(false);
+    expect(plants.lowPoly).toBe(true);
+    expect(f.bakedGround).toBe(false);
+  }
+  on.act();
+  on.act();
+  expect(plants.lowPoly).toBe(true);
+  expect(plants.middleLOD).toBe(false);
+  expect(f.bakedGround).toBe(false);
+  expect(post).not.toHaveBeenCalled();
 });

@@ -103,6 +103,11 @@ Moved forward by the owner and being finished first, before the light kit and th
 
 ## Plants, scatter and models
 
+- [x] [Tree Gen preview](../../sites/forge/tree-gen.md) with recipe slots, single specimens, woodland mixes and worker-built mesh and card LOD.
+- [x] [Fern Falls](../../sites/forge/examples/fern-falls.json) and [reusable mix](../../sites/forge/examples/fern-falls.wood.json), local design suggestions, branch sketches, surface paint, PNG and GLB exports, view priority, close plant detail and the device-local [mid-range detail setting](../../sites/forge/tree-gen.md#compare-the-middle-tier) in the preview build.
+- [x] Fern Falls startup pictures and [desktop comparison](../../sites/forge/tree-gen.md#compare-the-middle-tier) with mid-range vegetation on and off. Verify a delayed worker without drawing generic canopies.
+- [ ] [Tree Gen release checks](../backlog/forge-tree-gen-studio.md) with shared format 25 review, reader rollout, desktop stroke comparison, Quest 3S and BitBrowser measurements, then authoring rollout.
+
 Beside the numbered order, by the owner's word of 22 December 2026. The steps are in [plants, scatter and models](../backlog/forge-vegetation-and-models.md).
 
 - [x] One table of plants that everything reads. Saved worlds look exactly the same.

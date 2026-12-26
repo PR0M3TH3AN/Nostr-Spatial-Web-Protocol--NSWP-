@@ -1,3 +1,4 @@
+import { isSlot, type Extra } from "./tree-slots.js";
 import { isGrown, isLow } from "./flora.js";
 import { oakStyle, oakStyles, growthRanges, type Growth } from "./growth.js";
 import { pavements, streets, lines } from "./road-data.js";
@@ -30,6 +31,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     label: () => (b.pickPlant ? "Tap base · Cancel" : b.selectedPlant ? "Choose another" : "Make unique · Pick"),
     on: () => b.pickPlant,
     act() {
+      b.singlePlant = false;
       b.pickPlant = !b.pickPlant;
       b.specimen = undefined;
       expanded = b.pickPlant;
@@ -38,7 +40,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   });
   add({
     id: "fg-plant-design",
-    hidden: () => disabled() || b.pickPlant,
+    hidden: () => disabled() || b.pickPlant || isSlot(species()),
     label: () => (b.selectedPlant ? "Edit species instead" : (expanded ? "Close" : "Design") + " · All " + species()),
     on: () => expanded || !!b.selectedPlant,
     act() {
@@ -76,7 +78,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
         s.paint = { ...paint, garden: { ...paint.garden, oak: { ...current() } } };
       }),
   });
-  const names: Record<Exclude<keyof Growth, "style" | "fixed" | "classic">, string> = {
+  const names: Record<Exclude<keyof typeof growthRanges, Extra | "style" | "fixed" | "classic">, string> = {
     forks: "Main limbs",
     droop: "Branch droop",
     crown: "Leaf cover",
@@ -95,7 +97,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   for (const k of Object.keys(names) as (keyof typeof names)[]) {
     const [min, max, base] = growthRanges[k];
     const hidden = () =>
-      closed() ||
+      closed() || isSlot(species()) ||
       (["forks", "droop", "crown"].includes(k) && !customOak()) ||
       (k === "twist" && (b.seed === "grass" || isGrown(species()))) ||
       (["roots", "root", "reach", "bend"].includes(k) && b.seed !== "erase" && (isLow(b.seed) || isGrown(b.seed))) ||
@@ -132,7 +134,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   add({
     id: "fg-plant-reset",
     label: "Reset species",
-    hidden: () => closed() || !!b.selectedPlant || !b.state.paint?.garden?.[species()],
+    hidden: () => isSlot(species()) || closed() || !!b.selectedPlant || !b.state.paint?.garden?.[species()],
     act: () =>
       change((s) => {
         const g = s.paint!.garden!;
