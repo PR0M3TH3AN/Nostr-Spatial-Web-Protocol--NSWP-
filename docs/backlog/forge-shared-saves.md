@@ -30,7 +30,17 @@ Forge f98a2023 (NSWP 2569). A world saved to the account is signed records on re
 
 Tried with made-up relays only. An ordinary save of five records took 4.8 seconds until "In your account" in Chrome on the desktop.
 
-**Next:** older saves also go to the person's own BitRelay storage, with kit 0.184.0. In the last two seconds of a save the count already says "3 of 3"; there it should say that it is being checked.
+## Live since 2026-12-25, late: saves use the person's own BitRelay storage
+
+Forge d6cda275 (NSWP 2574, with the kit's 2570 and 2575).
+
+- A save goes to BitRelay through BitLogin, so that it counts towards the person's own storage there. While BitRelay is still taking it in, the page says "Saved. More copies are on their way."
+- Saves from before go there too, by themselves: the newest version of each world, then the named ones, forty records a visit at most, and only while nobody plays, builds or saves. The other older versions stay on the public relays.
+- When that storage is full, or no more goes that day, it stops. Nothing is cleared for it, and nobody is asked anything.
+- At the end of a save the page says "Checking that it's all there."
+- "Go to your agents" keeps the drawing first, and the way back opens the same world again.
+
+Tried with made-up relays and a made-up account only, on the desktop; not on a Quest.
 
 ## What is there today
 
