@@ -67,6 +67,26 @@ test("nothing new to save: no Save to account, until there is", async () => {
   expect(page.label("fg-save")).toBe("Save to account · Harbor");
 }, 40_000);
 
+test("built on while a version is being saved: My Worlds offers Save as the box does, and both arrive", async () => {
+  const page = await harbor(), sign = signer.save, world = async () => { const { Cloud } = await import("../src/cloud.js"); return (await new Cloud(signer as any).index()).filter((r) => r.name === "Harbor"); };
+  let go = () => {};
+  const held = new Promise<void>((done) => { go = done; });
+  signer.save = async (slot: string, data: string) => { await held; return sign(slot, data); };
+  await page.draw(strokes(2));
+  void page.press("fg-save");
+  expect(await page.until(() => line(page) === "Saving to your account")).toBe(true);
+  // Just this is on its way: nothing to press.
+  expect(page.label("fg-save")).toBe("");
+  await page.draw(strokes(3));
+  expect(quick(said(page))).toBe("Save");
+  expect(page.label("fg-save")).toBe("Save to account · Harbor");
+  void page.press("fg-save");
+  go();
+  expect(await page.until(() => line(page) === "In your account" && page.label("fg-save") === "")).toBe(true);
+  expect((await world()).map((r) => r.root)).toContain(page.root());
+  expect((await world()).length).toBe(3);
+}, 40_000);
+
 test("a guest who signs in to save is done with that press", async () => {
   const page = await open(empty, true);
   await page.until(() => page.f.keeping);

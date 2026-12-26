@@ -3230,8 +3230,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // Beside a question its answer is the bright one, and right after deleting it is Undo.
     tone: () => (asksBack() || goneNow() ? "normal" : "primary"),
     // While it asks about this very world, both answers say what becomes of it, and Save isn't a third.
-    // Nor while just this is being saved.
-    hidden: () => main() || nothingHere() || sending?.root === f.root || (!!sending && sending.world === active?.world) || (!f.stream && whereKept()?.where === "there") || (!!asksBack() && asksBack()!.world === active?.world),
+    // Nor while just this is being saved. What is built meanwhile can be saved too, and waits its turn.
+    hidden: () => main() || nothingHere() || sending?.root === f.root || (!f.stream && whereKept()?.where === "there") || (!!asksBack() && asksBack()!.world === active?.world),
     label: () => f.stream ? "Save a full copy" :
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
