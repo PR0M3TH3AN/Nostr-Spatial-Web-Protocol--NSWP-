@@ -126,18 +126,30 @@ export const onMachine = (url) => {
     return false;
   }
 };
+/**
+ * Whether a launch leads every address there is to one port on this machine: its one resolver rule sends all names
+ * there, with nothing excepted, and no proxy stands between. A trial that serves real names from its own server
+ * launches so (trials/own-folder.mjs). Read from the launch itself, never taken on a trial's word: then a socket to
+ * any name ends here, whatever it carries.
+ */
+export const allLeadHere = ({ args = [], proxy } = {}) => {
+  const rules = args.filter((a) => /^--host-(resolver-)?rules\b/.test(a));
+  return rules.length === 1 && /^--host-resolver-rules=MAP \* 127\.0\.0\.1:\d+$/.test(rules[0]) && !proxy && args.includes("--no-proxy-server") && !args.some((a) => /^--proxy-/.test(a));
+};
 /** The sockets a page asked for off this machine, which the seal left nowhere to go: said when the trial ends. */
-export const sealedSockets = { refused: new Set() };
+export const sealedSockets = { refused: new Set(), here: new Set() };
 process.on("exit", () => {
+  if (sealedSockets.here.size) console.error(`sealed: sockets to real names, every one led to this machine: ${[...sealedSockets.here].join(", ")}`);
   if (sealedSockets.refused.size) console.error(`sealed: sockets asked for off this machine, and refused by the seal: ${[...sealedSockets.refused].join(", ")}`);
 });
-const guardPage = (page) =>
+const guardPage = (page, here) =>
   page.on("websocket", (ws) => {
     if (onMachine(ws.url())) return;
     let origin = ws.url();
     try {
       origin = new URL(ws.url()).origin;
     } catch {}
+    if (here) return void sealedSockets.here.add(origin);
     sealedSockets.refused.add(origin);
     // Asked for is not gone out: under the seal an off-machine name finds no address. One that carries a frame has.
     const out = () => {
@@ -153,21 +165,22 @@ const guardPage = (page) =>
  * A WebSocket a page opens to anywhere off this machine that carries a frame, one opened in a worker (which
  * `routeWebSocket` doesn't see: nswp-agents' finding, 2026-12-11) included, stops the trial at once, exit 3. Those
  * the seal refused are listed when the trial ends. A socket the trial's own `routeWebSocket` answers never reaches
- * the network, and isn't seen here.
+ * the network, and isn't seen here. In a browser whose launch leads every address to this machine (`allLeadHere`)
+ * nothing can get out: its sockets are only listed at the end.
  *
  * Nothing here answers a socket: any `routeWebSocket` on a context makes the page that opened the socket count as
  * pressed (`navigator.userActivation`), with no input at all, so a stand-in on every context would press every page
  * of every trial before the trial does (menu-client's launch, 2026-12-11). A trial about presses routes no socket of
  * the page it presses in: the seal keeps them off the network.
  */
-export async function sealContext(ctx) {
-  for (const page of ctx.pages()) guardPage(page);
-  ctx.on("page", guardPage);
+export async function sealContext(ctx, here = false) {
+  for (const page of ctx.pages()) guardPage(page, here);
+  ctx.on("page", (page) => guardPage(page, here));
   return ctx;
 }
-const watchBrowser = (browser) => {
+const watchBrowser = (browser, here) => {
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (options) => sealContext(await newContext(options));
+  browser.newContext = async (options) => sealContext(await newContext(options), here);
   browser.newPage = async (options) => {
     const ctx = await browser.newContext(options);
     const page = await ctx.newPage();
@@ -183,8 +196,8 @@ const watchBrowser = (browser) => {
     type.__nswpWatched = true;
     const launch = type.launch.bind(type);
     const persistent = type.launchPersistentContext.bind(type);
-    type.launch = async (options) => watchBrowser(await launch(options));
-    type.launchPersistentContext = async (dir, options) => sealContext(await persistent(dir, options));
+    type.launch = async (options) => watchBrowser(await launch(options), type === pw.chromium && allLeadHere(options));
+    type.launchPersistentContext = async (dir, options) => sealContext(await persistent(dir, options), type === pw.chromium && allLeadHere(options));
   }
 }
 /**

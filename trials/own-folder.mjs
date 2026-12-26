@@ -3,8 +3,9 @@
 // site answers with its own headers: BitLogin's from its vercel.json, the Forge's from its build. So the content rules
 // are the real ones, which neither half's own tests have for the other.
 //
-// Sealed: every address there is leads to one server on 127.0.0.1. Made up: the relays, the file server, a page at the
-// Forge's address with the kit's signer and some buttons, and throwaway accounts made at the local copy's pages.
+// Sealed: every address there is leads to one server on 127.0.0.1, by the launch's own rule (lib.mjs, `allLeadHere`).
+// Made up: the relays, the file server, a page at the Forge's address with the kit's signer and some buttons, and
+// throwaway accounts made at the local copy's pages.
 //
 //   desk   signed in first and asked later: a no, then Save itself asks; versions, an older one, a full server; taken back
 //   phone  asked with the sign-in, and allowed by the phone's one Allow; then two devices from one version
