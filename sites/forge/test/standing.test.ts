@@ -13,6 +13,7 @@ test.each<[string, Partial<Standing>, string, string[]]>([
   ["being saved", { going: true, saved: part }, "On its way", []],
   ["saved", { saved: all }, "In your account", []],
   ["drawn on since", { saved: part }, "In your account as of 21:04, the rest in this browser", ["save"]],
+  ["Undo to an earlier version", { saved: { at: at(20, 0), all: true }, later: at(21, 4) }, "An older version is open", ["save"]],
   ["drawn on since another day", { saved: { at: at(21, 4, 24), all: false } }, "In your account as of 21:04 on 24 December, the rest in this browser", ["save"]],
   ["saved, in one place only", { saved: all, thin: at(21, 4), bitrelay: {} }, "On its way", []],
   ["saved, in one place only for more than a day", { saved: all, thin: at(21, 4, 30), bitrelay: {} }, "In your account, one copy only", ["files"]],

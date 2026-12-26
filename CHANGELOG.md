@@ -31,6 +31,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   until the finished ground takes its place (`sites/forge/src/forge.ts`). Never over a new line, and not after undo or a change of world.
 - **Forge: Claude hears how to get a window beside the door.** Where the wall is too short for it, the answer says how long the wall has to be for this very window and at
   which place it then fits, and which other walls take it as they are. The description of the openings says it beforehand (`sites/forge/src/workshop.ts`).
+- **Forge: the line beside the name says which version your other devices open.** After Undo to one you saved earlier it
+  reads "An older version is open", and when the one was saved that they open. **Save to account** makes it this one there, too.
 
 ## 0.184.0
 
