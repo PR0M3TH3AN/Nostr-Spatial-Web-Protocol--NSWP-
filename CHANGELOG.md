@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A site can keep its large saves in a folder of its own among its visitor's files, once their sign-in offers it** (`signer.own`, `signer.useOwnFiles`;
+  `packages/sdk/src/own-files.ts`, `protocol/10-identity.md`). Allowed once, it then saves with no question at each save. A version may build on earlier
+  files, and one that would pass over a newer version from another device isn't saved: the site is told, and asks. Nothing changes until a sign-in address offers it.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
