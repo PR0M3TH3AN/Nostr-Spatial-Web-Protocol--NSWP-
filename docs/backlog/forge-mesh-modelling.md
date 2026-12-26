@@ -43,7 +43,9 @@ See [Studio mesh controls](../../sites/forge/kits.md#shape-a-mesh) for the box a
 The owner: "Is our forge studio sculpter for making model meshes and eventually characters, as good or better than this?
 https://sculta3d.com/ Are we building it in the right way? I want users and agents to be able mesh model with it."
 
-**State:** answered; its place in the order is the owner's to decide.
+**State:** decided 2026-12-26, "Yes on mesh modeling moving up". The Forge begins with step 1 below once world saves, Claude
+building in the Forge and faster sculpting are done, ahead of its later small pieces. Half a page for step 1 comes first,
+written as the person who brings a model in, on a computer and in a headset.
 
 [Sculta](https://github.com/wrong-nebula/sculta) turns text an agent writes into a model of hard surfaces. It has no tools
 for the hand. It is under the GPL-3.0, so it may run beside an agent on its own computer, but its code doesn't go into our
@@ -53,7 +55,7 @@ pages. For exact models made by an agent it is ahead of the studio. For building
 shape begins only from a box or a plane, and only boxes at quarter turns can be joined or cut. A model goes out as GLB and
 none comes in. An agent can place a model made of simple shapes, and can't edit a mesh.
 
-**Proposed order:**
+**The order:**
 
 1. **A model comes in,** GLB first, from Blender, 3D Builds or an agent's own tool.
 2. **Agents get the same mesh tools as people,** on the same model.
