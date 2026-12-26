@@ -35,8 +35,8 @@ The order late on 2026-12-25. The laptop is the Forge's; all other sessions' hea
 after another. The owner's standing words: the experience of people using it comes first, and everything works "with one login and
 no annoyance".
 
-1. `forge-shared-saves`: worlds are saved on BitRelay too, live since this evening. More work on saving comes before anything else in
-   the Forge. The Forge session.
+1. `forge-shared-saves`: worlds are saved on BitRelay too, live since this evening. A world changed on two devices keeps both versions,
+   live since 2026-12-26. More work on saving comes before anything else in the Forge. The Forge session.
 2. `forge-agents-build-too`: Claude builds in the world while the owner stands in it. Stopping it is tested on the desktop tonight;
    the button that starts a new Claude is written and comes right after. The Forge, BitAgents and BitLogin sessions.
 3. `codex-through-the-agents-app`: a Codex chat goes on from the Agents app with ChatGPT closed. The BitAgents session.

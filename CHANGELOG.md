@@ -24,6 +24,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   name of another world for a moment.
 - **Forge: a save goes on while BitRelay says nothing.** Once another relay has a part of it, the next one goes. BitRelay is sent every part all the same, and gets what it
   missed by itself at the next visit. Until then the page says "More copies are on their way." (`sites/forge/src/cloud.ts`).
+- **Forge: on a map with many strokes, the ground is finished sooner after a large stroke, and after every stroke that follows it.** What each
+  large stroke adds under the older ones is remembered, and no longer worked out again for every new copy of the world
+  (`sites/forge/src/voxel/field.ts`). The ground is the same.
+- **Forge: the end of a line is seen sooner after letting go of the brush.** The preview that was still being made as the hand let go is shown now,
+  until the finished ground takes its place (`sites/forge/src/forge.ts`). Never over a new line, and not after undo or a change of world.
 
 ## 0.184.0
 
