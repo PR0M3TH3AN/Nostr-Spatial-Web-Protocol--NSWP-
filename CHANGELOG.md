@@ -4,6 +4,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,
+  Show, joining a room for signed-in people, the post box and Buy at a paid world's way in started the sign-in and then forgot the press. Now it is carried
+  out: "Signed in. You follow Ada." Once, within five minutes, on the same page, for the newest press; a guest's once the account is their own. Closing
+  the sign-in without a yes ends it, and so does a plain "Sign in". A post, a message and a purchase only open, ready: sending and paying stay a press of their own. What following or writing needs their say for is asked on the
+  sign-in's own page. Follow and Write stand beside a person for somebody signed out too, where they can sign in. For a world's own rows:
+  `signInFirst(controls, line, { then })` from `nswp-sdk/ui`. Nothing to do for a world that uses the kit's rows.
+- **Three lines are shorter** (`packages/sdk/src/ui/vr-aside.ts`). In a headset the lines for allowing, securing an account and paying no longer say "Close
+  it when you're done.": those windows close by themselves. Files and Wallet still say it.
 - **`scripts/sign-as.mjs` signs a public profile and a listing's topics.** `sign-profile` signs a key's own profile (name, about, website, picture), and
   `sign-listing` signs one of its Tessera listings again with only its topics changed. Both write a file and publish nothing. Topics may have spaces and
   capitals now, as Tessera shows them.

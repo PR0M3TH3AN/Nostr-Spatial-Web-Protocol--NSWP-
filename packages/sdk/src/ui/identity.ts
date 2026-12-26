@@ -12,7 +12,7 @@
  * It is there only for a visitor who came through a client: with no Airlock
  * to go back to, there is nobody to ask.
  */
-import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type MenuState, type NostrEvent } from "@nswp/core";
+import { encodeNpub, getPublicKey, shortNpub, signerAt, verifyRoomPass, type MenuState, type NostrEvent, type SignerMore } from "@nswp/core";
 import { askClientForSignIn, onClientScreen } from "../client-frame.js";
 import { arrival, namedHere, portal, signerRetry, type GoOptions, type StayedWhy } from "../index.js";
 import { createPaidGate, type PaidGate, type PaidGateOptions } from "../front-room.js";
@@ -22,7 +22,7 @@ import { publishWithRoom } from "../relay-room.js";
 import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
-import { offerSignIn } from "./sign-in-here.js";
+import { carryOutWish, forgetWish, justCarriedOut, offerSignIn } from "./sign-in-here.js";
 import { outOfVr, whenScreenGone, windowsShownInVr } from "./vr-aside.js";
 
 /**
@@ -599,14 +599,22 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
   const signer = worldSigner();
   let was = signer.state;
   let wasAsking = false;
+  let wasSigningIn = signer.signingIn;
   const short = () => shortNpub(signer.pubkey ?? "");
   signer.onChange(() => {
+    // What they pressed before they were signed in is done now, and what came of it is said in place of the line below.
+    const wished = carryOutWish(controls);
+    // Their sign-in is over with no yes in it (its window closed, its time out): what they pressed goes with it. Looked at
+    // a moment later, since a second press ends the first sign-in and begins its own at once.
+    if (wasSigningIn && !signer.signingIn) void Promise.resolve().then(() => !signer.signingIn && forgetWish(controls));
+    wasSigningIn = signer.signingIn;
     if (signer.state === "unlocked" && was !== "unlocked") {
       // A pass may be on its way from the signer: what is said waits a moment for it.
       let asked = true;
       const pass = seekPass().then(() => void (asked = false));
       const guestStill = () => ` In a room you are still a guest: ${signer.host ?? "your sign-in address"} gave no pass with your name on it.`;
-      void Promise.race([pass, soon(4000)]).then(() => {
+      void Promise.race([pass, soon(4000)]).then(async () => {
+        if (wished && (await wished)) return;
         // One that only has to wait: said already, as the wait began.
         if (signer.state !== "unlocked" || passWait()) return;
         const who = hereAs();
@@ -642,6 +650,11 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     opts.presenting?.() && !signer.asking && !signer.unanswered
       ? headsetSignInLabel()
       : signer.asking ? `Asking ${signer.host ?? "your signer"} again…` : signer.unanswered ? `${signer.host ?? "Your signer"} didn't answer. Press to ask again` : `Sign in${signer.host ? `, at ${signer.host}` : ""}`;
+  /**
+   * What a press needs their say for besides, named before the page opens: it stands on the sign-in's own card then
+   * (protocol/10-identity.md, "Asking for more"), and there is no second question after it. It approves nothing.
+   */
+  const alsoAsk = (more?: SignerMore): boolean => !!more && signer.want([...new Set([...signer.more, more])]);
   /** Signing in, from signed out: this row's press, and the "Sign in" row of any tab that says to (signInHere). */
   const signIn = () => {
     const host = signer.host ?? "your own client";
@@ -676,14 +689,15 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     if (signer.unlock()) controls.say(here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
     else controls.say(`Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`);
   };
-  /** "Secure this account": the sign-in address's own page, in the panel the visitor's client draws, where there is one. */
+  /** "Secure this account": the sign-in address's own page, in the panel the visitor's client draws, else its window, as You's own row has it (`keepGuestAction`). */
   const secure = () => {
     if (paymentIsOpen(signer)) return;
     if (opts.presenting?.()) {
-      outOfVr(controls, () => ({ shown: askClientForSignIn("secure"), gone: whenScreenGone(true) }), "secure");
+      outOfVr(controls, () => (askClientForSignIn("secure") ? { shown: true, gone: whenScreenGone(true) } : { shown: signer.secureInWindow(), gone: whenScreenGone(false) }), "secure");
       return;
     }
     if (askClientForSignIn("secure")) return controls.say(`${signer.host ?? "Your sign-in address"} is open on "Secure this account", here.`);
+    if (signer.secureInWindow()) return controls.say(`A window from ${signer.host ?? "your sign-in address"} has opened, to secure this account.`);
     // Only its page inside BitPortal can see this browser's guest: a window of its own is a page apart from it.
     controls.say(`Secure this account from BitPortal's menu: only ${signer.host ?? "your sign-in address"}'s page there can see this guest.`);
   };
@@ -691,11 +705,15 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
   offerSignIn(controls, {
     wanted: () => signInWanted(signer),
     label: signedOut,
-    press: () => {
-      if (signer.state !== "unlocked") signIn();
+    press: (more) => {
+      if (signer.state === "unlocked") return false;
+      const asked = alsoAsk(more);
+      signIn();
+      return asked;
     },
     guest: isGuest,
     secure,
+    who: () => (signer.state === "unlocked" ? signer.pubkey : null),
   });
   /** Signed in as an account, not a guest. */
   const isAccount = () => signer.state === "unlocked" && signer.guest !== true;
@@ -714,7 +732,10 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     // Nothing to offer where no signer was named. One that was named and doesn't answer is said so, not hidden:
     // a row that isn't there can't be asked about.
     hidden: () => signer.state === "none" && !signer.unanswered && !signer.asking,
-    act: () => (isAccount() ? signer.lock() : stuck() ? signIn() : signInByPhone(controls, signer, opts)),
+    act: () => {
+      forgetWish(controls);
+      return isAccount() ? signer.lock() : stuck() ? signIn() : signInByPhone(controls, signer, opts);
+    },
   };
 }
 
@@ -733,7 +754,7 @@ function signInByPhone(controls: Controls, signer: WorldSigner, opts: { presenti
     controls,
     () => {
       const phone = signer.signInFromPhone();
-      void phone.done.then((signedIn) => signedIn && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
+      void phone.done.then((signedIn) => signedIn && !justCarriedOut(controls) && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
       if (!phone.opened && !opts.presenting?.()) controls.say(`Your browser didn't let ${signer.host ?? "your sign-in address"}'s page open. Allow pop-ups for this site and press this again.`);
       return { shown: phone.opened, gone: phone.done.then(() => undefined) };
     },
@@ -758,6 +779,7 @@ export function otherSignInAction(controls: Controls, opts: { presenting?: () =>
     hidden: () => signer.state === "none" || (signer.state === "unlocked" && signer.guest !== true) || signer.asking || signer.unanswered,
     act: () => {
       if (paymentIsOpen(signer)) return;
+      forgetWish(controls);
       const host = signer.host ?? "your own client";
       if (opts.presenting?.()) {
         outOfVr(controls, () => ({ shown: signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in");
@@ -787,6 +809,7 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
     hidden: () => !(signer.state === "unlocked" && signer.guest === true),
     act: () => {
       if (paymentIsOpen(signer)) return;
+      forgetWish(controls);
       const host = signer.host ?? "Your sign-in address";
       if (opts.presenting?.()) {
         if (windowsShownInVr()) {
@@ -797,7 +820,7 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
           controls,
           () => {
             const phone = signer.createFromPhone();
-            void phone.done.then((made) => made && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
+            void phone.done.then((made) => made && !justCarriedOut(controls) && controls.say("Your account is made, with everything this guest had. You are signed in as it."));
             return { shown: phone.opened, gone: phone.done.then(() => undefined) };
           },
           "phone",
@@ -825,6 +848,7 @@ export function switchAccountAction(controls: Controls, opts: { presenting?: () 
     hidden: () => !(signer.state === "unlocked" && signer.guest !== true),
     act: () => {
       if (paymentIsOpen(signer)) return;
+      forgetWish(controls);
       const host = signer.host ?? "your sign-in address";
       const shown = outOfVr(controls, () => ({ shown: askClientForSignIn("switch") || signer.unlock(), gone: whenScreenGone(signer.panel) }), "sign-in").shown;
       if (!shown && !opts.presenting?.()) controls.say(`${host} couldn't be shown here just now.`);

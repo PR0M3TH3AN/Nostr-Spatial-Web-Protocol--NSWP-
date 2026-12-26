@@ -1650,7 +1650,38 @@ and isn't there once they are signed in or where no signer is named. The
 kit's own Achievements and Scores tabs use it while something waits on
 signing in. And a press of the kit's that needs signing in, made signed out
 (Follow, Write, Show, Post, joining a room only for people who are signed
-in), says why and starts the sign-in there and then.
+in), says why and starts the sign-in there and then. **What they pressed is
+remembered, and done once they are signed in:** "Signed in. You follow Ada."
+It is done once, within five minutes, on the same page, and only the newest
+press counts. Closing the sign-in without a yes ends it, and so does pressing
+a plain "Sign in" row: they are signing in for something else then. Signing in as a guest doesn't do it: a guest is asked to make
+the account their own first, and then it is done. What the row named exactly
+is done (follow Ada, post this score, show these). What they would still
+write, or could still change, is only opened: a post, a message, a purchase.
+
+A row of yours that needs somebody signed in does the same with
+`signInFirst(controls, line, wish)`, from `nswp-sdk/ui`:
+
+```ts
+import { signInFirst } from "nswp-sdk/ui";
+import { worldSigner } from "nswp-sdk/three";
+
+act: () => {
+  const save = async () => (await saves.save(JSON.stringify(garden), "garden", { now: true })).said;
+  if (worldSigner().state !== "unlocked") return signInFirst(controls, "Sign in to save.", { then: save });
+  void save().then((words) => controls.say(words));
+},
+```
+
+`line` is said at the press. What `then` returns is said after "Signed in.";
+return nothing where what it opened speaks for itself. `more: "follows"` (or
+`"messages"`, `"items"`) names what the press needs their say for besides, so
+that it is asked on the sign-in's own page and not in a second window; `then`
+is told whether it was (`asked`), and where it still isn't allowed, they said
+no. Do in `then` only what your row named exactly, what becomes public
+included: "Post my best: 42 s". What they would still write or could still
+change, only open. And never pay or delete from it: that is always a press of
+their own.
 For a guest account the same row and the same presses say "Secure this account"
 (first), and open the sign-in address's page on it (`"secure"`), where the
 visitor's client draws it.
@@ -1930,8 +1961,9 @@ a first guess.
 ### Following people
 
 A person's card in a room has **Follow** on it, for someone who came by
-name, when your visitor is signed in. There is nothing for you to add: it
-comes with `addRoomControls`. It changes their own Nostr follow list
+name, when your visitor is signed in, or can sign in from that press: then
+they follow as soon as they have. There is nothing for you to add: it comes
+with `addRoomControls`. It changes their own Nostr follow list
 ([NSWP-14](../protocol/14-people-and-messages.md)), the same one every other
 Nostr client reads.
 
