@@ -20,7 +20,7 @@ const now = (page: Page) => page.f.startOffer.now(), opening = (page: Page) => p
 const listed = (page: Page) => page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
 /** What the open page gets when it asks the account for one version. Every page loads its own code: this is its. */
 const fetched = async () => vi.spyOn((await import("../src/cloud.js")).Cloud.prototype, "exact");
-const unreached = async () => new (await import("../src/sending.js")).Late("Account relays unavailable. Try Refresh.");
+const unreached = async () => new (await import("../src/sending.js")).Late((await import("../src/sending.js")).UNREACHED);
 /** Nobody answers until this is called. */
 const hold = () => { let answer!: () => void; account.answer = new Promise<void>((done) => (answer = done)); return answer; };
 const arrive = (guest = false) => open(empty, guest, true);

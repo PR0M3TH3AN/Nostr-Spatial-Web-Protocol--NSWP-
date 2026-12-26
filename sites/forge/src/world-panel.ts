@@ -1,16 +1,21 @@
 import { whole } from "./day-names.js";
+import { partBar, placeColors, SIGNS } from "./kept-bar.js";
+import { OPEN_NOW, whereOf } from "./standing.js";
 import { draggingElevation, elevationRow, watchRelief } from "./elevation-controls.js";
 import type { WorldKit } from "../../shared/world.js";
 
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
-export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
+export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => number | undefined = () => undefined) {
   const c = kit.controls;
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge worlds");
   host.hidden = true;
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
-  style.textContent = `
+  style.textContent = `${placeColors}
+ .world .part{border-radius:3px;margin-top:7px}.world span{flex:1}
+ .world.open{border-color:#eee}.world em{flex:none;font-style:normal;font-size:12px;font-weight:500;color:#cfcfcf}
+ .world .place{opacity:1}
  :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#202020fa;border-radius:22px;border:1px solid #494949;box-shadow:0 10px 34px #00000044;color:#f4f4f4;font:500 14px/1.4 system-ui;overflow:hidden}
  :host([data-door]){width:min(408px,calc(100vw - 100px))}
  :host([data-door]) main{padding:12px 16px 16px}
@@ -74,7 +79,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
   };
   let dirty = true,
     previous = "",
-    rows = "", waiting = false;
+    rows = "", waiting = false, bars: ReturnType<typeof partBar>[] = [];
   function render() {
     const section = c.view().sections.find((s) => s.id === "my-worlds");
     if (!section) return;
@@ -94,6 +99,8 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     // Only the count changes while Forge saves, or looks for missing worlds. New buttons each time would swallow a press.
     if (samePanel && ((saving && sameRows) || panel.includes("fg-stop")) && main.firstChild) {
       main.firstChild.textContent = section.note;
+      // It just ended, well or not: what is shown until the list is drawn again is the last that was known.
+      for (const b of bars) { const p = part(); if (p !== undefined) b.set(p); }
       dirty = false;
       return;
     }
@@ -103,6 +110,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
     host.toggleAttribute("data-door",doorPanel);
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
     main.replaceChildren();
+    bars = [];
     if (section.note) text(section.note);
     for (const row of items) {
       if (elevationRow(main,row,c)) continue;
@@ -189,14 +197,33 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement) {
       if (b.className === "world") {
         const title = document.createElement("span");
         const split = /^fg-(tile|before)-/.test(row.id) ? row.label.lastIndexOf(" · ") : -1;
-        title.textContent = whole(split < 0 ? row.label : row.label.slice(0,split));
+        const called = split < 0 ? row.label : row.label.slice(0, split), open = split >= 0 && called.endsWith(" · " + OPEN_NOW);
+        title.textContent = whole(open ? called.slice(0, -OPEN_NOW.length - 3) : called);
         if(split >= 0) {
           const date = document.createElement("small");
-          date.textContent = row.label.slice(split+3);
+          const says = row.label.slice(split+3), where = row.id.startsWith("fg-tile-") ? whereOf(says) : undefined;
+          if (where) {
+            b.dataset.where = where;
+            date.className = "place";
+            date.innerHTML = SIGNS[where];
+          }
+          date.append(says);
           title.append(date);
+          if (where === "going") {
+            const bar = partBar(says);
+            bar.set(part() ?? 0);
+            bars.push(bar);
+            title.append(bar.el);
+          }
         }
         b.setAttribute("aria-label",row.label);
         b.append(title);
+        if (open) {
+          const tag = document.createElement("em");
+          tag.textContent = OPEN_NOW;
+          b.classList.add("open");
+          b.append(tag);
+        }
       } else b.append(row.label);
       b.onclick = () => {
         if (row.kind === "copy") {

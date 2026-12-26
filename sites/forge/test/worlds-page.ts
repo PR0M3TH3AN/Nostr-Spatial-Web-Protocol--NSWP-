@@ -54,12 +54,12 @@ vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays:
 /** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */
 const nothing = (own: object): any => new Proxy(own, { get: (o: any, k) => (k in o ? o[k] : k === "then" || typeof k === "symbol" ? undefined : () => undefined) });
 /** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. `offer`: the empty map, which offers a world to go on with. */
-export async function open(start: Recipe, guest = false, offer = false) {
+export async function open(start: Recipe, guest = false, offer = false, search = "") {
   signer.state = "locked";
   heardOf = [];
   signer = Object.assign(signerOf(), { guest });
   vi.resetModules();
-  vi.stubGlobal("location", new URL(site + "/"));
+  vi.stubGlobal("location", new URL(site + "/" + search));
   vi.stubGlobal("document", { hidden: true, baseURI: site + "/", createElement: () => nothing({ getContext: () => nothing({}) }) });
   vi.stubGlobal("window", { history: { state: null, replaceState() {} } });
   const heard: Record<string, () => void> = {};
@@ -75,7 +75,8 @@ export async function open(start: Recipe, guest = false, offer = false) {
     async load(recipe: Recipe, prefix: string) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; f.prefix = prefix; },
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
-  const controls = nothing({ add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
+  // BitLogin's own row is the kit's: it is there, and asks them.
+  const controls = nothing({ run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
   myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
