@@ -4,6 +4,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A save into a site's own folder tells a no from no answer** (`signer.own`). Where the question's window goes before anybody answered, the site hears `unanswered`
+  and the next press on Save asks again; after the visitor's own no it doesn't ask again by itself (`packages/sdk/src/own-files.ts`, `protocol/10-identity.md`).
+- **A site can keep its large saves in a folder of its own among its visitor's files, once their sign-in offers it** (`signer.own`, `signer.useOwnFiles`;
+  `packages/sdk/src/own-files.ts`, `protocol/10-identity.md`). Allowed once, it then saves with no question at each save. A version may build on earlier
+  files, and one that would pass over a newer version from another device isn't saved: the site is told, and asks. Nothing changes until a sign-in address offers it.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
@@ -40,6 +45,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   New strokes are still held to the old count: that changes with the next release, once every open page can read such a world
   (`sites/forge/src/voxel/sculpt-budget.ts`).
 - **Forge: a save asks for its place at BitRelay again on the same visit.** Where BitLogin gave no answer for BitRelay, the same signed records are handed over once more after two minutes, then at longer pauses, one at a time, and only while this is still the world's newest version in the account. Until now that waited for the next visit. Pressing Save again with nothing changed no longer forgets that BitRelay is full or still lacks this version. A world saved later in a visit gets its place there in the same visit, and what is known of one world is never told of another.
+- **Forge: what your hand has drawn is the finished ground.** Raise, Lower, Smooth, Erode and Level no longer make the hills a second time when you let go. The next line stays on the table while the last one comes in. Not tried on a Quest.
+- **Forge: a tunnel shows while you draw it on maps with high hills.** Until now nothing moved there before you let go. On low maps too, the hills your hand has drawn are the finished ones. Spheres over 8 m still show when you let go. Not tried on a Quest (`sites/forge/src/voxel/residency.ts`).
 - **Forge: a world with edits beside its last version is looked after in more cases.** Opened and left as it was, it stays that one world. A drawing
   on it that nobody saved comes back as a version of it. Where an older page saved over it, or two devices' changes are too much together, both sides
   are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge
@@ -48,6 +55,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: finished and still shut: each change goes to this device as an edit, in one write with the drawing.** Strokes, walls, plants, Undo, Redo and
   what an agent builds, each under its own author. The first save of a changed world makes its names. Nothing of it is written yet
   (`sites/forge/src/stream-writer.ts`, `streamed.open`).
+- **Forge: a save that goes wrong says so in the same place, with its button.** Not found, not complete, newer on another device, not signed: the box beside the map
+  keeps the world's picture, has a sign for it and one short press, such as **Try again**. Newer changes also show when the version in your account was saved. A save that
+  waits its turn says that you can go on building. Signing in to save a world saves it, without a second press. The question before deleting says where the world goes and for how
+  long it can come back, and **Undo** gives back that same world on screen (`sites/forge/src/standing.ts`, `kept-bar.ts`).
 
 ## 0.184.0
 

@@ -14,7 +14,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
   const style = document.createElement("style");
   style.textContent = `${placeColors}
  .world .part{border-radius:3px;margin-top:7px}.world span{flex:1}
- .world.open{border-color:#eee}.world em{flex:none;font-style:normal;font-size:12px;font-weight:650;background:#eee;color:#181818;border-radius:6px;padding:3px 7px}
+ .world.open{border-color:#eee}.world em{flex:none;font-style:normal;font-size:12px;font-weight:500;color:#cfcfcf}
  .world .place{opacity:1}
  :host{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(78px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));z-index:11;display:flex;flex-direction:column;width:min(344px,calc(100vw - 100px));max-height:fit-content;background:#202020fa;border-radius:22px;border:1px solid #494949;box-shadow:0 10px 34px #00000044;color:#f4f4f4;font:500 14px/1.4 system-ui;overflow:hidden}
  :host([data-door]){width:min(408px,calc(100vw - 100px))}
@@ -99,7 +99,8 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
     // Only the count changes while Forge saves, or looks for missing worlds. New buttons each time would swallow a press.
     if (samePanel && ((saving && sameRows) || panel.includes("fg-stop")) && main.firstChild) {
       main.firstChild.textContent = section.note;
-      for (const b of bars) b.set(part() ?? 1);
+      // It just ended, well or not: what is shown until the list is drawn again is the last that was known.
+      for (const b of bars) { const p = part(); if (p !== undefined) b.set(p); }
       dirty = false;
       return;
     }

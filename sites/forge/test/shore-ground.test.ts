@@ -6,6 +6,7 @@ import { adjustedStudio, bedChunks, chunksTouched, fieldReader, keyOf } from "..
 import { changedChannels } from "../src/voxel/basins.js";
 import { normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { studio, type Mark, type Studio } from "../src/voxel/studio.js";
+import { stillColumns } from "../src/voxel/touched.js";
 import { boxColumns, chunkColumns, shoreColumns, shoreGround } from "../src/voxel/shore-ground.js";
 
 const half = 160000, surf = { surf: 60 };
@@ -45,6 +46,36 @@ it("knows the same shore after every stroke as a full reading, on a sea and besi
       coast.update(plan, under, surf, keys, land(r), !!cuts.length);
       expect(apart(coast, whole(r)), `${edits.length} strokes`).toEqual([0, 0, 0, 0]);
     }
+  }
+});
+
+it("reads only the columns a stroke reaches, and knows the same shore, digging free, taking back and beside the columns' edges", { timeout: 60000 }, () => {
+  const free = (id: number, x: number, z: number): Stroke => ({ id, op: "dig", radiusMm: 4000, pointsMm: [[x, 3000, z]] });
+  for (const s of [{ sea: 4300, marks: [pond(-60000, -40000, 6000)] }, { marks: [pond(-60000, -40000, 6000), pond(-44000, -40000, 1500), river] }]) {
+    let r = world(s), plan = planOf(r), read = 0, left = 0;
+    const coast = new Coast(new T.Group()), page: number[] = [];
+    coast.update(plan, under, surf, undefined, land(r));
+    const bank: Stroke[] = [raise(1, -54000, -40000, 1800), raise(2, -50000, -41000, -1600), raise(3, 0, 60000, -1500), free(4, -52000, -44000), free(5, -44000, 60000),
+      // The box of this one ends exactly between two columns.
+      free(6, -60000, -44000), { ...raise(7, -61000, -37000, 1200, 3000), pointsMm: [[-61000, 4000, -37000]] }];
+    for (const n of [1, 2, 3, 4, 3, 4, 5, 6, 5, 6, 7, 2, 7, 0]) {
+      const next = { ...r, edits: bank.slice(0, n) }, { cuts, keys: touched } = keysFor(r, next);
+      // The pieces of ground around a stroke come along with it, as they do on a real map: their shore stays as it is.
+      const keys = [...new Set(touched.flatMap((k) => { const [x, y, z] = k.split(",").map(Number) as [number, number, number]; return [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [x + dx, y, z + dz].join())); }))];
+      const moved = chunkColumns(keys, half);
+      const still = cuts.length ? new Set<number>() : stillColumns(r, next, moved);
+      r = next;
+      if (cuts.length) plan = planOf(r, plan);
+      const wanted = [...moved].filter((c) => !still.has(c)), all = land(r);
+      read += wanted.length; left += still.size;
+      coast.stage(all(wanted), still);
+      coast.update(plan, under, surf, keys, (columns) => { page.push(...columns); return all(columns); }, !!cuts.length);
+      expect(apart(coast, whole(r)), `${n} strokes`).toEqual([0, 0, 0, 0]);
+      if (!cuts.length) expect(still.size, `${n} strokes`).toBeGreaterThan(0);
+    }
+    // The page itself had nothing to read, and a good part was left alone.
+    expect(page).toEqual([]);
+    expect(left).toBeGreaterThan(read / 5);
   }
 });
 

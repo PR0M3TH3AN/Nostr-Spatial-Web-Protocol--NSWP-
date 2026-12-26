@@ -15,6 +15,8 @@
  */
 import { controlsOf, type Controls } from "./model.js";
 import { onClientSignIn } from "../client-frame.js";
+import { sayWhetherInVr, windowsShownInVr } from "../in-vr.js";
+export { windowsShownInVr } from "../in-vr.js";
 import { askWindow, watchWindowGone } from "../window-gone.js";
 
 /** Why a press goes out of VR: the few things only BitLogin's own screens can do. */
@@ -51,6 +53,7 @@ const hosts = new WeakMap<Controls, VrAsideHost>();
 /** Said by `addViewControls` for the controls of a page that can be in a headset. */
 export function hostVrAside(controls: Controls, host: VrAsideHost): void {
   hosts.set(controlsOf(controls), host);
+  sayWhetherInVr(() => host.presenting());
 }
 
 /**
@@ -102,19 +105,6 @@ const toldBefore = (): boolean => {
   }
   return false;
 };
-/**
- * Whether the browser shows a window this page opens where the visitor is, a headset included (browser/spec.md,
- * section 4, `nswp.can("windows")`: BitBrowser draws it as a panel over the world). Found by asking, never by which
- * browser it is; a browser that doesn't say so is taken not to.
- */
-export function windowsShownInVr(): boolean {
-  try {
-    return (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
-  } catch {
-    return false;
-  }
-}
-
 /** How often a window shown in VR checks that the session is still on, while the window is up. */
 export const OUTSIDE_END_LOOK_MS = 500;
 

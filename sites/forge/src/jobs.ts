@@ -121,12 +121,14 @@ export class MeshJobs {
   }
 
   /**
-   * The exact ground under these columns of the shore, for the update that follows. A few columns go to one worker, a whole
-   * map to all of them in small parts, behind the ground that they are making for the same world.
+   * The exact ground under these columns of the shore, for the update that follows. Every worker takes a share: the plants
+   * near a stroke wait behind it, and one worker alone would hold them up. A whole map goes in small parts, behind the
+   * ground that they are making for the same world. A handful of columns isn't worth waking them all. `known`: where none is
+   * asked for, that is an answer too: all the ground there is known already.
    */
-  async shore(recipe: Recipe, columns: number[]): Promise<ShoreGround | undefined> {
-    if (!columns.length) return;
-    const size = columns.length > 256 ? 128 : columns.length, shores: Record<string, number[]> = {};
+  async shore(recipe: Recipe, columns: number[], known = false): Promise<ShoreGround | undefined> {
+    if (!columns.length) return known ? { columns: new Int32Array(0), tops: new Float32Array(0), hollow: new Uint8Array(0) } : undefined;
+    const size = Math.min(128, Math.max(8, Math.ceil(columns.length / Math.max(1, this.workers.length)))), shores: Record<string, number[]> = {};
     for (let i = 0; i < columns.length; i += size) shores["shore" + i] = columns.slice(i, i + size);
     const parts = (await this.dispatch(recipe, Object.keys(shores), { shores })).map((a) => a.shore!);
     if (parts.length === 1) return parts[0];

@@ -65,7 +65,7 @@ try {
   await a.button(/^Old mill ·/).click();
   await a.shot("world");
   await a.button("Delete world…").click();
-  await a.says(/Delete Old mill\? It goes from your account and all your devices/);
+  await a.says(/Delete Old mill\? It leaves My Worlds on all your devices/);
   await a.shot("ask");
   await a.button("Keep it").click();
   await a.button("Delete world…").click();
