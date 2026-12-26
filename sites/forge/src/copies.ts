@@ -34,6 +34,13 @@ export class Copies {
     const all = this.all(), rest = all.filter((t) => t[0] !== world || t[1] !== root), had = all.find((t) => t[0] === world && t[1] === root);
     if (!pieces.length && !had) return;
     const it: Thin[] = pieces.length ? [[world, root, pieces, had?.[3] ?? Date.now(), old ? 1 : 0]] : [];
+    // Full of others: the last older save steps out. It is looked at again another time.
+    if (old && rest.length >= MOST) {
+      const last = rest.map((t) => t[4]).lastIndexOf(1);
+      // A new save's note never makes way for an old one.
+      if (last < 0) return;
+      rest.splice(last, 1);
+    }
     this.write(old ? [...rest, ...it] : [...it, ...rest]);
   }
   /** Only versions that are still in the library are looked after. */
@@ -58,6 +65,8 @@ export class Copies {
 const DAY = 86_400_000;
 /** "Too fast", in a relay's words: that passes. Anything else it refuses with is a clear no. */
 const passes = (said: string) => /rate|slow|too (many|fast|much|often)|later|try again/i.test(said);
+/** About this one record, not about whose it is: too large, not well made. The next one may still go. */
+const thisOne = (said: string) => /^(invalid|error|duplicate|mute)\b|\b(large|big|size|bytes)\b/i.test(said);
 /** What relays refused with, in their own words, on this device: nobody has to guess the next time. A clear no isn't asked again for a day. */
 export class Refusals {
   constructor(private store: Pick<Storage, "getItem" | "setItem">, private key: string) {}
@@ -80,10 +89,10 @@ export class Refusals {
     }
     return !passes(said);
   }
-  /** Refused today: this record, or three different ones, which says it of the relay. */
+  /** Refused today: this record, or three different ones for no reason of their own, which says it of the relay. */
   closed(relay: string, event: string) {
     const today = this.all().filter((r) => r[0] === relay && !passes(r[3]) && r[2] > Date.now() - DAY);
-    return today.length > 2 || today.some((r) => r[1] === event.slice(0, 16));
+    return today.filter((r) => !thisOne(r[3])).length > 2 || today.some((r) => r[1] === event.slice(0, 16));
   }
 }
 
@@ -185,6 +194,10 @@ export async function onlyOnce(ids: string[], o: { owner: string; relays: string
 export const PACE = { copy: 4, slow: 20, saved: 4, arrived: 20, look: 15, looks: 40 };
 /** So many older versions are looked at in one visit: each brings its records along. */
 const LOOKS = 20;
+/** No more than so many wait for their copies while the next one is looked at. Those that get nowhere don't count. */
+const AT_ONCE = 8;
+/** Ten minutes, then twice as long each time, up to two hours (ms). */
+const longer = (n: number) => Math.min(2 ** (n - 1) * 600_000, 7_200_000);
 export interface Page {
   /** The versions in the account, without what was deleted or let go. */
   rows(): Entry[];
@@ -207,6 +220,12 @@ export class Caretaker {
   private looked: Looked;
   private rest = new Rests();
   private passed = new Map<string, { until: number; n: number }>();
+  /**
+   * Versions that get nowhere: two records in a row that no relay takes now. Such a one waits as a whole, so that it holds
+   * nobody up: with one relay silent and one that says no, that can be so for every visit.
+   */
+  private stuck = new Map<string, { row: number; n: number; until: number }>();
+  private waits(key: string) { return Math.max(0, (this.stuck.get(key)?.until ?? 0) - Date.now()); }
   /** Those that can't be told in this visit. */
   private untold = new Set<string>();
   private looks = 0;
@@ -239,6 +258,7 @@ export class Caretaker {
   again() {
     this.rest.clear();
     this.passed.clear();
+    this.stuck.clear();
     this.untold.clear();
     this.start();
   }
@@ -263,17 +283,29 @@ export class Caretaker {
     const there = new Set(this.page.rows().map((r) => r.world + r.root)), before = this.copies.all().length;
     this.copies.only((world, root) => there.has(world + root));
     if (this.copies.all().length < before) this.told();
-    const all = this.copies.all().filter((t) => !t[4] || this.page.quiet()).flatMap(([world, root, pieces]) => pieces.map((piece) => ({ world, root, piece })));
-    const until = (o: { piece: Piece }) => this.passed.get(o.piece[0])?.until ?? 0, next = all.find((o) => until(o) <= Date.now());
+    // What was just saved goes first, then the older ones in the order they are looked at, whatever was noted before.
+    const rank = new Map(toLookAt(this.page.rows(), this.page.older()).map((r, n) => [r.world + r.root, n])), place = (t: Thin) => (t[4] ? 1 + (rank.get(t[0] + t[1]) ?? 0) : 0);
+    const all = this.copies.all().filter((t) => !t[4] || this.page.quiet()).sort((a, b) => place(a) - place(b)).flatMap(([world, root, pieces, , old]) => pieces.map((piece) => ({ world, root, piece, old })));
+    const until = (o: { world: string; root: string; piece: Piece }) => Math.max(this.passed.get(o.piece[0])?.until ?? 0, this.stuck.get(o.world + o.root)?.until ?? 0), next = all.find((o) => until(o) <= Date.now());
     if (!next) return !this.copies.all().length ? undefined : all.length ? Math.max(1, Math.min(60, (Math.min(...all.map(until)) - Date.now()) / 1000)) : 30;
-    const event = next.piece[0], how = await this.page.cloud().copy(next.piece, next, this.rest).catch(() => "later" as const);
+    const event = next.piece[0], key = next.world + next.root, was = this.stuck.get(key) ?? { row: 0, n: 0, until: 0 }, how = await this.page.cloud().copy(next.piece, next, this.rest).catch(() => "later" as const);
     if (this.stopped) return;
+    if (how !== "later" && how !== "unlisted") this.stuck.delete(key);
+    else {
+      const row = was.row + 1, n = was.n + (row > 1 ? 1 : 0);
+      this.stuck.set(key, row > 1 ? { row: 0, n, until: Date.now() + longer(n) } : { ...was, row });
+    }
     if (how === "whole" || how === "gone") {
       this.copies.done(event);
       this.told();
+      // An older one, and this was its last record: that needs no other look.
+      const row = !this.copies.all().some(([world, root]) => world === next.world && root === next.root) && next.old && this.page.rows().find((r) => r.world === next.world && r.root === next.root);
+      if (row && how === "whole") this.looked.add(row.event!);
+      // Nothing went out for this one.
+      return this.page.slow() ? PACE.slow : 1;
     } else {
       const n = (this.passed.get(event)?.n ?? 0) + 1;
-      this.passed.set(event, { n, until: Date.now() + (how === "sent" ? 60_000 : Math.min(2 ** (n - 1) * 600_000, 7_200_000)) });
+      this.passed.set(event, { n, until: Date.now() + (how === "sent" ? 60_000 : longer(n)) });
     }
     return this.page.slow() ? PACE.slow : PACE.copy;
   }
@@ -281,10 +313,10 @@ export class Caretaker {
   async lookNext(): Promise<number | undefined> {
     if (this.stopped || this.looks >= LOOKS) return;
     const waiting = this.copies.all();
-    if (!this.page.free() || !this.page.quiet() || waiting.length >= 8) return 30;
+    if (!this.page.free() || !this.page.quiet() || waiting.filter(([world, root]) => !this.waits(world + root)).length >= AT_ONCE) return 30;
     const all = toLookAt(this.page.rows(), this.page.older());
     const next = all.find((r) => !this.untold.has(r.event!) && !waiting.some(([world, root]) => world === r.world && root === r.root) && !this.looked.has(r.event!));
-    if (!next) return;
+    if (!next) return waiting.length ? 300 : undefined;
     this.looks++;
     const thin = await this.page.cloud().onlyOnce(next, this.rest, all.find((r) => r.world === next.world) === next).catch(() => undefined);
     if (this.stopped) return;
@@ -292,6 +324,7 @@ export class Caretaker {
     else if (!thin.length) this.looked.add(next.event!);
     else {
       this.put(next.world, next.root, thin, true);
+      if (this.since(next) === undefined) this.untold.add(next.event!);
       this.copyIn(PACE.saved);
     }
     return PACE.look;

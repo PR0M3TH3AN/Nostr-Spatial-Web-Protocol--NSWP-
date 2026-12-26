@@ -18,7 +18,7 @@ afterEach(() => void vi.restoreAllMocks());
 function setup() {
   const key = crypto.getRandomValues(new Uint8Array(32)), pubkey = getPublicKey(key), conversationKey = getConversationKey(key, pubkey);
   const db = new Map<string, Map<string, NostrEvent>>(DEFAULT_RELAYS.map((r) => [r, new Map()])), silent = new Set<string>(), sent: string[] = [], signed: string[] = [];
-  const net = { silent, sent, signed, says: (_r: string, _list: boolean): string | undefined => undefined };
+  const net = { silent, sent, signed, asked: 0, says: (_r: string, _list: boolean): string | undefined => undefined, takes: (_r: string, _e: NostrEvent): string | undefined => undefined };
   // Reading the account's list puts a missing copy of the list back by itself, also to BitRelay: that is older than this, and not counted.
   const lists = [indexSlot, olderSlot].map((slot) => saveAddress(conversationKey, origin, slot));
   const signer = {
@@ -26,19 +26,20 @@ function setup() {
     save: async (slot: string, data: string) => (signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: origin, slot, data, now: ++clock })!, key)),
   };
   const query = async (urls: string[], filter: Filter | Filter[]) => {
+    net.asked++;
     const f = Array.isArray(filter) ? filter[0]! : filter, up = urls.filter((u) => db.has(u) && !silent.has(u));
     const events = up.flatMap((u) => [...db.get(u)!.values()]).filter((e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.ids || f.ids.includes(e.id)) && (!f["#d"] || f["#d"].includes(getTagValue(e, "d")!)));
     return { relays: Object.fromEntries(urls.map((u) => [u, up.includes(u) ? "eose" : "timeout"])), events: [...new Map(events.map((e) => [e.id, e])).values()] };
   };
   const publish: typeof publishEvent = async (urls, e) => ({ relays: Object.fromEntries(urls.map((u) => {
-    const said = !db.has(u) || silent.has(u) ? "timeout" : net.says(u, lists.includes(getTagValue(e, "d")!)) ?? "ok", d = getTagValue(e, "d")!, old = db.get(u)?.get(d);
+    const said = !db.has(u) || silent.has(u) ? "timeout" : net.says(u, lists.includes(getTagValue(e, "d")!)) ?? net.takes(u, e) ?? "ok", d = getTagValue(e, "d")!, old = db.get(u)?.get(d);
     if (!lists.includes(d)) sent.push(u);
     if (said === "ok" && (!old || old.created_at < e.created_at)) db.get(u)!.set(d, e);
     return [u, said];
   })) });
-  const cloud = () => { const c = new Cloud(signer, query, publish); c.waits = [0, 1, 1]; c.most = { parts: 48, chars: 300 }; return c; };
+  const cloud = (send = publish) => { const c = new Cloud(signer, query, send); c.waits = [0, 1, 1]; c.lateYes = 40; c.most = { parts: 48, chars: 300 }; return c; };
   const at = ([event]: Piece) => DEFAULT_RELAYS.filter((r) => [...db.get(r)!.values()].some((e) => e.id === event));
-  return { net, db, cloud, at };
+  return { net, db, cloud, at, publish };
 }
 function small() {
   const raw = new Map<string, string>();
@@ -145,6 +146,13 @@ test("the note on the device: by version, record by record, and nothing it doesn
   // An older save goes behind, and one that is noted again keeps its day.
   now += 5; list.put(v, hex(6), [[hex(7), hex(8)]], true);
   expect(list.all().map((x) => [x[0], x[3], x[4]])).toEqual([[w, now - 5, 0], [v, now - 5, 1]]);
+  // Forty are noted at most. The last older save makes way for another; a new save's note never does.
+  const many = new Copies(small().store, "k"), world = (n: number) => n.toString(16).padStart(24, "0"), one: Piece[] = [[hex(2), hex(3)]];
+  for (let n = 0; n < 39; n++) many.put(world(n), hex(1), one);
+  many.put(v, hex(6), one, true); many.put(w, hex(1), one, true);
+  expect([many.all().length, many.all().some((x) => x[0] === v), many.all().at(-1)![0]]).toEqual([40, false, w]);
+  many.put(world(39), hex(1), one); many.put(v, hex(6), one, true);
+  expect([many.all().length, many.all().every((x) => !x[4])]).toEqual([40, true]);
   list.done(hex(7)); list.put(w, hex(1), []);
   expect(raw.size).toBe(0);
   raw.set("k", JSON.stringify([[w, "x", []], "no", [w, hex(1), [["bad"], [hex(4), hex(5)]]]]));
@@ -158,6 +166,9 @@ test("what a relay refused with is kept in its words; a clear no holds for a day
   for (const e of ["a", "b"]) no.add(SNORT, e.repeat(64), "rejected: blocked: not on the list");
   expect(no.closed(SNORT, "c".repeat(64))).toBe(true);
   expect(no.all().map((r) => r[3])).toContain("blocked: not on the list");
+  // Too large is said of the record: three of them don't close the relay to a small one.
+  for (const e of ["d", "e", "f"]) no.add(MOM, e.repeat(64), "rejected: invalid: too large");
+  expect([no.closed(MOM, "d".repeat(64)), no.closed(MOM, "9".repeat(64))]).toEqual([true, false]);
   now += 86_400_001;
   expect(no.closed(SNORT, "1".repeat(64))).toBe(false);
 });
@@ -178,12 +189,19 @@ async function ten() {
   const { raw, store } = small(), state = { quiet: true, free: true };
   // The rows are what this page read when it opened, not what the account has now.
   const visit = () => { forgetRelays(); const care: Caretaker = new Caretaker(store, "p:", { rows: () => rows, older: () => undefined, cloud: () => Object.assign(all.cloud(), { refusals: care.refusals }), changed: () => {}, free: () => state.free, quiet: () => state.quiet, slow: () => false }); return care; };
-  /** Goes on by turns for so many of them; the clock runs as the page's would. */
+  /** Goes on for so many turns with the page's two clocks, one for copying and one for looking; whichever is due first. */
+  const clocks = new WeakMap<Caretaker, { copy?: number; look?: number }>();
   const goes = async (care: Caretaker, turns: number) => {
+    const due = clocks.get(care) ?? { copy: now, look: now };
+    clocks.set(care, due);
     for (let n = 0; n < turns; n++) {
-      const a = await care.copyNext(), b = a === undefined ? await care.lookNext() : undefined;
-      if (a === undefined && b === undefined) return n;
-      now += (a ?? b)! * 1000;
+      if (due.copy === undefined && due.look === undefined) return n;
+      const copy = (due.copy ?? Infinity) <= (due.look ?? Infinity);
+      now = Math.max(now, copy ? due.copy! : due.look!);
+      const s = await (copy ? care.copyNext() : care.lookNext());
+      due[copy ? "copy" : "look"] = s === undefined ? undefined : now + s * 1000;
+      // Something new to copy starts that clock again.
+      if (!copy) due.copy ??= now + 4000;
     }
     return turns;
   };
@@ -200,9 +218,9 @@ test("ten worlds on one relay only: each gets a second place, one after the othe
   // The list itself is put back by reading it.
   expect(single()).toBe(0);
   // Seen in two places: the next visit asks for nothing again.
-  net.sent.length = 0;
-  expect(await goes(visit(), 400)).toBe(0);
-  expect(net.sent).toEqual([]);
+  net.sent.length = net.asked = 0;
+  expect(await goes(visit(), 400)).toBeLessThan(5);
+  expect([net.sent, net.asked]).toEqual([[], 0]);
 }, 60_000);
 
 test("a relay that is full in the middle isn't asked again that day, and another takes the rest", async () => {
@@ -259,3 +277,43 @@ test("deleted on another device while this one is still copying: not one more re
   // The others went on.
   expect(net.sent.length).toBeGreaterThan(5);
 }, 60_000);
+
+test("eight that nobody takes don't stand in the way: the ninth still gets its second place", async () => {
+  const { net, db, rows, raw, visit, goes, single } = await ten(), order = toLookAt(rows), small = order[8]!;
+  // Behind a VPN: two are silent, and the one that is left refuses all of the first eight for good. Those were noted in an earlier visit.
+  [NOS, MOM, BITRELAY].forEach((r) => net.silent.add(r));
+  const first = visit();
+  const refused = new Set<string>();
+  net.takes = (r, e) => (r === SNORT && refused.has(e.id) ? "rejected: invalid: too large" : undefined);
+  for (const r of order.slice(0, 8)) {
+    const thin = (await (first as unknown as { page: { cloud(): Cloud } }).page.cloud().onlyOnce(r, new Rests(), true))!;
+    for (const [e] of thin) refused.add(e);
+    first.put(r.world, r.root, thin, true);
+  }
+  expect(JSON.parse(raw.get("p:copies")!)).toHaveLength(8);
+  first.stop();
+  const care = visit(), done = () => care.since(small) === undefined && [...db.get(SNORT)!.values()].length > 0;
+  const from = now;
+  let turns = 0;
+  for (; turns < 300 && !(done() && raw.get("p:copied")?.includes(small.event!.slice(0, 16))); turns++) await goes(care, 1);
+  expect(turns).toBeLessThan(300);
+  expect(now - from).toBeLessThan(3_600_000);
+  // Less than an hour of the page's clock; and the eight are still noted.
+  expect(JSON.parse(raw.get("p:copies")!).filter((t: unknown[]) => order.slice(0, 8).some((r) => r.world === t[0]))).toHaveLength(8);
+  expect(single()).toBeGreaterThan(0);
+}, 60_000);
+
+test("a second yes that comes a moment later still counts for the save", async () => {
+  const all = setup(), first = await draw(), rows = await all.cloud().save(first, []);
+  // Only one answers at once; the next one's yes comes after the save would have ended.
+  [NOS, MOM, BITRELAY].forEach((r) => all.net.silent.add(r));
+  const slow: typeof publishEvent = async (urls, e, ms, o) => {
+    const got = await all.publish(urls, e, ms, o), { [SNORT]: late, ...now } = got.relays;
+    if (late) setTimeout(() => o?.onLate?.({ [SNORT]: late }), 60);
+    return { relays: now };
+  };
+  const c = all.cloud(slow);
+  c.lateYes = 1000;
+  await c.save(await draw(first), rows);
+  expect(c.thin).toEqual([]);
+}, 30_000);
