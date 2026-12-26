@@ -141,6 +141,10 @@ how i want to work." And minutes later: "it should work anywhere". The row now t
 2. **A lent tab** (way 4): the row steps aside for it.
 3. **Anywhere else:** the room and back (way 3), and the row says so.
 
+**Since kit 0.184.0 it is a tab of its own,** right after Travel, with one button in place of the row
+([bitagents-tab-in-every-world](../backlog/bitagents-tab-in-every-world.md)): "Open BitAgents" for 1, "Go to your agents"
+for 3, each with a line under it on where it leads. Where this page says "row" below, read that button.
+
 ## Way 3, as built
 
 **In every world** (the kit's menu, under Travel, a Three.js world's and an engine's alike): a row **"Agents · opens in your room"** (`agentsAction`, packages/sdk/src/ui/agents-row.ts; `agentsRow` in an engine's menu). It's shown only towards a client on a site the page names (`namedHere`), like the sign-in row. Under a client that draws the menu (BitPortal's frame at a desk) the world doesn't describe it upward: the client's own Agents stands in its place.

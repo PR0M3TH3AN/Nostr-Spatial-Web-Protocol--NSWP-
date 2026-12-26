@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createStepPace, createStroll, dotsBetween, DOUBLE_TAP, FACE_RATE, PATH_MOST, reachOf, RUN, TAP_REACH, TOP_SPEED, WALK_SPEED } from "../src/stroll.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createStepPace, createStroll, dotsBetween, DOUBLE_TAP, FACE_RATE, LOOK_MS, PATH_MOST, reachOf, RUN, STEP_LOOK_MS, stepAlong, TAP_REACH, TOP_SPEED, WALK_SPEED, wayRound } from "../src/stroll.js";
 import { RUN_FACTOR, WALK_SPEED as HEADSET_WALK } from "../src/actions.js";
 import { SPRINT } from "../src/fps.js";
 import { CROUCH_PACE } from "../src/crouch.js";
@@ -319,7 +319,7 @@ describe("a path, tapped out while walking", () => {
     expect(blocked).toBe(1);
     expect(stroll.going).toBe(false);
     expect(stroll.path).toEqual([]);
-    expect(at[0]).toBeCloseTo(0, 5);
+    expect(at[0]).toBeCloseTo(0, 1);
   });
   it("holds no more stretches than it may, and adds none for a tap on its own end", () => {
     const { stroll, wait } = timed();
@@ -405,5 +405,325 @@ describe("facing the way they walk", () => {
     for (let i = 0; i < 40; i++) stroll.update(1 / 60);
     expect(at[1]).toBeCloseTo(-2, 1);
     expect(stroll.heading).toBeCloseTo(Math.PI / 2, 2);
+  });
+});
+
+/** A headset's step, asked where it lands once a frame until it says: the spot, and how many frames that took. */
+const lands = (...step: Parameters<typeof stepAlong>): { at: [number, number]; frames: number } => {
+  const where = stepAlong(...step);
+  for (let frames = 1; ; frames++) {
+    const at = where();
+    if (at) return { at, frames };
+  }
+};
+
+describe("an edge in the way of a tapped walk", () => {
+  type May = (x: number, z: number) => boolean;
+  /** Walks from `from` towards `to`, as `to` does (no reach), and says how it went. */
+  const walked = (may: May, from: [number, number], to: [number, number], seconds = 12) => {
+    const at: [number, number] = [...from];
+    let blocked = 0;
+    let far = 0;
+    let off = 0;
+    const seen: [number, number][] = [];
+    const stroll = createStroll({
+      where: () => [at[0], at[1]],
+      canStand: may,
+      move: (dx, dz) => {
+        at[0] += dx;
+        at[1] += dz;
+        far += Math.hypot(dx, dz);
+        if (!may(at[0], at[1])) off++;
+        seen.push([at[0], at[1]]);
+      },
+      now: () => 0,
+      onBlocked: () => blocked++,
+    });
+    stroll.to(...to);
+    let took = 0;
+    while (stroll.going && took < seconds) {
+      stroll.update(1 / 60);
+      took += 1 / 60;
+    }
+    return { at, blocked, far, off, took, going: stroll.going, target: stroll.target, seen, left: Math.hypot(at[0] - to[0], at[1] - to[1]) };
+  };
+  /** Cyberspace's floor: a cross, 2.5 m to each side of its two middles. */
+  const cross: May = (x, z) => (Math.abs(x) < 2.5 && Math.abs(z) < 20) || (Math.abs(z) < 2.5 && Math.abs(x) < 20);
+
+  it("a cross-shaped floor: a door in the side arm is reached with one press, past the corner", () => {
+    for (const [from, to] of [[[0, 10], [9, 0]], [[-2, 12], [9, 2]], [[0, 8], [-7, -1]]] as [[number, number], [number, number]][]) {
+      const w = walked(cross, from, to);
+      expect(w.left).toBeLessThan(0.05);
+      expect(w.blocked).toBe(0);
+      expect(w.off).toBe(0);
+    }
+  });
+
+  it("a spot off the floor: as near as the edge comes, then over, and each press from there goes on", () => {
+    // Pressed on a door far down the side arm: a press reaches six metres, to a spot that is no floor.
+    const at: [number, number] = [0, 14];
+    let ms = 0;
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: cross, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)), now: () => ms });
+    let presses = 0;
+    while (Math.hypot(at[0] - 9, at[1] - 1) > 0.1 && presses < 6) {
+      ms += 1000;
+      stroll.tap(9, 1);
+      presses++;
+      for (let i = 0; i < 600 && stroll.going; i++) stroll.update(1 / 60);
+      expect(stroll.going).toBe(false);
+      expect(stroll.target).toBeNull();
+    }
+    expect(presses).toBeLessThanOrEqual(4);
+  });
+
+  it("a pillar and a table straight ahead: round it, and not far about", () => {
+    const pillar: May = (x, z) => Math.hypot(x, z - 3) > 0.7;
+    const table: May = (x, z) => Math.abs(x) > 1 || Math.abs(z - 3) > 0.6;
+    for (const may of [pillar, table]) {
+      for (const aside of [0, 0.2, -0.3]) {
+        const w = walked(may, [aside, 0], [0, 6]);
+        expect(w.left).toBeLessThan(0.05);
+        expect(w.off).toBe(0);
+        expect(w.far).toBeLessThan(9);
+      }
+    }
+  });
+
+  it("a wall straight ahead with no end near: stopped where it is met, with no steps to the side", () => {
+    const w = walked((_x, z) => z < 3, [0, 0], [0, 5]);
+    expect(w.blocked).toBe(1);
+    expect(w.at[0]).toBeCloseTo(0, 1);
+    expect(w.at[1]).toBeGreaterThan(2.9);
+    expect(w.target).toBeNull();
+    expect(w.took).toBeLessThan(2);
+  });
+
+  it("a corner inwards: into it as far as it comes nearer, then over within a second", () => {
+    const w = walked((x, z) => x < 3 && z < 3, [0, 0], [5, 4]);
+    expect(w.at[0]).toBeGreaterThan(2.7);
+    expect(w.at[1]).toBeGreaterThan(2.7);
+    expect(w.blocked).toBe(1);
+    expect(w.took).toBeLessThan(4);
+  });
+
+  it("a dead end: out of a shallow one and on, and over in a deep one; never on for ever", () => {
+    const bay = (deep: number): May => (x, z) => !(z > 3 && z < 3.4 && Math.abs(x) < 1.4) && !(Math.abs(Math.abs(x) - 1.2) < 0.2 && z > 3 - deep && z < 3.4);
+    const shallow = walked(bay(1), [0, 0], [0, 6], 30);
+    expect(shallow.left).toBeLessThan(0.05);
+    const deep = walked(bay(9), [0, 0], [0, 6], 30);
+    expect(deep.going).toBe(false);
+    expect(deep.blocked).toBe(1);
+    expect(deep.off).toBe(0);
+  });
+
+  it("a wall at any angle is slid along", () => {
+    for (let deg = 10; deg <= 70; deg += 10) {
+      const a = (deg * Math.PI) / 180;
+      // Free where the spot lies before a wall that is turned by `a` from straight across.
+      const may: May = (x, z) => x * Math.sin(a) + z * Math.cos(a) < 2;
+      const w = walked(may, [0, 0], [0, 8]);
+      // The foot of the spot on the wall: the nearest anyone can stand to it.
+      const near = 8 * Math.cos(a) - 2;
+      expect(w.left - near).toBeLessThan(0.1);
+      expect(w.going).toBe(false);
+    }
+  });
+
+  it("past the doorways of a hall's wall, never into one it is only passing", () => {
+    // The kit's own hall (door-hall.ts): floor 2.05 m to each side, every 2.5 m a doorway 1.2 m wide whose plane is at 2.2.
+    const PLANE = 2.2;
+    const hall: May = (x, z) => {
+      if (z < 0 || z > 30) return false;
+      if (Math.abs(x) < 2.05) return true;
+      return Math.abs(x) < PLANE + 0.1 && Math.abs(z - Math.round(z / 2.5) * 2.5) < 0.6;
+    };
+    let slid = 0;
+    for (const from of [[0, 1], [1.5, 1], [2, 4.4], [2, 5.1], [-1, 2]] as [number, number][])
+      for (const to of [[4, 12], [3, 20], [2, 14], [6, 9], [2.6, 17.5]] as [number, number][]) {
+        // Headed straight through a doorway from where they stood: that is walking in, as it was.
+        const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+        let straightIn = false;
+        for (let d = 0; d < long && hall(from[0] + ((to[0] - from[0]) * d) / long, from[1] + ((to[1] - from[1]) * d) / long); d += 0.01) straightIn ||= from[0] + ((to[0] - from[0]) * d) / long > PLANE;
+        if (straightIn) continue;
+        const w = walked(hall, from, to);
+        // Up to the one beside the spot they pressed, which is the one they meant.
+        const passing = w.seen.filter(([, z]) => z < to[1] - 1.6);
+        slid += passing.filter(([x]) => x > 2).length;
+        expect(Math.max(...passing.map(([x]) => x)), `${from} to ${to}`).toBeLessThan(PLANE);
+        expect(w.off).toBe(0);
+      }
+    expect(slid).toBeGreaterThan(500);
+  });
+
+  it("goes no faster along an edge than anywhere, and looks for a way round once and not every frame", () => {
+    let asked = 0;
+    const may: May = (x, z) => (asked++, Math.abs(x) > 1 || Math.abs(z - 3) > 0.6);
+    const most: number[] = [];
+    const at: [number, number] = [0, 0];
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: may, move: (dx, dz) => (expect(Math.hypot(dx, dz)).toBeLessThanOrEqual(WALK_SPEED / 60 + 1e-9), (at[0] += dx), (at[1] += dz)), now: () => 0 });
+    stroll.to(0, 6);
+    for (let i = 0; i < 400 && stroll.going; i++) {
+      asked = 0;
+      stroll.update(1 / 60);
+      most.push(asked);
+    }
+    most.sort((a, b) => b - a);
+    expect(most[0]!).toBeLessThan(3000);
+    expect(most[3]!).toBeLessThan(400);
+    // And nothing more than before where nothing is in the way.
+    expect(most[Math.floor(most.length / 2)]!).toBeLessThanOrEqual(1);
+  });
+
+  it("the way round is part of the path that is shown, and a press on the way changes it", () => {
+    const at: [number, number] = [0, 0];
+    let ms = 0;
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: (x, z) => Math.abs(x) > 1 || Math.abs(z - 3) > 0.6, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)), now: () => ms });
+    stroll.tap(0, 6);
+    for (let i = 0; i < 90; i++) stroll.update(1 / 60);
+    expect(stroll.path.length).toBeGreaterThan(1);
+    expect(stroll.target).toEqual([0, 6]);
+    ms += 1000;
+    stroll.to(0, 0);
+    expect(stroll.path).toEqual([[0, 0]]);
+    for (let i = 0; i < 300; i++) stroll.update(1 / 60);
+    expect(Math.hypot(...at)).toBeLessThan(0.05);
+  });
+
+  it("a headset's step slides too, no further than it is long, and never off the floor", () => {
+    expect(stepAlong(0, 0, 0, 4, () => true)()).toEqual([expect.closeTo(0, 5), expect.closeTo(4, 1)]);
+    const [x, z] = lands(0, 6, 5, 2, cross).at;
+    expect(cross(x, z)).toBe(true);
+    expect(z).toBeLessThan(3);
+    expect(Math.hypot(x, z - 6)).toBeLessThanOrEqual(Math.hypot(5, 4) + 1e-6);
+    const wall = lands(0, 0, 0, 4, (_x, zz) => zz < 2).at;
+    expect(wall[0]).toBeCloseTo(0, 1);
+    expect(wall[1]).toBeGreaterThan(1.85);
+    expect(stepAlong(0, 0, Number.NaN, 1, () => true)()).toEqual([0, 0]);
+  });
+
+  it("round a round place (the Arcade's edge): from every spot by it, a step and a walk aslant both go along it", () => {
+    const field = (x: number, z: number) => Math.hypot(x, z + 9) <= 15.5;
+    for (let z = -8.6; z <= -3; z += 0.05)
+      for (const inside of [0, 0.004, 0.013, 0.04]) {
+        const from: [number, number] = [-(Math.sqrt(15.5 ** 2 - (z + 9) ** 2) - inside), z];
+        const [x, zz] = lands(...from, from[0] - 3, z + 3, field).at;
+        expect(field(x, zz)).toBe(true);
+        expect(Math.hypot(x - from[0], zz - z), `a step from ${from}`).toBeGreaterThan(0.8);
+        const at: [number, number] = [...from];
+        const stroll = createStroll({ where: () => [at[0], at[1]], canStand: field, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)) });
+        stroll.tap(from[0] - 3, z + 3);
+        for (let i = 0; i < 600 && stroll.going; i++) stroll.update(1 / 60);
+        expect(Math.hypot(at[0] - from[0], at[1] - z), `a walk from ${from}`).toBeGreaterThan(0.8);
+      }
+  });
+
+  it("finds no way to a spot nobody may stand on, and none that is long", () => {
+    expect(wayRound(0, 2.3, 0, 3, (x, z) => Math.abs(x) > 1 || Math.abs(z - 3) > 0.6)).toBeNull();
+    expect(wayRound(0, 2.3, 0, 6, (x, z) => Math.abs(x) > 30 || Math.abs(z - 3) > 0.6)).toBeNull();
+  });
+});
+
+describe("on ground where every look costs", () => {
+  /** A clock that runs only while the floor is asked about: `cost` ms for each spot, as in a world with much sculpted ground. */
+  const dear = (cost: number, floor: (x: number, z: number) => boolean) => {
+    const it = { t: 0, may: (x: number, z: number) => ((it.t += cost), floor(x, z)) };
+    vi.spyOn(performance, "now").mockImplementation(() => it.t);
+    return it;
+  };
+  afterEach(() => vi.restoreAllMocks());
+  // A wall ahead with an end to go round, and one that runs on past any reach.
+  const pillar = (x: number, z: number) => Math.abs(x - 0.2) > 1.6 || Math.abs(z - 3) > 0.6;
+  const wall = (_x: number, z: number) => z < 2;
+  const walk = (cost: number, floor: typeof pillar, to: [number, number]) => {
+    const ground = dear(cost, floor);
+    const at: [number, number] = [0, 0];
+    let blocked = 0;
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: ground.may, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)), now: () => 0, onBlocked: () => blocked++ });
+    stroll.to(...to);
+    let worst = 0;
+    let frames = 0;
+    for (; stroll.going && frames < 2000; frames++) {
+      const began = ground.t;
+      stroll.update(1 / 60);
+      expect(floor(at[0], at[1])).toBe(true);
+      worst = Math.max(worst, ground.t - began);
+    }
+    return { at, blocked, worst, frames, stroll };
+  };
+
+  it("never holds a frame for long, and still finds the same way round a little later", () => {
+    const free = walk(0, pillar, [0, 6]);
+    expect(free.at).toEqual([expect.closeTo(0, 1), expect.closeTo(6, 1)]);
+    for (const cost of [0.05, 0.2, 0.7]) {
+      const got = walk(cost, pillar, [0, 6]);
+      expect(got.at, String(cost)).toEqual([expect.closeTo(0, 1), expect.closeTo(6, 1)]);
+      // The looking's own time, the spot it ran out on, and the two asked about to take the step itself.
+      expect(got.worst, String(cost)).toBeLessThanOrEqual(LOOK_MS + 3 * cost + 1e-6);
+      expect(got.frames).toBeLessThan(free.frames + 240);
+    }
+  });
+
+  it("starts at once, whatever a look costs, and stops at the edge where there is no way", () => {
+    const got = walk(0.7, wall, [0, 6]);
+    expect(got.at[1]).toBeCloseTo(2, 1);
+    expect(got.blocked).toBe(1);
+    const ground = dear(0.7, wall);
+    const at: [number, number] = [0, 0];
+    let ms = 0;
+    const stroll = createStroll({ where: () => [at[0], at[1]], canStand: ground.may, move: (dx, dz) => ((at[0] += dx), (at[1] += dz)), now: () => ms });
+    stroll.to(0, 6);
+    stroll.update(1 / 60);
+    expect(at[1]).toBeCloseTo(WALK_SPEED / 60, 5);
+    // Pressed elsewhere while it looks: they go there in the very next frame.
+    for (let i = 0; i < 200 && at[1] < 1.95; i++) stroll.update(1 / 60);
+    for (let i = 0; i < 3; i++) stroll.update(1 / 60);
+    const [x, z] = at;
+    ms = 5000;
+    stroll.to(0, -3);
+    stroll.update(1 / 60);
+    expect([at[0] - x, at[1] - z]).toEqual([expect.closeTo(0, 2), expect.closeTo(-WALK_SPEED / 60, 2)]);
+  });
+
+  it("a headset's step lands on the same spot, whatever a look costs: only a few frames later, and none of them held", () => {
+    const corner = (x: number, z: number) => x > 1.8 || z < 2;
+    const cheap = dear(0.0001, corner);
+    const free = lands(0, 0, 2.5, 4, cheap.may);
+    expect(free.frames).toBe(1);
+    expect(Math.hypot(2.5 - free.at[0], 4 - free.at[1])).toBeLessThan(1);
+    for (const cost of [0.02, 0.05, 0.2]) {
+      const ground = dear(cost, corner);
+      const where = stepAlong(0, 0, 2.5, 4, ground.may);
+      let at: [number, number] | null = null;
+      let frames = 0;
+      while (!at) {
+        const began = ground.t;
+        at = where();
+        frames++;
+        // The straight part asks about each 10 cm of it, as ever; the looking has its own two milliseconds.
+        expect(ground.t - began, String(cost)).toBeLessThanOrEqual(50 * cost + STEP_LOOK_MS + 3 * cost);
+      }
+      expect(at, String(cost)).toEqual(free.at);
+      expect(frames).toBeGreaterThan(1);
+      expect(frames, String(cost)).toBeLessThan(22);
+    }
+  });
+
+  it("one slow moment, at any question, never loses a headset's step", () => {
+    const field = (x: number, z: number) => Math.hypot(x, z + 9) <= 15.5;
+    const free = lands(-15.44, -7.78, -18.44, -4.78, dear(0, field).may);
+    expect(free.at[1]).toBeGreaterThan(-5.7);
+    for (let slow = 1; slow < 320; slow += 3) {
+      const ground = dear(0, field);
+      let n = 0;
+      const got = lands(-15.44, -7.78, -18.44, -4.78, (x, z) => (++n === slow && (ground.t += 3), ground.may(x, z)));
+      expect(got.at, `slow at question ${slow}`).toEqual(free.at);
+      expect(got.frames).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("where every question is very dear it gives up after a while, and lands where it has come to", () => {
+    const got = lands(0, 0, 2.5, 4, dear(3, (x, z) => x > 1.8 || z < 2).may);
+    expect(got.frames).toBe(22);
+    expect(got.at[1]).toBeGreaterThan(1.8);
   });
 });

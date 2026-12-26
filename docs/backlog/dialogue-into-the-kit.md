@@ -37,7 +37,7 @@
 - **PR 2 as built:** `packages/sdk/src/talk.ts`, `addTalk` from `nswp-sdk/three`. The panel hangs in the room in the
   sheet's look in every way of playing, not as a page overlay. Choosing goes through the kit's meanings: `use` on the
   character opens it; each line is a thing `interact` means, so the page's one press (click, tap, trigger) says it.
-  ↑ ↓, the wheel and F are its own at a desk while it is open. Our worlds' page has `kit.talk(...)`, which keeps the
+  ↑ ↓, the wheel and F are its own at a desk while it is open; a click says the lit line too, moving the intense way (since 2026-12-25). Our worlds' page has `kit.talk(...)`, which keeps the
   story in the visitor's saves. The template's page gets the same `kit.talk` after the release (it vendors the kit).
   `trials/talk.mjs` runs it at a casual desk, an intense desk, on a phone and in the made-up headset.
 - **Builds on:** [branching-conversations](branching-conversations.md) (the format and its decisions) and

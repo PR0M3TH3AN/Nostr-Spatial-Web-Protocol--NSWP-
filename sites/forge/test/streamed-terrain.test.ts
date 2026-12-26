@@ -160,6 +160,51 @@ it("reuses one worker revision per immutable recipe and reloads it after a previ
   } finally {vi.unstubAllGlobals();}
 });
 
+it("reads single places in the workers, in small parts, to the same height as the page",async()=>{
+  const dug=normalize({...raised,edits:[...raised.edits,{id:raised.edits.at(-1)!.id+1,op:"dig",radiusMm:6000,pointsMm:[[0,-6000,0],[0,20000,0]]}]});
+  const sent:MeshJob[]=[], self={onmessage:undefined as unknown as (e:{data:MeshJob})=>Promise<void>,postMessage(a:MeshAnswer){back(a);}};
+  let back:(a:MeshAnswer)=>void=()=>{};
+  vi.resetModules();
+  vi.stubGlobal("self",self);
+  await import("../src/voxel/worker.js");
+  class Real {
+    onmessage!: (e:{data:MeshAnswer})=>void;
+    postMessage(message:MeshJob){sent.push(message);back=data=>this.onmessage({data});void self.onmessage({data:message});}
+  }
+  vi.stubGlobal("Worker",Real);
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  try {
+    const places=Array.from({length:600},(_,i)=>[(i%30)*517-7000,Math.floor(i/30)*733-7000]).flat(), {top}=fieldReader(dug);
+    const got=await new MeshJobs(1).heights(dug,places);
+    expect(sent.flatMap(m=>Object.values(m.places!)).map(p=>p.length)).toEqual([256,256,256,256,176]);
+    expect(got.size).toBe(600);
+    for(let i=0;i<places.length;i+=2)expect(got.get(places[i]!*1048576+places[i+1]!)).toBe(top(places[i]!,places[i+1]!));
+    expect(new Set(got.values()).size).toBeGreaterThan(5);
+    expect(await new MeshJobs(1).heights(dug,[])).toEqual(new Map());
+  } finally {vi.unstubAllGlobals();vi.resetModules();}
+});
+
+it("tells the workers at every job whether anybody can sculpt",async()=>{
+  const sent:MeshJob[]=[];
+  class Fake {
+    onmessage!: (e:{data:MeshAnswer})=>void;
+    postMessage(message:MeshJob) {
+      sent.push(message);
+      for(const key of message.keys)this.onmessage({data:{job:message.job,key,mesh:null,fieldMs:0,meshMs:0,digest:null}});
+    }
+  }
+  vi.stubGlobal("Worker",Fake);
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  try {
+    let playing=true;
+    const jobs=new MeshJobs(1,()=>playing);
+    await jobs.run(raised,["0,0,0"]);
+    playing=false;
+    await jobs.run(raised,["0,0,0"]);
+    expect(sent.map(m=>m.visit)).toEqual([true,undefined]);
+  } finally {vi.unstubAllGlobals();}
+});
+
 it("refuses a stale worker request after loading a different spatial revision",async()=>{
   const answers:MeshAnswer[]=[];
   const worker={

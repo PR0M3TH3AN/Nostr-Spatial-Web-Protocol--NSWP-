@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./three": "./src/three.ts",
     "./arrive": "./src/arrive.ts",
+    "./stars": "./src/stars.ts",
     "./dialogue": "./src/dialogue.ts",
     "./voice": "./src/voice.ts",
     "./home": "./src/home.ts",

@@ -119,7 +119,7 @@ it("leaves less of the sky's light in the shade, and none less in the soft light
   expect(sky("soft").shadeSky).toBe(1); expect(sky(undefined, 720, { kind: "Rain", amount: 100, fog: 65, channel: 0, sound: 0 }).shadeSky).toBeGreaterThan(.9);
   // Every copy of the light shader has the change: three's own, the Forge's and the plants'.
   for (const chunk of [T.ShaderChunk.lights_fragment_begin, forgeLighting, leafLighting]) {
-    expect(chunk.split("irradiance *= skyHere;")).toHaveLength(2); expect(chunk).toContain("directLight.color *= sunHere; skyHere *=");
+    expect(chunk.split(/irradiance \*= (?:skyHere|min\(skyHere, woodSky\));/)).toHaveLength(2); expect(chunk).toContain("directLight.color *= sunHere; skyHere *=");
   }
   expect(() => shadedSky("void main(){}")).toThrow();
 });

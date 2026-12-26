@@ -13,10 +13,14 @@
  * tab opened behind another draws nothing until it is looked at), `busy` where the browser doesn't tell long tasks, or
  * the page went out of sight meanwhile. A page loaded ahead of time (prerendered) starts when it is shown. The time is
  * when three has given the picture's drawing to the graphics chip: the chip's own work on it comes after.
+ *
+ * Someone carried here in a headset sees the stars while the world is built (`pauseForStars`). The stars are no picture
+ * of the world, nor is what is made ready behind them: all of that, the stars' own frames too, is in `drawn` and
+ * `headset`, and none of it in `busy`, which begins after. How still the stars stood meanwhile is not told here.
  */
 import type * as THREE from "three";
 import { noteWorld } from "./noted.js";
-import { onSceneFrameEnd } from "./scene-frame.js";
+import { onSceneDrawn } from "./scene-frame.js";
 
 export const ARRIVAL_TIMED = {
   /** Long tasks are added up this long after the first picture, in ms, and are never said to be more. */
@@ -89,7 +93,7 @@ function arrivalStart(): number {
 }
 
 /** Watch for this page's figures: its first pictures of `scene` through the visitor's own view. Once a page. */
-export function watchArrival(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera): void {
+export function timeArrival(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera): void {
   if (arrivalWatched || !(scene as THREE.Scene).isScene || typeof document === "undefined") return;
   arrivalWatched = true;
   const ahead = () => (document as Document & { prerendering?: boolean }).prerendering === true;
@@ -127,7 +131,7 @@ export function watchArrival(renderer: THREE.WebGLRenderer, scene: THREE.Object3
   let over = false;
   let drawn = false;
   let inHeadset = false;
-  onSceneFrameEnd(scene as THREE.Scene, (_, __, through) => {
+  onSceneDrawn(scene as THREE.Scene, (_, __, through) => {
     if (over || inHeadset || arrivalWaited > 0) return;
     const presenting = renderer.xr.isPresenting;
     // A picture taken for something else (a reflection, a door's view, a preview) is seen through a camera of its own.

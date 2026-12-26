@@ -1,0 +1,297 @@
+import { afterEach, expect, it, vi } from "vitest";
+import * as THREE from "three";
+import type { WorldKit } from "nswp-sdk/three";
+import { Forge } from "../src/forge.js";
+import { floorNear, overCave, room, touched } from "../src/voxel/hollow.js";
+import { fieldReader } from "../src/voxel/field.js";
+import { newRecipe, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
+
+afterEach(() => vi.unstubAllGlobals());
+
+/** A flat hill, 14 m above the map's floor, with a tunnel 4 m high along x whose floor lies `roof` + 4 m below its top. */
+const HILL = 14000;
+const tunnel = (roof: number, ...more: Stroke[]): Recipe => {
+  const y = HILL - roof - 2000, r = newRecipe(7);
+  return normalize({ ...r, terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 2000, pointsMm: [[-9000, y, 0], [9000, y, 0]] }, ...more] });
+};
+const lump = (roof: number, x = 0): Stroke => ({ id: 2, op: "add", radiusMm: 700, pointsMm: [[x, HILL - roof - 3900, 0]] });
+/** Every surface of a column, from below: [height, "floor" | "ceiling"]. */
+const surfaces = (r: Recipe, x: number, z: number) => {
+  const g = fieldReader(r), out: [number, string][] = [];
+  let was = g(x, 0, z) <= 0;
+  for (let y = 125; y <= 16000; y += 125) {
+    const solid = g(x, y, z) <= 0;
+    if (solid === was) continue;
+    let lo = y - 125, hi = y;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if ((g(x, mid, z) <= 0) === was) lo = mid; else hi = mid; }
+    out.push([lo, was ? "floor" : "ceiling"]); was = solid;
+  }
+  return out;
+};
+const grid = Array.from({ length: 21 }, (_, i) => (i - 10) * 500);
+const all = (r: Recipe) => grid.flatMap((x) => grid.map((z) => surfaces(r, x, z)));
+
+function editor(recipe: Recipe) {
+  vi.stubGlobal("Worker", class { postMessage() {} terminate() {} });
+  vi.stubGlobal("document", { baseURI: "https://forge.test/" });
+  vi.stubGlobal("localStorage", { setItem() {} });
+  const say = vi.fn();
+  const f = new Forge({ scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say, add() {} }, sound() {}, note() {} } as unknown as WorldKit, recipe);
+  const inside = f as unknown as { built: boolean; preview(): void; stroke: { s: Stroke; under?: boolean } | null };
+  inside.built = true; inside.preview = () => {};
+  f.mode = "smooth"; f.volume = false; f.strength = 3; f.radiusM = 2.5;
+  const at = (x: number, y: number, z: number) => new THREE.Vector3(x / 1000, y / 1000, z / 1000);
+  return { f, say, inside, begin: (x: number, y: number, z: number) => f.begin(at(x, y, z), "mouse"), extend: (x: number, y: number, z: number) => f.extend(at(x, y, z)),
+    /** The world with the stroke that is being drawn. */
+    after: () => normalize({ ...recipe, edits: [...recipe.edits, { ...inside.stroke!.s, id: 99 }] }) };
+}
+
+it("knows what is touched: open ground, a cave's floor, its wall and its ceiling", () => {
+  const g = fieldReader(tunnel(4)), floor = HILL - 8000;
+  expect(touched(g, 0, HILL, 0)).toBe("open");
+  const cave = fieldReader(tunnel(4000));
+  expect([touched(cave, 0, floor, 0), touched(cave, 0, floor + 4000, 0), touched(cave, 0, floor + 2000, 1990), touched(cave, 0, HILL, 0)]).toEqual(["floor", "other", "other", "open"]);
+  expect(floorNear(cave, 0, floor + 60, 0, 0)).toBeCloseTo(floor, -1);
+  expect(floorNear(cave, 0, floor, 5000, 1000)).toBeNaN();
+  expect(room(cave, 0, floor, 0, 400)).toBe(400);
+});
+
+it.each([2000, 4000, 6000])("smooths a cave's floor under %i mm of ground and moves nothing else", (roof) => {
+  const world = tunnel(roof, lump(roof)), e = editor(world), floor = HILL - roof - 4000, was = all(world);
+  const top = surfaces(world, 0, 0)[0]![0];
+  expect(top).toBeGreaterThan(floor + 600);
+  expect(e.begin(0, top, 0)).toBe(true);
+  expect(e.inside.stroke!.s.profile).toBeUndefined();
+  const next = e.after(), now = all(next);
+  // The lump is lower, and roof and hill are the same to the millimetre.
+  expect(surfaces(next, 0, 0)[0]![0]).toBeLessThan(top - 200);
+  now.forEach((col, i) => expect(col.slice(1), String(i)).toEqual(was[i]!.slice(1)));
+  // Where there is no hollow there is only the hill.
+  now.forEach((col, i) => expect(col.length).toBe(was[i]!.length));
+});
+
+it("changes nothing on walls and ceilings, and says so", () => {
+  for (const roof of [2000, 4000, 6000]) {
+    const e = editor(tunnel(roof)), floor = HILL - roof - 4000;
+    for (const [y, z] of [[floor + 4000, 0], [floor + 2000, 1990]] as const) expect(e.begin(0, y, z)).toBe(false);
+    expect(e.inside.stroke).toBeNull();
+    expect(e.say.mock.calls.flat().join()).toMatch(/not on walls and ceilings/);
+  }
+});
+
+it("goes on along the floor, and stops where the stroke would leave it", () => {
+  const e = editor(tunnel(4000, lump(4000))), floor = HILL - 8000;
+  expect(e.begin(-3000, floor, 0)).toBe(true);
+  e.extend(-1500, floor, 0);
+  expect(e.inside.stroke!.s.pointsMm).toHaveLength(2);
+  e.extend(-1500, floor + 4000, 1000);
+  expect(e.inside.stroke!.s.pointsMm).toHaveLength(2);
+  const was = all(tunnel(4000, lump(4000)));
+  all(e.after()).forEach((col, i) => expect(col.slice(1)).toEqual(was[i]!.slice(1)));
+});
+
+it("writes the same stroke as before on open ground, over a cave it can't reach too", () => {
+  const world = tunnel(8500, { id: 2, op: "add", radiusMm: 1500, pointsMm: [[0, HILL, 0]] }), e = editor(world), y = fieldReader(world).top(0, 0);
+  expect(e.begin(0, y, 0)).toBe(true);
+  const { s } = e.inside.stroke!;
+  expect(s).toMatchObject({ op: "smooth", radiusMm: 2500, profile: { curve: e.f.curve } });
+  e.extend(1500, fieldReader(world).top(1500, 0), 0);
+  expect(s.pointsMm).toHaveLength(2);
+  // Going into the hill needs a stroke of its own.
+  e.extend(3000, HILL - 12500, 0);
+  expect(s.pointsMm).toHaveLength(2);
+});
+
+it("keeps to its own surface in caves dug by hand", () => {
+  // Rooms and passages of many balls, over and beside each other, from a fixed row of numbers.
+  let n = 11;
+  const rnd = (from: number, to: number) => { n = (n * 16807) % 2147483647; return Math.round(from + (to - from) * (n / 2147483647)); };
+  let strokes = 0;
+  for (let cave = 0; cave < 3; cave++) {
+    const digs: Stroke[] = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, op: "dig", radiusMm: rnd(1500, 3000), pointsMm: [[rnd(-6000, 6000), rnd(5000, 9500), rnd(-4000, 4000)], [rnd(-6000, 6000), rnd(5000, 9500), rnd(-4000, 4000)]] }));
+    const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: digs }), was = all(world), g = fieldReader(world);
+    for (let k = 0; k < 9; k++) {
+      const x = rnd(-5000, 5000), z = rnd(-4000, 4000), floors = surfaces(world, x, z).filter(([y, kind]) => kind === "floor" && y < HILL - 100);
+      if (!floors.length || touched(g, x, floors[0]![0], z) !== "floor") continue;
+      const e = editor(world);
+      if (!e.begin(x, floors[0]![0], z)) continue;
+      strokes++;
+      all(e.after()).forEach((col, i) => {
+        expect(col.length).toBe(was[i]!.length);
+        col.forEach(([y, kind], j) => { if (kind === "ceiling" || y >= HILL - 1) expect([cave, k, i, y]).toEqual([cave, k, i, was[i]![j]![0]]); });
+      });
+    }
+  }
+  expect(strokes).toBeGreaterThan(8);
+});
+
+it("gets smaller where the hollow gets lower, without letting go, and still touches only the floor", () => {
+  // The same floor under a roof that comes down from 4 m to 2 m.
+  const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 2000, pointsMm: [[-9000, 6000, 0], [0, 6000, 0]] }, { id: 2, op: "dig", radiusMm: 1000, pointsMm: [[0, 5000, 0], [9000, 5000, 0]] }, { id: 3, op: "add", radiusMm: 300, pointsMm: [[-3000, 4100, 0]] }] });
+  const e = editor(world), g = fieldReader(world), y = (x: number) => floorNear(g, x, 4100, 0, 1500), was = all(world);
+  expect(e.begin(-4000, y(-4000), 0)).toBe(true);
+  const wide = e.inside.stroke!.s.radiusMm;
+  for (let x = -3500; x <= 4000; x += 500) e.extend(x, y(x), 0);
+  const { s } = e.inside.stroke!;
+  expect(s.radiusMm).toBeLessThan(wide);
+  expect(s.pointsMm.at(-1)![0]).toBeGreaterThan(3000);
+  expect(e.say).not.toHaveBeenCalled();
+  all(e.after()).forEach((col, i) => expect(col.slice(1)).toEqual(was[i]!.slice(1)));
+});
+
+/** Where straight lines from outside first meet a hill, all round it and at many heights. */
+const seen = (r: Recipe, rays = 400) => {
+  const g = fieldReader(r), out: [number, number, number][] = [];
+  for (let i = 0; i < rays; i++) {
+    const turn = i * 2.399963, up = 300 + (i % 25) * 440, dx = -Math.cos(turn), dz = -Math.sin(turn);
+    let d = 0;
+    while (d < 40000 && g(Math.round(-dx * 20000 + dx * d), up, Math.round(-dz * 20000 + dz * d)) > 0) d += 60;
+    if (d < 40000) out.push([Math.round(-dx * 20000 + dx * d), up, Math.round(-dz * 20000 + dz * d)]);
+  }
+  return { g, out };
+};
+const hill = (...more: Stroke[]): Recipe => normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: 0 }, edits: [{ id: 1, op: "add", radiusMm: 11000, pointsMm: [[0, 0, 0]] }, ...more] });
+const weathered = (pattern: "strata" | "runoff") => hill(...[[5000, 5000, 0], [-3000, 6000, 4000]].map((p, i): Stroke => ({ id: i + 2, op: "erode", pattern, strength: 3, radiusMm: 9000, pointsMm: [p as [number, number, number]] })));
+
+it("counts the lips of a weathered hill as open ground, and smooths them as before", () => {
+  let n = 5, bare = 0;
+  const rnd = (from: number, to: number) => { n = (n * 16807) % 2147483647; return Math.round(from + (to - from) * (n / 2147483647)); };
+  const rough = hill(...Array.from({ length: 60 }, (_, i): Stroke => { const a = rnd(0, 6283) / 1000, up = rnd(500, 10000), far = Math.sqrt(11000 ** 2 - up ** 2); return { id: i + 2, op: i % 2 ? "dig" : "add", radiusMm: 900, pointsMm: [[Math.round(Math.cos(a) * far), up, Math.round(Math.sin(a) * far)]] }; }));
+  for (const world of [hill(), weathered("runoff"), weathered("strata"), rough]) {
+    const { g, out } = seen(world);
+    expect(out.length).toBeGreaterThan(300);
+    const kept = out.filter((p) => touched(g, ...p) !== "open");
+    // Balls of 0.9 m dig a few pockets one can stand in. They stay protected, and a stroke that passes one goes on behind it.
+    expect(kept.length).toBeLessThanOrEqual(world === rough ? out.length / 100 : 0);
+    for (const [x, y, z] of kept) {
+      let high = 0;
+      for (const way of [-50, 50]) for (let h = way; Math.abs(h) < 3000 && g(Math.round(x * 1.04), y + h, Math.round(z * 1.04)) > 0; h += way) high += 50;
+      expect(high).toBeGreaterThanOrEqual(1500);
+      const e = editor(world), far = (p: readonly number[]) => Math.hypot(p[0]! - x, p[2]! - z), [first, next] = out.filter((p) => touched(g, ...p) === "open" && far(p) > 1500).sort((p, q) => far(p) - far(q));
+      expect(e.begin(...first!)).toBe(true);
+      e.say.mockClear();
+      e.extend(x, y, z);
+      expect(e.inside.stroke!.s.pointsMm).toHaveLength(1);
+      expect(e.say).toHaveBeenCalledTimes(1);
+      e.extend(...next!);
+      expect(e.inside.stroke!.s.pointsMm).toHaveLength(2);
+      expect(e.say).toHaveBeenCalledTimes(1);
+    }
+    // Only beside the one passage that goes on for two metres does the brush get smaller, and nowhere is it refused.
+    const smaller = out.filter((p) => touched(g, ...p) === "open").filter((_, i) => i % 5 === 0).filter((p) => { const e = editor(world); expect(e.begin(...p)).toBe(true); return !e.inside.stroke!.s.profile; });
+    expect(smaller.length).toBeLessThanOrEqual(world === rough ? out.length / 5 / 12 : 0);
+    const lips = out.filter((p) => g.top(p[0], p[2]) > p[1] + 600 && !kept.includes(p));
+    bare += lips.length;
+    for (const p of lips.slice(0, 6)) {
+      const e = editor(world);
+      expect(e.begin(...p)).toBe(true);
+      expect(e.inside.stroke!.s).toMatchObject({ op: "smooth", radiusMm: 2500, profile: { curve: e.f.curve } });
+    }
+  }
+  expect(bare).toBeGreaterThan(5);
+});
+
+/** A cliff, 14 m high and steep, along z, with a tunnel into it: its mouth is at x = 0 and it goes on to the right. */
+const mouth = (radius: number, y: number): Recipe => normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 8000, pointsMm: [[-8000, 8000, -14000], [-8000, 8000, 14000]] }, { id: 2, op: "dig", radiusMm: 8000, pointsMm: [[-8000, 14000, -14000], [-8000, 14000, 14000]] }, { id: 3, op: "dig", radiusMm: radius, pointsMm: [[-2000, y, 0], [9000, y, 0]] }] });
+
+it.each([[2000, 8000], [1000, 8000]])("keeps the mouth of a tunnel of %i mm a cave: floor, edge of the ceiling, and beside them", (radius, y) => {
+  const world = mouth(radius, y), g = fieldReader(world), was = all(world);
+  // The first place with the hill above it, and from there half a metre in.
+  let edge = -1000; while (g.top(edge, 0) < y + radius + 500) edge += 25;
+  for (const inside of [500, 1000, 3000]) {
+    const x = edge + inside;
+    expect(touched(g, x, y + radius, 0), `ceiling ${inside}`).toBe("other");
+    expect(touched(g, x, floorNear(g, x, y - radius, 0, 0), 0), `floor ${inside}`).toBe("floor");
+    for (const z of [-0.7, 0.7]) expect(touched(g, x, Math.round(y + radius * 0.71), Math.round(z * radius)), `side ${inside}`).toBe("other");
+    const e = editor(world);
+    expect(e.begin(x, y + radius, 0)).toBe(false);
+    if (!e.begin(x, floorNear(g, x, y - radius, 0, 0), 0)) continue;
+    // Nothing of the roof moves: every ceiling, and the ground on top of it.
+    all(e.after()).forEach((col, i) => col.length === was[i]!.length && col.forEach(([h, kind], j) => { if (kind === "ceiling" || j === col.length - 1 && col.length > 1) expect([inside, i, h]).toEqual([inside, i, was[i]![j]![0]]); }));
+  }
+});
+
+it("keeps an overhang one can stand under", () => {
+  // A slab 3 m deep that stands out from the cliff, 2.5 m above the ground in front of it.
+  const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 8000, pointsMm: [[-8000, 14000, -14000], [-8000, 14000, 14000]] }, { id: 2, op: "dig", radiusMm: 1500, pointsMm: [[0, 8000, -9000], [0, 8000, 9000]] }, { id: 3, op: "dig", radiusMm: 1500, pointsMm: [[1500, 8000, -9000], [1500, 8000, 9000]] }] });
+  const g = fieldReader(world), under: string[] = [];
+  for (let x = -500; x <= 2500; x += 250) if (g(x, 8000, 0) > 0 && g.top(x, 0) > 9700) { let y = 8000; while (g(x, y, 0) > 0) y += 25; under.push(touched(g, x, y, 0)); }
+  expect(under.length).toBeGreaterThan(6);
+  expect(new Set(under)).toEqual(new Set(["other"]));
+});
+
+/** Everything under the ground's own surface: floors and ceilings of what is hollow. */
+const below = (r: Recipe) => all(r).map((col) => col.slice(0, -1));
+
+it.each([1000, 2000, 4000, 6000])("smooths the hill over a cave with %i mm between them, and the cave stays to the millimetre", (roof) => {
+  for (const [radiusM, volume] of [[2.5, false], [2.5, true], [6, false], [1, false], [20, false]] as const) {
+    const world = tunnel(roof, { id: 2, op: "add", radiusMm: 900, pointsMm: [[0, HILL, 0]] }), e = editor(world), y = fieldReader(world).top(0, 0);
+    e.f.radiusM = radiusM; e.f.volume = volume;
+    expect(e.begin(0, y, 0)).toBe(true);
+    for (const x of [1500, 3000]) e.extend(x, fieldReader(world).top(x, 0), 0);
+    expect(e.inside.stroke!.s.pointsMm.length).toBeGreaterThan(1);
+    const next = e.after();
+    expect(below(next)).toEqual(below(world));
+    // And the bump is lower: with a metre of ground there is room for a small brush only.
+    expect(fieldReader(next).top(0, 0)).toBeLessThan(y - (roof < 2000 ? 50 : 100));
+  }
+});
+it("becomes the smaller kind where a stroke comes over a cave, however fast it is drawn, and says so once", () => {
+  const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [{ id: 1, op: "dig", radiusMm: 1500, pointsMm: [[0, HILL - 4500, -6000], [0, HILL - 4500, 6000]] }] });
+  for (const steps of [[-9000, 9000], [-9000, -6000, -3000, 0, 3000]]) {
+    const e = editor(world);
+    expect(e.begin(steps[0]!, HILL, 0)).toBe(true);
+    expect(e.inside.stroke!.s.profile).toBeDefined();
+    for (const x of steps.slice(1)) e.extend(x, HILL, 0);
+    const { s } = e.inside.stroke!;
+    expect(s.profile).toBeUndefined();
+    expect(s.pointsMm).toHaveLength(steps.length);
+    expect(e.say).toHaveBeenCalledTimes(s.radiusMm < 2000 ? 1 : 0);
+    expect(below(e.after())).toEqual(below(world));
+  }
+});
+it("says where the ground over a cave is too thin", () => {
+  const e = editor(tunnel(700));
+  expect(e.begin(0, HILL, 0)).toBe(false);
+  expect(e.say.mock.calls.flat().join()).toMatch(/too thin/);
+});
+it("leaves caves dug by hand alone from above", () => {
+  let n = 23, strokes = 0, smaller = 0;
+  const rnd = (from: number, to: number) => { n = (n * 16807) % 2147483647; return Math.round(from + (to - from) * (n / 2147483647)); };
+  for (let cave = 0; cave < 4; cave++) {
+    const digs: Stroke[] = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, op: "dig", radiusMm: rnd(1000, 3000), pointsMm: [[rnd(-6000, 6000), rnd(4000, 11000), rnd(-4000, 4000)], [rnd(-6000, 6000), rnd(4000, 11000), rnd(-4000, 4000)]] }));
+    const bumps: Stroke[] = Array.from({ length: 6 }, (_, i) => ({ id: 20 + i, op: "add", radiusMm: rnd(600, 1500), pointsMm: [[rnd(-5000, 5000), HILL, rnd(-4000, 4000)]] }));
+    const world = normalize({ ...newRecipe(7), terrain: { heightMm: 0, baseMm: HILL }, edits: [...digs, ...bumps] }), g = fieldReader(world), was = below(world);
+    for (let k = 0; k < 8; k++) {
+      const x = rnd(-5000, 5000), z = rnd(-4000, 4000), to = rnd(-4000, 4000), y = g.top(x, z);
+      if (touched(g, x, y, z) !== "open") continue;
+      const e = editor(world);
+      if (!e.begin(x, y, z)) continue;
+      e.extend(to, g.top(to, z), z);
+      strokes++; smaller += Number(!e.inside.stroke!.s.profile);
+      below(e.after()).forEach((col, i) => { if (col.length || was[i]!.length) expect([cave, k, i, col]).toEqual([cave, k, i, was[i]]); });
+    }
+  }
+  expect([strokes > 12, smaller > 5]).toEqual([true, true]);
+});
+it("asks nothing of the ground where nobody dug under it", () => {
+  let asked = 0;
+  const flat = Object.assign(() => (asked++, 0), { top: () => (asked++, 0) });
+  expect(overCave(flat, [], 0, 0, 0, 25000, 25000, -8000)).toBe(Infinity);
+  expect(asked).toBe(0);
+});
+
+it("reads one upright line of the ground exactly as it reads single points", () => {
+  const edits: Stroke[] = [
+    { id: 1, op: "dig", radiusMm: 2000, pointsMm: [[-6000, 6000, 0], [6000, 6000, 0]] },
+    { id: 2, op: "add", radiusMm: 1500, pointsMm: [[1000, 14000, 500]] },
+    { id: 3, op: "smooth", radiusMm: 2500, strength: 3, pointsMm: [[1000, 14000, 0]] },
+    { id: 4, op: "add", radiusMm: 3000, profile: { curve: "round", core: 40, height: 1800, noise: 20, scale: 2000 }, pointsMm: [[-3000, 14000, 0]] },
+    { id: 5, op: "smooth", radiusMm: 2500, strength: 3, profile: { curve: "round", core: 40, height: 900, noise: 0, scale: 2000 }, pointsMm: [[-3000, 15000, 1000], [2000, 15000, 1000]] },
+  ];
+  const g = fieldReader(normalize({ ...newRecipe(7), terrain: { heightMm: 3000, baseMm: 14000 }, edits }));
+  for (let x = -7000; x <= 7000; x += 875) for (let z = -3000; z <= 3000; z += 750) {
+    const at = g.column(x, z);
+    for (let y = 0; y <= 20000; y += 625) expect(at(y), [x, y, z].join()).toBe(g(x, y, z));
+  }
+});

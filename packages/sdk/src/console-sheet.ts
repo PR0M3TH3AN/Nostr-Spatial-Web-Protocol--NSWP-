@@ -425,10 +425,8 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       return desk.section;
     },
     set section(id: string) {
-      desk.section = id;
-      narrow.section = id;
-      desk.rowsScroll = 0;
-      narrow.rowsScroll = 0;
+      desk.openOn(id);
+      narrow.openOn(id);
     },
     paint(next) {
       mount = next;
@@ -605,9 +603,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
           const most = Math.max(0, L.rowsContent - L.rowsAt.h);
           const was = d.rowsScroll;
           d.rowsScroll = Math.max(0, Math.min(most, d.rowsScroll + y * dt * 600));
-          if (d.rowsScroll !== was) s.paint(mount);
+          if (d.rowsScroll !== was) (controls.signal("menuUsed"), s.paint(mount));
         } else if (L && !L.workspace && Math.abs(x) > 0.3 && aimed?.startsWith("sheet:tab")) {
           d.tabsScroll = Math.max(0, d.tabsScroll + x * dt * 600);
+          controls.signal("menuUsed");
           s.paint(mount);
         }
       }

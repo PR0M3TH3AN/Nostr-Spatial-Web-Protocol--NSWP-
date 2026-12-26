@@ -3,6 +3,7 @@ import {verifyDoorMedia} from "./release.js";
 import type { Address } from "./atlas-editor.js";
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
+import { cleanName } from "./studio-names.js";
 const studioSlot = "forge-studio-lantern-v1";
 import { decode as decodeFile, LAYERED, TREE, SPATIAL, TILED, RELEASE, readRelease, type Pin } from "./release-codec.js";
 import { openRelease, readPublicPin, releaseOf } from "./release.js";
@@ -11,6 +12,7 @@ import {
   fileAt,
   hintProblem,
   BITRELAY,
+  cleanRelayUrl,
   DEFAULT_RELAYS,
   SAVE_KIND,
   SAVE_LIMITS,
@@ -27,15 +29,26 @@ import {
   type NostrEvent,
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysToday, Today, Newer } from "./sending.js";
-import { allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
+import { covers, holds, numberOf, type Made } from "./lasting-table.js";
+import { FORMAT } from "./voxel/recipe.js";
+import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
+import { streamed } from "./streamed.js";
+import type { EditRecord } from "./workshop-records.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Unsigned, Untabled } from "./sending.js";
+import { earlierMayGo, allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
-import { askOwn, sendWell } from "../../../packages/sdk/src/relay-book.js";
+import { Missing, TakenDown, takenDown, within } from "./taken-down.js";
+import { askOwn, relaysOf, sendWell } from "../../../packages/sdk/src/relay-book.js";
+import { publishWithRoom, savesOwed } from "../../../packages/sdk/src/relay-room.js";
+import { copy, inTwoPlaces, onlyOnce, type Piece, type Refusals, Rests } from "./copies.js";
 import {
+  beginning,
   id,
   fileOf,
-  fromFile,
+  fromPrivate,
+  PRIVATE_BYTES,
+  privateFile,
   indexSlot,
   merge,
   pack,
@@ -101,11 +114,23 @@ type Tip = { event: string; root: string; world: string; gone?: number; rows?: s
 export type Look = { walks: string[][]; asked: string[][]; until?: number; heads: Map<string, Dated>; seen: Set<string>; silent: Set<string> };
 /** `sure`: enough relays answered to say that nothing else is missing. `own`: on the owner's own relays, the usual ones weren't asked. */
 export type Looked = { rows: Entry[]; found: Entry[]; broken: number; newer: number; read: number; stopped: boolean; sure: boolean; own: boolean; next?: Look };
+/** The worlds whose edits were asked for together with the list, and those of them that have some. */
+export type Beside = { asked: Set<string>; found: Set<string> };
+/** So many of them with one look at the list. */
+const BESIDE = 24;
 const HEAD_CHARS = 2000,
   PAGE = 50,
   MOST_PAGES = 40;
 /** Not a piece that was written over with nearly nothing. */
 const holdsMuch = (e?: NostrEvent) => !!e && e.content.length > 400;
+/** One way to send for each signer: made anew for every Cloud, each would look after an earlier visit's saves again. */
+const rooms = new WeakMap<object, typeof publishEvent>();
+const roomFor = (signer: Signer) => {
+  let send = rooms.get(signer);
+  if (!send) rooms.set(signer, (send = publishWithRoom(() => signer as unknown as WorldSigner)));
+  return send;
+};
+
 const sameFree = (a: Free, b: Free) => a.base === b.base && a.event === b.event && a.by === b.by && a.at === b.at;
 export class Cloud {
   private owner: string;
@@ -113,7 +138,7 @@ export class Cloud {
   constructor(
     private signer: Signer,
     private query = queryRelays,
-    private publish = publishEvent,
+    private publish: typeof publishEvent = roomFor(signer),
   ) {
     this.owner = account(signer) ?? "";
     this.check();
@@ -125,6 +150,12 @@ export class Cloud {
   most = { parts: MAX_PARTS, chars: PART_CHARS };
   /** The saves signed in the last hour, kept from page to page. */
   signings?: Signings;
+  /** Whether BitLogin's last no was only "not so fast", where it says so. */
+  slow: () => boolean = () => false;
+  /** What goes by itself: once BitLogin gave no signature, nothing more is asked of it here. */
+  asksOnce = false;
+  /** A signature was asked for and not given, and no limit was the reason. */
+  unsigned = false;
   /** What was let go and what is kept by hand, as the last look at the list had it. Unknown: nothing goes, nothing is written over. */
   older?: Older;
   /**
@@ -141,10 +172,79 @@ export class Cloud {
   /** BitRelay took something after it had asked for a sign-in to go on: it was the room that ran out, not the day's saves, which count every save. */
   private tookMore = false;
   /** Saved, but not on BitRelay: the account is full there, or the relay itself is, or it takes no more today. */
-  get bitrelay(): "full" | "relay" | "today" | undefined {
+  get bitrelay(): "full" | "relay" | "today" | "later" | undefined {
+    const why = this.lacks;
+    if (why && !(why === "today" && this.asksSignIn)) return why;
+    // It hasn't said yet that it has all of it: the kit goes on handing it over, also at the next visit.
+    const owed = this.took.size ? savesOwed(this.owner) : undefined;
+    return owed && [...this.took.keys()].some((id) => owed.has(id)) ? "later" : why;
+  }
+  private get lacks(): "full" | "relay" | "today" | undefined {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
   }
+  /** BitRelay asked for a sign-in, which isn't given yet: that says nothing of how much it would take. */
+  get asksSignIn() {
+    return this.lacks === "today" && ![...this.missed.values()].includes("today");
+  }
+  /** The records this save is made of, and which relays said they took each. None for one that was sent on an earlier visit. */
+  private took = new Map<string, { address: string; at: Set<string>; before?: boolean }>();
+  /** Those records of the last save that aren't known to be in two places. Nothing: it was there already, and nothing new is known. */
+  thin: Piece[] | undefined;
+  /** What relays refuse with is noted here. */
+  refusals: Refusals | undefined;
+  /** The account's own relays and the usual ones. */
+  private async whereto() {
+    this.check();
+    const own = await relaysOf(this.owner, { usual: DEFAULT_RELAYS, mine: true, query: this.query, publish: this.publish });
+    this.check();
+    return [...new Set([...own.map(cleanRelayUrl).filter(Boolean).slice(0, 6), ...DEFAULT_RELAYS])];
+  }
+  /** Another place for one record of this version: see `copy`. `rest`: relays that are left alone for now. */
+  async copy(piece: Piece, of: { world: string; root: string }, rest: Rests, heard?: (relay: string, said: string) => void) {
+    // The list as the account has it now, not as this page read it: another device may have deleted the version since.
+    const still = async () => (await this.index()).some((r) => r.world === of.world && r.root === of.root);
+    return copy(piece, { owner: this.owner, relays: await this.whereto(), query: this.query, publish: this.publish, rest, no: this.refusals, still, heard });
+  }
+  /** Those records of a version in the account that aren't in two places. Nothing: it can't be told now. `newest`: the world's own record names it, too. */
+  async onlyOnce(r: Entry, rest: Rests, newest: boolean): Promise<Piece[] | undefined> {
+    const o = { owner: this.owner, relays: await this.whereto(), query: this.query, rest }, head = await onlyOnce([r.event!], o), e = head.found.get(r.event!);
+    this.check();
+    if (!e) return;
+    const { slot: name, data } = await this.opened(e), ids: string[] = JSON.parse(data).ids;
+    if (!Array.isArray(ids) || !ids.every(isHex64) || ids.length >= READ_PARTS) return;
+    const { left } = await onlyOnce(ids, o), thin: Piece[] = [];
+    this.check();
+    for (const id of [...head.left, ...left]) thin.push([id, await this.address(id === r.event ? name : name + "-" + (ids.indexOf(id) + 1))]);
+    if (newest) {
+      const address = await this.address(slot(r.world)), tip = (await this.standing(o.relays, [address])).at(address);
+      if (tip && JSON.parse((await this.opened(tip)).data).event === r.event && (await onlyOnce([tip.id], o)).left.length) thin.push([tip.id, address]);
+      this.check();
+    }
+    return thin;
+  }
+  /**
+   * The records of a version for BitRelay: the parts, then its own, which names them, so that a version there is never without its
+   * parts. `newest`: the world's record after that, if it names this version. Nothing: it can't be told now.
+   */
+  async records(r: Entry, newest: boolean): Promise<string[] | undefined> {
+    const relays = await this.whereto(), e = (await onlyOnce([r.event!], { owner: this.owner, relays, query: this.query, rest: new Rests() })).found.get(r.event!);
+    this.check();
+    if (!e) return;
+    const ids: unknown = JSON.parse((await this.opened(e)).data).ids;
+    if (!Array.isArray(ids) || !ids.every(isHex64) || ids.length >= READ_PARTS) return;
+    const tip = newest ? (await this.standing(relays, [await this.address(slot(r.world))])).at(await this.address(slot(r.world))) : undefined;
+    return [...ids, r.event!, ...(tip && JSON.parse((await this.opened(tip)).data).event === r.event ? [tip.id] : [])];
+  }
+  /** Every record of a version in the account. */
+  private async piecesOf(event: string): Promise<Piece[]> {
+    const e = (await this.read({ ids: [event] }))[0];
+    if (!e) throw new Late("The save can't be read just now.");
+    const { slot: name, data } = await this.opened(e), ids: unknown = JSON.parse(data).ids;
+    return Promise.all([event, ...(Array.isArray(ids) ? ids.filter(isHex64) : [])].map(async (id, n) => [id, await this.address(n ? name + "-" + n : name)] as Piece));
+  }
+  /** How many bytes BitRelay said the account has there, while it is full. */
+  roomSize: number | undefined;
   /** Whether the last save stands in the place of an older one. */
   get inPlace() {
     return !!this.held;
@@ -161,10 +261,18 @@ export class Cloud {
   }
   /** So long BitRelay may take at the end of a save. */
   patience = 4000;
+  /** So long a second relay may take to say that it has the last records (ms). */
+  lateYes = 2000;
   /** The page knows that BitRelay is full, from a save before. */
   private isFull = false;
   /** What BitRelay took of this save. */
   private taken = new Set<string>();
+  /** An older version had made way before this save. */
+  private hadPlace = false;
+  /** It had, and still BitRelay took no more: that alone doesn't make enough room there. */
+  get inVain() {
+    return this.hadPlace && this.bitrelay === "full";
+  }
   /** Whether an older version makes room for the next save. */
   madeWay = false;
   private halted = new AbortController();
@@ -186,7 +294,10 @@ export class Cloud {
     if (this.halted.signal.aborted) throw new Late("Paused.");
     if (!this.owner || this.owner !== account(this.signer)) throw Error("Sign in to the same BitLogin account first.");
   }
-  private async read(filter: Filter) {
+  /** The versions its list names, each time the account has shown one, and when that list was written (s; 0: there is none). A slower relay's may be older or newer. */
+  heard: ((rows: Entry[], at: number) => void) | undefined;
+  /** `later`: what a slower relay still brought, where it is newer. */
+  private async read(filter: Filter, later?: (events: NostrEvent[]) => void) {
     this.check();
     const got = await askOwn({ ...filter, kinds: [SAVE_KIND], authors: [this.owner] }, this.owner, {
       usual: DEFAULT_RELAYS,
@@ -194,11 +305,15 @@ export class Cloud {
       publish: this.publish,
       // These are the owner's own saves: ask all their relays before calling one missing, and put a missing copy back.
       mine: { kept: null },
+      ...(later ? { onNewer: (more: { events: NostrEvent[] }) => later(this.fitting(more.events, filter)) } : {}),
     });
     this.check();
     if (got.state === "unreached") throw new Late("Account relays unavailable. Try Refresh.");
     this.own = got.own;
-    return got.events
+    return this.fitting(got.events, filter);
+  }
+  private fitting(events: NostrEvent[], filter: Filter) {
+    return events
       .filter(
         (e) =>
           e.pubkey === this.owner &&
@@ -247,39 +362,73 @@ export class Cloud {
     const data = JSON.parse((await this.opened(e, studioSlot)).data);
     const model = decodeDraft(JSON.stringify(data.model));
     if (data.format !== "forge-studio/1" || data.hash !== assetId(model)) throw Error("The private model failed verification.");
-    return { id: e.id, model, hash: data.hash as string };
+    return { id: e.id, model, hash: data.hash as string, name: cleanName(data.name) };
   }
-  async studioSave(model: Model, expected: string | null) {
+  /** The name goes beside the model: an older Forge opens the draft and passes over it. */
+  async studioSave(model: Model, expected: string | null, name = "") {
     const copy = decodeDraft(JSON.stringify(model)),
       hash = assetId(copy);
     const latest = await this.studioRead();
-    if (latest?.hash === hash) return latest;
+    if (latest?.hash === hash && latest.name === name) return latest;
     if ((latest?.id ?? null) !== expected)
       throw Error("Another draft is saved. Save your copy on this device, then open the account draft first.");
-    const data = JSON.stringify({ format: "forge-studio/1", hash, model: copy });
+    const data = JSON.stringify({ format: "forge-studio/1", hash, model: copy, ...(name ? { name } : {}) });
     const e = await this.put(studioSlot, data);
-    return { id: e.id, model: copy, hash };
+    return { id: e.id, model: copy, hash, name };
   }
   /** The most pages one look reads. */
   stretch = MOST_PAGES;
   /** The worlds that were deleted or brought back, as the last look at the list had them. */
   marks: Mark[] = [];
-  async index() {
-    return withoutGone(await this.listed(), this.older);
+  beside: Beside = { asked: new Set(), found: new Set() };
+  /** `worlds`: look with the same question whether these have edits after their version. */
+  async index(worlds: readonly string[] = []) {
+    return withoutGone(await this.listed(worlds), this.older);
+  }
+  /** The newest save of the list. With other addresses in the question a relay may give only those: then it is asked for alone. */
+  private async newestList(d: string, worlds: readonly string[]) {
+    const some = worlds.slice(0, BESIDE), later = (events: NostrEvent[]) => void this.heardLate(events.find((e) => getTagValue(e, "d") === d));
+    const alone = async () => (await this.read({ "#d": [d], limit: 4 }, later))[0];
+    if (!some.length) return alone();
+    try {
+      const at = await Promise.all(some.map((w) => this.address(editsSlot(w)))), got = await this.read({ "#d": [d, ...at], limit: 4 + 2 * at.length }, later);
+      const list = got.find((e) => getTagValue(e, "d") === d);
+      if (list) for (const [i, w] of some.entries()) {
+        this.beside.asked.add(w);
+        if (got.some((e) => getTagValue(e, "d") === at[i])) this.beside.found.add(w);
+      }
+      return list ?? (await alone());
+    } catch (e) {
+      this.check();
+      // Nobody answered. The list was in that question, and asking for it alone would only wait as long again.
+      if (e instanceof Late) throw e;
+      return alone();
+    }
+  }
+  private async heardLate(list?: NostrEvent) {
+    if (!list || !this.heard) return;
+    try {
+      const { rows, marks } = await unpackShelf((await this.opened(list, indexSlot)).data);
+      this.heard(living(rows, marks), list.created_at);
+    } catch {
+      /* The account has gone, or it can't be read: nothing more is known. */
+    }
   }
   /** The list as it stands, with versions let go that an older Forge put back. */
-  private async listed() {
+  private async listed(worlds: readonly string[] = []) {
     const d = await this.address(indexSlot);
     // Two questions, never one for both: a look ends once something was found, and a missing list reads as an empty account.
-    const [latest, older] = await Promise.all([this.read({ "#d": [d], limit: 4 }).then((all) => all[0]), this.readOlder().catch(() => undefined)]);
+    const [latest, older] = await Promise.all([this.newestList(d, worlds), this.readOlder().catch(() => undefined)]);
     this.check();
     this.older = older;
     this.marks = [];
-    if (!latest) return [];
+    if (!latest) return this.heard?.([], 0), [];
     const { rows, marks } = await unpackShelf((await this.opened(latest, indexSlot)).data);
     if (rows.some((r) => !r.event || !r.address)) throw Error("The account library is incomplete.");
     this.marks = marks;
-    return living(rows, marks);
+    const all = living(rows, marks);
+    this.heard?.(all, latest.created_at);
+    return all;
   }
   private async readOlder(): Promise<Older> {
     const [book, names] = await Promise.all([olderSlot, keptSlot].map(async (s) => (await this.read({ "#d": [await this.address(s)], limit: 4 }))[0]));
@@ -335,12 +484,13 @@ export class Cloud {
   /**
    * The owner said yes: these go, now and from here on by themselves. Only ones that were shown (`asked`, by their saves)
    * go now. First it is written down which they are, then they leave the list, and only later are their slots used.
-   * `full`: BitRelay is, so that one of the earlier days goes now where nothing else did.
+   * `full`: BitRelay is, at so many bytes if that is known, so that one of the earlier days goes now where nothing else did.
    */
-  async makeRoom(asked: ReadonlySet<string>, full = false) {
+  async makeRoom(asked: ReadonlySet<string>, full: boolean | number = false) {
     const before = await this.index(), going = this.older ? allThatMayGo(before, this.older, this.open()).filter((r) => asked.has(r.event!)) : [];
     if (!this.older) throw new Late("The list of older versions couldn't be read. Nothing was let go.");
-    this.isFull = full;
+    this.isFull = !!full;
+    if (typeof full === "number" && full > 1) this.roomSize = full;
     try {
       await this.release(before, going, true);
     } finally {
@@ -382,7 +532,7 @@ export class Cloud {
    */
   private async giveWay(all: Entry[], pieces: number, open: ReadonlySet<string>) {
     const { device } = this;
-    if (!this.older?.earlier || !device) return (this.madeWay = false);
+    if (!earlierMayGo(this.older, this.roomSize) || !device) return (this.madeWay = false);
     const waiting = (least: number) => this.older!.free.filter((f) => f.by === device.id && !this.wasUsed(f) && f.n >= least);
     // A world grows a little from save to save. For one piece more there may be room.
     const least = Math.max(1, pieces - 1);
@@ -433,7 +583,8 @@ export class Cloud {
       return {
         ...o,
         agreed: o.agreed || at,
-        earlier: o.earlier || (agreed ? at : 0),
+        // Agreed to while it is full: for a room of this size.
+        ...(agreed && this.isFull ? { earlier: at, room: this.roomSize ?? 1 } : { room: o.room && Math.max(o.room, this.roomSize ?? 0) }),
         full: this.isFull || this.bitrelay === "full" ? at : o.full,
         gone: [...[...go].filter((e) => !was(e)).map((event) => ({ event, at })), ...o.gone],
         free: [...mine, ...o.free.filter((f) => !bases.has(f.base))],
@@ -638,7 +789,8 @@ export class Cloud {
     const all = withoutGone(merge(rows, now), this.older);
     // Would it fit? Asked before anything is written.
     await packIndex(all, mergeMarks(this.marks, [mark]));
-    if (tip.gone) await this.put(slot(world), JSON.stringify({ event: tip.event, root: tip.root, world }));
+    // The history stays in there: should the list not get written, the next try still finds it. The next save writes over it.
+    if (tip.gone) await this.put(slot(world), JSON.stringify({ event: tip.event, root: tip.root, world, ...(tip.rows ? { rows: tip.rows } : {}) }));
     return this.list(all, mark);
   }
   private async list(rows: Entry[], ...marks: Mark[]) {
@@ -732,20 +884,27 @@ export class Cloud {
     // Only a world's pieces have a slot of their own. An older pointer or list must never be sent after a newer one.
     const mine = this.owner + "/" + name, piece = name.startsWith("fg-v-"), kept = piece ? signedHere.get(mine) : undefined;
     const e = kept?.data === data ? kept.event : await this.signed(name, data);
-    if (!e || !verifyEvent(e) || e.kind !== SAVE_KIND || e.pubkey !== this.owner || getTagValue(e, "d") !== d)
-      throw Error("Account save unavailable. Wait a minute and try again.");
+    if (!e || !verifyEvent(e) || e.kind !== SAVE_KIND || e.pubkey !== this.owner || getTagValue(e, "d") !== d) {
+      this.unsigned = true;
+      throw new Unsigned();
+    }
     if (piece) signedHere.set(mine, { event: e, data });
     if (reused && this.held && name === "fg-v-" + this.held.base) this.held.first = e.id;
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
     let took = false;
+    const { at } = this.took.get(e.id) ?? this.took.set(e.id, { address: d, at: new Set() }).get(e.id)!;
     const heard: string[] = [], hear = (relays: Record<string, string>) => {
       heard.push(...Object.values(relays));
+      for (const [r, s] of Object.entries(relays)) if (s === "ok") at.add(r); else this.refusals?.add(r, e.id, s);
       const said = relays[BITRELAY];
       if (said === "ok") {
         this.missed.delete(e.id);
         this.taken.add(e.id);
         this.tookMore ||= [...this.missed.values()].includes("allowance");
-      } else if (said && saysFull(said)) this.missed.set(e.id, saysMine(said) ? "full" : "relay");
+      } else if (said && saysFull(said)) {
+        this.missed.set(e.id, saysMine(said) ? "full" : "relay");
+        this.roomSize = saysRoom(said) ?? this.roomSize;
+      }
       else if (said && saysAllowance(said)) this.missed.set(e.id, "allowance");
       else if (said && saysToday(said)) this.missed.set(e.id, "today");
     };
@@ -787,23 +946,28 @@ export class Cloud {
     }
     throw new Late(took ? "Your relays haven't shown the save yet." : "No relay confirmed the save.");
   }
-  /** Signed by BitLogin. Refused because this page asked too often this minute: it waits, and asks once more. */
+  /**
+   * Signed by BitLogin. Refused because this page asked too often this minute: it waits, and asks once more. BitLogin gives
+   * no reason for a no (or says "slow", from some version on), so its limits are told by what was signed here: with that many
+   * in the minute or the hour it is the limit, and nobody was asked. Else nothing: the signature wasn't given.
+   */
   private async signed(name: string, data: string) {
+    if (this.asksOnce && this.unsigned) return null;
     for (let again = false; ; again = true) {
-      const e = await this.signer.save(name, data);
+      const e = await this.signer.save(name, data), slow = !e && this.slow();
       this.check();
-      const times = this.signings ?? signedAt.get(this.owner) ?? new Signings();
+      const times = this.signings ?? signedAt.get(this.owner) ?? new Signings(), now = Date.now();
       if (!this.signings) signedAt.set(this.owner, times);
       if (e) {
-        times.add();
+        times.add(now);
         return e;
       }
-      const hour = times.all(), lately = hour.filter((t) => Date.now() - t < SAVE_LIMITS.perMs);
+      const hour = times.all(now), lately = hour.filter((t) => now - t < SAVE_LIMITS.perMs);
       if (hour.length >= SAVE_LIMITS.hourly - 1)
         throw new Late("BitLogin takes no more saves this hour.", hour[Math.max(0, hour.length - SAVE_LIMITS.hourly)] + 3600_000 + 1500);
-      if (lately.length < SAVE_LIMITS.burst - 1) return null;
+      if (!slow && lately.length < SAVE_LIMITS.burst - 1) return null;
       if (again) throw new Late("BitLogin takes no more saves right now.");
-      const free = lately[Math.max(0, lately.length - SAVE_LIMITS.burst)] + SAVE_LIMITS.perMs + 1500 - Date.now();
+      const free = (lately[Math.max(0, lately.length - SAVE_LIMITS.burst)] ?? now) + SAVE_LIMITS.perMs + 1500 - now;
       this.told({ ...this.going, wait: Math.ceil(free / 1000) });
       await this.rest(free);
       this.check();
@@ -814,7 +978,9 @@ export class Cloud {
   /** Whether this piece is in the account as it should be. */
   private async there(event: string, name: string, data: string) {
     const e = (await this.read({ ids: [event] }))[0];
-    return !!e && (await this.opened(e, name)).data === data;
+    if (!e || (await this.opened(e, name)).data !== data) return false;
+    if (!this.took.has(event)) this.took.set(event, { address: getTagValue(e, "d")!, at: new Set(), before: true });
+    return true;
   }
   /**
    * Save a version into the account. `over`: versions made here on the way to this one that were never confirmed
@@ -823,6 +989,8 @@ export class Cloud {
   async save(doc: Document, known: Entry[], over: string[] = []): Promise<Entry[]> {
     this.missed.clear();
     this.taken.clear();
+    this.took.clear();
+    this.thin = undefined;
     this.tookMore = this.madeWay = this.isFull = false;
     try {
       return await this.write(doc, known, over);
@@ -845,6 +1013,8 @@ export class Cloud {
     if (state) this.unsent!.put({ info: state.info, over: state.over, ids: [] });
     return true;
   }
+  /** Whether this version is known to have no table. Asked for a save without one, which would drop it. */
+  plain: (r: { world: string; root: string; event: string }) => Promise<boolean> = async () => true;
   private async write(doc: Document, known: Entry[], over: string[]): Promise<Entry[]> {
     const { world, root } = doc.info;
     // Begun before: it goes on as the same version, with the date it had, so that its pieces are the same.
@@ -855,13 +1025,15 @@ export class Cloud {
     const { event: _, address: __, ...info } = doc.info as Entry;
     let state: Sending = { info, over: [...new Set([...over, ...(same?.over ?? [])])].slice(0, 64), ids: same?.ids ?? [], ...(same?.base ? { sum: same.sum, base: same.base, reused: same.reused } : {}) };
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
-    const packed = await pack(fileOf(doc));
-    const parts: string[] = [];
-    for (let i = 0, { chars } = this.most; i < packed.length; i += chars) parts.push(packed.slice(i, i + chars));
-    if (!parts.length || parts.length > this.most.parts) throw Error("Too large for your account. Save to Files keeps it.");
+    const cut = (all: string) => { const { chars } = this.most; return Array.from({ length: Math.ceil(all.length / chars) }, (_, i) => all.slice(i * chars, (i + 1) * chars)); };
+    let packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
+    // The names never keep a world from being saved.
+    if (doc.made && parts.length > this.most.parts) parts = cut(packed = await pack(fileOf(doc)));
+    if (!parts.length || parts.length > this.most.parts) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
     note();
     this.told((this.going = { done: 0, of: parts.length }));
     const remote = await this.index();
+    this.hadPlace = !!this.older?.agreed && !!this.device && fitting(this.older, this.device.id, 1).some((f) => !this.wasUsed(f));
     const cached = withoutGone(living(known.filter((row) => row.event && row.address), this.marks), this.older);
     let all = merge(cached, remote);
     const conflict = remote.find((r) => r.world === world);
@@ -871,12 +1043,15 @@ export class Cloud {
       !cached.some((r) => r.event === conflict.event)
     )
       throw new Newer("Another device saved changes. Refresh, then open them or use Save As.");
-    const address = await this.address(slot(world));
-    const current = (await this.read({ "#d": [address], limit: 4 }))[0];
-    let currentEvent: string | undefined, whole: string | undefined;
+    const [address, beside] = await Promise.all([this.address(slot(world)), this.address(editsSlot(world))]);
+    const [current, edits] = await this.tops(address, beside);
+    /** Whether these edits are all in what is saved here. Else nothing goes over them. */
+    const allIn = async (e: NostrEvent) => { if (!covers(holds(doc.made), readSlotHead((await this.opened(e, editsSlot(world))).data).upTo)) throw new Newer("This world has newer changes in your account. Open it again, or Save As a copy."); };
+    let currentEvent: string | undefined, currentRoot: string | undefined, whole: string | undefined;
     if (current) {
       const tip = JSON.parse((await this.opened(current, slot(world))).data) as Tip;
       currentEvent = tip.event;
+      currentRoot = tip.root;
       if (!ours.has(tip.root)) throw new Newer("Newer version available. Open it or Save As a copy.");
       // All of it but the list got there last time.
       if (tip.root === root && !tip.gone && await this.exact(tip.event).then((d) => d.info.root === root, () => false)) whole = tip.event;
@@ -884,15 +1059,19 @@ export class Cloud {
       const lost = tip.root !== root && !tip.gone && !all.some((r) => r.event === tip.event) && known.find((r) => r.world === world && r.root === tip.root);
       if (lost) all = merge(all, [{ ...lost, event: tip.event, address }]);
     }
+    // What this save goes over: by the world's own save, else by the list.
+    const under = currentEvent ? { root: currentRoot!, event: currentEvent } : all.find((r) => r.world === world && r.event);
+    if (!doc.made && under?.event && !await this.plain({ world, root: under.root, event: under.event })) throw new Untabled(under.event);
+    if (edits) await allIn(edits);
     const prior = all.find((r) => r.world === world && r.root === root);
-    if (prior && conflict?.root === root && currentEvent === prior.event) {
-      await this.exact(prior.event!);
+    // Nothing to do where all of it is there. A piece of it is gone: it is sent anew, which makes the world whole again.
+    if (prior && conflict?.root === root && currentEvent === prior.event && await this.exact(prior.event!).then(() => true, (e) => { if (e instanceof Late) throw e; return false; })) {
       this.unsent?.drop(world);
       return all;
     }
     const listOnly = !!whole;
-    /** The pieces, where they were sent as new ones. */
-    let anew: (string | null)[] = [];
+    /** The pieces, and those that were sent as new ones. */
+    let anew: (string | null)[] = [], parted: (string | null)[] = [];
     if (!whole) {
       // Every version has slots of its own. The first piece is written last: with it, all of them can be read.
       const sum = await sha256Hex(packed);
@@ -952,6 +1131,7 @@ export class Cloud {
       whole = ids[0]!;
       if (reused) left.push(...Array.from({ length: Math.max(0, reused - parts.length) }, (_, i) => base + "-" + (parts.length + i)));
       this.over = left;
+      parted = ids;
       if (!reused) anew = ids;
     }
     const event = whole;
@@ -961,16 +1141,31 @@ export class Cloud {
     // Re-read the index after uploading chunks. Never silently replace another device's newer head.
     const fresh = await this.index();
     const tip = fresh.find((r) => r.world === world);
-    if (tip && tip.event !== conflict?.event && tip.root !== root) throw new Newer("World changed while saving. Refresh or Save As.");
-    const last = (await this.read({ "#d": [address], limit: 4 }))[0];
-    if (last?.id !== current?.id) throw new Newer("Another device saved during upload. Refresh or Save As.");
+    // A slow relay may show one look what it hides from the other. Only a version that wasn't made here is another device's.
+    const slow = () => new Late("Your relays don't agree on this world's last version yet.");
+    if (tip && tip.event !== conflict?.event && tip.root !== root) throw ours.has(tip.root) ? slow() : new Newer("World changed while saving. Refresh or Save As.");
+    const [last, lastEdits] = await this.tops(address, beside);
+    const now = last && last.id !== current?.id ? await this.tip(last, world) : undefined;
+    if (last?.id !== current?.id) throw !now || (ours.has(now.root) && !now.gone) ? slow() : new Newer("Another device saved during upload. Refresh or Save As.");
+    // A slow relay may give the edits one time and not the other. Only ones that weren't looked at yet say anything.
+    if (lastEdits && lastEdits.id !== edits?.id) await allIn(lastEdits);
     const data = await packIndex(withoutGone(merge(all, fresh, [row]), this.older), this.marks);
-    if (!listOnly) await this.put(slot(world), JSON.stringify({ event, root, world }));
+    const tipId = listOnly ? currentEvent && current!.id : (await this.put(slot(world), JSON.stringify({ event, root, world }))).id;
     await this.put(indexSlot, data);
     const confirmed = await this.index();
     if (confirmed.find((r) => r.world === world)?.event !== event) throw new Late("Your list of worlds doesn't show this version yet.");
+    // A relay can lose a piece between the look at it and the list. Said to be saved is only what can be opened again, whole.
+    const again = await this.exact(event).catch((e) => { this.check(); if (e instanceof Late) throw e; });
+    if (again?.info.root !== root || again.info.world !== world) throw new Late("Your relays don't show all of this save yet.");
     this.unsent?.drop(world);
     await this.settled();
+    // Sent on an earlier visit: then nobody here heard who took it, and it is looked at like one that is missing.
+    const made: Piece[] = listOnly ? await this.piecesOf(event).catch(() => []) : parted.flatMap((id) => (id && this.took.has(id) ? [[id, this.took.get(id)!.address] as Piece] : []));
+    const thin = () => [...made, ...(tipId ? [[tipId, address] as Piece] : [])].filter(([id]) => !inTwoPlaces(this.took.get(id)?.at ?? []));
+    // The second yes often comes a moment after the first: nobody has to read of it. What went out on an earlier visit gets none any more.
+    for (let n = 0; n < 10 && !listOnly && thin().some(([id]) => !this.took.get(id)?.before) && this.lateYes; n++) await new Promise((done) => setTimeout(done, this.lateYes / 10));
+    this.check();
+    this.thin = thin();
     // Older ones go by themselves once the owner has agreed, a few at a time: it takes a signature. Only now that the new one is there.
     const going = this.older?.agreed ? mayGo(confirmed.filter((r) => r.world === world), this.older, new Set([...this.open(), ...ours].filter((r): r is string => !!r))) : [];
     if (going.length >= 3) await this.letGo(going.filter((r) => confirmed.filter((o) => o.event === r.event).length === 1)).catch(() => {});
@@ -1007,7 +1202,54 @@ export class Cloud {
       packed += (await this.opened(part, name + "-" + (i + 1))).data;
     }
 
-    return fromFile(await unpack(packed));
+    return fromPrivate(await unpack(packed, PRIVATE_BYTES));
+  }
+  /**
+   * What can be said of a version that didn't come whole: it has a table (`there`), it is of a newer Forge (`newer`), or
+   * there is none that a save could lose (`none`): its first piece says so, or it is nowhere any more. Nobody can say: `Late`.
+   */
+  async tableOf(event: string): Promise<"there" | "newer" | "none"> {
+    let e: NostrEvent | undefined = (await this.read({ ids: [event] }))[0];
+    if (!e) {
+      // BitRelay's silence counts for nothing in a look. Before a version is given up it has to say so itself.
+      const got = await this.query([BITRELAY], { kinds: [SAVE_KIND], authors: [this.owner], ids: [event] }, 15000).catch(() => null);
+      this.check();
+      if (got?.relays[BITRELAY] !== "eose") throw new Late("BitRelay didn't answer.");
+      e = got.events.find((x) => x.id === event && x.pubkey === this.owner && verifyEvent(x));
+      if (!e) return "none";
+    }
+    const o = JSON.parse((await this.opened(e)).data);
+    if (o?.format !== "forge-chunks/1" || typeof o.first !== "string") return "newer";
+    // The table is told by its own word, never by the recipe's format: a world without one can need a later format too.
+    // A name can't look like either, because its quotes are written with a backslash.
+    const table = /^\{"format":"[^"]*","table":(\d+),/, recipe = /"recipe":\{"schema":"[^"]*",(?:"format":(\d+),|"[^f])/;
+    const start = await beginning(o.first, (s) => table.test(s) || recipe.test(s)).catch(() => ""), made = table.exec(start), at = made ?? recipe.exec(start);
+    // Not to be made out: then it isn't said that there is none.
+    if (!at) return "there";
+    return Number(at[1] ?? 0) > FORMAT ? "newer" : made ? "there" : "none";
+  }
+  /** What stands at two of the account's addresses, with one question. */
+  private async tops(a: string, b: string): Promise<(NostrEvent | undefined)[]> {
+    const got = await this.read({ "#d": [a, b], limit: 8 }), at = (d: string) => got.find((e) => getTagValue(e, "d") === d);
+    // A look ends with the first that is found: the more important one is then asked for alone.
+    return [at(a) ?? (got.length ? (await this.read({ "#d": [a], limit: 4 }))[0] : undefined), at(b)];
+  }
+  /** The edits after a world's newest version. None: nothing. In a form this Forge doesn't know: `NewerForm`. */
+  async edits(world: string): Promise<Slot | undefined> {
+    const d = await this.address(editsSlot(world)), e = (await this.read({ "#d": [d], limit: 4 }))[0];
+    return e && readEdits((await this.opened(e, editsSlot(world))).data);
+  }
+  /**
+   * Writes the edits after a version (`on`, with its names `made`), together with those another device left there. Give it
+   * all this device has: if two write at the same moment one is written over, and brings its own again the next time.
+   * What doesn't fit has to go into a version first. Off in this Forge: see streamed.ts.
+   */
+  async keepEdits(world: string, on: string, made: Made, edits: readonly EditRecord[]) {
+    if (!streamed.open) throw Error("Edits aren't written by this Forge.");
+    const had = await this.edits(world), has = holds(made);
+    if (had && had.on !== on && !covers(has, had.upTo)) throw new Newer("Another device saved a newer version. Open it first.");
+    const left = inOrder(had?.on === on ? had.edits : [], [...edits]).filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
+    await this.put(editsSlot(world), await packEdits(on, left));
   }
   async latest(address: string) {
     if (!isHex64(address)) throw Error("Invalid address.");
@@ -1214,14 +1456,30 @@ export async function resolveWorld(input: string, signer: Signer, latest = false
   }
   if (kind !== undefined && kind !== 1) throw Error("Not a Forge reference.");
   const filter = { ids: [id], kinds: [1], ...(author ? { authors: [author] } : {}) };
-  const got = author ? await askOwn(filter, author, { usual: DEFAULT_RELAYS }) : await queryRelays(DEFAULT_RELAYS, filter);
+  const asking = author ? askOwn(filter, author, { usual: DEFAULT_RELAYS }) : queryRelays(DEFAULT_RELAYS, filter);
+  // Whether its maker took it down is asked beside it: that way it costs next to nothing.
+  const early = author ? takenDown([{ id, pubkey: author }]) : undefined;
+  const got = await asking;
   const e = got.events.find((e) => e.id === id && (!author || e.pubkey === author));
   if (!e && kind === undefined && account(signer)) return new Cloud(signer).exact(id);
-  if (!e) throw Error("Could not find this Forge post.");
+  if (!e) {
+    if (early && (await within(early)).has(id)) throw new TakenDown(author!, id);
+    throw new Missing(id);
+  }
+  const gone = within(early ?? takenDown([e]));
   const original = await inspectPost(e);
-  if (!latest) return original.read();
+  if (!latest) {
+    // It begins to load meanwhile, and is shown only after the answer.
+    const doc = original.read();
+    doc.catch(() => {});
+    if ((await gone).has(id)) throw new TakenDown(e.pubkey, id, e);
+    return doc;
+  }
   const d = "forge-" + original.info.world;
-  const posts = await askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
+  const updates = askOwn({ authors: [e.pubkey], kinds: [1], "#d": [d], limit: 8 }, e.pubkey, { usual: DEFAULT_RELAYS });
+  updates.catch(() => {});
+  if ((await gone).has(id)) throw new TakenDown(e.pubkey, id, e);
+  const posts = await updates;
   const next = posts.events
     .filter(
       (p) =>
@@ -1235,8 +1493,11 @@ export async function resolveWorld(input: string, signer: Signer, latest = false
     .sort(newest);
   // Bound network work. A broken update must leave the pinned release usable.
   if (next.length) {
-    try {
-      return await openPost(next[0]);
+    const first = openPost(next[0]);
+    first.catch(() => {});
+    const old = await within(takenDown(next)), last = next.find((p) => !old.has(p.id));
+    if (last) try {
+      return await (last === next[0] ? first : openPost(last));
     } catch {
       /* use the pinned revision */
     }

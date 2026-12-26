@@ -28,14 +28,17 @@ import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { toolbar } from "./toolbar.js";
 import { desktopWelcome, mobileWelcome } from "./welcome.js";
+import { shutRows } from "./alone.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
+import { keepWorlds } from "./keep-it.js";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
 import { doorAt, readLevel, visit } from "./doors.js";
+import { visitedCard } from "./comment-straight.js";
 import { testMapAt, testMaps } from "./test-maps.js";
 import { arrive } from "./carried-test.js";
 import { costPages, costsBefore } from "./costs.js";
@@ -75,7 +78,7 @@ void startWorld({
   title: testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
-  ...(visiting ? {} : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
+  ...(visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
@@ -248,9 +251,11 @@ void startWorld({
     let failed = false;
     let offeredRetry = false;
     let stage = "world data";
-    void load
+    // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
+    void load.finally(() => kit.stands)
       .then(async (o) => {
         stage = "scene";
+        shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
         forge.stream=o.stream;
@@ -406,7 +411,9 @@ void startWorld({
         if (!visiting || testMap) {
           try {
             const {questTests}=await import("./quest-tests.js");
-            tests=questTests(kit,forge,testMap,came);
+            const each=questTests(kit,forge,testMap,came);
+            const house=testMap?undefined:(await import("./watch-house.js")).houseTest(kit,forge);
+            tests=now=>{each(now);house?.(now);};
           } catch { /* The tests are extra. The map and its tools work without them. */ }
         }
         updateHud = gameInterface(kit, forge, level);
@@ -463,6 +470,8 @@ void startWorld({
         eyeClear: () => forge?.eyeClearNow() ?? null,
         canStand: (x: number, z: number) => forge?.canStand(x, z) ?? false,
         signs: () => forge?.signTops() ?? null,
+        // A made-up builder beside the visitor, for a trial on this page. Nothing outside the page can reach it.
+        builder: async (name: string) => forge ? new (await import("./builder.js")).Builder(forge, kit, name) : null,
       },
     });
     return {
@@ -544,4 +553,5 @@ void startWorld({
 
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
-if (!visiting && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome();
+if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
+if (!visiting && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

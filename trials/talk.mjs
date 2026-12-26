@@ -5,6 +5,9 @@
 //   - Casual desk, by real mouse and keys: a click on them opens the panel; a number key chooses nothing; the wheel
 //     moves the mark and F says it; a click on a line says it; Escape leaves; walking away ends it.
 //   - Intense desk, by real keys: F facing them opens it; ↓ then F says the second line; ↑ held doesn't walk, W does.
+//   - Intense desk, by real clicks: with the mouse still free its pointer shows, a press on a reply says that one, and the
+//     mouse stays free; with the mouse the view's, a click says the lit reply, not before they have stood 0.6 s, one
+//     click one reply, never the click that opened it; and what stands behind them is used by none of these.
 //   - A phone, by real taps: a tap on them opens it, a tap on a line says it.
 //   - A made-up headset (iwer), into it by a real press: the trigger pointed at them opens it; a line pointed at is lit, and the trigger says
 //     it; the wrist menu still opens by its arch while it is up; walking away ends it.
@@ -231,7 +234,7 @@ try {
     await page.waitForTimeout(500);
     await page.keyboard.press("KeyF");
     const fOpen = await until(async () => ((await talk()).open ? await talk() : null), 5000);
-    check("intense: F facing them opens it, with the intense hint", !!fOpen && fOpen.way === "intense" && /F to say it/.test(fOpen.hint) && !/\d/.test(fOpen.hint), fOpen ?? (await talk()));
+    check("intense: F facing them opens it, with the intense hint", !!fOpen && fOpen.way === "intense" && /click or F to say it/.test(fOpen.hint) && !/\d/.test(fOpen.hint), fOpen ?? (await talk()));
     const where0 = await ev(() => window.__nswpTest.where());
     await page.keyboard.down("ArrowUp");
     await page.waitForTimeout(500);
@@ -250,6 +253,115 @@ try {
     const where2 = await ev(() => window.__nswpTest.where());
     check("intense: W still walks while it is open", Math.hypot(where2[0] - where1[0], where2[1] - where1[1]) > 0.05, { where1, where2 });
     check("intense: no page errors", errors.length === 0, errors);
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors, until, ev, onScreen, talk, line } = await open(false);
+    // ---- The intense way, by the mouse.
+    await ev(() => window.__nswpTest.fps.setEnabled(true));
+    await until(() => ev(() => window.__nswpTest.moving() === "intense"), 5000);
+    const locked = () => ev(() => !!document.pointerLockElement);
+    const says = async () => (await talk()).says;
+    // What a press reaches behind the replies: the view's own canvas, where what they hold hears its fire and a world
+    // hears its own presses. Each press heard there, with whether the mouse was the view's as it came.
+    await ev(() => {
+      window.__heard = [];
+      for (const by of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) document.querySelector("canvas").addEventListener(by, () => window.__heard.push(by));
+    });
+    const heard = () => ev(() => window.__heard.splice(0));
+    const look = (yaw, pitch) => ev(([yaw, pitch]) => window.__nswpTest.face(yaw, pitch), [yaw, pitch]);
+    const press = async () => { await page.mouse.down(); await page.mouse.up(); };
+    /** Turned so that the replies are in view, as somebody reading them stands. */
+    const toReplies = async () => {
+      await ev(() => {
+        const cam = window.__cam();
+        const p = window.__talk.whereIs(0);
+        const eyes = cam.getWorldPosition(cam.position.clone());
+        const dx = p[0] - eyes.x, dz = p[2] - eyes.z;
+        // A little to their left of it, so that no reply is under the dot.
+        window.__nswpTest.face((Math.atan2(-dx, -dz) * 180) / Math.PI + 22, -8);
+      });
+      await page.waitForTimeout(400);
+    };
+    // As the menu's row opens it: no press on the view, so the mouse is still free.
+    await ev(() => window.__talk.open());
+    await page.waitForTimeout(700);
+    const l1 = await onScreen(await line(1));
+    await page.mouse.move(l1.x + 6, l1.y);
+    await page.mouse.move(l1.x, l1.y);
+    await page.waitForTimeout(300);
+    const l1b = await onScreen(await line(1));
+    const free = { marked: (await talk()).marked, cursor: await ev(() => document.querySelector("canvas").style.cursor), moved: Math.hypot(l1b.x - l1.x, l1b.y - l1.y), locked: await locked() };
+    check("intense, mouse free: its pointer shows, the view holds still, and the reply under it is lit", free.marked === 1 && free.cursor !== "none" && free.moved < 3 && !free.locked, free);
+    await page.screenshot({ path: join(SHOTS, "talk-intense-mouse-free.png") });
+    await page.mouse.click(l1.x, l1.y);
+    const said1 = await until(async () => (await says()) === "Your guide, for now.", 4000);
+    await page.waitForTimeout(300);
+    const h1 = await heard();
+    check("intense, mouse free: a press on a reply says that one, and the mouse stays free", !!said1 && !(await locked()) && !h1.length, { talk: await talk(), locked: await locked(), h1 });
+    // A press beside the panel takes the mouse, and says nothing.
+    await page.mouse.click(60, 640);
+    const took = await until(locked, 5000);
+    check("intense: a press beside the replies takes the mouse and says nothing", !!took && (await says()) === "Your guide, for now.", { took, talk: await talk() });
+    await toReplies();
+    await page.waitForTimeout(700);
+    await heard();
+    await press();
+    const said2 = await until(async () => (await says()) === HELLO, 4000);
+    const h2 = await heard();
+    check("intense, mouse the view's: a click says the lit reply, and nothing behind it hears", !!said2 && !h2.length, { talk: await talk(), h2 });
+    await page.waitForTimeout(700);
+    await page.keyboard.press("ArrowDown");
+    const lit = (await talk()).marked;
+    await page.screenshot({ path: join(SHOTS, "talk-intense-mouse-taken.png") });
+    await press();
+    await press();
+    await page.waitForTimeout(400);
+    const twice = await talk();
+    const h3 = await heard();
+    check("intense: a double click says one reply, the lit one", lit === 1 && twice.open && twice.says === "Your guide, for now." && !h3.length, { lit, twice, h3 });
+    // Turned right round, the replies behind them: a click says nothing they can't see, and is still nobody else's.
+    await page.waitForTimeout(500);
+    const yaw = await ev(() => (window.__cam().parent.rotation.y * 180) / Math.PI);
+    await look(yaw + 180, 0);
+    await page.waitForTimeout(300);
+    await press();
+    await page.waitForTimeout(300);
+    const unseen = await talk();
+    const h4 = await heard();
+    check("intense: with the replies behind them a click says nothing, and nothing else hears it", unseen.open && unseen.says === "Your guide, for now." && !h4.length, { unseen, h4 });
+    // Leaving by a click on Goodbye; the next click is the world's again.
+    await toReplies();
+    for (let i = 0; i < 4 && (await talk()).lines[(await talk()).marked] !== "Goodbye."; i++) await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(300);
+    await press();
+    const bye = await until(async () => !(await talk()).open, 4000);
+    await page.waitForTimeout(300);
+    const h5 = await heard();
+    check("intense: a click on Goodbye leaves, and nothing behind it hears any of it", !!bye && !h5.length, { bye, h5, talk: await talk() });
+    await press();
+    await page.waitForTimeout(200);
+    const h6 = await heard();
+    check("intense: with no replies up a click is the world's, as ever", h6.join() === "pointerdown,mousedown,pointerup,mouseup,click", h6);
+    // A world whose own press opens the talk, held past the 0.6 s: it says nothing, and nor does one straight after.
+    await ev(() => document.querySelector("canvas").addEventListener("pointerdown", () => window.__talk.open(), { once: true }));
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const held = await talk();
+    check("intense: the press that opens it says nothing, however long it is held", held.open && held.says === HELLO, held);
+    await ev(() => window.__talk.close());
+    await ev(() => {
+      window.__talk.open();
+      const at = performance.now();
+      addEventListener("mouseup", () => { window.__gap = performance.now() - at; }, { once: true, capture: true });
+    });
+    await press();
+    await page.waitForTimeout(200);
+    const early = { ...(await talk()), gap: await ev(() => window.__gap) };
+    check("intense: a click before the replies have stood 0.6 s says nothing", early.open && early.says === HELLO && early.gap < 600, early);
+    check("intense, by the mouse: no page errors", errors.length === 0, errors);
     await ctx.close();
   }
   // ---- A phone.

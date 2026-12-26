@@ -20,6 +20,8 @@ const sources = files(src).map((f) => ({ file: relative(src, f).replaceAll("\\",
  * BitLogin's own page" takes the way out its question's part would (`vrAsideFor`, typed to `VrAsideWhy`).
  */
 const PLACES = [
+  // Their one yes to sending comments to their own agent sessions, on BitLogin's page and never on a card of the world's.
+  ["comment-tool.ts", "allow"],
   ["front-room.ts", "buy"],
   ["menu-press.ts", "file"],
   ["room-controls.ts", "allow"],

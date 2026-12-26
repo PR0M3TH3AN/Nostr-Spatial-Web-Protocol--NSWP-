@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { Forge } from "../src/forge.js";
 import { opening } from "../src/opening.js";
+import { defaultEntrance } from "../src/entities.js";
 import { AgentWorkshop, type Answer } from "../src/workshop.js";
 import { normalize, stateRoot } from "../src/voxel/recipe.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -12,6 +13,8 @@ import { memory } from "./device-memory.js";
 class Answering {
   onmessage!: (event: { data: MeshAnswer }) => void;
   postMessage({ job, keys }: MeshJob) {
+    // Told to give back what it keeps: no answer comes to that.
+    if (!keys) return;
     const points = new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0]);
     for (const key of keys) queueMicrotask(() => this.onmessage({ data: { job, key, fieldMs: 0, meshMs: 0, digest: null,
       mesh: { positions: points.slice(), normals: points.slice(), wear: new Uint8Array(3), paint: new Uint8Array(24), worn: false, indices: new Uint32Array([0, 1, 2]) } } }));
@@ -96,4 +99,33 @@ it("never builds while the world is tried out, and reads the bare ground", async
   expect(ground.steep).toBe(0);
   await build({ do: "place", kind: "floor", set: { x: 0, z: 0, w: 4, d: 4, y: ground.y } });
   expect(await w.run(tag, "ground", { x: 0, z: 0, w: 2, d: 2 })).toMatchObject({ lowest: ground.y, highest: ground.y, free: false });
+});
+
+it("sets somebody down at the first place that passes the arrival's check, also as a world opens, and moves nobody else", async () => {
+  const { f } = await forge(), move = vi.fn((change: () => void) => change());
+  (f as unknown as { kit: { editView: unknown } }).kit.editView = move;
+  const at = (x: number, yaw: number) => ({ ...defaultEntrance, x, z: 1000, yaw }), root = f.root, steep = at(9000, 0), good = at(2000, 90);
+  vi.spyOn(f, "checkEntrance").mockImplementation((s) => ({ ok: s!.x === 2000, count: 8, message: "", spots: [{ x: s!.x, y: 4000, z: s!.z, issue: "" }] }));
+  expect(f.arriveAt([steep])).toBeUndefined();
+  expect(move).not.toHaveBeenCalled();
+  expect(f.arriveAt([steep, good])).toBe(good);
+  expect(move).toHaveBeenCalledWith(expect.any(Function), [2, 1], 90, undefined);
+  expect([f.exploring, f.view.active, f.root]).toEqual([true, false, root]);
+  // The opening's own arrival gives way to it, and only while it is set.
+  move.mockClear();
+  f.arriving = { x: 2, z: 1, land: () => !!f.arriveAt([good]) };
+  f.arrivePublished();
+  expect(move.mock.calls.map((c) => (c as unknown[])[1])).toEqual([[2, 1]]);
+});
+
+it("leaves no step of a test in Undo, unless they changed the world themselves", async () => {
+  const { f, w, tag, build } = await forge();
+  await build(wall(0));
+  const restore = f.undoMark(), root = f.root;
+  await w.run(tag, "build", { id: "x", job: "t", steps: [wall(10)] });
+  await w.run(tag, "take_back", { id: "y", job: "t" });
+  expect(f.root).toBe(root);
+  restore();
+  await f.undo();
+  expect(f.recipe().studio?.blocks ?? []).toHaveLength(0);
 });

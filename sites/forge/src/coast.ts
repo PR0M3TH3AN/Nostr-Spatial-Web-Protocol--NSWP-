@@ -365,6 +365,16 @@ export class Coast {
     return r;
   }
   /**
+   * The water is the same and no ground beside it changed (`wets` in landing-job.ts): there is nothing to do but go on with
+   * this plan. The changed ground is read when the shore is next brought up to date. False: it has to look for itself.
+   */
+  goOn(plan: Landscape | undefined, keys: readonly string[]) {
+    if (!plan?.wet || !this.plan || plan.half !== this.half || this.staged || this.ready) return false;
+    this.stale(chunkColumns(keys, plan.half));
+    this.plan = plan;
+    return true;
+  }
+  /**
    * Bring the shore up to date. `keys` are the chunks whose ground changed, all of them where they are left out.
    * With `land`, a large map's ground is read exactly, and `water` says that the levels may have changed as well.
    */

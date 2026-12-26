@@ -67,9 +67,15 @@ export async function reviewTrial(page, mode, load, run, tools, inspector, hud, 
     assert.equal((await book()).draft.ink, "Aqua");
     assert.ok(!(await page.evaluate(() => window.__nswpTest.panels.keyboard.info().open)));
     if (!privateTrial) {
-      await press("Type it anew");
+      const spoken = "Welcome to the grove.";
+      await press("Change the words");
       await page.waitForFunction(() => window.__nswpTest.panels.keyboard.info().open);
-      for (const key of ["g", "r", "o", "v", "e", "enter"])
+      // What was said is there to be corrected, a letter goes to its end, and Clear starts over.
+      const typed = () => page.evaluate(() => window.__nswpTest.panels.keyboard.info().value);
+      assert.equal(await typed(), spoken);
+      await page.evaluate(() => window.__nswpTest.panels.keyboard.press("kb:s"));
+      assert.equal((await typed()).toLowerCase(), spoken.toLowerCase() + "s");
+      for (const key of ["clear", "g", "r", "o", "v", "e", "enter"])
         await page.evaluate(k => window.__nswpTest.panels.keyboard.press("kb:" + k), key);
       await page.waitForFunction(() => !window.__nswpTest.panels.keyboard.info().open &&
         window.__nswpTest.console.describe().buttons.includes("Save comment"));

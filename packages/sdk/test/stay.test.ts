@@ -74,6 +74,20 @@ describe("coming back from their own room, where the BitAgents row took them", (
     expect(createStay({ name: "/w/", storage: s, refreshed: false, now: () => T }).cameBack).toBe(false);
   });
 
+  it("tells a page that is going that they are coming back, only just after the mark, and only for its own", async () => {
+    const { goingToComeBack, markComingBack } = await import("../src/stay.js");
+    const s = store();
+    const at = (n: number, name = "/w/") => goingToComeBack({ name, storage: s, now: () => T + n });
+    createStay({ name: "/w/", storage: s, refreshed: false, now: () => T }).keep({ x: 1, z: 2, yaw: 0, headset: false });
+    expect(at(0)).toBe(false);
+    markComingBack({ name: "/w/", storage: s, now: () => T });
+    expect([at(0), at(20), at(21), at(0, "/other/")]).toEqual([true, true, false, false]);
+    // Asking leaves the mark for the arrival.
+    expect(createStay({ name: "/w/", storage: s, refreshed: false, now: () => T + 5 }).cameBack).toBe(true);
+    expect(at(5)).toBe(false);
+    expect(goingToComeBack({ name: "/w/", storage: null })).toBe(false);
+  });
+
   it("with nowhere kept, is no coming back", async () => {
     const { markComingBack } = await import("../src/stay.js");
     const s = store();

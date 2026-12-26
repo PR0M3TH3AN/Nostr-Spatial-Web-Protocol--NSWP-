@@ -29,6 +29,24 @@ export class Late extends Error {
     super(words);
   }
 }
+/** Something has to be read first and couldn't be just now. It waits, others go first, and the words are for the person. */
+export class Unsure extends Late {
+  /** `here`: the drawing itself could be read on this device. */
+  constructor(words: string, readonly here = true, after?: number) { super(words, after); }
+}
+/** It may never go by itself, or only once the person does something. It waits all the same, and they are told once. */
+export class Stuck extends Unsure {}
+/**
+ * BitLogin gave no signature: it said no, was closed, or didn't answer, and not because of its own limit (`Cloud.signed`
+ * tells them apart). Another try might put the question to the person again, so there is none until they press something.
+ */
+export class Unsigned extends Stuck {
+  constructor() { super("Account save unavailable. Wait a minute and try again."); }
+}
+/** The version this one goes over may have a table that isn't in it: see `withTable` in stream-open.ts. Nothing was written. */
+export class Untabled extends Late {
+  constructor(readonly event: string) { super("The last version has to be read first."); }
+}
 /** No relay took it, and at least one said the account has no more room: asking again soon wouldn't help. */
 export class Full extends Late {
   /** `after`: when there is room, where some was just made. */
@@ -52,6 +70,11 @@ export const saysFull = (answer: string) =>
 
 /** The account is full there, not the relay: "restricted: your 2 MB on BitRelay is full…" Only then does it help that an older version goes. */
 export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test(words(answer));
+/** How many bytes the account has there, where the answer says so: "your 2 MB on BitRelay is full…" */
+export function saysRoom(answer: string): number | undefined {
+  const mb = saysMine(answer) ? /\byour ([\d,]+(?:\.\d+)?) MB\b/i.exec(words(answer))?.[1] : undefined;
+  return mb ? Math.round(Number(mb.replaceAll(",", "")) * 1_000_000) || undefined : undefined;
+}
 /**
  * "auth-required: sign in as the author to use your BitLogin allowance": the free room that needs no signing in is used
  * up. It says the same when the day's saves are.
@@ -60,6 +83,11 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/**
+ * Why a save that failed waits. It leaves the list only when it is in the account, was deleted, or was read and is damaged;
+ * where another device's save is newer (nothing here) it is noted as one that stayed. Whatever else went wrong, it waits.
+ */
+export const waitsFor = (e: unknown): Late | undefined => e instanceof Newer ? undefined : e instanceof Late ? e : new Stuck(e instanceof Error ? e.message : "The save failed.");
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** When this browser last had saves signed, for an hour: BitLogin counts them, and doesn't say how many are left. */
@@ -229,6 +257,16 @@ export function readStayed(text: string | null): Stayed[] {
   try {
     const all: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+  } catch {
+    return [];
+  }
+}
+/** Versions in the account that BitRelay didn't take, the newest first, and why: heard while each was sent, and nowhere later. */
+export type Lacking = [world: string, root: string, why: "full" | "relay" | "today" | "later"];
+export function readLacking(text: string | null): Lacking[] {
+  try {
+    const all: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(all) ? all.filter((l): l is Lacking => Array.isArray(l) && l.length === 3 && validId(l[0]) && isHex64(l[1]) && ["full", "relay", "today", "later"].includes(l[2])).slice(0, MOST) : [];
   } catch {
     return [];
   }

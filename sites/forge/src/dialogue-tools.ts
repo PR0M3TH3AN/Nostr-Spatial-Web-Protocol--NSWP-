@@ -200,7 +200,7 @@ export function dialogueTools(
     const target = textTarget();
     return change((s) => target.write(s, v));
   };
-  button("text", "New line · 120 characters", write, line, { kind: "field", holds: () => lineText() ?? "" });
+  button("text", "Change the line · 120 characters", write, line, { kind: "field", holds: () => lineText() ?? "" });
   button("dictate", "Dictate line…", () => draft.begin(textTarget()), line);
   button(
     "inherit",
@@ -248,7 +248,7 @@ export function dialogueTools(
     () => line() && current()!.replies.length < maxReplies,
   );
   note("said", () => "Player · " + reply()!.say, choice);
-  button("words", "New reply · 56 characters", write, choice, { kind: "field", holds: () => reply()?.say ?? "" });
+  button("words", "Change the reply · 56 characters", write, choice, { kind: "field", holds: () => reply()?.say ?? "" });
   button("speak-reply", "Dictate reply…", () => draft.begin(textTarget()), choice);
   button(
     "target",

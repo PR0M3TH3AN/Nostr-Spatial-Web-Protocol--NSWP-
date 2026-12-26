@@ -1,12 +1,14 @@
 import { device } from "./device.js";
-import { unsaved, type Draft, type State } from "./drafts.js";
+import { earlier, stateOf, unsaved, type Draft, type State } from "./drafts.js";
+import { FORMAT, type Recipe } from "./voxel/recipe.js";
 import { pictureWorker } from "./world-pictures.js";
 
 /** Reads what this device keeps, away from the page's own work, and remembers it for the visit. */
 export function draftSearch() {
   const read = new Map<string, State | null>();
   let queue: Promise<unknown> = Promise.resolve();
-  async function look(prefix: string, known: Set<string>): Promise<Draft[]> {
+  /** All of them, each read once in a visit. */
+  async function states(prefix: string): Promise<State[]> {
     const roots = await device.roots(prefix), fresh = roots.filter((r) => !read.has(prefix + r));
     if (fresh.length) {
       // The older, small store is only the page's to read; the worker opens the large one itself.
@@ -27,12 +29,20 @@ export function draftSearch() {
         worker.terminate();
       }
     }
-    return unsaved(roots.map((r) => read.get(prefix + r)).filter((s) => !!s), known, device.getItem(prefix + "last"));
+    return roots.map((r) => read.get(prefix + r)).filter((s) => !!s);
   }
   /** One look at a time: a second one finds what the first has read. */
-  return (prefix: string, known: () => Set<string>) => {
-    const mine = queue.then(() => look(prefix, known()));
+  function look<T>(prefix: string, make: (all: State[]) => T): Promise<T> {
+    const mine = queue.then(() => states(prefix)).then(make);
     queue = mine.catch(() => {});
     return mine;
+  }
+  return {
+    unsaved: (prefix: string, known: () => Set<string>): Promise<Draft[]> => look(prefix, (all) => unsaved(all, known(), device.getItem(prefix + "last"))),
+    /** The kept drawings that this one goes on from. */
+    before: (prefix: string, root: string, recipe: () => Recipe): Promise<string[]> => look(prefix, (all) => {
+      const to = all.find((s) => s.root === root) ?? stateOf(root, JSON.stringify(recipe()), FORMAT);
+      return to ? earlier(all, to) : [];
+    }),
   };
 }

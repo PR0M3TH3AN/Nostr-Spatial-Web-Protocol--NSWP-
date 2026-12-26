@@ -1,6 +1,7 @@
 // Adaptive terrain. All coordinates here are metres in the recipe frame.
 // A patch is a column of 32-cell cubes. Resolve detail before sampling.
 import { profileHeight } from "./profile-height.js";
+import type { KeptHeights } from "./kept-heights.js";
 import { foundationChunks,bedChunks,chunkField, parseKey, strokeBox, hillRange, liftedBox } from "./field.js";
 import { meshChunk, type ChunkMesh } from "./mc.js";
 import type { Recipe, Stroke } from "./recipe.js";
@@ -183,9 +184,17 @@ export function terrainPlan(r: Recipe, focus: Focus[]) {
 // On mixed-resolution borders both meshes follow
 // one piecewise-linear profile, including extra horizontal crossings.
 // Preserve all vertical crossings on the matching volumetric edges.
-export function border(r:Recipe,p:Patch,m:ChunkMesh) {
-  const sampleHeight=profileHeight(r,p.x,p.z,p.span);
-  const h = (x:number,z:number)=>sampleHeight(Math.round(x*1000),Math.round(z*1000))/1000;
+export function border(r:Recipe,p:Patch,m:ChunkMesh,sampleHeight?:(x:number,z:number)=>number) {
+  if(p.edges.every(e=>e===.25))return;
+  sampleHeight??=profileHeight(r,p.x,p.z,p.span);
+  // Neighbouring points of a seam ask for the same few places.
+  const seen=new Map<number,number>();
+  const h = (x:number,z:number)=>{
+    const u=Math.round(x*1000),v=Math.round(z*1000),at=(u+1048576)*2097152+v+1048576;
+    let y=seen.get(at);
+    if(y===undefined)seen.set(at,y=sampleHeight!(u,v)/1000);
+    return y;
+  };
   const {positions:a,normals:n} = m;
   const volumes=p.volume ? index(r).volumes.filter(b=>
     b[0]<=(p.x+p.span+1)*1000 && b[3]>=(p.x-1)*1000 &&
@@ -212,9 +221,9 @@ export function border(r:Recipe,p:Patch,m:ChunkMesh) {
 // A distant profile is a height field. A direct grid avoids 35³ density
 // samples and extra marching-cubes vertices on distant hills. A one-sample
 // halo supplies gradients. Use the shared profile at all four edges.
-export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
+export function hillGrid(r:Recipe,p:Patch,keep?:KeptHeights):ChunkMesh {
   const cells=p.cells??32, step=p.span/cells, n=cells+1, stride=n+2;
-  const sampleHeight=profileHeight(r,p.x,p.z,p.span);
+  const sampleHeight=profileHeight(r,p.x,p.z,p.span,keep);
   const h=new Float64Array(stride*stride);
   for(let z=-1;z<=n;z++) for(let x=-1;x<=n;x++)
     h[(z+1)*stride+x+1]=sampleHeight((p.x+x*step)*1000,(p.z+z*step)*1000);
@@ -241,7 +250,7 @@ export function hillGrid(r:Recipe,p:Patch):ChunkMesh {
     }
   }
   const m={positions,normals,indices,relief,wear:new Uint8Array(n*n),key:[p.x/p.span,0,p.z/p.span].join()};
-  border(r,p,m);
+  border(r,p,m,sampleHeight);
   return m;
 }
 

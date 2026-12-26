@@ -1,8 +1,9 @@
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
+import { heldPress } from "./held-press.js";
 import { previewSky } from "./sky-controls.js";
 import { isStepRow, sliderStep, sliderText, stepped } from "./slider-steps.js";
 import { materialStyles, organizeMaterial } from "./material-panel.js";
-import { palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, type Focus } from "./workspace.js";
+import { palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { influence } from "./voxel/field.js";
 import type { Voice } from "nswp-sdk/three";
 import { commentVoice } from "./comment-voice.js";
@@ -226,9 +227,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     main.append(box);
   }
+  /** Where a thing made in the Studio gets its name. */
+  const nameField = () => main.querySelector<HTMLInputElement>('input[data-id="fg-studio-name"]');
   let talkPage="";
   const panelKey=()=>(focus??"")+talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
-    (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id:"");
+    (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id+(f.pen.choosing?":who":""):"");
   function render() {
     restoreSky();
     const section = c.view().sections.find((s) => s.id === (focus==="Settings"?"world-settings":"forge"));
@@ -244,6 +247,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     previous = panel;
     const key = (root.activeElement as HTMLElement | null)?.dataset.id;
     const old = new Map([...main.querySelectorAll("input")].map((i) => [i.dataset.id!, i.value]));
+    const field = nameField(), typed = field && field.value !== field.defaultValue ? field.value : undefined;
     host.toggleAttribute("data-layout", !composing && f.panel==="hud" && !!f.blockout.state.game?.pieces.length);
     kitColours(host, f.panel === "comments", c.theme);
     heading.textContent =
@@ -291,13 +295,13 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (isStepRow(id)) continue;
       // Its own button stands beside Undo on every screen.
       if (id === "forge-delete") continue;
-      if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-continue|fg-blank)$/.test(id)) continue;
+      if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-newer|fg-continue.*|fg-blank)$/.test(id)) continue;
       if (compact && /^(fg-(tab-.+|build-(wall|room|floor|path|select)|lighting-(light|select)|release|smooth|erode|trace|align|free|turn|cutaway|strength|pattern)|forge-(add|dig))$/.test(id)) continue;
       if (compact && f.panel === "terrain" && id.startsWith("fg-plant-") && current !== "plant" && current!=="land") continue;
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
-      const title = focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
+      const title = focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|name|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-room-wall-/.test(id) ? "Walls & openings" :
         /^fg-skin-/.test(id) ? "Wall material" :
@@ -311,7 +315,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       buckets.get(title)!.push(item);
     }
     const materialOpen=section.items.some(r=>r.id==="fg-mat-slot");
-    const order = focus==="Sky" ? skyGroups : focus==="Water" ? [riverGroup,"Brush","","Waves & banks"] : focus ? ["Roads","","Use controls","Selected finish","Brush","Waves & banks","Wind","Material editor","Terrain rules","Weather"] : f.panel==="studio" ? ["","Mesh","Hand grip","Placement","Transform","Files","Account"] : [...(materialOpen?["Materials"]:[]),"Species", "Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
+    const order = focus==="Sky" ? skyGroups : focus==="Water" ? [riverGroup,pondGroup,"Brush","","Waves & banks"] : focus ? ["Roads","","Use controls","Selected finish","Brush","Waves & banks","Wind","Material editor","Terrain rules","Weather"] : f.panel==="studio" ? ["","Mesh","Hand grip","Placement","Transform","Files","Account"] : [...(materialOpen?["Materials"]:[]),"Species", "Transform", "Architecture", "Brush", "Plants", "Materials", "Settings", "Environment"];
     for (const [title, items] of [...buckets].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
       if (title) {
         const h = document.createElement("h3");
@@ -402,6 +406,14 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           input.dataset.id = row.id;
           input.value = (samePanel ? old.get(row.id) : "") ?? "";
           input.autocomplete = "off";
+          const naming = row.id === "fg-studio-name";
+          if (naming) {
+            // The name stands in its field; half-typed words stay in it, through a new drawing too.
+            input.defaultValue = row.holds ?? "";
+            input.value = (samePanel ? typed : undefined) ?? input.defaultValue;
+            input.placeholder = "e.g. Reading lamp";
+            input.maxLength = 60;
+          }
           if (row.id === "fg-comment-save") {
             input.placeholder = "What should change here?";
             input.maxLength = 500;
@@ -416,6 +428,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
               stopVoice();
               input.blur();
               c.run(row.id,input.value);
+            }else if (naming) {
+              if (input.value === input.defaultValue || c.run(row.id, input.value)) input.blur();
             }else if (c.run(row.id, input.value)) input.value = "";
           };
           form.append(label, input, apply);
@@ -503,7 +517,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           b.append(title,preview);
           if (line) b.title = line.replies.map(r=>r.say+" → "+r.to).join("\n") || "End";
         } else b.append(row.label);
+        // A few words under it, as the headset's menu draws them.
+        if (row.detail && row.id.startsWith("fg-comment-")) {
+          const under=document.createElement("small");
+          under.textContent=row.detail;
+          under.style.cssText="display:block;opacity:.78;font-size:12px";
+          b.append(under);
+        }
         b.onclick = () => {
+          // What a pond or river can be told stands at the top.
+          if (/^fg-land-(pond|river)$/.test(row.id)) main.scrollTop = 0;
           if (row.kind === "copy") {
             if (row.copy)
               void navigator.clipboard.writeText(row.copy).then(
@@ -513,6 +536,12 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             return;
           }
           b.blur();
+          // A name typed and not yet entered counts for whatever is pressed next. The rows run in the order they are asked to, a
+          // moment later, so what was typed is known here and not yet to the Studio.
+          const naming = row.id.startsWith("fg-studio-") ? nameField() : null;
+          if (naming?.value.trim() && naming.value !== naming.defaultValue) {
+            if (c.run(naming.dataset.id!, naming.value)) naming.defaultValue = naming.value;
+          } else if (row.id === "fg-studio-public" && f.bench?.unnamed) queueMicrotask(() => nameField()?.focus());
           if (c.run(row.id) && ["fg-studio-place", "fg-comment-login", "fg-explore", "fg-spawn-test", "forge-walk", "forge-view", "fg-release"].includes(row.id))
             dismiss();
         };
@@ -537,7 +566,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
     dirty = false;
   }
+  const held = heldPress(host, window, () => update());
   function update() {
+    if (held()) return;
     if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
     if (
       !host.hidden &&

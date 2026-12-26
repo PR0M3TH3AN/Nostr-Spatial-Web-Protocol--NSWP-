@@ -3,6 +3,7 @@ import { runningBuild } from "nswp-sdk/three";
 import { loadTest, partsOf, vrOf, workAdded, type Parts, type Steps } from "./added-load.js";
 import type { Order } from "./ground-order.js";
 import { costSent, type CostPart } from "./costs.js";
+import { shadowsSent, type ShadowPart } from "./shadow-test.js";
 import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
@@ -391,6 +392,15 @@ export function costReport(r: Readout, more: Measured, parts: readonly CostPart[
   const { keep: _, rows: __, overlapFrames: ___, viewAngles: ____, ...top } = whole;
   return { ...top, v: 10 as const, test: "costs" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
 }
+/** "Sun shadows": what is said of a run, then each page's picture and its 18 steps. */
+export function shadowReport(r: Readout, more: Measured, parts: readonly ShadowPart[], choice: { ran: Ran }, build = runningBuild()) {
+  const sent = shadowsSent(parts), [first] = parts;
+  const whole = sent && r.mapName === "bellwater640" && speedReport(r, { ...more, drawn: first!.drawn, visit: first!.visit, graphics: "bitbrowser" }, { ...choice, keep: false }, build);
+  if (!whole) return;
+  const { keep: _, rows: __, overlapFrames: ___, viewAngles: ____, ...top } = whole;
+  return { ...top, v: 12 as const, test: "shadows" as const, map: "bellwater640" as const, graphics: "bitbrowser" as const, ...sent };
+}
+export type ShadowReport = NonNullable<ReturnType<typeof shadowReport>>;
 export type CostReport = NonNullable<ReturnType<typeof costReport>>;
 export type SizeReport = NonNullable<ReturnType<typeof sizeReport>>;
 export type OrderReport = NonNullable<ReturnType<typeof orderReport>>;
@@ -411,13 +421,13 @@ export class SpeedShare {
   private result?: Result;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
   /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
-  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[], costs?: CostPart[]) {
+  offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[], costs?: CostPart[], shadows?: ShadowPart[]) {
     this.clear();
     if (!speedAllowed(this.forge, sample)) return;
     const run = { readout, when: new Date() }, ran = this.ran(run);
     // The added-load test goes nowhere until its switch is on, and then only from a browser that has sent a speed test before.
-    const closed = !sizes && !costs && !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
-    const body = closed ? undefined : costs ? costReport(readout, more, costs, { ran }) : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
+    const closed = !sizes && !costs && !shadows && !!more.steps && (!loadTest.send || !sentBefore() || !sharing.on);
+    const body = closed ? undefined : shadows ? shadowReport(readout, more, shadows, { ran }) : costs ? costReport(readout, more, costs, { ran }) : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
     const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });

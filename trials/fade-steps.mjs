@@ -110,8 +110,10 @@ try {
 
   r.refused = [...refused];
   r.errors = errors;
-  // The world looks for a sign-in address (bitlogin.network), refused here as everything else is: listed, not a fault.
-  want("10 nothing was reached but this machine, and no page threw", [r.refused.filter((o) => o !== "https://bitlogin.network"), r.errors], [[], []]);
+  // The world looks for a sign-in address (bitlogin.network), and the kit for a room's way through strict networks
+  // (`ICE_FROM`, packages/sdk/src/room.ts). Both refused here as everything else is: listed, not a fault.
+  const asked = ["https://bitlogin.network", "https://bitblocks-ice.bitunlock.workers.dev"];
+  want("10 nothing was reached but this machine, and no page threw", [r.refused.filter((o) => !asked.includes(o)), r.errors], [[], []]);
 } catch (e) {
   bad.push(`the walk stopped: ${String(e).slice(0, 400)}`);
 } finally {

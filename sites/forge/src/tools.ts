@@ -1,3 +1,5 @@
+import { whole } from "./day-names.js";
+import { PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { newKinds } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -69,7 +71,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
-      f.panel==="nature" ? "Paint a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
+      f.panel==="nature" ? "Draw around a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
@@ -83,9 +85,19 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
           : "Hold trigger or drag to sculpt. Grip or drag in God’s eye to move. Spread grips, pinch or scroll to zoom."),
   });
+  // On the wrist the name and where it is kept stand on top of the Editor's own page. Out of a headset the bar has them (kept-bar.ts).
+  const kept = () => (f.inXR ? f.keeping?.said() : undefined);
   const actions: UiAction[] = [
-    { id: "fg-continue", label: "Continue your world", section: "forge", icon: "rewind",
-      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.resume() },
+    { id: "fg-kept", kind: "line", section: "forge", tone: () => kept()?.warn ? "warn" : "normal", label: () => { const s = kept(); return s ? whole(s.name) + (s.line ? " · " + s.line : "") : ""; }, hidden: () => !kept(), act() {} },
+    { id: "fg-kept-more", kind: "line", section: "forge", label: () => kept()?.more ?? "", hidden: () => !kept()?.presses.length || !kept()!.more, act() {} },
+    ...(Object.keys(PRESSES) as Press[]).map((p): UiAction => ({ id: "fg-kept-" + p, section: "forge", icon: p === "sign-in" ? "key" : p === "save" ? "save" : "folder", label: PRESSES[p],
+      hidden: () => !kept()?.presses.includes(p), act: () => f.keeping?.press(p) })),
+    { id: "fg-newer", kind: "line", section: "forge", label: () => f.startOffer?.now().said ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().said, act() {} },
+    { id: "fg-continue", label: () => f.startOffer?.now().go ?? "", picture: () => (f.startOffer?.now().named && f.startOffer.picture()) || null, section: "forge", icon: "rewind",
+      hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.go() },
+    { id: "fg-continue-small", kind: "line", section: "forge", label: () => f.startOffer?.now().small ?? "", hidden: () => !f.startOffer?.visible() || !f.startOffer.now().small, act() {} },
+    { id: "fg-continue-here", label: () => f.startOffer?.now().other ?? "", section: "forge", icon: "folder",
+      hidden: () => !f.startOffer?.visible() || !f.startOffer.now().other, act: () => f.startOffer?.other() },
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
@@ -845,10 +857,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-water-style",label:()=>"Look · "+water(),act:()=>change(s=>{
     s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
   })});
-  land("pond","Paint pond");land("river","River & falls");land("drain","Drain");
+  land("pond","Pond");land("river","River & falls");land("drain","Drain");
   const pond = () => b.tool==="land" && b.layer==="pond";
-  add({id:"fg-water-outline",label:()=>b.enclosePond?"Trace shoreline · On":"Trace shoreline · Off",
-    hidden:()=>!pond(),on:()=>b.enclosePond,act(){b.enclosePond=!b.enclosePond;}});
+  for(const [id,label,outline] of [["outline","Draw the outline",true],["brush","Brush",false]] as const)
+    add({id:"fg-water-"+id,label,hidden:()=>!pond(),on:()=>b.enclosePond===outline,act(){b.enclosePond=outline;}});
+  add({id:"fg-water-pond-help",kind:"line",hidden:()=>!pond(),act(){},
+    label:()=>b.enclosePond?"Draw around it and let go.":"Drag to paint water along your line."});
   const lastPond=(s=b.state)=>{
     const marks=s.marks;
     if(marks)for(let i=marks.length-1;i>=0;i--)if(marks[i].enclosed)return marks[i];
@@ -1171,6 +1185,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
   section = "comments";
   f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
+  f.pen.straight.controls = c;
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));

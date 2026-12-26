@@ -4,7 +4,13 @@
   something. But I want it to work like where I can draw it out and it will fill in that outline with a pond from the shape I
   drew. It should default to non-wave flat water. And something other than ocean water colors."
 - **Who:** the Forge session.
-- **State (2026-12-24):** the cause was read in the code, not tried in a browser. Nothing is built.
+- **State (2026-12-24):** live since 2026-12-24, Forge 5c6571a6 (PR 2453), not yet tried on a Quest. The outline is the first choice, the water flat and
+  fresh. A painted pond gets the same water, but still takes its level from where the brush began. The trial is
+  `trials/forge-draw-pond.mjs`.
+- **For the next change of the saved form** (the BitPortal Orchestrator, 24 December): from ten metres away a pond looks grey, because
+  it mirrors the sky as strongly as the sea does. A weaker mirror for one water needs a new saved setting, so it goes in with the next
+  form that changes anyway, not with one of its own.
+- **For later:** on a steep hill the bank that holds the water up looks ugly. It can stay for now.
 - **Related:** [forge-river-lake-sea](forge-river-lake-sea.md), [forge-water](forge-water.md).
 
 ## Why it goes wrong today

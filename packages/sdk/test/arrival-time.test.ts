@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 const world = async () => {
-  const { watchArrival, onArrivalTimed } = await import("../src/arrival-time.js");
+  const { timeArrival, onArrivalTimed } = await import("../src/arrival-time.js");
   const { takeNotes } = await import("../src/noted.js");
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
@@ -50,13 +50,13 @@ const world = async () => {
   const heard: [string, number][] = [];
   const noted: unknown[] = [];
   takeNotes((event, values) => void noted.push([event, values]));
-  watchArrival(renderer, scene, camera);
+  timeArrival(renderer, scene, camera);
   onArrivalTimed((figure, ms) => void heard.push([figure, ms]));
   const draw = (at: number, through: THREE.Camera = xr.isPresenting ? eyes : camera) => {
     now = at;
     scene.onAfterRender(renderer, scene, through, null as never, null as never, null as never);
   };
-  return { xr, draw, heard, noted, onArrivalTimed };
+  return { scene, camera, renderer, xr, draw, heard, noted, onArrivalTimed };
 };
 const wait = (ms: number) => vi.advanceTimersByTime(ms);
 
@@ -86,6 +86,25 @@ describe("how long an arrival takes", () => {
     tellTasks!([{ startTime: 800, duration: 100 }, { startTime: 1300, duration: 70 }]);
     wait(10_700);
     expect(heard).toEqual([["drawn", 700], ["headset", 1200], ["busy", 70]]);
+  });
+
+  it("doesn't take the making ready behind the stars for a picture, nor count its work as busy", async () => {
+    const { sceneFrames, onSceneFrameEnd } = await import("../src/scene-frame.js");
+    const { scene, camera, renderer, xr, draw, heard } = await world();
+    let putBack = 0;
+    onSceneFrameEnd(scene, () => void putBack++);
+    // What warm.ts does while the stars are up: all that is run before and after a drawing, with nothing drawn.
+    now = 900;
+    const { before, after } = sceneFrames(scene);
+    for (const run of [...before, ...after]) run(renderer, scene, camera);
+    expect(putBack).toBe(1); // what puts something back is still run
+    wait(11_000); // a long way in, and still no picture
+    expect(heard).toEqual([]);
+    xr.isPresenting = true;
+    draw(12_000);
+    tellTasks!([{ startTime: 950, duration: 400 }, { startTime: 12_100, duration: 70 }]);
+    wait(10_700);
+    expect(heard).toEqual([["drawn", 12_000], ["headset", 12_000], ["busy", 70]]);
   });
 
   it("is both at once where the headset has the first picture", async () => {

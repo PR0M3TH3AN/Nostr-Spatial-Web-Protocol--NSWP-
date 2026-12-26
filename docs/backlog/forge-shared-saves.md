@@ -18,6 +18,30 @@
   [forge-delete-comments-keyboard-saves](forge-delete-comments-keyboard-saves.md), the study
   [forge-edit-from-inside](../plans/forge-edit-from-inside.md) and [districts and buildings](../plans/forge-districts-and-buildings.md).
 
+## Live since 2026-12-25: a save stands in two places
+
+Forge f98a2023 (NSWP 2569). A world saved to the account is signed records on relays. When only one relay had taken a save, nothing sent it on.
+
+- After a save the page looks which relays said they have each record. Where only one has it, the Forge sends the same signed record to others by itself, also at the next visit. Nobody signs anything again.
+- Saves from before are looked at too: the newest version of each world first, then the named ones, then the rest. That happens while the page is open and nobody plays or shapes.
+- What was deleted or taken down doesn't come back, and an older record never goes where a newer one stands.
+- A version that no relay takes steps aside for a while, so that it doesn't hold up the others.
+- The line beside the world's name says "On its way" while only one relay has it. After a day: "In your account, one copy only", with **Save to Files**.
+
+Tried with made-up relays only. An ordinary save of five records took 4.8 seconds until "In your account" in Chrome on the desktop.
+
+## Live since 2026-12-25, late: saves use the person's own BitRelay storage
+
+Forge d6cda275 (NSWP 2574, with the kit's 2570 and 2575).
+
+- A save goes to BitRelay through BitLogin, so that it counts towards the person's own storage there. While BitRelay is still taking it in, the page says "Saved. More copies are on their way."
+- Saves from before go there too, by themselves: the newest version of each world, then the named ones, forty records a visit at most, and only while nobody plays, builds or saves. The other older versions stay on the public relays.
+- When that storage is full, or no more goes that day, it stops. Nothing is cleared for it, and nobody is asked anything.
+- At the end of a save the page says "Checking that it's all there."
+- "Go to your agents" keeps the drawing first, and the way back opens the same world again.
+
+Tried with made-up relays and a made-up account only, on the desktop; not on a Quest.
+
 ## What is there today
 
 | | Today |

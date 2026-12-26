@@ -9,7 +9,8 @@
 - **State (2026-12-24):** asked, for soon. Nothing is built. The way to build it below is Forge's proposal.
 - **Related:** the same wish for forests is in [forge-engine-areas](forge-engine-areas.md) ("a photoshop brush feeling",
   2026-12-21) and shares this brush. [forge-pbr-materials](forge-pbr-materials.md),
-  [forge-walk-brush](forge-walk-brush.md), [forge-smaller-worlds](forge-smaller-worlds.md).
+  [forge-walk-brush](forge-walk-brush.md), [forge-smaller-worlds](forge-smaller-worlds.md),
+  [forge-parallax-depth](forge-parallax-depth.md) (builds on the fine detail layer).
 
 ## 1. The brush
 
