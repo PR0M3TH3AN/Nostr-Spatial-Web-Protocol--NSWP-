@@ -4,6 +4,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A thing for sale is never treated as free** (`saysForSale` in the core; `createSelling`, `createPaidShown`, the Bag, "Your look"). Where a thing's
+  note says any word of a sale and this kit can't sell it, whether it can't read that sale or sells nothing itself, the Bag says "This world can't sell
+  this yet." It can be looked at, and tried on the preview, and only someone who has it holds or wears it. On others it is drawn beside a proof, as paid
+  things are. A thing with no such words is free, as before. Worlds and engines get this without a line of their own. For a page that uses the answers:
+  `SaleAnswer` has `not-here`, `yours` may have no `thing`, and `createPaidShown` no longer takes `open` or `platform`.
+  Where their sign-in address gives no answer to whether they have it, that is never taken for a no: it is asked again by itself, and at once when they
+  press Hold, Wear or **Check again**. What they arrived wearing goes back on once the answer is there. (`haveAnswer` of the signer, `SaleAnswer`'s `waits`.)
 - **`nswp sign-world` refuses a name written slightly wrong** (`worldFieldIssue`, `packages/core/src/world-fields.ts`). What an announcement doesn't know is
   passed over, so `acces` for `access` announced a paid world as free, and `by_invitation` for `byInvitation` one by invitation as open. Now it says which
   name was meant, and signs nothing. A site's own names in `world.json` (`music`, `sky`) are passed over as before.

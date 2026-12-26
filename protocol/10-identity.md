@@ -1143,7 +1143,7 @@ the signed note itself, to anyone, cached five minutes.
   others.
 
 **A paid thing held or worn shows its proof** (settled 2026-12-03; built
-in the kit, closed by `SELLING_OPEN`: `proof:` in a room, [NSWP-06](06-rooms.md);
+in the kit: `proof:` in a room, [NSWP-06](06-rooms.md);
 `createPaidShown`; `docs/plans/selling-a-paid-item-and-skin.md` and
 `docs/plans/selling-what-a-world-learns.md`). Others are never handed the
 receipt itself: it names the order, the payments, the shares and the terms,
@@ -1547,6 +1547,15 @@ a world's) is then the listing, and names each platform that may sell it:
 ```
 ["nswp:platform", <the platform's key>]
 ```
+
+**A note that speaks of a sale is never free.** A price (other than `0`), an
+`nswp:platform`, an `nswp:share`, an `nswp:term` or any `br:` tag on a
+thing's note says it is for sale (the kit's `saysForSale`). A reader that
+can't read that sale, or sells nothing itself, shows the thing as for sale
+and not sold there. It lets nobody hold, wear or show it but someone with a
+receipt for it, and never takes "I can't read this" for "it costs nothing":
+a note may be written by rules newer than its reader. A maker who gives a
+thing away takes those tags off.
 
 One tag for each platform. A note with none is sold by nobody but its
 maker. Under a platform, the platform is the **seller**, and the maker is

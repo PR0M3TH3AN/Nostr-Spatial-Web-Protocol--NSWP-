@@ -7,7 +7,7 @@
  * do, which is why what a visitor holds is told to the room, and why what someone else's item sends out reaches
  * them: none of that is written again here.
  */
-import { cleanItemLists, cleanItemsRule, type ItemLists, ENTRY_PLACES_LEAST, entryPlaces, pickEntryPlace, type EntryPlace, SELLING_OPEN } from "@nswp/core";
+import { cleanItemLists, cleanItemsRule, type ItemLists, ENTRY_PLACES_LEAST, entryPlaces, pickEntryPlace, type EntryPlace } from "@nswp/core";
 import { createCancelled } from "./cancelled.js";
 import { createPaidShown } from "./paid-shown.js";
 import type { Selling } from "./selling.js";
@@ -95,10 +95,9 @@ export function enginePresence(): Presence | null {
   } as unknown as Items;
   presence = createPresence({
     // Paid things others hold or wear: drawn only beside a proof that checks out, the same as in the Three.js kit
-    // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof. Closed while the
-    // kit's SELLING_OPEN is false, as all selling is: then every thing is drawn as always.
+    // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof.
     // And this visitor's own: said to the room only with its proof, and not at all where they don't show what they bought.
-    ...(SELLING_OPEN ? { paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled(), open: true }), ownPaid: (item: string) => ownSelling?.own(item) ?? null, showsBought } : {}),
+    paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled() }), ownPaid: (item: string) => ownSelling?.own(item) ?? null, showsBought,
     // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, unless its add-on said it draws
     // the Docent (`people({ docent: true })`, docs/plans/godot-docent.md). Asked each time someone is dressed.
     get figure() {
