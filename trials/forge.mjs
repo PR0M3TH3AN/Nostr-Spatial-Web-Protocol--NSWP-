@@ -3373,7 +3373,12 @@ async function worldTrials() {
       await gate;
       await route.fallback();
     });
-    const h=await open(ctx,"?recipe=/examples/fern-falls.json");
+    const h=await open(ctx,fernBench?"?recipe=/examples/fern-falls.json":"");
+    const press=id=>h.ev(id=>window.__nswpTest.controls.run(id),id);
+    if(!fernBench){
+      check("My Worlds opens Fern Falls",await press("fg-test-fern"));
+      await h.until(async()=>{const f=await h.forge();return f?.ready && f.root?.startsWith("72962be2") && !f.overview;},45000);
+    }
     const {page,ev,shot,frames}=h;
     const map=await ev(()=>window.__forge.recipe());
     check("Fern Falls opens with all eight editable designs",Object.keys(map.studio?.paint?.garden??{}).length===8,map.format);
@@ -3391,7 +3396,7 @@ async function worldTrials() {
     },loading);
     await h.until(async()=>Object.keys(await plants(!fernBench)).length>=4,15000);
     await shot("tree-forest");
-    await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:9000});
+    if(fernBench)await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:9000});
     await h.until(async()=>!(await h.forge()).overview,15000);
     if(!fernBench){
       try{
@@ -3408,6 +3413,17 @@ async function worldTrials() {
       if(!visible)throw Error("Wait for every design before timing");
       const {compareFern}=await import("./forge-fern-benchmark.mjs");
       await compareFern(h,check);
+    }
+    if(!fernBench){
+      const running=()=>ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds").items.some(i=>i.id==="fg-fern-test" && i.label==="Stop speed test"));
+      for(const suffix of ["","-off"]){
+        const started=await press("fg-fern-test"+suffix);
+        await frames(5);
+        check("Started LOD "+(suffix?"off":"on")+" in My Worlds",started && await running());
+        await press("fg-fern-test");
+        await frames(3);
+        check("Stop returns to both choices",!(await running()));
+      }
     }
     check("Fern Falls WebGL clean",!h.errors.length,h.errors.slice(0,3));
     await ctx.close();

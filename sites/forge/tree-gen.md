@@ -2,6 +2,10 @@
 
 [Integration brief](../../docs/backlog/forge-tree-gen-studio.md) · [Forge work list](../../docs/todo/forge.md#plants-scatter-and-models)
 
+## Compare Fern Falls on Quest
+
+Open My Worlds, then Fern Falls under Performance tests. The map opens in Play. In My Worlds run Mid-range LOD on, then off. Stand at the same spawn and look toward the falls for both runs. Wait for the result before starting the next one. Each test waits for the eight designs, settles, then records 30 seconds. The test temporarily uses detailed trees and baked ground and restores the previous settings even when stopped. The Share test results switch applies to both runs. Editing invalidates the comparison until the original map is reopened.
+
 ## Try the preview
 
 Build the kit dependencies as usual. From the repository root, run these under the shared build lock.
@@ -43,7 +47,7 @@ This is an uncapped, single-view desktop comparison. The test reads one pixel af
 
 The original 11 packed indices are unchanged. A world may use 26 tree designs and 26 low plant designs, plus the existing eight unique specimens. An empty slot allocates no worker or draw resources. The shared design is a small integer record in `paint.garden`. A specimen has a local `form`. A painted wood uses one existing `sow` v1 mark with weighted species. Geometry, generated pictures and code stay out of saves. The existing terrain, water, building clearance, size and regional limits apply. This adapter uses Forge's height range, so very tall specimens and short plants can differ from botanical size. Aquatic entries use the regular planting checks.
 
-Format 25 is shared with the Forge team's packed-size work. Coordinate the combined reader with that team before merging. A missing rule means rule 1. Future model IDs, variants, controls and rules require a newer feature level so older readers offer a reload. If a generator update changes existing shapes, retain the old generator and select the new one only for the new rule. Do not regenerate old worlds on load. A small layer and variant count table is enough for terrain validation.
+The Tree Gen reader uses format 25 first. The packed-size reader needs a later number. A missing rule means rule 1. Future model IDs, variants, controls and rules require a newer feature level so older readers offer a reload. If a generator update changes existing shapes, retain the old generator and select the new one only for the new rule. Do not regenerate old worlds on load. A small layer and variant count table is enough for terrain validation.
 
 One lazy module worker grows each active design once per planting, coalesces pending slider edits and transfers geometry and image buffers. Pending Tree Gen designs show their own distant pictures. The preview build makes a compressed pack for the eight Fern Falls designs, fetched only for matching recipes. Returning designs can reuse up to eight recent pictures (4 MiB total, CPU only). A new design without a picture waits for its worker. If the worker stops, the queue retries once. A missing design never falls back to a generic oak or fern. Existing authored low-poly varieties remain available. The height used by the ground and collisions is decided before drawing. A finished mesh changes neither ground contacts nor saved plant decisions. The performance monitor waits for pending generation.
 

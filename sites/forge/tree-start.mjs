@@ -1,4 +1,4 @@
-// Preview builds only. Take the same views of the same full geometry as
+// Take the same views of the same full geometry as
 // the worker, at a smaller texture size. No mesh or generator in app.js.
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";

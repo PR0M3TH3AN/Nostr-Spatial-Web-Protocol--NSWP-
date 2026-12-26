@@ -1,3 +1,5 @@
+import { fernRoot } from "../src/fern.js";
+import { stateRoot as fernHash } from "../src/voxel/recipe.js";
 import {readFileSync} from "node:fs";
 import {it,expect} from "vitest";
 import {openPlant,openWood,plantFile,woodFile} from "../src/tree-files.js";
@@ -9,9 +11,10 @@ import {checked} from "../src/library.js";
 import {Landscape} from "../src/landscape.js";
 
 const text=(file:string)=>readFileSync(new URL("../examples/fern-falls"+file+".json",import.meta.url),"utf8");
-it("transfers all eight Fern Falls plants without replacing an existing design or its paint",()=>{
+it("transfers all eight Fern Falls plants without replacing an existing design or its paint",async()=>{
   const map=checked(JSON.parse(text(""))),s=map.studio!;
   expect(map.format).toBe(25);
+  expect(await fernHash(map)).toBe(fernRoot);
   const wood=openWood(text(".wood"),{});
   expect(s.paint!.garden).toEqual(wood.next);
   expect(s.marks!.find(m=>m.sow)?.sow).toEqual(wood.sow);

@@ -71,7 +71,7 @@ writeFileSync(join(out,"pump-dusk.json"),JSON.stringify(pumpHouse(true)));
 writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
 writeFileSync(join(out,"split-falls.json"),JSON.stringify(splitFalls()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
-if(process.argv.includes("--tree-gen"))cpSync(join(dir,"examples"),join(out,"examples"),{recursive:true});
+cpSync(join(dir,"examples"),join(out,"examples"),{recursive:true});
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));
 // Explicitly enabled only on the operator's machine. Standard builds and CI
@@ -107,7 +107,8 @@ if(process.argv.includes("--tree-gen")){
   for(const file of ["NOTICE.md","LICENSE-2.0.txt"])
     cpSync(join(dir,"vendor/tree-gen/editor/tree-prompt",file),join(out,"tree-prompt-"+file));
 }
-const treeStart=process.argv.includes("--tree-gen")?(await import("./tree-start.mjs")).starter(out):null;
+const {tsImport}=await import("tsx/esm/api");
+const treeStart=(await tsImport("./tree-start.mjs",import.meta.url)).starter(out);
 const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-worker.js"))).digest("hex").slice(0,16);
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
