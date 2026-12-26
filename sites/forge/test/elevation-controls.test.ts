@@ -1,6 +1,6 @@
 import { expect,it,vi } from "vitest";
 import type { Controls, UiAction, UiItemView } from "nswp-sdk/ui";
-import { draggingElevation, elevationControls, elevationRow } from "../src/elevation-controls.js";
+import { draggingElevation, elevationControls, elevationRow, turnModel } from "../src/elevation-controls.js";
 import { identityCurve, readCurve, type ElevationCurve } from "../src/voxel/elevation-curve.js";
 import type { Forge } from "../src/forge.js";
 import { Wrist } from "../src/wrist.js";
@@ -116,4 +116,14 @@ it("restores the previous sea level only inside the same heightmap draft",async(
   scope={};
   rows[0].act();
   expect(sea).toBe(4000);
+});
+
+it("turns the focused preview with arrows using the current angles without camera inputs",()=>{
+  const run=vi.fn(),button={addEventListener:vi.fn()} as unknown as HTMLButtonElement;
+  const items=[{id:"fg-spin",slider:{value:()=>355}},{id:"fg-tilt",slider:{value:()=>23}}];
+  const c={view:()=>({sections:[{id:"my-worlds",items}]}),run} as unknown as Controls;
+  turnModel({} as HTMLElement,button,c);
+  for(const key of ["ArrowRight","ArrowUp","Enter"])
+    button.onkeydown!({key,preventDefault(){},stopPropagation(){}} as KeyboardEvent);
+  expect(run.mock.calls).toEqual([["fg-spin","10"],["fg-tilt","18"]]);
 });

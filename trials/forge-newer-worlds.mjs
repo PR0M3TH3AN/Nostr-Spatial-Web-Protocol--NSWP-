@@ -55,7 +55,7 @@ async function person() {
       dist = dists[which]; await page.goto(origin + path, { timeout: 45000, waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
       const start = page.getByRole("button", { name: "Start creating", exact: true }); if (await start.isVisible()) await start.click();
-      await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click(); await button("Refresh My Worlds").waitFor();
+      await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click(); await panel.locator("[data-id=fg-refresh]").waitFor({state:"attached"});
     },
     // The panel's line, once it has settled.
     note: () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note),
