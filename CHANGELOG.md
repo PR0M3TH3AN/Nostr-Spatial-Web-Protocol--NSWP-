@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).
+- **A tab of the headset's menu can be only as tall as its own rows** (`short` in `controls.addSection`): for a page of a few buttons
+  with something behind it that people want to see. The tabs, the bar and the chat stay where they are on the arm; only the sheet's
+  lower edge moves. No tab does so unless its world asks for it.
 
 ## 0.184.0
 

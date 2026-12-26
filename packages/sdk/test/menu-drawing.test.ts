@@ -109,6 +109,32 @@ describe("the headset's menu, laid out as the flat one", () => {
     expect(Number.isInteger(heights[0])).toBe(true);
   });
 
+  it("is only as tall as its own rows on a tab that asks for it, while it asks; no other tab changes", () => {
+    let short = false;
+    const v = () => view((c) => {
+      c.addSection({ id: "few", label: "Few", short: () => short });
+      for (let i = 0; i < 12; i++) c.add({ id: `r${i}`, section: "sound", label: `Row ${i}`, act });
+      c.add({ id: "stop", section: "few", label: "Stop", act }, { id: "answer", section: "few", label: "Answer", act });
+    });
+    const lay = (id: string, o = {}) => laySheet(v(), id, { measure, width: 780, ...o });
+    const usual = lay("sound").height;
+    expect([lay("few").height, lay("few").shorter]).toEqual([usual, undefined]);
+    short = true;
+    const few = lay("few");
+    expect(few.height).toBeLessThan(usual);
+    expect(few.height + few.shorter!).toBe(usual);
+    expect([lay("sound").height, lay("sound").shorter]).toEqual([usual, undefined]);
+    // Nothing is cut off: every row is in sight, over the foot, also under a said line that takes three.
+    const said = "Claude has built a hut with a door by the river and asks you whether it should be wider. ".repeat(3);
+    for (const L of [few, lay("few", { says: said })]) {
+      expect(L.rowsAt!.h).toBeGreaterThanOrEqual(L.rowsContent - 1);
+      expect(L.rowsAt!.y + L.rowsAt!.h).toBeLessThanOrEqual(L.says.y);
+      expect(L.close.y + L.close.h).toBeLessThan(L.height);
+    }
+    // Where the tabs are on the sheet doesn't change either.
+    short = false;
+    expect(few.tabs.map((t) => [t.x, t.y, t.w, t.h])).toEqual(lay("few").tabs.map((t) => [t.x, t.y, t.w, t.h]));
+  });
   it("makes a said line's More pressable in the strip, and lays the whole out once it is pressed (room-notice-one-line)", () => {
     const v = view((c) => {
       c.addSection({ id: "bag", label: "Bag" });
