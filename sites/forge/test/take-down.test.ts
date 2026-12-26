@@ -194,7 +194,7 @@ test("deleting a world that is still public asks about that too, and comes back 
   expect(await page.until(() => page.label("fg-down-yes"))).toBe(true);
   await page.press("fg-down-yes");
   expect(at(0).posts.size).toBe(0);
-  expect(page.label("fg-delete-yes")).toBe("Delete world");
+  expect(page.label("fg-delete-yes")).toBe("Delete " + page.label("fg-details"));
   expect(page.label("fg-delete-ask")).not.toContain("still public");
 }, 30_000);
 

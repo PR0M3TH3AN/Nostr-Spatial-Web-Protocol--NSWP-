@@ -45,6 +45,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a save asks for its place at BitRelay again on the same visit.** Where BitLogin gave no answer for BitRelay, the same signed records are handed over once more after two minutes, then at longer pauses, one at a time, and only while this is still the world's newest version in the account. Until now that waited for the next visit. Pressing Save again with nothing changed no longer forgets that BitRelay is full or still lacks this version. A world saved later in a visit gets its place there in the same visit, and what is known of one world is never told of another.
 - **Forge: what your hand has drawn is the finished ground.** Raise, Lower, Smooth, Erode and Level no longer make the hills a second time when you let go. The next line stays on the table while the last one comes in. Not tried on a Quest.
 - **Forge: a tunnel shows while you draw it on maps with high hills.** Until now nothing moved there before you let go. On low maps too, the hills your hand has drawn are the finished ones. Spheres over 8 m still show when you let go. Not tried on a Quest (`sites/forge/src/voxel/residency.ts`).
+- **Forge: a world with edits beside its last version is looked after in more cases.** Opened and left as it was, it stays that one world. A drawing
+  on it that nobody saved comes back as a version of it. Where an older page saved over it, or two devices' changes are too much together, both sides
+  are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge
+  only reads such edits; nothing writes them yet (`sites/forge/src/stream-open.ts`).
+- **Forge: always clear which world is open, which one is being saved, and where it is.** Beside the map stand the world's picture, its name and one of four lines: Only on this device, New changes only on this device, Saving to your account, In your account, each with its own sign. A bar shows how far a save is instead of a count, and a different world that is still being saved has a line and a bar of its own. My Worlds says the same at every world and marks the one that is open; opening and deleting name the world, and Undo stands there right after deleting.
+- **Forge: a save that goes wrong says so in the same place, with its button.** Not found, not complete, newer on another device, not signed: the box beside the map
+  keeps the world's picture, has a sign for it and one short press, such as **Try again**. Newer changes also show when the version in your account was saved. A save that
+  waits its turn says that you can go on building. Signing in to save a world saves it, without a second press. The question before deleting says where the world goes and for how
+  long it can come back, and **Undo** gives back that same world on screen (`sites/forge/src/standing.ts`, `kept-bar.ts`).
 
 ## 0.184.0
 

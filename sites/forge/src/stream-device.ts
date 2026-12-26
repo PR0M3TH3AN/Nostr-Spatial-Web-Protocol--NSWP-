@@ -14,7 +14,9 @@ import { readEdit } from "./stream-edits.js";
 import { NewerForm, streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 
-const place = (who: string | null, world: string) => "forge-edits:" + (who ?? "guest") + ":" + world + ":";
+const shelf = (who: string | null) => "forge-edits:" + (who ?? "guest") + ":", place = (who: string | null, world: string) => shelf(who) + world + ":";
+/** The worlds this device has edits of. */
+export const editedWorlds = async (who: string | null) => new Set((await device.under(shelf(who))).map(([key]) => key.slice(shelf(who).length).split(":")[0]!));
 /** Only what each author has added since `made`. An entry in a form this Forge doesn't know: `NewerForm`. */
 export async function deviceEdits(who: string | null, world: string, made?: Made): Promise<EditRecord[]> {
   const from = place(who, world), has = holds(made);

@@ -7,7 +7,7 @@ import { withEdits } from "./stream-state.js";
 import { Closed } from "./device.js";
 import { Late, Stuck, Unsure } from "./sending.js";
 import { Lasting } from "./stream-state.js";
-import { Apart, BROKEN, Gap, isUnsure, NewerForm, Unreadable, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
+import { Apart, BROKEN, Crowded, Gap, isUnsure, NewerForm, Unreadable, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { EditRecord } from "./workshop-records.js";
 export { Lasting } from "./stream-state.js";
@@ -15,9 +15,10 @@ export { Lasting } from "./stream-state.js";
 export type Base = { recipe: Recipe; made?: Made };
 /**
  * `kept`: the version itself, where edits were put onto it. `shut`: why nothing may be saved over this world. `lacks`: it may
- * have a table that isn't here (`isUnsure`), and may be saved. `tell`: something else to say when it opens.
+ * have a table that isn't here (`isUnsure`), and may be saved. `tell`: something else to say when it opens. `apart`: it is shut
+ * for edits that don't go onto it, and `otherSide` may find what they do go onto.
  */
-export type Opened = Base & { kept?: Base; shut?: string; lacks?: string; tell?: string };
+export type Opened = Base & { kept?: Base; shut?: string; lacks?: string; tell?: string; apart?: true };
 
 /**
  * The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it, nor
@@ -41,7 +42,7 @@ export async function newest(base: Base, ...sets: readonly EditRecord[][]): Prom
   } catch (e) {
     // They were read, and don't make a world: kept, and never saved over.
     console.warn("Forge: newer changes don't fit this version.", e);
-    throw new Apart();
+    throw new Crowded();
   }
 }
 /** Neither this device nor the account has it, or not whole. */
@@ -111,7 +112,45 @@ export async function whenFree(free: () => boolean, still: () => boolean, told: 
   }
   return false;
 }
-const shut = (base: Base, e: NewerForm): Opened => ({ ...base, shut: e.message });
+/**
+ * The names for a drawing that nobody saved, which was written down without them: it goes on from `before`, and `knew` says
+ * which edits after that one were on screen. They are told as at any save, from what was there before the drawing. Not all of
+ * those edits are on this device: nothing, since their pieces would count as new ones, and be there twice in the end.
+ */
+export async function tableFrom(who: string | null, before: Document, drawing: Recipe, knew: Record<string, number> = {}): Promise<Made | undefined> {
+  if (!before.made) return;
+  const { world } = before.info, seen = (await deviceEdits(who, world, before.made)).filter((e) => covers(knew, { [e.by]: numberOf(e.n).n }));
+  const at = (await newest(before, seen)) ?? { recipe: before.recipe, made: before.made };
+  return covers(holds(at.made), knew) ? (await Lasting.open(at.recipe, at.made, YOU)).table(drawing, world) : undefined;
+}
+const YOU = { name: "You", kind: "person" } as const;
+/**
+ * The way back from `Apart`: a Forge from before saved over a world with edits, or two devices' edits don't go together. What
+ * they were made on is among the world's other versions, and with the edits it is the other side. `versions`: those, the open one
+ * too, the likeliest first. `side`: that version with every edit that `shown` lacks. `names`: for going on with `shown` instead.
+ * They have the numbers of those edits, so a save with them says that it was made knowing all of them. Nothing found: nothing.
+ */
+export async function otherSide(shown: Base, ours: EditRecord[], theirs: EditRecord[], versions: AsyncIterable<Base>): Promise<{ side: Required<Base>; names: Lasting; at: number } | undefined> {
+  const all = inOrder(ours, theirs), has = holds(shown.made), want = all.filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
+  if (!want.length) return;
+  for await (const v of versions) for (const some of [all, theirs]) try {
+    // One that has them all already, as this device puts it together, counts as well: the version below it may be gone by now.
+    const side = v.made && ((await newest(v, some)) ?? { recipe: v.recipe, made: v.made }), had = holds(side?.made);
+    if (!side || want.some((e) => !covers(had, { [e.by]: numberOf(e.n).n }))) continue;
+    const made = shown.made ? knowing(shown.made, side.made) : (await Lasting.open(side.recipe, side.made, YOU)).table(shown.recipe);
+    return { side, names: await Lasting.open(shown.recipe, made, YOU), at: Math.max(...want.map((e) => e.at)) * 1000 };
+  } catch (e) {
+    // Not on this one.
+    if (!(e instanceof NewerForm)) throw e;
+  }
+  return;
+}
+/** This table, and that the numbers of the other one's authors are given. */
+function knowing(made: Made, other: Made): Made {
+  const last = holds(other), here = new Set(made.authors.map((a) => a[0]));
+  return { ...made, authors: [...made.authors.map(([tag, n, kind, name]): Made["authors"][number] => [tag, Math.max(n, last[tag] ?? 0), kind, name]), ...other.authors.filter((a) => !here.has(a[0]))] };
+}
+const shut = (base: Base, e: NewerForm): Opened => ({ ...base, shut: e.message, ...(e instanceof Apart ? { apart: true } : {}) });
 /** With what this device has. It takes no question to anybody. Whatever is wrong with the edits, the version opens. */
 export async function withOurs(who: string | null, world: string, base: Base & { lacks?: string }): Promise<Opened> {
   if (base.lacks && !isUnsure(base.lacks)) return { ...base, shut: base.lacks };
