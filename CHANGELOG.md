@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **After signing in from somebody's card, the card is there again** (`packages/sdk/src/room-controls.ts`). Signing in joins the room again as who you are now. Whoever you had chosen in People is chosen
+  again as soon as they are in sight, so Follow, pressed signed out, is seen to have become Unfollow. And "The room sees you as Ada now." no longer covers what came of that press.
 - **What somebody pressed before signing in is done once they have** (`packages/sdk/src/ui/sign-in-here.ts`). Signed out, Follow, Write, a score's Post,
   Show, joining a room for signed-in people, the post box and Buy at a paid world's way in started the sign-in and then forgot the press. Now it is carried
   out: "Signed in. You follow Ada." Once, within five minutes, on the same page, for the newest press; a guest's once the account is their own. Closing
