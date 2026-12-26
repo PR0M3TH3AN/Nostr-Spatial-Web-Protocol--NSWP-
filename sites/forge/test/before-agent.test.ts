@@ -53,7 +53,12 @@ test("going back puts that very drawing into Harbor, under Harbor's own name", a
   await saved(page, 3);
   expect(await page.f.goBack()).toBe(true);
   expect(page.root()).toBe(root);
+  // What stood here until then, with whatever they built themselves, was a version already: it still is.
   await page.f.keepAfter();
+  await page.draw(drawing(4));
+  const mine = page.root();
+  expect(await page.f.goBack()).toBe(true);
+  expect([page.root(), shelf().rows.some((r) => r.world === world && r.root === mine)]).toEqual([root, true]);
   await page.draw(drawing(4));
   await page.f.keepAfter();
   expect(await page.until(() => shelf().rows.some((r) => r.world === world && r.root === page.root()))).toBe(true);
@@ -99,6 +104,16 @@ test("no room on the device: it throws, so nobody is let in", async () => {
   expect(names()).toEqual(["Harbor"]);
 }, 30_000);
 
+test("no room for what stands now: nothing goes back", async () => {
+  const { page } = await harbor();
+  await page.f.keepAside("Claude");
+  await page.draw(drawing(2));
+  const put = small.store.setItem, now = page.root();
+  how.full = true;
+  small.store.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+  try { expect(await page.f.goBack()).toBe("unkept"); } finally { how.full = false; small.store.setItem = put; }
+  expect(page.root()).toBe(now);
+}, 30_000);
 test("after: a version of the world like any other; the page says where it stands", async () => {
   const { page, world } = await harbor();
   expect(page.f.saveState()).toEqual({ account: false, kept: "device" });

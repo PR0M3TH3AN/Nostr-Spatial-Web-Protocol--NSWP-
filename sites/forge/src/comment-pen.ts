@@ -614,7 +614,7 @@ export class CommentPen {
       const to = this.letsIn;
       if (!to) return "";
       const all = to.can === false ? guest()!.cant : guest()!.yes(to.name);
-      return n in all ? all[n] + (to.can !== false && n === all.length - 1 ? " Until you press this, it can answer, but not build." : "") : "";
+      return n in all ? all[n] + (to.can !== false && n === all.length - 1 ? ` Until you press this, ${to.name} can only answer.` : "") : "";
     };
     row("let-in", () => `Let ${lets()?.name ?? "it"} build here`, () => this.letIn(), () => !!lets(), { tone: "primary", careful: true, detail: () => (lets() ? yes(0) : "") });
     for (let n = 0; n < 2; n++) row("let-in-" + (n + 1), () => yes(n), () => {}, () => !!yes(n) && (n > 0 || !lets()), { kind: "line" });

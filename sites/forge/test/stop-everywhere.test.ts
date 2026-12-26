@@ -48,7 +48,8 @@ async function building() {
   const claude = helper(relay, invitation.page);
   await claude.put({ seat: invitation.seat, name: "Claude", session: "House" });
   const rows = (section = "forge") => controls.view().sections.find((s) => s.id === section)!.items.filter((i) => !i.id.startsWith("arm-"));
-  return { f, controls, guest, claude, rows, run: async (id: string) => { const did = controls.run(id); await settle(); return did; } };
+  return { f, controls, guest, claude, rows, /** By a hand: never in the first moment after the rows have become others. */
+    run: async (id: string) => { vi.advanceTimersByTime(600); const did = controls.run(id); await settle(); return did; } };
 }
 
 it("from every page of the wrist one press stops whoever builds", async () => {
@@ -120,6 +121,16 @@ it("in the large panel one line under the title holds what it does, and Stop, on
   await w.run("fg-wrist-tools");
   await w.run("arm-stop");
   expect([w.guest.halted, line().strip.map((b) => b.label)]).toEqual([true, ["Claude has stopped."]]);
+  // On the first page what can be done about it stands above the tools.
+  w.f.wrist.home();
+  const { viewport: seen, rows } = drawn(), first = rows.filter((r) => r.id.startsWith("act:fg-agent-")), tools = rows.filter((r) => r.id.startsWith("act:fg-tab-"));
+  expect(first.map((r) => r.id)).toEqual(expect.arrayContaining(["act:fg-agent-resume", "act:fg-agent-away"]));
+  expect(tools.length).toBeGreaterThan(5);
+  for (const r of first) for (const t of tools) expect(r.y).toBeLessThan(t.y);
+  expect(first[0]!.y).toBeGreaterThanOrEqual(seen.y);
+  // Where Stop was there is nothing to press: neither in the line, nor in the list that opens from it.
+  const stop = strip[1]!;
+  for (const b of [...drawn().fixed, ...rows]) expect([b.id, b.x < stop.x + stop.w && b.x + b.w > stop.x && b.y < stop.y + stop.h && b.y + b.h > stop.y]).toEqual([b.id, false]);
   await w.run("arm-guest");
   await w.run("fg-agent-resume");
   expect(w.guest.building).toBe(true);

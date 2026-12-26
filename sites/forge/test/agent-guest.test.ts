@@ -7,7 +7,7 @@ import { made } from "./workshop-page.js";
 
 const text = (v: unknown) => (typeof v === "function" ? (v as () => string)() : (v as string));
 function world(t = made(), shelf = new Map<string, string>(), relay = new Relay()) {
-  const said: string[] = [], aside: string[] = [], spoken: string[] = [], held: boolean[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true, kept: "account" as "account" | "going" | "device" | "none", headset: false, back: true };
+  const said: string[] = [], aside: string[] = [], spoken: string[] = [], held: boolean[] = [], at = { root: "r0", name: "Harbor", id: "w1" as string | null, busy: undefined as string | undefined, account: true, kept: "account" as "account" | "going" | "device" | "none", headset: false, back: true as boolean | "unkept" };
   let full = false, gone = 0, forgot = 0, ended = 0, undone = 0, step = 0, asks = 0, drawn = 0;
   const page: GuestPage = {
     store: { getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => void shelf.set(k, v), removeItem: (k) => void shelf.delete(k) },
@@ -19,7 +19,7 @@ function world(t = made(), shelf = new Map<string, string>(), relay = new Relay(
       return { tag, workshop, run: (c, i) => workshop.run(tag, c, i), firmly: (work) => work(), hold: (on) => void held.push(on), speak: (w) => void spoken.push(w), gone: () => void gone++ };
     },
     saves: () => ({ account: at.account, kept: at.kept }), save() {}, signIn() {}, ask: () => void asks++, forget: () => void forgot++, headset: () => at.headset,
-    steps: () => step, undo: async () => { step--; undone++; }, goBack: async () => { if (at.back) step++; return at.back; }, keepAfter: async () => void ended++, say: (s) => void said.push(s), refresh: () => void drawn++,
+    steps: () => step, undo: async () => { step--; undone++; }, goBack: async () => { if (at.back === true) step++; return at.back; }, keepAfter: async () => void ended++, say: (s) => void said.push(s), refresh: () => void drawn++,
   };
   const guest = new AgentGuest(page, { socket: relay.socket, now }), rows: UiAction[] = [];
   guest.rows((r) => rows.push(r));
@@ -27,7 +27,8 @@ function world(t = made(), shelf = new Map<string, string>(), relay = new Relay(
     t, shelf, relay, said, aside, spoken, held, at, guest, gone: () => gone, forgot: () => forgot, ended: () => ended, undone: () => undone, asks: () => asks, drawn: () => drawn, stepped: (by = 1) => void (step += by), fill: () => (full = true),
     shown: () => rows.filter((r) => !r.hidden?.()).map((r) => text(r.label)),
     bright: (label: string) => { const t = rows.find((x) => !x.hidden?.() && text(x.label) === label)?.tone as unknown; return (typeof t === "function" ? t() : t) === "primary"; },
-    press: (label: string) => { const r = rows.find((x) => !x.hidden?.() && text(x.label) === label); if (!r) throw Error("No row " + label); r.act(); },
+    /** By a hand: never in the first moment after the rows have become others. */
+    press: (label: string, wait = 600) => { if (wait) vi.advanceTimersByTime(wait); const r = rows.find((x) => !x.hidden?.() && text(x.label) === label); if (!r) throw Error("No row " + label); r.act(); },
   };
 }
 const spot = { x: 0, z: 0 }, room = { do: "place", kind: "room", set: { x: -10, z: 5, w: 6, d: 5, y: 6 } };
@@ -52,7 +53,7 @@ afterEach(() => { vi.useRealTimers(); guests.open = false; });
 
 /** As a clock says it here. */
 const hour = (...at: [number, number?, number?, number?, number?]) => new Date(...(at as [number])).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
-const OPEN = "Claude may build until " + hour((1_900_000_000 + 3600) * 1000) + ".";
+const ENDS = hour((1_900_000_000 + 3600) * 1000), OPEN = `Claude may build until ${ENDS}.`;
 
 describe("letting an agent in", () => {
   it("only for a press: without one there is no invitation", async () => {
@@ -85,12 +86,12 @@ describe("letting an agent in", () => {
     expect(YES("Wednesday afternoon 2, 25 December", "Claude")).toMatch(/^In Wednesday afternoon 2, 25 December only, .* Wednesday afternoon 2, 25 December is kept as it is now/);
     for (const at of [undefined, new Date()]) expect(asideName("A very long name for a small world", "An agent with a name", at).length).toBeLessThanOrEqual(36);
     const w = world();
-    expect(w.guest.yes("Claude")).toEqual(["In Harbor only, for one hour. It can also change or remove what's there. Harbor is kept as it is now, so you can go back. Claude can't save or publish."]);
+    expect(w.guest.yes("Claude")).toEqual(["In Harbor only, for one hour. It can also change or remove what's there. Harbor is kept as it is now, so you can go back. Claude can't publish. Your world is saved when it's done."]);
     w.at.headset = true;
     // A button there has one small line. The rest stands below it, in one piece.
     for (const [name, first] of [["Harbor", "In Harbor only, for one hour."], ["this world", "In this world only, for one hour."], ["St. Ives", "In St. Ives only, for one hour."]] as const) {
       w.at.name = name;
-      expect(w.guest.yes("Claude")).toEqual([first, expect.stringMatching(/^It can also .* Claude can't save or publish\.$/)]);
+      expect(w.guest.yes("Claude")).toEqual([first, expect.stringMatching(/^It can also .* Claude can't publish\. Your world is saved when it's done\.$/)]);
     }
   });
   it("lets nobody in where this version can't be kept", async () => {
@@ -181,7 +182,7 @@ describe("while it builds", () => {
     expect([w.shown()[0], w.guest.atWork]).toEqual(["Claude has gone quiet. What it built stays.", "Claude has gone quiet"]);
     expect(w.shown()).toContain("Stop");
     await pass(3300);
-    expect(w.shown()[0]).toBe("Claude's hour is almost over.");
+    expect(w.shown()[0]).toBe(`Claude has until ${ENDS}. Give it another hour?`);
     await pass(180);
     expect([w.shown()[0], w.guest.atWork, w.ended()]).toEqual(["Claude has left. What it built stays.", "", 1]);
     expect(w.shown()).toContain("Take back what Claude built");
@@ -284,19 +285,19 @@ describe("while it builds", () => {
   it("asks shortly before the hour is over, and only while it is at work", async () => {
     const w = await inside();
     time.now += 3600 - 170;
-    expect(w.shown()).toEqual(["Claude's hour is almost over.", "Stop", "One more hour", "Let it end"]);
+    expect(w.shown()).toEqual([`Claude has until ${ENDS}. Give it another hour?`, "Stop", "Yes, one more hour", `No, end at ${ENDS}`]);
     expect(w.guest.atWork).toBe("Claude's hour is almost over");
-    w.press("Let it end");
+    w.press(`No, end at ${ENDS}`);
     // It works on until then.
     expect([w.shown(), w.guest.atWork, w.guest.building]).toEqual([["Claude has gone quiet. What it built stays.", "Stop"], "Claude has gone quiet", true]);
     const b = await inside();
     time.now += 3600 - 170;
-    b.press("One more hour");
-    expect(b.shown()).not.toContain("One more hour");
+    b.press("Yes, one more hour");
+    expect(b.shown()).not.toContain("Yes, one more hour");
     const c = await inside();
     await c.h.put({ event: "asleep" });
     time.now += 3600 - 170;
-    expect(c.shown()).not.toContain("One more hour");
+    expect(c.shown()).not.toContain("Yes, one more hour");
   });
 });
 
@@ -309,7 +310,7 @@ it("tells the panels what changes only because time goes by, and nothing in betw
   expect([later(60), w.shown()[0]]).toEqual([1, "Claude is thinking."]);
   expect(later(5)).toBe(0);
   expect([later(120), w.guest.atWork]).toEqual([1, "Claude has gone quiet"]);
-  expect([later(3600 - 195 - 170), w.guest.atWork, w.shown()[0]]).toEqual([1, "Claude's hour is almost over", "Claude's hour is almost over."]);
+  expect([later(3600 - 195 - 170), w.guest.atWork, w.shown()[0]]).toEqual([1, "Claude's hour is almost over", `Claude has until ${ENDS}. Give it another hour?`]);
 });
 
 describe("the end", () => {
@@ -442,8 +443,29 @@ describe("taking back", () => {
     expect(w.shown()).not.toContain("Bring it back");
     expect(w.shown()[0]).toBe("Claude has stopped. What it built stays.");
   });
+  it("a second press right after Stop starts nothing: it stays stopped, wherever the hand is", async () => {
+    for (const headset of [false, true]) {
+      const w = await inside();
+      w.at.headset = headset;
+      await build(w);
+      w.press("Stop");
+      const [line, ...rows] = w.shown();
+      expect(line).toBe("Claude has stopped. What it built stays.");
+      expect(rows[0]).toBe(headset ? "Stopped" : "Go on");
+      for (const label of rows) w.press(label, 0);
+      vi.advanceTimersByTime(400);
+      for (const label of rows) w.press(label, 0);
+      await settle();
+      expect([w.guest.halted, w.shown(), w.t.state().blocks.length]).toEqual([true, [line, ...rows], 1]);
+      w.press("Go on");
+      expect(w.guest.building).toBe(true);
+      // Stop itself always counts, also right after Go on.
+      w.press("Stop", 0);
+      expect(w.guest.halted).toBe(true);
+    }
+  });
   it("a long job: asks whether to go back to before", async () => {
-    for (const ok of [true, false]) {
+    for (const ok of [true, false, "unkept"] as const) {
       const w = await inside();
       await build(w);
       vi.spyOn(w.t.w, "partly").mockReturnValue(true);
@@ -451,11 +473,11 @@ describe("taking back", () => {
       w.press("Stop");
       w.press("Take back what Claude built");
       await settle();
-      expect(w.shown()).toEqual(["Not all of it can be taken back. Go back to before Claude came?", "Go back", "No"]);
+      expect(w.shown()).toEqual(["Not all of it can be taken back. Go back to before Claude came? What you built since goes too.", "Go back", "No"]);
       w.press("Go back");
       await settle();
-      expect(w.said.at(-1)).toBe(ok ? "It's as it was before Claude came." : 'That version can\'t be opened here. Look for "before Claude" in My Worlds.');
-      expect(w.shown().includes("Bring it back")).toBe(ok);
+      expect(w.said.at(-1)).toBe(ok === true ? "It's as it was before Claude came." : ok ? "There's no room to keep what's here now, so it stays as it is." : 'That version can\'t be opened here. Look for "before Claude" in My Worlds.');
+      expect(w.shown().includes("Bring it back")).toBe(ok === true);
     }
   });
 });
@@ -475,6 +497,8 @@ describe("a page that was closed", () => {
     expect([w.guest.waitsIn(w.at.root, "other"), w.guest.waitsIn("other", "w1"), w.guest.waitsIn("other", "w2")]).toEqual([true, true, false]);
     w.guest.opened();
     expect(w.shown()).toEqual(["What Claude built is here. Let it go on?", "Yes, go on", "Leave it as it is"]);
+    // Every panel says so in its line, not only the comments.
+    expect([w.guest.atWork, w.guest.standing]).toEqual(["Let Claude go on?", "left"]);
     w.press("Yes, go on");
     await settle();
     expect(w.h.told("back")).toBeTruthy();

@@ -8,6 +8,7 @@
  */
 import type { UiAction } from "nswp-sdk/ui";
 import type { CommentBuild } from "@nswp/core";
+import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
 import { AWAY_S, Seat, type KeptSeat, type SeatPage, type Spot } from "./seat.js";
 import type { RoadOptions } from "./seat-road.js";
 import type { Answer, Memory } from "./workshop.js";
@@ -56,8 +57,11 @@ export interface GuestPage {
   headset(): boolean;
   /** This version beside the world itself on this device, before this agent comes. Throws where there is no room. */
   keepAside(agent: string): Promise<void>;
-  /** That drawing into the world again, as one step of Undo. False: it couldn't. */
-  goBack(): Promise<boolean>;
+  /**
+   * That drawing into the world again, as one step of Undo. What stands now is a version of the world first; "unkept": there
+   * was no room for it, so nothing went back. False: it couldn't.
+   */
+  goBack(): Promise<boolean | "unkept">;
   /** The world as it stands now as its newest version, as Save does it. */
   keepAfter(): Promise<void>;
   /** Whether somebody is signed in, and where this very drawing is kept as a version. */
@@ -90,7 +94,7 @@ const short = (s: string, most: number) => {
 };
 /** At this time, as they write it themselves, like every other time in the Forge. */
 const clock = (s: number) => new Date(s * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
-export const YES = (world: string, name: string) => { const w = short(world, 36); return `In ${w} only, for one hour. It can also change or remove what's there. ${w[0]!.toUpperCase() + w.slice(1)} is kept as it is now, so you can go back. ${name} can't save or publish.`; };
+export const YES = (world: string, name: string) => { const w = short(world, 36); return `In ${w} only, for one hour. It can also change or remove what's there. ${w[0]!.toUpperCase() + w.slice(1)} is kept as it is now, so you can go back. ${name} can't publish. Your world is saved when it's done.`; };
 export const NO_ROOM = (name: string) => `There's no room on this device to keep this version first, so ${name} isn't let in.`;
 export const CANT_BUILD = "This chat can't build yet. Start a new one on your computer.";
 export const NOT_COME = (name: string) => `${name} didn't come. Send it again?`;
@@ -148,7 +152,7 @@ export class AgentGuest {
   }
   get cant() { return [CANT_BUILD]; }
   get onItsWay() { return `${this.name} is on its way. You can walk on.`; }
-  get name() { return this.seat?.name || this.asked || "The agent"; }
+  get name() { return this.seat?.name || this.left?.seat.name || this.asked || "The agent"; }
   /**
    * What the invitation called this world. While the seat stands every comment calls it so, whatever it is called by now: the
    * agent's computer knows by that name that a comment belongs to the world its chat builds in.
@@ -162,13 +166,24 @@ export class AgentGuest {
   get building() { return this.seat?.state === "open" && !this.seat.asleep && !this.left; }
   /** The person has stopped it, and it is still here. */
   get halted() { return this.seat?.state === "paused"; }
-  /** One line for every panel, while it builds or has been stopped. */
-  get atWork() { return this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.ending ? `${this.name}'s hour is almost over` : this.waits ? `${this.name} asks you something`
+  /** What it is they can do something about, for the wrist: it opens on that. */
+  get standing(): "" | "left" | "back" | "asks" | "building" | "halted" | "done" {
+    return this.left ? "left" : this.back ? "back" : this.building ? (this.waits ? "asks" : "building") : this.halted ? "halted" : this.done ? "done" : "";
+  }
+  /** One line for every panel, while it builds, has been stopped, or waits for them since the page was closed. */
+  get atWork() { return this.left ? `Let ${this.name} go on?` : this.halted ? `${this.name} has stopped.` : !this.building ? "" : this.ending ? `${this.name}'s hour is almost over` : this.waits ? `${this.name} asks you something`
     : this.silent >= QUIET_S ? `${this.name} has gone quiet` : `${this.name} is building`; }
   /** So long (s) nothing was heard of it: its computer may be off. While one of its commands is carried out it is waiting for this page. */
   private get silent() { return !this.seat || this.seat.working ? 0 : this.now - this.seat.heard; }
   /** Stop, wherever it is pressed. */
-  pause() { if (this.building) { this.here?.hold(true); this.seat!.pause(); } }
+  pause() { if (this.building) { this.turn(); this.here?.hold(true); this.seat!.pause(); } }
+  /**
+   * The rows have just become others. For a moment a press counts for none of them: whoever is frightened presses Stop twice,
+   * and the second press would find another row under the same hand. Stop itself always counts.
+   */
+  private turn() { this.turned = performance.now(); }
+  private turned = -Infinity;
+  private get soon() { return performance.now() - this.turned < COMMENT_TOOL.still; }
   /** Whether "Let … build here" can be offered at all. */
   get welcome() { return guests.open && !this.taken && !this.left && !this.page.busy(); }
 
@@ -255,6 +270,7 @@ export class AgentGuest {
     if (seat.state === "open" && !this.here) this.here = this.page.come(seat.name, this.work);
     if (seat.state !== this.before || seat.asleep !== this.slept) {
       const was = this.before;
+      this.turn();
       this.before = seat.state;
       this.slept = seat.asleep;
       if (seat.state === "open" && was !== "paused" && !seat.asleep) this.page.say(`${seat.name} is here.`);
@@ -411,13 +427,13 @@ export class AgentGuest {
     const { seat, name } = this;
     if (this.left) return `What ${this.left.seat.name ?? "the agent"} built is here. Let it go on?`;
     if (this.undoing) return "One moment…";
-    if (this.back) return `Not all of it can be taken back. Go back to before ${name} came?`;
+    if (this.back) return `Not all of it can be taken back. Go back to before ${name} came? What you built since goes too.`;
     if (this.gone) return this.gone.words;
     if (this.wish) return `${name} is let in as soon as it has your comment.`;
     if (!seat || seat.state === "over") return this.note;
     if (seat.state === "waiting") return this.now - this.since > SLOW_S ? `${name} hasn't come yet. Is your computer on?` : this.onItsWay;
     if (seat.state === "paused") return `${name} has stopped. What it built stays.`;
-    if (this.ending) return `${name}'s hour is almost over.`;
+    if (this.ending) return `${name} has until ${clock(seat.until)}. Give it another hour?`;
     if (!seat.asleep) {
       if (this.waits) return `${name} asks:`;
       const quiet = this.silent;
@@ -489,13 +505,18 @@ export class AgentGuest {
     this.page.refresh();
     const from = this.page.steps(), ok = await this.page.goBack().catch(() => false);
     this.undoing = false;
-    if (ok) this.gone = { root: this.page.root(), steps: this.page.steps() - from, words: `It's as it was before ${this.name} came.` };
-    this.page.say(ok ? this.gone!.words : `That version can't be opened here. Look for "before ${this.name}" in My Worlds.`);
+    if (ok === "unkept") this.back = true;
+    if (ok === true) this.gone = { root: this.page.root(), steps: this.page.steps() - from, words: `It's as it was before ${this.name} came.` };
+    this.page.say(this.gone ? this.gone.words : ok ? "There's no room to keep what's here now, so it stays as it is." : `That version can't be opened here. Look for "before ${this.name}" in My Worlds.`);
     this.page.refresh();
   }
   rows(add: (row: UiAction) => void) {
     const row = (id: string, label: string | (() => string), show: () => boolean, act: () => void, extra: Partial<UiAction> = {}) =>
-      add({ id: "fg-agent-" + id, label, hidden: () => !show(), act: () => { if (show()) act(); }, ...extra } as UiAction);
+      add({ id: "fg-agent-" + id, label, hidden: () => !show(), act: () => {
+        if (!show() || (id !== "stop" && this.soon)) return;
+        this.turn();
+        act();
+      }, ...extra } as UiAction);
     const is = (...of: Seat["state"][]) => !!this.seat && of.includes(this.seat.state) && !this.left && !this.undoing && !this.back;
     row("state", () => this.state(), () => !!this.state(), () => {}, { kind: "line" });
     // What it asks stands under "… asks:", in its own words alone. Beside any other state its name goes before them.
@@ -506,10 +527,12 @@ export class AgentGuest {
     row("not-on", "Leave it as it is", () => !!this.left, () => { this.goOn(); this.seat?.end("sent-away"); }, { careful: true });
     row("stop-waiting", "Stop waiting", () => this.wish || is("waiting"), () => { this.page.forget(); this.noMore(); }, { careful: false });
     // The first thing under the eyes while it is at work, and never in the way of a hand that wants it: beside it counts too.
-    row("stop", "Stop", () => is("open") && this.building, () => this.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false });
-    row("longer", "One more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
+    row("stop", "Stop", () => is("open") && this.building, () => this.pause(), { tone: () => (this.waits ? "normal" : "primary"), careful: false, detail: "What it built stays." });
+    // On the wrist this stands where Stop was: a second press there finds nothing to press.
+    row("stopped", "Stopped", () => is("paused") && this.page.headset(), () => {}, { faint: () => true });
+    row("longer", "Yes, one more hour", () => is("open") && this.ending, () => this.seat!.longer(), { careful: true });
     // It works on until the hour is over. Stop halts it now.
-    row("enough", "Let it end", () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
+    row("enough", () => `No, end at ${clock(this.seat?.until ?? 0)}`, () => is("open") && this.ending, () => { this.enough = true; this.page.refresh(); }, { careful: true });
     row("resume", "Go on", () => is("paused"), () => { this.enough = false; this.here?.hold(false); this.seat!.resume(); }, { tone: "primary", careful: true });
     row("save", "Save", () => is("open") && !this.gone && !!this.done && this.tried && this.page.saves().kept === "none", () => this.page.save(), { tone: "primary", careful: true });
     row("sign-in", "Sign in", () => is("open") && !this.gone && !!this.done && this.keptAs === "device" && !this.page.saves().account, () => this.page.signIn(), { tone: "primary", careful: true });

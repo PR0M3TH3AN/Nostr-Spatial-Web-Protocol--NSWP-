@@ -305,7 +305,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const k = i.id;
         if (skip.test(k) || isStepRow(k)) continue;
         // It stands in the line under the title.
-        if (guest && (/^fg-(agent-stop|stop-here)$/.test(k) || (k === "fg-agent-state" && i.label === guest.label + "."))) continue;
+        if (guest && (/^fg-(agent-stop|agent-stopped|stop-here)$/.test(k) || (k === "fg-agent-state" && i.label === guest.label + "."))) continue;
         if (/^fg-(newer|continue.*|blank)$/.test(k)) {
           if (!root) continue;
           add("Last time", i);
@@ -317,6 +317,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           continue;
         }
         if (root) {
+          // Whoever builds here comes before the tools.
+          if (k.startsWith("fg-agent-")) add(f.guest!.name, i);
           if (/^fg-tab-(build|terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
           continue;
         }
@@ -462,7 +464,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       button("close", "Done", x + w - 76, top + 9, 66, 38, false, undefined, false, true);
       rect(x, top + 55, w, 1, 0, "#494949");
       if (guest) {
-        const stops = items.has("arm-stop"), room = w - (stops ? 112 : 24);
+        const stops = items.has("arm-stop"), room = w - 112;
         rect(x + 1, top + 56, w - 2, 51, 0, "#2b2b2b");
         rect(x, top + 107, w, 1, 0, "#494949");
         button("act:arm-guest", "", x + 8, top + 61, room, 42);

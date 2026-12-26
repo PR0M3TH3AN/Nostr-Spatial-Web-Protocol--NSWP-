@@ -1413,7 +1413,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   f.goBack = async () => {
     const of = beforeWhat(), root = f.root, last = besides().find((b) => b.of === of), row = last && living(rows, marks).find((r) => r.world === last.world), doc = row && await library().get(row).catch(() => null);
-    return !!doc && f.root === root && await f.exchange(doc.recipe);
+    if (!doc || f.root !== root) return false;
+    // What they built since goes too, so all of it is a version of the world first.
+    if (f.saveState().kept === "none") {
+      if (!await whenFree(free, () => f.root === root, () => false, 100)) return false;
+      await save();
+      if (f.saveState().kept === "none") return "unkept";
+    }
+    return f.root === root && await f.exchange(doc.recipe);
   };
   f.keepAfter = async () => {
     const owner = who, end = Date.now() + 60_000;

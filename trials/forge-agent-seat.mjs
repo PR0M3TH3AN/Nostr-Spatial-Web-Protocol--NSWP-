@@ -120,7 +120,8 @@ async function visit(mode, browser) {
   }, words);
   const button = (id, v) => ev(([id, v]) => window.__xr.controllers.right.updateButtonValue(id, v), [id, v]);
   const inspector = page.getByLabel("Forge inspector");
-  async function press(id) {
+  /** `twice`: a second pull of the trigger right after the first, the hand still where it was. */
+  async function press(id, twice) {
     const [words] = await until(() => row(id), (r) => r?.length, 8000) ?? [];
     let ok = false;
     if (xr && words) {
@@ -130,7 +131,7 @@ async function visit(mode, browser) {
         await ev(() => window.__xr.controllers.right.updateAxes("thumbstick", 0, 0)); await sleep(200);
       }
       await sleep(700);
-      if (ok = await aim(words)) { await sleep(450); await button("trigger", 1); await sleep(180); await button("trigger", 0); await sleep(600); }
+      if (ok = await aim(words)) { await sleep(450); await button("trigger", 1); await sleep(180); await button("trigger", 0); if (twice) { await sleep(120); await button("trigger", 1); await sleep(100); await button("trigger", 0); } await sleep(600); }
     } else if (words) {
       await sleep(600);
       const b = inspector.locator('[data-id="fg-' + id + '"]');
@@ -181,6 +182,8 @@ async function visit(mode, browser) {
       if (await until(paused, (now) => now > n, 5000) === n) return void missed.push(where);
       if (xr) await ev(() => window.__forge.theForge().wrist.home()); else await run("fg-tab-comments");
       await until(() => row("agent-resume"), (r) => r?.length, 5000);
+      // Right after Stop a press counts for nothing.
+      await sleep(600);
       await run("fg-agent-resume");
       if (await until(resumed, (now) => now > m, 5000) === m) missed.push("go on after " + where);
     };
@@ -192,6 +195,21 @@ async function visit(mode, browser) {
         await stops(tab + " " + deep, async () => { if (await aim("Stop")) { await sleep(450); await button("trigger", 1); await sleep(180); await button("trigger", 0); await sleep(500); } });
       }
       check(name("Stop is first behind any tool too, and a press on it stops"), !missed.length, missed);
+      // Where it stands on the panel, to the centimeter, however the arm lies.
+      const at = new Set(), tabs = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "forge").items.map((i) => i.id).filter((id) => id.startsWith("fg-tab-")));
+      for (const tab of ["", ...tabs]) {
+        await ev(() => window.__forge.theForge().wrist.home());
+        if (tab) await run(tab);
+        await sleep(400);
+        at.add(await ev(() => {
+          const con = window.__nswpTest.console, p = window.__forge.theForge().wrist.workspace() ? con.sheet?.whereIs("Stop") : "a list";
+          if (!Array.isArray(p) && !ArrayBuffer.isView(p) && !p?.toArray) return p === "a list" ? p : "nowhere";
+          const v = con.group.position.clone().set(...(p.toArray?.() ?? p));
+          return con.group.worldToLocal(v).toArray().map((n) => Math.round(n * 100)).join();
+        }));
+      }
+      at.delete("a list");
+      check(name("and always in the same place"), at.size === 1 && !at.has("nowhere") && tabs.length > 8, [...at]);
       return;
     }
     const line = page.locator('[data-id="forge-building"]'), places = {}, tabs = await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "forge").items.map((i) => i.id).filter((id) => id.startsWith("fg-tab-")));
@@ -250,7 +268,7 @@ async function visit(mode, browser) {
     const said = await rows(), about = said.filter(([i]) => i.startsWith("comment-let-in")).flatMap(([i, l, d]) => (i === "comment-let-in" ? [d] : [l])).join(" ");
     const order = said.map(([i]) => i);
     check(name("how the comment stands is said right under it"), /^(On its way|Sent) to Claude\.$/.test(said.find(([i]) => i === "comment-sent")?.[1] ?? "") && order.indexOf("comment-sent") === order.indexOf("comment-status") + 1, said);
-    check(name("and what the yes is to"), /^In .* only, for one hour\. It can also change or remove what's there\. .* is kept as it is now, so you can go back\. Claude can't save or publish\. Until you press this, it can answer, but not build\.$/.test(about), about);
+    check(name("and what the yes is to"), /^In .* only, for one hour\. It can also change or remove what's there\. .* is kept as it is now, so you can go back\. Claude can't publish\. Your world is saved when it's done\. Until you press this, Claude can only answer\.$/.test(about), about);
     check(name("a plain comment has no invitation"), sent.length === 1 && !sent[0].build, sent);
     await wrist("let-it-build");
     const before = await blocks();
@@ -312,8 +330,16 @@ async function visit(mode, browser) {
     await says("comment-sent", "Claude has heard it.", "and says that it heard them");
 
     const paused = () => a.got.filter((o) => o.event === "paused").length, pauses = paused();
-    if (xr) await press("agent-stop"); else await page.locator('[data-id="forge-building"] .stop').click({ timeout: 5000 }).catch(() => {});
+    // Twice, as somebody does it who is frightened: the second press must find nothing that starts it again.
+    const resumes = () => a.got.filter((o) => o.event === "resumed").length, wentOn = resumes();
+    if (xr) await press("agent-stop", true);
+    else {
+      const b = await page.locator('[data-id="forge-building"] .stop').boundingBox({ timeout: 5000 }).catch(() => null);
+      if (b) await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2, { delay: 40 });
+    }
     check(name("Stop stops it"), await until(paused, (n) => n > pauses) > pauses, a.got.slice(-3));
+    await sleep(1500);
+    check(name("pressed twice, it stays stopped"), resumes() === wentOn && await ev(() => window.__forge.theForge().guest.halted), a.got.slice(-4));
     const no = await a.run("build", { job: "hut", steps: [{ do: "change", piece: built?.result?.pieces[0], set: { w: 7 } }] });
     check(name("stopped: nothing is built"), no?.error === "paused", no);
     const stopped = (await rows()).map(([i]) => i);
@@ -329,13 +355,32 @@ async function visit(mode, browser) {
     await sleep(3000);
     await open(before + 1);
     await state(/^What Claude built is here\. Let it go on\?$/, "a page that was closed asks", 20000);
-    // After a reload no comment is chosen: look at the one it had heard.
-    await ev(() => window.__nswpTest.controls.run("fg-comment-next"));
-    await until(() => row("comment-sent"), (r) => r?.length);
-    check(name("not offered again, after a reload, what it had heard"), !(await row("comment-to-agent")).length && (await row("comment-sent"))[0] === "Sent to Claude.", await rows());
+    // Nobody has to look for it: the line at the top asks, and a press on it leads to both answers.
+    if (xr) {
+      await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
+      check(name("the wrist opens on the question"), await until(() => ev(() => { const { wrist, guest } = window.__forge.theForge(); return wrist.focused && guest.standing; }), (s) => s === "left", 5000) === "left", await rows());
+      await wrist("the-wrist-opens-on-it");
+      await ev(() => { const { wrist } = window.__forge.theForge(); wrist.tools(); if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
+      await sleep(700);
+      await wrist("closed-page-asks");
+      const there = await aim("Let Claude go on?");
+      check(name("the line at the top asks whether it goes on"), there, await rows());
+      if (there) { await sleep(450); await button("trigger", 1); await sleep(180); await button("trigger", 0); await sleep(600); }
+    } else {
+      const line = page.locator('[data-id="forge-building"] .words'), asks = await until(() => line.innerText({ timeout: 1000 }), (t) => t === "Let Claude go on?", 8000);
+      check(name("the line at the top asks whether it goes on"), asks === "Let Claude go on?", asks);
+      await picture("closed-page-asks");
+      await line.click({ timeout: 5000 }).catch(() => {});
+    }
+    check(name("and leads to both answers"), !!(await until(() => row("agent-go-on"), (r) => r?.length))?.length && (await row("agent-not-on")).length > 0, await rows());
     await wrist("let-it-go-on");
     await press("agent-go-on");
     await a.told("back");
+    // After a reload no comment is chosen: look at the one it had heard.
+    await ev(() => { window.__forge.theForge().wrist.tools(); window.__nswpTest.controls.run("fg-tab-comments"); });
+    await ev(() => window.__nswpTest.controls.run("fg-comment-next"));
+    await until(() => row("comment-sent"), (r) => r?.length);
+    check(name("not offered again, after a reload, what it had heard"), !(await row("comment-to-agent")).length && (await row("comment-sent"))[0] === "Sent to Claude.", await rows());
     const tower = await a.run("build", { job: "tower", steps: [{ ...hut, set: { ...hut.set, x: x - 9, w: 3, d: 3, h: 5 } }] });
     check(name("and it builds on"), tower?.ok && await blocks() === before + 2, tower);
     let all = before + 2;
@@ -385,7 +430,8 @@ async function visit(mode, browser) {
     const first = await b.run("build", { job: "tower", steps: [hut] });
     check(name("it builds"), first?.ok && await blocks() === before + 1, first);
     await ahead(3600 - 170);
-    await state(/^Claude's hour is almost over\.$/, "shortly before the hour is over it asks");
+    await state(/^Claude has until \d\d?:\d\d( [AP]M)?\. Give it another hour\?$/, "shortly before the hour is over it asks");
+    check(name("with both answers, the second by its time"), (await row("agent-longer"))[0] === "Yes, one more hour" && /^No, end at \d/.test((await row("agent-enough"))[0]), await rows());
     await wrist("almost-over");
     b.say({ id: "last", call: "build", input: { job: "tower", steps: [1, 2, 3, 4].map((n) => ({ ...hut, set: { ...hut.set, x: x + 7 * n, w: 3, d: 3 } })) } });
     await sleep(150);

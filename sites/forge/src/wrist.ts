@@ -268,9 +268,11 @@ export class Wrist {
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
-  /** Somebody builds here: the wrist has opened on Stop, and on nothing else until they ask for their tools. */
+  /** Somebody builds here, or waits for a word from them: the wrist has opened on that, with Stop, and on nothing else until they ask for their tools. */
   private asked = false;
-  private get stopFirst() { const { guest } = this.f; return this.asked && this.f.inXR && !!guest && (guest.building || guest.halted); }
+  private get stopFirst() { return this.asked && this.f.inXR && !!this.f.guest?.standing; }
+  /** How it stood when they went on to their tools. While it builds, the wrist opens on Stop all the same. */
+  private passed = "";
   /**
    * A row of whoever builds here. It belongs to no panel: in a headset `show` says where it stands, on the first page, beside the
    * comments and, while somebody builds, before everything else. At a desk it is the comments' own.
@@ -284,12 +286,12 @@ export class Wrist {
       ...["my-worlds", "world-settings"].map((s) => row(s, s, () => !elsewhere()))];
   }
   /** Everything else again, though somebody builds. */
-  tools() { this.asked = false; this.home(); }
+  tools() { this.passed = this.f.guest?.standing ?? ""; this.asked = false; this.home(); }
   /** The wrist is being opened. */
   opens() {
     const { guest, pen } = this.f;
     // A comment they are at stays: there Stop stands above it.
-    this.asked = !!guest?.building && !pen.finishing && !pen.choosing && !(this.f.panel === "comments" && pen.sendable);
+    this.asked = !!guest?.standing && (guest.building || guest.standing !== this.passed) && !pen.finishing && !pen.choosing && !(this.f.panel === "comments" && pen.sendable);
   }
 
   // Private reviews, dictation and finishing a drawing have their own back

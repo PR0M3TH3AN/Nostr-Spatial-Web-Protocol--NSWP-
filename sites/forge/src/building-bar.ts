@@ -36,6 +36,7 @@ export function buildingBar(guest: () => AgentGuest | undefined, open: () => voi
   words.onclick = () => { words.blur(); open(); };
   stop.className = "stop";
   stop.textContent = "Stop";
+  stop.title = "What it built stays.";
   stop.onclick = () => { stop.blur(); guest()?.pause(); };
   shadow.append(style, words, stop);
   return {
