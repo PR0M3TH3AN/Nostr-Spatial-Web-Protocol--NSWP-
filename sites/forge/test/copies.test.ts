@@ -435,6 +435,26 @@ test("a part is sought at increasing intervals while other versions go on", asyn
   expect(batches).toHaveLength(4);
 });
 
+test("handing over ended, and a save made later in the same visit still gets its turn", async () => {
+  const { store } = small(), one = "a".repeat(64), two = "b".repeat(64), rows = [{ ...(await draw()).info, date: now, event: one, address: hex(2) }], went: string[][] = [], was = { ...HAND };
+  Object.assign(HAND, { arrived: .02, next: .02 });
+  const h = new Handing(store, "p:", { rows: () => rows, older: () => undefined, account: async () => rows, quiet: () => true, can: () => true,
+    records: async (r) => [r.event!], hand: async (ids) => (went.push(ids), { done: ids.length, left: [], gone: [] }) });
+  const wait = () => new Promise((r) => setTimeout(r, 250));
+  try {
+    h.start();
+    await wait();
+    expect(went).toEqual([[one]]);
+    rows.unshift({ ...(await draw()).info, date: now + 1, event: two, address: hex(4) });
+    h.start();
+    await wait();
+    expect(went).toEqual([[one], [two]]);
+  } finally {
+    h.stop();
+    Object.assign(HAND, was);
+  }
+});
+
 test("ten worlds from before go to the person's room by themselves: one version after the other, its own record after its parts", async () => {
   const { order, rows, cloud, net, visit, goes, has } = await toHand(), want: string[] = [];
   for (const r of toLookAt(rows)) want.push(...(await cloud().records(r, true))!);

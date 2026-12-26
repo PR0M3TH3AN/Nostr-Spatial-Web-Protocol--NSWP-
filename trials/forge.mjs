@@ -3905,9 +3905,10 @@ async function worldTrials() {
       s1.settles === s0 + 1 && here.ground !== null && Math.abs(here.off - here.ground) < 0.03 && here.off < top - 0.5,
       { s0, s1: s1.settles, top, here },
     );
-    // Eased over 0.3 s of the page's own frame time: more than one frame unless a frame here took longer than that.
+    // Eased over 0.3 s of the page's own frame time, and 0.3 s more for each metre down, 1.8 s at most (forge.ts SETTLE_S, DOWN_S).
     const ls = s1.lastSettle;
-    check("desk: the settle is eased over about 0.3 s, not a jump", !!ls && ls.ms >= 290 && ls.ms < 1500 && ls.m < 0, ls);
+    const meant = ls && Math.min(1800, 300 - 300 * ls.m);
+    check("desk: the settle is eased, longer the farther down, not a jump", !!ls && ls.m < 0 && ls.ms >= meant - 10 && ls.ms < meant + 1200, { ...ls, meant });
     check(
       "desk: after every stroke and undo, air round the eye (0.3 m each way)",
       eyes.length === 5 && eyes.every(([, ok]) => ok === true),
