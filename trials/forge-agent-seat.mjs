@@ -415,6 +415,13 @@ async function visit(mode, browser) {
     a.say({ event: "asleep" });
     await state(/^Claude is done\. Kept in your account as .+\.$/, "done: a version is kept by itself, and it says where", 60000);
     check(name("the line says it on every page until somebody has looked"), await ev(() => window.__forge.theForge().guest.atWork) === "Claude waits for you", await ev(() => window.__forge.theForge().guest.atWork));
+    if (xr) {
+      // On the pages of the tools, before anybody has looked at Claude's own.
+      await ev(() => { window.__forge.theForge().wrist.tools(); if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
+      await sleep(600);
+      await wrist("waits-for-you");
+      await ev(() => window.__forge.theForge().wrist.home());
+    } else await picture("waits-for-you");
     await wrist("done");
     await ev(() => { window.__forge.theForge().wrist.tools(); window.__nswpTest.controls.run("fg-tab-comments"); });
     await until(() => row("comment-sent"), (r) => r?.length, 4000);
@@ -424,12 +431,32 @@ async function visit(mode, browser) {
     check(name("one press takes all of it back, what it built before the page closed too"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
     await state(/^Taken back\./, "and says so");
     await wrist("taken-back");
+    // Only to look at: the words where the account couldn't be reached with it.
+    await ev(() => { const f = window.__forge.theForge(); window.__saves = f.saveState; f.saveState = () => ({ account: true, kept: "device" }); f.guest.page.refresh(); });
+    await state(/^Taken back\. So far only here\. Save it, so your other devices have it too\.$/, "where it didn't get to the account, it says so", 60000);
+    check(name("with Save beside it"), (await row("agent-save"))[0] === "Save", await rows());
+    await wrist("so-far-only-here");
+    await ev(() => { const f = window.__forge.theForge(); f.saveState = window.__saves; f.guest.page.refresh(); });
     await press("agent-bring");
     check(name("it can be brought back"), await until(blocks, (b) => b === all, 30000) === all, await blocks());
     await press("agent-undo");
     check(name("and taken back again"), await until(blocks, (b) => b === before, 30000) === before, await blocks());
     const there = () => ev(() => window.__forge.theForge().saveState().kept);
     check(name("as it stands now it goes to the account by itself"), await until(there, (k) => k === "account", 60000) === "account", [await there(), await stands()]);
+    // My Worlds, with the copy from before Claude chosen.
+    await ev((xr) => { if (!xr) return window.__forge.theForge().openWorlds(); window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:my-worlds"); }, xr);
+    const chosen = await until(() => ev(() => {
+      const is = (v) => (typeof v === "function" ? v() : v), all = window.__nswpTest.controls.view().sections.flatMap((s) => s.items);
+      const tile = all.find((i) => /^fg-tile-\d$/.test(i.id) && !is(i.hidden) && / before Claude/.test(is(i.label)));
+      if (tile && !/before Claude is only/.test(is(all.find((i) => i.id === "fg-meta")?.label) ?? "")) window.__nswpTest.controls.run(tile.id);
+      return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => i.id === "fg-meta").map((i) => is(i.label)).join();
+    }), (t) => /before Claude is only/.test(t ?? ""), 15000);
+    check(name("My Worlds says what the copy is"), /The copy from before Claude is only in this browser\./.test(chosen ?? ""), chosen);
+    await sleep(600);
+    await wrist("the-copy-in-my-worlds");
+    if (xr) await ev(() => { window.__nswpTest.controls.signal("show:forge"); window.__forge.theForge().wrist.home(); });
+    else await ev(() => { window.__forge.theForge().closeWorlds(); window.__nswpTest.controls.run("fg-tab-comments"); });
+    await sleep(600);
     await press("agent-away");
     check(name("sent away, it is told"), !!await a.told("sent-away"));
     await state(/^Taken back\.|^Claude has left\./, "and the wrist says so");

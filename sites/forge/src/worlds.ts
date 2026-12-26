@@ -774,8 +774,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return elsewhere.row;
   }
-  /** The version of a world that another device of theirs opens: the newest one the account has. */
-  const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && r.event) : undefined;
+  /** The version of a world that another device of theirs opens: the newest one the account has whole. */
+  const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && shownThere(r)) : undefined;
   function whereKept(): Said | undefined {
     if (shutIn) return;
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
@@ -792,7 +792,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const doubt = once && !sure ? (answer.torn.has(once.event!) ? "torn" : "gone") : !answer.events && answer.silent ? "silent" : undefined;
     const it = sure ?? once, last = it ?? inside.find((r) => r.date <= active!.date);
     // Only once the account itself has shown the newer one on this visit: what is remembered here says nothing about their other devices.
-    const newest = answer.events && newestThere(active?.world), later = it && newest && newest.root !== it.root && shownThere(newest) ? newest.date : undefined;
+    const newest = answer.events && newestThere(active?.world), later = it && newest && newest.root !== it.root ? newest.date : undefined;
     const two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
     const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
     return standing({

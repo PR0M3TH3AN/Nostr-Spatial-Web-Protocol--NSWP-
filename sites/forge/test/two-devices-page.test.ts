@@ -489,6 +489,28 @@ for (const says of ["nothing", "only the earlier one"] as const) test("the accou
   await page.until(() => !/…$/.test(page.line()));
   expect(page.f.keeping.said()!.line).toBe(says === "nothing" ? "Your account can't be reached" : "In your account");
   expect(page.f.keeping.said()!.more).not.toMatch(/open the one from/);
+  // Nor is it sent once more by itself, where the account shows this one.
+  if (says !== "nothing") expect(page.f.saveState().kept).toBe("account");
+}, 60_000);
+
+for (const many of [2, 3]) test("the newest of " + many + " versions lacks a part in the account: the other devices open the one before it", async () => {
+  const first = await world(1);
+  let last = first, before = new Map<string, unknown>();
+  await save(first);
+  for (let n = 2; n <= many; n++) { before = new Map(account.db); await save(last = await world(n, first.info.world, last.info.root)); }
+  let page = await open(empty);
+  const line = () => { const s = page.f.keeping.said()!; return [s.line, s.more, s.presses.join(" ")]; };
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  await page.until(() => page.root() === last.info.root);
+  for (const [d, e] of account.db) if (slotOf(e).startsWith("fg-v-") && before.get(d) !== e) account.db.delete(d);
+  page = await open(empty);
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  expect(await page.until(() => line()[0] === "Not complete in your account"), JSON.stringify(line())).toBe(true);
+  await page.draw(strokes(1));
+  if (many === 2) expect([line()[0], page.f.saveState().kept]).toEqual(["In your account", "account"]);
+  else expect([line(), page.f.saveState().kept]).toEqual([older, "device"]);
 }, 60_000);
 
 test("what an agent built is taken back: the account goes along by itself, and so does bringing it back", async () => {
