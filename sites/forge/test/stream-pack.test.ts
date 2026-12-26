@@ -1,12 +1,15 @@
 import { afterEach, expect, test } from "vitest";
-import { stampOf } from "../src/lasting-table.js";
+import { holds, namesIn, numberOf, stampOf, type Made } from "../src/lasting-table.js";
 import { MOST_FILES, packVersion, readList, readParts, UnknownForm, type Piece, type Written } from "../src/stream-pack.js";
 import { fromPieces, piecesOf, readVersion, writeVersion } from "../src/stream-parts.js";
 import { Lasting } from "../src/stream-state.js";
 import { NewerForm, streamed } from "../src/streamed.js";
 import { palmBay } from "../src/palm-bay.js";
+import { partition } from "../src/spatial-pages.js";
+import { chunkField, chunksTouched } from "../src/voxel/field.js";
 import { rich, walls } from "./rich-world.js";
-import { newRecipe, normalize } from "../src/voxel/recipe.js";
+import { canonical, type Canon } from "../src/voxel/canonical.js";
+import { newRecipe, normalize, recipeText, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 
 /** The world the tables here are for, where it doesn't matter which. */
 const W = "a".repeat(24);
@@ -111,6 +114,75 @@ test("a world as parts and back: the same world, with its names, and a small cha
     expect((await writeVersion(next, then, [edit], first)).file).toEqual(second.file);
     if (r.studio?.plants && r.studio.plants.length > 1000) expect(second.size).toBeLessThan(first.size / 3);
   }
+});
+
+/** Many hands' strokes: over each other, of every kind, large and small, on hills. */
+const sculpted = (n: number, from: Recipe = normalize(newRecipe(3))): Recipe => {
+  const profile = { curve: "round" as const, core: 35, height: 900, noise: 30, scale: 4000 };
+  return normalize({ ...from, edits: Array.from({ length: n }, (_, i): Stroke => {
+    const x = ((i * 7919) % 90 - 45) * 1000, z = ((i * 104729) % 90 - 45) * 1000, radiusMm = [2000, 5000, 9000, 17000][i % 4]!, pointsMm: Stroke["pointsMm"] = [[x, 5000, z], [x + 4000, 5200, z + 1500], [x + 7000, 5100, z + 5000]];
+    return { id: i + 1, op: (["add", "dig", "smooth", "add"] as const)[i % 4]!, radiusMm, pointsMm, profile, ...(i % 4 === 2 ? { strength: 2 } : {}) };
+  }) });
+};
+/** The parts as they were cut before: strokes by place too, and the broad ones left in the scene. */
+function byPlace(r: Recipe, made: Made): Piece[] {
+  const { scene, pages } = partition(r), names = namesIn(made), author = made.authors.map((a) => a[0]), bytes = (v: unknown) => text(canonical(v as Canon)), now = piecesOf(r, made);
+  const old = new Map(now.filter((p) => !p.name.startsWith("at/")).map((p) => [p.name, p]));
+  old.set("scene", { name: "scene", bytes: bytes({ ...JSON.parse(new TextDecoder().decode(old.get("scene")!.bytes)), base: scene.base }) });
+  const strokes = pages.map((p) => [p, p.rows.filter((w) => w[0] === "edits")] as const).filter(([, rows]) => rows.length);
+  for (const [p, rows] of strokes) {
+    const name = "at/" + p.cell + "/strokes/" + p.part;
+    old.set(name, { name, bytes: bytes(rows.map(([, id, v]) => { const { tag, n } = numberOf(names.stroke[r.edits.findIndex((e) => e.id === id)]!); return ["edits", author.indexOf(tag), n, v]; })) });
+  }
+  return [...old.values(), ...now.filter((p) => p.name.startsWith("at/") && !p.name.startsWith("at/strokes/"))];
+}
+const open = async (r: Recipe) => { const names = await Lasting.open(r, undefined, { name: "Robin", kind: "person" }, true, W); return { names, made: names.table(r) }; };
+
+test("strokes in the order they were made: the same world and the same ground, to the last bit", { timeout: 60_000 }, async () => {
+  streamed.open = true;
+  const sculpt = sculpted(150);
+  for (const r of [sculpt, rich(), walls(), sculpted(70, palmBay())]) {
+    const { made } = await open(r), file = await writeVersion(r, made, []), got = (await readVersion(file.file, async () => file.file)).recipe;
+    expect(recipeText(got)).toBe(recipeText(r));
+    // Every stroke stands in one of those parts, in its order, and none in the scene.
+    const parts = piecesOf(r, made), rows = parts.filter((p) => p.name.startsWith("at/strokes/")).map((p) => JSON.parse(new TextDecoder().decode(p.bytes)));
+    expect(rows.flat().map((w) => w[3].id)).toEqual(r.edits.map((e) => e.id));
+    expect(Math.max(...rows.map((w) => w.length))).toBeLessThanOrEqual(64);
+    expect(JSON.parse(new TextDecoder().decode(parts.find((p) => p.name === "scene")!.bytes)).base.edits).toEqual([]);
+    if (r !== sculpt) continue;
+    expect(rows.map((w) => w.length)).toEqual([64, 64, 22]);
+    const near = new Map([0, 40, 90, 149].flatMap((i) => chunksTouched(r, r.edits[i]!).slice(0, 4)).map((c) => [JSON.stringify(c), c]));
+    expect(near.size).toBeGreaterThan(8);
+    let solid = 0;
+    for (const c of near.values()) { const { values } = chunkField(got, c); expect(values).toEqual(chunkField(r, c).values); if (new Set(values).size > 2) solid++; }
+    expect(solid).toBeGreaterThan(3);
+  }
+});
+
+test("a file with its strokes by place opens as before, and the next one is made after it", { timeout: 60_000 }, async () => {
+  streamed.open = true;
+  for (const r of [sculpted(150), rich(), palmBay()]) {
+    const { names, made } = await open(r), { files, get } = shelf(), old = byPlace(r, made), is = await stampOf(r, made);
+    expect(old.some((p) => p.name.startsWith("at/strokes/"))).toBe(false);
+    const first = await packVersion(old, { is, from: made.from, holds: holds(made) });
+    files.set(first.hash, first.file);
+    expect(recipeText((await readVersion(first.file, get)).recipe)).toBe(recipeText(r));
+    const next = normalize({ ...r, edits: [...r.edits, { ...sculpted(1).edits[0]!, id: r.edits.at(-1)!.id + 1 }] }), edit = names.change(next, is)!, second = await writeVersion(next, names.table(next), [edit], first);
+    files.set(second.hash, second.file);
+    const got = await readVersion(second.file, get);
+    expect(recipeText(got.recipe)).toBe(recipeText(next));
+    expect(got.made).toEqual(names.table(next));
+  }
+});
+
+test("one more stroke makes one part new, the last; one taken out of the middle, only its own", async () => {
+  streamed.open = true;
+  const r = sculpted(200), { names, made } = await open(r), on = await stampOf(r, made), first = await writeVersion(r, made, []), fresh = (w: Written) => w.list.parts.filter((p) => p[2] === 0).map((p) => p[0]);
+  const more = normalize({ ...r, edits: [...r.edits, { ...r.edits[0]!, id: 201 }] }), added = names.change(more, on)!, second = await writeVersion(more, names.table(more), [added], first);
+  expect(fresh(second)).toEqual(["at/strokes/00003", "edits", "made"]);
+  expect(second.size).toBeLessThan(first.size / 2);
+  const less = normalize({ ...more, edits: more.edits.filter((e) => e.id !== 70) }), cut = names.change(less, on)!, third = await writeVersion(less, names.table(less), [cut], second);
+  expect(fresh(third)).toEqual(["at/strokes/00001", "edits", "made"]);
 });
 
 test("a version isn't written without all that its edits were built on", async () => {
