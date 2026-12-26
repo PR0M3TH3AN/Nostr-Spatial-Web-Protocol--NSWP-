@@ -424,8 +424,9 @@ export const device = {
     if (!prepared.has(prefix) || (!heads.has(last) && !heads.has(library))) await device.prepare(prefix);
     const root = WORLD.test(prefix) ? entries.find(([k]) => k === last)?.[1] : undefined;
     const when = typeof root === "string" ? begunText(Date.now(), root) : undefined;
-    // Once a namespace spills, update its pointers in the same transaction as the drawing.
-    if (!heads.has(last) && !heads.has(library)) {
+    // Once a namespace spills, update its pointers in the same transaction as the drawing. Edits have their place in the large
+    // store, so a drawing that comes with some goes there too: only then are they one change.
+    if (entries.every(([k]) => k.startsWith(prefix)) && !heads.has(last) && !heads.has(library)) {
       try {
         if (remaining === undefined) {
           remaining = 750000;
