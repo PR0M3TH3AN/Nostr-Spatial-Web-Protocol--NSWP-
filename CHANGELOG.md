@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Buy pressed too often says that nothing was paid.** A sign-in address takes only so many questions from one site in a while. Where it says so at once (`why: "slow"`), the
+  visitor was never asked, and now reads "Not paid. Your sats are still yours. Try again in a little while." Buy can be pressed again. Before, a paid entrance said that it
+  didn't finish, and what to do if they did pay. It holds for a thing for sale and for a paid entrance (`gate.refusal`); your own code reads `why: "slow"` from
+  `signer.buyAnswer`. Any other end is said as before.
 - **A tapped walk goes along an edge and doesn't stick to it** (`createStroll`). Tap a door or the floor past a corner, a pillar or a table, and you slide along
   it as with the keys, or go round it where the way is short. The line on the floor shows that way. Where there is none, the walk ends and its marks go. It
   never turns into a doorway you are only passing, and never holds a frame to look. A headset's step slides the same way (`stepAlong`). A world that uses `createStroll` gets it by itself.

@@ -1679,6 +1679,14 @@ own, do the same: say "Not paid." only of `{ is: "declined" }`, ask
 `gate.closedBuy`; at "unknown", `gate.buy()` only looks. A window that reads closed from
 the start is taken to be shown some other way, and is waited for as before.
 
+**Buy pressed too often** (after kit 0.183.0). A sign-in address takes only so
+many questions from one site in a while. A press on Buy beyond that is never put to
+the visitor, so `buyAnswer` gives `{ is: "refused", why: "slow", words }`, and
+the words are "Not paid. Your sats are still yours. Try again in a little
+while." A thing for sale and a paid entrance say so by themselves, and Buy can
+be pressed again. An entrance you draw yourself has the words in
+`gate.refusal`, "" after any other end.
+
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before
 the tab's other rows, puts a **Sign in, at bitlogin.network** row at its top,

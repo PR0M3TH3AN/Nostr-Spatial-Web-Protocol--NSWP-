@@ -175,6 +175,21 @@ describe("a paid thing, to a visitor", () => {
       expect(await selling(async () => ({ is: "refused", words })).selling.buy(HAT)).toEqual({ ok: false, said: words });
     });
 
+    it("asked too often: not paid, try again later; and nothing is noted as begun", async () => {
+      const words = "Not paid. Your sats are still yours. Try again in a little while.";
+      const answers: BuyAnswer[] = [{ is: "refused", why: "slow", words }, { is: "unconfirmed", order: null }, { is: "refused", why: "slow", words }];
+      const s = selling(async () => answers.shift()!);
+      s.selling.answer(HAT);
+      await settle();
+      expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: words });
+      expect(s.selling.answer(HAT)).not.toHaveProperty("unfinished");
+      // Paid toward before: their sats aren't all still theirs, so only that nothing more went.
+      await s.selling.buy(HAT);
+      expect(await s.selling.buy(HAT)).toEqual({ ok: false, said: "Nothing more was paid for A hat. Try again in a little while." });
+      expect(s.selling.answer(HAT)).toMatchObject({ is: "for-sale", unfinished: true });
+      s.leave();
+    });
+
     it("paid with no receipt: says so, looks for it by itself, and says when it came", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {

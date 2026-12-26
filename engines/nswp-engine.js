@@ -18503,6 +18503,7 @@ ${e.o.says}`;
   var ONE_MOMENT = "One moment, then try again.";
   var PAYMENT_FIRST = "Finish the payment that's open first.";
   var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
+  var BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Try again in a little while.";
   var onDevice = false;
   var askedToWait = false;
   var openWords = "";
@@ -19840,7 +19841,9 @@ ${e.o.says}`;
       const forAsk = askedFor ?? reply.id;
       const personal = put.get(forAsk);
       if (personal) {
-        if (reply.t !== "refused" || reply.why !== "open") endBefore(personal);
+        const notPut = reply.t === "refused" && reply.why === "slow" && askedFor === void 0 && !personal.shown && personal.at === void 0;
+        const lateSlow = reply.t === "refused" && reply.why === "slow" && !!personal.money && !notPut;
+        if (reply.t !== "refused" || reply.why !== "open" && !notPut) endBefore(personal);
         const end = (answer) => {
           put.delete(forAsk);
           clearTimeout(personal.timer);
@@ -19874,8 +19877,8 @@ ${e.o.says}`;
           changed();
           return;
         }
-        if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
-        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : reply);
+        if (reply.t === "refused" && reply.why !== "unclear" && !lateSlow) heard(reply.words);
+        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : lateSlow ? { t: "refused", id: reply.id, why: "unclear" } : reply);
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
@@ -20299,6 +20302,7 @@ ${e.o.says}`;
           { t: "buy", id: id2, listing: asked2 },
           (reply) => {
             if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+            if (reply.t === "refused" && reply.why === "slow") return { is: "refused", words: BUY_TOO_OFTEN, why: "slow" };
             if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
             if (reply.t !== "bought") return null;
             const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
@@ -21627,6 +21631,7 @@ ${e.o.says}`;
     let closedBuy = null;
     const closedIs = () => closedBuy && !isOpen() && closedBuy.me === (opts.signer()?.pubkey ?? null) ? closedBuy.is : "";
     const isOpen = () => state === "open";
+    let refusal = "";
     let changing = false;
     let starting = null;
     let disposed = false;
@@ -22037,7 +22042,11 @@ ${e.o.says}`;
         if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
         return { ok: true, said: `${done} Anyone can read this list.` };
       },
+      get refusal() {
+        return refusal;
+      },
       async buy(listing) {
+        refusal = "";
         const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
         const signer = opts.signer();
         if (disposed || buying || !wanted || !offers3.has(wanted) || !signer || signer.state !== "unlocked") return false;
@@ -22054,6 +22063,7 @@ ${e.o.says}`;
         buying = true;
         changed();
         const answer = signer.buyAnswer ? await signer.buyAnswer(wanted).catch(() => null) : null;
+        if (answer?.is === "refused" && answer.why === "slow") refusal = answer.words;
         const got = signer.buyAnswer ? answer?.is === "bought" ? answer : null : await signer.buy(wanted).catch(() => null);
         buying = false;
         if (answer?.is === "unanswered" && answer.later) {
@@ -22161,6 +22171,7 @@ ${e.o.says}`;
         () => {
           const buying = gate2.buy(offer.listing).then((bought) => {
             if (bought) return opened(offer);
+            if (gate2.refusal) return controls2.say(gate2.refusal);
             if (gate2.closedBuy) {
               waitsFor = offer;
               return controls2.say(CHECKING_PAID);
@@ -22517,6 +22528,7 @@ ${e.o.says}`;
       }
     };
   }
+  var EDGE_TURNS = [10, 20, 30, 40, 50, 60, 70, 80, 88].map((d) => d * Math.PI / 180);
 
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
@@ -76931,6 +76943,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
         if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
+        if (answer.is === "refused" && answer.why === "slow" && unfinished.has(k)) return { ok: false, said: `Nothing more was paid for ${sale.name}. Try again in a little while.` };
         return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
       },
       onChange(fn) {
