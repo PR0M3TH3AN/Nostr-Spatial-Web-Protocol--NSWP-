@@ -1815,6 +1815,21 @@ const mine = await askOwn(filter, theirKey, { usual: DEFAULT_RELAYS, mine: { kep
   other relays and hands it over, some fifteen seconds after the world has
   loaded, and says nothing about it. A page that tells people where a save
   is can ask `savesOwed(theirKey)`: the ids of those BitRelay still lacks.
+  What was saved before the kit noted this stands in no such note. A page with
+  a library of its own can give those records' ids, the ones that matter most
+  first, and the kit hands over what BitRelay lacks:
+
+  ```ts
+  const { left, gone, why } = await handOverSaves(worldSigner(), ids, {
+    may: (id) => (deleted.has(id) ? "never" : !playing), // asked before each; false: again in a while
+    most: 40, // each takes from what they may save today
+  });
+  ```
+
+  One at a time, in the same line as what they save now, so call it after your
+  library has been read and leave it alone. It ends at the first "full" and at
+  "no more today", clears nothing and says nothing. `why: "hour"` is no refusal:
+  go on an hour later, or at the next visit. Never give it the ids in `gone` again.
 - **BitRelay is the first of the usual relays** (`BITRELAY`, at the head of
   `DEFAULT_RELAYS`), and always one more than would be asked without it, so
   no backup loses its place. It holds nobody up either: once the other

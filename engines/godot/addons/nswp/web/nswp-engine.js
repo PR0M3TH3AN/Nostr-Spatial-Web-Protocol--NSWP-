@@ -18552,7 +18552,7 @@ ${e.o.says}`;
   var handedBy = (signer) => {
     let mine = handing.get(signer);
     if (!mine) {
-      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null };
+      const made = { asked: null, words: ASKED, unclaimed: null, spent: null, records: /* @__PURE__ */ new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve() };
       handing.set(signer, mine = made);
       signer.onChange(() => {
         if (made.asked !== signer.pubkey) made.asked = null;
@@ -18617,6 +18617,36 @@ ${e.o.says}`;
   }
   var FINISH_AFTER_MS = 15e3;
   var FETCH = { saves: 6, relays: 4, most: 12, ms: 8e3 };
+  var savesFrom = async (who2, publish, o) => {
+    const own3 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
+    return [...new Set([...own3, ...o.usual()].map((r) => cleanRelayUrl(r)).filter((r) => !!r && r !== BITRELAY))].slice(0, FETCH.most);
+  };
+  var fetchSaves = async (ids, from, who2, query, goOn) => {
+    const found2 = /* @__PURE__ */ new Map();
+    const said3 = {};
+    for (const urls of [from.slice(0, FETCH.relays), from.slice(FETCH.relays)]) {
+      const left = ids.filter((id2) => !found2.has(id2));
+      if (!left.length || !urls.length || !goOn()) continue;
+      const got = await query(urls, { ids: left, authors: [who2], kinds: [SAVE_KIND], limit: left.length }, FETCH.ms).catch(() => null);
+      for (const e of got?.events ?? []) if (left.includes(e.id) && e.pubkey === who2 && e.kind === SAVE_KIND && verifyEvent(e)) found2.set(e.id, e);
+      Object.assign(said3, got?.relays);
+    }
+    return { found: found2, said: said3 };
+  };
+  var handOne = (s, mine, event, may) => {
+    const turn2 = mine.last.then(async () => {
+      if (!may()) return "not-now";
+      if (mine.records.has(event.id)) return "elsewhere";
+      const now = { times: 1, said: mine.words };
+      mine.records.set(event.id, now);
+      const answer = await s.relayPublish(event).catch(() => null);
+      if (answer?.ok) now.said = "ok";
+      return answer;
+    });
+    mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
+    return turn2;
+  };
+  var noMoreToday = (s, mine, who2) => void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
   async function finishSaves(s, publish, o) {
     const who2 = s.pubkey;
     if (!who2 || !s.canRelayPublish) return;
@@ -18626,20 +18656,11 @@ ${e.o.says}`;
     const goOn = () => s.pubkey === who2 && s.canRelayPublish && mine.unclaimed !== who2 && !(mine.spent?.who === who2 && Date.now() < mine.spent.until);
     const ids = [...savesOwed(who2, o.store)].filter((id2) => !mine.records.has(id2));
     if (!ids.length || !goOn()) return;
-    const own3 = await relaysOf(who2, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
-    const from = [...new Set([...own3, ...o.usual()].map((r) => cleanRelayUrl(r)).filter((r) => !!r && r !== BITRELAY))].slice(0, FETCH.most);
+    const from = await savesFrom(who2, publish, o);
     let unreached = 0;
     for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
       const some = ids.slice(i, i + FETCH.saves);
-      const found2 = /* @__PURE__ */ new Map();
-      const said3 = {};
-      for (const urls of [from.slice(0, FETCH.relays), from.slice(FETCH.relays)]) {
-        const left = some.filter((id2) => !found2.has(id2));
-        if (!left.length || !urls.length || !goOn()) continue;
-        const got = await o.query(urls, { ids: left, authors: [who2], kinds: [SAVE_KIND], limit: left.length }, FETCH.ms).catch(() => null);
-        for (const e of got?.events ?? []) if (left.includes(e.id) && e.pubkey === who2 && e.kind === SAVE_KIND && verifyEvent(e)) found2.set(e.id, e);
-        Object.assign(said3, got?.relays);
-      }
+      const { found: found2, said: said3 } = await fetchSaves(some, from, who2, o.query, goOn);
       for (const id2 of some) {
         if (!goOn()) return;
         const event = found2.get(id2);
@@ -18647,22 +18668,12 @@ ${e.o.says}`;
           if (surelyNone(said3, Date.now())) paid(o.store, who2, id2);
           continue;
         }
-        const turn2 = mine.last.then(async () => {
-          if (!goOn()) return null;
-          if (mine.records.has(id2)) return "elsewhere";
-          const now = { times: 1, said: mine.words };
-          mine.records.set(id2, now);
-          const answer2 = await s.relayPublish(event).catch(() => null);
-          if (answer2?.ok) now.said = "ok";
-          return answer2;
-        });
-        mine.last = Promise.race([turn2, pause(HAND_OVER_MS)]);
-        const answer = await turn2;
-        if (!answer) return;
+        const answer = await handOne(s, mine, event, goOn);
+        if (!answer || answer === "not-now") return;
         if (answer === "elsewhere") continue;
         if (answer.ok || answer.why === "full" || answer.why === "not-ours") paid(o.store, who2, id2);
         else if (answer.why === "unclaimed") return void (s.pubkey === who2 && (mine.unclaimed = who2));
-        else if (answer.why === "limited") return void (s.pubkey === who2 && (mine.spent = { who: who2, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
+        else if (answer.why === "limited") return noMoreToday(s, mine, who2);
         else if (answer.said?.startsWith("rate-limited:")) return;
         else if (answer.why === "offline") {
           if (++unreached > 1) return;

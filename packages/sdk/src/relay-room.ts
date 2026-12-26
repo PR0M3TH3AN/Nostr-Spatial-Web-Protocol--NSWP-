@@ -16,8 +16,10 @@
  * - A save that BitRelay hasn't said it has is remembered on the device, by its id, until it has. Where the page was
  *   closed halfway, the next visit finds it on the person's other relays and hands it over, a while after the world has
  *   loaded, saying nothing to anyone (`finishSaves`). `savesOwed` says which those are.
+ * - What was saved before any of this stands in no such note. A page that knows which records those are gives their ids
+ *   (`handOverSaves`), and says before each whether it may go now.
  */
-import { BITRELAY, cleanRelayUrl, DEFAULT_RELAYS, getTagValue, isHex64, publishEvent, queryRelays, RELAY_PICK, SAVE_KIND, verifyEvent, WRAP_KIND, type NostrEvent } from "@nswp/core";
+import { BITRELAY, cleanRelayUrl, DEFAULT_RELAYS, getTagValue, isHex64, publishEvent, queryRelays, RELAY_PICK, SAVE_KIND, verifyEvent, WRAP_KIND, type NostrEvent, type RelayPublished } from "@nswp/core";
 import { relaysOf, surelyNone } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
 
@@ -51,13 +53,15 @@ interface HandedOver {
   last: Promise<unknown>;
   /** Whose saves of an earlier visit have been looked after in this one. */
   finished: string | null;
+  /** The list a page gave before this one (`handOverSaves`), once it is through. */
+  given: Promise<unknown>;
 }
 /** One row for each signer, whoever sends: saves and a page's own records take turns in it. */
 const handing = new WeakMap<WorldSigner, HandedOver>();
 const handedBy = (signer: WorldSigner): HandedOver => {
   let mine = handing.get(signer);
   if (!mine) {
-    const made: HandedOver = { asked: null, words: ASKED, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve(), finished: null };
+    const made: HandedOver = { asked: null, words: ASKED, unclaimed: null, spent: null, records: new Map(), last: Promise.resolve(), finished: null, given: Promise.resolve() };
     handing.set(signer, (mine = made));
     // Signed out, or someone else: what was learned was theirs.
     signer.onChange(() => {
@@ -158,6 +162,47 @@ export const FINISH_AFTER_MS = 15_000;
 /** So many saves are fetched at once, from so many relays first: one can be 45 KB. */
 const FETCH = { saves: 6, relays: 4, most: 12, ms: 8000 } as const;
 
+interface Asks {
+  query: typeof queryRelays;
+  usual: () => string[];
+}
+/** Where a person's saves are looked for, beside BitRelay: their own relays, then the usual ones. */
+const savesFrom = async (who: string, publish: typeof publishEvent, o: Asks): Promise<string[]> => {
+  const own = await relaysOf(who, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
+  return [...new Set([...own, ...o.usual()].map((r) => cleanRelayUrl(r)).filter((r): r is string => !!r && r !== BITRELAY))].slice(0, FETCH.most);
+};
+/** These saves of theirs, as far as those relays have them, and what each relay said. */
+const fetchSaves = async (ids: readonly string[], from: readonly string[], who: string, query: typeof queryRelays, goOn: () => boolean): Promise<{ found: Map<string, NostrEvent>; said: Record<string, string> }> => {
+  const found = new Map<string, NostrEvent>();
+  const said: Record<string, string> = {};
+  for (const urls of [from.slice(0, FETCH.relays), from.slice(FETCH.relays)]) {
+    const left = ids.filter((id) => !found.has(id));
+    if (!left.length || !urls.length || !goOn()) continue;
+    const got: Awaited<ReturnType<typeof queryRelays>> | null = await query(urls, { ids: left, authors: [who], kinds: [SAVE_KIND], limit: left.length }, FETCH.ms).catch(() => null);
+    for (const e of got?.events ?? []) if (left.includes(e.id) && e.pubkey === who && e.kind === SAVE_KIND && verifyEvent(e)) found.set(e.id, e);
+    Object.assign(said, got?.relays);
+  }
+  return { found, said };
+};
+/**
+ * One save of an earlier time, in the same line as what the person saves now, and holding that up no longer than another
+ * would. `may` is asked as its turn comes. `elsewhere`: handed over meanwhile, by a page that read it: its answer comes there.
+ */
+const handOne = (s: WorldSigner, mine: HandedOver, event: NostrEvent, may: () => boolean): Promise<RelayPublished | "elsewhere" | "not-now" | null> => {
+  const turn = mine.last.then(async () => {
+    if (!may()) return "not-now" as const;
+    if (mine.records.has(event.id)) return "elsewhere" as const;
+    const now = { times: 1, said: mine.words };
+    mine.records.set(event.id, now);
+    const answer = await s.relayPublish(event).catch(() => null);
+    if (answer?.ok) now.said = "ok";
+    return answer;
+  });
+  mine.last = Promise.race([turn, pause(HAND_OVER_MS)]);
+  return turn;
+};
+const noMoreToday = (s: WorldSigner, mine: HandedOver, who: string) => void (s.pubkey === who && (mine.spent = { who, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
+
 /** Hand over what BitRelay still lacks of an earlier visit's saves. Ends by itself where asking more would be in vain today. */
 async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { query: typeof queryRelays; usual: () => string[]; store: Store | null }): Promise<void> {
   const who = s.pubkey;
@@ -169,20 +214,11 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
   // What this visit sent has its own answer coming.
   const ids = [...savesOwed(who, o.store)].filter((id) => !mine.records.has(id));
   if (!ids.length || !goOn()) return;
-  const own = await relaysOf(who, { usual: o.usual(), mine: true, query: o.query, publish }).catch(() => []);
-  const from = [...new Set([...own, ...o.usual()].map((r) => cleanRelayUrl(r)).filter((r): r is string => !!r && r !== BITRELAY))].slice(0, FETCH.most);
+  const from = await savesFrom(who, publish, o);
   let unreached = 0;
   for (let i = 0; i < ids.length && from.length; i += FETCH.saves) {
     const some = ids.slice(i, i + FETCH.saves);
-    const found = new Map<string, NostrEvent>();
-    const said: Record<string, string> = {};
-    for (const urls of [from.slice(0, FETCH.relays), from.slice(FETCH.relays)]) {
-      const left = some.filter((id) => !found.has(id));
-      if (!left.length || !urls.length || !goOn()) continue;
-      const got: Awaited<ReturnType<typeof queryRelays>> | null = await o.query(urls, { ids: left, authors: [who], kinds: [SAVE_KIND], limit: left.length }, FETCH.ms).catch(() => null);
-      for (const e of got?.events ?? []) if (left.includes(e.id) && e.pubkey === who && e.kind === SAVE_KIND && verifyEvent(e)) found.set(e.id, e);
-      Object.assign(said, got?.relays);
-    }
+    const { found, said } = await fetchSaves(some, from, who, o.query, goOn);
     for (const id of some) {
       if (!goOn()) return;
       const event = found.get(id);
@@ -191,24 +227,12 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
         if (surelyNone(said, Date.now())) paid(o.store, who, id);
         continue;
       }
-      // In the same line as what the person saves now, and holding that up no longer than another would.
-      const turn = mine.last.then(async () => {
-        if (!goOn()) return null;
-        // Handed over meanwhile, by a page that read it: its answer comes there.
-        if (mine.records.has(id)) return "elsewhere" as const;
-        const now = { times: 1, said: mine.words };
-        mine.records.set(id, now);
-        const answer = await s.relayPublish(event).catch(() => null);
-        if (answer?.ok) now.said = "ok";
-        return answer;
-      });
-      mine.last = Promise.race([turn, pause(HAND_OVER_MS)]);
-      const answer = await turn;
-      if (!answer) return;
+      const answer = await handOne(s, mine, event, goOn);
+      if (!answer || answer === "not-now") return;
       if (answer === "elsewhere") continue;
       if (answer.ok || answer.why === "full" || answer.why === "not-ours") paid(o.store, who, id);
       else if (answer.why === "unclaimed") return void (s.pubkey === who && (mine.unclaimed = who));
-      else if (answer.why === "limited") return void (s.pubkey === who && (mine.spent = { who, until: (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS }));
+      else if (answer.why === "limited") return noMoreToday(s, mine, who);
       // Another time, then: too many this hour, or BitRelay can't be reached.
       else if (answer.said?.startsWith("rate-limited:")) return;
       else if (answer.why === "offline") {
@@ -216,6 +240,116 @@ async function finishSaves(s: WorldSigner, publish: typeof publishEvent, o: { qu
       } else if (answer.said && settles(`rejected: ${answer.said}`)) paid(o.store, who, id);
     }
   }
+}
+
+/** Before one of a page's older saves goes: now, not now (asked again in a while), or never (deleted meanwhile, say). */
+export type MayGo = boolean | "never";
+export interface HandedSaves {
+  /** So many BitRelay has now, those it had already among them. */
+  done: number;
+  /** It still lacks these. */
+  left: string[];
+  /** These never will be there: deleted, not this world's, or on no relay any more. Not to be given again. */
+  gone: string[];
+  /**
+   * Why it ended before the list did, other than at `most`: `full`, their room is; `today`, no more goes before midnight UTC;
+   * `hour`, the sign-in address takes no more older ones this hour, which is no refusal; `unclaimed`, no larger room, or
+   * a sign-in address that can't; `offline`, BitRelay or every other relay was silent; `signed-out`, or someone else is in.
+   */
+  why?: "full" | "today" | "hour" | "unclaimed" | "offline" | "signed-out";
+}
+/** So long until a page that said "not now" is asked again. */
+const NOT_NOW_MS = 5000;
+/** So many go at most for one list, unless the page says otherwise: each takes from what the person may save today. */
+const OLDER_MOST = 40;
+
+/**
+ * Saves of the signed-in person's from before this kit noted what BitRelay lacks: a page that finds them in its own library
+ * gives their ids, the ones that matter most first. BitRelay is asked which it has; the others are fetched from the person's
+ * other relays and handed over one at a time, in the same line as what they save now.
+ *
+ * - `may(id)` is asked before anything is fetched, and again as that one's turn comes: false while they play or save.
+ * - It ends at the first "full" and at "no more today". Nothing is cleared for it, nothing said, nothing asked of anyone.
+ * - It keeps no list: the page makes it anew at the next visit, without those that were `gone`. One list at a time.
+ */
+export function handOverSaves(signer: WorldSigner, ids: readonly string[], o: { may?: (id: string) => MayGo; most?: number; publish?: typeof publishEvent } & Omit<RoomOptions, "storage"> = {}): Promise<HandedSaves> {
+  const who = signer.pubkey;
+  const mine = handedBy(signer);
+  const run = mine.given.then(() => giveSaves(signer, who, [...new Set(ids)].filter(isHex64), { may: o.may ?? (() => true), most: o.most ?? OLDER_MOST, publish: sendWithRoom(() => signer, o.publish ?? publishEvent), query: o.query ?? queryRelays, usual: o.usual ?? (() => DEFAULT_RELAYS) }));
+  mine.given = run.catch(() => {});
+  return run;
+}
+
+async function giveSaves(s: WorldSigner, who: string | null, ids: string[], o: Asks & { may: (id: string) => MayGo; most: number; publish: typeof publishEvent }): Promise<HandedSaves> {
+  const mine = handedBy(s);
+  const left = new Set(ids);
+  const gone: string[] = [];
+  let done = 0;
+  let sent = 0;
+  const end = (why?: HandedSaves["why"] | null): HandedSaves => ({ done, left: [...left], gone, ...(why ? { why } : {}) });
+  const has = (id: string) => void (left.delete(id) && done++);
+  const never = (id: string) => void (left.delete(id) && gone.push(id));
+  const stop = (): HandedSaves["why"] | null => (!who || s.pubkey !== who ? "signed-out" : !s.canRelayPublish || mine.unclaimed === who ? "unclaimed" : mine.spent?.who === who && Date.now() < mine.spent.until ? "today" : null);
+  /** Once the page lets it go: whether it is to go at all. */
+  const letGo = async (id: string): Promise<boolean> => {
+    while (!stop()) {
+      const may = o.may(id);
+      // Theirs to leave out: neither owed nor gone.
+      if (may === "never") left.delete(id);
+      if (may) return may === true;
+      await pause(NOT_NOW_MS);
+    }
+    return false;
+  };
+  if (!who || !ids.length || stop()) return end(ids.length ? stop() : null);
+  let from: string[] | null = null;
+  for (let i = 0; i < ids.length; i += FETCH.saves) {
+    const some: string[] = [];
+    for (const id of ids.slice(i, i + FETCH.saves)) if (await letGo(id)) some.push(id);
+    if (stop()) return end(stop());
+    if (!some.length) continue;
+    const there = await o.query([BITRELAY], { ids: some, authors: [who], kinds: [SAVE_KIND], limit: some.length }, FETCH.ms).catch(() => null);
+    for (const e of there?.events ?? []) if (some.includes(e.id)) has(e.id);
+    if (some.every((id) => !left.has(id))) continue;
+    // Silent, it may have them all: nothing goes that it could have already.
+    if (there?.relays[BITRELAY] !== "eose") return end("offline");
+    from ??= await savesFrom(who, o.publish, o);
+    const { found, said } = await fetchSaves(some.filter((id) => left.has(id)), from, who, o.query, () => !stop());
+    if (stop()) return end(stop());
+    if (!Object.values(said).includes("eose") && !found.size) return end("offline");
+    for (const id of some) {
+      const event = found.get(id);
+      if (!left.has(id)) continue;
+      if (!event) {
+        if (surelyNone(said, Date.now())) never(id);
+        continue;
+      }
+      if (sent >= o.most) return end();
+      let answer: Awaited<ReturnType<typeof handOne>> = "not-now";
+      // Asked once more as its turn comes: they may have begun to play, or deleted it, while another was on its way.
+      while (answer === "not-now" && (await letGo(id))) answer = await handOne(s, mine, event, () => !stop() && o.may(id) === true);
+      if (answer === "not-now") {
+        if (stop()) return end(stop());
+        continue;
+      }
+      if (answer === "elsewhere") {
+        if (mine.records.get(id)?.said === "ok") has(id);
+        continue;
+      }
+      sent++;
+      const words = answer?.said ?? "";
+      if (answer?.ok) has(id);
+      else if (answer?.why === "not-ours" || /^(blocked|invalid):/.test(words)) never(id);
+      else if (answer?.why === "full") return end("full");
+      else if (answer?.why === "limited" || /\b(today|daily)\b/i.test(words)) return noMoreToday(s, mine, who), end("today");
+      else if (answer?.why === "unclaimed") return s.pubkey === who && (mine.unclaimed = who), end("unclaimed");
+      else if (words.startsWith("rate-limited:")) return end("hour");
+      else if (/^restricted:.*\bfull\b/i.test(words)) return end("full");
+      // It couldn't reach BitRelay, or said nothing: another time.
+      else return end(stop() ?? "offline");
+    }
+  }
+  return end();
 }
 
 /**

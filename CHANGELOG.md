@@ -139,6 +139,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   world gets no sign-in of its own. It starts working once the sign-in address offers it. `publishWithRoom` does the same for records a page sends itself. Where
   somebody leaves halfway through a save, the next visit hands over the records BitRelay still lacks, a while after the world has loaded. Scores, achievements
   and the Bag have the same room with `publish: worldPublish()`.
+- **Older saves can go to the person's room on BitRelay too** (`handOverSaves`, `packages/sdk/src/relay-room.ts`). A page that finds them in its own library
+  gives their ids and says when they may go. The kit hands over what BitRelay lacks, one at a time beside what the person saves now, and ends where their room
+  is full or no more goes today. Nothing is cleared for it, and nobody is asked anything.
 - **"No more today" no longer keeps a person's later saves from BitRelay.** One such refusal, or being asked to sign in, used to close it to their saves for up
   to a week. A full account there still does.
 
