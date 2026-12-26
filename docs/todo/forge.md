@@ -4,6 +4,21 @@
 
 The first end-to-end target remains the [two-district walk](../plans/forge-districts-and-buildings.md#first-playable-test). The checks below distinguish local milestones from the longer integration goals.
 
+## Where it stands, 26 December 2026, evening
+
+Sculpting and saving come first. Live: build 472e96f1 (main 528732a5).
+
+| Piece | Branch and head | Checked | Next |
+|---|---|---|---|
+| A clear display of where a world is saved | `claude/forge-saving-days` fbc604eb | Types and all 2,384 Forge tests pass on the desktop. The browser trials are running. | Look at the new pictures, merge, deploy |
+| After a stroke, only the plants and the shore it reached are read again | `claude/forge-shore-still` 443dbe79 (plants alone: `claude/forge-plants-alone` 5330d9b1) | Reviewed. No tests at this head yet, and no browser trial covers a stroke that arrives beside one's own. | Tests on the desktop, merge, deploy |
+| Ground made ready under a resting brush | `claude/forge-ahead-join` 312c225f | Reviewed. Speed not measured yet. | Stays only if woods get clearly quicker |
+| Plain hills on low maps | `claude/forge-low-hills` 662679d7 | Reviewed. Pictures and speed open. | After the piece above. Without it if that one falls |
+| All four together | `claude/forge-all-together` ebc422de | Nothing run yet | Comparison with the live build |
+| Saving each change by itself, writing half | `claude/forge-streamed-writer`, switched off | Strokes in the order they were made: written, not run | Its tests, then the writer on the device |
+
+Open: the picture stands still for about 0.1 s after a long line on maps with plants and water. The cause isn't found yet.
+
 ## Release and headset checks
 
 BitPortal Agents reads open checkboxes from this file through the NSWP backlog importer. Update the checklist alongside each change. Record the release separately from hardware verification. An import produces proposals and does not close existing relay items.
