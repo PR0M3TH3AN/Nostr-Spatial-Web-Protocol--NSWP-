@@ -1,5 +1,5 @@
 import type { UiItemView,WorldButton,WorldSheet } from "nswp-sdk/ui";
-import { exampleRow } from "./worlds-library.js";
+import { exampleRow,moreOrder } from "./worlds-library.js";
 import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
 import { OPEN_NOW } from "./standing.js";
 
@@ -90,7 +90,8 @@ export function worldsSheet(key:string):WorldSheet {
       }
       y+=6;
     }
-    const list=Array.from(items.values()).filter(i=>!isStepRow(i.id));
+    const expanded=items.get("fg-worlds-more")?.on;
+    const list=Array.from(items.values()).filter(i=>!isStepRow(i.id) && (!library || expanded || !moreOrder(i.id)));
     if(editor){
       // The terrain and gradient come first. Put view adjustments and
       // finer handle controls lower down, never ahead of the landscape.
@@ -100,7 +101,7 @@ export function worldsSheet(key:string):WorldSheet {
     }else if(library){
       const priority=(id:string)=>/^fg-(status|undelete|since|undone|taken|down|waits|lost|agent|retry)/.test(id)?0:
         id==="fg-sort"||id==="fg-flat"?1:/^fg-(count|tile-|prev$|next$)/.test(id)?2:
-        exampleRow(id)?5:id.startsWith("fg-browse-")?4:3;
+        id.startsWith("fg-browse-")?4:id==="fg-worlds-more"?5:moreOrder(id)?5+moreOrder(id):3;
       list.sort((a,b)=>priority(a.id)-priority(b.id));
     }
     if(section.note && !items.has("fg-status") && !gallery)note(section.note);
@@ -108,7 +109,7 @@ export function worldsSheet(key:string):WorldSheet {
       const box={id:"act:"+i.id,label:i.label,x,y,w,h};rows.push(box);return box;
     };
     let examples=false,explore=false,saves=false;
-    const short=(i?:UiItemView)=>i?.kind==="button" && i.id!=="fg-flat" && i.label.length<45 && !i.detail &&
+    const short=(i?:UiItemView)=>i?.kind==="button" && i.id!=="fg-flat" && i.id!=="fg-worlds-more" && i.label.length<45 && !i.detail &&
       i.tone==="normal" && !i.id.startsWith("fg-browse-") && !exampleRow(i.id);
     const primary=list.find(i=>i.tone==="primary");
     function action(i:UiItemView,box:WorldButton){
@@ -133,13 +134,18 @@ export function worldsSheet(key:string):WorldSheet {
         });
         y+=152;continue;
       }
-      if(!saves && (id==="fg-save"||id==="fg-as")){note("Open world");saves=true;}
+      if(id==="fg-worlds-more"){
+        const b=slot(i,x,y,w,53);
+        draw.push(()=>button(b,(i.on?"▾  ":"▸  ")+i.label));
+        y+=61;continue;
+      }
+      if(!saves && library && /^(fg-login|fg-secure|fg-save|fg-as)$/.test(id)){note("Open world");saves=true;}
       if(!examples && exampleRow(id)){note("Demo maps and performance tests");examples=true;}
       if(!explore && id.startsWith("fg-browse-")){note("Explore");explore=true;}
       if(i.kind==="line"){note(i.label);continue;}
       if(i.kind==="tile" && i.picture){
         const graph=id==="fg-new-elevation-graph",cols=graph?1:gallery?5:4;
-        const cell=w/cols,h=graph?216:gallery?197:226;
+        const cell=w/cols,h=graph?240:gallery?197:226;
         for(let col=0;col<cols;col++){
           const tile=list[k];
           if(!tile?.picture || tile.kind!=="tile")break;
@@ -155,6 +161,42 @@ export function worldsSheet(key:string):WorldSheet {
           if(col+1<cols&&list[k+1]?.kind==="tile")k++;else break;
         }
         y+=h+8;continue;
+      }
+      if(id==="fg-world-size"){
+        const reset=items.get("fg-world-size-reset"),cell=(w-(reset?64:0))/3;
+        for(let col=0;col<3;col++){
+          const item=list[k+col],b=slot(item,x+cell*col,y,cell-7,59);
+          draw.push(()=>{
+            const [size,side,testing]=item.label.split(" · ");
+            rect(b.x,b.y,b.w,b.h,"#31383b",hot===b.id||item.on?mint:undefined);
+            text(size+" · "+side,b.x+10,b.y+(testing?18:29),b.w-20,item.on?mint:ink,17);
+            if(testing)text(testing,b.x+10,b.y+40,b.w-20,muted,15);
+          });
+        }
+        k+=2;
+        if(reset){
+          const b=slot(reset,x+w-57,y,57,59);
+          draw.push(()=>button(b,"↺"));k++;
+        }
+        y+=67;continue;
+      }
+      if(id==="fg-auto-rivers"){
+        for(let col=0;col<2;col++){
+          if(col)k++;
+          const item=list[k],left=x+col*w/2,reset=items.get(item.id+"-reset");
+          const b=slot(item,left,y,w/2-(reset?72:8),53);
+          draw.push(()=>{
+            text(item.label,b.x+8,b.y+25,b.w-95);
+            rect(b.x+b.w-77,b.y+10,68,32,item.on?mint:"#555",hot===b.id?ink:undefined);
+            g.beginPath();g.arc(b.x+b.w-(item.on?26:60),b.y+26,12,0,Math.PI*2);
+            g.fillStyle=item.on?"#202020":ink;g.fill();
+          });
+          if(reset){
+            const r=slot(reset,left+w/2-64,y,57,53);
+            draw.push(()=>button(r,"↺"));k++;
+          }
+        }
+        y+=61;continue;
       }
       if(id.startsWith("fg-shape-") || id.startsWith("fg-browse-")){
         const prefix=id.startsWith("fg-shape-")?"fg-shape-":"fg-browse-";
@@ -198,14 +240,7 @@ export function worldsSheet(key:string):WorldSheet {
         y+=61;continue;
       }
       const box=slot(i,x,y,span,53);
-      draw.push(()=>{
-        if(id==="fg-auto-rivers"||id==="fg-auto-vegetation"){
-          text(i.label,x+10,box.y+25,span-100);
-          rect(x+span-77,box.y+10,68,32,i.on?mint:"#555",hot===box.id?ink:undefined);
-          g.beginPath();g.arc(x+span-(i.on?26:60),box.y+26,12,0,Math.PI*2);
-          g.fillStyle=i.on?"#202020":ink;g.fill();
-        }else action(i,box);
-      });
+      draw.push(()=>action(i,box));
       y+=61;
       if(i.detail)note(i.detail);
     }

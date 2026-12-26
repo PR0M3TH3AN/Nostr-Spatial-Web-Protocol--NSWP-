@@ -222,7 +222,7 @@ async function flatFromSeed(h,seed,size=0) {
   const has=id=>h.ev(id=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id===id)),id);
   await h.until(()=>has("fg-flat"));
   await run("fg-flat");await run("fg-terrain-flat");
-  await run("fg-world-size",String(size));await run("fg-seed",String(seed));
+  await run(["fg-world-size","fg-world-size-320","fg-world-size-640"][size]);await run("fg-seed",String(seed));
   if(await has("fg-save-first"))await run("fg-save-first");
   if(!await h.until(()=>has("fg-new"),30000))throw Error("Flat preview didn't finish");
   await run("fg-new");
@@ -952,6 +952,8 @@ async function testLinksTrial() {
         });
         await h.frames(14);
         await ev(()=>window.__nswpTest.console.pressLabelled("Worlds"));
+        await h.frames(5);
+        await ev(()=>window.__nswpTest.controls.run("fg-worlds-more"));
         await h.frames(5);
       }
       const dock = page.getByLabel("Forge workspace");
@@ -2075,7 +2077,7 @@ async function editorLodTrial() {
       const regional=curve || process.argv.includes("--regional");
       const kind=regional?"moor":"volcano";
       await choose("fg-terrain-"+kind);
-      await run("fg-world-size","2");
+      await run("fg-world-size-640");
       if(regional){
         await run("fg-rainfall","100");
         for(const id of ["fg-auto-rivers","fg-auto-vegetation"]){

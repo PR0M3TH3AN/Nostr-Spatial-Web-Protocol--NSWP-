@@ -247,6 +247,7 @@ async function profile(mode) {
     await panel.getByText("Sign in to review your post.").waitFor();
     assert.equal(await panel.getByText("Publish public Nostr post").count(), 0);
     await panel.getByText("Back to My Worlds").click();
+    await panel.locator("details summary").click();
     await panel.getByText("Visitor settings", { exact: true }).click();
     await panel.getByText("Portable items · On").click();
     await panel.getByText("Portable items · Off").waitFor();

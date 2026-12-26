@@ -2950,7 +2950,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     workspace:()=>f.inXR && !busy && !shutIn && !confirm && !removing && !taking && !reviewAfterLogin ? worldsSheet([maker.page,maker.revision,pictureVersion].join("-")) : undefined,
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
-    note: () => shutIn ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
+    note: () => shutIn || (maker.page!=="library" && !busy && !sendingNow && status===guestWords(0)) ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
     hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
@@ -3391,6 +3391,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   add({ id: "fg-silent", kind: "line", label: ACCOUNT_SILENT, hidden: () => !who || !answer.silent || !!answer.events || main(), act() {} });
+  let more=false;
+  add({id:"fg-worlds-more",label:"More",hidden:()=>!f.inXR||main(),on:()=>more,act(){more=!more;}});
   add({id:"fg-sort",label:()=>alphabetical?"Sort by recent":"Sort by name",hidden:()=>main()||shown.length<2,
     act(){alphabetical=!alphabetical;page=0;display();}});
   add({id:"fg-rename",kind:"field",holds:()=>selected?labels.name(selected):"",
@@ -4196,7 +4198,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     going = [];
     earlier = 0;
     makingRoom = notNow = false;
-    alphabetical=false;
+    alphabetical=more=false;
     images.clear();
     maker.close();
     reset();

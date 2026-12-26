@@ -14,3 +14,18 @@ export function libraryNames(owner:()=>string|null) {
 }
 
 export const exampleRow=(id:string)=>/^fg-(tests?$|test-|pump-house|ferry|region640|bellwater|split-falls|oak-grove|woodland-dive)/.test(id);
+
+// Both presentations fold the same actions. Keep their original IDs and
+// visibility predicates so references to an individual tool still work.
+export function moreOrder(id:string){
+  if(id==="fg-atlas-open")return 1;
+  if(id==="fg-reference")return 2;
+  if(id==="fg-door")return 3;
+  if(/^fg-(district|atlas-)/.test(id))return 4;
+  if(/^fg-(visitors|policy-)/.test(id))return 5;
+  if(id==="fg-refresh")return 6;
+  if(id==="fg-download")return 7;
+  if(id==="fg-import")return 8;
+  if(id==="fg-size-check")return 9;
+  return exampleRow(id)?10:0;
+}

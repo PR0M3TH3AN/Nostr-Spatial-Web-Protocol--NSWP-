@@ -2,7 +2,7 @@ import { afterEach, expect,it,vi } from "vitest";
 import type { UiItemView, UiSectionView } from "nswp-sdk/ui";
 import { newWorld } from "../src/new-world.js";
 import { worldsSheet } from "../src/worlds-sheet.js";
-import { libraryNames } from "../src/worlds-library.js";
+import { libraryNames,moreOrder } from "../src/worlds-library.js";
 import type { Entry } from "../src/library.js";
 import { memory } from "./device-memory.js";
 
@@ -38,9 +38,11 @@ it("gives every landscape, setting and step an independent ray target",()=>{
     const layout=worldsSheet("test").draw(ctx,section,null,0,b=>({left:b.x,wide:b.w}));
     const {fixed,rows,viewport,content}=layout;
     const targets=[...fixed,...rows];
+    const folded=items.some(i=>i.id==="fg-worlds-more"&&!i.on);
     for(const row of items.filter(a=>a.kind!=="line")){
       const matches=targets.filter(b=>b.id==="act:"+row.id);
-      expect(matches,row.id).toHaveLength(1);
+      expect(matches,row.id).toHaveLength(folded && moreOrder(row.id)?0:1);
+      if(!matches.length)continue;
       expect(matches[0].h).toBeGreaterThanOrEqual(44);
     }
     for(const [index,a] of targets.entries()){
@@ -52,23 +54,45 @@ it("gives every landscape, setting and step an independent ray target",()=>{
     return layout;
   }
   expect(draw().rows[0].id).toBe("act:fg-flat");
-  const library=draw([
+  const sample:Partial<UiItemView>[]=[
     {id:"fg-save",kind:"button",tone:"primary",label:"Save locally"},
     {id:"fg-as",kind:"field",label:"Save as"},
+    {id:"fg-worlds-more",kind:"button",label:"More",on:false},
+    {id:"fg-refresh",kind:"button",label:"Refresh My Worlds"},
     {id:"fg-test-house",kind:"button",label:"Performance test"},
     {id:"fg-browse-official",kind:"button",label:"Official worlds"},
     ...Array.from({length:4},(_,i)=>({id:"fg-tile-"+i,kind:"tile" as const,
       label:"Alpine · Only on this device",picture:()=>null})),
-  ]);
+  ];
+  const library=draw(sample);
   expect(library.fixed.some(b=>b.id==="act:fg-flat")).toBe(true);
   expect(library.rows.slice(0,4).every(b=>b.y===library.rows[0].y)).toBe(true);
-  expect(library.rows.at(-1)?.id).toBe("act:fg-test-house");
+  expect(library.rows.at(-1)?.id).toBe("act:fg-worlds-more");
+  expect(draw(sample.map(i=>i.id==="fg-worlds-more"?{...i,on:true}:i)).rows.at(-1)?.id).toBe("act:fg-test-house");
   act("fg-flat");
   expect(draw().rows).toHaveLength(14);
   act("fg-terrain-alpine");
-  expect(draw().fixed.some(b=>b.id==="act:fg-terrain-preview"&&b.w>500)).toBe(true);
-  act("fg-world-size-step-up");
-  expect(maker.rows.find(a=>a.id==="fg-world-size")!.slider!.text!()).toContain("320");
+  const editor=draw();
+  expect(editor.fixed.some(b=>b.id==="act:fg-terrain-preview"&&b.w>500)).toBe(true);
+  const graph=editor.rows.find(r=>r.id==="act:fg-new-elevation-graph")!;
+  const canvas=maker.rows.find(a=>a.id==="fg-new-elevation-graph")!.picture!() as HTMLCanvasElement;
+  expect(graph.y+graph.h).toBeLessThanOrEqual(editor.viewport.y+editor.viewport.h);
+  expect(canvas.width/canvas.height).toBeCloseTo(graph.w/graph.h,2);
+  const shown=(id:string)=>!maker.rows.find(a=>a.id===id)!.hidden?.();
+  expect(draw().rows.some(r=>r.id.endsWith("-reset"))).toBe(false);
+  for(const id of ["fg-world-size-320","fg-world-size-640","fg-world-size"]){
+    act(id);
+    expect(maker.rows.find(a=>a.id===id)!.on!()).toBe(true);
+    expect(shown("fg-world-size-reset")).toBe(id!=="fg-world-size");
+    draw();
+  }
+  for(const id of ["fg-relief","fg-roughness","fg-rainfall","fg-sea-level","fg-auto-rivers","fg-auto-vegetation","fg-new-elevation-scale","fg-new-elevation-terraces"]){
+    act(id,"32");
+    expect(shown(id+"-reset")).toBe(true);
+    draw();
+    act(id+"-reset");
+    expect(shown(id+"-reset")).toBe(false);
+  }
   for(let i=0;i<5;i++){act("fg-shape-"+i);draw();}
   maker.close();
 });

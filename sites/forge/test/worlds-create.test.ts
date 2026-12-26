@@ -79,7 +79,7 @@ it("can show a new draft during an older full pass and ignores the late final",a
   const {page,jobs,frame}=await begin();
   jobs[0].reply({frame});
   expect(jobs[1].job.quality).toBe("final");
-  await page.press("fg-world-size","2");
+  await page.press("fg-world-size-640");
   expect(jobs[2].job.quality).toBe("draft");
   jobs[2].reply({frame});
   jobs[1].reply({frame,recipe:newRecipe(7)});

@@ -106,7 +106,7 @@ export function newWorldView(changed:()=>void) {
           full.send(job,receive);
         }else{
           recipe=data.recipe;
-          summary=Math.round(frame.min/100)/10+" to "+Math.round(frame.max/100)/10+" m";
+          summary="Lowest "+Math.round(frame.min/100)/10+" m, highest "+Math.round(frame.max/100)/10+" m";
           if(!recipe)error=failed;
         }
         refresh();

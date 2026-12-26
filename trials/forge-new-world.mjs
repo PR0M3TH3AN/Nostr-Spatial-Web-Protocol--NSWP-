@@ -1,5 +1,6 @@
 // After building Forge, node --import tsx trials/forge-new-world.mjs [desk|phone|headset]
-// SHOTS selects the picture folder. Every request stays in the local fixture.
+// SHOTS selects the picture folder. VIEW=1280x800 overrides desktop size.
+// TIMES=1 measures draft and full frames for each map size. Every request stays in the local fixture.
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,23 +10,33 @@ import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 import { newLandscape } from "../sites/forge/src/new-landscape.ts";
 import { recipeText } from "../sites/forge/src/voxel/recipe.ts";
 const origin="https://forge.bitblocks.network",dist=process.env.DIST??join(ROOT,"sites/forge/dist");
+const app=readFileSync(join(dist,"app.js"),"utf8"),opened=app.replace(/groundHere:\(\)=>([\w$]+)\?\./,"theForge:()=>$1,$&");
+assert.ok(opened!==app,"This build's page has no way in for the trial.");
+const view=process.env.VIEW?.split("x").map(Number),times=!!process.env.TIMES;
 const shots=process.env.SHOTS??mkdtempSync(join(tmpdir(),"forge-new-world-"));
 mkdirSync(shots,{recursive:true});
 console.log("Pictures",shots);
 const types={".html":"text/html",".js":"text/javascript",".json":"application/json",".wasm":"application/wasm",".png":"image/png",".webp":"image/webp",".ogg":"audio/ogg",".glb":"model/gltf-binary",".svg":"image/svg+xml"};
 const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
-async function walk(device){
+async function walk(device,desktop=view){
   const xr=device==="headset",phone=device==="phone";
-  const ctx=await browser.newContext({serviceWorkers:"block",viewport:phone?{width:375,height:812}:{width:1440,height:960},isMobile:phone,hasTouch:phone});
+  const ctx=await browser.newContext({serviceWorkers:"block",viewport:phone?{width:375,height:812}:desktop?{width:desktop[0],height:desktop[1]}:{width:1440,height:960},isMobile:phone,hasTouch:phone});
   if(xr)await ctx.addInitScript(readFileSync(join(ROOT,"node_modules/iwer/build/iwer.min.js"),"utf8")+
     "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  if(times)await ctx.addInitScript(()=>{
+    const W=window.Worker;window.__models=[];
+    window.Worker=class extends W{
+      constructor(...a){super(...a);this.addEventListener("message",()=>{const j=this.job;this.job=undefined;if(j){j.back=performance.now();requestAnimationFrame(()=>requestAnimationFrame(()=>j.shown=performance.now()));}});}
+      postMessage(m,...a){if(m?.model)window.__models.push(this.job={quality:m.model.quality,side:m.model.settings[1],asked:performance.now()});return super.postMessage(m,...a);}
+    };
+  });
   await ctx.routeWebSocket(/^wss?:\/\//,ws=>ws.close());
   await ctx.route("**/*",route=>{
     const u=new URL(route.request().url());
     if(u.protocol==="blob:"||u.protocol==="data:")return route.continue();
     const file=normalize(join(dist,u.pathname.endsWith("/")?u.pathname+"index.html":u.pathname));
     if(u.origin!==origin||!file.startsWith(dist+sep)||!existsSync(file))return route.abort();
-    return fulfill(route,{status:200,headers:siteRules(dist)(u.pathname),contentType:types[extname(file)]??"application/octet-stream",body:readFileSync(file)});
+    return fulfill(route,{status:200,headers:siteRules(dist)(u.pathname),contentType:types[extname(file)]??"application/octet-stream",body:u.pathname==="/app.js"?opened:readFileSync(file)});
   });
   const page=await ctx.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
@@ -73,13 +84,57 @@ async function walk(device){
     assert.ok(hit,"sheet press "+id);
     await page.waitForTimeout(240);
   };
+  async function checkPanel(name){
+    const errors=await panel.evaluate((host,shot)=>{
+      const root=host.shadowRoot,bad=[];
+      function hit(selector){
+        const b=root.querySelector(selector);
+        if(!b)return bad.push("Missing "+selector);
+        const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+        const front=document.elementFromPoint(x,y);
+        if(!r.width||!r.height||front!==host||!b.contains(root.elementFromPoint(x,y)))
+          bad.push(selector+" blocked at "+x+","+y+" by "+front?.tagName);
+      }
+      hit('button[aria-label="Close"]');
+      if(shot==="3-editor"||shot==="5-create"||root.querySelector("[data-id=fg-new]"))hit('[data-id="fg-new"]');
+      const hud=document.querySelector("nswp-hud")?.shadowRoot;
+      for(const line of hud?.querySelectorAll(".says .say")??[]){
+        const r=line.getBoundingClientRect();
+        if(r.width && r.height)bad.push("Floating notice over Worlds");
+      }
+      if(root.querySelector(".maker,.gallery")&&root.textContent.includes("Local only · Sign in with BitLogin to sync."))
+        bad.push("Guest prompt in creation");
+      if(shot==="2-landscapes"){
+        const tiles=root.querySelectorAll(".gallery button.world");
+        if(tiles.length!==14)bad.push("Expected 14 landscapes, got "+tiles.length);
+        for(const tile of tiles){
+          const label=tile.querySelector("span"),canvas=tile.querySelector("canvas");
+          const bounds=tile.getBoundingClientRect();
+          const inside=r=>r.width>0&&r.height>0&&r.left>=bounds.left-1&&r.right<=bounds.right+1&&
+            r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1;
+          const range=document.createRange();range.selectNodeContents(label);
+          if(!label.textContent.trim()||!inside(range.getBoundingClientRect())||!inside(canvas.getBoundingClientRect())||
+              range.getBoundingClientRect().top<canvas.getBoundingClientRect().bottom-1)
+            bad.push("Incomplete landscape "+tile.dataset.id);
+        }
+      }
+      if(shot==="3-editor"&&innerWidth>=1280&&innerHeight>=800){
+        const graph=root.querySelector("canvas[data-elevation]").getBoundingClientRect();
+        if(graph.bottom>root.querySelector("article").getBoundingClientRect().bottom+1)
+          bad.push("Gradient cut off at "+graph.bottom);
+      }
+      return bad;
+    },name);
+    assert.deepEqual(errors,[],device+" "+name+" "+errors.join(", "));
+  }
   async function picture(name){
     await page.waitForTimeout(450);
     const path=join(shots,device+"-"+name+".png");
     if(!xr){
       assert.ok(await panel.evaluate(p=>p.getBoundingClientRect().width>=innerWidth*.85));
       assert.ok(await panel.locator("main").evaluate(m=>m.scrollWidth<=m.clientWidth+1));
-      return page.screenshot({path});
+      await page.screenshot({path});
+      return checkPanel(name);
     }
     const url=await page.evaluate(()=>{
       let best;
@@ -94,7 +149,8 @@ async function walk(device){
   try{
     await page.goto(origin+"/");
     await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"],null,{timeout:90000});
-    await page.getByRole("button",{name:/^(Start creating|Continue on mobile)$/}).click();
+    const start=page.getByRole("button",{name:/^(Start creating|Continue on mobile)$/});
+    if(await start.waitFor({timeout:4000}).then(()=>true,()=>false))await start.click();
     if(xr){
       await page.evaluate(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.controls.run("vr");});
       await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
@@ -116,6 +172,17 @@ async function walk(device){
     await press("fg-terrain-alpine");
     await wait("fg-new");
     await picture("3-editor");
+    if(times){
+      for(const size of ["fg-world-size-320","fg-world-size-640","fg-world-size"])for(const [id,v] of [[size,""],["fg-relief","80"],["fg-relief","120"],["fg-roughness","40"],["fg-roughness","70"],["fg-rainfall","60"],["fg-rainfall","0"]]){
+        const at=await page.evaluate(([id,v])=>{window.__models.length=0;const t=performance.now();return window.__nswpTest.controls.run(id,v)?t:0;},[id,v]).catch(()=>0);
+        if(!at){console.log("TIME",id,v,"not taken");continue;}
+        const got=await page.waitForFunction(()=>{const f=window.__models.find(m=>m.quality==="final"&&m.shown);return f&&window.__models;},null,{timeout:30000}).then(h=>h.jsonValue(),()=>null);
+        const d=got?.find(m=>m.quality==="draft"),f=got?.findLast(m=>m.quality==="final"&&m.shown);
+        console.log("TIME",f?.side+" m",id,v,got?"rough "+Math.round(d.shown-at)+" ms, full "+Math.round(f.shown-at)+" ms (worker "+Math.round(d.back-d.asked)+" and "+Math.round(f.back-f.asked)+")":"no full picture within 30 s");
+        await page.waitForTimeout(300);
+      }
+      console.log(device,"TIMES DONE");return;
+    }
     if(xr){
       await press("fg-relief-step-up");
       await page.waitForFunction(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds")
@@ -124,9 +191,17 @@ async function walk(device){
       await press("fg-new-elevation-graph");
       await press("fg-new-elevation-output-step-up");
     }else{
-      await el("fg-relief").press("ArrowRight");
       const canvas=el("fg-terrain-preview");
+      const original=await canvas.locator("canvas").elementHandle();
+      await el("fg-relief").press("ArrowRight");
       const b=await canvas.boundingBox();
+      assert.ok(b?.width && b.height,"Preview lost its box after slider input");
+      await wait("fg-new");
+      assert.ok(await original.evaluate(c=>c.isConnected && c.getBoundingClientRect().width>0),"Preview canvas was replaced");
+      await canvas.press("ArrowRight");
+      await page.waitForFunction(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds")
+        .items.find(i=>i.id==="fg-spin").slider.value()===47);
+      await press("fg-reset-view");
       await page.mouse.move(b.x+b.width*.4,b.y+b.height*.5);await page.mouse.down();
       await page.mouse.move(b.x+b.width*.7,b.y+b.height*.6,{steps:6});await page.mouse.up();
       await el("fg-new-elevation-graph").scrollIntoViewIfNeeded();
@@ -149,7 +224,7 @@ async function walk(device){
       assert.equal(await el("fg-seed").inputValue(),"73");
     }
     await press("fg-another");await press("fg-seed-back");
-    await run("fg-world-size","1");await run("fg-roughness","75");
+    await press("fg-world-size-320");await run("fg-roughness","75");
     await run("fg-auto-rivers");await run("fg-auto-vegetation");
     await wait("fg-new");
     assert.equal(await root(),before);
@@ -174,9 +249,23 @@ async function walk(device){
       .items.some(i=>i.id==="fg-tile-0"&&i.label.startsWith("The lookout · ")));
     assert.equal(recipeText(await page.evaluate(()=>window.__forge.recipe())),recipeText(r));
     await picture("8-renamed");
+    if(!xr){
+      const more=panel.locator("details");
+      assert.equal(await more.evaluate(d=>d.open),false);
+      await more.locator("summary").click();
+      await el("fg-refresh").waitFor();
+      const done=panel.getByRole("button",{name:"Close",exact:true});
+      await (phone?done.tap():done.click());
+      await panel.waitFor({state:"hidden"});
+    }
     assert.deepEqual(errors,[]);
     console.log(device,"OK");
   }finally{await ctx.close();}
 }
-try{for(const d of process.argv.length>2?process.argv.slice(2):["desk","phone","headset"])await walk(d);}
+try{
+  for(const d of process.argv.length>2?process.argv.slice(2):times?["desk"]:["desk","phone","headset"]){
+    await walk(d);
+    if(d==="desk"&&!view&&!times)await walk("desk-1280x800",[1280,800]);
+  }
+}
 finally{await browser.close();}

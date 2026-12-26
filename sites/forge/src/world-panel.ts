@@ -1,4 +1,4 @@
-import { arrangeLibrary, libraryStyle } from "./worlds-library-panel.js";
+import { arrangeDetails, arrangeLibrary, libraryStyle } from "./worlds-library-panel.js";
 import { arrangeMaker, makerStyle } from "./new-world-panel.js";
 import { whole } from "./day-names.js";
 import { partBar, placeColors, SIGNS } from "./kept-bar.js";
@@ -64,10 +64,17 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
   root.append(style, header, main);
   document.body.append(host);
   // Something that covers it for a frame or two, as the menu does while it closes, doesn't put it away.
-  let back = 0;
+  let back = 0, expanded = false;
+  function visible(show:boolean){
+    if(show===!host.hidden)return;
+    host.hidden=!show;
+    const hud=document.querySelector("nswp-hud");
+    hud?.toggleAttribute("data-forge-worlds",show);
+    host.dataset.mark=hud?.getAttribute("data-corner")??"top-right";
+  }
   function dismiss() {
     back = 0;
-    host.hidden = true;
+    visible(false);
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
   close.onclick = dismiss;
@@ -87,7 +94,9 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
     const panel = items.map(row => row.id).join(" "), saving = section.note.includes("your account") && !/fg-(door|terrain|new)-/.test(panel);
     const shown = saving ? items.map((row) => [row.id, row.label, row.on, row.kind === "tile" && !!row.picture?.()].join("=")).join("\n") : "";
     const library=items.some(i=>i.id==="fg-flat");
-    const expanded=main.querySelector("details")?.open??false;
+    // An action in More can briefly replace the library with its progress.
+    // Restore the disclosure when the action returns to this same visit.
+    expanded=main.querySelector("details")?.open??expanded;
     const editor=items.some(i=>i.id==="fg-terrain-preview");
     const gallery=items.some(i=>i.id==="fg-landscapes");
     const scroll=panel===previous?main.scrollTop:0;
@@ -122,12 +131,24 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
     const doorPanel=panel.includes("fg-door-title");
     host.toggleAttribute("data-door",doorPanel);
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
-    main.className=gallery?"gallery":"";
+    main.className=gallery?"gallery":editor?"maker":"";
     heading.textContent=editor||gallery?"New world":heading.textContent;
-    main.replaceChildren();
+    // Keep the live model and its ancestors connected through control
+    // changes and worker replies, including the interval before a drag.
+    const retained=editor?main.querySelector<HTMLElement>("section [data-id=fg-terrain-preview]"):null;
+    if(retained){
+      const left=retained.parentElement!;
+      for(const child of [...main.children])if(child!==left)child.remove();
+      for(const child of [...left.children])if(child!==retained)child.remove();
+    }else main.replaceChildren();
     bars = [];
     if (section.note){text(section.note);(main.lastElementChild as HTMLElement).dataset.note="";}
     for (const row of items) {
+      if(editor && /^fg-(spin|tilt)(-|$)/.test(row.id))continue;
+      if(retained && row.id==="fg-terrain-preview"){
+        watchRelief(retained.querySelector("canvas")!,row);
+        continue;
+      }
       if (elevationRow(main,row,c,editor)) continue;
       if (row.kind === "line") {
         text(row.label);
@@ -215,7 +236,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
             thumb.style.maxHeight="220px";
             thumb.style.objectFit="contain";
           }
-          thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width, thumb.height);
+          if(row.id!=="fg-terrain-preview")thumb.getContext("2d")?.drawImage(pic, 0, 0, thumb.width, thumb.height);
           // One of those from before the sign-in that stays behind.
           if (row.id.startsWith("fg-before-") && row.mark === "close") b.style.opacity = ".5";
           if(row.id==="fg-terrain-preview")watchRelief(thumb,row);
@@ -272,11 +293,12 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
       main.append(b);
     }
     if(library)arrangeLibrary(main,expanded,items.find(i=>i.id==="fg-flat")?.picture);
-    main.scrollTop = scroll;
+    if(items.some(i=>i.id==="fg-details") && items.some(i=>i.id==="fg-rename"))arrangeDetails(main);
     if(editor){
       arrangeMaker(main,c,controlsScroll);
       main.querySelector("section")!.scrollTop=modelScroll;
     }
+    main.scrollTop = scroll;
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
     dirty = false;
   }
@@ -316,7 +338,10 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
     get shown() { return !host.hidden; },
     open() {
       waiting = false;
-      host.hidden = false;
+      const more=main.querySelector("details");
+      if(more)more.open=false;
+      expanded=false;
+      visible(true);
       workspace.hidden = true;
       previous = "";
       render();
@@ -325,15 +350,15 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
     update(covered: boolean, greeting = false) {
       if (covered) {
         if (!host.hidden) back = performance.now() + 400;
-        host.hidden = true;
+        visible(false);
         waiting = false;
       } else if (back) {
-        if (performance.now() < back) { host.hidden = false; dirty = true; }
+        if (performance.now() < back) { visible(true); dirty = true; }
         back = 0;
       }
       if (greeting && !host.hidden) {
         waiting = true;
-        host.hidden = true;
+        visible(false);
       }
       if (waiting && !greeting) this.open();
       update();

@@ -1,4 +1,4 @@
-import {exampleRow} from "./worlds-library.js";
+import {moreOrder} from "./worlds-library.js";
 
 export const libraryStyle=`
 main.library{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,27%);grid-template-rows:auto auto 1fr;gap:14px 22px;align-content:start}
@@ -7,7 +7,7 @@ main.library{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,27%);
 .library .shelf{grid-row:2;grid-column:1;align-self:start}
 .library .current{grid-column:2;border-left:1px solid #464646;padding-left:18px;grid-row:2/span 2}
 .library .current button:not(form button){display:block;width:100%;margin:5px 0}
-.library .current button:is([data-id=fg-refresh],[data-id=fg-bin],[data-id=fg-missing],[data-id=fg-draft]){background:transparent;color:#c3d8d5;border-bottom:1px solid #424a49;border-radius:0}
+.library .current button:is([data-id=fg-bin],[data-id=fg-missing],[data-id=fg-draft]){background:transparent;color:#c3d8d5;border-bottom:1px solid #424a49;border-radius:0}
 .library .notices button{margin:0 6px 6px 0}
 .library .notices:empty{display:none}
 .library h2{font-size:18px;margin:5px 0 12px;font-weight:600}
@@ -28,17 +28,35 @@ main.library button.world.open{border-color:#6ae5cc;box-shadow:inset 0 0 0 1px #
 .library .explore{grid-row:3;grid-column:1;align-self:start}
 .library .explore button{margin:0 6px 4px 0;border-bottom:1px solid #53635f;border-radius:0;color:#bce8df;background:none}
 .library .explore button::after{content:" ›"}
-.library .extras{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid #444;padding-block:12px}
+.library .extras{grid-row:4;display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-top:1px solid #444;padding-block:12px}
 .library .extras p,.library .extras details{flex-basis:100%}
-.library .extras summary{padding:14px 0;cursor:pointer;color:#ccc}
+.library .extras summary{padding:14px 0;cursor:pointer;color:#ddd;font-size:16px}
 .library details button{margin:4px}
-main:not(.library,.gallery,.maker)>button{display:inline-block;width:auto;margin:4px}
-main:not(.library,.gallery,.maker)>button.world{display:inline-flex;max-width:330px;vertical-align:top;width:100%}
-main:not(.library,.gallery,.maker)>form{max-width:570px}
-main:not(.library,.gallery,.maker):has([data-id=fg-details]) .world{float:left;width:36%;margin-right:24px}
+.library details form{max-width:640px}
+.library details>label{max-width:640px;margin:12px 0}
+.library details input[type=file]{display:block;width:100%;margin-top:6px}
+.library .extras details>p{margin-top:16px}
+main.details{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-content:start;gap:14px 32px}
+.details .top{grid-column:1/-1}
+.details .top button{background:none;color:#c7dfd9}
+main.details>button.world[data-id=fg-details]{display:flex;width:100%;max-width:none;align-self:start;margin:0;padding:0;gap:0;border:1px solid #414545;overflow:hidden}
+main.details>button.world[data-id=fg-details] canvas{width:100%;height:auto;max-height:65dvh;object-fit:contain;background:#222d33}
+.details .world span{font-size:21px;align-self:start;padding:14px 18px}
+.details article{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.details article form{margin:0 0 12px;padding:0}
+.details article label{font-size:15px;margin:0 0 7px}
+.details article input{font-size:17px;width:calc(100% - 55px)}
+.details article button{margin:0 5px 5px 0}
+.details article [data-id=fg-open]{display:block;width:100%;margin:0 0 14px;font-size:16px;text-align:center}
+.details .danger{width:100%;padding-top:18px;margin-top:10px;border-top:1px solid #464646}
+main:not(.library,.gallery,.maker,.details)>button{display:inline-block;width:auto;margin:4px}
+main:not(.library,.gallery,.maker,.details)>button.world{display:inline-flex;max-width:330px;vertical-align:top;width:100%}
+main:not(.library,.gallery,.maker,.details)>form{max-width:570px}
 main [data-id=fg-delete]{color:#ffa596;background:none}
 main button:disabled{opacity:.48;cursor:default}
 @media(max-width:820px){
+ main.details{grid-template-columns:minmax(0,1fr)}
+ main.details>button.world[data-id=fg-details] canvas{max-height:32dvh}
  main.library{display:flex;flex-direction:column;gap:12px}
  main.library>div{flex:none}
  .library .current{border-left:none;padding:0;border-top:1px solid #444;padding-top:10px}
@@ -47,7 +65,6 @@ main button:disabled{opacity:.48;cursor:default}
  .library .shelf .start small{font-size:13px}
  main.library button.world canvas{height:130px}
  main.library button.world span{font-size:14px}
- main:not(.library,.gallery,.maker):has([data-id=fg-details]) .world{float:none;width:100%;margin:0 auto 12px}
 }
 `;
 
@@ -60,20 +77,22 @@ export function arrangeLibrary(main:HTMLElement,expanded:boolean,landscape?:()=>
   };
   const notices=group("notices"),shelf=group("shelf"),top=group("title","Your worlds"),tiles=group("tiles");
   const current=group("current","Open world"),explore=group("explore","Explore"),extras=group("extras");
-  const tests=document.createElement("details"),title=document.createElement("summary");
-  title.textContent="Demo maps and performance tests";tests.open=expanded;tests.append(title);
+  const more=document.createElement("details"),title=document.createElement("summary");
+  title.textContent="More";more.open=expanded;more.append(title);
   shelf.append(top);
-  for(const el of Array.from(main.children) as HTMLElement[]){
-    const id=el.dataset.id??el.querySelector<HTMLElement>("[data-id]")?.dataset.id??"";
+  const idOf=(el:HTMLElement)=>el.dataset.id??el.querySelector<HTMLElement>("[data-id]")?.dataset.id??"";
+  const children=Array.from(main.children) as HTMLElement[];
+  children.sort((a,b)=>moreOrder(idOf(a))-moreOrder(idOf(b)));
+  for(const el of children){
+    const id=idOf(el);
     if(/^fg-(flat|sort)$/.test(id))top.append(el);
     else if(id==="fg-count")shelf.append(el);
     else if(id.startsWith("fg-tile-"))tiles.append(el);
     else if(/^fg-(prev|next)$/.test(id))shelf.append(el);
-    else if(/^fg-(save|as|login|secure|guest|stayed|behind|refresh|draft|built|room|missing|bin|further|earlier|stop|backup|files|download)(-|$)/.test(id))current.append(el);
+    else if(moreOrder(id))more.append(el);
     else if(id.startsWith("fg-browse-"))explore.append(el);
-    else if(exampleRow(id))tests.append(el);
     else if(!id || /^fg-(since|undone|undelete|taken|waits|lost|link|silent|alone|agent|down|retry)/.test(id))notices.append(el);
-    else extras.append(el);
+    else current.append(el);
   }
   if(!tiles.childElementCount){
     const button=top.querySelector<HTMLButtonElement>("[data-id=fg-flat]"),canvas=landscape?.();
@@ -89,9 +108,32 @@ export function arrangeLibrary(main:HTMLElement,expanded:boolean,landscape?:()=>
   }
   const pager=shelf.querySelector("button[data-id=fg-prev],button[data-id=fg-next]");
   shelf.insertBefore(tiles,pager);
-  if(tests.children.length>1)extras.append(tests);
+  if(more.children.length>1)extras.append(more);
   main.append(notices,shelf,current,explore,extras);
   if(current.children.length===1)current.remove();
   // A confirmation, Undo or a save can take precedence over other actions.
   for(const b of Array.from(main.querySelectorAll<HTMLElement>('[data-tone=primary]')).slice(1))b.dataset.tone="normal";
+}
+
+// Reuse the actual controls, including their save and confirmation handlers.
+export function arrangeDetails(main:HTMLElement){
+  const take=(id:string)=>main.querySelector<HTMLElement>('[data-id="'+id+'"]');
+  const picture=take("fg-details"),rename=take("fg-rename")?.closest("form");
+  if(!picture || !rename)return;
+  const top=document.createElement("div"),article=document.createElement("article");
+  top.className="top";
+  for(const item of [take("fg-back"),main.querySelector("[data-note]")])if(item)top.append(item);
+  const meta=take("fg-meta"),open=take("fg-open"),remove=take("fg-delete");
+  if(meta)article.append(meta);
+  article.append(rename);
+  if(open)article.append(open);
+  const actions=document.createElement("div");
+  for(const child of [...main.children])if(child!==picture && child!==remove)actions.append(child);
+  article.append(actions);
+  if(remove){
+    const danger=document.createElement("div");danger.className="danger";
+    danger.append(remove);article.append(danger);
+  }
+  main.className="details";
+  main.replaceChildren(top,picture,article);
 }

@@ -4,6 +4,7 @@ import { curveValue, identityCurve, type ElevationCurve } from "./voxel/elevatio
 
 type Options = {
   prefix: string;
+  wideGraph?(): boolean;
   get(): ElevationCurve;
   set(c:ElevationCurve): void;
   hidden(): boolean;
@@ -45,14 +46,16 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
   }
   let canvas:HTMLCanvasElement|undefined, key="";
   function picture() {
-    const curve=get(), next=JSON.stringify([curve,index()]);
+    // The wide wrist graph needs a longer axis, not stretched lettering.
+    const width=options.wideGraph?.()?509:W;
+    const curve=get(), next=JSON.stringify([curve,index(),width]);
     if(canvas && next===key)return canvas;
     if(!canvas) {
       canvas=document.createElement("canvas");
-      canvas.width=W*2;
       canvas.height=H*2;
     }
-    draw(canvas,curve,index(),prefix==="fg-new-elevation");
+    if(canvas.width!==width*2)canvas.width=width*2;
+    draw(canvas,curve,index(),prefix==="fg-new-elevation",width);
     key=next;
     return canvas;
   }
@@ -86,11 +89,11 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
   slider("output","Height",()=>bounds(1),()=>point()[1],percent,y=>move(point()[0],y),10);
   slider("input","Original",()=>bounds(0),()=>point()[0],percent,x=>move(x,point()[1]),10);
   slider("scale","Vertical scale",()=>[25,200],()=>get().scale,n=>n+"%",scale=>{set({...get(),scale});refresh();},5);
-  if(prefix==="fg-new-elevation")add({id:id("scale-reset"),label:"Reset vertical scale",hidden,
+  if(prefix==="fg-new-elevation")add({id:id("scale-reset"),label:"Reset vertical scale",hidden:()=>hidden()||get().scale===100,
     act(){set({...get(),scale:100});refresh();}});
   slider("terraces","Terraces",()=>[0,32],()=>get().terraces,n=>n?String(n):"Off",terraces=>{set({...get(),terraces});refresh();});
 
-  if(prefix==="fg-new-elevation")add({id:id("terraces-reset"),label:"Reset terraces",hidden,
+  if(prefix==="fg-new-elevation")add({id:id("terraces-reset"),label:"Reset terraces",hidden:()=>hidden()||get().terraces===0,
     act(){set({...get(),terraces:0});refresh();}});
 
   function gap() {
@@ -119,7 +122,8 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
     selected=index()-1;
     set({...c,points});refresh();
   }});
-  add({id:id("reset"),label:"Reset curve",hidden,act(){
+  add({id:id("reset"),label:"Reset curve",
+    hidden:()=>hidden()||(prefix==="fg-new-elevation" && JSON.stringify(get())===JSON.stringify(identityCurve())),act(){
     selected=2;
     set(identityCurve());refresh();
   }});
@@ -127,10 +131,12 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
 
 // The axes always span the editable range before vertical scale. A
 // dashed ramp marks the original terrain, including below the datum.
-function draw(canvas:HTMLCanvasElement,c:ElevationCurve,i:number,fill:boolean) {
+function draw(canvas:HTMLCanvasElement,c:ElevationCurve,i:number,fill:boolean,width:number) {
+  const span=width-X-20;
+  const px=(x:number)=>X+(x+250)*span/1250;
   const g=canvas.getContext("2d")!;
   g.setTransform(2,0,0,2,0,0);
-  g.fillStyle="#131b20";g.fillRect(0,0,W,H);
+  g.fillStyle="#131b20";g.fillRect(0,0,width,H);
   g.fillStyle="#153040";g.fillRect(X,py(0),span,py(-250)-py(0));
   g.font="11px system-ui";
   for(let v=-250;v<=1000;v+=250){
@@ -146,7 +152,7 @@ function draw(canvas:HTMLCanvasElement,c:ElevationCurve,i:number,fill:boolean) {
   }
   g.textAlign="left";g.fillStyle="#cbd9df";g.font="600 12px system-ui";
   g.fillText("Height",X,16);
-  g.fillText("Original →",153,H-11);
+  g.fillText("Original →",width/2-7,H-11);
   g.textAlign="right";g.fillStyle="#ffca73";
   g.fillText(percent(c.points[i][0])+" → "+percent(c.points[i][1]),X+span,16);
   g.setLineDash([4,4]);g.strokeStyle="#9dacb0";
@@ -195,6 +201,7 @@ export function watchRelief(thumb:HTMLCanvasElement,row:UiItemView){
       ctx.drawImage(pic,0,0,thumb.width,thumb.height);
     }
   });
+  redraw.get(thumb)!();
 }
 
 // The inspector normally rebuilds its controls after every edit. Keep
@@ -280,13 +287,24 @@ export function elevationRow(main:HTMLElement,row:UiItemView,c:Controls,worldEdi
 // Keep the preview canvas under the pointer through worker replies, as
 // with the curve. Arrow and ray controls use the very same two sliders.
 export function turnModel(main:HTMLElement,button:HTMLElement,c:Controls){
+  const pose=()=>{
+    const items=c.view().sections.find(s=>s.id==="my-worlds")!.items;
+    const read=(id:string)=>items.find(i=>i.id===id)!.slider!.value();
+    return {azimuth:read("fg-spin"),pitch:read("fg-tilt")};
+  };
+  button.onkeydown=e=>{
+    if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();
+    const {azimuth,pitch}=pose();
+    if(e.key==="ArrowLeft"||e.key==="ArrowRight")
+      c.run("fg-spin",String((azimuth+(e.key==="ArrowLeft"?-15:15)+360)%360));
+    else c.run("fg-tilt",String(pitch+(e.key==="ArrowDown"?5:-5)));
+  };
   let moved=false;
   button.onpointerdown=e=>{
     if(e.button!==0 || !e.isPrimary)return;
     moved=false;
-    const rotation=main.querySelector<HTMLInputElement>("#fg-spin")!;
-    const tilt=main.querySelector<HTMLInputElement>("#fg-tilt")!;
-    const x=e.clientX,y=e.clientY,azimuth=+rotation.value,pitch=+tilt.value;
+    const x=e.clientX,y=e.clientY,{azimuth,pitch}=pose();
     button.setPointerCapture(e.pointerId);
     let last=-Infinity,latest:PointerEvent|undefined;
     function turn(event:PointerEvent){

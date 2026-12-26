@@ -2,8 +2,8 @@
 
 ## Next
 
-- **Worlds has room for your maps.** Look through pictures of your worlds, sort them by name or date and give a world a shorter name on this device. The open world has its own save controls. Explore and the test maps are separate.
-- **Shape a new world before you open it.** Choose a landscape by picture, turn the preview, adjust the slopes, rain and sea, and drag the height gradient. Try another seed or go back through the last ten. If the open world has unsaved changes, save it first.
+- **Worlds has room for your maps.** Look through pictures of your worlds, sort them by name or date and give a world a shorter name on this device. The open world has its own save controls. Explore follows your worlds. Open **More** for visitor settings, downloads and test maps.
+- **Shape a new world before you open it.** Choose a landscape by picture and pick a map size. Drag the preview or use the arrow keys to turn it. Adjust the slopes, rain and sea, and drag the height gradient. In a headset, use the sliders to turn the preview and move each point. Try another seed or go back through the last ten. If the open world has unsaved changes, save it first.
 - **New landscapes check where visitors will stand.** Forge looks for clear, dry ground and limits the height of peaks on small maps. Your saved worlds stay as they were.
 
 - **Forge can open worlds whose woods are saved as a rule.** Such a world says which plants grow in an area and how thick, and your device grows them, the same ones for everyone. That takes far less room than a list of every plant. Nothing plants them this way yet; that comes in the next update. A Forge page opened before this one says it needs a newer Forge.
