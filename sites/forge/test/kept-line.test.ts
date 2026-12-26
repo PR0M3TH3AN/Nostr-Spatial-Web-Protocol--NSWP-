@@ -453,6 +453,30 @@ test("BitLogin gave no answer for BitRelay: it is asked again on this visit, a r
   expect(asked.length).toBe(through);
 }, 90_000);
 
+for (const next of ["Save is pressed again", "another world is saved"]) test("BitRelay hasn't said yet, and " + next + ": what is known of the first one stays, and it still gets there", async () => {
+  const page = await ready(), lacking = () => JSON.parse(small.raw.get(prefix + "lacking") ?? "[]") as [string, string, string][];
+  let answers = false;
+  Object.assign(signer, { canRelayPublish: true, relayPublish: async () => (answers ? { ok: true } : null) });
+  // The first round comes after the second save: the kit hands one record over three times in a visit at most.
+  Object.assign((await import("../src/copies.js")).ASK_AGAIN, { gaps: [22, 1], busy: 1 });
+  account.says = (url) => (url.includes("bitblocks") ? "rejected: auth-required: sign in as the author to use your BitLogin allowance" : "ok");
+  await page.draw(strokes(1));
+  await page.press("fg-as", "Island");
+  expect(await page.until(() => lacking()[0]?.[2] === "later", 30_000)).toBe(true);
+  const first = lacking()[0]!, before = page.said.length;
+  if (next.startsWith("Save")) await page.press("fg-save");
+  else {
+    await page.draw(strokes(2));
+    await page.press("fg-as", "Harbor");
+  }
+  expect(await page.until(() => page.said.slice(before).some((s) => /^Saved(?! on this)/.test(s)), 30_000)).toBe(true);
+  // Longer than the first one waits between two looks.
+  await new Promise((r) => setTimeout(r, 6000));
+  expect(lacking()).toContainEqual(first);
+  answers = true;
+  expect(await page.until(() => !lacking().some(([world]) => world === first[0]), 40_000)).toBe(true);
+}, 120_000);
+
 test("BitLogin gave no answer for BitRelay, and the world was deleted on another device meanwhile: nothing of it is handed over again", async () => {
   const page = await ready(), asked: string[] = [];
   Object.assign(signer, { canRelayPublish: true, relayPublish: async (e: { id: string }) => (asked.push(e.id), null) });

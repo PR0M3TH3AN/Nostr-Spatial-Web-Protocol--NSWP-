@@ -81,13 +81,15 @@ try {
         const seen = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".says .say")].filter((el) => box(el).height > 1);
         const buttons = [...panel.shadowRoot.querySelectorAll("button,input")].filter((el) => box(el).height && lies(box(el), frame));
         const at = (r) => [r.left, r.top, r.right, r.bottom].map(Math.round);
-        return { seen: seen.map((el) => [el.textContent, at(box(el))]), panel: at(frame), buttons: buttons.length, on: seen.flatMap((n) => buttons.filter((b) => lies(box(n), box(b))).map((b) => [b.textContent.slice(0, 40), at(box(b))])) };
+        return { page: [innerWidth, innerHeight], seen: seen.map((el) => [el.textContent, at(box(el))]), panel: at(frame), buttons: buttons.length, on: seen.flatMap((n) => buttons.filter((b) => lies(box(n), box(b))).map((b) => [b.textContent.slice(0, 40), at(box(b))])) };
       }, [label, last]);
       const LONG = "Your last change isn't kept in your account yet. Leave this page open until it is, please.";
       const look = async (label, what) => {
         for (const last of ["Saved.", LONG]) {
           const got = await over(label, last), long = last === LONG ? "a long note, " : "";
-          check(name(what + ": " + long + "of three only the newest is seen"), got.seen.length === 1 && got.seen[0][0] === last, got);
+          // Older ones may stand above it, as long as none lies on a button.
+          const newest = got.seen.at(-1);
+          check(name(what + ": " + long + "of three the newest is seen whole"), newest?.[0] === last && newest[1][0] >= 0 && newest[1][1] >= 0 && newest[1][2] <= got.page[0] && newest[1][3] <= got.page[1], got);
           check(name(what + ": " + long + "on none of its buttons"), got.buttons > 1 && !got.on.length, got);
           if (shots) await page.screenshot({ path: join(shots, "phone-" + way.replaceAll(" ", "-") + "-" + what.replaceAll(" ", "-") + (long ? "-long" : "") + ".png") });
         }

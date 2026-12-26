@@ -956,6 +956,12 @@ export function chunksTouched(r: Recipe, s: Stroke, streamed=false): ChunkKey[] 
   return alongPath(r,s,boxChunks(r,dirtyBox(r,s),span),span);
 }
 
+/**
+ * How many the whole rectangle around a stroke holds. In a shared session every page counts a stroke, and all must come to the
+ * same answer: this is how pages from before `alongPath` count.
+ */
+export const chunksAround = (r: Recipe, s: Stroke): number => boxChunks(r,dirtyBox(r,s),r.grid.chunkCells*r.grid.cellMm).length;
+
 /** Without those that only the rectangle around the stroke holds: seen from above, its brush never came near them. */
 function alongPath(r:Recipe,s:Stroke,all:ChunkKey[],span:number):ChunkKey[] {
   if(all.length<3 || s.pointsMm.length<2 || s.profile?.pitchMm)return all;

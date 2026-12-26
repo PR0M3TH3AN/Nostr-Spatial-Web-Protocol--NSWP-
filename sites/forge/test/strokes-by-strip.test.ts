@@ -1,7 +1,9 @@
 // A long stroke costs what it brushed, not the rectangle around it: and the ground is the same to the bit.
 import { expect, test } from "vitest";
 import { newRecipe, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
-import { chunkField, chunksTouched, chunkSpan, fieldAt, pathMeets, strokeBox } from "../src/voxel/field.js";
+import { chunkField, chunksAround, chunksTouched, chunkSpan, fieldAt, pathMeets, strokeBox } from "../src/voxel/field.js";
+import { checked } from "../src/library.js";
+import { applyEdit } from "../src/collaboration.js";
 import { strokeReach } from "../src/voxel/district.js";
 
 /** The same numbers every time. */
@@ -99,4 +101,13 @@ test("a stroke of 120 m along a coast: less than half the ground is rebuilt", ()
   expect(columns).toBeGreaterThan(20);
   expect(strokeReach(s)).toBe(3000);
   expect(chunkSpan(r, { cx: 0, cy: 0, cz: 0 }).size).toBe(35);
+});
+
+test("in a shared session a stroke is counted as pages from before count it: nobody takes one that another refuses", () => {
+  const r = checked({ ...newRecipe(3, 320), edits: [] }), dig = (n: number) => ({ id: 1, op: "dig", radiusMm: 3000, pointsMm: Array.from({ length: n + 1 }, (_, i) => [i * 700, 5000, i * 700]) }) as unknown as Stroke;
+  const long = dig(40);
+  expect(chunksTouched(r, long).length * 41).toBeLessThan(2304);
+  expect(chunksAround(r, long) * 41).toBeGreaterThan(2304);
+  expect(() => applyEdit(r, { stroke: long })).toThrow("Use a shorter stroke.");
+  expect(applyEdit(r, { stroke: dig(10) }).edits).toHaveLength(1);
 });

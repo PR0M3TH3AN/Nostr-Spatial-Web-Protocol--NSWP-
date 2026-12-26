@@ -3,7 +3,7 @@ import { lantern, type Model } from "./studio-model.js";
 import { checked, MAX_BYTES, sculptWork } from "./library.js";
 import { canonical } from "./voxel/canonical.js";
 import { nextStrokeId } from "./voxel/basins.js";
-import { chunksTouched, strokeBox } from "./voxel/field.js";
+import { chunksAround, strokeBox } from "./voxel/field.js";
 import { validateClearance } from "./voxel/architecture.js";
 import { type Recipe, type Stroke } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
@@ -208,7 +208,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
     const last=result.edits.at(-1);
     if (!last || result.edits.length!==base.edits.length+1 ||
         (last.profile && result.boundsMm[3]>=160000 ? sculptWork(result,last)>8000000 :
-          chunksTouched(result,last).length*last.pointsMm.length>2304))
+          chunksAround(result,last)*last.pointsMm.length>2304))
       throw Error("Use a shorter stroke.");
   }
   if (result.studio) validateClearance(result.studio, base.studio);

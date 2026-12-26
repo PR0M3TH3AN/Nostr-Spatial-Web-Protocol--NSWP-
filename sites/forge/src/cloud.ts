@@ -195,8 +195,12 @@ export class Cloud {
     if (why && !(why === "today" && this.asksSignIn)) return why;
     // It hasn't said yet that it has all of it: the kit goes on handing it over, also at the next visit.
     const owed = this.took.size ? savesOwed(this.owner) : undefined;
-    return owed && [...this.took.keys()].some((id) => owed.has(id)) ? "later" : why;
+    if (owed && [...this.took.keys()].some((id) => owed.has(id))) return (this.handed = true, "later");
+    // All that was still to go is settled. One that only wanted a sign-in then has a newer one in its place: the list, once another world was saved.
+    return this.handed ? undefined : why;
   }
+  /** BitLogin was still handing some of the last save over when it was looked at. */
+  private handed = false;
   private get lacks(): "full" | "relay" | "today" | undefined {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
@@ -1342,7 +1346,7 @@ export class Cloud {
     this.taken.clear();
     this.took.clear();
     this.thin = undefined;
-    this.tookMore = this.madeWay = this.isFull = this.mute = this.already = false;
+    this.tookMore = this.madeWay = this.isFull = this.mute = this.already = this.handed = false;
     this.revived = undefined;
     try {
       return await this.write(doc, known, over);
