@@ -1384,9 +1384,8 @@ export class Cloud {
     let state: Sending = { info, over: [...new Set([...over, ...(same?.over ?? [])])].slice(0, 64), ids: same?.ids ?? [], ...(same?.base ? { sum: same.sum, base: same.base, reused: same.reused } : {}) };
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
     const cut = (all: string) => { const { chars } = this.most; return Array.from({ length: Math.ceil(all.length / chars) }, (_, i) => all.slice(i * chars, (i + 1) * chars)); };
-    let packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
-    // The names never keep a world from being saved.
-    if (doc.made && parts.length > this.most.parts) parts = cut(packed = await pack(fileOf(doc)));
+    // One with names never goes without them: the edits made on it speak of those names, and nobody could put them onto it again.
+    const packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
     if (!parts.length || parts.length > this.most.parts) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
     note();
     this.told((this.going = { done: 0, of: parts.length }));

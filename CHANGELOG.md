@@ -40,6 +40,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   New strokes are still held to the old count: that changes with the next release, once every open page can read such a world
   (`sites/forge/src/voxel/sculpt-budget.ts`).
 - **Forge: a save asks for its place at BitRelay again on the same visit.** Where BitLogin gave no answer for BitRelay, the same signed records are handed over once more after two minutes, then at longer pauses, one at a time, and only while this is still the world's newest version in the account. Until now that waited for the next visit. Pressing Save again with nothing changed no longer forgets that BitRelay is full or still lacks this version. A world saved later in a visit gets its place there in the same visit, and what is known of one world is never told of another.
+- **Forge: a world with edits beside its last version is looked after in more cases.** Opened and left as it was, it stays that one world. A drawing
+  on it that nobody saved comes back as a version of it. Where an older page saved over it, or two devices' changes are too much together, both sides
+  are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge
+  only reads such edits; nothing writes them yet (`sites/forge/src/stream-open.ts`).
 
 ## 0.184.0
 
