@@ -361,9 +361,19 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   controls.onSignal((name) => {
     const side: ChatSide | null = name === "toggle:chat" ? "room" : name === "toggle:feed" ? "feed" : name === "open:letters" ? "letters" : null;
     if (!side || !opts.shown()) return;
-    chatSide = name === "open:letters" || chatSide !== side ? side : null;
+    // One that is out of sight isn't up: a press brings it, and never puts away what nobody saw.
+    const seen = root.visible && chat.visible ? chatSide : null;
+    chatSide = name === "open:letters" || seen !== side ? side : null;
     if (chatSide === "feed") controls.feed.opened();
     if (chatSide) opts.open?.();
+    s.paint(mount);
+    // A tab a page draws itself fills the menu, with no chat beside it: to the Room tab, or another it can stand beside.
+    // Not for a conversation: such a tab may show its own (BitAgents').
+    if (!chatSide || side === "letters" || !drawing().sheetLayout?.local) return;
+    const beside = controls.view().sections.filter((x) => !opts.localPanel?.(x.id));
+    const to = beside.find((x) => x.id === "room") ?? beside[0];
+    if (!to) return;
+    s.section = to.id;
     s.paint(mount);
   });
   /** Words from the kit's keyboard, for where to write in the panel: sent, and anything said of it said. */
