@@ -150,8 +150,8 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   }
   const describing=()=>setting()&&tab==="Describe"&&!isLow(slot());
   let hint="",proposal:Growth|undefined,request=0,predicting=false;
-  add({id:"fg-plant-prompt",hidden:()=>!describing(),kind:"field",fits:"plain",
-    label:"Describe a tree in English",holds:()=>hint,
+  add({id:"fg-plant-prompt",hidden:()=>!describing(),kind:"field",holds:()=>hint,fits:"plain",
+    label:"Describe a tree in English",
     act(v){hint=(v??"").slice(0,256);proposal=undefined;request++;refresh();}});
   add({id:"fg-plant-suggest",hidden:()=>!describing()||!hint.trim(),
     label:()=>predicting?"Growing an idea…":"Suggest design",

@@ -79,7 +79,7 @@ export function surfaceTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<ty
   const color=()=>active()?.[paint?6:4]??palette[0];
   add({id:prefix+"color",hidden:closed,kind:"swatch",label:()=>"Ink · "+ink(color()),color:()=>ink(color()),
     act:()=>edit(paint?6:4,palette[(palette.indexOf(color())+1)%palette.length])});
-  add({id:prefix+"hex",hidden:closed,kind:"field",fits:"plain",label:"Custom ink · RRGGBB",holds:()=>ink(color()).slice(1),
+  add({id:prefix+"hex",hidden:closed,kind:"field",fits:"color",label:"Custom ink · RRGGBB",holds:()=>ink(color()).slice(1),
     act(v){
       const text=v?.trim().replace(/^#/,"");
       if(!text||!/^[\da-f]{6}$/i.test(text))return f.refuse("Use six hex digits for the ink color.");
