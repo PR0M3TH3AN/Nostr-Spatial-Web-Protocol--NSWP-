@@ -15552,6 +15552,7 @@ ${e.o.says}`;
     let pages = 1;
     let wasMe = null;
     let looked = false;
+    let looking = null;
     const nameOf = (pubkey) => profiles.get(pubkey)?.name || shortNpub(pubkey);
     const say3 = (text2) => controls2.say(text2);
     const press2 = (pubkey, name2, adding) => {
@@ -15597,6 +15598,7 @@ ${e.o.says}`;
         chosen = null;
         pages = 1;
         looked = false;
+        looking = null;
       }
       const allowed = !!me && f.allowed();
       const follows = allowed ? f.people.follows() : null;
@@ -15608,7 +15610,7 @@ ${e.o.says}`;
         id: "following",
         label: "Following",
         icon: "list",
-        note: () => !me ? "Sign in to see who you follow." : guestHere(controls2) ? "Secure this account to follow people. Who you follow is yours, public, and the same in every Nostr app." : !allowed ? "Who you follow is yours, and the same in every Nostr app. This place hasn't been let see to it: say so below, and your sign-in address asks you once." : follows === null ? looked ? "Who you follow couldn't be looked for just now." : "Looking for who you follow." : follows.length === 0 ? "You follow nobody yet. Follow someone from their card in People, or by their key. Who you follow is public." : `You follow ${follows.length === 1 ? "1 person" : `${follows.length} people`}. Select one to see who they are. It is your own Nostr follow list, and it is public.`,
+        note: () => !me ? "Sign in to see who you follow." : guestHere(controls2) ? "Secure this account to follow people. Who you follow is yours, public, and the same in every Nostr app." : !allowed ? "Who you follow is yours, and the same in every Nostr app. This place hasn't been let see to it: say so below, and your sign-in address asks you once." : follows === null ? looking ? "" : "Who you follow couldn't be looked for just now." : follows.length === 0 ? "You follow nobody yet. Follow someone from their card in People, or by their key. Who you follow is public." : `You follow ${follows.length === 1 ? "1 person" : `${follows.length} people`}. Select one to see who they are. It is your own Nostr follow list, and it is public.`,
         card: () => {
           if (!chosen || !follows) return null;
           const p = profiles.get(chosen);
@@ -15635,15 +15637,28 @@ ${e.o.says}`;
           icon: "check",
           tone: "primary",
           label: "Show who I follow, and let me change it here",
-          act: () => say3(f.ask(() => void f.people.load().then(refresh)))
+          act: () => say3(
+            f.ask(() => {
+              looked = false;
+              refresh();
+            })
+          )
         });
         return;
       }
       if (follows === null) {
         if (!looked) {
           looked = true;
-          void f.people.load().then(refresh);
-        } else {
+          const mine = looking = {};
+          const over = () => {
+            if (looking === mine) looking = null;
+            refresh();
+          };
+          void f.people.load().then(over, over);
+        }
+        if (looking) add({ id: "following-looking", kind: "line", icon: "list", label: "Looking for who you follow.", act: () => {
+        } });
+        else {
           add({
             id: "following-again",
             icon: "turn",
