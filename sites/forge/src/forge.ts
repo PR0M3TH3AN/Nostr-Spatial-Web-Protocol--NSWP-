@@ -1052,6 +1052,8 @@ export class Forge {
   private previewPlan?: Map<string,Tile>;
   private previewBusy = false;
   private previewWanted: Stroke[] = [];
+  /** The stroke let go of last, until its finished ground is there or anything else changes the ground: its last preview may still land. */
+  private ending: object | null = null;
   mode: Mode = "off";
   materialsOpen = false;
   paintErosion = false;
@@ -1451,6 +1453,7 @@ export class Forge {
     this.previewPlan=undefined;
     if(previewed)this.blockout.followSoil();
     this.previewField = null;
+    this.ending = null;
   }
 
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
@@ -1754,6 +1757,10 @@ export class Forge {
   /** Hand to ground, for the Quest test and trials. */
   readonly strokeClock = new StrokeClock();
 
+  /** Whether a preview of this stroke belongs on the ground: while it is drawn, and its last one until the finished ground is there. */
+  private mayShow(st: object): boolean {
+    return this.stroke ? this.stroke === st : this.ending === st && !this.playing && !this.switching && !this.kit.crossingActive?.();
+  }
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
   private preview(segment?:Stroke): void {
     if(segment){
@@ -1783,7 +1790,7 @@ export class Forge {
     void this.jobs
       .preview(r, extra, send, patches)
       .then((answers) => {
-        if (this.stroke !== st) return;
+        if (!this.mayShow(st)) return;
         const answered = performance.now();
         const slow = answers.find((a) => a.slow)?.slow;
         if (slow && !st.slow) {
@@ -1801,6 +1808,7 @@ export class Forge {
         }
         this.draw(answers, true);
         this.lightLine(extra);
+        if(!this.stroke)this.fresh?.release(performance.now());
         const columns=new Set<number>();
         if(patches){
           // The soil index is keyed by immutable plan. Only copy it when
@@ -1892,6 +1900,7 @@ export class Forge {
     const st = this.stroke;
     if (!st) return;
     this.stroke = null;
+    this.ending = st;
     this.previewWanted = [];
     this.strokeClock.release(st.s.id, performance.now());
     this.fresh?.release(performance.now());
@@ -2373,6 +2382,7 @@ export class Forge {
   async undo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack()):this.stepBack(); }
   async redo(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepOn()):this.stepOn(); }
   private async stepBack(): Promise<void> {
+    this.ending = null;
     if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo();
@@ -2392,6 +2402,7 @@ export class Forge {
   }
 
   private async stepOn(): Promise<void> {
+    this.ending = null;
     if(this.stream && (!this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
@@ -2506,6 +2517,7 @@ export class Forge {
   }
   private async replace(r: Recipe, history: Stroke[], keys: string[], kind: Change, save = true, valid = () => true, resizing = false, strokeFrom?: number,crossing?:Crossing): Promise<boolean> {
     const start = performance.now();
+    if (kind !== "commit") this.ending = null;
     let preparedAt = start, meshedAt = start, made: MeshAnswer[] = [], opened: Opened | undefined;
     const previous=this.recipe();
     const wide=r.boundsMm[3]>=160000;

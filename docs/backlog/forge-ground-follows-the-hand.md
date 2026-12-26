@@ -175,6 +175,10 @@ and what lies below is only looked at where it could matter. In a script on the 
 pieces: a large stroke at the river 790 to 990 → 45 to 70 ms, a small one on the hills after large ones 800 to 1080 → 30 to 90 ms. The same ground
 in that and in 24 made-up worlds. Not yet timed in a browser.
 
+**The end of the line (26 December).** On letting go, the preview still at the helpers was thrown away although it was worked out all the same, so the last
+moment of a line, right under the hand, came only with the finished ground. It lands now. The points not yet sent at that moment still wait for the finished
+ground: one more preview for them would cost its own time in front of it. Not yet tried in a browser; the sculpting trial prints it as `unseen`.
+
 ## Done looks like
 
 - On the owner's Quest 3S, a short stroke and a long one both feel "instant" in the Quest tests' sculpting run, and the lag
