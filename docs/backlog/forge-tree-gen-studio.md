@@ -1,0 +1,30 @@
+# Forge: Tree Gen Studio as a tool of its own
+
+Asked by the owner on 26 December 2026, of a Codex session on the branch `codex/forge-treegen-1226`. That session does the work.
+
+> Integrate fully, https://github.com/SamG-Coder/ProcThreeTree Tree Gen Studio into Forge so we can have all the flexibility and edit ability and tree and plant variate of Tree Gen Studio in forge and when it gets updates and improvements we should be able to pull and incorporate them. Make sure our UI in forge doesn't get too cluttered and keep our UI language. Dont go copying the Tree Gen Studio UI and layout. This is a sub tool of Forge. And it should be fully integrated and highly performant in forge on Quest and BitBrowser. So many trees of various kinds should be easy to create. Forrest recipes should be easy to mix and paint. And it should be easy to select a tree and manually art direct it or place a new one and art direct it if needed.
+
+Tree Gen Studio is under the MIT license, so its code may be used with its notice kept.
+
+## What else is moving in Forge meanwhile
+
+The branch starts from today's main. These pieces are on their way into main and touch the same files. Join main again before asking for a merge.
+
+| Where | What changes |
+|---|---|
+| `sites/forge/src/blockout.ts` | After a stroke only the plants under it have their height read again. `planted` holds the world whose ground they stand on, and `refreshPlants` forgets it. |
+| `sites/forge/src/forge.ts` | The same, for the shore, and ground made ready under a resting brush. |
+| `sites/forge/src/worlds.ts` | The new display of where a world is saved. |
+| `sites/forge/src/voxel/recipe.ts` | One new format for longer building and for saves that stream. |
+
+## What has to hold
+
+- **A saved world opens as it was.** Plants and woods saved today keep their kinds, places and sizes, or are turned into new ones by a rule that is tested.
+- **One new format, not two.** A Forge that reads the new plants goes live before the one that writes them. Agree on the format number with the Forge session first.
+- **A stroke stays quick.** The heights of the plants and what decides on them stay known between strokes (`plantHeights`, `decisions`), so that a stroke moves only the plants it reaches.
+- **Small saves.** A wood is saved as its recipe and not as its trees.
+- **On a Quest** the trees close by, the flat ones further off and the shadows stay inside the budget of [Quest target and lighter copies](forge-quest-target-and-adaptive-lod.md). The figure that counts is taken on a Quest.
+- **Updates can be pulled.** Their code stays unchanged in a folder of its own with its version written down. What Forge adds stands beside it.
+- **In a headset** everything works that works at a desk.
+
+See also [Vegetation and models](forge-vegetation-and-models.md) and [Plants, a closer pass](forge-plants-pass.md).
