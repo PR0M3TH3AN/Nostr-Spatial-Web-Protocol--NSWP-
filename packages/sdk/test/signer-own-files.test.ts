@@ -209,10 +209,15 @@ describe("their yes", () => {
     // A save by itself never asks, after that neither.
     expect(await signer.own!.put(world(bytesOf("w")))).toEqual({ is: "refused", why: "not-allowed" });
     expect(opened).toHaveBeenCalledTimes(ends.length);
+    // Nor is it one that the browser let no window open.
+    const shows = opened.getMockImplementation()!;
+    opened.mockImplementation(() => null as never);
+    expect(await save()).toEqual({ is: "refused", why: "no-window" });
+    opened.mockImplementation(shows);
     expect(sent("own-put")).toEqual([]);
     win.closed = false;
     const last = save();
-    expect(opened).toHaveBeenCalledTimes(ends.length + 1);
+    expect(opened).toHaveBeenCalledTimes(ends.length + 2);
     state();
     await pass();
     saved(sent("own-put")[0]!.id, bytesOf("w"));

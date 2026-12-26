@@ -185,7 +185,8 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
    * asking, under its first id: its end is this one's, whichever id it names.
    */
   const open = new Set<string>();
-  let askedInPut = false;
+  /** They said no to it in this visit: a save doesn't ask again by itself. Nothing else counts as one. */
+  let saidNo = false;
   let toldInVr = false;
   const wordsInVr = () => allowOwnFilesWords(line.site().name, line.site().saves);
   const canAsk = () => !pageInVr() || windowsShownInVr();
@@ -234,7 +235,6 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     asking = new Promise<{ is: "done" } | OwnRefused | OwnUnknown>((done) => {
       /** Neither a yes nor a no: whatever is pressed next may ask, and a yes may still be on its way. */
       const nobody = () => {
-        askedInPut = false;
         end(refused("unanswered"));
         lookForYes();
       };
@@ -282,11 +282,8 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     let yes: Own<object> | null = null;
     if (v.ask === true && !line.allowed()) {
       if (!canAsk()) yes = ask(true);
-      // After a no, not by itself again in this visit: a button of the site's own asks (`ask`).
-      else if (!askedInPut || asking) {
-        askedInPut = true;
-        yes = ask();
-      }
+      // After a no, a button of the site's own asks (`ask`).
+      else if (!saidNo || asking) yes = ask();
     }
     if (yes) {
       const said = await yes;
@@ -350,7 +347,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     if (line.allowed()) open.clear();
     if (now === whose) return;
     // Another person's files, or nobody's: what was asked before isn't answered to them.
-    if (whose && now) askedInPut = false;
+    if (whose && now) saidNo = false;
     open.clear();
     whose = now;
     named.clear();
@@ -396,16 +393,13 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
         // Not put to them: another question stands there, or it was asked too often. The next press asks again.
         if (reply.why === "open" || reply.why === "slow") {
           open.delete(reply.id);
-          if (stands?.id === reply.id) {
-            askedInPut = false;
-            stands.end(noFrom(reply));
-          }
+          if (stands?.id === reply.id) stands.end(noFrom(reply));
           return false;
         }
         open.clear();
         // Their own no, and only that: for this visit, also where nobody waits for it any more.
         if (reply.why === "declined") {
-          askedInPut = true;
+          saidNo = true;
           stands?.end(refused("not-allowed"));
         } else stands?.nobody();
         return false;
