@@ -103,6 +103,7 @@ import type { Model } from "./studio-model.js";
 import { device } from "./device.js";
 import { checked, countWork, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, sculptWork, thumbnail } from "./library.js";
 import { stillRight, type Drawn } from "./voxel/drawn.js";
+import { touchedGround } from "./voxel/touched.js";
 import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,type Focus,type Tile } from "./voxel/residency.js";
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
@@ -1068,6 +1069,8 @@ export class Forge {
   /** Previews that are the finished ground of the stroke being finished: nothing throws them away any more. */
   private readonly finished = new Map<string, THREE.Mesh>();
   /** Pieces kept as they were drawn, still without lighter copies for a distance. */
+  /** The ground the plants stand on now. */
+  private planted: Recipe | undefined;
   private readonly heavy = new Set<string>();
   private lightening = false;
   private landedAt = 0;
@@ -2796,7 +2799,7 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
-    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined;
+    let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined, touched: ReturnType<typeof touchedGround>;
     try {
       if (prepared) text = prepared.text;
       else ({ text, frame } = crossing?.encoded??strokeFrame(r));
@@ -2825,7 +2828,9 @@ export class Forge {
       const reading=moved===null ? crossing?.shore : this.jobs.shore(r,this.shoreWanted(land,r.boundsMm[3],moved)).catch(()=>undefined);
       // The plants near a stroke stand on that ground too: some thousand heights, each through all older strokes.
       // So do the signs held above it and the figure at the map's edge, wherever the stroke was.
-      const places=prepared && wide && ground && !crossing ? [...this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm),...this.standingPlaces(r)] : [];
+      // Where no stroke came or went, the plants keep the heights they have. A river cut anew moves ground further away.
+      touched=prepared && !recut && this.planted ? touchedGround(this.planted,r) : undefined;
+      const places=prepared && wide && ground && !crossing ? [...this.blockout.plantPlaces(keys,r.grid.chunkCells*r.grid.cellMm,touched),...this.standingPlaces(r)] : [];
       const standing=places.length ? this.jobs.heights(r,places).catch(()=>undefined) : undefined;
       // A world opened in pieces, or by a visitor: its plants, roads and water are worked out off the page as well. An editor's
       // own map keeps what the page learns while planting, for quick strokes.
@@ -3040,8 +3045,9 @@ export class Forge {
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(prepared && wide && ground)
-      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights);
+      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched);
     else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
+    this.planted=r;
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
