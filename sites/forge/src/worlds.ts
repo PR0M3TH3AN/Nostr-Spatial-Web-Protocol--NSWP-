@@ -41,6 +41,8 @@ import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.j
 import { Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
 import { noteWorldLeft, worldLeft } from "./room-and-back.js";
+import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
+import { aloneCard, aloneSays, shutRow, type Alone } from "./alone.js";
 import { type Lacking, Late, Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
@@ -489,6 +491,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (session !== accountSession || owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
   };
   async function run(text: string, task: () => Promise<void>) {
+    if (shutIn) return;
     if (busy) {
       c.say("Please wait for My Worlds.");
       return;
@@ -517,6 +520,79 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = await lib.recoverDraft(current);
     if (row && lib.who) unsent(lib.who).draft(row.world, row.root);
   }
+  /** Drawings that had no room anywhere when their account went (tab-shelf.ts), as long as this device still has none for them. */
+  let inTab: Document[] = [], waitsInTab = false;
+  async function fromTab(owner: string | null) {
+    if (!owner) {
+      const told = waitsInTab;
+      if ((waitsInTab = anyInTab()) && !told) c.say("A drawing here isn't saved anywhere yet. Its account gets it back by signing in.");
+      return;
+    }
+    const prefix = localPrefix(owner), all = await heldInTab(prefix), lib = library(), left: Document[] = [], back: string[] = [];
+    check(owner);
+    for (const doc of all)
+      try {
+        if (!lib.has(doc.info)) await lib.put(doc.info, doc.recipe, false, doc.made);
+        // It goes to the account when they press Save, as before.
+        unsent(owner).draft(doc.info.world, doc.info.root);
+        letGoInTab(prefix, doc.info.root);
+        back.push(doc.info.name);
+      } catch {
+        left.push(doc);
+      }
+    check(owner);
+    inTab = left;
+    if (back[0]) c.say(back[0] + " is back. It's on this device now.");
+  }
+  /** Still no room for it: it is opened, so that it can be saved to the account or downloaded. */
+  async function openFromTab(doc: Document) {
+    leftHere = undefined;
+    await soon(() => (f.recipe() === initial && inTab.includes(doc) ? load(async () => doc) : undefined));
+  }
+  /** The tab had no room for it either: it is in this page only, and stays closed until its account is back (alone.ts). */
+  let shutIn: (Alone & { owner: string; active?: Entry; doc?: Document }) | undefined, card: ReturnType<typeof aloneCard> | undefined;
+  function shutAway(owner: string, open: Entry | undefined, doc: Document | undefined) {
+    const redraw = () => { card?.draw(); c.add(); };
+    shutIn = {
+      owner, active: open, doc, sure: false,
+      signIn() { if (!c.run("signer")) c.say("Open BitPortal to sign in."); },
+      keep() { shutIn!.sure = false; redraw(); },
+      leave() {
+        if (!shutIn!.sure) { shutIn!.sure = true; return redraw(); }
+        shutIn = undefined;
+        leavingOnPurpose();
+        location.reload();
+      },
+    };
+    f.team?.close?.();
+    f.hide(true);
+    card = aloneCard(shutIn);
+    c.add();
+    if (f.inXR) { kit.editMenu?.("my-worlds"); c.signal("show:my-worlds"); }
+  }
+  function comesOut() {
+    const { owner, active: open, doc } = shutIn!;
+    shutIn = undefined;
+    card?.close();
+    card = undefined;
+    who = owner;
+    active = open;
+    if (doc) inHand.set(doc.info.root, doc);
+    accountSession = Symbol();
+    f.hide(false);
+    f.pen.reviews.restore(signer);
+    c.say("Your drawing is back. It still isn't saved anywhere.");
+    if (busy) pendingRefresh = true;
+    else void refreshNow();
+  }
+  /** The account has it, or a version made from it. */
+  function outOfTab() {
+    inTab = inTab.filter((d) => {
+      if (!rows.some((r) => r.event && r.world === d.info.world && (r.root === d.info.root || r.parent === d.info.root))) return true;
+      letGoInTab(localPrefix(who), d.info.root);
+      return false;
+    });
+  }
   // Only a world of one's own that is saved here. A drawing on anybody else's, or on one that nothing may be saved over, is a world of its own.
   f.goesOnFrom = () => {
     if (!active || isShut() || f.stream || f.prefix !== localPrefix(who) || (f.team?.active && !f.team.hosting)) return;
@@ -528,6 +604,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await device.prepare(localPrefix(owner));
     await near.ready;
     check(owner);
+    await fromTab(owner);
     if (!level && !active) {
       try {
         await comeBack(library(), f.root);
@@ -540,6 +617,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = library().marks();
     readPublic();
     void findBuilt().then(() => c.add());
+    if (inTab.length && offerDraft && f.recipe() === initial && !f.exploring && !f.editing && !f.team?.active) void openFromTab(inTab[0]!);
     goBack();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
       seekingFrom ||= Date.now();
@@ -553,12 +631,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     else void findGuests(owner);
     if (owner) {
       const cloud = connect(), remote = await Promise.race([new Promise<never>((_, no) => (aside = () => no(new Aside()))), cloud.index([...new Set(living(rows, marks).filter((r) => r.event).map((r) => r.world))])]).finally(() => (aside = undefined)).catch((e) => {
-        if (owner === who && !(e instanceof Aside)) void findDrafts(owner, false);
+        if (owner === who && !(e instanceof Aside)) {
+          answer.silent = true;
+          void findDrafts(owner, false);
+        }
         throw e;
       });
       check(owner);
       beside = cloud.beside;
       rows = merge(rows, remote);
+      outOfTab();
       await heed(cloud.marks);
       check(owner);
       await settle(cloud);
@@ -577,7 +659,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       goOnSending(4);
       takeCare();
       void tryDowns();
-      status = counted = remote.length + " account revisions · " + living(rows, marks).filter((r) => !r.event).length + " local only";
+      readWhole();
+      status = counted = remote.length + " account revisions · " + living(rows, marks).filter((r) => !shownThere(r)).length + " local only";
     } else
       status = signer.device
         ? "Device-only pairing. Sign in fully for saves."
@@ -661,22 +744,55 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return elsewhere.row;
   }
   function whereKept(): Said | undefined {
+    if (shutIn) return;
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
     const theirs = theirWorld(), root = f.root, author = f.stream?.post?.pubkey;
     // The tools are out, and nothing is built yet. It stands here and not in a message: that would still be up once the copy is open.
     if (f.stream?.editing && !f.stream.overlay.length) return { name: f.stream.index.info.name, line: author && makers.get(author) ? "Made by " + makers.get(author) : "A shared world", more: ON_SHARED, presses: ["full-copy"], warn: false };
     if (theirs) return theirs.maker ? standing({ ...theirs, account: signed(), built: true, kept: true }) : { name: theirs.name, line: "", more: "Yours once you change it.", presses: [], warn: false };
     const built = !!f.stream || !!active || !untouched(f.recipe());
-    // Those of this world that are in the account, up to the one that is open.
-    const inside = active && signed() ? rows.filter((r) => r.world === active!.world && r.event) : [];
-    const it = inside.find((r) => r.root === root) ?? (root === together ? inside.find((r) => r.root === active!.root) : undefined), last = it ?? inside.find((r) => r.date <= active!.date);
+    // Those of this world that went to the account, up to the one that is open.
+    const sent = active && signed() ? rows.filter((r) => r.world === active!.world && r.event) : [];
+    const open = (of: Entry[]) => of.find((r) => r.root === root) ?? (root === together ? of.find((r) => r.root === active!.root) : undefined);
+    // Remembered is not the same as there. Until it has answered, nothing is said against it.
+    const inside = sent.filter(shownThere), once = open(sent), sure = open(inside);
+    const doubt = once && !sure ? (answer.torn.has(once.event!) ? "torn" : "gone") : !answer.events && answer.silent ? "silent" : undefined;
+    const it = sure ?? once, last = it ?? inside.find((r) => r.date <= active!.date);
     const lacks = it && readLacking(near.getItem(lackingAt())).find(([world, of]) => world === it.world && of === it.root)?.[2];
     return standing({
       name: active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (built ? unnamed() : ""), account: signed(), built,
-      kept: !f.unwritten || !!it, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
-      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(), thin: it && caring()?.since(it),
+      kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
+      saved: last && { at: last.date, all: !!it }, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere(), thin: sure && caring()?.since(sure),
       ...(lacks && (lacks !== "later" || stillOwed()) ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
     });
+  }
+  /**
+   * What the account itself has shown on this visit: the versions its list names, and those of them that couldn't be read
+   * whole. `silent`: it was asked and didn't answer.
+   */
+  const unasked = () => ({ events: undefined as Set<string> | undefined, at: 0, torn: new Set<string>(), whole: new Set<string>(), silent: false });
+  let answer = unasked();
+  function heardList(list: Entry[], at: number) {
+    // Relays differ: one that is behind takes nothing back of what another has shown.
+    if (at < answer.at) return;
+    Object.assign(answer, { events: new Set(list.map((r) => r.event!)), at, silent: false });
+    c.add();
+  }
+  /** Whether the account has it, as far as anybody knows. */
+  const shownThere = (r: Entry) => !!r.event && (!answer.events || answer.events.has(r.event)) && !answer.torn.has(r.event);
+  /** The list can name a version of which a piece is gone. The open one is read once in a visit, when nothing else is going on. */
+  let reading: ReturnType<typeof setTimeout> | undefined;
+  function readWhole() {
+    clearTimeout(reading);
+    reading = setTimeout(async () => {
+      const row = active && rows.find((r) => r.event && key(r) === key(active!)), owner = who, mine = answer;
+      if (!row || !signed() || !answer.events?.has(row.event!) || answer.whole.has(row.event!) || answer.torn.has(row.event!)) return;
+      if (busy || sending || !f.ready) return readWhole();
+      const how = await new Cloud(signer).exact(row.event!).then((d) => d.info.root === row.root ? "whole" : "torn", (e) => /missing/i.test(String(e)) ? "torn" : undefined);
+      if (owner !== who || mine !== answer || !how) return;
+      answer[how].add(row.event!);
+      if (how === "torn") c.add();
+    }, 4000);
   }
   /** Pressed while the list is read, or a stroke is still made: it goes ahead right after, instead of not at all. */
   async function soon(act: () => unknown) {
@@ -699,6 +815,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (p === "full-copy") return void soon(() => fullCopy());
       if (p === "download") return void c.run("fg-download");
       if (p === "files") return void c.run("fg-backup");
+      if (p === "ask-again") return void soon(refreshNow);
       if (p === "sign-in") {
         if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
         if (!c.run("signer")) say("Open BitPortal to sign in.");
@@ -850,6 +967,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.signings = new Signings(near, localPrefix(who) + "signed");
     cloud.slow = refusedForNow;
+    const owner = who;
+    cloud.heard = (list, at) => { if (owner === who) heardList(list, at); };
     cloud.refusals = caring()?.refusals;
     // As the last save heard it: a page just opened knows it, too, and lets nothing go in a smaller room.
     if (isFull() > 1) cloud.roomSize = isFull();
@@ -1201,6 +1320,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const remote = await save();
     check(owner);
     rows = merge(rows, remote);
+    outOfTab();
     await heed(cloud.marks);
     check(owner);
     heardFull(cloud);
@@ -1209,6 +1329,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const row = remote.find((r) => key(r) === key(doc.info))!;
     if (!doc.made) tableless.add(row.event!);
     unsure.delete(row.world);
+    // It was read whole before it was said to be there.
+    answer.torn.delete(row.event!);
+    answer.whole.add(row.event!);
     heardLacking(row, cloud.bitrelay);
     if (cloud.bitrelay === "later") hearLater(row, cloud);
     if (cloud.thin) caring()?.put(row.world, row.root, cloud.thin);
@@ -1434,9 +1557,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const safe = () => !busy && !sending && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
     !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
     (!f.bench || f.bench.safeToRefresh) && who === account(signer);
+  /** What is on screen is kept neither on this device nor in the account. */
+  const nowhere = () => f.unkept && !rows.some((r) => r.root === f.root);
   f.leavingCosts = () => costsSomething({
     drawing: f.unfinished,
-    unkept: f.unkept && f.root !== active?.root && !rows.some((r) => r.root === f.root),
+    // Being the open one says nothing: a full device keeps none of it. The list has only what this device or the account keeps.
+    unkept: !!shutIn || nowhere() || inTab.length > 0 || (!who && waitsInTab),
     saving: !!sending || !!handing || (busy && writes(job)),
     comment: f.pen.unsaved,
     model: !!f.bench && !f.bench.safeToRefresh,
@@ -1523,6 +1649,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       neighbour.clear();
       visit=nextVisit;
       loadedRoot=f.root;
+      readWhole();
       currentAtlas=head&&active?{head,world:active.world,prefix:localPrefix(owner)}:undefined;
       heads=undefined;
       if(stream){
@@ -1544,7 +1671,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         }
         // Without its table it isn't noted down as if it had none.
         else if (info && !lacks) {
-          await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
+          try {
+            await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
+          } catch (e) {
+            check(owner);
+            const doc = inTab.find((d) => d.info === info);
+            if (!doc) throw e;
+            unkeptHere(doc);
+          }
           images.forget(info.root);
         }
       } finally {
@@ -2115,6 +2249,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const hidden = a.hidden;
     actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || !!hidden?.() });
   };
+  // While a drawing is only in this page, these are all the Forge has in the menu (alone.ts).
+  actions.push({ id: "fg-alone", section: "my-worlds", kind: "line", tone: "warn", label: () => (shutIn ? aloneSays(shutIn).words : ""), hidden: () => !shutIn, act() {} },
+    ...["fg-alone-in", "fg-alone-keep", "fg-alone-leave"].map((id): UiAction => ({ id, section: "my-worlds", label: () => (shutIn && aloneSays(shutIn).presses.find(([i]) => i === id)?.[1]) || "",
+      hidden: () => !shutIn || !aloneSays(shutIn).presses.some(([i]) => i === id), act: () => { if (shutIn) aloneSays(shutIn).presses.find(([i]) => i === id)?.[2](); } })));
   const none = () => !selected || removing || !!taking,
     main = () => makingRoom || !!taking || !!selected || !!history || bin || loose || choosing || !!confirm || !!reviewAfterLogin;
   /** Nothing opens this one: its file isn't on this device any more, and the account never had it. */
@@ -2579,7 +2717,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       id: "fg-tile-" + i,
       kind: "tile",
       picture: () => (row() ? image(row()) : null),
-      mark: () => (row()?.event ? "check" : "save"),
+      mark: () => (row() && shownThere(row()) ? "check" : "save"),
       label: () => (row() ? ((history && keptName(older, row().event)) || row().name) + " · " + dated(row()) : ""),
       hidden: () => makingRoom || !!taking || !!selected || bin || loose || choosing || !!confirm || !row(),
       act() {
@@ -2640,10 +2778,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
             dated(selected),
             "Seed " + selected.seed,
             selected.count + " strokes",
-            selected.event ? "Account" : lost.has(selected.root) ? "" : "Only in this browser",
+            shownThere(selected) ? "Account" : lost.has(selected.root) ? "" : selected.event ? "Not found in your account" : "Only in this browser",
           ].filter(Boolean).join(" · ")
         : "",
     hidden: none,
+    act() {},
+  });
+  add({
+    id: "fg-waits",
+    kind: "line",
+    tone: "warn",
+    // Whoever is here now may be somebody else: it says neither whose it is, nor what.
+    label: "A drawing here isn't saved anywhere yet. Its account gets it back by signing in. Keep this tab open.",
+    hidden: () => !!who || !waitsInTab || main(),
     act() {},
   });
   add({
@@ -3320,17 +3467,22 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-keep-it", icon: "previous", hidden: () => !takesAway(), act: back,
     label: () => (droppingGuests && !removing && !dropping && !taking && asideGuests().length !== 1 ? "Keep them" : "Keep it") });
   // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
-  const first = ["status", "back", "taken", "details", "meta", "down", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
+  const first = ["status", "back", "taken", "details", "meta", "down", "waits", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
   const place = (a: UiAction) => {
     const n = a.section === "my-worlds" ? first.indexOf(/^fg-(bring-yes$|(?:tile|gone|before|guest|bring|room|browse|test|behind|stayed|taken|built)(?=-)|down(?=-(?:told|again|fine|more)$)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;
   };
-  c.add(...actions.sort((a, b) => place(a) - place(b)));
+  c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
   let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);
   signer.onChange(() => {
     const next = account(signer);
     const allowed = signer.more.includes("messages");
+    if (shutIn) {
+      messages = allowed;
+      // Anybody else gets this page only once it began anew.
+      return next === shutIn.owner ? comesOut() : undefined;
+    }
     if (next && next === who && allowed && !messages) f.pen.reviews.restore(signer);
     messages = allowed;
     if (next === who) {
@@ -3341,7 +3493,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return;
     }
     previewFor(f)?.reset();
-    const previous = who;
+    const previous = who, was = active;
+    let doc: Document | undefined, only = false;
+    // What is built in somebody else's shared room is theirs to keep.
+    if (previous && !f.stream && f.root && nowhere() && !(f.team?.active && !f.team.hosting)) {
+      // The version that was to go, else what is on screen now. In the middle of a stroke there is none yet.
+      try { doc = inHand.get(f.root) ?? snapshot(); } catch { /* Then this page is all there is of it. */ }
+      only = !doc || !holdInTab(localPrefix(previous), doc);
+    }
+    inTab = [];
+    clearTimeout(reading);
+    answer = unasked();
     if (previous) reviewAfterLogin = undefined;
     const commenting = !previous && f.pen.enabled && f.panel === "comments";
     if (f.pen.enabled) f.setMode("off");
@@ -3367,8 +3529,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     currentAtlas=undefined;
     heads=undefined;
     hadWorlds = !previous && living(rows, marks).length > 0;
-    who = next;
-    f.pen.reviews.restore(signer);
+    who = only ? null : next;
+    if (!only) f.pen.reviews.restore(signer);
     // Another account's offer begins anew, with all its time to be asked.
     halt?.();
     suggested = null;
@@ -3397,7 +3559,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     images.clear();
     reset();
     display();
-    if (previous && f.prefix !== "forge:") {
+    if (previous && only) shutAway(previous, was, doc);
+    else if (previous && f.prefix !== "forge:") {
       // Clear the previous account's in-memory terrain and history even on a shared headset.
       f.group.visible = false;
       leavingOnPurpose();

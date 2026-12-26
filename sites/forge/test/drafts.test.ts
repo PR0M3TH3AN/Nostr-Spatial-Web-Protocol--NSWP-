@@ -43,6 +43,15 @@ it("puts single steps last, never away, and never into another drawing's Delete"
   const got = look({ 1: world(5, [1, 2]), 2: world(5, [1, 2, 3]), 3: world(5, [1, 2, 9]), 4: world(5, [1, 2, 3, 4]) });
   expect(got).toMatchObject([{ root: 4, roots: [2, 4], small: false }, { root: 3, roots: [3], small: true }]);
 });
+it("Delete leaves a drawing on other ground, though it began with the same stroke", () => {
+  const on = (heightMm: number, edits: number[], studio?: object) => { const r = newRecipe(5); return JSON.stringify({ ...r, terrain: { ...r.terrain, heightMm }, edits: edits.map((n) => stroke(n)), ...(studio ? { studio } : {}) }); };
+  const kept = { 1: on(1000, [1]), 2: on(2000, [1]), 3: on(2000, [1, 2]) };
+  expect(look(kept, [], undefined, 1)).toMatchObject([{ root: 3, roots: [2, 3] }]);
+  // The other one is deleted: this one is found now.
+  expect(look({ 1: kept[1] })).toMatchObject([{ root: 1, roots: [1] }]);
+  // Another sky on the way is still the same drawing, and one press takes all of it.
+  expect(look({ 1: on(0, [1], { sky: { hour: 9 } }), 2: on(0, [1, 2], { sky: { hour: 18 } }) })).toMatchObject([{ root: 2, roots: [1, 2] }]);
+});
 it("takes a thing moved many times for one drawing, the newest state first", () => {
   const at = (n: number) => world(5, [1], { plants: [0, 1, 2, 3, 4, 5].map((i) => plant(i < n ? 100 + i : i)) });
   const got = look({ 1: at(0), 2: at(1), 3: at(2), 4: at(3), 5: at(4), 6: at(5), 7: at(6) }, [], undefined, 7);

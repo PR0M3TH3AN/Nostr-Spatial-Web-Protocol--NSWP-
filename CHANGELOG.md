@@ -215,6 +215,13 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   then those kept by name. Right before anything goes, the account's list is read again, so nothing that was deleted meanwhile comes back. A relay that
   says no isn't asked again that day, and its words are kept on the device. Where BitRelay only wanted a sign-in, the page no longer says that it takes no
   more today.
+- **Forge: the line beside a world's name goes by what the account shows** (`sites/forge/src/standing.ts`). It names a version the account's list doesn't
+  have, or has only in part, and offers Save; where the account can't be reached it says that, with "Ask again". A save is read back whole before
+  it's called saved. Bringing a world back can be broken off and tried again with its whole history.
+- **Forge: deleting a drawing that was never saved** takes the steps that led to it on the same ground, and leaves one on other ground alone.
+- **Forge: a drawing that finds no room on a full device** waits in its tab while its account is signed out (`sites/forge/src/tab-shelf.ts`), and is there
+  again after signing in. Where the tab has no room either, the page stays, closed, with one card, until that account is back
+  (`sites/forge/src/alone.ts`).
 
 ## 0.183.0
 

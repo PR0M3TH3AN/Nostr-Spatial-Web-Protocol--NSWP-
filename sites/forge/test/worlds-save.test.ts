@@ -51,7 +51,7 @@ test("a save over a version whose world only shows up at the second look: it get
   const rows = await cloud().save(one, []), list = account.read("forge-library-v1")!;
   await cloud().save(two, rows);
   account.write("forge-library-v1", list);
-  account.signed.length = 0;
+  account.signed.length = account.asked.length = 0;
   const slot = "fg-h-" + one.info.world;
   let hidden = 0;
   // Not seen until the account was asked for the first version.

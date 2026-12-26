@@ -219,8 +219,9 @@ test("a save made without seeing the edits loses none of them", async () => {
 
 test("a world without names asks for one more address, and nothing else", async () => {
   const { cloud, asked, calls } = account(), one = await docOf(strokes(1)), rows = await cloud().save(one, []);
-  // As the account code before this one did it, commit abbc7a24: run there with the same two saves.
-  const list = ["find forge-library-v1", "find forge-older-v1", "find forge-kept-v1"], opened = "open forge-library-v1", piece = ["find fg-v-…", "save fg-v-…", "open fg-v-…"], end = ["save fg-h-…", "open fg-h-…", "find forge-library-v1", "save forge-library-v1", opened, ...list, opened];
+  // As the account code before the edits did it, commit abbc7a24: run there with the same two saves. The last one is new since: the
+  // version is read back once, before it is said to be saved.
+  const list = ["find forge-library-v1", "find forge-older-v1", "find forge-kept-v1"], opened = "open forge-library-v1", piece = ["find fg-v-…", "save fg-v-…", "open fg-v-…"], end = ["save fg-h-…", "open fg-h-…", "find forge-library-v1", "save forge-library-v1", opened, ...list, opened, "open fg-v-…"];
   const first = [...list, "find fg-h-…", ...piece, ...list, "find fg-h-…", ...end], later = [...list, opened, "find fg-h-…", "open fg-h-…", ...piece, ...list, opened, "find fg-h-…", ...end];
   const same = async (before: string[]) => {
     expect(calls.filter((c) => c === "find fg-e-…")).toHaveLength(1);

@@ -294,7 +294,10 @@ export class Cloud {
     if (this.halted.signal.aborted) throw new Late("Paused.");
     if (!this.owner || this.owner !== account(this.signer)) throw Error("Sign in to the same BitLogin account first.");
   }
-  private async read(filter: Filter) {
+  /** The versions its list names, each time the account has shown one, and when that list was written (s; 0: there is none). A slower relay's may be older or newer. */
+  heard: ((rows: Entry[], at: number) => void) | undefined;
+  /** `later`: what a slower relay still brought, where it is newer. */
+  private async read(filter: Filter, later?: (events: NostrEvent[]) => void) {
     this.check();
     const got = await askOwn({ ...filter, kinds: [SAVE_KIND], authors: [this.owner] }, this.owner, {
       usual: DEFAULT_RELAYS,
@@ -302,11 +305,15 @@ export class Cloud {
       publish: this.publish,
       // These are the owner's own saves: ask all their relays before calling one missing, and put a missing copy back.
       mine: { kept: null },
+      ...(later ? { onNewer: (more: { events: NostrEvent[] }) => later(this.fitting(more.events, filter)) } : {}),
     });
     this.check();
     if (got.state === "unreached") throw new Late("Account relays unavailable. Try Refresh.");
     this.own = got.own;
-    return got.events
+    return this.fitting(got.events, filter);
+  }
+  private fitting(events: NostrEvent[], filter: Filter) {
+    return events
       .filter(
         (e) =>
           e.pubkey === this.owner &&
@@ -380,10 +387,11 @@ export class Cloud {
   }
   /** The newest save of the list. With other addresses in the question a relay may give only those: then it is asked for alone. */
   private async newestList(d: string, worlds: readonly string[]) {
-    const some = worlds.slice(0, BESIDE), alone = async () => (await this.read({ "#d": [d], limit: 4 }))[0];
+    const some = worlds.slice(0, BESIDE), later = (events: NostrEvent[]) => void this.heardLate(events.find((e) => getTagValue(e, "d") === d));
+    const alone = async () => (await this.read({ "#d": [d], limit: 4 }, later))[0];
     if (!some.length) return alone();
     try {
-      const at = await Promise.all(some.map((w) => this.address(editsSlot(w)))), got = await this.read({ "#d": [d, ...at], limit: 4 + 2 * at.length });
+      const at = await Promise.all(some.map((w) => this.address(editsSlot(w)))), got = await this.read({ "#d": [d, ...at], limit: 4 + 2 * at.length }, later);
       const list = got.find((e) => getTagValue(e, "d") === d);
       if (list) for (const [i, w] of some.entries()) {
         this.beside.asked.add(w);
@@ -397,6 +405,15 @@ export class Cloud {
       return alone();
     }
   }
+  private async heardLate(list?: NostrEvent) {
+    if (!list || !this.heard) return;
+    try {
+      const { rows, marks } = await unpackShelf((await this.opened(list, indexSlot)).data);
+      this.heard(living(rows, marks), list.created_at);
+    } catch {
+      /* The account has gone, or it can't be read: nothing more is known. */
+    }
+  }
   /** The list as it stands, with versions let go that an older Forge put back. */
   private async listed(worlds: readonly string[] = []) {
     const d = await this.address(indexSlot);
@@ -405,11 +422,13 @@ export class Cloud {
     this.check();
     this.older = older;
     this.marks = [];
-    if (!latest) return [];
+    if (!latest) return this.heard?.([], 0), [];
     const { rows, marks } = await unpackShelf((await this.opened(latest, indexSlot)).data);
     if (rows.some((r) => !r.event || !r.address)) throw Error("The account library is incomplete.");
     this.marks = marks;
-    return living(rows, marks);
+    const all = living(rows, marks);
+    this.heard?.(all, latest.created_at);
+    return all;
   }
   private async readOlder(): Promise<Older> {
     const [book, names] = await Promise.all([olderSlot, keptSlot].map(async (s) => (await this.read({ "#d": [await this.address(s)], limit: 4 }))[0]));
@@ -770,7 +789,8 @@ export class Cloud {
     const all = withoutGone(merge(rows, now), this.older);
     // Would it fit? Asked before anything is written.
     await packIndex(all, mergeMarks(this.marks, [mark]));
-    if (tip.gone) await this.put(slot(world), JSON.stringify({ event: tip.event, root: tip.root, world }));
+    // The history stays in there: should the list not get written, the next try still finds it. The next save writes over it.
+    if (tip.gone) await this.put(slot(world), JSON.stringify({ event: tip.event, root: tip.root, world, ...(tip.rows ? { rows: tip.rows } : {}) }));
     return this.list(all, mark);
   }
   private async list(rows: Entry[], ...marks: Mark[]) {
@@ -1134,6 +1154,9 @@ export class Cloud {
     await this.put(indexSlot, data);
     const confirmed = await this.index();
     if (confirmed.find((r) => r.world === world)?.event !== event) throw new Late("Your list of worlds doesn't show this version yet.");
+    // A relay can lose a piece between the look at it and the list. Said to be saved is only what can be opened again, whole.
+    const again = await this.exact(event).catch((e) => { this.check(); if (e instanceof Late) throw e; });
+    if (again?.info.root !== root || again.info.world !== world) throw new Late("Your relays don't show all of this save yet.");
     this.unsent?.drop(world);
     await this.settled();
     // Sent on an earlier visit: then nobody here heard who took it, and it is looked at like one that is missing.
