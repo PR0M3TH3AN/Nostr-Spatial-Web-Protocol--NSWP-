@@ -2529,7 +2529,9 @@ async function saveWorld(pressed: boolean) {
   save doesn't ask again in this visit, so put a button of your own beside it
   that calls `own.ask()`. `unanswered` means that the question ended with
   neither: its window went first, say. Nothing was sent. Don't call it a no:
-  the next press on Save asks again.
+  the next press on Save asks again, and a save by itself never does. Say, for
+  example, "Nobody answered BitLogin's question, so this version is only on
+  this device. Press Save to be asked again."
 - **`unknown` is not a no.** The bytes may have arrived. Look for their
   `sha256` in `await own.list(key)` before you say it wasn't saved.
 - **`newer`:** another device saved since `base`. Nothing was lost and
