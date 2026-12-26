@@ -11,6 +11,7 @@ Tree Gen Studio is under the MIT license, so its code may be used with its notic
 - [x] Release the format 25 reader and both Fern Falls comparison labels.
 - [ ] Compare both runs on Quest 3S from the same view at 72 fps.
 - [x] Preview outcrops and styled river stones.
+- [x] Preview water palettes.
 - [ ] Integrate the packed-size reader and check round trips before releasing writers.
 - [ ] Check terrain stroke timing, real wrist interaction and frame times on Quest 3S.
 - [ ] Extend scene drag handles to all supported selections, with cancel and ground snap.

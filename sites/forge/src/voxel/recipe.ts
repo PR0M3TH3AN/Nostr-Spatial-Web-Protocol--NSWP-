@@ -54,10 +54,13 @@ export { SCHEMA } from "./strokes.js";
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
  *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
  *  27: outcrops and styled river stones.
+ *  28: water palettes.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 27;
+export const FORMAT = 28;
+const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(newWater(studio?.paint?.water)||studio?.waters?.some(w=>newWater(w.look)))return 28;
   if(studio?.marks?.some(m=>m.formation||m.falls?.stone))return 27;
   if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||
       studio?.marks?.some(m=>m.sow?.plants.some(([k])=>isSlot(k)))) return 25;

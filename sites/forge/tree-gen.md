@@ -27,9 +27,10 @@ The normal build includes the reader. Only the preview build enables the new Pla
 
 ## Landscape preview
 
-Use local copies only. This review branch supports experimental formats 27. It cannot read packed-size format 26 yet. Live Forge supports up to 25.
+Use local copies only. This review branch supports experimental formats 27 through 28. It cannot read packed-size format 26 yet. Live Forge supports up to 25.
 
-- **Water → River → River stone** chooses mixed, granite, slate, basalt, sandstone or rounded rocks.
+- **Water → River → River stone** chooses mixed, granite, slate, basalt, sandstone or rounded rocks. Choose Alpine, Karst, Peat, Silt or Spring for water and shore colors.
+- **Forest → Woodland mixes** adds High meadow, Reed bank and Woodland floor.
 - **Paint → Paint outcrops** draws formations on land. Set relative height, density and seed and use **Update last outcrop** to reshape the last stroke. Formations follow the ground and share a bounded mesh with river stones. They do not change terrain elevation.
 
 ## Fern Falls

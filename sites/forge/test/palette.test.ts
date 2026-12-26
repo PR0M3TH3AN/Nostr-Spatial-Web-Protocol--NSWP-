@@ -4,6 +4,9 @@ import {Blockout,groundMaterial} from "../src/blockout.js";
 import {Crags} from "../src/crags.js";
 import {normalize} from "../src/voxel/recipe.js";
 import {studio,stoneTypes,type Plant,type Mark} from "../src/voxel/studio.js";
+import {original} from "../src/catalog.js";
+import {readSow} from "../src/sown.js";
+import {woods,woodDesigns} from "../src/tree-design.js";
 
 const dab:Mark={kind:"outcrop",points:[[0,0,500]],radius:3000,formation:{stone:"granite",seed:5,density:75,rise:100}};
 it("keeps legacy worlds compatible and checks new landscape data",()=>{
@@ -13,6 +16,11 @@ it("keeps legacy worlds compatible and checks new landscape data",()=>{
   const rocks=save({marks:[dab]});
   expect(rocks.format).toBe(27);
   expect(normalize(JSON.parse(JSON.stringify(rocks)))).toEqual(rocks);
+  for(const water of ["Alpine","Silt","Peat","Karst","Spring"] as const){
+    const a=save({paint:{...original,water}});
+    expect(a.format).toBe(28);
+    expect(normalize(JSON.parse(JSON.stringify(a)))).toEqual(a);
+  }
   expect(()=>save({marks:[{...dab,formation:undefined}]})).toThrow();
 });
 it("seats each outcrop deterministically, conforms after terrain edits and keeps a bounded shared mesh",()=>{
@@ -31,6 +39,13 @@ it("seats each outcrop deterministically, conforms after terrain edits and keeps
   }
   expect(shapes.size).toBe(stoneTypes.length);
 });
+it("sows grass-only mixes without spending canopy slots",()=>{
+  for(const name of ["Reed bank","Woodland floor","High meadow"] as (keyof typeof woods)[]){
+    const {mix}=woodDesigns(name,{});
+    expect(readSow({v:1,seed:42,plants:mix}).plants.every(([k])=>k.startsWith("plant"))).toBe(true);
+  }
+});
+
 it("paints rock geometry on dry terrain and can undo it without adding a sea",()=>{
   const root=new Group(),editor=new Blockout(new Scene(),root,groundMaterial());
   editor.soil=editor.bed=()=>4000;
