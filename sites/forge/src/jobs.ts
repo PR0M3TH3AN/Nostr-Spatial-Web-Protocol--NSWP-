@@ -135,6 +135,8 @@ export class MeshJobs {
   ahead(recipe?: Recipe, tiles?: ReadonlyMap<string, Tile>, most = 2) {
     this.next = recipe && tiles?.size && !this.stopped && !this.visit() ? { recipe, tiles, most } : undefined;
     if (!this.next) return;
+    // Ground the hand has left may have had to give way to other ground: it is asked for again once the hand comes back.
+    for (const key of this.seen.keys) if (!tiles!.has(key)) this.seen.keys.delete(key);
     let told = false;
     this.workers.forEach((worker, n) => {
       const knows = this.residents.get(worker)?.recipe === recipe;
