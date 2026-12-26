@@ -260,17 +260,11 @@ async function visit(mode, browser) {
     const places = {};
     for (const where of ["over-the-map", "on-foot"]) {
       if (where === "on-foot") {
-        await ev(() => window.__nswpTest.controls.run("forge-view"));
-        await until(() => ev(() => window.__forge.theForge().view.active), (on) => !on, 15000);
+        // Where the comment was made, the hut's door six meters ahead.
+        await ev(({ x, z }) => { const f = window.__forge.theForge(), y = f.blockout.soil(x * 1000, z * 1000) / 1000; f.toggleView(false, f.camera.position.clone().set(x, y, z)); }, at);
+        const down = await until(() => ev(() => window.__forge.theForge().view.active), (on) => on === false, 15000);
+        check(name("on foot where the comment was made"), down === false, await ev(() => window.__nswpTest.console.group.position.toArray()));
         await sleep(2500);
-        // Where the comment was made, the hut six meters ahead.
-        await ev(({ x, z }) => {
-          let top = window.__nswpTest.console.group; while (top.parent) top = top.parent;
-          let c = null; top.traverse((o) => { if (!c && o.isPerspectiveCamera && o.parent && o.parent !== top) c = o; });
-          const rig = c.parent, eyes = c.getWorldPosition(c.position.clone());
-          rig.position.x += x - eyes.x; rig.position.z += z - eyes.z;
-        }, at);
-        await sleep(1500);
       }
       for (const short of [false, true]) {
         await ev((short) => Object.defineProperty(window.__forge.theForge().wrist, "short", { configurable: true, get: () => short }), short);
