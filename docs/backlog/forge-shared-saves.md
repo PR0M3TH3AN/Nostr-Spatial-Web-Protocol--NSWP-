@@ -42,6 +42,30 @@ Forge d6cda275 (NSWP 2574, with the kit's 2570 and 2575).
 
 Tried with made-up relays and a made-up account only, on the desktop; not on a Quest.
 
+## Live since 2026-12-26: what the page says about a save is what was looked up
+
+Forge aafc4117 (NSWP 2578).
+
+- "In your account" stands beside the world's name once the whole save was read back from the account.
+- A drawing that finds no room on the device waits in its tab, and the page says so.
+- Deleting one drawing leaves the others alone.
+
+## Live since 2026-12-26: a world changed on two devices keeps both versions
+
+Forge db491a92 (NSWP 2582).
+
+- The line beside the name says "Changed on two devices". A press shows both, with a picture, the device and the time: look at the
+  other one at the same spot, go on with either, or keep both as two worlds. The one put aside stands in Version history.
+- A save that waited on one device while the world was deleted on another asks before it brings the world back.
+- Saved again while a save is on its way: the newer one goes next, and "Saved" is said only once that one is there.
+- My Worlds says how many versions are in the account and how many only on this device.
+
+Tried with made-up relays and a made-up account, at a desk, on a phone and in a made-up headset; not on a Quest. A save takes about a
+quarter of a second longer than in the release two before it. When BitRelay doesn't answer at all, "In your account" takes clearly longer to
+come; the world is on the device meanwhile. That wait gets shorter in a later release.
+
+**Next:** clearer words for the two versions, a map of each from above, and the version put aside going to the account by itself.
+
 ## What is there today
 
 | | Today |
