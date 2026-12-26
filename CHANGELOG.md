@@ -24,6 +24,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   name of another world for a moment.
 - **Forge: a save goes on while BitRelay says nothing.** Once another relay has a part of it, the next one goes. BitRelay is sent every part all the same, and gets what it
   missed by itself at the next visit. Until then the page says "More copies are on their way." (`sites/forge/src/cloud.ts`).
+- **Forge: Claude hears how to get a window beside the door.** Where the wall is too short for it, the answer says how long the wall has to be for this very window and at
+  which place it then fits, and which other walls take it as they are. The description of the openings says it beforehand (`sites/forge/src/workshop.ts`).
 
 ## 0.184.0
 

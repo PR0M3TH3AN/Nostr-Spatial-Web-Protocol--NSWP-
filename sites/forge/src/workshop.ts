@@ -18,7 +18,7 @@ import { architecture, validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
 import { angleFrame, freeWall, shifted, toPlan } from "./voxel/frame.js";
-import { front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
+import { entrance, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
@@ -82,7 +82,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
   door: { on: room, ...pick(faces, "The side with the room's entrance, 1.5 m wide and 2.2 m high. A room always has one, and its size is fixed. For a wider way in on that side, set door to another side and cut a passage where it was: openings with sill 0, w up to 6. The room then has both.") },
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
-  openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there.", items: object({
+  openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
     offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage.") }, ["wall", "offset", "w", "h", "sill"]) },
   windows: { on: room, type: "boolean", description: "One window in each other wall, by the style." },
@@ -479,7 +479,7 @@ export class AgentWorkshop {
     const paint = this.shown.paint, now = (f: "gray" | "orange") => hex(paint?.finishes?.[f]?.color ?? paint?.[f] ?? gridColors[f]);
     const model = (hash: string, of: Model) => { const { w, h, d } = bodyBounds(of, 100); return { size: [m(w), m(h), m(d)], parts: of.parts.length, placed: this.shown.models?.find((a) => a.hash === hash)?.poses.length ?? 0 }; };
     return { ok: true, kinds: Object.fromEntries(kinds.map((k) => [k, { needs: needed[k], takes: Object.keys(fields).filter((f) => fields[f].on.includes(k)), ...(limits[k] ? { from_to: limits[k] } : {}) }])),
-      openings: "A window: w 0.5 to 6, h from 0.4, sill from 0.3. A passage: sill 0, w from 1, h from 2.1. 0.25 of wall stays above, 0.45 between two.", sign: "Up to 96 characters.",
+      openings: "A window: w 0.5 to 6, h from 0.4, sill from 0.3. A passage: sill 0, w from 1, h from 2.1. 0.25 of wall stays above, 0.45 between two. A window beside the entrance needs a wall 3.3 longer than twice its width.", sign: "Up to 96 characters.",
       finishes: { gray: now("gray"), orange: now("orange") }, plants: Object.fromEntries(species.map((k) => [k, { tall: tidy((flora[k].height * flora[k].real) / 100), apart: flora[k].spacing, low: isLow(k) }])),
       models: { lantern: model(lampHash, lamp), ...Object.fromEntries((this.shown.models ?? []).filter((a) => a.hash !== lampHash).map((a) => [short(a.hash), model(a.hash, a.model)])) } };
   }
@@ -562,7 +562,7 @@ export class AgentWorkshop {
   }
 
   /** What the editor's own words leave out: the numbers of this step that are too small or too large, and where an opening would fit. */
-  private helps(step: Step, stood: () => { d: Draft; name: string }): string[] {
+  private helps(step: Step, error: string, stood: () => { d: Draft; name: string }): string[] {
     const set = step.set ?? {}, old = step.piece === undefined ? undefined : this.now.lists.block.get(step.piece), kind = step.kind ?? (old ? kindOf("block", old) : undefined);
     const out = Object.entries((kind && limits[kind]) ?? {}).flatMap(([k, [least, most]]) => {
       const v = set[k];
@@ -571,7 +571,10 @@ export class AgentWorkshop {
     if (out.length || !set.openings) return out;
     let b: Block, joined: boolean;
     try { const { d, name } = stood(); b = d.state.lists.block.get(name) as unknown as Block; joined = [...d.state.lists.joint.keys()].some((n) => n.split("+").includes(name)); } catch { return out; }
-    if (b.sketch || joined || b.h < 2350) return out;
+    if (b.sketch || joined) return out;
+    const which = /^Opening (\d+) on wall/.exec(error), cut = which ? b.openings?.[+which[1] - 1] : undefined;
+    if (cut?.sill) return this.window(b, cut);
+    if (b.h < 2350) return out;
     const most = (w: Host) => Math.floor(Math.min(6000, wallLength(b, w) - 2 * Math.max(500, b.thickness + 250)) / 100) / 10;
     const free = walls.filter((w) => w !== front(b) && !b.gone?.includes(w) && !b.openings?.some((o) => o.wall === w) && most(w) >= 1.5), here = front(b);
     if (!free.length) return ["Every other wall has an opening already: move one or make the room larger."];
@@ -579,11 +582,28 @@ export class AgentWorkshop {
     const instead = b.openings?.some((o) => o.wall === here) ? [`For a wide way in on ${here} itself set door to ${free.join(" or ")}: the entrance moves there, and ${here} takes one passage in its middle, up to ${most(here)} m wide.`] : [];
     return [...instead, `There is room for a passage in the middle of ${free.map((w) => `${w} (up to ${most(w)} m wide)`).join(", ")}.`];
   }
+  /** The two ways out for a window that has no room where it was wished: how long that wall has to be for it, and the walls that take it as they are. */
+  private window(b: Block, cut: Opening): string[] {
+    // In mm, as `fitted` measures: half a metre or so stays at a corner, 45 cm between two openings.
+    const corner = b.thickness + 250, wall = cut.wall as Host, here = wall === front(b), side = cut.offset < 0 ? -1 : 1, length = wallLength(b, wall), up = (mm: number) => Math.ceil(mm / 10) * 10;
+    // Each side of the entrance holds its own. Where there is none, all of them stand in one row.
+    const row = b.openings!.filter((o) => o.wall === wall && (!here || (o.offset < 0 ? -1 : 1) === side)), alone = row.length === 1;
+    const wide = row.reduce((n, o) => n + o.width, 0) + 450 * (row.length - 1), least = here ? up(entrance(b).width / 2 + 450 + cut.width / 2) : 0;
+    const need = here ? 2 * (alone ? least + cut.width / 2 + corner : entrance(b).width / 2 + 450 + wide + corner) : wide + 2 * corner, long = Math.ceil(need / 100) / 10;
+    const at = (mm: number) => m(side * mm), most = Math.floor((length / 2 - corner - cut.width / 2) / 10) * 10, size = String(wall).endsWith("X") ? "d" : "w";
+    const others = walls.filter((w) => w !== wall && w !== front(b) && !b.gone?.includes(w) && !b.openings!.some((o) => o.wall === w) && wallLength(b, w) >= cut.width + 2 * corner);
+    const what = alone ? `This window, ${m(cut.width)} m wide,` : `The ${row.length} openings there`, beside = here ? " beside the entrance" : "";
+    const longer = length < need
+      ? `${what} need${alone ? "s" : ""} a wall at least ${long} m long${beside}, and ${wall} is ${m(length)} m: make ${size} ${long}${alone ? ` and set offset to ${at(least)}` : ""}.`
+      : alone ? `${wall} is long enough for this window: set offset ${most > least ? `from ${at(least)} to ${at(most)}` : `to ${at(least)}`}.`
+      : `${wall} is long enough for them: move them apart, 0.45 m between two and ${m(corner)} m at the corners.`;
+    return [longer, ...(others.length ? [`Or put it in the middle of ${others.join(" or ")}, where it fits as it is.`] : [])];
+  }
   private async build(tag: string, i: Content): Promise<Answer> {
     const steps = i.steps as Step[];
     let at = 0;
     const stage = (count: number, fresh?: () => string) => { const d = this.draft(fresh), pieces: string[] = []; for (at = 0; at < count; at++) pieces.push(d.apply(steps[at])); return { d, pieces }; };
-    const refused = (error: string, step: number) => ({ ok: false, error: [error, ...this.helps(steps[step], () => { const { d, pieces } = stage(step + 1); return { d, name: pieces[step] }; })].join(" "), step, nothingChanged: true });
+    const refused = (error: string, step: number) => ({ ok: false, error: [error, ...this.helps(steps[step], error, () => { const { d, pieces } = stage(step + 1); return { d, name: pieces[step] }; })].join(" "), step, nothingChanged: true });
     let trial: Draft;
     try { trial = stage(steps.length).d; } catch (e) { return refused(words(e), at); }
     let error = await this.problem(trial);
