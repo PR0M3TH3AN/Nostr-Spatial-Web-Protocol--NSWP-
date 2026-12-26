@@ -222,8 +222,9 @@ test("a world without names asks for the address of its edits with each look at 
   // Two looks before the world's own save goes out, and two before the list does: what another device wrote meanwhile is joined in.
   const list = ["find forge-library-v1", "find forge-older-v1", "find forge-kept-v1"], opened = "open forge-library-v1", piece = ["find fg-v-…", "save fg-v-…", "open fg-v-…"];
   const head = ["find fg-h-…", "save fg-h-…"], sent = ["open fg-h-…", "find forge-library-v1", "save forge-library-v1", ...list, opened];
-  const first = [...list, "find fg-h-…", ...piece, ...head, ...list, "find fg-h-…", ...sent, ...list, opened, "open fg-v-…"];
-  const later = [...list, opened, "find fg-h-…", "open fg-h-…", ...piece, ...head, ...list, "find fg-h-…", opened, ...sent, opened, ...list, opened, "open fg-v-…"];
+  // A list this page has opened before isn't opened again. The one just written is new, so it is read back for real.
+  const first = [...list, "find fg-h-…", ...piece, ...head, ...list, "find fg-h-…", ...sent, ...list, "open fg-v-…"];
+  const later = [...list, opened, "find fg-h-…", "open fg-h-…", ...piece, ...head, ...list, "find fg-h-…", ...sent, ...list, "open fg-v-…"];
   const same = async (before: string[]) => {
     expect(calls.filter((c) => c === "find fg-e-…")).toHaveLength(2);
     // Every version, head and list is signed once.
