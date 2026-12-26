@@ -11,6 +11,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **"Sit" on the bar works however you move at a desk** (`sites/shared/world.ts`). Moving the intense way, the kit now walks you to the seat and you sit down, as it did only the casual
   way. A key of your own on the way puts it aside.
 - **A world knows how long an arrival takes** (`packages/sdk/src/arrival-time.ts`, `docs/controls-kit.md`, "The fault log"): from the page's start to its first picture, to the first in the headset for someone who arrives in VR, and the long tasks in the ten seconds after. The figures are in the fault log, on the visitor's own device. A page can hear them with `onArrivalTimed`; a world that draws before it is there says so with `arrivalWaits`. The kit sends nothing.
+- **"Comment to an agent" comes after the first picture** (`packages/sdk/src/comment-row.ts`, `late.ts`). Its rows are there from the start; the card, the pen and the sending are a file of their
+  own, fetched quietly once the world stands still. A first visit downloads about 17 KB less. A press before the file has come isn't lost. Nothing to do for a world whose build
+  makes several files, as the template's does. `addCommentTool`, `createCommentChoice`, `COMMENT_CHOICE_SAYS`, `COMMENT_SAID` and `sendCommentToAgents` are now in
+  `nswp-sdk/comments` and no longer in `nswp-sdk/three`. New for a world that loads on after its first picture: `addViewControls({ settled })`.
 - **Forge: a world changed on two devices** keeps both versions and shows them side by side: look at the other one at the same
   spot, go on with either, or keep both as two worlds. The one put aside stands first in the world's Version history
   (`sites/forge/src/both.ts`).

@@ -1362,7 +1362,7 @@ told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### A comment to their agents
 
-`addViewControls` also adds **"Comment to an agent"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
+`addViewControls` also adds **"Comment to an agent"** under Travel (packages/sdk/src/comment-row.ts, and the tool behind it in comment-tool.ts). It
 closes the menu, and then the pen has the presses:
 
 - **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
@@ -1408,6 +1408,9 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
   `onChange`, where one left out means `false`. `refused: "build"` means it was wrong or over and the comment didn't go: make a new
   one at their next press.
 
+A page with a card of its own takes these from `nswp-sdk/comments` (`createCommentChoice`, `COMMENT_CHOICE_SAYS`, `sendCommentToAgents`,
+`addCommentTool`). They are then in that page's first files.
+
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
 ```js
@@ -1423,6 +1426,19 @@ await addViewControls(controls, { renderer, rig, camera, comments: {
 A world that reads the session's `selectstart` itself is asked after the tool if it listens after `addViewControls` has
 taken the session. One that reads the trigger off the gamepad each frame still sees it pressed while somebody draws: read
 `selectstart` instead, or turn the tool off.
+
+**It comes after the first picture.** The two rows are there from the start; the tool behind them is a file of its own, which the kit
+fetches quietly once the page has loaded and the world has drawn in peace for two seconds (packages/sdk/src/late.ts). With comments
+waiting it is fetched as soon as the world draws, since their pins come with it. A press before that isn't lost: the row says
+"One moment, it's loading…" and the pen comes out as the file arrives. A file that failed is asked for again at the next press.
+A world that knows better when it is ready, for example one that loads its ground after its first picture, says so:
+
+```js
+await addViewControls(controls, { renderer, rig, camera, settled: groundIsThere });        // a promise; what comes late waits for it
+```
+
+Your build has to make more than one file for this (esbuild's `splitting: true`, as the template's; Vite does by itself), and all of
+them have to be uploaded. With a build that makes one file, everything is in it, as before.
 
 ### What a visitor prefers, in every world
 
