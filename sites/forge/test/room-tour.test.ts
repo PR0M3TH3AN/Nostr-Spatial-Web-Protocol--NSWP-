@@ -4,7 +4,8 @@ import {roomDaylight} from "../../../trials/forge-room-scene.mjs";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import type {Workshop} from "../src/fx.js";
 import {checked} from "../src/library.js";
-import {roomRows,roomSide,type RoomJob} from "../src/room-depth.js";
+import {forgeLighting} from "../src/light-lod.js";
+import {roomLayout,roomRows,roomSide,type RoomJob} from "../src/room-depth.js";
 import {RoomRaster} from "../src/room-raster.js";
 import {SITES} from "../src/probe-grid.js";
 
@@ -13,8 +14,13 @@ afterEach(()=>{vi.unstubAllGlobals();vi.resetModules();});
 async function tour(){
   vi.stubGlobal("__questTour",true);
   vi.resetModules();
-  const {RoomLight,roomLightPars}=await import("../src/room-light.js");
+  const {RoomLight,roomLightPars,roomLightChunk}=await import("../src/room-light.js");
   expect(roomLightPars).toContain("#define FG_TOUR_LIGHT");
+  const shader=roomLightChunk(forgeLighting);
+  const guard=shader.indexOf("dot(deltaLight,geometryNormal)>0.");
+  expect(guard).toBeGreaterThan(0);
+  expect(shader.slice(guard,shader.indexOf("visibility=fgRoomLamp"))).toContain("any(notEqual(pointLight.color");
+  expect(shader.indexOf("dot(deltaLight,deltaLight)")).toBeLessThan(shader.indexOf("visibility=fgRoomLamp"));
   const model=new T.Group(), b=new Blockout(new T.Scene(),model,groundMaterial());
   const scene=roomDaylight();
   Object.assign(scene.studio.blocks[0],{x:-4000,z:-4500,w:8000,d:9000});

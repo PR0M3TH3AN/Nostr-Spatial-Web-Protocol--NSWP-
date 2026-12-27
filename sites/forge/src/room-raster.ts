@@ -115,6 +115,49 @@ function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number],
   }
 }
 
+// In a tour map the top two depth bits can mark an entire bilinear
+// footprint. Only collapse four empty rays or four single-plane hits.
+// The other two insets must be unrestricted. Preserve the first tap
+// for mixed footprints that share it on their right or upper edge.
+function roomFootprints(p:Uint8Array,slot:number,focus:number){
+  const {start,size}=roomLayout(slot,focus);
+  const scale=2/(size-1);
+  const code=(i:number)=>p[i+2]*256+p[i+3];
+  const depth=(i:number)=>p[i]*256+p[i+1];
+  for(let face=0;face<6;face++){
+    const major=face>>1;
+    for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){
+      const i=4*(start+(face*size+y)*size+x),up=i+4*size;
+      const bits=code(i);
+      const same=bits===code(i+4) && bits===code(up) && bits===code(up+4);
+      if(bits===65535){
+        if(!same)p[i]=0;
+        continue;
+      }
+      if(!same)continue;
+      const axis=bits===1023?0:bits===31775?1:bits===32736?2:-1;
+      if(axis<0)continue;
+      const horizontal=axis===(major+1)%3;
+      const u=axis===major?1:(horizontal?x:y)*scale-1;
+      const v=axis===major?1:u+scale;
+      if(u*v<=0)continue;
+      const a=depth(i)*Math.abs(u),b=depth(i+4)*Math.abs(horizontal?v:u);
+      const c=depth(up)*Math.abs(horizontal?u:v),d=depth(up+4)*Math.abs(v);
+      if(Math.max(a,b,c,d)-Math.min(a,b,c,d)>1.01)continue;
+      const plane=Math.round((a+b+c+d)*.25);
+      p[i]=((axis+1)<<6)|(plane>>8);
+      p[i+1]=plane&255;
+    }
+    // No 2x2 footprint starts in the last row or column.
+    for(let k=0;k<size;k++){
+      const right=4*(start+(face*size+k+1)*size-1);
+      const top=4*(start+((face+1)*size-1)*size+k);
+      if(p[right+2]===255)p[right]=0;
+      if(p[top+2]===255)p[top]=0;
+    }
+  }
+}
+
 // For each receiving sample, count nearby rays that meet a separate
 // foreground surface. Reserve the top two bits of the lamp range for
 // this penumbra. Only influence the receiver at this depth, and fade
@@ -242,8 +285,9 @@ export class RoomRaster {
         if(lamp[3])roomBulb(result,i,lamp,job.gates,job.focus,moving[i]);
       });
     }
-    if(job.focus!==undefined && !job.staticRoom){
-      for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])roomPenumbra(result,i,job.focus);
+    if(job.focus!==undefined){
+      const filter=job.staticRoom?roomFootprints:roomPenumbra;
+      for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])filter(result,i,job.focus);
     }
     return {room:job.room,pixels:result,compact,window:job.sun?this.window:undefined,aperture:job.sun?this.aperture:undefined,captureAt:roomCaptureAt(job,this.boxes)};
   }

@@ -112,11 +112,17 @@ float fgRoomSun(vec3 p) {
   farLight*=1.-smoothstep(.43,.5,max(abs(wide.x),abs(wide.y))/${roomSpan}.);
   return mix(farLight,light,blend);
 }
-float fgRoomTap(ivec2 layoutInfo,ivec2 cell,int face,vec3 d,float depth,vec3 n) {
-  int size=layoutInfo.y;
-  int index=layoutInfo.x+(face*size+cell.y)*size+cell.x;
-  vec4 tex=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
+float fgRoomCompare(vec4 tex,int size,ivec2 cell,int face,vec3 d,float depth,vec3 n) {
   if(tex.b==1.)return 1.;
+  #ifdef FG_TOUR_LIGHT
+  if(size!=${roomFace} && tex.r>.25){
+    float packedDepth=fgRoomDepthM(tex.rg);
+    int axis=int(floor((packedDepth+.0005)/32.));
+    float plane=packedDepth-32.*float(axis);
+    float along=axis==1?abs(d.x):axis==2?abs(d.y):abs(d.z);
+    return 1.-smoothstep(.005,.045,along-plane);
+  }
+  #endif
   float inset=size==${roomFace}?.5:0.;
   vec3 ray=vec3((face%2)==0?1.:-1.,(vec2(cell)+inset)*2./(float(size)-1.+2.*inset)-1.);
   ray=face<2?ray:face<4?ray.zxy:ray.yzx;
@@ -155,6 +161,11 @@ float fgRoomTap(ivec2 layoutInfo,ivec2 cell,int face,vec3 d,float depth,vec3 n) 
   float width=min(.066,.024+.10*max(0.,depth-z));
   return lit*(1.-smoothstep(.005,width,gap))+blocked*smoothstep(.024,.075,gap);
   #endif
+}
+float fgRoomTap(ivec2 info,ivec2 cell,int face,vec3 d,float depth,vec3 n){
+  int index=info.x+(face*info.y+cell.y)*info.y+cell.x;
+  vec4 tex=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
+  return fgRoomCompare(tex,info.y,cell,face,d,depth,n);
 }
 #ifndef FG_TOUR_LIGHT
 // Change resolution with at most four comparisons. Split each coarse
@@ -238,7 +249,16 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
     float inset=info.y==${roomFace}?.5:0.;
     vec2 uv=clamp((ray.yz/depth+1.)*.5*(float(info.y)-1.+2.*inset)-inset,0.,float(info.y-1));
     #ifdef FG_TOUR_LIGHT
-    return fgRoomTap(info,ivec2(uv+.5),face,d,depth,n);
+    ivec2 base=min(ivec2(uv),ivec2(info.y-2));
+    int index=info.x+(face*info.y+base.y)*info.y+base.x;
+    vec4 first=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
+    float a0=fgRoomCompare(first,info.y,base,face,d,depth,n);
+    if(info.y!=${roomFace} && first.r>.25)return a0;
+    vec2 f=uv-vec2(base);
+    float a1=fgRoomTap(info,base+ivec2(1,0),face,d,depth,n);
+    float b0=fgRoomTap(info,base+ivec2(0,1),face,d,depth,n);
+    float b1=fgRoomTap(info,base+ivec2(1),face,d,depth,n);
+    return mix(mix(a0,a1,f.x),mix(b0,b1,f.x),f.y);
     #else
     ivec2 i0,i1,i2,i3;
     vec4 weights;
@@ -262,6 +282,8 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
 export function roomLightChunk(lights:string) {
   const point="getPointLightInfo( pointLight, geometryPosition, directLight );";
   if (!lights.includes(point)) throw Error("The lamp shader has changed.");
+  if(roomTour)lights=lights.replace("if (any(notEqual(pointLight.color,vec3(0.))) &&",
+    "if (dot(deltaLight,geometryNormal)>0. && any(notEqual(pointLight.color,vec3(0.))) &&");
   return lights.replace(point,`{
     float visibility=1.;
     if(fgRoomOn)visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);
