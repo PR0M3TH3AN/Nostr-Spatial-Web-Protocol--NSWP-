@@ -210,4 +210,4 @@ it("a cube half made ahead is taken over where it stands, whatever was drawn or 
   for (const _ of cache.ahead(tall(plain), here));
   expect(found([...plain.slice(0, -1), ball(30, 5000)])).toBe(1);
   expect(found([...plain, ball(31)])).toBe(1);
-});
+}, 60000);

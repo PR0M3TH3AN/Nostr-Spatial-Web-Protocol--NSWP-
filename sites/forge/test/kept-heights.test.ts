@@ -47,6 +47,25 @@ it.each([["a map of 32 m height", {}, false], ["a map with mountains", TALL, tru
   expect(Math.min(keep.hits, keep.misses)).toBeGreaterThan(100_000);
 }, 60000);
 
+it("a stroke and its Undo, to and fro, work out no column a second time, and the ground is the same to the last bit", () => {
+  n = 815;
+  const world = (edits: Stroke[]) => normalize({ ...newRecipe(7), edits: structuredClone(edits) }), at = pieces.slice(0, 2);
+  const low = (id: number, op: "add" | "dig"): Stroke => ({ id, op, radiusMm: 7000, pointsMm: [[rnd(-3000, 3000), rnd(2000, 5000), rnd(-6000, -2000)]], profile: { curve: "round", core: 40, height: rnd(300, 1500), noise: 0, scale: 4000 } });
+  for (let round = 0; round < 6; round++) {
+    const keep = new KeptHeights(), older = Array.from({ length: 12 }, (_, i) => low(i + 1, i % 3 ? "add" : "dig"));
+    // High enough that nothing kept around the old ground helps with the new one.
+    const tip: Stroke = { ...low(13, "add"), radiusMm: 9000, pointsMm: [[0, 9000 + round * 300, -4000]], profile: { curve: "level", core: 70, height: 1000, noise: 0, scale: 4000 } };
+    const look = (edits: Stroke[], why: string) => { const was = keep.misses; expect(differs(world(edits), keep, at), `${round} ${why}`).toEqual([]); return keep.misses - was; };
+    look(older, "before"); expect(look([...older, tip], "drawn")).toBeGreaterThan(300); look(older, "taken back"); look([...older, tip], "drawn again");
+    const again = [look(older, "back"), look([...older, tip], "on"), look(older, "back"), look([...older, tip], "on")];
+    // Only columns of a seam where no stroke reaches are looked at each time.
+    expect(Math.max(...again), `round ${round}`).toBeLessThan(30);
+    // Another stroke stays below the one that goes to and fro: what was put aside gets it too.
+    const more = [...older, low(14, "add")], next = { ...tip, id: 15 } as Stroke;
+    for (const list of [more, [...more, next], more, [...more, next], [...older, next], more]) look(list, "with one more");
+  }
+}, 60000);
+
 it("filled ahead, and broken off in the middle by any other stroke, the ground is the same to the last bit", () => {
   n = 1225;
   const keep = new KeptHeights(), allowed = (s: Stroke) => { try { normalize({ ...newRecipe(7), ...TALL, edits: [s] }); return true; } catch { return false; } };

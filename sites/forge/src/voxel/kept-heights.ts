@@ -18,6 +18,8 @@ export class Piece {
   broad: number[] = [];
   /** Filled ahead, and nobody has drawn here yet. */
   guess = false;
+  /** Whether there is room to keep what a column knew before beside what it learns. */
+  roomy = true;
   run = 0;
   private others = new Map<number, number>();
   private size = 0;
@@ -26,11 +28,37 @@ export class Piece {
   at!: Int16Array; found!: Int16Array;
   /** The first height of the band, how many it has, and its answers. */
   from!: Int16Array; wide!: Uint8Array; band!: Int16Array;
+  /** For columns whose ground went somewhere else: the search and the band from before, with a place of their own, counted from 1. */
+  aside!: Uint16Array;
+  private asides = 0;
+  at2 = new Int16Array(0); found2 = new Int16Array(0); from2 = new Int16Array(0); band2 = new Int16Array(0); wide2 = new Uint8Array(0);
   constructor(private readonly x: number, private readonly z: number, private readonly gap: number, readonly depth: number) { this.grow(GRID + 200); }
-  get bytes() { return this.size * (17 + 4 * this.depth + 2 * BAND); }
+  get bytes() { return this.size * (19 + 4 * this.depth + 2 * BAND) + this.wide2.length * (3 + 4 * this.depth + 2 * BAND); }
+  /**
+   * Keeps what a column knows beside what it is about to learn. A stroke and its Undo move the ground to and fro between two
+   * heights: both are ready then.
+   */
+  putAside(c: number) {
+    const { depth } = this;
+    let k = this.aside[c]!;
+    if (!k) {
+      k = this.aside[c] = ++this.asides;
+      if (k >= this.wide2.length) {
+        const size = this.wide2.length + 128, more = <T extends Uint8Array | Int16Array>(next: T, old: T) => { next.set(old as never); return next; };
+        this.at2 = more(new Int16Array(size * depth), this.at2); this.found2 = more(new Int16Array(size * depth), this.found2);
+        this.from2 = more(new Int16Array(size), this.from2); this.wide2 = more(new Uint8Array(size), this.wide2); this.band2 = more(new Int16Array(size * BAND), this.band2);
+      }
+    }
+    for (let i = 0; i < depth; i++) { this.at2[k * depth + i] = this.at[c * depth + i]!; this.found2[k * depth + i] = this.found[c * depth + i]!; }
+    for (let i = 0; i < BAND; i++) this.band2[k * BAND + i] = this.band[c * BAND + i]!;
+    this.from2[k] = this.from[c]!; this.wide2[k] = this.wide[c]!;
+  }
+  /** What was put aside is no longer true. */
+  drop(c: number) { const k = this.aside[c]!; if (k) { this.wide2[k] = 0; this.at2.fill(-1, k * this.depth, (k + 1) * this.depth); } }
   private grow(size: number) {
     const more = <T extends Uint8Array | Uint16Array | Int16Array | Int32Array>(next: T, old?: T) => { if (old) next.set(old as never); return next; }, old = this.size;
     this.done = more(new Uint16Array(size), this.done).fill(UNKNOWN, old);
+    this.aside = more(new Uint16Array(size), this.aside);
     this.base = more(new Int32Array(size), this.base);
     this.low = more(new Int32Array(size), this.low);
     this.high = more(new Int32Array(size), this.high);
@@ -140,6 +168,7 @@ export class KeptHeights {
     while (same < of.length && same < p.of.length && of[same] && of[same] === p.of[same]) same++;
     if (same < p.of.length) for (let c = 0; c < p.done.length; c++) if (p.done[c]! > same) p.done[c] = UNKNOWN;
     p.of = of;
+    p.roomy = this.kept < this.limit;
     return (this.last = p);
   }
 }

@@ -1900,10 +1900,13 @@ export class Forge {
   private lookedAhead = 0;
   /** Where the brush came to rest, and when. */
   private resting = { x: 0, z: 0, since: 0 };
+  /** The ground as it was at the last look, and since when. */
+  private calm = { recipe: undefined as Recipe | undefined, since: 0 };
   /**
    * While a sculpting brush is over the ground, helpers with nothing to do work out what the older strokes made of the pieces
    * under it and around it, nearest first. The first stroke at a place then finds them ready. While one is drawn, it looks a
-   * little ahead of the hand, and what the hand itself waits for always goes first.
+   * little ahead of the hand, and what the hand itself waits for always goes first. For half a second after a stroke or an
+   * Undo it makes nothing: somebody who goes on at once has the helpers alone.
    */
   private lookAhead(now: number): void {
     if (now - this.lookedAhead < 100) return;
@@ -1919,7 +1922,8 @@ export class Forge {
     const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), was = this.aimed, still = this.resting;
     // A hand that only passes over the map asks for nothing.
     if (Math.hypot(still.x-x,still.z-z) > 2000) this.resting = { x, z, since: now };
-    if (!this.stroke && now - this.resting.since < 200) return this.jobs.ahead();
+    if (this.calm.recipe !== recipe) this.calm = { recipe, since: now };
+    if (now - this.calm.since < 500 || !this.stroke && now - this.resting.since < 200) return this.jobs.ahead();
     if (!was || was.recipe !== recipe || was.tiles !== tiles || was.radius !== radius || hypot3(was.x-x,was.y-y,was.z-z) > 1000) {
       const wanted = new Map<string,Tile>(), reach = radius + 4000;
       previewTiles(recipe, tiles, { id: 1, op: "add", radiusMm: reach, pointsMm: [[x,y,z]],

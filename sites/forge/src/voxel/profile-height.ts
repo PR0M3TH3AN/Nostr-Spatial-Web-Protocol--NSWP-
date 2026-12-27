@@ -125,21 +125,29 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
       const lift = late[0]!+late[1]!, far = late[4]!, w = late[2]!, delta = late[3]!;
       for (let i=0; i<depth; i++) p.found[P+i] = apply(p.found[P+i]!,bottom+p.at[P+i]!*STEP-late[0]!-late[1]!,far,w,delta);
       for (let i=0; i<p.wide[c]!; i++) p.band[B+i] = apply(p.band[B+i]!,bottom+(p.from[c]!+i)*STEP-late[0]!-late[1]!,far,w,delta);
+      const k = p.aside[c]!;
+      if (k && p.wide2[k]) {
+        for (let i=k*depth; i<(k+1)*depth; i++) p.found2[i] = apply(p.found2[i]!,bottom+p.at2[i]!*STEP-late[0]!-late[1]!,far,w,delta);
+        for (let i=0; i<p.wide2[k]!; i++) p.band2[k*BAND+i] = apply(p.band2[k*BAND+i]!,bottom+(p.from2[k]!+i)*STEP-late[0]!-late[1]!,far,w,delta);
+      }
       p.low[c] = Math.min(p.low[c]!,Math.floor(lift-far-1)); p.high[c] = Math.max(p.high[c]!,Math.ceil(lift+far+1));
     }
-    let newest = (!known || p.done[c]!<total) && put(one(older),u,v,late,0);
+    // After an Undo the newest stroke can be in what is kept. It stays there: what was put aside has it too.
+    const upto = known && p.done[c]===total ? total : older;
+    let newest = upto<total && put(one(older),u,v,late,0);
     const cut = bed ? bedAt(bed.cut,u,v) : 32767, floor = bed?.fill ? bedAt(bed.fill,u,v,true) : 32767;
     /** The older strokes over this column, for when a height is asked that isn't kept. */
     const whole = () => {
       all ??= reaching(over.slice(0,older));
       end = 0;
       let low = 2147483647, high = -2147483648;
-      for (const e of all) if (put(e,u,v,active,end)) {
+      const last = upto===total ? one(older) : undefined;
+      for (let i=0; i<=all.length; i++) if (put(i<all.length ? all[i] : last,u,v,active,end)) {
         const at = active[end]!+active[end+1]!, far = active[end+4]!;
         low = Math.min(low,Math.floor(at-far-1)); high = Math.max(high,Math.ceil(at+far+1));
         end += 5;
       }
-      p.low[c] = low; p.high[c] = high; p.done[c] = older;
+      p.low[c] = low; p.high[c] = high; p.done[c] = upto;
     };
     const again = known;
     const left = (k: number) => {
@@ -158,8 +166,9 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
     for (;;) {
       if (!known) {
         // A new column, or one whose kept heights don't reach: all older strokes, once.
+        if (again && p.roomy) p.putAside(c); else p.drop(c);
         whole();
-        newest = put(one(older),u,v,late,0);
+        newest = upto<total && put(one(older),u,v,late,0);
         counts.misses++;
       } else counts.hits++;
       if (p.low[c]!>p.high[c]! && !newest && !pads.length && cut===32767) {
@@ -174,6 +183,12 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
         if (n>=0 && n<p.wide[c]!) return p.band[B+n]!;
         const y = bottom+k*STEP;
         if (y<=p.low[c]! || y>=p.high[c]!) return clamp(y-base);
+        const other = p.aside[c]!;
+        if (other && p.wide2[other]) {
+          if (i<depth && p.at2[other*depth+i]===k) return p.found2[other*depth+i]!;
+          const n = k-p.from2[other]!;
+          if (n>=0 && n<p.wide2[other]!) return p.band2[other*BAND+n]!;
+        }
         missing = true;
         return 0;
       };
