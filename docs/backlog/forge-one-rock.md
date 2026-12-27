@@ -1,7 +1,7 @@
 # Forge · Make one rock and keep its shape
 
 - **Asked** by Adam on 26 December 2026. "oh and that rock creattion system and the mountain raising sculpting process. I think we need those systems. Or improve the ones we have with some of that stuff."
-- **State** · asked. The landscape preview already paints outcrops. This request covers choosing and reusing an individual shape.
+- **State** · building since 26 December 2026, together with [mountains](forge-raise-a-mountain.md), in a session of its own (branch `codex/forge-landforms`). The landscape preview already paints outcrops. This request covers choosing and reusing an individual shape.
 - **Who** · Forge landscape and trees. Share its generator, picking and collision paths with river stones. Use the kit’s existing selection input. No separate BitPortal tool.
 
 ## What a builder does
