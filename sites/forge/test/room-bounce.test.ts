@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import * as T from "three";
-import { roomCabin, roomScene } from "../../../trials/forge-room-scene.mjs";
+import { roomCabin, roomScene, roomDaylight, roomCellar } from "../../../trials/forge-room-scene.mjs";
+import {sampleRoom} from "./room-sample.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { bunker } from "../src/bunker.js";
 import { checked } from "../src/library.js";
@@ -9,6 +10,7 @@ import type { Workshop } from "../src/fx.js";
 import { W,H,SITES,probeAt,type Box,type RGB } from "../src/probe-grid.js";
 import { roomBoxes, roomBounce } from "../src/room-bounce.js";
 import { roomPitch,roomRows,roomSide,roomSun,type RoomJob } from "../src/room-depth.js";
+import {probeTracer} from "../src/probe-solve.js";
 import { daylight } from "../src/solar.js";
 
 const fixture=(name:string)=>JSON.parse(readFileSync(new URL("../../../trials/forge-room-"+name+".json",import.meta.url),"utf8"));
@@ -51,8 +53,9 @@ it("retains a divider after 219 pieces and keeps both legs of lamp bounce on the
   const pieces=[...shell,...Array.from({length:219},(_,i)=>box(12+i*.01,1,0,.1,.2,.1)),box(0,1.5,0,.05,1.5,4)];
   const data=roomBounce(input,pieces);
   expect(peak(data,index(4,2,5))).toBeGreaterThan(20);
-  expect(data[4*(6*SITES+index(5,2,5))]).toBe(127);
-  expect(data[4*(6*SITES+index(5,2,5))+3]).toBe(0);
+  for(const n of [0,1,2,3,4,5]){
+    expect(sampleRoom(data,input.bounce!.centre,[.051,1.5,0],n)).toEqual([0,0,0]);
+  }
   for(let i=0;i<SITES;i++)if(i%W>=6)expect(peak(data,i)).toBe(0);
   const through=roomBounce(input,pieces.slice(0,-1));
   expect(peak(through,index(6,2,5))).toBeGreaterThan(0);
@@ -61,7 +64,7 @@ it("retains a divider after 219 pieces and keeps both legs of lamp bounce on the
 it("keeps the cellar below a bright floor clear of bounced light",()=>{
   const data=roomBounce(bulbs([0,0,0]),[...shell,box(0,-3,0,4,.05,4)]);
   expect(peak(data,index(4,4,5))).toBeGreaterThan(20);
-  expect(data[4*(6*SITES+index(5,2,5))+1]).toBe(127);
+  expect(sampleRoom(data,[0,0,0],[0,-.051,0],2)).toEqual([0,0,0]);
   for(let i=0;i<SITES;i++)if(probeAt({x:0,y:0,z:0,pitch:roomPitch},i).y<0)expect(peak(data,i)).toBe(0);
 });
 
@@ -77,7 +80,7 @@ it("lights the guard room in both bunker recipes and reads the cabin with the tr
     expect(peak(data,index(6,3,5))).toBeGreaterThan(0);
   }
   b.apply(checked(roomCabin(fixture("cabin"))).studio!);
-  expect(b.coatings.shade.contacts.sources.some(s=>Math.abs(s.half.x-.185)<.001)).toBe(true);
+  expect(b.coatings.shade.contacts.sources.some(s=>Math.abs(s.half.x-.1875)<.001)).toBe(true);
 });
 
 it("keeps the displayed field while a newer hour replaces a pending one, independently of contrast",()=>{
@@ -97,7 +100,9 @@ it("keeps the displayed field while a newer hour replaces a pending one, indepen
   }
   vi.stubGlobal("Worker",WorkerStub);
   vi.stubGlobal("document",{baseURI:"https://forge.test/"});
-  const render=(x=0)=>rooms.render(b,fx,new T.Vector3(x,1.6,1),model);
+  const render=(x=0)=>{
+    for(let i=0;i<10;i++)rooms.render(b,fx,new T.Vector3(x,1.6,1),model);
+  };
   const field=()=>rooms.uniforms.fgRoomFlux.value?.image.data;
   try{
     expect(rooms.running).toBe(false);
@@ -115,6 +120,12 @@ it("keeps the displayed field while a newer hour replaces a pending one, indepen
     expect(field()?.[0]).toBe(1);
     expect(jobs).toHaveLength(3);
     answer!(2);render();
+    expect(field()?.[0]).toBe(3);
+    rooms.detail=false;
+    render();
+    expect(jobs[3].bounce).toBeUndefined();
+    answer!(3);render();
+    expect(rooms.ready).toBe(true);
     expect(field()?.[0]).toBe(3);
     rooms.bounce=false;
     expect(field()).toBeUndefined();
@@ -134,14 +145,24 @@ it("returns warm light along the cabin panel's side and reads the floor and ceil
     lamps:b.roomLamps.map(l=>[l.position.x,l.position.y,l.position.z,l.distance]),
     bounce:{centre:[-2,1.6,-2.5],sun:b.roomSun.color.clone().multiplyScalar(b.roomSun.intensity).toArray(),
       bulbs:b.roomLamps.map(l=>l.color.clone().multiplyScalar(l.intensity).toArray())}};
-  const data=roomBounce(input,geometry(b));
-  // The panel faces -Z. Sample the air beside the exposed edge.
-  const end=data[4*(6*SITES+index(2,2,4))+3];
-  expect(end).toBeGreaterThan(0);
-  expect(end).toBeLessThan(128);
-  const open=-2.5-1.5*roomPitch+(end-1)*roomPitch/126;
-  expect(open).toBeLessThanOrEqual(-2.95);
-  expect(open).toBeGreaterThan(-2.96);
+  const solids=geometry(b),trace=probeTracer(solids);
+  const end=trace(-4.6,1.6,-3,0,0,1,.3);
+  expect(end.t).toBeCloseTo(.1);
+  expect(end.nz).toBe(-1);
+  const soffit=trace(-4.9,1.9,-3.75,0,1,0,.3);
+  expect(soffit.t).toBeCloseTo(.1);
+  expect(soffit.ny).toBe(-1);
+  for(const lamp of input.lamps){
+    expect(lamp[2]).toBeGreaterThan(-2.9);
+    expect(lamp[1]).toBeGreaterThanOrEqual(2);
+  }
+  const data=roomBounce(input,solids);
+  const side=sampleRoom(data,input.bounce!.centre,[-4.6,1.6,-2.9],5);
+  expect(side[0]).toBeGreaterThan(.025);
+  expect(side[0]).toBeGreaterThan(side[2]);
+  const underside=sampleRoom(data,input.bounce!.centre,[-4.9,2,-3.75],3);
+  expect(underside[0]).toBeGreaterThan(.02);
+  expect(underside[0]).toBeGreaterThan(underside[2]);
   const i=index(3,3,4),red=lobe(data,i,5);
   expect(red).toBeGreaterThan(30);
   expect(red).toBeGreaterThan(data[4*(i+5*SITES)+2]);
@@ -178,4 +199,129 @@ it("keeps the full cabin wall below the start of the roof fade",()=>{
   }
   expect(low).toBeGreaterThan((wall.y+wall.h)/1000);
   expect(start).toBeGreaterThan(16/255);
+});
+
+// Exercise the production sky, lamp selection, geometry transfer and solver.
+function solved(r:ReturnType<typeof roomDaylight>,at:RGB,change?:(shapes:Box[],input:RoomJob)=>void){
+  const b=blockout(),model=new T.Group(),eye=new T.Vector3(...at);
+  b.apply(checked(r).studio!);
+  for(let i=0;i<25;i++)b.viewer(eye,false,false);
+  const rooms=b.coatings.shade.rooms;
+  let job:RoomJob|undefined;
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  vi.stubGlobal("Worker",class{
+    postMessage(req:RoomJob){job=req;}
+    terminate(){}
+  });
+  try{
+    rooms.bounce=true;
+    const fx={fixtures:new Map(),list:[]} as unknown as Workshop;
+    for(let i=0;i<40&&!job;i++)rooms.render(b,fx,eye,model);
+    if(!job?.boxes || !job.bounce?.sky)throw Error("Missing daylight input");
+    const shapes=roomBoxes(job.boxes,job.colors);
+    change?.(shapes,job);
+    const data=roomBounce(job,shapes),centre=job.bounce.centre;
+    return (p:RGB,face:number)=>sampleRoom(data,centre,p,face);
+  } finally {rooms.bounce=false;vi.unstubAllGlobals();}
+}
+
+it("brings clear and overcast daylight through the window and reflects it once",()=>{
+  for(const clouds of [12,100]){
+    const r=roomDaylight(clouds,true);
+    const field=solved(r,[1,1.7,1],(_,job)=>{job.sun=undefined;});
+    const floor=(z:number)=>field([0,.1,z],2)[1];
+    expect(floor(-2)).toBeGreaterThan(.08);
+    expect(floor(-2)).toBeGreaterThan(floor(0)*1.6);
+    expect(floor(0)).toBeGreaterThan(floor(2)*1.4);
+    const front=field([2,1.6,-2.8],4)[1];
+    expect(front).toBeGreaterThan(.005);
+    expect(field([2,1.6,2.8],5)[1]).toBeGreaterThan(front*1.6);
+    const closed=solved(r,[1,1.7,1],shapes=>shapes.push(box(0,1.65,-2.9,1.38,.92,.1)));
+    expect(closed([0,.1,-2],2)).toEqual([0,0,0]);
+  }
+  const night=roomDaylight(12,true);
+  night.studio.atmosphere.minutes=0;
+  expect(solved(night,[1,1.7,1])([0,.1,-2],2)[1]).toBeLessThan(.01);
+});
+
+it("keeps the lower room sealed from sky and lit ground across a shared slab",()=>{
+  const r=roomCellar();
+  expect(solved(r,[2,5.1,2])([0,3.5,-2],2)[1]).toBeGreaterThan(.08);
+  const lower=solved(r,[2,1.7,2]);
+  expect(lower([0,.1,-2],2)).toEqual([0,0,0]);
+  expect(lower([0,3.1,-2],3)).toEqual([0,0,0]);
+  const input=bulbs([0,0,0]);
+  input.lamps=[];
+  input.bounce!.sky={horizon:[1,1,1],zenith:[.7,.8,1],soil:[.7,.5,.3]};
+  const cellar=[...shell.map(b=>({...b,y:b.y-3})),box(0,3,0,4,.05,4)];
+  const data=roomBounce(input,cellar);
+  expect(peak(data,index(5,4,5))).toBeGreaterThan(0);
+  for(let i=0;i<SITES;i++)if(probeAt({x:0,y:0,z:0,pitch:roomPitch},i).y<0)expect(peak(data,i)).toBe(0);
+});
+
+it("interpolates continuously on the study walls and ceiling and on white plaster",()=>{
+  for(const [recipe,x0,x1,z0,z1] of [
+    [roomCabin(fixture("cabin")),1.2,4.8,-4.8,-.2],
+    [roomDaylight(12,true),-2.8,2.8,-2.8,2.8],
+  ] as const){
+    const field=solved(recipe,[(x0+x1)/2,1.7,(z0+z1)/2]);
+    let jump=0;
+    const sweep=(length:number,at:(t:number)=>RGB,face:number)=>{
+      let last=field(at(.02),face)[1];
+      for(let t=.025;t<length-.02;t+=.005){
+        const light=field(at(t),face)[1];
+        jump=Math.max(jump,Math.abs(last-light));
+        last=light;
+      }
+    };
+    for(const z of [z0+.04,z0+.29,(z0+z1)/2,z1-.06]){
+      sweep(3,t=>[x1,.1+t,z],1);
+      sweep(x1-x0,t=>[x0+t,3.1,z],3);
+    }
+    for(const y of [2.63,2.86,3.04])sweep(x1-x0,t=>[x0+t,y,z0],4);
+    expect(jump).toBeLessThan(.05);
+  }
+});
+
+it("uses two corners for filtering only when each axis has independent reach",()=>{
+  const b=blockout();
+  b.apply(checked(roomDaylight(12,true)).studio!);
+  const input=bulbs([0,1.6,0]),data=roomBounce(input,geometry(b)).subarray(24*SITES);
+  const limits=(p:number,axis:number)=>{
+    const i=4*p;
+    return [0,2].map(o=>((data[i+o]+256*data[i+o+1])>>(5*axis))&31);
+  };
+  let marked=0;
+  for(let z=0;z<W-1;z++)for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){
+    const p=index(x,y,z);
+    if(!(data[4*p+1]&128))continue;
+    marked++;
+    for(let i=0;i<8;i++){
+      const q=index(x+(i&1),y+(i>>1&1),z+(i>>2));
+      for(let k=0;k<3;k++){
+        const corner=i&(1<<k)?index(x+1,y+1,z+1):p;
+        expect(limits(q,k)).toEqual(limits(corner,k));
+      }
+    }
+  }
+  expect(marked).toBeGreaterThan(300);
+  expect(marked).toBeLessThan((W-1)**2*(H-1));
+});
+
+it("separates the lower hemisphere and the diffuse return to the window wall",()=>{
+  const scene=roomDaylight(100,true);
+  const from=(soil:RGB)=>{
+    const r=solved(scene,[1,1.7,1],(solids,job)=>{
+      job.sun=undefined;
+      job.bounce!.sky!.soil=soil;
+      for(const s of solids)s.tint=[0,0,0];
+    });
+    expect(r([2,1.6,-2.8],4)).toEqual([0,0,0]);
+    return r([0,3.1,-2],3);
+  };
+  const red=from([1,0,0]),green=from([0,1,0]);
+  expect(red[0]).toBeGreaterThan(.05);
+  expect(green[1]).toBeGreaterThan(.05);
+  expect(red[1]).toBe(0);
+  expect(green[0]).toBe(0);
 });

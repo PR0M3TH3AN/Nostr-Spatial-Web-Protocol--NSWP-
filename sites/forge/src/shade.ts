@@ -113,7 +113,7 @@ export class Shade {
         if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
           float sky=1.-roomShade.x;
           reflectedLight.indirectDiffuse*=mix(.041,1.,sky*sky);
-          fgRoomFill(reflectedLight.indirectDiffuse,diffuseColor.rgb,fgRoomP,vec3(0.,-1.,0.),1.,1.);
+          fgRoomFill(reflectedLight.indirectDiffuse,reflectedLight.directDiffuse,diffuseColor.rgb,fgRoomP,vec3(0.,-1.,0.),1.,1.);
         }
         #include <aomap_fragment>`);
   }
@@ -246,7 +246,7 @@ export class Shade {
           "#include <aomap_fragment>",
           "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+(receiver==="loose"?"":probeLight)+
           (rooms ? `
-          fgRoomFill(reflectedLight.indirectDiffuse,diffuseColor.rgb,fgRoomP,
+          fgRoomFill(reflectedLight.indirectDiffuse,reflectedLight.directDiffuse,diffuseColor.rgb,fgRoomP,
             fgRoomN,roomInside,openness);
           ` : "")+"\n#include <aomap_fragment>",
         );

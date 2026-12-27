@@ -7,6 +7,9 @@ export type RoomSun = { u: RoomXYZ; v: RoomXYZ; axis: RoomXYZ; centre: RoomXYZ }
 export type RoomLamp = [...RoomXYZ, number];
 export type RoomJob = {
   room: number;
+  host?:number;
+  focus?:number;
+  fit?:RoomFit;
   boxes?: Float32Array;
   colors?: Uint32Array;
   bounce?: RoomBounce;
@@ -39,5 +42,29 @@ export function roomSun(axis: RoomXYZ, eye: RoomXYZ, prior?: RoomSun): RoomSun {
   return {u,v,axis:[...axis],centre:[anchor(u,0),anchor(v,1),anchor(axis,2)]};
 }
 
-export const roomPitch=.8;
-export type RoomBounce = { centre:RoomXYZ; sun:RoomXYZ; bulbs:RoomXYZ[] };
+export const roomPitch=.76;
+export type RoomSky = { horizon:RoomXYZ; zenith:RoomXYZ; soil:RoomXYZ };
+export type RoomBounce = { sky?:RoomSky; centre:RoomXYZ; sun:RoomXYZ; bulbs:RoomXYZ[] };
+
+// In detail mode one texel in two on the finest lamp face lands
+// exactly on the coarser sampling lattice, including at the edges.
+export const roomCoarse=48,roomFine=2*roomCoarse-1;
+export const roomWide=208,roomNear=320;
+export type RoomFit={u:number;v:number;width:number;height:number};
+export type RoomBounds={centre:RoomXYZ;half:RoomXYZ;cos:number;sin:number};
+
+export function roomLayout(slot:number,focus?:number){
+  const size=focus===undefined?roomFace:slot===focus?roomFine:roomCoarse;
+  const start=roomSide**2+6*(slot*(focus===undefined?roomFace:roomCoarse)**2+
+    (focus!==undefined&&focus>=0&&slot>focus?roomFine**2-roomCoarse**2:0));
+  return {size,start};
+}
+
+export function roomFit(sun:RoomSun,r:RoomBounds){
+  const {half:h,cos:c,sin:s}=r;
+  const span=(a:RoomXYZ)=>2*(Math.abs(a[0]*c+a[2]*s)*h[0]+Math.abs(a[1])*h[1]+
+    Math.abs(-a[0]*s+a[2]*c)*h[2]+.18);
+  const width=span(sun.u),height=span(sun.v);
+  if(Math.max(width,height)>roomSpan)return;
+  return {u:roomDot(sun.u,r.centre),v:roomDot(sun.v,r.centre),width,height};
+}

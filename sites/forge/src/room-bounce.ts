@@ -1,6 +1,8 @@
-// One diffuse reflection. Share the probe grid's positions, divider
-// representation and box tracer. Six cosine lobes retain incident direction.
-import { barriers, probeAt, SITES, type Box, type RGB } from "./probe-grid.js";
+// Share the probe grid's positions and box tracer. Six cosine lobes
+// retain incident direction after one diffuse reflection.
+import { roomSkyLight } from "./room-sky.js";
+import { roomSupport,roomSeparable } from "./room-support.js";
+import { probeAt, W,H,SITES, type Box, type RGB } from "./probe-grid.js";
 import { probeTracer } from "./probe-solve.js";
 import { roomPitch,roomSpan,roomStride,type RoomJob } from "./room-depth.js";
 
@@ -24,18 +26,17 @@ export function roomBounce(job:RoomJob,fixed:Box[]) {
   const shapes=job.gates.length ? fixed.concat(roomBoxes(job.gates)) : fixed;
   const grid={x,y,z,pitch:roomPitch,shapes},trace=probeTracer(shapes);
   const data=new Uint8Array(7*SITES*4), sums=new Float32Array(6*SITES*3);
-  barriers(grid,data.subarray(6*SITES*4),1);
+  const bounds=data.subarray(6*SITES*4);
   const probes: {x:number;y:number;z:number;i:number}[]=[];
   for(let i=0;i<SITES;i++){
     const p=probeAt(grid,i);
-    if(shapes.some(b=>{
-      const u=p.x-b.x,v=p.z-b.z;
-      return Math.abs(p.y-b.y)<=b.h && Math.abs(b.c*u-b.s*v)<=b.w && Math.abs(b.s*u+b.c*v)<=b.d;
-    }))continue;
+    if(!roomSupport(p.x,p.y,p.z,shapes,bounds,i))continue;
     if(!trace(p.x,p.y,p.z,0,1,0,16).box)continue;
     probes.push({...p,i});
     for(let k=0;k<6;k++)data[4*(k*SITES+i)+3]=255;
   }
+
+  roomSeparable(bounds,W,H);
 
   // A source ray covers projected area (sun) or solid angle (bulb).
   // Its first hit is a small Lambertian emitter. Each leg ends at the
@@ -64,6 +65,10 @@ export function roomBounce(job:RoomJob,fixed:Box[]) {
         sums[k]+=red*gain;sums[k+1]+=green*gain;sums[k+2]+=blue*gain;
       }
     }
+  }
+  if(input.sky){
+    const sky=roomSkyLight(input.sky,trace,sums,SITES);
+    for(const p of probes)sky(p.x,p.y,p.z,p.i);
   }
   if(job.sun){
     const {axis,u,v,centre}=job.sun, pitch=roomSpan/96;

@@ -1,4 +1,4 @@
-import { roomDot, roomFace, roomRows, roomSide, roomSlots, roomSpan, roomStride, type RoomJob, type RoomXYZ } from "./room-depth.js";
+import { roomDot, roomLayout, roomFine, roomWide, roomNear, type RoomFit, roomRows, roomSide, roomSlots, roomSpan, roomStride, type RoomJob, type RoomXYZ } from "./room-depth.js";
 
 // Distance from a sampled hit to each face visible from the bulb.
 // 31 stands for a distant face or an axis spanning the bulb.
@@ -18,7 +18,7 @@ function roomHit(pixels:Uint8Array, i:number, x:number,y:number,z:number,
   const near=Math.max(tx-sx,ty-sy,tz-sz), far=Math.min(tx+sx,ty+sy,tz+sz);
   if(near>far || (!sun && far<=0))return;
   const value=Math.max(0,Math.round((sun ? 64+near : near)*512));
-  if(value >= 256*pixels[i]+pixels[i+1])return;
+  if((!sun && value>=16384) || value >= 256*pixels[i]+pixels[i+1])return;
   pixels[i]=value>>8;
   pixels[i+1]=value&255;
   if(!sun && (Math.abs(s)<1e-6 || Math.abs(c)<1e-6)){
@@ -39,27 +39,27 @@ function roomHit(pixels:Uint8Array, i:number, x:number,y:number,z:number,
   }
 }
 
-const roomPixel = roomSpan/roomSide;
-const roomEdge = (x:number) => Math.max(0, Math.min(roomSide, Math.ceil(x/roomPixel + roomSide/2 - .5)));
-
-function roomDay(pixels:Uint8Array, sun:NonNullable<RoomJob["sun"]>, boxes:ArrayLike<number>) {
+function roomDay(pixels:Uint8Array,sun:NonNullable<RoomJob["sun"]>,boxes:ArrayLike<number>,detail:boolean,fit?:RoomFit){
   const {u,v,axis,centre}=sun;
+  const size=fit?roomNear:detail?roomWide:roomSide,start=fit?roomWide**2:0;
+  const pitchX=(fit?.width??roomSpan)/size,pitchY=(fit?.height??roomSpan)/size;
+  const edge=(x:number,pitch:number)=>Math.max(0,Math.min(size,Math.ceil(x/pitch+size/2-.5)));
   for(let i=0;i<boxes.length;i+=roomStride){
     const p:RoomXYZ=[boxes[i],boxes[i+1],boxes[i+2]];
     const w=boxes[i+3],h=boxes[i+4],d=boxes[i+5],c=boxes[i+6],s=boxes[i+7];
     const along=(a:RoomXYZ)=>c*a[0]-s*a[2], across=(a:RoomXYZ)=>s*a[0]+c*a[2];
     const radius=(a:RoomXYZ)=>Math.abs(along(a))*w+Math.abs(a[1])*h+Math.abs(across(a))*d;
-    const x=roomDot(u,p)-centre[0],y=roomDot(v,p)-centre[1],z=roomDot(axis,p)-centre[2];
-    const left=roomEdge(x-radius(u)),right=roomEdge(x+radius(u));
-    const low=roomEdge(y-radius(v)),high=roomEdge(y+radius(v));
+    const x=roomDot(u,p)-(fit?.u??centre[0]),y=roomDot(v,p)-(fit?.v??centre[1]),z=roomDot(axis,p)-centre[2];
+    const left=edge(x-radius(u),pitchX),right=edge(x+radius(u),pitchX);
+    const low=edge(y-radius(v),pitchY),high=edge(y+radius(v),pitchY);
     if(left>=right||low>=high)continue;
     const ux=along(u),uz=across(u),vx=along(v),vz=across(v),dx=-along(axis),dy=-axis[1],dz=-across(axis);
     for(let row=low;row<high;row++){
-      const b=(row+.5-roomSide/2)*roomPixel-y;
+      const b=(row+.5-size/2)*pitchY-y;
       const ox=b*vx+z*dx, oy=b*v[1]+z*dy, oz=b*vz+z*dz;
       for(let col=left;col<right;col++){
-        const a=(col+.5-roomSide/2)*roomPixel-x;
-        roomHit(pixels,4*(row*roomSide+col),ox+a*ux,oy+a*u[1],oz+a*uz,dx,dy,dz,w,h,d,c,s,true);
+        const a=(col+.5-size/2)*pitchX-x;
+        roomHit(pixels,4*(start+row*size+col),ox+a*ux,oy+a*u[1],oz+a*uz,dx,dy,dz,w,h,d,c,s,true);
       }
     }
   }
@@ -67,10 +67,10 @@ function roomDay(pixels:Uint8Array, sun:NonNullable<RoomJob["sun"]>, boxes:Array
 
 // Order +X -X +Y -Y +Z -Z. The other coordinates cycle (YZ, ZX, XY).
 // Bound a projected interval even when the box straddles the eye plane.
-function roomFirst(low:number, near:number, far:number) {
-  return Math.max(0,Math.min(roomFace,Math.ceil((1+low/(low<0?near:far))*roomFace/2-.5)));
-}
-function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number], boxes:ArrayLike<number>) {
+function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number], boxes:ArrayLike<number>,focus?:number) {
+  const {size,start}=roomLayout(slot,focus);
+  const inset=focus===undefined ? .5 : 0,scale=(size-1+2*inset)/2;
+  const first=(low:number,near:number,far:number)=>Math.max(0,Math.min(size,Math.ceil((1+low/(low<0?near:far))*scale-inset)));
   const [lx,ly,lz,range]=lamp;
   for(let i=0;i<boxes.length;i+=roomStride){
     const x=lx-boxes[i],y=ly-boxes[i+1],z=lz-boxes[i+2];
@@ -82,17 +82,53 @@ function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number],
       const axis=f>>1, a=(axis+1)%3,b=(axis+2)%3,sign=f%2?-1:1;
       const far=p[axis]*sign+r[axis],near=Math.max(.000001,p[axis]*sign-r[axis]);
       if(far<near)continue;
-      const left=roomFirst(p[a]-r[a],near,far),right=roomFace-roomFirst(-p[a]-r[a],near,far);
-      const low=roomFirst(p[b]-r[b],near,far),high=roomFace-roomFirst(-p[b]-r[b],near,far);
+      const left=first(p[a]-r[a],near,far),right=size-first(-p[a]-r[a],near,far);
+      const low=first(p[b]-r[b],near,far),high=size-first(-p[b]-r[b],near,far);
       for(let row=low;row<high;row++){
-        const v=(row+.5)*2/roomFace-1;
+        const v=(row+inset)/scale-1;
         for(let col=left;col<right;col++){
-          const u=(col+.5)*2/roomFace-1;
+          const u=(col+inset)/scale-1;
           const dx=axis===0?sign:axis===1?v:u,dy=axis===0?u:axis===1?sign:v,dz=axis===0?v:axis===1?u:sign;
-          roomHit(pixels,4*((roomSide+slot*roomFace+row)*roomSide+f*roomFace+col),
+          roomHit(pixels,4*(start+(f*size+row)*size+col),
             ox,y,oz,c*dx-s*dz,dy,s*dx+c*dz,w,h,d,c,s,false);
         }
       }
+    }
+  }
+}
+
+// For each receiving sample, count nearby rays that meet a separate
+// foreground surface. Reserve the top two bits of the lamp range for
+// this penumbra. Only influence the receiver at this depth, and fade
+// the width to zero where a caster meets it.
+function roomPenumbra(pixels:Uint8Array,slot:number,focus:number) {
+  const {start,size}=roomLayout(slot,focus);
+  const stride=size===roomFine?2:1;
+  const scale=2/(size-1);
+  for(let face=0;face<6;face++){
+    const axis=face>>1;
+    for(let y=stride;y<size-stride;y++)for(let x=stride;x<size-stride;x++){
+      const at=4*(start+(face*size+y)*size+x);
+      const front=(pixels[at]<<8)+pixels[at+1];
+      if(front>=16384||front<256)continue;
+      const z=front/512;
+      let shade=0;
+      for(let j=-stride;j<=stride;j+=stride)for(let i=-stride;i<=stride;i+=stride){
+        if(!(i||j))continue;
+        const tap=at+4*(i+j*size),bits=(pixels[tap+2]<<8)+pixels[tap+3];
+        if(bits>=32768)continue;
+        const depth=((pixels[tap]&63)*256+pixels[tap+1])/512;
+        if(z-depth<.4)continue;
+        // Reject neighbours on the receiver itself, including a wall
+        // seen at a shallow angle next to the floor.
+        const u=x*scale-1,v=y*scale-1,s=u+i*scale,t=v+j*scale;
+        const a=z-depth,b=(z*u-depth*s)*Math.sign(s),c=(z*v-depth*t)*Math.sign(t);
+        const dx=axis===0?a:axis===1?c:b,dy=axis===0?b:axis===1?a:c,dz=axis===0?c:axis===1?b:a;
+        const px=bits>>10,py=(bits>>5)&31,pz=bits&31;
+        if((px!==31&&dx+px*.01<.025)||(py!==31&&dy+py*.01<.025)||(pz!==31&&dz+pz*.01<.025))continue;
+        shade+=Math.min(1,(z-depth-.4)*2)*(i&&j ? .5 : 1);
+      }
+      pixels[at]|=Math.min(3,Math.round(shade))<<6;
     }
   }
 }
@@ -113,25 +149,34 @@ export class RoomRaster {
       const key=JSON.stringify(light);
       if(this.keys[i]===key)return false;
       this.keys[i]=key;
-      pixels.fill(255,4*roomSide*start,4*roomSide*end);
+      pixels.fill(255,4*start,4*end);
       return true;
     };
-    if(job.sun && changed(0,job.sun,0,roomSide)){
-      roomDay(pixels,job.sun,this.boxes);
+    const detail=job.focus!==undefined;
+    if(job.sun && changed(0,[job.sun,detail,job.fit],0,roomSide**2)){
+      roomDay(pixels,job.sun,this.boxes,detail);
+      if(job.fit)roomDay(pixels,job.sun,this.boxes,true,job.fit);
     }
     for(let i=0;i<roomSlots;i++){
-      const lamp=job.lamps[i],row=roomSide+i*roomFace;
-      if(!lamp?.[3] || !changed(i+1,lamp,row,row+roomFace))continue;
-      roomBulb(pixels,i,lamp,this.boxes);
+      const lamp=job.lamps[i],{size,start}=roomLayout(i,job.focus);
+      if(!lamp?.[3]){this.keys[i+1]="";continue;}
+      if(!changed(i+1,[lamp,size,start],start,start+6*size**2))continue;
+      roomBulb(pixels,i,lamp,this.boxes,job.focus);
     }
     // Doors move independently. Add them only to the outgoing copy,
     // so even a long slide leaves the stationary depths intact.
     const result=pixels.slice();
     if(job.gates.length){
-      if(job.sun)roomDay(result,job.sun,job.gates);
+      if(job.sun){
+        roomDay(result,job.sun,job.gates,detail);
+        if(job.fit)roomDay(result,job.sun,job.gates,true,job.fit);
+      }
       job.lamps.forEach((lamp,i)=>{
-        if(lamp[3])roomBulb(result,i,lamp,job.gates);
+        if(lamp[3])roomBulb(result,i,lamp,job.gates,job.focus);
       });
+    }
+    if(job.focus!==undefined){
+      for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])roomPenumbra(result,i,job.focus);
     }
     return {room:job.room,pixels:result};
   }

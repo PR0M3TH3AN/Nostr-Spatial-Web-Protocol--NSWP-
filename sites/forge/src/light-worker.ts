@@ -9,7 +9,7 @@ let roomShapes: ReturnType<typeof roomBoxes> = [];
 self.onmessage = ({data}:MessageEvent<Solve | RoomJob>) => {
   if ("room" in data) {
     const result = (roomRaster ??= new RoomRaster()).draw(data);
-    if(data.boxes)roomShapes=data.bounce?roomBoxes(data.boxes,data.colors):[];
+    if(data.boxes)roomShapes=roomBoxes(data.boxes,data.colors);
     const bounce=data.bounce?roomBounce(data,roomShapes):undefined;
     self.postMessage({...result,bounce},{transfer:bounce?[result.pixels.buffer,bounce.buffer]:[result.pixels.buffer]});
     return;

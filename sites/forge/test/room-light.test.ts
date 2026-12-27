@@ -4,7 +4,7 @@ import {roomScene} from "../../../trials/forge-room-scene.mjs";
 import {Blockout, groundMaterial} from "../src/blockout.js";
 import {bunker} from "../src/bunker.js";
 import {checked} from "../src/library.js";
-import {roomDot, roomFace, roomRows, roomSide, roomSlots, roomSpan, roomStride, roomSun, type RoomJob, type RoomXYZ} from "../src/room-depth.js";
+import {roomLayout,roomNear,roomWide,roomFine,roomCoarse,roomFit,roomDot, roomFace, roomRows, roomSide, roomSlots, roomSpan, roomStride, roomSun, type RoomJob, type RoomFit, type RoomXYZ} from "../src/room-depth.js";
 import {RoomRaster} from "../src/room-raster.js";
 import {daylight} from "../src/solar.js";
 import {architecture} from "../src/voxel/architecture.js";
@@ -25,7 +25,7 @@ function boxes(s:Studio){
 function planeGap(pixels: Uint8Array, x: number, y: number, d: number[], ray: number[]) {
   const t=4*(x+roomSide*y);
   if(pixels[t+2]===255)return -Infinity;
-  const distance=(256*pixels[t]+pixels[t+1])/512;
+  const distance=(256*(y>=roomSide?pixels[t]&63:pixels[t])+pixels[t+1])/512;
   if(y>=roomSide&&pixels[t+2]<128){
     const bits=pixels[t+2]*256+pixels[t+3];
     return Math.min(...[bits>>10,(bits>>5)&31,bits&31].map((v,k)=>
@@ -36,24 +36,28 @@ function planeGap(pixels: Uint8Array, x: number, y: number, d: number[], ray: nu
   if(n[0]===0&&Math.abs(n[2])===1){n[1]=127*n[2];n[2]=0;}
   return n.reduce((sum,v,k)=>sum+v*(d[k]-ray[k]*distance)/127,0);
 }
-function sunAt(pixels:Uint8Array,sun:NonNullable<RoomJob["sun"]>,p:RoomXYZ){
-  const uv=[sun.u,sun.v].map((a,i)=>((roomDot(a,p)-sun.centre[i])/roomSpan+.5)*roomSide-.5);
+function sunAt(pixels:Uint8Array,sun:NonNullable<RoomJob["sun"]>,p:RoomXYZ,fit?:RoomFit){
+  const span=fit?[fit.width,fit.height]:[roomSpan,roomSpan],centre=fit?[fit.u,fit.v]:sun.centre;
+  const size=fit?roomNear:roomSide,start=fit?roomWide**2:0;
+  const uv=[sun.u,sun.v].map((a,i)=>((roomDot(a,p)-centre[i])/span[i]+.5)*size-.5);
   const at=uv.map(Math.round), a=uv.map((v,i)=>v-at[i]);
   const weights=a.map(t=>[.5*(.5-t)**2,.75-t*t,.5*(.5+t)**2]);
   let seen=0;
   for(let j=0;j<3;j++)for(let i=0;i<3;i++){
     const x=at[0]+i-1,y=at[1]+j-1;
     const d=sun.axis.map((v,k)=>v*(roomDot(sun.axis,p)-sun.centre[2]-64)+
-      (sun.u[k]*(uv[0]-x)+sun.v[k]*(uv[1]-y))*roomSpan/roomSide);
-    if(planeGap(pixels,x,y,d,sun.axis.map(v=>-v))<=.005)seen+=weights[0][i]*weights[1][j];
+      (sun.u[k]*(uv[0]-x)*span[0]+sun.v[k]*(uv[1]-y)*span[1])/size);
+    const index=start+size*y+x;
+    if(planeGap(pixels,index%roomSide,Math.floor(index/roomSide),d,sun.axis.map(v=>-v))<=.005)seen+=weights[0][i]*weights[1][j];
   }
   return seen;
 }
-function sunlight(minutes:number,azimuth=210) {
+function sunlight(minutes:number,azimuth=210,detail=false) {
   const axis=daylight(minutes,azimuth).sun.toArray();
   const sun=roomSun(axis,[0,1,0]);
-  const {pixels}=new RoomRaster().draw({room:1,boxes:boxes(studio),sun,gates:[],lamps:[]});
-  return (x:number,z:number,y=.1)=>sunAt(pixels,sun,[x,y,z])>.5;
+  const fit=detail?roomFit(sun,{centre:[0,1.6,0],half:[3,1.5,3],cos:1,sin:0}):undefined;
+  const {pixels}=new RoomRaster().draw({room:1,boxes:boxes(studio),sun,gates:[],lamps:[],fit,focus:detail?0:undefined});
+  return (x:number,z:number,y=.1)=>sunAt(pixels,sun,[x,y,z],fit)>.5;
 
 }
 
@@ -62,7 +66,7 @@ it("projects the sill, lintel and jambs through both faces of the window at two 
   // the wall. Only compare points clear of the one-texel filter edge.
   const patches:number[][]=[];
   for(const minutes of [720,960]){
-    const test=sunlight(minutes), {x,y,z}=daylight(minutes,210).sun;
+    const test=sunlight(minutes),close=sunlight(minutes,210,true), {x,y,z}=daylight(minutes,210).sun;
     let count=0, total=0, checks=0;
     for(let i=-25;i<=25;i++)for(let j=-27;j<=-7;j++){
       const a=i/10,b=j/10;
@@ -72,6 +76,7 @@ it("projects the sill, lintel and jambs through both faces of the window at two 
       }));
       if(Math.abs(gap)<.13)continue;
       expect(test(a,b),[minutes,a,b].join("/")).toBe(gap>0);
+      expect(close(a,b),[minutes,a,b].join("/")).toBe(gap>0);
       checks++;
       if(gap>0){count++;total+=b;}
     }
@@ -88,22 +93,31 @@ it("projects the sill, lintel and jambs through both faces of the window at two 
 
 function lampAt(job:RoomJob, slot=0, raster=new RoomRaster(), normal?:RoomXYZ){
   const {pixels}=raster.draw(job), lamp=job.lamps[slot];
+  const {size,start}=roomLayout(slot,job.focus);
+  const inset=job.focus===undefined?.5:0, scale=(size-1+2*inset)/2;
   return (...p:RoomXYZ)=>{
     const d=p.map((v,i)=>v-lamp[i]), depth=Math.max(...d.map(Math.abs));
     const i=d.findIndex(v=>Math.abs(v)===depth), face=2*i+Number(d[i]<0);
-    const uv=[1,2].map(k=>Math.max(0,Math.min(roomFace-1,(1+d[(i+k)%3]/depth)*roomFace/2-.5)));
+    const uv=[1,2].map(k=>Math.max(0,Math.min(size-1,(1+d[(i+k)%3]/depth)*scale-inset)));
     let seen=0;
     for(let j=0;j<4;j++){
-      const [x,y]=uv.map((v,k)=>Math.min(roomFace-2,Math.floor(v))+((j>>k)&1));
+      const [x,y]=uv.map((v,k)=>Math.min(size-2,Math.floor(v))+((j>>k)&1));
       const ray=[0,0,0];
       ray[i]=Math.sign(d[i]);
-      ray[(i+1)%3]=(x+.5)*2/roomFace-1;
-      ray[(i+2)%3]=(y+.5)*2/roomFace-1;
-      const gap=planeGap(pixels,face*roomFace+x,roomSide+slot*roomFace+y,d,ray);
-      const t=4*(face*roomFace+x+roomSide*(roomSide+slot*roomFace+y));
-      const z=(256*pixels[t]+pixels[t+1])/512;
+      ray[(i+1)%3]=(x+inset)/scale-1;
+      ray[(i+2)%3]=(y+inset)/scale-1;
+      const index=start+(face*size+y)*size+x;
+      const gap=planeGap(pixels,index%roomSide,Math.floor(index/roomSide),d,ray);
+      const t=4*index;
+      const z=(256*(pixels[t]&63)+pixels[t+1])/512;
+      const shade=pixels[t+2]===255||job.focus===undefined?0:pixels[t]>>6;
+      const lit=1-.17*shade*(1-T.MathUtils.smoothstep(Math.abs(z-depth),.06,.25));
       const behind=pixels[t+2]>=128 && normal && normal.reduce((sum,v,k)=>sum+v*(d[k]-ray[k]*z),0)>=-.0015;
-      const light=behind || gap<=.005 ? 1 : -6*T.MathUtils.clamp((.48-depth+z)/.28,0,1)-1+T.MathUtils.smoothstep(gap,.125,.32);
+      const weight=pixels[t+2]>=128 && job.focus!==undefined?2:1;
+      const blocked=-6*T.MathUtils.clamp((.48-depth+z)/.28,0,1)-weight*(1-T.MathUtils.smoothstep(gap,.125,.32));
+      const width=Math.min(.066,.024+.10*Math.max(0,depth-z));
+      const light=behind ? 1 : gap<=.005 ? lit : job.focus===undefined ? blocked :
+        lit*(1-T.MathUtils.smoothstep(gap,.005,width))+blocked*T.MathUtils.smoothstep(gap,.024,.075);
       seen+=light*(1-Math.abs(x-uv[0]))*(1-Math.abs(y-uv[1]));
     }
     return Math.max(0,seen);
@@ -188,7 +202,7 @@ it("accepts only the current result, reuses it at rest and leaves the world byte
   }
   vi.stubGlobal("document",{baseURI:"https://forge.test/"});
   vi.stubGlobal("Worker",Fake);
-  const render=()=>rooms.render(b,fx,eye,model);
+  const render=()=>{for(let i=0;i<8;i++)rooms.render(b,fx,eye,model);};
   render();expect(jobs).toHaveLength(0);
   rooms.enabled=true;render();
   expect(jobs).toHaveLength(1);
@@ -273,7 +287,7 @@ it("keeps night free of solar work, airless worlds on the original lighting and 
   }
   vi.stubGlobal("Worker",WorkerStub);
   vi.stubGlobal("document",{baseURI:"https://forge.test/"});
-  const render=()=>rooms.render(b,fx,new T.Vector3(),model);
+  const render=()=>{for(let i=0;i<8;i++)rooms.render(b,fx,new T.Vector3(),model);};
   rooms.enabled=true;
   render();
   expect(jobs[0].sun).toBeUndefined();
@@ -342,7 +356,8 @@ it("coalesces changes of hour and gate pose, including an edit during a pending 
   }
 });
 
-it.each([0,.27,Math.PI/4,Math.PI/2])("sweeps both sides of the six 10 cm panels at every edge and corner at %f radians",angle=>{
+it.each([0,.27,Math.PI/4,Math.PI/2].flatMap(angle=>[undefined,0,1].map(focus=>({angle,focus}))))(
+  "sweeps both sides of six 10 cm panels at all edges and corners at $angle radians with focus $focus",({angle,focus})=>{
   const cs=Math.cos(angle),sn=Math.sin(angle);
   const turn=([x,y,z]:number[]):RoomXYZ=>[x*cs+z*sn,y,z*cs-x*sn];
   const shell:number[]=[];
@@ -355,7 +370,7 @@ it.each([0,.27,Math.PI/4,Math.PI/2])("sweeps both sides of the six 10 cm panels 
   let samples=0,shadowed=0,leaks=0;
   for(const lamp of [[0,.6,0],[2.35,.9,1.85],[-1.72,-.43,-2.2],[.8,.17,-.6]] as RoomXYZ[]){
     const n:RoomXYZ=[0,0,0];
-    const visible=lampAt({room:1,boxes:new Float32Array(shell),gates:[],lamps:[[...turn(lamp),14]]},0,new RoomRaster(),n);
+    const visible=lampAt({room:1,focus,boxes:new Float32Array(shell),gates:[],lamps:[[...turn(lamp),14]]},0,new RoomRaster(),n);
     for(let a=0;a<3;a++)for(const s of [-1,1])for(const t of [-1,1])for(const u of [-1,1])
     for(let i=0;i<=30;i++)for(let j=0;j<=30;j++){
       if((!i&&t<0)||(!j&&u<0)||(!i&&!j))continue;
@@ -375,7 +390,7 @@ it.each([0,.27,Math.PI/4,Math.PI/2])("sweeps both sides of the six 10 cm panels 
 });
 
 it("filters the penumbra across the floor and the edge of the window beam",()=>{
-  const lamp=lampAt({room:1,boxes:boxes(studio),gates:[],lamps:[[1.25,2.05,-.9,7.6]]});
+  const lamp=lampAt({room:1,focus:0,boxes:boxes(studio),gates:[],lamps:[[1.25,2.05,-.9,7.6]]});
   const sun=roomSun(daylight(960,210).sun.toArray(),[0,1,0]);
   const {pixels}=new RoomRaster().draw({room:1,boxes:boxes(studio),gates:[],lamps:[],sun});
   const ramp=(sample:(x:number)=>number)=>{
@@ -392,7 +407,7 @@ it("lights the two returns of the Control doorway from the corridor and Control"
   b.apply(bunker().studio!);
   const rows=b.coatings.shade.contacts.sources.flatMap(({p,half,cos,sin})=>
     [...p.toArray(),...half.toArray(),cos,sin]);
-  const job:RoomJob={room:1,boxes:new Float32Array(rows),gates:[],lamps:[[0,1.8,1,10.5],[4.5,1.55,0,10]]};
+  const job:RoomJob={room:1,focus:0,boxes:new Float32Array(rows),gates:[],lamps:[[0,1.8,1,10.5],[4.5,1.55,0,10]]};
   const hall=lampAt(job,0,new RoomRaster(),[0,0,1]), control=lampAt(job,1,new RoomRaster(),[0,0,1]);
   let darkHall=0,darkControl=0;
   for(let i=1;i<30;i++)for(let j=1;j<220;j++){
@@ -400,4 +415,108 @@ it("lights the two returns of the Control doorway from the corridor and Control"
     if(control(1.5+i/100,j/100,-.75)<.99999)darkControl++;
   }
   expect({darkHall,darkControl}).toEqual({darkHall:0,darkControl:0});
+});
+
+it("fits a turned room and all four lamp layouts into the existing atlas",()=>{
+  const sun=roomSun(daylight(960,210).sun.toArray(),[0,1.7,0]);
+  const angle=.47,c=Math.cos(angle),s=Math.sin(angle);
+  const fit=roomFit(sun,{centre:[1,1.5,-2],half:[3,1.5,2],cos:c,sin:s})!;
+  for(const x of [-3,3])for(const y of [0,3])for(const z of [-2,2]){
+    const corner:RoomXYZ=[1+c*x-s*z,y,-2+s*x+c*z];
+    expect(Math.abs(roomDot(corner,sun.u)-fit.u)).toBeLessThanOrEqual(fit.width/2-.179);
+    expect(Math.abs(roomDot(corner,sun.v)-fit.v)).toBeLessThanOrEqual(fit.height/2-.179);
+  }
+  expect(Math.max(fit.width,fit.height)/roomNear).toBeLessThan(roomSpan/roomSide);
+  expect(roomNear**2+roomWide**2).toBeLessThanOrEqual(roomSide**2);
+  for(let focus=0;focus<roomSlots;focus++){
+    let end=roomSide**2;
+    for(let slot=0;slot<roomSlots;slot++){
+      const {start,size}=roomLayout(slot,focus);
+      expect(start).toBe(end);
+      expect(size).toBe(slot===focus?roomFine:roomCoarse);
+      end+=6*size**2;
+    }
+    expect(end).toBeLessThanOrEqual(roomSide*roomRows);
+  }
+  const raster=new RoomRaster();
+  const job:RoomJob={room:1,boxes:boxes(studio),lamps:[[1.25,2.05,-.9,7.6],[11,2.1,-.9,7.6]],gates:[],focus:0};
+  const fine=new Uint32Array(raster.draw(job).pixels.buffer);
+  const coarse=new Uint32Array(raster.draw({...job,boxes:undefined,focus:1}).pixels.buffer);
+  let different=0;
+  const offset=roomSide**2;
+  for(let f=0;f<6;f++)for(let y=0;y<roomCoarse;y++)for(let x=0;x<roomCoarse;x++){
+    if(fine[offset+(f*roomFine+2*y)*roomFine+2*x]!==coarse[offset+(f*roomCoarse+y)*roomCoarse+x])different++;
+  }
+  expect(different).toBe(0);
+});
+
+it("hands off the fitted sun and the closest bulb through shared samples",()=>{
+  const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
+  b.apply(studio);
+  const rooms=b.coatings.shade.rooms, u=rooms.uniforms;
+  const fx={fixtures:new Map(),list:[]} as unknown as Workshop;
+  const jobs:RoomJob[]=[];
+  class WorkerStub {
+    onmessage!:(data:unknown)=>void;
+    postMessage(job:RoomJob){
+      jobs.push(job);
+      this.onmessage({data:{room:job.room,pixels:new Uint8Array(roomSide*roomRows*4)}});
+    }
+    terminate(){}
+  }
+  vi.stubGlobal("Worker",WorkerStub);
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  let time=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>time);
+  const eye=new T.Vector3(0,1.7,0);
+  const frame=()=>{time+=16;rooms.render(b,fx,eye,model);};
+  try{
+    rooms.enabled=true;
+    for(let i=0;i<4;i++)frame();
+    expect(rooms.ready).toBe(true);
+    expect(jobs[0].focus).toBe(2);
+    expect(jobs[0].fit).toBeDefined();
+    eye.x=9;
+    let shared=false;
+    for(let i=0;i<30;i++){
+      const start=u.fgRoomDetail.value.clone();
+      frame();
+      const {x,y}=u.fgRoomDetail.value;
+      expect(Math.max(Math.abs(x-start.x),Math.abs(y-start.y))).toBeLessThanOrEqual(.25);
+      if(x===0 && y===0)shared=true;
+      expect(u.fgRoomOn.value).toBe(true);
+    }
+    expect(shared).toBe(true);
+    expect(rooms.ready).toBe(true);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[1].focus).toBe(0);
+    expect(u.fgRoomFaces.value[0].y).toBe(roomFine);
+    expect(u.fgRoomFaces.value[2].y).toBe(roomCoarse);
+  }finally{rooms.enabled=false;clock.mockRestore();}
+});
+
+it("narrows the lamp filter at contact and grades the shadow beside the crate",()=>{
+  const job:RoomJob={room:1,boxes:boxes(studio),gates:[],lamps:[[1.25,2.05,-.9,7.6]]};
+  const measure=(light:ReturnType<typeof lampAt>)=>{
+    let worst=0,soft=0,near=0,far=0;
+    for(let i=0;i<105;i++){
+      const x=-1.55+i*.01;
+      let last=light(x,.1,-.5);
+      for(let j=1;j<=240;j++){
+        const v=light(x,.1,-.5+.005*j);
+        if(v>.01 && v<.99){
+          soft++;
+          if(i<20)far++;
+          if(i>=85)near++;
+        }
+        worst=Math.max(worst,Math.abs(last-v));
+        last=v;
+      }
+    }
+    return {worst,soft,near,far};
+  };
+  const base=measure(lampAt(job)),fine=measure(lampAt({...job,focus:0}));
+  expect(fine.worst).toBeLessThan(.52);
+  expect(fine.soft).toBeGreaterThan(base.soft*1.2);
+  expect(fine.far).toBeGreaterThan(fine.near);
 });

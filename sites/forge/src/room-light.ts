@@ -1,8 +1,10 @@
 import * as T from "three";
+import {radians,toPlan} from "./voxel/frame.js";
+import {original} from "./catalog.js";
 import { H, W, SITES } from "./probe-grid.js";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
-import { roomPitch, roomFace, roomRows, roomSide, roomSlots, roomSpan, roomStride, roomSun, type RoomBounce, type RoomJob, type RoomLamp, type RoomXYZ } from "./room-depth.js";
+import { roomWide,roomNear,roomFine,roomLayout,roomFit,type RoomBounds,roomPitch, roomFace, roomRows, roomSide, roomSlots, roomSpan, roomStride, roomSun, type RoomBounce, type RoomJob, type RoomLamp, type RoomXYZ, type RoomSky } from "./room-depth.js";
 
 declare const __lightVersion:string;
 
@@ -25,11 +27,16 @@ vec3 fgRoomNormal(vec2 ba) {
 float fgRoomDepthM(vec2 rg) {
   return dot(rg,vec2(256.,1.))*(255./512.);
 }
-float fgRoomSun(vec3 p) {
-  vec3 t=vec3(dot(fgRoomU,p),dot(fgRoomV,p),dot(fgRoomAxis,p))-fgRoomCentre;
-  vec2 uv=(t.xy/${roomSpan}.+.5)*${roomSide}.-.5;
+uniform vec4 fgRoomFit;
+uniform vec3 fgRoomDetail;
+uniform vec2 fgRoomFaces[${roomSlots}];
+ivec2 fgRoomAddress(int index){
+  return ivec2(index%${roomSide},index/${roomSide});
+}
+float fgRoomProject(vec3 t,vec2 span,int size,int start){
+  vec2 uv=(t.xy/span+.5)*float(size)-.5;
   ivec2 k=ivec2(uv+.5);
-  if(any(lessThan(k,ivec2(1))) || any(greaterThanEqual(k,ivec2(${roomSide-1}))) || abs(t.z)>60.)return 0.;
+  if(any(lessThan(k,ivec2(1))) || any(greaterThanEqual(k,ivec2(size-1))) || abs(t.z)>60.)return 0.;
   // Quadratic B-spline, continuous across texel boundaries.
   vec2 a=uv-vec2(k);
   vec2 lo=.5*(.5-a)*(.5-a), hi=.5*(.5+a)*(.5+a);
@@ -37,19 +44,40 @@ float fgRoomSun(vec3 p) {
   float seen=0.;
   for(int j=0;j<3;j++)for(int i=0;i<3;i++){
     ivec2 cell=k+ivec2(i-1,j-1);
-    vec4 tex=texelFetch(fgRoomDepth,cell,0);
-    vec2 offset=(uv-vec2(cell))*(${roomSpan}./${roomSide}.);
+    vec4 tex=texelFetch(fgRoomDepth,fgRoomAddress(start+cell.y*size+cell.x),0);
+    vec2 offset=(uv-vec2(cell))*(span/float(size));
     vec3 diff=fgRoomU*offset.x+fgRoomV*offset.y+fgRoomAxis*(t.z-64.+fgRoomDepthM(tex.rg));
     seen+=wx[i]*wy[j]*(tex.b==1. ? 1. : step(dot(diff,fgRoomNormal(tex.ba)),.005));
   }
-  return seen*(1.-smoothstep(.43,.5,max(abs(t.x),abs(t.y))/${roomSpan}.));
+  return seen;
 }
-float fgRoomTap(ivec2 origin,ivec2 cell,int face,vec3 d,float depth,vec3 n) {
-  vec4 tex=texelFetch(fgRoomDepth,origin+cell,0);
+float fgRoomSun(vec3 p) {
+  vec3 t=vec3(dot(fgRoomU,p),dot(fgRoomV,p),dot(fgRoomAxis,p));
+  vec3 wide=t-fgRoomCentre;
+  float blend=0.,light=0.;
+  if(fgRoomDetail.x>0.){
+    vec3 local=vec3(t.xy-fgRoomFit.xy,wide.z);
+    vec2 margin=.5*fgRoomFit.zw-abs(local.xy);
+    blend=fgRoomDetail.x*smoothstep(.06,.18,min(margin.x,margin.y));
+    if(blend>0.)light=fgRoomProject(local,fgRoomFit.zw,${roomNear},${roomWide**2});
+  }
+  if(blend>=1.)return light;
+  float farLight=fgRoomProject(wide,vec2(${roomSpan}.),int(fgRoomDetail.z),0);
+  farLight*=1.-smoothstep(.43,.5,max(abs(wide.x),abs(wide.y))/${roomSpan}.);
+  return mix(farLight,light,blend);
+}
+float fgRoomTap(ivec2 layoutInfo,ivec2 cell,int face,vec3 d,float depth,vec3 n) {
+  int size=layoutInfo.y;
+  int index=layoutInfo.x+(face*size+cell.y)*size+cell.x;
+  vec4 tex=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
   if(tex.b==1.)return 1.;
-  vec3 ray=vec3((face%2)==0?1.:-1.,(vec2(cell)+.5)/${roomFace/2}.-1.);
+  float inset=size==${roomFace}?.5:0.;
+  vec3 ray=vec3((face%2)==0?1.:-1.,(vec2(cell)+inset)*2./(float(size)-1.+2.*inset)-1.);
   ray=face<2?ray:face<4?ray.zxy:ray.yzx;
-  float z=fgRoomDepthM(tex.rg);
+  float packedZ=fgRoomDepthM(tex.rg);
+  float shade=size==${roomFace}?0.:floor((packedZ+.0005)/32.);
+  float z=packedZ-32.*shade;
+  float lit=1.-.17*shade*(1.-smoothstep(.06,.25,abs(z-depth)));
   // At a projecting corner a neighbouring sample may be on the far
   // side of the receiving plane. Only blockers between it and the bulb
   // can intercept the light.
@@ -69,10 +97,46 @@ float fgRoomTap(ivec2 origin,ivec2 cell,int face,vec3 d,float depth,vec3 n) {
     vec3 axis=dot(ba,ba)<2.?vec3(0.,ba.y,0.):vec3(ba.x/63.,0.,ba.y/127.);
     gap=dot(diff,axis);
   }
-  if(gap<=.005)return 1.;
+  if(gap<=.005)return lit;
   // Expand coverage close to contact, with a smaller allowance at grazing
   // angles. Apply the weight before filtering so it vanishes at a tap edge.
-  return -6.*clamp((.48-depth+z)/.28,0.,1.)-(1.-smoothstep(.125,.32,gap));
+  float weight=bits>=32768 && size!=${roomFace}?2.:1.;
+  float blocked=-6.*clamp((.48-depth+z)/.28,0.,1.)-weight*(1.-smoothstep(.125,.32,gap));
+  if(size==${roomFace})return blocked;
+  float width=min(.066,.024+.10*max(0.,depth-z));
+  return lit*(1.-smoothstep(.005,width,gap))+blocked*smoothstep(.024,.075,gap);
+}
+// Change resolution with at most four comparisons. Split each coarse
+// square on its diagonal, insert the centre, then each side midpoint.
+// Each subdivision replaces the linear estimate at just one node.
+vec4 fgRoomWeights(vec2 uv,float level,out ivec2 a,out ivec2 b,out ivec2 c,out ivec2 e){
+  bool fine=level>=.8;
+  int stride=fine?1:2;
+  ivec2 base=min(ivec2(uv/float(stride)),ivec2(${roomFine-1}/stride-1));
+  vec2 f=uv/float(stride)-vec2(base);
+  ivec2 o=base*stride;
+  if(level<=.2||fine){
+    a=o;b=o+ivec2(stride,0);c=o+ivec2(0,stride);e=o+ivec2(stride);
+    float corner=fine&&((base.x+base.y)%2==1)?max(0.,f.x+f.y-1.):min(f.x,f.y);
+    float last=mix(f.x*f.y,corner,fine?5.*(1.-level):5.*level);
+    return vec4(1.-f.x-f.y+last,f.x-last,f.y-last,last);
+  }
+  bool horiz=abs(f.y-.5)>=abs(f.x-.5);
+  vec2 q=horiz?f:f.yx;
+  bool high=q.y>.5;
+  ivec2 dir=horiz?ivec2(1,0):ivec2(0,1);
+  a=o+(high?2*dir.yx:ivec2(0));b=a+2*dir;
+  c=o+ivec2(1);
+  float m=min(q.y,1.-q.y);
+  vec2 edge=vec2(1.-q.x,q.x)-m;
+  if(level<.5){
+    e=o+ivec2(high?0:2);
+    float t=(level-.2)/.3;
+    return vec4(edge+(high?vec2(0.,1.):vec2(1.,0.))*m*(1.-t),2.*m*t,m*(1.-t));
+  }
+  e=a+dir;
+  float l=min(edge.x,edge.y)*(level-.5)/.3;
+  return vec4(edge-l,2.*m,2.*l);
 }
 float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
   vec3 deltaView=receiver-position;
@@ -96,15 +160,21 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
     else {face=4;ray=d.zxy;}
     if(ray.x<0.)face++;
     float depth=max(abs(ray.x),.00001);
-    vec2 uv=clamp((ray.yz/depth+1.)*${roomFace/2}.-.5,0.,${roomFace-1}.);
-    ivec2 cell=min(ivec2(uv),ivec2(${roomFace-2}));
-    ivec2 origin=ivec2(face*${roomFace},${roomSide}+slot*${roomFace});
-    vec2 f=uv-vec2(cell);
-    float aa=fgRoomTap(origin,cell,face,d,depth,n);
-    float ab=fgRoomTap(origin,cell+ivec2(1,0),face,d,depth,n);
-    float ba=fgRoomTap(origin,cell+ivec2(0,1),face,d,depth,n);
-    float bb=fgRoomTap(origin,cell+ivec2(1,1),face,d,depth,n);
-    float light=mix(mix(aa,ab,f.x),mix(ba,bb,f.x),f.y);
+    ivec2 info=ivec2(fgRoomFaces[slot]);
+    float inset=info.y==${roomFace}?.5:0.;
+    vec2 uv=clamp((ray.yz/depth+1.)*.5*(float(info.y)-1.+2.*inset)-inset,0.,float(info.y-1));
+    ivec2 i0,i1,i2,i3;
+    vec4 weights;
+    if(info.y==${roomFine} && fgRoomDetail.y<1.){
+      weights=fgRoomWeights(uv,fgRoomDetail.y,i0,i1,i2,i3);
+    }else{
+      i0=min(ivec2(uv),ivec2(info.y-2));
+      i1=i0+ivec2(1,0);i2=i0+ivec2(0,1);i3=i0+ivec2(1);
+      vec2 f=uv-vec2(i0);
+      weights=vec4(1.-f.x,f.x,1.-f.x,f.x)*vec4(1.-f.y,1.-f.y,f.y,f.y);
+    }
+    float light=dot(weights,vec4(fgRoomTap(info,i0,face,d,depth,n),fgRoomTap(info,i1,face,d,depth,n),
+                                fgRoomTap(info,i2,face,d,depth,n),fgRoomTap(info,i3,face,d,depth,n)));
     return max(0.,light);
   }
   return 1.;
@@ -129,6 +199,8 @@ function roomSameLamp(a: RoomLamp | undefined, b: RoomLamp) {
 }
 
 export class RoomLight {
+  // The local picture trial can isolate the two resolutions.
+  detail=true;
   private active=false;
   private indirect=false;
   get running(){ return this.active || this.indirect; }
@@ -136,8 +208,7 @@ export class RoomLight {
   set bounce(on:boolean){
     if(on===this.indirect)return;
     this.indirect=on;
-    if(on)this.revision=-1;
-    else this.uniforms.fgRoomIndirect.value=false;
+    if(!on)this.uniforms.fgRoomIndirect.value=false;
     if(!this.running){this.release();this.failed=false;}
   }
   get enabled(){ return this.active; }
@@ -154,6 +225,9 @@ export class RoomLight {
     fgRoomDepth:{value:null as T.DataTexture|null},
     fgRoomInverse:{value:new T.Matrix4()},
     fgRoomU:{value:new T.Vector3()}, fgRoomV:{value:new T.Vector3()}, fgRoomAxis:{value:new T.Vector3()}, fgRoomCentre:{value:new T.Vector3()},
+    fgRoomFit:{value:new T.Vector4()},
+    fgRoomDetail:{value:new T.Vector3(0,1,roomSide)},
+    fgRoomFaces:{value:Array.from({length:roomSlots},()=>new T.Vector2())},
     fgRoomHeld:{value:Array.from({length:roomSlots},()=>new T.Vector3())},
     fgRoomBulbs:{value:Array.from({length:roomSlots},()=>new T.Vector4(0,0,0,0))},
   };
@@ -174,7 +248,8 @@ export class RoomLight {
   private gateList?: Workshop["list"];
   private gates:number[]=[];
   private nextGate=0;
-  get ready(){ return !!this.live && this.wanted===this.live && !!this.live.bounce===this.bounce && (!this.enabled||this.uniforms.fgRoomOn.value) && (!this.bounce||this.uniforms.fgRoomIndirect.value); }
+  get ready(){ return !!this.live && this.wanted===this.live && this.detail===(this.live.focus!==undefined) &&
+    (!this.live.fit || this.uniforms.fgRoomDetail.value.x===1) && this.uniforms.fgRoomDetail.value.y===1 && !!this.live.bounce===this.bounce && (!this.enabled||this.uniforms.fgRoomOn.value) && (!this.bounce||this.uniforms.fgRoomIndirect.value); }
 
   private release(){
     this.worker?.terminate();
@@ -183,6 +258,7 @@ export class RoomLight {
     this.uniforms.fgRoomIndirect.value=false;
     this.uniforms.fgRoomFlux.value?.dispose();
     this.uniforms.fgRoomFlux.value=null;
+    this.spareMap=this.spareFlux=undefined;
     this.colors=undefined;
     this.gateList=undefined;
     this.uniforms.fgRoomDepth.value?.dispose();
@@ -213,6 +289,13 @@ export class RoomLight {
     return worker;
   }
 
+  private sameField(request:RoomJob) {
+    const old=this.live;
+    return old && request.bounce && old.bounce===request.bounce &&
+      old.gates===request.gates && old.sun===request.sun &&
+      request.lamps.every((lamp,i)=>roomSameLamp(old.lamps[i],lamp));
+  }
+
   private submit(request:RoomJob) {
     try {
       const worker=this.worker??this.start();
@@ -220,25 +303,55 @@ export class RoomLight {
       const transfer:Transferable[]=[];
       if(request.boxes)transfer.push(request.boxes.buffer);
       if(request.colors)transfer.push(request.colors.buffer);
-      worker.postMessage(request,transfer);
+      // Switching between two lamp resolutions leaves irradiance alone.
+      worker.postMessage(this.sameField(request)?{...request,bounce:undefined}:request,transfer);
     } catch { this.release();this.failed=true; }
+  }
+
+  // Prepare empty texture handles while the worker is busy. Data and
+  // uniforms still change together on the frame that accepts the result.
+  private spareMap?:T.DataTexture;
+  private spareFlux?:T.Data3DTexture;
+  private prepare(){
+    const u=this.uniforms;
+    if(!u.fgRoomDepth.value && !this.spareMap){
+      this.spareMap=new T.DataTexture(null,roomSide,roomRows,T.RGBAFormat);
+      return;
+    }
+    if(this.bounce && !u.fgRoomFlux.value && !this.spareFlux){
+      this.spareFlux=new T.Data3DTexture(null,W,H,7*W);
+    }
   }
 
   private install(request:RoomJob,{pixels,bounce}:RoomReply){
     const u=this.uniforms, sun=request.sun;
     if(pixels.length!==4*roomSide*roomRows){this.release();this.failed=true;return;}
-    const map=u.fgRoomDepth.value??=new T.DataTexture(pixels,roomSide,roomRows,T.RGBAFormat);
+    const map=u.fgRoomDepth.value??=this.spareMap??new T.DataTexture(pixels,roomSide,roomRows,T.RGBAFormat);
+    this.spareMap=undefined;
     map.image.data=pixels;
     map.needsUpdate=true;
+    const detail=u.fgRoomDetail.value, fit=request.fit;
+    if(fit)u.fgRoomFit.value.set(fit.u,fit.v,fit.width,fit.height);
+    if(!this.live || request.focus===undefined || this.live.focus===undefined){
+      detail.set(fit?1:0,1,this.detail?roomWide:roomSide);
+    }else{
+      if(!fit)detail.x=0;
+      if(!this.live.fit && fit)detail.x=0;
+    }
+    for(let i=0;i<roomSlots;i++){
+      const {start,size}=roomLayout(i,request.focus);
+      u.fgRoomFaces.value[i].set(start,size);
+    }
     if(sun){
       u.fgRoomU.value.fromArray(sun.u);
       u.fgRoomV.value.fromArray(sun.v);
       u.fgRoomAxis.value.fromArray(sun.axis);
       u.fgRoomCentre.value.fromArray(sun.centre);
     }
-    if(request.bounce){
+    if(request.bounce && !this.sameField(request)){
       if(!bounce || bounce.length!==7*SITES*4){this.release();this.failed=true;return;}
-      const flux=u.fgRoomFlux.value??=new T.Data3DTexture(bounce,W,H,7*W);
+      const flux=u.fgRoomFlux.value??=this.spareFlux??new T.Data3DTexture(bounce,W,H,7*W);
+      this.spareFlux=undefined;
       flux.minFilter=flux.magFilter=T.LinearFilter;
       flux.image.data=bounce;
       flux.needsUpdate=true;
@@ -247,44 +360,91 @@ export class RoomLight {
     this.live=request;
   }
 
+  private host=-1;
+  private bounds?:RoomBounds;
+  private looking=0;
+  private searchAt=new T.Vector3(Infinity,0,0);
+  private locate(b:Blockout,eye:T.Vector3){
+    const prev=this.bounds;
+    if(prev){
+      const x=eye.x-prev.centre[0],z=eye.z-prev.centre[2];
+      if(Math.abs(x*prev.cos+z*prev.sin)<=prev.half[0] &&
+         Math.abs(z*prev.cos-x*prev.sin)<=prev.half[2] &&
+         Math.abs(eye.y-prev.centre[1])<=prev.half[1]){
+        this.looking=0;
+        return true;
+      }
+    }else if(!this.looking && this.searchAt.distanceToSquared(eye)<.01)return true;
+    const list=b.state.blocks, stop=Math.min(this.looking+16,list.length);
+    for(;this.looking<stop;this.looking++){
+      const r=list[this.looking];
+      if(r.type!=="room" || !r.roof || r.sketch || eye.y*1000<r.y || eye.y*1000>r.y+r.h)continue;
+      const local=toPlan(r.frame,eye.x*1000,eye.z*1000,true);
+      if(local.x<r.x || local.x>r.x+r.w || local.z<r.z || local.z>r.z+r.d)continue;
+      const centre=toPlan(r.frame,r.x+r.w/2,r.z+r.d/2),theta=radians(r.frame);
+      this.bounds={centre:[centre.x/1000,(r.y+r.h/2)/1000,centre.z/1000],
+        half:[r.w/2000,r.h/2000,r.d/2000],cos:Math.cos(theta),sin:Math.sin(theta)};
+      this.host=this.looking;
+      this.looking=0;
+      return true;
+    }
+    if(this.looking<list.length)return false;
+    this.host=-1;this.bounds=undefined;this.looking=0;
+    this.searchAt.copy(eye);
+    return true;
+  }
+
+  private lastFrame=0;
+  private sky?:RoomSky;
+  private skyRevision=-1;
+  private skyLight(b:Blockout){
+    const a=b.atmosphere,{zenith,coverage,cloudTint}=a.reflection;
+    const cloud=coverage.value*.72, horizon=a.roomHorizon;
+    // Area-average the sky dome. Sunlight lands on the world's own
+    // ground palette before entering through a low opening.
+    const upper=zenith.value.clone().lerp(cloudTint.value,cloud);
+    const lower=horizon.clone().lerp(cloudTint.value,cloud*.45);
+    const paint=b.state.paint??original, surface=b.state.surface;
+    const soil=new T.Color();
+    if(surface!=="natural")soil.setHex(paint.finishes?.[surface]?.color??paint[surface]);
+    else if(paint.finishes?.grass?.color!==undefined)soil.setHex(paint.finishes.grass.color);
+    else soil.fromArray(paint.grass).multiplyScalar(.001);
+    const sun=b.roomSun;
+    const height=this.aim.copy(sun.position).sub(sun.target.position).normalize().y;
+    const ground=lower.clone().lerp(upper,.55).add(
+      sun.color.clone().multiplyScalar(sun.intensity*Math.max(0,height)/Math.PI));
+    this.sky={horizon:lower.multiplyScalar(2).toArray() as RoomXYZ,zenith:upper.multiplyScalar(2).toArray() as RoomXYZ,
+      soil:ground.multiply(soil).multiplyScalar(1.35).toArray() as RoomXYZ};
+    this.skyRevision=a.roomRevision;
+  }
+
   private energy(b:Blockout,eye:T.Vector3,scale:number,last?:RoomBounce):RoomBounce {
     const snap=(v:number)=>Math.round(v/roomPitch)*roomPitch;
-    // Keep the full grid still through a walk in an ordinary room. For
-    // long halls and turned plans stay near the eye. Bound this lookup
-    // even on a landscape with thousands of structural pieces.
-    let x=snap(eye.x), y=snap(eye.y), z=snap(eye.z);
-    const blocks=b.state.blocks;
-    for(let i=0;i<Math.min(64,blocks.length);i++){
-      const r=blocks[i];
-      if(r.type!=="room" || r.frame || r.sketch ||
-        eye.x*1000<r.x || eye.x*1000>r.x+r.w || eye.z*1000<r.z || eye.z*1000>r.z+r.d ||
-        eye.y*1000<r.y || eye.y*1000>r.y+r.h)continue;
-      if(r.w<=7200)x=(r.x+r.w/2)/1000;
-      if(r.d<=7200)z=(r.z+r.d/2)/1000;
-      if(r.h<=4000)y=(r.y+r.h/2)/1000;
-      break;
-    }
+    const room=this.bounds;
+    const x=room && room.half[0]<=3.6 ? room.centre[0]:snap(eye.x);
+    const z=room && room.half[2]<=3.6 ? room.centre[2]:snap(eye.z);
+    const y=room && room.half[1]<=2 ? room.centre[1]:snap(eye.y);
     const sun=b.roomSun, lights=b.roomLamps;
     const same=(a:RoomXYZ,l:T.Light,power:number)=>a[0]===l.color.r*power && a[1]===l.color.g*power && a[2]===l.color.b*power;
-    if(last && last.centre[0]===x && last.centre[1]===y && last.centre[2]===z &&
+    if(last && last.sky===this.sky && last.centre[0]===x && last.centre[1]===y && last.centre[2]===z &&
       same(last.sun,sun,sun.intensity) && last.bulbs.length===lights.length &&
       lights.every((l,i)=>same(last.bulbs[i],l,l.intensity/(scale*scale))))return last;
     const rgb=(l:T.Light,power:number):RoomXYZ=>[l.color.r*power,l.color.g*power,l.color.b*power];
-    return {centre:[x,y,z],sun:rgb(sun,sun.intensity),bulbs:lights.map(l=>rgb(l,l.intensity/(scale*scale)))};
+    return {sky:this.sky,centre:[x,y,z],sun:rgb(sun,sun.intensity),bulbs:lights.map(l=>rgb(l,l.intensity/(scale*scale)))};
   }
 
   private collect(b:Blockout,boxes:Float32Array){
-    const sources=b.coatings.shade.contacts.sources, until=performance.now()+.3;
-    while(this.cursor<sources.length){
+    const sources=b.coatings.shade.contacts.sources, until=performance.now()+.16, stop=Math.min(this.cursor+64,sources.length);
+    while(this.cursor<stop){
       if(this.colors)this.colors[this.cursor]=sources[this.cursor].tint;
       const {p,half,cos,sin}=sources[this.cursor], i=this.cursor++*roomStride;
       p.toArray(boxes,i);
       half.toArray(boxes,i+3);
       boxes[i+6]=cos;
       boxes[i+7]=sin;
-      if(!(this.cursor%32) && performance.now()>until)return false;
+      if(!(this.cursor%8) && performance.now()>until)return false;
     }
-    return true;
+    return this.cursor===sources.length;
   }
 
   // A changed layout is copied in small slices. No scene walk, recipe
@@ -297,17 +457,30 @@ export class RoomLight {
       return;
     }
     if(this.failed)return;
+    const start=performance.now();
     if(this.revision!==b.structureRevision){
       this.revision=b.structureRevision;
       this.gathering=new Float32Array(sources.length*roomStride);
-      this.colors=this.bounce?new Uint32Array(sources.length):undefined;
+      this.colors=new Uint32Array(sources.length);
       this.cursor=0;
+      this.looking=0;
+      this.bounds=undefined;
+      this.searchAt.x=Infinity;
       // Leave the displayed texture in place until its replacement is
       // complete. Invalidate readiness even if collection takes a frame.
       this.wanted=undefined;
     }
     const boxes=this.gathering;
-    if(boxes && !this.collect(b,boxes))return;
+    if(boxes && this.cursor<sources.length && (!this.collect(b,boxes) || performance.now()-start>.24))return;
+    // Separate weather changes from the room lookup, four lamp colors
+    // and postMessage. Never pass a half-updated set to the worker.
+    if(this.bounce && this.skyRevision!==b.atmosphere.roomRevision){
+      this.skyLight(b);
+      this.wanted=undefined;
+      return;
+    }
+
+    if(!this.locate(b,eye) || performance.now()-start>.45)return;
 
     // Sample an animated gate at most once per 80 ms. Between poses
     // keep the last complete shadows. A new layout skips this interval.
@@ -328,10 +501,15 @@ export class RoomLight {
     // serialization, postMessage or upload. Ignore the bulb's gain ramp.
     const lights=b.roomLamps, last=this.wanted;
     let moved=last?.lamps.length!==lights.length;
+    let nearest=-1,best=Infinity;
     for(let i=0;i<lights.length;i++){
       const light=lights[i], a=this.lamps[i];
       light.position.toArray(a);
       a[3]=light.visible && light.intensity ? Math.round(light.distance/model.scale.x*1000)/1000 : 0;
+      if(a[3]){
+        const d=light.position.distanceToSquared(eye)*(last?.focus===i ? .92 : 1);
+        if(d<best){best=d;nearest=i;}
+      }
       if(!roomSameLamp(last?.lamps[i],a) || last?.owners?.[i]!==b.roomOwners[i])moved=true;
     }
     const light=b.roomSun;
@@ -339,17 +517,34 @@ export class RoomLight {
     const sun=axis.y>0 && light.intensity>0 && b.hasRoof ?
       roomSun(axis.toArray(this.axis),eye.toArray(this.eye),last?.sun) : undefined;
     const bounce=this.bounce ? this.energy(b,eye,model.scale.x,last?.bounce) : undefined;
-    if(!last || moved || bounce!==last.bounce || sun!==last.sun || this.gates!==last.gates){
+    const focus=this.detail?nearest:undefined;
+    if(!last || moved || bounce!==last.bounce || sun!==last.sun || this.gates!==last.gates ||
+        last.focus!==focus || last.host!==this.host){
       const lamps=this.lamps.slice(0,lights.length).map((a):RoomLamp=>[...a]);
-      this.wanted={room:++this.sequence,boxes,colors:this.colors,bounce,gates:this.gates,lamps,sun,owners:Array.from(b.roomOwners)};
+      const fit=this.detail && sun && this.bounds ? roomFit(sun,this.bounds) : undefined;
+      this.wanted={room:++this.sequence,fit,focus,host:this.host,boxes,colors:this.colors,bounce,gates:this.gates,lamps,sun,owners:Array.from(b.roomOwners)};
     }
     const wanted=this.wanted!;
-    if(this.pending && this.reply){
+    // Hand over through the shared lattice while the next job runs.
+    // Hold the old map if it finishes before the fade.
+    const detail=u.fgRoomDetail.value;
+    const step=Math.min(.25,(now-this.lastFrame)/140);
+    this.lastFrame=now;
+    const switching=this.live && this.live.focus!==undefined && wanted.focus!==undefined;
+    const changeSun=switching && this.live!.host!==wanted.host && this.live!.fit;
+    const changeLamp=switching && this.live!.focus!==wanted.focus;
+    if(this.live?.fit)detail.x=T.MathUtils.clamp(detail.x+(changeSun?-step:step),0,1);
+    detail.y=T.MathUtils.clamp(detail.y+(changeLamp?-step:step),0,1);
+    const holding=this.pending===wanted && ((changeSun && detail.x>0)||(changeLamp && detail.y>0));
+    if(this.pending && !this.reply && performance.now()-start<.3)this.prepare();
+    if(this.pending && this.reply && !holding){
+      if(performance.now()-start>.45)return;
       if(this.pending===wanted)this.install(this.pending,this.reply);
       this.pending=this.reply=undefined;
       if(this.failed)return;
     }
     if(!this.pending && this.live!==wanted){
+      if(performance.now()-start>.35)return;
       this.colors=undefined;
       this.gathering=undefined;
       this.submit(wanted);
