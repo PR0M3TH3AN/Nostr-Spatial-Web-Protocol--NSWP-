@@ -26,6 +26,9 @@ export const COMMENT_ROW_SAYS = {
 /** Pressed this long ago and only here now, the pen doesn't come out by itself: they may be at something else. In ms. */
 export const COMMENT_PRESS_MS = 15_000;
 
+/** A file that comes sooner than this after the press isn't announced: the card itself is the answer. In ms. */
+export const COMMENT_SLOW_MS = 600;
+
 /** Which place this is, and where its comments are kept. */
 export const commentPlace = (o: Pick<CommentToolOptions, "place">): string => o.place?.() ?? (typeof location === "undefined" ? "/" : location.pathname);
 export function commentShelf(o: Pick<CommentToolOptions, "store">): NonNullable<CommentToolOptions["store"]> | null {
@@ -93,12 +96,14 @@ export function addCommentRows(
   let coming: Promise<void> | null = null;
   let gone = false;
   let pressed: { at: number; row: "start" | "next" } | null = null;
+  let slow: ReturnType<typeof setTimeout> | undefined;
   let session: XRSession | null = null;
   let ears: CommentEars | null = null;
 
   const come = (): Promise<void> =>
     (coming ??= load().then(
       ({ addCommentTool }) => {
+        clearTimeout(slow);
         if (gone || tool) return;
         // Its own rows stand in the places of these.
         tool = addCommentTool(controls, o);
@@ -110,6 +115,7 @@ export function addCommentRows(
         else tool[was.row]();
       },
       (e) => {
+        clearTimeout(slow);
         coming = null;
         if (pressed && !gone) controls.say(S.failed);
         pressed = null;
@@ -119,7 +125,9 @@ export function addCommentRows(
   const press = (row: "start" | "next") => () => {
     if (tool) return tool[row]();
     pressed = { at: performance.now(), row };
-    controls.say(S.coming);
+    // Said only where it takes a moment: a line stands for seconds, and would still say so beside the card.
+    clearTimeout(slow);
+    slow = setTimeout(() => controls.say(S.coming), COMMENT_SLOW_MS);
     come().catch(() => {});
   };
   const count = () => countComments(commentPlace(o), commentShelf(o));
@@ -147,6 +155,7 @@ export function addCommentRows(
     },
     dispose() {
       gone = true;
+      clearTimeout(slow);
       callOff();
       if (tool) return tool.dispose();
       controls.remove("comment");

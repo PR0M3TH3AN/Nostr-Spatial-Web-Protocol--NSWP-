@@ -110,10 +110,10 @@ an account is signed in, not a guest.
 
 | Ask | Answer |
 |---|---|
-| `{ t: "agents", id }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds?, buildsIn? }], starts? }] }` |
+| `{ t: "agents", id, check? }` | `{ t: "agents", id, asOf, computers: [{ name, heard, sessions: [{ id, name, kind, state, lastUsed, builds?, buildsIn? }], starts?, startsNot?, spent? }] }` |
 | `{ t: "agentsAllow", id, start? }` | `{ t: "agents-allowed", id }`; before it `{ t: "asking", id }` where the signer has to ask on a page of its own |
-| `{ t: "agentsSend", id, to, comment, points?, build? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session?, why? } }` |
-| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session?, why? }] }` |
+| `{ t: "agentsSend", id, to, comment, points?, build?, after? }` | `{ t: "agents-sent", id, comment: { id, step, again?, build?, session?, why?, until?, kept? } }` |
+| `{ t: "agentsComments", id, ids }`, at most 20 | `{ t: "agents-comments", id, comments: [{ id, step, again?, build?, session?, why?, until?, kept? }] }` |
 
 `{ t: "agents-changed" }` comes by itself when the list or a comment's step has changed: the world asks again.
 
@@ -123,16 +123,14 @@ an account is signed in, not a guest.
   known, and a world never reads that as a no.
 - **`buildsIn`** is the world a session was started for (`starts`): `{ site, name, id?, address? }`, as the comment had them. A signer
   hands it only to that site. There, a world can offer the same session again instead of a new one each time.
-- **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind: "claude", ask? }]`, `id` a handle like
-  a session's. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
+- **`starts`** is there where a computer can start a new session for a comment: `[{ id, kind, ask?, after? }]`, `id` a handle like
+  a session's and `kind` its agent, `"claude"` or `"codex"`. A world leaves out a kind it doesn't know. A world starts one by sending a comment `to` it, at the visitor's own choice of it, and never by itself.
   - Sent again, the same comment never starts a second one.
   - `session` in the comment's answers is the handle of the one it started. It comes once that stands in the list, and
     after `agents-changed`: until then it is left out, also after `given`. So a world asks at each `agents-changed`, and about once a minute besides,
     since a signer may stop listening where nobody asks. Every later comment goes `to` that handle.
   - It never waits for a computer that is off: the step is then `unreached`, or `late` where it came too late to start one, or
-    `limited` where none was started. `why` then says why not: `"building"`, as many are at work there as that computer takes,
-    `"many"`, too many were started lately, or `"seat"`, the leave to build given with the same comment before still stands
-    and has to end first. Left out, it isn't known. (A comment to a session that is there can be `limited` with `"many"` too.)
+    `limited` where none was started. `why` then says why not (below).
   - One that has started and never comes to stand in the list keeps its step, `given` say, without `session`: a world doesn't
     wait for another.
   - `unsure` where nobody can tell whether one started: a world offers to look again, not to send a new comment.
@@ -142,6 +140,16 @@ an account is signed in, not a guest.
     there is nothing to ask.
   - Leave to build (below) can go with that first comment, so one press does both, on a button that says both. It then has no
     `of`. Where the answer's `build` is `false`, the leave goes `to` the handle in `session`, as to any other session.
+  - `after: ["claude"]` on one: the agents whose sessions it can go on from. `agentsSend` with `after`, the handle of a session on
+    the same computer, then starts one that is told what was said there last. **Only from the visitor's own press on a button that
+    says so,** and only where the list has it: a signer that doesn't know the word drops it without a sign. Where it can't be
+    done, the comment is refused with `why: "after"`, or stands as `gone` with that reason, and none was started.
+- **`startsNot`** says of an agent that a computer has why no session can be started with it: `{ "codex": "checking" }`, being looked at;
+  `"not-proven"`, that look wasn't good; `"too-old"`; or `"cannot-check"`. A word a world doesn't know is still a no. `agents` with
+  `check: "codex"`, at the visitor's press, has it looked at again: the list comes at once, and `agents-changed` when that is over.
+- **`spent`** says whose allowance is used up, as far as that computer has heard: `{ "claude": 1800003600 }`, until when, in
+  seconds, or `0` where the hour isn't known. The agent stays in `starts`. A world makes the row wait only for an hour that is
+  still to come. With `0` it says so and leaves the press to the visitor, who may have bought more since.
 - **`agentsAllow` goes only from the visitor's press,** since the signer may need to open its page. In a headset that
   shows no windows a world doesn't send it. It sends `agents`, and where that is refused with `not-allowed` it says that
   the yes can be given on their phone.
@@ -158,8 +166,19 @@ an account is signed in, not a guest.
 | `unsure` | It may have arrived. Also any step a world doesn't know |
 | `unreached`, `old`, `gone`, `late`, `limited`, `field` | Nothing went, and nothing will by itself: no relay was reached, the computer's program is too old, the session is gone, it came too late, too many at once, or it can't be taken |
 
+`why` says more of a step, where it is known. A world that doesn't know the word says what the step says.
+
+| `step` | `why` |
+|---|---|
+| `waiting` | `turn`: the session is in the middle of one. `chatgpt`: it takes this once it is open in ChatGPT on that computer |
+| `unsure` | `allowance`: the agent's is used up, `until` that time in seconds, where it is known. `kept: true`: the comment was found in the chat. Left out, nobody knows |
+| `gone` | `taken-back` by the visitor. `after`: what it was to go on from isn't there. `not-proven`, `too-old`, `cannot-check`: as in `startsNot` |
+| `limited` | `many`: too many went, or were started, lately. `list`: the computer couldn't write it down. And of a new session `building`: as many are at work there as that computer takes. `seat`: the leave to build given with the same comment before still stands, and has to end first. `checking`, `not-proven`, `too-old`, `cannot-check`: as in `startsNot` |
+
+The reason can change while the step stays, and `agents-changed` tells of that too.
+
 Refused with `why`: `not-allowed` (the visitor hasn't said yes to this site), `unread` (it couldn't be looked up now, which
-is never a no), `no-session`, `unreadable`, `build` (below), `slow`. No answer is never read as not sent.
+is never a no), `no-session`, `unreadable`, `build` (below), `after` (above), `slow`. No answer is never read as not sent.
 
 **Leave to build.** With a comment, a world can give the session leave to build in the world as it stands open:
 

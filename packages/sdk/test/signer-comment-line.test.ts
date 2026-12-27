@@ -173,6 +173,22 @@ it("a leave that is wrong or over is refused as that, here or by the signer, and
   expect(await sent).toEqual({ refused: "build" });
 });
 
+it("names the chat a new one goes on from, and the agent to look at again, only where it was told to", async () => {
+  const from = "0".repeat(31) + "2";
+  const sent = signer.commentLine!.send(session, comment, undefined, { after: from });
+  await settled();
+  expect(last()).toMatchObject({ t: "agentsSend", to: session, after: from });
+  say({ t: "refused", id: last().id, why: "after" });
+  expect(await sent).toEqual({ refused: "after" });
+  const before = frameWindow.postMessage.mock.calls.length;
+  expect(await signer.commentLine!.send(session, comment, undefined, { after: "that one" })).toEqual({ refused: "after" });
+  expect(frameWindow.postMessage.mock.calls.length).toBe(before);
+  void signer.commentLine!.sessions({ check: "codex" });
+  expect(last()).toMatchObject({ t: "agents", check: "codex" });
+  void signer.commentLine!.sessions();
+  expect(last()).not.toHaveProperty("check");
+});
+
 it("waits longer for a comment with leave to build: the signer first asks whether its computer is there", async () => {
   const late = async (build: CommentBuild | undefined, after: number) => {
     const sent = signer.commentLine!.send(session, comment, build);
