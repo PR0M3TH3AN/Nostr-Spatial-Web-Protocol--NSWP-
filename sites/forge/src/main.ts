@@ -260,6 +260,10 @@ void startWorld({
         stage = "scene";
         shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
+        if (!visiting && new URLSearchParams(location.search).get("landforms") === "1") {
+          const { Landforms } = await import("./voxel/mountain-tool.js");
+          forge.landforms = new Landforms(forge,()=>kit.controls.add());
+        }
         forge.published = visiting;
         forge.stream=o.stream;
         forge.mapNamed=label?.open;
