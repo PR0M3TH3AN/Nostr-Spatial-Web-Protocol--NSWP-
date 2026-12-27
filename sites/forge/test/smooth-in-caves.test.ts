@@ -1,4 +1,6 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { brushPatch } from "../src/voxel/skin-brush.js";
+import { landscapeWriter } from "../src/landscape-writer.js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { WorldKit } from "nswp-sdk/three";
 import { Forge } from "../src/forge.js";
@@ -6,7 +8,9 @@ import { floorNear, overCave, room, touched } from "../src/voxel/hollow.js";
 import { chunkField, fieldReader } from "../src/voxel/field.js";
 import { newRecipe, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 
-afterEach(() => vi.unstubAllGlobals());
+const shipped = landscapeWriter.open;
+beforeEach(() => { landscapeWriter.open = true; });
+afterEach(() => { landscapeWriter.open = shipped; vi.unstubAllGlobals(); });
 
 /** A flat hill, 14 m above the map's floor, with a tunnel 4 m high along x whose floor lies `roof` + 4 m below its top. */
 const HILL = 14000;
@@ -400,4 +404,31 @@ it("reprojects a Level drag arriving above a tunnel using the actual hit heights
   expect(s.pointsMm.at(-1)![1]).toBe(fieldReader(world).top(0,0));
   expect(fieldReader(next).top(0,0)).toBeLessThan(fieldReader(world).top(0,0));
   expect(fieldReader(next)(0,13300,0)).toBe(fieldReader(world)(0,13300,0));
+});
+
+it("keeps the original floor brush until the surface writer is enabled",()=>{
+  landscapeWriter.open=false;
+  const wall=editor(tunnel(4000));
+  expect(wall.begin(0,8000,1990)).toBe(false);
+  expect(wall.say.mock.calls.flat().join()).toMatch(/not on walls/);
+  const floor=editor(tunnel(4000,lump(4000)));
+  expect(floor.begin(-3000,6000,0)).toBe(true);
+  floor.extend(-1500,6000,0);
+  const stored=floor.after().edits.at(-1)!;
+  expect(stored.op).toBe("smooth");
+  expect(stored.pointsMm).toHaveLength(2);
+  expect(stored.skin).toBeUndefined();
+  expect(stored.profile).toBeUndefined();
+});
+
+it("packs identical Smooth patches with column and point sampling on a cave floor, ceiling and roof",()=>{
+  const r=tunnel(700,lump(700)),g=fieldReader(r);
+  const profile={curve:"round" as const,core:40,height:900,noise:0,scale:2000};
+  const s:Stroke={id:3,op:"smooth",strength:3,radiusMm:2500,pointsMm:[]};
+  for(const y of [10100,13300,14000]){
+    const p:[number,number,number]=[0,y,0];
+    const patch=brushPatch(r,g,s,profile,p);
+    expect(patch?.[0]).toBe(y===13300?-2:2);
+    expect(patch).toEqual(brushPatch(r,(x,y,z)=>g(x,y,z),s,profile,p));
+  }
 });

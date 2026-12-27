@@ -1,3 +1,4 @@
+import { landscapeWriter } from "./landscape-writer.js";
 import {treeGenWrite} from "./tree-tools.js";
 import * as T from "three";
 import type {Forge} from "./forge.js";
@@ -148,7 +149,7 @@ export function selection(f:Forge):Subject|undefined{
     if(!p)return;
     const i=s.plants!.indexOf(p),h=plantHeight(p,s.paint?.garden);
     const y=(b.halfExtent>32000?b.terrain?.(p.x,p.z):undefined)??ground(p.x,p.z);
-    return subject(xyz(p.x,y+(p.lift??0),p.z),new T.Vector3(h*.54,h,h*.54),all,(p.turn??0)*rad,
+    return subject(xyz(p.x,y+(p.lift??0),p.z),new T.Vector3(h*.54,h,h*.54),landscapeWriter.open?all:"s",(p.turn??0)*rad,
       (n,op,v)=>transformPlant(n.plants!,n.plants![i],op,v),h/2);
   }
   if(tool==="zone"){

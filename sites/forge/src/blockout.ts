@@ -1,3 +1,4 @@
+import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
 import {specimenKey} from "./voxel/studio.js";
 import type { ChosenWater } from "./water-choice.js";
@@ -260,7 +261,7 @@ export class Blockout {
   }
   private flowOptions(){
     return {...(this.riverMode==="layer"?{layer:true as const}:{}),style:this.fallsStyle,
-      ...(this.fallsStone?{stone:this.fallsStone}:{}),rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
+      ...(landscapeWriter.open && this.fallsStone?{stone:this.fallsStone}:{}),rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
   }
   removeLayer(){
     const index=this.lastRiver;
@@ -273,7 +274,7 @@ export class Blockout {
     const s=structuredClone(this.state), mark=s.marks?.[this.lastRiver];
     if(!mark)return this.state;
     if(this.riverMode==="layer")mark.radius=this.ribbonRadius;
-    if(mark.falls)delete mark.falls.stone;
+    if(landscapeWriter.open && mark.falls)delete mark.falls.stone;
     mark.falls={...mark.falls,...this.flowOptions()};
     this.pickedRock=undefined;
     return layout(s,this.halfExtent,this.maxHeightM>24);

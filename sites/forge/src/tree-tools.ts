@@ -1,3 +1,4 @@
+import { landscapeWriter } from "./landscape-writer.js";
 import {specimenKey} from "./voxel/studio.js";
 import {portraits} from "./plant-pictures.js";
 import {matches,existing,available,reserve,usedPlants,families,library,type Choice} from "./plant-shelf.js";
@@ -107,7 +108,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   const editingMix=()=>active()&&mode==="mix";
   const picking=()=>active()&&mode==="library";
   row("open","Plant library",()=>true,()=>open(last));
-  for(const [key,label] of [["library","Plants"],["forests","Forests"],["season","Season & wind"]] as const)
+  for(const [key,label] of [["library","Plants"],["forests","Forests"],["season",landscapeWriter.open?"Season & wind":"Wind"]] as const)
     row("nav-"+key,label,inMenu,()=>open(key),{on:()=>mode===key});
   row("back",()=>adding?"Back to mix":donor?"Back to shaping":"Change plant",()=>active()&&!inMenu(),()=>{
     if(adding){adding=false;show(weight.length?"mix":"forests");}

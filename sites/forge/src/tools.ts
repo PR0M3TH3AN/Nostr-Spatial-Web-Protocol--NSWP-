@@ -1,3 +1,4 @@
+import { landscapeWriter } from "./landscape-writer.js";
 import {transformBlock} from "./transform-selection.js";
 import {transformPad} from "./transform-pad.js";
 import {calm as baseWind} from "./wind-settings.js";
@@ -34,7 +35,7 @@ import type { Forge } from "./forge.js";
 import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
-import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
+import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
 import { rotate } from "./voxel/frame.js";
@@ -763,9 +764,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }
   let climate=false;
   const hideClimate=()=>!plantMenu&&!climate||(!forestActive()&&b.tool!=="plant");
-  add({id:"fg-plant-climate",label:"Season & wind · World",on:()=>climate,
+  add({id:"fg-plant-climate",label:landscapeWriter.open?"Season & wind · World":"Wind · World",on:()=>climate,
     hidden:()=>!forestActive()&&b.tool!=="plant",act(){climate=!climate;c.add();}});
-  for(const [name,day] of [["Original",0],["Spring",106],["Summer",190],["Autumn",287],["Winter",15]] as const)
+  if(landscapeWriter.open)for(const [name,day] of [["Original",0],["Spring",106],["Summer",190],["Autumn",287],["Winter",15]] as const)
     add({id:"fg-plant-season-"+day,label:name,hidden:hideClimate,on:()=>(b.state.paint?.season??0)===day,
       act:()=>change(s=>{s.paint={...(s.paint??original),season:day};})});
   for(const [key,label] of [["strength","Wind"],["heading","Heading"],["gust","Gusts"]] as const)
@@ -878,7 +879,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   environment.slider("fg-water-level","Water level",()=>b.state.sea===undefined,()=>Math.round((b.state.sea??4100)/10),
     async n=>change(s=>{s.sea=n*10;}),2400,-800,n=>metres(n*10));
   add({id:"fg-water-style",label:()=>"Look · "+water(),act:()=>change(s=>{
-    s.paint={...s.paint??original,water:cycle(Object.keys(waters) as WaterStyle[],water())};
+    s.paint={...s.paint??original,water:cycle(waterChoices(),water())};
   })});
   land("pond","Pond");land("river","River & falls");land("drain","Drain");
   const pond = () => b.tool==="land" && b.layer==="pond";
@@ -929,7 +930,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     });
   environment.slider("fg-water-speed","Flow speed",()=>!drawingRiver(),
     ()=>b.fallsRate,async n=>{b.fallsRate=n;},250,10);
-  add({id:"fg-water-rock-style",label:()=>"River stone · "+(b.fallsStone??"mixed"),hidden:()=>!drawingRiver(),
+  add({id:"fg-water-rock-style",label:()=>"River stone · "+(b.fallsStone??"mixed"),hidden:()=>!landscapeWriter.open||!drawingRiver(),
     act(){b.fallsStone=stoneTypes[b.fallsStone?stoneTypes.indexOf(b.fallsStone)+1:0];c.add();}});
   environment.slider("fg-water-rocks","Rock density",()=>!drawingRiver(),
     ()=>b.fallsRocks,async n=>{b.fallsRocks=n;});
@@ -965,8 +966,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
   for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive||river()&&b.riverMode==="rock",
     label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
-  land("outcrop","Paint outcrops");
-  const noStone=()=>b.tool!=="land"||b.layer!=="outcrop";
+  if(landscapeWriter.open)land("outcrop","Paint outcrops");
+  const noStone=()=>!landscapeWriter.open||b.tool!=="land"||b.layer!=="outcrop";
   add({id:"fg-outcrop-style",label:()=>"Stone · "+b.formation.stone,hidden:noStone,
     act(){b.formation.stone=stoneTypes[(stoneTypes.indexOf(b.formation.stone)+1)%stoneTypes.length];c.add();}});
   for(const [key,label,min,max] of [["rise","Height",20,800],["density","Density",1,100]] as const)

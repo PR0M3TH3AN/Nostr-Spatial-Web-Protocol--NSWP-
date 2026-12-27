@@ -1,3 +1,4 @@
+import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
@@ -257,7 +258,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const rows=section.items;
     const has=(key:string)=>rows.some(r=>r.id==="fg-plant-"+key);
     const plants=!focus&&f.panel==="terrain"&&has("open")&&(f.blockout.tool==="plant"||f.blockout.tool==="land"&&["forest","grow","shrink","clear"].includes(f.blockout.layer));
-    const page=!plants?"":has("search")?"library":has("custom")?"forests":has("mix-add")?"mix":has("scope")&&!f.treePen?.enabled()?"shape":has("season-0")?"season":"brush";
+    const page=!plants?"":has("search")?"library":has("custom")?"forests":has("mix-add")?"mix":has("scope")&&!f.treePen?.enabled()?"shape":has("season-0")||has("wind-strength")?"season":"brush";
     if(page)host.dataset.plants=page;else delete host.dataset.plants;
     const panel = panelKey()+page+(plants?rows.filter(r=>/^fg-plant-(result-0$|section-|family-)/.test(r.id)&&(r.on||r.id.endsWith("result-0"))).map(r=>r.label).join():"");
     const composing=!!topic||section.items.some(i=>/^fg-hud-(radio-(back|discard)|rule-back)$/.test(i.id));
@@ -283,7 +284,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const current = f.blockout.tool ?? (f.mode === "add" ? "Raise" : f.mode);
     if (compact && current !== "off") heading.textContent =
       current==="land"&&f.panel==="terrain"?"Forest":current;
-    if(page)heading.textContent=({library:"Plants",forests:"Forests",season:"Season & wind",brush:"Plant",shape:"Shape plant",mix:"Forest mix"})[page]!;
+    if(page)heading.textContent=({library:"Plants",forests:"Forests",season:landscapeWriter.open?"Season & wind":"Wind",brush:"Plant",shape:"Shape plant",mix:"Forest mix"})[page]!;
     const tabs = document.createElement("nav");
     if(focus)heading.textContent=focus==="Nature"?"Wind":focus==="Sky"?"Sky & lighting":focus;
     tabs.hidden=!!focus || f.panel==="studio" || compact || f.panel==="comments";

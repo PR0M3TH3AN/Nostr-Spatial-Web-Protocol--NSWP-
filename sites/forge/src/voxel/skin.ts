@@ -4,7 +4,8 @@
 import type { Stroke } from "./recipe.js";
 
 type Point = Stroke["pointsMm"][number];
-type Field = (x:number,y:number,z:number)=>number;
+type Line = (y:number)=>number;
+type Field = ((x:number,y:number,z:number)=>number) & {column?:(x:number,z:number)=>Line};
 export const SIDE = 9, MID = 4, COUNT = SIDE*SIDE;
 export const pitch = (radius:number) => Math.max(125, Math.ceil(radius/MID));
 const CENTER = (COUNT-1)/2;
@@ -30,8 +31,13 @@ export function trace(g:Field,p:Point,radius:number,face=faceAt(g,p)) {
   if(!face)return;
   const {u,v,w,sign}=axes(face), step=pitch(radius), q:Point=[...p];
   const h=Array<number>(COUNT).fill(EMPTY);
-  const at=(d:number)=>{ q[w]=p[w]+sign*d; return g(...q); };
-  function crossing(start:number,reach:number) {
+  // Trace and clearance sample the same vertical rays. Resolve the edits
+  // along each ray once, only for the lifetime of this contact.
+  const columns=w===1 && g.column ? new Array<Line>(COUNT) : undefined;
+  let line:Line|undefined;
+  const at=(d:number)=>{ q[w]=p[w]+sign*d; return line?line(q[1]):g(q[0],q[1],q[2]); };
+  function crossing(start:number,reach:number,k:number) {
+    if(columns)line=columns[k]=g.column!(q[0],q[2]);
     let f=at(start);
     const dir=f>0?-1:1;
     for(let d=0;d<reach;){
@@ -47,7 +53,7 @@ export function trace(g:Field,p:Point,radius:number,face=faceAt(g,p)) {
     }
     return EMPTY;
   }
-  h[CENTER]=crossing(0,350);
+  h[CENTER]=crossing(0,350,CENTER);
   if(h[CENTER]===EMPTY)return;
   for(let ring=1;ring<=MID;ring++)for(let j=-ring;j<=ring;j++)for(let i=-ring;i<=ring;i++){
     if(Math.max(Math.abs(i),Math.abs(j))!==ring || (i*i+j*j)*step*step>(radius+step)**2)continue;
@@ -55,7 +61,7 @@ export function trace(g:Field,p:Point,radius:number,face=faceAt(g,p)) {
     const parent=h[k-(Math.abs(i)===ring?Math.sign(i):0)-(Math.abs(j)===ring?SIDE*Math.sign(j):0)];
     if(parent===EMPTY)continue;
     q[u]=p[u]+i*step; q[v]=p[v]+j*step;
-    h[k]=crossing(parent,Math.min(1500,step*2));
+    h[k]=crossing(parent,Math.min(1500,step*2),k);
   }
   // A symmetric, local filter leaves a tilted plane alone. A missing ray
   // drops the opposite ray as well, avoiding a pull at the edge of a cave.
@@ -73,7 +79,7 @@ export function trace(g:Field,p:Point,radius:number,face=faceAt(g,p)) {
     }
     offsets[k]=Math.round(sum/(weight||1));
   }
-  return {face,h,offsets};
+  return {face,h,offsets,columns};
 }
 
 // Encode each active texel as height + two local limits + displacement.
@@ -93,25 +99,27 @@ export function stamp(g:Field,p:Point,grid:NonNullable<ReturnType<typeof trace>>
     q[u]=p[u]+a*step; q[v]=p[v]+b*step;
     // Bound both sides independently. Leave room for the opposite face's
     // interpolation samples even where the solid is one cell thick.
-    const clearance=(dir:number)=>{
+    const line=grid.columns?.[k];
+    const sample=(d:number)=>{
+      q[w]=p[w]+sign*(h+d);
+      return line?line(q[1]):g(q[0],q[1],q[2]);
+    };
+    const clearance=(dir:number,first:number)=>{
       // Stop as soon as two field samples would straddle a different
       // surface. A near-zero sample cannot safely skip a thin wall.
       for(let d=125;d<=1125;d+=125){
-        q[w]=p[w]+sign*(h+dir*d);
-        if((g(...q)>0)!==(dir>0))return Math.max(0,d/125-3);
+        if(((d===125?first:sample(dir*d))>0)!==(dir>0))return Math.max(0,d/125-3);
       }
       return 7;
     };
     const request=move(k,a,b);
     // Zero motion still contributes its crossing to interpolation.
     if(!request){data.push(pack(h,0,7,7));continue;}
-    const inner=clearance(-1),outer=clearance(1);
+    const down=sample(-125),up=sample(125);
+    const inner=clearance(-1,down),outer=clearance(1,up);
     // The field can increase more slowly than distance on a slanted face.
     // Convert geometric movement to equivalent field units on that face.
-    q[w]=p[w]+sign*(h+125);
-    const up=g(...q);
-    q[w]=p[w]+sign*(h-125);
-    const gradient=Math.min(1,Math.max(0,(up-g(...q))/250));
+    const gradient=Math.min(1,Math.max(0,(up-down)/250));
     const delta=Math.round(gradient*Math.max(-inner*60,Math.min(outer*60,request)));
     data.push(pack(h,delta,inner,outer));
   }

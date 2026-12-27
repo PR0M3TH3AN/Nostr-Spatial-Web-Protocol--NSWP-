@@ -1,4 +1,5 @@
 import {it,expect} from "vitest";
+import {landscapeWriter} from "../src/landscape-writer.js";
 import {Landscape} from "../src/landscape.js";
 import {Group,Scene,Vector3} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
@@ -94,7 +95,10 @@ it("paints rock geometry on dry terrain and can undo it without adding a sea",()
   editor.refreshPlants(false,true);
   expect(!!root.getObjectByName("forge-crags")?.visible).toBe(false);
 });
-it("makes a styled river without shifting the waterline or replacing hand-picked rocks",()=>{
+it("makes a styled river without shifting the waterline or replacing hand-picked rocks",({onTestFinished})=>{
+  const shipped=landscapeWriter.open;
+  onTestFinished(()=>{landscapeWriter.open=shipped;});
+  landscapeWriter.open=false;
   const editor=new Blockout(new Scene(),new Group(),groundMaterial());
   editor.soil=editor.bed=()=>4000;
   editor.tool="land";editor.layer="river";editor.fallsRocks=100;
@@ -103,11 +107,16 @@ it("makes a styled river without shifting the waterline or replacing hand-picked
   editor.apply(editor.finishDrag());
   const before=editor.state.marks![0];
   editor.fallsStone="granite";
+  expect(editor.updateRiver().marks![0]).toEqual(before);
+  landscapeWriter.open=true;
   const after=editor.updateRiver();
   expect(after.marks![0]).toEqual({...before,falls:{...before.falls,stone:"granite"}});
   expect(normalize({seed:8,studio:after}).format).toBe(27);
   editor.apply(after);
   editor.fallsStone=undefined;
+  landscapeWriter.open=false;
+  expect(editor.updateRiver().marks![0]).toEqual(after.marks![0]);
+  landscapeWriter.open=true;
   expect(editor.updateRiver().marks![0]).toEqual(before);
 });
 

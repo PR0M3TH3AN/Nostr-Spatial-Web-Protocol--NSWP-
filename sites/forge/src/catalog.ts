@@ -1,3 +1,4 @@
+import { landscapeWriter } from "./landscape-writer.js";
 // Built-in data only. Catalog IDs identify presets. Recipes store the concrete values
 // produced by tools so an author changing presets cannot change earlier saves.
 import {readEffects,pumpKit,type Effects} from "./fx-data.js";
@@ -77,6 +78,9 @@ export const waters = {
   Plasma: [0x9956e8, 0x381b62, 0x62d4cb],
 } as const;
 export type WaterStyle = keyof typeof waters;
+const classicWater: readonly WaterStyle[] = ["Lagoon","Glacier","Marsh","Plasma"];
+const allWater = Object.keys(waters) as WaterStyle[];
+export const waterChoices = () => landscapeWriter.open ? allWater : classicWater;
 import {garden,oakStyles,type Garden} from "./growth.js";
 export type Paint = Record<Finish, number> & Finishes & {
   effects?:Effects;
