@@ -3128,3 +3128,12 @@ The steps are in point 5u of [the short list](owner-checklist.md). Tried in a ma
 
 **Say:** whether the line ever said something that wasn't so, and whether shaping still feels slow, near a cave, water or a building, or
 out on open ground.
+
+## 170. The new rooms in the Forge's preview (ten minutes; asked 2026-12-26)
+
+In BitBrowser, save your drawing first. Then **My Worlds → Performance tests → New rooms to try · House, bunker and models**. If the row isn't there yet, reload the Forge.
+
+1. You should stay in VR and stand at the dining table. Walk down to the cellar and up to the bedroom.
+2. Change to the bunker. Is anything too dark, too large, too small?
+3. Press **Edit** and change something. Press **Models**, then **Edit copy** on one.
+4. Press **Speed test** and wait until it says it is finished, a little under three minutes. **Copy** or a picture of the result is what we need.

@@ -1,7 +1,7 @@
 # Forge · Raise a mountain and weather it by hand
 
 - **Asked** by Adam on 26 December 2026. "oh and that rock creattion system and the mountain raising sculpting process. I think we need those systems. Or improve the ones we have with some of that stuff."
-- **State** · asked. The gestures below are proposals. Existing [sculpting speed work](forge-sculpting-at-a-real-pace.md) keeps its place.
+- **State** · building since 26 December 2026, first in a session of its own (branch `codex/forge-landforms`). The gestures below are the order. Existing [sculpting speed work](forge-sculpting-at-a-real-pace.md) keeps its place.
 - **Who** · Forge terrain and performance. Keep the brush and saved result in Forge. Use the kit’s existing input and undo paths. No separate BitPortal control.
 
 ## What a builder does
