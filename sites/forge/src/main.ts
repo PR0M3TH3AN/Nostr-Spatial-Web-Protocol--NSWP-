@@ -56,7 +56,9 @@ const stress=stress640 || location.pathname==="/" && new URLSearchParams(locatio
 const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
 const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
-const visiting=!!level || highlands || pump;
+declare const __chrExample:boolean;
+const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
+const visiting=!!level || highlands || pump || chrVisit;
 // The native modal handles focus, Tab and Escape. Keep window-level shortcuts
 // from switching modes or editing the world underneath it.
 if (!visiting) addEventListener("keydown", e => {
@@ -95,11 +97,12 @@ void startWorld({
   doors: [],
   middle: [0, 0],
   reach: 454, // Forge.canStand enforces the active recipe bounds after world switches.
-  welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
+  welcome: chrVisit ? [0, 3, 10] : [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    if (typeof __chrExample!=="undefined" && __chrExample && chrVisit) return import("./character-stage.js").then(m=>m.chrStage(kit));
     markBeside(kit.controls);
     // Reserve the kit's action before asynchronous landscape hydration. No
     // automatic reloads or unguarded fallback while opening a workspace.
