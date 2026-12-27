@@ -19,6 +19,7 @@ import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {featureSize,shape} from "./forms.js";
 import { type BasinCache, basin,bedPage,bedPages,needsBanks,pageBox,resolveMouths,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import { layersBuild, type LayerStroke } from "../layers-seeds.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -440,11 +441,10 @@ export function profileColumn(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: S
 }
 
 /** The noise of the last spacing asked for at one place: strokes of the same grain share it. */
-export type Waves = { size:number; x:number; z:number; warp:number; wide:number; grain:number };
+export type Waves = { seed?:number; size:number; x:number; z:number; warp:number; wide:number; grain:number };
 export type Contact = NonNullable<ReturnType<typeof contact>>;
 /** What a brush does in one column, once it is known how near its path is. */
 export function columnFrom(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: Stroke, hit: Contact, x: number, z: number, waves?: Waves): Column | undefined {
-  const seed=r.seed;
   const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
   if(s.flow){
     const delta=-displacement(s,x,z,r.boundsMm[3]);
@@ -457,13 +457,14 @@ export function columnFrom(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: Stro
   let relief = 1;
   if (s.op === "erode" || p.noise || p.form) {
     if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
+    const seed = layersBuild ? (s as Partial<LayerStroke>).reliefSeed ?? r.seed : r.seed;
     const wave = (a:number, b:number, length:number, octave:number) =>
       valueNoise(seed, Math.round(a), Math.round(b), Math.round(length), octave)/32768 - 1;
-    const known = waves?.size===size && waves.x===x && waves.z===z;
+    const known = waves?.size===size && waves.x===x && waves.z===z && (!layersBuild || waves.seed===seed);
     const warp = known ? waves.warp : wave(x,z,size*1.5,5)*size*.38;
     const wide = known ? waves.wide : wave(x+warp,z-warp,size,6);
     const grain = known ? waves.grain : wave(x,z,Math.max(500,size*.36),7);
-    if(waves && !known){waves.size=size;waves.x=x;waves.z=z;waves.warp=warp;waves.wide=wide;waves.grain=grain;}
+    if(waves && !known){if(layersBuild)waves.seed=seed;waves.size=size;waves.x=x;waves.z=z;waves.warp=warp;waves.wide=wide;waves.grain=grain;}
     const noise = p.noise/100;
     if (s.op === "erode") {
       // Seeded channels and beds stay registered across neighbouring passes.
@@ -602,7 +603,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
   if (d >= 0) return f;
   const t = -d / s.radiusMm;
   const weight = t * t * (3 - 2 * t) * s.strength! / 3;
-  const seed=r.seed;
+  const seed = layersBuild ? (s as Partial<LayerStroke>).reliefSeed ?? r.seed : r.seed;
   if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
   const warp = idiv(valueNoise(seed, x, z, 2250, 2) - 32768, 64);
   // Runoff follows winding ridges of noise. Strata cut along gently tilted beds.
