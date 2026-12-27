@@ -18,6 +18,8 @@ import { account, open, pubkey, signer, slotOf } from "./worlds-page.js";
 const small = memory(), large = largeStore(), OUT = process.env.BYTES_OUT!;
 vi.stubGlobal("localStorage", small.store); vi.stubGlobal("IDBKeyRange", large.IDBKeyRange); vi.stubGlobal("indexedDB", { open: () => large.indexedDB.open() });
 const { newRecipe, normalize } = await import("../src/voxel/recipe.js"), { streamed } = await import("../src/streamed.js");
+// Which source really ran, told by a fault of its own: a kept module of the run before would say the other folder.
+const ran = () => { try { normalize(null as never); } catch (e) { return /\/sites\/forge\/(src-was|src)\//.exec(String((e as Error).stack))?.[1]; } };
 const rest = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 let steps = 0;
 async function dump(what: string) {
@@ -27,7 +29,7 @@ async function dump(what: string) {
   appendFileSync(OUT, JSON.stringify({ step: ++steps, what, small: sort(small.raw), large: sort(large.raw), account: inside, signed: account.signed }) + "\n");
   now.on(61_000); now.seed(1000 + steps);
 }
-beforeEach(() => { small.raw.clear(); large.raw.clear(); account.reset(); expect(streamed.open).toBe(false); vi.spyOn(console, "warn").mockImplementation(() => {}); });
+beforeEach(() => { small.raw.clear(); large.raw.clear(); account.reset(); expect(streamed.open).toBe(false); expect(ran()).toBe(process.env.WAS ? "src-was" : "src"); vi.spyOn(console, "warn").mockImplementation(() => {}); });
 afterAll(() => appendFileSync(OUT, "end\n"));
 
 const strokes = (n: number) => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "dig" as const, pointsMm: [[(i + 1) * 1000, 0, 0]] as any, radiusMm: 1500 })) });
@@ -91,7 +93,8 @@ test("the editor: a stroke, settings, Undo, Redo, another size, and what an agen
   }
   vi.stubGlobal("Worker", Workers);
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
-  vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
+  vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {} });
+  vi.stubGlobal("document", { baseURI: "https://forge.test/", hidden: false, addEventListener() {}, removeEventListener() {}, createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   const at = new THREE.Vector3(20, 1.6, 20), kit = { scene: new THREE.Scene(), head: at, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} };
   const f: any = new Forge(kit as never, normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, 64).boundsMm }));
   await f.build(); f.view.active = false; f.follow(at, 0.01);
