@@ -144,6 +144,7 @@ The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-st
 - [ ] During the light kit: measure one PBR wall under several lights on Quest 3S against today's material. Then add [PBR to the layer editor](../backlog/forge-pbr-materials.md), beside today's materials. No node is ever needed.
 - [ ] After the [water](../backlog/forge-water.md): shadow types (none, soft blob, still, moving) and window rays.
 - [ ] Rooms with depth, then true reflections for each room: [the plan](../backlog/forge-rooms-light-and-reflections.md).
+- [ ] More detail close to the player, in materials, shadows and shapes: [the plan](../backlog/forge-close-up-detail.md).
 - [ ] Global illumination in normal play, with moving shadows changing the bounced light.
 - [ ] Real fog volumes lit by global illumination. Try one small room on Quest 3S first.
 - [x] Add [probe inspection](../plans/forge-lighting-probes.md#preview--lighting), spacing and validity overlays, direct and bounce previews and a bounded worker solve for one diffuse bounce.
