@@ -525,3 +525,4 @@ urgent (a live fault), it goes first.
 | [prices-in-ordinary-money](prices-in-ordinary-money.md) | "About $10" beside a price in sats, everywhere we show one (asked 2026-12-24) | BitUnlock; each app that shows a price | planned |
 | [friends-with-one-link-meet](friends-with-one-link-meet.md) | Friends who open the same link to a Forge world stand in the same room (found 2026-12-24) | NSWP builder; Forge | asked |
 | [pictures-for-links](pictures-for-links.md) | A link to a world, a thing or a video shows its own picture and name in a chat (found 2026-12-24) | each app; the kit's template | briefed |
+| [one-account-everywhere](one-account-everywhere.md) | One BitLogin account, one approval and one ban on all our platforms (asked 2026-12-27) | BitGate; BitLogin; BitVid; BitRelay; BitUnlock; AdZap; BitPortal | asked |
