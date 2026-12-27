@@ -76,7 +76,7 @@ export const COMMENT_CHOICE_SAYS = {
   checking: (agent: string) => `${agent} was updated. We're checking first that it can touch only your world.`,
   notProven: (agent: string, on: string) => `${agent} on ${on} can't build since its update. We couldn't make sure that it touches only your world. It can still answer.`,
   tooOld: (agent: string, on: string) => `${agent} on ${on} is too old to build here. Update it there.`,
-  cannotCheck: (agent: string, on: string) => `${agent} can't build on ${on} yet. It can still answer.`,
+  cannotCheck: (agent: string, on: string) => `${agent} on ${on} can't build yet. It can still answer.`,
   /** The button beside `notProven` (`CommentChoice.look` with `check`). */
   tryAgain: "Try again",
 } as const;

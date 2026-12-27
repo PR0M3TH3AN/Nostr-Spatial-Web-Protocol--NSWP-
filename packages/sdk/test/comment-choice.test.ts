@@ -47,7 +47,7 @@ describe("the rows of who can build", () => {
     expect(said("checking")).toEqual([{ kind: "codex", computer: "laptop", why: "checking", said: "Codex was updated. We're checking first that it can touch only your world." }]);
     expect(said("not-proven")).toEqual([{ kind: "codex", computer: "laptop", why: "not-proven", said: "Codex on laptop can't build since its update. We couldn't make sure that it touches only your world. It can still answer.", again: true }]);
     expect(said("too-old")[0]!.said).toBe("Codex on laptop is too old to build here. Update it there.");
-    for (const why of ["cannot-check", "unknown"] as const) expect(said(why)[0]!.said).toBe("Codex can't build on laptop yet. It can still answer.");
+    for (const why of ["cannot-check", "unknown"] as const) expect(said(why)[0]!.said).toBe("Codex on laptop can't build yet. It can still answer.");
     const both = commentBuilders(list(computer("laptop", { starts: only, startsNot: { codex: "too-old" } }), desktop()), here);
     expect([ids(both.top), both.not]).toEqual([[90, 81], []]);
   });
