@@ -1,3 +1,4 @@
+import {skinDelta} from "./skin.js";
 import { footprint } from "./pond.js";
 import { overPool } from "./mouths.js";
 /**
@@ -527,7 +528,19 @@ const BLOCK = 8;
  * so its most is worked out that way, which is never less. Where a brush ends at its radius, nothing beyond that is given.
  */
 function nearestParts(s: Stroke, lo: readonly number[], hi: readonly number[], of?: readonly number[]): number[] {
-  const pts = s.pointsMm, count = of?.length ?? pts.length, away = new Float64Array(count);
+  const pts = s.pointsMm, count = of?.length ?? pts.length;
+  // Surface stamps blend all overlapping contacts. Cull only disjoint
+  // footprints, retaining their exact order at chunk and block seams.
+  if(s.skin){
+    const ids:number[]=[], r=s.radiusMm;
+    for(let q=0;q<count;q++){
+      const i=of?of[q]:q, p=pts[i];
+      if(p[0]+r>=lo[0] && p[0]-r<=hi[0] && p[1]+r>=lo[1] && p[1]-r<=hi[1] &&
+          p[2]+r>=lo[2] && p[2]-r<=hi[2])ids.push(i);
+    }
+    return ids;
+  }
+  const away = new Float64Array(count);
   let most = s.op === "smooth" || s.op === "erode" ? s.radiusMm : Infinity;
   for (let q = 0; q < count; q++) {
     const n = of ? of[q]! : q, a = pts[Math.max(0, n - 1)]!, b = pts[n]!;
@@ -553,6 +566,11 @@ function nearestParts(s: Stroke, lo: readonly number[], hi: readonly number[], o
 // hand lingered. Anchor channels and bedding in recipe space across passes.
 // Legacy erosion only cuts. Baked transport can also deposit on the working layer.
 function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0, near?: readonly number[]): number {
+  if(s.skin){
+    const delta=skinDelta(s,f,x,y,z,near);
+    if(wear && delta && !s.shapeOnly)wear[at]=s.op==="erode"?Math.min(255,wear[at]+Math.abs(delta)):0;
+    return clamp16(f-delta);
+  }
   if (s.profile) {
     const col = profileColumn(r,s,x,z);
     return col ? applyProfile(s,col,f,y,wear,at) : f;
@@ -1119,7 +1137,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       continue;
     }
     // Every sample would ask every part of the stroke. Block by block, only those that can be the nearest are asked.
-    const beyond = s.op === "smooth" || s.op === "erode";
+    const beyond = s.skin || s.op === "smooth" || s.op === "erode";
     let whole: number[] | undefined;
     for (let kk = k0; kk <= k1; kk += BLOCK) for (let ii = i0; ii <= i1; ii += BLOCK) {
       const kEnd = Math.min(k1, kk + BLOCK - 1), iEnd = Math.min(i1, ii + BLOCK - 1), lifts: number[] = [];
@@ -1302,7 +1320,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       const nearby = column(x, z);
       // Sideways smoothing (`along`) adds ground anywhere in its ball, also above its points.
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.along ? 0 : s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
+        if ((s.skin || s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.skin || s.along ? 0 : s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
       }
       const grades:{y:number;weight:number}[]=[];
       for(const pad of pads){

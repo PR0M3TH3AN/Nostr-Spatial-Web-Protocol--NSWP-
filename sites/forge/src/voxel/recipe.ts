@@ -57,11 +57,13 @@ export { SCHEMA } from "./strokes.js";
  *  28: water palettes.
  *  29: world plant calendar.
  *  30: art-directed plant positions, turn and lift.
+ *  31: surface displacement patches on layered ground.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 30;
+export const FORMAT = 31;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (edits?.some(s=>s.skin)) return 31;
   if(studio?.plants?.some(p=>p.origin||p.turn||p.lift))return 30;
   if(studio?.paint?.season)return 29;
   if(newWater(studio?.paint?.water)||studio?.waters?.some(w=>newWater(w.look)))return 28;
@@ -133,6 +135,8 @@ export interface Stroke {
    * in thousandths (format 24). Without it the ball smooths a floor, as it always did.
    */
   along?: [number, number, number][];
+  /** Format 31. One oriented surface displacement patch per original brush contact. */
+  skin?: {patches:number[][]};
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */
   pointsMm: [number, number, number][];
