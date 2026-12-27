@@ -350,3 +350,14 @@ it("exposes the board room by its window while retaining gentle gradients on the
     }
   }
 });
+
+it("preserves nearest surface distances for oblique rays through dense fittings",()=>{
+  const b=blockout();
+  b.apply(checked(fixture("dressed")).studio!);
+  const shapes=geometry(b),old=probeTracer(shapes),dense=probeTracer(shapes,true);
+  for(let i=0;i<1000;i++){
+    const a=i*2.39996;
+    const ray=[4.1,1.57,6.4,Math.sin(a),Math.cos(7*a),Math.cos(a),32] as const;
+    expect(dense(...ray).t).toBeCloseTo(old(...ray).t,7);
+  }
+});

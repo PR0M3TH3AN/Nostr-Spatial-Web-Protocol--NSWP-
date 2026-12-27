@@ -12,6 +12,7 @@ export type RoomJob = {
   captureAt?:RoomXYZ;
   focus?:number;
   fit?:RoomFit;
+  structureCount?:number;
   boxes?: Float32Array;
   colors?: Uint32Array;
   bounce?: RoomBounce;

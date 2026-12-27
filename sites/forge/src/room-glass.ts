@@ -8,12 +8,18 @@ export type RoomGlass={
 };
 
 export const roomStain=`
-vec3 fgPaneColor(vec2 p,float leadWidth,float seed,out float lead){
+vec3 fgPaneDye(vec2 p,float leadWidth,float seed,float penumbra,out float lead){
   vec2 a=vec2(p.x+p.y,p.y-p.x);
   vec2 f=abs(fract(a)-.5);
-  lead=smoothstep(.5-leadWidth-.015,.5-leadWidth,max(f.x,f.y));
+  float edge=max(f.x,f.y);
+  lead=smoothstep(.5-leadWidth-.015-penumbra,.5-leadWidth+penumbra,edge);
+  // A distant lead line subtends only a fraction of the sun.
+  lead*=min(1.,(leadWidth+.0075)/max(.0001,penumbra));
   float h=fract(sin(dot(floor(a),vec2(13.16,71.09))+seed)*1743.);
   return h<.3?vec3(.02,.45,.63):h<.65?vec3(.95,.28,.035):h<.85?vec3(.65,.045,.08):vec3(.48,.82,.76);
+}
+vec3 fgPaneColor(vec2 p,float leadWidth,float seed,out float lead){
+  return fgPaneDye(p,leadWidth,seed,0.,lead);
 }
 `;
 
@@ -37,7 +43,9 @@ vec3 fgTransmitted(vec3 p,vec3 ray,float limit){
     vec2 uv=vec2(dot(hit.xz,vec2(n.y,-n.x)),hit.y)*axes.yz+.5;
     if(any(greaterThan(abs(uv-.5),vec2(.5))))continue;
     float lead;
-    vec3 dye=fgPaneColor(uv*fgPaneStyle.x,fgPaneStyle.y,fgPaneStyle.z,lead);
+    float radius=.00465*t*length(ray);
+    float penumbra=min(.25,radius*fgPaneStyle.x*length(axes.yz)*length(ray)/abs(denom));
+    vec3 dye=fgPaneDye(uv*fgPaneStyle.x,fgPaneStyle.y,fgPaneStyle.z,penumbra,lead);
     color*=mix(vec3(1.),dye*fgPaneTint,fgPaneStyle.w)*(1.-.98*lead);
   }
   return color;
@@ -47,7 +55,7 @@ vec3 fgTransmitted(vec3 p,vec3 ray,float limit){
 const roomDyes=[[.02,.45,.63],[.95,.28,.035],[.65,.045,.08],[.48,.82,.76]];
 // Apply transmission along one finite segment in place. Reuse the
 // caller's scratch RGB for both legs of a diffuse ray.
-export function roomTransmit(g:RoomGlass,rgb:RoomXYZ,x:number,y:number,z:number,u:number,v:number,w:number,limit:number){
+export function roomTransmit(g:RoomGlass,rgb:RoomXYZ,x:number,y:number,z:number,u:number,v:number,w:number,limit:number,diffuse=false){
   const a=g.planes;
   for(let i=0;i<a.length;i+=7){
     const c=a[i+3],s=a[i+4],denom=s*u+c*w;
@@ -62,6 +70,9 @@ export function roomTransmit(g:RoomGlass,rgb:RoomXYZ,x:number,y:number,z:number,
     const f=Math.fround;
     const hash=f(f(Math.sin(f(f(f(m*f(13.16))+f(n*f(71.09)))+g.seed)))*1743);
     const r=hash-Math.floor(hash),dye=roomDyes[r<.3?0:r<.65?1:r<.85?2:3];
-    for(let j=0;j<3;j++)rgb[j]*=(1+g.strength*(dye[j]*g.tint[j]-1))*(1-.98*lead);
+    // A diffuse lobe averages many glass cells. Preserve the lead's
+    // attenuation but carry only a third of the dye into that field.
+    const strength=diffuse?g.strength/3:g.strength;
+    for(let j=0;j<3;j++)rgb[j]*=(1+strength*(dye[j]*g.tint[j]-1))*(1-.98*lead);
   }
 }

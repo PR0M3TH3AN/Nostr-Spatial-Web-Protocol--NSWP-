@@ -26,15 +26,17 @@ export const roomBlur = `
       faceIndex==4?vec3(s,-t,1.):vec3(-s,-t,-1.));
     if(widthGGX==0.){gl_FragColor=textureCube(sourceRoom,n);return;}
     vec3 u=normalize(cross(abs(n.y)<.99?vec3(0.,1.,0.):vec3(1.,0.,0.),n)),v=cross(n,u);
-    vec4 sum=vec4(0.);
+    vec4 sum=vec4(0.);float weight=0.;
     for(int i=0;i<24;i++){
       float x=(float(i)+.5)/24., phi=float(i)*2.39996323;
       float c=sqrt((1.-x)/(1.+(widthGGX-1.)*x));
       vec3 h=c*n+sqrt(max(0.,1.-c*c))*(cos(phi)*u+sin(phi)*v);
       vec3 l=reflect(-n,h);
-      sum+=vec4(textureCube(sourceRoom,l).rgb,1.)*max(0.,dot(n,l));
+      float w=max(0.,dot(n,l));
+      sum+=textureCube(sourceRoom,l)*w;
+      weight+=w;
     }
-    gl_FragColor=vec4(sum.rgb/sum.w,1.);
+    gl_FragColor=sum/weight;
   }`;
 
 export function roomCaptureUniforms(){
@@ -71,14 +73,34 @@ export const roomProjection = `
     hit.xz=hit.xz*axes;
     return vec4(hit,smoothstep(-.14,.14,within));
   }
-  vec3 roomSample(vec3 p,vec3 ray,float lod,vec3 sky){
+  // Reconstruct the first surface seen by the probe. Keep it only if
+  // the reflected ray could see it too. The alpha of distant sky is 1.
+  vec3 roomVisible(vec4 sampleAt,vec3 lookup,vec3 toProbe,vec3 ray,vec3 fallback){
+    vec3 span=abs(lookup);
+    float expected=max(span.x,max(span.y,span.z));
+    float depth=4.*sampleAt.a/max(.001,1.-sampleAt.a);
+    if(depth>=expected-.24)return sampleAt.rgb;
+    vec3 point=toProbe+lookup*(depth/expected);
+    float along=max(0.,dot(point,ray))/max(.000001,dot(ray,ray));
+    vec3 miss=point-ray*along;
+    float weight=smoothstep(.24,.55,expected-depth)*smoothstep(.12,.42,length(miss));
+    return mix(sampleAt.rgb,fallback,weight);
+  }
+  vec3 roomSample(vec3 p,vec3 ray,float lod,vec3 sky,vec3 fallback){
     vec4 here=roomProject(p,ray,roomBox,roomHalf,roomTurn.xy);
     vec3 a=sky;
-    if(here.w>0.)a=textureLod(roomCube,here.xyz-roomOffsetNow,lod).rgb;
+    if(here.w>0.){
+      vec3 lookup=here.xyz-roomOffsetNow;
+      a=roomVisible(textureLod(roomCube,lookup,lod),lookup,roomBox+roomOffsetNow-p,ray,fallback);
+    }
     if(roomMix>=1. && (!roomJoin || here.w>=1.))return mix(sky,a,here.w);
+    if(roomOldHalf.y<=0.)return mix(sky,a,here.w*roomMix);
     vec4 old=roomProject(p,ray,roomOldBox,roomOldHalf,roomTurn.zw);
     vec3 b=sky;
-    if(old.w>0.)b=textureLod(roomPrior,old.xyz-roomOffsetOld,lod).rgb;
+    if(old.w>0.){
+      vec3 lookup=old.xyz-roomOffsetOld;
+      b=roomVisible(textureLod(roomPrior,lookup,lod),lookup,roomOldBox+roomOffsetOld-p,ray,fallback);
+    }
     vec3 goal=mix(sky,a,here.w);
     if(roomJoin){
       float sum=here.w+old.w;
@@ -148,13 +170,14 @@ export class RoomCapture {
     u.roomJoin.value=!!this.published && this.published.host!==this.request?.host;
     u.roomOffsetOld.value.copy(u.roomOffsetNow.value);
     u.roomOldBox.value.copy(u.roomBox.value);
-    u.roomOldHalf.value.copy(u.roomHalf.value);
+    if(this.live)u.roomOldHalf.value.copy(u.roomHalf.value);
+    else u.roomOldHalf.value.setScalar(0);
     u.roomBox.value.fromArray(box.centre);
     u.roomHalf.value.fromArray(box.half);
     u.roomOffsetNow.value.subVectors(this.camera.position,u.roomBox.value);
     u.roomTurn.value.set(box.cos,box.sin,u.roomTurn.value.x,u.roomTurn.value.y);
     u.roomPrior.value=this.live?.texture??null;
-    u.roomMix.value=this.live?0:1;
+    u.roomMix.value=0;
     const next=this.live??roomOutput();
     this.live=this.output;this.output=next;
     u.roomCube.value=this.live.texture;
@@ -165,7 +188,7 @@ export class RoomCapture {
     const u=this.uniforms;
     model.updateWorldMatrix(true,false);
     u.roomInverse.value.copy(model.matrixWorld).invert();
-    u.roomMix.value=Math.min(1,u.roomMix.value+dt*5);
+    u.roomMix.value=Math.min(1,u.roomMix.value+dt*(u.roomOldHalf.value.y?5:2));
     if(this.error || !job?.interior || job===this.published || u.roomMix.value<1)return;
     if(job!==this.request){
       this.request=job;this.cursor=0;
@@ -174,13 +197,16 @@ export class RoomCapture {
     }
     const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
     const xr=renderer.xr.enabled,shadow=renderer.shadowMap.enabled,ready=u.roomReady.value;
-    const inverse=b.coatings.shade.rooms.uniforms.fgRoomInverse.value;
+    const {fgRoomCapture,fgRoomInverse,fgRoomFade}=b.coatings.shade.rooms.uniforms;
+    const inverse=fgRoomInverse.value,fade=fgRoomFade.value;
     this.previous.copy(inverse);
     const borrowed:T.Object3D[]=[];
     try {
       renderer.xr.enabled=renderer.shadowMap.enabled=false;
       u.roomReady.value=u.roomAuto.value=false;
       if(this.cursor<6){
+        fgRoomCapture.value=true;
+        fgRoomFade.value=1;
         this.lights(b,model.scale.x);
         inverse.identity();
         for(const m of objects()){
@@ -214,6 +240,8 @@ export class RoomCapture {
     }finally{
       this.scene.children.length-=borrowed.length;
       for(const m of borrowed)m.updateMatrixWorld(true);
+      fgRoomCapture.value=false;
+      fgRoomFade.value=fade;
       inverse.copy(this.previous);
       u.roomReady.value=ready;
       u.roomAuto.value=!!this.live;

@@ -98,9 +98,17 @@ export class Shade {
     if(this.expanded)for(let i=3;i<this.data.length;i+=4)this.expanded[i]=opacity[this.data[i]];
     this.field.value.needsUpdate = true;
   }
+  private captureDepth(shader:T.WebGLProgramParametersWithUniforms) {
+    // Store face depth in the otherwise opaque alpha channel. A cube
+    // camera has a 90 degree field of view, so clip W is the major axis.
+    shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",
+      `#include <opaque_fragment>
+       if(fgRoomCapture)gl_FragColor.a=1./(1.+4.*gl_FragCoord.w);`);
+  }
   // The plain cap shares a material with the roof peaks. Only the
   // underside receives the interior fill. The outside keeps its own sky.
   ceiling(shader:T.WebGLProgramParametersWithUniforms) {
+    this.captureDepth(shader);
     Object.assign(shader.uniforms,this.rooms.uniforms,{roomShade:{value:this.amount}});
     const vary = "varying vec3 fgRoomP,fgRoomN; varying float fgCeiling;\n";
     shader.vertexShader = vary + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
@@ -112,7 +120,7 @@ export class Shade {
       .replace("#include <aomap_fragment>",`
         if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
           float sky=1.-roomShade.x;
-          reflectedLight.indirectDiffuse*=mix(.041,1.,sky*sky);
+          reflectedLight.indirectDiffuse*=mix(1.,mix(.041,1.,sky*sky),fgRoomFade);
           fgRoomFill(reflectedLight.indirectDiffuse,reflectedLight.directDiffuse,diffuseColor.rgb,fgRoomP,vec3(0.,-1.,0.),1.,1.);
         }
         #include <aomap_fragment>`);
@@ -135,7 +143,7 @@ export class Shade {
   bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
     const rooms = receiver !== "ground";
     const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
-    if (rooms) Object.assign(shader.uniforms, this.rooms.uniforms);
+    if (rooms) {this.captureDepth(shader);Object.assign(shader.uniforms, this.rooms.uniforms);}
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     this.probes.bind(shader);
     Object.assign(shader.uniforms, this.wood.uniforms);
@@ -223,7 +231,7 @@ export class Shade {
          story=field.rg/max(.001,field.b);
          if(!roomTall)story=story*32.-8.;
          float roofFade=smoothstep(story.y-.08,story.y+.06,roomP.y);
-         ${rooms ? "if(fgRoomOn||fgRoomIndirect)roofFade=smoothstep(story.y+.07,story.y+.15,roomP.y);" : ""}
+         ${rooms ? "if(fgRoomOn||fgRoomIndirect)roofFade=mix(roofFade,smoothstep(story.y+.07,story.y+.15,roomP.y),fgRoomFade);" : ""}
          float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-roofFade);
          roomInside=inside;
          float skyAccess=1.-inside*roomShade.x;
@@ -237,14 +245,15 @@ export class Shade {
        vec3 fgRoomP=${receiver==="traced" ? "roomP" : "2.*roomP-contactP"};
        vec3 fgRoomN=normalize(contactP-roomP);
        if((fgRoomOn||fgRoomIndirect) && roomInside<1. && fgRoomUnder(roomP)){
-         roomInside=1.;
-         daylight=fgRoomCanopy*(1.-roomShade.x)*(1.-roomShade.x);
-         bounce=mix(.041,1.,daylight);
+         roomInside=mix(roomInside,1.,fgRoomFade);
+         float covered=fgRoomCanopy*(1.-roomShade.x)*(1.-roomShade.x);
+         daylight=mix(daylight,covered,fgRoomFade);
+         bounce=mix(bounce,mix(.041,1.,covered),fgRoomFade);
        }
        vec3 fgRoomDye=vec3(1.);
        if(fgRoomDay && fgRoomOn && roomInside>0. && roomShade.x>0.){
          float seen=fgRoomSun(fgRoomP);
-         float restored=(fgRoomCanopy-daylight)*seen;
+         float restored=(fgRoomCanopy-daylight)*seen*fgRoomFade;
          daylight+=restored;
          fgRoomBeam=restored/max(daylight,.0001);
          if(fgPaneCount>0 && fgRoomBeam>0.)

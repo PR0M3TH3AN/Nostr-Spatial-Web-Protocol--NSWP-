@@ -25,13 +25,17 @@ export function roomBoxes(rows:ArrayLike<number>,colors?:Uint32Array) {
 export function roomBounce(job:RoomJob,fixed:Box[]) {
   const input=job.bounce!, [x,y,z]=input.centre;
   const shapes=job.gates.length ? fixed.concat(roomBoxes(job.gates)) : fixed;
-  const grid={x,y,z,pitch:roomPitch,shapes},trace=probeTracer(shapes);
+  // Thin trim casts a finite shadow but does not divide the room.
+  // Only structural parts and solid moving bodies limit interpolation.
+  const dividers=job.structureCount===undefined || job.structureCount===fixed.length ? shapes :
+    fixed.slice(0,job.structureCount).concat(shapes.slice(fixed.length));
+  const grid={x,y,z,pitch:roomPitch,shapes},trace=probeTracer(shapes,true);
   const data=new Uint8Array(7*SITES*4), sums=new Float32Array(6*SITES*3);
   const bounds=data.subarray(6*SITES*4);
   const probes: {x:number;y:number;z:number;i:number}[]=[];
   for(let i=0;i<SITES;i++){
     const p=probeAt(grid,i);
-    if(!roomSupport(p.x,p.y,p.z,shapes,bounds,i))continue;
+    if(!roomSupport(p.x,p.y,p.z,dividers,bounds,i))continue;
     if(!roomContains(job.interior,p.x,p.y,p.z) && !trace(p.x,p.y,p.z,0,1,0,16).box)continue;
     probes.push({...p,i});
     for(let k=0;k<6;k++)data[4*(k*SITES+i)+3]=255;
@@ -54,7 +58,7 @@ export function roomBounce(job:RoomJob,fixed:Box[]) {
     source[0]=light[0]*box.tint[0]*weight*(bulb?1:3.8);
     source[1]=light[1]*box.tint[1]*weight*(bulb?1:3.25);
     source[2]=light[2]*box.tint[2]*weight*(bulb?1:2.7);
-    if(job.glass)roomTransmit(job.glass,source,ax,ay,az,u,v,w,t);
+    if(job.glass)roomTransmit(job.glass,source,ax,ay,az,u,v,w,t,true);
     for(const p of probes){
       const dx=px-p.x,dy=py-p.y,dz=pz-p.z;
       const facing=-(dx*nx+dy*ny+dz*nz);
@@ -64,7 +68,7 @@ export function roomBounce(job:RoomJob,fixed:Box[]) {
       // near field by the footprint represented by this source ray.
       if(job.glass){
         reflected[0]=source[0];reflected[1]=source[1];reflected[2]=source[2];
-        roomTransmit(job.glass,reflected,p.x,p.y,p.z,dx,dy,dz,1);
+        roomTransmit(job.glass,reflected,p.x,p.y,p.z,dx,dy,dz,1,true);
       }
       const rgb=job.glass?reflected:source;
       const area=bulb?measure*t*t:measure;

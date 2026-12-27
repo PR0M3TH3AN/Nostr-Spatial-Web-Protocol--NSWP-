@@ -99,9 +99,12 @@ const roomFixture=(kind,x,y,z,w,h,d)=>({kind,x,y,z,w,h,d,yaw:0,channel:0,mode:"L
 
 export function roomPane(style="Stained"){
   const r=roomFrame();
+  // A lower sun crosses a larger area of the pane than at noon.
+  r.studio.azimuth=245;
+  r.studio.atmosphere.minutes=910;
   r.studio.effects=[roomFixture("Glass",0,1675,-2890,2700,1750,100)];
   r.studio.paint={...roomPaint(),effects:{glass:{style,tint:0xffffff,opacity:28,rim:65,
-    rough:12,ripple:0,scale:4,lead:3,seed:3}}};
+    rough:12,ripple:0,scale:2,lead:3,seed:3}}};
   return r;
 }
 

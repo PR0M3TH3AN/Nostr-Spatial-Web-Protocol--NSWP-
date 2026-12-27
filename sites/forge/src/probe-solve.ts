@@ -9,13 +9,38 @@ function inside(b:Box,x:number,y:number,z:number) {
   return Math.abs(y-b.y)<=b.h && Math.abs(b.c*x-b.s*z)<=b.w && Math.abs(b.s*x+b.c*z)<=b.d;
 }
 
-export function probeTracer(boxes:Box[]) {
+export function probeTracer(boxes:Box[],dense=false) {
   // Most rays are axis-aligned. Reject boxes outside their two fixed
   // coordinates before paying for rotation and three slab intersections.
   const bounds=boxes.map(b=>({
     b,dx:Math.abs(b.c)*b.w+Math.abs(b.s)*b.d+epsilon,
     dz:Math.abs(b.s)*b.w+Math.abs(b.c)*b.d+epsilon,
   }));
+  // Room light casts many oblique rays. Minimize the sum of each
+  // child's surface area times its population so a slab spanning a
+  // storey need not enlarge the bounds of every stair and fitting.
+  function split(list:typeof bounds){
+    const n=list.length, cost=new Float64Array(n);
+    let best=Infinity, cut=n>>1, axis:"x"|"y"|"z"="x";
+    for(const key of ["x","y","z"] as const){
+      list.sort((a,b)=>a.b[key]-b.b[key]);
+      for(const reverse of [false,true]){
+        let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity;
+        for(let i=1;i<n;i++){
+          const {b,dx,dz}=list[reverse?n-i:i-1];
+          x=Math.min(x,b.x-dx);y=Math.min(y,b.y-b.h);z=Math.min(z,b.z-dz);
+          X=Math.max(X,b.x+dx);Y=Math.max(Y,b.y+b.h);Z=Math.max(Z,b.z+dz);
+          const w=X-x,h=Y-y,d=Z-z,score=i*(w*h+w*d+h*d);
+          if(!reverse)cost[i]=score;
+          else if(i*16>=n && (n-i)*16>=n && score+cost[n-i]<best){
+            best=score+cost[n-i];cut=n-i;axis=key;
+          }
+        }
+      }
+    }
+    list.sort((a,b)=>a.b[axis]-b.b[axis]);
+    return cut;
+  }
   // Binary bounds in depth-first order. A missed node skips its whole
   // subtree without a stack or allocation for each ray.
   const nodes:{x:number;y:number;z:number;w:number;h:number;d:number;end:number;start:number;stop:number}[]=[];
@@ -27,12 +52,12 @@ export function probeTracer(boxes:Box[]) {
     }
     const node={x:(x+X)/2,y:(y+Y)/2,z:(z+Z)/2,w:(X-x)/2,h:(Y-y)/2+epsilon,d:(Z-z)/2,end:0,start,stop:start};
     nodes.push(node);
-    if(list.length<=4){
+    if(list.length<=(dense?2:4)){
       for(const item of list)bounds[node.stop++]=item;
     }else{
       const axis=node.w>=Math.max(node.h,node.d)?"x":node.h>=node.d?"y":"z";
-      list.sort((a,b)=>a.b[axis]-b.b[axis]);
-      const mid=list.length>>1;
+      if(!dense)list.sort((a,b)=>a.b[axis]-b.b[axis]);
+      const mid=dense?split(list):list.length>>1;
       build(list.slice(0,mid),start);
       build(list.slice(mid),start+mid);
     }

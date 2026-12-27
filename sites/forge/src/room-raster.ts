@@ -1,3 +1,4 @@
+import { roomAperture,type RoomAperture } from "./room-aperture.js";
 import { roomDot, roomLayout, roomFine, roomWide, roomNear, type RoomFit, roomRows, roomSide, roomSlots, roomSpan, roomStride, type RoomJob, type RoomXYZ } from "./room-depth.js";
 
 // Distance from a sampled hit to each face visible from the bulb.
@@ -39,12 +40,13 @@ function roomHit(pixels:Uint8Array, i:number, x:number,y:number,z:number,
   }
 }
 
-function roomDay(pixels:Uint8Array,sun:NonNullable<RoomJob["sun"]>,boxes:ArrayLike<number>,detail:boolean,fit?:RoomFit){
+function roomDay(pixels:Uint8Array,sun:NonNullable<RoomJob["sun"]>,boxes:ArrayLike<number>,detail:boolean,fit?:RoomFit,omit?:Set<number>){
   const {u,v,axis,centre}=sun;
   const size=fit?roomNear:detail?roomWide:roomSide,start=fit?roomWide**2:0;
   const pitchX=(fit?.width??roomSpan)/size,pitchY=(fit?.height??roomSpan)/size;
   const edge=(x:number,pitch:number)=>Math.max(0,Math.min(size,Math.ceil(x/pitch+size/2-.5)));
   for(let i=0;i<boxes.length;i+=roomStride){
+    if(omit?.has(i))continue;
     const p:RoomXYZ=[boxes[i],boxes[i+1],boxes[i+2]];
     const w=boxes[i+3],h=boxes[i+4],d=boxes[i+5],c=boxes[i+6],s=boxes[i+7];
     const along=(a:RoomXYZ)=>c*a[0]-s*a[2], across=(a:RoomXYZ)=>s*a[0]+c*a[2];
@@ -176,6 +178,7 @@ export class RoomRaster {
   private boxes: Float32Array = new Float32Array(0);
   private pixels = new Uint8Array(4*roomSide*roomRows).fill(255);
   private keys: string[] = [];
+  private aperture?:RoomAperture;
   draw(job:RoomJob) {
     if(job.boxes) {
       this.boxes=job.boxes;
@@ -190,9 +193,11 @@ export class RoomRaster {
       return true;
     };
     const detail=job.focus!==undefined;
-    if(job.sun && changed(0,[job.sun,detail,job.fit],0,roomSide**2)){
+    if(job.sun && changed(0,[job.sun,detail,job.fit,job.interior],0,roomSide**2)){
+      const ring=job.fit && job.interior ? roomAperture(this.boxes,job.interior):undefined;
+      this.aperture=ring?.hole;
       roomDay(pixels,job.sun,this.boxes,detail);
-      if(job.fit)roomDay(pixels,job.sun,this.boxes,true,job.fit);
+      if(job.fit)roomDay(pixels,job.sun,this.boxes,true,job.fit,ring?.omit);
     }
     const compact=new Float32Array(roomSlots*roomStride),moving=new Int32Array(roomSlots).fill(-1);
     for(let i=0;i<roomSlots;i++){
@@ -228,6 +233,6 @@ export class RoomRaster {
     if(job.focus!==undefined){
       for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])roomPenumbra(result,i,job.focus);
     }
-    return {room:job.room,pixels:result,compact,captureAt:roomCaptureAt(job,this.boxes)};
+    return {room:job.room,pixels:result,compact,aperture:job.sun?this.aperture:undefined,captureAt:roomCaptureAt(job,this.boxes)};
   }
 }

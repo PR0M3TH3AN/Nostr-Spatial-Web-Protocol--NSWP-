@@ -1,3 +1,5 @@
+import {pumpHouse} from "../src/pump.js";
+import {LocalReflection} from "../src/local-reflection.js";
 import {roomTransmit} from "../src/room-glass.js";
 import {afterEach,expect,it,vi} from "vitest";
 import * as T from "three";
@@ -39,9 +41,17 @@ function input(recipe:ReturnType<typeof roomFrame>, fixtures=new Map<number,T.Me
 
 // Orthographic depth of the fitted texel at the receiver.
 function lit(job:RoomJob){
-  const {pixels}=new RoomRaster().draw(job);
+  const {pixels,aperture}=new RoomRaster().draw(job);
   const {axis,u,v,centre}=job.sun!,fit=job.fit!;
   return (p:RoomXYZ)=>{
+    if(aperture){
+      const r=job.interior!,rise=r.centre[1]+r.half[1]-p[1];
+      for(const height of [rise,rise+aperture.thickness]){
+        const dx=p[0]-r.centre[0]+height*axis[0]/axis[1],dz=p[2]-r.centre[2]+height*axis[2]/axis[1];
+        if(Math.abs(dx*r.cos+dz*r.sin-aperture.x)>aperture.w ||
+          Math.abs(dz*r.cos-dx*r.sin-aperture.z)>aperture.d)return false;
+      }
+    }
     const x=Math.floor(((roomDot(p,u)-fit.u)/fit.width+.5)*roomNear);
     const y=Math.floor(((roomDot(p,v)-fit.v)/fit.height+.5)*roomNear);
     const i=4*(roomWide**2+y*roomNear+x);
@@ -53,13 +63,28 @@ it("admits a beam through a roof panel opening and illuminates probes beneath it
   const r=roomSkylight(),{job,at}=input(r),see=lit(job);
   const [x,y,z]=job.sun!.axis;
   const p:RoomXYZ=[-3*x/y,.1,-3*z/y];
+  expect(new RoomRaster().draw(job).aperture).toMatchObject({x:0,z:0,w:.75,d:.75});
   expect(see(p)).toBe(true);
   expect(see([p[0]+1,.1,p[2]])).toBe(false);
   expect(at([0,.1,0])[1]).toBeGreaterThan(.1);
   r.studio.blocks.push({...r.studio.blocks[2],x:-750,z:-750,w:1500,d:1500});
   const closed=input(r);
+  expect(new RoomRaster().draw(closed.job).aperture).toBeUndefined();
   expect(lit(closed.job)(p)).toBe(false);
   expect(closed.at([0,.1,0])).toEqual([0,0,0]);
+});
+
+it("measures an offset opening in a rotated ceiling and retains irregular slabs in the map",()=>{
+  const r=roomSkylight();
+  for(const b of r.studio.blocks)Object.assign(b,{frame:{angle:3500,x:0,z:0}});
+  const [, ,left,right,near,far]=r.studio.blocks;
+  left.w+=300;right.x+=300;right.w-=300;
+  near.x+=300;far.x+=300;
+  const raster=new RoomRaster();
+  const {job}=input(r);
+  expect(raster.draw(job).aperture).toMatchObject({x:expect.closeTo(.3),z:0,w:.75,d:.75});
+  r.studio.blocks.push({...near,z:-750,w:300,d:300});
+  expect(raster.draw(input(r).job).aperture).toBeUndefined();
 });
 
 it("casts a moving frame shadow and follows the actual shutter pose",()=>{
@@ -126,7 +151,8 @@ it("transmits the pane's cells along finite rays and colors the diffuse return",
   const a=clear.at([0,.1,-2]),b=stained.at([0,.1,-2]);
   expect(Math.max(...b)).toBeGreaterThan(.05);
   expect(Math.max(...b)).toBeLessThan(Math.max(...a)*.75);
-  expect(Math.max(...b)-Math.min(...b)).toBeGreaterThan(.015);
+  expect(Math.max(...b)-Math.min(...b)).toBeLessThan(.035);
+  expect(Math.min(...b)).toBeGreaterThan(Math.min(...a)*.5);
   mesh.rotation.y=Math.PI/2;
   const turned=input(roomPane(),fixtures).job.glass!;
   const rgb:RoomXYZ=[1,1,1];
@@ -155,13 +181,7 @@ it("tracks the nearest compact furniture as two placements trade places",()=>{
   expect(Buffer.compare(a.pixels,again.pixels)).toBe(0);
 });
 
-it("refreshes the moving shutter first and settles its field at rest",()=>{
-  const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
-  const studio=checked(roomFrame(true)).studio!;
-  b.apply(studio);
-  const gate=new T.Mesh();
-  gate.position.set(0,1.675,-2.83);gate.scale.set(2.76,1.82,.1);
-  const fx={fixtures:new Map([[0,gate]]),list:studio.effects} as unknown as Workshop;
+function roomClock(){
   let now=100;
   const jobs:RoomJob[]=[];
   vi.stubGlobal("performance",{now:()=>now});
@@ -175,26 +195,123 @@ it("refreshes the moving shutter first and settles its field at rest",()=>{
     }
     terminate(){}
   });
+  return {jobs,advance:(ms:number)=>{now+=ms;}};
+}
+
+it("refreshes the moving shutter first and settles its field at rest",()=>{
+  const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
+  const studio=checked(roomFrame(true)).studio!;
+  b.apply(studio);
+  const gate=new T.Mesh();
+  gate.position.set(0,1.675,-2.83);gate.scale.set(2.76,1.82,.1);
+  const fx={fixtures:new Map([[0,gate]]),list:studio.effects} as unknown as Workshop;
+  const {jobs,advance}=roomClock();
   const r=b.coatings.shade.rooms;
   const frame=()=>{
     for(let i=0;i<12;i++)r.render(b,fx,new T.Vector3(1,1.7,1),model);
     return r.preview(b);
   };
   r.preview(b,true);
+  expect(frame()).toBe(false);
+  advance(500);
   expect(frame()).toBe(true);
   const old=r.uniforms.fgRoomFlux.value!.image.data;
   for(let i=1;i<=3;i++){
     gate.position.x=.95*i;
-    now+=85;
+    advance(85);
     expect(frame()).toBe(false);
     expect(jobs.at(-1)?.gates[0]).toBe(gate.position.x);
     expect(jobs.at(-1)?.bounce).toBeUndefined();
     expect(r.uniforms.fgRoomFlux.value!.image.data).toBe(old);
   }
-  now+=150;
+  advance(150);
   expect(frame()).toBe(true);
   expect(jobs.at(-1)?.bounce).toBeDefined();
   expect(r.uniforms.fgRoomFlux.value!.image.data).not.toBe(old);
   expect(jobs).toHaveLength(5);
+  // A driven panel may also run continuously. The reflection has time
+  // to complete and the indirect field still refreshes periodically.
+  const settled=r.reflectionJob;
+  for(let i=1;i<=30;i++){
+    gate.position.x=1+Math.sin(i);
+    advance(85);
+    if(i===30)expect(frame()).toBe(true);
+    else {
+      const ready=frame();
+      if(i>=10)expect(ready).toBe(true);
+      expect(r.reflectionJob).toBe(settled);
+    }
+  }
+  expect(r.reflectionJob).not.toBe(settled);
+  // A frame can take longer than the pose debounce. Accept the
+  // outstanding sample before deciding whether motion has stopped.
+  const final=r.reflectionJob;
+  for(let i=0;i<8;i++){
+    gate.position.x=1+Math.cos(i);
+    advance(167);
+    r.render(b,fx,new T.Vector3(1,1.7,1),model);
+  }
+  expect(r.ready).toBe(true);
+  expect(r.reflectionJob).toBe(final);
   r.preview(b,false);
+});
+
+it("interpolates beneath and above a narrow frame while it casts a solar shadow",()=>{
+  const frame=roomFrame(true);
+  frame.studio.atmosphere.minutes=960;
+  for(const r of [frame,roomPane()]){
+    const fixture=new T.Mesh();
+    const site=r.studio.effects[0];
+    fixture.scale.set(site.w,site.h,site.d).multiplyScalar(.001);
+    fixture.position.set(r===frame?2850:site.x,site.y,site.z).multiplyScalar(.001);
+    const {at}=input(r,new Map([[0,fixture]]));
+    for(const [y,z,face] of [[.38,-2.8,4],[2.8,-2.8,4],[.1,-2.74,2]]){
+      const row=Array.from({length:61},(_,i)=>at([(i-30)*.005,y,z],face)[1]);
+      expect(Math.min(...row)).toBeGreaterThan(.045);
+      for(let i=1;i<row.length;i++)expect(Math.abs(row[i]-row[i-1])).toBeLessThan(.01);
+    }
+  }
+});
+
+it("keeps full dye on direct rays and one third of the dye on diffuse rays",()=>{
+  const g={planes:[0,0,0,1,0,1,1],scale:2,seed:3,lead:.03,strength:1,tint:[1,1,1] as RoomXYZ};
+  const direct:RoomXYZ=[1,1,1],diffuse:RoomXYZ=[1,1,1];
+  roomTransmit(g,direct,.25,0,1,0,0,-1,2);
+  roomTransmit(g,diffuse,.25,0,1,0,0,-1,2,true);
+  expect(Math.max(...direct)-Math.min(...direct)).toBeGreaterThan(.25);
+  for(let k=0;k<3;k++)expect(1-diffuse[k]).toBeCloseTo((1-direct[k])/3,6);
+});
+
+it("presents all three Pump House panes and a complete reflection during sustained motion",()=>{
+  const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
+  const studio=pumpHouse(true).studio!;
+  b.apply(studio);
+  const fixtures=new Map<number,T.Mesh>();
+  const list=studio.effects!;
+  for(const [i,site] of list.entries()){
+    const m=new T.Mesh();
+    m.position.set(site.x,site.y,site.z).multiplyScalar(.001);
+    m.scale.set(site.w,site.h,site.d).multiplyScalar(.001);
+    m.rotation.y=site.yaw*Math.PI/180;
+    fixtures.set(i,m);
+  }
+  const fx={fixtures,list} as unknown as Workshop;
+  const {advance}=roomClock();
+  const probe=b.coatings.reflection=new LocalReflection(),r=b.coatings.shade.rooms;
+  const renderer={getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+    xr:{enabled:false},shadowMap:{enabled:false},setRenderTarget(){},clear(){},render(){}};
+  const crate=fixtures.get(list.findIndex(s=>s.kind==="Crate" && s.buoyancy===165))!;
+  const eye=new T.Vector3(0,5.7,-4.5);
+  r.preview(b,true,true);
+  for(let i=0;i<50 && !r.preview(b);i++){
+    advance(167);
+    crate.position.y=4.2+.1*Math.sin(i*.167);
+    r.render(b,fx,eye,model);
+    probe.room(renderer as unknown as T.WebGLRenderer,model,b,.05,()=>b.captureObjects());
+  }
+  expect(r.preview(b)).toBe(true);
+  expect(probe.uniforms.roomAuto.value).toBe(true);
+  expect(r.uniforms.fgPaneCount.value).toBe(3);
+  r.preview(b,false);
+  expect(r.uniforms.fgPaneCount.value).toBe(0);
 });

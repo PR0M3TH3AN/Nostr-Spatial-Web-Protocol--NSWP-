@@ -1,3 +1,4 @@
+import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
 import {radians,toPlan} from "./voxel/frame.js";
@@ -18,7 +19,8 @@ uniform mat4 fgRoomInverse;
 uniform vec3 fgRoomHeld[${roomSlots}];
 uniform vec4 fgRoomBulbs[${roomSlots}];
 uniform vec3 fgRoomU,fgRoomV,fgRoomAxis,fgRoomCentre;
-uniform bool fgRoomOn,fgRoomDay;
+uniform bool fgRoomOn,fgRoomDay,fgRoomCapture;
+uniform float fgRoomFade;
 // Red/green give distance along the sampled ray. Solar blue/alpha give the
 // horizontal components of the inward normal, with two codes for ±Y.
 vec3 fgRoomNormal(vec2 ba) {
@@ -35,6 +37,7 @@ bool fgRoomUnder(vec3 p){
   d.xz=mat2(fgRoomCeiling.w,-fgRoomSize.w,fgRoomSize.w,fgRoomCeiling.w)*d.xz;
   return fgRoomSize.y>0. && all(lessThan(abs(d),fgRoomSize.xyz));
 }
+${roomAperturePars}
 uniform vec3 fgRoomDetail;
 uniform vec2 fgRoomFaces[${roomSlots}];
 ivec2 fgRoomAddress(int index){
@@ -66,7 +69,11 @@ float fgRoomSun(vec3 p) {
     vec3 local=vec3(t.xy-fgRoomFit.xy,wide.z);
     vec2 margin=.5*fgRoomFit.zw-abs(local.xy);
     blend=fgRoomDetail.x*smoothstep(.06,.18,min(margin.x,margin.y));
-    if(blend>0.)light=fgRoomProject(local,fgRoomFit.zw,${roomNear},${roomWide**2});
+    if(fgRoomSlab>0. && !fgRoomUnder(p+vec3(0.,.001,0.)))blend=0.;
+    if(blend>0.){
+      light=fgRoomProject(local,fgRoomFit.zw,${roomNear},${roomWide**2});
+      if(fgRoomSlab>0.)light*=fgRoomAperture(p);
+    }
   }
   if(blend>=1.)return light;
   float farLight=fgRoomProject(wide,vec2(${roomSpan}.),int(fgRoomDetail.z),0);
@@ -217,22 +224,22 @@ export function roomLightChunk(lights:string) {
     float visibility=1.;
     if(fgRoomOn)visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);
     ${point}
-    directLight.color*=visibility;
+    directLight.color*=mix(1.,visibility,fgRoomFade);
     if(fgRoomOn && fgPaneCount>0 && visibility>0. && directLight.visible){
       vec3 ray=mat3(fgRoomInverse)*(vec4(pointLight.position-geometryPosition,0.)*viewMatrix).xyz;
-      directLight.color*=fgTransmitted(fgRoomP,ray,1.);
+      directLight.color*=mix(vec3(1.),fgTransmitted(fgRoomP,ray,1.),fgRoomFade);
     }
   }`);
 }
 
-type RoomReply = { room:number; captureAt?:RoomXYZ; compact?:Float32Array; pixels:Uint8Array; bounce?:Uint8Array };
+type RoomReply = { room:number; aperture?:RoomAperture; captureAt?:RoomXYZ; compact?:Float32Array; pixels:Uint8Array; bounce?:Uint8Array };
 
 function roomSameLamp(a: RoomLamp | undefined, b: RoomLamp) {
   return a && a[0]===b[0] && a[1]===b[1] && a[2]===b[2] && a[3]===b[3];
 }
 
 export class RoomLight {
-  // The local picture trial can isolate the two resolutions.
+  // The detail layout shares one atlas with the fixed-resolution layout.
   detail=true;
   private active=false;
   private indirect=false;
@@ -254,8 +261,8 @@ export class RoomLight {
     if(!this.running || b.state.atmosphere?.space || !b.coatings.shade.contacts.sources.length)return true;
     if(this.revision!==b.structureRevision || (this.bounce && this.skyRevision!==b.atmosphere.roomRevision))return false;
     const probe=b.coatings.reflection;
-    return this.ready && (!this.reflections || !this.live?.interior ||
-      (probe?.auto?.published===this.live && probe?.uniforms.roomMix.value===1));
+    return this.ready && this.uniforms.fgRoomFade.value===1 && (!this.reflections || !this.live?.interior ||
+      (probe?.auto?.published===this.reflectionJob && probe?.uniforms.roomMix.value===1));
   }
   private reflect=false;
   get reflections(){return this.testing?!!this.experiment && this.reflectTest:this.reflect;}
@@ -263,7 +270,11 @@ export class RoomLight {
     this.reflect=on;
     if(!this.running){this.release();this.failed=false;}
   }
-  get reflectionJob(){return this.ready?this.live:undefined;}
+  // Shadow-only poses share the last completed diffuse solution. A
+  // floating object can move continuously while a cube is being drawn.
+  get reflectionJob(){
+    return this.ready || (this.wanted?.holdField && this.live?.holdField) ? this.solved : undefined;
+  }
   get running(){ return this.experiment??(this.active || this.indirect || this.reflect); }
   get bounce(){ return this.experiment??this.indirect; }
   set bounce(on:boolean){
@@ -287,12 +298,13 @@ export class RoomLight {
     fgPaneAxes:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
     fgRoomFlux:{value:null as T.Data3DTexture|null},
     fgRoomIndirect:{value:false}, fgRoomOrigin:{value:new T.Vector3()},
-    fgRoomOn:{value:false}, fgRoomDay:{value:false},
+    fgRoomOn:{value:false}, fgRoomDay:{value:false}, fgRoomCapture:{value:false}, fgRoomFade:{value:0},
     fgRoomDepth:{value:null as T.DataTexture|null},
     fgRoomInverse:{value:new T.Matrix4()},
     fgRoomU:{value:new T.Vector3()}, fgRoomV:{value:new T.Vector3()}, fgRoomAxis:{value:new T.Vector3()}, fgRoomCentre:{value:new T.Vector3()},
     fgRoomCeiling:{value:new T.Vector4()},fgRoomSize:{value:new T.Vector4(0,0,0,0)},
     fgRoomFit:{value:new T.Vector4()},
+    fgRoomHole:{value:new T.Vector4()},fgRoomSlab:{value:0},
     fgRoomDetail:{value:new T.Vector3(0,1,roomSide)},
     fgRoomBox:{value:Array.from({length:roomSlots},()=>new T.Vector4())},
     fgRoomHalf:{value:Array.from({length:roomSlots},()=>new T.Vector4())},
@@ -319,10 +331,21 @@ export class RoomLight {
   private glass?:RoomGlass;
   private nextGate=0;
   private refresh=0;
-  get ready(){ return !!this.live && !this.live.holdField && this.wanted===this.live && this.detail===(this.live.focus!==undefined) &&
-    (!this.live.fit || this.uniforms.fgRoomDetail.value.x===1) && this.uniforms.fgRoomDetail.value.y===1 && !!this.live.bounce===this.bounce && (!this.enabled||this.uniforms.fgRoomOn.value) && (!this.bounce||this.uniforms.fgRoomIndirect.value); }
+  private solved?:RoomJob;
+  private motionStart=0;
+  private lastCapture=-Infinity;
+  get ready(){
+    const u=this.uniforms,live=this.live;
+    return !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
+      (!live.holdField || this.lastFrame-this.motionStart>=600) &&
+      (!live.fit || u.fgRoomDetail.value.x===1) && u.fgRoomDetail.value.y===1 &&
+      !!live.bounce===this.bounce && (!this.enabled||u.fgRoomOn.value) && (!this.bounce||u.fgRoomIndirect.value);
+  }
 
+  private firstLight=0;
   private release(){
+    this.uniforms.fgRoomFade.value=0;
+    this.lastCapture=-Infinity;
     this.worker?.terminate();
     this.worker=undefined;
     this.uniforms.fgRoomOn.value=this.uniforms.fgRoomDay.value=false;
@@ -334,7 +357,7 @@ export class RoomLight {
     this.gateList=undefined;this.glass=undefined;this.uniforms.fgPaneCount.value=0;
     this.uniforms.fgRoomDepth.value?.dispose();
     this.uniforms.fgRoomDepth.value=null;
-    this.pending=this.reply=this.live=this.wanted=this.gathering=undefined;
+    this.pending=this.reply=this.solved=this.live=this.wanted=this.gathering=undefined;
     this.revision=-1;
   }
 
@@ -394,7 +417,7 @@ export class RoomLight {
     }
   }
 
-  private install(request:RoomJob,{pixels,bounce,compact,captureAt}:RoomReply){
+  private install(request:RoomJob,{pixels,bounce,compact,captureAt,aperture}:RoomReply){
     const u=this.uniforms, sun=request.sun;
     if(pixels.length!==4*roomSide*roomRows){this.release();this.failed=true;return;}
     const map=u.fgRoomDepth.value??=this.spareMap??new T.DataTexture(pixels,roomSide,roomRows,T.RGBAFormat);
@@ -417,6 +440,8 @@ export class RoomLight {
       u.fgRoomCeiling.value.set(...host.centre,host.cos);
       u.fgRoomSize.value.set(...host.half,host.sin);
     }else u.fgRoomSize.value.setScalar(0);
+    u.fgRoomSlab.value=aperture?.thickness??0;
+    if(aperture)u.fgRoomHole.value.set(aperture.x,aperture.z,aperture.w,aperture.d);
     if(fit)u.fgRoomFit.value.set(fit.u,fit.v,fit.width,fit.height);
     if(!this.live || request.focus===undefined || this.live.focus===undefined){
       detail.set(fit?1:0,1,this.detail?roomWide:roomSide);
@@ -449,6 +474,9 @@ export class RoomLight {
       u.fgRoomOrigin.value.fromArray(request.bounce.centre);
     }
     request.captureAt=captureAt;
+    if(!request.holdField)this.solved=request;
+    else if(!this.live?.holdField)this.motionStart=performance.now();
+    if(!this.live)this.firstLight=performance.now();
     this.live=request;
   }
 
@@ -456,6 +484,9 @@ export class RoomLight {
   private bounds?:RoomBounds;
   private looking=0;
   private searchAt=new T.Vector3(Infinity,0,0);
+  // The building preview tags deck and roof pieces by level. Use the
+  // model-space faces of those slabs, including their actual thickness.
+  private storeys=new Map<number,{lower?:number;deck?:number;upper?:number;roof?:number}>();
   private locate(b:Blockout,eye:T.Vector3){
     const prev=this.bounds;
     if(prev){
@@ -467,7 +498,16 @@ export class RoomLight {
     const list=b.state.blocks, stop=Math.min(this.looking+16,list.length);
     for(;this.looking<stop;this.looking++){
       const r=list[this.looking];
-      if(r.type!=="room" || r.sketch || eye.y*1000<r.y || eye.y*1000>r.y+r.h)continue;
+      if(r.type!=="room" || r.sketch)continue;
+      const levels=this.storeys.get(this.looking);
+      let floor=r.y/1000,roof=(r.y+r.h)/1000,level=0;
+      if(levels && eye.y>roof && levels.upper!==undefined && levels.roof!==undefined){
+        level=1;floor=levels.upper;roof=levels.roof;
+      }else if(levels && eye.y<floor && levels.lower!==undefined && levels.deck!==undefined){
+        level=2;floor=levels.lower;roof=levels.deck;
+      }
+      // Use the adjoining room through the thickness of a stair opening.
+      if(eye.y<(level===1?(r.y+r.h)/1000:floor) || eye.y>(level===2?r.y/1000:roof) || roof<=floor)continue;
       const local=toPlan(r.frame,eye.x*1000,eye.z*1000,true);
       if(local.x<r.x || local.x>r.x+r.w || local.z<r.z || local.z>r.z+r.d)continue;
       // An open courtyard has no indoor light. A roof assembled from
@@ -476,9 +516,9 @@ export class RoomLight {
         p.x<r.x+r.w && p.x+p.w>r.x && p.z<r.z+r.d && p.z+p.d>r.z &&
         p.frame?.angle===r.frame?.angle && p.frame?.x===r.frame?.x && p.frame?.z===r.frame?.z))continue;
       const centre=toPlan(r.frame,r.x+r.w/2,r.z+r.d/2),theta=radians(r.frame);
-      this.bounds={centre:[centre.x/1000,(r.y+r.h/2)/1000,centre.z/1000],
-        half:[r.w/2000,r.h/2000,r.d/2000],cos:Math.cos(theta),sin:Math.sin(theta)};
-      this.host=this.looking;
+      this.bounds={centre:[centre.x/1000,(floor+roof)*.5,centre.z/1000],
+        half:[r.w/2000,(roof-floor)*.5,r.d/2000],cos:Math.cos(theta),sin:Math.sin(theta)};
+      this.host=this.looking+level*list.length;
       this.looking=0;
       return true;
     }
@@ -554,6 +594,15 @@ export class RoomLight {
     const end=Math.min(parts.length,this.details+96);
     while(this.details<end){
       const index=this.details++,part=parts[index];
+      if("level" in part && !part.detail && !part.ramp && (part.floor || part.ceiling)){
+        const {box,index,level}=part;
+        const levels=this.storeys.get(index)??{};
+        if(level===1 && part.ceiling)levels.roof=box.min.y;
+        if(level===1 && part.floor)levels.upper=Math.min(levels.upper??Infinity,box.max.y);
+        if(level===-1 && part.floor)levels.lower=Math.min(levels.lower??Infinity,box.max.y);
+        if(level===0 && part.floor && Math.abs(box.max.y-b.state.blocks[index].y/1000)<.001)levels.deck=box.min.y;
+        this.storeys.set(index,levels);
+      }
       if("sliding" in part && part.sliding){this.moving.push(index);continue;}
       if(!part.detail)continue;
       const {box}=part,m=plans[part.index].matrix;
@@ -586,6 +635,7 @@ export class RoomLight {
       const count=sources.length+b.roomGeometry.parts.length;
       this.gathering=new Float32Array(count*roomStride);
       this.colors=new Uint32Array(count);
+      this.storeys.clear();
       this.details=this.extras=this.moving.length=0;
       this.cursor=0;
       this.looking=0;
@@ -683,13 +733,20 @@ export class RoomLight {
     const focus=this.detail?nearest:undefined;
     // During travel update direct shadows first. Settle the diffuse
     // field at rest without starving the renderer on a long motion.
-    const holdField=!!bounce && now<this.refresh && this.live?.bounce===bounce &&
+    const probe=b.coatings.reflection;
+    const capturing=this.reflections && probe?.auto && !probe.auto.error &&
+      (probe.auto.published!==this.solved || probe.uniforms.roomMix.value<1);
+    if(capturing)this.lastCapture=now;
+    const sampling=!!this.pending?.holdField && this.pending===last;
+    const holdField=!!bounce && (sampling || now<this.refresh) && this.live?.bounce===bounce &&
+      this.live.host===this.host && this.live.sun===sun && !moved &&
+      (sampling || !this.live.holdField || now-this.motionStart<2400 || now-this.lastCapture<500) &&
       (this.gates!==this.live.gates || this.glass!==this.live.glass || !!this.live.holdField);
     if(!last || moved || bounce!==last.bounce || sun!==last.sun || this.gates!==last.gates || this.glass!==last.glass ||
         last.focus!==focus || last.host!==this.host || holdField!==last.holdField){
       const lamps=this.lamps.slice(0,lights.length).map((a):RoomLamp=>[...a]);
       const fit=this.detail && sun && this.bounds ? roomFit(sun,this.bounds) : undefined;
-      this.wanted={room:++this.sequence,fit,focus,holdField,host:this.host,interior:this.bounds,glass:this.glass,boxes,colors:this.colors,bounce,gates:this.gates,lamps,sun,owners:Array.from(b.roomOwners)};
+      this.wanted={room:++this.sequence,fit,focus,holdField,host:this.host,interior:this.bounds,glass:this.glass,structureCount:sources.length,boxes,colors:this.colors,bounce,gates:this.gates,lamps,sun,owners:Array.from(b.roomOwners)};
     }
     const wanted=this.wanted!;
     // Hand over through the shared lattice while the next job runs.
@@ -717,6 +774,7 @@ export class RoomLight {
       this.submit(wanted);
     }
     if(!this.live)return;
+    if(u.fgRoomFade.value<1)u.fgRoomFade.value=T.MathUtils.smoothstep(now-this.firstLight,0,500);
     u.fgRoomInverse.value.copy(model.matrixWorld).invert();
     u.fgRoomOn.value=this.enabled;
     u.fgRoomIndirect.value=this.bounce && !!this.live.bounce;
