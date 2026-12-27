@@ -256,4 +256,5 @@ it("reuses a Tree Gen wood beside a sculpt and lifts only the reached roots on u
     expect(b.planting.clear(-8,h/1000,-.001,1.65)).toBe(false);
   }
   expect(snapshot(b)).toEqual(before);
-});
+// It builds two whole Tree Gen designs, which takes a busy computer over 5 s. What stands where is checked, not how fast.
+},20_000);
