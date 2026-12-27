@@ -183,11 +183,22 @@ export class ChrWalk {
         // before advancing the clock, or one edge can trigger repeated lifts.
         const limit =
           leg.halfDepth > 0 ? Math.max(this.length * 0.58, half + leg.halfDepth) : Math.min(half + 0.12, outOfReach);
+        // Wide-set legs start out half stretched. Lift one before its hip
+        // travels further than it can reach, or its foot would be dragged.
+        const taut =
+          this.feet.length > 4 &&
+          Math.hypot(
+            r.x + pivot.x * c + pivot.z * s - foot.at.x,
+            r.y + pivot.y - this.drop - foot.at.y - leg.sole,
+            r.z + pivot.z * c - pivot.x * s - foot.at.z,
+          ) >
+            this.length * 0.93;
         if (
-          moving
+          !taut &&
+          (moving
             ? offset < g.duty &&
               ((up >= this.feet.length / 2 && (leg.halfDepth === 0 || away < this.length * 0.74)) || away <= limit)
-            : !settle || up >= this.feet.length / 2
+            : !settle || up >= this.feet.length / 2)
         )
           continue;
         if (moving && offset < g.duty) {
