@@ -9,6 +9,17 @@ export function localAsset(input:RequestInfo|URL,origin:string,options?:RequestI
   return (method==="GET"||method==="HEAD")&&(url.origin===origin&&url.protocol==="https:"||url.protocol==="data:"||url.protocol==="blob:"&&url.origin===origin);
 }
 
+/** Whoever comes here in a headset stays in it: of an arrival only that one word is kept, written anew. */
+export function stayInVr(hash:string){
+  try{
+    const value=new URLSearchParams(hash.slice(1)).get("nswp");
+    if(!value||value.length>16384)return "";
+    const said=JSON.parse(atob(value.replace(/-/g,"+").replace(/_/g,"/")));
+    if(said?.immersive!==true||!/^nswp\/arrival\/[\w.]{1,12}$/.test(said.v))return "";
+    return "#nswp="+btoa(JSON.stringify({v:said.v,immersive:true})).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  }catch{return "";}
+}
+
 // Installed before the kit loads. Same-origin static reads only. The page
 // policy independently limits subresources, workers and frames.
 export function localOnly(){
@@ -25,7 +36,7 @@ export function localOnly(){
   // This is a standalone visit. Accept no remote identities, rooms,
   // destinations, editing instructions or recipes from an arrival.
   Reflect.deleteProperty(window,"__nswpTrial");
-  history.replaceState(null,"",location.pathname);
+  history.replaceState(null,"",location.pathname+stayInVr(location.hash));
 }
 
 export function permitted(id:string,section:string){

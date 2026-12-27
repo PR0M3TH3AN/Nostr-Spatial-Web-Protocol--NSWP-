@@ -17,7 +17,8 @@ import {recipeText} from "../src/voxel/recipe.js";
 import {stairPlan} from "../src/voxel/storeys.js";
 import {previewLevel,start} from "../src/preview-levels.js";
 import {SpeedRun,order,stops,summary} from "../src/preview-speed.js";
-import {localControls,localOnly,permitted} from "../src/preview-offline.js";
+import {localControls,localOnly,permitted,stayInVr} from "../src/preview-offline.js";
+import {buildArrivalUrl} from "@nswp/core";
 import {furnitureModels} from "../src/furniture-models.js";
 import {assetId} from "../src/studio-assets.js";
 import {furnitureTitle} from "../src/furniture-labels.js";
@@ -49,6 +50,13 @@ it("refuses sign-in, remote actions, writes and relay connections before transpo
   expect(run).not.toHaveBeenCalled();
   c.add({id:"forge-undo",section:"forge"});
   expect(c.run("forge-undo")).toBe(true);
+});
+it("keeps a visitor in VR and nothing else of how they came",()=>{
+  const url=(a:object)=>new URL(buildArrivalUrl("https://preview.test/",a as never)).hash;
+  const read=(hash:string)=>JSON.parse(atob(hash.slice(6).replace(/-/g,"+").replace(/_/g,"/")));
+  expect(Object.keys(read(stayInVr(url({immersive:true,from:"https://elsewhere.test"}))))).toEqual(["v","immersive"]);
+  expect(stayInVr(url({immersive:false}))).toBe("");
+  for(const bad of ["","#nswp=","#nswp=%%%","#root=abc"])expect(stayInVr(bad)).toBe("");
 });
 it.each(["cabin","bunker"] as const)("walks the furnished %s flights and checks every test landing",async(place)=>{
   const r=await previewLevel(place),s=r.studio!,b=s.blocks[place==="cabin"?0:4];

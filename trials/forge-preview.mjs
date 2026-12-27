@@ -129,6 +129,18 @@ try{
     await shot("07-desk");
     await walk(4,"below");
     assert.equal(await page.evaluate(()=>window.__previewTrial.menu.level),"bunker");
+    if(xr){
+      // The row in the Forge brings people here with their headset on: no press may be needed.
+      const arrival=Buffer.from(JSON.stringify({v:"nswp/arrival/0.3",immersive:true})).toString("base64url");
+      const next=await ctx.newPage();
+      next.on("pageerror",e=>errors.push(e.stack??e.message));
+      await next.goto(origin+"/#nswp="+arrival);
+      await next.waitForFunction(()=>window.__previewTrial?.editor.ready&&window.__nswpTest.state.xr==="presenting",null,{timeout:18000});
+      await next.waitForTimeout(500);
+      await next.screenshot({path:join(SHOTS,"forge-preview-headset-08-arrived.png")});
+      assert.equal(await next.evaluate(()=>location.hash),"");
+      await next.close();
+    }
     if(xr)assert.equal(await page.evaluate(()=>window.__nswpTest.state.xr),"presenting");
     assert.deepEqual(errors,[]);
     const seconds=(Date.now()-started)/1000;
