@@ -802,8 +802,14 @@ export class Workshop {
       this.time.value += dt;
       return;
     }
-    if (renderer)
-      this.probe.step(renderer, this.model, dt, () => [...this.b.captureObjects(), ...this.solids], this.b.water.sky);
+    if (renderer) {
+      // The probe's key light has its own direction. Keep all six faces
+      // independent of the visitor's current patch of sunlight.
+      const room = this.b.coatings.shade.rooms.uniforms.fgRoomOn, was = room.value;
+      room.value = false;
+      try { this.probe.step(renderer, this.model, dt, () => [...this.b.captureObjects(), ...this.solids], this.b.water.sky); }
+      finally { room.value = was; }
+    }
     this.marker.visible =
       !playing &&
       this.b.tool === "effect" &&

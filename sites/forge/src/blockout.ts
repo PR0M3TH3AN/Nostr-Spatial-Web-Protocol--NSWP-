@@ -80,7 +80,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   mat.onBeforeCompile = (shader) => {
-    coat?.bind(shader,weatherTile());
+    coat?.bind(shader,weatherTile(),traced ? "traced" : "building");
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
@@ -190,6 +190,8 @@ export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
   get coatings(){return this.cladding;}
+  get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
+  get roomSun() { return this.sun; }
   captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
@@ -964,6 +966,7 @@ export class Blockout {
       m.castShadow=m.receiveShadow=true;
       m.renderOrder=BEFORE_GROUND;
     }
+    this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);

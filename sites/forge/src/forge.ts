@@ -3974,6 +3974,12 @@ export class Forge {
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
       if (this.away) camera.getWorldPosition(this.shroud.position);
+      const rooms = this.blockout.coatings.shade.rooms;
+      if (rooms.enabled) {
+        if (preview || this.bench?.active) rooms.uniforms.fgRoomOn.value = false;
+        else if (this.ready && !this.refining && !this.fx.stroke && this.group.visible)
+          rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
+      }
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.

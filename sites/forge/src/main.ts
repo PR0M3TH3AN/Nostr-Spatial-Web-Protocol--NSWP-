@@ -294,6 +294,12 @@ void startWorld({
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        const rooms = forge.blockout.coatings.shade.rooms;
+        kit.controls.add({
+          id: "fg-access-room-contrast", section: visiting ? "travel" : "world-settings",
+          label: "Room contrast · This visit", on: () => rooms.enabled,
+          act() { rooms.enabled = !rooms.enabled; },
+        });
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!visiting) {
