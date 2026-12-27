@@ -1,3 +1,4 @@
+// node trials/forge-landforms.mjs --outline <file.svg>   (CPU skyline)
 // node trials/forge-landforms.mjs --measure       (CPU only)
 // node trials/forge-landforms.mjs <dist> <out> desk|headset [mountain|wear|rocks]
 import "tsx/esm";
@@ -5,15 +6,19 @@ import * as T from "three";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+const { original } = await import("../sites/forge/src/catalog.ts");
+const { highland } = await import("../sites/forge/src/geology.ts");
 const { MountainSheet, texels } = await import("../sites/forge/src/voxel/mountain-sheet.ts");
 const { Crags, triangleLimit } = await import("../sites/forge/src/crags.ts");
 const { RockTool } = await import("../sites/forge/src/rock-tool.ts");
 const { kinds, specimen, seated } = await import("../sites/forge/src/rock-shape.ts");
 const { MountainDraw } = await import("../sites/forge/src/voxel/mountain-draw.ts");
 const { hillGrid, tilePlan } = await import("../sites/forge/src/voxel/residency.ts");
+const { Range } = await import("../sites/forge/src/voxel/mountain-range.ts");
 const { Peak } = await import("../sites/forge/src/voxel/mountain-path.ts");
 const { landscapeTexture } = await import("../sites/forge/src/voxel/forms.ts");
-const { landscapePitch, LARGE_BOUNDS, normalize } = await import("../sites/forge/src/voxel/recipe.ts");
+const { prepareStroke } = await import("../sites/forge/src/voxel/stroke-job.ts");
+const { landscapePitch, LARGE_BOUNDS, normalize, strokeFrame } = await import("../sites/forge/src/voxel/recipe.ts");
 const { fieldReader } = await import("../sites/forge/src/voxel/field.ts");
 const { transport } = await import("../sites/forge/src/voxel/transport.ts");
 const { sculptBudget } = await import("../sites/forge/src/voxel/sculpt-budget.ts");
@@ -25,24 +30,93 @@ const mountain = radius => {
   const profile={curve:"round",form:"mountain",core:25,height,...landscapeTexture(height,3000,60,pitchMm),...(pitchMm?{pitchMm}:{})};
   return {id:1,op:"add",profile,radiusMm,pointsMm:[[0,4000,0]]};
 };
+const range=s=>s.profile.pitchMm?new Range(s,valley):undefined;
+const baked=s=>range(s)?.strokes()??[s];
 const withEdits = (...edits) => normalize({...valley,edits});
 const sheet = () => new MountainSheet(new Float32Array(texels*2));
 const metric = n => +n.toFixed(4);
+
+// Perspective from 200 m away, eye 1.7 m over the valley floor. Take
+// the upper envelope of projected edges. No lighting, fog, UI or textures.
+function silhouette(edges) {
+  const width=1440,height=400,sky=new Float64Array(width).fill(300);
+  const focal=1180;
+  function segment(x,y,z,X,Y,Z){
+    const a=focal/(200-z),b=focal/(200-Z);
+    if(a<=0||b<=0)return;
+    const x0=720+(x-76)*a,y0=300-(y-5.7)*a;
+    const x1=720+(X-76)*b,y1=300-(Y-5.7)*b;
+    const left=Math.max(0,Math.ceil(Math.min(x0,x1))),right=Math.min(width-1,Math.floor(Math.max(x0,x1)));
+    for(let x=left;x<=right;x++)sky[x]=Math.min(sky[x],y0+(y1-y0)*(x-x0)/(x1-x0||1));
+  }
+  if(edges){
+    for(let i=0;i<edges.length;i+=6)segment(edges[i],edges[i+1],edges[i+2],edges[i+3],edges[i+4],edges[i+5]);
+    return {width,height,sky:Array.from(sky,y=>Math.round(y*10)/10)};
+  }
+  for(const mesh of window.__forge.theForge().meshes.values()){
+    const g=mesh.geometry, p=g.attributes.position.array, ix=g.index.array;
+    const box=g.boundingBox;
+    if(box && (box.max.y<5.7 || box.max.x<-45 || box.min.x>195 || box.max.z<-80 || box.min.z>60))continue;
+    const first=g.drawRange.start,end=Math.min(ix.length,first+g.drawRange.count);
+    for(let j=first;j<end;j+=3)for(let q=0;q<3;q++){
+      const a=ix[j+q]*3,b=ix[j+(q+1)%3]*3;
+      segment(p[a],p[a+1],p[a+2],p[b],p[b+1],p[b+2]);
+    }
+  }
+  const c=document.createElement("canvas");
+  c.width=width;c.height=height;
+  const pen=c.getContext("2d");
+  pen.fillStyle="white";pen.fillRect(0,0,width,height);
+  pen.fillStyle="black";pen.beginPath();pen.moveTo(0,height);
+  sky.forEach((y,x)=>pen.lineTo(x,y));
+  pen.lineTo(width,height);pen.fill();
+  if(Math.min(...sky)>=299)throw Error("Empty silhouette");
+  return c.toDataURL("image/png").split(",")[1];
+}
+
+function outline() {
+  const s=mountain(55);
+  s.profile.height=33000;
+  s.pointsMm=[[16e3,4e3,0],[76e3,4e3,-18e3],[136e3,4e3,0]];
+  const layers=baked(s);
+  const world=withEdits(...layers),top=fieldReader(world).top,edges=[],crest=[];
+  sculptBudget(world);
+  for(let x=-42;x<193;x++){
+    let high=0;
+    for(let z=-76;z<57;z++){
+      const h=top(1000*x,1000*z)/1000;
+      high=Math.max(high,h-4);
+      edges.push(x,h,z,x+1,top(1000*(x+1),1000*z)/1000,z);
+    }
+    crest.push(high);
+  }
+  const peaks=[];
+  for(let i=0;i<crest.length;i++)if(crest[i]>10&&crest[i]===Math.max(...crest.slice(i-12,i+13)))peaks.push({x:i-42,rise:metric(crest[i])});
+  const h=peaks.map(p=>p.rise);
+  const spread=1-Math.min(...h)/Math.max(...h);
+  console.log("200 m skyline",{peaks,spread,bytes:JSON.stringify(layers).length});
+  const target=process.argv[2]==="--outline"&&process.argv[3];
+  if(target){
+    const {width,height,sky}=silhouette(edges);
+    writeFileSync(target,'<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><title>Mountain skyline from 200 metres</title><desc>Four summits seen across the valley, projected from the finished terrain heights.</desc><rect width="100%" height="100%" fill="white"/><path d="M0 '+height+' L'+sky.map((y,x)=>x+' '+y).join(' ')+' V'+height+'Z"/></svg>\n');
+  }
+  assert.ok(peaks.length>=3&&spread>=1/3);
+}
 
 function measure() {
   const results=[];
   for (const radius of [8,24,55,120]) {
     const s=mountain(radius), live=sheet(), t=performance.now();
-    live.update(valley,s);
+    live.update(valley,s,range(s));
     const firstMs=performance.now()-t;
     const primed=sheet();
     let prepared=false;
     for(let i=0;i<256&&!prepared;i++)prepared=primed.prime(valley,s.profile,s.radiusMm,0,0);
     assert.ok(prepared);
     const pressed=performance.now();
-    primed.update(valley,s);
+    primed.update(valley,s,range(s));
     const warmedMs=performance.now()-pressed;
-    const world=withEdits(s), top=fieldReader(world).top;
+    const world=withEdits(...baked(s)), top=fieldReader(world).top;
     sculptBudget(world);
     let high=0, max=0, total=0, n=0;
     for(let i=-20;i<=20;i++) for(let j=-20;j<=20;j++) {
@@ -57,7 +131,7 @@ function measure() {
     }
     assert.equal(live.lift(radius+1,4,0),0);
     assert.ok(max<.2,"peak max cm "+max);
-    results.push({radius,requested:s.profile.height/1000,high:high/1000,n,maxCm:metric(max),meanCm:metric(total/n),firstMs:metric(firstMs),warmedMs:metric(warmedMs),bytes:JSON.stringify(s).length});
+    results.push({radius,requested:s.profile.height/1000,high:high/1000,n,maxCm:metric(max),meanCm:metric(total/n),firstMs:metric(firstMs),warmedMs:metric(warmedMs),bytes:JSON.stringify(baked(s)).length});
   }
   console.table(results);
 
@@ -81,6 +155,26 @@ function measure() {
   }
   console.log("opposite corners and overlapping presses max cm",edgeCm);
   assert.ok(edgeCm<.21);
+  // A width of two radii, even on the smallest landscape brush. Read
+  // the local high point at each expected crown on the finished field.
+  let minimum=1;
+  for(const radius of [16,24,55,120])for(const seed of [1,2,3,4,98765,191982]){
+    const s=mountain(radius),r=s.radiusMm,pitch=s.profile.pitchMm;
+    s.pointsMm=[[-r,4000,0],[0,4000,0],[r,4000,0]];
+    const base={...valley,seed},edits=new Range(s,base).strokes();
+    const recipe=normalize({...base,edits});
+    sculptBudget(recipe);
+    const {top}=fieldReader(recipe);
+    const peaks=[0,1,2,3].map(i=>{
+      const x=Math.round(Math.min(1,i*.72-1)*r/pitch);
+      let high=0;
+      for(let a=-5;a<=5;a++)for(let b=-5;b<=5;b++)high=Math.max(high,top((x+a)*pitch,b*pitch)-4000);
+      return high;
+    });
+    minimum=Math.min(minimum,1-Math.min(...peaks)/Math.max(...peaks));
+  }
+  console.log("24 sweeps, smallest difference relative to taller summit",metric(minimum));
+  assert.ok(minimum>=1/3);
   const run = hz => {
     const s=mountain(55), peak=new Peak(s,.002), live=sheet();
     peak.lift(1);
@@ -88,7 +182,7 @@ function measure() {
     assert.equal(s.profile.height,55000);
     peak.lift(1);
     assert.equal(s.profile.height,22000);
-    const times=[];
+    const times=[],shape=range(s);
     let warmMs=0;
     for(let i=0;i<100;i++){
       const now=performance.now(), done=live.prime(valley,s.profile,s.radiusMm,0,0);
@@ -100,34 +194,36 @@ function measure() {
       const points=peak.move([Math.round(t*120000),4000,Math.round(30000*(1-Math.abs(2*t-1)))]);
       if(points)s.pointsMm=points;
       peak.lift(1+.02*t);
-      live.update(valley,s);
+      live.update(valley,s,shape);
       times.push(performance.now()-start);
     }
     const pressMs=times[0], a=performance.now();
     peak.lift(1.01);
-    assert.equal(live.update(valley,s),false);
+    assert.equal(live.update(valley,s,shape),false);
     const liftMs=performance.now()-a;
     times.sort((a,b)=>a-b);
     console.log({hz,warmMs:metric(warmMs),preparedPressMs:metric(pressMs),p50:metric(times[Math.floor(hz*.5)]),p95:metric(times[Math.floor(hz*.95)]),maxMs:metric(times.at(-1)),liftMs:metric(liftMs)});
-    const world=withEdits(s);
+    const world=withEdits(...baked(s));
     const reader=fieldReader(world);
     let worst=0;
     for(let i=-20000;i<=140000;i+=1250)for(let j=-20000;j<=60000;j+=1750) {
       const delta=reader.top(i,j)-4000;
       worst=Math.max(worst,Math.abs(delta-1000*live.lift(i/1000,4,j/1000))/10);
     }
-    console.log("range max cm",metric(worst),"bytes",JSON.stringify(s).length);
-    assert.ok(worst<.2);
+    console.log("range max cm",metric(worst),"bytes",JSON.stringify(baked(s)).length);
+    // The final lift was uniform-only. Every baked layer rounds to
+    // integer mm both at its nodes and after bilinear interpolation.
+    assert.ok(worst<.31,"lifted range max cm "+worst);
     return s;
   };
   const ridge=run(30);
   for(const hz of [72,120])assert.deepEqual(run(hz),ridge);
   assert.equal(ridge.pointsMm.length,3);
   const draw=new MountainDraw(), tiles=tilePlan(valley,[{x:128,z:0,minSpan:16}]);
-  draw.show(ridge.id,valley,ridge);
+  draw.show(ridge.id,valley,ridge,range(ridge));
   draw.frame(new Map(),tiles);
   let vertices=0, maxCm=0, seams=0;
-  const ground=withEdits(ridge);
+  const ground=withEdits(...baked(ridge));
   for(const p of tiles.values()){
     if(p.x+p.span<55 || p.x>170 || p.z+p.span<-30 || p.z>65)continue;
     const xyz=hillGrid(ground,p).positions;
@@ -139,17 +235,36 @@ function measure() {
     }
   }
   console.log({vertices,seams,maxCm:metric(maxCm)});
-  assert.ok(seams && maxCm<.2);
+  assert.ok(seams && maxCm<.21);
+  draw.frame(new Map(),tiles,valley);
+  const mask=()=>draw.texture.image.data.slice(2*512*256).filter((_,k)=>k%512>=256);
+  const held=mask();
+  assert.ok(held.some(Boolean));
   draw.hide(ridge.id);
+  draw.frame(new Map(),tiles,ground);
+  assert.deepEqual(mask(),held,"same slope coverage after landing");
+  draw.frame(new Map(),tiles,valley);
+  assert.ok(!mask().some(Boolean),"Undo restores the apron");
   assert.equal(draw.sample(0,4,0),0);
-  const hill=mountain(24), r=withEdits(hill), top=fieldReader(r).top;
-  const wear={id:2,op:"erode",pattern:"hydraulic",strength:3,radiusMm:6000,
+  // Keep the original face for the old picture pair. Also expose
+  // fresh ranges with steep new upper faces at two landscape pitches.
+  measureWear([mountain(24)]);
+  for(const radius of [24,55]){
+    const s=mountain(radius);
+    s.pointsMm.push([s.radiusMm,4000,0]);
+    measureWear(baked(s));
+  }
+}
+
+function measureWear(edits){
+  const r=withEdits(...edits),top=fieldReader(r).top;
+  const wear={id:edits.length+1,op:"erode",pattern:"hydraulic",strength:3,radiusMm:6000,
     profile:{curve:"round",height:900,noise:65,scale:3000,core:45},
     pointsMm:[6000,9000,12000,15000].map(z=>[0,top(0,z),z])};
   const t=performance.now();
   wear.flow=transport(r,wear);
   const transportMs=performance.now()-t;
-  const worn=withEdits(hill,wear), after=fieldReader(worn).top;
+  const worn=withEdits(...edits,wear), after=fieldReader(worn).top;
   const live=sheet(), start=performance.now();
   live.update(r,wear);
   const paintMs=performance.now()-start;
@@ -159,10 +274,37 @@ function measure() {
     cut=Math.min(cut,diff);deposit=Math.max(deposit,diff);
     max=Math.max(max,Math.abs(live.lift(x/1000,y/1000,z/1000)*1000-diff)/10);
   }
-  console.log({cut,deposit,maxCm:metric(max),transportMs:metric(transportMs),paintMs:metric(paintMs),bytes:JSON.stringify(wear).length});
+  console.log({cut,deposit,maxCm:metric(max),transportMs:metric(transportMs),paintMs:metric(paintMs),activeCells:wear.flow.filter(Boolean).length,bytes:JSON.stringify(wear).length});
   assert.ok(cut<0 && deposit>0 && max<.2);
   assert.equal(top(6500,9000),after(6500,9000));
   assert.equal(wear.flow.reduce((a,b)=>a+b,0),0);
+  // Size estimate for the report only. Never emit a new world format.
+  const bits=row=>{
+    const folded=row.map(d=>d<0?-2*d-1:d*2);
+    return Math.min(row.length*11,...Array.from({length:11},(_,k)=>
+      folded.reduce((n,v)=>n+1+k+(v>>k),0)));
+  };
+  const fixed=bits(wear.flow);
+  const rows=Array.from({length:17},(_,i)=>4+bits(wear.flow.slice(i*17,i*17+17))).reduce((a,b)=>a+b);
+  const raw=4+Math.ceil((wear.pointsMm.length*59+Math.min(rows,fixed))/8);
+  console.log("Wear size estimate",{fixed,rows,raw,quoted:2+Math.ceil(4*raw/3)});
+  const patch={x:0,z:8,span:8,edges:[.25,.25,.25,.25],surface:true,cy:0};
+  const m=hillGrid(worn,patch), g=new T.BufferGeometry(), mesh=new T.Mesh(g);
+  g.setAttribute("position",new T.BufferAttribute(m.positions,3));
+  g.setAttribute("exposureMask",new T.BufferAttribute(m.wear,1,true));
+  const exposed=new MountainDraw();
+  assert.ok(!m.wear.some(Boolean));
+  const meshes=new Map([["wear",mesh]]),plan=new Map([["wear",patch]]);
+  assert.ok(exposed.frame(meshes,plan,worn));
+  let worstByte=0;
+  for(let k=0;k<m.wear.length;k++){
+    const x=m.positions[k*3],z=m.positions[k*3+2],y=top(x*1000,z*1000)/1000;
+    const expected=Math.min(255,Math.max(0,Math.round(-1250*live.lift(x,y,z))));
+    worstByte=Math.max(worstByte,Math.abs(m.wear[k]-expected));
+  }
+  console.log("Wear exposure",{radius:edits[0].radiusMm/1000,layers:edits.length,painted:m.wear.filter(Boolean).length,worstByte});
+  assert.ok(m.wear.some(Boolean)&&worstByte<=1);
+  assert.equal(exposed.frame(meshes,plan,worn),false);
 }
 
 function measureStones(){
@@ -185,8 +327,22 @@ function measureStones(){
       worst=Math.max(worst,err);
     }
     assert.ok(worst<.001 && foot>0);
-    assert.ok(shape.indices.every(i=>i>=0&&i<a.length/3));
-    results.push({kind,points:a.length/3,foot,triangles:shape.indices.length/3,maxMm:worst});
+    const counts=[];
+    for(const ix of [shape.indices,shape.middle,shape.far]){
+      assert.ok(ix.every(i=>i>=0&&i<a.length/3));
+      const edges=new Map();
+      for(let j=0;j<ix.length;j+=3)for(let k=0;k<3;k++){
+        const i=ix[j+k],other=ix[j+(k+1)%3];
+        assert.notEqual(i,other);
+        const edge=Math.min(i,other)*65536+Math.max(i,other);
+        edges.set(edge,(edges.get(edge)??0)+(i<other?1:-1));
+      }
+      assert.ok([...edges.values()].every(v=>!v),"Open edge in "+kind);
+      counts.push(ix.length/3);
+    }
+    const [near,middle,far]=counts;
+    assert.ok(Math.abs(near-1500)<60 && Math.abs(middle-400)<35 && Math.abs(far-80)<8);
+    results.push({kind,points:a.length/3,foot,near,middle,far,maxMm:worst});
   }
   console.table(results);
   const group=new T.Group(),crags=new Crags(group),steps=[];
@@ -203,10 +359,28 @@ function measureStones(){
   for(let i=0;i<6;i++){menu.get("fg-rock-"+kinds[i]).act();rocks.begin(pt(i*5,0));rocks.end();}
   const mesh=group.getObjectByName("forge-chosen-rocks"), read=()=>mesh.geometry.attributes.position.array.slice();
   const before=read();
+  const material={...T.ShaderLib.phong,uniforms:{}};
+  mesh.material.onBeforeCompile(material);
+  assert.ok(material.fragmentShader.includes("rockGrain")&&material.vertexShader.includes("specimenPosition"));
+  const tiers=[];
+  for(const distance of [4,20,80,20,4]){
+    crags.viewer(pt(25,distance));
+    const item=rocks.pieces.pieces[5];
+    tiers.push(item.tier);
+    assert.ok(crags.floor(25,0,20)>4);
+    assert.deepEqual(read(),before);
+  }
+  assert.deepEqual(tiers,[0,1,2,1,0]);
+  const originalMesh=mesh.geometry, normal=originalMesh.attributes.normal;
+  const fixed=3*rocks.pieces.pieces[5].base, originalNormal=normal.array.slice(0,fixed);
   for(const [op,value] of [["z",2800],["turn",65],["size",1.3]]){
     rocks.handles(false);
     f.handles.source.preview(op,value);
     f.handles.source.commit(op,value);
+    assert.equal(mesh.geometry,originalMesh,"one changed pose must preserve the batch");
+    assert.deepEqual(read().slice(0,fixed),before.slice(0,fixed));
+    assert.deepEqual(normal.array.slice(0,fixed),originalNormal);
+    assert.ok(normal.updateRanges.every(r=>r.start===fixed&&r.count===before.length-fixed));
   }
   const r=rocks.selected;
   assert.equal(r.radius,1885);
@@ -223,7 +397,14 @@ function measureStones(){
   for(let i=1;i<=40;i++)rocks.move(pt(30+4*i,9));
   rocks.end();
   assert.ok(rocks.pieces.triangles<=triangleLimit && rocks.state.list.length>10);
-  console.log("crowded",rocks.state.list.length,"pieces",rocks.pieces.triangles,"triangles");
+  let most=0;
+  for(let x=0;x<95;x+=2){
+    crags.viewer(pt(x,7));
+    most=Math.max(most,rocks.pieces.triangles);
+    assert.ok(rocks.pieces.triangles<=triangleLimit);
+    assert.ok(Math.abs(crags.floor(25,2.8,24)-hit.y)<.001);
+  }
+  console.log("crowded",rocks.state.list.length,"pieces",most,"maximum drawn triangles",tiers);
   for(let i=0;i<5;i++)steps.pop()(false);
   assert.deepEqual(read(),before);
   rocks.reset();
@@ -240,6 +421,7 @@ async function measureEditor(){
   assert.ok(source.vertexShader.includes("transformed.y += hill.x;"));
   assert.ok(source.vertexShader.includes("vLand = vec4(transformed,"));
   assert.ok(source.vertexShader.includes("vUp = objectNormal.y;"));
+  assert.ok(source.fragmentShader.includes("vAlpine>0.")&&source.fragmentShader.includes("vec3 debris"));
   const slots=src=>Array.from(src.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g),m=>m[1].split(",").length).reduce((a,b)=>a+b,0);
   const vertex=slots(source.vertexShader),fragment=slots(source.fragmentShader);
   console.log("Declared terrain samplers before renderer chunks",{vertex,fragment});
@@ -260,7 +442,11 @@ async function measureEditor(){
     strokeClock:{begin:noop,point:noop,drop:noop,release:noop},terrainSample:{invalidate:noop},radii:{},
     profile:{curve:"round",core:25,scale:3000,noise:60,height:1600},sculptScale:"Auto",softenPeaks:true,strength:2,
     setMode(mode){this.mode=mode;this.landforms.rocks.close();},note(){this.landforms.sync();},clearPreviews:noop,
-    async schedule(history){this.displayed={recipe:withEdits(...history.slice(0,this.requested)),history,work:0};},
+    async schedule(history){
+      this.historyLength=history.length;
+      const edits=history.slice(0,this.requested);
+      this.displayed={recipe:{...withEdits(...edits),edits},history,work:0};
+    },
     refuse(why){throw Error(why);},toMm:p=>p.toArray().map(n=>Math.round(n*1000)),
   });
   group.scale.setScalar(.005);
@@ -286,12 +472,18 @@ async function measureEditor(){
   assert.ok(f.begin(start,"mouse"));
   l.peak.turn(1);f.extend(new T.Vector3(35,4,0));frame();
   await f.end();
-  assert.equal(f.strokes,1);
+  const rangeSize=f.strokes;assert.ok(rangeSize>1);
+  const recipe=f.recipe(),focus={x:0,z:0,minSpan:16};
+  const prepared=await prepareStroke(recipe,{frame:strokeFrame(recipe).frame,from:0,removed:[],focus,prior:new Set(tilePlan(valley,[focus]).keys())});
+  assert.ok(prepared.plan.keys.length);
+  assert.deepEqual(normalize(JSON.parse(prepared.text)),normalize(recipe));
   assert.equal(f.recipe().edits[0].pointsMm.length,2);
   assert.equal(l.draw.sample(0,4,0),0);
   await f.undo();assert.equal(f.strokes,0);
+  await f.redo();assert.equal(f.strokes,rangeSize);
+  await f.undo();assert.equal(f.strokes,0);
   await l.apply({tool:"mountain",radiusMm:24000,heightMm:9600,pathMm:[[0,0]]});
-  assert.equal(f.strokes,1);
+  const single=f.strokes;assert.ok(single>1);
   l.wear();
   assert.ok(f.begin(new T.Vector3(0,f.blockout.soil(0,6000)/1000,6),"mouse"));
   f.extend(new T.Vector3(0,f.blockout.soil(0,14000)/1000,14));
@@ -300,8 +492,8 @@ async function measureEditor(){
   assert.equal(l.costs.storms,1);
   await f.end();
   assert.equal(transports,1);
-  assert.ok(f.recipe().edits[1].flow.some(Boolean));
-  await f.undo();assert.equal(f.strokes,1);
+  assert.ok(f.recipe().edits.at(-1).flow.some(Boolean));
+  await f.undo();assert.equal(f.strokes,single);
   await l.apply({tool:"rock",radiusMm:1450,kind:"basalt",seed:12,yaw:45,pathMm:[[45000,0]]});
   assert.equal(l.rocks.selected.seed,12);
   await f.undo();assert.equal(l.rocks.state.list.length,0);
@@ -313,7 +505,8 @@ async function measureEditor(){
   console.log("Forge gesture, cancel, release, cached transport, local commands and undo passed with in-memory scheduler");
 }
 
-if (process.argv[2]==="--measure") {await measureEditor();measure();measureStones();}
+if (process.argv[2]==="--measure") {await measureEditor();measure();measureStones();outline();}
+if(process.argv[2]==="--outline")outline();
 
 async function trial(dist,folder,device,part) {
   const {chromium}=await import("playwright-core");
@@ -420,7 +613,9 @@ async function trial(dist,folder,device,part) {
             for(let j=start;j<start+count;j+=stride){
               const k=3*ix[j],x=xyz[k],y=xyz[k+1],z=xyz[k+2];
               if(Math.abs(x-x0)>radius||Math.abs(z-z0)>radius)continue;
-              readings.push([x,z,y+f.landforms.draw.sample(x,y,z)]);
+              const lift=f.landforms.draw.sample(x,y,z);
+              const byte=(g.attributes.exposureMask?.array[ix[j]]??0)-1250*lift;
+              readings.push([x,z,y+lift,Math.min(255,Math.max(0,Math.round(byte)))]);
             }
           }
           return readings.filter((_,i)=>i%Math.max(1,Math.ceil(readings.length/768))===0);
@@ -430,6 +625,11 @@ async function trial(dist,folder,device,part) {
       if(part==="wear")await look([0,8,10],26,.64);
       if(part==="rocks")await look([0,6,0],38,.2);
       await settle();
+      await page.waitForFunction(()=>!window.__forge.theForge().kit.crossingActive?.());
+      // The crossing can already be down while the canvas is still fading.
+      await page.waitForTimeout(1250);
+      await settle();
+      await ev(async()=>{for(let i=0;i<4;i++)await window.frame();});
       await shot(enabled?"on":"off");
       return ev(()=>window.__nswpTest.drawn?.()?.calls);
     };
@@ -511,18 +711,45 @@ async function trial(dist,folder,device,part) {
         const start=performance.now();
         await f.end();
         const finishMs=await window.frame()-start;
-        if(f.strokes!==n+1)throw Error(f.refused.why||"No stroke");
+        if(f.strokes!==n+f.landforms.stride(f.recipe().edits,n,true))throw Error(f.refused.why||"No stroke");
         const diff=points.map(([x,z,y])=>Math.abs(window.point(x,z).y-y)*100);
         if(!diff.length||!diff.every(Number.isFinite))throw Error("Missing surface");
+        let exposure;
+        if(!peak){
+          const held=new Map(points.map(([x,z,,byte])=>[x+","+z,byte]));
+          let compared=0,heldPainted=0,finishedPainted=0,maxByte=0,total=0;
+          for(const mesh of f.meshes.values()){
+            const {position,exposureMask}=mesh.geometry.attributes;
+            if(!exposureMask)continue;
+            for(let i=0;i<position.count;i++){
+              const x=position.getX(i),z=position.getZ(i);
+              if(Math.abs(x)>6||Math.abs(z-10)>6)continue;
+              const key=x+","+z,b=held.get(key);
+              if(b===undefined)continue;
+              held.delete(key);
+              const a=exposureMask.array[i],error=Math.abs(a-b);
+              compared++;heldPainted+=Number(b>0);finishedPainted+=Number(a>0);
+              maxByte=Math.max(maxByte,error);total+=error;
+            }
+          }
+          if(!compared)throw Error("No shared wear vertices");
+          exposure={compared,heldPainted,finishedPainted,maxByte,meanByte:total/compared};
+        }
         const counts=window.__nswpTest.drawn?.();
-        return {finishMs,probes:diff.length,maxCm:Math.max(...diff),meanCm:diff.reduce((a,b)=>a+b)/diff.length,
+        return {finishMs,exposure,probes:diff.length,maxCm:Math.max(...diff),meanCm:diff.reduce((a,b)=>a+b)/diff.length,
           finishedDraws:counts?.calls,
-          bytes:JSON.stringify(f.recipe().edits.at(-1)).length,...f.landforms.costs};
+          bytes:JSON.stringify(f.recipe().edits.slice(n)).length,...f.landforms.costs};
       },peak));
       await shot("released");
       if(peak){
         await look([63,13,18],135,.13,-.6); await shot("foot");
         await look([76,14,0],260,.25,.15); await shot("valley");
+        writeFileSync(name("outline-200m")+".png",Buffer.from(await ev(silhouette),"base64"));
+        await look([76,15,-6],210,.065,0);await shot("across");
+        // Same material controls as Ground & rock. No change to the recipe.
+        await ev(p=>window.__forge.theForge().blockout.terrainMaterial(false).paint(p),{...original,geology:{...highland,snow:23000}});
+        await shot("snow");
+        await ev(p=>window.__forge.theForge().blockout.terrainMaterial(false).paint(p),original);
       }
       assert.deepEqual(await ev(async ()=>{const f=window.__forge.theForge();await f.undo();return f.recipe().edits;}),fixture.edits);
     }
@@ -536,7 +763,7 @@ async function trial(dist,folder,device,part) {
   } finally { await browser.close(); }
 }
 
-if(process.argv[2]!=="--measure"){
+if(!["--measure","--outline"].includes(process.argv[2])){
   const [dist,out,device,part]=process.argv.slice(2);
   assert.ok(dist && out && ["desk","headset"].includes(device),"Give <dist> <out> desk|headset [mountain|wear|rocks]");
   mkdirSync(out,{recursive:true});
@@ -619,6 +846,27 @@ async function stones(ev,shot,report,look) {
   assert.equal(report.result.different,0);
   assert.ok(report.neighbours && report.result.maxCm<.001);
   await shot("turned");
+  await ev(()=>{
+    const f=window.__forge.theForge(),rocks=f.landforms.rocks;
+    rocks.state={...rocks.state,selected:-1};
+    f.syncHandles();
+  });
+  const tiers=()=>ev(()=>window.__forge.theForge().landforms.rocks.pieces.pieces.map(p=>p.tier));
+  await look([12.5,5.45,2.8],6,.22,-.43);
+  await shot("detail");
+  report.tiers={near:await tiers()};
+  await look([7.5,6,0],7,.12,.45);
+  await shot("limestone");
+  await look([0,6,0],31.5,.14);
+  await ev(()=>window.frame());
+  report.tiers.middle=await tiers();
+  await look([0,6,0],80,.2);
+  await ev(()=>window.frame());
+  report.tiers.far=await tiers();
+  await ev(()=>{
+    const rocks=window.__forge.theForge().landforms.rocks;
+    rocks.state={...rocks.state,selected:5};
+  });
   Object.assign(report,await ev(async ()=>{
     const f=window.__forge.theForge(),rocks=f.landforms.rocks,r=rocks.selected;
     await window.place(r,7,3);

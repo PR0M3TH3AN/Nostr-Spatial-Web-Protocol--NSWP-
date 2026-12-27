@@ -5,10 +5,11 @@ import type { Tile } from "./residency.js";
 import { Vector3, type Mesh } from "three";
 import { kinds, type Kind } from "../rock-shape.js";
 import { RockTool } from "../rock-tool.js";
+import { Range } from "./mountain-range.js";
 import { Peak } from "./mountain-path.js";
 import { MountainDraw } from "./mountain-draw.js";
 
-export type Pass = { pull: number; stroke: Stroke; base: Recipe; peak?: Peak; startY?: number; shown?: Stroke };
+export type Pass = { pull: number; stroke: Stroke; base: Recipe; peak?: Peak; range?:Range; startY?: number; shown?: Stroke };
 export type LandformCommand = {
   pathMm: [number,number][];
   radiusMm: number;
@@ -26,6 +27,21 @@ export class Landforms {
   private height?: number;
   private setHeight?: number;
   private pass?: Pass;
+  // The expanded strokes are a unit for this visit. Never infer a group
+  // from adjacent strokes in an old save, even with consecutive ids.
+  private readonly groups=new WeakMap<Stroke,Stroke[]>();
+  group(list:Stroke[]){
+    if(list.length>1){
+      this.groups.set(list[0],list);
+      this.groups.set(list.at(-1)!,list);
+    }
+  }
+  stride(history:Stroke[],at:number,redo=false){
+    const group=this.groups.get(history[redo?at:at-1]);
+    if(!group)return 1;
+    const from=redo?at:at-group.length;
+    return group.every((s,i)=>s===history[from+i])?group.length:1;
+  }
   private waiting?: Storm;
   private storm = false;
   private next = 0;
@@ -131,7 +147,9 @@ export class Landforms {
   begin(stroke: Stroke, base: Recipe, pull: number) {
     if (!stroke.profile || stroke.skin) return;
     if (stroke.op === "add" && stroke.profile.form === "mountain") {
-      this.pass = {stroke,base,pull,peak:new Peak(stroke,this.f.group.scale.x,pull)};
+      // Co-op and streamed overlays accept one stroke per proposal.
+      const range=stroke.profile.pitchMm && !this.f.team?.active && !this.f.stream ? new Range(stroke,base) : undefined;
+      this.pass = {stroke,base,pull,range,peak:new Peak(stroke,this.f.group.scale.x,pull)};
     } else if (stroke.pattern === "hydraulic") {
       this.pass = {stroke,base,pull};
     }
@@ -166,9 +184,9 @@ export class Landforms {
       this.storm = false;
     }
   }
-  private paint(base: Recipe, s: Stroke) {
+  private paint(base: Recipe, s: Stroke, range?:Range) {
     const start = performance.now();
-    this.draw.show(s.id,base,s);
+    this.draw.show(s.id,base,s,range);
     this.costs.paintMs = Math.max(this.costs.paintMs,performance.now()-start);
   }
   frame(jobs: MeshJobs, meshes: ReadonlyMap<string,Mesh>, brush: Mesh, tiles?: ReadonlyMap<string,Tile>) {
@@ -181,13 +199,13 @@ export class Landforms {
       this.draw.free?.prime(f.recipe(),{...f.profile,...f.brushTexture(),pitchMm:f.brushPitch},
         Math.round(f.radiusM*1000),brush.position.x,brush.position.z);
     }
-    if (this.pass?.peak) this.paint(this.pass.base,this.pass.stroke);
+    if (this.pass?.peak) this.paint(this.pass.base,this.pass.stroke,this.pass.range);
     if (this.waiting && !this.storm && performance.now() >= this.next) {
       const ask = this.waiting;
       this.waiting = undefined;
       void this.runoff(jobs,ask);
     }
-    return this.draw.frame(meshes,tiles);
+    return this.draw.frame(meshes,tiles,this.f.recipe());
   }
   release() {
     const pass = this.pass;
@@ -195,7 +213,7 @@ export class Landforms {
     this.pass = this.waiting = undefined;
     const s = pass.stroke;
     if (pass.peak) {
-      this.paint(pass.base,s);
+      this.paint(pass.base,s,pass.range);
       // A distant press has reduced strength. Do not write that reduction
       // back into the brush and compound it on the next press.
       const height = Math.min(this.f.heightLimit,Math.round(s.profile!.height/pass.pull));

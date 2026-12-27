@@ -2347,14 +2347,20 @@ export class Forge {
       this.team.propose({ stroke: st.s });
       return;
     }
-    const history = [...r.edits, st.s];
+    const added=live?.range?.strokes() ?? [st.s];
+    const history = [...r.edits, ...added];
     // Reject a bad gesture before it can enter the next press's base. The
     // worker validates the full ordered history and budget before any swap.
     try {
       if (history.length > LIMITS.strokes || st.s.id <= (r.edits.at(-1)?.id ?? 0) ||
-          !normalizeEdits([st.s],landscapeBounds(r.boundsMm,history,!!r.terrain.map),r.district).length) throw Error("Invalid terrain stroke.");
+          normalizeEdits(added,landscapeBounds(r.boundsMm,history,!!r.terrain.map),r.district).length!==added.length) throw Error("Invalid terrain stroke.");
     }
     catch(err){this.clearPreviews();this.refuse((err as Error).message);return;}
+    if(added.length>1){
+      if(added.reduce((sum,s)=>sum+sculptWork(r,s),0)>st.remaining)return this.refuse(SCULPT_LIMIT);
+      this.landforms!.group(added);
+      this.lastStrokeId=added.at(-1)!.id;
+    }
     this.requested = history.length;
     await this.schedule(history, true);
   }
@@ -2829,7 +2835,7 @@ export class Forge {
     }
     if (this.building !== null) return;
     if (this.switching || !this.built || this.stroke || !this.requested) return;
-    this.requested--;
+    this.requested-=this.landforms?.stride(this.displayed.history,this.requested)??1;
     await this.schedule(this.displayed.history);
   }
 
@@ -2847,7 +2853,7 @@ export class Forge {
     }
     if (this.building !== null) return;
     if (this.switching || !this.built || this.stroke || this.requested >= this.historyLength) return;
-    this.requested++;
+    this.requested+=this.landforms?.stride(this.displayed.history,this.requested,true)??1;
     await this.schedule(this.displayed.history);
   }
 

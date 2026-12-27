@@ -1,3 +1,4 @@
+import type { Range } from "./mountain-range.js";
 import { contact, influence } from "./field.js";
 import { displacement } from "./flow.js";
 import { DISTRICT_MM } from "./district.js";
@@ -49,6 +50,10 @@ export class MountainSheet {
     return influence(d,p.core,p.curve)*shape("mountain",d,0,this.waves[a],this.waves[a+1],this.waves[a+2],p.noise/100);
   }
 
+  // Secondary summits use the unwarped brush's ordinary relief on
+  // exactly the same lattice and wavelength as the apron.
+  grain(k:number){return .7*this.waves[k*3]+.3*this.waves[k*3+1];}
+
   private prepare(r: Recipe, p: BrushProfile, dx: number, dz: number) {
     const key = [r.seed,r.district,featureSize(p.scale,p.pitchMm)].join("/");
     if (this.key !== key || this.dx !== dx || this.dz !== dz) {
@@ -89,7 +94,14 @@ export class MountainSheet {
     return w.row > radius;
   }
 
-  update(r: Recipe, s: Stroke) {
+  update(r: Recipe, s: Stroke, range?:Range) {
+    if (!this.base(r,s))return false;
+    if(range)range.paint(this);
+    else if(s.profile!.pitchMm)for(let k=1;k<this.data.length;k+=2)this.data[k]=0;
+    return true;
+  }
+
+  private base(r: Recipe, s: Stroke) {
     if (this.owner === s && s.pointsMm === this.prior && this.flow === s.flow) return false;
     const path = s.pointsMm, radius = s.radiusMm, p = s.profile!;
     const pitch = p.pitchMm ?? 250;
@@ -143,7 +155,11 @@ export class MountainSheet {
         const k = 2*slot(i,j), u = i*dx;
         if (p.pitchMm) {
           const x=u-a[0],z=v-a[2],along=x*ax+z*az;
-          if(straight && along<=stop && i>=left && i<=right && j>=near && j<=far) continue;
+          // On either side of a moving bend, the half-plane behind
+          // *both* directions already has the exact distance to the
+          // fixed path. This also works with millimetre input jitter.
+          if(oldEnd && i>=left && i<=right && j>=near && j<=far &&
+            ((straight && along<=stop) || (along<=0 && x*bx+z*bz<=0)))continue;
           let best=square;
           if(tail>1) {
             const tag=((i+32768)<<16)|(j&65535);
@@ -185,7 +201,7 @@ export class MountainSheet {
     if (i < this.x || j < this.z || i >= this.x+this.nx || j >= this.z+this.nz) return 0;
     const at = (a: number, b: number) => {
       const k = 2*slot(a,b), h = this.data[k]*(s.flow ? 1 : s.profile!.height/1000);
-      if (s.profile!.pitchMm) return Math.round(h*1000)/1000;
+      if (s.profile!.pitchMm) return Math.round((this.data[k]+this.data[k+1])*s.profile!.height)/1000;
       const t = Math.max(0,Math.min(1,2-2000*Math.abs(y-this.data[k+1])/s.radiusMm));
       return h*t*t*(3-2*t);
     };

@@ -1,6 +1,8 @@
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
-import { Crags, triangleLimit, slate } from "./crags.js";
+import { rockMaterial } from "./rock-finish.js";
+import { levels, moveVertices } from "./rock-levels.js";
+import { Crags, triangleLimit } from "./crags.js";
 import type { Forge } from "./forge.js";
 import type { Operation, Subject } from "./transform-handles.js";
 import { kinds, titles, stoneTint, seated, sequence, specimen, type Rock, type Shape } from "./rock-shape.js";
@@ -30,7 +32,7 @@ export class RockTool {
   private readonly soil=(x:number,z:number)=>this.f.blockout.soil?.(x,z)??NaN;
 
   constructor(private f:Forge,private refresh:()=>void) {
-    this.pieces=new Crags(f.group,true);
+    this.pieces=new Crags(f.group,{finish:rockMaterial,levels,moveVertices});
   }
   get drawing(){return !!this.draft;}
   get selected(){return this.state.list[this.state.selected];}
@@ -105,11 +107,11 @@ export class RockTool {
     g.setAttribute("specimenPosition",g.getAttribute("position"));
     const c=new T.Color(tint(r));
     g.setAttribute("color",new T.Float32BufferAttribute(s.shade.flatMap(w=>[w*c.r,w*c.g,w*c.b]),3));
-    g.setAttribute("dampness",new T.Float32BufferAttribute(new Float32Array(s.shade.length),1));
+    g.setAttribute("rockKind",new T.Float32BufferAttribute(new Float32Array(s.shade.length).fill(kinds.indexOf(r.kind)),1));
     g.setIndex(s.indices);
     g.computeVertexNormals();
     if(!this.ghost){
-      this.ghost=new T.Mesh(g,slate(true));this.ghost.name="forge-rock-in-hand";
+      this.ghost=new T.Mesh(g,rockMaterial());this.ghost.name="forge-rock-in-hand";
       this.f.group.add(this.ghost);
     }else{
       this.ghost.geometry.dispose();this.ghost.geometry=g;
@@ -189,20 +191,35 @@ export class RockTool {
   }
   private fits(list:Rock[]) {
     let n=this.f.blockout.water.crags.triangles;
-    for(const r of list)n+=this.shape(r).indices.length/3;
+    for(const r of list)n+=this.shape(r).middle.length/3;
     return n<=triangleLimit;
   }
+  private drawn:Rock[]=[];
   private draw(list:Rock[]) {
     const host=this.f.blockout.water.crags;
     if(this.revision!==this.f.blockout.terrainRevision)this.contacts=new WeakMap();
+    else if(this.drawn.length===list.length){
+      const i=list.findIndex((r,i)=>r!==this.drawn[i]);
+      if(i<0)return;
+      const r=list[i],old=this.drawn[i];
+      if(r.kind===old.kind && r.seed===old.seed && list.every((p,j)=>i===j||p===this.drawn[j])){
+        const s=this.shape(r),xyz=this.contacts.get(r)??seated(s,r,this.soil);
+        if(xyz&&this.pieces.moveSpecimen({mark:-1,id:i,x:r.x,z:r.z,scale:r.radius},xyz,s.indices)){
+          this.contacts.set(r,xyz);
+          this.drawn=list;
+          return;
+        }
+      }
+    }
+    this.drawn=list;
     const parts=[];
     for(const [id,r] of list.entries()){
       const s=this.shape(r),xyz=this.contacts.get(r)??seated(s,r,this.soil);
       if(!xyz)continue;
       this.contacts.set(r,xyz);
-      parts.push({stone:{mark:-1,id,x:r.x,z:r.z,scale:r.radius},xyz,local:s.xyz,indices:s.indices,shade:s.shade,tint:tint(r)});
+      parts.push({stone:{mark:-1,id,x:r.x,z:r.z,scale:r.radius},xyz,local:s.xyz,indices:s.indices,middle:s.middle,far:s.far,kind:kinds.indexOf(r.kind),shade:s.shade,tint:tint(r)});
     }
-    this.pieces.specimens(parts);
+    this.pieces.specimens(parts,triangleLimit-host.triangles);
     host.chosen=parts.length ? this.pieces : undefined;
     this.revision=this.f.blockout.terrainRevision;
   }

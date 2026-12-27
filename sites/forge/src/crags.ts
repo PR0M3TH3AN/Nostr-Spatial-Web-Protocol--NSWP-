@@ -12,7 +12,7 @@ import type { Mark,StoneType } from "./voxel/studio.js";
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
 type Cluster = {box:T.Box3; far:boolean};
-type Piece = {stone:Stone;box:T.Box3;solid:boolean;visible:boolean;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
+type Piece = import("./rock-levels.js").Level & {stone:Stone;solid:boolean;visible:boolean;cluster:Cluster;base?:number};
 
 // Use the same positions, wetness and normals at both distances. Sample the
 // shoulder as well as the crown so the facets don't turn into pointed cones.
@@ -53,15 +53,14 @@ const palette=[0x787269,0x6d7176,0x666256,0x706c6a,0x50565b,0x666c69];
 
 // Weather whole outcrops in the same coordinate system as the landscape.
 // The grain tile already used by the water supplies cracks and mineral flecks.
-export function slate(specimen=false){
+function slate(){
   const material=new T.MeshPhongMaterial({vertexColors:true,shininess:34,specular:0x737e87});
-  if(specimen)material.customProgramCacheKey=()=>"forge-specimen-v1";
   material.onBeforeCompile=shader=>{
     const fields="varying vec3 cragPosition; varying vec2 cragSurface;\n";
     shader.uniforms.cragTile={value:weatherTile()};
-    shader.vertexShader=fields+(specimen?"attribute vec3 specimenPosition;":"")+"attribute float dampness;\n"+shader.vertexShader.replace(
+    shader.vertexShader=fields+"attribute float dampness;\n"+shader.vertexShader.replace(
       "#include <begin_vertex>",`#include <begin_vertex>
-       cragPosition=${specimen?"specimenPosition":"position"};
+       cragPosition=position;
        cragSurface=vec2(normal.y,dampness);`);
     shader.fragmentShader=fields+"uniform sampler2D cragTile;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",forgeLighting).replace(
       "#include <color_fragment>",`#include <color_fragment>
@@ -352,8 +351,14 @@ export class Crags {
   private c=new T.Vector3();
   private scratch=new T.Vector3();
   chosen?:Crags;
-  get triangles(){return this.full.length/3;}
-  constructor(private group:T.Group,private specimen=false){}
+  get triangles(){return this.specimen ? (this.mesh?.visible?this.mesh.geometry.drawRange.count/3:0) : this.full.length/3;}
+  private order:Piece[]=[];
+  private room=triangleLimit;
+  constructor(private group:T.Group,private specimen?:{
+    finish:()=>T.MeshPhongMaterial;
+    levels:typeof import("./rock-levels.js").levels;
+    moveVertices:typeof import("./rock-levels.js").moveVertices;
+  }){}
   // Resolve contacts with the staged triangle surface while the prior scene is still live.
   *stage(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const batch=new Batch(plan?108:72);
@@ -412,7 +417,7 @@ export class Crags {
       if(this.mesh)this.mesh.visible=false;
       return;
     }
-    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),slate(this.specimen));
+    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),this.specimen?.finish()??slate());
     if(!mesh.parent){
       this.group.add(mesh);
       // Three supplies the union of the XR eyes before uploading the index.
@@ -437,19 +442,34 @@ export class Crags {
     });
     if(this.eye)this.viewer(this.eye);
   }
-  // Chosen pieces use the same hit triangles, footprint and material as
-  // outcrops. Their arrays are already in the terrain frame.
-  specimens(parts: {stone:Stone; xyz:Float32Array; local:number[]; indices:number[]; shade:number[]; tint:number}[]) {
+  moveSpecimen(stone:Stone,xyz:Float32Array,ix:number[]){
+    const piece=this.find(-1,stone.id);
+    if(!this.specimen||!this.mesh||piece?.base===undefined)return false;
+    const g=this.mesh.geometry;
+    this.specimen.moveVertices(g,piece.base,xyz,ix);
+    this.last=undefined;
+    piece.stone=stone;
+    piece.box.setFromArray(xyz);
+    this.worldBox.makeEmpty();
+    for(const p of this.pieces)this.worldBox.union(p.box);
+    this.worldBox.getBoundingSphere(g.boundingSphere!);
+    return true;
+  }
+  // Chosen pieces share the outcrop contact and picking code. Keep
+  // terrain positions and stone-local texture coordinates separate.
+  specimens(parts: {stone:Stone; xyz:Float32Array; local:number[]; indices:number[]; middle:number[]; far:number[]; shade:number[]; tint:number; kind:number}[],room=triangleLimit) {
     const batch=new Batch(parts.length), local:number[]=[];
-    for(const {stone,xyz,local:source,indices,shade,tint} of parts) {
+    this.room=room;
+    for(const {stone,xyz,local:source,indices,shade,tint,middle,far,kind} of parts) {
       const base=batch.xyz.length/3,start=batch.indices.length;
       const color=new T.Color(tint), box=new T.Box3().setFromArray(xyz);
       for(const v of xyz)batch.xyz.push(v);
       for(const v of source)local.push(v);
-      for(const w of shade){batch.color.push(w*color.r,w*color.g,w*color.b);batch.wet.push(0);}
+      for(const w of shade){batch.color.push(w*color.r,w*color.g,w*color.b);batch.wet.push(kind);}
       for(const i of indices)batch.indices.push(i+base);
       const cluster={box,far:false};
-      batch.pieces.push({stone,box,solid:true,visible:true,start,end:batch.indices.length,cluster,coarse:new Uint16Array(0)});
+      batch.pieces.push({stone,base,box,solid:true,visible:true,start,end:batch.indices.length,cluster,tier:1,
+        middle:Uint16Array.from(middle,i=>i+base),coarse:Uint16Array.from(far,i=>i+base)});
     }
     const full=new Uint16Array(batch.indices);
     let geometry:T.BufferGeometry|undefined;
@@ -458,19 +478,26 @@ export class Crags {
       geometry.setAttribute("position",new T.Float32BufferAttribute(batch.xyz,3));
       geometry.setAttribute("specimenPosition",new T.Float32BufferAttribute(local,3));
       geometry.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
-      geometry.setAttribute("dampness",new T.Float32BufferAttribute(batch.wet,1));
+      geometry.setAttribute("rockKind",new T.Float32BufferAttribute(batch.wet,1));
       geometry.setIndex(new T.BufferAttribute(full.slice(),1).setUsage(T.DynamicDrawUsage));
       geometry.computeVertexNormals();
       geometry.computeBoundingSphere();
     }
     this.rebuild([],undefined,()=>NaN,{geometry,contacts:[],pieces:batch.pieces,clusters:[],full});
     if(this.mesh)this.mesh.name="forge-chosen-rocks";
+    if(geometry)this.repack(geometry);
   }
   // One opaque draw, even for mixed distances. Only repack the index buffer
   // on a visibility change or after the 5 m hysteresis band.
-  viewer(eye:T.Vector3){
+  viewer(eye:T.Vector3,room=this.room){
+    if(this.chosen)this.chosen.viewer(eye,Math.max(0,triangleLimit-this.triangles));
     (this.eye??=new T.Vector3()).copy(eye);
     if(!this.mesh?.visible)return;
+    if(this.specimen){
+      this.room=room;
+      if(this.specimen.levels(this.pieces,eye,room,this.order))this.repack(this.mesh.geometry);
+      return;
+    }
     let changed=false;
     for(let i=0;i<this.clusters.length;i++){
       const cluster=this.clusters[i];
@@ -485,7 +512,10 @@ export class Crags {
     let n=0;
     for(const p of this.pieces){
       if(!p.visible)continue;
-      if(p.cluster.far){
+      if(p.tier===1){
+        index.array.set(p.middle!,n);
+        n+=p.middle!.length;
+      }else if(p.cluster.far||p.tier===2){
         index.array.set(p.coarse,n);
         n+=p.coarse.length;
       }else{
