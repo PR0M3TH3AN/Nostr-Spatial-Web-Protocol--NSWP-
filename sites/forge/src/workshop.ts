@@ -467,7 +467,7 @@ export class AgentWorkshop {
   private scene?: Scene;
   get commands() { return this.scene?.commands ?? commands; }
   /** A switch on this workshop only, never on the seat or in a world. */
-  async rehearse() {
+  async rehearse(mode?: "tour") {
     if (!this.page.rehearsing?.()) throw Error("Use a disposable workshop for this rehearsal.");
     if (this.scene) return;
     const { Scene } = await import("./workshop-scene.js");
@@ -476,8 +476,8 @@ export class AgentWorkshop {
     this.settle();
     if (this.changes || this.log.length || this.landing) throw Error("Start the rehearsal before building.");
     const initial=this.opened;
-    const preview=new Scene(commands);
-    await preview.library.furnish(()=>this.page.breathe?.());
+    const preview=new Scene(commands, mode==="tour");
+    if(mode!=="tour")await preview.library.furnish(()=>this.page.breathe?.());
     if(this.scene)return;
     this.settle();
     if(!this.page.rehearsing?.()||initial!==this.opened||this.changes||this.log.length||this.landing)throw Error("The rehearsal changed while loading.");

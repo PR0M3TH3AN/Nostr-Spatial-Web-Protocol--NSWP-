@@ -89,7 +89,7 @@ export class AgentLibrary {
   private rows = new Map<string, Choice>();
   private world?: Studio;
   // Copy only the browser's checked Studio draft and material shelf for this disposable visit.
-  private readonly materials = [...starters, ...shelf()];
+  private readonly materials: Material[];
   private readonly stock = [
     thing("library:eaves", "Slate eaves", eaves, "Sloped roof covering. At 400 percent it rises 1.68 m across 2.24 m, depth 2 m."),
     thing("library:chimney", "Chimney", flue, "A length of stone flue with coping. Stack above a hearth."),
@@ -100,7 +100,9 @@ export class AgentLibrary {
     thing("library:seat", "Oak seat", seat, "A wooden bench with a split seat and trestle legs."),
     thing("library:lantern", "Woodland lantern", lantern(), "A Studio lantern with an amber centre. Place a light beside it."),
   ];
-  constructor() {
+  constructor(tour = false) {
+    this.materials = tour ? [...starters] : [...starters, ...shelf()];
+    if (tour) return; // Never read the visitor’s drafts or shelf for the guided example.
     try {
       const raw = localStorage.getItem(draftKey);
       if (raw) {

@@ -1,3 +1,4 @@
+import { campStop } from "./quest-camp.js";
 import { terrainStops } from "./quest-terrain.js";
 import { collections } from "./quest-collections.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -62,6 +63,7 @@ export const joinedStops: readonly QuestStop[] = displays ? [
     async load(){return (await import("./quest-tidekeeper.js")).tidekeeperScene();} },
   ...collections,
   ...terrainStops,
+  campStop,
   { id:"weather", name:"Weather and fog", detail:"Compare rain, snow, fog and clouds under Worlds", group:"Weather",
     spawn:{id:"main-entrance",kind:"spawn",x:-2000,z:6500,yaw:0},
     async load(){

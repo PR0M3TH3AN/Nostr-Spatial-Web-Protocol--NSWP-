@@ -9,7 +9,7 @@ import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
 const expected = [
   "lantern", "cabin", "guard", "van", "cast", "tidekeeper", "movement",
-  "furniture", "surfaces", "daylight", "grass", "landforms", "layers", "weather",
+  "furniture", "surfaces", "daylight", "grass", "landforms", "layers", "camp", "weather",
 ];
 const ids = process.argv.length > 2 ? process.argv.slice(2) : expected;
 for (const id of ids) assert.match(id, /^[a-z][a-z0-9-]{0,31}$/);
@@ -67,6 +67,8 @@ async function check(ctx, id) {
       await waitRow(preview);
       await run(preview);
       await waitRow(preview + "-rain", true);
+      await page.waitForTimeout(6000);
+      await shot("-rain");
       await run(preview + "-mist");
       await waitRow(preview + "-mist", true);
       await waitRow(preview + "-fog", true);

@@ -11,6 +11,10 @@ import { memory } from "./device-memory.js";
 
 // The Forge itself, without a screen: what the workshop builds goes the same way as a change by hand.
 class Answering {
+  constructor(url:URL) {
+    // Plant cards use the inline fallback on a page without a painter worker.
+    if (String(url).endsWith("plant-card-worker.js")) throw Error("No painter worker");
+  }
   onmessage!: (event: { data: MeshAnswer }) => void;
   postMessage({ job, keys }: MeshJob) {
     // Told to give back what it keeps: no answer comes to that.
@@ -22,14 +26,15 @@ class Answering {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-async function forge(drawing:unknown={ seed: 7, terrain: { heightMm: 0 } }) {
+async function forge(drawing:unknown={ seed: 7, terrain: { heightMm: 0 } }, disposable=false) {
   const { raw, store } = memory();
   vi.stubGlobal("Worker", Answering);
-  vi.stubGlobal("document", { baseURI: "https://forge.test/" });
+  const pen: object = new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 10 }) : () => pen, set: () => true });
+  vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   vi.stubGlobal("localStorage", store);
   const f = new Forge({ audio: { context: { state: "suspended" } }, scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
-    normalize(drawing));
-  await f.build();
+    disposable ? drawing as ReturnType<typeof normalize> : normalize(drawing));
+  await f.build(!disposable);
   const w = new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Claude", kind: "agent" });
   let id = 0;
   const build = (...steps: object[]) => w.run(tag, "build", { id: "b" + ++id, job: "a", steps }) as Promise<Answer & { pieces: string[] }>;
@@ -207,8 +212,6 @@ it.each(["campsite","tavern","chapel","cabin","skylight","hut","friendly"])("reh
   const sentence=orders[which];
   const { f, raw, w, tag } = await forge(sentence?orderDrawing(which):undefined);
   const before = new Map(raw);
-  const pen: object = new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 10 }) : () => pen, set: () => true });
-  vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   f.landing = new Landing(f.landingSite(), () => {
     const worker = {
       onmessage: (_: unknown) => {},
@@ -296,4 +299,140 @@ it.each(["campsite","tavern","chapel","cabin","skylight","hut","friendly"])("reh
   } finally {
     f.landing.end();
   }
+});
+
+async function tourStop() {
+  const { builderTourDrawing, startBuilderTour } = await import("../src/agent-tour.js");
+  const { land, wayAgain } = await import("../src/landing-job.js");
+  const drawing = builderTourDrawing(), { f, raw, store } = await forge(drawing, true);
+  const network = vi.fn(() => { throw Error("Offline tour"); });
+  vi.stubGlobal("fetch", network);
+  vi.stubGlobal("WebSocket", network);
+  const stored = vi.spyOn(store,"setItem");
+  const read = vi.spyOn(store,"getItem");
+  const unread = vi.fn(), kit = {sign: () => new THREE.Sprite(), readable: () => unread};
+  const stop = vi.fn();
+  // The real release job. Only terrain triangles, graphics and worker transport are stand-ins.
+  vi.stubGlobal("Worker", class {
+    onmessage!: (event: unknown) => void;
+    postMessage({n,land:request,way}: {n:number; land: Parameters<typeof land>[0]; way: Parameters<typeof wayAgain>[0]}) {
+      if (way) return queueMicrotask(() => this.onmessage({data:{n,value:wayAgain(way)}}));
+      void land(structuredClone(request)).then(value => this.onmessage({data:{n,value}}));
+    }
+    terminate = stop;
+  });
+  const root = f.root;
+  f.exploring = true;
+  vi.spyOn(f,"standing","get").mockReturnValue({x:0,y:4,z:4.4,head:1.6});
+  const tour = await startBuilderTour(f,kit);
+  const clock = setInterval(() => f.builder?.update(1/72),1);
+  async function finish() {
+    try {
+      await tour.close();
+      await tour.close();
+      expect(f.builder).toBeUndefined();
+      expect(f.landing).toBeUndefined();
+      expect(f.group.getObjectByName("forge-builder")).toBeUndefined();
+      expect(unread).toHaveBeenCalledTimes(1);
+      expect(stored).not.toHaveBeenCalled();
+      expect(network).not.toHaveBeenCalled();
+      expect(raw.size).toBe(0);
+      await expect(startBuilderTour(f,kit)).rejects.toThrow(/unsaved/);
+    } finally {
+      clearInterval(clock);
+    }
+  }
+  return {f,tour,finish,root,stop,read};
+}
+
+it("guides a local camp rehearsal through a real preview, landing, one Undo and replay",async()=>{
+  const {f,tour,finish,root,stop,read}=await tourStop();
+  const undo=vi.spyOn(f,"undoBuilt");
+  try {
+    expect(tour.view()).toMatchObject({phase:"request",busy:false});
+    const first=tour.next();
+    expect(tour.next()).toBe(first);
+    expect(tour.view().busy).toBe(true);
+    await first;
+    expect(tour.view()).toMatchObject({phase:"found",commands:["world",...Array(7).fill("search"),"ground"]});
+    expect(read).not.toHaveBeenCalled();
+    await tour.next();
+    expect(tour.view()).toMatchObject({phase:"preview",action:"Build the camp"});
+    expect(tour.view().commands.at(-1)).toBe("build (try)");
+    expect(f.root).toBe(root);
+    await tour.next();
+    expect(tour.view()).toMatchObject({phase:"built",title:"Camp at dusk",action:"Undo"});
+    expect(tour.view().commands.slice(-2)).toEqual(["build","look"]);
+    const camp=f.root;
+    expect(camp).not.toBe(root);
+    expect(f.blockout.state.plants).toHaveLength(44);
+    expect(f.blockout.state.atmosphere?.minutes).toBe(1095);
+    await tour.next();
+    expect(tour.view().phase).toBe("restored");
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(f.root).toBe(root);
+    expect(f.blockout.state.plants).toHaveLength(46);
+    for(let i=0;i<3;i++)await tour.next();
+    expect(f.root).toBe(camp);
+  }finally{await finish();}
+  expect(f.root).toBe(root);
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+it("never undoes an unrelated step after the visitor has already undone the tour build",async()=>{
+  const {f,tour,finish,root}=await tourStop();
+  const undo=vi.spyOn(f,"undoBuilt");
+  try {
+    for(let i=0;i<3;i++)await tour.next();
+    expect(tour.view().phase).toBe("built");
+    await f.undo();
+    await tour.next();
+    expect(tour.view().phase).toBe("restored");
+  }finally{await finish();}
+  expect(undo).not.toHaveBeenCalled();
+  expect(f.root).toBe(root);
+});
+
+it("leaves a later hand edit alone on closing the tour",async()=>{
+  const {f,tour,finish}=await tourStop();
+  const undo=vi.spyOn(f,"undoBuilt");
+  let latest;
+  try {
+    for(let i=0;i<3;i++)await tour.next();
+    expect(tour.view().phase).toBe("built");
+    const camp=f.root;
+    await f.change({...f.blockout.state,fill:173});
+    latest=f.root;
+    expect(latest).not.toBe(camp);
+    await tour.next();
+    expect(tour.view().phase).toBe("stopped");
+  }finally{await finish();}
+  expect(undo).not.toHaveBeenCalled();
+  expect(f.root).toBe(latest);
+});
+
+it("cancels the local camp when leaving during the placement preview",async()=>{
+  const {f,tour,finish,root}=await tourStop();
+  try {
+    await tour.next();
+    await tour.next();
+    const drawing = new Promise<void>(resolve=>{
+      const show=f.builder!.figure,rows=show.rows.bind(show);
+      vi.spyOn(show,"rows").mockImplementation(r=>{rows(r);resolve();});
+    });
+    const task=tour.next();
+    await Promise.race([drawing,task.then(()=>{throw Error(tour.view().words);})]);
+    await Promise.all([task,tour.close()]);
+  }finally{await finish();}
+  expect(f.root).toBe(root);
+});
+
+it("denies a tour on an ordinary saved or copied drawing",async()=>{
+  const {builderTourDrawing,startBuilderTour}=await import("../src/agent-tour.js");
+  const kit={sign:()=>new THREE.Sprite()};
+  const {f}=await forge(builderTourDrawing());
+  await expect(startBuilderTour(f,kit)).rejects.toThrow(/unsaved/);
+  const copy=await forge(structuredClone(builderTourDrawing()),true);
+  await expect(startBuilderTour(copy.f,kit)).rejects.toThrow(/unsaved/);
+  expect(copy.f.builder).toBeUndefined();
 });
