@@ -2,7 +2,8 @@
 
 - **Asked:** 2026-12-27. The owner: "we need our bitvid, bitlogin, bitrelay, bitunlock, adzap and bitportal agents and
   systems to all agree on a new bitlogin whitelisting system. One black listing on our system should cause a permanent
-  account ban on all our platforms. And all our platforms should require import to or setup with a new bitlogin account."
+  account ban on all our platforms. And all our platforms should require import to or setup with a new bitlogin account." The same day: "A blacklist by a Bitblocks Admin means no access
+  anywhere. Follow the rules you agree to in the first place across all apps or get tossed"
 - **Who:** the orchestrator (the plan); BitGate and BitFeed (the lists); BitLogin, BitVid, BitRelay, BitUnlock, AdZap and
   BitPortal (each its own part); then the other apps.
 - **State:** asked. A first plan is written; the six sessions answer it from 2026-12-28 on. Nothing is built.
@@ -13,12 +14,13 @@
 - Looking around needs no account, as today.
 - Publishing, selling and public chat need a BitLogin account, new or brought in from Nostr with the same identity, and
   one approval that counts on every platform.
-- A ban on one platform counts on all of them.
+- One set of rules for all apps, agreed to once with the account.
+- A ban by a BitBlocks admin is permanent and means no access to any of our apps.
 
 ## Must not
 
 - Keep a second, different list in any app: the lists are BitGate's ([bitgate](bitgate.md)).
-- Take anybody's sats, purchases, files or their own key. A banned person can still take out what is theirs, and somebody
+- Take anybody's sats, purchases, files or their own key. A banned person can take out what is theirs, without access to any app, and somebody
   who bought from them keeps what they bought.
 - Make anybody lose an account, a video or a purchase by moving to BitLogin.
 - Close a way to sign in before the people who run an app can still get in.
