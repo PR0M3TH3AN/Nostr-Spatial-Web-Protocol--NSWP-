@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boardButtons, boardPlace, boardPress, countLevel, deviceWord, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
+import { boardButtons, boardPlace, boardPress, countLevel, deviceWord, pageParts, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
 
 const script = (site: string) => readFileSync(fileURLToPath(new URL(`../../../sites/${site}/src/usage-client.js`, import.meta.url)), "utf8");
 
@@ -40,22 +40,31 @@ function visit(site: "tour" | "arcade", o: { told?: boolean; origin?: string; dn
   Function(script(site))();
   let row: { on(): boolean; act(): void } | undefined;
   let panel: { onPress(x: number, y: number): void; onClose(): void; aspect: number } | undefined;
+  let place: ReturnType<typeof boardPlace> | undefined;
+  let hung = 0;
+  const xr = { isPresenting: false, getSession: () => null };
   const scene = new THREE.Scene();
   const kit = {
     scene, accent: new THREE.Color(0xffffff), head: new THREE.Vector3(0, 1.6, 5), sound() {}, crossingActive: () => false, editorCovered: () => false,
-    editorXR: () => ({ isPresenting: false, getSession: () => null }),
+    editorXR: () => xr,
     controls: { add: (r?: typeof row) => { if (r) row = r; }, say() {} },
-    panel: (content: NonNullable<typeof panel>) => { panel = content; return () => content.onClose(); },
+    panel: (content: NonNullable<typeof panel>, at: typeof place) => { panel = content; place = at; hung++; return () => content.onClose(); },
   };
   const level = countLevel(kit as unknown as Parameters<typeof countLevel>[0], site);
   const camera = new THREE.PerspectiveCamera();
   camera.position.copy(kit.head);
   camera.updateMatrixWorld();
+  /** A headset's eye as three gives it: no parent, its own matrix in the room, and where the visitor stands only in `matrixWorld`. */
+  const eye = new THREE.PerspectiveCamera();
+  eye.position.set(0, 1.6, 0);
+  eye.updateMatrix();
+  eye.matrixWorld.makeTranslation(0, 1.6, 5);
+  eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
   return {
-    level, sent, kept, scene, row: () => row, panel: () => panel,
+    level, sent, kept, scene, xr, eye, place: () => place!, hung: () => hung, row: () => row, panel: () => panel,
     names: () => sent.map((b) => [b.count, b.a, b.b].filter(Boolean).join(" ")),
     wait(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; level.update(); } },
-    look(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; level.update(); for (const c of [...scene.children]) (c as THREE.Mesh).onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never); } },
+    look(seconds: number) { for (let i = 0; i < seconds * 10; i++) { clock += 100; level.update(); for (const c of [...scene.children]) (c as THREE.Mesh).onBeforeRender(null as never, null as never, xr.isPresenting ? eye : camera, null as never, null as never, null as never); } },
   };
 }
 afterEach(() => vi.unstubAllGlobals());
@@ -142,6 +151,30 @@ describe("a visitor not told yet", () => {
     v.wait(120);
     expect(v.scene.children).toHaveLength(1);
     expect(v.sent).toEqual([]);
+  });
+  it("in a headset the words count as shown too, and looking whether they are in view leaves the headset's camera alone", () => {
+    const v = visit("tour");
+    v.xr.isPresenting = true;
+    const [world, inverse] = [v.eye.matrixWorld.clone(), v.eye.matrixWorldInverse.clone()];
+    v.look(12);
+    expect(v.eye.matrixWorld.equals(world) && v.eye.matrixWorldInverse.equals(inverse)).toBe(true);
+    expect(v.names()).toEqual(["level-start tour desktop"]);
+  });
+  it("stands anew once for a headset put on while it stands, with what was seen of it, and answers nothing by that", () => {
+    const v = visit("tour");
+    v.look(6);
+    const flat = v.place();
+    v.xr.isPresenting = true;
+    v.look(2);
+    expect(v.hung()).toBe(2);
+    expect(v.place()).not.toEqual(flat);
+    expect(v.sent).toEqual([]);
+    expect(v.kept.get("bitpulse.usage.words")).toBeUndefined();
+    v.look(3);
+    expect(v.names()).toEqual(["level-start tour desktop"]);
+    v.look(12);
+    expect(v.hung()).toBe(2);
+    expect(v.scene.children).toHaveLength(0);
   });
   it("told on another page of bitblocks.network, finds no board here", () => {
     const v = visit("tour", { cookie: "__Secure-bpTold=3" });
@@ -232,6 +265,24 @@ describe("where the board stands", () => {
       const floor = (-Math.atan(1.6 / far) * 180) / Math.PI;
       const top = (Math.atan(2.4 / far) * 180) / Math.PI;
       expect(c.left < at + half && c.right > at - half && c.low < top - 1 && c.high > floor + 1, `door at ${x}, ${z}`).toBe(false);
+    }
+  });
+  it.each([[1280, 720], [1100, 700], [1920, 950], [1024, 768], [390, 760], [360, 640], [844, 390]])("all of it in view, its title too, and under nothing the page draws there (%i by %i)", (wide, high) => {
+    for (const doors of [[], [door(3.08, 1.06)], [door(-3.08, 1.06)]]) {
+      const p = boardPlace(eye, wide / high, 1.55, [guide, ring, ...doors], pageParts(wide, high));
+      const o = new THREE.Object3D();
+      o.position.set(...p.position);
+      o.rotation.set((p.pitch * Math.PI) / 180, (p.yaw * Math.PI) / 180, 0, "YXZ");
+      o.scale.setScalar(p.width);
+      o.updateMatrixWorld();
+      const c = new THREE.PerspectiveCamera(70, wide / high, 0.05, 700);
+      c.position.set(eye.x, eye.y, eye.z);
+      c.updateMatrixWorld();
+      // The kit's title bar stands on the picture: 0.012 and 0.085 of its width (panels.ts), and a frame all round.
+      const on = [[-0.515, 0.5 / 1.55 + 0.112], [0.515, 0.5 / 1.55 + 0.112], [-0.515, -0.5 / 1.55 - 0.015], [0.515, -0.5 / 1.55 - 0.015]].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(o.matrixWorld).project(c));
+      const [l, r, b, t] = [Math.min(...on.map((q) => q.x)), Math.max(...on.map((q) => q.x)), Math.min(...on.map((q) => q.y)), Math.max(...on.map((q) => q.y))];
+      expect(l > -1 && r < 1 && b > -1 && t < 1).toBe(true);
+      for (const [pl, pr, pb, pt] of pageParts(wide, high)) expect(l < pr - 1e-6 && r > pl + 1e-6 && b < pt - 1e-6 && t > pb + 1e-6).toBe(false);
     }
   });
   it("in a headset, never in front of the face", () => {
