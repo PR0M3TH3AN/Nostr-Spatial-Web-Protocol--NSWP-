@@ -101,9 +101,10 @@ function view(xr:boolean, rows:Float64Array, xEye=0, zEye=0, pitch=-18, eye=1.6)
         point.fromBufferAttribute(p,k);
         if(f) {
           const shrink=T.MathUtils.smoothstep(d,f.getZ(k),f.getW(k));
-          point.x=T.MathUtils.lerp(point.x+wide*w.getX(k),f.getX(k),shrink);
-          point.z=T.MathUtils.lerp(point.z+wide*w.getY(k),f.getY(k),shrink);
-          point.y=T.MathUtils.lerp(point.y,-.045,shrink);
+          const wx=w.getX(k), wz=w.getY(k), width=(1-shrink)*(1+wide);
+          point.x=T.MathUtils.lerp(point.x-wx,f.getX(k),shrink*shrink)+width*wx;
+          point.z=T.MathUtils.lerp(point.z-wz,f.getY(k),shrink*shrink)+width*wz;
+          point.y=T.MathUtils.lerp(point.y,-.045,shrink*shrink);
         }
         point.applyMatrix4(m);
         const height=point.y;
@@ -182,11 +183,11 @@ it("keeps the interior of the short lawn evenly shaded across texels",()=>{
   let min=1, max=0;
   for(let j=3*8;j<3*29;j++) for(let i=-3*29;i<-3*10;i++) {
     const at=4*((i+96)+(j+96)*field.side);
-    const shade=T.MathUtils.smoothstep(field.data[at]/255,.01,.55)*(.21+.22*field.data[at+3]/255);
+    const shade=T.MathUtils.smoothstep(field.data[at]/255,.01,.55)*(.98-.13*field.data[at+3]/255);
     min=Math.min(min,shade);
     max=Math.max(max,shade);
   }
   console.log({min,max});
-  expect(min).toBeGreaterThan(.4);
+  expect(min).toBeCloseTo(.85);
   expect(max-min).toBeLessThan(.02);
 });

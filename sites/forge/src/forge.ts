@@ -1,3 +1,4 @@
+import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 /**
  * The Forge, in the world: its terrain drawn from the recipe (src/voxel), sculpted at a desk with the mouse and in a
@@ -324,6 +325,7 @@ export class Forge {
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
     }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
+    this.covers?.view(eye,dt,this.camera);
     if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
@@ -387,6 +389,13 @@ export class Forge {
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
   panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
+  private covers?: GrassCovers;
+  get coverPreview() {
+    return this.covers ??= new GrassCovers(this,full=>{
+      if(full)this.kit.controls.say("Preview full. Undo a stroke or clear the preview.");
+      this.kit.controls.add();
+    });
+  }
   treePen?: import("./tree-sketch-tools.js").TreePen;
   private building: number | "mouse" | null = null;
   private get hand() {
@@ -561,6 +570,7 @@ export class Forge {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
     const r = checked(recipe);
+    this.covers?.clear();
     this.pen.leaving();
     this.guest?.leaving();
     const keys = r.boundsMm[3]>=160000 ? [] : [...new Set([...candidateChunks(r).map(keyOf), ...[...this.meshes.keys()].filter(k=>!k.includes("/"))])];
@@ -1701,6 +1711,7 @@ export class Forge {
     if (this.blockout.tool) {
       if (!this.ready) return false;
       if(this.treePen?.enabled()){this.treePen.begin(at);this.building=hand;return true;}
+      if(this.covers?.begin(at)){this.building=hand;return true;}
       if(this.blockout.tool==="effect"){
         try{
           if(!this.fx.testing&&this.fx.current.kind==="Paint"){this.fx.beginPaint(at);this.building=hand;return true;}
@@ -1893,6 +1904,7 @@ export class Forge {
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
     if(this.treePen?.drawing)return this.treePen.move(at);
+    if(this.covers?.painting)return this.covers.move(at);
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
@@ -2126,6 +2138,7 @@ export class Forge {
 
   cancel(): void {
     this.handles.cancel();
+    this.covers?.cancel();
     this.treePen?.cancel();
     this.elevation.cancel();
     this.fx.stroke=undefined;
@@ -2151,6 +2164,7 @@ export class Forge {
       this.building = null;
       try {
         if(this.treePen?.drawing){await this.treePen.end();this.note();return;}
+        if(this.covers?.painting){this.covers.end();this.note();return;}
         if(this.fx.stroke){
           const effects=[...this.fx.list],stroke=this.fx.stroke;
           if(!stroke.path!.length&&this.fx.selected<0&&this.fx.draft.path){
@@ -2718,6 +2732,7 @@ export class Forge {
   /** The last step of what was built, also where Undo is for the pen just now. */
   async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
   private async stepBack(built=false): Promise<void> {
+    if(!built && this.covers?.selected){this.covers.undo();this.kit.controls.add();return;}
     this.ending = null;
     if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
@@ -2738,6 +2753,7 @@ export class Forge {
   }
 
   private async stepOn(): Promise<void> {
+    if(this.covers?.selected)return;
     this.ending = null;
     if(this.stream && (!this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
@@ -2805,6 +2821,7 @@ export class Forge {
   }
 
   get canUndo(): boolean {
+    if(this.covers?.selected)return this.covers.canUndo;
     if(this.stream)return this.stream.editing&&!!this.stream.overlay.length;
     if (this.bench?.active) return !!this.bench.draft.past.length;
     if(this.pen.enabled) return !!this.pen.book?.draft;
@@ -2812,6 +2829,7 @@ export class Forge {
     return this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
+    if(this.covers?.selected)return false;
     if (this.bench?.active) return !!this.bench.draft.future.length;
     if(this.pen.enabled) return !!this.pen.book?.canRedo;
     if (this.team?.active) return false;
@@ -3909,6 +3927,7 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false) {
+    if(this.covers)this.covers.selected=undefined;
     this.blockout.clearRoad();
     this.elevation.close();
     this.placing=undefined;

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, ROOT, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+import { grassStrips, colourDifference } from "./forge-grass-strips.mjs";
 import { grassField } from "./forge-grass-field.mjs";
 
 const [build, output, device] = process.argv.slice(2);
@@ -85,7 +86,7 @@ try {
     const f=window.__forge.theForge(), r=f.renderer, gl=r.getContext(), p=f.blockout.planting;
     const submit=r.renderBufferDirect, programs=new Map(), tiers=[0,0,0];
     const cameras=f.inXR ? r.xr.getCamera().cameras : [f.camera];
-    const perEye=cameras.map(()=>({draws:0,triangles:0,vertices:0}));
+    const perEye=cameras.map(()=>({draws:0,triangles:0,vertices:0,previewDraws:0,previewTriangles:0}));
     let warm=3, grassDraws=0, grassTriangles=0;
     r.renderBufferDirect=function(...args) {
       const value=submit.apply(this,args);
@@ -94,6 +95,13 @@ try {
       if (scene!==f.kit.scene) return value;
       const prog=r.properties.get(mat).currentProgram?.program;
       if (prog) programs.set(prog,o.name || mat.type);
+      if (f.coverPreview.size && o.name.startsWith("forge-plant") && o.count) {
+        const eye=perEye[cameras.indexOf(camera)];
+        if(eye) {
+          eye.previewDraws++;
+          eye.previewTriangles+=o.count*Math.min(g.drawRange.count,g.index.count)/3;
+        }
+      }
       if (o.name==="forge-grass" && o.count) {
         const eye=perEye[cameras.indexOf(camera)];
         if (!eye) return value;
@@ -156,6 +164,34 @@ try {
       before=here;
     }
   };
+  // Stand on short turf, then move each border onto the same face of
+  // the hill. Keep the camera aimed toward the morning sun for both sets.
+  const strips=async light=>{
+    const limits=xr?[3.5,7,14]:[4.5,10,20];
+    for(const hill of [false,true]) for(const distance of hill?limits:[0]) {
+      const scene=light+(hill?"-hill-"+distance+"m":"-lawn");
+      const view=hill ? [-17,-6.9+Math.sqrt(distance*distance-.64),1.6,-12] : [-19.5,29,1.6,-19];
+      await pose(...view);
+      const frame=await sample();
+      const file=device+"-strip-"+scene+".png";
+      const png=(await page.screenshot({path:join(out,file)})).toString("base64");
+      if(frame.grassPerEye.some(e=>!e.draws||e.draws>3)||!frame.terrain||frame.textureSlots>16)
+        errors.push("Check grass batches and ground in "+scene);
+      for(const radius of hill?[distance]:limits) {
+        const name="strip-"+scene+(hill?"":"-"+radius+"m");
+        try {
+          const data=await ev(grassStrips,{png,radius,arc:Math.min(.47,(hill?5:9)/radius)});
+          const difference=data.bands.flatMap(band=>band.views.map(colourDifference));
+          record({name,on:true,file,sun:frame.sun,...data,difference});
+          if(difference.length!==(xr?4:2)||difference.some(d=>!d.pass))
+            errors.push("Grass colour or brightness differs by 3% or more in "+name);
+        } catch(e) {
+          errors.push(name+" — "+String(e));
+          record({name,on:true,file,error:String(e)});
+        }
+      }
+    }
+  };
   await pair("lawn",[-16,18,1.6,-33]);
   await pair("lawn-40cm",[-16,18,.4,-13]);
   await pair("lawn-above-5m",[-16,18,5,-68]);
@@ -172,9 +208,15 @@ try {
   await pair("lake-bank",[16,2,1.6,-18]);
   await ev(()=>{
     const b=window.__forge.theForge().blockout,s=b.state;
+    b.atmosphere.apply({...s,azimuth:90,atmosphere:{...s.atmosphere,minutes:720}},b.water.sky,b.water.sunlight);
+  });
+  await strips("noon");
+  await ev(()=>{
+    const b=window.__forge.theForge().blockout,s=b.state;
     b.atmosphere.apply({...s,azimuth:90,atmosphere:{...s.atmosphere,minutes:410}},b.water.sky,b.water.sunlight);
   });
   await pair("low-sun",[-17,-5,.85,4]);
+  await strips("low-sun");
   await ev(()=>{
     const b=window.__forge.theForge().blockout;
     b.atmosphere.apply(b.state,b.water.sky,b.water.sunlight);
@@ -203,6 +245,50 @@ try {
     }));
     record({name:"walk",on,...timing});
     assert(Math.abs(timing.metres-20)<.02 && timing.pageSamples>0,"Incomplete walk");
+  }
+  // Clear only the test drawing. Paint with the same temporary brush as
+  // the panel and check that neither the stroke nor Undo changed Studio.
+  await ev(()=>{
+    const b=window.__forge.theForge().blockout;
+    window.grassStudio=JSON.stringify(b.state);
+    b.planting.apply([],b.soil,b.state.paint,()=>true);
+  });
+  for (const [key,view] of [
+    ["flowers",[-16,18,1.6,-24]], ["clover",[-16,18,.65,-19]], ["reeds",[16,4.5,1.6,-12]]
+  ]) {
+    await pose(...view);
+    await sample();
+    await page.screenshot({path:join(out,device+"-cover-"+key+"-before.png")});
+    await ev(key=>{
+      const f=window.__forge.theForge(), b=f.blockout, preview=f.coverPreview;
+      const {tool,plantRadius}=b;
+      b.tool="plant";b.plantRadius=key==="reeds"?1300:2350;
+      preview.choose(key);
+      const at=f.localEye.clone();
+      for(let i=0;i<=12;i++) {
+        const point=key==="reeds"?at.set(12+i*.45,4,-.7+i*.10):at.set(-19+i*.5,4,14.8);
+        if(i===0)preview.begin(point);else preview.move(point);
+      }
+      preview.end();
+      b.tool=tool;b.plantRadius=plantRadius;
+    },key);
+    await page.waitForFunction(()=>!window.__forge.theForge().coverPreview.busy);
+    const roots=await ev(()=>window.__forge.theForge().coverPreview.size);
+    if(!roots)errors.push("Empty "+key+" brush");
+    const data=await sample();
+    const file=device+"-cover-"+key+"-after.png";
+    await page.screenshot({path:join(out,file)});
+    const result=await ev(()=>{
+      const f=window.__forge.theForge(),p=f.coverPreview;
+      const designs=p.readyDesigns, unchanged=()=>window.grassStudio===JSON.stringify(f.blockout.state);
+      const clean=unchanged();
+      p.undo();
+      return {designs,undo:p.size===0,unchanged:clean&&unchanged()};
+    });
+    record({name:"cover-"+key,file,previewRoots:roots,...result,...data});
+    if(!result.undo||!result.unchanged||result.designs!==(key==="clover"?1:3)||!data.grassPerEye.every(e=>e.previewDraws>0)||data.textureSlots>16)
+      errors.push("Check "+key+" brush, drawing and Undo");
+    await page.waitForFunction(()=>!window.__forge.theForge().coverPreview.busy);
   }
   await ev(async recipe=>{
     const f=window.__forge.theForge();

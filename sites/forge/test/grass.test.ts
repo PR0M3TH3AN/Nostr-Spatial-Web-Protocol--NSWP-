@@ -20,7 +20,8 @@ for (const xr of [false,true]) it(`keeps a prefix of identical curved blades in 
     if (!blade.getX(i)) {
       feet++;
       dry+=blade.getY(i);
-      expect(color.getY(i)).toBeLessThan(.17);
+      expect(color.getY(i)).toBeGreaterThan(.22);
+      expect(color.getY(i)).toBeLessThan(.4);
     } else if (blade.getX(i)===1) {
       expect(color.getY(i)).toBeGreaterThan(.8);
       if (p.getY(i)>.38) {
@@ -130,11 +131,15 @@ it("changes only the drawing, including when a headset is put on and taken off",
   expect(blades.fragmentShader).toContain("normal *= faceDirection");
   expect(blades.fragmentShader).toContain("woodLeaf *");
   expect(after.fragmentShader).toContain("grassMix");
-  expect(after.fragmentShader).toContain("diffuseColor.rgb *= 1. - grassMix");
+  expect(after.fragmentShader).toContain("grassGrain = textureGrad(coatNoise");
+  expect(after.fragmentShader).toContain(".58 * grassMix");
+  expect(after.fragmentShader.indexOf(".58 * grassMix")).toBeGreaterThan(after.fragmentShader.indexOf("float grassMix ="));
+  expect(blades.fragmentShader).toContain("irradiance *= max(.34,min(skyHere,woodSky))");
   expect(after.fragmentShader).not.toContain("grassCell");
-  expect(blades.fragmentShader).toContain("smoothstep(.37,.80,vGrassHeight) * toward");
+  expect(blades.fragmentShader).toContain("(vGrassLight) * toward");
   expect(blades.fragmentShader).not.toContain("float leaf =");
-  expect(blades.uniforms.grassTint.value.toArray()).toEqual(original.grass.map(c=>c/1000));
+  expect(blades.uniforms.grassDry.value).toBe(0);
+  expect(after.uniforms.grassSoil.value.toArray()).toEqual(blades.uniforms.grassTint.value.toArray());
   expect(after.uniforms.grassMap.value.image.width).toBe(192);
   settle(0,new T.ArrayCamera());
   expect(visible()[0].geometry.index!.count/3).toBe(384);
@@ -210,4 +215,32 @@ it("refreshes the field after a lift, a replacement and a cancelled staged plant
   settle();
   expect(map.image.data[at]).toBe(0);
   expect(map.image.data[at+25*4]).toBeGreaterThan(0);
+});
+
+
+it("shares the chosen paint, hue and autumn between a plant and its ground",()=>{
+  const {plants,land,visible,settle,shader}=setup();
+  plants.grassCover=true;
+  const paint={...original,finishes:{grass:{color:0x58875e}},garden:{grass:{hue:120}}};
+  plants.apply([{kind:"grass",x:0,z:0}],()=>0,paint,()=>true);
+  settle();
+  const blade=shader(visible()[0].material as T.Material).uniforms;
+  const ground=shader(land).uniforms;
+  const {r,g,b}=new T.Color(0x58875e);
+  expect(blade.grassTint.value.toArray()).toEqual([r,g,b]);
+  const soil=ground.grassSoil.value;
+  expect(soil.r).toBeCloseTo(b);
+  expect(soil.g).toBeCloseTo(r);
+  expect(soil.b).toBeCloseTo(g);
+  const stem=visible()[0].geometry.getAttribute("grassBlade");
+  expect(stem.getZ(0)).toBeCloseTo(-.5);
+  expect(stem.getW(0)).toBeCloseTo(Math.sqrt(.75));
+  expect(blade.grassDry.value).toBe(0);
+  plants.grass.paint({...paint,season:288});
+  expect(blade.grassDry.value).toBe(1);
+  expect(blade.grassTint.value.r).toBeGreaterThan(r);
+  expect(soil.g).toBeCloseTo(blade.grassTint.value.r);
+  plants.grass.paint({...paint,season:140});
+  expect(blade.grassDry.value).toBe(0);
+  expect(blade.grassTint.value.toArray()).toEqual([r,g,b]);
 });
