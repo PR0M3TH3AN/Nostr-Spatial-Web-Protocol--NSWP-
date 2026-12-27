@@ -64,7 +64,14 @@ try {
       await until(() => window.__nswpTest.state.xr === "presenting" && window.__forge.theForge().inXR);
       await ev(() => {
         window.__xr.controllers.left.position.set(-.65, .8, -.2);
-        window.__nswpTest.console.setOpen(false);
+        if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge");
+      });
+      // Presenting can precede the first tracked controllers and wrist menu.
+      // Enter Studio through the visible Forge menu after XR has taken over.
+      await until(() => {
+        const f = window.__forge.theForge(), ui = window.__nswpTest;
+        return f.ready && f.view.active && f.studioController("right", true) &&
+          ui.console.section === "forge" && ui.controls.view().sections.some(s => s.items.some(i => i.id === "fg-tab-studio"));
       });
       await run("fg-tab-studio");
     } else {
@@ -73,7 +80,6 @@ try {
       await page.getByRole("button", { name: "Studio", exact: true }).click();
     }
     await until(() => !!window.__forge.theForge().bench?.view);
-    if (xr) await until(() => !!window.__forge.theForge().studioController("right", true));
     assert.equal(await ev(() => !!window.__forge.theForge().bench.mesh), on, "Use the --fittings trial build");
     if (on) await ready("Chair");
     if (xr) {
@@ -96,14 +102,19 @@ try {
   await ev(() => {
     const f = window.__forge.theForge(), bench = f.bench.mesh, h = bench.hands;
     const surface = bench.view.skin;
-    const t = window.meshTrial = { frames: {}, times: [], original: JSON.stringify(f.recipe()) };
+    const t = window.meshTrial = { frames: {}, costs: {}, times: [], original: JSON.stringify(f.recipe()) };
     // Count synchronous input and worker delivery work per page frame.
     for (const [obj, method] of [[bench, "grab"], [bench, "down"], [bench, "move"], [bench, "release"], [h, "receive"]]) {
       const previous = obj[method];
       obj[method] = function (...args) {
         const frame = window.__nswpTest.framesDrawn(), start = performance.now();
         try { return previous.apply(this, args); }
-        finally { t.frames[frame] = (t.frames[frame] || 0) + performance.now() - start; }
+        finally {
+          const ms = performance.now() - start;
+          t.frames[frame] = (t.frames[frame] || 0) + ms;
+          const reply = method === "receive" ? Object.keys(args[0].result ?? {}) : undefined;
+          (t.costs[frame] ??= []).push({ method, tool: h.tool, reply, ms });
+        }
       };
     }
     const down = h.down;
@@ -216,7 +227,8 @@ try {
   const report = await ev(() => {
     const t = window.meshTrial, frame = Object.values(t.frames).sort((a, b) => a - b);
     return { times: t.times, workFrames: frame.length, p95PageMs: frame[Math.floor(.95 * frame.length)],
-      maxPageMs: frame.at(-1), recipeUnchanged: t.original === JSON.stringify(window.__forge.theForge().recipe()) };
+      maxPageMs: frame.at(-1), slowestFrame: t.costs[Object.keys(t.frames).find(key => t.frames[key] === frame.at(-1))],
+      recipeUnchanged: t.original === JSON.stringify(window.__forge.theForge().recipe()) };
   });
   Object.assign(report, { device, elapsedMs: Date.now() - started, undoAndRedoBytes: true, errors });
   writeFileSync(path("times.json"), JSON.stringify(report, null, 2));
