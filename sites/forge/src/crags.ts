@@ -40,7 +40,7 @@ const SHINGLE=.3;
 const BODY=.23, STEP=.501;
 const rim=[[0,0],...Array.from({length:8},(_,i)=>[BODY*Math.cos(i*Math.PI/4),BODY*Math.sin(i*Math.PI/4)])];
 // Keep the original batch budget. Spend it mostly on large silhouettes.
-const triangleLimit=9792;
+export const triangleLimit=9792;
 const rockColors:Record<StoneType,number[]>={
   granite:[0x99908a,0x867c78,0x928987,0xaaa39b], slate:[0x495362,0x515866,0x53606c],
   basalt:[0x33373c,0x454143,0x383c41], sandstone:[0xb87852,0xcf966a,0xab7352],
@@ -53,14 +53,15 @@ const palette=[0x787269,0x6d7176,0x666256,0x706c6a,0x50565b,0x666c69];
 
 // Weather whole outcrops in the same coordinate system as the landscape.
 // The grain tile already used by the water supplies cracks and mineral flecks.
-function slate(){
+export function slate(specimen=false){
   const material=new T.MeshPhongMaterial({vertexColors:true,shininess:34,specular:0x737e87});
+  if(specimen)material.customProgramCacheKey=()=>"forge-specimen-v1";
   material.onBeforeCompile=shader=>{
     const fields="varying vec3 cragPosition; varying vec2 cragSurface;\n";
     shader.uniforms.cragTile={value:weatherTile()};
-    shader.vertexShader=fields+"attribute float dampness;\n"+shader.vertexShader.replace(
+    shader.vertexShader=fields+(specimen?"attribute vec3 specimenPosition;":"")+"attribute float dampness;\n"+shader.vertexShader.replace(
       "#include <begin_vertex>",`#include <begin_vertex>
-       cragPosition=position;
+       cragPosition=${specimen?"specimenPosition":"position"};
        cragSurface=vec2(normal.y,dampness);`);
     shader.fragmentShader=fields+"uniform sampler2D cragTile;\n"+shader.fragmentShader.replace("#include <lights_fragment_begin>",forgeLighting).replace(
       "#include <color_fragment>",`#include <color_fragment>
@@ -350,7 +351,9 @@ export class Crags {
   private b=new T.Vector3();
   private c=new T.Vector3();
   private scratch=new T.Vector3();
-  constructor(private group:T.Group){}
+  chosen?:Crags;
+  get triangles(){return this.full.length/3;}
+  constructor(private group:T.Group,private specimen=false){}
   // Resolve contacts with the staged triangle surface while the prior scene is still live.
   *stage(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const batch=new Batch(plan?108:72);
@@ -409,7 +412,7 @@ export class Crags {
       if(this.mesh)this.mesh.visible=false;
       return;
     }
-    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),slate());
+    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),slate(this.specimen));
     if(!mesh.parent){
       this.group.add(mesh);
       // Three supplies the union of the XR eyes before uploading the index.
@@ -433,6 +436,35 @@ export class Crags {
       for (const p of this.pieces) for (let i=p.start;i<p.end;i++) paint(this.full[i],p.cluster.far ? 4 : 0);
     });
     if(this.eye)this.viewer(this.eye);
+  }
+  // Chosen pieces use the same hit triangles, footprint and material as
+  // outcrops. Their arrays are already in the terrain frame.
+  specimens(parts: {stone:Stone; xyz:Float32Array; local:number[]; indices:number[]; shade:number[]; tint:number}[]) {
+    const batch=new Batch(parts.length), local:number[]=[];
+    for(const {stone,xyz,local:source,indices,shade,tint} of parts) {
+      const base=batch.xyz.length/3,start=batch.indices.length;
+      const color=new T.Color(tint), box=new T.Box3().setFromArray(xyz);
+      for(const v of xyz)batch.xyz.push(v);
+      for(const v of source)local.push(v);
+      for(const w of shade){batch.color.push(w*color.r,w*color.g,w*color.b);batch.wet.push(0);}
+      for(const i of indices)batch.indices.push(i+base);
+      const cluster={box,far:false};
+      batch.pieces.push({stone,box,solid:true,visible:true,start,end:batch.indices.length,cluster,coarse:new Uint16Array(0)});
+    }
+    const full=new Uint16Array(batch.indices);
+    let geometry:T.BufferGeometry|undefined;
+    if(full.length){
+      geometry=new T.BufferGeometry();
+      geometry.setAttribute("position",new T.Float32BufferAttribute(batch.xyz,3));
+      geometry.setAttribute("specimenPosition",new T.Float32BufferAttribute(local,3));
+      geometry.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
+      geometry.setAttribute("dampness",new T.Float32BufferAttribute(batch.wet,1));
+      geometry.setIndex(new T.BufferAttribute(full.slice(),1).setUsage(T.DynamicDrawUsage));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+    }
+    this.rebuild([],undefined,()=>NaN,{geometry,contacts:[],pieces:batch.pieces,clusters:[],full});
+    if(this.mesh)this.mesh.name="forge-chosen-rocks";
   }
   // One opaque draw, even for mixed distances. Only repack the index buffer
   // on a visibility change or after the 5 m hysteresis band.
@@ -492,11 +524,12 @@ export class Crags {
     }
     return nearest<Infinity?Math.sqrt(nearest):undefined;
   }
-  support(x:number,z:number,ceiling:number){
-    const top=Number.isFinite(ceiling)?ceiling:32000;
+  support(x:number,z:number,ceiling:number):number{
+    const top=Number.isFinite(ceiling)?ceiling:this.specimen?500000:32000;
     this.vertical.origin.set(x*.001,top*.001,z*.001);
     const d=this.trace(this.vertical,false);
-    return d===undefined?-Infinity:top-d*1000;
+    const h=d===undefined?-Infinity:top-d*1000;
+    return this.chosen?Math.max(h,this.chosen.support(x,z,ceiling)):h;
   }
   // The drawn stone's own top over one point (m), or -Infinity beside it. The full
   // shape at every distance, so what stops a body never changes with the view.
@@ -520,8 +553,8 @@ export class Crags {
     return top;
   }
   /** The highest stone one can stand on over (x, z), no higher than `limit` (m), or -Infinity. */
-  floor(x:number,z:number,limit:number){
-    let floor=-Infinity;
+  floor(x:number,z:number,limit:number):number{
+    let floor=this.chosen?.floor(x,z,limit)??-Infinity;
     if(this.mesh?.visible)for(const p of this.pieces){
       if(!p.solid)continue;
       const top=this.top(p,x,z);
@@ -530,7 +563,8 @@ export class Crags {
     return floor;
   }
   /** Whether a body with its feet at (x, feet, z) is clear of every stone too high to step onto (m). */
-  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null){
+  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null):boolean{
+    if(this.chosen&&!this.chosen.clear(x,feet,z,height,from))return false;
     if(!this.mesh?.visible)return true;
     for(const p of this.pieces){
       const {min,max}=p.box;

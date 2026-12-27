@@ -90,6 +90,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.state.lights.length + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          : f.landforms?.hint ? f.landforms.hint
           : f.mode==="smooth" ? "Hold the trigger and brush the floor, wall or ceiling. Release before switching to the opposite face."
           : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
           : f.mode==="erode" ? "Drag to shape the ground. Enable paint to expose earth and rock."
@@ -717,11 +718,19 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-tune-resolution",hidden:()=>!f.availablePitch,
     label:()=>f.sculptScale+" · "+(f.brushPitch ? f.brushPitch/1000+" m landscape" : "25 cm detail"),
     act(){f.sculptScale=f.sculptScale==="Auto"?"Landscape":f.sculptScale==="Landscape"?"Detail":"Auto"; f.note(); c.add();}});
+  if(f.landforms) {
+    const land=f.landforms;
+    land.rocks.actions(add);
+    add({id:"fg-form-link",label:()=>land.linked?"Height follows size":"Height stays the same",
+      hidden:()=>!land.mountain,on:()=>land.linked,act(){land.toggle();c.add();}});
+    add({id:"fg-form-wear",label:"Wear away",icon:"dig",on:()=>f.mode==="erode"&&f.pattern==="hydraulic",
+      act(){land.wear();c.add();}});
+  }
   let formsOpen=false;
   add({id:"fg-forms",hidden:()=>!f.shaping&&!f.inXR,label:()=>f.form?"Landform · "+f.form:"Landform · Standard",
     act:()=>{formsOpen=!formsOpen;}});
   add({id:"fg-form-reset",hidden:()=>!formsOpen||!f.form,label:"Standard brush",act:()=>{f.form=undefined;formsOpen=false;f.note()}});
-  for(const form of landforms)add({id:"fg-form-"+form,hidden:()=>!formsOpen||!f.shaping&&!f.inXR,
+  for(const form of landforms)add({id:"fg-form-"+form,hidden:()=>!(f.landforms&&form==="mountain")&&(!formsOpen||!f.shaping&&!f.inXR),
     label:form[0].toUpperCase()+form.slice(1),on:()=>f.form===form&&f.shaping,
     act:()=>{f.useForm(form);formsOpen=false;}});
   add({ id:"fg-lower", icon:"raise", hidden:()=>!f.shapingGround,

@@ -194,6 +194,8 @@ export class Forge {
   get handles(){return this.gizmo??=new EditorHandles();}
   private syncHandles(){
     const b=this.blockout;
+    if(this.landforms?.rocks.active)return this.landforms.rocks.handles(this.playing||this.switching||
+      !!this.pending||!!this.team?.active||!!this.stream||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
       (b.tool==="land"&&!b.rockMode&&b.layer!=="road")))return;
     this.handles.sync(this,this.playing||this.switching||!this.built||!!this.opening||!!this.pending||
@@ -342,6 +344,7 @@ export class Forge {
         stats.full+=g.userData.fullCount/3;
       }
     }
+    if(this.landforms?.frame(this.jobs,this.meshes,this.brush,this.tiles))this.terrainBatches.dirty=true;
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   placing?:{model:Model;yaw:number;scale:number;loose:boolean};
@@ -399,7 +402,7 @@ export class Forge {
     return this.displayed.saved && (r.edits.length > 0 || !!r.studio) || !!shelf && shelf.length > 2;
   }
   get editing() {
-    return this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
+    return !!this.landforms?.rocks.active || this.elevation.paintingRegion || !!this.placing || this.pen.enabled || !!this.blockout.tool || this.mode !== "off";
   }
   /** A line is drawn on the map with what is chosen. What one press puts down or picks isn't: at the map's edge nobody meant it. */
   private get drawsOnMap() {
@@ -407,7 +410,13 @@ export class Forge {
     return this.view.active && !this.view.landing && !this.elevation.open && !this.placing && !this.pen.enabled && !this.bench?.active &&
       (b.tool ? !b.rockMode && !b.pickingRoad && ["land", "plant", "path", "wall"].includes(b.tool) : this.mode !== "off");
   }
-  private readonly changes: ({at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  rockStep(rocks:(redo:boolean)=>void) {
+    this.changes.splice(this.cursor);
+    this.changes.push({at:this.strokes,rocks});
+    if(this.changes.length>128)this.changes.shift();
+    this.cursor=this.changes.length;
+  }
+  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private turning = false;
@@ -1126,6 +1135,7 @@ export class Forge {
     const layer=surfaces3D.find(k=>k===b.layer);
     return b.tool==="land"&&layer?{layer,radius:b.landRadius,softness:b.softness??(b.state.paint?.geology??highland).softness}:this.lastCoating;
   }
+  landforms?: import("./voxel/mountain-tool.js").Landforms;
   form?:Landform;
   useForm(form:Landform){
     this.panel="terrain";
@@ -1136,6 +1146,7 @@ export class Forge {
     this.form=form;
     this.volume=false;
     Object.assign(this.profile,{curve:"round",core:form==="cliff"||form==="terrace"?70:25,height,noise,scale});
+    if(form==="mountain")this.landforms?.choose();
     this.note();
   }
   volume = false;
@@ -1182,7 +1193,7 @@ export class Forge {
   get brushPitch(){
     const pitch=this.availablePitch;
     if(!pitch || this.sculptScale==="Detail")return;
-    if(this.sculptScale==="Landscape" || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
+    if(this.landforms?.mountain || this.sculptScale==="Landscape" || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
   }
   /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
   private brushPull(at:THREE.Vector3){ return this.view.active ? 1 : pullAt(at.distanceTo(this.localEye)); }
@@ -1699,6 +1710,12 @@ export class Forge {
       this.refuse("Enable ground terrain in Settings to use this brush.");
       return false;
     }
+    if (this.landforms?.rocks.active) {
+      if(!this.ready || this.team?.active || this.stream || this.building!==null)return false;
+      if(this.recipe().studio?.motion?.ground===false){this.refuse("Choose a place with ground.");return false;}
+      if(this.landforms.rocks.begin(at))this.building=hand;
+      return this.building!==null;
+    }
     if (this.blockout.tool) {
       if (!this.ready) return false;
       if(this.treePen?.enabled()){this.treePen.begin(at);this.building=hand;return true;}
@@ -1807,6 +1824,7 @@ export class Forge {
       return false;
     }
     if(this.tiles && this.view.active)this.stroke.ridge=RidgeDrag.forStroke(this.stroke.s,this.group.scale.x);
+    this.landforms?.begin(this.stroke.s,base,pull);
     this.strokeClock.begin(performance.now());
     this.preview({...this.stroke.s,pointsMm:this.stroke.s.pointsMm.slice()});
     this.note();
@@ -1920,6 +1938,7 @@ export class Forge {
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
     if(this.treePen?.drawing)return this.treePen.move(at);
+    if (this.landforms?.rocks.drawing) return this.landforms.rocks.move(at);
     if (this.building !== null) return this.blockout.move(at);
     const st = this.stroke;
     if (!st) return;
@@ -1946,7 +1965,7 @@ export class Forge {
     }else{
       p=this.toMm(at);rawY=p[1];
       const spacing=Math.max(100,Math.min(st.s.skin?1000:Infinity,st.s.radiusMm*POINT_SPACING));
-      if(hypot3(p[0]-last[0],p[1]-(st.sourceY?.at(-1)??last[1]),p[2]-last[2])<spacing)return;
+      if(!this.landforms?.peak && hypot3(p[0]-last[0],p[1]-(st.sourceY?.at(-1)??last[1]),p[2]-last[2])<spacing)return;
       if(st.s.profile && !st.s.profile.pitchMm && this.touchesLayers(this.editBase(),st.s,p)){
         if(st.s.pointsMm.length>=(st.contacts??Infinity)){
           if(!st.held)this.kit.controls.say("Start a new stroke on this surface.");
@@ -1976,6 +1995,25 @@ export class Forge {
         st.s.skin.patches.push(patch);
       }else if(st.s.op==="smooth")p[1]=this.average(this.editBase(),p,rawY,st.s.radiusMm);
     }
+    if (this.landforms?.peak && st.s.profile) {
+      const points = this.landforms.peak.move(p);
+      if (!points) {
+        if (this.landforms.peak.full && !st.held) {
+          this.kit.controls.say("This range is full. Release and start another.");
+          st.held=true;
+        }
+        return;
+      }
+      if (sculptWork(this.recipe(),{...st.s,pointsMm:points})>st.remaining) {
+        this.kit.controls.say("Stopped at the sculpting limit. Try a smaller brush.");
+        void this.end();
+        return;
+      }
+      st.s.pointsMm=points;
+      this.strokeClock.point(performance.now());
+      return;
+    }
+    if (st.s.skin && this.landforms?.live) this.landforms.cancel();
     if (st.s.profile?.curve === "level") p[1] = st.s.pointsMm[0]![1];
     if (!st.s.skin && hypot3(p[0] - last[0], p[1] - last[1], p[2] - last[2]) < Math.max(100, st.s.radiusMm * POINT_SPACING)) return;
     const replace=st.ridge?.canExtend(st.s.pointsMm,p)??false;
@@ -2067,6 +2105,13 @@ export class Forge {
 
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
   private preview(segment?:Stroke): void {
+    if(this.landforms?.live) {
+      if(segment) {
+        this.strokeClock.point(performance.now());
+        this.landforms.rain();
+      }
+      return;
+    }
     if(segment){
       // Transport needs the completed simulation. Large swept spheres
       // can change topology across a whole map and must remesh on release.
@@ -2166,12 +2211,14 @@ export class Forge {
     this.pen.cancel();
     if (this.building !== null) {
       this.building = null;
-      this.blockout.cancel();
+      if(this.landforms?.rocks.drawing)this.landforms.rocks.cancel();
+      else this.blockout.cancel();
       this.note();
     }
     if (!this.stroke) return;
     this.stroke = null;
     this.previewWanted = [];
+    if(this.landforms?.live){this.landforms.cancel();this.terrainSample.invalidate();}
     this.strokeClock.drop();
     this.fresh?.clear();
     this.clearPreviews();
@@ -2184,6 +2231,7 @@ export class Forge {
     if (this.building !== null) {
       this.building = null;
       try {
+        if(this.landforms?.rocks.drawing){this.landforms.rocks.end();this.note();return;}
         if(this.treePen?.drawing){await this.treePen.end();this.note();return;}
         if(this.fx.stroke){
           const effects=[...this.fx.list],stroke=this.fx.stroke;
@@ -2216,6 +2264,16 @@ export class Forge {
     }
     const st = this.stroke;
     if (!st) return;
+    const live=this.landforms?.release();
+    if(live) {
+      try { await this.finishStroke(st,live); }
+      finally { this.landforms!.draw.hide(live.stroke.id); this.terrainSample.invalidate(); }
+      return;
+    }
+    return this.finishStroke(st);
+  }
+
+  private async finishStroke(st: NonNullable<Forge["stroke"]>,live?:import("./voxel/mountain-tool.js").Pass) {
     this.stroke = null;
     this.ending = st;
     this.previewWanted = [];
@@ -2273,9 +2331,11 @@ export class Forge {
     if(physical(st.s.pattern) && !st.s.skin){
       this.switching=true;
       try{
-        const [answer]=await this.jobs.run(r,["transport"],false,st.s);
-        if(!answer?.flow?.some(Boolean))throw Error("No sediment moved here. Try a steeper slope or a larger radius.");
-        st.s.flow=answer.flow;
+        const shown=live && this.landforms?.flow(live,r,st.s);
+        const flow=shown ?? (await this.jobs.run(r,["transport"],false,st.s))[0]?.flow;
+        if(!flow?.some(Boolean))throw Error("No sediment moved here. Try a steeper slope or a larger radius.");
+        st.s.flow=flow;
+        if(live && !shown)this.landforms?.draw.show(st.s.id,r,st.s);
         if(this.team?.active)checked({...r,edits:[...r.edits,st.s]});
       }catch(e){
         this.refuse((e as Error).message);
@@ -2752,6 +2812,7 @@ export class Forge {
   /** The last step of what was built, also where Undo is for the pen just now. */
   async undoBuilt(): Promise<void> { return this.landing?this.landing.giveWay(()=>this.stepBack(true)):this.stepBack(true); }
   private async stepBack(built=false): Promise<void> {
+    if (this.landforms?.live || this.landforms?.rocks.drawing) return this.cancel();
     this.ending = null;
     if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
@@ -2762,6 +2823,7 @@ export class Forge {
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
+      if("rocks" in edit){if(this.ready){this.cursor--;edit.rocks(false);this.note();}return;}
       if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepLayout(edit.before)))) this.cursor--;
       return;
     }
@@ -2779,6 +2841,7 @@ export class Forge {
     if (this.team?.active) return this.refuse("Redo is unavailable during co-op.",{tool:"history",operation:"redo",reason:"unsupported"});
     const edit = this.changes[this.cursor];
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
+      if("rocks" in edit){if(this.ready){this.cursor++;edit.rocks(true);this.note();}return;}
       if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepLayout(edit.after)))) this.cursor++;
       return;
     }
@@ -3094,7 +3157,7 @@ export class Forge {
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
-        if (!resizing) { this.changes.length = 0; this.cursor = 0; this.openedWith = r.edits.length; this.lookedAt = undefined; }
+        if (!resizing) { this.landforms?.rocks.reset(); this.changes.length = 0; this.cursor = 0; this.openedWith = r.edits.length; this.lookedAt = undefined; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
         this.blockout.chosenWater=undefined;
@@ -3133,6 +3196,7 @@ export class Forge {
       this.historyLength = history.length;
     } else if (kind === "commit") {
       this.stats.strokeMs.push(ms);
+      if(this.landforms)for(const s of r.edits.slice(strokeFrom))this.landforms.draw.hide(s.id);
       this.strokeClock.land(r.edits.at(-1)?.id ?? 0, { started: start, prepared: preparedAt, meshed: meshedAt, kept }, performance.now(), made);
       this.landedAt=performance.now();
       // The finished ground of a line: lit once more, unless they are drawing the next one already.
@@ -3270,6 +3334,7 @@ export class Forge {
   }
 
   note(): void {
+    this.landforms?.sync();
     this.kit.note("forge", {
       root: this.root,
       revision: this.displayed.revision,
@@ -3628,6 +3693,7 @@ export class Forge {
       o.copy(start);
     }
     const aim = (p: THREE.Vector3 | null) => {
+      if(this.landforms?.rocks.active)return this.landforms.rocks.aim(o,d,p);
       if(this.placing)return this.blockout.aim(o,d,p,true);
       if (this.pen.enabled || this.blockout.tool === "sign") {
         return this.displays.aim(o, d, this.blockout.aim(o, d, p, false));
@@ -3638,7 +3704,7 @@ export class Forge {
         ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
         : p;
     };
-    if (this.building !== null && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
+    if (this.building !== null && !this.landforms?.rocks.drawing && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     // A grid at zero is still available to start the first floor in empty space.
     const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
     const empty = r.studio?.motion?.ground === false;
@@ -3942,14 +4008,15 @@ export class Forge {
     (this.brush.material as THREE.MeshBasicMaterial).color.setHex(this.pen.color);
   }
 
-  setMode(mode: Mode, tool: Tool | null = null, comments = false) {
+  setMode(mode: Mode, tool: Tool | null = null, comments = false, oneRock = false) {
     this.blockout.clearRoad();
     this.elevation.close();
     this.placing=undefined;
     this.closeStudio();
     this.cancel();
+    this.landforms?.rocks.close();
     if(this.stream && (tool||comments||(!this.stream.editing&&mode!=="off")))return this.editStream?.();
-    if (mode !== "off" || tool || comments) this.exploring = false;
+    if (mode !== "off" || tool || comments || oneRock) this.exploring = false;
     if (!comments) {
       this.pen.close();
       if (this.panel === "comments") this.panel = "terrain";
@@ -3977,12 +4044,12 @@ export class Forge {
     // While sculpting, the terrain means "fire": a headset's trigger on it is the Forge's, not a step to where it points.
     this.means?.done();
     this.means =
-      !this.editing && !this.view.active
+      !this.editing && !this.view.active && !oneRock
         ? null
         : this.kit.controls.means([
             {
               meaning: "fire",
-              says: this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : this.volume ? "Dig" : "Lower ground",
+              says: oneRock ? "One rock" : this.pen.enabled ? "Comment" : tool ? tool[0].toUpperCase() + tool.slice(1) : mode === "off" ? "Explore" : mode === "add" ? "Add ground" : mode === "erode" ? "Erode" : mode==="smooth" ? "Smooth" : this.volume ? "Dig" : "Lower ground",
               things: [this.inputSurface],
             },
           ]);
@@ -4381,6 +4448,10 @@ export class Forge {
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
         e.stopPropagation();
+        if (this.landforms?.peak && this.hand==="mouse") {
+          this.landforms.peak.turn(e.deltaY<0 ? 1 : -1);
+          return;
+        }
         if (e.shiftKey && this.resizable()) return this.resize(e.deltaY < 0 ? 0.25 : -0.25);
         if (this.bench?.active) return this.bench.wheel(e.deltaY);
         if (this.building !== null) return;
@@ -4451,6 +4522,7 @@ export class Forge {
     return n.lengthSq()?n.normalize():n.copy(this.brushUp);
   }
   private showBrush(at: THREE.Vector3 | null): void {
+    if(this.landforms?.rocks.active){this.brush.visible=false;this.landforms.rocks.hover(at);return;}
     this.brush.visible = !!at && (this.editing || this.view.landing) && (this.inXR||!this.blockout.drawing||this.blockout.tool==="land"||this.blockout.plantBrush);
     if (at) {
       this.brush.position.copy(at);
@@ -4539,7 +4611,7 @@ export class Forge {
     return this.handButtons.table({
       blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
       playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
-      brush: this.ready && this.resizable(), undo: this.ready && this.editing && this.canUndo, vertical: this.playing && this.customMotion,
+      brush: this.ready && this.resizable(), undo: !!this.landforms?.live || (this.ready && this.editing && this.canUndo), vertical: this.playing && this.customMotion,
       use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
     });
   }
@@ -4679,6 +4751,7 @@ export class Forge {
         this.triggerWas[i] = held;
         continue;
       }
+      if (held && this.hand === i && this.landforms?.peak) o.y = this.landforms.hand(o.y);
       const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || talk || (!aimed && !overPalette && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =
         !src || !c.visible || !wantsAim || (!this.editing && !this.view.landing)
@@ -4711,6 +4784,7 @@ export class Forge {
         if (came === "begin") this.begin(at!, i);
         else if (came) this.refuse("Point at the ground to sculpt it: that is sky, or too far away.");
       }
+      if (held && this.hand === i && this.landforms?.peak && !this.landforms.handStarted) this.landforms.hand(o.y);
     }
     if (aimed || !palette || !overPalette || !this.resizable()) this.showBrush(aimed);
   }
