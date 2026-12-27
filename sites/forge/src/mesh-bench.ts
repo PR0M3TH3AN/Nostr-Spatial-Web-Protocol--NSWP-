@@ -67,6 +67,9 @@ export class MeshBench implements BenchHistory {
 
   private changed() {
     this.view.highlight(this.hands, this.hands.selected);
+    // The wrist reads live actions on open. Avoid notifying every UI subscriber
+    // for a closed palette or a worker reply after Studio was detached.
+    if (!this.view.stage.parent || (this.xr && this.kit.editorPaletteOpen?.() === false)) return;
     this.kit.controls.add();
   }
 

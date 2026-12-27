@@ -303,8 +303,58 @@ async function studio(xr: boolean) {
   expect(view.stage.parent).toBe(bench.view?.root);
   press("mug");
   await vi.waitFor(() => expect(hands.name, hands.error).toBe("Mug"));
-  return { kit, bench, hands, view, camera, ray, original, press };
+  return { f, kit, bench, hands, view, camera, ray, original, press, actions };
 }
+
+it("keeps selection and history live without repainting a closed XR wrist or detached bench", async () => {
+  const { f, kit, bench, hands, view, actions, press } = await studio(true);
+  const mesh = bench.mesh!;
+  let open = false;
+  Object.assign(kit, { editorPaletteOpen: () => open });
+  const repaint = vi.spyOn(kit.controls, "add");
+  const visible = (id: string) => actions.some(a => a.id === "fg-studio-mesh-bench-" + id && !a.hidden?.());
+
+  press("mode");
+  hands.down(touch([49, 89, 0]));
+  hands.release();
+  await vi.waitFor(() => expect(mesh.handleSubject()?.axes).toBe("xyzrs"));
+  expect(view.mark).toBe(hands.selected);
+  expect(repaint).not.toHaveBeenCalled();
+  open = true;
+  expect(visible("ask")).toBe(true);
+  expect(visible("undo")).toBe(false);
+
+  open = false;
+  mesh.handleSubject()!.commit("x", 4);
+  await vi.waitFor(() => expect(mesh.canUndo).toBe(true));
+  expect(view.skin.geometry.attributes.position.array).toBe(hands.committed!.skin.position);
+  expect(view.mark).toBeUndefined();
+  expect(repaint).not.toHaveBeenCalled();
+  open = true;
+  expect(visible("ask")).toBe(false);
+  expect(visible("undo")).toBe(true);
+  press("undo");
+  await vi.waitFor(() => expect(mesh.canRedo).toBe(true));
+  expect(repaint).toHaveBeenCalledOnce();
+
+  // A late worker result still belongs to the model after Studio closes.
+  repaint.mockClear();
+  press("redo");
+  f.panel = "terrain";
+  bench.frame();
+  expect(view.stage.parent).toBeNull();
+  await vi.waitFor(() => expect(mesh.canUndo).toBe(true));
+  expect(repaint).not.toHaveBeenCalled();
+  f.panel = "studio";
+  f.inXR = false;
+  open = false;
+  bench.frame();
+  expect(view.skin.geometry.attributes.position.array).toBe(hands.committed!.skin.position);
+  repaint.mockClear();
+  mesh.stepHistory(false);
+  await vi.waitFor(() => expect(mesh.canRedo).toBe(true));
+  expect(repaint).toHaveBeenCalledOnce();
+});
 
 it("lights the mug under the XR ray, cancels on tracking loss, then pulls and undoes from the wrist", async () => {
   const { bench, camera, view, hands, ray, press, original } = await studio(true);
