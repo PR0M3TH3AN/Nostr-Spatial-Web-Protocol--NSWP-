@@ -56,7 +56,7 @@ function solids(room: MaskRoom, pitch: number, boxes: readonly Box[]) {
 /**
  * Furniture shades as the box around it, as in the live maps, so a blanket that lies a little inside its bed's box is in the
  * bed's own shadow. Where a surface crosses from lit to dark cells, their raster would show on it as streaks. Cells just
- * outside a box therefore fade towards it, evenly over one cell: a blend of evenly spaced steps is a straight line.
+ * outside a box therefore fade towards it, over half a cell. A whole one hides more, and darkens the furniture's own faces.
  */
 function rims(room: MaskRoom, pitch: number, still: readonly Box[]) {
   const [w, h, d] = room.cells, [x0, y0, z0] = room.min, out = new Map<number, number>();
@@ -67,9 +67,9 @@ function rims(room: MaskRoom, pitch: number, still: readonly Box[]) {
         for (let i = Math.max(0, Math.floor((b.x - rx - x0) / pitch)); i < Math.min(w, (b.x + rx - x0) / pitch); i++) {
           const x = x0 + (i + .5) * pitch - b.x, y = y0 + (j + .5) * pitch - b.y, z = z0 + (k + .5) * pitch - b.z;
           const away = Math.hypot(Math.max(0, Math.abs(b.c * x - b.s * z) - b.w), Math.max(0, Math.abs(y) - b.h), Math.max(0, Math.abs(b.s * x + b.c * z) - b.d));
-          if (away >= pitch) continue;
+          if (away >= pitch / 2) continue;
           const at = i + w * (j + h * k);
-          out.set(at, Math.min(out.get(at) ?? 1, away / pitch));
+          out.set(at, Math.min(out.get(at) ?? 1, 2 * away / pitch));
         }
   }
   return out;

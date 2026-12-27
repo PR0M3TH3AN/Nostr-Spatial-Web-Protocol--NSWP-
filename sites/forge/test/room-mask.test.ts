@@ -41,10 +41,10 @@ it("bakes a lamp that is off, puts one behind a wall last, and puts a fifth into
 
 it("fades evenly towards furniture, so that a surface just inside its box shows no steps", () => {
   const r = bakeMask(job({ still: Float32Array.from(box(1.2, .5, 0, .43, .5, .5)) }));
-  // The box's side towards the lamp lies at x = .77. Cells there are .65, .75.
+  // The box's side towards the lamp lies at x = .77, two hundredths past the middle of a cell.
   expect(read(r, .65, .65, 0)).toBe(255);
-  expect(read(r, .75, .65, 0)).toBeGreaterThan(15);
-  expect(read(r, .75, .65, 0)).toBeLessThan(80);
+  expect(read(r, .75, .65, 0)).toBeGreaterThan(30);
+  expect(read(r, .75, .65, 0)).toBeLessThan(150);
   expect(read(r, 1.15, .65, 0)).toBe(0);
 });
 

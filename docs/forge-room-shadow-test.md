@@ -21,14 +21,16 @@ less than the live ones, and look the same?
 
 ## Checked without a graphics chip
 
-- 3188 Forge tests pass, eight of them new, and the types check.
+- 3188 Forge tests pass, nine of them new, and the types check.
 - The real shaders, with fine surfaces, sun shadows and reflections compiled in, link in ANGLE and draw without errors. The heaviest uses 16
   texture units with both stages counted, which is the limit the material trial holds. **There is no room for one more.**
-- Pictures drawn in software at five views: live and baked differ by 0.4 to 3.9 of 255 on average. The differences are lines at shadow edges.
-- Against exact shadows at 56,000 points of the guard room, both are 2.0 of 255 off on average (a build before the soft edge round furniture).
-- A crate put into the room casts its shadow in all baked pictures.
+- Pictures drawn in software of the bunk, the desk, a crate and the corridor: live and baked differ by 0.4 to 4.3 of 255 on average, mostly
+  in lines at shadow edges. On the blankets, which lie just inside their bed's box, faint light patches show.
+- Against exact shadows at 56,000 points of the guard room, live is 2.0 of 255 off on average and baked 2.6. Off by more than 25: live 2.6% of
+  them, baked 2.6%.
+- A crate put into the room casts its shadow in the baked picture too.
 
-Not checked: any time on a graphics chip, the trial scripts in Chrome (only against a stand-in for its pages), and a headset.
+Not checked: `npm run gate`, any time on a graphics chip, the trial scripts in Chrome (only against a stand-in for its pages), and a headset.
 The bake took 17 to 20 s on one cloud processor core. It runs beside the page, and shadows are live until it is there.
 
 ## On the laptop
