@@ -9,6 +9,15 @@ import { isStrip, knots, rail, worldPoint, type Point } from "./voxel/sketch.js"
 import { roofHeight } from "./voxel/studio.js";
 import type { Recipe } from "./voxel/recipe.js";
 
+import type { Part } from "./studio-model.js";
+
+export const previewTint: Record<Part["finish"], number> = {
+  Brass: 0xb4884e, Enamel: 0x32675d, Amber: 0xf4b15d, Iron: 0x32363a, Porcelain: 0xefe8d4,
+  Oak: 0x8b673e, Walnut: 0x563628, Plaster: 0xd6cabb, Steel: 0x79848b, Concrete: 0x898784,
+  Rust: 0x9a5132, Cloth: 0x73847b, Brick: 0x9b5943, "Painted steel": 0x52605d,
+  "Old brass": 0x694420, Glass: 0xb5cacc, Embers: 0xcd521d, Linen: 0xc8bca5,
+};
+
 const size = 192, n = 96;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 function noise(x:number,z:number,seed:number){
@@ -225,11 +234,7 @@ export function worldPreview(r: Recipe) {
       for(const part of asset.model.parts) {
         const q=p.scale/100;
         const [x,y]=project(col(p.x+part.x*q),j,p.y+(p.liftMm??0)+part.y*q);
-        g.fillStyle=shade(typeof __forgePreview!=="undefined"&&__forgePreview?
-          ({Brass:0xb4884e,Enamel:0x32675d,Amber:0xf4b15d,Iron:0x32363a,Porcelain:0xefe8d4,
-            Oak:0xb99369,Walnut:0x624633,Steel:0x828687,Concrete:0xa59f94,Brick:0xa15339,
-            "Painted steel":0x456169,Cloth:0xb1a799,Plaster:0xd7ccba,Rust:0x954823})[part.finish]:
-          ({Brass:0xb4884e,Enamel:0x32675d,Amber:0xf4b15d,Iron:0x32363a,Porcelain:0xefe8d4})[part.finish as "Brass"|"Enamel"|"Amber"|"Iron"|"Porcelain"],light);
+        g.fillStyle=shade(previewTint[part.finish],light);
         const w=Math.max(1.5,part.width*q*units*width), h=Math.max(1.5,part.height*q*scale);
         g.fillRect(x-w*.5,y-h*.5,w,h);
       }

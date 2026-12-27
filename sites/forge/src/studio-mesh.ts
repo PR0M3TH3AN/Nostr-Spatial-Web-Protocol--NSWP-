@@ -1,3 +1,4 @@
+import { fibres } from "./studio-fibres.js";
 import { buildingLayer } from "./studio-finishes.js";
 import {cage, type Cage} from "./studio-cage.js";
 import type { Detail } from "./detail.js";
@@ -115,6 +116,32 @@ function disposeSurface(m:T.MeshStandardMaterial){
 function surface(finish: Part["finish"],f?:FinishLayer) {
   const m = new T.MeshStandardMaterial({ name: finish, roughness: 0.52 });
   switch (finish) {
+    case "Old brass":
+      m.color.setHex(0x68401c);
+      m.metalness = .52;
+      m.roughness = .36;
+      break;
+    case "Glass":
+      m.color.setHex(0xb3d1dc);
+      m.transparent = true;
+      m.depthWrite = false;
+      m.opacity = .19;
+      m.roughness = .13;
+      m.side = T.DoubleSide;
+      m.forceSinglePass = true;
+      // Thin glint at grazing angles, with a clear view through the centre.
+      m.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+          float glint = pow(1.0 - clamp(abs(dot(normal,normalize(vViewPosition))),0.0,1.0), 4.0);
+          diffuseColor.a = mix(diffuseColor.a, .93, glint);
+          outgoingLight += vec3(1.35,1.52,1.64) * glint;
+          #include <opaque_fragment>
+        `);
+      };
+      break;
+    case "Oak": case "Walnut": case "Cloth": case "Linen": case "Embers":
+      fibres(finish, m);
+      break;
     case "Amber":
       m.color.setHex(0xfaba54);
       m.emissive.setHex(0xff9a22);
@@ -183,6 +210,27 @@ export function editedGeometry(data:Cage){
  g.computeVertexNormals();
  return g;
 }
+// Blend adjacent faces of turned and sewn stock, leaving sharp seams
+// and the rolled rim intact. Compute the crease angle at actual size.
+function soften(g: T.BufferGeometry, data: Cage, p: Part) {
+  const size = new T.Vector3(p.width, p.height, p.depth);
+  const normal = g.attributes.normal;
+  const points = data.points.map(() => [] as T.Vector3[]);
+  let i = 0;
+  const normals = data.faces.flat().map(id => {
+    const n = new T.Vector3().fromBufferAttribute(normal, i++).divide(size).normalize();
+    points[id].push(n);
+    return n;
+  });
+  const sum = new T.Vector3();
+  data.faces.flat().forEach((id,j) => {
+    sum.set(0,0,0);
+    for (const n of points[id]) if (normals[j].dot(n) > .48) sum.add(n);
+    sum.multiply(size).normalize();
+    normal.setXYZ(j,sum.x,sum.y,sum.z);
+  });
+}
+
 // Keep grain along the stock, even on a bevel. Project in local millimetres
 // so a thin edge never squeezes an entire board's pattern into a few pixels.
 function project(g: T.BufferGeometry, p: Part) {
@@ -195,7 +243,19 @@ function project(g: T.BufferGeometry, p: Part) {
     let u = (axis + 1) % 3, v = (axis + 2) % 3;
     if (wood ? size[u] < size[v] : u === 1 || v === 0) [u, v] = [v, u];
     const xyz = [position.getX(i), position.getY(i), position.getZ(i)];
-    uv.setXY(i, xyz[u] * size[u] / 950 + p.id * .31, xyz[v] * size[v] / (wood ? 330 : 950) + p.id * .13);
+    if (wood) {
+      // The bottom 96 rows hold long grain. The remaining rows hold end grain.
+      const end = axis === size.indexOf(Math.max(...size));
+      const offset = (p.id * .381966) % 1;
+      if (end) uv.setXY(i, .5 + (offset-.5)*.18 + xyz[u] * .72, .875 + xyz[v] * .17);
+      else {
+        const span = Math.min(.55, size[v] / 450);
+        uv.setXY(i, xyz[u] * size[u] / 830 + offset, .375 + span * xyz[v] + (.63-span)*(offset-.5));
+      }
+    } else {
+      const repeat = p.finish === "Cloth" || p.finish === "Linen" ? 108 : 950;
+      uv.setXY(i, xyz[u] * size[u] / repeat + p.id * .31, xyz[v] * size[v] / repeat + p.id * .13);
+    }
   }
   return g;
 }
@@ -222,13 +282,18 @@ export class Parts {
       if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish,model.glaze));
       const mat = this.surfaces.get(p.finish)!;
       let geo = this.shapes.get(p.shape)!;
-      const mapped = p.shape === "Box" && !!buildingLayer(p.finish);
+      const mapped = p.shape === "Box" && (p.finish === "Oak" || p.finish === "Walnut" || p.finish === "Cloth" || p.finish === "Linen" || !!buildingLayer(p.finish));
+      const curved = p.edits?.[0][0] === "Mesh" &&
+        ["Glass","Old brass","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
       if (p.edits || mapped) {
-        const key = p.shape + JSON.stringify(p.edits) + (mapped ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
+        const key = p.shape + JSON.stringify(p.edits) + (mapped || curved ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
         active.add(key);
         if (!this.edited.has(key)) {
-          const g = p.edits ? editedGeometry(cage(p.shape,p.edits)) : geo.clone();
-          this.edited.set(key, mapped ? project(g, p) : g);
+          const data = p.edits ? cage(p.shape,p.edits) : undefined;
+          const g = data ? editedGeometry(data) : geo.clone();
+          if (mapped) project(g,p);
+          if (data && curved) soften(g,data,p);
+          this.edited.set(key, g);
         }
         geo = this.edited.get(key)!;
       }

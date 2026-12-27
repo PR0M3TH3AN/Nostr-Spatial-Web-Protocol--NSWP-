@@ -1,14 +1,15 @@
 import { it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { lantern, Draft, building, decodeDraft, limit } from "../src/studio-model.js";
-import { assetId, modelTriangles, bodyBounds, putModel } from "../src/studio-assets.js";
+import { finishes, readDraft, lantern, Draft, building, decodeDraft, limit } from "../src/studio-model.js";
+import { assetId, modelTriangles, bodyBounds, putModel, needsStudio35 } from "../src/studio-assets.js";
 import { Parts } from "../src/studio-mesh.js";
-import { furnitureModels } from "../src/furniture-models.js";
+import { furnitureModels, smallThings } from "../src/furniture-models.js";
 import * as T from "three";
 import { faceCuts, roomFittings } from "../src/new-kinds.js";
 import { opening } from "../src/opening.js";
 import { checked } from "../src/library.js";
-import { recipeText } from "../src/voxel/recipe.js";
+import { previewTint } from "../src/world-preview.js";
+import { FORMAT, recipeText } from "../src/voxel/recipe.js";
 import { PlacedModels } from "../src/studio-instances.js";
 import { furnishedExample } from "../src/furniture-examples.js";
 import { cage } from "../src/studio-cage.js";
@@ -50,7 +51,9 @@ for (const [name, build] of Object.entries(furnitureModels)) {
     const near = parts.compact(), far = parts.compact(1);
     const cost = (group: T.Group) => group.children.reduce((sum, m) => sum + (m as T.Mesh).geometry.index!.count / 3, 0);
     expect(body.h).toBeLessThanOrEqual(4000);
-    expect(body.y - body.h / 2).toBeGreaterThanOrEqual(-0.5);
+    // Loose bodies have a 100 mm minimum even for a woven rug.
+    if (name === "rug") expect(body.h).toBe(100);
+    else expect(body.y - body.h / 2).toBeGreaterThanOrEqual(-0.5);
     expect(new T.Box3().setFromObject(far, true).min.y).toBeCloseTo(0, 6);
     // Broad phase only. A positive gap here is a detached part even if a
     // particular camera angle hides it. Use the edited vertices, including rake.
@@ -61,37 +64,58 @@ for (const [name, build] of Object.entries(furnitureModels)) {
     expect(model.parts.filter((_, i) => !reachable.has(boxes[i])).map(p => p.name)).toEqual([]);
     expect(bounds.min.y).toBeCloseTo(0, 6);
     expect(cost(near)).toBeLessThanOrEqual(modelTriangles(model));
-    expect(cost(near)).toBeLessThanOrEqual(["chair", "lamp"].includes(name) ? 1500 : 4000);
+    if (name in smallThings) expect(modelTriangles(model)).toBeLessThan(1000);
+    expect(cost(near)).toBeLessThanOrEqual(["chair", "lamp", "radio", "crate"].includes(name) ? 1500 : 4000);
     expect(cost(far)).toBeLessThan(cost(near));
     for (const m of [...near.children, ...far.children]) (m as T.Mesh).geometry.dispose();
     parts.dispose();
   });
 }
 
-for (const place of ["cabin", "bunker"] as const) {
+for (const place of ["cabin", "bunker", "shelf"] as const) {
   it(place + " opens with its fittings and pinned Studio copies under the draw budget", async () => {
     const cuts = faceCuts.open, fittings = roomFittings.open;
     try {
       faceCuts.open = roomFittings.open = true;
       const r = await furnishedExample(place);
-      const url = new URL("https://example.invalid/?example=" + place + "-furnished");
+      const url = new URL("https://example.invalid/?example=" + (place === "shelf" ? "cabin-shelf" : place + "-furnished"));
       const result = await opening(url);
       expect(result.from).toBe("recipe");
-      expect(result.recipe.format).toBe(33);
+      expect(result.recipe.format).toBe(Math.min(FORMAT, 35));
       const text = recipeText(r);
       expect(recipeText(result.recipe)).toEqual(text);
       expect(recipeText(checked(JSON.parse(text)))).toEqual(text);
-      const names = place === "cabin" ? ["table", "chair", "lamp", "stove"] as const : ["desk", "locker"] as const;
+      const names = place === "shelf" ? ["table","stove","clock","picture","coat","rug","firewood","mug"] as const :
+        place === "cabin" ? ["table", "chair", "lamp", "stove", "bed", "bookshelf", "trunk"] as const : ["desk", "locker", "bunk", "radio", "crate"] as const;
       const hashes = names.map(name => assetId(furnitureModels[name]()));
       const assets = r.studio!.models!.filter(a => hashes.includes(a.hash));
       expect(assets).toHaveLength(names.length);
-      if (place === "cabin") expect(assets[1].poses).toHaveLength(2);
+      expect(assets.every(needsStudio35)).toBe(true);
+      expect(structuredClone(assets).every(needsStudio35)).toBe(true);
+      if (place === "cabin") {
+        expect(assets[1].poses).toHaveLength(2);
+        expect(r.studio!.lights).toContainEqual(expect.objectContaining({x:-2850,y:1140,z:-2950,color:0xffaf54}));
+      } else if (place === "shelf") {
+        const pose = (name:keyof typeof furnitureModels) =>
+          assets.find(a=>a.hash===assetId(furnitureModels[name]()))!.poses[0];
+        expect(pose("rug").solid).toBeUndefined();
+        expect(pose("clock").z + 26).toBe(-200);
+        expect(pose("picture").x + 20).toBe(4800);
+        expect(pose("coat").z + 112).toBe(-200);
+        expect(pose("mug").liftMm).toBe(750);
+      } else {
+        expect(r.studio!.lights).toContainEqual(expect.objectContaining({x:6000,y:1950,z:6040,power:25}));
+        const tube = r.studio!.models!.find(a => a.model.parts[0].name === "Housing");
+        expect(tube!.poses).toContainEqual(expect.objectContaining({x:6240,z:6070,liftMm:2708}));
+      }
       const group = new T.Group(), models = new PlacedModels(group);
       const blockout = new Blockout(new T.Scene(), new T.Group(), groundMaterial());
       blockout.soil = blockout.terrain = fieldReader(r).top;
       blockout.apply(r.studio!);
       models.apply(assets, (x, z, from) => blockout.floor(x, z, from, -Infinity));
-      expect(group.children).toHaveLength(place === "cabin" ? 11 : 8);
+      expect(group.children).toHaveLength(place === "shelf" ? 25 : place === "cabin" ? 23 : 21);
+      const contact = group.getObjectByName("studio-contact") as T.InstancedMesh;
+      expect(contact.count).toBe(place === "shelf" ? 9 : place === "cabin" ? 25 : 15);
       const matrix = new T.Matrix4();
       for (const a of assets) {
         const mesh = group.children.find(o => o.name === "forge-object-" + a.hash) as T.InstancedMesh;
@@ -102,7 +126,7 @@ for (const place of ["cabin", "bunker"] as const) {
         });
       }
       for (const x of [-4,-1,0,4,7,12,35,80]) {
-        models.viewer(new T.Vector3(x,1.6,place === "cabin" ? -2.6 : 6));
+        models.viewer(new T.Vector3(x,1.6,place === "bunker" ? 6 : -2.6));
         expect(group.children.length).toBeLessThanOrEqual(25);
         expect(group.children.length).toBeGreaterThan(0);
       }
@@ -176,6 +200,10 @@ it("bakes and reuses the building finishes without changing the five original ch
     const material = parts.meshes[i].material;
     expect(material.name).toBe(name);
     expect(parts.meshes[i + building.length].material).toBe(material);
+    if (["Oak","Walnut","Cloth"].includes(name)) {
+      expect((material.map as T.DataTexture).image.width).toBe(128);
+      return;
+    }
     expect((material.map as T.DataTexture).image.width).toBe(64);
     expect(material.roughnessMap).toBeTruthy();
     expect(material.bumpMap).toBeTruthy();
@@ -187,7 +215,7 @@ it("reduces the actual table batches after a few metres and keeps full collision
   const group = new T.Group(), models = new PlacedModels(group);
   const assets = putModel(undefined, furnitureModels.table(), { x: 0, y: 0, z: 0, scale: 100, yaw: 0, solid: 1 });
   models.apply(assets, () => 0);
-  const count = () => group.children.reduce((n,m) => n + (m as T.Mesh).geometry.index!.count / 3, 0);
+  const count = () => group.children.filter(m => m.name !== "studio-contact").reduce((n,m) => n + (m as T.Mesh).geometry.index!.count / 3, 0);
   const full = count();
   models.viewer(new T.Vector3(0,1.6,5));
   expect(count()).toBeLessThan(full);
@@ -240,4 +268,115 @@ it("recalls each placed version with its name, fits the turntable and lets a mak
   f.panel = "terrain";
   bench.frame();
   expect(bench.view).toBeUndefined();
+});
+
+it("recognises format 35 stock, finishes and edits without upgrading the lantern", () => {
+  const old = lantern();
+  const pose = { x: 0, y: 0, z: 0, yaw: 0, scale: 100 };
+  expect(needsStudio35(putModel([],old,pose)[0])).toBe(false);
+  const draft = new Draft();
+  draft.add("Box");
+  const read = () => readDraft(JSON.stringify(draft.model)).needs35;
+  expect(read()).toBe(false);
+  draft.part.width = 601;
+  expect(read()).toBe(true);
+  draft.part.width = 600;
+  draft.part.finish = "Linen";
+  expect(read()).toBe(true);
+  draft.part.finish = "Porcelain";
+  draft.part.edits = [["Chamfer",2,600,100,100]];
+  expect(read()).toBe(true);
+  draft.part.edits = [["Inset",0,2,710,100,100]];
+  expect(read()).toBe(true);
+  expect(Object.keys(previewTint).sort()).toEqual([...finishes].sort());
+});
+
+it("keeps the grain along the stock, varies boards and cuts across the rings at their ends", () => {
+  const parts = new Parts();
+  parts.draw(furnitureModels.table());
+  const first = parts.meshes[0], second = parts.meshes[1];
+  const { uv, normal } = first.geometry.attributes;
+  expect(uv.getX(0)).not.toBe(second.geometry.attributes.uv.getX(0));
+  const along: number[] = [], across: number[] = [];
+  for (let i=0;i<uv.count;i++) {
+    if (Math.abs(normal.getX(i)) === 1) expect(uv.getY(i)).toBeGreaterThan(.75);
+    if (normal.getY(i) === 1) {
+      expect(uv.getX(i)).not.toBe(second.geometry.attributes.uv.getX(i));
+      along.push(uv.getX(i));
+      across.push(uv.getY(i));
+    }
+  }
+  expect(Math.max(...along)-Math.min(...along)).toBeGreaterThan(1);
+  expect(Math.max(...across)).toBeLessThan(.75);
+  const { data } = (first.material.map as T.DataTexture).image;
+  const red = Array.from(data).filter((_,i) => i%4 === 0);
+  expect(Math.max(...red)-Math.min(...red)).toBeLessThan(45);
+  parts.dispose();
+});
+
+it("keeps the transparent chimney, bright flame and darker firebox edges at every distance", () => {
+  for (const model of [furnitureModels.lamp(),furnitureModels.stove()]) {
+    const parts = new Parts();
+    parts.draw(model);
+    for (const detail of [0,1,2] as const) {
+      const group = parts.compact(detail);
+      const materials = group.children.map(m => (m as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>).material);
+      const find = (name: string) => materials.find(m => m.name === name)!;
+      if (find("Glass")) {
+        expect(find("Glass").opacity).toBeLessThan(.3);
+        expect(find("Glass").depthWrite).toBe(false);
+        expect(find("Old brass").emissive.getHex()).toBe(0);
+        expect(find("Amber").emissive.r).toBeGreaterThan(.9);
+      } else {
+        const { data,width } = (find("Embers").emissiveMap as T.DataTexture).image;
+        expect(data[4*(64*width+64)]).toBeGreaterThan(data[4*64*width]+120);
+      }
+      for (const m of group.children) (m as T.Mesh).geometry.dispose();
+    }
+    parts.dispose();
+  }
+});
+
+it("averages the weave to a flat colour by the second mip on both beds",()=>{
+  for (const build of [furnitureModels.bed,furnitureModels.bunk]) {
+    const parts = new Parts();
+    parts.draw(build());
+    for (const finish of ["Cloth","Linen"]) {
+      const map = parts.meshes.find(m=>m.material.name===finish)!.material.map as T.DataTexture;
+      expect(map.generateMipmaps).toBe(true);
+      expect(map.minFilter).toBe(T.LinearMipmapLinearFilter);
+      const {width,height,data} = map.image;
+      const swatches = new Set<number>();
+      const sums = new Set<number>();
+      for (let y=0;y<height;y+=4) for (let x=0;x<width;x+=4) {
+        let total=0;
+        for(let i=0;i<16;i++) {
+          const red=data[4*((y+Math.floor(i/4))*width+x+i%4)];
+          swatches.add(red);
+          total+=red;
+        }
+        sums.add(total);
+      }
+      expect(swatches.size).toBeGreaterThan(1);
+      expect(sums.size).toBe(1);
+    }
+    parts.dispose();
+  }
+});
+
+it("gives the lamp a round reservoir, a taller flame and a grazing highlight in the Forge",()=>{
+  const model = furnitureModels.lamp(), parts=new Parts();
+  parts.draw(model);
+  const flame=model.parts.find(p=>p.name==="Flame")!;
+  expect(flame.height).toBeGreaterThan(56);
+  const foot=model.parts.find(p=>p.name==="Foot")!;
+  expect(cage(foot.shape,foot.edits).points.filter(p=>p[1]===500)).toHaveLength(32);
+  const reservoir=model.parts.find(p=>p.name==="Oil reservoir")!;
+  expect(cage(reservoir.shape,reservoir.edits).points.filter(p=>p[1]===-500)).toHaveLength(32);
+  const glass=parts.meshes.find(m=>m.material.name==="Glass")!.material;
+  const shader = {fragmentShader:T.ShaderLib.standard.fragmentShader};
+  glass.onBeforeCompile(shader as never,{} as never);
+  expect(shader.fragmentShader).toContain("float glint");
+  expect(shader.fragmentShader).toContain("#include <opaque_fragment>");
+  parts.dispose();
 });

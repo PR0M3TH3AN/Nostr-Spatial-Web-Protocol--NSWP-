@@ -1,5 +1,5 @@
 // After node sites/forge/build.mjs --fittings, run node trials/forge-store.mjs desk|phone|headset.
-// Two page loads. Only the camera and the display of the pinned copies
+// Three page loads. Only the camera and the display of the pinned copies
 // change between photographs. No edits, saves, signer, service or live relay.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -21,13 +21,25 @@ const rooms = {
     floor: .1,
     // First part of each pinned recipe, target height from the floor, camera turn relative to the front.
     pieces: { table: ["Oak plank", .48, 22], chair: ["Seat board", .51, -22],
-      stove: ["Hearth stone", 1.45, 18], lamp: ["Foot", .16, 12] },
-    views: [[-.15, -.85, 46, -21], [-4.28, -3.61, -135, -23], [-1.12, -3.79, 131, -24]],
+      stove: ["Hearth stone", 1.45, 18], lamp: ["Foot", .16, 12],
+      bed: ["Bed slats", .44, 19], bookshelf: ["Case back", .86, -14], trunk: ["Chest bottom", .26, 23] },
+    views: [[-.15, -.85, 46, -21], [-4.28, -3.61, -135, -23], [-1.12, -3.79, 131, -24], [1.36, -1.4, -55, -20]],
+  },
+  shelf: {
+    floor: .1,
+    pieces: {
+      rug: ["Wool runner", .01, 75], clock: ["Clock case", .186, 5],
+      picture: ["Canvas", .263, -5], firewood: ["Rack rail", .17, 8],
+      coat: ["Coat", .5, 7], mug: ["Plate foot", .06, -10],
+      table: ["Oak plank"], stove: ["Hearth stone"],
+    },
+    views: [],
   },
   bunker: {
     floor: 0,
-    pieces: { desk: ["Rolled edge", .48, 18], locker: ["Recessed plinth", .95, 19] },
-    views: [[3.15, 6, -84, -14], [4.65, 4.63, -117, -21], [5, 7.27, -49, -20]],
+    pieces: { desk: ["Rolled edge", .48, 18], locker: ["Recessed plinth", .95, 19],
+      bunk: ["Bunk upright", .9, -18], radio: ["Radio case", .16, 15], crate: ["Skid", .26, 24] },
+    views: [[3.15, 6, -84, -14], [4.65, 5.55, -107, -21], [5, 7.27, -49, -20], [5.9, 7.4, 35, -18]],
   },
 };
 
@@ -43,7 +55,7 @@ try {
   page.on("console", m => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 500)); });
   let shots = 0;
   for (const [place, { floor, pieces, views }] of Object.entries(rooms)) {
-    await page.goto(origin + "/?example=" + place + "-furnished");
+    await page.goto(origin + "/?example=" + (place === "shelf" ? "cabin-shelf" : place + "-furnished"));
     await page.waitForFunction(() => {
       const f = window.__forge?.theForge?.();
       return window.__nswpTest?.state?.["forge-ready"] && f?.ready && !f.switching && !f.refining && !f.pending && !f.transitioning;
@@ -74,17 +86,20 @@ try {
         for (const [name, { hash }] of Object.entries(models)) {
           const batch = f.objects.groups.get(hash);
           for (const copy of batch.copies) {
-            copy.hidden = show !== "all" && (name !== show || copy.slot !== 0);
-            // In the isolated portrait, stand the lamp on the floor in
-            // place of its hidden table. Restore its authored lift afterwards.
-            if (name === "lamp") {
-              const y = floor + (show === "lamp" ? 0 : models.lamp.liftMm / 1000);
+            copy.hidden = !(name === "table" && show === "mug") && show !== "all" && (name !== show || copy.slot !== 0);
+            // Portraits stand the lifted pieces on the floor. Change only
+            // the render copy, never the version's own pinned pose.
+            if (name === "lamp" || name === "radio") {
+              const liftMm = show === name ? 0 : models[name].liftMm;
+              copy.pose = { ...copy.pose, liftMm };
+              const y = floor + liftMm / 1000;
               copy.center.y += y - copy.matrix.elements[13];
               copy.matrix.elements[13] = y;
             }
           }
           batch.draw();
         }
+        f.objects.updateContacts((x,z,from) => f.blockout.floor(x,z,from,-Infinity), f.blockout.state.effects);
         f.groundOffset = floor;
         window.__nswpTest.teleport(x, z);
         window.__nswpTest.face(yaw, xr ? 0 : pitch);
@@ -100,9 +115,12 @@ try {
       const counts = await page.evaluate(hashes => {
         const f = window.__forge.theForge();
         const draws = f.group.children.filter(o => o.visible && o.count && hashes.includes(o.name));
-        return { batches: draws.length, models: new Set(draws.map(o => o.name)).size };
+        const contact = f.group.children.filter(o => o.name === "studio-contact" && o.visible && o.count);
+        return { contacts: contact.length, batches: draws.length + contact.length, models: new Set(draws.map(o => o.name)).size };
       }, Object.values(models).map(m => "forge-object-" + m.hash));
-      assert.equal(counts.models, show === "all" ? Object.keys(models).length : show === "off" ? 0 : 1);
+      assert.equal(counts.models, show === "all" ? Object.keys(models).length : show === "off" ? 0 : show === "mug" ? 2 : 1);
+      if (show !== "off") assert.equal(counts.contacts,
+        ["clock","picture","coat"].includes(show) ? 0 : 1, label + " contact draws");
       assert.ok(counts.batches <= 25);
       const path = join(SHOTS, "forge-store-" + device + "-" + place + "-" + label + ".png");
       await page.screenshot({ path });
@@ -112,22 +130,33 @@ try {
     async function alone(name, distance) {
       const p = models[name], [, height, turn] = pieces[name];
       const yaw = p.yaw + turn, a = yaw * Math.PI / 180;
-      const pitch = Math.atan2(height - 1.6, distance) * 180 / Math.PI;
+      const lift = place === "shelf" ? (p.liftMm ?? 0)/1000 : 0;
+      const pitch = Math.atan2(height + lift - 1.6, distance) * 180 / Math.PI;
       // Give wide pieces room on the portrait screen. Leave the headset lenses alone.
-      const zoom = phone && ["desk", "table"].includes(name) ? .54 : name === "stove" ? .55 : name === "lamp" ? 2.3 : 1;
+      const zoom = place === "shelf" ?
+        ({rug: phone ? .57 : .92, clock: phone ? 1.45 : 2.5, picture: phone ? .8 : 1.9,
+          firewood: phone ? 1.45 : 2.45, coat: phone ? .95 : 1.35, mug: phone ? 2 : 3.4})[name] :
+        ["bed","bunk"].includes(name) ? (phone ? .4 : .84) :
+        phone && ["desk","table","bookshelf","trunk","crate"].includes(name) ? .54 :
+        name === "stove" ? .55 : ["lamp","radio"].includes(name) ? 2.3 : 1;
       await picture(name + "-" + distance + "m", name,
         [p.x / 1000 + distance * Math.sin(a), p.z / 1000 + distance * Math.cos(a), yaw, pitch], zoom);
     }
-    for (const name of Object.keys(pieces)) await alone(name, 1.5);
-    // Half a metre horizontally from the lamp or the locker pull.
-    if (place === "cabin") await picture("lamp-0.5m", "all", [-2.85, -2.45, 0, -54], 1.5);
-    else await picture("locker-0.5m", "all", [5.946, 5.07, -90, -49]);
+    for (const name of Object.keys(pieces)) if (pieces[name].length > 1) await alone(name, 1.5);
+    if (place === "cabin") {
+      await picture("lamp-0.5m", "all", [-2.85, -2.45, 0, -54], 1.5);
+      await picture("blanket-0.5m", "all", [2.51, -3.06, 0, -60], 1.35);
+      await picture("embers", "all", [-3.12, -1.23, 90, -48], 2.4);
+    } else if (place === "bunker") {
+      await picture("locker-0.5m", "all", [5.946, 5.07, -90, -49]);
+      await picture("radio-0.5m", "all", [6.1, 6.66, -90, -48], 1.55);
+    }
     for (const [i, view] of views.entries())
       for (const show of ["off", "all"]) await picture((i + 1) + (show === "off" ? "-off" : "-on"), show, view);
   }
   await ctx.close();
   assert.deepEqual(errors, []);
-  assert.equal(shots, 20);
+  assert.equal(shots, 39);
   const seconds = (Date.now() - started) / 1000;
   console.log(device, shots, "pictures", seconds, "seconds");
   assert.ok(seconds < 60, "Device took " + seconds + " seconds");

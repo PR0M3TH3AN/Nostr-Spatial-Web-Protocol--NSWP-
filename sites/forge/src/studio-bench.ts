@@ -1,3 +1,4 @@
+import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
 import { sliderStep } from "./slider-steps.js";
 import { assetId } from "./studio-assets.js";
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
@@ -56,6 +57,7 @@ class Turntable {
 
 export class Workbench {
   readonly draft = new Draft();
+  private readonly repeat = repeatEnabled() ? new RepeatTool(this.draft) : undefined;
   private readonly original = this.draft.model;
   get safeToRefresh() {
     return !this.saving && !this.edit.dragging && !this.transform.active &&
@@ -168,6 +170,7 @@ export class Workbench {
         this.stamp=undefined;
         this.edit.dispose();
         this.transform.finish(this.draft,true);
+        this.repeat?.dispose();
         this.view.dispose();
         this.view = undefined;
         this.f.group.visible = this.previous;
@@ -175,6 +178,7 @@ export class Workbench {
       }
       return;
     }
+    if (this.repeat?.active && this.f.inXR && this.f.wrist.at !== "groups") this.update();
     if (this.preview && this.f.studioController(this.preview.side) !== this.preview.controller) {
       this.stopPreview();
       this.kit.controls.add();
@@ -246,6 +250,7 @@ export class Workbench {
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
       box.union(bounds.copy(m.geometry.boundingBox!).applyMatrix4(m.matrix));
     }
+    this.repeat?.draw(v.parts.group, v.parts.meshes, box);
     const radius = Math.hypot(Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z));
     this.fit = Math.min(1, 0.29 / radius, 0.5 / Math.max(0.5, box.max.y));
     this.gridStep = 50 * Math.max(1, Math.ceil(radius / .3));
@@ -273,6 +278,7 @@ export class Workbench {
     v.outline.box.expandByScalar(.001);
   }
   update() {
+    this.repeat?.clear();
     this.stopPreview();
     this.review=undefined;
     this.notice = "";
@@ -304,7 +310,7 @@ export class Workbench {
   grab(a:T.Vector3|null,b:T.Vector3|null,fine:boolean,blocked:boolean){
     const held=!!(a||b);
     if(!held)this.waitForRelease=false;
-    if(!this.view||this.preview||this.edit.editing||blocked){
+    if(!this.view||this.preview||this.repeat?.active||this.edit.editing||blocked){
       if(held)this.waitForRelease=true;
       this.finishTransform(true);
       return false;
@@ -438,7 +444,7 @@ export class Workbench {
       add({
         id: "fg-studio-" + id,
         label,
-        hidden,
+        hidden: () => (!!this.repeat?.active && id.startsWith("group-")) || !!hidden?.(),
         act: () => {
           try {
             action();
@@ -473,6 +479,8 @@ export class Workbench {
     button("group-up","Up one level",()=>selection.up(d.part),()=>root()||this.edit.editing);
     button("group-enter",()=>"Enter "+scope(),()=>selection.enter(d.part),()=>leaf()||this.edit.editing);
     button("group-part","Edit picked part",()=>{selection.depth=9;},()=>leaf()||this.edit.editing);
+    this.repeat?.actions(add,()=>this.edit.editing || !!this.preview || !!this.stamp || this.transform.active,
+      ()=>{this.draw();c.add();},()=>this.update());
     button("group-mark",()=>"Mark "+scope(),()=>{selection.marked=d.members.map(p=>p.id);},()=>root()||this.edit.editing);
     button("group-join",()=>"Group with marked ("+selection.marked.length+")",()=>d.group(),()=>!selection.marked.length||this.edit.editing);
     button("group-split","Ungroup",()=>d.change((m,p)=>selection.ungroup(m,p)),()=>root()||leaf()||this.edit.editing);
