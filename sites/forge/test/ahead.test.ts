@@ -110,3 +110,24 @@ it("asks again for a piece the hand had left, because it may have given way mean
     expect(asked()).toEqual(["0,0,0", "1,0,0", "0,0,0"]);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("the hand draws on another map while a stroke on the last one is still being finished: nothing of the old ground stays", async () => {
+  const answers: MeshAnswer[] = [], self = { onmessage: undefined as unknown as (e: { data: MeshJob }) => Promise<void>, postMessage(a: MeshAnswer) { answers.push(a); } };
+  vi.resetModules(); vi.stubGlobal("self", self);
+  try {
+    await import("../src/voxel/worker.js");
+    const keys = [...tiles.keys()], patches = Object.fromEntries(tiles), on = (seed: number) => normalize({ ...newRecipe(seed), edits: [dug(1), dug(2, 1500), dug(3, 3000), dug(4, 800)] }), a = on(7), b = on(8);
+    const ask = (m: MeshJob) => self.onmessage({ data: m });
+    const old = ask({ job: 1, revision: 1, recipe: a, keys, patches });
+    for (let i = 0; i < 400 && !answers.length; i++) await new Promise((go) => setTimeout(go, 0));
+    const begun = answers.length;
+    const hand = ask({ job: 2, revision: 2, recipe: b, keys: ["-2,0,0"], patches, tip: dug(5, 1000), preview: true });
+    await Promise.all([old, hand]); answers.length = 0;
+    await ask({ job: 3, revision: 2, keys, patches, tip: dug(5, 1000), preview: true }); const got = answers.splice(0);
+    await ask({ job: 4, forget: true } as never);
+    await ask({ job: 5, revision: 5, recipe: { ...b }, keys, patches, tip: dug(5, 1000), preview: true }); const want = answers.splice(0);
+    const wrong = keys.filter((k) => { const p = (l: MeshAnswer[]) => l.find((m) => m.key === k)!.mesh?.positions; return JSON.stringify(p(got)) !== JSON.stringify(p(want)); });
+    expect(begun).toBeLessThan(keys.length);
+    expect(wrong).toEqual([]);
+  } finally { vi.unstubAllGlobals(); vi.resetModules(); }
+});

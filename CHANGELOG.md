@@ -55,7 +55,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   what the older strokes made of the pieces under it and around it, nearest first and a few milliseconds at a time: once the hand has rested there for 0.2 s, one helper in a headset and
   two at a desk, in at most a third of the room for kept ground. What the hand draws goes before the
   finishing of the stroke before. And a large stroke from the map view only throws away what is kept where it reaches, not everything. The ground is the same
-  to the last bit, also when another stroke comes in the middle of the filling. For half a second after a stroke or an Undo they
+  to the last bit, also when another stroke comes in the middle of the filling, or another map while the last stroke is still being finished. For half a second after a stroke or an Undo they
   make nothing ahead. Not tried on a Quest.
 - **Forge: a stroke right after Undo begins sooner** (`sites/forge/src/voxel/kept-heights.ts`). A stroke and its Undo move the ground between two heights, and the helpers
   remembered only the last: in a wood on a hillside, hundreds of places were worked out anew each time. Now both are kept. The ground is the same to the last bit.

@@ -1454,8 +1454,10 @@ export class BrushCache {
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     this.land(r);
     const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
-    const all = this.reaches(r);
+    const all = this.reaches(r), ground = this.ground;
     return (c: ChunkKey) => {
+      // Finished ground is made piece by piece, and the hand may be on another map by now: a late piece is made whole and not kept.
+      if (this.ground !== ground) return chunkField(r, c, this.hills, undefined, 0, true);
       const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
       if ([c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return chunkField(r, c, this.hills);
       const over = all.filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
