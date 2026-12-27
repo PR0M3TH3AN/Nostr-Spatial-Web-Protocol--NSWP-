@@ -16,12 +16,19 @@ export async function innPlan(run,x,z) {
   assert.ok(ground.insideMap && ground.highest-ground.lowest<.1);
   const y=ground.highest+.12;
   const store=id=>world.store.includes("store:"+id);
-  const table=await find("library",store("table")?"store:table":"trestle table");
-  const chair=await find("library",store("chair")?"store:chair":"oak seat");
-  const lamp=await find("library",store("lamp")?"store:lamp":"woodland lantern");
+  const ids=["bar","stool","barrel","tankard","bottles","lantern","chandelier","bench","trestle"];
+  const furnished=ids.every(store);
+  const stock={};
+  if(furnished)for(const id of ids){
+    stock[id]=await find("library","store:"+id);
+    assert.equal(stock[id],"store:"+id);
+  }
+  const table=stock.trestle??await find("library","trestle table");
+  const chair=stock.bench??await find("library","oak seat");
+  const lamp=stock.lantern??await find("library","woodland lantern");
   const fire=await find("effect","flames"), keeper=await find("library","bartender");
   const slate=await find("library","slate eaves");
-  const tableSize=store("table")?100:230;
+  const tableSize=furnished?100:230;
   const tabletop=measures.get(table).h*tableSize/100;
   const chairGap=measures.get(table).d*tableSize/200+measures.get(chair).d/2+.19;
   assert.ok(tabletop>.68&&tabletop<.85&&chairGap<1.1);
@@ -74,34 +81,55 @@ export async function innPlan(run,x,z) {
   box(-2.3,-3.86,7.12,1.13,.19,.9,"#514f4a");
   use(fire,-2.3,-3.56,.16,{firelight:38});
   use("effect:Smoke",-2.3,-3.86,7.32);
-  if(store("firewood"))use("store:firewood",-.9,-3.7,0);
-  // Rail, panels, top and back shelf.
-  box(1.74,-1.83,0,3.43,.95,.65,ash);
-  for(const dx of [.12,1.2,2.28,3.36])box(dx,-1.48,0,.11,.95,.12);
-  box(1.74,-1.83,.95,3.6,.12,.83);
-  box(1.74,-1.41,.16,3.54,.12,.14);
-  if(store("bookshelf"))use("store:bookshelf",2.91,-4.06,0,{solid:true});
+
+  if(furnished){
+    // Two fixed sets keep the clear end of the bar open for approaching Mara.
+    const at=(asset,x,y,z)=>({asset,x,y,z});
+    const top=measures.get(stock.bar).h;
+    use("arrangement",1.59,-2.19,0,{solid:true,items:[
+      at(stock.bar,0,0,0),at(stock.tankard,-.7,top,.14),
+      at(stock.stool,.13,0,.85),at(stock.stool,.98,0,.85)]});
+    use("arrangement",2.89,-3.88,0,{solid:true,items:[
+      at(stock.barrel,0,0,0),at(stock.bottles,0,1.1,-.30)]});
+    use(stock.chandelier,.24,.26,3.3-measures.get(stock.chandelier).h);
+  }else{
+    box(1.74,-1.83,0,3.43,.95,.65,ash);
+    for(const dx of [.12,1.2,2.28,3.36])box(dx,-1.48,0,.11,.95,.12);
+    box(1.74,-1.83,.95,3.6,.12,.83);
+    box(1.74,-1.41,.16,3.54,.12,.14);
+  }
   use(keeper,.78,-4.09,1.48,{speaker:"Mara",beaconX:x-2.62,beaconZ:z+5.38});
   steps.push({do:"place",kind:"sign",set:{x,y:y+2.73,z:z+4.72,w:2.5,text:"The Wayfarer’s Lantern",font:"serif",board:"Plaque"}});
   box(-2.62,5.38,-.12,.61,.6,.61,stone);
   use(fire,-2.62,5.38,.48,{channel:2});
   for(const [dx,dz] of [[-2.25,.48],[6,-.54]]){
     use(table,dx,dz,0,{size:tableSize,solid:true});
-    if(store("mug"))use("store:mug",dx+.4,dz,tabletop);
-    for(const side of [-1,1])use(chair,dx,dz+chairGap*side,0,{size:store("chair")?100:115,turn:side===1?180:0,solid:true});
+
+    for(const side of [-1,1])use(chair,dx,dz+chairGap*side,0,{size:furnished?100:115,turn:side===1?180:0,solid:true});
   }
-  if(store("bench"))use("store:bench",3.49,2.53,0,{turn:90,solid:true});
+  if(furnished)use(stock.bench,3.49,2.68,0,{turn:90,solid:true});
   else for(const dz of [1.45,2.43,3.4])use(chair,3.4,dz,0,{turn:90,size:115,solid:true});
-  use(lamp,2.95,-1.73,1.07);
-  use(lamp,-2.5,.48,tabletop);
-  box(2.55,4.13,.9,1.53,.13,.46,ash);
-  use(lamp,2.55,4.09,1.03);
-  use("light",2.84,-1.54,1.62,{power:9,range:3,color:"#ffe3ae"});
-  use("light",-2.5,.46,1.24,{power:7,range:3,color:"#ffe3ae"});
-  use("light",.05,3.86,1.85,{power:7,range:3,color:"#c1dcff"});
-  use("light",-3.45,.91,2.1,{power:6,range:3,color:"#c1dcff"});
+  if(furnished){
+    // Store lanterns have a backplate. Rest the base on a bracket and
+    // turn the plate to the plaster. Keep both front windows clear.
+    box(-3.61,-1.3,1.53,.38,.13,.48,ash);
+    use(lamp,-3.615,-1.3,1.66,{turn:270});
+    box(1.39,4.11,1.41,.52,.13,.38,ash);
+    use(lamp,1.39,4.115,1.54,{turn:180});
+  }else{
+    use(lamp,2.95,-1.73,1.07);
+    use(lamp,-2.5,.48,tabletop);
+    box(2.55,4.13,.9,1.53,.13,.46,ash);
+    use(lamp,2.55,4.09,1.03);
+  }
+  // Light people from the front, above eye level. Broad overlapping reaches
+  // carry light to the seating. The fireplace retains its own warm centre.
+  use("light",1.6,-.8,2.24,{power:19,range:5.9,color:"#fff0ce"});
+  use("light",-1.95,.35,2.3,{power:16,range:5.3,color:"#ffe7bc"});
+  use("light",.34,3.18,2.18,{power:11,range:5.1,color:"#d2e5ff"});
+  use("light",5.98,-.05,2.15,{power:15,range:4.2,color:"#ffedce"});
   use("effect:Lamp",2.55,3.92,1.57,{channel:3,power:10,range:3,color:"#ffe3ae",shadow:false});
-  steps.push({do:"use",asset:"sky",set:{hour:14.5,clouds:62,haze:20,sun:130,fill:100,weather:"Rain",amount:72,shadows:false}});
+  steps.push({do:"use",asset:"sky",set:{hour:17.35,clouds:46,haze:14,sun:180,fill:220,weather:"Rain",amount:72,shadows:false}});
   return {job:"tavern",steps};
 }
 
@@ -122,12 +150,12 @@ export async function mendInn(run,plan,x,z){
       switch(issue.code){
         case "too_orange":
           for(const step of fixed.steps){
-            if(step.asset==="light"&&step.set.power>12)Object.assign(step.set,{power:8,color:"#ffe3ae",range:3});
+            if(step.asset==="light"&&step.set.power>=24)Object.assign(step.set,{power:8,color:"#ffe3ae",range:3});
             if(step.set?.firelight>50)step.set.firelight=38;
           }
           break;
         case "too_dark":
-          Object.assign(fixed.steps.find(row=>row.asset==="sky").set,{hour:14.5,fill:100,sun:130});
+          Object.assign(fixed.steps.find(row=>row.asset==="sky").set,{hour:17.35,fill:220,sun:180});
           break;
         case "inside_wall":case "floating":
           for(const row of fixed.steps){
@@ -163,7 +191,7 @@ async function mendShell(run,fixed,passes){
   return {fixed,passes:[...passes,[]]};
 }
 
-export async function tavern(run,x,z) {
+export async function tavern(run,x,z,{deferInspection=false}={}) {
   const {fixed:plan,passes}=await mendInn(run,await innPlan(run,x,z),x,z);
   const preview=await run("build",{...plan,try:true});
   assert.ok(preview.ok,JSON.stringify(preview));
@@ -171,6 +199,7 @@ export async function tavern(run,x,z) {
   const built=await run("build",{...plan,id:"inn-1"});
   assert.ok(built.ok,JSON.stringify(built));
   assert.equal(built.budget.fits,true);
+  if(deferInspection)return {...built,passes};
   const review=await run("inspect",{});
   assert.ok(review.ok,review.error);
   return {...built,passes,review};

@@ -11,8 +11,9 @@ import type { Studio } from "./voxel/studio.js";
 
 export type Author = { name: string; kind: "person" | "agent" };
 export const sorts = ["block", "light", "plant", "sign", "thing", "decal"] as const;
-export type Sort = (typeof sorts)[number];
-/** The other lists of a world, which the workshop doesn't build with. `stroke`: of the ground. `mark`: painted. */
+export const sceneSorts = [...sorts, "effect", "mark"] as const;
+export type Sort = (typeof sceneSorts)[number];
+/** Keep the order of the full list independent of the tools open for this visit. `stroke`: of the ground. `mark`: painted. */
 const others = ["stroke", "mark", "entrance", "volume", "effect", "water"] as const;
 export const allSorts = [...sorts, ...others] as const;
 export type AnySort = (typeof allSorts)[number];
@@ -27,7 +28,7 @@ function list<S extends AnySort>(s: Studio | undefined, sort: S, strokes?: objec
   const all: object[] = (sort === "stroke" ? strokes : s?.[listed[sort as keyof typeof listed]]) ?? [];
   return all.map((piece) => ({ sort, piece, content: piece as Content }));
 }
-export const items = (s: Studio) => sorts.flatMap((sort) => list(s, sort));
+export const items = (s: Studio, active: readonly Sort[] = sorts) => active.flatMap((sort) => list(s, sort));
 /** One list of a whole world, in its order. */
 export const listOf = (r: Recipe, sort: AnySort) => list(r.studio, sort, r.edits);
 /** The same text for the same content, whatever the order of its fields. */
@@ -52,6 +53,8 @@ function alike(a: Content, b: Content) {
 const drawn = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export class Names {
+  /** A rehearsal also follows effects and landscape strokes. Saved names keep their usual order. */
+  active: readonly Sort[] = sorts;
   /** Tag → who it stands for. */
   readonly authors = new Map<string, Author>();
   private counts = new Map<string, number>();
@@ -92,16 +95,16 @@ export class Names {
   /** Another world: its pieces are new ones, whatever they look like. */
   start(s: Studio, tag: string) {
     this.former.clear();
-    for (const { piece } of items(s)) this.give(piece, this.next(tag));
+    for (const { piece } of items(s, this.active)) this.give(piece, this.next(tag));
   }
   /** `to` came from `before` by a command: these names, in this order. `touched` are those it made, changed or removed. */
   carry(before: Studio, order: string[], touched: ReadonlySet<string>, to: Studio) {
-    this.leave(items(before).filter((i) => touched.has(this.of(i.piece)!)));
-    items(to).forEach((i, n) => this.give(i.piece, order[n]));
+    this.leave(items(before, this.active).filter((i) => touched.has(this.of(i.piece)!)));
+    items(to, this.active).forEach((i, n) => this.give(i.piece, order[n]));
   }
   /** A change made elsewhere: by hand, Undo, Redo. What is new in it belongs to `tag`. */
   follow(before: Studio, after: Studio, tag: string) {
-    for (const sort of sorts) this.match(list(before, sort), list(after, sort), tag);
+    for (const sort of this.active) this.match(list(before, sort), list(after, sort), tag);
   }
 
   private leave(gone: Item[]) {

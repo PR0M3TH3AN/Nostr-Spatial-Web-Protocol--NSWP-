@@ -179,7 +179,7 @@ class Timings {
 }
 
 /** A world being opened, ready to be put in. */
-type Prepared = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover?: WorkerCover };
+type Prepared = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover?: WorkerCover; hideHeat?:(root:THREE.Group)=>Generator<string,void>|undefined };
 type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: WorkerCover };
 type Crossing = {
   r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
@@ -2348,7 +2348,8 @@ export class Forge {
       if(format)r.format=format;
       else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
-      if (!(await this.replace(r, history, [], "layout"))) return false;
+      // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
+      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
@@ -2617,13 +2618,27 @@ export class Forge {
         if(!meshes||!valid())return drop();
         if(cover){
           await stage.assemble(time("plants",unpackPlants(cover)),valid);
-          if(valid())maps.vegetation=await stage.assemble(time("plants",b.stagePlants(cover,s)),valid);
+          if(a.scene && valid())await stage.flush();
+          const planting=a.firstGrass?{...cover,roots:a.firstGrass}:cover;
+          if(valid())maps.vegetation=await stage.assemble(time("plants",b.stagePlants(planting,s)),valid);
         }
+        if(a.scene && valid())await stage.flush();
         if(valid())maps.structures=await stage.assemble(time("building",b.stageStructures(s)),valid);
+        if(a.scene && valid())await stage.flush();
+        if(a.scene&&this.renderer&&valid()){
+          const {warmFurniture}=await import("./agent-landing.js");
+          await warmFurniture(s,stage,valid,time);
+        }
         const models=this.objects.prepare(s.models);
         if(models&&valid()){maps.models=models;await stage.assemble(time("things",models.build()),valid);}
         const more=b.moreLights(s);
-        if(more>warmed&&this.renderer&&this.camera&&valid()){
+        if(a.scene && this.renderer && this.camera && valid()){
+          try {
+            await stage.flush();
+            const { warmScene } = await import("./agent-landing.js");
+            made.hideHeat=await warmScene(this.renderer,this.group,this.camera,this.kit.scene,s,maps,stage,valid,time,b.halfExtent===320000,this.fx.batch.mesh,this.kit,b,this.groundOffset);
+          } catch(e) { drop(); throw e; }
+        } else if(more>warmed&&this.renderer&&this.camera&&valid()){
           warmed=more;
           await stage.assemble(time("shaders",warmLights(this.renderer,this.group,this.camera,this.kit.scene,Array.from({length:more},()=>new THREE.PointLight()))),valid);
         }
@@ -2661,7 +2676,7 @@ export class Forge {
     maps.dispose();
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
-  private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover}:Prepared,branch:boolean):Generator<string,void>{
+  private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
     const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
     const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
     this.switching=true;
@@ -2675,7 +2690,13 @@ export class Forge {
         }
         this.stats.chunks=this.meshes.size;
       }
-      b.apply(s,true,cover??({contacts:a.contacts} as RegionCover),maps.structures);
+      b.apply(s,!a.scene,cover??({contacts:a.contacts} as RegionCover),maps.structures);
+      if(a.scene){
+        this.skybox.apply(r,s.atmosphere?b.water.sky:undefined);
+        this.fx.apply(false);
+        this.displays.equipment(this.fx);
+        this.terrainBatches.dirty=true;
+      }
       // The first tree gives the whole ground another material, the last one gives it back: also where nothing was cut.
       for(const mesh of this.meshes.values()){
         const material=b.terrainMaterial(mesh.userData.worn);
@@ -2684,9 +2705,19 @@ export class Forge {
       b.resolvedLand(adjustedStudio(r),false);
       if(moved&&!cover)b.forgetPlants();
       // One that changes water goes the usual way (landing.ts).
-      b.waterStays=true;
-      try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
-      b.planted=r;
+      // The camp grass can wait a picture. A tree or any unseen roots must land with the ground.
+      let grass:(()=>void)|undefined;
+      if(a.lowOnly && maps.vegetation){
+        const draw=maps.vegetation;
+        maps.vegetation=()=>{grass=draw;};
+      }
+      const refresh=()=>{
+        b.waterStays=true;
+        try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
+        b.planted=r;
+      };
+      const later=a.lowOnly&&!moved&&!a.built&&!!maps.vegetation;
+      if(!later)refresh();
       if(moved)b.terrainRevision++;
       const history=branch?r.edits:before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,root:a.hash,revision:before.revision+1,saved:false};
@@ -2707,7 +2738,20 @@ export class Forge {
       this.seen?.(s,false);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
+      const heat=hideHeat?.(this.fx.root);
       yield "in place";
+      if(heat)yield* heat;
+      if(later){refresh();yield "plant maps";}
+      if(grass){
+        grass();yield "grass";
+        if(a.firstGrass&&cover){
+          const rest=b.stagePlants(cover,s);
+          let step=rest.next();
+          while(!step.done){yield "roots";step=rest.next();}
+          step.value?.();
+          yield "remaining grass";
+        }
+      }
       if(a.built||moved||was?.models!==s.models){
         this.fx.poseIndex=-1;
         // Things that move or have physics are pinned as they are; a change to one of those is drawn afresh.
@@ -2716,7 +2760,7 @@ export class Forge {
         while(!work.next().done)yield "things in place";
         if(tied){this.fx.apply(false);yield "effects";}
       }
-      if(was?.signs!==s.signs||moved){this.displays.apply(s.signs);this.displays.play(this.playing);yield "signs";}
+      if(was?.signs!==s.signs||moved||a.scene){this.displays.apply(s.signs,!!a.scene && was?.rules!==s.rules);this.displays.play(this.playing);yield "signs";}
       if(s.decals?.length||was?.decals?.length){this.stickers.apply(b,moved);yield "decals";}
       this.performanceSample=undefined;
       if(this.elevation.open)this.elevation.reset();
@@ -2741,17 +2785,32 @@ export class Forge {
     return {
       recipe:()=>this.recipe(),
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
+      rehearsing:()=>this.landing?.keeps===false,
+      capture:()=>this.landing?.keeps===false&&!this.team?.active&&!this.view.active&&this.renderer?.readRenderTargetPixelsAsync
+        ?{renderer:this.renderer,group:this.group,scene:this.kit.scene,exclude:[...this.previewExclusions(),...this.builder?[this.builder.figure.group]:[]]}
+        :undefined,
+      startPreview:preview=>{
+        if(!this.landing||this.landing.keeps)return;
+        this.landing.rehearsal=true;
+        if(this.builder)preview.dress(this.builder.figure,()=>this.camera);
+      },
+      standing:()=>this.standing,
+      sayBudget:line=>this.kit.controls.say(line),
+      selectedEffect:()=>this.fx.selected,
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
       busy:()=>this.stream ? "This world loads in pieces. It needs a full copy first." : this.team?.active || this.team?.blocked ? "People are building together here." :
         this.published ? "This is somebody's published world." : this.playing && !this.landing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
-      take:async (s,by)=>{
+      take:async (s,by,beforeSwap)=>{
         if(this.landing&&!excavation(this.recipe(),s)){
           this.lands=by;
-          const said=await this.landing.land(s,true).finally(()=>{this.lands=undefined;});
+          const landing=this.landing;
+          landing.beforeSwap=beforeSwap;
+          const said=await landing.land(s,true).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
           if(said!==false)return said;
+          const stop=beforeSwap?.();if(stop)return stop;
           if(this.playing)this.playedOn??=this.root;
         }
         // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.

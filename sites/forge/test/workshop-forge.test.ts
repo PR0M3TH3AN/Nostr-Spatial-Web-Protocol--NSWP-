@@ -22,13 +22,13 @@ class Answering {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-async function forge() {
+async function forge(drawing:unknown={ seed: 7, terrain: { heightMm: 0 } }) {
   const { raw, store } = memory();
   vi.stubGlobal("Worker", Answering);
   vi.stubGlobal("document", { baseURI: "https://forge.test/" });
   vi.stubGlobal("localStorage", store);
-  const f = new Forge({ scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
-    normalize({ seed: 7, terrain: { heightMm: 0 } }));
+  const f = new Forge({ audio: { context: { state: "suspended" } }, scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
+    normalize(drawing));
   await f.build();
   const w = new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Claude", kind: "agent" });
   let id = 0;
@@ -195,4 +195,105 @@ it("keeps the niche selected after a hand move and undoes the movement separatel
     expect(b.penFace.selected?.cut.points[0]).toEqual([650,1200]);
     await f.undo();expect(f.root).toBe(original);
   }finally{faceCuts.open=false;}
+});
+
+it.each(["campsite","tavern","chapel","cabin","skylight","hut","friendly"])("rehearses a %s through the real landing and one Undo without writing the drawing", async which => {
+  const { campDrawing, campsite } = await import("../../../trials/forge-ai-camp.mjs");
+  const { tavern } = await import("../../../trials/forge-ai-inn.mjs");
+  const { Landing } = await import("../src/landing.js");
+  const { land } = await import("../src/landing-job.js");
+  const {order,orders}=await import("../../../trials/forge-ai-orders.mjs");
+  const {orderDrawing}=await import("../../../trials/forge-ai-sites.mjs");
+  const sentence=orders[which];
+  const { f, raw, w, tag } = await forge(sentence?orderDrawing(which):undefined);
+  const before = new Map(raw);
+  const pen: object = new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 10 }) : () => pen, set: () => true });
+  vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
+  f.landing = new Landing(f.landingSite(), () => {
+    const worker = {
+      onmessage: (_: unknown) => {},
+      postMessage({ n, land: request }: {n: number; land: Parameters<typeof land>[0]}) {
+        void land(structuredClone(request)).then(value => worker.onmessage({ data: { n, value } }));
+      },
+      terminate() {},
+    };
+    return worker as unknown as Worker;
+  });
+  f.landing.keeps = false;
+  try {
+    await w.rehearse();
+    if(sentence){
+      const start=f.root;
+      const result=await order(sentence,(c:string,i:object)=>w.run(tag,c,i));
+      expect(result.kept).toBe(false);
+      expect(result.after.issues).toEqual([]);
+      expect(f.root).not.toBe(start);
+      await f.undoBuilt();
+      expect(f.root).toBe(start);
+      expect(raw).toEqual(before);
+      return;
+    }
+    await f.change(campDrawing().studio);
+    const start = f.root;
+    const synchronous = vi.spyOn(f["objects"],"apply");
+    const result = await (which==="campsite"?campsite:tavern)((command: string, input: object) => w.run(tag, command, input), 0, 0);
+    expect(result.kept).toBe(false);
+    expect(synchronous).not.toHaveBeenCalled();
+    expect(f.landing.figures.has("things")).toBe(true);
+    if(which==="tavern"){
+      const {prepareRain,roof}=await import("../src/agent-rain.js");
+      const b=f.blockout,s=b.state;
+      expect(roof(s)?.bounds.toArray()).toEqual([0,0,4.08,4.58]);
+      expect(roof(s)?.annex?.toArray()).toEqual([6,0,2.08,2.08]);
+      const floor=s.blocks[0].y/1000;
+      if(s.blocks[0].fittings?.includes("door")){
+        expect(b.bodyClear(0,floor,4.4,1.8)).toBe(false);
+        const approaching=new THREE.Vector3(0,floor+1.6,5.35);
+        for(let i=0;i<72;i++)b.viewer(approaching,false,false,1/72);
+      }
+      for(const [x,z] of [[0,4.4],[0,2],[3.7,0],[4,0],[4.3,0],[1.31,-3.27]])
+        expect(b.bodyClear(x,floor,z,1.8),`path at ${x},${z}`).toBe(true);
+      const kit=f["kit"];
+      kit.controls.theme={motion:true} as typeof kit.controls.theme;
+      (kit.head as THREE.Vector3).set(0,1.6,8);
+      b.weather.update(kit,.25,s.climate,b,false,0);
+      const rain=prepareRain(kit,b,s,0)!;
+      expect(rain.visible).toBe(true);
+      expect(rain.material.vertexShader).toContain("innBounds");
+      (rain.onBeforeRender as ()=>void)();
+      expect(rain.material.uniforms.innBounds.value.z).toBe(4.08);
+      (kit.head as THREE.Vector3).set(0,1.6,2.7);
+      b.weather.update(kit,.25,s.climate,b,false,0);
+      expect(rain.visible).toBe(false);
+      await f.undoBuilt();
+      (rain.onBeforeRender as ()=>void)();
+      expect(rain.material.uniforms.innBounds.value.z).toBe(-1);
+      expect(f.root).toBe(start);
+      expect(raw).toEqual(before);
+      return;
+    }
+    expect(f.fx.list.map(e => e.kind)).toEqual(["Emitter", "Emitter", "Lamp"]);
+    expect(f.blockout.state.atmosphere?.minutes).toBe(1095);
+    expect(f.blockout.state.plants).toHaveLength(44);
+    // Advance the effects with a fixed eye. Compare after the light has finished fading in.
+    const eye = new THREE.Vector3(0, 1.6, 4.4), glow = f.fx.root.children.find(o => o instanceof THREE.PointLight) as THREE.PointLight;
+    const values = new Set<number>();
+    for (let frame = 0; frame < 48; frame++) {
+      f.fx.tick(1 / 72, null, eye, false, true, () => false);
+      if (frame >= 24) values.add(glow.intensity);
+    }
+    expect(Math.min(...values)).toBeGreaterThan(0);
+    expect(values.size).toBeGreaterThan(1);
+    expect(f.fx.batch.count).toBeGreaterThan(0);
+    expect(f.blockout.atmosphere.localShadow).toBe(true);
+    const end = f.root;
+    await f.undoBuilt();
+    expect(f.root).toBe(start);
+    expect(f.fx.list).toHaveLength(0);
+    await f.redo();
+    expect(f.root).toBe(end);
+    expect(raw).toEqual(before);
+  } finally {
+    f.landing.end();
+  }
 });
