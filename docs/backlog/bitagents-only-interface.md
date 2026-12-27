@@ -43,3 +43,23 @@ is the person's choice, and by default it asks before risky steps. T3 Code's cod
 
 Built and waiting for their tests, in this order: replying in every chat, the list of the owner's requests, the same controls for Claude
 and Codex (Stop, questions, approvals), and one helper that only reads.
+
+## Who gets the request (asked 27 December 2026)
+
+> this is why id like to use bitagents as my main interface for all the agents and just toggle what platform to send them to based on the type of request or how many tokens i have left for it
+
+**There already:** a new thread asks which AI answers; a chat can go on with the other AI, one button at the message
+box; a chat shows how much of its AI's allowance is used; and when Claude has run out, the other one is offered there.
+
+**Missing, in this order:**
+
+1. **Both allowances side by side where a request is written:** "Claude: 5% left, back Monday 2 AM" and "Codex: 20% left,
+   back Saturday 5:24 PM", before Send. An old figure says how old it is; an unknown one says so.
+2. **One switch with three choices** at the message box, in My requests and on a comment from a world:
+   Claude, Codex, or Pick for me. The last choice stays until it is changed.
+3. **Pick for me** follows the person's own short list ("Pictures and video: Codex", "Reviews: Claude"), then takes the
+   one with more left. The choice and its reason show before Send, and one press changes it.
+4. **A request that waits** for an AI that has run out offers the other one, or "Send it Monday at 2 AM".
+
+**Stays so:** a request that is running or silent never moves to the other AI by itself, because it could then be done
+twice. When a chat changes AI, the page says what goes along.
