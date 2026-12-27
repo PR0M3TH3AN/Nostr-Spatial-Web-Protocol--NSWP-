@@ -46,10 +46,10 @@ float cloudBody(vec2 q) {
 `;
 const info = "getDirectionalLightInfo( directionalLight, directLight );";
 const project = "#include <project_vertex>";
-// A knot-to-knot fade takes at least 64 horizontal metres even at maximum
+// A knot-to-knot fade takes at least 83 horizontal metres even at maximum
 // stretch. Map cover to opacity BEFORE interpolation to preserve that width.
 export function cloudHeight(scale: number, stretch: number) {
-  return Math.max(160, 256 * scale * Math.max(1, stretch));
+  return Math.max(160, 332 * scale * Math.max(1, stretch));
 }
 
 export class CloudShadows {

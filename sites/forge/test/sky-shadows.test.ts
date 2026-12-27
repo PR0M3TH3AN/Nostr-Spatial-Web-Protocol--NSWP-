@@ -251,7 +251,10 @@ it("keeps the torn outline and spreads shade across tens of metres even with sma
   s.atmosphere!.stretch = 100;
   apply(s);
   const step = cloudHeight(1,5) / (4*5);
-  expect(step).toBe(64);
+  // At 25 m each side of the midpoint we must still be inside 10–90%.
+  expect(step).toBe(83);
+  expect(T.MathUtils.smoothstep(.5-25/step,0,1)).toBeGreaterThan(.1);
+  expect(T.MathUtils.smoothstep(.5+25/step,0,1)).toBeLessThan(.9);
   // A cubic transition between arbitrary knots has slope <= 1.5 per cell.
   let largest = 0;
   for (let x=-256; x<256; x++) largest=Math.max(largest, Math.abs(at(x+1)-at(x)));
@@ -292,4 +295,40 @@ it("dims the yard under a visible cloud, then clears as the same patch uncovers 
   expect(alpha()).toBeLessThan(.05);
   expect(sun.intensity/power).toBeGreaterThan(.9);
   expect(water.w/glint).toBeCloseTo(sun.intensity/power,10);
+});
+
+it("keeps the low-sun field smooth across the moor even without a caster shadow", async () => {
+  const { air, apply } = world(), s = day(), p = new T.Vector3();
+  s.atmosphere!.speed = 20;
+  apply(s);
+  air.shadowsHere = false;
+  await air.setCloudShadows(true);
+  const a = 75 * Math.PI / 180;
+  air.update(240, true, false, false, 0, 0, false, new T.Vector4(Math.sin(a), -Math.cos(a), .12, 0));
+  s.azimuth = 90;
+  Object.assign(s.atmosphere!, { minutes: 423, clouds: 48, pattern: 48, stretch: 8, speed: 0 });
+  apply(s);
+  const gain = (x: number, z: number) => air.sunPowerAt(p.set(x, 4, z)) / air.sunBeforeClouds;
+  let max = 0;
+  for (let x = 4; x < 24; x += .25) for (let z = 6; z < 22; z += .25) {
+    const g = gain(x, z);
+    max = Math.max(max, Math.hypot(gain(x + .25, z) - g, gain(x, z + .25) - g));
+  }
+  expect(max).toBeGreaterThan(.0001);
+  expect(max).toBeLessThan(.001);
+});
+
+it("drops a pending cloud switch on load and starts the next world with the original daylight", async () => {
+  const { air, apply, dome, sun } = world();
+  const loading = air.setCloudShadows(true);
+  air.resetSkyPreview();
+  apply(day());
+  await loading;
+  expect(dome.uniforms.cloudMask).toBeUndefined();
+  expect(air.cloudShadows).toBe(false);
+  await air.setCloudShadows(true);
+  air.resetSkyPreview();
+  expect(air.cloudShadows).toBe(false);
+  expect(sun.intensity).toBe(air.sunBeforeClouds);
+  expect(dome.uniforms.cloudMask.value.y).toBe(0);
 });

@@ -57,12 +57,51 @@ export const airBlend = `
 `;
 const airDome = `
   if(valley.x>0.) c=mix(c,valleyColor,.62*valley.x*(1.-smoothstep(.0,.11,abs(d.y))));
-  if(stormLine.w>0.){
-    float along=stormLine.z-dot(cloudHead.xz+d.xz*72.,stormLine.xy);
-    float sheet=smoothstep(14.,42.,along)*(1.-smoothstep(115.,153.,along));
-    float scud=texture2D(skyNoise,d.xz*.85-drift*2.).r;
-    c=mix(c,vec3(.085,.115,.17)*(.55+scud)*(.13+lit),sheet*.87);
-    c+=vec3(.52,.63,.77)*stormFlash*sheet*(.5+.5*scud);
+  float along=stormLine.z-dot(cloudHead.xz,stormLine.xy);
+  if(stormLine.w>0. && along> -54. && along<174.){
+    // Look into the wind. A ray meets the base, rolled lip and top of
+    // the shelf at different elevations. The near edge passes overhead.
+    vec2 wind=stormLine.xy;
+    float arrival=smoothstep(-54.,-5.,along)*(1.-smoothstep(113.,174.,along));
+    float across=dot(d.xz,vec2(-wind.y,wind.x));
+    float into=-dot(d.xz,wind);
+    // Keep the side of the bank textured when looking along the front.
+    // A bare projection on the crosswind axis flattens at ninety degrees.
+    float sweep=across*1.57/(1.+.61*into);
+    vec2 uv=vec2(sweep+.13*into,d.y+.19*into);
+    vec2 broad=texture2D(skyNoise,uv*vec2(.53,.89)+vec2(.28,-.004*along)).rg-.5;
+    vec2 curls=texture2D(skyNoise,uv*vec2(1.72,3.4)+.14*broad-.006*along).rg-.5;
+    float grit=texture2D(skyNoise,uv*vec2(5.,9.)+.12*curls).r-.5;
+    float dist=1.46*(34.-along)+7.*broad.x;
+    float span=inversesqrt(dist*dist+121.);
+    float face=into*11.*span-d.y*dist*span;
+    float curl=.124*broad.x+.069*curls.x+.022*grit;
+    float scud=.039*broad.y+.027*curls.y+.013*grit;
+    float lip=face+curl;
+    float side=smoothstep(-.25,.35,into+.012*min(0.,along)+.029*max(0.,along-23.)+.19*broad.x);
+    float foot=d.y-.079-.017*into-.028*broad.x-.029*curls.x-.018*grit-.26*scud;
+    float top=lip+(.105+.11*broad.x+.061*curls.y)*max(.0,into);
+    float shelf=smoothstep(-.018,.038,top)*smoothstep(-.013,.009,foot)*side;
+    float fringe=1.-smoothstep(.0,.083,abs(top-.032+scud));
+    float rolled=1.-smoothstep(.0,.112,abs(lip+.025));
+    float overhang=1.-smoothstep(.0,.062,abs(foot-.036+.4*curl));
+    float underside=smoothstep(-.02,.064,lip);
+    float detail=.25*broad.x+.18*curls.x+.07*grit;
+    vec3 steel=mix(vec3(.26,.30,.34),vec3(.046,.060,.087),underside);
+    steel*=max(.21,.91+2.5*detail);
+    steel+=vec3(.21,.20,.17)*(rolled*.59+overhang*.44+fringe*.96)*(.84+detail);
+    steel*=1.-.42*(1.-smoothstep(.0,.033,abs(foot-.095+.49*curl+scud)));
+    steel+=vec3(.24,.29,.37)*stormFlash*(.66+detail);
+    // Distant rain hangs below the flat base. Broad, wind-slanted
+    // bands converge into the haze before local particles start.
+    float streak=texture2D(skyNoise,vec2(sweep+.46*d.y+.031*broad.x,.23*d.y-.002*along)*.98).r;
+    float rain=smoothstep(-8.,25.,along+22.*into)*smoothstep(.14,.94,streak+.12*into+.31*broad.x);
+    rain=mix(rain,.83,smoothstep(29.,55.,along)*.66);
+    vec3 gap=mix(vec3(.57,.51,.35),vec3(.145,.175,.205),rain);
+    float glowBand=side*(1.-smoothstep(.04,.21,d.y))*smoothstep(-.12,-.01,d.y);
+    float daylight=.085+.92*lit;
+    c=mix(c,gap*daylight,arrival*glowBand*.93);
+    c=mix(c,steel*daylight,arrival*shelf);
   }
 `;
 

@@ -41,7 +41,7 @@ try {
     return page.screenshot({ path: file(name + ".png") });
   };
   const compare = async (name, a, b) => {
-    const data = await page.evaluate(async shots => {
+    const data = await page.evaluate(async ({shots,name}) => {
       const images = await Promise.all(shots.map(encoded => createImageBitmap(new Blob(
         [Uint8Array.from(atob(encoded), c => c.charCodeAt(0))], { type:"image/png" }))));
       const canvas = document.createElement("canvas"), { width, height } = images[0];
@@ -54,11 +54,11 @@ try {
       g.font="bold 22px sans-serif";
       images.forEach((im,i)=>{
         g.drawImage(im,i*width,46);
-        g.fillText(i?"B    Cloud towers":"A    Cloud banks",i*width+18,31);
+        g.fillText((i?"B    Cloud towers":"A    Cloud banks")+"    /    "+name,i*width+18,31);
         im.close();
       });
       return canvas.toDataURL().split(",")[1];
-    }, [a,b].map(p => p.toString("base64")));
+    }, {shots:[a,b].map(p => p.toString("base64")),name});
     writeFileSync(file(name+"-comparison.png"),Buffer.from(data,"base64"));
   };
   await page.goto(origin + "/?recipe=/pump-house.json", { timeout: 15000 });
@@ -108,15 +108,15 @@ try {
   });
   await page.waitForTimeout(650);
   // Stay in Explore for each pair. No editor panel, tool or change of pose between states.
-  const take = async (name, on) => {
+  const take = async (name, on, duration=1400) => {
     await page.evaluate(on => window.__forge.theForge().blockout.atmosphere.setCloudShadows(on), on);
     await page.waitForTimeout(350);
-    const data = await page.evaluate(async () => {
+    const data = await page.evaluate(async duration => {
       const f = window.__forge.theForge(), b = f.blockout, readings = [], gpu = f.testClock.gpu;
       if (f.sceneFrame || f.benchmarkFrame) throw Error("Another measurement is running");
       gpu.stop();
       f.sceneFrame = (start, calls, triangles, work) => readings.push({ start, calls, triangles, work });
-      await new Promise(done => setTimeout(done, 1400));
+      await new Promise(done => setTimeout(done, duration));
       f.sceneFrame = undefined;
       const gpuMs = gpu.take();
       gpu.stop();
@@ -124,7 +124,7 @@ try {
       return { root: f.root, sun: b.atmosphere.reading().sunPower, glint: b.water.sunlight.w,
         pose: f.camera.matrixWorld.toArray(), eyes: window.__nswpTest.drawn().views, mask: u.cloudMask.value.toArray(),
         style:u.cloudStyle.value, gpuMs, readings };
-    });
+    },duration);
     results.push({ name, on, ...data });
     assert.equal(data.root, root);
     assert.equal(data.eyes, xr ? 2 : 1);
@@ -193,10 +193,137 @@ try {
   for (const kind of ["sky", "terrain", "building", "tree"])
     assert.ok(programs.some(p => p.kind === kind), "No linked cloud program for " + kind);
   for (const { kind, combined } of programs) assert.ok(combined <= 16, kind + " uses " + combined + " texture units");
+  // Separate a low sun's oak shadow from the broad cloud field. Keep
+  // the old pose and wind, and restore the visitor's original sun setting.
+  const moor = await page.evaluate(()=>{
+    const b=window.__forge.theForge().blockout, a=b.atmosphere;
+    a.apply({...b.state,azimuth:90,atmosphere:{...b.state.atmosphere,
+      minutes:423,clouds:48,pattern:48,stretch:8,speed:0}},b.water.sky,b.water.sunlight);
+    window.__nswpTest.teleport(14,6);
+    const previous=a.shadowsHere;
+    window.moorLighting=async(objects,clouds)=>{
+      a.shadowsHere=objects;
+      a.invalidate();
+      await a.setCloudShadows(clouds);
+    };
+    window.restoreMoor=()=>{a.shadowsHere=previous;a.invalidate();};
+    const p=a.eye.clone(),gain=(x,z)=>a.sunPowerAt(p.set(x,4,z))/a.sunBeforeClouds;
+    let largest=0;
+    for(let x=4;x<24;x+=.25)for(let z=6;z<22;z+=.25){
+      const g=gain(x,z);
+      largest=Math.max(largest,Math.hypot(gain(x+.25,z)-g,gain(x,z+.25)-g));
+    }
+    return {name:"moor",largestQuarterMetreChange:largest};
+  });
+  results.push(moor);
+  assert.ok(moor.largestQuarterMetreChange<.005);
+  await face(180,-5);
+  await page.waitForTimeout(500);
+  for(const [name,objects,clouds] of [["none",false,false],["clouds",false,true],["objects",true,false],["both",true,true]]){
+    await page.evaluate(args=>window.moorLighting(...args),[objects,clouds]);
+    await shot("moor-"+name);
+    assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.shadowsDrawn()),objects);
+  }
+  await page.evaluate(()=>window.restoreMoor());
+
+  // Probe actual geometry in the viewing direction, then count the visible
+  // dome pixels with a temporary solid marker, including alpha-cut leaves,
+  // HUD and stereo cropping. No brightness or sky-colour heuristic.
+  const clearance = hill => page.evaluate(hill=>{
+    const f=window.__forge.theForge(), cameras=f.inXR?f.renderer.xr.getCamera().cameras:[f.camera];
+    const ray=new f.ray.constructor(), meshes=[];
+    ray.far=6;
+    f.group.traverseVisible(o=>{
+      if(o.isMesh && o.material?.visible!==false && o.geometry.attributes.position)meshes.push(o);
+    });
+    let rays=0;
+    for(const camera of cameras)for(const y of [-.26,0,.35,.7])for(const x of [0,-.4,.4,-.8,.8]){
+      ray.setFromCamera({x,y},camera);
+      if(ray.ray.direction.y<-.2)continue;
+      rays++;
+      const hit=ray.intersectObjects(meshes,false)[0];
+      if(hit)return {rays,hit:hit.distance};
+    }
+    if(hill){
+      // Include the downhill sightline to the pond, even below the centre
+      // of the cloud pictures. The pond at Split Falls is at 3.89 m.
+      const target=f.group.localToWorld(f.localEye.clone().set(0,3.89,-4));
+      for(const camera of cameras){
+        const eye=camera.getWorldPosition(f.localEye.clone());
+        ray.set(eye,target.clone().sub(eye).normalize());
+        rays++;
+        const hit=ray.intersectObjects(meshes,false)[0];
+        if(hit)return {rays,hit:hit.distance};
+      }
+    }
+    return {rays,hit:null};
+  },hill);
+  const skyFraction = async () => {
+    await page.evaluate(()=>{
+      const dome=window.__forge.theForge().kit.scene.getObjectByName("forge-daylight"), original=dome.material;
+      const marker=new original.constructor({side:original.side,depthWrite:false,
+        uniforms:original.uniforms,vertexShader:original.vertexShader,
+        fragmentShader:"void main(){gl_FragColor=vec4(1.,0.,1.,1.);}"});
+      window.skyDraws=0;
+      marker.onBeforeRender=()=>{window.skyDraws++;};
+      window.restoreDome=()=>{dome.material=original;marker.dispose();};
+      dome.material=marker;
+    });
+    let png;
+    try {
+      await page.waitForFunction(()=>window.skyDraws>=2);
+      png=await page.screenshot();
+    } finally {
+      await page.evaluate(()=>window.restoreDome());
+    }
+    return page.evaluate(async ({encoded,xr})=>{
+      const img=await createImageBitmap(new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],{type:"image/png"}));
+      const c=document.createElement("canvas"),g=c.getContext("2d");
+      c.width=img.width;c.height=img.height;
+      g.drawImage(img,0,0);img.close();
+      const w=c.width/(xr?2:1);
+      return Array.from({length:xr?2:1},(_,eye)=>{
+        const rgba=g.getImageData(eye*w,0,w,c.height).data;
+        let sky=0;
+        for(let i=0;i<rgba.length;i+=4)if(rgba[i]>235 && rgba[i+1]<24 && rgba[i+2]>235)sky++;
+        return sky/(w*c.height);
+      });
+    },{encoded:png.toString("base64"),xr});
+  };
+  const lookout = async (name,spots,pitch)=>{
+    for(const [x,z] of spots){
+      const yaw=name==="hill"?Math.atan2(x,z+4)*180/Math.PI:0;
+      await page.evaluate(([x,z])=>window.__nswpTest.teleport(x,z),[x,z]);
+      await face(yaw,pitch);
+      await page.waitForTimeout(450);
+      const probe=await clearance(name==="hill");
+      const eye=await page.evaluate(()=>window.__forge.theForge().localEye.toArray());
+      const info={name:name+"-lookout",x,z,yaw,pitch,eye,...probe};
+      results.push(info);
+      if(!probe.rays || probe.hit!==null || Math.hypot(eye[0]-x,eye[2]-z)>1)continue;
+      if(name==="hill" && eye[1]<8)continue;
+      info.sky=await skyFraction();
+      if(Math.min(...info.sky)<1/3)continue;
+      if(name==="hill"){
+        await face(yaw,16);
+        await page.waitForTimeout(150);
+        info.upper=await clearance(true);
+        if(info.upper.hit!==null)continue;
+        await face(yaw,pitch);
+      }
+      return info;
+    }
+    throw Error("No clear "+name+" view with six metres of clearance and one third sky");
+  };
+  const verifyView=async pose=>{
+    const probe=await clearance(pose.name==="hill-lookout"), sky=await skyFraction();
+    results.push({name:pose.name+"-end",...probe,sky});
+    assert.ok(probe.rays>0 && probe.hit===null && Math.min(...sky)>=1/3,JSON.stringify({probe,sky}));
+  };
   // Warm dome timing excludes the offscreen map. Time its eight slices
   // separately, outside the main GPU queries. No readback in a timed frame.
-  const bodies = async name => {
-    await page.evaluate(() => {
+  const bodies = async (name,timed) => {
+    if(timed)await page.evaluate(() => {
       const f=window.__forge.theForge(), r=f.renderer, render=r.render, gl=r.getContext();
       const ext=gl.getExtension("EXT_disjoint_timer_query_webgl2");
       const queries=[], timings=[];
@@ -223,44 +350,56 @@ try {
       };
     });
     const shots=[];
-    const flat=await take(name+"-flat",true);
+    const flat=timed ? await take(name+"-flat",true,850) : null;
     for(const mode of ["billows","towers"]){
       await page.evaluate(mode=>window.__forge.theForge().blockout.atmosphere.setSkyEffect(mode,true),mode);
       await page.waitForFunction(mode=>{
         const a=window.__forge.theForge().blockout.atmosphere.skyPreview;
         return mode==="billows"?a.uniforms.cloudStyle.value===1:a.uniforms.cloudStyle.value>=2;
       },mode);
-      if(mode==="billows"){
+      if(flat && mode==="billows"){
         await page.waitForTimeout(200);
         flat.slices=await page.evaluate(()=>window.finishSlices());
         assert.ok(flat.slices.cpu.length>=8);
       }
-      const sample=await take(name+"-"+mode,true);
+      if(!flat){shots.push(await shot(name+"-"+mode+"-on"));continue;}
+      const sample=await take(name+"-"+mode,true,850);
       assert.ok(flat.pose.every((p,i)=>Math.abs(sample.pose[i]-p)<.001),"Cloud comparison moved");
       shots.push(readFileSync(file(name+"-"+mode+"-on.png")));
     }
     await compare(name,...shots);
     await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("towers",false));
   };
-  await page.evaluate(()=>{
-    const b=window.__forge.theForge().blockout;
-    b.atmosphere.apply({...b.state,azimuth:90,atmosphere:{...b.state.atmosphere,
-      minutes:423,clouds:48,pattern:48,stretch:8,speed:0}},b.water.sky,b.water.sunlight);
-    window.__nswpTest.teleport(14,6);
-  });
-  await face(180,-5);
-  await page.waitForTimeout(700);
+  const compareDay=async (name,pose)=>{
+    for(const [hour,minutes,bearing] of [["low",423,90],["noon",720,90],["late",990,270]]){
+      await page.evaluate(([minutes,azimuth])=>{
+        const f=window.__forge.theForge(), b=f.blockout;
+        f.kit.scene.getObjectByName("forge-daylight").material.uniforms.drift.value.set(0,0);
+        b.atmosphere.apply({...b.state,azimuth,atmosphere:{...b.state.atmosphere,
+          minutes,scale:50,clouds:48,pattern:48,stretch:8,speed:0}},b.water.sky,b.water.sunlight);
+      },[minutes,(bearing+pose.yaw+360)%360]);
+      await bodies(name+"-"+hour,hour==="low");
+    }
+    await verifyView(pose);
+  };
+  // Same low sun, beyond the Pump House trees' projected shadows.
+  await page.evaluate(()=>window.__nswpTest.teleport(22,6));
+  await page.waitForTimeout(450);
   await shot("moor-off");
   await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("valley",true));
   await page.waitForFunction(()=>window.__forge.theForge().blockout.atmosphere.skyPreview.uniforms.valley.value.x>0);
   await shot("moor-on");
-  await page.evaluate(async ()=>{
-    await window.__forge.theForge().blockout.atmosphere.setSkyEffect("valley",false);
+  await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("valley",false));
+  await compareDay("below",await lookout("below",[[18,9],[21,6],[16,12]],21));
+  await page.evaluate(()=>{
+    const b=window.__forge.theForge().blockout;
+    b.atmosphere.apply({...b.state,azimuth:90,atmosphere:{...b.state.atmosphere,
+      minutes:423,clouds:48,pattern:48,stretch:8,speed:0}},b.water.sky,b.water.sunlight);
   });
-  await face(0,22);
-  await bodies("below");
+  await face(105,13);
+  await shot("front-off");
   await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("front",true));
-  for(const [name,seconds] of [["wind",3],["dark",7],["rain",12],["light",15.25],["thunder",18]]){
+  for(const [name,seconds] of [["horizon",0],["wind",3],["distant-rain",5],["dark",7],["rain",12],["light",15.25],["thunder",18]]){
     await page.evaluate(t=>{window.__forge.theForge().blockout.atmosphere.skyPreview.phase=t;},seconds);
     await shot("front-"+name);
     const sample=await page.evaluate(()=>{
@@ -298,15 +437,14 @@ try {
   await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("valley",true));
   await page.waitForFunction(()=>window.__forge.theForge().blockout.atmosphere.skyPreview.uniforms.valley.value.x>0);
   await shot("river-on");
-  await page.evaluate(()=>{
-    window.__nswpTest.teleport(2,-15);
-  });
-  await face(180,13);
-  await page.waitForTimeout(1100);
+  // Look down the stream from a high bank. Reject any stand among
+  // branches, even when the recipe's ground underfoot is clear.
+  const hill=await lookout("hill",[[0,-12],[-.5,-12.5],[5,-12],[4,-12],[1,-13.5],[2.5,-10.5],[-1,-10]],-4);
   await shot("hill-mist");
   await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("valley",false));
   await shot("hill-clear");
-  await bodies("hill");
+  await face(hill.yaw,16);
+  await compareDay("hill",hill);
   assert.deepEqual(errors, []);
 } finally {
   writeFileSync(file("readings.json"), JSON.stringify({ device, elapsedMs: Date.now()-started, errors, results }, null, 2));
