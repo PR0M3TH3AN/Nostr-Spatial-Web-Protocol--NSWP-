@@ -1,23 +1,28 @@
 // Local, editable object recipe. All lengths in mm, yaw in degrees, pivot at the floor.
+import { bodyBounds } from "./studio-bounds.js";
 import { bursts, type Burst } from "./fx-data.js";
 import { Selection, type Pose } from "./studio-group.js";
 import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
 import { coatings, type FinishLayer } from "./environment.js";
-import { cage, type Op } from "./studio-cage.js";
+import { cage, type Cage, type Op } from "./studio-cage.js";
+import { furniture, maxDraft, maxSide } from "./studio-limits.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
-export const finishes = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
+const reach = furniture ? 2000 : 400;
+const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
+export const building = ["Oak", "Walnut", "Plaster", "Steel", "Concrete", "Rust", "Cloth", "Brick", "Painted steel"] as const;
+type Finish = (typeof original)[number] | (typeof building)[number];
+export const finishes: readonly Finish[] = furniture ? [...original, ...building] : original;
 export const dimensions = {
-  x: [-400, 400],
-  y: [0, 800],
-  z: [-400, 400],
-  width: [1, 600],
-  height: [1, 600],
-  depth: [1, 600],
+  x: [-reach, reach],
+  y: [0, 2 * reach],
+  z: [-reach, reach],
+  width: [1, maxSide],
+  height: [1, maxSide],
+  depth: [1, maxSide],
   yaw: [0, 359],
 } as const;
 export type Field = keyof typeof dimensions;
 type Shape = (typeof forms)[number];
-type Finish = (typeof finishes)[number];
 export type Part = Record<Field, number> & {
   id: number;
   name: string;
@@ -29,7 +34,7 @@ export type Part = Record<Field, number> & {
   stamp?: [Burst, number, number, number, number];
 };
 export type Model = { version: 1; parts: Part[]; next: number; grip?: number; glaze?: FinishLayer };
-export const limit = 64;
+export const limit = furniture ? 128 : 64;
 export const draftKey = "forge/studio/lantern/1";
 export function lantern(): Model {
   const parts: Part[] = [];
@@ -72,10 +77,17 @@ export function lantern(): Model {
   return { version: 1, parts, next: parts.length + 1 };
 }
 export function decodeDraft(raw: string): Model {
+  return readDraft(raw).model;
+}
+
+// Reuse exactly this read's checked edits for the size and triangle budgets.
+// Never keep cages between reads. An editor can mutate a part in place.
+export function readDraft(raw: string) {
+  const meshes = new Map<Part, Cage>();
   const bad = () => {
     throw Error("Invalid Studio draft.");
   };
-  if (raw.length > 12000) throw Error("Studio draft exceeds 12,000 characters. Simplify some parts or layer recipes.");
+  if (raw.length > maxDraft) throw Error("Studio draft exceeds " + maxDraft + " characters. Simplify some parts or layer recipes.");
   const m = JSON.parse(raw);
   if (
     !m ||
@@ -114,7 +126,7 @@ export function decodeDraft(raw: string): Model {
       if (!Number.isInteger(p[key]) || p[key] < low || p[key] > high) bad();
     if (p.edits !== undefined) {
       if (!p.edits?.length) bad();
-      cage(p.shape, p.edits);
+      meshes.set(p, cage(p.shape, p.edits));
     }
     if (
       p.stamp !== undefined &&
@@ -154,7 +166,11 @@ export function decodeDraft(raw: string): Model {
   }
   if (m.parts.filter((p: Part) => p.stamp).length > 8) throw Error("Use up to eight particle stamps per model.");
   if (m.grip !== undefined && !seen.has(m.grip)) bad();
-  return m;
+  // A rotated board or a moved face can reach beyond the part's nominal
+  // dimensions. Leave legacy drafts on exactly their original read path.
+  if (furniture && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
+      Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
+  return { model: m as Model, meshes };
 }
 type Snapshot = { model: Model; index: number; name: string };
 export class Draft {
@@ -271,7 +287,7 @@ export class Draft {
   }
   add(shape?: Shape) {
     if (this.model.next >= 1e8) throw Error("No more part IDs available.");
-    if (this.model.parts.length >= limit) throw Error("All 64 parts in use.");
+    if (this.model.parts.length >= limit) throw Error("All " + limit + " parts in use.");
     this.change((m, p) => {
       const part = shape
         ? {
@@ -286,7 +302,7 @@ export class Draft {
             height: 60,
             depth: 60,
           }
-        : { ...p, x: p.x > 360 ? p.x - 40 : p.x + 40 };
+        : { ...p, x: p.x > reach - 40 ? p.x - 40 : p.x + 40 };
       const copy = structuredClone({ ...part, id: m.next++ });
       if ("recipe" in copy && copy.recipe) copy.recipe[1].id = copy.id;
       return m.parts.push(copy) - 1;

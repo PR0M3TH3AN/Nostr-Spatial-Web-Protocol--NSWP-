@@ -1,3 +1,4 @@
+import { buildingLayer } from "./studio-finishes.js";
 import {cage, type Cage} from "./studio-cage.js";
 import type { Detail } from "./detail.js";
 import * as T from "three";
@@ -134,6 +135,11 @@ function surface(finish: Part["finish"],f?:FinishLayer) {
     case "Porcelain":
       m.color.setHex(0xf3e9cc);
       break;
+    default: {
+      const layer = buildingLayer(finish)!;
+      customGlaze(layer, m);
+      for (const map of [m.map!, m.roughnessMap!]) map.wrapS = map.wrapT = T.RepeatWrapping;
+    }
   }
   return m;
 }
@@ -177,6 +183,23 @@ export function editedGeometry(data:Cage){
  g.computeVertexNormals();
  return g;
 }
+// Keep grain along the stock, even on a bevel. Project in local millimetres
+// so a thin edge never squeezes an entire board's pattern into a few pixels.
+function project(g: T.BufferGeometry, p: Part) {
+  const { position, normal, uv } = g.attributes;
+  const size = [p.width, p.height, p.depth];
+  const wood = p.finish === "Oak" || p.finish === "Walnut";
+  for (let i = 0; i < position.count; i++) {
+    const n = [normal.getX(i), normal.getY(i), normal.getZ(i)].map((v, k) => Math.abs(v) / size[k]);
+    const axis = n.indexOf(Math.max(...n));
+    let u = (axis + 1) % 3, v = (axis + 2) % 3;
+    if (wood ? size[u] < size[v] : u === 1 || v === 0) [u, v] = [v, u];
+    const xyz = [position.getX(i), position.getY(i), position.getZ(i)];
+    uv.setXY(i, xyz[u] * size[u] / 950 + p.id * .31, xyz[v] * size[v] / (wood ? 330 : 950) + p.id * .13);
+  }
+  return g;
+}
+
 export class Parts {
   readonly group = new T.Group();
   readonly meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
@@ -199,10 +222,14 @@ export class Parts {
       if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish,model.glaze));
       const mat = this.surfaces.get(p.finish)!;
       let geo = this.shapes.get(p.shape)!;
-      if (p.edits) {
-        const key = p.shape + JSON.stringify(p.edits);
+      const mapped = p.shape === "Box" && !!buildingLayer(p.finish);
+      if (p.edits || mapped) {
+        const key = p.shape + JSON.stringify(p.edits) + (mapped ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
         active.add(key);
-        if(!this.edited.has(key))this.edited.set(key,editedGeometry(cage(p.shape,p.edits)));
+        if (!this.edited.has(key)) {
+          const g = p.edits ? editedGeometry(cage(p.shape,p.edits)) : geo.clone();
+          this.edited.set(key, mapped ? project(g, p) : g);
+        }
         geo = this.edited.get(key)!;
       }
       let m = this.meshes[i];
@@ -214,7 +241,9 @@ export class Parts {
       m.material = mat;
       m.geometry = geo;
       m.userData.shape = p.shape;
-      m.userData.edited = !!p.edits;
+      m.userData.edited = !!p.edits || mapped;
+      m.userData.chamfer = p.edits?.length === 1 && p.edits[0][0] === "Chamfer";
+      m.userData.stock = mapped && m.userData.chamfer ? p : undefined;
       m.userData.part = p.id;
       m.name = p.name + " " + p.id;
       m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
@@ -234,7 +263,7 @@ export class Parts {
   // vertex colors. Retain hand edits, lighting and the glow of lit parts.
   miniature() {
     const pieces = this.meshes.map(m => {
-      const g = m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, 0, true);
+      const g = m.userData.edited && !m.userData.chamfer ? m.geometry.clone() : geometry(m.userData.shape, 0, true);
       const tint = m.material.map ? new T.Color(m.material.userData.enamelBase??enamel.color) : m.material.color;
       const colors = new Float32Array(g.attributes.position.count * 4);
       for (let i = 0; i < colors.length; i += 4) {
@@ -271,7 +300,9 @@ export class Parts {
       const pieces: T.BufferGeometry[] = [];
       for (const m of this.meshes) {
         if (m.material !== material) continue;
-        const g = detail === 2 || m.userData.edited ? m.geometry.clone() : geometry(m.userData.shape, detail);
+        const keep = detail === 2 || (m.userData.edited && !m.userData.chamfer);
+        const g = keep ? m.geometry.clone() : geometry(m.userData.shape, detail);
+        if (!keep && m.userData.stock) project(g, m.userData.stock);
         pieces.push(g.applyMatrix4(m.matrix));
         if (pieces.length % 3 === 0) yield;
       }

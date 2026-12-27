@@ -14,7 +14,6 @@ import { newKinds } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
-import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
 import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
@@ -129,6 +128,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           if (!f.view.active) return;
           f.setMode("off");
           f.panel = panel;
+          if (!f.bench) void openStudio();
           return;
         }
         if (panel === "comments") {
@@ -1250,8 +1250,23 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section = "hud";
   hudTools(f, kit, add, change);
   section = "studio";
-  f.bench = new Workbench(f,kit);
-  f.bench.actions(add);
+  add({ id: "fg-studio-loading", kind: "line", label: "Opening Studio…", hidden: () => !!f.bench, act() {} });
+  async function openStudio() {
+    try {
+      const { Workbench } = await import("./studio-bench.js");
+      if (f.bench) return;
+      const bench = new Workbench(f, kit);
+      const controls: UiAction[] = [];
+      bench.actions(row => controls.push({
+        ...row, section: "forge", hidden: () => f.panel !== "studio" || !!row.hidden?.(),
+      }));
+      f.bench = bench;
+      c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
+    } catch {
+      f.closeStudio();
+      f.warning("Couldn’t open Studio. Try again.");
+    }
+  }
   section = "kits";
   library(f, c, add, change);
   const resetScroll = () => {

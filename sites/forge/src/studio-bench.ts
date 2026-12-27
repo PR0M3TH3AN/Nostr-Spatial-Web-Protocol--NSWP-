@@ -1,3 +1,6 @@
+import { sliderStep } from "./slider-steps.js";
+import { assetId } from "./studio-assets.js";
+import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
 import { MeshEdit } from "./studio-edit.js";
@@ -71,6 +74,9 @@ export class Workbench {
   private pending = "";
   yaw = 28;
   zoom = 1;
+  private fit = 1;
+  private gridStep = 50;
+  private sample?: string;
   notice = "";
   saving = false;
   private review?:{model:Draft["model"];name:string;who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
@@ -215,12 +221,13 @@ export class Workbench {
     const v = this.view;
     if (!v) return;
     v.parts.group.rotation.y = (this.yaw * Math.PI) / 180;
-    v.parts.group.scale.setScalar(this.zoom);
+    v.parts.group.scale.setScalar(this.zoom * this.fit);
     v.parts.group.position.x=this.offset.x;
     v.grid.position.x=v.base.position.x=this.offset.x;
     v.parts.group.position.y = (1 - this.zoom) * 0.22 + this.offset.y;
-    v.grid.scale.setScalar(this.zoom);
-    v.base.scale.set(this.zoom,1,this.zoom);
+    const grid = this.zoom * this.fit * this.gridStep / 50;
+    v.grid.scale.setScalar(grid);
+    v.base.scale.set(grid,1,grid);
     v.grid.position.y = v.parts.group.position.y;
     v.base.position.y = v.grid.position.y - 0.009;
   }
@@ -232,6 +239,16 @@ export class Workbench {
       this.waitForRelease=true;
     }
     v.parts.draw(this.draft.model);
+    this.sample = furnitureTitle(assetId(this.draft.model));
+    // Only the view shrinks. Keep the original scale and framing for the lantern.
+    const box = new T.Box3(), bounds = new T.Box3();
+    for (const m of v.parts.meshes) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      box.union(bounds.copy(m.geometry.boundingBox!).applyMatrix4(m.matrix));
+    }
+    const radius = Math.hypot(Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z));
+    this.fit = Math.min(1, 0.29 / radius, 0.5 / Math.max(0.5, box.max.y));
+    this.gridStep = 50 * Math.max(1, Math.ceil(radius / .3));
     const handle = this.draft.model.parts.find(p => p.id === this.draft.model.grip);
     v.grip.visible = !!handle;
     if (handle) v.grip.position.copy(handlePoint(handle));
@@ -397,7 +414,7 @@ export class Workbench {
       c.add();
       try {
         const result = save ? await cloud.studioSave(snapshot, head, name) : await cloud.studioRead();
-        if (!result) throw Error("No private lantern saved to this account yet.");
+        if (!result) throw Error("No private model saved to this account yet.");
         if (who !== account(signer) || !this.active) throw Error("Studio or account changed. Open the draft again.");
         if (!save) {
           if (d.model !== snapshot) throw Error("Model changed during download. Open again.");
@@ -443,11 +460,13 @@ export class Workbench {
         (this.view?.parts.triangles ?? 0) +
         " / " + MODEL_BUDGET.triangles + " triangles · " + new Set(d.model.parts.map(p=>p.finish)).size + " export draws",
     );
+    add({ id: "fg-studio-terms", kind: "line", hidden: () => !this.sample,
+      label: () => this.sample + " · " + furnitureUse, act() {} });
     const selection=d.selection;
     const root=()=>selection.depth===0;
     const leaf=()=>selection.depth>(d.part.path?.length??0);
     const scope=()=>root()?"Model":leaf()?d.part.name+" #"+d.part.id:"Group "+d.part.path![selection.depth-1];
-    line("ruler",()=>scope()+" · "+this.dimensions+" · grid 50 mm");
+    line("ruler",()=>scope()+" · "+this.dimensions+" · grid "+this.gridStep+" mm");
     line("group-trail",()=>["Model",...(d.part.path??[]).slice(0,selection.depth).map(id=>"Group "+id),...(leaf()?[d.part.name]:[])].join(" › "));
     line("group-tip",()=>this.f.inXR?"Pick, then enter a group. Grip to move. Two grips to turn and size.":"Double-click to enter. Right drag to turn. Space + drag to pan.");
     button("group-root","Select whole model",()=>{selection.depth=0;},()=>root()||this.edit.editing);
@@ -513,7 +532,7 @@ export class Workbench {
     );
     button(
       "recall",
-      () => "Edit copy · " + (asset()?.hash.slice(0, 8) ?? ""),
+      () => "Edit copy · " + (furnitureTitle(asset()?.hash) ?? asset()?.hash.slice(0, 8) ?? ""),
       () => d.restore(JSON.stringify(asset().model), nameOf(asset().model)),
       () => !asset(),
     );
@@ -581,8 +600,11 @@ export class Workbench {
       () => d.add(forms[shape]),
       () => d.model.parts.length >= limit,
     );
+    // A step remains a millimetre even when the whole track spans four metres.
+    sliderStep.set("fg-studio-mesh-step", 1);
     for (const k of Object.keys(dimensions) as (keyof typeof dimensions)[]) {
       const [lo, hi] = dimensions[k];
+      sliderStep.set("fg-studio-adjust-" + k, 1);
       add({
         id: "fg-studio-adjust-" + k,
         label: k.length === 1 ? "Position " + k.toUpperCase() : k[0].toUpperCase() + k.slice(1),
@@ -639,7 +661,7 @@ export class Workbench {
     );
     button("load", "Reopen draft", () => {
       const raw = localStorage.getItem(draftKey);
-      if (!raw) throw Error("No lantern saved here yet.");
+      if (!raw) throw Error("No model saved here yet.");
       const depth=d.selection.depth,id=d.part.id;
       d.restore(raw, nameOf(decodeDraft(raw)));
       const selected=d.model.parts.findIndex(p=>p.id===id);

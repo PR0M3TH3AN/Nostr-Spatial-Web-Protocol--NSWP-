@@ -1,3 +1,4 @@
+import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { studioGrip } from "./studio-grip.js";
 import { makeItem, itemProblems, itemWithFiles, filesAt } from "@nswp/core";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -15,10 +16,12 @@ export async function prepareModel(model: Model, name: string) {
   try {
     const binary = await new GLTFExporter().parseAsync(object, { binary: true });
     if (!(binary instanceof ArrayBuffer)) throw Error("GLB export failed.");
+    const hash = assetId(model);
     const made = makeItem(new Uint8Array(binary), {
       title: name,
+      ...(furnitureTitle(hash) ? { summary: furnitureUse } : {}),
       // The address goes by the shape alone, so a thing published before is renamed, not doubled.
-      d: (model.grip ? "carry-" : "lantern-") + assetId(model).slice(0, 32),
+      d: (model.grip ? "carry-" : "lantern-") + hash.slice(0, 32),
       kind: model.grip ? "held" : "placed",
     });
     if (!made.ok) throw Error(made.words);
