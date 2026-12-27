@@ -39,7 +39,7 @@ import {Atmosphere} from "./atmosphere.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
-import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import {CoatingShader,layerGLSL} from "./coating-shader.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
 import { settle, skinOf } from "./voxel/skins.js";
 import { baseColor } from "./appearance-tools.js";
@@ -109,7 +109,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
   preview?.register(mat,traced);
   mat.onBeforeCompile = function(shader) {
     const fine = preview?.active(this) ? preview : undefined;
-    if (preview) Object.assign(shader.uniforms, preview.uniforms);
+    preview?.lighting(shader,!!fine);
     if (fine) {
       shader.fragmentShader = fine.pars + shader.fragmentShader;
       if (skins?.on) {
@@ -184,7 +184,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         #include <alphamap_fragment>`)
       .replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
-        ${fine ? "{" + coat.fineNormal : "if(coatOn||fgPack.x>=0.){" + normalGLSL}
+        ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
     preview?.coats.bind(this,shader);
   };

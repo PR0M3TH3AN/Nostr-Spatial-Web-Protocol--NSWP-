@@ -1,5 +1,5 @@
 import {Shade} from "./shade.js";
-import {PackedMaps} from "./packed-maps.js";
+import {applyNormal,PackedMaps} from "./packed-maps.js";
 import {LocalReflection,reflectionGLSL,roomGroundGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
@@ -20,8 +20,21 @@ export class CoatingShader {
   get closeLayers() {
     return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;");
   }
-  get fineNormal() {
-    return normalBasis + (this.fine?.normal ?? "") + normalResult;
+  wallNormal(fine:boolean,dressed:boolean) {
+    // Keep the unpolished response through the fade, including imported
+    // normals. The polished lobe takes only geometry, sheet and maps.
+    if(!fine && !dressed)return "if(coatOn||fgPack.x>=0.){"+normalGLSL;
+    const smooth=dressed ? `
+      if(dressMix>0.){
+        ${normalResult}
+        ${applyNormal}
+        coarseN=normal;
+        normal=originalN;
+        grad=vec3(0.);
+      }
+    ` : "";
+    return (fine ? "{" : "if(coatOn||fgPack.x>=0.){") + normalBasis + smooth
+      + (fine ? this.fine!.normal : "") + normalResult;
   }
   shade=new Shade();
   readonly maps=new PackedMaps();
@@ -111,6 +124,8 @@ export class CoatingShader {
       coatFreq: { value: this.freq },
       coatSky: this.sky,
     });
+    // Only gridMaterial installs the preview uniforms before binding.
+    const preview=!!this.fine && shader.uniforms.fineRange===this.fine.uniforms.fineRange;
     shader.fragmentShader =
       `
      ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
@@ -132,7 +147,7 @@ export class CoatingShader {
        vec2 dx=dFdx(uv),dy=dFdy(uv);
        float footprint=length(abs(dx)+abs(dy));
        if(footprint>=.32)return 0.;
-       vec2 g=textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
+       vec2 g=${preview ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
        if(k.x>11.5)f=textureGrad(coatTile,uv,dx,dy).r;
        else if(k.x>10.5){
@@ -164,7 +179,7 @@ export class CoatingShader {
      if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
        float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       ${preview ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
        vec3 halfV=normalize(v+directionalLights[0].direction);
        float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));

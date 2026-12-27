@@ -8,6 +8,8 @@ import { dressShader, type Response } from "./surface-response.js";
 
 export const presets = {
   brush:{metal:92,rough:38,bump:45,brush:75,angle:0,coat:0},
+  leather:{metal:0,rough:48,bump:56,brush:0,angle:0,coat:0},
+  linen:{metal:0,rough:81,bump:39,brush:0,angle:0,coat:0},
   lacquer:{metal:0,rough:56,bump:42,brush:0,angle:0,coat:83},
 };
 type Choice = {
@@ -71,7 +73,7 @@ export class SurfaceCoats {
   async tryOn(room:Block,wall:Host,side:Side,kind:Response){
     if(room.type!=="room" || !hosts(room).includes(wall) || room.gone?.includes(wall)
       || (side!=="in" && side!=="out"))throw Error("Point at one side of a wall.");
-    if(kind!=="brush" && kind!=="lacquer")throw Error("Choose steel or lacquer.");
+    if(!Object.hasOwn(presets,kind))throw Error("Choose a finish.");
     const choice={room,wall,side,kind,values:{...presets[kind]}};
     this.pending=choice;
     const publish=()=>{
