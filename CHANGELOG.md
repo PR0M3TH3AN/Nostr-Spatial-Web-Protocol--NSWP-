@@ -4,9 +4,17 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Forge:** the turn ring around a chosen room no longer covers the room's own gold dots: pulling a wall widens the room instead of turning it. Delete names a chosen library plant by its name.
 - **Forge: corners in rooms and beside buildings are shaded softly** (`sites/forge/src/shade.ts`). A dark band used to run along every edge, also in lamplight. **Contact shadows** still sets how much.
+- **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.
+
+- **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.
+
+- **Forge landscape preview** adds outcrops and styled river stones, water palettes, world plant calendar, art-directed plant positions, turn and lift. Use [local copies](sites/forge/tree-gen.md#landscape-preview) until all readers ship.
+- **Forge terrain.** Smooth, Raise, Lower, Level and Erode can follow a cave floor, wall or ceiling. A world with a surface patch requires the new Forge reader. Earlier strokes keep their existing shape.
+
 - **Forge gives Worlds a large menu of its own.** Pick a landscape by picture, choose a map size and turn the 3D preview as you shape the land. New worlds check the entrance and keep high peaks inside small maps. Existing worlds keep their original ground.
-- **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, four woodland mixes, local descriptions, seasonal controls, branch drawing, surface painting and specimen export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves. The optional mid-range mesh shares the existing forest triangle budget. Fern Falls loads with its own distant views while the worker grows the detailed plants. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
+- **The plant library** brings trees, flowers, ground cover and forests together in one large Forge preview on desktop and wrist. Pick a picture to paint, save a forest mix on this device, set the season and wind, or shape one plant or a whole group. Detailed controls include branch drawing, bark and leaf painting, local descriptions and export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves. The optional mid-range mesh shares the existing forest triangle budget. Fern Falls loads with its own distant views while the worker grows the detailed plants. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
 
 - **A save into a site's own folder tells a no from no answer** (`signer.own`). Where the question's window goes before anybody answered, the site hears `unanswered`
   and the next press on Save asks again; after the visitor's own no it doesn't ask again by itself (`packages/sdk/src/own-files.ts`, `protocol/10-identity.md`).
@@ -51,6 +59,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: a save asks for its place at BitRelay again on the same visit.** Where BitLogin gave no answer for BitRelay, the same signed records are handed over once more after two minutes, then at longer pauses, one at a time, and only while this is still the world's newest version in the account. Until now that waited for the next visit. Pressing Save again with nothing changed no longer forgets that BitRelay is full or still lacks this version. A world saved later in a visit gets its place there in the same visit, and what is known of one world is never told of another.
 - **Forge: what your hand has drawn is the finished ground.** Raise, Lower, Smooth, Erode and Level no longer make the hills a second time when you let go. The next line stays on the table while the last one comes in. Not tried on a Quest.
 - **Forge: a tunnel shows while you draw it on maps with high hills.** Until now nothing moved there before you let go. On low maps too, the hills your hand has drawn are the finished ones. Spheres over 8 m still show when you let go. Not tried on a Quest (`sites/forge/src/voxel/residency.ts`).
+- **Forge: a large stroke from the map view only throws away the kept ground it reaches**, not everything (`sites/forge/src/voxel/kept-heights.ts`).
+  Ground made ready ahead of a stroke is in the code but off (`voxel/ahead.ts`): a quick tunnel was finished later with it. Not tried on a Quest.
+- **Forge: a stroke right after Undo begins sooner** (`sites/forge/src/voxel/kept-heights.ts`). A stroke and its Undo move the ground between two heights, and the helpers
+  remembered only the last: in a wood on a hillside, hundreds of places were worked out anew each time. Now both are kept. The ground is the same to the last bit.
+  Not tried on a Quest.
 - **Forge: a world with edits beside its last version is looked after in more cases.** Opened and left as it was, it stays that one world. A drawing
   on it that nobody saved comes back as a version of it. Where an older page saved over it, or two devices' changes are too much together, both sides
   are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge

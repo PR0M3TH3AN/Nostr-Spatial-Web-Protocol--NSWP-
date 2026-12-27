@@ -1,3 +1,4 @@
+import {specimenKey} from "./voxel/studio.js";
 import { flora, isLow, maxScale, oldScale, type Species } from "./flora.js";
 import { footprint } from "./voxel/pond.js";
 // One bounded plan for water, hand-painted ground and generated planting.
@@ -343,7 +344,7 @@ export class Landscape {
     this.cover.clear();this.candidates.clear();this.order=undefined;
     this.roads.update(s.marks);
     for(const m of s.marks??[]){
-      if(m.sow||m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
+      if(m.kind==="outcrop"||m.sow||m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
       this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
     for(const [key,p] of this.channels)this.stampWater(key,p);
@@ -625,7 +626,7 @@ export class Landscape {
       alone.set(i,{...e,accepted:!e.accepted});
       change(low,-1,e.accepted?e.p:undefined,e.accepted?undefined:e.p);
     }
-    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*1048576+p.z)), open=this.opening(s,ground);
+    const pinned=reservedRoots(manual), open=this.opening(s,ground);
     const turns=was.map(e=>e.at!), had=(at:number)=>{const e=was[before(turns,at)];return e?.at===at?e:undefined;};
     let asked=0;
     for(const low of [0,1]){
@@ -730,7 +731,7 @@ export class Landscape {
       }
       return true;
     };
-    const pinned=new Set(manual.filter(p=>p.form).map(p=>p.x*1048576+p.z));
+    const pinned=reservedRoots(manual);
     for (const p of manual) add(p);
     // Woods saved as a rule stand on their own: one may be sown under another. The older forests below keep off their trees.
     this.sownBy.clear();
@@ -825,4 +826,14 @@ export class Landscape {
       }
     }
   }
+}
+
+// Reserve both the painted source and the moved plant on every scatter path.
+function reservedRoots(plants:readonly Plant[]){
+  const pinned=new Set<number>();
+  for(const p of plants)if(p.form){
+    pinned.add(p.x*1048576+p.z);
+    if(p.origin)pinned.add(specimenKey(p));
+  }
+  return pinned;
 }

@@ -31,7 +31,7 @@ import {
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
 import { covers, holds, numberOf, type Made } from "./lasting-table.js";
-import { FORMAT } from "./voxel/recipe.js";
+import { needsNewer } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
@@ -1617,7 +1617,7 @@ export class Cloud {
     const start = await beginning(o.first, (s) => table.test(s) || recipe.test(s)).catch(() => ""), made = table.exec(start), at = made ?? recipe.exec(start);
     // Not to be made out: then it isn't said that there is none.
     if (!at) return "there";
-    return Number(at[1] ?? 0) > FORMAT ? "newer" : made ? "there" : "none";
+    return needsNewer({format:Number(at[1] ?? 0)}) ? "newer" : made ? "there" : "none";
   }
   /** What stands at two of the account's addresses, with one question. */
   private async tops(a: string, b: string): Promise<(NostrEvent | undefined)[]> {

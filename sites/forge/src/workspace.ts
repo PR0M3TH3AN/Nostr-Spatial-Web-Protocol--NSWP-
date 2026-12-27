@@ -15,7 +15,7 @@ export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "
 // Place active stream controls ahead of global sea and wave settings.
 // Both surfaces receive the same actions and use the same ordering.
 export const riverChoice = (id: string) => /^fg-water-(mode|flow)-/.test(id);
-export const riverSetting = (id: string) => /^fg-water-(mode-|flow-|help$|speed$|rocks$|seed$|mend$|delete-layer$|update$|scale$|reset$|remove$)/.test(id);
+export const riverSetting = (id: string) => /^fg-water-(mode-|flow-|help$|speed$|rock-style$|rocks$|seed$|mend$|delete-layer$|update$|scale$|reset$|remove$)/.test(id);
 export const riverGroup = "River & falls";
 export const pondSetting = (id: string) => /^fg-water-(outline|brush|pond-help|pond-level)$/.test(id);
 export const pondGroup = "Pond";
@@ -37,7 +37,7 @@ export const palettes: Record<Focus, RegExp> = {
   Settings: /^fg-access-/,
   Sky: /^fg-(day-|tune-(fill|sun|azimuth|elevation)$|sky$)/,
   Water: /^fg-(wave-|water-|sea$|land-(pond|river|drain)$|range-land|width-)/,
-  Paint: /^fg-(road-|paint-mat|region-|land-(road|unroad|grass|soil|rock|sand|mineral|restore|region)$|range-land|width-|accent|softness)/,
+  Paint: /^fg-(road-|paint-mat|region-|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore|region)$|range-land|width-|accent|softness)/,
   Nature: /^fg-wind/,
   Materials: /^fg-(mat-|slope-|natural|rock-type|soil-type|cover-type|snow|damp)/,
   Surfaces: /^fg-(size$|coat-|pin-tint|finish$|surface$)/,
