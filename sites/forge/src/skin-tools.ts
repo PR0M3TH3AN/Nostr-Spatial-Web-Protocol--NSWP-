@@ -1,112 +1,168 @@
 import type { UiAction } from "nswp-sdk/ui";
-import { baseColor, names, type appearance } from "./appearance-tools.js";
+import { baseColor, type appearance } from "./appearance-tools.js";
 import { original } from "./catalog.js";
 import type { Forge } from "./forge.js";
 import { wallMaterials } from "./new-kinds.js";
+import { finishFace, neighbor, ownEntrance, sidesOf, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
+import { sampleBall } from "./sample-ball.js";
 import { sliderStep } from "./slider-steps.js";
-import type { Host } from "./voxel/openings.js";
-import { beside, isFlat, ownSkin, patternsOnWalls, placing, placingLimits, putSkin, skinOf, wallSlots, type Flat, type Placing, type Side, type Skin } from "./voxel/skins.js";
+import { entrance, front, hosts, standardDoor, widestDoor, type Host } from "./voxel/openings.js";
+import { MAX_KNOTS } from "./voxel/sketch.js";
+import { isFlat, ownSkin, patternsOnWalls, placingLimits, skinOf, type WallSlot } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
-const sides = ["both", "out", "in"] as const;
-const sideNames = { both: "Both sides", out: "Outside", in: "Inside" };
+const surfaces: Record<WallSlot, string> = {
+  gray: "Main", orange: "Trim", rock: "Rock", cobble: "Cobblestone",
+  sidewalk: "Sidewalk", gravel: "Gravel", asphalt: "Asphalt", dirt: "Dirt",
+  soil: "Soil", sand: "Sand", accent: "Mineral", shore: "Shore", bed: "Lake bed", grass: "Grass",
+};
+const metres = (n: number) => n / 1000 + " m";
 const nobody: Block = { type: "room", x: 0, y: 0, z: 0, w: 3000, d: 3000, h: 2500, thickness: 200, finish: "gray" };
-const cycle = <T>(all: readonly T[], v: T) => all[(all.indexOf(v) + 1) % all.length]!;
 
-type Environment = Pick<ReturnType<typeof appearance>, "slider" | "link">;
 export type SkinTools = {
   add: (row: UiAction) => void;
   change: (edit: (s: Studio) => void) => Promise<void>;
-  environment: Environment;
-  /** The wall that was chosen by pointing at it, or the entrance's where none was. */
+  environment: Pick<ReturnType<typeof appearance>, "slider" | "openMaterial">;
   wall: () => Host;
-  gone: () => boolean;
-  /** Not a chosen room, or another tool. */
   hidden: () => boolean;
   refresh: () => void;
 };
 
-/** The rows for one wall, floor or ceiling: its material, where the pattern lies on it, and back to the room's own. */
-export function skinTools(f: Forge, { add, change, environment, wall, gone, hidden: noRoom, refresh }: SkinTools) {
+export function skinTools(f: Forge, { add, change, environment, wall, hidden: noRoom, refresh }: SkinTools) {
   const b = f.blockout;
-  let flat: Flat | undefined, which: (typeof sides)[number] = "both";
-  // A row's words may be read while it is hidden, with nothing chosen.
   const room = () => b.selectedBlock ?? nobody;
+  let current: Block | undefined, walls: Host[] = [];
+  function perimeter() {
+    if (room() !== current) walls = hosts(current = room());
+    return walls;
+  }
   const closed = () => !wallMaterials.open || noRoom();
-  const on = (): Host | Flat => (flat === "ceiling" && !room().roof ? "floor" : (flat ?? wall()));
-  const faces = (): (Side | undefined)[] => (isFlat(on()) ? [undefined] : which === "both" ? ["out", "in"] : [which]);
-  const hidden = () => closed() || (!isFlat(on()) && gone());
-  /** The first of the chosen faces that has a material of its own. The rows show its numbers. */
-  const mine = () => { for (const side of faces()) { const k = skinOf(room(), on(), side); if (k) return k; } };
-  const shown = () => mine() ?? ownSkin(room(), on(), faces()[0]);
+  const palette = () => b.state.paint ?? original;
+  // Remember a menu choice only until the next point, even if the same room is picked again.
+  let choice: Target | undefined, lastHit: Target | undefined, lastPick: typeof b.pick, lastWall: typeof b.wallTarget;
+  function target(): Target {
+    if (lastPick !== b.pick || lastWall !== b.wallTarget || lastHit !== b.materialTarget) {
+      lastPick = b.pick;
+      lastHit = b.materialTarget;
+      lastWall = b.wallTarget;
+      choice = lastWall && lastWall.wall !== lastHit?.on ? undefined : lastHit;
+    }
+    if (choice && (isFlat(choice.on) ? choice.on === "floor" || room().roof : perimeter().includes(choice.on))) return choice;
+    return { on: wall(), side: "in" };
+  }
+  function choose(next: Target) {
+    choice = next;
+    refresh();
+  }
+  const hidden = () => {
+    if (closed()) return true;
+    const { on } = target();
+    return !isFlat(on) && room().gone?.includes(on) === true;
+  };
+  const mine = () => {
+    const t = target();
+    for (const side of sidesOf(t)) {
+      const k = skinOf(room(), t.on, side);
+      if (k) return k;
+    }
+  };
+  const shown = () => mine() ?? ownSkin(room(), target().on, sidesOf(target())[0]);
   const plain = () => hidden() || !mine();
-  /** One change of every chosen face, so one Undo. */
-  const each = (edit: (k: Skin, s: Studio, p: Block, side?: Side) => Skin | undefined) => change((s) => {
-    const p = s.blocks[b.pick!.index]!, at = on(), was = structuredClone(p);
-    for (const side of faces()) putSkin(p, at, side, edit(ownSkin(was, at, side), s, p, side));
+  const apply = (edit: FinishChange) => change(s => finishFace(s, b.pick!.index, target(), edit));
+
+  for (let i = 0; i < MAX_KNOTS; i++) {
+    const host = () => perimeter()[i];
+    add({
+      id: "fg-skin-face-" + i, hidden: () => closed() || host() === undefined || !!room().gone?.includes(host()),
+      label: () => "Wall " + (typeof host() === "number" ? i + 1 : host()),
+      on: () => target().on === host(),
+      act: () => choose({ on: host(), side: target().side ?? "in" }),
+    });
+  }
+  for (const on of ["floor", "ceiling"] as const) add({
+    id: "fg-skin-face-" + on, label: on === "floor" ? "Floor" : "Ceiling",
+    hidden: () => closed() || (on === "ceiling" && !room().roof),
+    on: () => target().on === on, act: () => choose({ on }),
   });
-  const place = (patch: Placing) => each((k) => {
-    const { x, y, turn, scale, ...rest } = k;
-    return { ...rest, ...placing({ x, y, turn, scale, ...patch }) };
+  for (const side of ["in", "out", "both"] as const) add({
+    id: "fg-skin-side-" + side, label: { in: "Inside", out: "Outside", both: "Both sides" }[side],
+    hidden: () => hidden() || isFlat(target().on), on: () => target().side === side,
+    act: () => choose({ on: target().on, side }),
   });
-  add({
-    id: "fg-skin-on", icon: "room", hidden: closed,
-    label: () => { const at = on(); return "Material on · " + (isFlat(at) ? at : "wall " + (typeof at === "number" ? at + 1 : at) + (gone() ? " (taken out)" : "")); },
-    act() { flat = cycle([undefined, "floor", ...(room().roof ? ["ceiling" as const] : [])], flat); refresh(); },
-  });
-  add({
-    id: "fg-skin-side", icon: "look", hidden: () => hidden() || isFlat(on()),
-    label: () => "Side · " + sideNames[which],
-    act() { which = cycle(sides, which); refresh(); },
-  });
-  for (const slot of wallSlots) add({
-    id: "fg-skin-use-" + slot, kind: "swatch", hidden,
-    label: () => names[slot] + (mine()?.finish === slot ? " ✓" : ""),
-    color: () => "#" + baseColor(b.state.paint ?? original, slot).toString(16).padStart(6, "0"),
-    on: () => mine()?.finish === slot,
-    // The pattern stays where it was put. A color that came along from the room doesn't: it would hide the new material.
-    act: () => each(({ tint: _, ...k }) => ({ ...k, finish: slot })),
-  });
-  add({
-    id: "fg-skin-pattern", icon: "panel", hidden,
-    label: () => { const c = shown().cladding; return "Pattern · " + (c ? c[0]!.toUpperCase() + c.slice(1) : "Plain"); },
-    act: () => {
-      const next = cycle([undefined, ...patternsOnWalls], shown().cladding);
-      return each(({ cladding: _, ...k }) => ({ ...k, ...(next ? { cladding: next } : {}) }));
-    },
-  });
-  environment.link({ id: "fg-skin-link", hidden: plain, slot: () => shown().finish, owner: () => "wall material" });
-  const metres = (n: number) => n / 1000 + " m";
+  const sample = () => sampleBall(64, b.materialAtlas, refresh);
+  for (const pattern of ["plain", ...patternsOnWalls] as const) {
+    const draw = sample();
+    add({
+      id: "fg-skin-pattern-" + pattern, label: pattern[0].toUpperCase() + pattern.slice(1), kind: "tile", hidden,
+      picture: () => {
+        const p = palette(), k = shown();
+        return draw(k.tint ?? baseColor(p, k.finish), p.finishes?.[k.finish] ?? {}, p.tile, false, false, pattern);
+      },
+      on: () => (shown().cladding ?? "plain") === pattern, act: () => apply({ pattern }),
+    });
+  }
+  for (const finish of Object.keys(surfaces) as WallSlot[]) {
+    const draw = sample();
+    add({
+      id: "fg-skin-use-" + finish, kind: "tile", hidden, label: surfaces[finish],
+      picture: () => {
+        const p = palette();
+        return draw(baseColor(p, finish), p.finishes?.[finish] ?? {}, p.tile, false, false, shown().cladding ?? "plain");
+      },
+      on: () => shown().finish === finish && shown().tint === undefined,
+      act: () => apply({ finish }),
+    });
+  }
+  // Looking around the room can involve every other building. Do it once per target and revision.
+  let source: { state: Studio; index: number; target: Target; label: string } | undefined;
+  function lineLabel() {
+    const index = b.pick?.index, t = target();
+    if (index === undefined || hidden()) return "Line up with neighbor";
+    if (source?.state === b.state && source.index === index && source.target.on === t.on && source.target.side === t.side)
+      return source.label;
+    const names = new Set<string>();
+    for (const side of sidesOf(t)) {
+      // A legal offset at the edge of the range can be too far for the next wall.
+      // Keep the controls usable. The press reports the validation message.
+      let next;
+      try { next = neighbor(b.state, index, t.on, side); }
+      catch { return "Line up with neighbor"; }
+      if (!next) continue;
+      const on = next.skin.on;
+      const name = isFlat(on) ? on : "wall " + (typeof on === "number" ? on + 1 : on);
+      names.add(name + (index === next.index ? "" : " in room " + (next.index + 1)));
+    }
+    const label = "Line up with " + ([...names].join(" and ") || "neighbor");
+    source = { state: b.state, index, target: t, label };
+    return label;
+  }
+  add({ id: "fg-skin-line", icon: "size", hidden, label: lineLabel, act: () => apply({ lineUp: true }) });
   for (const [key, label, reach, step, words] of [
-    ["x", "Move sideways", 5000, 50, metres], ["y", "Move up", 5000, 50, metres],
-    ["turn", "Turn", 0, 5, (n: number) => n + "°"], ["scale", "Size", 0, 10, (n: number) => n + "%"],
+    ["x", "Move across", 5000, 50, metres], ["y", "Move up or along", 5000, 50, metres],
+    ["turn", "Turn pattern", 0, 5, (n: number) => n + "°"], ["scale", "Pattern size", 0, 10, (n: number) => n + "%"],
   ] as const) {
     const id = "fg-skin-" + key, value = () => shown()[key] ?? (key === "scale" ? 100 : 0);
     const [low, high] = placingLimits[key];
     sliderStep.set(id, step);
-    // Lining up can put a pattern far from its corner. The slider then goes on from there.
-    environment.slider(id, label, hidden, value, (n) => place({ [key]: n }),
+    environment.slider(id, label, hidden, value, n => apply({ [key]: n }),
       () => (reach ? Math.min(high, Math.max(0, Math.ceil(value() / reach) * reach) + reach) : high),
       () => (reach ? Math.max(low, Math.min(0, Math.floor(value() / reach) * reach) - reach) : low), words);
   }
+  add({ id: "fg-skin-reset", icon: "close", hidden: plain, label: "Use room finish", act: () => apply({ reset: true }) });
+  add({ id: "fg-skin-link", hidden: plain, label: "Edit shared material…",
+    act: () => environment.openMaterial(shown().finish, "room materials") });
+
+  const noDoor = () => noRoom() || !ownEntrance(b.state, b.pick!.index);
+  for (const key of ["width", "height"] as const) {
+    const id = "fg-room-wall-door-" + key, wide = key === "width";
+    sliderStep.set(id, 50);
+    environment.slider(id, "Entrance " + key, noDoor, () => entrance(room())[key],
+      n => change(s => sizeEntrance(s, b.pick!.index, wide ? { doorWidth: n } : { doorHeight: n })),
+      () => wide ? widestDoor(room(), front(room())) : (room().loft?.rise ?? room().h) - 250, wide ? 1000 : 2100, metres);
+  }
   add({
-    id: "fg-skin-line", icon: "size", hidden,
-    label: () => (isFlat(on()) ? "Line up with the room beside it" : "Line up with the wall beside it"),
-    act: () => change((s) => {
-      const index = b.pick!.index, p = s.blocks[index]!, at = on();
-      let done = false;
-      for (const side of faces()) {
-        const all = beside(s, index, at, side), now = skinOf(p, at, side);
-        if (!all.length) continue;
-        // Lined up with one already: a second press takes the other end.
-        const same = (q: Placing) => !!now && JSON.stringify(placing(now)) === JSON.stringify(placing(q));
-        const next = all[(all.findIndex((n) => same(n.placing)) + 1) % all.length]!;
-        const { x: _x, y: _y, turn: _t, scale: _s, ...look } = now ?? next.skin;
-        putSkin(p, at, side, { ...look, on: at, ...(side ? { side } : {}), ...next.placing });
-        done = true;
-      }
-      if (!done) throw Error(isFlat(at) ? "No room beside this one has a material of its own there." : "Give the wall beside it a material of its own first.");
-    }),
+    id: "fg-room-wall-door-reset", label: "Standard entrance",
+    hidden: () => noDoor() || !(room().doorWidth || room().doorHeight),
+    act: () => change(s => sizeEntrance(s, b.pick!.index, { doorWidth: standardDoor.width, doorHeight: standardDoor.height })),
   });
-  add({ id: "fg-skin-reset", icon: "close", hidden: plain, label: "Back to the room's own", act: () => each(() => undefined) });
 }

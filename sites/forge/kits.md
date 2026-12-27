@@ -267,13 +267,37 @@ Draw a rectangular room on flat land. An 8 × 9 m room with 3 m walls is a good 
 
 ## Edit walls and openings
 
-Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open **Walls & openings** on desktop or on the wrist. The wall button starts at the main entrance and cycles around the perimeter. Rectangles use local axes. Traces count edges from one. After cycling, a green outline marks the current wall or fitted opening.
+Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open **Build → Openings** on desktop or **Walls & openings** on the wrist. The wall button starts at the main entrance and cycles around the perimeter. Rectangles use local axes. Traces count edges from one. After cycling, a green outline marks the current wall or fitted opening.
 
 - **Add window** and **Add passage** fit into a free interval. **Flank entrance with windows** adds a pair in one edit. Use the numbered opening button to switch between cuts, slide them along the wall and adjust width, height and window sill. Remove the last fitted cut on a wall to restore its automatic layout. The entrance stays centred.
 - A room can have up to twelve fitted cuts within its part budget. Leave 45 cm between frames, 25 cm above and space around the corners. Passages require at least 1 m width and 2.1 m height. Leave shared walls and the stair wall clear. Loft cuts apply downstairs.
 - **Project bay** and **Inset bay** reshape an unlinked, single-storey brush. Set width and depth first. Four new corners become editable handles. Existing cuts on that wall must fit on the moved face. Use Undo to recover the rectangle before connecting another room.
 - **Add connected wing** builds from a free rectangular wall at the same floor height. Set its depth before adding. Both rooms remain brushes. A shared passage follows the joint. Check the new foundation against the terrain in Explore.
 - Use **Room kit** for timber, tower, hull or civic detailing. Choose a roof and rise separately. Use **Kits** to restyle a connected building. A passage is an architectural opening. Add a travel door or a trigger separately for game behavior.
+
+## Give one surface its own material
+
+Try `?example=cabin` for a living room and study by the lake, or `?example=bunker-materials` for the guard room and corridor. The original `?example=bunker` is still available.
+
+1. Choose **Select** and point at the room surface. Click, tap or squeeze the trigger. Open **Surfaces** on a phone or the wrist. On desktop use **Build → Materials**. The wall and side you touched are selected. You can also choose a wall by its local direction or edge number, the floor or a covered room’s ceiling.
+2. Choose **Inside**, **Outside** or **Both sides** for a wall. Pick a pattern and finish from the pictures. **Plain** leaves the finish’s own texture visible. **Edit shared material** changes every use of that finish.
+3. Move the pattern across and up the wall, or across and along a floor or ceiling. Turn it in degrees and change its size in percent. **Line up** names a neighbor with its own material. It carries the placement around a corner or through a passage. A bare face also takes the neighbor’s finish and pattern. A face you already dressed keeps its look. With more than one neighbor the button names the next one after alignment.
+4. **Use room finish** gives this face back to the room. Undo takes back a single adjustment. In **Openings** adjust the main entrance’s width and height or return to **Standard entrance**. A shared passage stays 1.5 × 2.2 m.
+
+An invited builder uses the same room edits in `build`. For example, the following `set` value dresses two inside walls in one change.
+
+```json
+{
+  "doorWidth": 1.8,
+  "doorHeight": 2.4,
+  "surfaces": [
+    { "on": "-X", "side": "in", "finish": "cobble", "pattern": "stone", "x": 0.15, "y": 0.05, "turn": 5, "scale": 110 },
+    { "on": "-Z", "side": "in", "lineUp": true }
+  ]
+}
+```
+
+Widths, heights and offsets are metres. Use `in`, `out` or `both` on walls. A traced edge starts at zero in a request. Omit the side for `floor` and `ceiling`. Use `reset: true` or `lineUp: true` alone with the face and side. The list runs in order. Ask `kinds` for finish names and `look` for the saved result.
 
 ## Make a room from a path
 

@@ -18,6 +18,7 @@ const pageNames: Record<string, string> = {
   heightmap: "Heightmap",
   water: "Water",
   surface: "Surfaces",
+  skins: "Build · Materials",
   sky: "Sky",
   materials: "Materials",
   paint: "Paint",
@@ -333,7 +334,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Wall material":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Surface":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -419,21 +420,23 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const sorted = list.sort((a, b) => score(a) - score(b));
         for (let index = 0; index < sorted.length; index++) {
           const item = sorted[index];
-          if (riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
+          const faceChoice = /^fg-skin-(face|side|pattern|use)-/.exec(item.id)?.[1];
+          if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
-            const columns = item.id.startsWith("fg-day-preset-") ? 4 : 3;
+            const columns = item.id.startsWith("fg-day-preset-") || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
+            const height = faceChoice && item.picture ? 84 : 41;
             const prefix = item.id.slice(0, item.id.lastIndexOf("-") + 1);
             const width = (w - 24) / columns - 4;
             let col = 0;
             while (col < columns && sorted[index + col]?.id.startsWith(prefix)) {
               const choice = sorted[index + col];
-              const box = { id:"act:" + choice.id, x:x+12+(width+4)*col, y, w:width, h:41 };
+              const box = { id:"act:" + choice.id, x:x+12+(width+4)*col, y, w:width, h:height };
               rows.push(box);
               labels.set(box, [choice.label]);
               col++;
             }
             index += col - 1;
-            y += 45;
+            y += height + 4;
             continue;
           }
           // A slider with step rows gets an arrow box at each end of its track, each its own ray target.
@@ -500,6 +503,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             hover ? "white" : i.tone === "warn" ? "#aaa" : undefined,
           );
         const picture = i.picture?.();
+        if (/^fg-skin-(face|side|pattern|use)-/.test(i.id)) {
+          if (picture) g.drawImage(picture, bx + (bw - 56) / 2, by + 4, 56, 56);
+          text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
+          continue;
+        }
         if(i.id==="fg-elevation-graph" && picture){
           g.drawImage(picture,bx+5,by+4,bw-10,h-32);
           text("Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);

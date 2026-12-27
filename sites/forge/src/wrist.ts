@@ -32,7 +32,7 @@ const pages: Page[] = [
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
-  { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
+  { panel: "build", key: "skins", label: "Room materials", rows: /^fg-skin-/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Plants & forests", rows: /^fg-(plant-|size-terrain|range-plant)/ },
@@ -135,9 +135,9 @@ export class Wrist {
       if (name === "Water" || name === "Paint") return category("nature",name.toLowerCase());
       if (name === "Materials") return category("terrain","materials");
       if (name === "Surfaces") {
-        f.setMode("off","select");
+        if (b.tool !== "select") f.setMode("off","select");
         f.panel="build";
-        this.chosen = pages.find(p=>p.key==="surface");
+        this.open(b.selectedBlock?.type === "room" ? "skins" : "surface");
         return;
       }
       if (name === "Nature") {
@@ -451,7 +451,7 @@ export class Wrist {
         act: (value, file) => {
           if (this.f.inXR) {
             if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

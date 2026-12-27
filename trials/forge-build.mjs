@@ -1,0 +1,230 @@
+// After building Forge: node --import tsx trials/forge-build.mjs [desk|phone|headset]
+// DIST selects the build. SHOTS selects the picture directory. No account or relay.
+// Only the viewpoint and observations use the test harness. Edits use the visible controls.
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { ROOT, SEALED, GRAPHICS, SHOTS } from "./lib.mjs";
+import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+
+const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist"));
+mkdirSync(SHOTS, { recursive: true });
+const devices = ["desk", "phone", "headset"].filter(d => !process.argv[2] || d === process.argv[2]);
+assert.ok(devices.length, "Choose desk, phone or headset");
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+
+async function run(device) {
+  const xr = device === "headset", phone = device === "phone";
+  const ctx = await browser.newContext({ serviceWorkers: "block", isMobile: phone, hasTouch: phone,
+    viewport: phone ? { width: 375, height: 812 } : { width: xr ? 1600 : 1280, height: 900 } });
+  await ctx.routeWebSocket(/^wss?:\/\//, ws => ws.close());
+  if (xr) await headset(ctx);
+  await serveForge(ctx, dist);
+  const page = await ctx.newPage(), errors = [];
+  page.setDefaultTimeout(12000);
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 500)); });
+  const wait = ms => page.waitForTimeout(ms);
+  const path = name => join(SHOTS, "forge-build-" + device + "-" + name + ".png");
+  const shot = async name => { await wait(500); await page.screenshot({ path: path(name) }); console.log(path(name)); };
+  const settle = async () => {
+    await wait(350);
+    await page.waitForFunction(() => {
+      const f = window.__forge.theForge();
+      return f.ready && !f.switching && !f.refining && !f.pending && !f.transitioning;
+    }, null, { timeout: 30000 });
+  };
+  const load = async example => {
+    await page.goto(origin + "/?example=" + example, { timeout: 90000 });
+    await page.waitForFunction(() => window.__nswpTest?.state?.["forge-ready"], null, { timeout: 90000 });
+    await settle();
+    await wait(1000);
+    assert.equal(await page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0]?.type), "room");
+  };
+  const stand = async (x, z, yaw, pitch = 0, floor = 0.1) => {
+    await page.evaluate(([x,z,yaw,pitch,floor]) => {
+      const f = window.__forge.theForge();
+      f.groundOffset = floor;
+      window.__nswpTest.teleport(x, z);
+      window.__nswpTest.face(yaw, pitch);
+    }, [x,z,yaw,pitch,floor]);
+    await wait(900);
+  };
+  const panel = page.getByLabel("Forge inspector", { exact: true });
+  const action = id => panel.locator('[data-id="' + id + '"]');
+  const press = async button => { if (phone) await button.tap(); else await button.click(); await settle(); };
+  const tool = name => press(page.getByLabel("Forge workspace", { exact: true }).locator('[data-tool="' + name + '"]'));
+  const choose = id => press(action("fg-skin-" + id));
+  const nudge = name => press(panel.getByRole("button", { name: "Increase " + name, exact: true }));
+  const faces = () => page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0].skins);
+  const face = async (on, side) => (await faces()).find(k => k.on === on && k.side === side);
+  const aim = async (x,y,z) => {
+    const point = await page.evaluate(p => {
+      const f = window.__forge.theForge(), rect = f.renderer.domElement.getBoundingClientRect();
+      const v = f.group.localToWorld(f.camera.position.clone().set(...p)).project(f.camera);
+      return [rect.left + (v.x + 1)*rect.width/2, rect.top + (1 - v.y)*rect.height/2];
+    }, [x,y,z]);
+    assert.ok(await page.evaluate(([x,y]) => document.elementFromPoint(x,y) === window.__forge.theForge().renderer.domElement, point), "Surface obscured at " + point);
+    if (phone) await page.touchscreen.tap(...point);
+    else { await page.mouse.move(...point); await wait(200); await page.mouse.click(...point); }
+    await settle();
+  };
+  try {
+    await load("cabin");
+    if (xr) {
+      await page.evaluate(() => window.__xr.position.set(0, 1.6, 0));
+      if (!await page.evaluate(() => window.__nswpTest.state.xr === "presenting")) await tool("VR");
+      await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 });
+      await wait(1500);
+      await stand(-2, -2.5, 90);
+      await handTrial(page, shot, path);
+      assert.equal((await face("-X","in"))?.finish, "rock");
+      assert.equal((await face("-X","in"))?.cladding, "stone");
+    } else {
+      await stand(-2, 6.5, 0, 2, 0);
+      await shot("01-approach");
+      await stand(-2, -2.5, 90);
+      await tool("Select");
+      await aim(-4.8, 1.65, -2.5);
+      if (phone) await tool("Surfaces");
+      await action("fg-skin-face-3").waitFor();
+      for (const id of ["face-3","side-in"]) assert.equal(await action("fg-skin-" + id).getAttribute("aria-pressed"), "true", id);
+      assert.equal(await panel.locator(".build-grid canvas").count(), 18);
+      assert.ok(await panel.locator("main").evaluate(m => m.scrollWidth <= m.clientWidth + 1));
+      await shot("02-pictures");
+      const before = await faces();
+      await choose("use-cobble");
+      await choose("pattern-stone");
+      assert.equal((await face("-X","in"))?.cladding, "stone");
+      assert.deepEqual((await faces()).filter(k => k.on !== "-X" || k.side !== "in"), before);
+      for (const label of ["Move across","Move up or along","Turn pattern","Pattern size"]) await nudge(label);
+      assert.deepEqual(await face("-X","in"), { on: "-X", side: "in", finish: "cobble", cladding: "stone", x: 50, y: 50, turn: 5, scale: 110 });
+      await shot("03-placement");
+      const prior = await faces();
+      await choose("face-0");
+      await choose("line");
+      const lined = await faces(), next = await face("-Z","in");
+      assert.equal(next.finish, "cobble");
+      assert.equal(next.turn, 5);
+      assert.equal(next.scale, 110);
+      await press(panel.getByRole("button", { name: "Close", exact: true }));
+      await tool("Undo");
+      assert.deepEqual(await faces(), prior);
+      await tool("Redo");
+      assert.deepEqual(await faces(), lined);
+      await stand(-1.5, -1.3, 42, -4);
+      await shot("04-corner");
+      await tool("Surfaces");
+      await choose("face-floor");
+      await choose("use-gray");
+      assert.equal((await face("floor")).finish, "gray");
+      await choose("face-ceiling");
+      await choose("pattern-panels");
+      assert.equal((await face("ceiling")).cladding, "panels");
+      await shot("05-ceiling");
+      await press(panel.locator(".build-tabs").getByText("Openings", { exact: true }));
+      await nudge("Entrance width");
+      await nudge("Entrance height");
+      const door = await page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0]);
+      assert.deepEqual([door.doorWidth, door.doorHeight], [1550,2250]);
+      await shot("06-entrance");
+      await press(panel.getByRole("button", { name: "Close", exact: true }));
+      await tool("Clear");
+      await stand(-1.8, -1.4, -58, -38);
+      await shot("06a-floor");
+      await stand(-1.8, -1.4, -58, 42);
+      await shot("06b-ceiling");
+      await stand(-2, -0.65, 0, 7);
+      await shot("07-lake");
+      await stand(1.7, -2.5, -55, 0);
+      await shot("08-study");
+      await load("bunker-materials");
+      await stand(4, 6.7, -24, -3, 0);
+      await shot("09-guard");
+      await stand(0, 2.7, 0, -4, 0);
+      await shot("10-corridor");
+    }
+    assert.deepEqual(errors, []);
+  } catch (e) {
+    await shot("failure").catch(() => {});
+    console.error(device, errors);
+    throw e;
+  } finally { await ctx.close(); }
+}
+
+// A controller points either at a place in the model or at the centre of a visible wrist button.
+async function handTrial(page, shot, path) {
+  const wait = ms => page.waitForTimeout(ms);
+  const wrist = async up => {
+    await page.evaluate(up => {
+      const l = window.__xr.controllers.left;
+      if (up) { l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); }
+      else { l.position.set(-.25, 1.05, -.2); l.quaternion.set(0, 0, 0, 1); }
+    }, up);
+    await wait(1100);
+    if (!up) return;
+    for (let i = 0; i < 3; i++) {
+      if (await page.evaluate(() => window.__nswpTest.console.describe().open)) break;
+      await page.evaluate(() => window.__nswpTest.console.pressLabelled("Forge"));
+      await wait(1000);
+    }
+  };
+  const pull = async target => {
+    const aimed = await page.evaluate(target => {
+      const f = window.__forge.theForge(), con = window.__nswpTest.console;
+      let top = con.group;
+      while (top.parent) top = top.parent;
+      let camera;
+      top.traverse(o => { if (!camera && o.isPerspectiveCamera && o.parent && o.parent !== top) camera = o; });
+      const rig = camera.parent;
+      rig.updateMatrixWorld(true);
+      const eyes = camera.getWorldPosition(camera.position.clone());
+      const at = Array.isArray(target) ? f.group.localToWorld(eyes.clone().set(...target)).toArray() : con.sheet.whereIs(target);
+      if (!at) return false;
+      const origin = rig.worldToLocal(eyes.clone().set(eyes.x+.2, eyes.y-.2, eyes.z-.1));
+      const direction = rig.worldToLocal(eyes.clone().set(...at)).sub(origin).normalize();
+      const q = camera.quaternion.clone().setFromUnitVectors(eyes.clone().set(0,0,-1), direction);
+      const r = window.__xr.controllers.right;
+      r.position.set(origin.x,origin.y,origin.z);
+      r.quaternion.set(q.x,q.y,q.z,q.w);
+      return true;
+    }, target);
+    assert.ok(aimed, "No ray target for " + target);
+    await wait(600);
+    for (const value of [1,0]) {
+      await page.evaluate(v => window.__xr.controllers.right.updateButtonValue("trigger", v), value);
+      await wait(value ? 300 : 950);
+    }
+  };
+  await wrist(true);
+  await pull("Select");
+  await wrist(false);
+  await pull([-4.8, 1.65, -2.5]);
+  await shot("01-wall");
+  await wrist(true);
+  await pull("Surfaces");
+  await shot("02-pictures");
+  await pull("Stone");
+  await pull("Rock");
+  await shot("03-stone");
+  const png = await page.evaluate(() => {
+    let best;
+    window.__nswpTest.console.group.traverse(o => {
+      const c = o.material?.map?.image;
+      if (o.visible && c?.toDataURL && (!best || best.width*best.height < c.width*c.height)) best = c;
+    });
+    return best?.toDataURL();
+  });
+  assert.ok(png);
+  writeFileSync(path("04-wrist"), Buffer.from(png.split(",")[1], "base64"));
+  await wrist(false);
+  await shot("05-result");
+}
+
+try {
+  for (const device of devices) {
+    try { await run(device); console.log("ok", device); }
+    catch (e) { console.error(e); process.exitCode = 1; }
+  }
+} finally { await browser.close(); }

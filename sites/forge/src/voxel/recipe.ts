@@ -48,7 +48,7 @@ export { SCHEMA } from "./strokes.js";
  *  20: rooms with walls taken out (`gone`), 2026-12-24. Written since the release after that one.
  *  21: woods of any plants grown from a rule (`sow` on a forest stroke), 2026-12-24. Read, kept and grown; no tool here sows one yet.
  *  22: a material on one wall, floor or ceiling of a room (`skins`), the marks Split, Hairline and Settling, and an
- *      entrance with a size of its own (`doorWidth`, `doorHeight`), 2026-12-24. Read, kept and drawn; no tool here writes them yet.
+ *      entrance with a size of its own (`doorWidth`, `doorHeight`), 2026-12-24. Wall materials and entrance sizes open in Build.
  *  23: a number for every piece and stroke, and who made it (`made`), 2026-12-24. Read and kept; it isn't part of the world
  *      itself nor of its hash (lasting-table.ts), so `formatNeeded` never asks for it.
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.

@@ -129,3 +129,22 @@ it("leaves no step of a test in Undo, unless they changed the world themselves",
   await f.undo();
   expect(f.recipe().studio?.blocks ?? []).toHaveLength(0);
 });
+
+it("reopens a builder's entrance and wall placement from the draft after Undo and Redo", async () => {
+  const { f, build } = await forge();
+  const { pieces: [piece] } = await build({ do: "place", kind: "room", set: { x: 0, z: 0, w: 6, d: 5, y: 4 } });
+  const before = f.root;
+  const surfaces = [{ on: "-X", side: "in", finish: "rock", pattern: "stone", x: 0.05, turn: 20, scale: 110 }];
+  expect(await build({ do: "change", piece, set: { doorWidth: 1.8, surfaces } })).toMatchObject({ ok: true, kept: true });
+  const after = f.root;
+  expect(after).not.toBe(before);
+  await f.undo();
+  expect(f.root).toBe(before);
+  await f.redo();
+  expect(f.root).toBe(after);
+  const next = await opening(new URL("https://forge.test/?resume=1"));
+  expect(await stateRoot(next.recipe)).toBe(after);
+  expect(next.recipe.studio!.blocks[0]).toMatchObject({ doorWidth: 1800, skins: [
+    { on: "-X", side: "in", finish: "rock", cladding: "stone", x: 50, turn: 20, scale: 110 },
+  ] });
+});

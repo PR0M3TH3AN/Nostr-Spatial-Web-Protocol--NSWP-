@@ -28,10 +28,10 @@ What neither has: building at life size with your hands, then shrinking the buil
 | | Works today | Missing |
 |---|---|---|
 | **Shape** | Rooms, traced outlines, pulling walls, cut corners, bays, wings, snapping, exact sizes | Drawing on any face and pulling it; free cuts |
-| **Openings** | Up to 12 windows and passages in a room, which keep their place when the style changes | Drawing one straight onto the wall; niches |
+| **Openings** | An adjustable entrance and up to 12 windows and passages in a room, which keep their place when the style changes | Drawing one straight onto the wall; niches |
 | **Floors** | One upper floor with stairs | More floors, a lower level, stairs between any two landings |
 | **Style** | Four building styles, roofs, trim | Another style inside each room, repeating bays |
-| **Materials** | Up to four layers with patterns, wear, bumps and shine, shared by every piece that has the material | A material and its placement on one single wall |
+| **Materials** | Up to four layers with patterns, wear, bumps and shine. A wall side, floor or ceiling can have its own finish and placement | Review the cabin and bunker pictures on all three screens |
 | **Details** | Marks, signs, lights, sounds, effects, and copies of Studio models set down freely | Pieces that attach to a building; more marks (rust, leaks, arrows, warning stripes) |
 | **Play** | Buttons, areas, moving doors and lifts, crates, goals, conversations, simple rules | Room for a whole level of them (see the limits) |
 
@@ -119,7 +119,7 @@ What people like about it, and what the Forge has to match:
 |---|---|---|
 | One simple block makes everything: draw it, cut it, copy it | Rooms, walls and floors, drawn or traced; pulled edges; cut corners | Drawing on any face and pulling it, niches, free cuts |
 | Everything lands on the grid, so pieces always meet | Grid, guides, exact sizes | The same for cuts and drawn shapes |
-| Each face has its own texture, lined up in a press | One material for each kind of wall. Material on one wall is written, and its tool is still closed | Opening that tool; trim strips along edges |
+| Each face has its own texture, lined up in a press | Build → Materials has pictures, positioning and one-press alignment in the level-building worktree | Visual and headset checks, then trim strips along edges |
 | Rough shape first, detail later, without starting over | A building's style can change and its windows stay | Fastened pieces that stay too |
 | Doors, lights, buttons and triggers belong to the level | Doors, lifts, buttons, areas, rules | Names in place of numbers, larger limits |
 

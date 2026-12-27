@@ -396,7 +396,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       });
       if(room())focusWall(w);
     }});
-  skinTools(f,{add,change,environment,wall,gone,hidden:wallHidden,refresh:()=>c.add()});
+  skinTools(f,{add,change,environment,wall,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","Wing depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);

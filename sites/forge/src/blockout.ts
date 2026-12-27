@@ -1,3 +1,4 @@
+import { touched, type Target } from "./room-material.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
@@ -1650,9 +1651,14 @@ export class Blockout {
     }
     if (this.tool === "select") {
       const selected = this.selectedBlock;
+      const hit = this.hover;
+      this.contactFace = hit && !hit.light ? {
+        pick: hit, target: touched(this.state.blocks[hit.index], at, this.wallAt(hit.index, at)),
+      } : undefined;
       // A first tap selects. Drag the selected surface itself to reposition.
       if (selected && (this.handles.begin(this.ray, at, this.screenUp) ||
           (this.hover && !this.hover.light && this.pick?.index === this.hover.index && this.handles.slide(this.ray, at)))) {
+        if (this.contactFace && this.pick && hit?.index === this.pick.index) this.contactFace.pick = this.pick;
         const body = this.handles.active === "move", wall = body ? this.hover ? this.wallAt(this.hover.index, at) : undefined : this.wallOfDot();
         if (body) this.moving = [...connected(this.state,this.pick!.index)];
         if (body || wall !== undefined) {
@@ -2115,6 +2121,8 @@ export class Blockout {
     const bulb=this.pick?.light && this.bulbs[this.pick.index];
     this.lightGuides.select(bulb && bulb.visible ? bulb.position : undefined,this.selectedLight);
   }
+  private contactFace?: { pick: NonNullable<Blockout["pick"]>; target?: Target };
+  get materialTarget() { return this.contactFace?.pick === this.pick ? this.contactFace?.target : undefined; }
   /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
   /** A press on a room that is chosen already. It moves the room, or chooses one wall of it where nothing moved. */
