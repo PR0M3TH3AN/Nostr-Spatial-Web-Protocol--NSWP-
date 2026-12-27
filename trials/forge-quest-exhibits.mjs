@@ -62,6 +62,23 @@ async function check(ctx, id) {
     await waitRow("fg-tour-return");
     await page.waitForTimeout(800);
     await shot("");
+    if (["cabin", "guard", "lantern"].includes(id)) {
+      // Use the same actions and getters as the visitor. A preview override
+      // can accept every press while silently pinning all three values.
+      const keys = ["contrast", "bounce", "reflections"].map(name => "fg-access-room-" + name);
+      const lighting = () => page.evaluate(ids => {
+        const rows = window.__nswpTest.controls.view().sections.flatMap(s => s.items);
+        return ids.map(key => rows.find(row => row.id === key)?.on);
+      }, keys);
+      const before = await lighting();
+      assert.ok(before.every(value => typeof value === "boolean"), id + " · missing room lighting controls");
+      for (const [i, key] of keys.entries()) {
+        await run(key);
+        assert.deepEqual(await lighting(), before.map((v, j) => i === j ? !v : v), id + " · toggle " + key);
+        await run(key);
+        assert.deepEqual(await lighting(), before, id + " · restore " + key);
+      }
+    }
     if (id === "weather") {
       const preview = "fg-access-weather";
       await waitRow(preview);

@@ -44,8 +44,13 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           const { cabinDressing } = await import("./preview-levels.js");
           forge.fx.models.previewDressing = cabinDressing(() => true);
         }
-        forge.roomLight(true, true);
-        forge.blockout.coatings.fine?.set(true);
+        // Use the visitor's switches, not the measurement overrides. Fine
+        // surfaces already respond to the headset frame budget in Forge.
+        const rooms = forge.blockout.coatings.shade.rooms;
+        rooms.enabled = rooms.bounce = true;
+        // A moving cubemap can re-render the whole room. Let the visitor
+        // choose live reflections from Travel without disabling daylight.
+        rooms.reflections = false;
       }
     };
   }

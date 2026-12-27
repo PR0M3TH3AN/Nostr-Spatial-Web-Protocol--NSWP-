@@ -272,10 +272,9 @@ if(preview){
   const {modelCards}=await import("./preview-cards.mjs");
   writeFileSync(join(out,"model-cards.png"),modelCards());
   // Keep the ordinary rules, then narrow the preview to its own static assets.
-  const policy="connect-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'none'; object-src 'none'";
+  const policy=rules.previewAssets;
   headers[0].source="/(.*)";
-  const common=rules.page.split(";").map(s=>s.trim()).filter(s=>/^(default-src|script-src|worker-src|style-src|base-uri|form-action) /.test(s));
-  headers[0].headers.find(h=>h.key==="Content-Security-Policy").value=[...common,policy,"frame-ancestors 'none'"].join("; ");
+  headers[0].headers.find(h=>h.key==="Content-Security-Policy").value=rules.preview;
   headers[0].headers.find(h=>h.key==="Permissions-Policy").value="xr-spatial-tracking=(self), microphone=()";
   const html=join(out,"index.html");
   writeFileSync(html,readFileSync(html,"utf8").replace("<head>",'<head>\n<meta http-equiv="Content-Security-Policy" content="'+policy+'">'));
