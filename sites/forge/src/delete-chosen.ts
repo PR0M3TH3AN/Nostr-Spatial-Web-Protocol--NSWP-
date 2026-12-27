@@ -9,6 +9,7 @@ import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
 import { dropSkins } from "./voxel/skins.js";
 import { contains, knots, nearest } from "./voxel/sketch.js";
 import {off} from "./sown.js";
+import { isSlot, title as treeName } from "./tree-design.js";
 import {specimenKey} from "./voxel/studio.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
@@ -67,7 +68,7 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   if (b.tool === "sign") return f.displays.selected ? { name: "sign", row: "fg-sign-delete" } : undefined;
   if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
   if (b.tool === "land") return b.pickedRock ? { name: "rock", row: "fg-water-remove" } : undefined;
-  if (b.tool === "plant") return b.selectedPlant ? { name: b.selectedPlant.kind } : undefined;
+  if (b.tool === "plant") return b.selectedPlant ? { name: isSlot(b.selectedPlant.kind) ? treeName(b.selectedPlant.kind, b.selectedPlant.form) : b.selectedPlant.kind } : undefined;
   if (b.selectedLight) return { name: "light", row: "fg-lighting-delete" };
   const piece = b.selectedBlock;
   if (!piece) return;
