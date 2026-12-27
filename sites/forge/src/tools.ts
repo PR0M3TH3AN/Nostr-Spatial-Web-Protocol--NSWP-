@@ -1222,6 +1222,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-spawn-test",icon:"step",hidden:inactive,label:"Test arrival",act:()=>f.testEntrance()});
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
+  if(typeof __forgePreview==="undefined"||!__forgePreview){
   section = "comments";
   f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
   f.pen.straight.controls = c;
@@ -1249,6 +1250,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));
+  }
   section = "hud";
   hudTools(f, kit, add, change);
   section = "studio";

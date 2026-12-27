@@ -12,11 +12,11 @@ import {rectangle} from "../src/face-pen.js";
 
 const room=(more:Partial<Block>={}):Block=>({type:"room",x:0,y:0,z:0,w:6000,d:5000,h:3000,thickness:200,finish:"gray",roof:true,roofStyle:"flat",...more});
 const state=(b:Block)=>layout({...studio(),blocks:[b]});
-it("reads, packs and reverses format 32 while ordinary placement is closed",async()=>{
+it("reads, packs and reverses format 33 while ordinary placement is closed",async()=>{
   const r=normalize({seed:1,studio:state(room())});
   expect(()=>setFittings(room(),["frames"])).toThrow();
   const changed=applyEdit(r,difference(r.studio!,state(room({fittings:["skirting","door"]}))));
-  expect(changed.format).toBe(32);
+  expect(changed.format).toBe(33);
   const saved=checked(JSON.parse(recipeText(changed)));
   expect(await stateRoot(saved)).toBe(await stateRoot(changed));
   const undo=applyEdit(saved,difference(saved.studio!,r.studio!));

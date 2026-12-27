@@ -164,7 +164,7 @@ async function run(device) {
         }
       }
     }else if(xr){
-      await stand(-2, floors?-2.75:-2.5, 90);
+      await stand(-2, floors?-2.12:-2.5, 90);
       await handTrial(page, shot, path);
       if(floors){
         await settle();
@@ -178,9 +178,9 @@ async function run(device) {
         assert.equal((await face("-X","in"))?.cladding, "stone");
       }
     } else if(floors){
-      await stand(-2,-2.75,90);
+      await stand(-2,-2.12,90);
       await tool("Select");
-      await aim(-4.8,1.65,-2.75);
+      await aim(-4.8,1.65,-2.12);
       await roomTab();
       await shot("01-room");
       await floorButton("above");
@@ -212,7 +212,7 @@ async function run(device) {
       await shot("05-cellar-stairs");
       await stand(-4.15,-3.6,-90,23,-2.9);
       await shot("06-cellar");
-      await stand(-2,-2.75,90);
+      await stand(-2,-2.12,90);
       await tool("Undo");
       assert.equal(await digCount(),before);
       assert.deepEqual(await levels(),{above:"+Z"});
@@ -419,7 +419,7 @@ async function handTrial(page, shot, path) {
   await wrist(true);
   await pull("Select");
   await wrist(false);
-  await pull([-4.8, 1.65, floors?-2.75:-2.5]);
+  await pull([-4.8, 1.65, floors?-2.12:-2.5]);
   await shot("01-wall");
   await wrist(true);
   await pull("Surfaces");

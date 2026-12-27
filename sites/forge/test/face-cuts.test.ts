@@ -17,11 +17,11 @@ function build(...cuts:FaceCut[]){
   b.apply(state({cuts}));return b;
 }
 
-it("reads 31 while the normal authoring switch stays closed",async()=>{
+it("reads 32 while the normal authoring switch stays closed",async()=>{
   expect(faceCuts.open).toBe(false);
   expect(()=>putCut(room(),cut())).toThrow();
   const r=normalize({seed:8,studio:state({cuts:[cut()]})});
-  expect(r.format).toBe(31);
+  expect(r.format).toBe(32);
   const bytes=await pack(new TextEncoder().encode(recipeText(r)));
   const next=checked(JSON.parse(new TextDecoder().decode(await unpack(bytes))));
   expect(await stateRoot(next)).toBe(await stateRoot(r));

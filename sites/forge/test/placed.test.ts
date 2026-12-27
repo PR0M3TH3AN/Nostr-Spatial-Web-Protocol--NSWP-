@@ -15,11 +15,11 @@ const pipe:Placement={kind:"pipe",on:"-Z",u:3000,y:1700,length:5600};
 const room=(more:Partial<Block>={}):Block=>({type:"room",x:0,y:0,z:0,w:6000,d:5000,h:3000,thickness:200,finish:"gray",...more});
 const state=(...blocks:Block[])=>layout({...studio(),blocks});
 
-it("round trips placed pieces alone in format 32 and reverses to the original hash",async()=>{
+it("round trips placed pieces alone in format 33 and reverses to the original hash",async()=>{
   const a=normalize({seed:1,studio:state(room())});
   expect(()=>setPlaced(room(),[lamp])).toThrow();
   const b=applyEdit(a,difference(a.studio!,state(room({placed:[lamp,{...pipe,y:2400}]}))));
-  expect(b.format).toBe(32);
+  expect(b.format).toBe(33);
   const saved=checked(JSON.parse(recipeText(b)));
   expect(saved.studio!.lights).toHaveLength(0);
   expect(saved.studio!.blocks[0].placed).toEqual([lamp,{...pipe,y:2400}]);

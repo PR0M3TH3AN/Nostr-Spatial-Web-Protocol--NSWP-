@@ -53,16 +53,16 @@ export { SCHEMA } from "./strokes.js";
  *      itself nor of its hash (lasting-table.ts), so `formatNeeded` never asks for it.
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
  *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
- *  31: local room outlines with signed depths. 26–30 belong to separate readers.
- *  32: room fittings and placed pieces, derived from openings and local wall spans.
- *  33: additional floors with interior stairs.
+ *  32: local room outlines with signed depths. 26–31 belong to separate readers.
+ *  33: room fittings and placed pieces, derived from openings and local wall spans.
+ *  34: additional floors with interior stairs.
  */
-export const FORMAT = 33;
-const unsupported=(n:number)=>n>FORMAT || n>25&&n<31;
+export const FORMAT = 34;
+const unsupported=(n:number)=>n>FORMAT || n>25&&n<32;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
-  if(studio?.blocks.some(b=>b.floors))return 33;
-  if(studio?.blocks.some(b=>b.fittings||b.placed))return 32;
-  if(studio?.blocks.some(b=>b.cuts))return 31;
+  if(studio?.blocks.some(b=>b.floors))return 34;
+  if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
+  if(studio?.blocks.some(b=>b.cuts))return 32;
   if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||
       studio?.marks?.some(m=>m.sow?.plants.some(([k])=>isSlot(k)))) return 25;
   if (edits?.some(s=>s.along)) return 24;
@@ -170,7 +170,7 @@ export function normalize(input: unknown): Recipe {
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {
     const format = int(r.format, "format", 1);
-    if(unsupported(format)&&format<31)throw Error("This world needs a newer Forge: world format "+format+" is not supported here.");
+    if(unsupported(format)&&format<32)throw Error("This world needs a newer Forge: world format "+format+" is not supported here.");
     if (format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
   }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");

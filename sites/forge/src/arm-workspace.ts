@@ -183,6 +183,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           left += 9;
         }
         for (const key of keys) {
+          if(typeof __forgePreview!=="undefined"&&__forgePreview&&(key==="Team"||key==="Comments"))continue;
           const w = lengths[key];
           if (!w || (name === "View" && key !== "View" && !f.view.active)) continue;
           const label = key === "View" ? (f.view.active ? "Ground" : "Overview") :

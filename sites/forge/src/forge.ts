@@ -1223,6 +1223,7 @@ export class Forge {
   settles = 0;
   /** Where the last respawn was (the recipe's frame, mm), what the field read there, and the stroke being made. */
   private lastRespawn: { headMm: number[]; f: number; offset: number; stroking: unknown } | null = null;
+  declare previewLanding?:(height:number)=>void;
   private walkingTarget: number | null = null;
   private lastFoot: THREE.Vector2 | null = null;
   private lastHead: THREE.Vector3 | null = null;
@@ -1299,6 +1300,14 @@ export class Forge {
     recipe: Recipe,
     private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
+    if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewLanding=height=>{
+      this.view.exit(height);
+      this.groundOffset=height;
+      this.lastHead=this.lastFoot=this.walkingTarget=this.settle=null;
+      this.blockout.cutaway(false);
+      this.explore(true);
+      this.placeSigns();
+    };
     this.handButtons = new HandButtons(kit);
     if (kit.monitor) kit.monitor.options.detail = () => detailReading(this.terrainStats, this.blockout.planting);
     kit.controls.onSignal?.(name => {

@@ -1124,6 +1124,8 @@ export class Blockout {
   }
   // Collision and editing use stable recipe indices. The renderer keeps
   // visible boxes in a dense prefix of the same single instanced draw.
+  declare previewSimple?:boolean;
+  declare private priorSimple?:boolean;
   private readonly detailSample = new ViewSample();
   private readonly edgeEye=new THREE.Vector3(Infinity,0,0);
   private slots = new Uint16Array(0);
@@ -1207,6 +1209,10 @@ export class Blockout {
     const selected=overview && this.pick && !this.pick.light ? this.pick.index : -1;
     // Limit the bevel change between samples to a fraction of a millimetre.
     const refine=!overview&&(this.near.mesh.count||this.details.rounded)&&this.edgeEye.distanceToSquared(eye)>.0016;
+    if(typeof __forgePreview!=="undefined"&&__forgePreview&&this.priorSimple!==this.previewSimple){
+      this.detailSample.invalidate();
+      this.priorSimple=this.previewSimple;
+    }
     const resample=this.detailSample.moved(eye)||this.lastOverview!==overview||
         this.lastEditing!==editing||this.lastSelected!==selected;
     if (!resample&&!refine)return;
@@ -1215,7 +1221,7 @@ export class Blockout {
     this.lastOverview=overview;
     this.lastEditing=editing;
     this.lastSelected=selected;
-    this.details.viewer(eye,this.detailMask(),!overview);
+    this.details.viewer(eye,this.detailMask(),typeof __forgePreview!=="undefined"&&__forgePreview ? !overview&&!this.previewSimple : !overview);
     if(resample){
       this.sketches.viewer(eye);
       this.water.crags.viewer(eye);
@@ -1256,7 +1262,7 @@ export class Blockout {
       }
     }
     const end=this.boxes.count;
-    if(!overview&&!editing&&!this.groundCutaway)
+    if(!overview&&!editing&&!this.groundCutaway&&!(typeof __forgePreview!=="undefined"&&__forgePreview&&this.previewSimple))
       first=Math.min(first,this.near.update(eye,this.ranges,this.colliders,this.slots,this.lanes,(a,b)=>this.swapSlots(a,b)));
     if (first<end) {
       for (const attr of this.lanes) {
@@ -1807,7 +1813,7 @@ export class Blockout {
         }
       }
       // The editor icons have a fixed screen size even at tabletop scale.
-      const radius=Math.max(.3,Math.min(4,.012/this.model.scale.x));
+      const radius=Math.max(hit ? .115 : .3,Math.min(4,.012/this.model.scale.x));
       for (let i = 0; i < this.state.lights.length; i++) {
         if(!this.bulbs[i].visible)continue;
         const p = this.bulbs[i].position;

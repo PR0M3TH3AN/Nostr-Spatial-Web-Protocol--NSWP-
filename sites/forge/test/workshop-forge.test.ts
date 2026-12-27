@@ -165,7 +165,7 @@ it("keeps both gestures in one Forge Undo and reopens the finished recess",async
     expect(f.root).toBe(start);
     expect(f.begin(aim(0,5.5),"mouse")).toBe(true);
     f.extend(aim(0,5.4));await f.end();
-    expect(f.recipe().format).toBe(31);
+    expect(f.recipe().format).toBe(32);
     const saved=f.root;
     await f.undo();expect(f.root).toBe(start);
     await f.redo();expect(f.root).toBe(saved);

@@ -77,7 +77,7 @@ for (const place of ["cabin", "bunker"] as const) {
       const url = new URL("https://example.invalid/?example=" + place + "-furnished");
       const result = await opening(url);
       expect(result.from).toBe("recipe");
-      expect(result.recipe.format).toBe(32);
+      expect(result.recipe.format).toBe(33);
       const text = recipeText(r);
       expect(recipeText(result.recipe)).toEqual(text);
       expect(recipeText(checked(JSON.parse(text)))).toEqual(text);

@@ -28,7 +28,7 @@ function model(r:Recipe){
 }
 it("reads both stair walls with the switch off and keeps older saves byte stable",async()=>{
   const r=threeFloors(),a=recipeText(r),old=recipeText(lakeside());
-  expect(r.format).toBe(33);
+  expect(r.format).toBe(34);
   expect(r.studio!.blocks[0].floors).toEqual({above:"+Z",below:"-Z"});
   roomFittings.open=false;
   expect(()=>putFloor(r.studio!.blocks[0],"above","auto")).toThrow(/open/);

@@ -107,7 +107,7 @@ it.each([["cabin-cuts",3,912],["bunker-cuts",2,3624]] as const)("counts the fini
   try{
     faceCuts.open=true;
     const {recipe}=await opening(url);
-    expect(recipe.format).toBe(31);
+    expect(recipe.format).toBe(32);
     expect(build(recipe).cost).toEqual({draws,triangles});
     validateClearance(recipe.studio!);
   }finally{faceCuts.open=false;}
@@ -118,7 +118,7 @@ it.each([["cabin-cuts",4,1896],["bunker-cuts",3,7652],["cabin-floors",4,3000],["
   try{
     roomFittings.open=faceCuts.open=true;
     const {recipe}=await opening(new URL("https://forge.test/?example="+name));
-    expect(recipe.format).toBe(name.endsWith("floors")?33:32);
+    expect(recipe.format).toBe(name.endsWith("floors")?34:33);
     expect(build(recipe).cost).toEqual({draws,triangles});
     validateClearance(recipe.studio!);
   }finally{roomFittings.open=faceCuts.open=false;}
