@@ -40,12 +40,13 @@ afterEach(() => {
 });
 
 const world = async () => {
-  const { timeArrival, onArrivalTimed } = await import("../src/arrival-time.js");
+  const { timeArrival, onArrivalTimed, arrivedInSession } = await import("../src/arrival-time.js");
   const { takeNotes } = await import("../src/noted.js");
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   const eyes = new THREE.ArrayCamera();
-  const xr = { isPresenting: false, getCamera: () => eyes };
+  const session = {} as XRSession;
+  const xr = { isPresenting: false, getCamera: () => eyes, getSession: () => (xr.isPresenting ? session : null) };
   const renderer = { xr } as unknown as THREE.WebGLRenderer;
   const heard: [string, number][] = [];
   const noted: unknown[] = [];
@@ -56,7 +57,7 @@ const world = async () => {
     now = at;
     scene.onAfterRender(renderer, scene, through, null as never, null as never, null as never);
   };
-  return { scene, camera, renderer, xr, draw, heard, noted, onArrivalTimed };
+  return { scene, camera, renderer, xr, draw, heard, noted, onArrivalTimed, arrived: () => arrivedInSession(session) };
 };
 const wait = (ms: number) => vi.advanceTimersByTime(ms);
 
@@ -112,6 +113,15 @@ describe("how long an arrival takes", () => {
     xr.isPresenting = true;
     draw(1100);
     expect(heard).toEqual([["drawn", 1100], ["headset", 1100]]);
+  });
+
+  it("gives it for a session carried here, also where they pressed a trigger among the stars", async () => {
+    const { xr, draw, heard, arrived } = await world();
+    arrived();
+    pressed = true;
+    xr.isPresenting = true;
+    draw(5200);
+    expect(heard).toEqual([["drawn", 5200], ["headset", 5200]]);
   });
 
   it("leaves out a headset entered by a press, or long after", async () => {

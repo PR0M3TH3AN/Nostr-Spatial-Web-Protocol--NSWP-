@@ -38,7 +38,7 @@ import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } fr
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
 import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
 import { warmPrograms } from "./warm.js";
-import { timeArrival } from "./arrival-time.js";
+import { arrivedInSession, timeArrival } from "./arrival-time.js";
 import { skipWhileHidden } from "./hidden-skip.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
@@ -713,6 +713,7 @@ export async function addViewControls(
       session.removeEventListener("end", gone);
       if (over) return;
     }
+    if (carried) arrivedInSession(session);
     // While the headset's own keyboard or menu is in front, no press reaches the world: heard before three hears it.
     keepHandsOff(session);
     comments?.watch(session);

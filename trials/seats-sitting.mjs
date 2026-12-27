@@ -269,11 +269,13 @@ const angleOff = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
   });
   await v.page.waitForTimeout(300);
   const before = { where: await v.where(), left: await v.ev(() => window.__nswpTest.state.left ?? null) };
+  // Through it, the page is gone within a moment and can't be asked any more: the browser says where it was off to.
+  const leaves = v.page.waitForRequest((r) => r.isNavigationRequest() && r.frame() === v.page.mainFrame(), { timeout: 15000 }).then((r) => new URL(r.url()).origin, () => null);
   await v.page.keyboard.down("KeyW");
-  const through = await v.until(() => v.ev(() => (window.__nswpTest.state.left === "walked" ? true : null)), 15000);
+  const through = await leaves;
   await v.page.keyboard.up("KeyW").catch(() => {});
-  results["desk D2, a doorway"] = { goingAgain: !!goingAgain, door, before, through: !!through, where: await v.where().catch(() => null) };
-  check("desk D2: after a walk to a seat put aside, a doorway walked into takes them", !!goingAgain && !!door && !before.left && !!through, results["desk D2, a doorway"]);
+  results["desk D2, a doorway"] = { goingAgain: !!goingAgain, door, before, through };
+  check("desk D2: after a walk to a seat put aside, a doorway walked into takes them", !!goingAgain && !!door && !before.left && !!through && through !== WORLD, results["desk D2, a doorway"]);
   await v.ctx.close();
 }
 

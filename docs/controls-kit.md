@@ -3320,8 +3320,8 @@ open, the words on how to move stand aside, so the log has the tab to itself.
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
 - **How long the arrival took** (`arrival`): from the page's start to the first
-  picture (`drawn`), to the first in the headset for someone who arrives in VR
-  without a press (`headset`), and the long tasks in the ten seconds after,
+  picture (`drawn`), to the first in the headset for someone who arrives in VR,
+  not for someone who presses to go in (`headset`), and the long tasks in the ten seconds after,
   added up (`busy`). While the stars are up nothing counts as a picture: that
   time is in the first two, and not in `busy`. A page that keeps daily totals of its own hears them, in
   ms, with `onArrivalTimed((figure, ms) => …)` from `nswp-sdk/three`, and counts
