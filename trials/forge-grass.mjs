@@ -84,15 +84,22 @@ try {
   const sample = () => ev(()=>new Promise(resolve=>{
     const f=window.__forge.theForge(), r=f.renderer, gl=r.getContext(), p=f.blockout.planting;
     const submit=r.renderBufferDirect, programs=new Map(), tiers=[0,0,0];
+    const cameras=f.inXR ? r.xr.getCamera().cameras : [f.camera];
+    const perEye=cameras.map(()=>({draws:0,triangles:0,vertices:0}));
     let warm=3, grassDraws=0, grassTriangles=0;
     r.renderBufferDirect=function(...args) {
       const value=submit.apply(this,args);
       if (warm) return value;
-      const [,scene,g,mat,o]=args;
+      const [camera,scene,g,mat,o]=args;
       if (scene!==f.kit.scene) return value;
       const prog=r.properties.get(mat).currentProgram?.program;
       if (prog) programs.set(prog,o.name || mat.type);
       if (o.name==="forge-grass" && o.count) {
+        const eye=perEye[cameras.indexOf(camera)];
+        if (!eye) return value;
+        eye.draws++;
+        eye.triangles+=o.count*g.index.count/3;
+        eye.vertices+=o.count*g.getAttribute("position").count;
         grassDraws++;
         tiers[o.userData.detail]+=o.count;
         grassTriangles+=o.count*g.index.count/3;
@@ -118,7 +125,7 @@ try {
         slots.push({mesh,count,names});
       }
       slots.sort((a,b)=>b.count-a.count);
-      resolve({draws,triangles,grassDraws,grassTriangles,tiers,eye:f.localEye.toArray(),
+      resolve({draws,triangles,grassDraws,grassTriangles,grassPerEye:perEye,tiers,eye:f.localEye.toArray(),
         direction:f.camera.matrixWorld.elements.slice(8,11),roots:p.instances.filter(x=>x.kind==="grass").length,
         linkedPrograms:slots.length,textureSlots:slots[0]?.count,largest:slots[0],
         grassSlots:slots.find(x=>x.mesh==="forge-grass")?.count,terrain:slots.find(x=>x.names.includes("grassMap")),
@@ -126,29 +133,42 @@ try {
     };
   }));
   const record = row => {rows.push(row);save();console.log(JSON.stringify(row));};
+  const still = async (name,view,on,control=false)=>{
+    const data=await sample();
+    const file=[device,name,on?"after":"before"].join("-")+".png";
+    await page.screenshot({path:join(out,file)});
+    record({name,on,file,...data});
+    assert(data.draws && data.triangles && data.textureSlots>0 && data.textureSlots<=16,"Check linked texture slots");
+    assert(Math.abs(data.eye[1]-await ev(()=>window.__forge.offset())-view[2])<.03,"Wrong eye height");
+    assert.equal(data.grassPerEye.length,xr?2:1,"Wrong number of views");
+    assert(control ? !data.roots : data.grassPerEye.every(e=>e.draws>0), "Unexpected grass population");
+    if (on && !control) assert(data.terrain,"No grass field on the ground");
+    if (on && data.grassPerEye.some(e=>e.draws>3)) errors.push("More than three grass batches per eye in "+name);
+    return [...data.eye,...data.direction];
+  };
   const pair = async (name,view,control=false)=>{
     await pose(...view);
-    let before, beforeDraws;
+    let before;
     for (const on of [false,true]) {
       await toggle(on);
-      const data=await sample();
-      const file=[device,name,on?"after":"before"].join("-")+".png";
-      await page.screenshot({path:join(out,file)});
-      record({name,on,file,...data});
-      assert(data.draws && data.triangles && data.textureSlots>0 && data.textureSlots<=16,"Check linked texture slots");
-      assert(Math.abs(data.eye[1]-await ev(()=>window.__forge.offset())-view[2])<.03,"Wrong eye height");
-      assert(control ? !data.roots : data.grassDraws>0, "Unexpected grass population");
-      if (on && !control) assert(data.terrain,"No grass field on the ground");
-      if (on && data.grassDraws>beforeDraws) errors.push("More grass draws in "+name+" ("+beforeDraws+" to "+data.grassDraws+")");
-      beforeDraws=data.grassDraws;
-      const here=[...data.eye,...data.direction];
+      const here=await still(name,view,on,control);
       if (on) assert(here.every((v,i)=>Math.abs(v-before[i])<.01),"Camera moved between stills");
       before=here;
     }
   };
   await pair("lawn",[-16,18,1.6,-33]);
   await pair("lawn-40cm",[-16,18,.4,-13]);
+  await pair("lawn-above-5m",[-16,18,5,-68]);
+  // Look west at the original lawn footing from 40 m east, clear of the hill.
+  await pair("lawn-away-40m",[24,18,1.6,-Math.atan(1.6/40)*180/Math.PI,90]);
   await pair("meadow-60m",[0,30,1.6,-10]);
+  // Hold the wind still and leave the tier history intact between steps.
+  // Screenshot readback stays outside the timed walk below.
+  if (!xr) for (let metres=0;metres<=10;metres+=2) {
+    const view=[0,25-metres,1.6,-18];
+    await pose(...view);
+    await still("walk-"+String(metres).padStart(2,"0")+"m",view,true);
+  }
   await pair("lake-bank",[16,2,1.6,-18]);
   await ev(()=>{
     const b=window.__forge.theForge().blockout,s=b.state;

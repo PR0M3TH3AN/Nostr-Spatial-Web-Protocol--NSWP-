@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import * as T from "three";
-import { GrassField, grassBlades, grassRange } from "../src/grass.js";
+import { Grass, GrassField, grassBlades, grassDetail, grassRange } from "../src/grass.js";
 import { Planting } from "../src/planting.js";
 import { Wind } from "../src/wind.js";
 import { original } from "../src/catalog.js";
@@ -11,24 +11,43 @@ import { prepareRoots } from "../src/prepared-roots.js";
 
 for (const xr of [false,true]) it(`keeps a prefix of identical curved blades in each ${xr?"stereo":"desk"} tier`, () => {
   const [outer,mid,near] = ([0,1,2] as const).map(level => grassBlades(undefined,level,xr));
-  expect([outer,mid,near].map(g=>g.index!.count/3)).toEqual(xr ? [12,48,96] : [16,72,312]);
+  expect([outer,mid,near].map(g=>g.index!.count/3)).toEqual(xr ? [12,160,384] : [16,192,768]);
   const p = near.getAttribute("position"), n = near.getAttribute("normal"), flex = near.getAttribute("forgeFlex");
-  expect(p.count).toBe(xr ? 144 : 408);
-  const color=near.getAttribute("color");
-  let bent=0, dry=0;
+  expect(p.count).toBe(xr ? 576 : 1008);
+  const color=near.getAttribute("color"), blade=near.getAttribute("grassBlade");
+  let bent=0, dry=0, feet=0, tallest=0;
   for (let i=0; i<p.count; i+=2) {
-    if (p.getY(i)===p.getY(0) && color.getX(i)>color.getY(i)) dry++;
+    if (!blade.getX(i)) {
+      feet++;
+      dry+=blade.getY(i);
+      expect(color.getY(i)).toBeLessThan(.17);
+    } else if (blade.getX(i)===1) {
+      expect(color.getY(i)).toBeGreaterThan(.8);
+      if (p.getY(i)>.38) {
+        expect(flex.getY(i)).toBe(-.5);
+        tallest=Math.max(tallest,flex.getX(i));
+      }
+    }
     if (i && p.getY(i)>0 && p.getY(i)<p.getY(i-2)) bent++;
     const across = Math.hypot(p.getX(i)-p.getX(i+1),p.getZ(i)-p.getZ(i+1));
     expect(across).toBeGreaterThan(.0005);
-    expect(across).toBeLessThan(.028);
+    expect(across).toBeLessThan(.053);
+    if (!blade.getX(i)) expect(across).toBeGreaterThan(.029);
     expect(n.getY(i)).toBeGreaterThan(.93);
     if (p.getY(i)<0) expect(flex.getX(i)).toBe(0);
     else expect(flex.getX(i)).toBeGreaterThan(0);
   }
   expect(bent).toBeGreaterThan(0);
   expect(dry).toBeGreaterThan(0);
+  expect(dry/feet).toBeLessThan(.23);
+  expect(tallest).toBeGreaterThan(.16);
   const limits = grassRange(xr);
+  for (const [tier,limit] of [[2,limits.near],[1,limits.middle]] as const) {
+    expect(grassDetail((limit-.01)**2,0,limits)).toBe(tier);
+    expect(grassDetail((limit+.2)**2,tier,limits)).toBe(tier);
+    expect(grassDetail((limit+.2)**2,0,limits)).toBe(tier-1);
+    expect(grassDetail((limit+.36)**2,tier,limits)).toBe(tier-1);
+  }
   for (const [lo,hi,limit] of [[outer,mid,limits.middle],[mid,near,limits.near]] as const) {
     for (const key of Object.keys(hi.attributes)) {
       const a = lo.getAttribute(key).array;
@@ -37,6 +56,23 @@ for (const xr of [false,true]) it(`keeps a prefix of identical curved blades in 
     const feet = hi.getAttribute("grassFoot");
     for (let i=lo.getAttribute("position").count;i<feet.count;i++) expect(feet.getW(i)).toBeLessThan(limit-.2);
   }
+});
+
+it("keeps straw local to a few neighbouring patches",()=>{
+  const grass=new Grass(()=>{}), root={kind:"grass",matrix:new T.Matrix4()};
+  const dry=(x:number,z:number)=>{
+    root.matrix.makeTranslation(x,0,z);
+    return grass.parameters(root,.96).b>1.065;
+  };
+  let patches=0, neighbours=0;
+  for(let x=-30;x<30;x+=.5) for(let z=-30;z<30;z+=.5) {
+    if (!dry(x,z)) continue;
+    patches++;
+    if (dry(x+.5,z)) neighbours++;
+  }
+  expect(patches).toBeGreaterThan(0);
+  expect(patches).toBeLessThan(120*120*.2);
+  expect(neighbours).toBeGreaterThan(patches*.5);
 });
 
 it("estimates slope from planted heights and respects the edge of a square", () => {
@@ -85,7 +121,7 @@ it("changes only the drawing, including when a headset is put on and taken off",
   settle();
   expect(visible()).toHaveLength(1);
   const patch=visible()[0], after=shader(land);
-  expect(patch.geometry.index!.count/3).toBe(312);
+  expect(patch.geometry.index!.count/3).toBe(768);
   expect(patch.castShadow).toBe(false);
   expect(patch.material).toMatchObject({flatShading:false,transparent:false,depthWrite:true});
   const blades = shader(patch.material as T.Material);
@@ -94,12 +130,16 @@ it("changes only the drawing, including when a headset is put on and taken off",
   expect(blades.fragmentShader).toContain("normal *= faceDirection");
   expect(blades.fragmentShader).toContain("woodLeaf *");
   expect(after.fragmentShader).toContain("grassMix");
-  expect(after.uniforms.grassTint).toBe(blades.uniforms.grassTint);
+  expect(after.fragmentShader).toContain("diffuseColor.rgb *= 1. - grassMix");
+  expect(after.fragmentShader).not.toContain("grassCell");
+  expect(blades.fragmentShader).toContain("smoothstep(.37,.80,vGrassHeight) * toward");
+  expect(blades.fragmentShader).not.toContain("float leaf =");
+  expect(blades.uniforms.grassTint.value.toArray()).toEqual(original.grass.map(c=>c/1000));
   expect(after.uniforms.grassMap.value.image.width).toBe(192);
   settle(0,new T.ArrayCamera());
-  expect(visible()[0].geometry.index!.count/3).toBe(96);
+  expect(visible()[0].geometry.index!.count/3).toBe(384);
   settle(0,new T.PerspectiveCamera());
-  expect(visible()[0].geometry.index!.count/3).toBe(312);
+  expect(visible()[0].geometry.index!.count/3).toBe(768);
   plants.grassCover=false;
   settle();
   expect(visible()).toHaveLength(2);

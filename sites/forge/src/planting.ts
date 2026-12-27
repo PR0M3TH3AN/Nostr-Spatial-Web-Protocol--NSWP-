@@ -2,7 +2,7 @@ import { flora, isGrown, isLow, tallness } from "./flora.js";
 import { glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
 import { growLow, lowRecipes, type LowName } from "./low-recipe.js";
-import { Grass, grassBlades, grassRange } from "./grass.js";
+import { Grass, grassBlades, grassDetail, grassRange } from "./grass.js";
 import { leafLighting } from "./leaf-light.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
@@ -521,7 +521,7 @@ export class Planting {
         const d2 = dx*dx + dz*dz + (m[13]-this.head.y)**2;
         const hidden = d2 > (grass.end + (p.hidden ? 0 : .6)) ** 2;
         if (!!p.hidden !== hidden) { p.hidden = hidden; this.changedKeys.add(p.key); }
-        if (!hidden) this.change(p, detailAt(d2,p.detail,grass.near,grass.middle),false);
+        if (!hidden) this.change(p, grassDetail(d2,p.detail,grass),false);
         continue;
       }
       // The first low plants are half a metre tall at scale 100. A taller kind keeps its detail for longer.

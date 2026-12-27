@@ -1,14 +1,22 @@
 import * as T from "three";
 import type { Detail } from "./detail.js";
 import type { Growth } from "./growth.js";
+import { leafThrough } from "./leaf-light.js";
 import { shape, stream } from "./plant-recipe.js";
 import type { Paint } from "./catalog.js";
 
 // One review switch for the built-in kind, independent of tree quality and of saved data.
 export const grassByDefault = false;
 const maxSlope = .9;
-const stereo = {near: 3.5, middle: 7, end: 14}, desk = {near: 4.5, middle: 10, end: 20};
+// The blades have already folded away at each boundary. A fixed allowance
+// covers a 20 cm eye sample without retaining another metre of hidden stems.
+const range = (near:number,middle:number,end:number) => ({near,middle,end,nearExit:near+.35,middleExit:middle+.35});
+const stereo = range(3.5,7,14), desk = range(4.5,10,20);
 export const grassRange = (xr: boolean) => xr ? stereo : desk;
+export function grassDetail(d2:number, previous:Detail, limits:ReturnType<typeof grassRange>):Detail {
+  if (d2 < (previous===2 ? limits.nearExit : limits.near)**2) return 2;
+  return d2 < (previous ? limits.middleExit : limits.middle)**2 ? 1 : 0;
+}
 
 /** Prefixes of the same bunch. A blade has already folded into its root when its tier leaves the batch.
  * The spare 35 cm covers the shared eye's 20 cm resampling step. Never move surviving roots to fill gaps. */
@@ -16,33 +24,39 @@ export function grassBlades(form: Growth | undefined, detail: Detail, xr: boolea
   const roll = stream(form?.seed ?? 359), { put, index, done } = shape();
   const { near, middle, end } = grassRange(xr);
   const density = form?.density ?? 4, thin = xr ? 3 : 4;
-  const clumps = density + 2, mid = clumps * (xr ? 2 : 3);
-  const count = detail === 0 ? thin : detail === 1 ? mid : clumps * (xr ? 4 : 8);
+  const clumps = density * 3, mid = density * (xr ? 10 : 12);
+  const count = detail === 0 ? thin : detail === 1 ? mid : clumps * (xr ? 8 : 10);
   const spread = (form?.spread ?? 100) / 100, high = (form?.height ?? 100) / 100;
   const lean = (form?.lean ?? 0) / 100;
   const bunches = Array.from({length: clumps}, (_, j) => {
-    const a = j * 2.4 + roll() * .55, r = j ? .21 + .24 * roll() : .04;
-    return { x: Math.cos(a) * r, z: Math.sin(a) * r, h: .22 + .17 * roll(), turn: roll() * 6.28 };
+    // Interleave inner and outer tufts so even the lightest prefix spans the patch.
+    const a = j * 2.4 + roll() * .55, r = .57 * Math.sqrt(((j % 3) + roll()) / 3);
+    return { x: Math.cos(a) * r, z: Math.sin(a) * r, h: .26 + .16 * roll(), turn: roll() * 6.28 };
   });
-  const foot: number[] = [], p = new T.Vector3(), n = new T.Vector3();
+  const foot: number[] = [], blade: number[] = [], p = new T.Vector3(), n = new T.Vector3();
   let radiusSq = 0;
   for (let i = 0; i < count; i++) {
     const group = bunches[i % clumps], age = Math.floor(i / clumps);
     const a = group.turn + age * 2.4 + roll() * .55, dx = Math.cos(a), dz = Math.sin(a);
-    const outward = .015 + roll() * .074;
+    const outward = .018 + roll() * .093;
     const x = spread * (group.x + dx * outward), z = spread * (group.z + dz * outward);
     // Retain some old bent stems even in the shorter headset prefix.
     const old = i === 2*clumps || i === 3*clumps+1;
-    const length = group.h * (.70 + .36 * roll()), curl = Math.max(old ? .99 : 0, roll() ** 2);
+    const length = group.h * (.74 + .36 * roll()), curl = Math.max(old ? .99 : 0, roll() ** 2);
     const arc = length * (.18 + .74 * curl), twist = roll() * 1.2 - .6;
-    const width = (.006 + roll() * .005) * (i < thin ? 1.23 : 1);
-    const dry = roll() < .12 || old, tone = .85 + .22 * roll();
-    const c = dry ? new T.Color(1.82, .97, .61) : new T.Color(.78 + roll() * .20, 1, .67 + roll() * .20);
-    if (!dry && form?.hue) c.offsetHSL(form.hue / 360, 0, 0);
-    const stop = (i < thin ? end : i < mid ? middle : near) - .35;
-    const start = stop * (.52 + roll() * .23);
+    const width = (.015 + roll() * .009) * (i < mid ? 1.1 : 1);
+    const straw = roll() < .15 && i >= thin, tone = .82 + .33 * roll();
+    const c = new T.Color(.93 + roll() * .22, .95, .62 + roll() * .22);
+    if (form?.hue) c.offsetHSL(form.hue / 360, 0, 0);
+    const limit = (i < thin ? end : i < mid ? middle : near) - .35;
+    // The last stems stay up a little longer, even within one tuft.
+    const order = roll(), start = limit * (.63 + order * .20), stop = limit * (.90 + order * .10);
     const steps = xr || i < mid ? 2 : 4;
     const rise = maxSlope * Math.hypot(x,z);
+    // The shared wind shader gives a slower sway to stems with |flutter| < .99.
+    // Match the phase across a tall tuft, but let its shortest leaves bend less.
+    const flutter = group.h > .34 ? -.5 : -1;
+    const reach = (.11 + .08 * T.MathUtils.smoothstep(length,.26,.40)) * high * (1-.55*curl);
     for (let k = 0; k <= steps; k++) {
       const t = k / steps, bend = arc * t * (.18 + .82 * t);
       // Old blades arch down in their last quarter. Keep a fine, finite tip across both edges.
@@ -55,15 +69,17 @@ export function grassBlades(form: Growth | undefined, detail: Detail, xr: boolea
         const farX = p.x + 1.25*u, farZ = p.z + 1.25*v;
         radiusSq = Math.max(radiusSq, Math.max(farX*farX+farZ*farZ,p.x*p.x+p.z*p.z)+(Math.abs(y)+rise)**2);
         n.set(-dx * .24 - dz * side * .12, 1, -dz * .24 + dx * side * .12).normalize();
-        const at = put(p, n, c, tone * (.36 + .76 * t + side * .045), u, v,
-          y > 0 ? .13 * t * t * length / .35 * high : 0, -1);
+        const at = put(p, n, c, tone * (.10 + .44*t + .69*t*t + side*.035), u, v,
+          y > 0 ? reach*t*t : 0, flutter);
         foot.push(x, z, start, stop);
+        blade.push(t, straw ? 1 : 0);
         if (k && side === 1) index.push(at-3, at-2, at, at-3, at, at-1);
       }
     }
   }
   const g = done();
   g.setAttribute("grassFoot", new T.Float32BufferAttribute(foot, 4));
+  g.setAttribute("grassBlade", new T.Float32BufferAttribute(blade, 2));
   g.boundingSphere = new T.Sphere(new T.Vector3(), Math.sqrt(radiusSq));
   return g;
 }
@@ -81,15 +97,16 @@ export class GrassField {
   stamp(root: Root) {
     const {data, side, width} = this, m = root.matrix.elements;
     const scale = side / width, u = m[12] * scale + side / 2 - .5, v = m[14] * scale + side / 2 - .5;
-    const r = Math.max(1.16, .84 * m[5] * (root.form?.spread ?? 100) / 100 * scale);
+    // Give the filter a shoulder even on a half-size lawn. Accumulate contact
+    // from all roots, but retain the height of the strongest contributor.
+    const r = Math.max(2.25, .9 * m[5] * (root.form?.spread ?? 100) / 100 * scale);
     const height = Math.max(0, m[13] + 128) * 127 / 255;
     for (let j = Math.max(0, Math.ceil(v-r)); j <= Math.min(side-1, v+r); j++) {
       for (let i = Math.max(0, Math.ceil(u-r)); i <= Math.min(side-1, u+r); i++) {
         const d = ((u-i)**2 + (v-j)**2) / (r*r), at = 4 * (i + side*j);
         const gain = Math.round((1-d) * 255);
         if (gain <= 0) continue;
-        const contact = (1-d) * (1-d);
-        data[at+3] = Math.max(data[at+3], Math.round(255 * contact * contact));
+        data[at+3] = Math.min(255, data[at+3] + Math.round(gain * (1-d)));
         if (gain <= data[at]) continue;
         const y = Math.round(height * gain);
         data[at] = gain;
@@ -124,16 +141,34 @@ export class GrassField {
 const land = `
   vec4 tuft = texture2D(grassMap, vGrassLand.xz / grassWidth + .5);
   float grassY = dot(tuft.gb,vec2(256.,1.)) * (255./127.) / max(.001,tuft.r) - 128.;
-  float grassMix = smoothstep(.01,.70,tuft.r) * smoothstep(.33,.75,vGrassLand.w)
+  float grassMix = smoothstep(.01,.55,tuft.r) * smoothstep(.33,.75,vGrassLand.w)
     * (1.-smoothstep(.4,1.1,abs(grassY-vGrassLand.y)));
-  vec2 grassP = vGrassLand.xz;
-  float grassPatch = sin(dot(grassP,vec2(.87,.43))) * sin(dot(grassP,vec2(-.31,.68)));
-  vec2 grassCell = mat2(11.,-3.,6.,5.) * grassP + vec2(3.,2.) * grassPatch;
-  float grain = fract(52.982*fract(dot(floor(grassCell),vec2(.06711056,.00583715))))-.5;
-  grain *= 1.-smoothstep(.45,1.5,max(fwidth(grassCell.x),fwidth(grassCell.y)));
-  vec3 turfTint = grassTint * vec3(.88,1.,.79) * (.89 + .11*grassPatch + .23*grain);
-  diffuseColor.rgb = mix(diffuseColor.rgb,turfTint,.62*grassMix) * (1.-.23*tuft.a*grassMix);
+  // The land already carries the world's grain, bare soil and painted colours.
+  diffuseColor.rgb *= 1. - grassMix * (.21 + .22 * tuft.a);
 `;
+
+// The sun has already passed through the shadow test. Leaf colour is not a
+// reliable test for transmission here (straw and autumn tips are yellow).
+const grassThrough = `
+    {
+      float toward = pow4(saturate(dot(-geometryViewDir, directLight.direction)));
+      float through = smoothstep(.37,.80,vGrassHeight) * toward;
+      reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(3.8,2.65,.85)
+        * (woodLeaf * through * RECIPROCAL_PI);
+    }`;
+
+function toneAt(a: number, b: number) {
+  const h = Math.imul(a,73856093) ^ Math.imul(b,19349663);
+  return (Math.imul(h ^ (h>>>16), 0x45d9f3b) >>> 0) / 4294967296;
+}
+
+// A few metres of coherent variation, sampled once per instance on upload.
+function meadowTone(x: number, z: number) {
+  const i = Math.floor(x), j = Math.floor(z);
+  const u = T.MathUtils.smoothstep(x-i,0,1), v = T.MathUtils.smoothstep(z-j,0,1);
+  return T.MathUtils.lerp(T.MathUtils.lerp(toneAt(i,j),toneAt(i+1,j),u),
+    T.MathUtils.lerp(toneAt(i,j+1),toneAt(i+1,j+1),u),v);
+}
 
 export class Grass {
   private readonly grounds: T.Material[] = [];
@@ -171,11 +206,12 @@ export class Grass {
       m.onBeforeCompile = (shader, renderer) => {
         prepare(shader, renderer);
         if (!this.field && !this.work) return;
-        Object.assign(shader.uniforms, this.uniforms);
+        const {grassMap,grassWidth} = this.uniforms;
+        Object.assign(shader.uniforms, {grassMap,grassWidth});
         const varying = "varying vec4 vGrassLand;\n";
         shader.vertexShader = varying + shader.vertexShader.replace("#include <begin_vertex>",
           "#include <begin_vertex>\nvGrassLand=vec4(position,normal.y);");
-        shader.fragmentShader = varying + "uniform sampler2D grassMap; uniform float grassWidth; uniform vec3 grassTint;\n" +
+        shader.fragmentShader = varying + "uniform sampler2D grassMap; uniform float grassWidth;\n" +
           shader.fragmentShader.replace("#include <alphamap_fragment>", land + "\n#include <alphamap_fragment>");
       };
     }
@@ -230,8 +266,10 @@ export class Grass {
   }
   /** Visibility swaps instance colour along with the transform. Use its two spare channels for slope. */
   parameters(root: Root, tone: number) {
-    this.packed.setRGB(0,0,tone);
-    this.field?.slope(root.matrix.elements, this.packed);
+    const m = root.matrix.elements;
+    const patch = meadowTone(m[12]*.39,m[14]*.39);
+    this.packed.setRGB(0,0,.96 + .34*(patch-.5) + .5*(tone-.96));
+    this.field?.slope(m, this.packed);
     return this.packed;
   }
   material(base: T.MeshLambertMaterial) {
@@ -245,11 +283,14 @@ export class Grass {
       this.prepare(shader);
       shader.uniforms.grassTint = this.uniforms.grassTint;
       shader.uniforms.grassRange = this.distances;
-      shader.vertexShader = "attribute vec4 grassFoot; uniform vec3 grassTint; uniform vec2 grassRange;\n" +
+      const height = "varying float vGrassHeight;\n";
+      shader.vertexShader = height + "attribute vec4 grassFoot; attribute vec2 grassBlade; uniform vec3 grassTint; uniform vec2 grassRange;\n" +
         shader.vertexShader.replace("#include <color_vertex>", `
-          vec2 meadow = instanceMatrix[3].xz;
-          float patchTone = sin(dot(meadow,vec2(.87,.43))) * sin(dot(meadow,vec2(-.31,.68)));
-          vColor = vec4(color * grassTint * (instanceColor.b * (1.+.12*patchTone)),1.);
+          vGrassHeight = grassBlade.x;
+          float straw = grassBlade.y * smoothstep(1.02,1.11,instanceColor.b);
+          vec3 green = grassTint * vec3(1.+.33*vGrassHeight,1.,1.-.19*vGrassHeight);
+          vec3 tint = mix(green,vec3(.54,.46,.275),straw);
+          vColor = vec4(color * tint * instanceColor.b,1.);
           mat2 yaw = mat2(instanceMatrix[0].xz,instanceMatrix[2].xz) / instanceMatrix[1].y;
           vec2 slope = instanceColor.rg * yaw;
         `).replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
@@ -261,8 +302,8 @@ export class Grass {
           transformed.xz = mix(grassFoot.xy,transformed.xz+uv*dot(broaden,vec2(.45,.8)),keep);
           transformed.y = mix(-.045,transformed.y,keep) + dot(grassFoot.xy,slope);
           #include <project_vertex>`);
-      // Both sides share the hill's diffuse normal. Keep the kit's transmitted sunlight and wind.
-      shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>",
+      // Both sides share the hill's diffuse normal.
+      shader.fragmentShader = height + shader.fragmentShader.replace(leafThrough,grassThrough).replace("#include <normal_fragment_begin>",
         "#include <normal_fragment_begin>\nnormal *= faceDirection;");
     };
     return mat;
