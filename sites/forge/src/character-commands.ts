@@ -1,3 +1,4 @@
+import { chrFitSkin, type ChrFigure } from "./character-skin.js";
 import { chrPropose, chrFit } from "./character-rig.js";
 import { decodeDraft, limit as chrPartLimit, type Model } from "./studio-model.js";
 import {
@@ -10,7 +11,17 @@ import {
   type ChrBlock,
 } from "../../../packages/sdk/src/characters/index.js";
 
+export const chrGestures = { wave: "Wave", bow: "Bow", wag: "Wag", nod: "Nod", hop: "Hop" };
+export const chrTimes = { near: "When somebody comes near", press: "When I press it", often: "Now and then" };
+export type ChrGesture = keyof typeof chrGestures;
+export type ChrWhen = keyof typeof chrTimes;
 export type ChrDraft = {
+  figure?: ChrFigure;
+  gesture?: ChrGesture;
+  when?: ChrWhen;
+  hand?: number;
+  size?: number;
+  tempo?: number;
   example?: string;
   model: Model;
   scale: number;
@@ -20,6 +31,8 @@ export type ChrDraft = {
   labels: Record<number, string>;
 };
 export type ChrCommand =
+  | { do: "gesture"; name: ChrGesture; hand?: number; size?: number; tempo?: number }
+  | { do: "when"; trigger: ChrWhen }
   | { do: "propose" }
   | { do: "model"; model: Model }
   | { do: "move"; bone: string; at: ChrPoint; mirror: boolean }
@@ -135,9 +148,79 @@ function chrRefit(d: ChrDraft, model: Model) {
   d.rig = rig;
   d.model = model;
 }
+// Presets are ordinary editable blocks. Only replace the greeting on this
+// character. Its walk, breathing and other continuous layers keep playing.
+function chrGesture(d: ChrDraft, a: Extract<ChrCommand, { do: "gesture" }>) {
+  chrFields(a, "do name hand size tempo");
+  if (typeof a.name !== "string" || !Object.hasOwn(chrGestures, a.name)) throw Error("Choose wave, bow, wag, nod or hop.");
+  const hand = a.hand ?? 0;
+  if (hand !== 0 && hand !== 1) throw Error("Choose hand 0 or 1.");
+  const size = chrNumber(a.size ?? 1, 0.5, 1.5),
+    tempo = chrNumber(a.tempo ?? 1, 0.5, 2);
+  d.motion.blocks = d.motion.blocks.filter(
+    (b) => b.when !== "greeting" && !(a.name === "wag" && b.bone === "tail" && b.kind === "swing"),
+  );
+  const swing = (bone: string, axis: ChrBlock["axis"], strength: number, rate: number, kind: ChrBlock["kind"] = "swing") =>
+    chrApply(d, {
+      do: "add",
+      block: { kind, bone, axis, strength: Math.min(1, strength * size), tempo: rate * tempo, phase: 0, when: "greeting" },
+    });
+  switch (a.name) {
+    case "wave": {
+      const arm = d.rig.arms[hand];
+      if (!arm) throw Error("Choose an arm with a hand, or try Nod.");
+      const p = d.rig.bones[arm.first].rest,
+        l = arm.upper + arm.lower;
+      chrApply(d, {
+        do: "add",
+        block: {
+          kind: "hold",
+          bone: "hand" + hand,
+          axis: "x",
+          point: { x: p.x + (hand ? 1 : -1) * 0.52 * l, y: p.y + 0.48 * l, z: p.z + 0.38 * l },
+          strength: 1,
+          phase: 0,
+          tempo,
+          when: "greeting",
+        },
+      });
+      swing("elbow" + hand, "z", 0.48, 2);
+      break;
+    }
+    case "bow":
+      swing("chest", "x", 0.47, 0.35);
+      swing("head", "x", 0.34, 0.35);
+      break;
+    case "wag":
+      swing("tail", "y", 0.65, 2);
+      break;
+    case "nod":
+      swing("head", "x", 0.26, 1.35);
+      break;
+    case "hop":
+      swing("pelvis", "y", 0.6, 1, "bounce");
+      break;
+  }
+  d.gesture = a.name;
+  d.hand = hand;
+  d.size = size;
+  d.tempo = tempo;
+  d.when ??= "near";
+}
 function chrApply(d: ChrDraft, a: ChrCommand) {
   const r = d.rig;
+  if (d.figure && (a?.do === "hang" || a?.do === "model" || a?.do === "propose"))
+    throw Error("Use Joints for this surface. Choose a Studio parts model to change its shape.");
   switch (a?.do) {
+    case "gesture":
+      chrGesture(d, a);
+      break;
+    case "when":
+      chrFields(a, "do trigger");
+      if (!d.gesture) throw Error("Choose a movement first.");
+      if (typeof a.trigger !== "string" || !Object.hasOwn(chrTimes, a.trigger)) throw Error("Choose near, press or often.");
+      d.when = a.trigger;
+      break;
     case "model":
       chrFields(a, "do model");
       chrRefit(d, chrRead(a.model));
@@ -158,7 +241,8 @@ function chrApply(d: ChrDraft, a: ChrCommand) {
         const other = r.bones[b.mirror];
         other.rest = d.pins[other.name] = chrPoint(-p.x, p.y, p.z);
       }
-      chrFit(r, d.model, d.scale);
+      if (d.figure) chrFitSkin(r, d.figure);
+      else chrFit(r, d.model, d.scale);
       break;
     }
     case "hang":
@@ -175,9 +259,21 @@ function chrApply(d: ChrDraft, a: ChrCommand) {
       break;
     case "dial": {
       chrFields(a, "do name value");
-      if (typeof a.name !== "string" || !Object.hasOwn(chrManners.plain, a.name))
-        throw Error("Choose rate, lift, ground, sway or arms.");
-      const [lo, hi] = a.name === "rate" ? [0.5, 2] : a.name === "ground" ? [-0.2, 0.2] : [0, 3];
+      if (
+        typeof a.name !== "string" ||
+        (!Object.hasOwn(chrManners.plain, a.name) && !["pace", "weight", "limp"].includes(a.name))
+      )
+        throw Error("Choose pace, weight, limp, rate, lift, ground, sway or arms.");
+      const [lo, hi] =
+        a.name === "pace"
+          ? [0.35, 1.5]
+          : a.name === "weight" || a.name === "limp"
+            ? [0, 1]
+            : a.name === "rate"
+              ? [0.5, 2]
+              : a.name === "ground"
+                ? [-0.2, 0.2]
+                : [0, 3];
       d.motion.dials[a.name] = chrNumber(a.value, lo, hi);
       break;
     }
@@ -234,7 +330,9 @@ export class ChrStudio {
     let step = 0;
     try {
       if (!Array.isArray(steps) || !steps.length || steps.length > 64) throw Error("Give 1 to 64 steps together.");
-      const d = structuredClone(this.current);
+      const { figure, ...editable } = this.current;
+      const d: ChrDraft = structuredClone(editable);
+      if (figure) d.figure = figure;
       let preview: ReturnType<ChrPreview> | undefined;
       for (const a of steps) {
         if (a?.do === "try") {

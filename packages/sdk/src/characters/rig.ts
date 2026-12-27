@@ -19,6 +19,10 @@ export type ChrChain = {
   // From sole to ankle along the support normal. Hands use the palm as their pivot.
   sole: number;
   halfDepth: number;
+  // Sampled ankle height and travel for a rounded, asymmetric shoe.
+  roll?: { up: number[]; along: number[] };
+  heel?: number;
+  toe?: number;
 };
 export type ChrRig = {
   bones: ChrBone[];

@@ -20,7 +20,7 @@ export type ChrFigure = {
   forward?: "+Z" | "-Z";
 };
 const chrLimit = 32;
-const chrTurn = (f: ChrFigure) => (f.forward === "+Z" ? 1 : -1);
+const chrTurn = (f: ChrFigure) => (f.forward === "-Z" ? -1 : 1);
 
 // The model supplies the pivots. Preserve named solver chains and their order
 // even when vertices index a differently ordered joint table.
@@ -51,6 +51,18 @@ export function chrRest(base: ChrRig, f: ChrFigure) {
   }
   for (const b of base.bones)
     if (!f.joints.some((j) => j.name === b.name) && b.name !== "tail") throw Error("Include " + b.name + " in the figure.");
+  for (const joint of f.joints) {
+    if (joint.mirror === undefined) continue;
+    const other = f.joints[joint.mirror];
+    const index = r.bones.findIndex((b) => b.name === other?.name);
+    if (index < 0) throw Error("Check the mirror of " + joint.name + ".");
+    r.bones.find((b) => b.name === joint.name)!.mirror = index;
+  }
+  chrFitSkin(r, f);
+  return r;
+}
+export function chrFitSkin(r: ChrRig, f: ChrFigure) {
+  const sign = chrTurn(f);
   for (const leg of r.legs) {
     const foot = r.bones[leg.first + 2].rest;
     // Measure the loaded sole, including toe and heel. The floor origin
@@ -58,9 +70,13 @@ export function chrRest(base: ChrRig, f: ChrFigure) {
     const joint = f.joints.findIndex((b) => b.name === r.bones[leg.first + 2].name);
     const level = f.levels[0];
     let extent = 0;
+    const points: number[] = [];
+    delete leg.heel;
+    delete leg.toe;
     for (let k = 0; k < level.joint.length; k++) {
       if (level.joint[k] !== joint || level.weight[k] < 128) continue;
       const i = 3 * Math.floor(k / 4);
+      points.push(foot.y - level.position[i + 1], sign * level.position[i + 2] - foot.z);
       extent = Math.max(
         extent,
         Math.abs(sign * level.position[i + 2] - foot.z),
@@ -69,10 +85,26 @@ export function chrRest(base: ChrRig, f: ChrFigure) {
     }
     if (extent > 0) leg.halfDepth = extent + 0.006;
     leg.sole = foot.y;
+    // The support function gives ankle height for every pitch. Its integral
+    // is the forward displacement of a rolling shoe with zero contact speed.
+    if (r.legs.length === 2 && points.length) {
+      const up: number[] = [],
+        along: number[] = [];
+      for (let i = -32; i <= 32; i++) {
+        const s = Math.sin(i / 32),
+          c = Math.cos(i / 32);
+        let h = -Infinity;
+        for (let n = 0; n < points.length; n += 2) h = Math.max(h, c * points[n] + s * points[n + 1]);
+        up.push(h);
+      }
+      along[32] = 0;
+      for (const d of [-1, 1])
+        for (let i = 32 + d; i >= 0 && i <= 64; i += d) along[i] = along[i - d] + (d * (up[i] + up[i - d])) / 64;
+      leg.roll = { up, along };
+    }
     if (leg.sole < 0) throw Error("Place feet above the sole.");
   }
   chrMeasure(r);
-  return r;
 }
 
 function chrGeometry(level: ChrLevel, f: ChrFigure) {
@@ -146,10 +178,7 @@ export class ChrSkin {
     capacity: number,
   ) {
     this.indices = figure.joints.map((v) => rig.bones.findIndex((b) => b.name === v.name));
-    const sign = chrTurn(figure);
-    this.inverse = figure.joints.map(({ rest: p }) =>
-      new T.Matrix4().makeScale(sign, 1, sign).setPosition(-sign * p.x, -p.y, -sign * p.z),
-    );
+    this.inverse = this.bind(rig);
     this.data = new Float32Array(16 * chrLimit * capacity);
     this.palette = new T.DataTexture(this.data, 4 * chrLimit, capacity, T.RGBAFormat, T.FloatType);
     this.material.onBeforeCompile = this.depth.onBeforeCompile = (shader) => {
@@ -191,17 +220,24 @@ export class ChrSkin {
     }
     this.begin();
   }
+  bind(rig: ChrRig) {
+    const sign = chrTurn(this.figure);
+    return this.indices.map((i) => {
+      const p = rig.bones[i].rest;
+      return new T.Matrix4().makeScale(sign, 1, sign).setPosition(-p.x, -p.y, -p.z);
+    });
+  }
   begin() {
     this.count = 0;
     for (let i = 0; i < 3; i++) this.meshes[i].geometry.instanceCount = 0;
   }
-  draw(tier: number, matrices: T.Matrix4[], delta: T.Matrix4) {
+  draw(tier: number, matrices: T.Matrix4[], delta: T.Matrix4, inverse = this.inverse) {
     const row = this.count++,
       g = this.meshes[Math.min(tier, 2)].geometry;
     g.attributes.chrRow.setX(g.instanceCount++, row);
     for (let i = 0; i < this.indices.length; i++) {
       this.tmp
-        .multiplyMatrices(matrices[this.indices[i]], this.inverse[i])
+        .multiplyMatrices(matrices[this.indices[i]], inverse[i])
         .premultiply(delta)
         .toArray(this.data, (row * chrLimit + i) * 16);
     }

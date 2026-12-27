@@ -58,6 +58,11 @@ export const chrGround: ChrGround = (x, z, _, margin, out) => {
 };
 export const chrLever = chrPoint(-0.25, 1.03, 1.68);
 export const chrEnd = 1.23;
+// Resolve the catalogue before the first edit, including a put and a joint
+// correction submitted in the same job. Later changes keep this fitted rig.
+export function chrDressed(d: ChrDraft, f = d.figure ?? (d.example ? figure(d.example) : undefined)): ChrDraft {
+  return f && d.figure !== f ? { ...d, figure: f, pins: {}, rig: chrRest(d.rig, f) } : d;
+}
 export class ChrActor {
   ground: ChrGround = chrGround;
   readonly pose;
@@ -68,11 +73,11 @@ export class ChrActor {
   constructor(
     readonly draft: ChrDraft,
     readonly lane = 0,
-    readonly figureData: ChrFigure | undefined = draft.example ? figure(draft.example) : undefined,
+    readonly figureData: ChrFigure | undefined = draft.figure ?? (draft.example ? figure(draft.example) : undefined),
   ) {
-    if (figureData) this.draft = { ...draft, rig: chrRest(draft.rig, figureData) };
+    this.draft = chrDressed(draft, figureData);
     this.pose = new ChrPose(this.draft.rig, draft.motion);
-    this.speed = chrClamp(this.pose.walk.length * 1.42, 0.52, 1.18);
+    this.speed = chrClamp(this.pose.walk.length * 1.42, 0.52, 1.18) * (draft.motion.dials.pace ?? 1);
     this.start = -11.8;
   }
   // A fixture path only. The pose has no way to move the traveller or lever.
@@ -120,10 +125,10 @@ export class ChrMeasures {
       const f = pose.walk.feet[i],
         l = pose.rig.legs[i],
         p = pose.joints[l.first + 2].at;
-      const x = p.x - l.sole * f.normal.x,
-        y = p.y - l.sole * f.normal.y,
-        z = p.z - l.sole * f.normal.z;
-      if (f.planted) {
+      const x = p.x - f.rocker.x,
+        y = p.y - f.rocker.y,
+        z = p.z - f.rocker.z;
+      if (f.contact) {
         count++;
         sumX += x;
         sumZ += z;
@@ -132,7 +137,7 @@ export class ChrMeasures {
         this.slipMm = Math.max(this.slipMm, 1000 * Math.hypot(x - a.x, y - a.y, z - a.z));
         this.heightMm = Math.max(this.heightMm, 1000 * Math.abs(y - chrFloor(z)));
       }
-      this.held[i] = f.planted;
+      this.held[i] = f.contact;
     }
     if (count) {
       this.supported++;

@@ -8,6 +8,7 @@ import { chrGround, type ChrActor } from "./character-course.js";
 import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
 
 const chrColor = { Iron: 0x302839, Porcelain: 0xffebce, Enamel: 0x157978, Brass: 0xd98a3a, Amber: 0xffca55 };
+const chrRight = new T.Vector3(1, 0, 0);
 const chrUp = new T.Vector3(0, 1, 0);
 const chrFill = (v: T.Vector3, p: ChrPoint) => v.set(p.x, p.y, p.z);
 
@@ -53,11 +54,13 @@ class ChrBinding {
   readonly ground = { at: new T.Vector3(), normal: new T.Vector3() };
   readonly delta = new T.Matrix4();
   readonly final = new T.Matrix4();
+  private inverse?: T.Matrix4[];
   private details = new ChrDetails();
   constructor(
     readonly actor: ChrActor,
     readonly skin?: ChrSkin,
   ) {
+    this.inverse = skin?.bind(actor.pose.rig);
     this.matrices = actor.draft.rig.bones.map(() => new T.Matrix4());
   }
   // A part's local matrix is relative to its pivot in the original model.
@@ -90,6 +93,7 @@ class ChrBinding {
         const f = pose.walk.feet[k];
         this.rotation
           .setFromAxisAngle(chrUp, f.yaw)
+          .multiply(this.align.setFromAxisAngle(chrRight, f.pitch))
           .premultiply(this.align.setFromUnitVectors(chrUp, chrFill(this.v, f.normal)));
       }
       this.matrices[first + 2].makeRotationFromQuaternion(this.rotation).setPosition(chrFill(this.v, j[first + 2].at));
@@ -106,11 +110,11 @@ class ChrBinding {
 
         const radius = f ? Math.max(0.052, legs[i].halfDepth * 1.88) : 0.28;
         if (!f?.planted && !a.ground(f?.at.x ?? a.root.x, f?.at.z ?? a.root.z, a.root.y, 0, this.ground)) continue;
-        const at = f?.planted ? f.at : this.ground.at,
+        const at = f?.planted ? f.shadow : this.ground.at,
           normal = f?.planted ? f.normal : this.ground.normal;
         this.rotation.setFromUnitVectors(chrUp, chrFill(this.a, normal));
         this.v.set(at.x, at.y + 0.0015, at.z);
-        const falloff = f ? Math.max(0, 1 - (f.at.y - at.y) * 4) : 1;
+        const falloff = f ? Math.max(0, 1 - (f.at.y - at.y + a.pose.joints[0].rise) * 4 - Math.abs(f.pitch) * 0.36) : 1;
         this.shadowScale.set(radius * falloff, 1, radius * falloff);
         this.final.compose(this.v, this.rotation, this.shadowScale);
         if (this.frame) this.final.premultiply(this.frame);
@@ -124,7 +128,7 @@ class ChrBinding {
     this.v.set(-l.x, -l.y, -l.z).applyMatrix4(this.delta);
     this.delta.setPosition(this.v.x + r.x, this.v.y + r.y, this.v.z + r.z);
     if (this.frame) this.delta.premultiply(this.frame);
-    if (this.skin) return this.skin.draw(tier, this.matrices, this.delta);
+    if (this.skin) return this.skin.draw(tier, this.matrices, this.delta, this.inverse);
     for (let i = 0; i < this.parts.length; i++) {
       const p = this.parts[i];
       if (tier === 3 && p.small) continue;

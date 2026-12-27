@@ -1,3 +1,4 @@
+import { chrDressed } from "./character-course.js";
 import { chrDraft, ChrStudio, type ChrCommand } from "./character-commands.js";
 import type { Model, Part } from "./studio-model.js";
 
@@ -116,26 +117,7 @@ export function chrExample(name: ChrName) {
       band("Hat ribbon", gold, 0, head + 63, 0, w + 25, 15);
       ball("Hat pin", light, 45, head + 68, small ? 84 : 68, 21);
     }
-    if (name === "villager")
-      steps.push(
-        {
-          do: "add",
-          block: {
-            kind: "hold",
-            bone: "hand0",
-            point: { x: -0.59, y: 1.47, z: 0.24 },
-            axis: "x",
-            strength: 1,
-            phase: 0,
-            tempo: 1,
-            when: "greeting",
-          },
-        },
-        {
-          do: "add",
-          block: { kind: "swing", bone: "elbow0", axis: "z", strength: 0.48, phase: 0, tempo: 2, when: "greeting" },
-        },
-      );
+    if (name === "villager") steps.push({ do: "gesture", name: "wave" });
     else {
       steps.push({ do: "manner", name: small ? "hurried" : "careful" });
       steps.push(
@@ -240,9 +222,11 @@ export function chrExample(name: ChrName) {
       block: { kind: "swing", bone: "head", axis: "z", strength: 0.11, tempo: 0.65, phase: 0, when: "always" },
     });
   }
+  if (name === "villager") steps.push({ do: "dial", name: "rate", value: 0.8 });
+  if (name === "dog") steps.push({ do: "dial", name: "ground", value: -0.09 }, { do: "dial", name: "rate", value: 1.29 });
   const studio = new ChrStudio(chrDraft(model, scale));
   const result = studio.run(steps);
   if (!result.ok) throw Error(name + " — " + result.error);
   studio.current.example = name;
-  return studio.current;
+  return chrDressed(studio.current);
 }

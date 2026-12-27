@@ -31,6 +31,7 @@ export class ChrPose {
   readonly layers;
   readonly hands;
   readonly pelvis;
+  private edge = { at: chrPoint(), normal: chrPoint() };
   private pole = chrPoint();
   private goal = chrPoint();
   private shift = 0;
@@ -67,6 +68,10 @@ export class ChrPose {
       elapsed: 0,
     }));
     this.hovering = rig.legs.length ? 0 : 0.35;
+  }
+  play() {
+    this.greeting = 1.45;
+    for (let i = 0; i < this.layers.length; i++) if (this.layers[i].b.when === "greeting") this.layers[i].elapsed = 0;
   }
   reset() {
     this.walk.fresh = true;
@@ -106,7 +111,7 @@ export class ChrPose {
         h.request = 1;
       }
     }
-    if (intent.greet && !this.greeted) this.greeting = 1.45;
+    if (intent.greet && !this.greeted) this.play();
     this.greeted = !!intent.greet;
     this.greeting = Math.max(0, this.greeting - dt);
     let look = 1;
@@ -124,15 +129,21 @@ export class ChrPose {
       layer.elapsed = active ? layer.elapsed + dt * w.gait.frequency : 0;
       const on = active && (!sustained || layer.elapsed >= v.phase);
       layer.weight += ((on ? 1 : 0) - layer.weight) * Math.min(1, dt * 12 * (sustained ? v.tempo : 1));
+      if (!on && layer.weight < 0.0001) layer.weight = 0;
       const strength = v.strength * layer.weight;
-      const phase = (v.when === "moving" ? this.cycles + w.phase : this.time) * v.tempo + v.phase;
+      const phase =
+        (v.when === "moving" ? this.cycles + w.phase : v.when === "greeting" ? 1.45 - this.greeting : this.time) * v.tempo +
+        v.phase;
       const wave = Math.sin(chrTau * phase);
       switch (v.kind) {
         case "swing":
           d.turn[v.axis] += wave * strength;
           break;
         case "bounce":
-          d.rise += 0.08 * strength * (1 - wave);
+          d.rise +=
+            v.when === "greeting"
+              ? 0.16 * strength * Math.sin(Math.PI * chrClamp(phase * 1.35, 0, 1)) ** 2
+              : 0.08 * strength * (1 - wave);
           break;
         case "follow":
           break; // Sample the parent after all direct contributions.
@@ -166,10 +177,24 @@ export class ChrPose {
     }
     const stride = chrTau * w.phase,
       energy = Math.min(1, w.speed * 1.8);
-    const twist = energy * Math.cos(stride) * 0.095 * m.sway;
+    const biped = r.legs.length === 2 && r.legs[0].halfDepth > 0;
+    const twist = energy * Math.cos(stride) * (biped ? -0.145 : 0.075) * m.sway;
+    if (biped) {
+      j[0].turn.z += 0.047 * energy * Math.sin(stride);
+      j[1].turn.z -= 0.033 * energy * Math.sin(stride);
+      j[1].turn.x += energy * (0.041 + 0.017 * Math.cos(2 * stride));
+    }
     j[0].turn.y -= twist;
     j[1].turn.y += twist * 1.22;
-    j[1].turn.x += w.lean;
+    j[1].turn.x += w.lean + energy * (0.095 * (m.weight ?? 0) + 0.08 * (m.limp ?? 0) * Math.sin(stride));
+    // Lean into a world-space reach, easing back as that hand lets go.
+    for (let i = 0; i < this.hands.length; i++) {
+      const h = this.hands[i],
+        shoulder = b[r.arms[i].first].rest;
+      if (h.weight <= 0) continue;
+      const forward = (h.target.z - root.z) * c + (h.target.x - root.x) * s - shoulder.z;
+      j[1].turn.x += 0.22 * h.weight * chrClamp((forward - 0.25) / 0.2, 0, 1);
+    }
     if (r.legs.length === 4) {
       const flex = 0.072 * energy * Math.sin(2 * stride);
       j[0].turn.x -= flex;
@@ -204,7 +229,7 @@ export class ChrPose {
       }
     this.shift +=
       ((count ? chrClamp(support / count, -0.12, 0.12) * energy * m.sway * 0.37 : 0) - this.shift) * Math.min(1, dt * 13);
-    const sway = this.shift;
+    const sway = this.shift + 0.025 * energy * (m.limp ?? 0) * Math.sin(stride);
     const hipTurn = j[0].turn.y,
       hs = Math.sin(root.yaw + hipTurn),
       hc = Math.cos(root.yaw + hipTurn);
@@ -213,7 +238,11 @@ export class ChrPose {
       : moving
         ? 0.018 * Math.min(1, w.speed) * Math.cos(2 * chrTau * w.phase) - w.drop
         : 0;
-    let y = root.y + base.y + bob + j[0].rise;
+    const jump = j[0].rise;
+    const natural = biped || r.legs.length === 4;
+    let y = root.y + base.y + (natural ? (biped ? 0.032 : 0) : bob) + j[0].rise;
+    const lead = chrClamp((w.vz * c + w.vx * s) / Math.max(0.1, w.speed), 0, 1) * energy;
+    let supportY = Infinity;
     const x = root.x + c * sway,
       z = root.z - s * sway;
     // Lower the hips to keep every planted ankle in range, including the lower
@@ -227,11 +256,76 @@ export class ChrPose {
       const hip = j[l.first].at,
         ankle = j[l.first + 2].at;
       chrSet(hip, x + hc * p.x + hs * p.z, p.y - base.y, z + hc * p.z - hs * p.x);
-      const extra = f.planted ? 0 : j[l.first + 2].rise * Math.sin(Math.PI * f.swing);
-      chrSet(ankle, a.x + n.x * l.sole, a.y + n.y * l.sole + extra, a.z + n.z * l.sole);
+      const extra = jump + (f.planted ? 0 : j[l.first + 2].rise * Math.sin(Math.PI * f.swing));
+      // Rotate about the heel on landing and the toe on departure. Store
+      // the offset from the flat sole centre in the same basis as the mesh.
+      const phase = (w.phase + l.phase) % 1,
+        duty = w.gait.duty;
+      // A thick boot already lifts the ankle as it rolls forward.
+      const heel = -0.265,
+        toe = 0.73 / (1 + Math.max(0, 8 * (l.sole - 0.03))),
+        u = f.swing;
+      let pitch = biped
+        ? lead *
+          (f.planted
+            ? heel * (1 - chrEase(Math.min(1, phase / 0.105))) +
+              toe * chrEase(chrClamp((phase / duty - 0.767) / 0.233, 0, 1))
+            : toe * (1 - chrEase(Math.min(1, u / 0.56))) + heel * chrEase(chrClamp((u - 0.68) / 0.32, 0, 1)))
+        : 0;
+      // A tipped boot can catch the face of the next stair even when
+      // the whole flat sole fits. Keep it level beside a higher tread.
+      if (pitch) {
+        const margin = Math.sign(pitch) * (l.halfDepth + 2 * l.sole * Math.abs(Math.sin(pitch)));
+        const dx = Math.sin(f.yaw) * margin,
+          dz = Math.cos(f.yaw) * margin;
+        if (ground(a.x + dx, a.z + dz, a.y, 0, this.edge) && this.edge.at.y > a.y - (dx * n.x + dz * n.z) / n.y + 0.002)
+          pitch = 0;
+      }
+      f.pitch = pitch;
+      const pivot = pitch < 0 ? (l.heel ?? -Math.max(0, l.halfDepth - 0.006)) : (l.toe ?? Math.max(0, l.halfDepth - 0.006));
+      let ds = pivot * (1 - Math.cos(pitch)) + l.sole * Math.sin(pitch);
+      let up = pivot * Math.sin(pitch) + l.sole * Math.cos(pitch);
+      if (l.roll) {
+        const u = 32 + pitch * 32,
+          j = Math.floor(u),
+          t = u - j;
+        up = l.roll.up[j] * (1 - t) + l.roll.up[j + 1] * t;
+        ds = l.roll.along[j] * (1 - t) + l.roll.along[j + 1] * t;
+      }
+      const fx = Math.sin(f.yaw),
+        fz = Math.cos(f.yaw),
+        dot = n.x * fx + n.z * fz;
+      const v = chrSet(
+        f.rocker,
+        n.x * up + ds * (fx - (n.x * dot) / (1 + n.y)),
+        n.y * up - ds * dot,
+        n.z * up + ds * (fz - (n.z * dot) / (1 + n.y)),
+      );
+      chrSet(ankle, a.x + v.x, a.y + v.y + extra, a.z + v.z);
+      f.contact = f.planted && jump < 0.0001;
+      // Centre the soft shadow towards the load-bearing edge as the
+      // unsupported end rises. Its offset is tangent to the tread.
+      const offset = pivot * chrClamp(Math.abs(pitch) * 2, 0, 1) * 0.72;
+      chrSet(
+        f.shadow,
+        a.x + offset * (fx - (n.x * dot) / (1 + n.y)),
+        a.y - offset * dot,
+        a.z + offset * (fz - (n.z * dot) / (1 + n.y)),
+      );
+      if (natural && f.planted) {
+        // Let the supporting leg carry the pelvis through midstance.
+        const load = Math.sin(Math.PI * chrClamp(phase / 0.275, 0, 1));
+        const bend = biped
+          ? 0.077 + 0.209 * load * load * energy + 0.19 * (m.weight ?? 0) + 0.32 * (i === 0 ? (m.limp ?? 0) : 0)
+          : 0.36;
+        const reach2 = l.upper * l.upper + l.lower * l.lower + 2 * l.upper * l.lower * Math.cos(bend);
+        const dy2 = reach2 - (ankle.x - hip.x) ** 2 - (ankle.z - hip.z) ** 2;
+        if (dy2 > 0) supportY = Math.min(supportY, ankle.y + Math.sqrt(dy2) - hip.y);
+      }
       const h = (l.upper + l.lower - 0.00011) ** 2 - (ankle.x - hip.x) ** 2 - (ankle.z - hip.z) ** 2;
       if (h > 0) y = Math.min(y, ankle.y + Math.sqrt(h) - hip.y);
     }
+    if (natural && Number.isFinite(supportY)) y = Math.min(y, supportY);
     if (!first) y = Math.min(y, this.height + dt * 1.2);
     chrSet(this.pelvis, x, (this.height = y), z);
     const chest = j[1],
@@ -241,12 +335,16 @@ export class ChrPose {
       const p = b[i].rest,
         dy = p.y - base.y,
         dz = p.z - base.z;
-      const a = i === 2 ? chest.turn.x : 0;
+      const a = i === 2 || i === 1 ? chest.turn.x : 0;
       const forward = p.z + Math.sin(a) * dy + (Math.cos(a) - 1) * dz;
       chrSet(
         j[i].at,
         x + c * p.x + s * forward,
-        y + dy * Math.cos(a) - dz * Math.sin(a) + j[i].rise + (i === 2 ? chest.rise * 0.75 : 0),
+        y +
+          dy * Math.cos(a) -
+          dz * Math.sin(a) +
+          j[i].rise +
+          (i === 2 ? chest.rise * 0.75 + (biped ? chrClamp((root.y + base.y - y) * 0.32, -0.012, 0.012) : 0) : 0),
         z + c * forward - s * p.x,
       );
     }

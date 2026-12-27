@@ -1,3 +1,4 @@
+import { chrCycle } from "./character-gait.js";
 import { chrSkinProbe } from "./character-probe.js";
 import * as T from "three";
 import type { WorldHandle, WorldKit } from "../../shared/world.js";
@@ -67,6 +68,7 @@ export function chrStage(kit: WorldKit): WorldHandle {
     Object.assign(window, {
       __chrTrial: {
         names: chrNames,
+        cycle: () => chrCycle(),
         skin: () => chrSkinProbe(renderer),
         open: () => panel.open(),
         state: () => panel.company.members.map((m) => ({ id: m.id, mode: m.mode, name: m.name })),

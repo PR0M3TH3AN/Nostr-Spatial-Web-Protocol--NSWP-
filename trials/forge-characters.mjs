@@ -81,6 +81,9 @@ try {
   }
   report.live = await page.evaluate(() => window.__nswpTest.drawn?.());
   for (const count of [1, 8, 24]) report.cost.push(await page.evaluate((n) => window.__chrTrial.cost(n), count));
+  const { svg, ...gait } = await page.evaluate(() => window.__chrTrial.cycle());
+  writeFileSync(join(folder, "character-knee.svg"), svg);
+  report.gait = gait;
   report.skin = await page.evaluate(() => window.__chrTrial.skin());
   if (report.skin.draws !== 3) errors.push("Expected three shared skin draws.");
   const names = await page.evaluate(() => window.__chrTrial.names);
@@ -110,6 +113,13 @@ try {
   await page.evaluate(() => window.__chrTrial.open());
   await page.waitForTimeout(650);
   await page.screenshot({ path: join(folder, "characters-panel.png") });
+  if (!report.emulated) {
+    const file = page.locator('aside[aria-label="Characters"] [data-id="chr-file"]');
+    const bounds = await file.boundingBox();
+    const bar = await page.evaluate(() => window.__nswpTest.controls.cover().bottom);
+    report.fileClearancePx = bounds ? 720 - Math.max(112, bar) - bounds.y - bounds.height : -1;
+    if (report.fileClearancePx < 0) errors.push("File button meets the bottom bar");
+  }
   const run = async (id) => {
     const ok = await page.evaluate((id) => window.__nswpTest.controls.run(id), id);
     if (!ok) throw Error("Missing character action " + id);
@@ -122,6 +132,24 @@ try {
     await page.waitForFunction((mode) => window.__chrTrial.state()[6].mode === mode, mode);
   }
   await page.screenshot({ path: join(folder, "characters-choices.png") });
+  await run("chr-joints");
+  await page.waitForTimeout(160);
+  await page.screenshot({ path: join(folder, "characters-joints.png") });
+  await run("chr-joint-y1");
+  await page.waitForTimeout(140);
+  await page.screenshot({ path: join(folder, "characters-joints-raised.png") });
+  await run("chr-undo");
+  await run("chr-movement");
+  await run("chr-walk-2");
+  await run("chr-dial-limp1");
+  await page.waitForTimeout(570);
+  await page.screenshot({ path: join(folder, "characters-movement.png") });
+  await run("chr-gesture-wag");
+  await run("chr-when-press");
+  await run("chr-play");
+  if (!report.emulated) await page.locator('aside[aria-label="Characters"] [data-id="chr-play"]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(370);
+  await page.screenshot({ path: join(folder, "characters-when.png") });
   report.maxSlipMm = Math.max(...report.steps.map((s) => s.slipMm));
   report.maxHeightMm = Math.max(...report.steps.map((s) => s.heightMm));
   report.reachMm = report.steps.find((s) => s.name === "villager").reachMm;

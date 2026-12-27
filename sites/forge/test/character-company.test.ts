@@ -105,3 +105,55 @@ it("starts all six on the lawn with one follower and draws their live poses", ()
   cast.dispose();
   yard.dispose();
 });
+
+it("schedules a single greeting per approach and a fresh one after departure", () => {
+  const room = new ChrCompany(),
+    guest = { ...chrGuest, head: chrPoint(0, 1.6, 4) };
+  const result = room.run(
+    [
+      { do: "put", name: "villager", at: chrHere },
+      { do: "edit", id: 1, steps: [{ do: "when", trigger: "near" }] },
+    ],
+    "a",
+    [guest],
+  );
+  expect(result.ok).toBe(true);
+  const a = room.actors[0];
+  function frames(n: number, z: number) {
+    guest.head.z = z;
+    for (let t = 0; t < n; t++) {
+      room.advance([guest]);
+      a.pose.step(a.root, 1 / 72, room.ground, a.input);
+    }
+    return a.pose.hands[0].weight;
+  }
+  expect(frames(90, 5)).toBe(0);
+  expect(frames(52, 2)).toBeGreaterThan(0.9);
+  expect(frames(190, 2)).toBe(0);
+  expect(frames(50, 2)).toBe(0);
+  frames(10, 5);
+  expect(frames(52, 2)).toBeGreaterThan(0.9);
+});
+it("checks an entire movement edit before applying it and undoes it as a unit", () => {
+  const room = new ChrCompany();
+  room.run([chrDog], "a", chrPeople);
+  const d = room.members[0].draft;
+  const job: ChrOrder = {
+    do: "edit",
+    id: 1,
+    steps: [
+      { do: "dial", name: "limp", value: 0.3 },
+      { do: "gesture", name: "wag" },
+      { do: "when", trigger: "often" },
+    ],
+  };
+  expect(
+    room.run([job, { do: "edit", id: 1, steps: [{ do: "dial", name: "weight", value: 3 }] }], "a", chrPeople),
+  ).toMatchObject({ ok: false, step: 1, nothingChanged: true });
+  expect(room.members[0].draft).toBe(d);
+  expect(room.run([job], "a", chrPeople).ok).toBe(true);
+  expect(room.members[0].draft.when).toBe("often");
+  expect(room.members[0].draft.motion.dials.limp).toBe(0.3);
+  expect(room.undo()).toBe(true);
+  expect(room.members[0].draft).toBe(d);
+});

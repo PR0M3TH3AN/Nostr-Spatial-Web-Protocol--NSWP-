@@ -5,9 +5,10 @@ import {
   type ChrPoint,
   type ChrRoot,
 } from "../../../packages/sdk/src/characters/index.js";
+import { chrImport } from "./character-import.js";
 import { ChrActor, chrStep } from "./character-course.js";
 import { chrExample, chrNames, type ChrName } from "./character-examples.js";
-import { chrDraft, ChrStudio, type ChrDraft } from "./character-commands.js";
+import { chrDraft, ChrStudio, type ChrCommand, type ChrDraft } from "./character-commands.js";
 import type { Model } from "./studio-model.js";
 
 export type ChrVisitor = { session: string; head: ChrPoint };
@@ -15,7 +16,10 @@ export const chrModes = { stay: "Stays here", roam: "Walks around", follow: "Fol
 export type ChrMode = keyof typeof chrModes;
 export type ChrOrder =
   | { do: "put"; name: ChrName; at: ChrRoot }
+  | { do: "import"; glb: Uint8Array | number[]; at: ChrRoot | ChrRoot[] }
   | { do: "bring"; model: Model; at: ChrRoot }
+  | { do: "edit"; id: number; steps: ChrCommand[] }
+  | { do: "play"; id: number }
   | { do: "knee"; id: number; at: ChrPoint; mirror: boolean }
   | { do: "accept" | "keep" | "remove"; id: number }
   | { do: "mode"; id: number; mode: ChrMode };
@@ -30,6 +34,7 @@ type ChrMember = {
   distance: number;
   age: number;
   near: boolean;
+  cue: boolean;
   radius: number;
   preview: boolean;
   question: "knee" | "piece" | null;
@@ -53,6 +58,7 @@ export class ChrCompany {
       const prior = this.members.findIndex((v) => v.id === m.id && v.draft === m.draft);
       if (prior >= 0) return this.actors[prior];
       const actor = new ChrActor(m.draft);
+      m.draft = actor.draft;
       actor.ground = this.ground;
       Object.assign(actor.root, m.at);
       return actor;
@@ -92,39 +98,53 @@ export class ChrCompany {
       if (!chrSession(who) || !visitors.some((v) => v.session === who)) throw Error("Choose a visitor still here.");
       const members = this.members.map((m) => ({ ...m, at: { ...m.at }, home: { ...m.home } }));
       for (const cmd of orders) {
-        if (cmd?.do === "put" || cmd?.do === "bring") {
-          const preview = cmd.do === "bring";
-          chrFields(cmd, preview ? "do model at" : "do name at");
+        if (cmd?.do === "put" || cmd?.do === "bring" || cmd?.do === "import") {
+          const preview = cmd.do !== "put";
+          chrFields(cmd, cmd.do === "import" ? "do glb at" : preview ? "do model at" : "do name at");
           if (members.length >= 24) throw Error("Remove a character first. This preview fits 24.");
-          chrFields(cmd.at, "x y z yaw");
-          const at = { x: cmd.at.x, y: cmd.at.y, z: cmd.at.z, yaw: cmd.at.yaw };
-          if (
-            ![at.x, at.y, at.z, at.yaw].every((v) => Number.isFinite(v) && Math.abs(v) <= 1000) ||
-            !this.ground(at.x, at.z, at.y, 0, this.support)
-          )
-            throw Error("Choose a clear place on the ground.");
-          at.y = this.support.at.y;
+          // A file is decoded once, even if a crowded yard requires several
+          // candidate locations. Check every requested position before placing.
+          const places: ChrRoot[] = cmd.do === "import" && Array.isArray(cmd.at) ? cmd.at : [cmd.at];
+          if (!places.length || places.length > 20) throw Error("Choose 1 to 20 possible places.");
+          for (const p of places) {
+            chrFields(p, "x y z yaw");
+            if (![p.x, p.y, p.z, p.yaw].every((v) => Number.isFinite(v) && Math.abs(v) <= 1000))
+              throw Error("Choose a position within the yard.");
+          }
           if (!preview && !chrNames.includes(cmd.name)) throw Error("Choose " + chrNames.join(", ") + ".");
-          const draft = preview ? chrDraft(cmd.model) : chrExample(cmd.name);
+          const draft =
+            cmd.do === "import"
+              ? chrImport(cmd.glb, "import-" + next)
+              : cmd.do === "bring"
+                ? chrDraft(cmd.model)
+                : chrExample(cmd.name);
           if (preview && draft.model.parts.some((p) => p.stamp || p.recipe))
             throw Error("Separate solids and remove particle stamps before trying this model.");
           const radius = Math.max(
-            0.2,
+            draft.figure ? Math.max(0.2, draft.figure.height * 0.19) : 0.2,
             ...draft.model.parts.map(
               (p) => (Math.max(Math.abs(p.x) + p.width / 2, Math.abs(p.z) + p.depth / 2) * draft.scale) / 1000,
             ),
           );
-          if (
-            visitors.some((v) => Math.hypot(v.head.x - at.x, v.head.z - at.z) < radius + chrClearance) ||
-            members.some((m) => Math.hypot(m.at.x - at.x, m.at.z - at.z) < radius + m.radius)
-          )
-            throw Error("Choose a clear space a little further away.");
-          if (!this.ground(at.x, at.z, at.y, radius, this.support)) throw Error("Choose a clear space for the whole body.");
+          let at: ChrRoot | undefined;
+          for (const p of places) {
+            if (
+              visitors.some((v) => Math.hypot(v.head.x - p.x, v.head.z - p.z) < radius + chrClearance) ||
+              members.some((m) => Math.hypot(m.at.x - p.x, m.at.z - p.z) < radius + m.radius)
+            )
+              continue;
+            if (!this.ground(p.x, p.z, p.y, 0, this.support)) continue;
+            const y = this.support.at.y;
+            if (!this.ground(p.x, p.z, y, radius, this.support)) continue;
+            at = { x: p.x, y, z: p.z, yaw: p.yaw };
+            break;
+          }
+          if (!at) throw Error("Choose a clear space for the whole body.");
           const id = next++;
           created.push(id);
           members.push({
             id,
-            name: preview ? "My model" : cmd.name,
+            name: cmd.do === "put" ? cmd.name : cmd.do === "import" ? "My character" : "My model",
             draft,
             mode: "stay",
             owner: null,
@@ -133,6 +153,7 @@ export class ChrCompany {
             distance: 0.65,
             age: 0,
             near: false,
+            cue: false,
             radius,
             preview,
             question: !preview
@@ -146,8 +167,42 @@ export class ChrCompany {
         } else {
           const m = members.find((v) => v.id === cmd?.id);
           if (!m) throw Error("Choose a character still here.");
-          chrFields(cmd, cmd.do === "knee" ? "do id at mirror" : cmd.do === "mode" ? "do id mode" : "do id");
+          chrFields(
+            cmd,
+            cmd.do === "edit"
+              ? "do id steps"
+              : cmd.do === "knee"
+                ? "do id at mirror"
+                : cmd.do === "mode"
+                  ? "do id mode"
+                  : "do id",
+          );
           switch (cmd.do) {
+            case "play":
+              if (!m.draft.gesture) throw Error("Choose a movement before trying it.");
+              m.cue = true;
+              break;
+            case "edit": {
+              const studio = new ChrStudio(m.draft);
+              const answer = studio.run(cmd.steps);
+              if (!answer.ok) throw Error(answer.error);
+              m.draft = studio.current;
+              if (cmd.steps.some((s: ChrCommand) => s.do === "model")) {
+                if (m.draft.model.parts.some((p) => p.stamp || p.recipe))
+                  throw Error("Separate solids and remove particle stamps first.");
+                m.radius = Math.max(
+                  0.2,
+                  ...m.draft.model.parts.map(
+                    (p) => (Math.max(Math.abs(p.x) + p.width / 2, Math.abs(p.z) + p.depth / 2) * m.draft.scale) / 1000,
+                  ),
+                );
+                m.question = m.draft.rig.legs.length && m.draft.rig.confidence < 90 && !m.draft.pins.knee0 ? "knee" : null;
+              }
+              if (cmd.steps.some((s: ChrCommand) => s.do === "when")) m.cue = false;
+              else if (cmd.steps.some((s: ChrCommand) => s.do === "gesture")) m.cue = true;
+              if (m.preview) m.distance = 0.65;
+              break;
+            }
             case "remove":
               members.splice(members.indexOf(m), 1);
               break;
@@ -177,7 +232,7 @@ export class ChrCompany {
               m.preview = false;
               break;
             default:
-              throw Error("Choose put, bring, mode, knee, accept, keep or remove.");
+              throw Error("Choose put, bring, import, edit, play, mode, knee, accept, keep or remove.");
           }
         }
         step++;
@@ -236,8 +291,14 @@ export class ChrCompany {
         Object.assign(m.home, p);
       }
       a.input.look = nearest;
+      const wasNear = m.near;
       m.near = near < (m.near ? 3.5 : 2.8);
-      a.input.greet = m.near;
+      // Latch the edge here. Reduced-distance poses can skip this frame.
+      const pulse = m.draft.when === "press" ? false : m.draft.when === "often" ? m.age % 8 < chrStep : m.near && !wasNear;
+      if (m.cue || pulse) {
+        a.pose.play();
+        m.cue = false;
+      }
       let dx = 0,
         dz = 0,
         left = 0;

@@ -105,7 +105,7 @@ export function chrPropose(model: Model, scale: number): ChrRig {
       at(thigh?.x ?? x, hy, thigh?.z ?? z),
       at(x, kneeY, z),
       at(foot.x, foot.y, foot.z),
-      wide ? chrPoint(sign, 1, 0) : chrPoint(0, 0, rear ? -1 : 1),
+      wide ? chrPoint(sign, 1, 0) : chrPoint(0, 0, feet.length === 4 && !rear ? -1 : 1),
       (foot.height * unit) / 2,
       (Math.max(foot.depth, foot.width) * unit) / 2 + 0.006,
     );
@@ -195,6 +195,10 @@ export function chrFit(rig: ChrRig, model: Model, scale: number) {
     const sole = parts.reduce((lowest, p) => (chrBottom(p) < chrBottom(lowest) ? p : lowest));
     leg.sole = ankle.y - (chrBottom(sole) - origin.y) * unit;
     if (leg.sole < 0) throw Error("Place the ankle above the bottom of the foot.");
+    const offset = sole.z * unit - ankle.z;
+    const radius = (sole.depth * unit) / 2;
+    leg.heel = offset - radius;
+    leg.toe = offset + radius;
     leg.halfDepth =
       (Math.max(sole.depth, sole.width) * unit) / 2 +
       0.006 +

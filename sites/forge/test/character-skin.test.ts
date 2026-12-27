@@ -27,7 +27,14 @@ function chrFixture(): ChrFigure {
     joint: new Uint8Array([1, 2, 0, 0, 2, 0, 0, 0, 16, 0, 0, 0]),
     weight: new Uint8Array([128, 127, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]),
   });
-  return { id: "villager", height: 2, joints, levels: [level(), level(), level()], materials: [{ roughness: 0.4 }] };
+  return {
+    id: "villager",
+    forward: "-Z",
+    height: 2,
+    joints,
+    levels: [level(), level(), level()],
+    materials: [{ roughness: 0.4 }],
+  };
 }
 it("poses eight copies from model pivots and shares one draw per occupied level", () => {
   const f = chrFixture(),
@@ -103,4 +110,27 @@ it("changes levels at four and twelve metres and measures the supplied sole", ()
   expect([...cast.tiers]).toEqual([0, 1, 1, 2, 3]);
   expect(cast.batch.skins[0].meshes.map((m) => m.geometry.instanceCount)).toEqual([1, 2, 2]);
   cast.dispose();
+});
+
+it("keeps two independent rest pivots on one shared skin", () => {
+  const f = chrFixture(),
+    a = new ChrActor(chrExample("villager"), 0, f);
+  const d = { ...a.draft, rig: structuredClone(a.draft.rig) };
+  d.rig.bones[5].rest.z += 0.03;
+  const b = new ChrActor(d),
+    batch = new ChrBatch([a, b]);
+  batch.begin();
+  for (const [i, actor] of [a, b].entries()) {
+    const r = actor.pose.rig;
+    for (const [j, bone] of r.bones.entries())
+      batch.bindings[i].matrices[j].makeTranslation(bone.rest.x, bone.rest.y, bone.rest.z);
+    batch.draw(i, 0);
+  }
+  batch.finish();
+  expect(batch.skins).toHaveLength(1);
+  const data = batch.skins[0].data;
+  const first = new T.Matrix4().fromArray(data, 16 * 5);
+  const next = new T.Matrix4().fromArray(data, 16 * (32 + 5));
+  expect(first.elements).toEqual(next.elements);
+  batch.dispose();
 });

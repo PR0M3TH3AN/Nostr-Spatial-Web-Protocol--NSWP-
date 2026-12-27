@@ -102,3 +102,94 @@ it("asks once before applying a mode to several copies and undoes them together"
   await press("chr-undo");
   expect(panel.company.members.map((m) => m.mode)).toEqual(["stay", "stay"]);
 });
+
+it("shows what the dog is doing and adjusts a pair of knees through the wrist actions", async () => {
+  const { kit, controls, press } = chrKit();
+  const panel = chrPanel(kit);
+  panel.update(0.02);
+  await press("fg-studio-characters");
+  await press("chr-put-dog");
+  await press("chr-mode-follow");
+  const items = () => controls.view().sections.find((s) => s.id === "characters")!.items;
+  expect(items().find((t) => t.id === "chr-title")?.label).toBe("Dog · Follows me");
+  await press("chr-joints");
+  expect(items().find((t) => t.id === "chr-joint-picture")?.label).toBe("Right front knee");
+  const before = panel.company.actors[0].pose.rig.bones[5].rest.y;
+  await press("chr-joint-y1");
+  for (const i of [5, 8]) expect(panel.company.actors[0].pose.rig.bones[i].rest.y).toBeCloseTo(before + 0.01);
+  await press("chr-undo");
+  expect(panel.company.actors[0].pose.rig.bones[5].rest.y).toBeCloseTo(before);
+  await press("chr-mirror");
+  await press("chr-joint-y-1");
+  expect(panel.company.actors[0].pose.rig.bones[8].rest.y).toBeCloseTo(before);
+  await press("chr-next");
+  expect(items().find((t) => t.id === "chr-joint-picture")?.label).toBe("Right front ankle");
+  await press("chr-back");
+  expect(items().find((t) => t.id === "chr-select-0")?.label).toBe("Dog · Follows me");
+});
+
+it("changes a walk, offers suitable movements and plays a manual greeting only on request", async () => {
+  const { kit, controls, press } = chrKit();
+  const panel = chrPanel(kit);
+  panel.update(0.02);
+  await press("fg-studio-characters");
+  await press("chr-put-villager");
+  const actor = () => panel.company.actors[0],
+    original = actor().speed;
+  await press("chr-movement");
+  const items = () => controls.view().sections.find((s) => s.id === "characters")!.items;
+  expect(items().some((t) => t.label === "Wave")).toBe(true);
+  expect(items().some((t) => t.label === "Wag")).toBe(false);
+  await press("chr-walk-2");
+  await press("chr-dial-pace-1");
+  await press("chr-dial-weight1");
+  await press("chr-dial-limp1");
+  expect(actor().speed).toBeLessThan(original * 0.55);
+  expect(actor().draft.motion.dials).toMatchObject({ limp: 0.1, weight: 0.6, pace: 0.44 });
+  await press("chr-gesture-wave");
+  await press("chr-gesture-hand");
+  expect(items().find((t) => t.id === "chr-when")?.label).toBe("When?");
+  await press("chr-when-press");
+  for (let i = 0; i < 160; i++) panel.update(1 / 72);
+  expect(actor().pose.hands[1].weight).toBe(0);
+  await press("chr-play");
+  for (let i = 0; i < 45; i++) panel.update(1 / 72);
+  expect(actor().pose.hands[1].weight).toBeGreaterThan(0.9);
+  for (let i = 0; i < 180; i++) panel.update(1 / 72);
+  expect(actor().pose.hands[1].weight).toBe(0);
+  await press("chr-undo");
+  expect(actor().draft.when).toBe("near");
+});
+
+it("keeps a Studio model linked through Shape, bringing back its walk and joint corrections", async () => {
+  const { kit, controls, press } = chrKit();
+  const model = chrExample("dog").model;
+  const f = {
+    group: new T.Group(),
+    groundOffset: 0,
+    blockout: { state: {}, bodyClear: () => true },
+    reviewWorld: () => "one",
+    view: { active: true },
+    bench: { active: true, draft: { model } },
+    recipe: () => ({}),
+    footing: () => 0,
+    closeStudio: vi.fn(),
+  } as unknown as Forge;
+  controls.addSection({ id: "forge", label: "Editor" });
+  controls.add({ id: "fg-tab-studio", section: "forge", label: "Studio", act() {} });
+  const panel = chrPanel(kit, f);
+  panel.show(true);
+  await press("chr-joints");
+  await press("chr-joint-y1");
+  await press("chr-movement");
+  await press("chr-dial-limp1");
+  await press("chr-shape");
+  const next = structuredClone(model);
+  next.parts.find((p) => p.name === "Thigh")!.height += 5;
+  f.bench!.draft.model = next;
+  panel.show(true);
+  expect(panel.company.members).toHaveLength(1);
+  expect(panel.company.members[0].draft.model).toEqual(next);
+  expect(panel.company.actors[0].draft.motion.dials.limp).toBe(0.1);
+  expect(panel.company.actors[0].draft.pins.knee0).toBeDefined();
+});

@@ -8,13 +8,13 @@ export const chrManners = {
   hurried: { rate: 0.85, lift: 0.7, ground: -0.04, sway: 1.3, arms: 1.4 },
   sneaking: { rate: 1.25, lift: 0.5, ground: 0.1, sway: 0.3, arms: 0.3 },
 };
-export type ChrDials = typeof chrManners.plain;
+export type ChrDials = typeof chrManners.plain & { weight?: number; limp?: number; pace?: number };
 export type ChrRoot = ChrPoint & { yaw: number };
 export type ChrGait = { frequency: number; duty: number; travel: number };
 export const chrEase = (t: number) => t * t * (3 - 2 * t);
 export function chrGait(g: ChrGait, speed: number, length: number, m: ChrDials) {
   const scale = Math.sqrt(0.92 / length);
-  g.frequency = (0.7 + 0.4 * speed) * scale * m.rate;
+  g.frequency = (0.7 + 0.4 * speed) * scale * m.rate * Math.sqrt(m.pace ?? 1);
   g.duty = chrClamp(0.62 - 0.24 * chrEase(chrClamp((speed * scale * scale - 1.6) / 1.4, 0, 1)) + m.ground, 0.3, 0.75);
   g.travel = (speed * g.duty) / g.frequency;
 }
@@ -105,8 +105,12 @@ export class ChrWalk {
       goal: chrSupport(),
       swing: 0,
       planted: true,
+      contact: true,
+      shadow: chrPoint(),
       yaw: 0,
       fromYaw: 0,
+      pitch: 0,
+      rocker: chrPoint(),
     }));
     this.length = rig.legs.length ? Math.min(...rig.legs.map((c) => c.upper + c.lower)) : 0.7;
     this.radius = Math.max(
@@ -155,8 +159,14 @@ export class ChrWalk {
       const leg = this.rig.legs[i],
         foot = this.feet[i],
         home = this.rig.bones[leg.first + 2].rest;
-      const x = r.x + home.x * c + home.z * s,
-        z = r.z + home.z * c - home.x * s;
+      const trot = this.feet.length === 4;
+      // An ankle in a sculpted rest pose may trail the hips considerably.
+      // Centre its stride on the hip, preserving the width between the feet.
+      const pivot = this.rig.bones[leg.first].rest;
+      const lateral = trot ? pivot.x : home.x;
+      const forward = trot || leg.roll ? pivot.z : home.z;
+      const x = r.x + lateral * c + forward * s,
+        z = r.z + forward * c - lateral * s;
       if (this.fresh) {
         foot.planted = ground(x, z, r.y, leg.halfDepth, foot);
         foot.swing = 0;
@@ -174,7 +184,10 @@ export class ChrWalk {
         const limit =
           leg.halfDepth > 0 ? Math.max(this.length * 0.58, half + leg.halfDepth) : Math.min(half + 0.12, outOfReach);
         if (
-          moving ? offset < g.duty && (up >= this.feet.length / 2 || away <= limit) : !settle || up >= this.feet.length / 2
+          moving
+            ? offset < g.duty &&
+              ((up >= this.feet.length / 2 && (leg.halfDepth === 0 || away < this.length * 0.74)) || away <= limit)
+            : !settle || up >= this.feet.length / 2
         )
           continue;
         if (moving && offset < g.duty) {
@@ -194,8 +207,11 @@ export class ChrWalk {
           : (offset - g.duty) / (1 - g.duty)
         : Math.min(1, foot.swing + dt / duration);
       const a = foot.swing,
-        k = chrEase(a),
-        lead = moving ? (1 - a) * duration + half / speed : 0;
+        biped = this.feet.length === 2 && leg.halfDepth > 0,
+        k = biped ? chrEase(a + 0.03 * Math.sin(Math.PI * a)) - 0.54 * a ** 4 * (1 - a) * (1 - 0.7 * a ** 12) : chrEase(a),
+        lead = moving
+          ? (1 - a) * duration + (half / speed) * (biped ? 0.84 + chrClamp((leg.sole - 0.03) * 0.46, 0, 0.08) : 1)
+          : 0;
       const to = foot.goal;
       const supported = ground(x + this.vx * lead, z + this.vz * lead, r.y, leg.halfDepth, to);
       if (!supported) chrFlat(x, z, r.y, 0, to);
@@ -214,7 +230,9 @@ export class ChrWalk {
           if (ground(ax + dx, az + dz, r.y, 0, this.floor))
             ay = Math.max(ay, this.floor.at.y + (normal.x * dx + normal.z * dz) / normal.y);
         }
-        ay += Math.sin(Math.PI * a) * (0.115 * this.length * m.lift + Math.abs(p.y - f.y) * 0.75);
+
+        const arc = biped ? Math.sin(Math.PI * a) * (1 - a) * 1.72 : Math.sin(Math.PI * a);
+        ay += arc * (0.115 * this.length * m.lift * (i === 0 ? 1 - 0.48 * (m.limp ?? 0) : 1) + Math.abs(p.y - f.y) * 0.75);
       } else if (supported) {
         foot.planted = true;
         up--;
