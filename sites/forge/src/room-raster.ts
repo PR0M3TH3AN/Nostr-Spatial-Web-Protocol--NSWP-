@@ -216,7 +216,7 @@ export class RoomRaster {
       const lamp=job.lamps[i],{size,start}=roomLayout(i,job.focus);
       if(!lamp?.[3]){this.keys[i+1]="";continue;}
       let skip=-1;
-      if(detail){
+      if(detail && !job.staticRoom){
         const fixed=roomCompact(lamp,this.boxes);
         const dynamic=roomCompact(lamp,job.gates,fixed.best);
         if(dynamic.at>=0){
@@ -242,7 +242,7 @@ export class RoomRaster {
         if(lamp[3])roomBulb(result,i,lamp,job.gates,job.focus,moving[i]);
       });
     }
-    if(job.focus!==undefined){
+    if(job.focus!==undefined && !job.staticRoom){
       for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])roomPenumbra(result,i,job.focus);
     }
     return {room:job.room,pixels:result,compact,window:job.sun?this.window:undefined,aperture:job.sun?this.aperture:undefined,captureAt:roomCaptureAt(job,this.boxes)};

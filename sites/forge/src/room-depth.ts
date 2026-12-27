@@ -8,6 +8,7 @@ export type RoomLamp = [...RoomXYZ, number];
 export type RoomJob = {
   room: number;
   host?:number;
+  staticRoom?:boolean;
   interior?:RoomBounds;
   captureAt?:RoomXYZ;
   focus?:number;
