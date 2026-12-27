@@ -3,7 +3,8 @@ import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
 import {radians,toPlan} from "./voxel/frame.js";
-import {RoomMask,roomMaskPars,maskDark} from "./room-mask.js";
+import {RoomMask,roomMaskPars,maskDark,maskLive} from "./room-mask.js";
+import {NearPass} from "./room-near-pass.js";
 import {original} from "./catalog.js";
 import { H, W, SITES } from "./probe-grid.js";
 import type { Blockout } from "./blockout.js";
@@ -304,7 +305,14 @@ export function roomLightChunk(lights:string) {
   if(roomMask)lights="if(fgRoomOn)fgMaskRead(fgRoomP,fgRoomN);\n"+lights;
   return lights.replace(point,`{
     float visibility=1.;
-    if(fgRoomOn)visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);
+    ${roomMask?`if(fgRoomOn){
+      int lane=fgMaskLane[UNROLLED_LOOP_INDEX],baked=lane<0?${maskLive}:fgMaskCode[lane];
+      if(baked==${maskDark})visibility=0.;
+      else if(baked>=0){
+        visibility=fgMaskChannel(baked);
+        if(visibility>0. && fgMaskBodies[fgMaskRoom]>0)visibility*=fgMaskMoving(fgRoomBulbs[lane].xyz,fgRoomP);
+      }else visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);
+    }`:"if(fgRoomOn)visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);"}
     ${point}
     directLight.color*=mix(1.,visibility,fgRoomFade);
     if(fgRoomOn && fgPaneCount>0 && visibility>0. && directLight.visible){
@@ -392,6 +400,8 @@ export class RoomLight {
   }
   failed=false;
   readonly mask=new RoomMask(()=>this.newWorker());
+  /** A trial times it. Nothing in a world draws it. */
+  readonly near=roomMask?new NearPass():undefined;
   /** Baked lamp shadows instead of live ones. Only in the guard room's tour stop. */
   get baked(){return roomMask && this.mask.wanted;}
   set baked(on:boolean){this.mask.wanted=roomMask && on;}
@@ -845,6 +855,7 @@ export class RoomLight {
       }
       this.mask.update(b,eye,this.live && this.enabled?this.fixed:undefined,b.coatings.shade.contacts.sources.length,this.still,this.astir);
       this.mask.slots(b.roomOwners,this.lamps);
+      this.mask.order(model.parent??model,b.roomLamps);
     }
   }
 

@@ -27,6 +27,9 @@ uniform vec4 fgMaskBody[${maskRooms * maskBodies}],fgMaskHalf[${maskRooms * mask
 vec4 fgMaskSeen=vec4(0.),fgMaskMore=vec4(0.);
 vec3 fgMaskAt=vec3(-1.);
 ivec4 fgMaskCode=ivec4(${maskLive});
+#if NUM_POINT_LIGHTS > 0
+uniform int fgMaskLane[NUM_POINT_LIGHTS];
+#endif
 int fgMaskRoom=0;
 // Once for all lamps. One whole cell out along the face, so that no corner of the blend lies behind it.
 void fgMaskRead(vec3 p,vec3 n){
@@ -126,9 +129,15 @@ export class RoomMask {
     fgMaskCells: { value: Array.from({ length: maskRooms }, () => new T.Vector4(-1, -1, -1, 0)) },
     fgMaskSlots: { value: new Int32Array(maskRooms * roomSlots).fill(maskLive) },
     fgMaskBodies: { value: new Int32Array(maskRooms) },
+    /** For each of three's point lights, in its order, the lamp slot it is. -1: the shader finds that out by its place, for every pixel. */
+    fgMaskLane: { value: new Int32Array(8).fill(-1) },
     fgMaskBody: { value: Array.from({ length: maskRooms * maskBodies }, () => new T.Vector4()) },
     fgMaskHalf: { value: Array.from({ length: maskRooms * maskBodies }, () => new T.Vector4()) },
   };
+  /** A trial's switch: tell the shader which light is which lamp instead of letting it look. */
+  lanes = false;
+  private points: T.PointLight[] = [];
+  private pointsOf?: readonly T.PointLight[];
   /** Asked for. What is drawn may still be live: see `ready` and `why`. */
   wanted = false;
   failed = false;
@@ -229,6 +238,19 @@ export class RoomMask {
       u.fgMaskBodies.value[i] = n;
     }
     return true;
+  }
+
+  /** three hands its visible point lights to the shader in the order in which it meets them. None of ours casts a shadow of its own. */
+  order(root: T.Object3D, slots: readonly T.PointLight[]) {
+    const to = this.uniforms.fgMaskLane.value.fill(-1);
+    if (!this.lanes) return;
+    if (this.pointsOf !== slots || slots.some(l => !this.points.includes(l))) {
+      this.pointsOf = slots;
+      this.points = [];
+      root.traverse(o => { if ((o as T.PointLight).isPointLight) this.points.push(o as T.PointLight); });
+    }
+    let i = 0;
+    for (const light of this.points) if (light.visible && i < to.length) to[i++] = slots.indexOf(light);
   }
 
   /** Which channel each lamp slot reads in each room. A lamp that isn't where it was baked stays live. */

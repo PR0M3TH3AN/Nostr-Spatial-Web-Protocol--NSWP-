@@ -48,7 +48,9 @@ try {
       const p=f.localEye,u=r.uniforms;
       log.push({ms:Math.round(performance.now()-start),frame:k.framesDrawn()-frames,
         x:+p.x.toFixed(3),z:+p.z.toFixed(3),yaw:k.heading(),direct:u.fgRoomOn.value,bounce:u.fgRoomIndirect.value,
-        baked:r.mask?.ready===true,directJob:r.live?.room,indirectJob:r.solved?.room,origin:u.fgRoomOrigin.value.toArray(),
+        baked:r.mask?.ready===true,
+        // Which lamps some room still draws from the live depth map: all of them, unless their shadows are baked there.
+        fromMap:r.mask?.ready===true?[0,1,2,3].map(i=>r.mask.uniforms.fgMaskSlots.value.some((v,j)=>j%4===i&&v===-1&&r.mask.uniforms.fgMaskCells.value[j>>2].x>0)):undefined,directJob:r.live?.room,indirectJob:r.solved?.room,origin:u.fgRoomOrigin.value.toArray(),
         prior:u.fgRoomPrior?.value.toArray(),progress:r.fieldProgress,
         bulb:u.fgRoomBulbs.value.map(v=>v.toArray()),gain:u.fgRoomGain?.value.toArray(),job:r.reflectionJob?.room,focus:r.reflectionJob?.focus});
       requestAnimationFrame(tick);
@@ -105,9 +107,10 @@ try {
   const dark=data.log[0].bulb.map((_,slot)=>{
     let start,peak=0;
     for(const r of data.log) {
-      if(r.bulb[slot][3]<0)start??=r.ms;
+      const waits=r.bulb[slot][3]<0&&(r.fromMap?.[slot]??true);
+      if(waits)start??=r.ms;
       if(start!==undefined)peak=Math.max(peak,r.ms-start);
-      if(r.bulb[slot][3]>=0)start=undefined;
+      if(!waits)start=undefined;
     }
     return peak;
   });

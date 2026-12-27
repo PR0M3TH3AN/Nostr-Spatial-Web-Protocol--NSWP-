@@ -52,3 +52,9 @@ Open the address it prints, with `?tour=guard` after it, on the same Wi-Fi, and 
 In VR: Travel, "Time lamp shadows". It bakes, then runs live, baked, none, none, baked, live, ten seconds each. From a local address it can
 say frames a second and the longest wait. Graphics time comes only from BitBrowser and only on our own sites' addresses (`nswp.load`), so that
 figure needs a release, which is the owner's decision.
+
+## Where a frame goes
+
+`sh trials/forge-room-parts.sh` builds the same tour and times the guard room with each part switched off by itself: bounced light, the lamps, corner darkening, wall detail, paint, edge smoothing, pixel count, and the parts of the baked read. It also adds one real 1024 shadow map of the strongest lamp, drawn from the shapes themselves with every frame and read by nothing, to see what that pass alone costs. The switches are in `trials/forge-room-switches.mjs`. They change uniforms or the material, never the world.
+
+`lampSuppressedMs` in the lit walk now leaves out lamps whose shadows are baked. Before that it counted the live map's own waiting state in both, though the baked picture doesn't use it.
