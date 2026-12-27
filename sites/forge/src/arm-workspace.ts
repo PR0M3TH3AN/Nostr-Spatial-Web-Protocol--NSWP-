@@ -332,7 +332,10 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           add(k.startsWith("fg-fitting-place-")?"Choose and point at a wall":i.picture?"Fit to room":"Placed pieces",i);
           continue;
         }
-        if(k.startsWith("fg-room-floor-")){add("Floors",i);continue;}
+        if(k.startsWith("fg-room-floor-")){
+          add(k.startsWith("fg-room-floor-above-")?"Stairs up along":k.startsWith("fg-room-floor-below-")?"Stairs down along":"Floors",i);
+          continue;
+        }
         if(k==="fg-wrist-room"||k==="fg-wrist-draw"||k==="fg-wrist-pieces"){add("Build",i);continue;}
         if (k === "fg-wrist-back") {
           if (page) add("", i);
@@ -370,7 +373,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         add(group, i);
       }
       const order = [
-        "Floors",
+        "Floors","Stairs up along","Stairs down along",
         "Build","Surface","Walls & openings",
         "This world",
         "Last time",
@@ -445,7 +448,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             rows.push({id:"act:"+item.id,x:x+12+edge.mid.x-19,y:diagram.y+edge.mid.y-19,w:38,h:38});
             continue;
           }
-          const faceChoice = name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|pattern|use)-/.exec(item.id)?.[1];
+          const faceChoice = name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|pattern|use)-/.exec(item.id)?.[1];
           if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
             const columns = faceChoice==="draw"?2:item.id.startsWith("fg-day-preset-") || faceChoice === "fitting" || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;

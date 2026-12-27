@@ -7,6 +7,7 @@ import { sockets } from "./voxel/joints.js";
 
 export const buildStyle = `
  :host([data-build]){left:max(156px,12vw);right:16px;top:auto;bottom:50px;width:auto;max-height:42dvh;border-radius:16px}
+ :host([data-build][data-storey]){left:auto;right:12px;top:100px;bottom:54px;width:min(30vw,360px);max-height:none}
  :host([data-build]) header{padding:5px 12px}
  :host([data-build]) header button{min-height:32px}
  :host([data-build]) main{padding:0 12px 10px;scrollbar-gutter:stable}
@@ -40,6 +41,7 @@ export const buildStyle = `
  :host([data-build]) .slider-steps input{padding:0}
  @media(max-width:940px){
    :host([data-build]){left:6px;right:6px;width:auto;bottom:8px;max-height:48dvh}
+   :host([data-build][data-storey]){top:auto;bottom:8px;left:6px;right:6px;width:auto;max-height:36dvh}
    .build-columns{display:block}
    .build-columns section:first-child{display:grid;grid-template-columns:45% 1fr;gap:4px;align-items:center}
    .build-columns section:first-child .build-plan{grid-row:1/4}
@@ -63,6 +65,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
     resetScroll = false;
     active = f.panel === "build" && (!focus || focus === "Surfaces") && b.tool === "select" && b.selectedBlock?.type === "room";
     host.toggleAttribute("data-build", active);
+    host.toggleAttribute("data-storey",!!b.floorName);
     if (!active) { hit = undefined; return; }
     if (!same || hit !== b.materialTarget) {
       resetScroll = true;
@@ -99,7 +102,16 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
         heading.textContent=b.floorName??"Room";
         const box=document.createElement("section");
         box.className="build-grid build-two";
-        box.append(...list);
+        for(const prefix of ["view","above","below"]){
+          const group=[...list].filter(button=>button.dataset.id!.startsWith("fg-room-floor-"+prefix));
+          if(group.length>1&&prefix!=="view"){
+            const title=document.createElement("strong");
+            title.style.gridColumn="1/-1";
+            title.textContent=prefix==="above"?"Stairs up along":"Stairs down along";
+            box.append(title);
+          }
+          box.append(...group);
+        }
         main.querySelector(".build-tabs")?.after(box);
       }
       return;

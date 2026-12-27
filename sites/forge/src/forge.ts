@@ -2381,11 +2381,15 @@ export class Forge {
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
     validateClearance(value, this.blockout.state);
-    const dug=excavation(this.recipe(),value);
+    let remains=false;
+    const dug=excavation(this.recipe(),value,()=>{remains=true;});
+    const warn=()=>{if(remains)this.kit.controls.say("The hole for the cellar stays. Undo brings the room back.");};
     if(dug){
       if(this.team?.active||this.playing||this.recipe().district)return this.refuse("Open a local drawing in the editor to excavate a cellar.");
       const selected=this.blockout.pick;
-      if(await this.exchange(dug)&&selected&&!selected.light&&value.blocks[selected.index]?.floors){
+      if(!await this.exchange(dug))return;
+      warn();
+      if(selected&&!selected.light&&value.blocks[selected.index]?.floors){
         this.blockout.pick=selected;
         this.blockout.highlight();
         this.kit.controls.add();
@@ -2395,6 +2399,7 @@ export class Forge {
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
+      warn();
       this.changes.splice(this.cursor);
       this.changes.push({ at: this.strokes, before, after: this.recipe().studio! });
       if (this.changes.length > 128) this.changes.shift();
@@ -3814,6 +3819,10 @@ export class Forge {
     if (this.kit.editView) this.kit.editView(enter, [x/1000, z/1000], spawn.yaw, recover ? { ...first, places } : undefined);
     else enter();
   }
+  frameFloor(level:number){
+    const b=this.blockout.selectedBlock;
+    if(b&&this.camera)this.view.frameFloor(this.camera,b,level,this.inXR,innerWidth<=940,this.kit.head);
+  }
   tiltView(){
     if(!this.view.active||!this.camera||this.renderer?.xr.isPresenting)return;
     const at=this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(this.camera.getWorldPosition(new THREE.Vector3()));
@@ -3856,6 +3865,7 @@ export class Forge {
     if(tool!=="plant"){this.blockout.pickPlant=false;this.blockout.specimen=undefined;}
     if(tool!=="land" || this.blockout.layer!=="river")this.blockout.pickedRock=undefined;
     this.blockout.tool = tool;
+    this.volumes.showSounds(tool==="zone");
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.playing);
     this.volumes.play(this.playing);

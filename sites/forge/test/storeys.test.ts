@@ -156,6 +156,11 @@ it("excavates and restores the hill and building together through Forge history"
   expect(recipeText(f.recipe())).toBe(recipeText(r));
   await f.redo();
   expect(recipeText(f.recipe())).toBe(recipeText(dug));
+  await f.change({...dug.studio,blocks:[],joints:undefined});
+  expect(f.recipe().edits).toEqual(r.edits);
+  expect(fieldReader(f.recipe())(-2000,-1800,-2000)).toBeLessThan(0);
+  await f.undo();
+  expect(recipeText(f.recipe())).toBe(recipeText(dug));
 });
 it("offers the same add, inspect and move operations in the workshop",async()=>{
   vi.resetModules();
@@ -179,4 +184,58 @@ it("selects a clear flight when another room piece occupies the first choice",()
   const f=stairPlan(b,"above"),m=model(checked({...lakeside(),studio:s}));
   const rail=f.box(f.start+700,f.lane-30,0,0,0,0);
   expect(m.clear(rail.x/1000,3.28,rail.z/1000,1.8)).toBe(false);
+});
+
+import {PerspectiveCamera,Matrix4} from "three";
+import {Overview} from "../src/overview.js";
+import {Roofs} from "../src/roofs.js";
+import {envelope} from "../src/voxel/storeys.js";
+it("continues the front trim, eaves and end gable with a window over the entrance",()=>{
+  const b=stacked("cabin").studio!.blocks[0],parts=architecture(b),roof=new Roofs();
+  roof.reset();roof.add(envelope(b),0,0xffffff,new Matrix4());
+  const m=new Matrix4();
+  roof.peak.getMatrixAt(0,m);
+  expect(m.elements[0]).toBeCloseTo(6.44);
+  expect(m.elements[10]).toBeCloseTo(5.44);
+  const upper=parts.filter(p=>p.level===1&&p.z>=-200&&p.y>3200);
+  expect(upper.some(p=>p.h>2450&&p.detail)).toBe(true);
+  expect(upper.some(p=>!p.detail&&p.x< -2100&&p.x+p.w> -2100&&p.y<4600&&p.y+p.h>4600)).toBe(false);
+  expect(parts.filter(p=>p.stringer)).toHaveLength(2);
+});
+it.each([[1280,900],[375,812]])("frames the floor clear of the inspector at %i px",(w,h)=>{
+  const m=new Group(),view=new Overview(m),camera=new PerspectiveCamera(65,w/h,.01,100);
+  const b=stacked("cabin").studio!.blocks[0];
+  view.fit(camera,false);
+  view.frameFloor(camera,b,1,false,w<940);
+  const xs:number[]=[];
+  for(const x of [-5,1])for(const y of [3.28,5.98])for(const z of [-5,0]){
+    const p=m.localToWorld(new Vector3(x,y,z)).project(camera);
+    expect(Math.abs(p.x)).toBeLessThan(.95);
+    expect(Math.abs(p.y)).toBeLessThan(.95);
+    if(w<940)expect(p.y).toBeGreaterThan(-.18);else expect(p.x).toBeLessThan(.4);
+    xs.push(p.x);
+  }
+  expect(Math.max(...xs)-Math.min(...xs)).toBeGreaterThan(.61);
+});
+it("moves and removes only the matching cellar dig, keeping later work",()=>{
+  const r=stacked("bunker"),s=structuredClone(r.studio!),last=r.edits.at(-1)!;
+  r.edits.push({op:"dig",id:last.id+1,radiusMm:350,pointsMm:[[8000,100,9000]]});
+  s.blocks[4].x-=1000;
+  const moved=excavation(r,s)!;
+  expect(moved.edits).not.toContain(last);
+  expect(moved.edits).toContain(r.edits.at(-1));
+  s.blocks.splice(4,1);
+  expect(excavation(r,s)!.edits).toEqual(r.edits.filter(e=>e!==last));
+  last.pointsMm[0][0]++;
+  const warn=vi.fn();
+  expect(excavation(r,s,warn)).toBeUndefined();
+  expect(warn).toHaveBeenCalledOnce();
+});
+it("keeps a tall entrance downstairs and all upstairs walls within the part allowance",()=>{
+  const b:Block={type:"room",finish:"gray",x:0,y:0,z:0,w:8500,h:3500,d:6500,thickness:200,
+    doorHeight:3000,roof:true,trim:true,profile:"timber",windows:true,floors:{above:"+Z"}};
+  const parts=architecture(b);
+  expect(parts.length).toBeLessThanOrEqual(160);
+  expect(parts.filter(p=>p.level===1&&!p.detail&&p.h===2700)).toHaveLength(8);
+  expect(parts.some(p=>p.ramp)).toBe(true);
 });

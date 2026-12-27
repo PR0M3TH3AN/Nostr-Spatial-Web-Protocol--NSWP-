@@ -21,6 +21,7 @@ export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
   landing?:boolean;
   banister?:boolean;
   nosing?:boolean;
+  stringer?:{across:boolean;slope:number};
   ramp?: { axis: "x" | "z"; positive: boolean; rise: number; lead?: number };
 };
 export const MAX_PARTS = 80;
@@ -32,14 +33,14 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
   const shell=roomParts(b,cuts,runs);
   const parts=b.cuts?shapeRoom(b,shell,MAX_PARTS):shell;
   if(b.fittings)fitRoom(b,runs,parts,MAX_PARTS);
-  return b.floors?buildFloors(b,parts,MAX_PARTS):parts;
+  return b.floors?buildFloors(b,parts,MAX_PARTS,upper=>roomParts(upper,{},[],true)):parts;
 }
 export function wallRuns(b:Block,cuts:Sockets){
   const runs:Run[]=[];
   roomParts(b,cuts,runs);
   return runs;
 }
-function roomParts(b:Block,cuts:Sockets,runs:Run[]){
+function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
@@ -50,7 +51,7 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[]){
   const style = roomStyle(b);
   const out: Part[] = [];
   const base = Math.max(t, b.base ?? t);
-  out.push({ x, y: y - base, z, w, h: base, d, support: true });
+  if(!upper)out.push({ x, y: y - base, z, w, h: base, d, support: true });
   const front = b.door ?? "+Z";
   for (const side of faces) {
     const across = side.endsWith("X"), sign = side[0] === "+" ? 1 : -1;
@@ -71,7 +72,10 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[]){
     const passage = linked || side === front;
     const door = linked ? standardDoor : entrance(b);
     const center = linked ? cuts[side]! - start : width / 2;
-    const manual=fitted(b,side,width,t+250,linked);
+    const bayWidth=Math.min(span-600,side==="-Z"?2600:1800);
+    const aboveWindow=side==="-Z"||side===front||b.openings?.some(o=>o.wall===side)||b.windows;
+    const manual=upper ? (aboveWindow?[{width:bayWidth,center:width/2,sill:850,head:2200}]:[])
+      : fitted(b,side,width,t+250,linked);
     const bays=manual??(passage||b.windows?[{center,width:passage?door.width:Math.min(style.window,span-600),
       sill:passage?0:style.sill,head:passage?door.height:style.head}]:[]);
     if(b.fittings||b.placed)runs.push({side,bays,linked});
@@ -84,6 +88,12 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[]){
       if(i===bays.length-1)add(end,0,width-outset-end,h);
       add(a,head,opening,h-head);
       add(a,0,opening,sill);
+      if(upper){
+        add(a-65,sill,65,head-sill,55,-t-55,true);
+        add(end,sill,65,head-sill,55,-t-55,true);
+        add(a-65,sill-55,opening+130,55,105,-t-105,true);
+        add(a-65,head,opening+130,65,60,-t-60,true);
+      }
       if (b.trim && !linked) {
         const trim = style.trim;
         add(a-trim, sill, trim, head-sill, 60, 0, true);
@@ -91,7 +101,7 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[]){
         add(a-trim, head, opening+trim*2, trim, 80, 0, true);
         if (sill) {
           add(a-trim, sill-trim, opening+trim*2, trim, 110, 0, true);
-          if (b.profile === "timber" || b.profile === "civic") {
+          if ((!upper || side===front) && (b.profile === "timber" || b.profile === "civic")) {
             add(center-23, sill, 46, head-sill, 60,-35,true);
             add(a,sill+(head-sill)*0.64,opening,46,55,-40,true);
           }
@@ -121,7 +131,7 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[]){
           }
           add(start,0,width-outset-start,180,90,0,true);
         }
-        if (b.profile === "civic" && passage) add(center-door.width/2-350,door.height+50,door.width+700,125,550,0,true);
+        if (!upper && b.profile === "civic" && passage) add(center-door.width/2-350,door.height+50,door.width+700,125,550,0,true);
       }
     }
     }

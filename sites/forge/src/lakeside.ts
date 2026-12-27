@@ -34,7 +34,7 @@ export function lakeside(): Recipe {
   s.blocks[1].openings = [{ wall: "-Z", width: 1900, height: 1400, offset: 0, sill: 850 }];
   s.blocks[1].roofStyle = "gable";
   s.blocks[1].roofPitch = 34;
-  s.lights = [-2000,3000].map(x => ({ x, y: 1720, z: -2050, color: 0xfff7ed, power: 25, range: 5500 }));
+  s.lights = [-2000,3000].map(x => ({ x, y: 1320, z: x<0?-2820:-2050, color: 0xfff7ed, power: 19, range: 5500 }));
   finishFace(s, 0, { on: "floor" }, { finish: "orange", pattern: "boards", scale: 85, y: 75 });
   finishFace(s, 0, { on: "ceiling" }, { finish: "sidewalk", pattern: "boards", turn: 90 });
   for (const on of ["floor", "ceiling"] as const) finishFace(s, 1, { on }, { lineUp: true });

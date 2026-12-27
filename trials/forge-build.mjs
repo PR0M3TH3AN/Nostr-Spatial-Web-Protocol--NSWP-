@@ -1,4 +1,4 @@
-// After node sites/forge/build.mjs --fittings: node --import tsx trials/forge-build.mjs [desk|phone|headset] [floors]
+// After node sites/forge/build.mjs --fittings: node --import tsx trials/forge-build.mjs [desk|phone|headset] [floors|close]
 // DIST selects the build. SHOTS selects the picture directory. No account or relay.
 // Only the viewpoint and observations use the test harness. Edits use the visible controls.
 import assert from "node:assert/strict";
@@ -10,8 +10,8 @@ import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, ".shots", "forge-cuts"));
 mkdirSync(SHOTS, { recursive: true });
-const floors=process.argv.includes("floors");
-const devices = ["desk", "phone", "headset"].filter(d => !process.argv[2] || process.argv[2]==="floors" || d === process.argv[2]);
+const floors=process.argv.includes("floors"), closeUps=process.argv.includes("close");
+const devices = ["desk", "phone", "headset"].filter(d => !process.argv[2] || ["floors","close"].includes(process.argv[2]) || d === process.argv[2]);
 assert.ok(devices.length, "Choose desk, phone or headset");
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 
@@ -28,7 +28,7 @@ async function run(device) {
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 500)); });
   const wait = ms => page.waitForTimeout(ms);
-  const path = name => join(SHOTS, (floors?"forge-floors-":"forge-build-") + device + "-" + name + ".png");
+  const path = name => join(SHOTS, (closeUps?"forge-close-":floors?"forge-floors-":"forge-build-") + device + "-" + name + ".png");
   const shot = async name => { await wait(180); await page.screenshot({ path: path(name) }); console.log(path(name)); };
   const settle = async () => {
     await wait(140);
@@ -114,6 +114,56 @@ async function run(device) {
       if (!await page.evaluate(() => window.__nswpTest.state.xr === "presenting")) await tool("VR");
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 });
       await wait(1500);
+    }
+    if(closeUps){
+      // Hold the camera still. Remove only the fine geometry in the comparison
+      // frame. The override lives in this test page until the context closes.
+      await page.evaluate(()=>{
+        const b=window.__forge.theForge().blockout;
+        const viewer=b.viewer.bind(b);
+        b.viewer=(eye,...args)=>{
+          viewer(eye,...args);
+          window.__compared=window.__simple;
+          if(window.__simple){
+            b.near.restore();
+            b.details.viewer(eye,[],false);
+          }
+        };
+      });
+      const views=[
+        ["shelf",d=>[-4.2,-4.5+d,0,4]],
+        ["lamp",d=>[.1,-4.57+d,0,2]],
+        ["wood",d=>[-.62,-.2-d,180,-9]],
+        ["stone",d=>[-4.8+d,-3.73,90,-7]],
+        ["door",d=>[-2.96,d-.04,0,3]],
+      ];
+      for(const [name,position] of views)for(const d of [.5,1.5,4]){
+        await stand(...position(d));
+        if(name==="door")await wait(600);
+        for(const simple of [true,false]){
+          await page.evaluate(coarse=>{
+            window.__simple=coarse;
+            window.__forge.theForge().blockout.detailSample.invalidate();
+          },simple);
+          await page.waitForFunction(value=>window.__compared===value,simple);
+          const label=name+"-"+d+"m-"+(simple?"before":"after");
+          await shot(label);
+          const cost=await page.evaluate(()=>{
+            const b=window.__forge.theForge().blockout,m=b.near.mesh;
+            let draws=0,triangles=0;
+            for(const mesh of [b.boxes,m,...b.roofs.meshes])if(mesh.visible&&mesh.count){
+              draws++;
+              triangles+=mesh.count*(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3;
+            }
+            const pieces=b.details.mesh.geometry.drawRange.count/3;
+            return {boxes:b.boxes.count,bevels:m.count,pieces,draws:draws+Number(pieces>0),triangles:triangles+pieces};
+          });
+          console.log(label,cost);
+          if(simple)assert.equal(cost.bevels,0);
+          else if(d===.5)assert.ok(cost.bevels>0);
+        }
+      }
+    }else if(xr){
       await stand(-2, floors?-2.75:-2.5, 90);
       await handTrial(page, shot, path);
       if(floors){
@@ -379,7 +429,7 @@ async function handTrial(page, shot, path) {
     await pull("Add a floor above");
     await page.waitForFunction(()=>window.__forge.theForge().blockout.state.blocks[0].floors?.above);
     await shot("03-upstairs");
-    await pull("Add a floor below");
+    await pull("Add a cellar");
     await page.waitForFunction(()=>window.__forge.theForge().blockout.state.blocks[0].floors?.below);
     await wrist(false);
     return;

@@ -65,30 +65,21 @@ function stairs(out:Part[],f:Flight,upper:0|1,b:Block){
     for(const u of [start-60,start+run/2,start+run-60])rail(u,v,60,60,0,940);
   }
   for(const h of [420,940])rail(start-60,lane,60,width,h,60);
+  const step=rise/(count+1);
+  for(const v of [lane-46,lane+width-2]){
+    const beam=box(start,v,(rise-step)/2-35,run,48,step+62);
+    out.push({...beam,level:upper?0:-1,detail:true,stringer:{across,slope:(rise-step)/run}});
+  }
   for(let i=0;i<count;i++){
     const h=Math.round((i+1)*rise/(count+1)),next=Math.round((i+2)*rise/(count+1));
     const u=start+pitch*i,level=upper?0:-1;
     out.push({...box(u-15,lane,h-18,45,width,21),level,detail:true,nosing:true});
-    out.push({...box(u,lane,0,pitch,width,h),level,support:true,accent:true,
+    out.push({...box(u,lane,0,pitch,width,h),level,support:true,
       ramp:{axis:across?"z":"x",positive:true,lead:i===0?h/1000:undefined,rise:(next-h)/1000}});
   }
 }
-function wallsOf(out:Part[],b:Block,y:number,h:number,level:1|-1){
-  const {x,z,w,d,thickness:t}=b;
-  function add(x:number,z:number,w:number,d:number,dy=0,height=h,accent=false){
-    out.push({x,z,w,d,y:y+dy,h:height,level,accent});
-  }
-  for(const a of [x,x+w-t])add(a,z+t,t,d-2*t);
-  add(x,z+d-t,w,t);
-  if(level<0){add(x,z,w,t);return;}
-  const side=Math.floor((w-Math.min(2600,w-2*t-600))/2),bay=w-2*side;
-  add(x,z,side,t);add(x+w-side,z,side,t);
-  add(x+side,z,bay,t,0,850);add(x+side,z,bay,t,2200,h-2200);
-  add(x+side-65,z+t,bay+130,105,795,55,true);
-  add(x+side-65,z+t,bay+130,60,2200,65,true);
-  for(const a of [x+side-65,x+w-side])add(a,z+t,65,55,850,1350,true);
-}
-export function buildFloors(b:Block,parts:Part[],limit:number){
+export function buildFloors(b:Block,parts:Part[],limit:number,
+  upperParts:(b:Block)=>Part[]){
   const up=b.floors?.above&&stairPlan(b,"above"),down=b.floors?.below&&stairPlan(b,"below");
   if(up&&down&&cross(up.space,down.space))throw Error("Put the two stairs on opposite walls.");
   const out=parts.filter(p=>!(up&&p.y===b.y+b.h||down&&p.support&&p.y+p.h===b.y));
@@ -97,16 +88,28 @@ export function buildFloors(b:Block,parts:Part[],limit:number){
     if(out.some(p=>!p.detail&&p.y>=b.y&&p.y<b.y+b.h&&cross(p,flight.space)))
       throw Error("Leave the flight and landings clear.");
   }
-  if(up){
-    stairs(out,up,1,b);
-    wallsOf(out,b,b.y+up.rise,bedroom,1);
-    out.push({x:b.x,z:b.z,w:b.w,d:b.d,y:b.y+up.rise+bedroom,h:deck,accent:true,level:1});
-  }
+  const budget=limit*levels(b);
+  if(up)stairs(out,up,1,b);
   if(down){
     stairs(out,down,0,b);
-    wallsOf(out,b,down.base,cellar-deck,-1);
+    const {x,z,w,d,thickness:t}=b;
+    for(const a of [x,x+w-t])out.push({x:a,z:z+t,w:t,d:d-2*t,y:down.base,h:cellar-deck,level:-1});
+    for(const a of [z,z+d-t])out.push({x,z:a,w,d:t,y:down.base,h:cellar-deck,level:-1});
     out.push({x:b.x,z:b.z,w:b.w,d:b.d,y:down.base-b.thickness,h:b.thickness,level:-1,support:true,landing:true});
   }
-  if(out.length>limit*levels(b))throw Error("Simplify the room before adding a floor.");
+  if(up){
+    const upper={...b,y:b.y+up.rise,h:bedroom,steps:undefined,placed:undefined,fittings:undefined,
+      doorHeight:undefined,doorWidth:undefined};
+    const shell=upperParts(upper);
+    // Reserve the whole lower flight before fitting any decorative woodwork.
+    const free=budget-out.length;
+    const inside=(p:Part)=>p.x>=b.x&&p.z>=b.z&&p.x+p.w<=b.x+b.w&&p.z+p.d<=b.z+b.d;
+    let keep=shell;
+    if(keep.length>free)keep=keep.filter(p=>!p.detail||!inside(p));
+    if(keep.length>free)keep=keep.filter(p=>!p.detail||p.h>bedroom*.8);
+    if(keep.length>free)keep=keep.filter(p=>!p.detail);
+    for(const p of keep)out.push({...p,level:1});
+  }
+  if(out.length>budget)throw Error("Simplify the room before adding a floor.");
   return out;
 }

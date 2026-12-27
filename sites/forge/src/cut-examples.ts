@@ -63,7 +63,7 @@ export function stacked(place:"cabin"|"bunker"){
   const s=structuredClone(base.studio!);
   if(cabin){
     putFloor(s.blocks[0],"above","auto");
-    s.lights.push({x:-2000,y:4820,z:-2900,color:0xffedcd,power:16,range:4900});
+    s.lights.push({x:-2000,y:4610,z:-3210,color:0xffedcd,power:16,range:4900});
   }else{
     putFloor(s.blocks[4],"below","-Z");
     // Reuse an entrance light. The bunker is at the light limit.

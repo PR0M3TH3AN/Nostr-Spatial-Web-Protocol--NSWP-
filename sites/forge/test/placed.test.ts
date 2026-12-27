@@ -97,7 +97,8 @@ it("uses one indexed draw and drops distant and masked placements",()=>{
   layer.viewer(new Vector3(-30,2,0));expect(g.drawRange.count).toBe(132*3);
   layer.viewer(new Vector3(0,2,0),[0]);expect(g.drawRange.count).toBe(all-132*3);
   layer.viewer(new Vector3(100,0,0));expect(layer.mesh.visible).toBe(false);
-  layer.viewer(new Vector3());expect(g.drawRange.count).toBe(all);
+  layer.viewer(new Vector3());expect(g.drawRange.count).toBe(all+192*3);
+  layer.viewer(new Vector3(5,2,0));expect(g.drawRange.count).toBe(all);
 });
 it("lets agents inspect and replace the two lists independently",async()=>{
   vi.resetModules();
