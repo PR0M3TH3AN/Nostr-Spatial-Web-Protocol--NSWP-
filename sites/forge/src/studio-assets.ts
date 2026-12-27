@@ -1,8 +1,10 @@
+import { bodyBounds } from "./studio-bounds.js";
+export { bodyBounds } from "./studio-bounds.js";
 import {checkRegions,largeLimits} from "./regional-budget.js";
-import { cage } from "./studio-cage.js";
+import { cage, type Cage } from "./studio-cage.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { decodeDraft, type Model } from "./studio-model.js";
+import { readDraft, type Model, type Part } from "./studio-model.js";
 import { canonical } from "./voxel/canonical.js";
 
 import {site,type Site} from "./fx-data.js";
@@ -18,8 +20,12 @@ function integer(n: number, low: number, high: number) {
 }
 // Conservative triangles per part, including cylinder caps and capsule poles.
 const cost = { Box: 12, Cylinder: 96, Shade: 96, Cone: 48, Plane: 2, Sphere: 288, Capsule: 480, Ring: 432 };
-export function modelTriangles(model:Model) {
-  return model.parts.reduce((n, p) => n + (p.edits ? cage(p.shape,p.edits).faces.reduce((count,f)=>count+f.length-2,0) : cost[p.shape]), 0);
+export function modelTriangles(model: Model, checked?: ReadonlyMap<Part, Cage>) {
+  return model.parts.reduce((n, p) => {
+    if (!p.edits) return n + cost[p.shape];
+    const mesh = checked?.get(p) ?? cage(p.shape, p.edits);
+    return mesh.faces.reduce((count, face) => count + face.length - 2, n);
+  }, 0);
 }
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
@@ -33,11 +39,11 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
       throw Error("Use up to 64 Studio objects per version.");
     const limit=half===320000?largeLimits.objects:64;
     if((instances+=a.poses.length)>limit)throw Error("Use up to "+limit+" Studio objects.");
-    const model = decodeDraft(JSON.stringify(a.model));
+    const { model, meshes } = readDraft(JSON.stringify(a.model));
     const hash = assetId(model);
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
     seen.add(hash);
-    triangles += modelTriangles(model) * a.poses.length;
+    triangles += modelTriangles(model, meshes) * a.poses.length;
     if (triangles > 160000) throw Error("Studio geometry budget reached. Simplify the model or use fewer copies.");
     const poses = a.poses.map((p) => ({
       ...(p.track?{track:track(p.track),channel:integer(p.channel??0,0,16)}:{}),
@@ -65,36 +71,6 @@ export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose
   if (index < 0) versions.push({ hash, model, poses: [pose] });
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
   return readAssets(versions,320000);
-}
-
-// A single oriented box per loose copy. Use the authored dimensions at every
-// LOD and in workers. A thin plane still needs a stable contact thickness.
-export function bodyBounds(model: Model, scale: number) {
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (const p of model.parts) {
-    const angle = p.yaw * Math.PI / 180;
-    if(p.edits){
-      const cos = Math.cos(angle), sin = Math.sin(angle);
-      for(const [x,y,z] of cage(p.shape,p.edits).points){
-        const point=[p.x+(p.width*x*cos+p.depth*z*sin)/1000,p.y+p.height*y/1000,p.z+(-p.width*x*sin+p.depth*z*cos)/1000];
-        point.forEach((n,i)=>{min[i]=Math.min(min[i],n);max[i]=Math.max(max[i],n)});
-      }
-      continue;
-    }
-    const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
-    const w = p.width, d = p.shape === "Plane" ? 0 : p.depth;
-    const round = p.shape !== "Box" && p.shape !== "Plane" && p.shape !== "Ring";
-    const span = (x: number, z: number) => round ? Math.hypot(x, z) : x + z;
-    const extents = [span(w*c, d*s), p.height, span(w*s, d*c)];
-    [p.x,p.y,p.z].forEach((value,i) => {
-      min[i] = Math.min(min[i], value - extents[i]/2);
-      max[i] = Math.max(max[i], value + extents[i]/2);
-    });
-  }
-  const [x,y,z] = max.map((v,i) => (v + min[i]) * scale / 200);
-  const [w,h,d] = max.map((v,i) => Math.max(100, Math.ceil((v-min[i])*scale/100 - 1e-6)));
-  if (Math.max(w,h,d) > 4000) throw Error("Scale the loose Studio model down to four metres per side.");
-  return {x,y,z,w,h,d};
 }
 
 // Never accept a separate, potentially misleading collision box from a recipe.

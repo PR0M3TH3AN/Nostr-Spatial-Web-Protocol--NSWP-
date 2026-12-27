@@ -1,3 +1,4 @@
+import { buildingLayer } from "./studio-finishes.js";
 import * as T from "three";
 import { ViewInstances } from "./visibility.js";
 import { Parts, prepareGlaze } from "./studio-mesh.js";
@@ -28,14 +29,20 @@ class Batch {
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
   private miniature = false;
+  private bevels = false;
   copies: Copy[] = [];
   constructor(private parent: T.Group) {}
   *build(asset: Asset) {
     if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareGlaze(asset.model.glaze);
+    for (const name of new Set(asset.model.parts.map(p => p.finish))) {
+      const layer = buildingLayer(name);
+      if (layer) yield* prepareGlaze(layer);
+    }
     this.parts.draw(asset.model);
     yield;
     new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
-    const curved = asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
+    this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
+    const curved = this.bevels || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
       const merged = yield* this.parts.compactSteps(detail);
       for (const child of merged.children) {
@@ -149,7 +156,8 @@ class Batch {
       const distance = p.center.distanceToSquared(eye);
       if (p.motion || p.body || distance < (threshold * p.radius) ** 2) miniature = false;
       if (!curved) continue;
-      const next = detailAt(distance, p.detail, p.radius * 12, p.radius * 32);
+      const near = this.bevels ? Math.min(3.6 * p.radius / this.bounds.radius, p.radius * 12) : p.radius * 12;
+      const next = detailAt(distance, p.detail, near, p.radius * 32);
       if (next !== p.detail) {
         p.detail = next;
         changed = true;

@@ -46,7 +46,7 @@ export class Selection {
     const parts = this.members(model, anchor);
     if (parts.length === 1) {
       const { x, y, z, width, height, depth, yaw } = pose;
-      if (width > 600 || height > 600 || depth > 600) return;
+      if (Math.max(width, height, depth) > dimensions.width[1]) return;
       return [{ ...anchor, x, y, z, width, height, depth, yaw }];
     }
     const axis =

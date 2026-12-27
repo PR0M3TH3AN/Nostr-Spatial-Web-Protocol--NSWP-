@@ -75,7 +75,7 @@ it("rejects unsupported or malformed drafts before replacing the working copy", 
     raw = JSON.stringify(d.model);
   for (const patch of [
     { id: 2 },
-    { x: -401 },
+    { x: -2001 },
     { depth: 0 },
     { yaw: 360 },
     { name: "" },
@@ -89,7 +89,7 @@ it("rejects unsupported or malformed drafts before replacing the working copy", 
     expect(() => d.restore(JSON.stringify(m))).toThrow();
     expect(JSON.stringify(d.model)).toBe(raw);
   }
-  expect(() => decodeDraft(" ".repeat(12001))).toThrow();
+  expect(() => decodeDraft(" ".repeat(48001))).toThrow();
   for (const shape of forms) d.add(shape);
   while (d.model.parts.length < limit) d.add();
   expect(d.model.parts).toHaveLength(limit);

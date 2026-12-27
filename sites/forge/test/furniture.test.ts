@@ -1,0 +1,243 @@
+import { it, expect } from "vitest";
+import { createHash } from "node:crypto";
+import { lantern, Draft, building, decodeDraft, limit } from "../src/studio-model.js";
+import { assetId, modelTriangles, bodyBounds, putModel } from "../src/studio-assets.js";
+import { Parts } from "../src/studio-mesh.js";
+import { furnitureModels } from "../src/furniture-models.js";
+import * as T from "three";
+import { faceCuts, roomFittings } from "../src/new-kinds.js";
+import { opening } from "../src/opening.js";
+import { checked } from "../src/library.js";
+import { recipeText } from "../src/voxel/recipe.js";
+import { PlacedModels } from "../src/studio-instances.js";
+import { furnishedExample } from "../src/furniture-examples.js";
+import { cage } from "../src/studio-cage.js";
+import { Blockout, groundMaterial } from "../src/blockout.js";
+import { fieldReader } from "../src/voxel/field.js";
+import { MeshEdit } from "../src/studio-edit.js";
+import { maxDraft } from "../src/studio-limits.js";
+import type { UiAction } from "nswp-sdk/ui";
+
+it("preserves the original lantern draft, pinned version and rendered parts", () => {
+  const model = lantern(), parts = new Parts();
+  parts.draw(model);
+  const hash = createHash("sha256");
+  for (const mesh of parts.meshes) {
+    const { geometry: g, material: m } = mesh;
+    hash.update(JSON.stringify([mesh.matrix.elements, m.name, m.color, m.emissive, m.roughness, m.metalness]));
+    for (const attr of [g.index!, g.attributes.position, g.attributes.normal, g.attributes.uv])
+      hash.update(new Uint8Array(attr.array.buffer));
+    if (m.map) hash.update((m.map as T.DataTexture).image.data as Uint8Array);
+  }
+  parts.dispose();
+  expect([createHash("sha256").update(JSON.stringify(model)).digest("hex"), assetId(model), hash.digest("hex")]).toEqual([
+    "fee13cd14b6efc5d6dfba09b08768b05dec5b00dd33b97351c14a37f061359a1",
+    "5c435589fd17e4cdc09dcfa2eafd432168133d13826c837983f0969faa61dece",
+    "32316118c0c79ee332200dd9b04ab1901e4d445e1b636f119f0089969f92f3be",
+  ]);
+});
+
+for (const [name, build] of Object.entries(furnitureModels)) {
+  it(name + " reopens in the Studio and stands on its floor within budget", () => {
+    const model = build(), raw = JSON.stringify(model);
+    const draft = new Draft();
+    draft.restore(raw);
+    expect(draft.model).toEqual(model);
+    const parts = new Parts();
+    parts.draw(model);
+    const bounds = new T.Box3().setFromObject(parts.group, true);
+    const body = bodyBounds(model, 100);
+    const near = parts.compact(), far = parts.compact(1);
+    const cost = (group: T.Group) => group.children.reduce((sum, m) => sum + (m as T.Mesh).geometry.index!.count / 3, 0);
+    expect(body.h).toBeLessThanOrEqual(4000);
+    expect(body.y - body.h / 2).toBeGreaterThanOrEqual(-0.5);
+    expect(new T.Box3().setFromObject(far, true).min.y).toBeCloseTo(0, 6);
+    // Broad phase only. A positive gap here is a detached part even if a
+    // particular camera angle hides it. Use the edited vertices, including rake.
+    const boxes = parts.meshes.map(m => new T.Box3().setFromObject(m, true).expandByScalar(.0001));
+    const reachable = new Set(boxes.filter(b => b.min.y <= 0));
+    for (const box of reachable)
+      for (const other of boxes) if (box.intersectsBox(other)) reachable.add(other);
+    expect(model.parts.filter((_, i) => !reachable.has(boxes[i])).map(p => p.name)).toEqual([]);
+    expect(bounds.min.y).toBeCloseTo(0, 6);
+    expect(cost(near)).toBeLessThanOrEqual(modelTriangles(model));
+    expect(cost(near)).toBeLessThanOrEqual(["chair", "lamp"].includes(name) ? 1500 : 4000);
+    expect(cost(far)).toBeLessThan(cost(near));
+    for (const m of [...near.children, ...far.children]) (m as T.Mesh).geometry.dispose();
+    parts.dispose();
+  });
+}
+
+for (const place of ["cabin", "bunker"] as const) {
+  it(place + " opens with its fittings and pinned Studio copies under the draw budget", async () => {
+    const cuts = faceCuts.open, fittings = roomFittings.open;
+    try {
+      faceCuts.open = roomFittings.open = true;
+      const r = await furnishedExample(place);
+      const url = new URL("https://example.invalid/?example=" + place + "-furnished");
+      const result = await opening(url);
+      expect(result.from).toBe("recipe");
+      expect(result.recipe.format).toBe(32);
+      const text = recipeText(r);
+      expect(recipeText(result.recipe)).toEqual(text);
+      expect(recipeText(checked(JSON.parse(text)))).toEqual(text);
+      const names = place === "cabin" ? ["table", "chair", "lamp", "stove"] as const : ["desk", "locker"] as const;
+      const hashes = names.map(name => assetId(furnitureModels[name]()));
+      const assets = r.studio!.models!.filter(a => hashes.includes(a.hash));
+      expect(assets).toHaveLength(names.length);
+      if (place === "cabin") expect(assets[1].poses).toHaveLength(2);
+      const group = new T.Group(), models = new PlacedModels(group);
+      const blockout = new Blockout(new T.Scene(), new T.Group(), groundMaterial());
+      blockout.soil = blockout.terrain = fieldReader(r).top;
+      blockout.apply(r.studio!);
+      models.apply(assets, (x, z, from) => blockout.floor(x, z, from, -Infinity));
+      expect(group.children).toHaveLength(place === "cabin" ? 11 : 8);
+      const matrix = new T.Matrix4();
+      for (const a of assets) {
+        const mesh = group.children.find(o => o.name === "forge-object-" + a.hash) as T.InstancedMesh;
+        expect(mesh.count).toBe(a.poses.length);
+        a.poses.forEach((pose, i) => {
+          mesh.getMatrixAt(i, matrix);
+          expect(matrix.elements[13]).toBeCloseTo((pose.y + (pose.liftMm ?? 0)) / 1000);
+        });
+      }
+      for (const x of [-4,-1,0,4,7,12,35,80]) {
+        models.viewer(new T.Vector3(x,1.6,place === "cabin" ? -2.6 : 6));
+        expect(group.children.length).toBeLessThanOrEqual(25);
+        expect(group.children.length).toBeGreaterThan(0);
+      }
+      models.apply([], () => null);
+    } finally {
+      faceCuts.open = cuts;
+      roomFittings.open = fittings;
+    }
+  });
+}
+it("fits a four metre board, limits the assembled size and keeps a large draft editable", () => {
+  const d = new Draft();
+  const part = { ...furnitureModels.table().parts[0], width: 4000, height: 40, depth: 400, y: 20 };
+  delete part.edits;
+  d.restore(JSON.stringify({ version: 1, parts: [part], next: 3 }));
+  d.selection.depth = 9;
+  d.transform({ ...d.part, yaw: 90 });
+  expect(bodyBounds(d.model, 100).d).toBe(4000);
+  expect(() => d.transform({ ...d.part, width: 4001 })).toThrow();
+  expect(() => d.change((m, p) => { m.parts.push({ ...p, id: m.next++, z: 20 }); })).toThrow(/four metres/);
+  expect(() => d.change((_, p) => { p.edits = [["Face", 0, 10, 0, 0]]; })).toThrow(/four metres/);
+  const parts = Array.from({ length: limit }, (_, i) => ({ ...part, width: 90, id: i+2, y: 20 + 30*i }));
+  const raw = JSON.stringify({ version: 1, parts, next: limit + 2 });
+  expect(raw.length).toBeGreaterThan(12000);
+  d.restore(raw);
+  expect(d.model.parts).toHaveLength(128);
+  expect(() => d.add()).toThrow();
+  expect(() => decodeDraft(raw.padEnd(maxDraft + 1))).toThrow(/exceeds/);
+});
+
+it("uses the very same bevel on the workbench, with closed outward faces and one-step undo", () => {
+  const d = new Draft();
+  d.add("Box");
+  d.change((_, p) => { Object.assign(p, { width: 1500, height: 40, depth: 180, finish: "Oak" }); });
+  const before = assetId(d.model);
+  const actions = new Map<string, UiAction>();
+  const e = new MeshEdit(d, () => {}, words => { throw Error(words); });
+  e.actions(row => actions.set(row.id, row), () => {});
+  const run = (id: string, n?: number) => actions.get("fg-studio-mesh-" + id)!.act(n?.toString());
+  run("Face");
+  run("step", 2);
+  run("chamfer");
+  expect(d.part.edits).toEqual([["Chamfer", 3, 1500, 40, 180]]);
+  const data = cage("Box", d.part.edits);
+  expect(data.points).toHaveLength(24);
+  expect(data.faces).toHaveLength(26);
+  const edges = new Set<string>();
+  for (const face of data.faces) {
+    const [a,b,c] = face.map(i => new T.Vector3(...data.points[i]));
+    expect(b.sub(a).cross(c.sub(a)).dot(a)).toBeGreaterThan(0);
+    face.forEach((i,k) => edges.add([i, face[(k+1) % face.length]].join()));
+  }
+  expect(edges.size).toBe(96);
+  for (const edge of edges) expect(edges.has(edge.split(",").reverse().join())).toBe(true);
+  expect(assetId(d.model)).not.toBe(before);
+  d.history();
+  expect(assetId(d.model)).toBe(before);
+  e.dispose();
+  for (const invalid of [0, .5, 20, 21, -1])
+    expect(() => cage("Box", [["Chamfer", invalid, 1500, 40, 180]])).toThrow();
+  expect(() => cage("Plane", [["Chamfer", 2, 60, 40, 60]])).toThrow();
+  expect(() => cage("Box", [["Flip", 0], ["Chamfer", 2, 60, 40, 60]])).toThrow();
+});
+
+it("bakes and reuses the building finishes without changing the five original choices", () => {
+  const model = lantern();
+  building.forEach((name, i) => { model.parts[i].finish = model.parts[i + building.length].finish = name; });
+  const parts = new Parts();
+  parts.draw(decodeDraft(JSON.stringify(model)));
+  building.forEach((name, i) => {
+    const material = parts.meshes[i].material;
+    expect(material.name).toBe(name);
+    expect(parts.meshes[i + building.length].material).toBe(material);
+    expect((material.map as T.DataTexture).image.width).toBe(64);
+    expect(material.roughnessMap).toBeTruthy();
+    expect(material.bumpMap).toBeTruthy();
+  });
+  parts.dispose();
+});
+
+it("reduces the actual table batches after a few metres and keeps full collision", () => {
+  const group = new T.Group(), models = new PlacedModels(group);
+  const assets = putModel(undefined, furnitureModels.table(), { x: 0, y: 0, z: 0, scale: 100, yaw: 0, solid: 1 });
+  models.apply(assets, () => 0);
+  const count = () => group.children.reduce((n,m) => n + (m as T.Mesh).geometry.index!.count / 3, 0);
+  const full = count();
+  models.viewer(new T.Vector3(0,1.6,5));
+  expect(count()).toBeLessThan(full);
+  let facets = 0;
+  models.facets(() => facets++, true);
+  expect(facets).toBe(full);
+  models.viewer(new T.Vector3(0,1.6,1));
+  expect(count()).toBe(full);
+  models.apply([], () => null);
+});
+
+it("recalls each placed version with its name, fits the turntable and lets a maker edit a copy", async () => {
+  const { Workbench } = await import("../src/studio-bench.js");
+  const state = { models: Object.values(furnitureModels).map(build =>
+    putModel(undefined, build(), { x: 0, y: 0, z: 0, yaw: 0, scale: 100 })[0]) };
+  const f = {
+    panel: "studio", group: new T.Group(), view: { active: true }, inXR: false,
+    editorCamera: new T.PerspectiveCamera(), blockout: { state },
+    warning: (s: string) => { throw Error(s); },
+  };
+  const kit = { scene: new T.Scene(), controls: { add() {} } };
+  const bench = new Workbench(f as never, kit as never);
+  Object.assign(f, { bench });
+  const actions = new Map<string, UiAction>();
+  bench.actions(a => actions.set(a.id, a));
+  const press = (id: string) => {
+    const a = actions.get("fg-studio-" + id)!;
+    expect(a.hidden?.()).toBeFalsy();
+    a.act();
+  };
+  bench.frame();
+  expect(bench.view!.parts.group.scale.x).toBe(1);
+  for (const a of state.models) {
+    press("recall");
+    expect(bench.draft.name).toBeTruthy();
+    expect(assetId(bench.draft.model)).toBe(a.hash);
+    expect(actions.get("fg-studio-terms")!.hidden?.()).toBe(false);
+    const parts = bench.view!.parts;
+    const matrix = new T.Matrix4().makeScale(...parts.group.scale.toArray());
+    const bounds = new T.Box3();
+    for (const m of parts.meshes) bounds.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrix).applyMatrix4(matrix));
+    expect(bounds.max.y).toBeLessThanOrEqual(.501);
+    expect(bounds.getSize(new T.Vector3()).x).toBeLessThan(.6);
+    press("finish");
+    expect(assetId(a.model)).toBe(a.hash);
+    expect(assetId(bench.draft.model)).not.toBe(a.hash);
+    expect(actions.get("fg-studio-terms")!.hidden?.()).toBe(true);
+    press("version");
+  }
+  f.panel = "terrain";
+  bench.frame();
+  expect(bench.view).toBeUndefined();
+});
