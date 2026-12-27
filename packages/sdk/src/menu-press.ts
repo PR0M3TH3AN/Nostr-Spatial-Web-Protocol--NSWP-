@@ -101,6 +101,13 @@ export function pressMenu(controls: Controls, d: MenuDrawing, id: string, o: Pre
     if (here) controls.setPinned(here.id, !here.pinned);
     return;
   }
+  // The list has just moved under the hand (ui/row-now.ts): for a moment nothing in it takes a press.
+  if (d.held) return;
+  if (id.startsWith("now:")) {
+    const at = id.lastIndexOf(":");
+    d.pressedNow();
+    return controls.rowsNow?.press(id.slice(4, at), Number(id.slice(at + 1)));
+  }
   if (!id.startsWith("act:")) return;
   const item = view.sections.flatMap((x) => x.items).find((i) => i.id === id.slice(4));
   if (item?.kind === "copy") {

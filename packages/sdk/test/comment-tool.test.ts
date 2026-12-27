@@ -811,22 +811,24 @@ describe("straight to a session of theirs", () => {
     expect([next.state.stage, next.state.waiting.length, said.at(-1)]).toEqual(["off", 0, "Sent to Forge."]);
   });
 
-  it("another is chosen from the list, which sends nothing, nor does the second half of that press", async () => {
+  it("choosing one from the list sends it there, and the second half of the press before does nothing", async () => {
     const l = lineOf(list(...Array.from({ length: 8 }, (_, i): [number, string, number] => [i + 1, `S${i + 1}`, 100 - i])));
     const t = await ready(l);
     t.press("choose");
     await settled();
-    expect(t.sheet!.buttons.map((b) => b.label)).toEqual(["S1", "S2", "S3", "S4", "S5", "S6", "More (1 of 2)", "Leave it in BitAgents", "Back"]);
+    expect(t.sheet!.buttons.map((b) => b.label)).toEqual(["Send to S1", "Send to S2", "Send to S3", "Send to S4", "Send to S5", "Send to S6", "More (1 of 2)", "Leave it in BitAgents", "Back"]);
+    t.press(`to:${handle(1)}`);
     t.press("next");
-    expect(t.sheet!.buttons.slice(0, 2).map((b) => b.label)).toEqual(["S7", "S8"]);
+    expect(t.sheet!.buttons.slice(0, 2).map((b) => b.label)).toEqual(["Send to S7", "Send to S8"]);
     t.press(`to:${handle(8)}`);
-    t.press("send");
     await settled();
-    expect([t.state.stage, l.sent.length, button(t, "send")!.label]).toEqual(["words", 0, "Send to: S8"]);
+    expect([t.state.stage, l.sent.length]).toEqual(["choose", 0]);
     vi.advanceTimersByTime(600);
-    t.press("send");
+    t.press(`to:${handle(8)}`);
+    t.press(`to:${handle(8)}`);
     await settled();
     expect(l.sent.map(([to]) => to)).toEqual([handle(8)]);
+    expect(t.state.stage).toBe("off");
   });
 
   it("the name on the button never changes by itself, and a session that is gone leaves none chosen", async () => {
@@ -864,7 +866,7 @@ describe("straight to a session of theirs", () => {
     expect(said.at(-1)).toBe(COMMENT_CHOICE_SAYS.quiet);
   });
 
-  it("asks once for their yes, from the press, and then shows who gets it before anything goes", async () => {
+  it("asks once for their yes, from the press: with one session it then goes there by itself", async () => {
     const l = lineOf({ refused: "not-allowed" });
     const t = await ready(l);
     expect([button(t, "send")!.label, button(t, "send")!.detail, t.sheet!.note]).toEqual(["Send to an agent", COMMENT_CHOICE_SAYS.notAllowed, ""]);
@@ -876,7 +878,24 @@ describe("straight to a session of theirs", () => {
     l.got = list([1, "Forge", 9]);
     t.press("send");
     await settled();
-    expect([button(t, "send")!.label, t.sheet!.note, l.sent.length]).toEqual(["Send to: Forge", "", 0]);
+    expect([l.sent.map(([to]) => to), t.state.stage]).toEqual([[handle(1)], "off"]);
+  });
+
+  it("their yes given, and several sessions: the list comes up, nothing has gone, and choosing sends", async () => {
+    const l = lineOf({ refused: "not-allowed" });
+    const t = await ready(l);
+    l.may = true;
+    l.got = list([1, "Forge", 9], [2, "Builder", 5]);
+    t.press("send");
+    await settled();
+    expect([t.sheet!.title, t.sheet!.buttons.slice(0, 2).map((b) => b.label), l.sent.length]).toEqual(["Who gets it?", ["Send to Forge", "Send to Builder"], 0]);
+    t.press(`to:${handle(2)}`);
+    await settled();
+    expect(l.sent).toHaveLength(0);
+    vi.advanceTimersByTime(600);
+    t.press(`to:${handle(2)}`);
+    await settled();
+    expect(l.sent.map(([to]) => to)).toEqual([handle(2)]);
   });
 
   it("in a headset that shows no window, their phone is where they allow it, and leaving VR is the second way", async () => {
@@ -894,13 +913,13 @@ describe("straight to a session of theirs", () => {
     t.press("allow-out");
     await settled();
     expect(l.asks).toEqual(["page"]);
-    // Allowed on the phone meanwhile: the next press finds it, and shows who gets it before anything goes.
+    // Allowed on the phone meanwhile: the next press finds it, and it goes to the one there is.
     l.may = true;
     l.got = list([1, "Forge", 9]);
     t.press("send");
     await settled();
     expect(l.asks).toEqual(["page"]);
-    expect([button(t, "send")!.label, button(t, "allow-out"), t.sheet!.note, l.sent.length]).toEqual(["Send to: Forge", undefined, "", 0]);
+    expect([l.sent.map(([to]) => to), t.state.stage]).toEqual([[handle(1)], "off"]);
     // Where the browser shows a window in VR, it is asked there at once.
     vi.stubGlobal("nswp", { can: (what: string) => what === "windows" });
     xr.isPresenting = false;
@@ -951,10 +970,10 @@ describe("straight to a session of theirs", () => {
       t.press("send");
       await settled();
       expect(l.looks).toBe(before + 1);
-      expect([button(t, "send")!.label, t.sheet!.note]).toEqual(["Send to: Forge", ""]);
+      expect([l.sent.length, t.state.stage]).toEqual([1, "off"]);
       late({ refused: "not-allowed" });
       await settled();
-      expect([button(t, "send")!.label, t.sheet!.note, l.sent.length]).toEqual(["Send to: Forge", "", 0]);
+      expect([l.sent.length, t.state.stage]).toEqual([1, "off"]);
       xr.isPresenting = false;
     }
   });

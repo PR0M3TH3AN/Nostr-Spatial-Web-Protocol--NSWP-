@@ -93,6 +93,19 @@ describe("a post the sign-in address asks the person about first", () => {
     await expect(forgotten).resolves.toBeNull();
   });
 
+  it("a yes that came to nothing is known as that, until the next ask", async () => {
+    const { cameToNothing } = await import("../src/refused.js");
+    for (const [why, nothing] of [["failed", true], ["declined", false]] as const) {
+      const got = signer.sign({ kind: 1, content: "hello" });
+      expect(cameToNothing()).toBe(false);
+      const { id } = last("sign");
+      say({ t: "asking", id });
+      say({ t: "refused", id, why });
+      await expect(got).resolves.toBeNull();
+      expect(cameToNothing()).toBe(nothing);
+    }
+  });
+
   it("a note signed at the yes is still checked: one that isn't what was asked is refused", async () => {
     const got = signer.sign({ kind: 1, content: "what I wrote" });
     const asked = last("sign");

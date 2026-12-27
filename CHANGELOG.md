@@ -4,6 +4,20 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A row says itself how it stands** (`packages/sdk/src/ui/row-now.ts`, `row-here.ts`). The row somebody pressed shows that BitLogin is asking (with "Show
+  it"), that it is being done, that it is done, that it didn't work ("Try again") or that nobody knows yet ("Look again"), in its own
+  place, flat and in a headset. Following, tips, the Bag and a paid door do it. A window the browser held back is offered again on the row as "Open BitLogin". BitLogin's
+  own questions in the menu have the same states, go back by themselves to the tab and the row that was pressed, and wait at the wrist instead of coming up in
+  front of the face; closing the menu on one is a no, and a long list of what a world may do has "More info". Buttons that come up under a finger
+  take no press for 0.9 seconds and look it. Nothing to do for a world that uses the kit's rows; for its own, `rowHere(controls)` from `nswp-sdk/ui`
+  (docs/controls-kit.md, "A row that waits says so itself").
+- **"Not now" on the row while BitLogin asks** ("Don't pay" of a payment; `signing.ts`, NSWP-10 `notNow`). It asks BitLogin to put its question away and never
+  closes the window itself: a payment that has begun goes on, and the row says "Still being checked." And a yes that came to nothing (`why: "failed"`) is told
+  apart from a no: a follow says "That didn't work.", with "Try again". Nothing to do for a world.
+- **A comment to one of your sessions needs no second Send** (`packages/sdk/src/comment-tool.ts`). Once BitLogin has their yes, it goes by itself where they
+  have one session; with several the list comes up, and choosing one sends it: "Send to Builder".
+- **BitLogin's question in the menu: its two answers stay where they are.** The yes stands beside the no from the start. It used to come in after 0.9 seconds and
+  move the no. A yes pressed sooner than that still isn't taken, and the menu says to press again.
 - **The menu's open tab stays in sight when the text size changes** with the menu up, or when the row of tabs is laid out anew in another way. A row
   of tabs somebody slid along themselves still stays where they left it.
 - **A release says how much a first visit grows, before anything is cut** (`scripts/first-visit.mjs`, run by `npm run release:prepare`): the code

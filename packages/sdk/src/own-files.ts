@@ -162,7 +162,7 @@ export function createOwnFiles(line: OwnFilesLine): OwnFiles & { heard(reply: Si
     // Taken back elsewhere, perhaps: the state that says so is asked for, not guessed.
     if (reply.why === "not-allowed") line.look();
     const { t: _t, id: _id, why, ...says } = reply;
-    return { is: "refused", ...(why ? { why: why as OwnFilesNo } : {}), ...says };
+    return { is: "refused", ...(why && why !== "failed" ? { why: why as OwnFilesNo } : {}), ...says };
   };
   /** What stands in the way before anything is sent. */
   const barred = (): OwnRefused | null => (!line.who() ? refused("signed-out") : line.allowed() ? null : refused("not-allowed"));

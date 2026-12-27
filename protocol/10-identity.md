@@ -635,6 +635,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`), and `supportsRelayPublish: true` where it sends this visitor's records to BitRelay as them (`relayPublish`). Said again, unasked, whenever it changes |
 | `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused`. Or, where the sign-in address puts it to the person first (a note to post, for a visitor signed in with no Allow), `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
+| `notNow`: "Not now", pressed in the world's own menu | `putAway` with `how`: `closed`, `paying` or `none` ("Asking the person", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
 | `save`, `find`, `open` | A save kept, found or opened for this world and no other: [NSWP-12](12-saves.md) |
 | `want`, with `more`: a list of names | `state`. It approves nothing: the signer remembers it for its own window ("Asking for more", below) |
@@ -1032,8 +1033,8 @@ them anything. Where they did:
   money), `lines` as `{ group, words, sensitive }` in the signer's order,
   and `accounts` as `{ n, name, short, picture?, color? }` with `chosen`,
   the one offered first. The world draws a heading wherever `group`
-  changes, marks each sensitive line and draws those after the rest, under
-  their own heading, and draws Allow and Not now alike, neither one the
+  changes, marks each sensitive line and draws those before the rest, so
+  that they are in sight before anything is scrolled, and draws Allow and Not now alike, neither one the
   default. A `picture` is only ever a PNG or JPEG sent whole as a `data:`
   address, at most 24 KB, and drawn only at most 96 pixels on a side;
   anything else is dropped and the account's `color` drawn instead. A
@@ -1107,6 +1108,18 @@ buying.**
   name, and pays at their press. The world hears `paid` or `refused`,
   and nothing else, and reads them by "What a world may say of a payment". Nothing is owned afterwards and no one takes a share.
   A world can't call a payment to itself a tip to somebody.
+- **A yes that came to nothing.** `refused` with `why: "failed"` says that the
+  person said yes and nothing was done. A world says that it didn't work,
+  and may offer it again; it never calls it their no. It isn't said of
+  money: of a payment, a world reads it as `unclear`.
+- **"Not now" in the world's own menu.** While the sign-in address's page is
+  up for a question, a world may send `notNow`. That page decides, since
+  only it knows whether Pay was just pressed. `putAway` says how it went.
+  `closed`: put away, and the question was answered under its own `id`
+  before. `paying`: it stays, since money may be on its way, and the world
+  says that it is still being checked. `none`: no question stood. An older
+  signer says nothing: after a moment the world brings the page forward, to
+  be answered there. A world never closes that page itself.
 - **A purchase** (`buy`): a listing's coordinate,
   `30078:<the seller's key>:<its name>`, or, for a thing sold through a
   platform, the thing's own (`37303:<the maker's key>:<its name>`: its note
