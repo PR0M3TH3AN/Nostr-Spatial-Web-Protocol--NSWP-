@@ -4803,17 +4803,29 @@ async function worldTrials() {
     check("trace: cutaway preserves the freeform building",styled===(await forge()).root,await forge());
     await click("Pan");
     await click("Plant");
+    const plantPanel=page.getByLabel("Forge inspector",{exact:true});
+    const library=await plantPanel.locator('[data-id="fg-plant-result-0"]').isVisible();
+    // The plant library shows designs by name. The short list has a row for each kind.
+    const designs={oak:"English Oak",pine:"Scots Pine","group-cover":"Blue Fescue"};
+    const choosePlant=async id=>{
+      const at=key=>plantPanel.locator('[data-id="fg-plant-'+key+'"]');
+      if(library&&designs[id]){
+        if(await at("back").isVisible()){await at("back").click({timeout:4000});await frames(4);}
+        await plantPanel.locator('[data-id^="fg-plant-result-"]').filter({hasText:designs[id]}).click({timeout:4000});
+      }else await at(id).click({timeout:4000});
+      await frames(4);
+    };
+    if(library)await choosePlant("oak");
     await run("fg-natural");
     await draw([[553,294],[535,361],[548,427],[579,515]]);
-    const plantPanel=page.getByLabel("Forge inspector",{exact:true});
-    const choosePlant=async id=>{ await plantPanel.locator('[data-id="fg-plant-'+id+'"]').click({timeout:4000}); await frames(4); };
     await choosePlant("pine");
     await draw([[316,336],[363,337],[410,345]]);
     await choosePlant("group-cover");
     await draw([[372,535],[434,539],[507,542]]);
     const plants=()=>ev(()=>window.__forge.recipe().studio?.plants??[]);
     const planted=await plants();
-    check("plant: all three species on the desktop",["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
+    check("plant: all three species on the desktop",library ? new Set(planted.map(p=>p.kind)).size===3 :
+      ["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
     const garden=(await forge()).root;
     await choosePlant("erase");
     await page.mouse.click(553,294);
@@ -5027,10 +5039,16 @@ async function worldTrials() {
     await ray("outside");
     await ray("gap");
     await ray("Plant");
-    await ray("Forest");
+    // The plant library opens first on the wrist too: a design chosen there is the brush.
+    const wristLibrary = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.some(i=>i.id==="fg-plant-result-0"));
+    await ray(wristLibrary ? "Silver Birch" : "Forest");
+    // A design from the library joins the world as one step of its own: nothing planted, and one undo takes it out again.
+    const wristRoot = (await forge()).root;
+    if(wristLibrary)check("Wrist: a design joins the world without a plant",
+      wristRoot!==m.root && !(await ev(()=>window.__forge.recipe().studio?.plants?.length)),wristRoot);
     const wristRows = () => ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.map(i=>i.id));
     const forestRows = await wristRows();
-    check("Forest brush and plant scale coexist on the wrist",["fg-plant-mix","fg-size-terrain","fg-range-plant"].every(k=>forestRows.includes(k)),forestRows);
+    check("Forest brush and plant scale coexist on the wrist",[...(wristLibrary?["fg-plant-back"]:["fg-plant-mix"]),"fg-size-terrain","fg-range-plant"].every(k=>forestRows.includes(k)),forestRows);
     await ray("Brush radius@0.5");
     const wristRadius = await ev(()=>{
       let scene=window.__nswpTest.console.group;
@@ -5055,7 +5073,12 @@ async function worldTrials() {
         ["forge-water","forge-ocean"].every(name=>scene.getObjectsByProperty("name",name).every(w=>w.renderOrder<brush.renderOrder));
     }));
     check("Editor hides both rays and the floor ring",(await preview()).clear,await preview());
-    check("Wrist radius previews without painting",Math.abs(wristRadius-9)<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===m.root,[wristRadius,wristText]);
+    check("Wrist radius previews without painting",Math.abs(wristRadius-(wristLibrary?8.25:9))<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===wristRoot,[wristRadius,wristText]);
+    if(wristLibrary){
+      await ev(()=>window.__nswpTest.controls.run("forge-undo"));
+      await frames(6);
+      check("Wrist: one undo takes the design out",(await forge()).root===m.root,await forge());
+    }
     await ray("Materials");
     await ray("Texture");
     const textureRows = await wristRows();
@@ -5341,21 +5364,36 @@ async function worldTrials() {
     await run("fg-wrist-back");
     await run("fg-tab-terrain");
     await run("fg-wrist-plants");
-    await run("fg-plant-pine");
+    const choosePine=()=>ev(()=>{
+      const items=window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items;
+      const shelf=items.find(i=>i.id.startsWith("fg-plant-result-")&&i.label==="Scots Pine");
+      window.__nswpTest.controls.run(shelf?.id??"fg-plant-pine");
+      return !!shelf;
+    });
+    const pineShelf=await choosePine();
+    await frames(5);
     await aimTable(-.08,-.91,0);
     await aimTable(-.08,-.91,1);
     await aimTable(-.08,-.91,0);
-    check("headset: a pine planted with the trigger",await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
+    check("headset: a pine planted with the trigger",pineShelf ? await ev(()=>{const all=window.__forge.recipe().studio?.plants;return !!all?.length&&all.every(p=>p.kind===all[0].kind);}) :
+      await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
     await run("fg-plant-pick");
     await aimTable(-.08,-.91,1);
     await aimTable(-.08,-.91,0);
-    await run("fg-plant-shape-roots","105");
+    if(pineShelf){
+      const said=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="forge-delete")?.label);
+      check("headset: Delete names the pine",said==="Delete Scots Pine",said);
+      await run("fg-plant-shape-one");
+      await run("fg-plant-tg-height","75"); // counted from the lowest, 30
+    }else await run("fg-plant-shape-roots","105");
     const pinned=await ev(()=>window.__forge.recipe().studio?.plants?.[0]);
-    check("headset: customize one pine from the wrist",pinned?.form?.roots===105,pinned);
+    check("headset: customize one pine from the wrist",(pineShelf?pinned?.form?.height:pinned?.form?.roots)===105,pinned);
     await run("forge-undo");
     await run("forge-undo");
     await run("forge-undo");
-    await run("fg-plant-pine");
+    if(pineShelf)await run("fg-plant-back");
+    await choosePine();
+    await frames(5);
     const clean = await forge();
     await run("fg-wrist-back");
     await run("fg-wrist-back");
