@@ -31,11 +31,11 @@ import {
 } from "@nswp/core";
 import { sha256Hex } from "./voxel/canonical.js";
 import { covers, holds, numberOf, type Made } from "./lasting-table.js";
-import { FORMAT } from "./voxel/recipe.js";
+import { needsNewer } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
-import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Since, Unsigned, Untabled } from "./sending.js";
+import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Since, Unsigned, UNREACHED, Untabled } from "./sending.js";
 import { earlierMayGo, allThatMayGo, ASKS, fitting, FULL_FOR, goneFrom, keptName, keptSlot, LOOK, mayGo, mergeKept, none, olderSlot, packKept, packOlder, SETTLED, takeOver, unpackKept, unpackOlder, withNames, withoutGone, type Free, type Kept, type Older } from "./older.js";
 import { decode, neventEncode } from "nostr-tools/nip19";
 import type { WorldSigner } from "nswp-sdk/three";
@@ -195,8 +195,12 @@ export class Cloud {
     if (why && !(why === "today" && this.asksSignIn)) return why;
     // It hasn't said yet that it has all of it: the kit goes on handing it over, also at the next visit.
     const owed = this.took.size ? savesOwed(this.owner) : undefined;
-    return owed && [...this.took.keys()].some((id) => owed.has(id)) ? "later" : why;
+    if (owed && [...this.took.keys()].some((id) => owed.has(id))) return (this.handed = true, "later");
+    // All that was still to go is settled. One that only wanted a sign-in then has a newer one in its place: the list, once another world was saved.
+    return this.handed ? undefined : why;
   }
+  /** BitLogin was still handing some of the last save over when it was looked at. */
+  private handed = false;
   private get lacks(): "full" | "relay" | "today" | undefined {
     const said = [...this.missed.values()].map((m) => (m === "allowance" ? (this.tookMore ? "full" as const : "today" as const) : m));
     return said.includes("full") ? "full" : said[0];
@@ -209,6 +213,37 @@ export class Cloud {
   private took = new Map<string, { address: string; at: Set<string>; before?: boolean }>();
   /** Those records of the last save that aren't known to be in two places. Nothing: it was there already, and nothing new is known. */
   thin: Piece[] | undefined;
+  /** The last save found all of it there already: nothing was sent, so nothing new is known of who has it. */
+  already = false;
+  /** Where the next round of `askAgain` begins: one record that gets no answer doesn't hold up the others for good. */
+  private turn = 0;
+  /**
+   * BitRelay lacks records of the last save, and nobody said why: they are handed over once more, signed as they are, until one
+   * doesn't get through. Only while this is the world's newest version in the account: another device may have deleted it, or saved since.
+   */
+  async askAgain(of: { world: string; root: string }) {
+    const owed = savesOwed(this.owner), left = [...this.took.keys()].filter((id) => owed.has(id));
+    if (this.bitrelay !== "later" || !left.length) return;
+    const now = living(await this.index(), this.marks).filter((r) => r.world === of.world).sort((a, b) => b.date - a.date)[0];
+    this.check();
+    if (now?.root !== of.root) return;
+    const from = this.turn++ % left.length;
+    for (const id of [...left.slice(from), ...left.slice(0, from)]) {
+      const e = (await this.read({ ids: [id] }))[0];
+      this.check();
+      // A newer one stands in its place, the list's say, or no relay shows it now.
+      if (!e) continue;
+      const said = (await this.publish([BITRELAY], e)).relays[BITRELAY];
+      this.check();
+      if (said && saysFull(said)) {
+        this.missed.set(id, saysMine(said) ? "full" : "relay");
+        this.roomSize = saysRoom(said) ?? this.roomSize;
+      } else if (said && saysToday(said)) this.missed.set(id, "today");
+      if (said !== "ok") return;
+      this.missed.delete(id);
+      this.taken.add(id);
+    }
+  }
   /** What relays refuse with is noted here. */
   refusals: Refusals | undefined;
   /** The account's own relays and the usual ones. */
@@ -328,7 +363,7 @@ export class Cloud {
       ...(later ? { onNewer: (more: { events: NostrEvent[] }) => later(this.fitting(more.events, filter)) } : {}),
     });
     this.check();
-    if (got.state === "unreached") throw new Late("Account relays unavailable. Try Refresh.");
+    if (got.state === "unreached") throw new Late(UNREACHED);
     this.own = got.own;
     return this.fitting(got.events, filter);
   }
@@ -514,7 +549,7 @@ export class Cloud {
     });
     this.check();
     const some = others.filter((r) => said.has(r)).length;
-    if (!said.size) throw new Late("Account relays unavailable. Try Refresh.");
+    if (!said.size) throw new Late(UNREACHED);
     return {
       /** BitRelay itself answered. `most`: and so did at least half of the others. */
       bitrelay: said.has(BITRELAY), most: said.has(BITRELAY) && some * 2 >= others.length,
@@ -897,7 +932,7 @@ export class Cloud {
     const named = known.filter((r) => r.world === world), asked = named.filter((r) => r.event && r.address);
     const unreached = () => new Late("BitRelay can't be reached. Nothing was deleted. Try again later.");
     const mineOf = (rows: Entry[]) => withoutGone(merge(asked, rows), this.older).filter((r) => r.world === world);
-    const early = await this.index().catch((e) => { throw e instanceof Late && /relays unavailable/.test(e.message) ? unreached() : e; }), address = await this.address(slot(world));
+    const early = await this.index().catch((e) => { throw e instanceof Late && e.message === UNREACHED ? unreached() : e; }), address = await this.address(slot(world));
     // Only what the question was about goes. Anything newer: nothing is deleted, and they are asked again.
     const look = async () => {
       const now = await this.see(world);
@@ -1311,7 +1346,7 @@ export class Cloud {
     this.taken.clear();
     this.took.clear();
     this.thin = undefined;
-    this.tookMore = this.madeWay = this.isFull = this.mute = false;
+    this.tookMore = this.madeWay = this.isFull = this.mute = this.already = this.handed = false;
     this.revived = undefined;
     try {
       return await this.write(doc, known, over);
@@ -1349,9 +1384,8 @@ export class Cloud {
     let state: Sending = { info, over: [...new Set([...over, ...(same?.over ?? [])])].slice(0, 64), ids: same?.ids ?? [], ...(same?.base ? { sum: same.sum, base: same.base, reused: same.reused } : {}) };
     const note = (more: Partial<Sending> = {}) => this.unsent?.put((state = { ...state, ...more }));
     const cut = (all: string) => { const { chars } = this.most; return Array.from({ length: Math.ceil(all.length / chars) }, (_, i) => all.slice(i * chars, (i + 1) * chars)); };
-    let packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
-    // The names never keep a world from being saved.
-    if (doc.made && parts.length > this.most.parts) parts = cut(packed = await pack(fileOf(doc)));
+    // One with names never goes without them: the edits made on it speak of those names, and nobody could put them onto it again.
+    const packed = await pack(privateFile(doc), PRIVATE_BYTES), parts = cut(packed);
     if (!parts.length || parts.length > this.most.parts) throw new Stuck("Too large for your account. Save to Files keeps it.", true, Date.now() + 3600_000);
     note();
     this.told((this.going = { done: 0, of: parts.length }));
@@ -1410,6 +1444,7 @@ export class Cloud {
     const prior = all.find((r) => r.world === world && r.root === root);
     // Nothing to do where all of it is there. A piece of it is gone: it is sent anew, which makes the world whole again.
     if (prior && conflict?.root === root && currentEvent === prior.event && !this.revived && await this.exact(prior.event!).then(() => true, (e) => { if (e instanceof Late) throw e; return false; })) {
+      this.already = true;
       this.unsent?.drop(world);
       return all;
     }
@@ -1582,7 +1617,7 @@ export class Cloud {
     const start = await beginning(o.first, (s) => table.test(s) || recipe.test(s)).catch(() => ""), made = table.exec(start), at = made ?? recipe.exec(start);
     // Not to be made out: then it isn't said that there is none.
     if (!at) return "there";
-    return Number(at[1] ?? 0) > FORMAT ? "newer" : made ? "there" : "none";
+    return needsNewer({format:Number(at[1] ?? 0)}) ? "newer" : made ? "there" : "none";
   }
   /** What stands at two of the account's addresses, with one question. */
   private async tops(a: string, b: string): Promise<(NostrEvent | undefined)[]> {

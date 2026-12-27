@@ -1,3 +1,10 @@
+import { trees, plants, type Slot } from "./tree-slots.js";
+
+const designs = Object.fromEntries([...trees,...plants].map(k=>{
+  const low=k.startsWith("plant"), name=(low?"Plant ":"Tree ")+k.slice(-1);
+  return [k,{low,spacing:low?1:3.6,height:low?1:10,real:100,name,action:"Plant "+name}];
+})) as Record<Slot,Flora>;
+
 /**
  * Every plant the Forge can grow. Saved worlds hold these names, so none is ever renamed or taken out, and packed
  * rows count by place, so a new one goes in at the end. It also needs a world format of its own (voxel/recipe.ts):
@@ -32,6 +39,7 @@ export const flora = {
   longgrass: { low: true, spacing: 0.6, height: 0.7, real: 100, grown: true, name: "Long grass", action: "Paint long grass" },
   elephantear: { low: true, spacing: 1.3, height: 1.5, real: 100, grown: true, name: "Elephant ear", action: "Plant elephant ear" },
   bamboo: { low: false, spacing: 3.5, height: 9, real: 100, grown: true, foot: 0.45, name: "Bamboo", action: "Plant bamboo" },
+  ...designs,
 } as const satisfies Record<string, Flora>;
 export type Species = keyof typeof flora;
 /** The largest scale a world may hold, and the largest there was before plants had real sizes. */
@@ -42,7 +50,7 @@ export const realScale = (kind: Species, size = 100) => Math.min(maxScale, Math.
 export const ceiling = (scale: number | undefined, built: number) => ((scale ?? 100) > oldScale ? Math.max(built, 96) : built);
 export const isGrown = (kind: Species): boolean => isSpecies(kind) && "grown" in flora[kind];
 /** How much taller it is than the first trees at the same scale. Distances for detail count in these. */
-export const tallness = (kind: Species) => (isGrown(kind) ? flora[kind].height / 6 : 1);
+export const tallness = (kind: Species) => (isGrown(kind) || kind.startsWith("tree") ? flora[kind].height / 6 : 1);
 /** How far its trunk or its stems reach from the middle. An oak in a style has a wider one of its own. */
 export const footOf = (kind: Species) => (flora[kind] as Flora).foot ?? 0.16;
 export const species = Object.keys(flora) as Species[];

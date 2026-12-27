@@ -2,8 +2,8 @@
  * How long an arrival takes: three figures, once each a page.
  *
  *   drawn     from the page's start to the first picture of the world
- *   headset   from the page's start to the first picture of it in the headset, for someone who arrives in VR without a
- *             press on this page
+ *   headset   from the page's start to the first picture of it in the headset, for someone who arrives in VR: carried
+ *             here in it, or without a press on this page
  *   busy      the page's long tasks (50 ms and over) in the ten seconds after the later of the two, added up
  *
  * `addViewControls` watches for them, so every Three.js world has them: in its fault log, as marks on the browser's own
@@ -92,6 +92,17 @@ function arrivalStart(): number {
   return (opened as { activationStart?: number } | undefined)?.activationStart ?? 0;
 }
 
+/** The headset sessions people came here in. */
+const arrivalSessions = new WeakSet<XRSession>();
+
+/**
+ * This session was carried here (`addViewControls` says so as it takes it over). A press before its first picture is then
+ * a trigger pulled among the stars, not the way in, and browsers count that as a press on the page.
+ */
+export function arrivedInSession(session: XRSession): void {
+  arrivalSessions.add(session);
+}
+
 /** Watch for this page's figures: its first pictures of `scene` through the visitor's own view. Once a page. */
 export function timeArrival(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera): void {
   if (arrivalWatched || !(scene as THREE.Scene).isScene || typeof document === "undefined") return;
@@ -145,7 +156,9 @@ export function timeArrival(renderer: THREE.WebGLRenderer, scene: THREE.Object3D
     if (presenting) {
       inHeadset = true;
       // Entered by a press here: that is no arrival, and how long they looked round first says nothing of the page.
-      const pressed = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive === true;
+      const session = renderer.xr.getSession();
+      const carried = !!session && arrivalSessions.has(session);
+      const pressed = !carried && (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive === true;
       if (pressed) return;
       unseen = false;
       arrivalTold("headset", took);

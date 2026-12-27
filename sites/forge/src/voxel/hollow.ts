@@ -1,15 +1,9 @@
 import type { Stroke } from "./recipe.js";
 import { smoothReach } from "./smooth.js";
 
-/**
- * Smooth under ground: in a cave, a tunnel, below an overhang. There the highest ground at a place is the hill above, and a
- * stroke made for open ground takes roof and floor for one surface. Here the floor is looked for in the hollow that is
- * touched, and the stroke is a ball (a smooth stroke without a profile) that stays clear of its walls, its roof and
- * whatever lies below. Walls and ceilings have to wait for a rule of their own.
- *
- * On the hill above a cave the stroke for open ground reaches down into it. Where there is one it is a ball as well, that
- * ends above the cave's ceiling.
- */
+/** Legacy column and clearance helpers for the original floor-only brush.
+ * Kept for comparisons and historical regression fixtures. New layered
+ * strokes trace the surface at the contact in skin.ts. */
 export type Ground = ((x: number, y: number, z: number) => number) & { top(x: number, z: number): number; column?(x: number, z: number): (y: number) => number };
 export type Touched = "open" | "floor" | "other";
 

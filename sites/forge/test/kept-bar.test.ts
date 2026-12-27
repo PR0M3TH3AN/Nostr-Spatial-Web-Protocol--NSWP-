@@ -7,7 +7,7 @@ const heard: Record<string, (e: unknown) => void> = {};
 /** As much of an element as the card uses. */
 function element() {
   const all = new Map<string, string>(), el: any = {
-    children: [] as any[], style: {}, hidden: false, own: "",
+    children: [] as any[], style: {}, dataset: {}, hidden: false, own: "",
     get textContent() { return el.own + el.children.map((c: any) => c.textContent).join("|"); }, set textContent(t: string) { el.own = t; },
     append: (...of: any[]) => void el.children.push(...of), replaceChildren: (...of: any[]) => { el.children = of; }, querySelectorAll: () => [],
     setAttribute: (k: string, v: string) => void all.set(k, v), removeAttribute: (k: string) => void all.delete(k), toggleAttribute() {}, blur() {},
@@ -20,7 +20,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const side = (label: string) => ({ label, small: "", picture: () => null as never });
 function card() {
   const pressed: Press[] = [], state = { soon: false }, s: Standing = { name: "Harbor", account: true, built: true, kept: true, two: { now: side("a"), other: side("b"), looked: false } };
-  const it = keptBar(element(), () => ({ said: () => standing(s), press: (p) => !state.soon && void pressed.push(p), untold: () => false, tell: () => "" }), () => {});
+  const it = keptBar(element(), () => ({ said: () => standing(s), press: (p) => !state.soon && void pressed.push(p), untold: () => false, tell: () => "", picture: () => null }), () => {});
   const presses = () => (it.card as any).children[2].children as { textContent: string; onclick(): void }[];
   it.draw();
   return { s, state, pressed, draw: () => it.draw(), open: () => !it.card.hidden, bar: () => (it.bar as any).onclick(), words: () => presses().map((b) => b.textContent),

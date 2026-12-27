@@ -64,7 +64,21 @@ Tried with made-up relays and a made-up account, at a desk, on a phone and in a 
 quarter of a second longer than in the release two before it. When BitRelay doesn't answer at all, "In your account" takes clearly longer to
 come; the world is on the device meanwhile. That wait gets shorter in a later release.
 
-**Next:** clearer words for the two versions, a map of each from above, and the version put aside going to the account by itself.
+## Live since 2026-12-26: a save goes on while BitRelay says nothing
+
+Forge 500211b8 (NSWP 2594).
+
+- Once another relay has a part of the save, the next part goes. BitRelay is sent every part all the same, and gets what it missed at the
+  next visit. Until then the page says "More copies are on their way."
+- The card with the two versions of a world stays open while you compare them, with a map of each from above. Version history says which
+  version is on screen and what each one holds.
+- A copy of a shared world has its own name from the first moment. With two worlds to save, the page says which one is there and which goes next.
+
+On the desktop, in a browser with made-up relays: with a silent BitRelay a save takes 11.5 seconds, without this change 34.5. With BitRelay
+answering, 5.1 seconds both ways. Not tried on a Quest.
+
+**Next:** the version put aside goes to the account by itself; after Undo to an earlier version the line says so, and which one the other devices
+open; and a page that stays open sends BitRelay what it missed, without waiting for the next visit.
 
 ## What is there today
 

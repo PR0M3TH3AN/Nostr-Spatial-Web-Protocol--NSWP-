@@ -173,6 +173,7 @@ sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, 
 | Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
+| How far something is | `controls.add({ id, section, kind: "line", label: "Saving your world", progress: () => done / all, act() {} })`: 0 to 1, or `null` while it goes on and nobody knows how far. A bar under the words, at a desk, on a phone, in the headset, and in the menu of a client above. It is only to be seen: no arrows, no knob, nothing to press, point at or reach with the keyboard, and a screen reader hears it as progress. With `null` a light goes along the bar; for someone who asked for less motion it is short dashes along the whole bar, standing still, so that it never looks done. The menu reads it again by itself while it is open, about twice a second. Let the words say what is going on: a kit from before this shows them alone. Don't use a slider for it, which looks as if it could be moved |
 | An icon | One line of SVG path data in `packages/sdk/src/ui/icons.ts`. Both renderers draw from it. The names a row's `icon` may be: `home`, `turn`, `room`, `leave`, `mic`, `micOff`, `list`, `vr`, `exit`, `look`, `help`, `menu`, `door`, `link`, `save`, `play`, `pause`, `next`, `previous`, `rewind`, `forward`, `shuffle`, `repeat`, `music`, `pin`, `step`, `size`, `full`, `motion`, `check`, `camera`, `selfie`, `record`, `panel`, `note`, `sound`, `soundOff`, `you`, `close`, `key`, `chat`, `people`, `bag`, `trophy`, `tip`, `invite`, `sit`, `stand`, `coin`, and for sculpting, `raise` (a mound with a plus: ground made) and `dig` (a shovel: ground taken away) |
 | A new kind of control | A `kind` in `ui/model.ts`, and one drawing function for it in `ui/hud.ts` and in `console.ts`. `"swatch"`, a choice of colour, is the worked example. `"tile"` is a thing with a picture of itself (`picture`), laid out side by side with its neighbours: what is in a bag. Rows are drawn in the order they were added, and swatches or tiles that come together are one strip or one grid, where they were put `"line"` is something to read and not to press: an icon, a whole sentence (`label`) and whether it is so (`on`); `run` refuses it, it is never focused or on the hotbar, and the console wraps it whole. A door's details list what its world offers as lines (`door-controls.ts`). |
 | Something about a tile at a glance | `mark` (an icon from the console's own set, drawn small in the tile's corner) and `faint` (drawn greyed, and still pressable). The Bag gives its items the bag mark when they are in the visitor's bag or hand, and draws an item offered here faint: grey means not theirs yet, never unavailable |
@@ -2524,6 +2525,55 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
 - A signer has to implement its side. Until the visitor's does, `kept` is
   `"device"`, and nothing else changes for the world.
 
+### Saves too large for a save
+
+`worldSaves()` holds small things. A world people build in, whose saves run
+to many kilobytes, can keep them as files in a folder of its own among the
+visitor's files ([NSWP-10](../protocol/10-identity.md), "A site's own
+folder"). They allow it once, on their sign-in address's page, and from then
+on it saves with no question. No sign-in address offers it yet, so
+`signer.own` is null everywhere for now: write for both.
+
+```ts
+import { worldSigner } from "nswp-sdk/three";
+
+const signer = worldSigner();
+signer.useOwnFiles({ name: "the Forge", saves: "worlds" }); // once, as the page starts: its line stands in the sign-in's Allow
+
+async function saveWorld(pressed: boolean) {
+  const own = signer.own; // null: not here. Save as you do without it
+  if (!own) return saveOldWay();
+  const kept = await own.put({ key: worldId, name: worldName, bytes: pack(), type: "application/gzip", base: openVersion, ask: pressed });
+  if (kept.is === "saved") openVersion = kept.file;
+  else if (kept.is === "refused" && kept.why === "newer") askWhichToKeep(kept.files);
+  else keepOnThisDevice(kept);
+}
+```
+
+- **`ask: true` only from a press.** It opens the sign-in address's window
+  where they haven't allowed it, and goes on with the save after their yes.
+  A save your page makes by itself leaves it out.
+- **`not-allowed` and `unanswered`:** after their own no (`not-allowed`) a
+  save doesn't ask again in this visit, so put a button of your own beside it
+  that calls `own.ask()`. `unanswered` means that the question ended with
+  neither: its window went first, say. Nothing was sent. Don't call it a no:
+  the next press on Save asks again, and a save by itself never does. Say, for
+  example, "Nobody answered BitLogin's question, so this version is only on
+  this device. Press Save to be asked again."
+- **`unknown` is not a no.** The bytes may have arrived. Look for their
+  `sha256` in `await own.list(key)` before you say it wasn't saved.
+- **`newer`:** another device saved since `base`. Nothing was lost and
+  nothing was saved. Ask the person; to go on from here, save with the
+  newest as `base`.
+- **`uses`** names every earlier file a version needs, where you save only
+  what changed. On `missing`, send a whole one. A file whose own version has
+  been cleared stands in no list, so `get` has no hash to hold it to: keep
+  the hash of each part in the file that names it, and check it yourself.
+- **To open the newest,** take `newest` from `own.list(key)`, not the latest
+  `at`: two devices' clocks may differ.
+- **In a headset** the yes can't be given where the browser shows no
+  windows: `why: "in-headset"`, with words to show once. Save as before.
+
 ### Talking with a character
 
 A character's conversation is the world's own data: branching lines, what
@@ -3297,8 +3347,8 @@ open, the words on how to move stand aside, so the log has the tab to itself.
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
 - **How long the arrival took** (`arrival`): from the page's start to the first
-  picture (`drawn`), to the first in the headset for someone who arrives in VR
-  without a press (`headset`), and the long tasks in the ten seconds after,
+  picture (`drawn`), to the first in the headset for someone who arrives in VR,
+  not for someone who presses to go in (`headset`), and the long tasks in the ten seconds after,
   added up (`busy`). While the stars are up nothing counts as a picture: that
   time is in the first two, and not in `busy`. A page that keeps daily totals of its own hears them, in
   ms, with `onArrivalTimed((figure, ms) => …)` from `nswp-sdk/three`, and counts

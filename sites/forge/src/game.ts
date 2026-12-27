@@ -31,13 +31,18 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   if(notices){
     const rule=document.createElement("style");
     rule.textContent=`
+      /* Worlds fills the canvas. Save feedback is already in the sheet.
+         Keep the console's own inline messages when it takes over. */
+      :host([data-forge-worlds]) .says:not(.sheet>*){display:none}
+
       @media(min-width:941px){
         :host(:not([data-bar])) .says:not(.sheet>*){
           left:calc(50% - 65px);transform:translateX(-50%);right:auto;
           max-width:min(360px,calc(100vw - 530px));bottom:72px;
         }
-        :host([data-forge-materials]:not([data-bar])) .says:not(.sheet>*){
-          left:calc(50% - 188px);max-width:min(330px,calc(100vw - 700px));
+        :host([data-forge-expanded]:not([data-bar])) .says:not(.sheet>*){
+          left:calc(50% + 72px);max-width:calc(100vw - 192px);bottom:12px!important;
+          max-height:22dvh;overflow-y:auto;pointer-events:auto;
         }
       }
       /* A phone or a small window with a panel of the Forge open: below it where it is upright, beside it where it lies down. */

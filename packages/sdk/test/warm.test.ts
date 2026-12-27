@@ -172,7 +172,8 @@ describe("the kit's veil, a headset session held since arriving", () => {
       requestSession: vi.fn(async () => Object.assign(new EventTarget(), { inputSources: [] })),
     });
     const kept = new Map<string, string>();
-    vi.stubGlobal("navigator", { xr, userAgent: "a headset" });
+    // They pulled a trigger among the stars, which browsers count as a press on the page.
+    vi.stubGlobal("navigator", { xr, userAgent: "a headset", userActivation: { hasBeenActive: true, isActive: false } });
     vi.stubGlobal("location", { hostname: "world.test", host: "world.test", hash: "", search: "", pathname: "/", href: "https://world.test/", origin: "https://world.test" });
     vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
     // A page with no WebGL for the quiet room itself: the session is held all the same.
@@ -182,9 +183,9 @@ describe("the kit's veil, a headset session held since arriving", () => {
     const { arriveImmersive } = await import("../src/arrive.js");
     arriveImmersive({ immersive: true });
     expect(xr.requestSession).toHaveBeenCalledOnce();
-    const { addViewControls } = await import("../src/three.js");
+    const { addViewControls, onArrivalTimed } = await import("../src/three.js");
     const { createControls } = await import("../src/ui/model.js");
-    const { rig, camera } = world();
+    const { scene, rig, camera } = world();
     const controls = createControls({ title: "A world" });
     // The world's own "is there a newer version" row, so the kit's (which watches the page) isn't added here.
     controls.add({ id: "fresh", label: "Fresh", act: () => {} });
@@ -196,6 +197,13 @@ describe("the kit's veil, a headset session held since arriving", () => {
     finished = true;
     await vi.waitFor(() => expect(renderer.xr.setSession).toHaveBeenCalledOnce());
     expect(order).toEqual(["compileAsync", "compiled", "checked floor", "checked sign", "setSession"]);
+    // Its first picture there is an arrival's all the same (arrival-time.ts).
+    const eyes = new THREE.ArrayCamera();
+    Object.assign(renderer.xr, { getCamera: () => eyes });
+    const figures: string[] = [];
+    onArrivalTimed((figure) => void figures.push(figure));
+    scene.onAfterRender(renderer as unknown as THREE.WebGLRenderer, scene, eyes, null as never, null as never, null as never);
+    expect(figures).toEqual(["drawn", "headset"]);
   });
 
   it("offers the browser's own way in with the world's session features (sessionFeatures), read at the offer", async () => {

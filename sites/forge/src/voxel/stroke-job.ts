@@ -3,8 +3,8 @@ import { adjustedStudio, bedChunks, chunksTouched, keyOf, strokeBox } from "./fi
 import { changedChannels } from "./basins.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import { landscapeBounds, normalizeEdits } from "./strokes.js";
-import { sculptBudget, MAX_BYTES } from "./sculpt-budget.js";
-import { streamedPlan, type Focus } from "./residency.js";
+import { countWork, readBudget, MAX_BYTES } from "./sculpt-budget.js";
+import { onlyHills, solidAlone, streamedPlan, type Focus } from "./residency.js";
 
 export type StrokeFrame = { before: string; after: string };
 export type StrokeRequest = {
@@ -24,7 +24,8 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
   const { frame, from, removed, focus, prior } = request;
   const edits = normalizeEdits(input.edits, input.boundsMm, input.district);
   const r = { ...input, edits };
-  const work = sculptBudget(r);
+  readBudget(r);
+  const work = countWork(r);
   stamps?.push(performance.timeOrigin + performance.now());
   const text = frame.before + canonical(edits) + frame.after;
   const bytes = new TextEncoder().encode(text);
@@ -58,8 +59,11 @@ export async function prepareStroke(input: Recipe, request: StrokeRequest) {
     });
   }
   stamps?.push(performance.timeOrigin + performance.now());
+  // Pieces the page may keep as they were drawn (drawn.ts).
+  const hills = plan && !cuts.length ? plan.keys.filter((key) => onlyHills(r, plan.tiles.get(key)!)) : [];
+  const blocks = plan && !cuts.length ? plan.keys.filter((key) => solidAlone(r, plan.tiles.get(key)!)) : [];
   const hash = await sha256Hex(bytes);
   stamps?.push(performance.timeOrigin + performance.now());
-  return { text, hash, stamps, keys, plan, recut: !!cuts.length, work };
+  return { text, hash, stamps, keys, plan, hills, blocks, recut: !!cuts.length, work };
 }
 export type PreparedStroke = Awaited<ReturnType<typeof prepareStroke>>;
