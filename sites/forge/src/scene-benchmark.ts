@@ -1,3 +1,4 @@
+import { skySpeed } from "./sky-speed.js";
 import { fernRoot, fernRun } from "./fern.js";
 import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
@@ -81,7 +82,7 @@ export class SceneRun {
 }
 
 export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
-  const c=kit.controls;
+  const c=kit.controls, sky=skySpeed(kit,f);
   const share=new SpeedShare(kit,f), off=()=>!!f.sceneFrame;
   watchVR(kit.editorXR?.());
   let status="", verdict="", identity="", drawing="", chip="", paced="", visit="", local="", result:Readout|undefined, load:Measured["load"]=null;
@@ -89,6 +90,7 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   let stop:()=>void;
   const fern=()=>f.performanceSample?.test==="fern-falls" && f.root===fernRoot;
   const toggle=(tier?:boolean)=>{
+    if (sky.active) return;
     if (f.sceneFrame) { stop(); return; }
     if (!f.ready || f.benchmarkFrame || !f.group.visible || document.hidden) {
       c.say("Finish loading or stop the other test first.");
@@ -217,10 +219,10 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
   const rows=(section:string,id:string,hidden:()=>boolean)=>{
     const shown=()=>!hidden() && lastRecipe?.deref()===f.recipe();
     c.add({
-      id,section,hidden,
+      id,section,hidden:()=>hidden() || sky.active,
       label:()=>f.sceneFrame?"Stop speed test":fern()?"Fern Falls · Mid-range LOD on · 30 s":"Speed test · this map · 30 s",
       act:()=>toggle(),
-    },{
+    },...sky.rows(section,id,hidden),{
       id:id+"-off",section,hidden:()=>hidden() || off() || !fern(),
       label:"Fern Falls · Mid-range LOD off · 30 s",act:()=>toggle(false),
     },{

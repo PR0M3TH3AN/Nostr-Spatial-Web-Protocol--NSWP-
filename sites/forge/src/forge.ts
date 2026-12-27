@@ -73,6 +73,7 @@ import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
+import { previewCloudShadows, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
@@ -2635,7 +2636,7 @@ export class Forge {
       // The first tree gives the whole ground another material, the last one gives it back: also where nothing was cut.
       for(const mesh of this.meshes.values()){
         const material=b.terrainMaterial(mesh.userData.worn);
-        if(mesh.material!==material){mesh.material=material;this.terrainBatches.dirty=true;}
+        if(mesh.material!==material){b.atmosphere.cloudGround(material);mesh.material=material;this.terrainBatches.dirty=true;}
       }
       b.resolvedLand(adjustedStudio(r),false);
       if(moved&&!cover)b.forgetPlants();
@@ -2692,10 +2693,11 @@ export class Forge {
   private updateSignSoon(){if(this.showSigns)this.updateSign();else this.note();}
   private seen?: Parameters<Page["watch"]>[0];
   /** What the workshop (workshop.ts) may use of this page. Nothing opens a way to it yet. */
-  workshopPage(): Page {
+  workshopPage(): Page & CloudPreview {
     const b=this.blockout;
     return {
       recipe:()=>this.recipe(),
+      cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
       busy:()=>this.stream ? "This world loads in pieces. It needs a full copy first." : this.team?.active || this.team?.blocked ? "People are building together here." :
@@ -3104,6 +3106,7 @@ export class Forge {
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
+        if (!resizing) this.blockout.atmosphere.resetSkyPreview();
         if (!resizing) { this.changes.length = 0; this.cursor = 0; this.openedWith = r.edits.length; this.lookedAt = undefined; }
         this.blockout.pick = null;
         this.blockout.pickedRock=undefined;
@@ -3114,6 +3117,7 @@ export class Forge {
       if (kind === "load") this.blockout.wind.reset(r.seed);
       this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
       this.terrainBatches.dirty=true;
+      for (const worn of [false, true]) this.blockout.atmosphere.cloudGround(this.blockout.terrainMaterial(worn));
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>

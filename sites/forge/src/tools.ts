@@ -19,6 +19,7 @@ import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
 import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
+import { cloudShadowControl } from "./sky-controls.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
@@ -1049,6 +1050,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   section = "lighting";
   add({id:"fg-local-light",label:"Lamp & reflection probe",act:()=>goEffects("Place")});
+  add(cloudShadowControl(f));
   environment.sky();
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
