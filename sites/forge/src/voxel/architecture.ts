@@ -1,3 +1,4 @@
+import {shapeRoom} from "./face-cuts.js";
 import { entrance, fitted, readEntrance, stairWidth, standardDoor } from "./openings.js";
 import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
@@ -19,6 +20,7 @@ export const MAX_PARTS = 80;
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  if(b.cuts)return shapeRoom(b,architecture({...b,cuts:undefined},cuts),MAX_PARTS);
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
@@ -275,6 +277,7 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.openings;
   delete wing.gone;
   delete wing.skins;
+  delete wing.cuts;
   delete wing.doorWidth;
   delete wing.doorHeight;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}

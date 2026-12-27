@@ -1,3 +1,4 @@
+import { roomLooks } from "./room-looks.js";
 import { original } from "./catalog.js";
 import { defaultEntrance } from "./entities.js";
 import { finishFace } from "./room-material.js";
@@ -12,10 +13,10 @@ export function lakeside(): Recipe {
   s.entities = [{ ...defaultEntrance, x: -2000, z: 6500 }];
   s.atmosphere = { minutes: 945, clouds: 32, scale: 55, speed: 20, haze: 24, shadows: true };
   s.paint = {
-    ...original, gray: 0xb47e51, orange: 0x67432f,
+    ...original, gray: 0x978373, orange: 0x433b37,
     finishes: {
-      gray: { pattern: "wood", mix: 35, tint: 0x6c412d, bump: 18, rough: 74 },
-      orange: { pattern: "planks", mix: 32, tint: 0x422816, rough: 62 },
+      gray: { pattern: "wood", mix: 35, tint: 0x685849, bump: 18, rough: 74 },
+      orange: { pattern: "planks", mix: 32, tint: 0x342e29, rough: 62 },
       cobble: { color: 0x929084, pattern: "clouds", tint: 0x504f47, mix: 63, bump: 48 },
       sidewalk: { color: 0xffe3b3, pattern: "clouds", mix: 12, rough: 85 },
     },
@@ -27,16 +28,21 @@ export function lakeside(): Recipe {
     [-15100,-10500],[-16700,-16300],[5000,-24000],[-5000,-25800],[9600,-23100],
     [17000,-19000],[6100,9000],[-12000,10000]].map(([x,z]) => ({ kind: "pine", x, z }));
   s.blocks.push({ type: "room", x: -5000, y: 100, z: -5000, w: 6000, d: 5000, h: 3000, thickness: 200,
-    finish: "gray", profile: "timber", trim: true, roof: true, roofStyle: "gable",
+    finish: "gray", profile: "timber", trim: true, roof: true, roofStyle: "gable", roofPitch: 40,
     openings: [{ wall: "-Z", width: 3200, height: 1500, offset: 0, sill: 750 }] });
   extendRoom(s, 0, "+X", 4000);
   s.blocks[1].openings = [{ wall: "-Z", width: 1900, height: 1400, offset: 0, sill: 850 }];
-  s.blocks[1].roofStyle = "shed";
-  s.lights = [-2000,3000].map(x => ({ x, y: 2640, z: -2050, color: 0xffdfab, power: 65, range: 5500 }));
+  s.blocks[1].roofStyle = "gable";
+  s.blocks[1].roofPitch = 34;
+  s.lights = [-2000,3000].map(x => ({ x, y: 2240, z: -2050, color: 0xfff7ed, power: 14, range: 5500 }));
   finishFace(s, 0, { on: "floor" }, { finish: "orange", pattern: "boards", scale: 85, y: 75 });
   finishFace(s, 0, { on: "ceiling" }, { finish: "sidewalk", pattern: "boards", turn: 90 });
   for (const on of ["floor", "ceiling"] as const) finishFace(s, 1, { on }, { lineUp: true });
   finishFace(s, 1, { on: "+X", side: "in" }, { finish: "cobble", pattern: "stone", scale: 140 });
+  for(const on of ["-Z","+Z","-X"] as const)finishFace(s,1,{on,side:"in"},roomLooks.Plaster);
+  finishFace(s,0,{on:"-X",side:"in"},roomLooks.Stone);
+  // Thin eaves share the construction batch and leave both roof planes intact.
+  for (const z of [-5260,0]) s.blocks.push({type:"wall",x:-5160,y:3090,z,w:10320,d:260,h:170,thickness:170,finish:"orange"});
   return normalize({ seed: 32, boundsMm: DEFAULTS.boundsMm, terrain: { preset: "rolling-hills", baseMm: 0, heightMm: 0 },
     edits: [
       { id: 1, op: "add", radiusMm: 9500, pointsMm: [[-20000,-5200,-16000],[-21000,-4100,-5000],[-20000,-7000,8000]] },

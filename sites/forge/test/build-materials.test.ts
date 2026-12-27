@@ -182,8 +182,21 @@ it("names the next adjoining wall before lining up", async () => {
   t.point([4, 2, 4], [1, 0, 0]);
   const label = t.row("line").label as () => string;
   const first = label();
-  expect(first).toMatch(/^Line up with wall [+-]Z$/);
+  expect(first).toMatch(/^Line up with (back|entrance) wall$/);
   await t.row("line").act();
   expect(label()).not.toBe(first);
-  expect(skinOf(t.b.selectedBlock!, "+X", "in")?.turn).toBe(first.endsWith("-Z") ? 5 : 10);
+  expect(skinOf(t.b.selectedBlock!, "+X", "in")?.turn).toBe(first.endsWith("back wall") ? 5 : 10);
+});
+
+it("dresses one face with one press and changes its color independently",async()=>{
+  const t=tools();
+  t.point([4,2,4],[1,0,0]);
+  await t.row("look-brick").act();
+  expect(t.own()).toEqual([{on:"+X",side:"in",finish:"cobble",cladding:"stone",tint:0xa45c46,scale:55}]);
+  expect(t.changes).toHaveLength(1);
+  await t.row("color-Slate").act();
+  expect(t.own()![0]).toMatchObject({finish:"cobble",cladding:"stone",tint:0x556277,scale:55});
+  expect(t.row("use-grass").hidden!()).toBe(true);
+  t.row("more").act();
+  expect(t.row("use-grass").hidden!()).toBe(false);
 });

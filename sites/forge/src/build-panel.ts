@@ -1,28 +1,42 @@
 import type { Forge } from "./forge.js";
 import { wallMaterials } from "./new-kinds.js";
 import type { Focus } from "./workspace.js";
+import { drawPlan, roomPlan } from "./room-plan.js";
+import { sockets } from "./voxel/joints.js";
 
 export const buildStyle = `
- :host([data-build]){width:min(490px,48vw);border-radius:18px;max-height:calc(100dvh - 108px);bottom:22px}
- :host([data-build]) main{padding:0 14px 14px}
- .build-tabs{position:sticky;top:0;z-index:1;background:#202020;display:flex;gap:5px;padding:10px 0}
- .build-tabs button{flex:1;text-align:center;font-weight:600}
- .build-label{margin:6px 0;font-size:13px;color:#d0d6d4}
- .build-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
- .build-grid button{padding:5px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;font-size:12px;text-align:center;min-width:0}
- .build-grid canvas{width:100%;height:auto;aspect-ratio:1.55;object-fit:cover;margin:0;border-radius:6px}
+ :host([data-build]){left:max(156px,12vw);right:16px;top:auto;bottom:50px;width:auto;max-height:42dvh;border-radius:16px}
+ :host([data-build]) header{padding:5px 12px}
+ :host([data-build]) header button{min-height:32px}
+ :host([data-build]) main{padding:0 12px 10px;scrollbar-gutter:stable}
+ .build-tabs{display:flex;gap:5px;padding:5px 0}
+ .build-tabs button{flex:1;text-align:center;font-weight:600;min-height:32px;padding:5px}
+ .build-columns{display:grid;grid-template-columns:24% 40% minmax(0,1fr);gap:12px}
+ .build-columns section{min-width:0}
+ .build-columns section>button{width:100%;margin:3px 0;text-align:center}
+ .build-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:6px}
+ .build-grid button{padding:4px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;font-size:12px;text-align:center;min-width:0}
+ .build-grid canvas{width:100%;height:58px;object-fit:cover;margin:0;border-radius:6px}
  .build-grid button[aria-pressed=true]{background:#c9f5e6;color:#112a23}
- .build-side{grid-template-columns:repeat(3,minmax(0,1fr))}
- .build-face{grid-template-columns:repeat(6,minmax(0,1fr))}
- :host([data-build]) main>button[data-id=fg-skin-line]{text-align:center;border:1px solid #699c8d}
+ .build-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .build-plan{position:relative;margin:auto;width:100%;max-width:270px}
+ .build-plan canvas{width:100%;height:auto;display:block;background:#141b20;cursor:pointer}
+ .build-plan button{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;min-height:0;padding:0;opacity:0}
+ .build-plan button:focus-visible,.build-plan button:hover{opacity:.45}
  :host([data-build]) .slider-steps input{padding:0}
  @media(max-width:940px){
-   :host([data-build]){left:8px;right:8px;top:8px;width:auto;max-height:calc(100dvh - 32px);bottom:16px}
-   .build-face{grid-template-columns:repeat(3,minmax(0,1fr))}
-   .build-grid{gap:4px}
+   :host([data-build]){left:6px;right:6px;width:auto;bottom:8px;max-height:48dvh}
+   .build-columns{display:block}
+   .build-columns section:first-child{display:grid;grid-template-columns:45% 1fr;gap:4px;align-items:center}
+   .build-columns section:first-child .build-plan{grid-row:1/4}
+   .build-columns section:first-child .build-grid{gap:2px}
+   .build-plan button{width:24px;height:24px}
+   .build-columns section:first-child .build-grid button{font-size:11px;padding:2px}
+   .build-columns section:first-child .build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
    .build-grid button,.build-tabs button{min-height:44px;font-size:12px;padding:4px}
-   .build-grid canvas{aspect-ratio:1.18}
    :host([data-build]) main{padding:0 9px 12px}
+   .build-plan{max-width:200px}
  }
 `;
 
@@ -30,15 +44,15 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
   const pages = ["Room", "Openings", "Materials"] as const;
   let page: typeof pages[number] = "Room", active = false;
   let hit: typeof f.blockout.materialTarget, resetScroll = false;
+  const b = f.blockout;
   function begin(focus: Focus | undefined, same: boolean) {
-    const b = f.blockout;
     resetScroll = false;
     active = f.panel === "build" && (!focus || focus === "Surfaces") && b.tool === "select" && b.selectedBlock?.type === "room";
     host.toggleAttribute("data-build", active);
     if (!active) { hit = undefined; return; }
     if (!same || hit !== b.materialTarget) {
       resetScroll = true;
-      page = wallMaterials.open && (focus === "Surfaces" || b.materialTarget || b.wallTarget) ? "Materials" : "Room";
+      if(!same || page!=="Openings")page = wallMaterials.open && (focus === "Surfaces" || b.materialTarget || b.wallTarget) ? "Materials" : "Room";
       hit = b.materialTarget;
     }
     heading.textContent = "Build";
@@ -49,40 +63,77 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
       const button = document.createElement("button");
       button.textContent = name;
       button.setAttribute("aria-pressed", String(page === name));
-      button.onclick = () => { page = name; main.scrollTop = 0; render(); };
+      button.onclick = () => { b.fitOpening=undefined; b.penFace.cancel(); page = name; main.scrollTop = 0; render(); f.refreshActions(); };
       tabs.append(button);
     }
     main.append(tabs);
   }
   function show(id: string) {
     const tab = id.startsWith("fg-skin-") ? "Materials" : id.startsWith("fg-room-wall-") ? "Openings" : "Room";
-    return active ? page === tab : tab !== "Materials";
+    return active ? page === tab : tab !== "Materials" && !id.startsWith("fg-room-wall-plan-");
   }
   function arrange() {
-    if (!active || page !== "Materials") return;
-    const selected = ["Build"];
-    for (const kind of ["face", "side", "pattern", "use"] as const) {
-      const buttons = main.querySelectorAll<HTMLButtonElement>('button[data-id^="fg-skin-' + kind + '-"]');
-      if (!buttons.length) continue;
-      const grid = document.createElement("div");
-      grid.className = "build-grid build-" + kind;
-      grid.setAttribute("role", "group");
-      const title = { face: "Surface", side: "Side", pattern: "Pattern", use: "Finish" }[kind];
-      grid.setAttribute("aria-label", title);
-      if (kind === "pattern" || kind === "use") {
-        const label = document.createElement("div");
-        label.className = "build-label";
-        label.textContent = title;
-        buttons[0].before(label);
-      } else {
-        const picked = [...buttons].find(b => b.getAttribute("aria-pressed") === "true");
-        if (picked?.textContent) selected.push(picked.textContent);
-      }
-      buttons[0].before(grid);
-      grid.append(...buttons);
+    if (!active || page === "Room") return;
+    const columns=document.createElement("div"), [left,middle,right]=Array.from({length:3},()=>document.createElement("section"));
+    columns.className="build-columns";
+    columns.append(left,middle,right);
+    const buttons=[...main.querySelectorAll<HTMLButtonElement>("button[data-id]")];
+    const named=(re:RegExp)=>buttons.filter(el=>re.test(el.dataset.id!));
+    const selected=(list:HTMLButtonElement[])=>list.find(el=>el.getAttribute("aria-pressed")==="true");
+    function grid(parent:HTMLElement,list:HTMLButtonElement[],cls="") {
+      if(!list.length)return;
+      const g=document.createElement("div");
+      g.className="build-grid "+cls;
+      g.append(...list);parent.append(g);
     }
-    heading.textContent = selected.join(" · ");
+    const walls=named(/^fg-(skin-face|room-wall-plan)-\d/), flats=named(/^fg-skin-face-[fc]/), sides=named(/^fg-skin-side-/);
+    heading.textContent=[selected([...walls,...flats]),selected(sides)].filter(Boolean).map(el=>el!.textContent).join(" · ")||"Build";
+    const diagram=document.createElement("div"), canvas=document.createElement("canvas");
+    diagram.className="build-plan";
+    canvas.width=520;canvas.height=288;
+    const g=canvas.getContext("2d")!;
+    g.scale(2,2);
+    const plan=roomPlan(b.selectedBlock!,260,144,sockets(b.state.blocks,b.state.joints)[b.pick!.index]);
+    const edges=walls.map(el=>plan[Number(el.dataset.id!.split("-").pop())]);
+    drawPlan(g,plan,edges[walls.indexOf(selected(walls)!)]?.on);
+    diagram.append(canvas);
+    walls.forEach((el,i)=>{
+      el.style.left=edges[i].mid.x*100/260+"%";el.style.top=edges[i].mid.y*100/144+"%";
+      el.title=el.textContent!;diagram.append(el);
+    });
+    canvas.onclick=e=>{
+      const x=e.offsetX*260/canvas.clientWidth,y=e.offsetY*144/canvas.clientHeight;
+      let best=22;
+      let pick:HTMLButtonElement|undefined;
+      edges.forEach(({p,q,at},i)=>{
+        const dx=q.x-p.x,dy=q.y-p.y;
+        const a=at(Math.max(0,Math.min(1,((x-p.x)*dx+(y-p.y)*dy)/(dx*dx+dy*dy))));
+        const d=Math.hypot(x-a.x,y-a.y);
+        if(d<best){best=d;pick=walls[i];}
+      });
+      pick?.click();
+    };
+    left.append(diagram);
+    grid(left,named(/^fg-skin-draw-/),"build-two");
+    grid(left,flats,"build-two");grid(left,sides,"build-three");
+    grid(middle,named(/^fg-skin-look-/));
+    grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
+    grid(middle,named(/^fg-room-wall-existing-/),"build-three");
+    for(const key of ["width","height"]){
+      const field=main.querySelector('[data-id="fg-room-wall-door-'+key+'"]')?.closest(".slider-steps");
+      if(field?.previousElementSibling)middle.append(field.previousElementSibling,field);
+    }
+    middle.append(...named(/^fg-room-wall-door-reset$/));
+    grid(middle,named(/^fg-skin-color-/));
+    middle.append(...named(/^fg-skin-more$/));
+    grid(middle,named(/^fg-skin-pattern-/));
+    grid(middle,named(/^fg-skin-use-/));
+    for(const el of [...main.children])if(!el.matches("nav,.build-tabs"))right.append(el);
+    main.append(columns);
   }
-  return { begin, show, arrange, get active() { return active; },
-    get compactPage() { return active && page !== "Room"; }, get resetScroll() { return resetScroll; } };
+  return { begin, show, arrange, get active() { return active; },get hint(){
+    if(host.hidden||!active)return;
+    if(page==="Materials")return "Pick a wall here or on the plan · Choose a finish · Line up at a corner";
+    if(page==="Openings")return "Choose a window or passage · Point at the wall to fit it";
+  },get compactPage() { return active && page !== "Room"; }, get resetScroll() { return resetScroll; } };
 }

@@ -9,6 +9,7 @@ import { entranceSizes, wallMaterials } from "./new-kinds.js";
 export type Surface = Host | Flat;
 export type Target = { on: Surface; side?: Side | "both" };
 export type FinishChange = Placing & {
+  tint?: number;
   finish?: Skin["finish"];
   pattern?: Skin["cladding"] | "plain";
   lineUp?: boolean;
@@ -60,6 +61,7 @@ export function finishFace(s: Studio, index: number, target: Target, edit: Finis
       const { x, y, turn, scale, ...look } = k;
       k = { ...look, ...placing({ x, y, turn, scale, ...edit }) };
       if (edit.finish) { k.finish = edit.finish; delete k.tint; }
+      if (edit.tint !== undefined) k.tint = edit.tint;
       if (edit.pattern === "plain") delete k.cladding;
       else if (edit.pattern) k.cladding = edit.pattern;
     }

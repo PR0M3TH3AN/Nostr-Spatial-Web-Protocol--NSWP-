@@ -1,3 +1,4 @@
+import {FacePen} from "./face-pen.js";
 import { touched, type Target } from "./room-material.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
@@ -860,6 +861,7 @@ export class Blockout {
   private ranges: { start: number; end: number; bounds: THREE.Box3; matrix: THREE.Matrix4; inverse: THREE.Matrix4 }[] = [];
   private invalid = "";
   readonly handles = new Handles();
+  readonly penFace=new FacePen();
   readonly screenUp = new THREE.Vector3(0,0,-1);
   private lastDelta = 0;
   private lastKnot?:Point;
@@ -947,7 +949,7 @@ export class Blockout {
     this.pondFill.visible=false;
     this.pondFill.frustumCulled=false;
     this.pondFill.renderOrder=6;
-    model.add(this.sketches.mesh,this.preview.mesh,this.pondFill,this.stroke,this.alignment.mesh);
+    model.add(this.penFace.mesh,this.sketches.mesh,this.preview.mesh,this.pondFill,this.stroke,this.alignment.mesh);
     model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
@@ -975,9 +977,10 @@ export class Blockout {
     return this.state.surface === "natural" ? this.natural : worn || this.plan || this.surfacePaint ? this.wornGrid : this.ground;
   }
   get drawing() {
-    return !!this.start;
+    return !!this.start || this.penFace.drawing;
   }
   get dimensions() {
+    if(this.penFace.mode)return this.penFace.size;
     const p = this.pending;
     if (this.traceError) return this.traceError;
     if(this.draftZone)return [this.draftZone.w,this.draftZone.d,this.draftZone.h].map(n=>n/1000).join(" × ")+" m";
@@ -1221,12 +1224,13 @@ export class Blockout {
       const dressed=rows&&b.skins?new RoomSkins(b,rows):undefined;
       for (const piece of architecture(b, ports[index])) {
         const box = boxOf(piece);
-        const ceiling = !!b.roof && piece.y === b.y + b.h;
+        const sculpted = b.cuts?.some(c=>c.on==="ceiling");
+        const ceiling = !!b.roof && piece.y >= b.y + b.h;
         bounds.union(box);
         const optional=piece.detail && !piece.glow;
         hasTrim ||= !!optional;
         colliders.push({ box, index, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail, ceiling, optional });
-        const hung=ceiling&&hasCeiling(b)?ceilingPanel(b):undefined;
+        const hung=ceiling?(sculpted?piece:hasCeiling(b)?ceilingPanel(b):undefined):undefined;
         if(hung){
           const box=boxOf(hung);
           matrix.makeScale(hung.w/1000,hung.h/1000,hung.d/1000).setPosition(box.getCenter(this.tmp));
@@ -1575,8 +1579,12 @@ export class Blockout {
     this.aimDir.copy(d);
     this.faceNormal.set(0,1,0);
     this.hover = null;
+    if(!landing && this.penFace.mode){
+      const hit=this.penFace.project(this.ray,this.at);
+      if(hit!==undefined)return hit;
+    }
     if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
-    if (this.tool === "select" && !landing && this.handles.mesh.visible) {
+    if (this.tool === "select" && !landing && !this.penFace.mode && !this.fitOpening && this.handles.mesh.visible) {
       const handle = this.handles.hit(this.ray, this.at);
       if (handle) return handle;
     }
@@ -1639,7 +1647,19 @@ export class Blockout {
     }
     return hit;
   }
+  fitOpening?: (wall:Host|undefined,at:THREE.Vector3)=>void;
   begin(at: THREE.Vector3) {
+    if(this.tool==="select" && this.penFace.mode){
+      if(!this.pick||!this.selectedBlock)return false;
+      const i=this.pick.index;
+      const target=this.hover?.index===i&&!this.hover.light?touched(this.selectedBlock,at,this.wallAt(i,at)):undefined;
+      return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp);
+    }
+    if(this.tool==="select" && this.fitOpening){
+      const fit=this.fitOpening;this.fitOpening=undefined;
+      fit(this.pick && this.hover && !this.hover.light && this.hover.index===this.pick.index?this.wallAt(this.pick.index,at):undefined,at);
+      return false;
+    }
     if(this.rockMode){
       const rock=this.pickedRock=this.water.crags.pick(at);
       this.pick=null;
@@ -1854,6 +1874,7 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError,this.pending?.sketch?.grades ? knotHeights(this.pending) : undefined);
   }
   move(at: THREE.Vector3) {
+    if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
@@ -2086,6 +2107,8 @@ export class Blockout {
     return [this.lightGuides.group,this.pondFill,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
+    this.penFace.cancel();
+    this.fitOpening=undefined;
     this.draftMark=undefined;
     this.rockDrag=undefined;
     if(this.draftZone){this.draftZone=undefined;this.onZonePreview?.();}
@@ -2204,6 +2227,10 @@ export class Blockout {
     }
   }
   finishDrag(after = 0, gradeSoil = false) {
+    if(this.penFace.drawing){
+      const s=this.penFace.release(this.state);
+      return s===this.state?s:layout(s,this.halfExtent,this.maxHeightM>24);
+    }
     if(this.rockDrag){
       const move=this.rockDrag, rock=this.pickedRock;
       this.cancel();

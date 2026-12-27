@@ -1,8 +1,10 @@
+import { roomLooks, colors } from "./room-looks.js";
+import { wallName } from "./room-plan.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { baseColor, type appearance } from "./appearance-tools.js";
 import { original } from "./catalog.js";
 import type { Forge } from "./forge.js";
-import { wallMaterials } from "./new-kinds.js";
+import { faceCuts, wallMaterials } from "./new-kinds.js";
 import { finishFace, neighbor, ownEntrance, sidesOf, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
 import { sampleBall } from "./sample-ball.js";
 import { sliderStep } from "./slider-steps.js";
@@ -12,7 +14,7 @@ import { isFlat, ownSkin, patternsOnWalls, placingLimits, skinOf, type WallSlot 
 import type { Block, Studio } from "./voxel/studio.js";
 
 const surfaces: Record<WallSlot, string> = {
-  gray: "Main", orange: "Trim", rock: "Rock", cobble: "Cobblestone",
+  gray: "Wall base", orange: "Woodwork", rock: "Rock", cobble: "Cobblestone",
   sidewalk: "Sidewalk", gravel: "Gravel", asphalt: "Asphalt", dirt: "Dirt",
   soil: "Soil", sand: "Sand", accent: "Mineral", shore: "Shore", bed: "Lake bed", grass: "Grass",
 };
@@ -51,6 +53,8 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     return { on: wall(), side: "in" };
   }
   function choose(next: Target) {
+    b.penFace.cancel();
+    b.fitOpening=undefined;
     choice = next;
     refresh();
   }
@@ -74,7 +78,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     const host = () => perimeter()[i];
     add({
       id: "fg-skin-face-" + i, hidden: () => closed() || host() === undefined || !!room().gone?.includes(host()),
-      label: () => "Wall " + (typeof host() === "number" ? i + 1 : host()),
+      label: () => wallName(room(), host()),
       on: () => target().on === host(),
       act: () => choose({ on: host(), side: target().side ?? "in" }),
     });
@@ -89,11 +93,32 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     hidden: () => hidden() || isFlat(target().on), on: () => target().side === side,
     act: () => choose({ on: target().on, side }),
   });
+  for(const mode of ["Rectangle","Outline"] as const)add({
+    id:"fg-skin-draw-"+mode,label:mode,hidden:()=>closed()||!faceCuts.open||!!room().sketch||!!room().loft,
+    on:()=>b.penFace.mode===mode,act:()=>{
+      b.fitOpening=undefined;
+      if(b.penFace.mode===mode)b.penFace.cancel();else b.penFace.arm(mode);
+      refresh();
+    },
+  });
   const sample = () => sampleBall(64, b.materialAtlas, refresh);
+  for (const [label, look] of Object.entries(roomLooks)) {
+    const draw = sample();
+    add({ id:"fg-skin-look-"+label.toLowerCase().replace(" ","-"), label, hidden, kind:"tile",
+      picture:()=>draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
+      on:()=>{const k=shown();return k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
+      act:()=>apply(look) });
+  }
+  for (const [label,tint] of Object.entries(colors)) {
+    add({id:"fg-skin-color-"+label,label,kind:"swatch",color:"#"+tint.toString(16).padStart(6,"0"),hidden,
+      on:()=>shown().tint===tint,act:()=>apply({tint})});
+  }
+  let more=false;
+  add({id:"fg-skin-more",label:()=>more?"Less":"More",hidden,on:()=>more,act:()=>{more=!more;refresh();}});
   for (const pattern of ["plain", ...patternsOnWalls] as const) {
     const draw = sample();
     add({
-      id: "fg-skin-pattern-" + pattern, label: pattern[0].toUpperCase() + pattern.slice(1), kind: "tile", hidden,
+      id: "fg-skin-pattern-" + pattern, label: pattern[0].toUpperCase() + pattern.slice(1), kind: "tile", hidden:()=>hidden()||!more,
       picture: () => {
         const p = palette(), k = shown();
         return draw(k.tint ?? baseColor(p, k.finish), p.finishes?.[k.finish] ?? {}, p.tile, false, false, pattern);
@@ -104,7 +129,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
   for (const finish of Object.keys(surfaces) as WallSlot[]) {
     const draw = sample();
     add({
-      id: "fg-skin-use-" + finish, kind: "tile", hidden, label: surfaces[finish],
+      id: "fg-skin-use-" + finish, kind: "tile", hidden:()=>hidden()||!more, label: surfaces[finish],
       picture: () => {
         const p = palette();
         return draw(baseColor(p, finish), p.finishes?.[finish] ?? {}, p.tile, false, false, shown().cladding ?? "plain");
@@ -129,7 +154,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       catch { return "Line up with neighbor"; }
       if (!next) continue;
       const on = next.skin.on;
-      const name = isFlat(on) ? on : "wall " + (typeof on === "number" ? on + 1 : on);
+      const name = isFlat(on) ? on : wallName(b.state.blocks[next.index],on).toLowerCase();
       names.add(name + (index === next.index ? "" : " in room " + (next.index + 1)));
     }
     const label = "Line up with " + ([...names].join(" and ") || "neighbor");

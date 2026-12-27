@@ -1,3 +1,5 @@
+import { roomPlan,drawPlan } from "./room-plan.js";
+import { sockets } from "./voxel/joints.js";
 import { deleteWords } from "./delete-chosen.js";
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
@@ -411,6 +413,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         lines.push(line);
         return lines;
       }
+      let diagram: { y:number; plan:ReturnType<typeof roomPlan>; selected?:ReturnType<typeof roomPlan>[number]["on"] }|undefined;
+      const edgeId=/^fg-(skin-face|room-wall-plan)-(\d+)$/;
       y = start;
       for (const [name, list] of [...groups].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
         if (name) {
@@ -420,12 +424,23 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const sorted = list.sort((a, b) => score(a) - score(b));
         for (let index = 0; index < sorted.length; index++) {
           const item = sorted[index];
-          const faceChoice = /^fg-skin-(face|side|pattern|use)-/.exec(item.id)?.[1];
+          if(edgeId.test(item.id)&&b.selectedBlock?.type==="room"){
+            if(!diagram){
+              const plan=roomPlan(b.selectedBlock,w-24,160,sockets(b.state.blocks,b.state.joints)[b.pick!.index]);
+              diagram={y,plan};
+              y+=165;
+            }
+            const edge=diagram.plan[Number(edgeId.exec(item.id)![2])];
+            if(item.on)diagram.selected=edge.on;
+            rows.push({id:"act:"+item.id,x:x+12+edge.mid.x-19,y:diagram.y+edge.mid.y-19,w:38,h:38});
+            continue;
+          }
+          const faceChoice = /^fg-skin-(face|side|draw|look|pattern|use)-/.exec(item.id)?.[1];
           if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
-            const columns = item.id.startsWith("fg-day-preset-") || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
+            const columns = item.id.startsWith("fg-day-preset-") || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
             const height = faceChoice && item.picture ? 84 : 41;
-            const prefix = item.id.slice(0, item.id.lastIndexOf("-") + 1);
+            const prefix = faceChoice==="look"?"fg-skin-look-":item.id.slice(0, item.id.lastIndexOf("-") + 1);
             const width = (w - 24) / columns - 4;
             let col = 0;
             while (col < columns && sorted[index + col]?.id.startsWith(prefix)) {
@@ -485,7 +500,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (head.y > start + 18) rect(x + 14, head.y - 14, w - 28, 1, 0, "#484848");
         header(head.label, x + 17, head.y);
       }
+      if(diagram){
+        g.save();g.translate(x+12,diagram.y);drawPlan(g,diagram.plan,diagram.selected);g.restore();
+      }
       for (const box of rows) {
+        if(diagram && edgeId.test(box.id.slice(4)))continue;
         const { x: bx, y: by, w: bw, h, id } = box;
         if (by + h < start + scroll || by > start + scroll + limit) continue;
         const i = items.get(id.slice(4))!;
@@ -503,7 +522,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             hover ? "white" : i.tone === "warn" ? "#aaa" : undefined,
           );
         const picture = i.picture?.();
-        if (/^fg-skin-(face|side|pattern|use)-/.test(i.id)) {
+        if (/^fg-skin-(face|side|draw|look|pattern|use)-/.test(i.id)) {
           if (picture) g.drawImage(picture, bx + (bw - 56) / 2, by + 4, 56, 56);
           text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
           continue;

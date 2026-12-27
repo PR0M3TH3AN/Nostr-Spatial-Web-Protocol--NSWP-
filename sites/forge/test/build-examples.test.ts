@@ -62,7 +62,7 @@ it("has a clear path through the front door and study, with solid walls beside i
 });
 
 it.each(["floor", "ceiling"] as const)("continues the %s through the passage", on => {
-  const uv = lakeside().studio!.blocks.map(p => patternAt(skinOf(p, on)!, onFace(worldBasis(p, on), [1000, 100, -2500])));
+  const uv = lakeside().studio!.blocks.filter(p=>p.type==="room").map(p => patternAt(skinOf(p, on)!, onFace(worldBasis(p, on), [1000, 100, -2500])));
   expect(uv[0]).toEqual(uv[1]);
 });
 
@@ -70,7 +70,7 @@ it("uses the existing batches for both rooms and their finishes", () => {
   const r = lakeside(), dressed = build(r).cost;
   for (const p of r.studio!.blocks) delete p.skins;
   expect(dressed).toEqual(build(r).cost);
-  expect(dressed).toEqual({ draws: 4, triangles: 804 });
+  expect(dressed).toEqual({ draws: 3, triangles: 828 });
 });
 
 it("keeps the original bunker available and replaces lining blocks in the comparison", () => {
@@ -95,4 +95,17 @@ it("sends one wall adjustment as a small shared edit and can replay its inverse"
   const result = applyEdit(r, delta);
   expect(await stateRoot(result)).toBe(await stateRoot({ ...r, studio: after }));
   expect(await stateRoot(applyEdit(result, difference(after, before)))).toBe(await stateRoot(r));
+});
+
+import { faceCuts } from "../src/new-kinds.js";
+it.each([["cabin-cuts",3,912],["bunker-cuts",2,3624]] as const)("counts the finished shapes in %s",async(name,draws,triangles)=>{
+  const url=new URL("https://forge.test/?example="+name);
+  expect((await opening(url)).recipe.format).toBe(22);
+  try{
+    faceCuts.open=true;
+    const {recipe}=await opening(url);
+    expect(recipe.format).toBe(31);
+    expect(build(recipe).cost).toEqual({draws,triangles});
+    validateClearance(recipe.studio!);
+  }finally{faceCuts.open=false;}
 });

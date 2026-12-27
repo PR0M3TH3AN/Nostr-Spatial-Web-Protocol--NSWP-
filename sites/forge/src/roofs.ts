@@ -41,7 +41,7 @@ export class Roofs {
     if (b.profile === "timber") this.color.multiplyScalar(0.82);
     this.matrix.makeScale(b.w/1000,0.18,b.d/1000).setPosition(x,(b.y+b.h+90)/1000,z);
     this.matrix.premultiply(plan);
-    this.push(0, this.cap, owner);
+    if(!b.cuts?.some(c=>c.on==="ceiling"))this.push(0, this.cap, owner);
     if (!rise) return;
     this.matrix.makeScale(Math.min(b.w,b.d)/1000,rise/1000,Math.max(b.w,b.d)/1000);
     if (b.w > b.d) this.matrix.premultiply(this.turn);

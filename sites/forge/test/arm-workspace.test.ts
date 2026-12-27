@@ -1,3 +1,4 @@
+import { lakeside } from "../src/lakeside.js";
 import { expect, it, vi } from "vitest";
 import { Group, Vector3, PerspectiveCamera } from "three";
 import type { UiSectionView } from "nswp-sdk/ui";
@@ -155,12 +156,13 @@ it("tilts around the centre, levels after a turn, and leaves the viewer still", 
   expect(camera.position.toArray()).toEqual([0.5, 1.6, 2]);
 });
 
-it("gives each room picture a separate ray target and shows Stone and Rock before scrolling", () => {
-  const f = { panel: "build", editing: true, blockout: { tool: "select", alignment: { mode: "Magnet" } }, view: { active: false }, previewMode: { mode: "game" } } as unknown as Forge;
+it("fits the cabin plan, drawing tools and eight room looks before scrolling", () => {
+  const state=lakeside().studio!;
+  const f = { panel: "build", editing: true, blockout: { tool: "select", alignment: { mode: "Magnet" },state,pick:{index:0},selectedBlock:state.blocks[0] }, view: { active: false }, previewMode: { mode: "game" } } as unknown as Forge;
   const sheet = armWorkspace(f, false, "skins");
   const ids = ["face-0","face-1","face-2","face-3","face-floor","face-ceiling","side-in","side-out","side-both",
-    "pattern-plain","pattern-boards","pattern-stone","pattern-panels","use-gray","use-orange","use-rock","use-cobble"];
-  const items = ids.map(id => ({ id: "fg-skin-" + id, label: id, picture: /^(pattern|use)/.test(id) ? () => ({}) : undefined }));
+    "draw-Rectangle","draw-Outline","look-plaster","look-painted-wood","look-bare-wood","look-brick","look-concrete","look-tile","look-stone","look-metal"];
+  const items = ids.map(id => ({ id: "fg-skin-" + id, label: id, picture: /^look/.test(id) ? () => ({}) : undefined }));
   const drawImage = vi.fn();
   const g = new Proxy({ drawImage, measureText: () => ({ width: 10 }) },
     { get: (o, k) => Reflect.get(o, k) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
@@ -171,7 +173,7 @@ it("gives each room picture a separate ray target and shows Stone and Rock befor
     expect(drawImage).toHaveBeenCalledTimes(8);
     for (const [i, a] of rows.entries()) {
       expect(a.y + a.h).toBeLessThanOrEqual(viewport.y + viewport.h);
-      for (const b of rows.slice(i + 1)) expect(a.x + a.w <= b.x || a.y + a.h <= b.y).toBe(true);
+      for (const b of rows.slice(i + 1)) expect(a.x + a.w <= b.x || a.y + a.h <= b.y || b.x+b.w<=a.x || b.y+b.h<=a.y).toBe(true);
     }
   } finally { vi.unstubAllGlobals(); }
 });

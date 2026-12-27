@@ -148,3 +148,29 @@ it("reopens a builder's entrance and wall placement from the draft after Undo an
     { on: "-X", side: "in", finish: "rock", cladding: "stone", x: 50, turn: 20, scale: 110 },
   ] });
 });
+
+it("keeps both gestures in one Forge Undo and reopens the finished recess",async()=>{
+  const {faceCuts}=await import("../src/new-kinds.js");
+  faceCuts.open=true;
+  try {
+    const {f,build}=await forge();
+    await build({do:"place",kind:"room",set:{x:0,z:0,w:6,d:5,y:4,thickness:.2}});
+    const start=f.root,b=f.blockout,eye=new THREE.Vector3(0,5.5,0);
+    b.tool="select";
+    const aim=(x:number,y:number)=>b.aim(eye,new THREE.Vector3(x,y,-2.3).sub(eye).normalize(),null,false)!;
+    f.begin(aim(0,5.5),"mouse");
+    b.penFace.arm("Rectangle");
+    expect(f.begin(aim(-.5,5),"mouse")).toBe(true);
+    f.extend(aim(.5,6));await f.end();
+    expect(f.root).toBe(start);
+    expect(f.begin(aim(0,5.5),"mouse")).toBe(true);
+    f.extend(aim(0,5.4));await f.end();
+    expect(f.recipe().format).toBe(31);
+    const saved=f.root;
+    await f.undo();expect(f.root).toBe(start);
+    await f.redo();expect(f.root).toBe(saved);
+    const next=await opening(new URL("https://forge.test/?resume=1"));
+    expect(await stateRoot(next.recipe)).toBe(saved);
+    expect(next.recipe.studio!.blocks[0].cuts).toEqual([{on:"-Z",depth:-100,points:[[2500,1000],[3500,1000],[3500,2000],[2500,2000]]}]);
+  }finally{faceCuts.open=false;}
+});

@@ -2078,7 +2078,7 @@ export class Forge {
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
-          this.kit.controls.say(this.blockout.chosenWords);
+          this.kit.controls.say(this.blockout.penFace.hint ?? this.blockout.chosenWords);
           this.kit.controls.add();
         }
       } catch (err) {
@@ -3814,6 +3814,8 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false) {
+    this.blockout.penFace.cancel();
+    this.blockout.fitOpening=undefined;
     this.blockout.clearRoad();
     this.elevation.close();
     this.placing=undefined;
@@ -4187,8 +4189,11 @@ export class Forge {
         release(e);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        if (this.kit.editorCovered?.()) this.cancel();
-        else void this.end();
+        if (this.kit.editorCovered?.() || (this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY)!==this.renderer?.domElement)) this.cancel();
+        else {
+          if(this.blockout.penFace.drawing){const at=aim(e);if(at)this.extend(at);}
+          void this.end();
+        }
       },
       { capture: true },
     );
@@ -4465,7 +4470,10 @@ export class Forge {
       if (c.visible && (palette || (held && !this.triggerWas[i]) || this.late.waits(i)) && this.kit.editorRayBlocked?.(i)) {
         // End at the last valid point. Never join two strokes across the UI,
         // or start a new one by dragging off a slider with the trigger down.
-        if (this.hand === i) void this.end();
+        if (this.hand === i) {
+          if (this.blockout.penFace.drawing) this.cancel();
+          else void this.end();
+        }
         this.bench?.edit.end(-1-i,true);
         this.late.drop(i);
         this.triggerWas[i] = held;
@@ -4502,7 +4510,11 @@ export class Forge {
         return;
       }
       if (this.hand === i) {
-        if (!held) void this.end();
+        if (this.blockout.penFace.drawing && !at) this.cancel();
+        else if (!held) {
+          if (at && this.blockout.penFace.drawing) this.extend(at);
+          void this.end();
+        }
         else if (at) this.extend(at);
         else if (this.pen.enabled) this.pen.end();
       } else if (pressed && this.view.landing) {

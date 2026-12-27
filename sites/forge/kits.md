@@ -267,9 +267,9 @@ Draw a rectangular room on flat land. An 8 × 9 m room with 3 m walls is a good 
 
 ## Edit walls and openings
 
-Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open **Build → Openings** on desktop or **Walls & openings** on the wrist. The wall button starts at the main entrance and cycles around the perimeter. Rectangles use local axes. Traces count edges from one. After cycling, a green outline marks the current wall or fitted opening.
+Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open **Build → Openings** on desktop or **Walls & openings** on the wrist. Press a wall in the room or on the little plan. The entrance is at the bottom. Gold marks doors and blue marks windows. The selected wall lights up. Traces count edges from one.
 
-- **Add window** and **Add passage** fit into a free interval. **Flank entrance with windows** adds a pair in one edit. Use the numbered opening button to switch between cuts, slide them along the wall and adjust width, height and window sill. Remove the last fitted cut on a wall to restore its automatic layout. The entrance stays centred.
+- Press the **Add window** or **Add passage** picture, then point and press where its centre belongs on the wall. Passages reach the floor. A window follows the height you chose. **Flank entrance with windows** adds a pair in one edit. Use the numbered opening buttons to switch between cuts, slide them along the wall and adjust width, height and window sill. Remove the last fitted cut on a wall to restore its automatic layout. The entrance stays centred.
 - A room can have up to twelve fitted cuts within its part budget. Leave 45 cm between frames, 25 cm above and space around the corners. Passages require at least 1 m width and 2.1 m height. Leave shared walls and the stair wall clear. Loft cuts apply downstairs.
 - **Project bay** and **Inset bay** reshape an unlinked, single-storey brush. Set width and depth first. Four new corners become editable handles. Existing cuts on that wall must fit on the moved face. Use Undo to recover the rectangle before connecting another room.
 - **Add connected wing** builds from a free rectangular wall at the same floor height. Set its depth before adding. Both rooms remain brushes. A shared passage follows the joint. Check the new foundation against the terrain in Explore.
@@ -280,7 +280,7 @@ Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open 
 Try `?example=cabin` for a living room and study by the lake, or `?example=bunker-materials` for the guard room and corridor. The original `?example=bunker` is still available.
 
 1. Choose **Select** and point at the room surface. Click, tap or squeeze the trigger. Open **Surfaces** on a phone or the wrist. On desktop use **Build → Materials**. The wall and side you touched are selected. You can also choose a wall by its local direction or edge number, the floor or a covered room’s ceiling.
-2. Choose **Inside**, **Outside** or **Both sides** for a wall. Pick a pattern and finish from the pictures. **Plain** leaves the finish’s own texture visible. **Edit shared material** changes every use of that finish.
+2. Choose **Inside**, **Outside** or **Both sides** for a wall. Pick a room finish and optionally a color. A picture sets the finish, pattern, size and tint together. **More** shows the separate patterns and world materials. **Plain** leaves the finish’s own texture visible. **Edit shared material** changes every use of that finish.
 3. Move the pattern across and up the wall, or across and along a floor or ceiling. Turn it in degrees and change its size in percent. **Line up** names a neighbor with its own material. It carries the placement around a corner or through a passage. A bare face also takes the neighbor’s finish and pattern. A face you already dressed keeps its look. With more than one neighbor the button names the next one after alignment.
 4. **Use room finish** gives this face back to the room. Undo takes back a single adjustment. In **Openings** adjust the main entrance’s width and height or return to **Standard entrance**. A shared passage stays 1.5 × 2.2 m.
 
@@ -298,6 +298,17 @@ An invited builder uses the same room edits in `build`. For example, the followi
 ```
 
 Widths, heights and offsets are metres. Use `in`, `out` or `both` on walls. A traced edge starts at zero in a request. Omit the side for `floor` and `ceiling`. Use `reset: true` or `lineUp: true` alone with the face and side. The list runs in order. Ask `kinds` for finish names and `look` for the saved result.
+
+## Draw on an inside face · local trial
+
+The standard Forge reads format 31. Only a build made with `node sites/forge/build.mjs --face-cuts` offers drawing. It goes into `.shots/forge-cuts` separately. In that build try `?example=cabin-cuts` or `?example=bunker-cuts`.
+
+1. Select a rectangular room without a loft. In **Materials** press **Rectangle** or **Outline**. Close the panel for more space.
+2. Drag on an inside wall, floor or ceiling and release. **Outline** follows a stepped path with right-angle corners. The line closes when you release. The outline snaps to the middle, edges and grid, using 10 cm subdivisions on coarse grids.
+3. Drag again on the same plane. Up pulls a ledge into the room. Down makes a recess and stops at the far side for an opening. Watch the dimensions and depth. Release once to keep the whole edit. Escape or release outside the face cancels it.
+4. Keep clear of windows, entrances, other outlines and the thickness of the adjoining walls. An edit that shortens the wall past an outline is refused. A hole in a floor leaves the underlying terrain alone. Through cuts overhead require a flat roof.
+
+Each room may have 12 outlines with 4 to 24 corners, within the existing 80-part limit. Each entry in `cuts` holds `on`, `points` and signed `depth` in integer millimetres. Wall points follow increasing local X or Z, then height above the floor. Horizontal points follow X and Z. Both start at the room's low corner. Positive depth projects into the room. Trial builders append outlines with the same fields in metres in a room's `set`. Finish requests also take an optional `color` such as `"#75818b"`.
 
 ## Make a room from a path
 

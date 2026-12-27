@@ -1,3 +1,5 @@
+import { wallName, openingPicture, pointedOpening } from "./room-plan.js";
+import { MAX_KNOTS } from "./voxel/sketch.js";
 import {treeTools} from "./tree-tools.js";
 import {isSlot} from "./tree-slots.js";
 import { AgentGuest } from "./agent-guest.js";
@@ -27,7 +29,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
-import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
+import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
@@ -328,7 +330,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const wall=():Host=>{
     const p=b.selectedBlock, w=target()?.wall;
     if(!p)return "+Z";
-    return w!==undefined&&hosts(p).includes(w)?w:front(p);
+    const hit=b.materialTarget?.on;
+    return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:front(p);
   };
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
   const cut=()=>chosenCut(cuts(),target()?.cut);
@@ -343,19 +346,33 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-room-kit",icon:"room",hidden:wallHidden,
     label:()=>"Room kit · "+(b.selectedBlock?.profile??"Original"),
     act:()=>change(s=>restyle(s,b.pick!.index,cycle([...profiles,undefined],b.selectedBlock?.profile),false))});
-  add({id:"fg-room-wall-side",icon:"room",hidden:wallHidden,
-    label:()=>{
-      const p=b.selectedBlock,w=wall();
-      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(gone()?" · taken out":w===front(p)?" · entrance":""):"Wall";
-    },act:()=>focusWall(cycle(hosts(b.selectedBlock!),wall()))});
+  for(let i=0;i<MAX_KNOTS;i++){
+    const on=()=>b.selectedBlock?hosts(b.selectedBlock)[i]:undefined;
+    add({id:"fg-room-wall-plan-"+i,hidden:()=>wallHidden()||on()===undefined,
+      label:()=>b.selectedBlock?wallName(b.selectedBlock,on()!):"Wall",on:()=>wall()===on(),act:()=>focusWall(on()!)});
+  }
   for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
-    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
+    add({id:"fg-room-wall-"+key,kind:"tile",picture:openingPicture(key),label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
       act:async()=>{
+        if(key!=="pair"){
+          b.penFace.cancel();
+          const pick=b.pick;
+          b.fitOpening=(on,at)=>{
+            if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.");
+            const p=b.selectedBlock!,opening=pointedOpening(p,on,at,key==="passage");
+            const n=p.openings?.filter(o=>o.wall===on).length??0;
+            void change(s=>{(s.blocks[pick.index].openings??=[]).push(opening);}).then(()=>{
+              if(pick===b.pick && b.selectedBlock?.openings?.filter(o=>o.wall===on).length===n+1)focusWall(on,n);
+            });
+          };
+          c.say("Point at the wall to fit the "+key+".");
+          return;
+        }
         const w=wall(),n=cuts().length;
         await change(s=>{
           const p=s.blocks[b.pick!.index];
-          placeOpening(p,w,key==="passage");
-          if(key==="pair")placeOpening(p,w,false);
+          placeOpening(p,w,false);
+          placeOpening(p,w,false);
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
@@ -373,9 +390,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }});
   const cutHidden=()=>wallHidden()||!cut();
   const nth=()=>cuts().indexOf(cut()!);
-  add({id:"fg-room-wall-cut",icon:"size",hidden:()=>wallHidden()||!cuts().length,
-    label:()=>cut()?(cut()!.sill?"Window":"Passage")+" · "+(nth()+1)+" of "+cuts().length:"Windows and passages · "+cuts().length,
-    act:()=>focusWall(wall(),(nth()+1)%cuts().length)});
+  for(let i=0;i<12;i++)add({
+    id:"fg-room-wall-existing-"+i,hidden:()=>wallHidden()||!cuts()[i],
+    label:()=>(cuts()[i]?.sill?"Window ":"Passage ")+(i+1),on:()=>nth()===i,
+    act:()=>focusWall(wall(),i),
+  });
   for(const [key,label,min,max] of [["offset","Slide along wall",-45000,45000],["width","Opening width",500,6000],
       ["sill","Sill above floor",300,6000],["height","Opening height",400,6000]] as const){
     const id="fg-room-wall-"+key;

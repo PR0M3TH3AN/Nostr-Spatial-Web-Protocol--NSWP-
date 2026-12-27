@@ -499,7 +499,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           const w=/channel-|add$|copy$|remove$|up$|down$|show$/.test(row.id)?31:48;
           b.style.cssText="display:inline-block;text-align:center;vertical-align:middle;font-size:11px;padding:4px 1px;margin:2px 1%;width:"+w+"%;";
         }
-        if(row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||row.id.startsWith("fg-mat-ground-band-")||(/^fg-(road-|coat-link|paint-mat|water-mat)/.test(row.id)&&row.kind==="swatch")){
+        if(row.id.startsWith("fg-skin-color-")||row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||row.id.startsWith("fg-mat-ground-band-")||(/^fg-(road-|coat-link|paint-mat|water-mat)/.test(row.id)&&row.kind==="swatch")){
           const swatch=document.createElement("span");
           swatch.style.cssText="display:inline-block;width:24px;height:16px;vertical-align:middle;border-radius:3px;margin-right:9px;box-shadow:inset 0 0 0 1px #fff3";
           swatch.style.backgroundColor=row.color;
@@ -597,6 +597,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     "keydown",
     (e) => {
       if (host.hidden || e.code !== "Escape" || e.defaultPrevented) return;
+      if(f.blockout.penFace.mode||f.blockout.fitOpening){
+        f.cancel();f.blockout.penFace.cancel();f.blockout.fitOpening=undefined;c.add();
+        e.stopPropagation();e.preventDefault();return;
+      }
       e.stopPropagation();
       e.preventDefault();
       dismiss();
@@ -604,7 +608,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     true,
   );
   return {
-    header, dismiss,
+    header, dismiss, buildHint:()=>build.hint,
     focus:()=>host.hidden?undefined:focus,
     open(forTool = false, palette?:Focus) {
       if(palette!=="Materials")f.materialsOpen=false;
