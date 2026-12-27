@@ -145,6 +145,7 @@ The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-st
 - [ ] After the [water](../backlog/forge-water.md): shadow types (none, soft blob, still, moving) and window rays.
 - [ ] Rooms with depth, then true reflections for each room: [the plan](../backlog/forge-rooms-light-and-reflections.md).
 - [ ] More detail close to the player, in materials, shadows and shapes: [the plan](../backlog/forge-close-up-detail.md).
+- [ ] The community store, and the first models made in the Studio for our test rooms: [the plan](../backlog/forge-asset-store.md).
 - [ ] Global illumination in normal play, with moving shadows changing the bounced light.
 - [ ] Real fog volumes lit by global illumination. Try one small room on Quest 3S first.
 - [x] Add [probe inspection](../plans/forge-lighting-probes.md#preview--lighting), spacing and validity overlays, direct and bounce previews and a bounded worker solve for one diffuse bounce.
