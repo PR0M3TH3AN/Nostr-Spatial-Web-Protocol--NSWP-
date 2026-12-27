@@ -13,7 +13,9 @@
 //      `exports`, both as fetched, so a new entry stops the release here, where stopping costs nothing, and not at
 //      BitPortal's vendor step after NSWP's version is merged (kit 0.112.0, `nswp-sdk/keep-open`). Then BitPortal's
 //      own check of the menu's rows (its test/exact-press.test.ts), run in its worktree with this kit vendored as it
-//      stands on main, so a row BitPortal hasn't decided on stops here too (kit 0.184.0, `bag-check-again`).
+//      stands on main, so a row BitPortal hasn't decided on stops here too (kit 0.184.0, `bag-check-again`). And it is
+//      built there with the kit it has and with this one, to say how much more code a first visit downloads
+//      (scripts/first-visit.mjs): said, and never a stop by itself.
 //   1. NSWP: the version pull request as fleet rule 11 says (the `## Next` heading gets the number under it,
 //      KIT_VERSION, `npm run build`, the engine script rebuilt), the kit's plugin cut for it (what changed in it said
 //      under the heading, its version and "Cut for kit <number>" stamped: docs/plans/kit-plugin-cut.md), the full gate,
@@ -40,6 +42,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { firstVisitSaid, weighFirstVisit } from "./first-visit.mjs";
 import { recordGated } from "./release-gated.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -266,6 +269,10 @@ async function main() {
     const p = join(work, "bitportal");
     worktree(portal, p);
     run("npm", ["ci"], p);
+    // Built with the kit it has, to be weighed against the same pages with the new one. A figure that can't be had is said.
+    const weigh = () => weighFirstVisit(join(p, "dist")).catch((e) => String(e?.message ?? e).split("\n")[0]);
+    run("npm", ["run", "build"], p);
+    const visitWas = await weigh();
     run("npm", ["run", "vendor", "--", "--only", "nswp"], p, { NSWP_CHECKOUT: cut });
     try {
       // The one file by itself: BitPortal's `npm test` ends with a look at its built page, and nothing is built here.
@@ -274,6 +281,10 @@ async function main() {
       stop(`${e.message}.\n  BitPortal's check of the menu's rows is above. A row it doesn't know is decided in BitPortal first: named in src/shared/exact-press.ts where a press just beside it may set it off, else in test/exact-press.test.ts. Nothing was cut`);
     }
     say("  ✔  BitPortal has decided on every row of the kit's menu (its test/exact-press.test.ts)");
+    run("npm", ["run", "build"], p);
+    const visitNow = await weigh();
+    const unweighed = [visitWas, visitNow].find((w) => typeof w === "string");
+    say(unweighed ? `  !  how much a first visit grows couldn't be told: ${unweighed}` : `  ✔  ${firstVisitSaid(visitNow, visitWas)}`);
 
     // ---------------------------------------------------------------- 1. NSWP: the version pull request
     say("\n1. NSWP: the version");
