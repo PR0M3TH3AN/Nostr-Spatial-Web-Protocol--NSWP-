@@ -3812,6 +3812,7 @@ async function worldTrials() {
       await page.mouse.click(542,360);
       await frames(10);
       check("Paint adds a shaped outcrop",!!(await recipe()).studio.marks.at(-1)?.formation);
+      await shot("outcrop");
     }else check("Outcrops wait for the writer",!await prop.locator('[data-id="fg-land-outcrop"]').isVisible());
     await dock.locator('[data-tool="Water"]').click({timeout:5000});
     await choose("land-river");
