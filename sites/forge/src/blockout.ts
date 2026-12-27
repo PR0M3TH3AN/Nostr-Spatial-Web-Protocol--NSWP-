@@ -1202,7 +1202,11 @@ export class Blockout {
     // Unlike trim, lights need continuous attenuation even within one LOD
     // cell. Keep shader light counts stable and bulb handles selectable.
     this.lightEye.copy(eye);
-    if(this.lights.length)this.assignLights(eye,overview);
+    if(this.lights.length){
+      const arrived=this.arriving>0;
+      if(arrived){this.arriving--;this.ownersLight.fill(-1);}
+      this.assignLights(eye,overview,arrived);
+    }
     // At tabletop scale even an entire house may span only a few pixels.
     // Restore the selected cell immediately, even with a stationary eye.
     const editing=(overview && this.model.scale.x>=.01) || this.roofs.cutaway || this.masked.length>0;
@@ -1423,6 +1427,9 @@ export class Blockout {
   followSoil(){
     if(this.state.lights.some(l=>l.aboveSoil!==undefined))this.updateLights(this.state,false,true);
   }
+  private arriving=0;
+  /** Somebody lands somewhere else: the lamps there are lit at once, not faded in one by one. */
+  arrive(){this.arriving=3;}
   private assignLights(eye?:THREE.Vector3,overview=false,initial=false){
     const wanted=this.nearest, scores=this.lightScores, scale=this.model.scale.x;
     const count=this.lights.length;

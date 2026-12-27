@@ -1305,6 +1305,7 @@ export class Forge {
       this.groundOffset=height;
       this.lastHead=this.lastFoot=this.walkingTarget=this.settle=null;
       this.blockout.cutaway(false);
+      this.blockout.arrive();
       this.explore(true);
       this.placeSigns();
     };
