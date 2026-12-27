@@ -4,7 +4,7 @@ import * as T from "three";
 // profile. Depth, tint and edge wrap all use the same single sample.
 export const thinProfiles = {
   candle: {colour:0xffa642, distance:9, thickness:1, wrap:0, strength:.68},
-  hand:   {colour:0xff663a, distance:7.4, thickness:1, wrap:.38, strength:.64},
+  hand:   {colour:0xff8955, distance:7.4, thickness:1, wrap:.38, strength:.43},
   leaf:   {colour:0xb4ed44, distance:.31, thickness:1, wrap:0, strength:.38},
 };
 export type ThinExample = keyof typeof thinProfiles;
@@ -41,7 +41,7 @@ export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.D
       float back=max(0.,-dot(n,light.direction));
       ${profile.wrap ? `
         float rim=1.-saturate(dot(n,v));
-        back=max(back,${profile.wrap}*rim*rim*max(0.,-dot(v,light.direction)));
+        back=max(back,${profile.wrap}*rim*rim*smoothstep(0.,.15,back))*max(0.,-dot(v,light.direction));
       ` : ""}
       lightBehind+=light.color*back;
     }
@@ -53,6 +53,7 @@ export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.D
     if(nearLight>0.){
       float depth=clamp(thinDepth*thinScale*.125,0.,1.);
       float pass=textureLod(thinCurve,vec2((.5+63.*depth)/64.,.5),0.).r;
+      ${profile.wrap ? "pass*=.10+.90*smoothstep(.10,.34,pass);" : ""}
       reflectedLight.directDiffuse+=lightBehind*thinTint*(RECIPROCAL_PI*pass*nearLight);
     }
   `);

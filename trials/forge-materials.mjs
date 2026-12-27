@@ -218,7 +218,8 @@ try {
         observations.at(-1).centre=centre;
         if(["wood-4","stone-4","door-4","plaster-4"].includes(name))assert.ok(centre.changedPercent<1,"Distance "+name+" "+JSON.stringify(centre));
         if(name.startsWith("plaster"))assert.ok(centre.whitePercent<1 && centre.whiteAfterPercent<1,"White plaster");
-        if(thin)assert.ok(centre.changedPercent>1,"No visible change at "+name);
+        if(name==="hand-front")assert.ok(centre.changedPercent<1,"Front light tinted the hand "+JSON.stringify(centre));
+        else if(thin)assert.ok(centre.changedPercent>1,"No visible change at "+name);
       }
     }
     return before;
@@ -306,15 +307,20 @@ try {
       for(const kind of ["leather","linen"]){
         await press("coat-"+kind);
         await settled(kind);
-        await pose(-3.83,-.69,180);
-        const test=await shot(prefix+kind,detail);
-        assert.equal(test.count,old.count);
-        assert.deepEqual(test.lamps,old.lamps);
-        if(detail){
-          const reference=references.get(kind);
-          assert.ok(reference.pose.every((v,i)=>Math.abs(v-test.pose[i])<.0001));
-          observations.at(-1).centre=await compare(reference.pixels,test.pixels);
-        }else references.set(kind,test);
+        for(const distance of kind==="linen" ? [.49,2] : [.49]){
+          await pose(-3.83,-.2-distance,180);
+          const name=kind+(distance===2?"-2":"");
+          const test=await shot(prefix+name,detail);
+          assert.equal(test.count,old.count);
+          assert.deepEqual(test.lamps,old.lamps);
+          if(detail){
+            const reference=references.get(name);
+            assert.ok(reference.pose.every((v,i)=>Math.abs(v-test.pose[i])<.0001));
+            const centre=await compare(reference.pixels,test.pixels);
+            observations.at(-1).centre=centre;
+            if(distance===2)assert.ok(centre.changedPercent<1,"Linen at 2 m "+JSON.stringify(centre));
+          }else references.set(name,test);
+        }
         await press("coat-back");
         await settled("");
         await pose(-3.83,-1.35,180);
@@ -428,10 +434,17 @@ try {
       b.apply(study);
       b.doors.length=0;
     });
-    for(const kind of ["candle","hand","leaf","figure"]){
+    for(const kind of ["candle","leaf","figure","hand"]){
       await page.evaluate(kind=>{
         const b=window.__forge.theForge().blockout;
         const fine=b.coatings.fine;
+        if(kind==="hand"){
+          const study=structuredClone(b.state);
+          study.lights[1].power=3;
+          study.lights[1].color=0xfff9f3;
+          b.apply(study);
+          b.doors.length=0;
+        }
         const sample=window.__thin=kind==="figure" ? fine.figureSample(fine.uniforms.fineRange)
           : fine.thinSample(kind,b.coatings.shade,fine.uniforms.fineRange);
         sample.group.rotation.y=Math.PI;
@@ -439,6 +452,18 @@ try {
         b.model.add(sample.group);
       },kind);
       await pair(kind,3,kind==="figure"?-1.48:-1.4,180,.1);
+      if(kind==="hand"){
+        // Same skin and fill, remove just the light behind the fingers.
+        await page.evaluate(()=>{
+          const b=window.__forge.theForge().blockout;
+          const study=structuredClone(b.state);
+          study.lights=study.lights.filter(l=>l.z!==-700);
+          b.apply(study);
+          b.doors.length=0;
+        });
+        const front=await pair("hand-front",3,-1.4,180,.1);
+        assert.equal(front.lamps.filter(l=>l[3]>0).length,1);
+      }
       await page.evaluate(()=>{window.__thin.dispose();delete window.__thin;});
     }
     await page.evaluate(()=>window.__forge.theForge().blockout.apply(window.__oldStudio));

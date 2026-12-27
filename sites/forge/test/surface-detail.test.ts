@@ -127,6 +127,28 @@ function program(m:T.Material) {
   return {key:m.customProgramCacheKey(),v:shader.vertexShader,f:shader.fragmentShader};
 }
 
+it("keeps the ordinary building pass on its original layer, normal and texture path",async()=>{
+  vi.stubGlobal("__roomFittings",false);
+  const {Blockout}=await import("../src/blockout.js");
+  const {normalGLSL,layerGLSL}=await import("../src/coating-shader.js");
+  const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
+  const boxes=(b as unknown as {boxes:T.Mesh<T.BoxGeometry,T.Material>}).boxes;
+  const jobs=setup();
+  b.coatings.apply({finishes:{gray:{pattern:"grain",rough:60}}});
+  expect(b.coatings.fine).toBeUndefined();
+  expect(b.coatings.wallNormal(false,false)).toBe("if(coatOn||fgPack.x>=0.){"+normalGLSL);
+  for(const material of [boxes.material,b.sketches.mesh.material as T.Material]){
+    const {f,v,key}=program(material);
+    expect(f).toContain(layerGLSL);
+    expect(f).toContain("if(coatOn||fgPack.x>=0.){"+normalGLSL);
+    expect(f).toContain("diffuseColor.rgb*=shade*1.16;");
+    expect(f).toMatch(/vec2 g=textureGrad\((coatNoise|buildingTiles),/);
+    expect(f+v).not.toMatch(/fineSheet|fineWeight|fineScale|dressMix|protectPlaster|figureRange/);
+    expect(key).toMatch(/^(building|trace)-grid$/);
+  }
+  expect(jobs).toHaveLength(0);
+},20000);
+
 it("uses one extra building sampler on boxes and traces, never on terrain, and restores both programs", async () => {
   vi.stubGlobal("__roomFittings",true);
   const {Blockout}=await import("../src/blockout.js");
@@ -168,7 +190,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     expect(f).toContain("sheetUV+fineOffset");
     expect(f).toContain("jointHash(id)");
     expect(f).toContain("if(finishLight.z>0.)outgoingLight");
-    expect(f).toContain("k.x>11.5 ? vec2(0.) : textureGrad(coatNoise");
+    expect(f).toMatch(/k.x>11.5 \? vec2\(0.\) : textureGrad\((coatNoise|buildingTiles),/);
     expect(f).not.toContain("sin(along");
     expect(f).toContain("if(blocks)amount=.55;");
     expect(f).toContain("mod(cell.y*5.+3.,16.)<5.");
@@ -414,6 +436,14 @@ it("limits the new light response to a chosen wall and compiles only the selecte
       await coats.tryOn(room,"-X","out",kind);
       const cloth=program(m);
       expect(cloth.f).toContain(kind==="leather" ? "fabric(4," : "fabric(6,");
+      if(kind==="leather"){
+        expect(cloth.f).toContain("float edge=min(inset.x,inset.y)");
+        expect(cloth.f).not.toContain("scuff");
+      }else{
+        expect(cloth.f).toContain("gain*=threadFade(length(vViewPosition));");
+        expect(cloth.f).toContain("return small*vec3(weave,.04*weave,.10)");
+        expect(cloth.f).not.toContain("127.,28.,117.");
+      }
       expect(cloth.f).not.toContain("dressTangent");
       expect(cloth.f).not.toContain("coatD=");
       expect(cloth.f.match(/sampler\w+/g)).toEqual(steel.match(/sampler\w+/g));
@@ -465,13 +495,18 @@ it("keeps the direct lamp study and the builder's lamp below white on plain plas
   const s=lakeside().studio!;
   const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
   const lamp=s.lights.find(l=>l.x===3000)!;
-  const d=Math.hypot(lamp.z*.001+.2,lamp.y*.001-1.7);
-  const direct=(light:typeof b.light)=>new T.Color(roomLooks.Plaster.tint).multiply(new T.Color(light.color))
-    .multiplyScalar(light.power*1.85*(1-(d*1000/light.range)**4)**2/(Math.PI*d**3));
-  for(const light of [lamp,b.light]){
-    const rgb=direct(light);
-    expect(Math.min(...rgb.toArray())).toBeGreaterThan(1);
+  // Keep the original overexposed case even if the furnished example moves a lamp.
+  const direct=(light:typeof b.light,y=lamp.y,z=lamp.z)=>{
+    const depth=Math.abs(z*.001+.2),d=Math.hypot(depth,y*.001-1.7);
+    return new T.Color(roomLooks.Plaster.tint).multiply(new T.Color(light.color))
+      .multiplyScalar(light.power*depth*(1-(d*1000/light.range)**4)**2/(Math.PI*d**3));
+  };
+  const bright=direct({...lamp,power:25},1720,-2050);
+  expect(Math.min(...bright.toArray())).toBeGreaterThan(1);
+  expect(Math.min(...direct(b.light).toArray())).toBeGreaterThan(1);
+  for(const rgb of [bright,direct(lamp),direct(b.light)]){
     const peak=Math.max(...rgb.toArray()),high=peak-.52;
+    expect(peak).toBeGreaterThan(1);
     const after=rgb.clone().multiplyScalar((.52+.38*high/(.38+high))/peak);
     expect(Math.max(...after.toArray())).toBeLessThan(.9);
     expect(after.g/after.r).toBeCloseTo(rgb.g/rgb.r);
@@ -551,6 +586,12 @@ it("uses one filtered thickness curve for wax, skin and leaves after direct ligh
     expect(f.match(/textureLod\(thinCurve/g)).toHaveLength(1);
     expect(f.indexOf("textureLod(thinCurve")).toBeGreaterThan(f.indexOf("#include <lights_fragment_end>"));
     expect(f).toContain("lightBehind+=light.color*back");
+    if(kind==="hand"){
+      expect(example.material.color.getHex()).toBe(0xc88361);
+      expect(f).toContain("*max(0.,-dot(v,light.direction))");
+      expect(f).toContain("smoothstep(.10,.34,pass)");
+      expect(example.material.customProgramCacheKey()).toBe("thin-sample-hand");
+    }else expect(f).not.toContain("smoothstep(.10,.34,pass)");
     expect(shader.uniforms.thinRange).toBe(range);
     const table=shader.uniforms.thinCurve.value as T.DataTexture;
     const data=table.image.data!;

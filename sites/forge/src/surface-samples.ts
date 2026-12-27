@@ -1,5 +1,5 @@
 import * as T from "three";
-import { figureMaterials } from "./surface-fabric.js";
+import { figureMaterials, millerSkin } from "./surface-fabric.js";
 import { figureDetail } from "./surface-figure.js";
 import type { Shade } from "./shade.js";
 import { falloffTable, thinLight, thinProfiles, type ThinExample } from "./surface-thin.js";
@@ -98,13 +98,13 @@ function leaf(){
 
 export function thinSample(kind:ThinExample, shade:Shade, range:T.IUniform<T.Vector2>){
   const geometry={candle:wax,hand,leaf}[kind]();
-  const material=new T.MeshLambertMaterial({color:{candle:0xffe0b0,hand:0xbb795d,leaf:0x457938}[kind]});
+  const material=new T.MeshLambertMaterial({color:{candle:0xffe0b0,hand:millerSkin,leaf:0x457938}[kind]});
   const mesh=new T.Mesh(geometry,material);
   const group=new T.Group();
   group.add(mesh);
   const table=falloffTable();
   let enabled=false;
-  material.customProgramCacheKey=()=>enabled?"thin-sample":"plain-sample";
+  material.customProgramCacheKey=()=>enabled ? (kind==="hand" ? "thin-sample-hand" : "thin-sample") : "plain-sample";
   material.onBeforeCompile=shader=>{
     shade.bind(shader,group.matrix);
     if(enabled)thinLight(shader,table,thinProfiles[kind],range);

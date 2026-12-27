@@ -24,13 +24,15 @@ export function figureDetail(shader:T.WebGLProgramParametersWithUniforms,range:T
     void figureDirect(const in IncidentLight light,const in vec3 p,const in vec3 n,
       const in vec3 v,const in vec3 cn,const in BlinnPhongMaterial mat,inout ReflectedLight reflected){
       RE_Direct_BlinnPhong(light,p,n,v,cn,mat,reflected);
-      reflected.directDiffuse+=light.color*skinTransmission*max(0.,-dot(v,light.direction));
+      float behind=max(0.,-dot(v,light.direction))*max(0.,-dot(n,light.direction));
+      reflected.directDiffuse+=light.color*skinTransmission*behind;
     }
     #undef RE_Direct
     #define RE_Direct figureDirect
   `).replace("#include <lights_fragment_begin>",`
     float closeUp=(1.-smoothstep(.65,figureRange.x,length(vViewPosition)))*figureRange.y;
     float footprint=length(fwidth(restPoint));
+    float bend=length(fwidth(normal))/max(.0001,footprint);
     if(closeUp>0. && surfaceId>=1 && surfaceId<=7){
       float rim=1.-saturate(dot(normal,normalize(vViewPosition)));
       rim*=rim;
@@ -40,9 +42,14 @@ export function figureDetail(shader:T.WebGLProgramParametersWithUniforms,range:T
         material.specularStrength*=1.+.32*pores*closeUp;
         // Figure vertices carry colour and a finish, no thickness field.
         float glow=surfaceId==1 ? .055 : (surfaceId==2 ? .037 : .022);
-        skinTransmission=vec3(1.,.18,.055)*closeUp*glow*(.09+rim);
+        skinTransmission=vec3(1.,.25,.09)*closeUp*glow*(.025+rim);
       }else{
         vec3 fibre=fabric(surfaceId,restPoint,footprint)*closeUp;
+        if(surfaceId==6)fibre*=threadFade(length(vViewPosition));
+        if(surfaceId==4 && bend>12.){
+          float fold=1.-smoothstep(0.,.095,abs(fibreNoise(restPoint*85.)));
+          fibre.x-=.12*fold*closeUp*smoothstep(12.,45.,bend);
+        }
         material.diffuseColor*=max(.32,1.+fibre.x+rim*fibre.z);
         material.specularStrength*=1.+3.*fibre.y;
         material.specularShininess*=1.+2.*fibre.y;

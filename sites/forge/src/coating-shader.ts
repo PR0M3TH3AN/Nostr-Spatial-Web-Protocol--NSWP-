@@ -23,6 +23,7 @@ export class CoatingShader {
   wallNormal(fine:boolean,dressed:boolean) {
     // Keep the unpolished response through the fade, including imported
     // normals. The polished lobe takes only geometry, sheet and maps.
+    if(!fine && !dressed)return "if(coatOn||fgPack.x>=0.){"+normalGLSL;
     const smooth=dressed ? `
       if(dressMix>0.){
         ${normalResult}
@@ -92,7 +93,7 @@ export class CoatingShader {
       }
     }
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, preview=false) {
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
     this.shade.bind(shader);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
@@ -107,6 +108,8 @@ export class CoatingShader {
       coatFreq: { value: this.freq },
       coatSky: this.sky,
     });
+    // Only gridMaterial installs the preview uniforms before binding.
+    const preview=!!this.fine && shader.uniforms.fineRange===this.fine.uniforms.fineRange;
     shader.fragmentShader =
       `
      ${this.reflection?reflectionGLSL:""}

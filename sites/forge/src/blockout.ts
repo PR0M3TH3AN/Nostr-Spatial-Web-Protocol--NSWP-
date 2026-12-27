@@ -104,7 +104,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         shader.fragmentShader = "#define FG_FINE_SKIN\nvarying float fineScale;\n" + shader.fragmentShader;
       }
     }
-    coat?.bind(shader,weatherTile(),!!preview);
+    coat?.bind(shader,weatherTile());
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};

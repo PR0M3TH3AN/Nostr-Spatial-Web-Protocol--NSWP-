@@ -71,7 +71,17 @@ export function dressShader(shader:T.WebGLProgramParametersWithUniforms,mode:Res
     float pixel=length(fwidth(dressPosition.xy));
     if(targetWall && dressMix>0.){
       float gain=(1.-smoothstep(.65,fineRange.x,length(vViewPosition)))*fineRange.y*fineStrength;
-      if(gain>0.)dressFibre=fabric(${cloth},vec3(dressPosition.xy,0.),pixel)*gain;
+      ${cloth===6 ? "gain*=threadFade(length(vViewPosition));" : ""}
+      if(gain>0.){
+        dressFibre=fabric(${cloth},vec3(dressPosition.xy,0.),pixel)*gain;
+        ${cloth===4 ? `
+          vec2 inset=min(dressPosition.xy,dressSize.xz-dressPosition.xy);
+          float edge=min(inset.x,inset.y);
+          float rub=1.-smoothstep(.002,.017,edge);
+          float fold=1.-smoothstep(0.,.002+pixel,abs(edge-.009));
+          dressFibre.xy+=gain*vec2(.17*rub-.09*fold,.07*rub);
+        ` : ""}
+      }
     }
     vec2 relief=vec2(dFdx(dressFibre.x),dFdy(dressFibre.x))*.0008/max(.0002,pixel);
     vec3 fibreGrad=normalize(dFdx(-vViewPosition))*relief.x+normalize(dFdy(-vViewPosition))*relief.y;
@@ -123,7 +133,7 @@ export function dressShader(shader:T.WebGLProgramParametersWithUniforms,mode:Res
       dressNormal=normalize(mix(originalN,normal,dressValues.z));
       normal=normalize(mix(coarseN,dressNormal,dressMix));
       // Keep the authored roughness variation, including maps.
-      dressRough=dressValues.y+(finishLight.w>.5 ? .25*(finishLight.x-.68) : 0.);
+      dressRough=dressValues.y${cloth ? "" : "+(finishLight.w>.5 ? .25*(finishLight.x-.68) : 0.)"};
       ${cloth ? "dressRough-=dressFibre.y;" : brush ? "" : "dressRough=mix(dressRough,.27,dressBudget.x*dressValues.w);"}
       dressRough=clamp(dressRough,dressBudget.x>.5 ? .32 : .23,1.);
       float metal=dressValues.x;

@@ -12,6 +12,8 @@ export const figureMaterials = [
   {name:"fur",     rgb:[ 72, 39, 18], roughness:.86},
 ] as const;
 
+export const millerSkin=0xc88361;
+
 // Continuous in rest space, including across seams. Hash two planes of
 // four corners at a time. All frequencies refer to metres in the bind pose.
 export const fabricGLSL=`
@@ -27,16 +29,16 @@ export const fabricGLSL=`
     vec2 row=mix(sheet.xz,sheet.yw,w.x);
     return mix(row.x,row.y,w.y)-.5;
   }
-  // Signed pigment change, polish and grazing sheen. Fade threads before
-  // the projected pitch crosses two pixels. Broad wear can remain longer.
+  float threadFade(float metres){return 1.-smoothstep(.65,1.65,metres);}
+  // Signed pigment change, polish and grazing sheen in the bind pose.
   vec3 fabric(int id,vec3 p,float pixel){
     float small=1.-smoothstep(.0008,.0025,pixel);
     if(id==4){
-      float hide=fibreNoise(p*31.);
-      float scuff=smoothstep(.09,.38,hide);
-      float pebble=fibreNoise(p*285.+hide);
-      float crease=small*(1.-smoothstep(.01,.067,abs(pebble)));
-      return vec3(.25*hide+.38*scuff+.29*small*pebble-.15*crease,.14*scuff+.09*small*pebble-.07*crease,0.);
+      // Fine pores in two directions. Keep wear separate from the hide.
+      vec3 grain=vec3(.8*p.x+.6*p.y,.8*p.y-.6*p.x,p.z);
+      float relief=fibreNoise(grain*435.)+.45*fibreNoise(p*690.);
+      float pore=smoothstep(.15,.48,relief);
+      return small*vec3(.018-.14*pore,.035*relief,0.);
     }
     if(id==5){
       float nap=fibreNoise(p*119.);
@@ -44,12 +46,12 @@ export const fabricGLSL=`
       return vec3(.35*nap+.42*loops,-.03*loops,.21);
     }
     if(id==6){
-      float slub=fibreNoise(p*vec3(127.,28.,117.));
+      float slub=fibreNoise(p*118.);
       vec2 loom=vec2(p.x+.58*p.z,p.y-.76*p.z)*1510.+.52*slub;
       vec2 yarn=cos(loom);
       vec2 ridge=2.*yarn*yarn-1.;
       float weave=dot(ridge,vec2(.12))+.22*yarn.x*yarn.y*(ridge.x-ridge.y);
-      return vec3(.18*slub+weave*small,.04*weave*small,.10);
+      return small*vec3(weave,.04*weave,.10);
     }
     // Tufts lean and fan in the direction of growth.
     float tuft=fibreNoise(p*vec3(83.,19.,83.));
