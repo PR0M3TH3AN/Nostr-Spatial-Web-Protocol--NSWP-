@@ -6,7 +6,7 @@ export function largeStore(raw = new Map<string, unknown>()) {
   const transaction = () => {
     const before = new Map(raw), tx: Record<string, any> = { error: null };
     let open = 0, over = false;
-    const settle = () => later(() => { if (!open && !over) { over = true; tx.oncomplete?.(); } });
+    const settle = () => later(() => { if (!open && !over) { over = true; tx.oncomplete?.(); store.written(); } });
     const ask = (work: () => unknown) => { const req: Record<string, any> = {}; open++; later(() => { if (over) return; req.result = work(); req.onsuccess?.(); open--; settle(); }); return req; };
     tx.abort = () => { if (over) throw new DOMException("The transaction has finished.", "InvalidStateError"); over = true; raw.clear(); for (const [k, v] of before) raw.set(k, v); later(() => tx.onabort?.()); };
     tx.objectStore = () => ({
@@ -17,6 +17,6 @@ export function largeStore(raw = new Map<string, unknown>()) {
     return tx;
   };
   const indexedDB = { open: () => { const req: Record<string, any> = { result: { transaction, createObjectStore() {} } }; later(() => req.onsuccess?.()); return req; } };
-  const store = { refuse: () => false, raw, indexedDB, IDBKeyRange: { bound: (from: string, to: string): Range => ({ from, to }) } };
+  const store = { refuse: () => false, /** After each change that is kept. */ written: () => {}, raw, indexedDB, IDBKeyRange: { bound: (from: string, to: string): Range => ({ from, to }) } };
   return store;
 }

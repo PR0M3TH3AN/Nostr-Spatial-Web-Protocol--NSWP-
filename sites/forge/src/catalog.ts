@@ -1,3 +1,4 @@
+import { landscapeWriter } from "./landscape-writer.js";
 // Built-in data only. Catalog IDs identify presets. Recipes store the concrete values
 // produced by tools so an author changing presets cannot change earlier saves.
 import {readEffects,pumpKit,type Effects} from "./fx-data.js";
@@ -69,13 +70,22 @@ export const waters = {
   Lagoon: [0x238f96, 0x0b4855, 0xe1cf94],
   Glacier: [0x539dc8, 0x193867, 0xc4d4dd],
   Marsh: [0x698452, 0x213e38, 0x917555],
+  Alpine: [0x6ebdbc, 0x123c53, 0xb5b5ab],
+  Karst: [0x59dbc7, 0x076266, 0xe4dbb7],
+  Peat: [0x987547, 0x34271f, 0xa98d62],
+  Silt: [0xb89c69, 0x645137, 0xceb381],
+  Spring: [0x89c8d2, 0x266f92, 0xdad9ce],
   Plasma: [0x9956e8, 0x381b62, 0x62d4cb],
 } as const;
 export type WaterStyle = keyof typeof waters;
+const classicWater: readonly WaterStyle[] = ["Lagoon","Glacier","Marsh","Plasma"];
+const allWater = Object.keys(waters) as WaterStyle[];
+export const waterChoices = () => landscapeWriter.open ? allWater : classicWater;
 import {garden,oakStyles,type Garden} from "./growth.js";
 export type Paint = Record<Finish, number> & Finishes & {
   effects?:Effects;
   grass: number[]; rock: number[]; garden?:Garden;
+  season?:number;
   geology?: Geology;
   soil?: number[];
   water?: WaterStyle;
@@ -151,6 +161,7 @@ export function paint(p: Paint): Paint {
     gray: bounded(p.gray, 0xffffff), orange: bounded(p.orange, 0xffffff), grass: rgb(p.grass), rock: rgb(p.rock),
     ...coatings(p),
     ...(p.effects!==undefined?{effects:readEffects(p.effects)}:{}),
+    ...(p.season!==undefined&&p.season!==0?{season:bounded(p.season,365)}:{}),
     ...(p.garden!==undefined?{garden:garden(p.garden)}:{}),
     ...(p.angle!==undefined?{angle:bounded(p.angle,90)}:{}),
     ...(p.earthAngle!==undefined?{earthAngle:bounded(p.earthAngle,90)}:{}),

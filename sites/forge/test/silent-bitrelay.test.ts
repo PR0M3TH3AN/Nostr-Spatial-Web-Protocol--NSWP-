@@ -40,7 +40,17 @@ class Line {
     }
   }
 }
+// Packing and hashing are done beside the page's own thread. However long a busy computer takes for them, the clock stands still.
+let working = 0;
+const packer = (Real: typeof CompressionStream | typeof DecompressionStream) => class {
+  readonly writable: WritableStream; readonly readable: ReadableStream;
+  constructor(kind: CompressionFormat) { working++; const real = new Real(kind); this.writable = real.writable; this.readable = real.readable.pipeThrough(new TransformStream({ flush() { working--; } })); }
+};
 beforeEach(() => {
+  working = 0;
+  vi.stubGlobal("CompressionStream", packer(CompressionStream)); vi.stubGlobal("DecompressionStream", packer(DecompressionStream));
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, "digest").mockImplementation((...a) => { working++; return digest(...a).finally(() => working--); });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], now: Date.now() });
   forgetRelays();
   db = new Map(DEFAULT_RELAYS.map((r) => [r, new Map()]));
@@ -50,12 +60,12 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-/** The clock goes on until this has happened. Sealing and checking take real time, so each step leaves them a moment. */
+/** The clock goes on until this has happened, and only while nobody packs or hashes: it counts waiting, never work. */
 async function until<T>(what: Promise<T>): Promise<{ got: T; ms: number }> {
   const from = Date.now();
   let over = false;
   void what.then(() => (over = true), () => (over = true));
-  while (!over) { await vi.advanceTimersByTimeAsync(5); await new Promise((r) => setImmediate(r)); }
+  while (!over) { do await new Promise((r) => setImmediate(r)); while (working); if (!over) await vi.advanceTimersByTimeAsync(5); }
   return { got: await what, ms: Date.now() - from };
 }
 const pass = (ms: number) => until(new Promise((r) => setTimeout(r, ms)));

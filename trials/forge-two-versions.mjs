@@ -170,7 +170,7 @@ async function two(device, browser) {
     await there.run("fg-refresh"); await there.page.waitForTimeout(1500);
     const tile = (await there.rows()).find(([id, label]) => id.startsWith("fg-tile-") && label.startsWith("Harbor ·"));
     await there.run(tile?.[0]); await there.run("fg-delete"); await there.run("fg-delete-yes");
-    check(name("deleted on the other device"), !!await until(there.note, (s) => /^Deleted Harbor/.test(s), 40000), await there.note());
+    check(name("deleted on the other device"), !!await until(there.note, (s) => /^Harbor was deleted\./.test(s), 40000), await there.note());
     await here.ctx.setOffline(false); await ev(() => dispatchEvent(new Event("online")));
     const question = "Harbor was deleted on another device. Bring it back?";
     check(name("the save that waited asks first"), !!await until(here.rows, (r) => r?.some(([, label]) => label === question), 60000), [await here.note(), await here.rows()]);
@@ -200,7 +200,7 @@ async function signedOut(device, browser) {
   const told = () => page.frames().find((x) => x.url().startsWith("https://bitlogin.network/")).evaluate(async (o) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...await window.reviewSigner({ t: "state" }) }, o), origin);
   try {
     await me.come(); await me.light(1); await me.run("fg-as", "Harbor"); await me.line("In your account"); await me.light(2, 3);
-    check(name("two strokes are only on this device"), /the rest in this browser$/.test((await me.line(/the rest in this browser$/))?.line ?? ""), await me.said());
+    check(name("two strokes are only on this device"), /^New changes only on this device$/.test((await me.line(/^New changes only on this device$/))?.line ?? ""), await me.said());
     const was = loads; kept.out = true; await told();
     check(name("the page begins anew, and shows nothing of it"), !!await until(() => loads > was) && (await until(() => ev(() => window.__nswpTest?.state["forge-ready"] && !window.__forge.theForge().blockout.state.lights.length), Boolean, 60000)) === true && !(await page.locator("#forge-alone").count()));
     kept.out = false; await me.come();

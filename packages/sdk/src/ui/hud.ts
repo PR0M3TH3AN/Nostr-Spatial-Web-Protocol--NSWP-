@@ -415,6 +415,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line svg { flex: none; margin-top: ${LOOK.line.iconAt}px; opacity: ${a(LOOK.line.iconDim)}; }
 .line.on { color: rgb(var(--ink)); }
 .line.on svg { opacity: 1; color: rgb(var(--accent)); }
+/* How far something is: a bar under the words, only to be seen. */
+.line.far { flex-wrap: wrap; row-gap: ${LOOK.far.gap}px; }
+.line.far > span { flex: 1; min-width: 0; }
+.line.far .track { flex: 0 0 100%; height: ${LOOK.far.bar}px; border-radius: ${LOOK.far.bar / 2}px; overflow: hidden; background: rgba(var(--ink), ${a(LOOK.far.track)}); }
+.line.far .track i { display: block; height: 100%; width: calc(var(--f, 0) * 100%); border-radius: inherit; background: rgb(var(--accent)); transition: width .3s ease-out; }
+.line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
+:host(:not(.moving)) .line.far.unknown .track i { width: 100%; opacity: .5; }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
@@ -577,7 +584,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* On a narrow screen the place's name and the menu take the top row: it stands just under them. */
 @media (max-width: 760px) { .as { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
 
-/* ---- one moment of motion: things arrive. Nothing loops. */
+/* ---- one moment of motion: things arrive. Nothing loops, but the light on a bar that can't say how far (.loading, .far). */
 @keyframes say-in { from { opacity: 0; transform: translateX(-8px); } }
 @keyframes chat-in { from { opacity: 0; transform: translateX(8px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -2396,6 +2403,19 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // Something to read: not a button, never focused, never pressed. Its words are the whole sentence, which says
     // whether it is so, so a screen reader hears that and not "dimmed".
     const drawLine = (item: UiItemView) => el("p", { class: `line ${item.on ? "on" : "off"}` }, icon(item.icon), el("span", {}, item.label));
+    // How far something is. The element stays while its words and its bar change, so the light goes on where it is.
+    const drawFar = (item: UiItemView, at: number | null) => {
+      const make = () => el("div", { class: "line", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, icon(item.icon), el("span"), el("div", { class: "track" }, el("i")));
+      const row = measuringOnly ? make() : kept.keep(JSON.stringify(["far", item.id, item.icon]), make);
+      row.className = `line far ${item.on ? "on" : "off"}${at === null ? " unknown" : ""}`;
+      row.setAttribute("aria-label", item.label);
+      if (at === null) row.removeAttribute("aria-valuenow");
+      else row.setAttribute("aria-valuenow", String(Math.round(at * 100)));
+      row.style.setProperty("--f", String(at ?? 0));
+      const words = row.querySelector("span")!;
+      if (words.textContent !== item.label) words.textContent = item.label;
+      return row;
+    };
     // In the order they were given. Choices of colour that come together are one strip, and things with pictures
     // that come together are laid out side by side: each where it was put, among the rows.
     const lay = (items: UiItemView[]): (HTMLElement | string)[] => {
@@ -2414,7 +2434,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         const alone = ((kind: UiItemView["kind"]): HTMLElement | null => {
           switch (kind) {
             case "line":
-              return keepRow(item, () => drawLine(item));
+              return item.progress !== undefined ? drawFar(item, item.progress) : keepRow(item, () => drawLine(item));
             case "field":
               return drawField(item, view.title);
             case "file":

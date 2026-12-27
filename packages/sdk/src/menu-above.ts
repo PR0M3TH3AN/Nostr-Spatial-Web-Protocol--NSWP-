@@ -173,6 +173,7 @@ const rowOf = (item: UiItemView, onBar: boolean): Record<string, unknown> => ({
   ...(onBar ? { bar: true } : {}),
   ...(item.kind === "copy" ? { copy: item.copy ?? "" } : {}),
   ...(item.kind === "file" ? { accept: [...(item.accept ?? [])] } : {}),
+  ...(item.kind === "line" && item.progress !== undefined ? { progress: item.progress } : {}),
 });
 
 const cardOf = (card: UiCard): Record<string, unknown> => ({

@@ -97,6 +97,7 @@ export class Lasting {
   private from: string[];
   private told: World;
   private t = 0;
+  private own = false;
   /** The last edit of each author this page knows of, and what each author here had taken up of the others' with theirs. */
   private last = new Map<string, number>();
   private taken = new Map<string, Map<string, number>>();
@@ -104,7 +105,7 @@ export class Lasting {
   private base: { on: string; r: Recipe; made?: Made };
   private constructor(r: Recipe, made: Made | undefined, who: Author, stamp: string, private record: boolean, private world?: string) {
     this.at = r;
-    this.from = [stamp, ...(made?.from ?? [])].slice(0, MOST_FROM);
+    this.from = [...(stamp ? [stamp] : []), ...(made?.from ?? [])].slice(0, MOST_FROM);
     this.base = { on: stamp, r, made };
     if (made) {
       for (const [tag, last, kind, name] of made.authors) this.names.known(tag, { name, kind: kind ? "agent" : "person" }, last);
@@ -121,6 +122,20 @@ export class Lasting {
   static async open(r: Recipe, made: Made | undefined, who: Author, record = false, world = made?.world) {
     if (made && made.world !== world) throw Error("The names of another world.");
     return new Lasting(r, made, who, await stampOf(r, made), record, world);
+  }
+  /** The first names of a world that has none, from `r` on: no version of it has a table, so none is named as the one before. */
+  static begin(r: Recipe, who: Author, world?: string) { return new Lasting(r, undefined, who, "", true, world); }
+  /** The version this goes on from, by its stamp. */
+  get on() { return this.base.on; }
+  /** From here on `change` tells what was done, counted from what was shown when this was opened. */
+  recording() { if (!this.record) { this.told = this.state(); this.record = true; } }
+  /** Whether this visit has made an edit. */
+  get edited() { return this.own; }
+  /** Up to which number of each author is on screen, in the version or in the edits after it. */
+  knew(): Record<string, number> {
+    const all = holds(this.base.made);
+    for (const [tag, n] of this.last) all[tag] = Math.max(all[tag] ?? 0, n);
+    return all;
   }
   private state() { return readWorld(this.at, (p) => this.names.of(p)!); }
   private follow(r: Recipe, by = this.tag) { if (r !== this.at) { this.names.followAll(this.at, r, by); this.at = r; } }
@@ -161,6 +176,7 @@ export class Lasting {
     const news = [...this.last].filter(([tag, last]) => tag !== by && last > (before?.get(tag) ?? 0) && !covers(has, { [tag]: last })), knew = news.length ? { knew: Object.fromEntries(news) } : {};
     this.last.set(by, numberOf(n).n);
     this.taken.set(by, new Map(this.last));
+    this.own = true;
     return { v: 1, n, by, who: { name, kind }, prev, ...knew, t: ++this.t, at, on, steps };
   }
 }

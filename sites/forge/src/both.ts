@@ -22,6 +22,8 @@ export interface Pair {
   over?: string;
   /** The other one is kept in the account under its day, like any version named by hand. */
   named?: boolean;
+  /** `there` is a version, and `here` one that this device put together: the version before it, and the edits made after that. */
+  edits?: boolean;
   /** The other one is a world of its own now. */
   apart?: boolean;
 }
@@ -60,10 +62,12 @@ export const alsoWords = (name: string) => name + " was also changed on another 
 /** A save the account didn't take, because it has the other one. */
 export const refusedWords = (name: string) => name + " also has changes from another device. Yours are safe here.";
 /** `onlyHere`: this device's own version is the one put aside, and the account never had it. */
-export const goingOnWords = (name: string, onlyHere = false) =>
-  "Going on with this one. " + (onlyHere ? "Yours from this device" : "The other") + " is in My Worlds, " + name + ", Version history" + (onlyHere ? ", on this device only." : ".");
+export const goingOnWords = (name: string, onlyHere = false, mine = onlyHere) =>
+  "Going on with this one. " + (mine ? "Yours from this device" : "The other") + " is in My Worlds, " + name + ", Version history" + (onlyHere ? ", on this device only." : ".");
 export const splitWords = (name: string, other: string) => "Kept as two worlds: " + name + " and " + other + ".";
 export const sideWords = (which: Which, at: number, now = Date.now(), locale?: string) => "saved on " + (which === "here" ? "this" : "another") + " device, " + clock(at, now, locale);
+/** The same where neither belongs to a device (`edits`). */
+export const editsWords = (which: Which) => which === "here" ? "with the changes made beside it" : "the last saved version";
 const day = (at: number, month: "long" | "short", locale?: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month }) + ", " + clock(at, at, locale);
 /** Among the versions, where it stands first. */
 export const otherWords = (which: Which, at: number, onlyHere = false, locale?: string) =>

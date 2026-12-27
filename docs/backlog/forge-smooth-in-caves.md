@@ -1,5 +1,7 @@
 # Forge: smoothing inside a cave touches only the cave
 
+See the [new surface brush](forge-smooth-the-skin.md) for the follow-up implementation and remaining checks. The measurements below describe the original problem.
+
 - **Reported:** 2026-12-24, by the owner: "smoothing out terrain inside of a cave does strange things to the surface
   above. It should only smooth the terrain inside the cave it's touching and not try to like collapse the cave by
   smoothing the upper and lower areas."

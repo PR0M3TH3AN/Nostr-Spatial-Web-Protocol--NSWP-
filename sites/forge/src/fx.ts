@@ -175,6 +175,10 @@ export class Workshop {
     front: number;
   }[] = [];
   private solids: T.Mesh[] = [];
+  propSelection?:()=>number;
+  paintOrigin(index:number){
+    return this.emitters.find(e=>e.id===index)?.point.clone();
+  }
   poseIndex = -1;
   get pose() {
     let i = this.poseIndex;

@@ -31,6 +31,7 @@ import { cleanBoard, cleanScore, SCORE_LIMITS } from "./score.js";
 import { ACHIEVEMENT_LIMITS, cleanAchievementId } from "./achievement.js";
 import { cleanInvoice } from "./invoice.js";
 import { cleanBatchTitle, cleanFileBytes, cleanFileName, cleanFileType, cleanFileUrl, FILE_BATCH, FILE_BATCH_REASONS, type FileBatchReason } from "./files.js";
+import { OWN_FILES_REFUSALS, readOwnFilesReply, readOwnFilesRequest, readOwnRefusal, type OwnFilesRefusal, type OwnFilesReply, type OwnFilesRequest, type OwnRefusalSays } from "./own-files.js";
 import { cleanListing, cleanThingSold, cleanTip } from "./receipt.js";
 import { parseProofWord } from "./proof.js";
 
@@ -341,6 +342,8 @@ export type SignerRequest =
   | { t: "sessionsAuth"; id: string; relay: string; challenge: string }
   | { t: "sessionsSeal"; id: string; to: string; text: string; replyTo?: string }
   | { t: "sessionsOpen"; id: string; event: NostrEvent }
+  /** This site's own folder among its visitor's files, once they allowed `own-files` (own-files.ts). */
+  | OwnFilesRequest
   /**
    * A record of the visitor's, signed for this page a moment ago, to be sent to BitRelay by the signer, signed in there
    * as them: only so does it count towards the room their account has. Asked only of a signer whose state says
@@ -385,8 +388,9 @@ export function cleanWalletUri(input: unknown): string {
  * - "messages": send private messages as them, and read the ones sent to them (`seal`, `unwrap`, `reach`).
  * - "items": put things this world offers in their bag, one at a time (`bagAdd`; BitLogin's words: "Let this world
  *   put things it offers in your bag."). A guest's signer adds without asking.
+ * - "own-files": keep private files in a folder of this site's own (own-files.ts). Asked only of a signer that offers it.
  */
-export const SIGNER_MORE = ["follows", "messages", "items"] as const;
+export const SIGNER_MORE = ["follows", "messages", "items", "own-files"] as const;
 export type SignerMore = (typeof SIGNER_MORE)[number];
 
 /** What was asked for or allowed, as it may be used: only names on the list, each once. */
@@ -464,7 +468,7 @@ export type SignerReply =
    * To a question put to the person: `open`, it wasn't put to them, since an earlier one of this page's is still open
    * and goes on, answered under its own id; `unclear`, they said yes and how it ended isn't known: never read as a no.
    */
-  | { t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | CommentSessionRefusal | "not-sessions" | "declined" | "open" | "unclear" }
+  | ({ t: "refused"; id: string; words?: string; why?: BagAddRefusal | LookRefusal | ItemRefusal | CommentSessionRefusal | OwnFilesRefusal | "not-sessions" | "declined" | "open" | "unclear" } & OwnRefusalSays)
   /**
    * Answers `bagAdd`: the visitor's bag with the item in it, signed, for the world to publish; `had` where it was in
    * it already, and this is their bag as it is.
@@ -482,6 +486,8 @@ export type SignerReply =
   | { t: "sessionsSealed"; id: string; message: SessionsRumor; seals: [NostrEvent, NostrEvent] }
   /** Answers `sessionsOpen`: a message of the threads, whole. */
   | { t: "sessionsMessage"; id: string; message: SessionsRumor }
+  /** Of this site's own folder (own-files.ts). A `refused` to one of its asks may carry `room`, `today`, `after`, `limit` and `files`. */
+  | OwnFilesReply
   /** Answers `relayPublish`. */
   | ({ t: "relayPublished"; id: string } & RelayPublished)
   /** Answers `agents`, `agentsAllow`, `agentsSend` and `agentsComments`. An id nothing is known of is left out. */
@@ -568,6 +574,7 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if (d.t === "file-save" && cleanFileName(d.name) && cleanFileBytes(d.bytes)) return { t: "file-save", id: d.id, name: cleanFileName(d.name), type: cleanFileType(d.type), bytes: cleanFileBytes(d.bytes)!, private: d.private !== false };
   if (d.t === "sessionsAuth" && typeof d.relay === "string" && d.relay.length <= 300 && cleanChallenge(d.challenge)) return { t: "sessionsAuth", id: d.id, relay: d.relay, challenge: d.challenge as string };
   if (d.t === "sessionsSeal" && isHex64(d.to) && cleanSessionsText(d.text) && (d.replyTo === undefined || isHex64(d.replyTo))) return { t: "sessionsSeal", id: d.id, to: d.to, text: cleanSessionsText(d.text), ...(isHex64(d.replyTo) ? { replyTo: d.replyTo } : {}) };
+  if ((d.t as string).startsWith("own-")) return readOwnFilesRequest(d, d.id);
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
   if (d.t === "agents") return { t: "agents", id: d.id };
@@ -635,6 +642,7 @@ export function readSignerReply(data: unknown): SignerReply | null {
     };
   }
   if (typeof d.id !== "string" || !ID.test(d.id)) return null;
+  if ((d.t as string).startsWith("own-")) return readOwnFilesReply(d, d.id);
   if (d.t === "wallet-state") {
     const wallet = readVrWallet(d);
     return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
@@ -645,7 +653,7 @@ export function readSignerReply(data: unknown): SignerReply | null {
     const asked = readVrConfirm(d);
     return asked ? { t: "confirm", id: d.id, ...asked } : null;
   }
-  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : (COMMENT_SESSION_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as CommentSessionRefusal } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {}) };
+  if (d.t === "refused") return { t: "refused", id: d.id, ...(cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}), ...((BAG_ADD_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as BagAddRefusal } : (LOOK_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as LookRefusal } : (ITEM_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as ItemRefusal } : (COMMENT_SESSION_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as CommentSessionRefusal } : (OWN_FILES_REFUSALS as readonly unknown[]).includes(d.why) ? { why: d.why as OwnFilesRefusal } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {}), ...readOwnRefusal(d) };
   // A bag is taken as a signed note and nothing more here: whoever asked checks it (`isBagAdded`).
   if (d.t === "bagAdded" && hasEventShape(d.event)) return { t: "bagAdded", id: d.id, event: d.event, ...(d.had === true ? { had: true as const } : {}) };
   if (d.t === "asking") return { t: "asking", id: d.id };

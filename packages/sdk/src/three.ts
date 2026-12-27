@@ -38,7 +38,7 @@ import { PANORAMA_VIEWS, paintPanorama, panoramaWidth, type PanoramaPainter } fr
 import { offerHeadset, whenSessionGranted, type HeadsetOffer } from "./ui/headset.js";
 import { sayInputSources, sessionInit, takeArrival } from "./arrive.js";
 import { warmPrograms } from "./warm.js";
-import { timeArrival } from "./arrival-time.js";
+import { arrivedInSession, timeArrival } from "./arrival-time.js";
 import { skipWhileHidden } from "./hidden-skip.js";
 import { hostVrAside } from "./ui/vr-aside.js";
 import { sayWhatStayed } from "./carried.js";
@@ -719,6 +719,7 @@ export async function addViewControls(
       session.removeEventListener("end", gone);
       if (over) return;
     }
+    if (carried) arrivedInSession(session);
     // While the headset's own keyboard or menu is in front, no press reaches the world: heard before three hears it.
     keepHandsOff(session);
     comments?.watch(session);
@@ -1018,6 +1019,7 @@ export { createProfiles, readProfile, type Profile, type Profiles } from "./prof
 export { createPeople, type FollowHand, type FollowResult, type FollowWhy, type People, type PeopleOptions } from "./people.js";
 export { askOwn, askSoon, askWell, learnFrom, relaysWell, sendWell, type AskedOwn, type SentWell } from "./relay-book.js";
 export { BAG_ADD_WAIT_MS, createWorldSigner, type BagAdded, type BuyAnswer, type ItemAsked, type LookAsked, type SignerState, type WorldSigner } from "./signer.js";
+export { allowOwnFilesWords, OWN_FILES_WAIT, type OwnFilePut, type OwnFiles, type OwnFilesNo, type OwnRefused, type OwnUnknown } from "./own-files.js";
 export { PAY_UNHEARD, type PayAnswer } from "./pay-answer.js";
 export { publishLook, type PublishedLook, type PublishLookOptions, type PublishLookRefusal } from "./publish-look.js";
 export { publishItem, type PublishedItem, type PublishItemRefusal } from "./publish-item.js";
