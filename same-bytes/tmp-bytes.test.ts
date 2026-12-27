@@ -19,16 +19,19 @@ const small = memory(), large = largeStore(), OUT = process.env.BYTES_OUT!;
 vi.stubGlobal("localStorage", small.store); vi.stubGlobal("IDBKeyRange", large.IDBKeyRange); vi.stubGlobal("indexedDB", { open: () => large.indexedDB.open() });
 const { newRecipe, normalize } = await import("../src/voxel/recipe.js"), { streamed } = await import("../src/streamed.js");
 const rest = (ms = 150) => new Promise((r) => setTimeout(r, ms));
-let steps = 0;
+// FULL=1: the small store has no room left, as with a big world. Everything then goes to the large one.
+const FILL = "forge:filler", fill = () => { if (process.env.FULL) small.raw.set(FILL, "x".repeat(760_000)); };
+let steps = 0, most = 0;
 async function dump(what: string) {
   await rest(250);
-  const sort = (m: Map<string, unknown>) => [...m].sort(([a], [b]) => (a < b ? -1 : 1));
+  const sort = (m: Map<string, unknown>) => [...m].filter(([k]) => k !== FILL).sort(([a], [b]) => (a < b ? -1 : 1));
   const inside = [...account.db.values()].map((e) => { const slot = slotOf(e); return [slot, account.read(slot)] as [string, unknown]; }).sort(([a], [b]) => (a < b ? -1 : 1));
   appendFileSync(OUT, JSON.stringify({ step: ++steps, what, small: sort(small.raw), large: sort(large.raw), account: inside, signed: account.signed }) + "\n");
+  most = Math.max(most, large.raw.size);
   now.on(61_000); now.seed(1000 + steps);
 }
-beforeEach(() => { small.raw.clear(); large.raw.clear(); account.reset(); expect(streamed.open).toBe(false); vi.spyOn(console, "warn").mockImplementation(() => {}); });
-afterAll(() => appendFileSync(OUT, "end\n"));
+beforeEach(() => { small.raw.clear(); large.raw.clear(); fill(); account.reset(); expect(streamed.open).toBe(false); vi.spyOn(console, "warn").mockImplementation(() => {}); });
+afterAll(() => { expect(most > 0).toBe(!!process.env.FULL); appendFileSync(OUT, "end\n"); });
 
 const strokes = (n: number) => normalize({ ...newRecipe(5), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "dig" as const, pointsMm: [[(i + 1) * 1000, 0, 0]] as any, radiusMm: 1500 })) });
 const flat = newRecipe(1), empty = normalize({ ...flat, terrain: { ...flat.terrain, heightMm: 0 } });
@@ -40,6 +43,8 @@ async function draw(page: Page, n: number) {
   await page.draw(recipe);
   await writeDrawing(device, page.f.prefix, page.root(), JSON.stringify(recipe), Date.now(), page.f.goesOnFrom());
 }
+// Each run says which source it really has: without this, a run of the old one once passed as the new one.
+test("this run has the source it should", async () => { expect("olderSource" in await import("../src/streamed.js")).toBe(!!process.env.WAS); });
 test("My Worlds: signed in", async () => {
   let page = await open(empty); await listed(page); await dump("opened");
   await page.draw(strokes(1)); await page.press("fg-as", "Harbor"); await there(page); await dump("saved as Harbor");
@@ -90,8 +95,9 @@ test("the editor: a stroke, settings, Undo, Redo, another size, and what an agen
     }
   }
   vi.stubGlobal("Worker", Workers);
+  vi.stubGlobal("window", { history: { state: null, replaceState() {} }, addEventListener() {}, removeEventListener() {} });
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
-  vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
+  vi.stubGlobal("document", { baseURI: "https://forge.test/", addEventListener() {}, removeEventListener() {}, createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   const at = new THREE.Vector3(20, 1.6, 20), kit = { scene: new THREE.Scene(), head: at, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} };
   const f: any = new Forge(kit as never, normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, 64).boundsMm }));
   await f.build(); f.view.active = false; f.follow(at, 0.01);
