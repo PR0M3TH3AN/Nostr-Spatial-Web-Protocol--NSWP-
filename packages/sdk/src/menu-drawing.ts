@@ -20,7 +20,7 @@ import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type U
 import { litProgress } from "./ui/how-far.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
-import { wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
+import { tabMovedAway, type TabStands, wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
 import { skinOf } from "./ui/skin.js";
 import type { UiPiece } from "@nswp/core";
 
@@ -701,6 +701,12 @@ export function tabsBand(L: Pick<SheetLayout, "tabs" | "tabsScroll" | "width" | 
   return wholeTabsBand(L.tabs, L.tabsScroll, L.width, L.more, 1 + LOOK.tabs.more.width);
 }
 
+/** Where the sheet's open tab stands, and whether it shows. */
+function openTabStands(L: SheetLayout): TabStands | null {
+  const t = L.tabs.find((x) => x.id === `tab:${L.section?.id}`);
+  return t ? { id: t.id, x: t.x, w: t.w, wide: L.width, at: L.tabsScroll, end: !L.more.right, seen: wholeTabShown(t, L.tabsScroll, tabsBand(L)) } : null;
+}
+
 /**
  * Where a pressable thing is on the sheet just now, by its id: with the strip of tabs and the list as they are slid.
  * Null where it isn't on the sheet, or is slid out of sight.
@@ -1180,6 +1186,12 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       g.fill();
       const lit = litProgress(item.progress, view.theme.motion);
       if (lit.to <= lit.from) return;
+      if (lit.dashed) {
+        const [dash, apart] = LOOK.far.dash;
+        g.fillStyle = acc(lit.strength);
+        for (let x = 0; x < wide; x += dash + apart) g.fillRect(b.x + L.pad[1] + x, y, Math.min(dash, wide - x), LOOK.far.bar);
+        return;
+      }
       box(b.x + L.pad[1] + wide * lit.from, y, Math.max(LOOK.far.bar, wide * (lit.to - lit.from)), LOOK.far.bar, LOOK.far.bar / 2);
       g.fillStyle = acc(lit.strength);
       g.fill();
@@ -1666,7 +1678,11 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
           shownTab = d.section;
         } else {
-          sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          const lay = (bring: boolean) => laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          const stood = shownTab === d.section && sheetLayout && !sheetLayout.workspace ? openTabStands(sheetLayout) : null;
+          sheetLayout = lay(d.section !== shownTab);
+          const stands = openTabStands(sheetLayout);
+          if (stands && tabMovedAway(stood, stands)) sheetLayout = lay(true);
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           if (sheetLayout.writing) d.rowsScroll = sheetLayout.rowsContent - sheetLayout.rowsAt!.h;

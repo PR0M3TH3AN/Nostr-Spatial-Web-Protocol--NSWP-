@@ -301,18 +301,48 @@ try {
       const pressed = await page.evaluate(() => window.__farPressed === true);
       const reached = await bars.evaluateAll((all) => all.some((e) => e.tabIndex >= 0 || e.querySelector("button, input, [tabindex]")));
       check(`${pass.name}, ${name}: nothing on it answers a press or the keyboard`, !pressed && !reached, { pressed, reached });
+      // The text made larger or smaller with the menu up (Display): the open tab stays in sight. Slid away by hand, it stays away.
+      const tabSeen = () => page.locator("nswp-hud .tabs").first().evaluate((e) => {
+        const t = e.querySelector('[aria-selected="true"]').getBoundingClientRect(), b = e.getBoundingClientRect();
+        return { left: Math.round(t.left - b.left), right: Math.round(b.right - t.right), at: Math.round(e.scrollLeft), wide: Math.round(t.width) };
+      });
+      const until = async (ok) => { const end = Date.now() + 5000; let got = await tabSeen(); while (!ok(got) && Date.now() < end) { await page.waitForTimeout(100); got = await tabSeen(); } return got; };
+      const drawnTwice = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      const resize = async (scale) => {
+        // Waited for, up to 5 s: the text in its new size, and the frames after it, in which the strip is looked at again.
+        const from = Date.now(), { wide } = await tabSeen();
+        await page.evaluate((s) => window.__nswpTest.controls.setTheme({ scale: s }), scale);
+        const sized = (await until((t) => t.wide !== wide)).wide !== wide;
+        await drawnTwice();
+        await page.waitForTimeout(300);
+        return { scale, sized, ms: Date.now() - from, ...(await tabSeen()) };
+      };
+      const sizes = [await resize(pass.scale === 1 ? 1.25 : 1), await resize(pass.scale)];
+      check(`${pass.name}, ${name}: the open tab stays in sight as the text size changes`, sizes.every((s) => s.sized && s.left >= 0 && s.right >= 0), sizes);
+      await page.locator("nswp-hud .tabs").first().evaluate((e) => { e.scrollLeft = e.scrollWidth; });
+      await drawnTwice();
+      await page.waitForTimeout(300);
+      const slidAway = await tabSeen();
+      const kept = await resize(pass.scale === 1 ? 1.25 : 1);
+      check(`${pass.name}, ${name}: a strip slid away from the open tab is left there`, slidAway.left < 0 && kept.sized && kept.left < 0, { slidAway, kept });
+      await page.evaluate(() => window.__nswpTest.hud.setOpen(false));
+      await resize(pass.scale);
+      await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "following"));
+      await page.waitForTimeout(700);
       const moves = () => bars.nth(1).evaluate((e) => getComputedStyle(e.querySelector(".track i")).animationName);
       const before = await moves();
-      await page.evaluate(() => window.__nswpTest.controls.setTheme({ motion: false }));
+      await page.evaluate((scale) => window.__nswpTest.controls.setTheme({ motion: false, scale }), pass.scale);
       await page.waitForTimeout(500);
       const still = await moves();
       check(`${pass.name}, ${name}: with less motion the light stands still`, before === "loading-run" && still === "none", { before, still });
+      const dashes = await bars.evaluateAll((all) => all.map((e) => getComputedStyle(e.querySelector(".track i")).backgroundImage.startsWith("repeating-linear-gradient")));
+      check(`${pass.name}, ${name}: standing still, only the one nobody knows about is in dashes`, JSON.stringify(dashes) === "[false,true,false]", dashes);
       if (PICTURES) {
         mkdirSync(SHOTS, { recursive: true });
         const box = await page.locator("nswp-hud").locator(".sheet").boundingBox();
         if (box) await page.screenshot({ path: join(SHOTS, `how-far-${pass.width}-${pass.scale}-${name}-flat-still.png`), clip: box });
         for (const motion of [true, false]) {
-          await page.evaluate((m) => window.__nswpTest.controls.setTheme({ motion: m }), motion);
+          await page.evaluate((t) => window.__nswpTest.controls.setTheme(t), { motion, scale: pass.scale });
           const png = await page.evaluate(([width, most]) => {
             const canvas = document.createElement("canvas");
             const g = canvas.getContext("2d");

@@ -20,13 +20,15 @@ const row = (c: ReturnType<typeof createControls>, id = "saving"): UiItemView =>
 /** A canvas that writes down what is filled, in which ink, and how wide. */
 const canvas = () => {
   const filled: { ink: string; wide: number }[] = [];
+  const dashes: { x: number; y: number; w: number; h: number }[] = [];
   let ink = "", wide = 0;
   const g: object = new Proxy({}, {
     get: (_t, key) => key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : key === "roundRect" ? (_x: number, _y: number, w: number) => void (wide = w)
+      : key === "fillRect" ? (x: number, y: number, w: number, h: number) => void dashes.push({ x, y, w, h })
       : key === "fill" ? () => void filled.push({ ink, wide }) : /Gradient$/.test(String(key)) ? () => ({ addColorStop() {} }) : () => g,
     set: (_t, key, value) => (key === "fillStyle" && (ink = String(value)), true),
   });
-  return { g: g as CanvasRenderingContext2D, filled };
+  return { g: g as CanvasRenderingContext2D, filled, dashes };
 };
 const withCanvas = (run: (at: ReturnType<typeof canvas>) => void) => {
   const at = canvas();
@@ -70,7 +72,7 @@ describe("a row that shows how far something is", () => {
     const seen = Array.from({ length: 16 }, (_, i) => litProgress(null, true, i * 600));
     expect(new Set(seen.map((s) => s.from)).size).toBe(8);
     for (const s of seen) expect(s.from >= 0 && s.to <= 1 + 1e-9 && s.to > s.from).toBe(true);
-    for (const now of [0, 600, 5000]) expect(litProgress(null, false, now)).toEqual({ from: 0, to: 1, strength: 0.5 });
+    for (const now of [0, 600, 5000]) expect(litProgress(null, false, now)).toEqual({ from: 0, to: 1, strength: SHEET_LOOK.far.still, dashed: true });
   });
 
   it("in the headset it is a line with room for its bar", () => {
@@ -110,6 +112,30 @@ describe("a row that shows how far something is", () => {
       expect([half.length, all.length]).toEqual([none.length + 1, none.length + 1]);
       const lit = (list: string[]) => Number(list.find((x) => !none.includes(x))!.split(" ").at(-1));
       expect(lit(all) / lit(half)).toBeCloseTo(2, 1);
+    });
+  });
+
+  it("in the headset, standing still, nobody knowing how far is dashes along the bar, never a whole bar as when it is done", () => {
+    withCanvas(({ g, filled, dashes }) => {
+      const drawn = (progress: number | null) => {
+        const { c } = world(() => progress);
+        c.setTheme({ motion: false });
+        const v = c.view();
+        filled.length = dashes.length = 0;
+        drawSheet(g, v, laySheet(v, "shop", { measure, width: 780 }), { scale: 1 });
+        return { bars: filled.map((f) => `${f.ink} ${Math.round(f.wide)}`), dashes: [...dashes] };
+      };
+      const none = drawn(0), unknown = drawn(null), done = drawn(1);
+      const { dash, bar } = SHEET_LOOK.far;
+      const own = unknown.dashes.filter((d) => d.h === bar && !none.dashes.some((n) => n.x === d.x && n.y === d.y));
+      expect(done.dashes).toEqual(none.dashes);
+      expect(unknown.bars).toEqual(none.bars);
+      expect(own.length).toBeGreaterThan(20);
+      own.slice(0, -1).forEach((d, i) => {
+        expect(d.w).toBe(dash[0]);
+        expect(own[i + 1]!.x - d.x).toBeCloseTo(dash[0] + dash[1], 5);
+      });
+      expect(own.at(-1)!.w).toBeLessThanOrEqual(dash[0]);
     });
   });
 
