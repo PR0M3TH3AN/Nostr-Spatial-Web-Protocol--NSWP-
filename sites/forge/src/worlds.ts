@@ -26,7 +26,7 @@ import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
 import { type Pending, type Pin } from "./release-codec.js";
-import { openForgePage, opening } from "./opening.js";
+import { openForgePage, opening, newRooms } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import { asideName } from "./agent-guest.js";
 import { costsSomething, writes } from "./leaving.js";
@@ -3181,6 +3181,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages(sizeTest, [["shadows", "stress640", "shadows", "Sun shadows · BitBrowser only"]]);
   add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: sizeTest, act() {} });
   pages(sizeTest, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
+  add({ id: "fg-test-rooms", icon: "look", label: "New rooms to try · House, bunker and models", hidden: main, act: () => void leaveFor(newRooms, "Opening the new rooms…", "opening the new rooms") });
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn and a crowded map", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   add({ id: "fg-test-house", icon: "raise", label: "Watch a house go up · Bellwater", hidden: () => main() || !f.houseTest, act: () => f.houseTest?.() });
   add({
