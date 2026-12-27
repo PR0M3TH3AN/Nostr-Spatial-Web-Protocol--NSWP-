@@ -24,7 +24,7 @@ These begin when a session above has finished, because they need the same files 
 1. **Ways to look:** shape, roughness, depth, light and reflections one at a time, and a measure of what each part of a picture costs, on the
    wrist too. It helps every session above.
 2. **Rocks** made one at a time and changed by hand (with the [landscape wishes](forge-landscape-wishes.md)).
-3. **Movement for characters:** poses, curves and blending, with the [character studio](forge-character-studio.md).
+3. **Movement for characters:** begun on 26 December in a session of its own, see [characters that move](forge-characters-move.md).
 4. **Things that break:** today's breakable things, for models made in the Studio too.
 5. **Sounds made in the Forge.**
 6. **Vehicles:** suspension, gears and engine, for the [island game](forge-island-game.md).
