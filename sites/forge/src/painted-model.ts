@@ -66,6 +66,7 @@ export class PaintedModel {
   private stroke?: { mesh: Mesh; face:number; last?:T.Vector2; sheet:Sheet; changes:Change[]; color:number; radius:number; bytes:number };
   private state = 0;
   private pruned = false;
+  get dragSelection(){return this.selected;}
   get revision(){return this.state;}
   get vertexSelected(){return !!this.selected?.point;}
   get canUndo(){return this.past.length>0;}

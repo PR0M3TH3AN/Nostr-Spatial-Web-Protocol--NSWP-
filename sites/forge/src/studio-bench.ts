@@ -6,7 +6,7 @@ import { assetId } from "./studio-assets.js";
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
-import { trialBench } from "./mesh-bench.js";
+import { trialBench, type BenchHistory } from "./mesh-bench.js";
 import { MeshEdit } from "./studio-edit.js";
 import { handlePoint, studioGrip } from "./studio-grip.js";
 import { worldSigner, publishItem, fitToSize, heldModelOn, holdInHand, howHeld, palmOnGrip } from "nswp-sdk/three";
@@ -61,6 +61,7 @@ class Turntable {
 export class Workbench {
   readonly draft = new Draft();
   readonly mesh?: ReturnType<typeof trialBench>;
+  get importedHistory(): BenchHistory | undefined { return this.mesh; }
   private readonly wrist = new StudioWrist(this.draft, () => this.kit.controls.add());
   private readonly repeat = repeatEnabled() ? new RepeatTool(this.draft) : undefined;
   private readonly original = this.draft.model;
@@ -88,7 +89,7 @@ export class Workbench {
   saving = false;
   private review?:{model:Draft["model"];name:string;who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
   private previous = true;
-  private drag?: { id: number; x: number; y:number; yaw: number; pan:boolean; offset:T.Vector2 };
+  protected drag?: { id: number; x: number; y:number; yaw: number; pan:boolean; offset:T.Vector2 };
   private offset=new T.Vector2();
   private dimensions="";
   get selectionSize() {
@@ -315,6 +316,7 @@ export class Workbench {
   }
   handleSubject():import("./transform-handles.js").Subject|undefined{
     if(!this.view||!this.canTransform)return;
+    if (this.mesh) return this.mesh.handleSubject();
     const d=this.draft,p=d.part,v=this.view;
     const pose=(op:import("./transform-handles.js").Operation,value:number)=>{
       const {x,y,z,width,height,depth,yaw}=p;
@@ -355,6 +357,7 @@ export class Workbench {
     this.outline(v);
   }
   finishTransform(cancel=false){
+    if (cancel && this.mesh) return this.mesh.cancel();
     if(!this.transform.active)return;
     try{this.transform.finish(this.draft,cancel)}catch(error){this.f.warning((error as Error).message)}
     this.waitForRelease=cancel;

@@ -273,7 +273,7 @@ export class Wrist {
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
       return this.f.landforms?.hint ?? (this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · Radius on wrist · B or Y undo");
-    if(this.f.panel==="studio" && this.f.bench?.importedHistory)return "Trigger to select · Hold to draw with Paint";
+    if(this.f.panel==="studio" && this.f.bench?.importedHistory)return this.f.bench.importedHistory.editHint;
     if(this.f.panel==="studio" && (!this.page || this.page.key==="mesh" || this.page.key==="part"))return this.f.bench?.edit.editing ? "Trigger to drag · A/X adds · Grip for precision" : "Grip to move · Two grips to scale and turn";
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)

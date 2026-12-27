@@ -3,11 +3,10 @@
 import { MODEL_BUDGET } from "@nswp/core";
 import { publishItem, worldSigner } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
-import type * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { account } from "./cloud.js";
 import type { Forge } from "./forge.js";
-import { Workbench } from "./studio-bench.js";
+import { PaintedWorkbench } from "./mesh-bench-painted.js";
 import { paintedControls } from "./studio-painted-controls.js";
 import { cleanName, fileName } from "./studio-names.js";
 import type { PaintedModel } from "./painted-model.js";
@@ -17,17 +16,16 @@ const palette = { Ivory:0xffecbb, Gold:0xd69238, Red:0xad3425, Sea:0x25858a, Ink
 const axes = ["x","y","z"] as const;
 type Review = { who:string; revision:number; title:string; item:Awaited<ReturnType<PaintedModel["item"]>> };
 
-export class PaintedBench extends Workbench {
-  private model?: PaintedModel;
+export class PaintedBench extends PaintedWorkbench {
+  protected model?: PaintedModel;
   private title = "";
   private savedCopy?: { revision:number; title:string };
-  private axis = 1;
+  protected axis = 1;
   private step = 10;
-  brushPointer?:number;
-  private painting = false;
-  private pointMode = false;
-  private ink = palette.Ivory;
-  private radius = 3;
+  protected painting = false;
+  protected pointMode = false;
+  protected ink = palette.Ivory;
+  protected radius = 3;
   private discarding = false;
   private checked?: Review;
   private opening = 0;
@@ -41,17 +39,7 @@ export class PaintedBench extends Workbench {
   // Never offer a transform of a hidden native draft behind an import.
   override get canTransform() { return !this.model && super.canTransform; }
   override get selectionSize() { return this.model ? this.title || "Imported GLB" : super.selectionSize; }
-  get editHint() {
-    return this.painting ? "Drag on the model to paint · Release to finish" :
-      this.pointMode ? "Select a corner · Use Move to adjust it" : "Select a piece · Drag background to turn · Scroll to zoom";
-  }
-  get importedHistory(): Pick<PaintedBench,"editHint"|"canUndo"|"canRedo"|"stepHistory"> | undefined { return this.model ? this : undefined; }
-  get canUndo() { return !this.saving && this.brushPointer===undefined && !!this.model?.canUndo; }
-  get canRedo() { return !this.saving && this.brushPointer===undefined && !!this.model?.canRedo; }
-  stepHistory(redo:boolean) {
-    if (redo?this.canRedo:this.canUndo) { this.model?.history(redo); this.changed(); }
-  }
-  private changed(words="") {
+  protected changed(words="") {
     this.discarding=false;
     this.checked=undefined;
     this.status=words;
@@ -61,7 +49,6 @@ export class PaintedBench extends Workbench {
     super.frame();
     const view=this.view, m=this.model;
     if (!view || !this.active) {
-      if(this.brushPointer!==undefined)this.release(this.brushPointer,true);
       if(this.saving)this.opening++;
       this.checked=undefined;
       this.discarding=false;
@@ -83,39 +70,6 @@ export class PaintedBench extends Workbench {
     pose.matrix.compose(pose.position,pose.quaternion,pose.scale).premultiply(group.matrix);
     pose.matrixWorldNeedsUpdate=true;
   }
-  override pick(ray:T.Raycaster,id:number,extend=false,fine=false,enter=false) {
-    if(!this.model) return super.pick(ray,id,extend,fine,enter);
-    if(this.saving || this.brushPointer!==undefined) return true;
-    try {
-      if (this.painting) {
-        if (!this.model.beginStroke(ray,this.ink,this.radius))return false;
-        this.brushPointer=id;
-      } else if(!this.model.pick(ray,undefined,this.pointMode)) return false;
-      this.changed();
-    } catch(error) { this.forge.warning((error as Error).message); }
-    return true;
-  }
-  dragPaint(ray:T.Raycaster) {
-    if (this.brushPointer===undefined)return;
-    try { this.model?.dragStroke(ray); }
-    catch(error) {
-      this.release(this.brushPointer);
-      this.forge.warning((error as Error).message);
-    }
-  }
-  override release(id:number,cancel=false){
-    if (this.brushPointer!==id) return super.release(id,cancel);
-    this.brushPointer=undefined;
-    this.model?.endStroke(cancel);
-    this.changed();
-  }
-  override grab(...args: Parameters<Workbench["grab"]>) {
-    if(args[3] && this.brushPointer!==undefined)this.release(this.brushPointer,true);
-    return this.model ? false : super.grab(...args);
-  }
-
-  private get busyHands(){ return !!this.mesh || this.transform.active || this.edit.dragging || this.view?.parts.group.visible===false; }
-
   // Same path for an in-memory programmatic GLB and a chosen local file.
   async openModel(file:Blob) {
     return this.loadModel(async()=>file);
@@ -262,9 +216,11 @@ export class PaintedBench extends Workbench {
         } catch(e) { controls.say((e as Error).message); }
       }});
     super.actions(row=>{
-      if (row.id==="fg-studio-zoom") return add(row);
-      if (row.id==="fg-studio-orbit") return add({...row,
-        hidden:()=>!!this.model && !this.forge.inXR || !!row.hidden?.()});
+      if (row.id==="fg-studio-zoom" || row.id==="fg-studio-orbit") return add({...row,
+        hidden:()=>(row.id==="fg-studio-orbit" && !!this.model && !this.forge.inXR) || !!row.hidden?.(),
+        act:(value,file)=>{
+          if (!this.model || !(this.gestureActive || this.saving)) return row.act(value,file);
+        }});
       add({...row,hidden:()=>!!this.model || !!row.hidden?.(), act:(value,file)=>{
         if (!this.model) return row.act(value,file);
       }});
@@ -272,7 +228,7 @@ export class PaintedBench extends Workbench {
     const row=(id:string,action:Omit<UiAction,"id">)=>{
       add({...action,id:"fg-studio-import-"+id,hidden:()=>!this.model || !!action.hidden?.(),
         act:async(value,file)=>{
-          if(!this.active || !this.model || this.saving || this.brushPointer!==undefined || action.hidden?.())return;
+          if(!this.active || !this.model || this.saving || this.gestureActive || action.hidden?.())return;
           try { await action.act(value,file); }
           catch(error){ this.checked=undefined; controls.say((error as Error).message); }
           controls.add();
@@ -310,8 +266,8 @@ export class PaintedBench extends Workbench {
     }
     for(const name of ["Brass","Iron","Porcelain"] as const)
       button(name.toLowerCase(),"Shared finish · "+name,m=>m.finish(name),editing);
-    button("undo","Undo",m=>m.history(false),()=>!this.model?.canUndo);
-    button("redo","Redo",m=>m.history(true),()=>!this.model?.canRedo);
+    row("undo",{label:"Undo",act:()=>this.stepHistory(false),hidden:()=>!this.canUndo});
+    row("redo",{label:"Redo",act:()=>this.stepHistory(true),hidden:()=>!this.canRedo});
     row("private",{label:"Save private copy to Files",act:()=>this.savePrivate()});
     row("download",{label:"Download edited GLB",hidden:()=>this.forge.inXR,act:()=>this.save(false)});
     row("review",{kind:"line",label:()=>"Public item · "+Math.ceil((this.checked?.item.files.model.bytes.length??0)/1000)+" KB including images. Anyone can use it.",

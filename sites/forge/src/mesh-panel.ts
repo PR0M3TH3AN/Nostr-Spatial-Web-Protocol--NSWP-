@@ -3,6 +3,7 @@ import type { Mark } from "./mesh-bench-session.js";
 import type { Study } from "./mesh-bench-studies.js";
 import { brush, type Tool } from "./mesh-hands.js";
 import type { HandDriver } from "./mesh-hands-driver.js";
+import type { BenchHistory } from "./mesh-bench.js";
 
 export type AskClaude = (selection: { study: Study; mark: Mark }) => void;
 const words: Record<Tool, string> = {
@@ -12,7 +13,7 @@ const words: Record<Tool, string> = {
 
 // Reuse the Edit mesh page of the existing wrist and the Studio inspector.
 export function meshPanel(
-  add: (row: UiAction) => void, hands: HandDriver, xr: () => boolean,
+  add: (row: UiAction) => void, hands: HandDriver, history: BenchHistory,
   change: () => void, centre: () => void, ask: () => AskClaude | undefined,
 ) {
   const row = (key: string, action: Omit<UiAction, "id">) => add({ id: "fg-studio-mesh-bench-" + key, ...action });
@@ -23,11 +24,10 @@ export function meshPanel(
   });
   row("help", {
     kind: "line", act() {},
-    label: () => hands.error || (hands.tool === "cut" ? "Choose a line. Release to cut halfway." :
-      xr() ? "Grip to pull · Two grips to lift, turn and size" : "Drag to shape · Right drag to turn · Scroll to size"),
+    label: () => hands.error || (hands.tool === "cut" ? "Choose a line. Release to cut halfway." : history.editHint),
   });
-  row("undo", { label: "Undo", icon: "rewind", act: () => hands.history(), hidden: () => !hands.canUndo });
-  row("redo", { label: "Redo", act: () => hands.history(true), hidden: () => !hands.canRedo });
+  row("undo", { label: "Undo", icon: "rewind", act: () => history.stepHistory(false), hidden: () => !history.canUndo });
+  row("redo", { label: "Redo", act: () => history.stepHistory(true), hidden: () => !history.canRedo });
   for (const key of Object.keys(words) as Tool[]) {
     row(key, { label: words[key], hidden: () => clay() !== brush(key), on: () => hands.tool === key,
       act: () => hands.choose(key) });

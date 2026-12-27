@@ -9,17 +9,28 @@ import type { Command, V } from "./mesh/index.js";
 import type { Job, Probe } from "./mesh-bench-session.js";
 
 declare const __roomFittings: boolean;
+declare const __questTour: boolean;
 
-// The existing --fittings trial build goes to .shots, outside the release.
+// An empty or busy history still owns Undo. Never fall through to the draft.
+export interface BenchHistory {
+  readonly editHint: string;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  stepHistory(redo: boolean): void;
+}
+
+// Explicit local study only. Keep world links, GLB imports and tour pages on
+// their regular paths. The worker owns temporary edits, never a world draft.
 export function trialBench(kit: WorldKit) {
-  if (typeof __roomFittings !== "undefined" && __roomFittings &&
-      (typeof __forgePreview === "undefined" || !__forgePreview) &&
-      typeof location !== "undefined" && new URLSearchParams(location.search).get("mesh") === "1") {
+  if ((typeof __forgePreview !== "undefined" && __forgePreview) ||
+      typeof location === "undefined" || location.search !== "?mesh=1") return;
+  if ((typeof __roomFittings !== "undefined" && __roomFittings) ||
+      (typeof __questTour !== "undefined" && __questTour && location.pathname === "/")) {
     return new MeshBench(kit);
   }
 }
 
-export class MeshBench {
+export class MeshBench implements BenchHistory {
   readonly view = new BenchView();
   readonly hands = new HandDriver({
     send: (id, job) => void this.send(id, job),
@@ -42,6 +53,17 @@ export class MeshBench {
 
   constructor(private kit: WorldKit) {}
   get dirty() { return this.hands.dirty || this.hands.holding || this.hands.busy; }
+  get editHint() {
+    return this.xr ? "Grip to pull · Two grips to lift, turn and size" : "Drag to shape · Right drag to turn · Scroll to size";
+  }
+  private get idle() {
+    return this.hands.ready && !this.hands.holding && !this.pointer && this.held === undefined && !this.lift;
+  }
+  get canUndo() { return this.idle && this.hands.canUndo; }
+  get canRedo() { return this.idle && this.hands.canRedo; }
+  stepHistory(redo: boolean) {
+    if (redo ? this.canRedo : this.canUndo) this.hands.history(redo);
+  }
 
   private changed() {
     this.view.highlight(this.hands, this.hands.selected);
@@ -57,7 +79,11 @@ export class MeshBench {
     };
     try {
       if (!this.worker) {
-        const entry = __roomFittings ? await import("./mesh-bench-worker.js") : undefined;
+        // Keep the import behind build-time flags so normal builds can omit it.
+        const entry = ((typeof __questTour !== "undefined" && __questTour) ||
+          (typeof __roomFittings !== "undefined" && __roomFittings)) &&
+          (typeof __forgePreview === "undefined" || !__forgePreview)
+          ? await import("./mesh-bench-worker.js") : undefined;
         if (!entry) throw Error("Trial worker unavailable");
         const worker = this.worker = entry.start();
         worker.onmessage = event => {
@@ -76,7 +102,7 @@ export class MeshBench {
   // are in metres. Commands and the translation readout use millimetres.
   handleSubject() {
     const h = this.hands, mark = h.selected;
-    if (!mark || !h.ready || h.holding || brush(h.tool) || h.tool === "cut") return;
+    if (!mark || !this.idle || brush(h.tool) || h.tool === "cut") return;
     const box = new T.Box3(), center = new T.Vector3();
     for (const p of mark.outline) {
       const at = new T.Vector3(...p).multiplyScalar(.001);
@@ -103,7 +129,7 @@ export class MeshBench {
   }
 
   actions(add: (row: UiAction) => void) {
-    meshPanel(add, this.hands, () => this.xr, () => this.changed(), () => {
+    meshPanel(add, this.hands, this, () => this.changed(), () => {
       this.cancel();
       if (this.hands.committed) this.view.centre(this.hands.committed);
     }, () => this.askClaude);
@@ -124,14 +150,14 @@ export class MeshBench {
     this.view.dispose();
   }
 
-  private cancel() {
+  cancel() {
     this.pointer = this.held = this.lift = undefined;
     this.wait = true;
     this.hands.cancel();
   }
 
   down(e: PointerEvent, ray: T.Ray, pan: boolean) {
-    if (this.pointer || this.xr || !this.hands.ready) return;
+    if (this.xr || !this.idle) return;
     const rotate = !pan && (e.button === 2 || e.shiftKey);
     this.pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, pan, rotate };
     if (!rotate && !pan) this.hands.down(probe(this.view.model, ray));
@@ -173,7 +199,7 @@ export class MeshBench {
   }
 
   wheel(delta: number) {
-    if (this.pointer || this.xr) return;
+    if (this.pointer || this.xr || this.hands.holding) return;
     const s = this.view.stage.scale;
     s.setScalar(T.MathUtils.clamp(s.x * Math.exp(-delta * .001), .2, 5));
   }
@@ -197,8 +223,9 @@ export class MeshBench {
   // (or fingertip pinches). Never poll a second copy of the gamepad here.
   grab(a: T.Vector3 | null, b: T.Vector3 | null, blocked: boolean) {
     const xr = this.kit.editorXR?.(), parent = this.view.stage.parent;
-    const visibility = xr?.getSession()?.visibilityState;
-    if (blocked || !xr || !parent || visibility === "hidden" || visibility === "visible-blurred") {
+    const session = xr?.getSession();
+    if (blocked || !xr || !session || !parent ||
+        session.visibilityState === "hidden" || session.visibilityState === "visible-blurred") {
       if (!this.wait || this.hands.holding) this.cancel();
       return false;
     }
@@ -224,14 +251,14 @@ export class MeshBench {
       if (!sample || (a && this.held !== 0) || (b && this.held !== 1)) this.cancel();
       else if (a || b) this.hands.move(sample);
       else {
-        this.hands.release();
         this.held = undefined;
+        this.hands.release();
       }
       return true;
     }
     if (a || b) {
       const i = a ? 0 : 1, sample = this.hand(xr, i);
-      if (sample && this.hands.ready) {
+      if (sample && this.idle) {
         this.held = i;
         this.finger = xr.getHand(i).visible;
         this.hands.down(sample);
