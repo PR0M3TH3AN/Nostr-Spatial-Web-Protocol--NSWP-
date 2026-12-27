@@ -153,8 +153,10 @@ smoothing and other terrain tools to work like 10x faster on complex maps like t
    Out in the open the ground is kept that way since the release of 25 December. Beside caves, water and graded buildings it wasn't:
    there every stroke was slow, and not only the first. The attempt of 24 December helps exactly there. It had been set aside
    because the crowded map had no such place. `crowdedCave()` in `sites/forge/src/crowded.ts` now has all three.
-3. **Next:** the first touch at a place, which still works through every older stroke, and the large brush, which throws away
-   everything that is kept. Then showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
+3. **The first touch at a place** still worked through every older stroke. Helpers now get the ground ready where the brush points,
+   before anybody draws, and the hand's own ground goes before the finishing of the last stroke. A large stroke only clears what
+   it reaches. Built, not measured yet.
+4. **Next:** showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
 
 **Live since 2026-12-25 (Forge e66c95d5, NSWP 2565):** the kept ground beside caves, water and buildings. On the desktop, on `crowdedCave()`, with the
 small brush and Smooth, from the hand to the ground behind it: beside a room 445 and 437 → 31 and 31 ms, over a tunnel 113 and 110 → 27 and 28,
