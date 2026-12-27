@@ -157,7 +157,8 @@ export class Shade {
          vec3 uvw=(contactP-contactOrigin)/contactSize;
          if(all(greaterThanEqual(uvw,vec3(0.))) && all(lessThanEqual(uvw,vec3(1.)))){
            float density=texture(contactMap,uvw).r;
-           openness=1.-contactAmount*smoothstep(.40,.98,density);
+           // One wall alone gives .38. A corner keeps over half its light, and the fade is widest far from it, so no band shows.
+           openness=1.-contactAmount*.52*clamp((density-.39)*1.6,0.,1.);
          }
        }
        if(roomOn){
@@ -177,7 +178,7 @@ export class Shade {
         )
         .replace(
           "#include <aomap_fragment>",
-          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(.18,1.,openness); reflectedLight.directSpecular *= openness;"+probeLight+"\n#include <aomap_fragment>",
+          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+probeLight+"\n#include <aomap_fragment>",
         );
   }
 }
