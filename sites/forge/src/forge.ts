@@ -1,4 +1,5 @@
 import { landscapeWriter } from "./landscape-writer.js";
+import {excavation,FloorCover} from "./floor-tools.js";
 /**
  * The Forge, in the world: its terrain drawn from the recipe (src/voxel), sculpted at a desk with the mouse and in a
  * headset with the trigger, undone and redone, its state root shown, and the visitor kept on its ground.
@@ -218,6 +219,7 @@ export class Forge {
   private terrainLoad=0;
   private readonly terrainSample=new ViewSample();
   private readonly terrainBatches=new TerrainBatches();
+  private readonly floorCover=new FloorCover();
   private readonly horizon=new HorizonRender(this.group);
   readonly mechanics:Mechanics;
   impact(object:THREE.Object3D,at:THREE.Vector3){
@@ -266,6 +268,11 @@ export class Forge {
     this.builder?.update(dt);
     this.guest?.update();
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
+    const rooms=this.blockout.coatings.shade.rooms;
+    if(!rooms.reflections)this.fx.probe.endRoom();
+    else if(this.renderer && this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible &&
+        (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
+      this.fx.roomCapture(this.renderer,dt);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
@@ -329,7 +336,7 @@ export class Forge {
     if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
-    this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active);
+    this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active,dt);
     if (this.terrainSample.moved(eye)) {
       const stats=this.terrainStats;
       stats.reduced=stats.triangles=stats.full=0;
@@ -358,6 +365,9 @@ export class Forge {
   readonly fx:Workshop;
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
+  roomLight(on?:boolean|null,reflections=false){
+    return this.blockout.coatings.shade.rooms.preview(this.blockout,on,reflections);
+  }
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
   showScale = true;
@@ -1246,6 +1256,8 @@ export class Forge {
   settles = 0;
   /** Where the last respawn was (the recipe's frame, mm), what the field read there, and the stroke being made. */
   private lastRespawn: { headMm: number[]; f: number; offset: number; stroking: unknown } | null = null;
+  declare previewPass?:import("./preview-opening.js").PreviewPass;
+  declare previewLanding?:(height:number)=>void;
   private walkingTarget: number | null = null;
   private lastFoot: THREE.Vector2 | null = null;
   private lastHead: THREE.Vector3 | null = null;
@@ -1322,6 +1334,15 @@ export class Forge {
     recipe: Recipe,
     private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
+    if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewLanding=height=>{
+      this.view.exit(height);
+      this.groundOffset=height;
+      this.lastHead=this.lastFoot=this.walkingTarget=this.settle=null;
+      this.blockout.cutaway(false);
+      this.blockout.arrive();
+      this.explore(true);
+      this.placeSigns();
+    };
     this.handButtons = new HandButtons(kit);
     if (kit.monitor) kit.monitor.options.detail = () => detailReading(this.terrainStats, this.blockout.planting);
     kit.controls.onSignal?.(name => {
@@ -1335,6 +1356,7 @@ export class Forge {
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
+    this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
@@ -1749,10 +1771,13 @@ export class Forge {
         this.kit.controls.add();
         return false;
       }
-      if (this.blockout.begin(at)) this.building = hand;
+      if (this.blockout.begin(at)) {
+        if(this.blockout.penFace.selected)this.panel="build";
+        this.building = hand;
+      }
       else {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
-        this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
+        if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -2216,7 +2241,7 @@ export class Forge {
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
-          this.kit.controls.say(this.blockout.chosenWords);
+          if(this.inXR && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
           this.kit.controls.add();
         }
       } catch (err) {
@@ -2516,9 +2541,25 @@ export class Forge {
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
     validateClearance(value, this.blockout.state);
+    let remains=false;
+    const dug=excavation(this.recipe(),value,()=>{remains=true;});
+    const warn=()=>{if(remains)this.kit.controls.say("The hole for the cellar stays. Undo brings the room back.");};
+    if(dug){
+      if(this.team?.active||this.playing||this.recipe().district)return this.refuse("Open a local drawing in the editor to excavate a cellar.");
+      const selected=this.blockout.pick;
+      if(!await this.exchange(dug))return;
+      warn();
+      if(selected&&!selected.light&&value.blocks[selected.index]?.floors){
+        this.blockout.pick=selected;
+        this.blockout.highlight();
+        this.kit.controls.add();
+      }
+      return;
+    }
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
+      warn();
       this.changes.splice(this.cursor);
       this.changes.push({ at: this.strokes, before, after: this.recipe().studio! });
       if (this.changes.length > 128) this.changes.shift();
@@ -2705,7 +2746,7 @@ export class Forge {
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
       take:async (s,by)=>{
-        if(this.landing){
+        if(this.landing&&!excavation(this.recipe(),s)){
           this.lands=by;
           const said=await this.landing.land(s,true).finally(()=>{this.lands=undefined;});
           if(said!==false)return said;
@@ -3138,7 +3179,8 @@ export class Forge {
       }
       const arrival=entrance(r.studio?.entities);
       const x=h?.x??this.kit.head?.x??0,z=h?.z??this.kit.head?.z??0;
-      const from=arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
+      const stay=resizing&&h&&r.studio?.blocks.some(b=>b.floors);
+      const from=stay?this.groundOffset+SLAB_STEP:arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
         ? arrival.floor/1000+.4 : r.boundsMm[4]/1000;
       this.groundOffset = this.footing(r,x,z,from) ??
         (!ground && r.studio?.motion?.gravity === 0 ? (arrival.floor ?? 0)/1000 : 0);
@@ -3311,7 +3353,7 @@ export class Forge {
       panel: this.panel,
       entrance: this.markers?.mesh.visible ? this.arrival?.message : undefined,
       blocks: this.blockout.state.blocks.length,
-      lights: this.blockout.state.lights.length,
+      lights: this.blockout.lampTotal,
       radiusM: this.radiusM,
       brushCurve:this.curveLabel, brushCore:this.profile.core,
       chunks: this.stats.chunks,
@@ -3477,13 +3519,15 @@ export class Forge {
     } else {
       const foot = (this.lastFoot ??= new THREE.Vector2(head.x, head.z));
       const speed = dt > 0 ? hypot3(head.x - foot.x, head.z - foot.y, 0) / dt : 0;
+      const stair=this.blockout.stairHeight({x:foot.x,z:foot.y},this.groundOffset,head.x,head.z);
       foot.set(head.x, head.z);
       const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
       if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.bodyClear(head.x,deck,head.z,head.y,head)){
         this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
       }else if (speed > WALKING && !this.stroke) {
         this.settle = null;
-        this.walkingTarget = this.footing(r, head.x, head.z, headY, this.groundOffset + SLAB_STEP);
+        const target=stair??this.groundOffset;
+        this.walkingTarget = this.footing(r, head.x, head.z, target+head.y, target + SLAB_STEP);
       }
       // Keep easing to the last step after releasing movement. Never sample a new
       // destination while stationary or leave the visitor floating at an edge.
@@ -3492,7 +3536,8 @@ export class Forge {
         if (Math.abs(delta) < 0.001) {
           this.groundOffset = this.walkingTarget;
           this.walkingTarget = null;
-        } else this.groundOffset += delta * Math.min(1, dt * 6);
+        } else if(stair!==undefined&&speed*dt>.35)this.groundOffset=this.walkingTarget;
+        else this.groundOffset += delta * Math.min(1, dt * (stair===undefined?6:14));
       } else if (this.settle) {
         const st = this.settle;
         st.t = Math.min(1, st.t + dt / Math.min(DOWN_MOST_S, SETTLE_S + DOWN_S * Math.max(0, st.from - st.to)));
@@ -3524,7 +3569,8 @@ export class Forge {
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
     const r = this.recipe();
-    const floor = this.footing(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
+    const target=this.blockout.stairHeight(this.lastHead,this.groundOffset,x,z)??this.groundOffset;
+    const floor = this.footing(r, x, z, target + STEP_UP, target + SLAB_STEP);
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
@@ -3652,6 +3698,8 @@ export class Forge {
         ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
         : p;
     };
+    const volume=this.blockout.floorVolume;
+    if(volume&&new THREE.Ray(o,d).intersectsBox(volume))return aim(null);
     if (this.building !== null && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     // A grid at zero is still available to start the first floor in empty space.
     const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
@@ -3934,6 +3982,10 @@ export class Forge {
     if (this.kit.editView) this.kit.editView(enter, [x/1000, z/1000], spawn.yaw, recover ? { ...first, places } : undefined);
     else enter();
   }
+  frameFloor(level:number){
+    const b=this.blockout.selectedBlock;
+    if(b&&this.camera)this.view.frameFloor(this.camera,b,level,this.inXR,innerWidth<=940,this.kit.head);
+  }
   tiltView(){
     if(!this.view.active||!this.camera||this.renderer?.xr.isPresenting)return;
     const at=this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(2).add(this.camera.getWorldPosition(new THREE.Vector3()));
@@ -3957,6 +4009,8 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false) {
+    this.blockout.penFace.cancel();
+    this.blockout.fitOpening=undefined;
     this.blockout.clearRoad();
     this.elevation.close();
     this.placing=undefined;
@@ -3974,6 +4028,7 @@ export class Forge {
     if(tool!=="plant"){this.blockout.pickPlant=false;this.blockout.specimen=undefined;}
     if(tool!=="land" || this.blockout.layer!=="river")this.blockout.pickedRock=undefined;
     this.blockout.tool = tool;
+    this.volumes.showSounds(tool==="zone");
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
@@ -4066,6 +4121,7 @@ export class Forge {
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
       const xr=args[0].xr;
+      if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
         this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
@@ -4086,6 +4142,7 @@ export class Forge {
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();
       this.terrainBatches.end();
+      this.floorCover.restore();
       this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
       if(args[0].xr.isPresenting || !args[0].getRenderTarget()){
@@ -4108,6 +4165,7 @@ export class Forge {
       if (this.group.visible) {
         const sky=this.blockout.atmosphere;
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);
+        if(this.blockout.floorVolume)this.floorCover.hide(this.blockout.floorVolume,this.meshes.values());
         this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);
       }
       if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());
@@ -4117,6 +4175,13 @@ export class Forge {
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
       if (this.away) camera.getWorldPosition(this.shroud.position);
+      const rooms = this.blockout.coatings.shade.rooms;
+      if (rooms.running) {
+        if (preview || (this.bench?.active && !rooms.testing)) rooms.uniforms.fgRoomIndirect.value = rooms.uniforms.fgRoomOn.value = false;
+        else if (this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible)
+          rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
+      }
+      if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
@@ -4366,8 +4431,12 @@ export class Forge {
         release(e);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        if (this.kit.editorCovered?.()) this.cancel();
-        else void this.end();
+        const over=this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY);
+        if (this.kit.editorCovered?.() || (over && over!==this.renderer?.domElement)) this.cancel();
+        else {
+          if(this.blockout.penFace.drawing){const at=aim(e);if(at)this.extend(at);}
+          void this.end();
+        }
       },
       { capture: true },
     );
@@ -4649,7 +4718,10 @@ export class Forge {
         // End at the last valid point. Never join two strokes across the UI,
         // or start a new one by dragging off a slider with the trigger down.
         this.handles.end(-1-i,true);
-        if (this.hand === i) void this.end();
+        if (this.hand === i) {
+          if (this.blockout.penFace.drawing) {if(!held)this.cancel();}
+          else void this.end();
+        }
         this.bench?.edit.end(-1-i,true);
         this.late.drop(i);
         this.triggerWas[i] = held;
@@ -4708,7 +4780,11 @@ export class Forge {
         return;
       }
       if (this.hand === i) {
-        if (!held) void this.end();
+        if (!held && this.blockout.penFace.drawing && this.kit.editorRayBlocked?.(i)) this.cancel();
+        else if (!held) {
+          if (at && this.blockout.penFace.drawing) this.extend(at);
+          void this.end();
+        }
         else if (at) this.extend(at);
         else if (this.pen.enabled) this.pen.end();
       } else if (pressed && this.view.landing) {

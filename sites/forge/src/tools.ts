@@ -3,6 +3,11 @@ import {transformBlock} from "./transform-selection.js";
 import {transformPad} from "./transform-pad.js";
 import {calm as baseWind} from "./wind-settings.js";
 import {stoneTypes} from "./voxel/studio.js";
+import {floorTools} from "./floor-tools.js";
+import {names as placedNames} from "./voxel/placed.js";
+import {labels as fittingNames} from "./room-pieces.js";
+import { wallName, openingPicture, pointedOpening } from "./room-plan.js";
+import { MAX_KNOTS } from "./voxel/sketch.js";
 import {treeTools} from "./tree-tools.js";
 import {isSlot} from "./tree-slots.js";
 import { AgentGuest } from "./agent-guest.js";
@@ -11,11 +16,10 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { newKinds } from "./new-kinds.js";
+import { newKinds,roomFittings } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
-import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
 import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
@@ -33,7 +37,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
-import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, wallLength, type Host } from "./voxel/openings.js";
+import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
@@ -90,7 +94,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint lifts · Violet rotates." : "Gold reshapes · Blue pulls an edge · Mint lifts · Violet rotates.") : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
-          ? b.state.lights.length + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          ? b.lampTotal + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : f.mode==="smooth" ? "Hold the trigger and brush the floor, wall or ceiling. Release before switching to the opposite face."
           : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
           : f.mode==="erode" ? "Drag to shape the ground. Enable paint to expose earth and rock."
@@ -132,6 +136,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           if (!f.view.active) return;
           f.setMode("off");
           f.panel = panel;
+          if (!f.bench) void openStudio();
           return;
         }
         if (panel === "comments") {
@@ -329,7 +334,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const wall=():Host=>{
     const p=b.selectedBlock, w=target()?.wall;
     if(!p)return "+Z";
-    return w!==undefined&&hosts(p).includes(w)?w:front(p);
+    const hit=b.materialTarget?.on;
+    return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:front(p);
   };
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
   const cut=()=>chosenCut(cuts(),target()?.cut);
@@ -344,23 +350,42 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-room-kit",icon:"room",hidden:wallHidden,
     label:()=>"Room kit · "+(b.selectedBlock?.profile??"Original"),
     act:()=>change(s=>restyle(s,b.pick!.index,cycle([...profiles,undefined],b.selectedBlock?.profile),false))});
-  add({id:"fg-room-wall-side",icon:"room",hidden:wallHidden,
-    label:()=>{
-      const p=b.selectedBlock,w=wall();
-      return p?"Wall "+(typeof w==="number"?w+1:w)+" · "+metres(Math.round(wallLength(p,w)))+(gone()?" · taken out":w===front(p)?" · entrance":""):"Wall";
-    },act:()=>focusWall(cycle(hosts(b.selectedBlock!),wall()))});
+  for(let i=0;i<MAX_KNOTS;i++){
+    const on=()=>b.selectedBlock?hosts(b.selectedBlock)[i]:undefined;
+    add({id:"fg-room-wall-plan-"+i,hidden:()=>wallHidden()||on()===undefined,
+      label:()=>b.selectedBlock?wallName(b.selectedBlock,on()!):"Wall",on:()=>wall()===on(),act:()=>focusWall(on()!)});
+  }
   for(const [key,label] of [["window","Add window"],["passage","Add passage"],["pair","Flank entrance with windows"]] as const)
-    add({id:"fg-room-wall-"+key,icon:"room",label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
+    add({id:"fg-room-wall-"+key,kind:"tile",picture:openingPicture(key),label,hidden:()=>noWall()||key==="pair"&&(wall()!==front(b.selectedBlock!)||!!cuts().length),
       act:async()=>{
+        if(key!=="pair"){
+          b.penFace.cancel();
+          const pick=b.pick;
+          b.fitOpening=(on,at)=>{
+            if(!pick||pick!==b.pick||on===undefined)return f.refuse("Point at a wall of this room.");
+            const p=b.selectedBlock!,opening=pointedOpening(p,on,at,key==="passage");
+            const n=p.openings?.filter(o=>o.wall===on).length??0;
+            void change(s=>{(s.blocks[pick.index].openings??=[]).push(opening);}).then(()=>{
+              if(pick===b.pick && b.selectedBlock?.openings?.filter(o=>o.wall===on).length===n+1)focusWall(on,n);
+            });
+          };
+          c.add();
+          return;
+        }
         const w=wall(),n=cuts().length;
         await change(s=>{
           const p=s.blocks[b.pick!.index];
-          placeOpening(p,w,key==="passage");
-          if(key==="pair")placeOpening(p,w,false);
+          placeOpening(p,w,false);
+          placeOpening(p,w,false);
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
-  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:"Take this wall out",
+  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:()=>{
+      const p=b.selectedBlock;
+      const pieces=[...(p?.fittings??[]).filter(k=>k!=="door"||wall()===front(p!)).map(k=>fittingNames[k]),
+        ...new Set(p?.placed?.filter(q=>q.on===wall()).map(q=>placedNames[q.kind]))];
+      return "Remove this wall"+(pieces?.length?" · Affects "+pieces.join(", "):"");
+    },
     act:async()=>{
       const w=wall();
       await change(s=>deleteWall(s,b.pick!.index,w));
@@ -374,9 +399,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }});
   const cutHidden=()=>wallHidden()||!cut();
   const nth=()=>cuts().indexOf(cut()!);
-  add({id:"fg-room-wall-cut",icon:"size",hidden:()=>wallHidden()||!cuts().length,
-    label:()=>cut()?(cut()!.sill?"Window":"Passage")+" · "+(nth()+1)+" of "+cuts().length:"Windows and passages · "+cuts().length,
-    act:()=>focusWall(wall(),(nth()+1)%cuts().length)});
+  for(let i=0;i<12;i++)add({
+    id:"fg-room-wall-existing-"+i,hidden:()=>wallHidden()||!cuts()[i],
+    label:()=>(cuts()[i]?.sill?"Window ":"Passage ")+(i+1),on:()=>nth()===i,
+    act:()=>focusWall(wall(),i),
+  });
   for(const [key,label,min,max] of [["offset","Slide along wall",-45000,45000],["width","Opening width",500,6000],
       ["sill","Sill above floor",300,6000],["height","Opening height",400,6000]] as const){
     const id="fg-room-wall-"+key;
@@ -397,11 +424,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       });
       if(room())focusWall(w);
     }});
-  skinTools(f,{add,change,environment,wall,gone,hidden:wallHidden,refresh:()=>c.add()});
+  const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));
+  skinTools(f,{add:skinAdd??add,change,environment,wall,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
-  environment.slider("fg-room-wall-depth","Wing depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
-  add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add connected wing",
+  environment.slider("fg-room-wall-depth","New room depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
+  add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add a room here",
     act:()=>change(s=>{
       const w=wall();
       if(typeof w==="string")extendRoom(s,b.pick!.index,w,wingDepth);
@@ -479,6 +507,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     ()=>roofHidden() || !b.selectedBlock?.roofStyle || b.selectedBlock.roofStyle==="flat",
     ()=>b.selectedBlock?.roofPitch??25,
     n=>change(s=>{s.blocks[b.pick!.index].roofPitch=n;}),60,5,n=>n+" cm");
+  floorTools(f,add,change,()=>c.add());
   const loft=()=>b.selectedBlock?.loft;
   add({
     id:"fg-room-clip",icon:"size",
@@ -492,7 +521,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
   });
   add({
-    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch,
+    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch||!!b.selectedBlock?.floors||roomFittings.open&&!loft(),
     label:()=>loft()?"Remove upper floor and stairs":"Add upper floor and stairs",
     act:()=>change(s=>{const p=s.blocks[b.pick!.index];setLoft(p,!p.loft);}),
   });
@@ -695,6 +724,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   };
   section = "terrain";
   f.elevation.actions(add);
+  const fine = b.coatings.fine;
+  if (fine) add(fine.action(() => f.frameBudget.pressure, error => {
+    if (error) f.refuse(error);
+    c.add();
+  }));
   for(const tab of ["Glass","Maps"])add({id:"fg-mat-fx-"+tab,label:tab==="Glass"?"Glass":"Texture maps",act:()=>goEffects(tab)});
   environment.radius(false);
   add({
@@ -1226,6 +1260,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-spawn-test",icon:"step",hidden:inactive,label:"Test arrival",act:()=>f.testEntrance()});
   add({id:"fg-spawn-reset",icon:"rewind",hidden:()=>inactive()||!b.state.entities,
     label:"Restore default entrance",act:()=>change(s=>{delete s.entities;})});
+  if(typeof __forgePreview==="undefined"||!__forgePreview){
   section = "comments";
   f.pen.sends.ask = (then) => askWorldSigner(c, { presenting: () => f.inXR })("messages", "lay this ready for your agents", then);
   f.pen.straight.controls = c;
@@ -1253,11 +1288,27 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   f.pen.actions(add, () => { if (!c.run("fg-login")) c.say("Use BitPortal to sign in."); }, () => c.run("messages-let"),
     () => c.view().sections.find(s => s.id === "messages")?.items.find(i => i.id === "messages-setup")?.label,
     () => c.run("messages-setup"));
+  }
   section = "hud";
   hudTools(f, kit, add, change);
   section = "studio";
-  f.bench = new Workbench(f,kit);
-  f.bench.actions(add);
+  add({ id: "fg-studio-loading", kind: "line", label: "Opening Studio…", hidden: () => !!f.bench, act() {} });
+  async function openStudio() {
+    try {
+      const { Workbench } = await import("./studio-bench.js");
+      if (f.bench) return;
+      const bench = new Workbench(f, kit);
+      const controls: UiAction[] = [];
+      bench.actions(row => controls.push({
+        ...row, section: "forge", hidden: () => f.panel !== "studio" || !!row.hidden?.(),
+      }));
+      f.bench = bench;
+      c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
+    } catch {
+      f.closeStudio();
+      f.warning("Couldn’t open Studio. Try again.");
+    }
+  }
   section = "kits";
   library(f, c, add, change);
   const resetScroll = () => {

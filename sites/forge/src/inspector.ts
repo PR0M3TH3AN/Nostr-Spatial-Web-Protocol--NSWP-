@@ -1,6 +1,7 @@
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
+import { buildPanel, buildStyle } from "./build-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
 import { heldPress } from "./held-press.js";
 import { previewSky } from "./sky-controls.js";
@@ -102,7 +103,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    }
  }
  `;
-  style.textContent += materialStyles + commentLook + plantStyle + panelLayout;
+  style.textContent += materialStyles + commentLook + plantStyle + buildStyle + panelLayout;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -175,6 +176,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     stopVoice();
     host.hidden = true;
     document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded");
+    document.querySelector("nswp-hud")?.removeAttribute("data-forge-building");
     f.pen.reviews.cancelSend();
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
@@ -249,6 +251,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   });
   const panelKey=()=>(focus??"")+talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
     (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id+(f.pen.choosing?":who":""):"");
+  const build = buildPanel(f, host, main, heading, render);
   function render() {
     restoreSky();
     const section = c.view().sections.find((s) => s.id === (focus==="Settings"?"world-settings":"forge"));
@@ -301,17 +304,19 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if(workbench)heading.textContent="Material editor";
     if(topic)heading.textContent=topic.id==="fg-hud-message-back"?"Station responses":"Dialogue";
     main.replaceChildren(tabs);
+    build.begin(focus, samePanel);
+    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-building",build.active && !host.hidden);
     close.textContent=focus==="Heightmap"?"Close":"Done";
     footer.replaceChildren();
     if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
     if(focus==="Surfaces"&&!f.blockout.selectedBlock)text("Select a wall, floor, room or path to change its finish.");
-    if (!composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
+    if (!build.active && !composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
     const buckets = new Map<string, typeof section.items>();
     for (const item of section.items) {
       const id = item.id;
       if(id==="fg-plant-open"||plants&&!/^fg-(plant-|range-plant|size-terrain)/.test(id))continue;
       if(current==="effect"&&f.panel==="entities"&&!id.startsWith("fg-fx"))continue;
-      if(focus&&!palettes[focus].test(id))continue;
+      if(!build.show(id) || (!build.active && focus && !palettes[focus].test(id)))continue;
       if(compact&&f.panel==="terrain"&&(current==="plant"||current==="land")&&!/^fg-(plant-|size-terrain|range-plant)/.test(id))continue;
       if(current==="plant"&&/^forge-(smaller|bigger)$/.test(id))continue;
       if(focus==="Surfaces"&&f.blockout.selectedBlock&&(id==="fg-finish"||id==="fg-surface"))continue;
@@ -332,10 +337,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (compact && f.panel === "build" && (current === "path" || current === "floor") && id === "fg-height") continue;
       if (compact && (!f.editing || id === "forge-signs" || id === "fg-surface")) continue;
       if (compact && !focus && f.panel === "lighting" && palettes.Sky.test(id)) continue;
-      const title = focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|name|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
+      const title = id.startsWith("fg-skin-") ? "" : focus === "Sky" ? skyGroup(id) : riverSetting(id) ? riverGroup : pondSetting(id) ? pondGroup : focus==="Water"&&id==="fg-water-depth"?"Brush": /^fg-(access|hud)-input-/.test(id) ? "Use controls" : focus ? (/^fg-road-/.test(id)?"Roads":/^fg-day-(weather-|amount|fog|sound|signal)/.test(id)?"Weather":/^fg-(wave-|water-depth)/.test(id)?"Waves & banks":/^fg-wind/.test(id)?"Wind":/^fg-(range-|width-|softness|accent)/.test(id)?"Brush":/^fg-(coat-|pin-tint)/.test(id)?"Selected finish":/^fg-mat-/.test(id)?"Material editor":focus==="Materials"?"Terrain rules":"") : f.panel==="studio" ? (id.startsWith("fg-studio-group-")?"Groups":id.startsWith("fg-studio-solid-")?"Solids":id.startsWith("fg-studio-surface-")?"Materials & FX":id.startsWith("fg-studio-mesh-")?"Mesh":id.startsWith("fg-studio-adjust-")?"Transform":/^fg-studio-(held|handle|grip)$/.test(id)?"Hand grip":/^fg-studio-(save|load|export|cost|name|public|review|cancel)$/.test(id)?"Files":/^fg-studio-(private|open|sync)$/.test(id)?"Account":/^fg-studio-(physics|place|turn|scale|recall|remove-last|version)$/.test(id)?"Placement":"") : !compact ? "" :
         /^fg-(build[xyz]|lighting[xyz]|angle|size-[wdh]|size$)/.test(id) ? "Transform" :
         /^fg-room-wall-/.test(id) ? "Walls & openings" :
-        /^fg-skin-/.test(id) ? "Wall material" :
         /^fg-(room-|join-|entrance)/.test(id) ? "Architecture" :
         /^(forge-(smaller|bigger)|fg-(range-|tune-resolution|forms?|sculpt-|preset|height|width|finish|snap|path-|size-terrain))/.test(id) ? "Brush" :
         /^fg-(coat-|mat-|cladding|repaint|pin-tint|surface|road-(walk-)?mat|paint-mat|water-mat)/.test(id) ? "Materials" :
@@ -539,7 +543,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           const w=/channel-|add$|copy$|remove$|up$|down$|show$/.test(row.id)?31:48;
           b.style.cssText="display:inline-block;text-align:center;vertical-align:middle;font-size:11px;padding:4px 1px;margin:2px 1%;width:"+w+"%;";
         }
-        if(row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||row.id.startsWith("fg-mat-ground-band-")||(/^fg-(road-|coat-link|paint-mat|water-mat)/.test(row.id)&&row.kind==="swatch")){
+        if(row.id.startsWith("fg-skin-color-")||row.id.startsWith("fg-mat-starter-")||row.id.startsWith("fg-mat-pick-")||row.id.startsWith("fg-mat-ground-band-")||(/^fg-(road-|coat-link|paint-mat|water-mat)/.test(row.id)&&row.kind==="swatch")){
           const swatch=document.createElement("span");
           swatch.style.cssText="display:inline-block;width:24px;height:16px;vertical-align:middle;border-radius:3px;margin-right:9px;box-shadow:inset 0 0 0 1px #fff3";
           swatch.style.backgroundColor=row.color;
@@ -602,7 +606,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       }
     }
     if(plants)layoutPlants(main,page);
-    if (compact&&!plants) {
+    build.arrange();
+    if (compact && !plants && !build.compactPage) {
       const more = document.createElement("button");
       more.textContent = "All editor settings ›";
       more.onclick = () => { contextual = false; previous = ""; render(); };
@@ -610,7 +615,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     const stackVisible=section.items.some(r=>r.id.startsWith("fg-mat-l-"));
     if(workbench)organizeMaterial(main,stackVisible,shared,scrollPanel);
-    main.scrollTop = materialOpen!==materialsVisible||stackVisible!==host.hasAttribute("data-layers")?0:scroll;
+    main.scrollTop = build.resetScroll||materialOpen!==materialsVisible||stackVisible!==host.hasAttribute("data-layers")?0:scroll;
     host.toggleAttribute("data-layers",stackVisible);
     materialsVisible=materialOpen;
     if (key) root.querySelector<HTMLElement>('[data-id="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
@@ -641,6 +646,10 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     "keydown",
     (e) => {
       if (host.hidden || e.code !== "Escape" || e.defaultPrevented) return;
+      if(f.blockout.penFace.mode||f.blockout.fitOpening){
+        f.cancel();f.blockout.penFace.cancel();f.blockout.fitOpening=undefined;c.add();
+        e.stopPropagation();e.preventDefault();return;
+      }
       e.stopPropagation();
       e.preventDefault();
       dismiss();
@@ -648,7 +657,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     true,
   );
   return {
-    host, header, dismiss,
+    host, header, dismiss, buildHint:()=>build.hint,
     focus:()=>host.hidden?undefined:focus,
     open(forTool = false, palette?:Focus) {
       if(palette!=="Materials")f.materialsOpen=false;
@@ -662,7 +671,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded"); f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded"); document.querySelector("nswp-hud")?.removeAttribute("data-forge-building"); f.pen.reviews.cancelSend(); }
       if (f.commentsBack && !covered && host.hidden) {
         f.commentsBack = false;
         if (f.panel === "comments" && f.pen.enabled && !f.inXR) this.open();

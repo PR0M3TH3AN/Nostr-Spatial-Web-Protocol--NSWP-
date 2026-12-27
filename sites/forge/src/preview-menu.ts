@@ -1,0 +1,247 @@
+import type {WorldKit} from "../../shared/world.js";
+import type {Forge} from "./forge.js";
+import {previewLevel,start,type Level} from "./preview-levels.js";
+import {localNotice} from "./preview-offline.js";
+import {SpeedRun,summary,type Stop,type Result,type Photo} from "./preview-speed.js";
+import {saveJSON} from "./test-readout.js";
+import {picture} from "./preview-art.js";
+import {furnitureModels,type Furniture} from "./furniture-models.js";
+import {assetId} from "./studio-assets.js";
+import {furnitureTitle} from "./furniture-labels.js";
+import type {Recipe} from "./voxel/recipe.js";
+import type {UiAction} from "nswp-sdk/ui";
+
+const wait=async(test:()=>boolean)=>{
+  for(let i=0;i<240;i++){
+    if(test())return;
+    await new Promise(done=>setTimeout(done,50));
+  }
+  throw Error("Wait for the editor to finish, then try again.");
+};
+const storage="forge.preview.speed.v2";
+const section="my-worlds";
+const title={cabin:"Lake house",bunker:"Bunker",lantern:"The Wayfarer's Lantern"};
+type Page="home"|"models"|"results";
+export function previewMenu(kit:WorldKit,f:Forge){
+  const c=kit.controls;
+  let level:Level="cabin",page:Page="home",busy=false,run:SpeedRun|undefined,result:Result|undefined;
+  let report:string[]=[];
+  try{
+    const raw=localStorage.getItem(storage);
+    if(raw){
+      const saved:Result=JSON.parse(raw);
+      report=summary(saved);
+      result=saved;
+    }
+  }catch{}
+  const copies=new Map<Level,Recipe>();
+  c.onSignal(name=>{
+    if(name==="menuClose"&&!busy&&f.inXR&&page!=="home"){page="home";c.add();}
+  });
+  const host=document.createElement("aside"),root=host.attachShadow({mode:"open"});
+  host.setAttribute("aria-label","Preview worlds");
+  root.innerHTML=`<style>
+  :host{position:fixed;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:min(670px,94vw);max-height:84dvh;overflow:auto;
+  font:15px/1.45 system-ui;color:#fafafa;background:#1e2224;border:1px solid #535958;box-shadow:0 16px 80px #0008;border-radius:22px;box-sizing:border-box;padding:20px}
+  :host([hidden]){display:none}header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  h2,p{margin:0}p{color:#c5d9d5}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+  main p,.wide{grid-column:1/-1}button{border:1px solid #495050;background:#2a3134;color:inherit;cursor:pointer;min-height:44px;border-radius:12px;overflow:hidden;padding:8px 15px;font:600 15px system-ui}
+  button:hover,button:focus-visible{border-color:#a9ead7;background:#384c49}button.tile{padding:0 0 10px;text-align:left}canvas{display:block;width:100%;margin-bottom:8px}
+  .tile span,.tile small{display:block;padding:1px 12px}.tile small{font-weight:400;color:#c7d3cf}
+  button[data-id=preview-lantern]{grid-column:1/-1;display:grid;grid-template-columns:min(27%,138px) 1fr;align-items:end;padding:0}
+  [data-id=preview-lantern] canvas{grid-row:span 2;margin:0;align-self:center}
+  [data-id=preview-lantern] small{align-self:start}
+  @media(max-height:840px){main.home canvas{max-height:16dvh;object-fit:cover}}
+  @media(max-width:580px){:host{padding:14px}main{gap:8px}h2{font-size:20px}.tile small{font-size:12px}}
+  :host([data-running]:not([hidden])){display:flex;gap:15px;align-items:center;top:auto;bottom:14px;transform:translateX(-50%);width:max-content;max-width:94vw;padding:6px 8px 6px 18px;border-radius:16px}
+  :host([data-running]) header,:host([data-running]) main{display:none}
+  :host([data-running]) footer button{background:#92382b}
+  </style><header><h2></h2><button id="close">Close</button></header><p role="status"></p><main></main><footer></footer>`;
+  const main=root.querySelector("main")!,foot=root.querySelector("footer")!;
+  const workspace=document.querySelector('[aria-label="Forge workspace"]')!.shadowRoot!;
+  for(const name of ["Team","Comments","Bag"])workspace.querySelector('[data-tool="'+name+'"]')?.remove();
+
+  const close=()=>{host.hidden=true;kit.closeEditor?.();};
+  root.querySelector<HTMLButtonElement>("#close")!.onclick=close;
+  const show=(next:Page)=>{
+    page=next;
+    if(f.inXR)c.signal("show:"+section);
+    else {document.exitPointerLock?.();host.hidden=false;}
+    draw();
+  };
+  f.openWorlds=()=>show("home");
+  f.worldsShown=()=>!host.hidden&&!run;
+  f.closeWorlds=close;
+  document.body.append(host);
+  const actions:UiAction[]=[];
+  const info=new Map<string,string>();
+  function button(where:Page,key:string,label:string,act:()=>void|Promise<void>,description?:string){
+    const id="preview-"+key;
+    if(description)info.set(id,description);
+    const art=description?picture(key):undefined;
+    actions.push({section,id,label,...art?{kind:"tile",picture:()=>art}:{},
+      hidden:()=>where!==page||busy&&key!=="stop"||!busy&&key==="stop"||key==="last"&&!result,
+      act:async()=>{try{await act();}catch(e){c.say((e as Error).message);}}});
+  }
+  function draw(){
+    host.toggleAttribute("data-running",!!run);
+    if(run)host.hidden=f.inXR;
+    c.add();
+    root.querySelector("h2")!.textContent=page==="home"?"Forge preview":page==="models"?"Models · Edit copy":"Speed test";
+    root.querySelector("p")!.textContent=busy?run?.progress||"Opening…":localNotice;
+    main.className=page;main.replaceChildren();foot.replaceChildren();
+    if(page==="results"&&result)for(const line of report){
+      main.append(Object.assign(document.createElement("p"),{textContent:line}));
+    }
+    for(const a of actions){
+      if(a.hidden?.())continue;
+      const el=document.createElement("button");
+      el.dataset.id=a.id;
+      const label=String(a.label),desc=info.get(a.id);
+      el.setAttribute("aria-label",label);
+      if(desc){
+        el.className="tile";
+        el.append(a.picture!() as HTMLCanvasElement,Object.assign(document.createElement("span"),{textContent:label}),
+          Object.assign(document.createElement("small"),{textContent:desc}));
+      }else el.textContent=label;
+      el.onclick=()=>c.run(a.id);
+      (desc?main:foot).append(el);
+    }
+    if(!busy&&page==="home"&&c.has("vr")&&c.view().sections.find(s=>s.id==="view")?.items.some(a=>a.id==="vr")){
+      const vr=document.createElement("button");vr.textContent="Enter VR";vr.onclick=()=>{host.hidden=true;c.run("vr");};foot.append(vr);
+    }
+    host.scrollTop=0;
+  }
+
+  async function leaveTools(){
+    close();
+    if(!f.ready)throw Error("Finish the edit first.");
+    f.wrist.home();f.setMode("off");
+    if(f.exploring)f.explore(false);
+    await wait(()=>f.ready);
+  }
+  async function land(p:Stop){
+    const {x,y,z,yaw}=p;
+    const fade=f.previewPass?.fade;
+    const task=run;
+    const valid=()=>!task?.stopped;
+    const changing=level!==p.level;
+    try{
+      if(changing){
+        fade?.cover(performance.now());
+        await wait(()=>!valid()||!fade||fade.covered);
+        if(!valid())return;
+        const recipe=copies.get(p.level)??await previewLevel(p.level);
+        if(!valid())return;
+        f.roomLight(false);
+        await f.load(recipe,"forge:preview:"+p.level+":",valid);
+        level=p.level;
+      }
+      await wait(()=>!valid()||f.ready&&!f.transitioning);
+      if(!valid())return;
+      let placed=false;
+      kit.editView!(()=>{
+        if(!valid())return false;
+        f.previewLanding!(y);
+        if(changing){
+          f.roomLight(true,true);
+          fade?.arrived(performance.now());
+        }
+        placed=true;
+      },[x,z],yaw);
+      await wait(()=>!valid()||placed);
+      if(!valid())return;
+      if(!f.canStand(x,z))throw Error("The landing is blocked. Clear it and try again.");
+      if(changing&&!run)await wait(()=>!fade||fade.open);
+    }catch(error){
+      if(valid()){fade?.clear();f.roomLight(true,true);}
+      throw error;
+    }
+  }
+  const choose=async(to:Level)=>{
+    busy=true;
+    try{
+      await leaveTools();
+      copies.set(level,f.recipe());
+      await land({...start[to],level:to,name:title[to]});
+    }finally{busy=false;page="home";draw();}
+  };
+  async function model(key:Furniture){
+    busy=true;
+    try{
+      await leaveTools();
+      if(!f.view.active)f.toggleView(true);
+      await wait(()=>f.ready&&f.view.active);
+      if(!c.run("fg-tab-studio"))throw Error("Open Studio from the editor.");
+      await wait(()=>!!f.bench?.active);
+      const draft=furnitureModels[key]();
+      f.bench!.draft.restore(JSON.stringify(draft),furnitureTitle(assetId(draft)));
+      f.bench!.update();
+      f.wrist.open();
+      if(f.inXR)c.signal("show:forge");
+      else f.openInspector?.();
+    }finally{busy=false;page="home";draw();}
+  }
+  async function speed(){
+    busy=true;
+    try{
+      await leaveTools();
+      copies.set(level,f.recipe());
+      const trial=location.hostname==="localhost"&&(window as Window&{__shortPreview?:boolean}).__shortPreview===true;
+      run=new SpeedRun(f,land,trial,trial?(window as Window&{__previewPhoto?:Photo}).__previewPhoto:undefined);
+      run.onProgress=message=>{
+        root.querySelector("p")!.textContent=message;
+        c.add();
+        if(f.inXR)c.say(message+" · Stop in Worlds");
+      };
+      page="home";draw();
+      result=undefined;report=[];
+      try{localStorage.removeItem(storage);}catch{}
+      try{result=await run.run();}
+      finally{if(run.stopped){f.previewPass?.fade.clear();f.roomLight(true,true);}}
+      report=summary(result);
+      try{localStorage.setItem(storage,JSON.stringify(result));}catch{}
+    }finally{
+      busy=false;run=undefined;
+      show(result?"results":"home");
+    }
+  }
+  button("home","cabin","Lake house",()=>choose("cabin"),"Two floors, cellar and dining room");
+  button("home","bunker","Bunker",()=>choose("bunker"),"Guard desk, locker and lower level");
+  button("home","models","Models",()=>show("models"),"Edit one of 18 Studio pieces");
+  button("home","speed","Speed test",speed,"Stand still and look ahead · Under 4 min in VR");
+  button("home","lantern",title.lantern,()=>choose("lantern"),"Visit Mara’s inn, guest room and cellar");
+  button("home","last","Last result",()=>show("results"));
+  button("home","stop","Stop",()=>run?.cancel());
+  for(const key of Object.keys(furnitureModels) as Furniture[]){
+    button("models",key,furnitureTitle(assetId(furnitureModels[key]()))!,()=>model(key),"Edit copy");
+  }
+  button("models","back","Back to worlds",()=>show("home"));
+  button("results","copy","Copy",async()=>{
+    await navigator.clipboard.writeText(report.join("\n"));c.say("Copied");
+  });
+  button("results","file","Save as a file",()=>saveJSON(result!,"forge-preview-speed.json"));
+  button("results","done","Back to worlds",()=>show("home"));
+  c.addSection({id:section,label:"Worlds",icon:"room",note:()=>run?.progress||localNotice});
+  const lines:UiAction[]=Array.from({length:16},(_,i)=>({
+    section,id:"preview-line-"+i,kind:"line",label:()=>report[i]??"",
+    hidden:()=>page!=="results"||!report[i],act(){}
+  }));
+  c.add(...lines,...actions);
+  host.hidden=f.inXR;
+  draw();
+  let vr=false;
+  c.subscribe(()=>{
+    if(host.hidden)return;
+    const offered=!!c.view().sections.find(s=>s.id==="view")?.items.some(a=>a.id==="vr");
+    if(offered!==vr){vr=offered;draw();}
+  });
+  return {
+    get level(){return level;},get result(){return result;},get busy(){return busy;},
+    frame(){
+      run?.frame();
+      if(f.inXR&&!host.hidden)host.hidden=true;
+      else if(run&&!f.inXR&&host.hidden)host.hidden=false;
+    }
+  };
+}

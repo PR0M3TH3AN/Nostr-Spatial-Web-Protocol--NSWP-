@@ -1,3 +1,5 @@
+import { Contacts, feet } from "./studio-contact.js";
+import { buildingLayer } from "./studio-finishes.js";
 import * as T from "three";
 import { ViewInstances } from "./visibility.js";
 import { Parts, prepareGlaze } from "./studio-mesh.js";
@@ -24,18 +26,29 @@ type Copy = {
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
+  feet: T.Matrix4[] = [];
   readonly parts = new Parts();
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
+  readonly half=new T.Vector3();
   private miniature = false;
+  private bevels = false;
   copies: Copy[] = [];
   constructor(private parent: T.Group) {}
   *build(asset: Asset) {
     if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareGlaze(asset.model.glaze);
+    for (const name of new Set(asset.model.parts.map(p => p.finish))) {
+      const layer = buildingLayer(name);
+      if (layer) yield* prepareGlaze(layer);
+    }
     this.parts.draw(asset.model);
+    this.feet = feet(this.parts);
     yield;
-    new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
-    const curved = asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
+    const box = new T.Box3().setFromObject(this.parts.group);
+    box.getBoundingSphere(this.bounds);
+    box.getSize(this.half).multiplyScalar(.5);
+    this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
+    const curved = this.bevels || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
       const merged = yield* this.parts.compactSteps(detail);
       for (const child of merged.children) {
@@ -56,6 +69,12 @@ class Batch {
       draw.userData.detail = 0;
       draw.visible = false;
       this.levels.push([draw]);
+    }
+  }
+  receive(bind:(material:T.Material)=>void) {
+    for(const level of this.levels)for(const mesh of level){
+      if(Array.isArray(mesh.material))mesh.material.forEach(bind);
+      else bind(mesh.material);
     }
   }
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
@@ -149,7 +168,8 @@ class Batch {
       const distance = p.center.distanceToSquared(eye);
       if (p.motion || p.body || distance < (threshold * p.radius) ** 2) miniature = false;
       if (!curved) continue;
-      const next = detailAt(distance, p.detail, p.radius * 12, p.radius * 32);
+      const near = this.bevels ? Math.min(3.6 * p.radius / this.bounds.radius, p.radius * 12) : p.radius * 12;
+      const next = detailAt(distance, p.detail, near, p.radius * 32);
       if (next !== p.detail) {
         p.detail = next;
         changed = true;
@@ -226,6 +246,28 @@ export class PreparedModels {
   }
 }
 export class PlacedModels {
+  declare previewDressing?:(assets:Asset[])=>Asset[];
+  private contacts = new Contacts();
+  receive?: (material:T.Material)=>void;
+  // One stable proxy per placement across all three mesh tiers. Keep
+  // the copy's rotation for upright objects and enclose a tumbling body.
+  roomCasters(out:number[]){
+    for(const batch of this.groups.values()){
+      const h=batch.half;
+      for(const copy of batch.copies){
+        if(copy.hidden)continue;
+        const m=copy.matrix.elements,c=copy.center;
+        if(Math.abs(m[1])+Math.abs(m[9])<.0001){
+          const scale=Math.hypot(m[0],m[2]);
+          if(scale<.0001)continue;
+          out.push(c.x,c.y,c.z,Math.max(.01,h.x*scale),Math.max(.01,h.y*scale),Math.max(.01,h.z*scale),m[0]/scale,-m[2]/scale);
+        }else{
+          const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
+          out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
+        }
+      }
+    }
+  }
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     for (const batch of this.groups.values()) batch.facets(add, physics, area);
@@ -267,6 +309,7 @@ export class PlacedModels {
       this.dynamic.add(batch);
     }
     this.syncBodies();
+    this.contacts.refresh();
   }
   syncBodies() {
     for (const batch of this.dynamic) batch.syncBodies();
@@ -305,6 +348,7 @@ export class PlacedModels {
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
   prepare(assets: Asset[] = []) {
+    if(typeof __forgePreview!=="undefined"&&__forgePreview&&this.previewDressing)assets=this.previewDressing(assets);
     const missing = assets.filter(a=>!this.groups.has(a.hash));
     return missing.length ? new PreparedModels(this.parent,missing) : undefined;
   }
@@ -313,6 +357,7 @@ export class PlacedModels {
   }
   /** The same, one model after the other: each is whole when it pauses. */
   *placing(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
+    if(typeof __forgePreview!=="undefined"&&__forgePreview&&this.previewDressing)assets=this.previewDressing(assets);
     // During a page swap, simulation batches are pinned by the scene.
     // Keep the original motions, collision references and live body matrices.
     if (!region) {
@@ -336,6 +381,7 @@ export class PlacedModels {
           batch = new Batch(this.parent);
           for (const _ of batch.build(a)) { /* synchronous editor */ }
         }
+        if(this.receive)batch.receive(this.receive);
         this.groups.set(a.hash, batch);
       }
       batch.copies.length = 0;
@@ -358,6 +404,15 @@ export class PlacedModels {
       batch.draw();
       yield;
     }
+    this.updateContacts(ground, effects);
+  }
+  private updateContacts(ground: (x: number, z: number, from: number) => number | null, effects?: Site[]) {
+    if (!this.groups.size && !this.contacts.active) return;
+    const resting = Array.from(this.groups.values()).flatMap(batch => batch.copies
+      .filter(c => !c.motion && !c.body && !effects?.some(e =>
+        e.studioBody?.copy === c.slot && this.groups.get(e.studioBody.hash) === batch))
+      .map(copy => ({ copy, feet: batch.feet, parts: batch.parts })));
+    this.contacts.update(this.parent, resting, ground);
   }
 }
 const scale = new T.Vector3();

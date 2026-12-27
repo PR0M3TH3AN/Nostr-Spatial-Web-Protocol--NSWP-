@@ -1,4 +1,5 @@
 import * as T from "three";
+import { furniture, maxFaces } from "./studio-limits.js";
 import { editedGeometry } from "./studio-mesh.js";
 import {
   faceAt,
@@ -57,7 +58,7 @@ export class MeshEdit {
   private dot = new T.InstancedMesh(
     new T.SphereGeometry(0.004, 10, 6),
     new T.MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true }),
-    384,
+    4 * maxFaces,
   );
   private face = new T.Mesh(
     new T.BufferGeometry(),
@@ -463,6 +464,11 @@ export class MeshEdit {
       () => {
         this.snap = this.snap === 1 ? 5 : this.snap === 5 ? 10 : 1;
       },
+    );
+    if (furniture) button(
+      "chamfer", () => "Bevel all edges · " + this.amount + " mm",
+      () => this.apply(["Chamfer", this.amount, d.part.width, d.part.height, d.part.depth]),
+      () => this.editing && d.part.shape === "Box" && !d.part.edits,
     );
     const face = () => this.editing && this.mode === "Face" && !multiple();
     for (const kind of ["Extrude", "Inset", "Bevel"] as const)

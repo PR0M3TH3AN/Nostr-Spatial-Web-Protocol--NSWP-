@@ -1,3 +1,11 @@
+import {excavation,putFloors} from "./floor-tools.js";
+import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
+import { roomFittings } from "./new-kinds.js";
+import { setFittings,setPlaced } from "./room-pieces.js";
+import { fittings,type Fitting } from "./voxel/fittings.js";
+import { changeCut, putCut } from "./face-pen.js";
+import { faceCuts } from "./new-kinds.js";
+import type { FaceCut } from "./voxel/face-cuts.js";
 /**
  * The workshop: what the open Forge page can carry out for somebody who isn't at its buttons, an agent for one. Only the
  * commands and their answers, plain JSON in metres. No way in from outside, and nothing here that saves to an account,
@@ -6,6 +14,8 @@
  * The editor's own checks decide what may stand (`layout`, `validateClearance`, `checked`). This file only translates.
  */
 import { gridColors, construction, profiles } from "./catalog.js";
+import { finishFace, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
+import { patternsOnWalls, wallSlots } from "./voxel/skins.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { checked, MAX_BYTES } from "./library.js";
@@ -80,7 +90,29 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of a building piece.") },
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
-  door: { on: room, ...pick(faces, "The side with the room's entrance, 1.5 m wide and 2.2 m high. A room always has one, and its size is fixed. For a wider way in on that side, set door to another side and cut a passage where it was: openings with sill 0, w up to 6. The room then has both.") },
+  door: { on: room, ...pick(faces, "The side with the room's entrance. Shared passages stay 1.5 by 2.2 m.") },
+  doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
+  doorHeight: { on: room, ...num("Entrance height, at least 2.1 m. Leave 0.25 m above. 2.2 restores the standard height.") },
+  fittings: {on:room,type:"array",maxItems:4,description:"Complete list of room fittings. Empty removes them.",items:pick(fittings,"Fitting")},
+  above:{on:room,...pick(["auto",...faces],"Add upstairs with stairs along this wall, or move the existing flight.")},
+  below:{on:room,...pick(["auto",...faces],"Excavate a cellar with stairs on this wall, or move its stairs.")},
+  placed: {on:room,type:"array",maxItems:perRoom,description:"All placed pieces on this room. Empty removes them. Metres from local minimum X or Z and floor.",items:object({
+    kind:pick(placedKinds,"Room piece"),on:pick(faces,"Wall. Steps use the entrance."),u:num("Horizontal centre. For rail use -1 or 1 for side, edge 0."),y:num("Height above floor. Steps use 0."),length:num("Required only for shelf, pipe and cable. 0.4 to 20 m.")
+  },["kind","on","u","y"])},
+  changeCut: {on:room,type:"integer",minimum:1,maximum:12,description:"Replace this shape (count from 1) with the single entry in cuts. Omit cuts to remove it."},
+  cuts: { on:room, type:"array", minItems:1,maxItems:12,description:"Append inside face outlines, rectangular rooms only. Metres from local minimum X or Z and floor. Horizontal faces use X,Z. Alternate horizontal and vertical edges.",items:object({
+    on:pick([...faces,"floor","ceiling"],"Face"),depth:num("Metres into room. Negative cuts into the face."),points:{type:"array",minItems:4,maxItems:24,items:spot("Corner in metres.")},
+  },["on","depth","points"]) },
+  surfaces: { on: room, type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
+    on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." },
+    side: pick(["in", "out", "both"], "Required for walls only."), finish: pick(wallSlots, "World material."), color: { type:"string", description:"Face tint as #rrggbb." },
+    pattern: pick(["plain", ...patternsOnWalls], "Pattern over the material."),
+    x: num("Across the face in metres."), y: num("Up the wall or along the floor or ceiling in metres."),
+    turn: { type: "integer", minimum: 0, maximum: 359, description: "Degrees counterclockwise." },
+    scale: { type: "integer", minimum: 10, maximum: 1000, description: "Percent." },
+    lineUp: { type: "boolean", description: "Use alone with on and side to align to a neighbor." },
+    reset: { type: "boolean", description: "Use alone with on and side to inherit the room finish." },
+  }, ["on"]) },
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
   openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
@@ -122,7 +154,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
       do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove." },
-      set: object(Object.fromEntries(Object.entries(fields).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
+      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
 ];
 
@@ -177,6 +209,14 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"]): Co
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
     y: m(c.y), h: m(c.h), ...(kind === "floor" ? {} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
+      ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
+      ...c.floors,
+      ...(c.placed?{placed:c.placed.map(({kind,on,u,y,length})=>({kind,on,u:stair(kind)?u:m(u),y:m(y),...(length?{length:m(length)}:{})}))}:{}),
+      ...(c.fittings?{fittings:c.fittings}:{}),
+      ...(c.cuts?{cuts:c.cuts.map(({on,depth,points})=>({on,depth:m(depth),points:points.map(([x,y])=>[m(x),m(y)])}))}:{}),
+      ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, x, y, turn, scale, tint }) => ({
+        on, ...(side ? { side } : {}), ...(tint!==undefined?{color:hex(tint)}:{}), finish, pattern: cladding ?? "plain", x: m(x ?? 0), y: m(y ?? 0), turn: turn ?? 0, scale: scale ?? 100,
+      })) } : {}),
       ...(c.openings ? { openings: c.openings.map((o) => ({ wall: o.wall, offset: m(o.offset), w: m(o.width), h: m(o.height), sill: m(o.sill) })) } : {}), ...(c.loft ? { upperFloor: true } : {}), ...Object.fromEntries((["steps", "base", "blend"] as const).flatMap((k) => (c[k] ? [[k, m(c[k]!)]] : []))) }) };
 }
 
@@ -205,6 +245,10 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("color")) put("tint", set.color === "none" ? undefined : paintOf(set.color));
   for (const k of ["steps", "base", "blend"] as const) if (has(k)) put(k, mm(set[k]) || undefined);
   if (has("gone")) put("gone", (set.gone as unknown[]).length ? set.gone : undefined);
+  if(has("placed"))setPlaced(b,(set.placed as Placement[]).map(({kind,on,u,y,length})=>({
+    kind,on,u:stair(kind)?u:mm(u),y:mm(y),...(length===undefined?{}:{length:mm(length)})
+  })));
+  if (has("fittings"))setFittings(b,set.fittings as Fitting[]);
   if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
   return b;
@@ -246,11 +290,11 @@ type Step = { do: "place" | "change" | "remove"; kind?: Kind; piece?: string; se
 export type MayTouch = (what: Sort, name: string, value: Content) => true | string;
 class Untouchable extends Error {}
 /** A copy of what stands, to work on by names. */
-class Draft {
+export class Draft {
   readonly state: State;
   readonly touched = new Set<string>();
   constructor(from: State, private page: Page, private may: MayTouch, private fresh: () => string) { this.state = { ...from, lists: copied(from.lists) }; }
-  private get lists() { return this.state.lists; }
+  get lists() { return this.state.lists; }
   put(...step: RecordStep) {
     const [, what, name, value] = step, may = what === "joint" || what === "model" || this.may(what as Sort, name, value);
     if (may !== true) throw new Untouchable(may);
@@ -297,6 +341,33 @@ class Draft {
     }
     const building = kind === "room" || kind === "wall" || kind === "floor", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
     const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
+    if(kind==="room" && (set.cuts||set.changeCut!==undefined)){
+      const room=value as unknown as Block;
+      const cuts=((set.cuts??[]) as FaceCut[]).map(({on,depth,points}):FaceCut=>({on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])}));
+      if(set.changeCut!==undefined){
+        if(typeof set.changeCut!=="number"||!old||cuts.length>1||set.cuts&&!cuts.length)throw Error("Choose one shape to change.");
+        changeCut(room,set.changeCut-1,cuts[0]);
+      }else for(const cut of cuts)putCut(room,cut);
+    }
+    if (kind === "room" && (set.above || set.below || set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined)) {
+      const s = write(this.state), index = old ? [...this.lists.block.keys()].indexOf(step.piece!) : s.blocks.length;
+      s.blocks[index] = value as unknown as Block;
+      if (set.doorWidth !== undefined || set.doorHeight !== undefined) sizeEntrance(s, index, {
+        ...(set.doorWidth !== undefined ? { doorWidth: mm(set.doorWidth) } : {}),
+        ...(set.doorHeight !== undefined ? { doorHeight: mm(set.doorHeight) } : {}),
+      });
+      if(set.above||set.below)putFloors(s.blocks[index],{
+        above:set.above as typeof faces[number]|"auto"|undefined,
+        below:set.below as typeof faces[number]|"auto"|undefined
+      },s);
+      for (const { on, side, color, ...edit } of (set.surfaces ?? []) as (Target & FinishChange & {color?:string})[]) {
+        if(color!==undefined)edit.tint=paintOf(color);
+        if (!Object.keys(edit).length || edit.reset === false || edit.lineUp === false) throw Error("Say what changes on the surface.");
+        if (edit.x !== undefined) edit.x = mm(edit.x);
+        if (edit.y !== undefined) edit.y = mm(edit.y);
+        finishFace(s, index, { on, side }, edit);
+      }
+    }
     const name = old ? step.piece! : this.fresh();
     if (old) this.put("set", old.what, name, value, old.value); else this.put("add", building ? "block" : kind, name, value);
     return name;
@@ -480,7 +551,7 @@ export class AgentWorkshop {
     const model = (hash: string, of: Model) => { const { w, h, d } = bodyBounds(of, 100); return { size: [m(w), m(h), m(d)], parts: of.parts.length, placed: this.shown.models?.find((a) => a.hash === hash)?.poses.length ?? 0 }; };
     return { ok: true, kinds: Object.fromEntries(kinds.map((k) => [k, { needs: needed[k], takes: Object.keys(fields).filter((f) => fields[f].on.includes(k)), ...(limits[k] ? { from_to: limits[k] } : {}) }])),
       openings: "A window: w 0.5 to 6, h from 0.4, sill from 0.3. A passage: sill 0, w from 1, h from 2.1. 0.25 of wall stays above, 0.45 between two. A window beside the entrance needs a wall 3.3 longer than twice its width.", sign: "Up to 96 characters.",
-      finishes: { gray: now("gray"), orange: now("orange") }, plants: Object.fromEntries(species.map((k) => [k, { tall: tidy((flora[k].height * flora[k].real) / 100), apart: flora[k].spacing, low: isLow(k) }])),
+      surfaceFinishes: wallSlots, finishes: { gray: now("gray"), orange: now("orange") }, plants: Object.fromEntries(species.map((k) => [k, { tall: tidy((flora[k].height * flora[k].real) / 100), apart: flora[k].spacing, low: isLow(k) }])),
       models: { lantern: model(lampHash, lamp), ...Object.fromEntries((this.shown.models ?? []).filter((a) => a.hash !== lampHash).map((a) => [short(a.hash), model(a.hash, a.model)])) } };
   }
   private pieces() { return sorts.flatMap((what) => (what === "decal" ? [] : [...this.now.lists[what]].map(([name, value]) => ({ what, name, value, kind: kindOf(what, value), c: value as unknown as Block & Plant })))); }
@@ -525,7 +596,8 @@ export class AgentWorkshop {
     try {
       const asked = this.page.check?.(write(d.state));
       if (asked) return await asked;
-      const next = checked({ ...r, studio: layout(write(d.state), r.boundsMm[3], r.boundsMm[4] > 24000) });
+      const studio=layout(write(d.state),r.boundsMm[3],r.boundsMm[4]>24000);
+      const next=checked(excavation(r,studio)??{...r,studio});
       validateClearance(next.studio!, r.studio ?? blank);
       if (bytes(canonical(next)) > MAX_BYTES - 4096) throw Error("The world is full: it has to stay below 1 MiB.");
     } catch (e) { return words(e); }

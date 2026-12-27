@@ -3,6 +3,7 @@
  * hash of its parts, an older Forge refuses a model with a field it doesn't know, and a thing already published keeps its
  * address when it gets a name. This browser remembers the names of the last models here; the account's draft carries its own.
  */
+import { furnitureTitle } from "./furniture-labels.js";
 import { cleanLine, ITEM_LIMITS } from "@nswp/core";
 import { assetId } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
@@ -32,7 +33,7 @@ function read(): [hash: string, name: string][] {
 
 export function nameOf(model: Model): string {
   const hash = assetId(model);
-  return read().find(([h]) => h === hash)?.[1] ?? "";
+  return read().find(([h]) => h === hash)?.[1] ?? furnitureTitle(hash) ?? "";
 }
 
 /** Nothing is written for a thing without a name. Where the browser keeps nothing, the name lasts as long as the page. */

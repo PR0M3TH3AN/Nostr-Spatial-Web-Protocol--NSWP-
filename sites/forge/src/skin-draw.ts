@@ -133,12 +133,15 @@ export class RoomSkins {
     out.fill(0);
     if (p.detail) return out;
     if (p.support) {
-      if (p.y + p.h === b.y && p.x === b.x && p.z === b.z && p.w === b.w && p.d === b.d) out[1] = this.face("floor");
+      if ((b.cuts && p.y < b.y && p.y + p.h <= b.y && !p.ramp) || (p.y + p.h === b.y && p.x === b.x && p.z === b.z && p.w === b.w && p.d === b.d)) out[1] = this.face("floor");
       return out;
     }
-    if (p.y === b.y + b.h) { out[4] = this.face("ceiling"); return out; }
+    if (p.y >= b.y + b.h) { out[4] = this.face("ceiling"); return out; }
     const at = { "+X": p.x + p.w === b.x + b.w, "-X": p.x === b.x, "+Z": p.z + p.d === b.z + b.d, "-Z": p.z === b.z } as Record<string, boolean>;
-    const on = walls.find((w) => at[w] && (w.endsWith("X") ? p.w : p.d) === t && !b.gone?.includes(w));
+    const on = walls.find((w) => {
+      const span = w.endsWith("X") ? p.w : p.d;
+      return at[w] && (span === t || b.cuts && span < t) && !b.gone?.includes(w);
+    });
     if (!on || p.y < b.y) return out;
     const { right } = basis(b, on, "out");
     walls.forEach((w) => {

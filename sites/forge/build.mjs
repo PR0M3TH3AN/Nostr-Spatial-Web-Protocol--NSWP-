@@ -30,7 +30,10 @@ const portalChoices = readdirSync(announcements).filter(name => name.endsWith(".
 });
 const shooting = process.argv.includes("--before-pictures");
 const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((url) => new URL(url).origin)];
-const out = join(dir, "dist");
+const preview = process.argv.includes("--preview");
+const trialFittings = preview || process.argv.includes("--fittings");
+const trialCuts = trialFittings || process.argv.includes("--face-cuts");
+const out = preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 // Same-origin, content-addressed benchmark. Build once, load only on demand.
@@ -76,7 +79,7 @@ writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));
 // Explicitly enabled only on the operator's machine. Standard builds and CI
 // never read home-directory keys. The only output is a sealed invitation.
-if (process.argv.includes("--with-runner")) {
+if (!preview && process.argv.includes("--with-runner")) {
   const { execFileSync } = await import("node:child_process");
   const sealed = execFileSync(process.execPath, ["--import", "tsx", join(dir, "review-inbox.mjs"), "--prepare-runner"],
     { cwd: root, maxBuffer: 16384 });
@@ -90,9 +93,19 @@ const common = {
   legalComments: "linked",
   logLevel: "warning",
 };
+// Isolate the inspection page completely. No import, chunk or changed HTML
+// in builds that did not explicitly request the fittings trial.
+const vehicle = process.argv.includes("--fittings");
+if (vehicle) {
+  await build({...common, entryPoints:["vehicle-page","vehicle-worker"].map(name=>join(dir,"src",name+".ts")),
+    define:{__forgePreview:"false",__roomFittings:"true",__faceCuts:"true"},outdir:out});
+  writeFileSync(join(out,"vehicle-entry.js"),`const local = location.hostname === "127.0.0.1" && new URLSearchParams(location.search).get("vehicle")==="1";
+import(local ? "./vehicle-page.js" : "./app.js");`);
+}
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
+  define: {__forgePreview:JSON.stringify(trialFittings)},
   entryPoints: { "tree-worker":join(dir,"src","tree-worker.ts"), "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
@@ -117,8 +130,16 @@ const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-
 const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
 await build({
   ...common,
-  entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __plantShelf:JSON.stringify(plantShelf), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  entryPoints: { app: join(dir, "src", preview ? "preview-entry.ts" : "main.ts") },
+  ...(preview ? {plugins:[{
+    name:"standalone-preview",
+    setup(b){
+      b.onLoad({filter:/[/\\]sites[/\\]sites\.json$/},()=>({
+        contents:JSON.stringify({worlds:{},elsewhere:{},trustedClients:[],relays:[],signer:""}),loader:"json"
+      }));
+    }
+  }]} : {}),
+  define: { __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __faceCuts:JSON.stringify(trialCuts), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -152,10 +173,10 @@ writeFileSync(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>The Forge · Alpha</title>
+<title>The Forge · ${preview?"Preview":"Alpha"}</title>
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="mark-tile-180.png">
-<meta name="description" content="Build rooms, sculpt terrain and save editable worlds with BitLogin.">
+<meta name="description" content="${preview?"Preview · kept in this browser only":"Build rooms, sculpt terrain and save editable worlds with BitLogin."}">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #stage canvas { display: block; touch-action: none; }
@@ -163,7 +184,7 @@ writeFileSync(
 </head>
 <body>
 <div id="stage"></div>
-<script type="module" src="./app.js?v=${createHash("sha256").update(readFileSync(join(out, "app.js"))).digest("hex").slice(0, 16)}"></script>
+<script type="module" src="./${vehicle?"vehicle-entry":"app"}.js?v=${createHash("sha256").update(readFileSync(join(out, "app.js"))).digest("hex").slice(0, 16)}"></script>
 </body>
 </html>
 `,
@@ -223,6 +244,30 @@ const headers = [
     ],
   },
 ];
+if(preview){
+  const {wayfarer}=await import("./wayfarer.mjs");
+  const {recipeText}=await import("./src/voxel/recipe.ts");
+  writeFileSync(join(out,"wayfarer.json"),recipeText(await wayfarer()));
+  const {modelCards}=await import("./preview-cards.mjs");
+  writeFileSync(join(out,"model-cards.png"),modelCards());
+  // Keep the ordinary rules, then narrow the preview to its own static assets.
+  const policy="connect-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'none'; object-src 'none'";
+  headers[0].source="/(.*)";
+  const common=rules.page.split(";").map(s=>s.trim()).filter(s=>/^(default-src|script-src|worker-src|style-src|base-uri|form-action) /.test(s));
+  headers[0].headers.find(h=>h.key==="Content-Security-Policy").value=[...common,policy,"frame-ancestors 'none'"].join("; ");
+  headers[0].headers.find(h=>h.key==="Permissions-Policy").value="xr-spatial-tracking=(self), microphone=()";
+  const html=join(out,"index.html");
+  writeFileSync(html,readFileSync(html,"utf8").replace("<head>",'<head>\n<meta http-equiv="Content-Security-Policy" content="'+policy+'">'));
+  // No sample links to the live origin, account configuration or signed doors.
+  for(const name of ["bellwater640","palmbay640-2","examples","empty-room","forge-runner.json","dictate.html","dictate.js"])
+    rmSync(join(out,name),{recursive:true,force:true});
+  headers.splice(1);
+  headers.push(...keepForGood(out,"chunks",CHUNK));
+  writeFileSync(join(out,"vercel.json"),JSON.stringify({headers,rewrites:[]},null,2)+"\n");
+  writeFileSync(html,stampPage(readFileSync(html,"utf8"),KIT_VERSION,headers));
+  stampBuild(readdirSync(out,{recursive:true}),n=>readFileSync(join(out,n)),(n,data)=>writeFileSync(join(out,n),data));
+  console.log("The Forge preview: built into "+out);
+}else{
 const manifest = {
   schema: "nswp/manifest/0.3",
   kit: KIT_VERSION,
@@ -377,3 +422,4 @@ const html = join(out, "index.html");
 writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
 stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);
+}

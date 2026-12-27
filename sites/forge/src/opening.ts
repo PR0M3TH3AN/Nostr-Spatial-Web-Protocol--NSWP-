@@ -1,3 +1,4 @@
+import { furniture } from "./studio-limits.js";
 import { buildArrivalUrl } from "@nswp/core";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import {woodlandDive} from "./dive.js";
@@ -38,6 +39,16 @@ export async function opening(location: URL): Promise<Opening> {
     const file = dive ? "/woodland.json" : q.get("recipe");
     const seed = q.get("seed");
     if (root === null) {
+      if(q.get("example")==="cabin-floors"||q.get("example")==="bunker-floors")return {recipe:(await import("./cut-examples.js")).stacked(q.get("example")==="cabin-floors"?"cabin":"bunker"),from:"recipe"};
+      const example = q.get("example");
+      if (furniture && (example === "cabin-furnished" || example === "bunker-furnished" || example === "cabin-shelf")) {
+        const { furnishedExample } = await import("./furniture-examples.js");
+        return { recipe: await furnishedExample(example === "cabin-shelf" ? "shelf" : example === "cabin-furnished" ? "cabin" : "bunker"), from: "recipe" };
+      }
+      if(q.get("example")==="cabin-cuts")return {recipe:(await import("./cut-examples.js")).furnished((await import("./lakeside.js")).lakeside(),"cabin"),from:"recipe"};
+      if(q.get("example")==="bunker-cuts")return {recipe:(await import("./cut-examples.js")).furnished((await import("./bunker.js")).bunker(true),"bunker"),from:"recipe"};
+      if (q.get("example") === "cabin") return { recipe: (await import("./lakeside.js")).lakeside(), from: "recipe" };
+      if (q.get("example") === "bunker-materials") return { recipe: (await import("./bunker.js")).bunker(true), from: "recipe" };
       if (q.get("example") === "bunker") return { recipe: (await import("./bunker.js")).bunker(), from: "recipe" };
       if (file !== null) {
         const url = new URL(file, location);
