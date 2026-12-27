@@ -27,7 +27,7 @@ async function forge() {
   vi.stubGlobal("Worker", Answering);
   vi.stubGlobal("document", { baseURI: "https://forge.test/" });
   vi.stubGlobal("localStorage", store);
-  const f = new Forge({ scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
+  const f = new Forge({ audio: { context: { state: "suspended" } }, scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
     normalize({ seed: 7, terrain: { heightMm: 0 } }));
   await f.build();
   const w = new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Claude", kind: "agent" });
@@ -195,4 +195,53 @@ it("keeps the niche selected after a hand move and undoes the movement separatel
     expect(b.penFace.selected?.cut.points[0]).toEqual([650,1200]);
     await f.undo();expect(f.root).toBe(original);
   }finally{faceCuts.open=false;}
+});
+
+it("rehearses a campsite through the real landing and one Undo without writing the drawing", async () => {
+  const { campDrawing, campsite } = await import("../../../trials/forge-ai-camp.mjs");
+  const { Landing } = await import("../src/landing.js");
+  const { land } = await import("../src/landing-job.js");
+  const { f, raw, w, tag } = await forge();
+  const before = new Map(raw);
+  f.landing = new Landing(f.landingSite(), () => {
+    const worker = {
+      onmessage: (_: unknown) => {},
+      postMessage({ n, land: request }: {n: number; land: Parameters<typeof land>[0]}) {
+        void land(structuredClone(request)).then(value => worker.onmessage({ data: { n, value } }));
+      },
+      terminate() {},
+    };
+    return worker as unknown as Worker;
+  });
+  f.landing.keeps = false;
+  try {
+    await w.rehearse();
+    await f.change(campDrawing().studio);
+    const start = f.root;
+    const result = await campsite((command: string, input: object) => w.run(tag, command, input), 0, 0);
+    expect(result.kept).toBe(false);
+    expect(f.fx.list.map(e => e.kind)).toEqual(["Emitter", "Emitter", "Lamp"]);
+    expect(f.blockout.state.atmosphere?.minutes).toBe(1095);
+    expect(f.blockout.state.plants).toHaveLength(44);
+    // Advance the effects with a fixed eye. Compare after the light has finished fading in.
+    const eye = new THREE.Vector3(0, 1.6, 4.4), glow = f.fx.root.children.find(o => o instanceof THREE.PointLight) as THREE.PointLight;
+    const values = new Set<number>();
+    for (let frame = 0; frame < 48; frame++) {
+      f.fx.tick(1 / 72, null, eye, false, true, () => false);
+      if (frame >= 24) values.add(glow.intensity);
+    }
+    expect(Math.min(...values)).toBeGreaterThan(0);
+    expect(values.size).toBeGreaterThan(1);
+    expect(f.fx.batch.count).toBeGreaterThan(0);
+    expect(f.blockout.atmosphere.localShadow).toBe(true);
+    const end = f.root;
+    await f.undoBuilt();
+    expect(f.root).toBe(start);
+    expect(f.fx.list).toHaveLength(0);
+    await f.redo();
+    expect(f.root).toBe(end);
+    expect(raw).toEqual(before);
+  } finally {
+    f.landing.end();
+  }
 });

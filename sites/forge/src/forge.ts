@@ -2186,7 +2186,8 @@ export class Forge {
       if(format)r.format=format;
       else delete r.format;
       const history = branch ? r.edits : this.displayed.history;
-      if (!(await this.replace(r, history, [], "layout"))) return false;
+      // Effects and sky use this path even with a builder. Keep a disposable rehearsal off the device here too.
+      if (!(await this.replace(r, history, [], "layout", this.landing?.keeps !== false))) return false;
       this.historyLength = history.length;
       return true;
     } finally {
@@ -2573,17 +2574,21 @@ export class Forge {
     const b=this.blockout;
     return {
       recipe:()=>this.recipe(),
+      rehearsing:()=>this.landing?.keeps===false,
+      standing:()=>this.standing,
+      selectedEffect:()=>this.fx.selected,
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
       busy:()=>this.stream ? "This world loads in pieces. It needs a full copy first." : this.team?.active || this.team?.blocked ? "People are building together here." :
         this.published ? "This is somebody's published world." : this.playing && !this.landing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
-      take:async (s,by)=>{
+      take:async (s,by,beforeSwap)=>{
         if(this.landing&&!excavation(this.recipe(),s)){
           this.lands=by;
           const said=await this.landing.land(s,true).finally(()=>{this.lands=undefined;});
           if(said!==false)return said;
+          const stop=beforeSwap?.();if(stop)return stop;
           if(this.playing)this.playedOn??=this.root;
         }
         // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.

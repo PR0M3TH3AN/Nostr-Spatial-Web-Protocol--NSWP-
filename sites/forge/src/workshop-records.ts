@@ -31,14 +31,29 @@ export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: num
 
 export type Lists = Record<What, Map<string, Content>>;
 type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };
+const settings = ["atmosphere", "climate", "light", "sounds", "paint", "sky", "sun", "fill", "azimuth", "surface"] as const;
 /** A layout by names. `done`: the last record of each author in it. */
-export type State = { rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
+export type State = { scene?: boolean; rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
 
 export function read(s: Studio, names: Names, done: State["done"] = {}): State {
   const lists = Object.fromEntries(whats.map((w) => [w, new Map()])) as Lists, name = (piece: object) => names.of(piece)!;
-  for (const i of items(s)) lists[i.sort].set(name(i.piece), i.content);
+  for (const i of items(s, names.active)) lists[i.sort].set(name(i.piece), i.content);
   for (const a of s.models ?? []) lists.model.set(a.hash, a.model as unknown as Content);
   for (const pair of s.joints ?? []) { const both = pair.map((i) => name(s.blocks[i])).sort(); lists.joint.set(both.join("+"), both as unknown as Content); }
+  if (names.active.includes("effect")) {
+    for (const k of settings) if (s[k] !== undefined) lists.rest.set(k, { is: s[k] });
+    // A removal must never move an attachment to the next fixture or copy.
+    for (const e of s.effects ?? []) {
+      const value: Content = { ...e };
+      for (const k of ["support", "pinA", "pinB"] as const) if (e[k]) value[k] = name(s.effects![e[k]! - 1]);
+      for (const k of ["studioBody", "studioFace"] as const) {
+        const ref = e[k];
+        if (ref) value[k] = { ...ref, copy: name(s.models!.find(a => a.hash === ref.hash)!.poses[ref.copy]) };
+      }
+      lists.effect.set(name(e), value);
+    }
+    return { scene: true, rest: s, lists, holds: [], done };
+  }
   // Effects point at a copy by its place in the list.
   const holds = (s.effects ?? []).flatMap((e, effect) => (["studioBody", "studioFace"] as const).flatMap((as): Hold[] => {
     const pose = e[as] && s.models?.find((a) => a.hash === e[as]!.hash)?.poses[e[as]!.copy];
@@ -47,18 +62,42 @@ export function read(s: Studio, names: Names, done: State["done"] = {}): State {
   return { rest: s, lists, holds, done };
 }
 /** The layout again, unchecked, in the order of the names. */
-export function write({ rest, lists, holds }: State): Studio {
-  const { blocks: _b, lights: _l, plants: _p, signs: _s, decals: _d, models: _m, joints: _j, ...settings } = rest;
+export function write({ rest, lists, holds, scene }: State): Studio {
+  const { blocks: _b, lights: _l, plants: _p, signs: _s, decals: _d, models: _m, joints: _j, ...other } = rest;
   const all = <T>(w: What) => [...lists[w].values()] as unknown as T[], some = (key: string, list: unknown[]) => (list.length ? { [key]: list } : {});
   const at = new Map([...lists.block.keys()].map((n, i) => [n, i])), copies = new Map<string, number>(), models = new Map(all<Asset["model"]>("model").map((model, i) => { const hash = [...lists.model.keys()][i]; return [hash, { hash, model, poses: [] } as Asset]; }));
   for (const [name, { hash, ...pose }] of lists.thing) copies.set(name, models.get(hash as string)!.poses.push(pose as unknown as Asset["poses"][number]) - 1);
   const joints = all<[string, string]>("joint").map((pair) => pair.map((n) => at.get(n)!)).filter((pair) => !pair.includes(undefined!));
-  const effects = rest.effects && [...rest.effects];
+  let effects = rest.effects && [...rest.effects];
+  if (scene) {
+    for (const k of settings) {
+      delete other[k];
+      if (lists.rest.has(k)) Object.assign(other, { [k]: lists.rest.get(k)!.is });
+    }
+    delete other.marks;
+    delete other.effects;
+    if (lists.mark.size) other.marks = all("mark");
+    const positions = new Map([...lists.effect.keys()].map((n, i) => [n, i + 1]));
+    effects = lists.effect.size ? [...lists.effect.values()].map(site => {
+      const v = { ...site };
+      for (const k of ["support", "pinA", "pinB"]) if (v[k]) {
+        const index = positions.get(v[k] as string);
+        if (!index) throw Error("Something is attached to that effect. Detach it first.");
+        v[k] = index;
+      }
+      for (const k of ["studioBody", "studioFace"]) if (v[k]) {
+        const ref = v[k] as Content, copy = copies.get(ref.copy as string);
+        if (copy === undefined) throw Error("That thing has physics or paint of its own. It can only be removed by hand.");
+        v[k] = { ...ref, copy };
+      }
+      return v as unknown as NonNullable<Studio["effects"]>[number];
+    }) : undefined;
+  }
   for (const { effect, as, thing } of holds) {
     if (!copies.has(thing)) throw Error("That thing has physics or paint of its own. It can only be removed by hand.");
     effects![effect] = { ...effects![effect], [as]: { ...effects![effect][as], copy: copies.get(thing)! } };
   }
-  return { ...settings, blocks: all("block"), lights: all("light"), ...some("plants", all("plant")), ...some("signs", all("sign")), ...some("decals", all("decal")), ...some("models", [...models.values()].filter((a) => a.poses.length)), ...some("joints", joints), ...(effects ? { effects } : {}) } as Studio;
+  return { ...other, blocks: all("block"), lights: all("light"), ...some("plants", all("plant")), ...some("signs", all("sign")), ...some("decals", all("decal")), ...some("models", [...models.values()].filter((a) => a.poses.length)), ...some("joints", joints), ...(effects ? { effects } : {}) } as Studio;
 }
 
 /**
