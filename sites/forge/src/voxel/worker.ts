@@ -5,6 +5,7 @@
  *
  * No world, kit or DOM dependency beyond a worker's own `postMessage`: this file can move into the kit as it is.
  */
+import { groundAhead } from "./ahead.js";
 import { landscapeBounds } from "./strokes.js";
 import { border,heightsAhead,hillGrid,volumeField,type Tile } from "./residency.js";
 import {terrainLevels,type Levels} from "./distant.js";
@@ -175,7 +176,7 @@ scope.onmessage = async (e) => {
   }
   let first = true;
   for (const key of keys) {
-    if (!e.data.preview && !first) await pause();
+    if (groundAhead.open && !e.data.preview && !first) await pause();
     first = false;
     try {
       const shore=e.data.shores?.[key], places=e.data.places?.[key];

@@ -5,6 +5,7 @@ import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
 import type { ShoreGround } from "./voxel/shore-ground.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
+import { groundAhead } from "./voxel/ahead.js";
 
 declare const __terrainVersion: string;
 
@@ -47,12 +48,6 @@ function lean(recipe: Recipe, wind = false) {
   const { studio } = recipe, marks = studio?.marks?.filter((m) => channel(m) || m.kind === "drain" || m.facing) ?? [], blocks = studio?.blocks.filter((b) => b.blend) ?? [];
   return blocks.length || marks.length || wind && studio?.wind ? { ...defaults(), blocks, marks, sea: studio?.sea, wind: studio?.wind } : undefined;
 }
-
-/**
- * Off: ground made ready ahead of a stroke shows sooner, but a quick tunnel is finished later (first stroke 3.3 s, then 5.2 s).
- * It comes back once both hold.
- */
-export const groundAhead = { open: false };
 
 /** A partial batch never reaches the scene. Late and duplicate answers have no effect. */
 export class MeshJobs {

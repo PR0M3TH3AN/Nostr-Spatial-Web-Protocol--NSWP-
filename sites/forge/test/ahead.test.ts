@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { groundAhead, MeshJobs } from "../src/jobs.js";
+import { MeshJobs } from "../src/jobs.js";
+import { groundAhead } from "../src/voxel/ahead.js";
 import { newRecipe, normalize, type Stroke } from "../src/voxel/recipe.js";
 import type { Tile } from "../src/voxel/residency.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -83,6 +84,7 @@ it("a helper lets the hand's preview in between two finished pieces, and gives t
   const answers: MeshAnswer[] = [], self = { onmessage: undefined as unknown as (e: { data: MeshJob }) => Promise<void>, postMessage(a: MeshAnswer) { answers.push(a); } };
   vi.resetModules(); vi.stubGlobal("self", self);
   try {
+    (await import("../src/voxel/ahead.js")).groundAhead.open = true;
     await import("../src/voxel/worker.js");
     const keys = [...tiles.keys()], patches = Object.fromEntries(tiles), next = { ...world, edits: [...world.edits, dug(4, 800)] };
     const alone = async (m: MeshJob) => { await self.onmessage({ data: m }); return answers.splice(0); };
@@ -119,6 +121,7 @@ it("the hand draws on another map while a stroke on the last one is still being 
   const answers: MeshAnswer[] = [], self = { onmessage: undefined as unknown as (e: { data: MeshJob }) => Promise<void>, postMessage(a: MeshAnswer) { answers.push(a); } };
   vi.resetModules(); vi.stubGlobal("self", self);
   try {
+    (await import("../src/voxel/ahead.js")).groundAhead.open = true;
     await import("../src/voxel/worker.js");
     const keys = [...tiles.keys()], patches = Object.fromEntries(tiles), on = (seed: number) => normalize({ ...newRecipe(seed), edits: [dug(1), dug(2, 1500), dug(3, 3000), dug(4, 800)] }), a = on(7), b = on(8);
     const ask = (m: MeshJob) => self.onmessage({ data: m });
