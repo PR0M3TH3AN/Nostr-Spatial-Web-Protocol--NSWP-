@@ -28,12 +28,17 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
   const parts=b.cuts?shapeRoom(b,shell,MAX_PARTS):shell;
   return b.fittings?fitRoom(b,runs,parts,MAX_PARTS):parts;
 }
+export function wallRuns(b:Block,cuts:Sockets){
+  const runs:Run[]=[];
+  roomParts(b,cuts,runs);
+  return runs;
+}
 function roomParts(b:Block,cuts:Sockets,runs:Run[]){
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
-  if (!b.fittings && !b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+  if (!b.fittings && !b.placed && !b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
   const style = roomStyle(b);
@@ -63,7 +68,7 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[]){
     const manual=fitted(b,side,width,t+250,linked);
     const bays=manual??(passage||b.windows?[{center,width:passage?door.width:Math.min(style.window,span-600),
       sill:passage?0:style.sill,head:passage?door.height:style.head}]:[]);
-    if(b.fittings)runs.push({side,bays,linked});
+    if(b.fittings||b.placed)runs.push({side,bays,linked});
     let cursor=inset;
     for (const [i,bay] of bays.entries()) {
       const {width:opening,sill,head,center}=bay;
@@ -288,6 +293,7 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.skins;
   delete wing.cuts;
   delete wing.fittings;
+  delete wing.placed;
   delete wing.doorWidth;
   delete wing.doorHeight;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}

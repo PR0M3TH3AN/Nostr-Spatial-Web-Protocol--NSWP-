@@ -119,3 +119,33 @@ it("keeps the original shape after a move would cut across its shelf",()=>{
   expect(b.penFace.selected?.index).toBe(0);
   expect(b.penFace.selected?.cut.points[0]).toEqual([650,950]);
 });
+it("locks the pull direction after two centimetres even if the hand turns downward",()=>{
+  const {b,draw}=cabin();draw();
+  const eye=new Vector3(-2,1.6,-.6);
+  const point=(z:number,y:number)=>b.aim(eye,new Vector3(-4.8,y,z).sub(eye).normalize(),null,false)!;
+  b.begin(point(-2.5,1.6));
+  b.move(point(-2.5,1.59));
+  b.move(point(-2.8,1.6));
+  b.move(point(-2.8,.6));
+  expect(b.finishDrag().blocks[0].cuts!.at(-1)!.depth).toBeGreaterThan(0);
+});
+
+import {Color,Matrix4,InstancedMesh,Raycaster} from "three";
+it("gives the projection side and niche soffit outward normals and painted surfaces",()=>{
+  const {b,draw,aim}=cabin();draw();
+  b.begin(aim(-2.5,1.6));b.move(aim(-2.5,1.97));
+  b.apply(b.finishDrag());
+  const boxes=(b as unknown as {boxes:InstancedMesh}).boxes;
+  for(const [origin,dir,normal] of [
+    [[-4.6,1.6,-3.2],[0,0,1],[0,0,-1]],
+    [[-4.9,1.6,-3.75],[0,1,0],[0,-1,0]],
+  ]){
+    const hit=new Raycaster(new Vector3(...origin),new Vector3(...dir)).intersectObject(boxes)[0];
+    expect(hit.face!.normal.toArray()).toEqual(normal);
+    const i=hit.instanceId!,c=new Color(),m=new Matrix4();
+    boxes.getMatrixAt(i,m);boxes.getColorAt(i,c);
+    expect(m.determinant()).toBeGreaterThan(0);
+    expect(Math.min(c.r,c.g,c.b)).toBeGreaterThan(.05);
+    expect(boxes.geometry.getAttribute("finishKind").getX(i)%8).toBe(3);
+  }
+});

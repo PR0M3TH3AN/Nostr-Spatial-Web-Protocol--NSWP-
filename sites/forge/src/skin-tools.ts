@@ -1,7 +1,9 @@
+import {kinds,names,perRoom,stair,type Piece,type Placement} from "./voxel/placed.js";
+import {outlinePicture} from "./shape-guide.js";
 import { roomFittings } from "./new-kinds.js";
-import { fittingPicture,labels,setFittings } from "./room-pieces.js";
+import { fittingPicture,labels,setFittings,pointedPiece,setPlaced } from "./room-pieces.js";
 import { fittings } from "./voxel/fittings.js";
-import { changeCut } from "./face-pen.js";
+import { changeCut,localPoint } from "./face-pen.js";
 import { roomLooks, colors } from "./room-looks.js";
 import { wallName } from "./room-plan.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -98,7 +100,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     act: () => choose({ on: target().on, side }),
   });
   for(const mode of ["Rectangle","Outline"] as const)add({
-    id:"fg-skin-draw-"+mode,label:mode,hidden:()=>closed()||!faceCuts.open||!!room().sketch||!!room().loft,
+    id:"fg-skin-draw-"+mode,label:mode,kind:"tile",picture:outlinePicture(mode),hidden:()=>closed()||!faceCuts.open||!!room().sketch||!!room().loft,
     on:()=>b.penFace.mode===mode,act:()=>{
       b.fitOpening=undefined;
       if(b.penFace.mode===mode)b.penFace.cancel();else b.penFace.arm(mode);
@@ -109,11 +111,66 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     id:"fg-fitting-"+kind,label:labels[kind],kind:"tile",picture:fittingPicture(kind),
     hidden:()=>noRoom()||!roomFittings.open||!!room().sketch||!!room().loft||kind==="cornice"&&!room().roof,
     on:()=>!!room().fittings?.includes(kind),
-    act:()=>change(s=>{
+    act:()=>{b.fitOpening=undefined;return change(s=>{
       const p=s.blocks[b.pick!.index],old=p.fittings??[];
       setFittings(p,old.includes(kind)?old.filter(k=>k!==kind):[...old,kind]);
-    })
+    });}
   });
+  const noPieces=()=>noRoom()||!roomFittings.open||!!room().sketch||!!room().loft;
+  let selected:Placement|undefined;
+  const selectedPiece=()=>selected&&room().placed?.includes(selected)?selected:undefined;
+  function place(kind:Piece,old?:Placement){
+    const pick=b.pick;
+    selected=undefined;
+    b.clearRoomFocus();
+    b.fitOpening=(on,at)=>{
+      if(!pick||pick!==b.pick||typeof on!=="string")return f.refuse("Point at a wall of this room.");
+      const p=room(),item=pointedPiece(p,on,kind,localPoint(p,on,at),old?.length);
+      const index=old?p.placed?.indexOf(old):-1;
+      if(old&&(index===undefined||index<0))return f.refuse("Choose the piece again.");
+      void change(s=>{
+        const block=s.blocks[pick.index],list=block.placed??[];
+        if(index!==undefined&&index>=0)list[index]=item;
+        else list.push(item);
+        setPlaced(block,list);
+      }).then(refresh);
+    };
+    b.fitOpening.id=kind;
+    b.fitOpening.hint=stair(kind)?"Press the entrance wall on the side of the steps you want":"Press a wall to place the "+names[kind].toLowerCase();
+    refresh();
+  }
+  for(const kind of kinds)add({
+    id:"fg-fitting-place-"+kind,label:names[kind],kind:"tile",picture:fittingPicture(kind),
+    hidden:()=>noPieces()||stair(kind)&&!room().steps,on:()=>b.fitOpening?.id===kind,
+    act:()=>place(kind),
+  });
+  for(let i=0;i<perRoom;i++){
+    const piece=()=>room().placed?.[i];
+    add({id:"fg-fitting-existing-"+i,hidden:()=>noPieces()||!piece(),
+      label:()=>{
+        const p=piece();
+        return p?names[p.kind]+" "+(i+1)+(stair(p.kind)?"":" · "+metres(p.y)):"Piece";
+      },
+      on:()=>!!piece()&&selectedPiece()===piece(),
+      act:()=>{b.fitOpening=undefined;selected=piece();refresh();}});
+  }
+  add({id:"fg-fitting-edit-move",label:"Move",hidden:()=>noPieces()||!selectedPiece(),
+    act:()=>{const p=selectedPiece();if(p)place(p.kind,p);}});
+  for(const [key,label,delta] of [["less","Shorten", -250],["more","Extend",250],["remove","Remove piece",0]] as const){
+    add({id:"fg-fitting-edit-"+key,label,hidden:()=>noPieces()||!(delta?selectedPiece()?.length:selectedPiece()),
+      act:async()=>{
+        const i=room().placed?.indexOf(selected!)??-1;
+        if(i<0)return;
+        await change(s=>{
+          const block=s.blocks[b.pick!.index],list=block.placed!;
+          if(delta)list[i].length!+=delta;
+          else list.splice(i,1);
+          setPlaced(block,list);
+        });
+        selected=delta?room().placed?.[i]:undefined;
+        refresh();
+      }});
+  }
   const noSelection=()=>closed()||!faceCuts.open||!b.penFace.selected;
   add({id:"fg-skin-draw-pull",label:"Pull again",hidden:noSelection,act:()=>{b.penFace.pull();refresh();}});
   add({id:"fg-skin-draw-delete",label:"Delete shape",tone:"warn",hidden:noSelection,act:async()=>{

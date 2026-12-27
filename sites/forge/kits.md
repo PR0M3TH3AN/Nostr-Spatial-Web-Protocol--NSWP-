@@ -321,7 +321,20 @@ Build with `node sites/forge/build.mjs --fittings` for both drawing and fittings
 * Skirting and ceiling trim follow the remaining walls and break at openings or shapes crossing the run. Ceiling trim needs a roof.
 * Frames surround fitted openings, shared passages and rectangular through cuts. They omit rails without backing. An upper rail projects beyond the jambs and a window has a deeper sill.
 * The heavy door fits a private entrance in a wall at least 16 cm thick with room for the whole leaf to slide sideways. It opens automatically as you approach and closes after you leave. Each visitor sees the door respond to their own position. A cut that takes its sliding space is refused if neither side fits.
-* Each room still has an 80-part budget including all its new fittings. Simplify the trim or the openings if it runs out.
+* Each room still has an 80-part budget including these four fittings. Simplify the trim or the openings if it runs out.
+
+### Place one piece
+
+In **Surfaces → Pieces** pick a picture below the room fittings. Press a wall of the selected room. A shelf, pipe or cable run clips to the solid stretches. A wall lamp, vent or arrow plate needs room for the whole piece. Choose the entrance wall to put a contrasting strip on every step. To place a rail, press that wall on the desired side of the stairs. Press the picture again to place another. Select a piece in the list below the pictures to move it, change its length in 25 cm steps or remove it. Each change takes one Undo.
+
+The centre snaps to 5 cm, the wall midpoint and nearby mounting heights. The room carries its pieces when moved or turned. Shortening a wall trims a run. Removing the last support or cutting through a fixed piece requires moving or removing it first. Stair pieces follow the width and rise of the flight. These attachments are decorative. Treads and doors keep their existing collision.
+
+Format 32 stores the optional `placed` list independently of `fittings`. In the workshop, set the complete list in metres, for example `[{"kind":"shelf","on":"-Z","u":1.5,"y":1.1,"length":1.2},{"kind":"lamp","on":"-Z","u":1.5,"y":1.8}]`. Use `[]` to clear. In the recipe, measurements are integer millimetres. The only other fields are the wall and kind.
+
+* `u` runs from the room's lower X along a Z wall or lower Z along an X wall before rotation. Height `y` starts at the floor.
+* `shelf`, `pipe` and `cable` require a length from 0.4 to 20 m. `lamp`, `vent` and `plate` have fixed profiles and omit length. A wall lamp uses one of the existing lights. Removing it frees the light.
+* `edge` and `rail` use the entrance wall with `y` zero. For `edge` use zero for `u`. For `rail` use −1 for the lower coordinate side or 1 for the higher side.
+* Placed pieces share a single draw. At most 24 pieces and 4,096 triangles per room, 128 pieces and 16,384 triangles per world. Each placement disappears beyond 48 m from its nearest extent.
 
 ## Make a room from a path
 

@@ -10,10 +10,10 @@ export const buildStyle = `
  :host([data-build]) header{padding:5px 12px}
  :host([data-build]) header button{min-height:32px}
  :host([data-build]) main{padding:0 12px 10px;scrollbar-gutter:stable}
- .build-tabs{display:flex;gap:5px;padding:5px 0}
- .build-tabs button{flex:1;text-align:center;font-weight:600;min-height:32px;padding:5px}
+ .build-tabs{display:flex;overflow-x:auto;gap:5px;padding:5px 0}
+ .build-tabs button{flex:1 0 auto;white-space:nowrap;text-align:center;font-weight:600;min-height:32px;padding:5px}
  .build-guide{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:12px;max-width:760px;margin:auto}
- .build-guide canvas{display:block;width:100%;min-width:0}
+ .build-guide>canvas{display:block;width:100%;height:auto;min-width:0;margin:0;object-fit:contain}
  .build-guide .build-grid button{overflow-wrap:anywhere;min-height:44px}
  @media(max-width:520px){.build-guide{grid-template-columns:1fr}.build-guide canvas{max-width:260px;margin:auto}}
  .build-guide p{grid-column:1/-1;text-align:center;margin:4px}
@@ -23,7 +23,7 @@ export const buildStyle = `
  .build-columns section>button{width:100%;margin:3px 0;text-align:center}
  .build-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:6px}
  .build-grid button{padding:4px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;font-size:12px;text-align:center;min-width:0}
- .build-grid canvas{width:100%;height:58px;object-fit:cover;margin:0;border-radius:6px}
+ .build-grid canvas{width:100%;height:58px;object-fit:contain;margin:0;border-radius:6px}
  .build-grid button[aria-pressed=true]{background:#c9f5e6;color:#112a23}
  .build-three{grid-template-columns:repeat(3,minmax(0,1fr))}
  .build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -41,7 +41,7 @@ export const buildStyle = `
    .build-plan button{width:24px;height:24px}
    .build-columns section:first-child .build-grid button{font-size:11px;padding:2px}
    .build-columns section:first-child .build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
-   .build-tabs button{min-width:0;overflow-wrap:anywhere}
+   .build-tabs button{min-width:max-content;overflow-wrap:normal}
    .build-grid button,.build-tabs button{min-height:44px;font-size:12px;padding:4px}
    :host([data-build]) main{padding:0 9px 12px}
    .build-plan{max-width:200px}
@@ -74,10 +74,12 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
       const button = document.createElement("button");
       button.textContent = name;
       button.setAttribute("aria-pressed", String(page === name));
-      button.onclick = () => { b.fitOpening=undefined; if(name!=="Draw & pull")b.penFace.cancel(); page = name; main.scrollTop = 0; render(); f.refreshActions(); };
+      button.onclick = () => { b.fitOpening=undefined; if(name==="Pieces")b.clearRoomFocus();else if(name!=="Draw & pull")b.penFace.cancel(); page = name; main.scrollTop = 0; render(); f.refreshActions(); };
       tabs.append(button);
     }
     main.append(tabs);
+    const activeTab=tabs.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if(activeTab)tabs.scrollLeft=activeTab.offsetLeft-tabs.offsetLeft+(activeTab.clientWidth-tabs.clientWidth)/2;
   }
   function show(id: string) {
     const tab = id.startsWith("fg-skin-draw-")?"Draw & pull":id.startsWith("fg-fitting-")?"Pieces":id.startsWith("fg-skin-") ? "Materials" : id.startsWith("fg-room-wall-") ? "Openings" : "Room";
@@ -102,7 +104,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
       const guide=document.createElement("section"),picture=document.createElement("canvas"),tip=document.createElement("p");
       guide.className="build-guide";picture.width=600;picture.height=176;
       shapeGuide(picture.getContext("2d")!,0,0,600);
-      tip.textContent=b.penFace.selected?"Drag the centre to move or an edge to resize.":"Draw on the face, release, then drag up to pull or down to cut.";
+      tip.textContent=b.penFace.selected?"Drag the middle to move or an edge to resize.":"Draw on the face, release, then drag up to pull or down to cut.";
       guide.append(picture);
       grid(guide,named(/^fg-skin-draw-/),"build-two");
       guide.append(tip);main.append(guide);
@@ -110,10 +112,18 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
     }
     if(page==="Pieces"){
       heading.textContent="Room pieces";
-      grid(main,named(/^fg-fitting-/));
-      const tip=document.createElement("p");
-      tip.textContent="Press to fit or remove · Trim follows the walls · The heavy door slides open as you approach";
-      main.append(tip);return;
+      function section(text:string,match:RegExp){
+        const list=named(match);
+        if(!list.length)return;
+        const tip=document.createElement("p");
+        tip.textContent=text;tip.style.margin="6px 0";main.append(tip);
+        grid(main,list);
+      }
+      section("Fit to room · Press again to remove",/^fg-fitting-(skirting|cornice|frames|door)$/);
+      section("Choose a piece, then press a wall",/^fg-fitting-place-/);
+      section("Placed in this room · Choose to edit",/^fg-fitting-existing-/);
+      grid(main,named(/^fg-fitting-edit-/));
+      return;
     }
     const walls=named(/^fg-(skin-face|room-wall-plan)-\d/), flats=named(/^fg-skin-face-[fc]/), sides=named(/^fg-skin-side-/);
     heading.textContent=[selected([...walls,...flats]),selected(sides)].filter(Boolean).map(el=>el!.textContent).join(" · ")||"Build";
@@ -162,7 +172,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
   }
   return { begin, show, arrange, get active() { return active; },get hint(){
     if(host.hidden||!active)return;
-    if(page==="Pieces")return "Choose a fitting for this room";
+    if(page==="Pieces")return "Press a picture to fit the room or place one piece";
     if(page==="Draw & pull")return "Draw a new shape or press one to edit it";
     if(page==="Materials")return "Pick a wall here or on the plan · Choose a finish · Line up at a corner";
     if(page==="Openings")return "Choose a window or passage · Point at the wall to fit it";

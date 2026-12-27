@@ -21,7 +21,7 @@ export function readFittings(b:Block){
 }
 
 type Span=[number,number];
-function split(runs:Span[],a:number,end:number):Span[]{
+export function split(runs:Span[],a:number,end:number):Span[]{
   return runs.flatMap(([lo,hi]):Span[]=>hi<=a||lo>=end?[[lo,hi]]:
     [[lo,Math.min(a,hi)],[Math.max(lo,end),hi]].filter(([x,y])=>y>x) as Span[]);
 }

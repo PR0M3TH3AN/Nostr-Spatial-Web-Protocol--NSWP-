@@ -49,6 +49,7 @@ export class FacePen {
   private edge=0;
   private along=new Vector3();
   private initial=0;
+  private depthAxis?:"along"|"vertical";
   private selection?:{room:number;index:number;cut:FaceCut};
   get selected(){return this.selection;}
   get editing(){return this.mode || this.drag;}
@@ -113,7 +114,7 @@ export class FacePen {
   }
   get drawing(){return !!this.drag;}
   get hint(){
-    if(!this.mode)return this.selection?"Drag centre to move · Drag edge to resize · Surfaces to pull again":undefined;
+    if(!this.mode)return this.selection?"Drag the middle to move · Drag edge to resize · Surfaces to pull again":undefined;
     if(this.outside)return "Outside the face · Release to cancel";
     return this.face&&this.drag!=="draw"?"Drag along the shape or up to pull out · Down to cut in · Esc cancels":
       "Draw "+(this.mode==="Rectangle"?"a rectangle":"a stepped outline")+" on an inside face · Esc cancels";
@@ -143,7 +144,7 @@ export class FacePen {
     if(!this.mode||!faceCuts.open||b?.type!=="room"||b.sketch||b.loft){this.cancel();return false;}
     if(this.face){
       if(this.face.b!==b){this.cancel();return false;}
-      this.drag="depth";this.start.copy(at);
+      this.drag="depth";this.depthAxis=undefined;this.start.copy(at);
       // Measure on a screen-facing plane even when the ray leaves the wall.
       this.along.copy(this.plane.normal).projectOnPlane(view);
       if(this.along.length()<.24)this.along.setScalar(0);else this.along.normalize();
@@ -168,7 +169,11 @@ export class FacePen {
     this.outside=this.drag==="draw"&&(x<t-1||y<a-1||x>u-t+1||y>v-a+1);
     if(this.drag==="depth"){
       const delta=at.clone().sub(this.start),vertical=delta.dot(this.up),along=delta.dot(this.along);
-      const d=Math.abs(along)>Math.abs(vertical)*1.08?along:vertical;
+      if(!this.depthAxis){
+        if(delta.lengthSq()<.02**2)return;
+        this.depthAxis=Math.abs(along)>Math.abs(vertical)?"along":"vertical";
+      }
+      const d=this.depthAxis==="along"?along:vertical;
       const max=Math.min(3000,flatFace(on)?b.h-50:(on.endsWith("X")?b.w:b.d)-2*t-50);
       this.depth=Math.max(-thickness,Math.min(max,this.initial+Math.round(d*40)*25));
     }else if(this.drag==="move"||this.drag==="edge"){

@@ -1,3 +1,5 @@
+import {lampCount} from "./voxel/placed.js";
+import {PlacedLayer} from "./placed-layer.js";
 import {strips} from "./voxel/face-cuts.js";
 import {faceCuts} from "./new-kinds.js";
 import {FacePen} from "./face-pen.js";
@@ -128,7 +130,10 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       float section=ruled(plane*.25,1.65);
       diffuseColor.rgb*=1.-showGuides*(.16*minor+.32*major);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*showGuides);
-      ${building ? `} else if(styleId>2.5){
+      ${building ? `} else if(styleId>6.5){
+        // A door leaf has its own finish. Vertical boards on a timber room.
+        if(surfaceKind>14.5)diffuseColor.rgb*=texture2D(forgeTile,plane.yx*.65).r*1.12;
+      }else if(styleId>2.5){
         vec4 texel=texture2D(forgeTile,plane*.5);
         float shade=styleId<3.5?texel.r:styleId<4.5?texel.g:styleId<5.5?texel.b:texel.a;
         diffuseColor.rgb*=shade*1.16;
@@ -138,12 +143,13 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
     if(coat) shader.fragmentShader=shader.fragmentShader
       .replace("#include <alphamap_fragment>",`
         ${skins?.on?slotGLSL:"int coatSlot=surfaceKind>=8.?8:7;"}
-        float coatWeight=1.;
+        float coatWeight=${building?"styleId>6.5?0.:1.":"1."};
         float coatShade=1.;
         float stackWeight=1.;
         vec2 coatUV=plane;
         float forgeHeight=0.;
         ${layerGLSL}
+        ${building?"if(styleId>6.5)coatSlot=-2;":""}
         ${sampleMaps}
         #include <alphamap_fragment>`)
       .replace("#include <normal_fragment_maps>",`
@@ -911,6 +917,8 @@ export class Blockout {
   private readonly sun = new THREE.DirectionalLight(0xfff2db);
   // The editor can always pick every bulb. Only four slots enter the
   // lighting shader, even with several neighbouring pages resident.
+  private readonly details=new PlacedLayer();
+  private renderLamps:Studio["lights"]=[];
   private readonly bulbs:{position:THREE.Vector3; visible:boolean}[]=[];
   private readonly lights: THREE.PointLight[] = [];
   private readonly ownersLight=new Int16Array(MAX_LIGHTS).fill(-1);
@@ -954,7 +962,7 @@ export class Blockout {
     this.pondFill.visible=false;
     this.pondFill.frustumCulled=false;
     this.pondFill.renderOrder=6;
-    model.add(this.penFace.mesh,this.sketches.mesh,this.preview.mesh,this.pondFill,this.stroke,this.alignment.mesh);
+    model.add(this.details.mesh,this.penFace.mesh,this.sketches.mesh,this.preview.mesh,this.pondFill,this.stroke,this.alignment.mesh);
     model.add(...this.roofs.meshes, this.handles.mesh, this.opening, this.threshold, this.pane, this.ghost);
     this.outline.renderOrder = 5;
     this.boxes.geometry.setAttribute("planCenter",this.planCenter);
@@ -1070,6 +1078,7 @@ export class Blockout {
         if(!step.done)throw Error("Unexpected pause building structures.");
         step.value();
       }
+      this.details.update(s);
       this.structureRevision++;
       this.structureKey=key;
     }
@@ -1173,6 +1182,7 @@ export class Blockout {
     this.lastOverview=overview;
     this.lastEditing=editing;
     this.lastSelected=selected;
+    this.details.viewer(eye,this.masked);
     this.sketches.viewer(eye);
     this.water.crags.viewer(eye);
     let first=Infinity;
@@ -1272,9 +1282,11 @@ export class Blockout {
         const placed=hung??piece;
         planCenter.setXY(i,(placed.x+placed.w/2)/1000,(placed.z+placed.d/2)/1000);
         if(rows)faces.push(...(dressed?.box(piece,six)??noSkins));
-        finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
+        finishKind.setX(i,piece.slide?(slab&&b.profile==="timber"?15:7):surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
         color.setHex(piece.accent ? accent : primary);
-        if(piece.slide)color.setHex(piece.accent?0x46555a:0xb99665);
+        if(piece.slide)color.setHex(b.profile==="timber"
+          ? slab?0x915b37:piece.accent?0xcfaa68:0x3c3834
+          : slab?0x536262:piece.accent?0xd8ac59:0x303b40);
         else if(piece.fitting)color.multiplyScalar(piece.accent?.91:1.3);
         else if (b.profile && piece.accent && !piece.glow && !(b.cuts && piece.support && piece.y>=b.y)) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
         if (b.profile && piece.support && piece.y + piece.h === b.y) color.multiplyScalar(0.72);
@@ -1363,7 +1375,7 @@ export class Blockout {
     wanted.length=0;
     if(multiple){
       for(let i=0;i<this.bulbs.length;i++){
-        const b=this.bulbs[i], l=this.state.lights[i];
+        const b=this.bulbs[i], l=this.renderLamps[i];
         if(!b.visible || !l.power)continue;
         const d=eye?eye.distanceToSquared(b.position):0;
         // Use a little hysteresis so approaching the midpoint of two
@@ -1385,7 +1397,7 @@ export class Blockout {
       else if(!wanted.includes(owner)){
         if(owner>=0 && !overview && this.gains[i]>.1){
           this.gains[i]-=.1;
-          light.intensity=this.gains[i]*this.state.lights[owner].power*scale*scale;
+          light.intensity=this.gains[i]*this.renderLamps[owner].power*scale*scale;
           continue;
         }
         owner=-1;
@@ -1394,7 +1406,7 @@ export class Blockout {
       }
       this.ownersLight[i]=owner;
       if(owner<0){light.intensity=0;continue;}
-      const b=this.bulbs[owner], l=this.state.lights[owner];
+      const b=this.bulbs[owner], l=this.renderLamps[owner];
       light.visible=this.halfExtent===320000 || b.visible;
       light.position.copy(b.position);
       light.color.setHex(l.color);
@@ -1408,8 +1420,10 @@ export class Blockout {
   moreLights(s:Studio){return Math.max(0,this.lightCount(s,true)-this.lights.length);}
   // A new count changes the lighting shaders. On large maps keep the
   // four slots once a bulb arrives, even through an unlit page.
+  get lampTotal(){return this.renderLamps.length;}
   private lightCount(s:Studio,region:boolean){
-    return this.halfExtent===320000 && (s.lights.length || region && this.lights.length) ? MAX_LIGHTS : Math.min(s.lights.length,MAX_LIGHTS);
+    const count=lampCount(s);
+    return this.halfExtent===320000 && (count || region && this.lights.length) ? MAX_LIGHTS : Math.min(count,MAX_LIGHTS);
   }
   private updateLights(s:Studio,changed:boolean,region=false) {
     const count=this.lightCount(s,region);
@@ -1419,17 +1433,18 @@ export class Blockout {
       this.lights.push(light);
       this.model.add(light);
     }
-    this.bulbs.length=s.lights.length;
-    s.lights.forEach((l, index) => {
+    this.renderLamps=[...s.lights,...this.details.lamps];
+    this.bulbs.length=this.renderLamps.length;
+    this.renderLamps.forEach((l, index) => {
       const light = this.bulbs[index]??={position:new THREE.Vector3(),visible:false};
       const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
       light.visible=Number.isFinite(h);
       light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
     });
-    this.lightGuides.update(s.lights,this.bulbs);
+    this.lightGuides.update(s.lights,this.bulbs.slice(0,s.lights.length));
     this.selectLightGuide();
     this.ownersLight.fill(-1);
-    this.assignLights(region||count<s.lights.length?this.lightEye:undefined,this.lastOverview,true);
+    this.assignLights(region||count<this.renderLamps.length?this.lightEye:undefined,this.lastOverview,true);
     if(changed){
       const m=this.boxes;
       m.instanceMatrix.clearUpdateRanges();
@@ -1450,7 +1465,7 @@ export class Blockout {
     this.lastScale = scale;
     if (!this.drawing) this.handleSetup();
     for (let i = 0; i < this.lights.length; i++) {
-      const l = this.state.lights[this.ownersLight[i]];
+      const l = this.renderLamps[this.ownersLight[i]];
       if(!l)continue;
       this.lights[i].intensity = this.gains[i] * l.power * scale * scale;
       this.lights[i].distance = l.range * 0.001 * scale;
@@ -1685,7 +1700,7 @@ export class Blockout {
       }
       // The editor icons have a fixed screen size even at tabletop scale.
       const radius=Math.max(.3,Math.min(4,.012/this.model.scale.x));
-      for (let i = 0; i < this.bulbs.length; i++) {
+      for (let i = 0; i < this.state.lights.length; i++) {
         if(!this.bulbs[i].visible)continue;
         const p = this.bulbs[i].position;
         const dist = o.distanceToSquared(p);
@@ -1698,7 +1713,13 @@ export class Blockout {
     }
     return hit;
   }
-  fitOpening?: (wall:Host|undefined,at:THREE.Vector3)=>void;
+  clearRoomFocus(){
+    this.penFace.cancel();
+    this.fitOpening=undefined;
+    this.wallTarget=undefined;
+    this.highlight();
+  }
+  fitOpening?: ((wall:Host|undefined,at:THREE.Vector3)=>void)&{hint?:string;id?:string};
   begin(at: THREE.Vector3) {
     if(this.tool==="select" && this.penFace.mode){
       if(!this.pick||!this.selectedBlock)return false;
@@ -2151,6 +2172,7 @@ export class Blockout {
     const owners = hide ? changed : this.masked;
     this.masked = hide ? owners : [];
     this.detailSample.invalidate();
+    this.details.viewer(undefined,this.masked);
     this.roofs.mask(owners, hide);
     for (const index of owners) {
       const { start, end, matrix: plan } = this.ranges[index];

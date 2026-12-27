@@ -1,4 +1,4 @@
-import {setFittings} from "./room-pieces.js";
+import {setFittings,setPlaced} from "./room-pieces.js";
 import {roomFittings} from "./new-kinds.js";
 import { normalize, type Recipe } from "./voxel/recipe.js";
 import { faceCuts } from "./new-kinds.js";
@@ -25,6 +25,30 @@ export function furnished(r:Recipe,place:"cabin"|"bunker"){
   if(roomFittings.open){
     setFittings(blocks[0],place==="cabin"?["skirting","door"]:["skirting","cornice","frames"]);
     setFittings(blocks[1],["skirting","cornice","frames"]);
+    if(place==="cabin"){
+      setPlaced(blocks[0],[
+        {kind:"shelf",on:"-Z",u:800,y:1200,length:850},
+        {kind:"shelf",on:"-Z",u:800,y:1750,length:850},
+        {kind:"lamp",on:"-Z",u:5100,y:1650},
+      ]);
+    }else{
+      const s=r.studio!;
+      s.lights=s.lights.filter(l=>l.x!==4200||l.z!==6000);
+      for(const asset of s.models??[])asset.poses=asset.poses.filter(p=>
+        !(p.x===4200&&p.z===6000||p.x===-1080&&p.liftMm===2300));
+      setFittings(blocks[4],["frames","door"]);
+      setPlaced(blocks[1],[
+        {kind:"vent",on:"-Z",u:3600,y:2050},
+        {kind:"plate",on:"-Z",u:1300,y:1500},
+        {kind:"lamp",on:"-Z",u:1300,y:2100},
+      ]);
+      setPlaced(blocks[2],[
+        {kind:"pipe",on:"-X",u:10000,y:2620,length:19000},
+        {kind:"cable",on:"-X",u:10000,y:2050,length:19000},
+        {kind:"edge",on:"-Z",u:0,y:0},
+        {kind:"rail",on:"-Z",u:-1,y:0},
+      ]);
+    }
   }
   return normalize(r);
 }

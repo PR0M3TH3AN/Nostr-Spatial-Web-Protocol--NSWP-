@@ -238,3 +238,34 @@ it("opens a separate wrist page for drawing from the room materials",async()=>{
     expect(t.b.penFace.mode).toBe("Rectangle");
   }finally{faceCuts.open=false;}
 });
+
+import {roomFittings} from "../src/new-kinds.js";
+it.each([false,true])("places and changes a single shelf with the room tools, wrist %s",async xr=>{
+  roomFittings.open=true;
+  try{
+    const t=tools();
+    t.point([4,2,4],[1,0,0]);
+    t.f.inXR=xr;
+    const wrist=new Wrist(t.f),rows=wrist.rows(...t.rows.values());
+    if(xr)wrist.open("pieces");
+    const press=async(id:string)=>{
+      const action=rows.find(a=>a.id==="fg-fitting-"+id)!;
+      expect(action.hidden?.()).toBeFalsy();
+      await action.act();
+    };
+    await press("place-shelf");
+    expect(t.b.wallTarget).toBeUndefined();
+    expect(t.b.fitOpening?.hint).toContain("shelf");
+    t.point([4,2.37,4],[1,0,0]);
+    expect(t.b.fitOpening).toBeUndefined();
+    expect(t.b.selectedBlock?.placed).toEqual([{kind:"shelf",on:"+X",u:2000,y:1350,length:1000}]);
+    await press("existing-0");await press("edit-more");
+    await press("edit-move");
+    t.point([4,2.61,4],[0,0,-1]);
+    expect(t.b.selectedBlock?.placed).toEqual([{kind:"shelf",on:"-Z",u:3000,y:1600,length:1250}]);
+    await press("existing-0");await press("edit-remove");
+    expect(t.said).toEqual([]);
+    expect(t.b.selectedBlock?.placed).toBeUndefined();
+    expect(t.changes).toHaveLength(4);
+  }finally{roomFittings.open=false;}
+});

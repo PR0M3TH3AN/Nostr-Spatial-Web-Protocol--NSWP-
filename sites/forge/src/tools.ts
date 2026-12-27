@@ -1,3 +1,4 @@
+import {names as placedNames} from "./voxel/placed.js";
 import {labels as fittingNames} from "./room-pieces.js";
 import { wallName, openingPicture, pointedOpening } from "./room-plan.js";
 import { MAX_KNOTS } from "./voxel/sketch.js";
@@ -87,7 +88,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint lifts · Violet rotates." : "Gold reshapes · Blue pulls an edge · Mint lifts · Violet rotates.") : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
-          ? b.state.lights.length + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
+          ? b.lampTotal + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
           : f.mode==="erode" && f.transport ? "Drag across a slope. Release to move sediment. Use short strokes for detail."
           : f.mode==="erode" ? "Drag to shape the ground. Enable paint to expose earth and rock."
           : b.tool==="plant" ? "Tap or drag on open ground. Switch plants or erase a patch. Undo restores the whole stroke."
@@ -366,7 +367,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
               if(pick===b.pick && b.selectedBlock?.openings?.filter(o=>o.wall===on).length===n+1)focusWall(on,n);
             });
           };
-          c.say("Point at the wall to fit the "+key+".");
+          c.add();
           return;
         }
         const w=wall(),n=cuts().length;
@@ -379,7 +380,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       }});
   add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:()=>{
       const p=b.selectedBlock;
-      const pieces=p?.fittings?.filter(k=>k!=="door"||wall()===front(p)).map(k=>fittingNames[k]);
+      const pieces=[...(p?.fittings??[]).filter(k=>k!=="door"||wall()===front(p!)).map(k=>fittingNames[k]),
+        ...new Set(p?.placed?.filter(q=>q.on===wall()).map(q=>placedNames[q.kind]))];
       return "Remove this wall"+(pieces?.length?" · Affects "+pieces.join(", "):"");
     },
     act:async()=>{

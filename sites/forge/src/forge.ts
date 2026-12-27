@@ -3171,7 +3171,7 @@ export class Forge {
       panel: this.panel,
       entrance: this.markers?.mesh.visible ? this.arrival?.message : undefined,
       blocks: this.blockout.state.blocks.length,
-      lights: this.blockout.state.lights.length,
+      lights: this.blockout.lampTotal,
       radiusM: this.radiusM,
       brushCurve:this.curveLabel, brushCore:this.profile.core,
       chunks: this.stats.chunks,

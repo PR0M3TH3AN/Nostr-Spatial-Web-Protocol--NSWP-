@@ -15,8 +15,8 @@ export function lakeside(): Recipe {
   s.paint = {
     ...original, gray: 0x978373, orange: 0x997250,
     finishes: {
-      gray: { pattern: "wood", mix: 35, tint: 0x685849, bump: 18, rough: 74 },
-      orange: { pattern: "wood", mix: 51, tint: 0x684735, rough: 62 },
+      gray: { pattern: "grain", mix: 23, tint: 0x685849, bump: 18, rough: 74 },
+      orange: { pattern: "grain", mix: 32, tint: 0x684735, rough: 62 },
       cobble: { color: 0x929084, pattern: "clouds", tint: 0x504f47, mix: 63, bump: 48 },
       sidewalk: { color: 0xffe3b3, pattern: "clouds", mix: 12, rough: 85 },
     },

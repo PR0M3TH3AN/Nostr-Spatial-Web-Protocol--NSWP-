@@ -98,6 +98,8 @@ async function run(device) {
     assert.equal(await cuts(),4,"Build with node sites/forge/build.mjs --fittings");
     const fittings=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].fittings);
     assert.deepEqual(await fittings(),["skirting","door"],"Build with node sites/forge/build.mjs --fittings");
+    const placed=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].placed.map(p=>p.kind));
+    assert.deepEqual(await placed(),["shelf","shelf","lamp"]);
     if (xr) {
       await page.evaluate(() => window.__xr.position.set(0, 1.6, 0));
       if (!await page.evaluate(() => window.__nswpTest.state.xr === "presenting")) await tool("VR");
@@ -192,6 +194,16 @@ async function run(device) {
       await tool("Surfaces");
       await press(panel.locator(".build-tabs").getByText("Pieces",{exact:true}));
       await shot("06-pieces");
+      assert.equal(await page.evaluate(()=>!!window.__forge.theForge().blockout.wallTarget),false);
+      await press(action("fg-fitting-place-shelf"));
+      await press(panel.getByRole("button",{name:"Close",exact:true}));
+      await aim(-4.8,1.65,-1.2);
+      assert.deepEqual(await placed(),["shelf","shelf","lamp","shelf"]);
+      await shot("06-added-shelf");
+      await tool("Undo");
+      assert.deepEqual(await placed(),["shelf","shelf","lamp"]);
+      await tool("Surfaces");
+      await press(panel.locator(".build-tabs").getByText("Pieces",{exact:true}));
       await press(action("fg-fitting-door"));
       await press(action("fg-fitting-frames"));
       assert.deepEqual(await fittings(),["skirting","frames"]);
@@ -215,8 +227,14 @@ async function run(device) {
       await load("bunker-cuts");
       await stand(4.5, 5.65, 65, -3, 0);
       await shot("09-guard");
+      await stand(4.8, 7.2, 0, 4, 0);
+      await shot("09a-guard-light");
+      await stand(-5, -1, -90, -5, 0);
+      await shot("09b-steel-door");
       await stand(0, -4, 35, -4, 0);
       await shot("10-corridor");
+      await stand(0,-15.4,0,-34,0);
+      await shot("11-stairs");
     }
     assert.deepEqual(errors, []);
     const seconds=(Date.now()-started)/1000;
@@ -297,6 +315,15 @@ async function handTrial(page, shot, path) {
   });
   assert.ok(png);
   writeFileSync(path("04-wrist"), Buffer.from(png.split(",")[1], "base64"));
+  await pull("Pieces ›");
+  await shot("04-pieces");
+  await pull("Shelf");
+  await wrist(false);
+  await pull([-4.8,1.65,-1.2]);
+  assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].placed.length),4);
+  await shot("04-shelf");
+  await wrist(true);
+  await pull("Surfaces");
   await pull("Draw & pull ›");
   await shot("04-pull-tools");
   await pull("Rectangle");

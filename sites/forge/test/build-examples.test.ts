@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { Group, InstancedMesh, Scene } from "three";
+import { Group, InstancedMesh, Mesh, Scene } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { applyEdit, difference } from "../src/collaboration.js";
 import { finishFace } from "../src/room-material.js";
@@ -19,6 +19,9 @@ function build(r: Recipe) {
   b.apply(r.studio!);
   let draws = 0, triangles = 0;
   group.traverseVisible(m => {
+    if(m instanceof Mesh && m.name==="forge-room-pieces"){
+      draws++;triangles+=m.geometry.drawRange.count/3;
+    }
     if (!(m instanceof InstancedMesh) || !m.count) return;
     draws++;
     triangles += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3 * m.count;
@@ -111,7 +114,7 @@ it.each([["cabin-cuts",3,912],["bunker-cuts",2,3624]] as const)("counts the fini
 });
 
 import {roomFittings} from "../src/new-kinds.js";
-it.each([["cabin-cuts",3,1572],["bunker-cuts",2,4608]] as const)("counts room fittings in %s",async(name,draws,triangles)=>{
+it.each([["cabin-cuts",4,1896],["bunker-cuts",3,7208]] as const)("counts room fittings in %s",async(name,draws,triangles)=>{
   try{
     roomFittings.open=faceCuts.open=true;
     const {recipe}=await opening(new URL("https://forge.test/?example="+name));

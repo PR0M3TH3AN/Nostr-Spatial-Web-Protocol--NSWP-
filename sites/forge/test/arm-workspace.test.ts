@@ -178,3 +178,18 @@ it("fits the cabin plan, drawing tools and eight room looks before scrolling", (
     }
   } finally { vi.unstubAllGlobals(); }
 });
+it("fits both rows of placed piece pictures on the wrist with the four room fittings",()=>{
+  const f={panel:"build",editing:true,blockout:{tool:"select",alignment:{mode:"Magnet"}},view:{active:false},previewMode:{mode:"game"}} as unknown as Forge;
+  const ids=["skirting","cornice","frames","door",...["shelf","pipe","cable","lamp","vent","plate","edge","rail"].map(k=>"place-"+k)];
+  const items=ids.map(id=>({id:"fg-fitting-"+id,label:id,picture:()=>({})}));
+  const drawImage=vi.fn();
+  const g=new Proxy({drawImage,measureText:()=>({width:10})},{get:(o,k)=>Reflect.get(o,k)??(()=>{})}) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D",class {});
+  try{
+    const {rows,viewport}=armWorkspace(f,false,"pieces").draw(g,{items} as unknown as UiSectionView,"",0,()=>({left:0,wide:1}));
+    expect(drawImage).toHaveBeenCalledTimes(12);
+    expect(rows).toHaveLength(12);
+    expect(new Set(rows.map(r=>r.y)).size).toBe(3);
+    expect(rows.every(r=>r.y+r.h<=viewport.y+viewport.h)).toBe(true);
+  }finally{vi.unstubAllGlobals();}
+});
