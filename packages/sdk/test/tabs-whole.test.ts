@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wholeTabShown, wholeTabsBand } from "../src/ui/tabs-whole.js";
+import { tabMovedAway, type TabStands, wholeTabShown, wholeTabsBand } from "../src/ui/tabs-whole.js";
 
 // The menu's tab strip shows only whole tabs (BitPortal's stranger walk, 2026-12-16: "Travel, You, Room, Pe…" by the
 // arrow at 375 wide read as broken, not as more that way).
@@ -21,5 +21,16 @@ describe("the tab strip's band of whole tabs", () => {
   it("leaves the whole width where nothing is cut, or where no whole tab would be left", () => {
     expect(wholeTabsBand(tabs.slice(0, 3), 0, 300, { left: false, right: false }, 40)).toEqual({ from: 0, to: 300 });
     expect(wholeTabsBand([{ x: 0, w: 400 }], 0, 300, { left: false, right: true }, 40)).toEqual({ from: 0, to: 300 });
+  });
+  it("knows the open tab that a new layout took out of sight from one the visitor slid away", () => {
+    const was: TabStands = { id: "bag", x: 200, w: 80, wide: 300, seen: true };
+    const out = { ...was, seen: false };
+    for (const laid of [{ x: 260 }, { w: 100 }, { wide: 180 }]) expect(tabMovedAway(was, { ...out, ...laid })).toBe(true);
+    // Slid along: the tab stands where it stood. Slid away before, still there to see, another tab, or nothing before.
+    expect(tabMovedAway(was, out)).toBe(false);
+    expect(tabMovedAway(out, { ...out, x: 260 })).toBe(false);
+    expect(tabMovedAway(was, { ...was, x: 260 })).toBe(false);
+    expect(tabMovedAway(was, { ...out, id: "you", x: 260 })).toBe(false);
+    expect(tabMovedAway(null, out)).toBe(false);
   });
 });

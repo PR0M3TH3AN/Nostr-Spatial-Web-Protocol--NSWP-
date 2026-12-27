@@ -583,6 +583,42 @@ describe("the strip of tabs as the menu comes up", () => {
     }
   });
 
+  it("keeps the open tab in sight as the text grows and shrinks, and leaves a strip slid away from it alone", () => {
+    try {
+      let font = "";
+      const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 0.6 * Number(/([\d.]+)px/.exec(font)?.[1] ?? 13) }) : /Gradient$/.test(String(key)) ? () => ({ addColorStop() {} }) : () => g), set: (_t, key, v) => (key === "font" && (font = String(v)), true) });
+      vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+      vi.stubGlobal("Path2D", class {});
+      const c = busy();
+      const d = createMenuDrawing(c, { width: SHEET_LOOK.sheet.wide });
+      const ids = c.view().sections.map((s) => s.id);
+      let slid = 0;
+      for (const id of ids) {
+        c.setTheme({ scale: 1 });
+        d.openOn(id);
+        d.paint();
+        for (const scale of [1.25, 1, 1.25]) {
+          const before = d.tabsScroll;
+          c.setTheme({ scale });
+          d.paint();
+          expect(inSight(d), `${id} at ${scale}`).toContain(`tab:${id}`);
+          if (d.tabsScroll !== before) slid++;
+        }
+      }
+      expect(slid).toBeGreaterThan(0);
+      d.openOn(ids[0]!);
+      d.paint();
+      d.tabsScroll = 400;
+      d.paint();
+      expect(inSight(d)).not.toContain(`tab:${ids[0]}`);
+      c.setTheme({ scale: 1 });
+      d.paint();
+      expect(d.tabsScroll).toBe(400);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("brought up on a tab further along, that tab is in sight, the second time as the first", () => {
     try {
       const d = drawing(SHEET_LOOK.sheet.wide);

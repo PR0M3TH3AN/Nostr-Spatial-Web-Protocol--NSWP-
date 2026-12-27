@@ -37,7 +37,7 @@ import { barWheel, overWorld } from "./bar-wheel.js";
 import { startingForm } from "../form.js";
 import { MARK } from "./mark.js";
 import { alpha as a, FAINT_KEY, lengths, scrollMore, SHEET_LOOK as LOOK } from "./sheet-look.js";
-import { wholeTabsBand } from "./tabs-whole.js";
+import { tabMovedAway, type TabStands, wholeTabShown, wholeTabsBand } from "./tabs-whole.js";
 
 /** The mark's own numbers, as the menu's styles take them (ui/mark.ts): the one shape, drawn from one place. */
 const T = MARK.tile;
@@ -421,7 +421,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line.far .track { flex: 0 0 100%; height: ${LOOK.far.bar}px; border-radius: ${LOOK.far.bar / 2}px; overflow: hidden; background: rgba(var(--ink), ${a(LOOK.far.track)}); }
 .line.far .track i { display: block; height: 100%; width: calc(var(--f, 0) * 100%); border-radius: inherit; background: rgb(var(--accent)); transition: width .3s ease-out; }
 .line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
-:host(:not(.moving)) .line.far.unknown .track i { width: 100%; opacity: .5; }
+:host(:not(.moving)) .line.far.unknown .track i { width: 100%; border-radius: 0; opacity: ${LOOK.far.still}; background: repeating-linear-gradient(90deg, rgb(var(--accent)) 0 ${LOOK.far.dash[0]}px, transparent ${LOOK.far.dash[0]}px ${LOOK.far.dash[0] + LOOK.far.dash[1]}px); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
@@ -796,7 +796,32 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   let tabsShowing = "";
   /** What the card at the head of the list was last about, so a new one takes the list back to its top. */
   let cardShown = "";
+  /** The open tab, as it last stood in the strip while the menu was up. */
+  let tabStood: TabStands | null = null;
+  const openTab = () => tabs.querySelector('[aria-selected="true"]') as HTMLElement | null;
+  const bringTab = (chosen: HTMLElement) => {
+    // Clear of the arrows at either end. (The strip is what its tabs are placed in, so these are along it.)
+    const clear = LOOK.tabs.clear;
+    const left = chosen.offsetLeft - clear;
+    const right = chosen.offsetLeft + chosen.offsetWidth + clear - tabs.clientWidth;
+    if (tabs.scrollLeft > left) tabs.scrollLeft = Math.max(0, left);
+    else if (tabs.scrollLeft < right) tabs.scrollLeft = right;
+  };
   const tendTabs = () => {
+    const band = markTabs();
+    const chosen = openTab();
+    // Put away, every width is nought: how it stood before is what counts when it is up again.
+    if (!chosen || !tabs.clientWidth) return;
+    const at = { x: chosen.offsetLeft, w: chosen.offsetWidth };
+    const now = { id: chosen.dataset.tab ?? "", ...at, wide: tabs.clientWidth, seen: wholeTabShown(at, tabs.scrollLeft, band) };
+    const away = tabMovedAway(tabStood, now);
+    tabStood = now;
+    if (!away) return;
+    bringTab(chosen);
+    tabStood.seen = wholeTabShown(at, tabs.scrollLeft, markTabs());
+  };
+  /** The arrows and the fade at either end, as the strip stands now. Returns the part of it that shows. */
+  const markTabs = (): { from: number; to: number } => {
     const most = tabs.scrollWidth - tabs.clientWidth;
     tabsBack.hidden = tabs.scrollLeft <= 6;
     tabsOn.hidden = most <= 6 || tabs.scrollLeft >= most - 6;
@@ -806,13 +831,14 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     if (!more.left && !more.right) {
       tabs.style.removeProperty("mask-image");
       tabs.style.removeProperty("-webkit-mask-image");
-      return;
+      return { from: 0, to: tabs.clientWidth };
     }
     const all = [...tabs.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.classList.contains("tab"));
     const band = wholeTabsBand(all.map((c) => ({ x: c.offsetLeft, w: c.offsetWidth })), tabs.scrollLeft, tabs.clientWidth, more, LOOK.tabs.more.width);
     const mask = `linear-gradient(90deg, transparent ${band.from}px, #000 ${band.from}px, #000 ${band.to}px, transparent ${band.to}px)`;
     tabs.style.setProperty("mask-image", mask);
     tabs.style.setProperty("-webkit-mask-image", mask);
+    return band;
   };
   const slideTabs = (by: number) => tabs.scrollBy({ left: by * Math.max(120, tabs.clientWidth * 0.6), behavior: controls.theme.motion ? "smooth" : "auto" });
   tabsBack.addEventListener("click", () => slideTabs(-1));
@@ -2339,22 +2365,16 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
         return el("button", { class: "tab", type: "button", role: "tab", "data-tab": s.id, "aria-selected": String(s.id === section), tabindex: s.id === section ? "0" : "-1" }, icon(s.icon), s.label);
       }),
     );
-    // The section that is up is brought into sight when it is chosen or the menu comes up, and not otherwise: a
-    // strip the visitor has slid along stays where they left it. The arrows say which way there is more.
+    // The section that is up is brought into sight when it is chosen or the menu comes up, and where the strip was laid
+    // out anew under it (`tendTabs`). A strip the visitor has slid along stays where they left it. The arrows say which
+    // way there is more.
     const showing = open ? section : "";
     const bring = showing !== tabsShowing;
     tabsShowing = showing;
     // Measured once the menu has been laid out: asked for now, while it may still be put away, every width is nought.
     requestAnimationFrame(() => {
-      const chosen = tabs.querySelector('[aria-selected="true"]') as HTMLElement | null;
-      if (bring && open && chosen) {
-        // Clear of the arrows at either end. (The strip is what its tabs are placed in, so these are along it.)
-        const clear = 46;
-        const left = chosen.offsetLeft - clear;
-        const right = chosen.offsetLeft + chosen.offsetWidth + clear - tabs.clientWidth;
-        if (tabs.scrollLeft > left) tabs.scrollLeft = Math.max(0, left);
-        else if (tabs.scrollLeft < right) tabs.scrollLeft = right;
-      }
+      const chosen = openTab();
+      if (bring && open && chosen) bringTab(chosen);
       tendTabs();
     });
     const current = view.sections.find((s) => s.id === section);

@@ -4,9 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu's open tab stays in sight when the text size changes** with the menu up, or when the row of tabs is laid out anew in another way. A row
+  of tabs somebody slid along themselves still stays where they left it.
 - **A row that only shows how far something is** (`progress` on a `kind: "line"` row; NSWP-02). A label and a bar, at a desk, on a phone, in the
   headset and in the menu of a client above: nothing on it can be pressed, pointed at or moved, and a screen reader hears it as progress. 0 to 1, or
-  `null` while nobody knows how far; then a light goes along the bar, and stands still with less motion. An older kit or client shows the words alone.
+  `null` while nobody knows how far; then a light goes along the bar, or, with less
+  motion, short dashes stand along all of it. An older kit or client shows the words alone.
 - **The Forge:** the turn ring around a chosen room no longer covers the room's own gold dots: pulling a wall widens the room instead of turning it. Delete names a chosen library plant by its name.
 - **Forge: corners in rooms and beside buildings are shaded softly** (`sites/forge/src/shade.ts`). A dark band used to run along every edge, also in lamplight. **Contact shadows** still sets how much.
 - **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.
