@@ -4,6 +4,12 @@
 
 > And we need a way of planing or designing the game loop he talks about in our engine. This might involve our game director, NPC, Triggers (like volumes or buttons or other env triggers), we also need to think about how overworld maps might work. In-game logic like crafting progressions or menus, charactor stats or other in-game  logic might work in our engine.
 
+The owner, the same day:
+
+> keep in mind that not every game will need cross world maps, or crafting or character stats or progression stuff.
+
+So every piece is a choice: a world without them shows, loads and saves nothing of them, and one world alone is a whole game.
+
 **State** · design begun 2026-12-27, in the same session as the layers. [Signal Ridge](../plans/forge-open-world-review.html) illustrates a loop. Its story is an example. [Design and existing code](../plans/forge-open-world.md) separate reusable pieces from proposed work.
 
 **Who** · Forge gameplay, Director, characters and VR editor. Kit owners generalize reusable [game UI](forge-game-ui-editor.md) actions and meters. BitBrowser keeps the visitor’s controls and Arch available.
