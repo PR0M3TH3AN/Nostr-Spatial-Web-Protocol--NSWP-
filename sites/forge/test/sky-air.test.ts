@@ -169,3 +169,48 @@ it("honours reversals while loading without losing a different press or leaking 
   await old;
   expect(next.skyPreview).toBeUndefined();
 });
+
+it("adds sky fill only in an active low-sun preview and leaves the old scene, noon and night alone",async()=>{
+  const {s,a,fill,sun,apply,step,b,kit}=rig();
+  s.fill=78;
+  b.soil=()=>4000;
+  for(const minutes of [423,1017,720,0]){
+    s.atmosphere.minutes=minutes;
+    apply();
+    const base=fill.intensity, direct=sun.intensity;
+    await a.setSkyEffect("valley",true);
+    for(let i=0;i<4;i++)step();
+    expect(sun.intensity).toBe(direct);
+    if(minutes===423 || minutes===1017)expect(fill.intensity).toBeGreaterThan(2*base);
+    else expect(fill.intensity).toBe(base);
+    const u=a.skyPreview!.uniforms;
+    expect(u.valleyExtent.value).toBe(32);
+    expect(u.valley.value.x).toBe(1);
+    a.skyPreview!.step(kit,b,0,false,true);
+    expect(u.valleyExtent.value).toBe(0);
+    a.update(0,true,false,true);
+    expect(fill.intensity).toBe(base);
+    a.update(0,true,false,false);
+    await a.setSkyEffect("valley",false);
+    expect(fill.intensity).toBe(base);
+  }
+});
+
+it("holds the heaviest rain for a selected storm comparison and returns to the same point in the passage",async()=>{
+  const {a,b,step}=rig();
+  await a.setSkyEffect("front",true);
+  step(4);
+  const gust=b.wind.front, line=a.skyPreview!.uniforms.stormLine.value.clone();
+  const hold=a.holdSkyTest();
+  await hold.ready;
+  hold.show(false);
+  expect(step(7)).toBeUndefined();
+  expect(b.wind.front).toBe(0);
+  hold.show(true);
+  expect(step(7)?.amount).toBe(90);
+  expect(step(7)?.amount).toBe(90);
+  hold.release();
+  expect(step()).toBeUndefined();
+  expect(b.wind.front).toBe(gust);
+  expect(a.skyPreview!.uniforms.stormLine.value).toEqual(line);
+});

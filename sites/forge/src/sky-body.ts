@@ -64,6 +64,7 @@ export class CloudSheet {
   private slice = 0;
   private readonly wanted = new T.Vector4();
   swaps = 0;
+  draws = 0;
   constructor(tile: T.Texture) {
     this.uniforms.sourceSky.value=tile;
     this.plane.frustumCulled=false;
@@ -91,6 +92,7 @@ export class CloudSheet {
       this.write.scissor.set(0,16*this.slice,256,16);
       renderer.setRenderTarget(this.write);
       renderer.render(this.scene,this.camera);
+      this.draws++;
     } finally {
       renderer.setRenderTarget(target,face,level);
       renderer.autoClear=auto;

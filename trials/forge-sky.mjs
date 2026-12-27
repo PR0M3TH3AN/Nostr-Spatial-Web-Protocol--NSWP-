@@ -121,7 +121,7 @@ try {
       const gpuMs = gpu.take();
       gpu.stop();
       const u = f.kit.scene.getObjectByName("forge-daylight").material.uniforms;
-      return { root: f.root, sun: b.atmosphere.reading().sunPower, glint: b.water.sunlight.w,
+      return { root: f.root, sun: b.atmosphere.reading().sunPower, fill:b.atmosphere.reading().fillPower, glint: b.water.sunlight.w,
         pose: f.camera.matrixWorld.toArray(), eyes: window.__nswpTest.drawn().views, mask: u.cloudMask.value.toArray(),
         style:u.cloudStyle.value, gpuMs, readings };
     },duration);
@@ -350,7 +350,18 @@ try {
       };
     });
     const shots=[];
+    let original;
+    if(name==="hill-low"){
+      original=await page.evaluate(async()=>{
+        const a=window.__forge.theForge().blockout.atmosphere;
+        await a.setCloudShadows(false);
+        return {name:"hill-low-original",fill:a.reading().fillPower};
+      });
+      results.push(original);
+      await shot(original.name);
+    }
     const flat=timed ? await take(name+"-flat",true,850) : null;
+    if(original)assert.ok(flat.fill>2*original.fill,"Low sunlight should lift the land from the sky");
     for(const mode of ["billows","towers"]){
       await page.evaluate(mode=>window.__forge.theForge().blockout.atmosphere.setSkyEffect(mode,true),mode);
       await page.waitForFunction(mode=>{
@@ -389,6 +400,12 @@ try {
   await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("valley",true));
   await page.waitForFunction(()=>window.__forge.theForge().blockout.atmosphere.skyPreview.uniforms.valley.value.x>0);
   await shot("moor-on");
+  const rim=await page.evaluate(()=>{
+    const b=window.__forge.theForge().blockout;
+    return {width:b.halfExtent/500,extent:b.atmosphere.skyPreview.uniforms.valleyExtent.value};
+  });
+  assert.equal(rim.extent*2,rim.width);
+  results.push({name:"moor-edge",...rim});
   await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("valley",false));
   await compareDay("below",await lookout("below",[[18,9],[21,6],[16,12]],21));
   await page.evaluate(()=>{
@@ -405,10 +422,34 @@ try {
     const sample=await page.evaluate(()=>{
       const b=window.__forge.theForge().blockout, a=b.atmosphere.skyPreview;
       return {sun:b.atmosphere.reading().sunPower,gust:b.wind.front,flash:a.uniforms.stormFlash.value,
-        rain:b.weather.batch?.mesh.visible,rumble:a.rain.sound};
+        rain:b.weather.batch?.mesh.visible,rumble:a.rain.sound,fill:b.atmosphere.reading().fillPower,
+        instances:b.weather.batch?.mesh.geometry.instanceCount,velocity:a.streaks.uniforms.velocity.value.toArray(),
+        rings:a.streaks.uniforms.hits.value.filter(v=>v.w>=0).length};
     });
     results.push({name,...sample});
   }
+  // Look across the east bank of the pond. Include flat wet soil and water
+  // in one picture. Time here is for wetting the soil, outside any timed run.
+  await page.evaluate(()=>{
+    window.__nswpTest.teleport(11.45,-3.5);
+    window.__forge.theForge().blockout.atmosphere.skyPreview.phase=13;
+  });
+  await face(90,-39);
+  await page.waitForFunction(()=>{
+    const a=window.__forge.theForge().blockout.atmosphere.skyPreview;
+    return a.streaks.wetTime>=1.4 && a.streaks.uniforms.hits.value.some(h=>h.w>=0);
+  },null,{timeout:4500});
+  await shot("front-wet");
+  const wet=await page.evaluate(()=>{
+    const f=window.__forge.theForge(), b=f.blockout, a=b.atmosphere.skyPreview;
+    const hits=a.streaks.uniforms.hits.value.filter(h=>h.w>=0);
+    const water=hits.filter(h=>b.water.surfaceLevel(h.x*1000,h.z*1000)>(b.soil(h.x*1000,h.z*1000)??-Infinity));
+    return {water:water.length,ground:hits.length-water.length,instances:b.weather.batch.mesh.geometry.instanceCount,
+      batches:f.kit.scene.children.filter(m=>m.visible && m.name==="forge-weather").length};
+  });
+  results.push({name:"front-wet",...wet});
+  assert.equal(wet.batches,1);
+  assert.ok(wet.instances>420 && wet.instances<=(xr?1407:2444));
   await page.evaluate(()=>window.__forge.theForge().blockout.atmosphere.setSkyEffect("front",false));
   // A real river and ridge at dawn. Reenter the simulated headset on the new page.
   await page.goto(origin+"/?recipe=/split-falls.json",{timeout:15000});
@@ -445,6 +486,20 @@ try {
   await shot("hill-clear");
   await face(hill.yaw,16);
   await compareDay("hill",hill);
+  // Exercise the real speed row and immediate stop. A full timed run is
+  // separate so it does not eat the time for the pictures.
+  const row="fg-access-test-map-sky";
+  await press(row);
+  await page.waitForFunction(()=>{
+    const f=window.__forge.theForge();
+    return !!f.sceneFrame && f.blockout.atmosphere.holdClouds;
+  });
+  await press(row);
+  await page.waitForFunction(()=>{
+    const f=window.__forge.theForge(), a=f.blockout.atmosphere;
+    return !f.sceneFrame && !a.holdClouds && a.cloudShadows && !a.skyPreview.active;
+  });
+  results.push({name:"sky-speed-stop",restored:true});
   assert.deepEqual(errors, []);
 } finally {
   writeFileSync(file("readings.json"), JSON.stringify({ device, elapsedMs: Date.now()-started, errors, results }, null, 2));

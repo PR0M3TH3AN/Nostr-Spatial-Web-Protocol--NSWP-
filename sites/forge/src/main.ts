@@ -549,7 +549,7 @@ void startWorld({
         const active=climate&&(!climate.channel||forge.displays.signals.active(climate.channel));
         const storm=b.atmosphere.skyPreview?.step(kit,b,dt,forge.busyDrawing,forge.view.active);
         b.wind.update(kit,dt,b.planting,forge.view.active,b.water.submerged,b.state.sounds);
-        b.weather.update(kit,dt,storm??(active?climate:undefined),b,forge.view.active||b.water.submerged,forge.groundOffset,!!storm);
+        b.weather.update(kit,dt,storm??(active?climate:undefined),b,forge.view.active||b.water.submerged,forge.groundOffset,storm?b.atmosphere.skyPreview?.streaks:undefined,forge.busyDrawing);
         b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,
           b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
         // The room can be ready while the arrival doors still cover the view.

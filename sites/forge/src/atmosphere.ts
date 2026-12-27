@@ -263,6 +263,37 @@ export class Atmosphere {
     if (on && !this.clouds) return this.prepareSky();
     this.updateClouds();
   }
+  /** Compare the visitor's selection against the unmodified sky. Leave
+   * ordinary sun shadows alone. A world change cancels pending loads. */
+  holdSkyTest() {
+    const epoch=this.generation, objects=this.shadowsHere;
+    const demo=!(this.previewClouds || this.skyPreview?.active || this.pendingSky?.size);
+    const ready=demo
+      ? Promise.all([this.setCloudShadows(true),this.setSkyEffect("billows",true)])
+      : this.clouds ? Promise.resolve() : this.prepareSky();
+    const shade=this.previewClouds, banks=this.skyEffectOn("billows"), towers=this.skyEffectOn("towers");
+    const mist=this.skyEffectOn("valley"), storm=this.skyEffectOn("front");
+    const show=(on:boolean)=>{
+      if(this.skyPreview)this.skyPreview.testRain=storm && on;
+      this.holdClouds=!on;
+      this.updateClouds();
+    };
+    return {
+      ready, shade, banks, towers, mist, storm, show,
+      same:()=>epoch===this.generation && objects===this.shadowsHere && shade===this.previewClouds &&
+        banks===this.skyEffectOn("billows") && towers===this.skyEffectOn("towers") &&
+        mist===this.skyEffectOn("valley") && storm===this.skyEffectOn("front"),
+      release:()=>{
+        if(demo && epoch===this.generation){
+          void this.setCloudShadows(false);
+          void this.setSkyEffect("billows",false);
+        }
+        this.holdClouds=false;
+        if(this.skyPreview)this.skyPreview.testRain=false;
+        this.updateClouds();
+      },
+    };
+  }
   /** Ground can switch from plain to painted in place, without adding a mesh. */
   cloudGround(m: T.Material) { this.clouds?.receive(m); }
 
@@ -276,7 +307,14 @@ export class Atmosphere {
     const gain = this.clouds.update(this.eye, u.sunDir.value, u.skyLight.value.z, u.formation.value, u.drift.value, cover, this.previewClouds);
     this.clouds.reflect(this.reflectedDrift.value);
     this.sun.intensity = this.fullSun * gain;
-    this.fill.intensity = this.fullFill * (1 - .35 * air.darkness(this.eye)) + air.uniforms.stormFlash.value * .85;
+    // Near sunrise the sun grazes horizontal surfaces. Let the hemisphere
+    // light the land in proportion to the bright sky, even under cloud.
+    const y = u.sunDir.value.y;
+    const daylight = (this.previewClouds || air.active) && !this.holdClouds && !this.underwater &&
+      this.state?.atmosphere && !this.state.atmosphere.space;
+    const low = daylight ? T.MathUtils.smoothstep(y, -.055, .13) * (1 - T.MathUtils.smoothstep(y, .24, .62)) : 0;
+    const dark = air.darkness(this.eye);
+    this.fill.intensity = this.fullFill * (1 + 1.38 * low * (1 - dark) - .35 * dark) + air.uniforms.stormFlash.value * .85;
     this.sunlight.w = this.state?.atmosphere ? Math.min(1, this.fullSun * .65) * gain : -1;
   }
   private place() {
@@ -375,13 +413,13 @@ export class Atmosphere {
   holdStart() {
     const kept = this.shadowsHere, preview = this.previewClouds;
     this.holdClouds = true;
-    this.updateClouds();
+    if (this.clouds) this.updateClouds();
     let held = (this.shadowsHere = undefined) as boolean | undefined;
     const same = () => this.shadowsHere === held && preview === this.previewClouds;
     return { same, show: (on: boolean) => { held = this.shadowsHere = on; }, release: () => {
       if (this.shadowsHere === held) this.shadowsHere = kept;
       this.holdClouds = false;
-      this.updateClouds();
+      if (this.clouds) this.updateClouds();
     } };
   }
   /** Whether the sun's shadows were in the last picture. */
