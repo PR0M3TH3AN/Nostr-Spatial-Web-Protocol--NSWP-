@@ -3,7 +3,7 @@ import type { UiAction, UiItemView } from "nswp-sdk/ui";
 import * as T from "three";
 import { meshPanel } from "../src/mesh-panel.js";
 import { Workbench } from "../src/studio-bench.js";
-import { numberGesture, studioSlider, type StudioSlider } from "../src/studio-controls.js";
+import { numberGesture, scrubNumber, studioSlider, type StudioSlider } from "../src/studio-controls.js";
 import { paintedControls } from "../src/studio-painted-controls.js";
 import { studioGroups } from "../src/studio-panel.js";
 
@@ -185,4 +185,17 @@ it("edits the clay brush as a percent of span even when the wrist shows millimet
   drag.finish();
   expect(hands.radius).toBe(125);
   expect(field(size).value).toBe(25);
+});
+
+it("switches to fine scrubbing without jumping and releases either travel limit immediately", () => {
+  const drag = scrubNumber(100, 0, -100, 100);
+  expect(drag(180,false)).toBe(40);
+  expect(drag(180,true)).toBe(40);
+  for(let x=181;x<188;x++) drag(x,true);
+  expect(drag(188,true)).toBe(41);
+  expect(drag(188,false)).toBe(41);
+  expect(drag(800,false)).toBe(100);
+  expect(drag(798,false)).toBe(99);
+  expect(drag(0,false)).toBe(-100);
+  expect(drag(8,true)).toBe(-99);
 });

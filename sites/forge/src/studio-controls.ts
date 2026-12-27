@@ -46,6 +46,17 @@ export function studioChoice(
   return studioNumber(row, 0, choices.length - 1, "", read, put, { choices: () => choices, segments });
 }
 
+// Apply sensitivity to new travel only. Preserve sub-step travel, but
+// discard overshoot at either bound so reversing direction works at once.
+export function scrubNumber(x: number, value: number, min: number, max: number) {
+  return (next: number, fine: boolean) => {
+    const step = fine || max - min < 30 ? 8 : 2;
+    value = Math.max(min, Math.min(max, value + (next - x) / step));
+    x = next;
+    return Math.round(value);
+  };
+}
+
 // A range and a scrub handle edit the same pending number. Only finish can
 // write, even when change, pointerup and lostpointercapture arrive together.
 export function numberGesture(slider: StudioSlider, commit: (raw: string) => void) {

@@ -1,5 +1,5 @@
 import type { UiItemView } from "nswp-sdk/ui";
-import { numberGesture, studioSlider } from "./studio-controls.js";
+import { numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
 
 // Keep the selection above long tool lists, also on a narrow sheet. The
 // anchor uses the outline colour on the stand; cyan is the mesh highlight.
@@ -223,7 +223,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     // Long distances use relative scrubbing. Short bounded properties also
     // get an absolute track for jumping to a location with one tap.
     const range = !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
-    let pointer: number | undefined, origin = 0, from = 0;
+    let pointer: number | undefined, origin = 0;
+    let scrub: ReturnType<typeof scrubNumber> | undefined;
     let frame = 0, previewed = false, keyHeld = false;
     const show = () => {
       input.value = String(gesture.value);
@@ -234,7 +235,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       }
     };
     const finish = (discard = false, keepFocus = false) => {
-      pointer = undefined;
+      pointer = scrub = undefined;
       keyHeld = false;
       box.removeAttribute("data-drag");
       if (cancel === abort) cancel = undefined;
@@ -299,15 +300,14 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
         begin();
         pointer = e.pointerId;
         origin = e.clientX;
-        from = gesture.value;
+        scrub = scrubNumber(origin,gesture.value,min,max);
         target.setPointerCapture(pointer);
       };
       target.onpointermove = e => {
-        if (pointer !== e.pointerId) return;
-        const distance = e.clientX - origin;
-        if (Math.abs(distance) < 3 && !box.hasAttribute("data-drag")) return;
+        if (pointer !== e.pointerId || !scrub) return;
+        if (Math.abs(e.clientX - origin) < 3 && !box.hasAttribute("data-drag")) return;
         box.setAttribute("data-drag","");
-        move(from + Math.round(distance / (e.shiftKey || max-min < 30 ? 8 : 2)));
+        move(scrub(e.clientX,e.shiftKey));
       };
       target.onpointerup = e => {
         if (pointer !== e.pointerId) return;
@@ -328,6 +328,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       reset.textContent = "↺";
       reset.title = "Reset "+row.label+" to "+n+spec.unit;
       reset.setAttribute("aria-label",reset.title);
+      // A reset replaces unfinished typing. Do not commit it on blur first.
+      reset.onpointerdown = e => { if (e.isPrimary && e.button === 0 && cancel === abort) abort(); };
       reset.onclick = () => { move(n); finish(); };
       box.append(reset);
     }
