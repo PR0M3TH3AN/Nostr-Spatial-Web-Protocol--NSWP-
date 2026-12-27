@@ -3137,3 +3137,16 @@ In BitBrowser, save your drawing first. Then **My Worlds â†’ Performance tests â
 2. Change to the bunker. Is anything too dark, too large, too small?
 3. Press **Edit** and change something. Press **Models**, then **Edit copy** on one.
 4. Press **Speed test** and wait until it says it is finished, a little under three minutes. **Copy** or a picture of the result is what we need.
+5. New since 2026-12-27: **The Wayfarer's Lantern**, an inn. Walk through the yard, the taproom, the guest room and the cellar. All pictures of it
+   come from a computer and a made-up headset.
+
+## 171. The Forge's new Plants menu and the handles (five minutes; live since 2026-12-27)
+
+In BitBrowser: save first, then reload the Forge. Tried on a computer only.
+
+1. Open **Plants**. One large menu holds every tree and plant. Choose one and plant it. Is the menu easy to reach and read in the headset?
+2. Choose the plant again and make it larger. Its size changes now; moving and turning a plant come with the next update.
+3. Choose a room and pull one of its gold dots. The room should get wider, not turn. Then move and turn something with the handles.
+4. Leave and come back. Is everything where you put it?
+
+**Say:** whether a handle was hard to grab, and whether it felt slower than before.
