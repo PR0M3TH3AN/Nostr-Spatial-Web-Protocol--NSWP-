@@ -14,6 +14,12 @@ declare const __roomFittings: boolean;
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
   readonly fine = typeof __roomFittings !== "undefined" && __roomFittings ? new FineWalls() : undefined;
+  // At .24 repeats per metre the cabin's 128 px grain has a 32.55 mm
+  // pitch. Differentiating that bilinear height gives rectangular facets.
+  // Retire this coarse grain up close, keeping all authored layer normals.
+  get closeLayers() {
+    return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;");
+  }
   get fineNormal() {
     return normalBasis + (this.fine?.normal ?? "") + normalResult;
   }
@@ -38,6 +44,7 @@ export class CoatingShader {
     this.tile.needsUpdate = true;
   }
   apply(p: Finishes, horizon?: T.Color) {
+    this.fine?.coats.clear();
     this.fine?.apply(p);
     this.atlas.apply(p);
     this.sky.value = horizon ?? new T.Color(0xbbd7ef);
@@ -152,14 +159,14 @@ export class CoatingShader {
       );
   }
 }
-export const layerGLSL = `
+function layerSource(near="") { return `
   vec4 finishLight=vec4(0.);
   if(coatOn){
     vec4 k=coatK[coatSlot];
     finishLight=coatL[coatSlot];
     finishLight.yz*=coatWeight;
     float detail=(k.z>0.||k.w>0.)?coatDetail(coatUV,k,coatSlot)*coatWeight:0.;
-    vec4 tint=coatTint[coatSlot];
+    ${near}vec4 tint=coatTint[coatSlot];
     diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
     diffuseColor.rgb*=1.+detail*k.z;
     forgeHeight+=detail*k.w;
@@ -176,6 +183,8 @@ export const layerGLSL = `
     }
   }
 `;
+}
+export const layerGLSL=layerSource();
 const normalBasis = `
   vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
   vec3 rx=cross(sy,normal),ry=cross(normal,sx);

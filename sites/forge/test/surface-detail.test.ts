@@ -13,6 +13,7 @@ it("makes four repeatable, distinct sheets with neutral filtered slopes and visi
   for (let k=0; k<4; k++) {
     const sum=[0,0,0,0], energy=[0,0,0,0];
     let seam=0, inside=0;
+    const macro=new Float32Array(256);
     for (let i=0; i<n; i++) {
       const p = 4*(k*n+i);
       for (let c=0; c<4; c++) {
@@ -20,12 +21,15 @@ it("makes four repeatable, distinct sheets with neutral filtered slopes and visi
         sum[c] += d/n;
         energy[c] += d*d/n;
       }
+      // Average out features smaller than 31 mm. Grain alone fails here.
+      macro[((i>>12)<<4)+((i%side)>>4)]+=(pixels[p+2]-128)/256;
       const l = i%side ? -4 : (side-1)*4, u = i>=side ? -side*4 : (side-1)*side*4;
       const dx = Math.abs(pixels[p+2]-pixels[p+2+l]), dy = Math.abs(pixels[p+2]-pixels[p+2+u]);
       if (i%side===0) seam+=dx;
       if (i<side) seam+=dy;
       inside+=dx+dy;
     }
+    expect(Math.sqrt(macro.reduce((s,d)=>s+d*d/256,0))).toBeGreaterThan(8);
     expect(seam/side).toBeLessThan(1.5*inside/n);
     for (const mean of sum) expect(Math.abs(mean)).toBeLessThan(1);
     for (const value of energy) expect(value).toBeGreaterThan(10);
@@ -137,6 +141,9 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   const {concrete, paintedMetal}=await import("../src/bunker-materials.js");
   fine.apply({finishes:{gray:concrete,orange:paintedMetal},effects:{assign:{gray:"Concrete",orange:"Metal"}}});
   expect([...fine.uniforms.fineKind.value.slice(7,9)]).toEqual([1,2]);
+  expect(fine.uniforms.fineFinish.value[7]).toBeGreaterThan(1);
+  fine.apply({effects:{assign:{gray:"Plaster"}}});
+  expect(fine.uniforms.fineFinish.value[7]).toBeLessThan(.6);
   for(const m of mats) {
     const {key,f,v}=program(m);
     expect(key).toMatch(/-fine$/);
@@ -145,6 +152,10 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     expect(f).toContain("smoothstep(.65,fineRange.x,fineDistance)");
     expect(f.indexOf("dFdx(fineUV)")).toBeLessThan(f.indexOf("discard;"));
     expect(f).toContain("fineSlope = micro.rg");
+    expect(f).toContain("if(boards && k.x<.5)detail*=1.-fineClose;");
+    expect(f).toContain("min(2.,fineRange.x)");
+    expect(f).toContain("fineUV*2.+fineOffset");
+    expect(f).toContain("width-aa,width+aa");
     expect(f).toContain("dot(fineSlope,fineX)");
     expect(f).toContain("plane.yx : plane");
     expect(v).not.toContain("fineScale");
@@ -214,4 +225,168 @@ it("the same Materials tile works on the desk and wrist, and leaves the recipe a
   await press();
   expect(f.blockout.coatings.fine?.on).toBe(true);
   expect(JSON.stringify(f.recipe())).toBe(before);
+  const {lakeside}=await import("../src/lakeside.js");
+  const b=f.blockout;
+  b.apply(lakeside().studio!);
+  const unchanged=JSON.stringify(f.recipe());
+  b.tool="select";
+  b.pick={index:0,light:false};
+  f.panel="build";
+  f.wrist.open("skins");
+  const run=async(id:string,value?:string)=>{
+    expect(controls.run("fg-skin-"+id,value),id).toBe(true);
+    await Promise.resolve();await Promise.resolve();
+  };
+  await run("face-2");
+  await run("side-in");
+  await run("coat-brush");
+  const coats=b.coatings.fine!.coats;
+  expect(coats.preview).toMatchObject({kind:"brush",wall:"+Z",side:"in"});
+  await run("coat-angle","90");
+  expect(coats.preview?.values.angle).toBe(90);
+  expect(controls.run("fg-skin-coat-clear","40")).toBe(false);
+  await run("face-1");
+  expect(controls.run("fg-skin-coat-metal","75")).toBe(false);
+  await run("face-2");
+  await run("coat-keep");
+  xr=false;
+  await run("face-3");
+  await run("side-out");
+  await run("coat-lacquer");
+  expect(coats.preview).toMatchObject({kind:"lacquer",wall:"-X",side:"out"});
+  await run("coat-clear","71");
+  expect(coats.preview?.values.coat).toBe(71);
+  await run("coat-back");
+  expect(coats.preview?.kind).toBe("brush");
+  await run("coat-undo");
+  expect(coats.preview).toBeUndefined();
+  expect(JSON.stringify(f.recipe())).toBe(unchanged);
 },20000);
+
+it("keeps the old wall drawing through compile and four separate uploads, and cancels without installing",async()=>{
+  vi.stubGlobal("__roomFittings",true);
+  const {Blockout}=await import("../src/blockout.js");
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const b=new Blockout(scene,new T.Group(),new T.MeshBasicMaterial());
+  const boxes=(b as any).boxes, live=boxes.material as T.Material;
+  const fine=b.coatings.fine!, jobs=setup();
+  const queue:(()=>void)[]=[];
+  const xr={isPresenting:true,getSession:()=>({requestAnimationFrame:(cb:()=>void)=>queue.push(cb)})};
+  let release!:()=>void;
+  const events:string[]=[];
+  const renderer={
+    xr, getRenderTarget:()=>null,
+    properties:{get:()=>({currentProgram:{getUniforms:()=>events.push("locations")}})},
+    compileAsync(proxy:T.Mesh,view:T.Camera,world:T.Scene){
+      expect(view).toBe(camera);
+      expect(world).toBe(scene);
+      expect(proxy.geometry).toBe(boxes.geometry);
+      expect((proxy as T.InstancedMesh).isInstancedMesh).toBe(true);
+      const copy=proxy.material as T.Material;
+      expect(copy).not.toBe(live);
+      expect(program(copy).f).toContain("fineSheet");
+      expect(program(copy).key).toMatch(/-fine$/);
+      expect(program(live).f).not.toContain("fineSheet");
+      copy.addEventListener("dispose",()=>events.push("dispose"));
+      events.push("compile");
+      return new Promise<void>(r=>{release=r;});
+    },
+    initTexture(sheet:T.DataArrayTexture){
+      expect(fine.on).toBe(false);
+      expect(sheet.layerUpdates.size).toBe(1);
+      events.push("upload "+[...sheet.layerUpdates][0]);
+      sheet.clearLayerUpdates();
+    },
+  };
+  (live.onBeforeRender as Function)(renderer,scene,camera,boxes.geometry,boxes);
+  async function tick(){expect(queue.length).toBe(1);queue.shift()!();await Promise.resolve();}
+  const pixels=fineTiles();
+  fine.set(true);
+  jobs[0].onmessage!({data:pixels});
+  expect(fine.preparing).toBe(true);
+  await tick();
+  expect(events).toEqual(["compile"]);
+  fine.set(false);
+  release();
+  await Promise.resolve();
+  expect(events).toEqual(["compile","dispose"]);
+  expect(fine.on).toBe(false);
+  expect(fine.uniforms.fineSheet.value).toBeNull();
+  fine.set(true);
+  jobs[1].onmessage!({data:pixels});
+  await tick();
+  release();
+  await Promise.resolve();
+  await tick();
+  expect(events.at(-1)).toBe("locations");
+  for(let i=0;i<4;i++){await tick();expect(events.at(-1)).toBe("upload "+i);}
+  expect(fine.on).toBe(false);
+  await tick();
+  expect(fine.on).toBe(true);
+  expect(program(live).key).toMatch(/-fine$/);
+  await tick();await tick();
+  expect(events.at(-1)).toBe("dispose");
+  expect(fine.preparing).toBe(false);
+});
+
+it("limits the new light response to a chosen wall and compiles only the selected lobe",async()=>{
+  vi.stubGlobal("__roomFittings",true);
+  const {Blockout}=await import("../src/blockout.js");
+  const {lakeside}=await import("../src/lakeside.js");
+  const {LocalReflection}=await import("../src/local-reflection.js");
+  const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
+  const s=lakeside().studio!;
+  b.apply(s);
+  b.coatings.reflection=new LocalReflection();
+  const coats=b.coatings.fine!.coats,room=s.blocks[0];
+  const mesh=(b as any).boxes, mats=[mesh.material,b.sketches.mesh.material] as T.Material[];
+  const old=mats.map(program),ground=program((b as any).ground);
+  await expect(coats.tryOn(room,99,"out","lacquer")).rejects.toThrow();
+  await coats.tryOn(room,"+Z","in","lacquer");
+  expect(program(mats[1])).toEqual(old[1]);
+  {
+    const m=mats[0];
+    const {key,f,v}=program(m);
+    expect(key).toMatch(/-lacquer$/);
+    expect(v).toContain("dot(dressN.xz,wallN)");
+    expect(f).toContain("abs(dressPosition.z)<.0015");
+    expect(f).toContain("float coatD=");
+    expect(f).not.toContain("dressTangent");
+    expect(f).toContain("#define RE_Direct wallDirect");
+    expect(f).toContain("RE_Direct_Lambert(light");
+    expect(f).toContain("localReflection(vViewPosition,normal,dressRough");
+    expect(f).not.toContain("fineSheet");
+    expect(f.match(/uniform (?:highp )?sampler/g)).toHaveLength(old[0].f.match(/uniform (?:highp )?sampler/g)!.length);
+  }
+  const u={} as Record<string,{value:T.Vector4}>;
+  coats.bind(mesh.material,{...T.ShaderLib.lambert,uniforms:u} as T.WebGLProgramParametersWithUniforms);
+  expect(u.dressLine.value.toArray()).toEqual([.8,-.2,-1,0]);
+  expect(u.dressSize.value.toArray().slice(0,3)).toEqual([5.6,.1,3]);
+  coats.keep();
+  await coats.tryOn(room,"-X","out","brush");
+  expect(()=>coats.adjust("metal",-1)).toThrow();
+  expect(()=>coats.adjust("angle",180)).toThrow();
+  expect(()=>coats.adjust("rough",NaN)).toThrow();
+  coats.adjust("angle",90);
+  coats.budget(true,1);
+  expect(u.dressBudget.value.toArray()).toEqual([1,0]);
+  expect(u.dressAngle.value.y).toBeCloseTo(1);
+  expect(program(mats[1])).toEqual(old[1]);
+  {
+    const m=mats[0];
+    const {key,f,v}=program(m);
+    expect(key).toMatch(/-brush$/);
+    expect(v).toContain("dressTangent");
+    expect(f).toContain("float ratio=");
+    expect(f).not.toContain("float coatD=");
+  }
+  expect(program((b as any).ground)).toEqual(ground);
+  coats.keep();
+  coats.undo();
+  expect(mats.map(program)[0].key).toMatch(/-lacquer$/);
+  await coats.tryOn({...room,sketch:{points:[[0,0],[6000,0],[6000,5000],[0,5000]]}},0,"in","brush");
+  expect(program(mats[0])).toEqual(old[0]);
+  expect(program(mats[1]).key).toMatch(/-brush$/);
+  b.coatings.apply({});
+  expect(mats.map(program)).toEqual(old);
+});

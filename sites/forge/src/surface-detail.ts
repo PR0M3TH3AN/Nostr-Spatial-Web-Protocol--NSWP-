@@ -1,4 +1,6 @@
 import * as T from "three";
+import { SurfaceCoats } from "./surface-coats.js";
+import { SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { slots, textures, type Finishes, type FinishLayer } from "./environment.js";
@@ -22,6 +24,9 @@ export function fineKind(f?: FinishLayer, assigned?: Surface) {
 // Keep shader inputs attached even to the off program in the trial build.
 // Three can reuse a program with the last set of uniforms after a switch.
 export class FineWalls {
+  readonly prepare = new SurfacePreparation();
+  readonly coats = new SurfaceCoats();
+  readonly base = fineBase;
   readonly pars = finePars;
   readonly vertex = fineVertex;
   readonly coordinates = fineCoordinates;
@@ -29,6 +34,7 @@ export class FineWalls {
   readonly normal = fineNormal;
   private users: T.Material[] = [];
   private pending?: Worker;
+  private staging?: T.DataArrayTexture;
   private paint?: WallPaint;
   private pressure = () => 0;
   private notify: (error?: string) => void = () => {};
@@ -38,17 +44,24 @@ export class FineWalls {
     fineSheet: { value: null as T.DataArrayTexture | null },
     fineRange: { value: this.budget },
     fineKind: { value: this.kinds },
+    fineFinish: { value: new Float32Array(slots.length).fill(1) },
+    fineStrength: { value: 1 },
   };
   private enabled = false;
   get on() { return this.enabled; }
-  get preparing() { return !!this.pending; }
+  get preparing() { return !!this.pending || !!this.staging; }
+  active(material:T.Material) { return this.on || this.prepare.warming(material); }
 
-  register(material: T.Material) {
+  register(material: T.Material,traced=false) {
     this.users.push(material);
-    material.onBeforeRender = renderer => {
-      if (!this.enabled) return;
+    this.coats.register(material,traced);
+    material.onBeforeRender = (renderer,scene,camera,_geometry,object) => {
+      if(!this.uniforms.fineSheet.value)this.prepare.remember(material,renderer,scene,camera,object);
+      this.coats.prepare.remember(material,renderer,scene,camera,object);
+      if (!this.enabled && !this.coats.preview) return;
       const xr = renderer.xr.isPresenting;
       const pressure = xr ? this.pressure() : 0;
+      this.coats.budget(xr,pressure);
       this.budget.set(xr ? 2.6 - pressure * 1.6 : 3, 1 - pressure);
     };
   }
@@ -59,6 +72,8 @@ export class FineWalls {
     slots.forEach((slot,i) => {
       const assigned = slot === "gray" || slot === "orange" ? p.effects?.assign?.[slot] : undefined;
       this.kinds[i] = fineKind(p.finishes?.[slot], assigned);
+      this.uniforms.fineFinish.value[i] = assigned==="Concrete" ? 1.16 :
+        assigned==="Plaster" || slot==="sidewalk" ? .53 : slot==="rock" ? 1.08 : 1;
     });
   }
 
@@ -77,6 +92,7 @@ export class FineWalls {
     if (!on) {
       this.pending?.terminate();
       this.pending = undefined;
+      this.staging = undefined;
       if (this.enabled) this.show(false);
       notify();
       return;
@@ -89,6 +105,7 @@ export class FineWalls {
     const fail = () => {
       this.pending?.terminate();
       this.pending = undefined;
+      this.staging = undefined;
       notify("Couldn't prepare wall detail. Try again.");
     };
     try {
@@ -108,9 +125,16 @@ export class FineWalls {
         sheet.magFilter = T.LinearFilter;
         sheet.minFilter = T.LinearMipmapLinearFilter;
         sheet.generateMipmaps = sheet.needsUpdate = true;
-        this.uniforms.fineSheet.value = sheet;
-        this.show(true);
-        notify();
+        const publish = () => {
+          this.staging = undefined;
+          this.uniforms.fineSheet.value = sheet;
+          this.show(true);
+          notify();
+        };
+        if(!this.prepare.available)return publish();
+        this.staging=sheet;
+        const valid=()=>this.staging===sheet;
+        this.prepare.stage(sheet,valid,publish).catch(()=>{ if(valid())fail(); });
       };
       worker.postMessage("fine-walls");
       notify();
@@ -165,14 +189,51 @@ const fineVertex = `
 const finePars = `
   uniform highp sampler2DArray fineSheet;
   uniform vec2 fineRange;
-  uniform float fineKind[${slots.length}];
+  uniform float fineKind[${slots.length}], fineFinish[${slots.length}];
+  uniform float fineStrength;
 `;
 
-// Draw only on dressed surfaces (never the lamp glow). Use the same face
-// coordinates as the main finish so the grain follows rotated boards. The
-// derivatives must be available before the divergent branch and opacity cut.
+// Reconstruct the profile of finishes.ts at the original texel centres.
+// A groove is a few millimetres across, antialiased to at least a pixel.
+// Use the pattern's coordinates for joints, real metres for the sheet.
+const fineBase = `
+  float fineDistance = length(vViewPosition);
+  float fineWeight = (1.-smoothstep(.65,fineRange.x,fineDistance))*fineRange.y;
+  float fineClose = (1.-smoothstep(.85,min(2.,fineRange.x),fineDistance))*fineRange.y;
+  bool timberDoor = surfaceKind>14.5 && styleId>6.5;
+  bool boards = timberDoor || (styleId>2.5 && styleId<3.5);
+  bool blocks = styleId>3.5 && styleId<4.5;
+  bool panels = styleId>4.5 && styleId<5.5;
+  vec2 fineUV = timberDoor ? plane.yx : plane;
+  vec2 finePixel = fwidth(fineUV);
+  vec2 fineOffset=vec2(0.), fineEdge=vec2(0.);
+  float fineBody=1.;
+  if(fineWeight>0. && (boards || blocks || panels)){
+    // Eight rows per 2 m sheet, or per 1/.65 m on a timber leaf.
+    vec2 p=fineUV*(timberDoor ? 1.3 : 1.)-.0078125;
+    vec2 pitch=panels ? vec2(1.) : vec2(.5,.25);
+    if(blocks)p.x+=floor(p.y*4.)*.25;
+    vec2 cell=floor(p/pitch);
+    if(boards)cell.x=0.;
+    vec2 seed=fract(vec2(dot(cell,vec2(.717,.409)),dot(cell,vec2(.263,.683))));
+    fineOffset=fract(seed*vec2(7.13,4.93)+seed.yx);
+    vec2 gap=mod(p+.5*pitch,pitch)-.5*pitch;
+    if(boards)gap.x=1.;
+    bool vertical=abs(gap.x)<abs(gap.y);
+    float d=vertical ? gap.x : gap.y;
+    float aa=max(.00055,(vertical ? finePixel.x : finePixel.y)*.7);
+    float width=boards ? .0024 : (blocks ? .005 : .003);
+    float cut=1.-smoothstep(width-aa,width+aa,abs(d));
+    float lip=1.-smoothstep(0.,.003+aa,abs(abs(d)-width));
+    fineBody=.97+(seed.x-.5)*(boards ? .16 : .20)
+      -(blocks ? .32 : .52)*cut+.14*lip*sign(d);
+    fineEdge=(vertical ? vec2(1.,0.) : vec2(0.,1.))*sign(d)*lip*fineClose*.42;
+  }
+`;
+
+// Derivatives precede both the opacity cut and the per-piece random offset.
+// Otherwise a different tile phase on the next brick forces the coarsest mip.
 const fineCoordinates = `
-  vec2 fineUV = surfaceKind>14.5 && styleId>6.5 ? plane.yx : plane;
   #ifdef FG_FINE_SKIN
   fineUV *= fineScale;
   #endif
@@ -180,26 +241,26 @@ const fineCoordinates = `
 `;
 const fineSample = `
   vec2 fineSlope = vec2(0.);
-  float fineDistance = length(vViewPosition);
-  float fineWeight = (1.-smoothstep(.65,fineRange.x,fineDistance))*fineRange.y;
   if(fineWeight>0. && !(styleId>1.5 && styleId<2.5)){
-    // Panels include both cast concrete and steel. The Metal shortcut
-    // uses gravel on a single face. Doors no longer have a coat slot.
-    float kind = fineKind[max(0,coatSlot)];
-    if(styleId>6.5) kind=surfaceKind>14.5 ? 0. : 2.;
+    int fineSlot=max(0,coatSlot);
+    float kind=fineKind[fineSlot];
+    float amount=fineFinish[fineSlot];
+    if(styleId>6.5) kind=timberDoor ? 0. : 2.;
     else if(styleId>5.5) kind=0.;
-    else if(styleId>4.5){
-      if(coatSlot==${slots.indexOf("gravel")}) kind=2.;
-      if(coatSlot==${slots.indexOf("sidewalk")}) kind=1.;
-    }else if(styleId>3.5) kind=1.;
-    else if(styleId>2.5) kind=0.;
-    vec4 micro = textureGrad(fineSheet,vec3(fineUV*2.,kind),fineX*2.,fineY*2.);
-    micro = (micro-128./255.)*(255./127.)*fineWeight;
-    diffuseColor.rgb *= 1.+micro.b*.105;
-    fineSlope = micro.rg*.36;
-    if(finishLight.w<.5) finishLight=vec4(.68,0.,0.,1.);
-    finishLight.x = clamp(finishLight.x-micro.a*.23,0.,1.);
-    finishLight.y = clamp(finishLight.y*(1.+micro.a*.65)+max(0.,micro.a)*.14,0.,1.);
+    else if(panels){
+      if(coatSlot==${slots.indexOf("gravel")})kind=2.;
+      if(coatSlot==${slots.indexOf("sidewalk")})kind=1.;
+    }else if(blocks) kind=1.;
+    else if(boards) kind=0.;
+    if(boards || blocks || styleId>6.5)amount=timberDoor ? .75 : 1.;
+    float gain=fineStrength*amount*(kind==2. ? .90 : (kind==3. ? .76 : 1.));
+    vec4 micro=textureGrad(fineSheet,vec3(fineUV*2.+fineOffset,kind),fineX*2.,fineY*2.);
+    micro=(micro-128./255.)*(255./127.)*fineWeight*gain;
+    diffuseColor.rgb*=max(.22,1.+micro.b*.62);
+    fineSlope = micro.rg*.65+fineEdge*gain;
+    if(finishLight.w<.5)finishLight=vec4(.68,0.,0.,1.);
+    finishLight.x=clamp(finishLight.x-micro.a*.31,0.,1.);
+    finishLight.y=clamp(finishLight.y*(1.+micro.a*.85)+max(0.,micro.a)*.22,0.,1.);
   }
 `;
 
