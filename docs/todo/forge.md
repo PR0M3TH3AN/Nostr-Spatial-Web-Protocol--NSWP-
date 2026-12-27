@@ -32,6 +32,7 @@ BitPortal Agents reads open checkboxes from this file through the NSWP backlog i
 - [x] Finish large and long strokes sooner, and keep the drawn ground when the hand lets go of a brush ([Forge #2600](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2600), [#2602](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2602), [#2604](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2604)). Live on 2026-12-26 as build 472e96f1 (main 528732a5). Seven live files matched the build and the front page opened without errors. The way back is build 31dfb14c. Not yet tried on a Quest.
 - [x] Show clearly which world is on screen, which one is being saved and where it is kept ([Forge #2608](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2608)). Live on 2026-12-26 as build 3fe25796 (main 121f0d82). The way back was build 472e96f1. Not yet tried on a Quest.
 - [x] After a stroke, read only the plants and the shore it reached ([Forge #2612](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2612)). Live on 2026-12-26 as build 547a7d51 (main eb7c852a). On the desktop a stroke in woods is finished 26 % sooner when short and 8 % when long, across a river 6 % and 17 %. No browser trial covers a stroke by somebody else that arrives beside one's own. The way back is build 3fe25796. Not yet tried on a Quest.
+- [ ] [Smooth works on the surface under the brush](../backlog/forge-smooth-the-skin.md) in caves, on walls and ceilings and under overhangs, and the other terrain tools too.
 - [ ] Reach the sculpting goal: the ground follows within 50 ms while the brush moves and is finished within 300 ms after letting go, for every tool and size, on the laptop and on a Quest. Next pieces: ground made ready under a resting brush, and plain hills on low maps.
 - [ ] Stop planting the whole of Lantern Tarn again after each stroke, which holds the picture for about half a second on letting go. Built and measured on `claude/forge-plants-stay`: 661 ms became 158 ms on the laptop. To be merged and deployed on kit 0.173.1.
 - [ ] Give a published world that loads in pieces the same quick path after a stroke. Built and measured on `claude/forge-pieces-plant`: the longest frame on letting go went from 785 to 64 ms on Lantern Tarn in pieces, on the laptop. The first stroke after new land arrives still plants everything.
@@ -106,6 +107,8 @@ Moved forward by the owner and being finished first, before the light kit and th
 - [x] [Tree Gen preview](../../sites/forge/tree-gen.md) with recipe slots, single specimens, woodland mixes and worker-built mesh and card LOD.
 - [x] [Fern Falls](../../sites/forge/examples/fern-falls.json) and [reusable mix](../../sites/forge/examples/fern-falls.wood.json), local design suggestions, branch sketches, surface paint, PNG and GLB exports, view priority, close plant detail and the device-local [mid-range detail setting](../../sites/forge/tree-gen.md#compare-the-middle-tier) in the preview build.
 - [x] Fern Falls startup pictures and [desktop comparison](../../sites/forge/tree-gen.md#compare-the-middle-tier) with mid-range vegetation on and off. Verify a delayed worker without drawing generic canopies.
+- [ ] [One large plant menu](../backlog/forge-plants-one-menu.md) for all plants and forests, without a second tree system beside it.
+- [ ] [Handles, rocks, water and grass](../backlog/forge-landscape-wishes.md): review the handles, then measure the preview on a Quest 3S.
 - [ ] [Tree Gen release checks](../backlog/forge-tree-gen-studio.md) with shared format 25 review, reader rollout, desktop stroke comparison, Quest 3S and BitBrowser measurements, then authoring rollout.
 
 Beside the numbered order, by the owner's word of 22 December 2026. The steps are in [plants, scatter and models](../backlog/forge-vegetation-and-models.md).
@@ -140,6 +143,10 @@ The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-st
 - [ ] Light kit: spotlights, projected and masked light, lights pinned to objects and characters, and light groups. Show the light budget while building, and preview the cheaper version a Quest takes.
 - [ ] During the light kit: measure one PBR wall under several lights on Quest 3S against today's material. Then add [PBR to the layer editor](../backlog/forge-pbr-materials.md), beside today's materials. No node is ever needed.
 - [ ] After the [water](../backlog/forge-water.md): shadow types (none, soft blob, still, moving) and window rays.
+- [ ] Rooms with depth, then true reflections for each room: [the plan](../backlog/forge-rooms-light-and-reflections.md).
+- [ ] More detail close to the player, in materials, shadows and shapes: [the plan](../backlog/forge-close-up-detail.md).
+- [ ] The community store, and the first models made in the Studio for our test rooms: [the plan](../backlog/forge-asset-store.md).
+- [ ] Materials, sky, and agents that build and script, each in a session of its own: [who builds what, and what comes later](../backlog/forge-engine-features.md).
 - [ ] Global illumination in normal play, with moving shadows changing the bounced light.
 - [ ] Real fog volumes lit by global illumination. Try one small room on Quest 3S first.
 - [x] Add [probe inspection](../plans/forge-lighting-probes.md#preview--lighting), spacing and validity overlays, direct and bounce previews and a bounded worker solve for one diffuse bounce.
