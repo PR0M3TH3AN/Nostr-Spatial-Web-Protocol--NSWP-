@@ -45,7 +45,7 @@ try {
   page.on("console", m => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 500)); });
   let shots = 0, screen = 0;
   const portraits = readdirSync(join(dist,"shelf")).filter(name=>name.endsWith(".png")).sort();
-  assert.equal(portraits.length,33,"Use a fresh --fittings build");
+  assert.equal(portraits.length,42,"Use a fresh --fittings build");
   for (const [place, { floor, pieces, views }] of Object.entries(rooms)) {
     await page.goto(origin + "/?example=" + place + "-furnished");
     await page.waitForFunction(() => {
@@ -97,10 +97,13 @@ try {
         const f = window.__forge.theForge();
         const draws = f.group.children.filter(o => o.visible && o.count && hashes.includes(o.name));
         const contact = f.group.children.filter(o => o.name === "studio-contact" && o.visible && o.count);
-        return { contacts: contact.length, batches: draws.length + contact.length, models: new Set(draws.map(o => o.name)).size };
+        return { patches: contact[0]?.count ?? 0, contacts: contact.length, batches: draws.length + contact.length, models: new Set(draws.map(o => o.name)).size };
       }, Object.values(models).map(m => "forge-object-" + m.hash));
       assert.equal(counts.models, show === "all" ? Object.keys(models).length : 0);
-      assert.equal(counts.contacts, show==="off"?0:1, label + " contact draws");
+      // The bunker keeps two original desks and two beds when we hide our five pieces.
+      const patches = place === "bunker" ? (show === "off" ? 4 : 19) : (show === "off" ? 0 : 25);
+      assert.equal(counts.contacts, patches ? 1 : 0, label + " contact draws");
+      assert.equal(counts.patches, patches, label + " contact patches");
       assert.ok(counts.batches <= 25);
       const path = join(SHOTS, "forge-store-" + device + "-" + place + "-" + label + ".png");
       await page.screenshot({ path });
@@ -156,6 +159,31 @@ try {
           const cards=panel.locator("[data-model]");
           assert.equal(await cards.count(),portraits.length);
           await cards.locator("img").evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+          const layout = await cards.evaluateAll(nodes => {
+            const gallery = nodes[0].parentElement;
+            const box = el => el.getBoundingClientRect();
+            const first = box(nodes[0]);
+            const clipped = nodes.filter(card => {
+              const title = card.querySelector("strong");
+              const c = box(card), pic = box(card.querySelector("img")), label = box(title);
+              return !title.textContent.trim() || Math.abs(pic.height - c.width * .75) > 1 ||
+                Math.abs(pic.top-c.top) > 1 || c.height < pic.height + 34 ||
+                label.height < 34 || label.top < pic.bottom - 1 ||
+                label.bottom > c.bottom + 1 || title.scrollWidth > title.clientWidth;
+            }).map(card => card.dataset.model);
+            gallery.scrollTop = gallery.scrollHeight;
+            const end = box(nodes.at(-1)), frame = box(gallery);
+            const scrolls = gallery.scrollTop > 0 && gallery.scrollWidth <= gallery.clientWidth &&
+              end.top >= frame.top && end.bottom <= frame.bottom;
+            gallery.scrollTop = 0;
+            return {columns:nodes.filter(card => box(card).top === first.top).length,
+              height:first.height, clipped, scrolls};
+          });
+          console.log("Store cards",layout);
+          assert.equal(layout.columns,phone ? 2 : 4);
+          assert.ok(layout.height >= (phone ? 140 : 200));
+          assert.deepEqual(layout.clipped,[]);
+          assert.ok(layout.scrolls,"Last card reachable inside Store");
           await page.screenshot({path:front});
           await panel.getByRole("searchbox").fill("spindle");
           assert.equal(await cards.count(),1);
@@ -163,6 +191,7 @@ try {
         }
         screen++;
         await page.waitForFunction(()=>window.__forge.theForge().store?.previewing);
+        assert.equal(await page.evaluate(()=>window.__forge.theForge().placing?.model.parts[0].name),"Seat board");
         if(xr) assert.ok(await page.evaluate(()=>window.__nswpTest.controls.run("fg-release")));
         else await page.keyboard.press("Escape");
         await page.waitForFunction(()=>!window.__forge.theForge().placing);
@@ -171,7 +200,7 @@ try {
   }
   await ctx.close();
   assert.deepEqual(errors, []);
-  assert.equal(shots, 54);
+  assert.equal(shots, 63);
   const seconds = (Date.now() - started) / 1000;
   console.log(device, shots + screen, "pictures", seconds, "seconds");
   assert.ok(seconds < 60, "Device took " + seconds + " seconds");

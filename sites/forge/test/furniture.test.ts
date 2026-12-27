@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import { finishes, readDraft, lantern, Draft, building, decodeDraft, limit } from "../src/studio-model.js";
 import { assetId, modelTriangles, bodyBounds, putModel, needsStudio35 } from "../src/studio-assets.js";
 import { Parts } from "../src/studio-mesh.js";
-import { furnitureModels, smallThings } from "../src/furniture-models.js";
+import { market } from "../src/furniture-market.js";
+import { furnitureModels, smallThings, sculpted } from "../src/furniture-models.js";
 import * as T from "three";
 import { faceCuts, roomFittings } from "../src/new-kinds.js";
 import { opening } from "../src/opening.js";
@@ -67,7 +68,7 @@ for (const [name, build] of Object.entries(furnitureModels)) {
     expect(bounds.min.y).toBeCloseTo(0, 6);
     expect(cost(near)).toBeLessThanOrEqual(modelTriangles(model));
     if (name in smallThings) expect(modelTriangles(model)).toBeLessThan(1000);
-    if (name in tavern || name in village) expect(modelTriangles(model)).toBeLessThan(1500);
+    if (name in tavern || name in village || name in market || name in sculpted) expect(modelTriangles(model)).toBeLessThan(1500);
     expect(cost(near)).toBeLessThanOrEqual(["chair", "lamp", "radio", "crate"].includes(name) ? 1500 : 4000);
     expect(cost(far)).toBeLessThan(cost(near));
     for (const m of [...near.children, ...far.children]) (m as T.Mesh).geometry.dispose();
@@ -132,6 +133,20 @@ for (const place of ["cabin", "bunker", "shelf"] as const) {
         models.viewer(new T.Vector3(x,1.6,place === "bunker" ? 6 : -2.6));
         expect(group.children.length).toBeLessThanOrEqual(25);
         expect(group.children.length).toBeGreaterThan(0);
+      }
+      if (place === "bunker") {
+        const ground = (x:number,z:number,from:number) => blockout.floor(x,z,from,-Infinity);
+        models.apply(r.studio!.models!,ground);
+        const patches = () => (group.getObjectByName("studio-contact") as T.InstancedMesh).count;
+        expect(patches()).toBe(19);
+        for (const [hide, left] of [[true,4],[false,0]] as const) {
+          for (const [hash, batch] of models["groups"]) if (hashes.includes(hash) === hide) {
+            for (const copy of batch.copies) copy.hidden = true;
+            batch.draw();
+          }
+          models["updateContacts"](ground,r.studio!.effects);
+          expect(patches()).toBe(left);
+        }
       }
       models.apply([], () => null);
     } finally {
@@ -406,5 +421,44 @@ it("centres rings on both cuts of every log with quiet variation around a ring",
     radial.push(around[0]);
   }
   expect(Math.max(...radial)-Math.min(...radial)).toBeGreaterThan(14);
+  parts.dispose();
+});
+
+it("keeps closed quad surfaces facing out on the shelf",()=>{
+  for(const build of Object.values(furnitureModels)) for(const p of build().parts){
+    if(p.edits?.[0][0]!=="Mesh") continue;
+    const {points,faces}=cage(p.shape,p.edits);
+    const edges=new Map<number,number>();
+    const positions=points.map(point=>new T.Vector3(...point));
+    let volume=0;
+    for(const face of faces){
+      face.forEach((a,i)=>{
+        const b=face[(i+1)%4], key=256*Math.min(a,b)+Math.max(a,b);
+        edges.set(key,(edges.get(key)??0)+1);
+      });
+      const [a,b,c,d]=face.map(i=>positions[i]);
+      volume+=a.dot(b.clone().cross(c))+a.dot(c.clone().cross(d));
+    }
+    // Open profiles such as a glass chimney have no enclosed volume.
+    if([...edges.values()].every(n=>n===2)) expect(volume,p.name).toBeGreaterThan(0);
+  }
+});
+
+it("retains the seat hollow and the editable quad cages from the mesh desk",()=>{
+  for(const build of Object.values(sculpted)){
+    const model=build();
+    expect(model.parts.every(p=>p.edits?.[0][0]==="Mesh")).toBe(true);
+    const first=assetId(model);
+    model.parts[0].x++;
+    expect(assetId(build())).toBe(first);
+  }
+  const parts=new Parts();
+  parts.draw(sculpted.armchair());
+  parts.group.updateMatrixWorld(true);
+  const cushion=parts.meshes.find(m=>m.name.startsWith("Sunken cushion"))!;
+  const height=(x:number)=>new T.Raycaster(new T.Vector3(x,1,.05),new T.Vector3(0,-1,0))
+    .intersectObject(cushion)[0].point.y;
+  expect(height(0)).toBeGreaterThan(.37);
+  expect(Math.min(height(-.205),height(.205))-height(0)).toBeGreaterThan(.04);
   parts.dispose();
 });

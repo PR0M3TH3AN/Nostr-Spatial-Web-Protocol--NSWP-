@@ -45,7 +45,7 @@ class Batch {
     yield;
     new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
     this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
-    const curved = this.bevels || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
+    const curved = this.bevels || this.parts.meshes.some(m => m.userData.subdivided) || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
       const merged = yield* this.parts.compactSteps(detail);
       for (const child of merged.children) {

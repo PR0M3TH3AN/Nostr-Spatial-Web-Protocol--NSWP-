@@ -92,27 +92,34 @@ function tankard() {
         turned(18,[[-500,468],[-500,500],[500,500],[500,468]])];
     }
     group();
-    box("Handle","Old brass",0,66,83,0,72,100,15).edits=[loop(20,6,81)];
-    for(const s of sides) box("Handle lug","Old brass",3,49,83+s*39,0,27,20,28);
+    // A half bow ends in the two turned sockets, clear of the cup inside.
+    box("Handle","Old brass",0,56,76,0,94,100,15).edits=[loop(32,8,76,"right")];
+    for(const s of sides) {
+      const lug=box("Handle socket","Old brass",0,s<0?54:50,76+s*42,0,27,27,s<0?15:23);
+      lug.yaw=90;
+      lug.edits=[facing(12,[[-500,500],[-260,500],[105,348],[425,348],[500,267],[500,6]])];
+    }
   });
 }
 
 function vessel({box,group}:Stock,x:number,y:number,h:number,w:number,n:number) {
   group();
-  const neck=Math.round(w*.37);
+  const neck=Math.round(w*.32);
   box("Bottle","Enamel",0,x,y+h/2,0,w,h,w).edits=[turned(n,[
-    [-500,7],[-500,454],[-452,500],[125,500],[184,450],[256,222],[286,170],[500,170]])];
-  box("Lip","Enamel",0,x,y+h-6,0,neck+6,12,neck+6).edits=[turned(n,[[-500,500],[500,500],[500,7]])];
-  box("Stopper","Oak",0,x,y+h+3,0,neck-6,11,neck-6).edits=[turned(8,[[-500,500],[500,500],[500,7]])];
+    [-500,7],[-500,454],[-452,500],[125,500],[184,450],[277,170],
+    [438,170],[444,232],[490,232],[500,198],[500,124]])];
+  box("Stopper","Oak",0,x,y+h+4,0,neck,16,neck).edits=[
+    turned(n,[[-500,414],[254,500],[500,422],[500,7]])];
 }
 
 function bottle() {
   return make(stock=>{
     stock.glaze({color:0x1d5446,rough:21});
-    vessel(stock,0,0,302,86,24);
+    vessel(stock,0,0,302,86,18);
     stock.round("Paper label","Linen",0,114,0,87,85);
     stock.box("Seal","Old brass",0,0,129,44,36,36,4).edits=[facing(14,[[-500,500],[500,500],[500,5]])];
-    stock.box("Wax","Old brass",0,0,302,0,39,14,39).edits=[turned(16,[[-500,500],[500,500],[500,5]])];
+    stock.box("Neck ring","Old brass",0,0,276,0,34,5,34).edits=[
+      turned(18,[[-500,408],[-260,500],[260,500],[500,408]])];
   });
 }
 
@@ -125,7 +132,7 @@ function bottles() {
     for(const s of sides) box("Bracket","Walnut",2,476*s,124,0,37,236,180);
     box("Gallery","Old brass",0,0,126,76,952,17,14);
     for(const [x,h,w] of [[-377,272,76],[-258,210,90],[-132,238,83],[92,264,74],[205,264,74],[362,198,105]])
-      vessel(stock,x,65,h,w,9);
+      vessel(stock,x,65,h,w,8);
   });
 }
 

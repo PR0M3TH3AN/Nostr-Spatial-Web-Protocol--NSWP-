@@ -57,16 +57,17 @@ export function turned(n: number, profile: [height: number, radius: number][]): 
 
 // A bent wire loop in the XY plane. The wall of the wire and its path
 // have independent resolutions, keeping the small handles inexpensive.
-export function loop(n: number, sides: number, thickness: number): Op {
+export function loop(n: number, sides: number, thickness: number, half?: "right" | "top"): Op {
   const points: number[] = [], faces: number[] = [];
-  for (let i=0;i<n;i++) for (let j=0;j<sides;j++) {
-    const a = i*2*Math.PI/n, b = j*2*Math.PI/sides;
+  const rows=half ? n/2+1 : n;
+  for (let i=0;i<rows;i++) for (let j=0;j<sides;j++) {
+    const a = i*2*Math.PI/n-(half==="right"?Math.PI/2:0), b = j*2*Math.PI/sides;
     const r = 500 - thickness*(1-Math.cos(b));
     points.push(Math.round(r*Math.cos(a)), Math.round(r*Math.sin(a)), Math.round(500*Math.sin(b)));
     const next = (i+1)%n, k = (j+1)%sides;
-    faces.push(i*sides+j, next*sides+j, next*sides+k, i*sides+k);
+    if(!half||i+1<rows) faces.push(i*sides+j, next*sides+j, next*sides+k, i*sides+k);
   }
-  return ["Mesh",n*sides,...points,...faces];
+  return ["Mesh",rows*sides,...points,...faces];
 }
 
 // Turn a profile towards +Z for a clock face, end of a log or medallion.
@@ -104,4 +105,21 @@ export function beam(stock:ReturnType<typeof tools>,name:string,finish:Finish,
   p.edits=[["Mesh",8,...points.flatMap(([x,y,z])=>size.map((s,i)=>
     Math.round((x*right[i]*w+y*up[i]*len+z*front[i]*d)/s))),...faces.flat()]];
   return p;
+}
+
+// Join two grids of editable quads along all four seams.
+export function sewn(p: Part, n: number, rows: number, sample: (i: number, j: number, outer: boolean) => number[]) {
+  const points: number[] = [], faces: number[] = [], count = n * rows;
+  const seam = (a: number,b: number) => faces.push(b,a,count+a,count+b);
+  for (const outer of [false,true]) for (let j=0;j<rows;j++) for (let i=0;i<n;i++) {
+    points.push(...sample(i,j,outer).map(Math.round));
+    if (outer) continue;
+    const k = j*n + i;
+    if (i && j) faces.push(k-n-1,k-n,k,k-1, count+k-1,count+k,count+k-n,count+k-n-1);
+    if (i && !j) seam(k-1,k);
+    if (i && j === rows-1) seam(k,k-1);
+    if (j && !i) seam(k,k-n);
+    if (j && i === n-1) seam(k-n,k);
+  }
+  p.edits = [["Mesh",count*2,...points,...faces]];
 }

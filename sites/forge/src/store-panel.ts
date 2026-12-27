@@ -10,7 +10,7 @@ const style = `
 :host{position:fixed;inset:0;z-index:11;background:#0c11146e;display:grid;place-items:center;color:#eee;font:500 15px/1.4 system-ui,sans-serif}
 *{box-sizing:border-box}
 article{display:flex;flex-direction:column;overflow:hidden;width:min(1010px,95vw);height:min(780px,91dvh);background:#202222;border:1px solid #595c5b;border-radius:19px;box-shadow:0 24px 85px #0006}
-header,nav,footer{display:flex;align-items:center;gap:10px;padding:17px 23px}
+header,nav,footer{flex:none;display:flex;align-items:center;gap:10px;padding:17px 23px}
 header{padding-bottom:7px}
 h1{font-size:26px;letter-spacing:-.7px;margin:0 7px 0 0}
 p{margin:0;color:#a6e4cc;font-size:14px}
@@ -22,11 +22,11 @@ input::placeholder{color:#b2b6b4}
 button:hover{background:#48504e}
 button[aria-pressed=true]{background:#c1f1df;color:#13332b}
 :is(button,input):focus-visible{outline:3px solid #90e0c6;outline-offset:2px}
-main{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-content:start;overflow:auto;overscroll-behavior:contain;padding:19px 23px;scrollbar-color:#727675 transparent}
-main button{text-align:left;overflow:hidden;padding:0;box-shadow:0 0 0 1px #414544}
+main{flex:1 1 0;min-height:0;display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-content:start;overflow:auto;overscroll-behavior:contain;padding:19px 23px;scrollbar-color:#727675 transparent}
+main button{display:flex;flex-direction:column;align-items:stretch;white-space:normal;min-width:0;text-align:left;overflow:hidden;padding:0;box-shadow:0 0 0 1px #414544}
 main button:hover{box-shadow:0 0 0 2px #a0e8d2}
-main img{display:block;width:100%;aspect-ratio:4/3;background:#d8d6ce}
-strong{display:block;padding:10px 12px;font-size:15px;font-weight:560}
+main img{display:block;flex:none;width:100%;height:auto;aspect-ratio:4/3;background:#d8d6ce}
+strong{display:block;flex:none;overflow-wrap:anywhere;padding:10px 12px;font-size:15px;font-weight:560}
 footer{font-size:14px;border-top:1px solid #434747;color:#c7cac9}
 output{margin-left:auto}
 output[data-warning]{color:#ffd397}

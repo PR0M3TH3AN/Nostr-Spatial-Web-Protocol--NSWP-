@@ -1,6 +1,8 @@
+import { market } from "./furniture-market.js";
+import drafts from "./furniture-sculpted.json" with { type: "json" };
 import { village } from "./furniture-village.js";
-import { make, tools, sides, rake, turned, loop, facing, tilt, type Finish } from "./furniture-stock.js";
-import type { Part } from "./studio-model.js";
+import { make, tools, sides, rake, sewn, turned, loop, facing, tilt, type Finish } from "./furniture-stock.js";
+import type { Model, Part } from "./studio-model.js";
 import { tavern } from "./furniture-tavern.js";
 
 export function table() {
@@ -201,23 +203,6 @@ export function locker() {
   });
 }
 
-// Join two grids of editable quads along all four seams.
-function sewn(p: Part, n: number, rows: number, sample: (i: number, j: number, outer: boolean) => number[]) {
-  const points: number[] = [], faces: number[] = [], count = n * rows;
-  const seam = (a: number,b: number) => faces.push(b,a,count+a,count+b);
-  for (const outer of [false,true]) for (let j=0;j<rows;j++) for (let i=0;i<n;i++) {
-    points.push(...sample(i,j,outer).map(Math.round));
-    if (outer) continue;
-    const k = j*n + i;
-    if (i && j) faces.push(k-n-1,k-n,k,k-1, count+k-1,count+k,count+k-n,count+k-n-1);
-    if (i && !j) seam(k-1,k);
-    if (i && j === rows-1) seam(k,k-1);
-    if (j && !i) seam(k,k-n);
-    if (j && i === n-1) seam(k-n,k);
-  }
-  p.edits = [["Mesh",count*2,...points,...faces]];
-}
-
 function cushion(p: Part, puff: number, fold = false) {
   const xs = [-500,-450,-215,40,235,450,500];
   const zs = [-500,-232,54,296,500];
@@ -233,26 +218,52 @@ function cushion(p: Part, puff: number, fold = false) {
 
 // A single continuous blanket. The rows run under the hem, up over
 // the edge of the mattress and down the other side. Both ends hang free.
-function blanket(p: Part) {
+function blanket(p: Part, stripe: Part) {
   // Outer Z, Y, then inner Z, Y, in thousandths of the stock.
-  const half = [[497,-460,467,-455],[498,212,465,170],[485,380,451,243],
-    [446,452,429,275],[325,459,325,278],[110,458,110,278]];
+  const half = [[511,-515,484,-510],[508,122,479,112],[492,332,461,201],
+    [439,431,428,270],[322,449,322,279],[118,438,118,279]];
   const profile = [...half.map(([z,y,b,h]) => [-z,y,-b,h]), ...half.slice().reverse()];
-  const xs = [-500,-461,-354,-189,43,252,446,500];
-  sewn(p,xs.length,profile.length,(i,j,outer) => {
+  const xs = [-500,-411,-337,-236,-63,109,312,500];
+  const crests = [24,49,-17,121,5,67,15,3];
+  const hem = [95,-21,-85,22,-38,66,-47,39];
+  const sample=(i:number,j:number,outer:boolean) => {
     const x = xs[i], row = profile[j];
-    const end = j === 0 || j === profile.length-1;
-    const drape = Math.sin(i*3.9+j*.28) + .5*Math.cos(i*2.3-j*.5);
     const z = row[outer ? 0 : 2], y = row[outer ? 1 : 3];
-    return [x, y + (end ? 26 : outer ? 23 : 4)*drape, z + (Math.abs(z) > 455 ? 4*drape : 0)];
+    const wave = Math.cos(j*.95+i*1.32);
+    const fall = Math.max(0,(Math.abs(z)-410)/101);
+    const side = Math.sign(z);
+    // Pull the ridges diagonally over the mattress and let the hem gather.
+    const lift = (crests[i]+44*wave)*(1-fall);
+    return [x+(1-(x/500)**2)*39*Math.sin(j*.43+i*.74),
+      y+(outer?lift:0)+fall*hem[i],
+      z+side*fall*(18+16*Math.cos(i*2.44+j*.36))];
+  };
+  sewn(p,xs.length,profile.length,sample);
+  // Follow the same row of stitches over the mattress and down both drops.
+  sewn(stripe,2,profile.length,(i,j,outer)=>{
+    const [x,y,z]=sample(6,j,true);
+    const side=Math.max(0,Math.min(1,(Math.abs(z)-434)/65));
+    const lift=outer?1:-1;
+    return [x+10*(2*i-1), y+(1-side)*18*lift, z+Math.sign(z)*side*4*lift];
   });
 }
 
-function bedding({box,group}: ReturnType<typeof tools>, base: number) {
+function bedding({box,group}: ReturnType<typeof tools>, base: number, tucked = false) {
   group();
-  cushion(box("Ticking", "Linen", 0, 0, base+70, 0, 1940, 140, 900), 155);
-  blanket(box("Wool blanket", "Cloth", 0, 202, base+84, 0, 1540, 200, 972));
-  cushion(box("Turned fold", "Cloth", 0, -478, base+186, 0, 212, 36, 961), 308, true);
+  cushion(box("Ticking", "Linen", 0, 0, base+70, 0, 1940, 140, tucked ? 784 : 900), 155);
+  const depth=tucked ? 828 : 972;
+  blanket(box("Wool blanket", "Cloth", 0, 202, base+84, 0, 1540, 200, depth),
+    box("Woven border", "Linen", 0, 202, base+84, 0, 1540, 200, depth));
+  // The double hem rolls over both sides with a softer curl at the near corner.
+  const cuff=box("Turned fold", "Cloth", 0, -465, base+153, 0, 224, 160, tucked ? 868 : 1010);
+  sewn(cuff,7,11,(i,j,outer)=>{
+    const x=[-500,-458,-292,52,314,465,500][i];
+    const z=[-500,-493,-453,-334,-218,0,185,348,451,493,500][j];
+    const curl=Math.pow(Math.abs(z/500),11);
+    const roll=1-(x/500)**4;
+    return [x+52*Math.sin(j*.58+i*.21), 110+(outer?81+roll*270:roll*23)+36*Math.sin(i+j*.92)
+      -curl*(500+39*Math.cos(i*.93)), z+Math.sign(z)*curl*(outer?9:-13)];
+  });
   cushion(box("Pillow", "Linen", 0, -766, base+202, -24, 400, 142, 668), 401, true);
 }
 
@@ -355,7 +366,7 @@ export function bunk() {
         for (const h of [-20,307,462])
           box("End bar","Steel",4,1000*s,base+h,0,34,32,900);
       }
-      bedding(stock,base);
+      bedding(stock,base,true);
     }
     group();
     for (const x of [548,884]) box("Ladder stile","Steel",4,x,925,491,32,1360,36);
@@ -567,5 +578,10 @@ function mug() {
 }
 
 export const smallThings = {rug,clock,picture,firewood,coat,mug};
-export const furnitureModels = { table, chair, stove, lamp, desk, locker, bed, bookshelf, trunk, bunk, radio, crate, ...smallThings, ...tavern, ...village };
+export const sculpted = {
+  armchair: () => structuredClone(drafts.armchair) as Model,
+  sack: () => structuredClone(drafts.sack) as Model,
+  loaf: () => structuredClone(drafts.loaf) as Model,
+};
+export const furnitureModels = { table, chair, stove, lamp, desk, locker, bed, bookshelf, trunk, bunk, radio, crate, ...smallThings, ...tavern, ...village, ...sculpted, ...market };
 export type Furniture = keyof typeof furnitureModels;

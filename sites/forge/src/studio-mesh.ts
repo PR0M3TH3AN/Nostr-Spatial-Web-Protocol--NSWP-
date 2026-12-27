@@ -1,6 +1,6 @@
 import { fibres } from "./studio-fibres.js";
 import { buildingLayer } from "./studio-finishes.js";
-import {cage, type Cage} from "./studio-cage.js";
+import {cage, validateCage, type Cage} from "./studio-cage.js";
 import type { Detail } from "./detail.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -260,10 +260,27 @@ function project(g: T.BufferGeometry, p: Part) {
   return g;
 }
 
+// One level back on a subdivided quad surface. Each family of four
+// starts at its old corners and shares a centre, in winding order.
+// Keep small details, subsequent edits and irregular topology intact.
+function parentQuads({points,faces}: Cage): Cage | undefined {
+  if (faces.length < 128 || faces.length % 4) return;
+  const parents: number[][] = [];
+  for (let i=0; i<faces.length; i+=4) {
+    const ring=faces.slice(i,i+4);
+    if (ring.some((f,j)=>f.length!==4 || f[2]!==ring[0][2] || f[1]!==ring[(j+1)%4][3])) return;
+    parents.push(ring.map(f=>f[0]));
+  }
+  const result={points,faces:parents};
+  try { validateCage(result); } catch { return; }
+  return result;
+}
+
 export class Parts {
   readonly group = new T.Group();
   readonly meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
   private surfaces = new Map<Part["finish"], T.MeshStandardMaterial>();
+  private reduced = new WeakMap<T.BufferGeometry,Cage>();
   private edited = new Map<string,T.BufferGeometry>();
   private shapes = new Map<Part["shape"], T.BufferGeometry>();
   private glazeKey="";
@@ -293,6 +310,10 @@ export class Parts {
           const g = data ? editedGeometry(data) : geo.clone();
           if (mapped) project(g,p);
           if (data && curved) soften(g,data,p);
+          if (data && p.edits?.length===1 && p.edits[0][0]==="Mesh") {
+            const parent=parentQuads(data);
+            if (parent) this.reduced.set(g,parent);
+          }
           this.edited.set(key, g);
         }
         geo = this.edited.get(key)!;
@@ -308,7 +329,9 @@ export class Parts {
       m.userData.shape = p.shape;
       m.userData.edited = !!p.edits || mapped;
       m.userData.chamfer = p.edits?.length === 1 && p.edits[0][0] === "Chamfer";
-      m.userData.stock = mapped && m.userData.chamfer ? p : undefined;
+      m.userData.subdivided = this.reduced.has(geo);
+      m.userData.stock = mapped && (m.userData.chamfer || m.userData.subdivided) ? p : undefined;
+      m.userData.smooth = curved && m.userData.subdivided;
       m.userData.part = p.id;
       m.name = p.name + " " + p.id;
       m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
@@ -324,11 +347,24 @@ export class Parts {
   get triangles() {
     return this.meshes.reduce((sum, m) => sum + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
   }
+  private distant(m: Parts["meshes"][number], detail:Detail, tiny=false) {
+    const parent=this.reduced.get(m.geometry);
+    if (!parent && m.userData.edited && !m.userData.chamfer) return m.geometry.clone();
+    const g=parent ? editedGeometry(parent) : geometry(m.userData.shape,detail,tiny);
+    if (!tiny && m.userData.stock) project(g,m.userData.stock);
+    // The first corner of each child survives. Keep its near normal so
+    // a round cushion retains its lighting across the distance change.
+    if (parent && m.userData.smooth) {
+      const src=m.geometry.attributes.normal, dst=g.attributes.normal;
+      for(let i=0;i<dst.count;i++) dst.setXYZ(i,src.getX(i*4),src.getY(i*4),src.getZ(i*4));
+    }
+    return g;
+  }
   // When a whole asset is only a few pixels wide, bake the finish into
   // vertex colors. Retain hand edits, lighting and the glow of lit parts.
   miniature() {
     const pieces = this.meshes.map(m => {
-      const g = m.userData.edited && !m.userData.chamfer ? m.geometry.clone() : geometry(m.userData.shape, 0, true);
+      const g = this.distant(m,0,true);
       const tint = m.material.map ? new T.Color(m.material.userData.enamelBase??enamel.color) : m.material.color;
       const colors = new Float32Array(g.attributes.position.count * 4);
       for (let i = 0; i < colors.length; i += 4) {
@@ -365,9 +401,7 @@ export class Parts {
       const pieces: T.BufferGeometry[] = [];
       for (const m of this.meshes) {
         if (m.material !== material) continue;
-        const keep = detail === 2 || (m.userData.edited && !m.userData.chamfer);
-        const g = keep ? m.geometry.clone() : geometry(m.userData.shape, detail);
-        if (!keep && m.userData.stock) project(g, m.userData.stock);
+        const g = detail === 2 ? m.geometry.clone() : this.distant(m,detail);
         pieces.push(g.applyMatrix4(m.matrix));
         if (pieces.length % 3 === 0) yield;
       }

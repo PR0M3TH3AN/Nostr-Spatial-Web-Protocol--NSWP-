@@ -21,10 +21,10 @@ it("keeps the Store out of the normal tools",()=>{
 it("covers only the local models once with searchable titles, rooms and materials",()=>{
   const entries=shelf();
   expect(entries.map(e=>e.id).sort()).toEqual(Object.keys(furnitureModels).sort());
-  expect(new Set(entries.map(e=>e.hash)).size).toBe(33);
+  expect(new Set(entries.map(e=>e.hash)).size).toBe(42);
   expect(entries.every(e=>e.src==="./shelf/"+e.id+".png")).toBe(true);
   expect(matches(entries,"All","tavern")).toHaveLength(11);
-  expect(matches(entries,"All","village")).toHaveLength(4);
+  expect(matches(entries,"All","village")).toHaveLength(10);
   expect(matches(entries,"All","  SPINDLE   oak  ").map(e=>e.id)).toEqual(["chair"]);
   expect(matches(entries,"Lighting","tavern").map(e=>e.id)).toEqual(["lantern","chandelier"]);
   expect(matches(entries,"Furniture","barrel")).toHaveLength(0);
@@ -73,7 +73,7 @@ it("lets the wrist reach every model, go back and filter without typing",()=>{
   const {store,draw,press}=rig();
   const seen:string[]=[];
   expect(draw().words).toContain("Everything here is free");
-  for(let page=0;page<5;page++){
+  for(let page=0;page<6;page++){
     if(page)press("next");
     const {frame}=draw();
     for(const e of store.visible)expect(frame.fixed.some(b=>b.label===e.title)).toBe(true);
@@ -82,7 +82,7 @@ it("lets the wrist reach every model, go back and filter without typing",()=>{
   expect(seen).toEqual(store.entries.map(e=>e.id));
   press("back");
   press("Lighting");
-  expect(store.visible.map(e=>e.id)).toEqual(["lamp","lantern","chandelier"]);
+  expect(store.visible.map(e=>e.id)).toEqual(["lamp","lantern","chandelier","streetlamp"]);
   press("close");
   expect(store.active).toBe(false);
 });

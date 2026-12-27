@@ -11,6 +11,8 @@ const { Parts } = await tsImport("./src/studio-mesh.ts",import.meta.url);
 const { describe } = await tsImport("./src/store-shelf.ts",import.meta.url);
 const { feet } = await tsImport("./src/studio-contact.ts",import.meta.url);
 const angles = {
+  signpost:[-17,11], streetlamp:[23,12], stall:[-29,14], ladder:[-35,17], woodpile:[20,12],
+  armchair:[-29,24], loaf:[-26,34], sack:[19,16],
   rug:[-12,64], clock:[-10,9], picture:[12,9], coat:[-13,9], sign:[14,9],
   lamp:[-18,13], tankard:[21,25], mug:[20,32], firewood:[-24,19],
   chandelier:[23,24], bottles:[17,14], lantern:[-33,13], cart:[-59,22],
@@ -117,7 +119,6 @@ function render(parts,name) {
       depth[i]=z;
       n.copy(a.n).multiplyScalar(r).addScaledVector(b.n,s).addScaledVector(c.n,t).normalize();
       const diffuse=.67+.53*Math.max(0,n.dot(light))+.065*n.y;
-      const spec=(15+75*m.metalness+45*(1-m.roughness))*Math.max(0,n.dot(scene.half))**(14+65*(1-m.roughness));
       const rim=(1-Math.abs(n.dot(scene.look)))**4;
       const alpha=m.transparent?m.opacity+.76*rim:1;
       let off=0;
@@ -125,6 +126,10 @@ function render(parts,name) {
         const x=r*a.u+s*b.u+t*c.u,y=r*a.v+s*b.v+t*c.v;
         off=4*(Math.floor((x-Math.floor(x))*tex.width)+tex.width*Math.floor((y-Math.floor(y))*tex.height));
       }
+      // A painted surface multiplies both channels by its baked maps.
+      const rough=m.roughness*(m.roughnessMap ? m.roughnessMap.image.data[off+1]/255 : 1);
+      const metal=m.metalness*(m.metalnessMap ? m.metalnessMap.image.data[off+2]/255 : 1);
+      const spec=(15+75*metal+45*(1-rough))*Math.max(0,n.dot(scene.half))**(14+65*(1-rough));
       for(let j=0;j<3;j++){
         const k=i*3+j,albedo=tex?tex.data[off+j]:base[j]*255;
         const value=m.name==="Amber"?albedo*1.19:m.name==="Embers"?albedo:

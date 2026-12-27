@@ -18,6 +18,9 @@ const words = {
   clock:"cabin wall", picture:"cabin art lake", coat:"cabin jacket hook", trunk:"cabin chest storage",
   desk:"bunker office", locker:"bunker storage", bunk:"bunker beds sleeping", crate:"bunker box",
   radio:"bunker communications", cart:"village wagon", well:"village water", gate:"village fence", fence:"village",
+  armchair:"cabin seat cushion", sack:"grain flour market", loaf:"bread board kitchen",
+  signpost:"village directions road", streetlamp:"village street lamp", stall:"village market fruit",
+  bucket:"village pail water", ladder:"village climbing", woodpile:"village firewood logs shelter",
 } satisfies Record<Furniture,string>;
 // The local build records this beside the picture. Opening the shelf on a
 // headset must not replay every recipe and check thousands of mesh edits.
@@ -31,8 +34,8 @@ export function shelf() {
     const {hash,finishes}=typeof __storeIndex==="undefined" ? describe(furnitureModels[id]()) : __storeIndex[id];
     const title=furnitureTitle(hash);
     if(!title) throw Error("Missing Studio label for "+id);
-    const category:Category = ["lantern","lamp","chandelier"].includes(id)?"Lighting":
-      ["chair","bar","table","bed","stool","trestle","bench","bookshelf","trunk","desk","locker","bunk"].includes(id)?"Furniture":"Props";
+    const category:Category = ["lantern","lamp","chandelier","streetlamp"].includes(id)?"Lighting":
+      ["chair","bar","table","bed","stool","trestle","bench","bookshelf","trunk","desk","locker","bunk","armchair"].includes(id)?"Furniture":"Props";
     const tags=[title,words[id],category,...finishes,"BitPortal",finishes.some(f=>f==="Walnut"||f==="Oak")?"wood":""].join(" ").toLowerCase();
     return {id,hash,title,category,tags,src:"./shelf/"+id+".png",load(){
       const model=furnitureModels[id]();
