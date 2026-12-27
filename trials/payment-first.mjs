@@ -164,6 +164,9 @@ try {
   await page.waitForTimeout(1200);
   await windows()[0]?.close();
   check("closed too: not known", await until(unknown, 8000), { said, row: await says() });
+  // Its buttons are faded for 0.9 s, and take no press until then.
+  await until(() => page.evaluate(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "world-tip")?.now?.ready === true), 3000);
+  await page.waitForTimeout(300);
   await press("world-tip");
   check("Look again says where to look", await until(() => said.some((t) => /^Look in your wallet at .+: it shows whether the tip went\.$/.test(t)), 3000), said);
   await press("world-tip");

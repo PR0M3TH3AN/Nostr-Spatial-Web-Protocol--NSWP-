@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHECKING_PAID } from "../src/pay-answer.js";
 import { createControls } from "../src/ui/model.js";
 import { rowHere, sayOfWindow } from "../src/ui/row-here.js";
-import { askAnswerFirst, askedName, askWindowHeld, askWindowOpened, createListHold, ROW_DONE_MS, ROW_GUARD_MS, type RowWindow } from "../src/ui/row-now.js";
+import { askAnswerFirst, askedName, askWindowHeld, askWindowOpened, createListHold, ROW_DONE_MS, ROW_GUARD_MS, type RowHandle, type RowWindow } from "../src/ui/row-now.js";
 
 /**
  * A row that waits (ui/row-now.ts): the row somebody pressed says itself how it stands, in its own place: BitLogin is
@@ -84,6 +84,25 @@ describe("a row whose press opened BitLogin's window", () => {
     // A press on something else, and it is offered no more.
     await w.press("other");
     expect(w.row().now).toBeUndefined();
+  });
+
+  it("goes on offering it when whoever asked hears no yes for want of a window, and says no more", async () => {
+    for (const [end, left] of [[(row: RowHandle) => row.no("Not paid.", "21 sats"), ""], [(row: RowHandle) => row.clear(), undefined]] as const) {
+      let row!: RowHandle;
+      const w = world(() => {
+        row = w.c.rowsNow!.here();
+        row.working("Asking BitLogin…");
+        askWindowHeld("BitLogin");
+      });
+      await w.press();
+      expect(end(row)).toBe(left);
+      expect(w.row().now).toMatchObject({ is: "held", buttons: [{ label: "Open BitLogin", main: true }] });
+      // Opened after all: what comes of it is said as ever.
+      await pass(ROW_GUARD_MS + 20);
+      w.pressed.mockImplementation(() => void w.c.rowsNow!.here().no("Not paid."));
+      await w.press();
+      expect(w.row().now).toMatchObject({ is: "no", words: "Not paid." });
+    }
   });
 
   it("answers a press elsewhere for BitLogin with the window that is up", async () => {

@@ -286,14 +286,16 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
         return id && seen(id) ? "" : said;
       };
       const ok = button(id, "OK", () => {});
+      const heldBack = () => standing.get(id)?.is === "held";
       const both = (words: string, small = "") => [words, small].filter(Boolean).join(" ");
       return {
         working: (words, small) => tell({ is: "working", words, ...(small ? { small } : {}), buttons: [] }, words, ROW_WORKS_MS),
         done: (words, said = words) => tell({ is: "done", words, buttons: [] }, said, ROW_DONE_MS),
-        no: (words, small, said = words) => tell({ is: "no", words, ...(small ? { small } : {}), buttons: [] }, said, ROW_DONE_MS),
+        // The browser held the window back, and so whoever asked heard no yes: the row goes on offering to open it.
+        no: (words, small, said = words) => (heldBack() ? (seen(id) ? "" : said) : tell({ is: "no", words, ...(small ? { small } : {}), buttons: [] }, said, ROW_DONE_MS)),
         failed: (small, again, said) => tell({ is: "failed", words: "That didn't work.", small, buttons: [ok, ...(again ? [button(id, "Try again", again, true)] : [])] }, said ?? both("That didn't work.", small)),
         unknown: (small, look, said) => tell({ is: "unknown", words: "We don't know yet.", small, buttons: [ok, button(id, "Look again", look, true)] }, said ?? both("We don't know yet.", small)),
-        clear: () => drop(id),
+        clear: () => void (heldBack() || drop(id)),
       };
     },
     waits: "",

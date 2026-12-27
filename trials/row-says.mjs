@@ -46,6 +46,8 @@ const results = {};
 const fail = [];
 const check = (name, ok, got) => {
   results[name] = ok ? "ok" : { failed: got ?? null };
+  // As it goes: a run that is given up still says how far it came.
+  console.log(ok ? `ok   ${name}` : `RED  ${name}: ${JSON.stringify(got ?? null)}`);
   if (!ok) fail.push(name);
 };
 
@@ -144,10 +146,19 @@ const visit = async (kind) => {
   await until(() => page.evaluate(() => window.__nswpTest.signer?.()?.state === "unlocked"), 30000);
   const name = (what) => `${kind}: ${what}`;
   const picture = (what) => page.screenshot({ path: join(shots, `${kind}-${what}.png`) });
+  /** The headset's menu, near enough to read: looked down at, through a narrow view, and then as before. */
+  const near = async (what) => {
+    const look = (fovy, down) => page.evaluate(([f, d]) => { window.__xr.fovy = f; window.__xr.quaternion.set(-Math.sin(d / 2), 0, 0, Math.cos(d / 2)); }, [fovy, down]);
+    const was = await page.evaluate(() => window.__xr.fovy);
+    await look(0.7, 0.42);
+    await page.waitForTimeout(250);
+    await picture(what);
+    await look(was, 0);
+  };
   const row = (id) => page.evaluate((x) => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((v) => v.id === x); return i ? { label: i.label, now: i.now ?? null } : null; }, id);
   const signer = (fn, arg) => page.frames().find((f) => f.url().startsWith(`${SIGN_IN}/signer/`)).evaluate(fn, arg);
   const windows = () => ctx.pages().filter((p) => p !== page);
-  return { kind, ctx, page, relays, said, until, name, picture, row, signer, windows };
+  return { kind, ctx, page, relays, said, until, name, picture, near, row, signer, windows };
 };
 
 const flat = async (kind) => {
@@ -256,7 +267,13 @@ const flat = async (kind) => {
   // ---- A follow.
   const friend = `following-${ADA.slice(0, 16)}`;
   await until(async () => (await row(friend))?.label === "Ada", 20000);
-  await press(friend);
+  // Her tile is no row of its own: found by her name.
+  await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "following"));
+  const tile = page.locator("nswp-hud").getByRole("button", { name: "Ada", exact: true }).first();
+  if (await until(() => tile.isVisible(), 4000)) {
+    const at = await tile.boundingBox();
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  }
   check(name("Ada is chosen"), await until(async () => /Ada$/.test((await row("following-toggle"))?.label ?? ""), 4000), { friend: await row(friend), toggle: await row("following-toggle") });
   for (const [mode, want, words] of [["ok", "done", "You no longer follow Ada."], ["silent", "failed", "That didn't work."], ["refuse", "unknown", "We don't know yet."]]) {
     relays.mode = mode;
@@ -291,7 +308,7 @@ const flat = async (kind) => {
 };
 
 const headset = async () => {
-  const { ctx, page, said, until, name, picture, signer } = await visit("vr");
+  const { ctx, page, said, until, name, picture, near, signer } = await visit("vr");
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "look"));
   const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
   await until(() => enter.isVisible());
@@ -311,26 +328,26 @@ const headset = async () => {
   await picture("1-the-menu");
   await ask("allow");
   const asked = await until(card);
-  await picture("2-allow-faded");
+  await near("2-allow-faded");
   check(name("a long Allow shows part of it, and what is private"), asked?.sign === "ask" && asked.rows.includes("More info") && asked.rows.includes("Sensitive: Read your private messages") && !asked.rows.includes("Put scores up"), asked);
   await page.waitForTimeout(1100);
-  await picture("3-allow");
+  await near("3-allow");
   await run("bitlogin-asks-more");
   await page.waitForTimeout(400);
-  await picture("4-allow-more-info");
+  await near("4-allow-more-info");
   check(name("More info shows the rest"), (await card())?.rows.includes("Put scores up"), await card());
   await run("bitlogin-asks-yes");
   const doing = await titled("Allowing…");
   await page.waitForTimeout(300);
-  await picture("5-allowing");
+  await near("5-allowing");
   check(name("a yes shows at once"), doing?.sign === "working", doing ?? (await card()));
   await signer(() => window.end({ t: "file-saved", name: "allow", size: 1, private: true }));
   check(name("then that it is allowed"), await titled("Allowed"), await card());
   await page.waitForTimeout(200);
-  await picture("6-allowed");
+  await near("6-allowed");
   check(name("and the menu is back on You by itself"), await until(async () => { const m = await menu(); return m.open && m.section === "you"; }, 4000), await menu());
   await page.waitForTimeout(400);
-  await picture("7-back-on-you");
+  await near("7-back-on-you");
 
   await ask("allow");
   await titled("Allow The Gallery?");
@@ -340,7 +357,7 @@ const headset = async () => {
   await signer(() => window.end({ t: "refused", pressed: true }));
   const failed = await titled("That didn't work");
   await page.waitForTimeout(1200);
-  await picture("8-failed");
+  await near("8-failed");
   check(name("no answer: it failed, and stays"), failed && (await card())?.title === "That didn't work", await card());
   await run("bitlogin-asks-close");
   await until(async () => !(await card()));
@@ -348,15 +365,15 @@ const headset = async () => {
   await ask("pay");
   await titled("Tip Ada 21 sats?");
   await page.waitForTimeout(1100);
-  await picture("9-pay");
+  await near("9-pay");
   await run("bitlogin-asks-yes");
   await titled("Paying…");
   await page.waitForTimeout(300);
-  await picture("10-paying");
+  await near("10-paying");
   await signer(() => window.end({ t: "refused", pressed: true }));
   const unsure = await titled("We don't know yet");
   await page.waitForTimeout(1200);
-  await picture("11-we-dont-know");
+  await near("11-we-dont-know");
   check(name("money with no answer: not known, never failed, and nothing to pay again"), unsure?.rows.join() === "Close,Look again", unsure ?? (await card()));
   await run("bitlogin-asks-close");
   await until(async () => !(await card()));
@@ -369,7 +386,7 @@ const headset = async () => {
   await signer(() => window.end({ t: "file-saved", name: "pay", size: 1, private: true }));
   check(name("paid"), (await titled("Paid"))?.sign === "done", await card());
   await page.waitForTimeout(200);
-  await picture("12-paid");
+  await near("12-paid");
   await until(async () => !(await card()), 5000);
 
   // With the menu away: it waits at the wrist, and nothing comes up before the face.
@@ -384,7 +401,7 @@ const headset = async () => {
   check(name("with the menu away it waits at the wrist, and the line says so"), waiting.open === false && waiting.saying === "BitLogin is asking. Look at your wrist.", waiting);
   await page.evaluate(() => window.__nswpTest.console.setOpen(true));
   await page.waitForTimeout(400);
-  await picture("14-opened-for-it");
+  await near("14-opened-for-it");
   check(name("the menu opened: it is on the question"), (await menu()).section === "bl-asks", await menu());
   await page.evaluate(() => window.__nswpTest.controls.signal("closed:bl-asks"));
   check(name("the menu closed on it is a no"), await until(() => signer(() => window.pressed?.yes === false)), await signer(() => window.pressed ?? null));
