@@ -142,8 +142,14 @@ export class Scene {
     const look = this.commands.find(c => c.name === "look")!.inputSchema.properties!.kinds.items!;
     look.enum = [...look.enum!, "effect"];
     const build = this.commands.find(c => c.name === "build")!;
+    this.commands.push({name:"survey",description:"Coarse heights and water on the map, river lines and your position. Follow with ground on the footprint.",
+      inputSchema:{type:"object",additionalProperties:false,properties:{}}});
+    const point:Schema={type:"array",minItems:3,maxItems:3,items:{type:"number",minimum:-640,maximum:640}};
+    const views:Schema={type:"array",minItems:1,maxItems:4,description:"Reuse these eye and aim triples in metres to compare the same angles.",
+      items:{type:"object",additionalProperties:false,required:["name","eye","aim"],properties:{
+        name:{type:"string",maxLength:32},eye:point,aim:point}}};
     this.commands.push({name:"inspect",description:"Four pictures and short checks of a small rectangular scene. Give steps for a draft, omit to inspect what stands. No edits.",
-      inputSchema:{type:"object",additionalProperties:false,properties:{steps:build.inputSchema.properties!.steps}}});
+      inputSchema:{type:"object",additionalProperties:false,properties:{views,steps:build.inputSchema.properties!.steps}}});
     const { id, job, try: dry } = build.inputSchema.properties!;
     this.commands.push({name:"fit",description:"Try or apply the last build’s suggestion. Give a fresh id and its job and from. A later edit cancels it.",
       inputSchema:{type:"object",additionalProperties:false,properties:{id,job,try:dry,from:{type:"string",maxLength:64}},required:["job","from"]}});
@@ -151,7 +157,11 @@ export class Scene {
     const step = build.inputSchema.properties!.steps.items!.properties!;
     step.do.enum = [...step.do.enum!, "use"];
     step.asset = { type: "string", maxLength: 80, description: "An asset from search. Use sky for hour, clear for grass, light for a lamp." };
+    const distance:Schema={type:"number",minimum:-4,maximum:4};
     const extra: Record<string, Schema> = {
+      items:{type:"array",minItems:2,maxItems:8,description:"Only for asset arrangement. Store IDs and local offsets in metres. One fixed model and shadow box.",
+        items:{type:"object",additionalProperties:false,required:["asset","x","y","z"],properties:{
+          asset:{type:"string",maxLength:80},x:distance,y:distance,z:distance}}},
       speaker: { type: "string", maxLength: 24 }, task: { type:"string", maxLength: 120 },
       beaconX: step.set.properties!.x, beaconZ: step.set.properties!.z,
       slot: { type: "string", enum: slots }, mode: { type: "string", enum: behaviors },
@@ -188,6 +198,7 @@ export class Scene {
   world(s: Studio) {
     const a = s.atmosphere;
     return { rehearsal: true, firstPage, store:this.library.storeIds,
+      cuts:!!this.commands.find(c=>c.name==="build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.cuts,
       fittings:!!this.commands.find(c=>c.name==="build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.fittings,
       sky: { hour: a ? a.minutes / 60 : null, clouds: a?.clouds, haze: a?.haze,
       ...(!a ? { color: hex(s.sky) } : {}), sun: s.sun, fill: s.fill, azimuth: s.azimuth, shadows: castsShadows(s), weather: s.climate?.kind ?? "Clear", amount: s.climate?.amount },
@@ -208,6 +219,13 @@ export class Scene {
     return placement(d, { ...e }, set, name);
   }
   use(d: Draft, asset: string, set: Content) {
+    if(asset==="arrangement"){
+      fields(set,["items","x","y","z","turn","solid"],["items","x","y","z"]);
+      const {items,...pose}=set;
+      const {model,hash}=this.library.arrangement(items as Parameters<AgentLibrary["arrangement"]>[0]);
+      if(!d.lists.model.has(hash))d.put("add","model",hash,model as unknown as Content);
+      return d.apply({do:"place",kind:"thing",set:{...pose,model:hash.slice(0,12)}});
+    }
     const { info, source } = this.library.find(d.state.rest, asset);
     fields(set, info.takes, info.needs);
     if ("model" in source) {

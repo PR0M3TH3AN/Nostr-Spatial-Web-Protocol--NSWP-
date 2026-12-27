@@ -47,14 +47,18 @@ export function estimate(s: Studio, at: {x:number;z:number}) {
   if(s.signs?.length)add("signs",s.signs.length*2,s.signs.length*4);
   if(s.ranger?.actor)add("character",16,16000);
   if(s.climate)add("weather",2,1680,.04);
-  if(effects.length)add("effects",4*effects.length,2200*effects.length,fire ? .12 : 0);
+  // fx.ts uses one particle batch for every emitter and one heat plane for
+  // the first fire. Additional sites still contribute particles and fill.
+  const emitters=effects.filter(e=>e.kind==="Emitter"||e.kind==="Paint").length;
+  if(effects.length)add("effects",4*(effects.length-emitters)+(emitters?2:0)+(fire?2:0),
+    2200*effects.length,fire ? .12 : 0);
   if(lights||shadows)add("lighting",shadows*6,shadows*8000,.1*lights+.35*shadows);
   const draws=groups.reduce((n,g)=>n+g.draws,0), triangles=groups.reduce((n,g)=>n+g.triangles,0);
   const pressure=Math.max(1, draws/target.draws, triangles/target.triangles, points/target.points, shadows/target.shadows);
   const costly = groups.slice(1).sort((a,b)=>b.load-a.load)[0] ?? groups[0];
   const unsupported = s.marks?.some(m=>m.kind==="forest" || waterTools.some(k=>k===m.kind)) || s.waters?.length || s.sea!==undefined || effects.some(e=>e.kind==="Probe");
   const fits = unsupported ? null : pressure<=1;
-  const reason = shadows>target.shadows ? shadows+" shadow passes" : points>target.points ? points+" nearby point lights" :
+  const reason = unsupported ? "The estimate omits water, painted forests or reflection probes." : shadows>target.shadows ? shadows+" shadow passes" : points>target.points ? points+" nearby point lights" :
     draws>target.draws ? draws+" draws" : triangles>target.triangles ? triangles+" triangles" : "";
   return { basis:"Quest 3S estimate, both eyes. Planning model only. No headset timing.",at,radius:24,target,draws,triangles,
     lights,points,shadows,spotShadow,expensive:costly.name,expensiveDraws:costly.draws,expensiveTriangles:costly.triangles,remaining:{draws:target.draws-draws,triangles:target.triangles-triangles,

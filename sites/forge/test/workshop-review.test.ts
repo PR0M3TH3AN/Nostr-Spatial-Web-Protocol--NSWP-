@@ -20,7 +20,7 @@ it("finds four distinct views, fixes the lamps, a hanging step, a chair through 
   const t=await setup(),before=t.state();
   const plan=await innPlan(t.run,0,0);
   const steps:Step[]=plan.steps;
-  const chair=steps.filter(p=>p.asset==="library:seat"||p.asset==="store:chair");
+  const chair=steps.filter(p=>p.asset==="library:seat"||p.asset==="store:bench");
   Object.assign(steps.find(p=>p.asset==="light")!.set!,{power:40,range:6,color:"#ff9647"});
   const step=steps.find(p=>p.kind==="floor"&&p.set?.z===5)!.set!;
   step.y=Number(step.y)+.15;
@@ -105,8 +105,14 @@ it("photographs only the authored world at its ground offset, restoring the rend
   };
   t.page.capture=()=>({scene,group,exclude:[overlay],renderer:renderer as never});
   const res=await t.run("inspect");
-  expect(res).toMatchObject({ok:true,source:"Rendered world",issues:[{code:"too_orange"}]});
+  expect(res).toMatchObject({ok:true,lighting:"failed",source:"Rendered world",issues:expect.arrayContaining([expect.objectContaining({code:"too_orange"})])});
   expect(count).toBe(4);
+  expect(res.issues).toHaveLength(4);
+  renderer.readRenderTargetPixelsAsync=async(_a,_x,_y,_w,_h,rgba)=>{rgba.fill(0);};
+  const views=[{name:"seat",eye:[1,5,0],aim:[0,5,0]}];
+  expect(await t.run("inspect",{views})).toMatchObject({lighting:"failed",images:[{name:"seat",dark:100,tooDark:true}]});
+  renderer.readRenderTargetPixelsAsync=async(_a,_x,_y,_w,_h,rgba)=>{rgba.fill(149);};
+  expect(await t.run("inspect",{views})).toMatchObject({lighting:"passed",images:[{name:"seat",dark:0}]});
   expect(renderer.autoClear).toBe(false);
   expect(scene.children).toEqual([group,visitor]);
   renderer.render=()=>{throw Error("lost context");};

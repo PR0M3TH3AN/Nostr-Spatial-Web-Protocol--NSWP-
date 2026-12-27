@@ -1,4 +1,4 @@
-// node trials/forge-ai.mjs <built Forge> <pictures> desk|headset [tavern]
+// node trials/forge-ai.mjs <built Forge> <pictures> desk|headset [tavern|chapel|cabin|skylight|hut|friendly]
 // One disposable drawing. No invitation, account, agent process, service worker or relay.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -9,13 +9,17 @@ import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { campDrawing, campsite } from "./forge-ai-camp.mjs";
 
 import { slowPictures } from "./forge-ai-frames.mjs";
+import { orders,order } from "./forge-ai-orders.mjs";
+import { orderDrawing } from "./forge-ai-sites.mjs";
+import { enterRoom,prepareRoom,finishedFrame } from "./forge-ai-light.mjs";
 import { tavern } from "./forge-ai-inn.mjs";
 
 const [folder, out, mode, place="campsite"] = process.argv.slice(2);
 assert.ok(folder && out && ["desk", "headset"].includes(mode), "Give dist, out and desk or headset.");
-assert.ok(["campsite","tavern"].includes(place));
+const requested=Object.hasOwn(orders,place);
+assert.ok(requested||["campsite","tavern"].includes(place));
 const inn=place==="tavern";
-const dist = resolve(folder), xr = mode === "headset", file = name => join(out, "forge-ai-" + (inn?"tavern-":"") + mode + "-" + name);
+const dist = resolve(folder), xr = mode === "headset", file = name => join(out, "forge-ai-" + (inn||requested?place+"-":"") + mode + "-" + name);
 mkdirSync(out, { recursive: true });
 const started = Date.now();
 const deadline = setTimeout(() => { console.error(place+" exceeded 58 seconds"); process.exit(2); }, 58000);
@@ -26,7 +30,7 @@ try {
   await ctx.routeWebSocket(/^wss?:\/\//, ws => ws.close());
   if (xr) await headset(ctx);
   await serveForge(ctx, dist);
-  const flat = campDrawing(), plants = flat.studio.plants;
+  const flat = requested?orderDrawing(place):campDrawing(), plants = flat.studio.plants;
   await ctx.route(origin + "/camp.json", route => fulfill(route, { status: 200, headers: siteRules(dist)("/camp.json"),
     contentType: "application/json", body: JSON.stringify(flat) }));
   const page = await ctx.newPage(), errors = [];
@@ -49,6 +53,79 @@ try {
     const f = window.__forge.theForge();
     return f.playing && !f.view.active && f.ready && !f.transitioning;
   });
+  // Outside the timed frames. Include arrays and both stages, so this is a conservative count.
+  const slots = () => page.evaluate(() => {
+    const renderer = window.__forge.theForge().renderer, gl = renderer.getContext();
+    const samplers = new Set([gl.SAMPLER_2D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE_SHADOW,
+      gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D,
+      gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D,
+      gl.UNSIGNED_INT_SAMPLER_CUBE, gl.UNSIGNED_INT_SAMPLER_2D_ARRAY]);
+    const programs = [];
+    for (const { name, program } of renderer.info.programs) {
+      if (!program || !gl.isProgram(program) || !gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
+      const n = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS), textures = [];
+      let count = 0;
+      for (let i = 0; i < n; i++) {
+        const u = gl.getActiveUniform(program, i);
+        if (!u || !samplers.has(u.type)) continue;
+        count += u.size;
+        textures.push([u.name, u.size]);
+      }
+      if (count) programs.push({ name, count, textures });
+    }
+    return { max: Math.max(0, ...programs.map(p => p.count)), programs };
+  });
+  if(inn||requested)await prepareRoom(page);
+  if(requested){
+    const root=await page.evaluate(async()=>{
+      window.__nswpTest.teleport(0,23);
+      const f=window.__forge.theForge();
+      if(f.guest?.allowed.open)throw Error("Invitation open");
+      const b=window.campBuilder=await window.__forge.builder("Pip");
+      b.landing.keeps=false;
+      await b.workshop.rehearse();
+      return f.root;
+    });
+    const off=await slots();
+    let changed=false;
+    const run=async(command,input)=>{
+      if(command==="inspect"&&!input.steps&&(changed||place==="friendly")){
+        const [x,,z]=input.views.find(v=>v.name==="threshold").eye;
+        await enterRoom(page,x,z);
+      }
+      const a=await page.evaluate(([c,i])=>window.campBuilder.run(c,i),[command,input]);
+      if(command==="inspect"&&!input.steps&&!changed&&place==="friendly")await page.evaluate(()=>{
+        window.__forge.theForge().roomLight(false);
+        window.__nswpTest.teleport(0,23);
+      });
+      if(command==="build"&&a.ok&&!input.try)changed=true;
+      return a;
+    };
+    const result=await order(orders[place],run);
+    const on=await slots();
+    writeFileSync(file("order.json"),JSON.stringify({...result,textureSlots:{off,on},elapsedMs:Date.now()-started}));
+    for(const phase of ["before","after"])for(const p of result[phase].images){
+      assert.match(p.name,/^[a-z]+$/);
+      writeFileSync(file(phase+"-"+p.name+".png"),Buffer.from(p.png.split(",")[1],"base64"));
+    }
+    assert.equal(await page.evaluate(async()=>{
+      const f=window.__forge.theForge();
+      window.__nswpTest.teleport(0,23);
+      f.roomLight(null);
+      await f.undoBuilt();
+      window.campBuilder.gone();
+      return f.root;
+    }),root,"One Undo restores the drawing");
+    assert.equal(result.kept,false);
+    assert.ok(on.max&&off.max&&on.max<=16&&off.max<=16,"Check shader samplers");
+    assert.deepEqual(result.missing.filter(name=>name!=="chapel bell"),[],"Join store furniture and build with fittings");
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(result.before.images.map(i=>[i.eye,i.aim]),result.after.images.map(i=>[i.eye,i.aim]));
+    assert.equal(result.before.source,"Rendered world");
+    assert.equal(result.after.lighting,"passed",JSON.stringify(result.after.issues));
+    assert.deepEqual(result.after.issues,[]);
+    console.log(place,mode,result.notes,result.budget.line);
+  }else{
   // Trial-only split of the page clock. Nested timings overlap and must not be added.
   await page.evaluate(() => {
     const f=window.__forge.theForge(), scene=f.kit.scene;
@@ -114,28 +191,6 @@ try {
       return window.campFrames;
     });
   };
-  // Outside the timed frames. Include arrays and both stages, so this is a conservative count.
-  const slots = () => page.evaluate(() => {
-    const renderer = window.__forge.theForge().renderer, gl = renderer.getContext();
-    const samplers = new Set([gl.SAMPLER_2D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE_SHADOW,
-      gl.SAMPLER_3D, gl.SAMPLER_2D_ARRAY, gl.SAMPLER_2D_ARRAY_SHADOW, gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D,
-      gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY, gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D,
-      gl.UNSIGNED_INT_SAMPLER_CUBE, gl.UNSIGNED_INT_SAMPLER_2D_ARRAY]);
-    const programs = [];
-    for (const { name, program } of renderer.info.programs) {
-      if (!program || !gl.isProgram(program) || !gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
-      const n = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS), textures = [];
-      let count = 0;
-      for (let i = 0; i < n; i++) {
-        const u = gl.getActiveUniform(program, i);
-        if (!u || !samplers.has(u.type)) continue;
-        count += u.size;
-        textures.push([u.name, u.size]);
-      }
-      if (count) programs.push({ name, count, textures });
-    }
-    return { max: Math.max(0, ...programs.map(p => p.count)), programs };
-  });
   await page.evaluate(inn=>{
     window.__nswpTest.teleport(0,inn?13:4.4);
     window.__nswpTest.face(0,inn?8:-15);
@@ -159,7 +214,12 @@ try {
   let built;
   const building = await sample(async () => {
     await page.evaluate(() => window.campBuilder.workshop.rehearse());
-    built = await (inn?tavern:campsite)(run, 0, 0);
+    if(inn){
+      const world=await run("world",{});
+      for(const name of ["bar","stool","barrel","tankard","bottles","lantern","chandelier","bench","trestle"])
+        assert.ok(world.store.includes("store:"+name),"Join the tavern store and build with fittings. Missing "+name);
+      built=await tavern(run,0,0,{deferInspection:true});
+    }else built=await campsite(run,0,0);
   });
   assert.equal(built.kept, false);
   await page.waitForFunction(inn => {
@@ -176,17 +236,11 @@ try {
   let inside=[];
   if(inn){
     assert.match(built.standIn,/robot/);
-    assert.equal(built.review.images.length,4);
-    for(const p of built.review.images)
-      writeFileSync(file("check-"+p.name+".png"),Buffer.from(p.png.split(",")[1],"base64"));
-    writeFileSync(file("check.json"),JSON.stringify({...built.review,standIn:built.standIn,passes:built.passes,
-      images:built.review.images.map(({png,...details})=>details)},null,2));
-    assert.equal(built.review.source,"Rendered world");
     assert.equal(s.climate.kind,"Rain");
     assert.equal(s.ranger.actor.name,"Mara");
     assert.equal(s.rules.length,8);
+    const hall=await enterRoom(page,0,2.6);
     await page.evaluate(()=>{
-      window.__nswpTest.teleport(0,2.6);
       window.__nswpTest.face(0,-7);
       if(window.__xr)window.__xr.quaternion.set(-.06,0,0,Math.sqrt(1-.06**2));
     });
@@ -194,11 +248,31 @@ try {
       const f=window.__forge.theForge(), scene=f.kit.scene;
       return window.__forge.effects().particles>0 && scene.getObjectByName("forge-station-figure")?.visible && !scene.getObjectByName("forge-weather").visible && f.displays.signals.rules!==undefined;
     });
-    await shot("inside");
+    await page.waitForTimeout(500);
     inside=await sample();
     const indoors=await slots();
     if(indoors.max>afterSlots.max)afterSlots=indoors;
-    await page.evaluate(()=>window.__nswpTest.teleport(0,13));
+    const frame=await finishedFrame(page,file("inside.png"));
+    const y=s.blocks.find(b=>b.type==="room").y/1000;
+    const table=(name,x,z,side)=>({name,eye:[x,y+1.27,z+side*1.04],aim:[x,y+1.26,z-side*.98]});
+    const overview=await run("inspect",{});
+    const seats=await run("inspect",{views:[table("fireside",-2.25,.48,1),table("return",-2.25,.48,-1)]});
+    const snug=await enterRoom(page,5,1.1);
+    const side=await run("inspect",{views:[table("snug",6,-.54,1),table("window",6,-.54,-1)]});
+    const indoorsSnug=await slots();
+    if(indoorsSnug.max>afterSlots.max)afterSlots=indoorsSnug;
+    const reviews=[overview,seats,side];
+    for(const r of reviews)assert.ok(r.ok,r.error);
+    const images=reviews.flatMap(r=>r.images);
+    built.review={source:overview.source,frame,hall,snug,images:images.map(({png,...details})=>details),
+      lighting:reviews.every(r=>r.source==="Rendered world"&&r.lighting==="passed")&&!frame.tooDark&&!frame.tooOrange?"passed":"failed",
+      issues:reviews.flatMap(r=>r.issues)};
+    for(const p of images)writeFileSync(file("check-"+p.name+".png"),Buffer.from(p.png.split(",")[1],"base64"));
+    writeFileSync(file("check.json"),JSON.stringify({...built.review,standIn:built.standIn,passes:built.passes},null,2));
+    await page.evaluate(()=>{
+      window.__forge.theForge().roomLight(null);
+      window.__nswpTest.teleport(0,13);
+    });
   }else{
   assert.equal(s.atmosphere.minutes, 1095);
   assert.equal(s.effects.filter(e => e.kind === "Lamp").length, 1);
@@ -242,6 +316,12 @@ try {
   console.log("Landing",landing,"Peak above baseline in ms",addedMs);
   console.log(place, mode, report.elapsedMs, "ms. Page work", pageWork, "Max samplers off/on", beforeSlots.max, afterSlots.max);
   assert.ok(beforeSlots.max && afterSlots.max && afterSlots.max <= 16, "Check linked programs against the 16-slot limit");
+  if(inn){
+    assert.equal(built.review.images.length,8);
+    assert.equal(built.review.lighting,"passed",JSON.stringify(built.review));
+    assert.deepEqual(built.review.issues,[]);
+  }
+  }
 } finally {
   await browser.close();
   clearTimeout(deadline);

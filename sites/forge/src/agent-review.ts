@@ -8,6 +8,9 @@ import { eaves } from "./agent-tavern.js";
 import { pictures,type Box,type View } from "./agent-pictures.js";
 import type {Page} from "./workshop.js";
 
+export type Angle={name:string;eye:[number,number,number];aim:[number,number,number]};
+const palette:Record<string,number>={Oak:0xb28050,Walnut:0x704835,Iron:0x383b3e,Steel:0x909898,Cloth:0x51767b,
+  Linen:0xe4d6b2,Amber:0xffda70,Glass:0xa5ced7,"Old brass":0xb59246,Brass:0xc39952,Concrete:0x998877,Embers:0xff8833};
 const slope=assetId(eaves);
 const span=(a:number,w:number,b:number,d:number)=>Math.min(a+w,b+d)-Math.max(a,b);
 const hits=(p:Box,q:Box)=>span(p.x,p.w,q.x,q.w)>15&&span(p.z,p.d,q.z,q.d)>15&&span(p.y,p.h,q.y,q.h)>20;
@@ -15,7 +18,7 @@ const at=(p:Box)=>[p.x+p.w/2,p.y,p.z+p.d/2].map(n=>Math.round(n)/1000);
 const contains=(p:Box,x:number,z:number)=>x>=p.x&&x<=p.x+p.w&&z>=p.z&&z<=p.z+p.d;
 
 // A bounded first pass on rectangular rooms. The editor still owns validation, collision and exits.
-export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:boolean){
+export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:boolean,angles?:Angle[]){
   const capture=draft?undefined:page.capture?.();
   const rooms=s.blocks.filter(b=>b.type==="room");
   const station=s.signs?.find(p=>p.id===s.ranger?.actor?.station);
@@ -24,7 +27,11 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
   const z=hall?hall.z+hall.d/2:(page.standing?.()?.z??0)*1000;
   const y=hall?.y??(page.ground(x/1000,z/1000)*1000||0);
   const v=(dx:number,h:number,dz:number)=>new Vector3(x/1000+dx,y/1000+h,z/1000+dz);
-  const views:View[]=[
+  const views:View[]=angles?angles.map(({name,eye,aim})=>{
+    const from=new Vector3(...eye),to=new Vector3(...aim);
+    if(from.distanceTo(to)<.1)throw Error("Look at least 10 cm from the eye.");
+    return {name,eye:from,aim:to};
+  }):[
     {name:"front",eye:v(-5.2,2.1,(hall?.d??6000)/2000+8),aim:v(.7,hall?2.78:.5,0)},
     {name:"hearth",eye:v(.1,1.58,2.56),aim:v(-2.15,1.12,-3.5)},
     {name:"counter",eye:v(-.55,1.58,.68),aim:v(1.55,1.23,-2.6)},
@@ -32,7 +39,7 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
   ];
   const issues:{code:string;answer:string;at?:number[]}[]=[];
   function flag(code:string,answer:string,p?:Box){
-    if(issues.length<32&&!issues.some(i=>i.code===code&&String(i.at)===String(p&&at(p))))
+    if(issues.length<32&&!issues.some(i=>i.code===code&&i.answer===answer&&String(i.at)===String(p&&at(p))))
       issues.push({code,answer,...(p?{at:at(p)}:{})});
   }
   if(s.blocks.some(b=>b.frame||b.sketch))throw Error("Inspect needs rectangular pieces on the map axes.");
@@ -48,7 +55,8 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
       if(!p.detail&&!p.fitting&&!p.support)walls.push(box);
       if(b.type!=="room")solids.push(box);
     }
-    if(b.roof){
+    // The flat ceiling slab is already present, including its through cuts.
+    if(b.roof&&b.roofStyle!=="flat"&&!b.cuts?.some(c=>c.on==="ceiling")){
       const rise=roofHeight(b)-180;
       for(let side=0;side<2;side++)boxes.push({...b,x:b.x+side*b.w/2,w:b.w/2,y:b.y+b.h,h:180,
         rise:side?-rise:rise,color:0x56626a});
@@ -69,7 +77,7 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
       const obj={x:p.x+b.x*c+b.z*d-w/2,y:base,z:p.z-b.x*d+b.z*c-l/2,w,h:b.h,d:l,color:0x8e6546};
       if(a.hash===slope){boxes.push({...obj,h:121,rise:c*1680});continue;}
       objects.push(obj);
-      if(p.solid)solids.push(obj);
+      solids.push(obj); // A visible obstruction matters even when the visitor can pass through it.
       if(capture)continue;
       const scale=p.scale/100;
       for(const part of a.model.parts){
@@ -77,7 +85,7 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
         const width=scale*(cos*part.width+sin*part.depth),depth=scale*(cos*part.depth+sin*part.width);
         boxes.push({x:p.x+scale*(part.x*c+part.z*d)-width/2,z:p.z+scale*(part.z*c-part.x*d)-depth/2,
           y:base+scale*(part.y-part.height/2),w:width,h:scale*part.height,d:depth,
-          color:part.finish==="Enamel"?a.model.glaze?.color??0xa58a62:0x966b46});
+          color:part.finish==="Enamel"?a.model.glaze?.color??0xa58a62:palette[part.finish]??0x966b46});
       }
     }
     await pause();
@@ -88,7 +96,8 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
     const [cx,cy,cz]=at(p);
     let floor=page.ground(cx,cz)*1000;
     for(const q of [...supports,...objects])if(q!==p&&contains(q,cx*1000,cz*1000)&&q.y+q.h<=cy*1000+35)floor=Math.max(floor,q.y+q.h);
-    if(cy*1000-floor>60)flag("floating","Lower the object onto its support.",p);
+    const hanging=rooms.some(r=>contains({...r,color:0},cx*1000,cz*1000)&&Math.abs(r.y+r.h-p.y-p.h)<=25);
+    if(!hanging&&cy*1000-floor>60)flag("floating","Lower the object onto its support.",p);
   }
   for(const b of rooms){
     const door=b.door??"+Z",alongX=door.endsWith("Z"),sign=door.startsWith("+")?1:-1;
@@ -136,7 +145,7 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
     for(const l of lamps){
       const distance=Math.hypot(l.x-b.x-b.w/2,l.y-b.y-b.h/2,l.z-b.z-b.d/2);
       if(distance>=l.range)continue;
-      const strength=Math.min(1,l.power/32*(1-distance/l.range));
+      const strength=Math.min(1,l.power/66*(1-distance/l.range));
       for(let i=0;i<3;i++)c[i]=Math.min(255,c[i]+strength*(l.color>>(16-8*i)&255));
     }
     b.color=c[0]<<16|c[1]<<8|Math.round(c[2]);
@@ -144,6 +153,37 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
   // The fire itself stays visible even in a dark draft.
   for(const e of s.effects??[])if(e.burst==="Fire"&&!e.channel)
     boxes.push({x:e.x-190,y:e.y,z:e.z-120,w:380,h:430,d:240,color:0xffcc65});
+  if(!capture&&angles){
+    // Use the same ground samples around the requested view before and after.
+    const step=1500,origin=views[0].aim;
+    const ground=(x:number,z:number)=>page.ground(x/1000,z/1000)*1000;
+    let previous:number[]=[];
+    for(let j=-8;j<=8;j++){
+      const row:number[]=[],z=Math.round(origin.z*1000)+step*j;
+      for(let i=-8;i<=8;i++){
+        const x=Math.round(origin.x*1000)+step*i;
+        row.push(ground(x,z));
+        const k=row.length-1;
+        if(previous.length&&k){
+          const corners=[previous[k-1],previous[k],row[k-1],row[k]];
+          if(corners.every(Number.isFinite))boxes.push({x:x-step,z:z-step,w:step,d:step,y:0,h:0,corners,
+            color:corners[0]-corners[3]>60?0x6d8354:corners[3]-corners[0]>60?0x475e47:0x637e56});
+        }
+      }
+      previous=row;
+      if(j%4===0)await pause();
+    }
+    for(const m of s.marks??[])if(m.kind==="river"){
+      for(let i=1;i<m.points.length&&i<64;i++){
+        const [x,z,y]=m.points[i-1],[u,v,h]=m.points[i];
+        const count=Math.min(80,Math.ceil(Math.hypot(x-u,z-v)/m.radius));
+        for(let j=0;j<=count;j++){
+          const t=j/(count||1),px=x+(u-x)*t,pz=z+(v-z)*t;
+          boxes.push({x:px-m.radius,z:pz-m.radius,y:y+t*(h-y),w:m.radius*2,h:5,d:m.radius*2,color:0x497e95});
+        }
+      }
+    }
+  }
   const images=await pictures(views,boxes,async()=>{
     await pause();
     if(capture&&!page.capture?.())throw Error("Leave the overview and inspect again in the solo rehearsal.");
@@ -153,5 +193,5 @@ export async function inspect(s:Studio,page:Page,pause:()=>Promise<void>,draft:b
     if(p.tooDark)flag("too_dark","Too dark in the "+p.name+" view. Raise fill or open a window.");
   }
   await pause();
-  return {ok:true,draft,source:capture?"Rendered world":"Plan view · approximate surfaces and light",images,issues};
+  return {ok:true,draft,lighting:capture?(images.some(p=>p.tooOrange||p.tooDark)?"failed":"passed"):"unmeasured",source:capture?"Rendered world":"Plan view · approximate surfaces and light",images,issues};
 }

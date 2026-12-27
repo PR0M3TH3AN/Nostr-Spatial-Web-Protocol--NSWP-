@@ -1,3 +1,4 @@
+import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
 import { roomFittings } from "./new-kinds.js";
@@ -214,7 +215,7 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"]): Co
   if (kind === "thing") return { ...out, ...at, y: tidy(m(c.y + (c.liftMm ?? 0))), ...clockwise, size: c.scale, model: c.hash === lampHash ? "lantern" : short(c.hash), ...(c.solid ? { solid: true } : {}) };
   const p = middle(c), wall = kind === "wall" && !c.sketch, [a, b] = ends(c);
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
-    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
+    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
       ...c.floors,
@@ -566,7 +567,8 @@ export class AgentWorkshop {
     if (this.scene && !this.page.rehearsing?.()) return { ok: false, error: "This rehearsal has ended." };
     if (command === "search") return this.scene?.search(this.shown, i) ?? { ok: false, error: "This rehearsal has ended." };
     if (command === "world") return this.world();
-    if (command === "inspect") return this.inspect(i.steps as Step[]|undefined);
+    if (command === "inspect") return this.inspect(i.steps as Step[]|undefined,i.views as Angle[]|undefined);
+    if (command === "survey"&&this.scene)return this.survey();
     if (command === "kinds") return this.kinds();
     if (command === "look") return this.look(i);
     if (command === "ground") return this.ground(i);
@@ -595,7 +597,25 @@ export class AgentWorkshop {
     if (waiting.length) this.now = read(this.shown, this.names, this.now.done);
   }
 
-  private async inspect(steps?:Step[]):Promise<Answer>{
+  private async survey():Promise<Answer>{
+    const recipe=this.page.recipe(),points=[];
+    const stride=Math.min(4,recipe.boundsMm[3]/6000);
+    for(let j=-4;j<=4;j++){
+      for(let i=-4;i<=4;i++){
+        const x=tidy(i*stride),z=tidy(j*stride);
+        const y=this.page.ground(x,z),water=this.page.water?.(x,z)??-Infinity;
+        if(Number.isFinite(y))points.push({x,z,y:tidy(y),...(water>y?{water:tidy(water)}:{})});
+      }
+      await this.page.breathe?.();
+      if(!this.page.rehearsing?.()||this.page.recipe()!==recipe)throw Error("Scene changed. Survey again.");
+    }
+    const p=this.page.standing?.();
+    const rivers=this.shown.marks?.filter(m=>m.kind==="river").slice(0,16).map(r=>({
+      radius:m(r.radius),line:r.points.slice(0,64).map(([x,z])=>[m(x),m(z)]),partial:r.points.length>64}));
+    return {ok:true,points,rivers:rivers??[],here:p?{x:p.x,z:p.z}:undefined,spacing:stride};
+  }
+
+  private async inspect(steps?:Step[],views?:Angle[]):Promise<Answer>{
     if(!this.scene)throw Error("Start a disposable rehearsal.");
     const recipe=this.page.recipe(),opened=this.opened;
     const pause=async()=>{
@@ -614,7 +634,7 @@ export class AgentWorkshop {
       }
       s=write(draft.state);
     }
-    return inspect(s,this.page,pause,!!steps);
+    return inspect(s,this.page,pause,!!steps,views);
   }
   private world(): Answer {
     const r = this.page.recipe(), large = r.boundsMm[3] === 320000, jobs = new Map<string, EditRecord[]>();
@@ -727,7 +747,7 @@ export class AgentWorkshop {
       const v = set[k];
       return typeof v !== "number" || (v >= least && v <= most) || (!v && ["steps", "base", "blend"].includes(k)) ? [] : [`${k} is ${v}. For a ${kind} it goes from ${least} to ${most}.`];
     });
-    if (out.length || !set.openings) return out;
+    if (out.length || !set.openings || /Room detail limit|through cut|flat roof/.test(error)) return out;
     let b: Block, joined: boolean;
     try { const { d, name } = stood(); b = d.state.lists.block.get(name) as unknown as Block; joined = [...d.state.lists.joint.keys()].some((n) => n.split("+").includes(name)); } catch { return out; }
     if (b.sketch || joined) return out;

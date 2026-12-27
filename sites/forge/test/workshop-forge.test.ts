@@ -22,13 +22,13 @@ class Answering {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-async function forge() {
+async function forge(drawing:unknown={ seed: 7, terrain: { heightMm: 0 } }) {
   const { raw, store } = memory();
   vi.stubGlobal("Worker", Answering);
   vi.stubGlobal("document", { baseURI: "https://forge.test/" });
   vi.stubGlobal("localStorage", store);
   const f = new Forge({ audio: { context: { state: "suspended" } }, scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
-    normalize({ seed: 7, terrain: { heightMm: 0 } }));
+    normalize(drawing));
   await f.build();
   const w = new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Claude", kind: "agent" });
   let id = 0;
@@ -197,12 +197,15 @@ it("keeps the niche selected after a hand move and undoes the movement separatel
   }finally{faceCuts.open=false;}
 });
 
-it.each(["campsite","tavern"])("rehearses a %s through the real landing and one Undo without writing the drawing", async which => {
+it.each(["campsite","tavern","chapel","cabin","skylight","hut","friendly"])("rehearses a %s through the real landing and one Undo without writing the drawing", async which => {
   const { campDrawing, campsite } = await import("../../../trials/forge-ai-camp.mjs");
   const { tavern } = await import("../../../trials/forge-ai-inn.mjs");
   const { Landing } = await import("../src/landing.js");
   const { land } = await import("../src/landing-job.js");
-  const { f, raw, w, tag } = await forge();
+  const {order,orders}=await import("../../../trials/forge-ai-orders.mjs");
+  const {orderDrawing}=await import("../../../trials/forge-ai-sites.mjs");
+  const sentence=orders[which];
+  const { f, raw, w, tag } = await forge(sentence?orderDrawing(which):undefined);
   const before = new Map(raw);
   const pen: object = new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 10 }) : () => pen, set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
@@ -219,6 +222,17 @@ it.each(["campsite","tavern"])("rehearses a %s through the real landing and one 
   f.landing.keeps = false;
   try {
     await w.rehearse();
+    if(sentence){
+      const start=f.root;
+      const result=await order(sentence,(c:string,i:object)=>w.run(tag,c,i));
+      expect(result.kept).toBe(false);
+      expect(result.after.issues).toEqual([]);
+      expect(f.root).not.toBe(start);
+      await f.undoBuilt();
+      expect(f.root).toBe(start);
+      expect(raw).toEqual(before);
+      return;
+    }
     await f.change(campDrawing().studio);
     const start = f.root;
     const synchronous = vi.spyOn(f["objects"],"apply");
@@ -232,6 +246,11 @@ it.each(["campsite","tavern"])("rehearses a %s through the real landing and one 
       expect(roof(s)?.bounds.toArray()).toEqual([0,0,4.08,4.58]);
       expect(roof(s)?.annex?.toArray()).toEqual([6,0,2.08,2.08]);
       const floor=s.blocks[0].y/1000;
+      if(s.blocks[0].fittings?.includes("door")){
+        expect(b.bodyClear(0,floor,4.4,1.8)).toBe(false);
+        const approaching=new THREE.Vector3(0,floor+1.6,5.35);
+        for(let i=0;i<72;i++)b.viewer(approaching,false,false,1/72);
+      }
       for(const [x,z] of [[0,4.4],[0,2],[3.7,0],[4,0],[4.3,0],[1.31,-3.27]])
         expect(b.bodyClear(x,floor,z,1.8),`path at ${x},${z}`).toBe(true);
       const kit=f["kit"];

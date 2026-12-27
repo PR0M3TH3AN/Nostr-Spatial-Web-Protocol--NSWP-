@@ -13,7 +13,18 @@ it("takes the task back, awards a light once after a real beacon press and undoe
   t.page.kept = () => false;
   await t.w.rehearse();
   const before=t.state();
-  const result = await tavern(t.run,0,0);
+  const queries:string[]=[];
+  const run:typeof t.run=(command,input={})=>{
+    if(command==="search"&&"query" in input)queries.push(String(input.query));
+    return t.run(command,input);
+  };
+  const result = await tavern(run,0,0);
+  if(((await run("world")).store as string[]).includes("store:bar")){
+    const stock=["bar","stool","barrel","tankard","bottles","lantern","chandelier","bench","trestle"];
+    expect(queries).toEqual(expect.arrayContaining(stock.map(id=>"store:"+id)));
+    expect(t.state().models).toHaveLength(7);
+    expect(result.budget.draws).toBeLessThanOrEqual(result.budget.target.draws);
+  }
   expect(result.kept).toBe(false);
   expect(result.standIn).toContain("station robot");
   expect(result.review.issues).toEqual([]);

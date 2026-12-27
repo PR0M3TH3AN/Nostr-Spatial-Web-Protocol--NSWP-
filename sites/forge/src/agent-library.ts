@@ -119,13 +119,45 @@ export class AgentLibrary {
     } catch { return; } // A pre-join build has only the small local library.
     const names:Record<string,string>={table:"Oak table",chair:"Spindle chair",lamp:"Oil lamp",
       bookshelf:"Bookshelf",mug:"Mug and plate",firewood:"Firewood rack",bench:"Tavern bench",
-      bar:"Bar",stool:"Stool",bottles:"Bottles",tankard:"Tankard",sign:"Hanging sign",trestle:"Long trestle"};
+      bar:"Oak bar",stool:"Bar stool",barrel:"Oak barrel",lantern:"Wall lantern",chandelier:"Iron chandelier",
+      rug:"Woven rug",clock:"Clock",picture:"Picture",bunk:"Ship bunk",bed:"Bed",trunk:"Trunk",
+      desk:"Workshop desk",crate:"Crate",stove:"Stove",coat:"Coat",bottles:"Bottles",tankard:"Tankard",sign:"Hanging sign",trestle:"Long trestle"};
     for(const [id,title] of Object.entries(names)){
       if(!Object.hasOwn(models,id))continue;
       await breathe();
       const model=models[id]();
       this.stock.push(thing("store:"+id,title,model,"Store furniture at full size. Place y at the foot."));
     }
+  }
+  // Draft, trial build and landing normally use the same two fixed sets.
+  // Keep this tiny cache local to the rehearsal and the checked stock.
+  private readonly sets=new Map<string,{model:Model;hash:string}>();
+  // Keep repeated furniture movable. Fixed sets may share one Studio version
+  // and a single box for collision and room light. Only stock recipes qualify.
+  arrangement(items:{asset:string;x:number;y:number;z:number}[]){
+    const key=JSON.stringify(items),known=this.sets.get(key);
+    if(known)return known;
+    const model:Model={version:1,next:1,parts:[]};
+    for(const {asset,x,y,z} of items){
+      const row=this.stock.find(p=>p.info.asset===asset);
+      if(!asset.startsWith("store:")||!row||!("model" in row.source))throw Error("Choose a store piece from search.");
+      const stock=row.source.model;
+      if(stock.glaze){
+        if(model.glaze&&JSON.stringify(model.glaze)!==JSON.stringify(stock.glaze))throw Error("Keep different glazes in separate models.");
+        model.glaze=stock.glaze;
+      }
+      const base=model.next-1;
+      for(const p of stock.parts){
+        model.parts.push({...p,id:base+p.id,...(p.path?{path:p.path.map(v=>v+base)}:{}),
+          x:p.x+Math.round(x*1000),y:p.y+Math.round(y*1000),z:p.z+Math.round(z*1000)});
+      }
+      model.next+=stock.next-1;
+    }
+    const checked=decodeDraft(JSON.stringify(model));
+    const result={model:checked,hash:assetId(checked)};
+    if(this.sets.size>=4)this.sets.clear();
+    this.sets.set(key,result);
+    return result;
   }
   get storeIds(){return this.stock.map(row=>row.info.asset).filter(key=>key.startsWith("store:"));}
   private refresh(s: Studio) {

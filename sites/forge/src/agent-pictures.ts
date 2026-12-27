@@ -1,11 +1,13 @@
 // Diagnostic views never move the player. In a draft we draw the proposed solids
 // in software. After landing we can also photograph the authored world alone.
 import * as T from "three";
+import {judgePixels} from "./agent-pixels.mjs";
+export {judgePixels};
 
 const width=192,height=120;
 export type View={name:string;eye:T.Vector3;aim:T.Vector3};
 export type Capture={renderer:T.WebGLRenderer;group:T.Group;scene:T.Scene;exclude:T.Object3D[]};
-export type Box={x:number;y:number;z:number;w:number;h:number;d:number;color:number;rise?:number};
+export type Box={x:number;y:number;z:number;w:number;h:number;d:number;color:number;rise?:number;corners?:number[]};
 const cameraFor=({eye,aim}:View)=>{
   const camera=new T.PerspectiveCamera(65,width/height,.045,150);
   camera.position.copy(eye);
@@ -13,18 +15,6 @@ const cameraFor=({eye,aim}:View)=>{
   camera.updateMatrixWorld();
   return camera;
 };
-export function judgePixels(rgb:Uint8Array) {
-  let orange=0,dark=0;
-  for(let i=0;i<rgb.length;i+=3){
-    const r=rgb[i],g=rgb[i+1],b=rgb[i+2];
-    if(r>115&&r>1.38*g&&g>1.26*b&&r-b>80)orange++;
-    if(.21*r+.72*g+.07*b<45)dark++;
-  }
-  const pixels=rgb.length/3;
-  return {orange:Math.round(100*orange/pixels),dark:Math.round(100*dark/pixels),
-    tooOrange:orange>pixels*.28,tooDark:dark>pixels*.62};
-}
-
 // A small true-colour PNG. Use the platform compressor asynchronously, without
 // depending on a canvas or borrowing the visitor's screen.
 const table=new Uint32Array(256);
@@ -136,10 +126,10 @@ async function sketch(view:View,boxes:Box[],pause:()=>Promise<void>,ambient:numb
   let start=performance.now();
   for(const b of boxes){
     const p=Array.from({length:8},(_,i)=>new T.Vector3((b.x+(i&1?b.w:0))*.001,
-      (b.y+(i&2?b.h:0)+(b.rise&&((i&1)!==0)===(b.rise>0)?Math.abs(b.rise):0))*.001,
+      ((b.corners?.[(i&1)+(i&4?2:0)]??b.y)+(i&2?b.h:0)+(b.rise&&((i&1)!==0)===(b.rise>0)?Math.abs(b.rise):0))*.001,
       (b.z+(i&4?b.d:0))*.001).applyMatrix4(cam.matrixWorldInverse));
     for(const [k,face] of [[0,1,3,2],[4,5,7,6],[0,4,6,2],[1,5,7,3],[0,1,5,4],[2,3,7,6]].entries())
-      paint(face.map(i=>p[i]),b.color,k<2?.92:k<4?.79:k===4?.65:1);
+      if(!b.corners||k===5)paint(face.map(i=>p[i]),b.color,k<2?.92:k<4?.79:k===4?.65:1);
     if(performance.now()-start>1.2){await pause();start=performance.now();}
   }
   return rgb;
