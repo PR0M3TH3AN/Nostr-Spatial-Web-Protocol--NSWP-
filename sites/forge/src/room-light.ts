@@ -1,3 +1,4 @@
+import {roomWindowPars,type RoomWindow} from "./room-window.js";
 import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
@@ -32,12 +33,16 @@ float fgRoomDepthM(vec2 rg) {
 }
 uniform vec4 fgRoomFit;
 uniform vec4 fgRoomCeiling,fgRoomSize;
-bool fgRoomUnder(vec3 p){
+vec3 fgRoomLocal(vec3 p){
   vec3 d=p-fgRoomCeiling.xyz;
   d.xz=mat2(fgRoomCeiling.w,-fgRoomSize.w,fgRoomSize.w,fgRoomCeiling.w)*d.xz;
-  return fgRoomSize.y>0. && all(lessThan(abs(d),fgRoomSize.xyz));
+  return d;
+}
+bool fgRoomUnder(vec3 p){
+  return all(lessThan(abs(fgRoomLocal(p)),fgRoomSize.xyz));
 }
 ${roomAperturePars}
+${roomWindowPars}
 uniform vec3 fgRoomDetail;
 uniform vec2 fgRoomFaces[${roomSlots}];
 ivec2 fgRoomAddress(int index){
@@ -69,11 +74,18 @@ float fgRoomSun(vec3 p) {
     vec3 local=vec3(t.xy-fgRoomFit.xy,wide.z);
     vec2 margin=.5*fgRoomFit.zw-abs(local.xy);
     blend=fgRoomDetail.x*smoothstep(.06,.18,min(margin.x,margin.y));
-    if(fgRoomSlab>0. && !fgRoomUnder(p+vec3(0.,.001,0.)))blend=0.;
-    if(blend>0.){
-      light=fgRoomProject(local,fgRoomFit.zw,${roomNear},${roomWide**2});
-      if(fgRoomSlab>0.)light*=fgRoomAperture(p);
+    float passage=1.;
+    if(fgRoomSlab>0. || fgWall.z>0.){
+      vec3 q=fgRoomLocal(p);
+      // The full map still includes the exterior and the reveal itself.
+      if(any(greaterThanEqual(abs(q+vec3(0.,.001,0.)),fgRoomSize.xyz)) ||
+         dot(q.xz,fgWall.xy)>fgWall.z+.0005)blend=0.;
+      else {
+        if(fgRoomSlab>0.)passage*=fgRoomAperture(p);
+        if(fgWall.z>0.)passage*=fgRoomWindow(q);
+      }
     }
+    if(blend>0. && passage>0.)light=passage*fgRoomProject(local,fgRoomFit.zw,${roomNear},${roomWide**2});
   }
   if(blend>=1.)return light;
   float farLight=fgRoomProject(wide,vec2(${roomSpan}.),int(fgRoomDetail.z),0);
@@ -232,7 +244,19 @@ export function roomLightChunk(lights:string) {
   }`);
 }
 
-type RoomReply = { room:number; aperture?:RoomAperture; captureAt?:RoomXYZ; compact?:Float32Array; pixels:Uint8Array; bounce?:Uint8Array };
+type RoomReply = { room:number; aperture?:RoomAperture; window?:RoomWindow; captureAt?:RoomXYZ; compact?:Float32Array; pixels:Uint8Array; bounce?:Uint8Array };
+
+// Compare physics props to the last submitted box, so slow travel
+// accumulates. Bound corner displacement by one depth unit (1/512 m).
+function retainPose(next:number[],old:number[],i:number){
+  if(i+roomStride>old.length)return;
+  const delta=(k:number)=>next[i+k]-old[i+k];
+  const shift=Math.hypot(delta(0),delta(1),delta(2));
+  if(shift>1/512)return;
+  const resize=Math.hypot(delta(3),delta(4),delta(5));
+  const turn=Math.hypot(delta(6),delta(7))*Math.hypot(old[i+3],old[i+5]);
+  if(shift+resize+turn<=1/512)for(let j=i;j<i+roomStride;j++)next[j]=old[j];
+}
 
 function roomSameLamp(a: RoomLamp | undefined, b: RoomLamp) {
   return a && a[0]===b[0] && a[1]===b[1] && a[2]===b[2] && a[3]===b[3];
@@ -304,6 +328,7 @@ export class RoomLight {
     fgRoomU:{value:new T.Vector3()}, fgRoomV:{value:new T.Vector3()}, fgRoomAxis:{value:new T.Vector3()}, fgRoomCentre:{value:new T.Vector3()},
     fgRoomCeiling:{value:new T.Vector4()},fgRoomSize:{value:new T.Vector4(0,0,0,0)},
     fgRoomFit:{value:new T.Vector4()},
+    fgWall:{value:new T.Vector4()},fgClear:{value:new T.Vector4()},fgBars:{value:new T.Vector4()},
     fgRoomHole:{value:new T.Vector4()},fgRoomSlab:{value:0},
     fgRoomDetail:{value:new T.Vector3(0,1,roomSide)},
     fgRoomBox:{value:Array.from({length:roomSlots},()=>new T.Vector4())},
@@ -417,7 +442,7 @@ export class RoomLight {
     }
   }
 
-  private install(request:RoomJob,{pixels,bounce,compact,captureAt,aperture}:RoomReply){
+  private install(request:RoomJob,{pixels,bounce,compact,captureAt,aperture,window}:RoomReply){
     const u=this.uniforms, sun=request.sun;
     if(pixels.length!==4*roomSide*roomRows){this.release();this.failed=true;return;}
     const map=u.fgRoomDepth.value??=this.spareMap??new T.DataTexture(pixels,roomSide,roomRows,T.RGBAFormat);
@@ -440,6 +465,11 @@ export class RoomLight {
       u.fgRoomCeiling.value.set(...host.centre,host.cos);
       u.fgRoomSize.value.set(...host.half,host.sin);
     }else u.fgRoomSize.value.setScalar(0);
+    if(window){
+      u.fgWall.value.fromArray(window.wall);
+      u.fgClear.value.fromArray(window.clear);
+      u.fgBars.value.fromArray(window.bars);
+    }else u.fgWall.value.setScalar(0);
     u.fgRoomSlab.value=aperture?.thickness??0;
     if(aperture)u.fgRoomHole.value.set(aperture.x,aperture.z,aperture.w,aperture.d);
     if(fit)u.fgRoomFit.value.set(fit.u,fit.v,fit.width,fit.height);
@@ -665,6 +695,7 @@ export class RoomLight {
     // change (a new layout or fixture list) always supersedes a pose.
     if(boxes || fx.list!==this.gateList || (now>=this.nextGate && (!this.pending || this.pending!==this.wanted))){
       this.gateList=fx.list;
+      const sampleGap=now-this.nextGate+80;
       this.nextGate=now+80;
       const gates:number[]=[],panes:T.Object3D[]=[];
       const pane=b.state.paint?.effects?.glass;
@@ -674,6 +705,7 @@ export class RoomLight {
         if(!m.visible || !site || site.studioBody || (site.kind!=="Gate" && site.kind!=="Lift" && site.kind!=="Crate"))continue;
         const p=m.position, h=m.scale;
         gates.push(p.x,p.y,p.z,h.x*.5,h.y*.5,h.z*.5,Math.cos(m.rotation.y),Math.sin(m.rotation.y));
+        if(site.kind==="Crate")retainPose(gates,this.gates,gates.length-roomStride);
       }
       if(this.moving.length){
         const {parts,plans}=b.roomGeometry;
@@ -685,7 +717,9 @@ export class RoomLight {
           gates.push(this.aim.x,this.aim.y,this.aim.z,m.elements[0],m.elements[8]);
         }
       }
+      const props=gates.length;
       fx.models?.roomCasters(gates);
+      for(let i=props;i<gates.length;i+=roomStride)retainPose(gates,this.gates,i);
       if(pane && panes.length){
         if(panes.length>roomPaneLimit){
           panes.sort((a,b)=>a.position.distanceToSquared(eye)-b.position.distanceToSquared(eye));
@@ -706,7 +740,8 @@ export class RoomLight {
       }else this.glass=undefined;
       if(gates.length!==this.gates.length || gates.some((n,i)=>Math.abs(n-this.gates[i])>1e-5)){
         this.gates=gates;
-        this.refresh=now+135;
+        // Allow one slow frame at the turning point of an oscillation.
+        this.refresh=now+T.MathUtils.clamp(1.5*sampleGap,135,500);
       }
     }
 

@@ -1,3 +1,4 @@
+import {backedCasing,roomWindow,type RoomWindow} from "./room-window.js";
 import { roomAperture,type RoomAperture } from "./room-aperture.js";
 import { roomDot, roomLayout, roomFine, roomWide, roomNear, type RoomFit, roomRows, roomSide, roomSlots, roomSpan, roomStride, type RoomJob, type RoomXYZ } from "./room-depth.js";
 
@@ -83,13 +84,13 @@ function roomCompact(lamp:RoomJob["lamps"][number],boxes:ArrayLike<number>,best=
 
 // Order +X -X +Y -Y +Z -Z. The other coordinates cycle (YZ, ZX, XY).
 // Bound a projected interval even when the box straddles the eye plane.
-function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number], boxes:ArrayLike<number>,focus?:number,skip=-1) {
+function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number], boxes:ArrayLike<number>,focus?:number,skip=-1,backed?:Set<number>) {
   const {size,start}=roomLayout(slot,focus);
   const inset=focus===undefined ? .5 : 0,scale=(size-1+2*inset)/2;
   const first=(low:number,near:number,far:number)=>Math.max(0,Math.min(size,Math.ceil((1+low/(low<0?near:far))*scale-inset)));
   const [lx,ly,lz,range]=lamp;
   for(let i=0;i<boxes.length;i+=roomStride){
-    if(i===skip)continue;
+    if(i===skip || backed?.has(i))continue;
     const x=lx-boxes[i],y=ly-boxes[i+1],z=lz-boxes[i+2];
     const w=boxes[i+3],h=boxes[i+4],d=boxes[i+5],c=boxes[i+6],s=boxes[i+7];
     const ox=c*x-s*z, oz=s*x+c*z;
@@ -179,9 +180,14 @@ export class RoomRaster {
   private pixels = new Uint8Array(4*roomSide*roomRows).fill(255);
   private keys: string[] = [];
   private aperture?:RoomAperture;
+  private window?:RoomWindow;
+  private structureCount=0;
+  private backed?:Set<number>;
   draw(job:RoomJob) {
     if(job.boxes) {
       this.boxes=job.boxes;
+      this.structureCount=job.structureCount??job.boxes.length/roomStride;
+      this.backed=backedCasing(this.boxes,this.structureCount);
       this.keys=[];
     }
     const pixels=this.pixels;
@@ -197,7 +203,13 @@ export class RoomRaster {
       const ring=job.fit && job.interior ? roomAperture(this.boxes,job.interior):undefined;
       this.aperture=ring?.hole;
       roomDay(pixels,job.sun,this.boxes,detail);
-      if(job.fit)roomDay(pixels,job.sun,this.boxes,true,job.fit,ring?.omit);
+      const frame=job.fit && job.interior ? roomWindow(this.boxes,this.structureCount,job.interior,job.sun.axis):undefined;
+      this.window=frame?.window;
+      if(job.fit){
+        const omit=frame?.omit??ring?.omit;
+        if(frame && ring)for(const i of ring.omit)frame.omit.add(i);
+        roomDay(pixels,job.sun,this.boxes,true,job.fit,omit);
+      }
     }
     const compact=new Float32Array(roomSlots*roomStride),moving=new Int32Array(roomSlots).fill(-1);
     for(let i=0;i<roomSlots;i++){
@@ -216,7 +228,7 @@ export class RoomRaster {
         }
       }
       if(!changed(i+1,[lamp,size,start,skip],start,start+6*size**2))continue;
-      roomBulb(pixels,i,lamp,this.boxes,job.focus,skip);
+      roomBulb(pixels,i,lamp,this.boxes,job.focus,skip,this.backed);
     }
     // Doors move independently. Add them only to the outgoing copy,
     // so even a long slide leaves the stationary depths intact.
@@ -233,6 +245,6 @@ export class RoomRaster {
     if(job.focus!==undefined){
       for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])roomPenumbra(result,i,job.focus);
     }
-    return {room:job.room,pixels:result,compact,aperture:job.sun?this.aperture:undefined,captureAt:roomCaptureAt(job,this.boxes)};
+    return {room:job.room,pixels:result,compact,window:job.sun?this.window:undefined,aperture:job.sun?this.aperture:undefined,captureAt:roomCaptureAt(job,this.boxes)};
   }
 }

@@ -8,18 +8,37 @@ export type RoomGlass={
 };
 
 export const roomStain=`
-vec3 fgPaneDye(vec2 p,float leadWidth,float seed,float penumbra,out float lead){
-  vec2 a=vec2(p.x+p.y,p.y-p.x);
-  vec2 f=abs(fract(a)-.5);
-  float edge=max(f.x,f.y);
-  lead=smoothstep(.5-leadWidth-.015-penumbra,.5-leadWidth+penumbra,edge);
-  // A distant lead line subtends only a fraction of the sun.
-  lead*=min(1.,(leadWidth+.0075)/max(.0001,penumbra));
-  float h=fract(sin(dot(floor(a),vec2(13.16,71.09))+seed)*1743.);
+vec3 fgPaneField(vec2 cell,float seed){
+  float h=fract(sin(dot(cell,vec2(13.16,71.09))+seed)*1743.);
   return h<.3?vec3(.02,.45,.63):h<.65?vec3(.95,.28,.035):h<.85?vec3(.65,.045,.08):vec3(.48,.82,.76);
 }
+vec3 fgPaneDye(vec2 p,float leadWidth,float seed,float penumbra,out float lead){
+  vec2 a=vec2(p.x+p.y,p.y-p.x);
+  vec2 cell=floor(a),offset=fract(a)-.5;
+  vec2 edge=.5-abs(offset);
+  float r=penumbra+.0075;
+  float w=leadWidth+.0075;
+  vec2 here=smoothstep(vec2(-r),vec2(r),edge-w);
+  vec2 over=smoothstep(vec2(-r),vec2(r),-edge-w);
+  vec2 clear=here+over;
+  lead=1.-clear.x*clear.y;
+  vec3 dye=fgPaneField(cell,seed);
+  // Only rays wide enough to see beyond the lead carry a second dye.
+  if(over.x+over.y==0.)return dye;
+  vec2 blend=over/max(clear,vec2(.00001));
+  vec2 stepTo=sign(offset);
+  if(over.x>0.)dye=mix(dye,fgPaneField(cell+vec2(stepTo.x,0.),seed),blend.x);
+  if(over.y>0.){
+    vec3 other=fgPaneField(cell+vec2(0.,stepTo.y),seed);
+    if(over.x>0.)other=mix(other,fgPaneField(cell+stepTo,seed),blend.x);
+    dye=mix(dye,other,blend.y);
+  }
+  return dye;
+}
 vec3 fgPaneColor(vec2 p,float leadWidth,float seed,out float lead){
-  return fgPaneDye(p,leadWidth,seed,0.,lead);
+  vec2 a=vec2(p.x+p.y,p.y-p.x),f=abs(fract(a)-.5);
+  lead=smoothstep(.5-leadWidth-.015,.5-leadWidth,max(f.x,f.y));
+  return fgPaneField(floor(a),seed);
 }
 `;
 

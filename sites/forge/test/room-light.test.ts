@@ -625,3 +625,26 @@ it("fits separate probes between the real faces of the stair decks",()=>{
   }
   expect(new Set(jobs.map(j=>j.host)).size).toBe(3);
 });
+
+it("merges flush casing into the bedroom wall but retains the pane divider",()=>{
+  const box=(x:number,y:number,z:number,w:number,h:number,d:number)=>[x,y,z,w,h,d,1,0];
+  const pieces=[
+    box(-4.15,4.63,-4.9,.85,1.35,.1),box(.15,4.63,-4.9,.85,1.35,.1),
+    box(-2,5.73,-4.9,1.3,.25,.1),box(-2,3.705,-4.9,1.3,.425,.1),
+    box(-3.3325,4.805,-4.7725,.0325,.675,.0275),box(-.6675,4.805,-4.7725,.0325,.675,.0275),
+    box(-2,4.1025,-4.7475,1.365,.0275,.0525),box(-2,5.5125,-4.77,1.365,.0325,.03),
+  ];
+  const job:RoomJob={room:1,gates:[],focus:0,lamps:[[-2.1,4.65,-3.4,5.1]],structureCount:4,
+    boxes:Float32Array.from(pieces.flat())};
+  const at=lampAt(job);
+  let min=1;
+  for(let i=0;i<=100;i++)for(let mm=1;mm<=100;mm++){
+    const x=-3.35+i*.027,y=4.13+i*.0135,d=mm/1000;
+    min=Math.min(min,at(-3.365-d,y,-4.8),at(-.635+d,y,-4.8),at(x,5.545+d,-4.8),at(x,4.075-d,-4.8));
+  }
+  expect(min).toBeCloseTo(1,5);
+  expect(at(-2.1,5.8,-5.1)).toBe(0);
+  expect(at(-2.1,4.65,-5.1)).toBe(1);
+  pieces.push(box(-2.1,4.805,-4.7725,.0325,.675,.0275));
+  expect(lampAt({...job,boxes:Float32Array.from(pieces.flat())})(-2.1,4.65,-5.1)).toBe(0);
+});

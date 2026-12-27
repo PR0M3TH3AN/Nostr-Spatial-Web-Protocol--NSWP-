@@ -8,6 +8,7 @@ import {Blockout,groundMaterial} from "../src/blockout.js";
 import {checked} from "../src/library.js";
 import type {Workshop} from "../src/fx.js";
 import {roomBoxes,roomBounce} from "../src/room-bounce.js";
+import type {RoomWindow} from "../src/room-window.js";
 import {RoomRaster} from "../src/room-raster.js";
 import {roomDot,roomNear,roomWide,type RoomJob,type RoomXYZ} from "../src/room-depth.js";
 import {sampleRoom} from "./room-sample.js";
@@ -39,11 +40,27 @@ function input(recipe:ReturnType<typeof roomFrame>, fixtures=new Map<number,T.Me
   return {job,at:(p:RoomXYZ,n=2)=>sampleRoom(field,centre,p,n)};
 }
 
+// Sample the fitted window in room space with the same angular disc.
+function through(job:RoomJob,frame:RoomWindow,p:RoomXYZ){
+  const {wall,clear,bars}=frame;
+  const {centre,cos,sin}=job.interior!;
+  const local=([x,y,z]:RoomXYZ)=>[x*cos+z*sin,y,z*cos-x*sin];
+  const a=local(job.sun!.axis),d=local([p[0]-centre[0],p[1]-centre[1],p[2]-centre[2]]);
+  const side=wall[0]?2:0,depth=2-side;
+  const t=(wall[2]*Math.sign(a[depth])-d[depth])/a[depth];
+  return [side,1].reduce((light,k,i)=>{
+    const x=d[k]+a[k]*t,width=Math.max(.003,.00465*t)*Math.hypot(1,a[k]/a[depth]);
+    const gap=Math.min(x-clear[i],clear[i+2]-x,Math.max(bars[i]-x,x-bars[i+2]));
+    return light*T.MathUtils.smoothstep(gap,-width,width);
+  },1);
+}
+
 // Orthographic depth of the fitted texel at the receiver.
 function lit(job:RoomJob){
-  const {pixels,aperture}=new RoomRaster().draw(job);
+  const {pixels,aperture,window}=new RoomRaster().draw(job);
   const {axis,u,v,centre}=job.sun!,fit=job.fit!;
   return (p:RoomXYZ)=>{
+    if(window && through(job,window,p)<.5)return false;
     if(aperture){
       const r=job.interior!,rise=r.centre[1]+r.half[1]-p[1];
       for(const height of [rise,rise+aperture.thickness]){
@@ -106,6 +123,43 @@ it("casts a moving frame shadow and follows the actual shutter pose",()=>{
   expect(lit(open.job)(side)).toBe(true);
   expect(lit(closed.job)(side)).toBe(false);
   expect(open.at([0,.1,-2])[1]).toBeGreaterThan(.1);
+});
+
+it("fits the pane, exterior casing and two crossbars to the projected floor",()=>{
+  const {job}=input(roomPane());
+  const raster=new RoomRaster(),frame=raster.draw(job).window!;
+  const [x,y,z]=job.sun!.axis;
+  const see=lit(job);
+  expect(frame.wall).toEqual([0,-1,expect.closeTo(2.8),expect.closeTo(3)]);
+  expect(raster.draw({...job,boxes:undefined}).window).toEqual(frame);
+  // From the actual outer edge of the lintel, both faces of the
+  // horizontal bar and the inside edge of the sill.
+  for(const [height,depth,direction] of [[2.55,3.08,-1],[1.966,2.96,1],[1.92,3.015,-1],[.8,2.8,1]]){
+    const t=(height-.1)/y;
+    for(let i=-10;i<=10;i++){
+      if(Math.abs(i)<2)continue; // Outside the vertical bar’s penumbra.
+      const p:RoomXYZ=[i*.108-t*x,.1,-depth-t*z];
+      const sample=(mm:number):RoomXYZ=>[p[0],p[1],p[2]+mm*.001*direction];
+      expect(through(job,frame,p)).toBeCloseTo(.5,3);
+      expect(through(job,frame,sample(-3))).toBeLessThan(.5);
+      expect(through(job,frame,sample(3))).toBeGreaterThan(.5);
+      expect(see(sample(-12))).toBe(false);
+      expect(see(sample(12))).toBe(true);
+    }
+  }
+});
+
+it("turns the window with the room and retains a nonrectangular wall in the atlas",()=>{
+  const r=roomFrame();
+  for(const b of r.studio.blocks)Object.assign(b,{frame:{angle:3500,x:0,z:0}});
+  const {job}=input(r);
+  const raster=new RoomRaster();
+  expect(raster.draw(job).window?.wall.slice(0,2)).toEqual([0,-1]);
+  const boxes=job.boxes!.slice();
+  const i=boxes.findIndex((v,i)=>i%8===3 && Math.abs(v-1.35)<.0001);
+  expect(i).toBeGreaterThan(0);
+  boxes[i]-=.1;
+  expect(raster.draw({...job,boxes}).window).toBeUndefined();
 });
 
 it("uses the scaled animated Studio placement as a shadow caster",()=>{
@@ -314,4 +368,29 @@ it("presents all three Pump House panes and a complete reflection during sustain
   expect(r.uniforms.fgPaneCount.value).toBe(3);
   r.preview(b,false);
   expect(r.uniforms.fgPaneCount.value).toBe(0);
+});
+
+it("measures slow prop travel and rotation from the submitted pose",()=>{
+  const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
+  b.apply(checked(roomFrame()).studio!);
+  const crate=new T.Mesh();
+  crate.position.set(0,.6,0);
+  crate.scale.set(1,1,1);
+  const fx={fixtures:new Map([[0,crate]]),list:[site("Crate")]} as unknown as Workshop;
+  const {jobs,advance}=roomClock(),r=b.coatings.shade.rooms;
+  r.preview(b,true);
+  const tick=()=>{
+    advance(100);
+    for(let i=0;i<10;i++)r.render(b,fx,new T.Vector3(1,1.7,1),model);
+  };
+  tick();
+  for(let i=0;i<18;i++){crate.position.x+=.0001;tick();}
+  expect(jobs).toHaveLength(1);
+  crate.position.x+=.0003;
+  tick();
+  expect(jobs.at(-1)?.gates[0]).toBe(crate.position.x);
+  crate.rotation.y=.004;
+  tick();
+  expect(jobs.at(-1)?.gates[7]).toBeCloseTo(Math.sin(.004),6);
+  r.preview(b,false);
 });
