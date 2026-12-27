@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { boardButtons, boardPlace, boardPress, countLevel, deviceWord, pageParts, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
+import { boardButtons, boardPlace, boardPress, countLevel, deviceWord, MENU_PART, pageParts, shareWord, Smoothness } from "../../../sites/shared/level-counts.js";
 
 const script = (site: string) => readFileSync(fileURLToPath(new URL(`../../../sites/${site}/src/usage-client.js`, import.meta.url)), "utf8");
 
@@ -283,6 +283,17 @@ describe("where the board stands", () => {
       const [l, r, b, t] = [Math.min(...on.map((q) => q.x)), Math.max(...on.map((q) => q.x)), Math.min(...on.map((q) => q.y)), Math.max(...on.map((q) => q.y))];
       expect(l > -1 && r < 1 && b > -1 && t < 1).toBe(true);
       for (const [pl, pr, pb, pt] of pageParts(wide, high)) expect(l < pr - 1e-6 && r > pl + 1e-6 && b < pt - 1e-6 && t > pb + 1e-6).toBe(false);
+    }
+  });
+  it("in a headset, clear of the menu, which is open as somebody first arrives", () => {
+    // The Arcade as it stands: its lantern ahead, a door on either side, the main door, and its two signs.
+    const sign = (y: number, w: number, h: number) => ({ at: [0, -4.5] as const, half: w / 2, low: y - h / 2, high: y + h / 2, light: true });
+    const arcade = [{ at: [0, -1.6] as const, half: 2, low: 0.4, high: 2.1 }, door(-6.5, -3), door(6.5, -3), door(4.18, 0.02), sign(3.9, 4.2, 1.35), sign(2.45, 3.2, 0.8)];
+    for (const keep of [arcade, [guide, ring, door(3.08, 1.06)], []]) for (const y of [1.15, 1.6, 1.8]) {
+      const from = { ...eye, y };
+      const c = covers(boardPlace(from, 1.2, 1.55, keep, [MENU_PART]), from);
+      // The menu as the made-up headset drew it: 12 degrees left to 20 right, from 8 under level down.
+      expect(c.left < 20 && c.right > -12 && c.low < -8).toBe(false);
     }
   });
   it("in a headset, never in front of the face", () => {

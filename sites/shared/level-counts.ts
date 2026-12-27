@@ -99,12 +99,14 @@ export const pageParts = (wide: number, high: number): ScreenPart[] => [
   [-1, 1, 1 - (2 * 76) / high, 1],
   [-(2 * 164) / wide, (2 * 164) / wide, -1, -1 + (2 * 122) / high],
 ];
+/** Where the menu stands in a headset: low, straight ahead. It is open as somebody first arrives, with how they want to move. */
+export const MENU_PART: ScreenPart = [-0.5, 0.5, -1, -0.1];
 
 /**
  * Where the board stands for eyes at `eye` facing -Z: all of it in view, and clear of all of `keep` as seen from there.
  * Low and to the right where that is free; else the nearest place to it that is, and never straight ahead unless the
  * screen is too narrow for anywhere else. Where nothing is free, what covers least: a sign before a door. On a flat
- * screen, never under what the page draws there itself (`over`).
+ * screen, never under what the page draws there itself, nor in a headset where its menu opens (`over`).
  */
 export function boardPlace(eye: { x: number; y: number; z: number }, screen: number, aspect: number, keep: readonly KeepClear[] = [], over: readonly ScreenPart[] = []): { position: [number, number, number]; yaw: number; pitch: number; width: number } {
   const up = Math.tan(35 * RAD);
@@ -333,7 +335,7 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade", keep: readon
       const { texture, aspect, show } = boardPicture(client.shortWords || client.words, client.words, `#${kit.accent.getHexString()}`);
       // In a headset, well inside what both eyes see.
       const worn = !!xr?.isPresenting;
-      const place = boardPlace(kit.head, worn ? 1.2 : innerWidth / innerHeight, aspect, [...keep, ...standing(kit)], worn ? [] : pageParts(innerWidth, innerHeight));
+      const place = boardPlace(kit.head, worn ? 1.2 : innerWidth / innerHeight, aspect, [...keep, ...standing(kit)], worn ? [MENU_PART] : pageParts(innerWidth, innerHeight));
       const stoodAt = kit.head.clone();
       // Drawn only while it is in view, which is how the page knows that it is.
       const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));

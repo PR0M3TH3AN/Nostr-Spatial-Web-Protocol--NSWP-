@@ -245,6 +245,9 @@ try {
     const b = await board(v.page, await keepClear(v.page, site));
     await v.page.screenshot({ path: join(SHOTS, `level-counts-${site}-headset.png`) });
     check(`${site}, headset: the board stands beside the view, in front of no door, guide or first ring`, entered && !!b && b.covers?.length === 0 && Math.hypot(b.eye[0] - stands.x, b.eye[2] - stands.z) < 0.3 && !(b.corners?.[0][0] < 550 && b.corners?.[1][0] > 550 && b.corners?.[0][1] < 350 && b.corners?.[2][1] > 350), { entered, stands, b });
+    // The menu is open as somebody first puts a headset on, low and straight ahead, with how they want to move.
+    const [xs, ys] = [0, 1].map((i) => b?.whole.map((p) => p[i]) ?? [NaN]);
+    check(`${site}, headset: it stands clear of the menu that opens on a first visit`, Math.min(...xs) > 685 || Math.max(...xs) < 465 || Math.max(...ys) < 395, { whole: b?.whole });
     await v.page.waitForTimeout(24000);
     check(`${site}, headset: it goes by itself, and the start is counted`, (await board(v.page)) === null && v.names()[0]?.startsWith(`level-start ${site} `), v.names());
     check(`${site}, headset: no page error, and nothing the content rules stopped`, v.errors.length === 0, v.errors);
