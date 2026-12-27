@@ -462,6 +462,14 @@ export function createConsole(
     askWaits = next;
     if (controls.rowsNow) controls.rowsNow.waits = next ? "BitLogin is asking. Look at your wrist." : "";
   };
+  /** Opened some other way than by the wrist turned up, with no tab named: what waits there is what it opens on. */
+  const toWhatWaits = (): boolean => {
+    if (!askWaits) return false;
+    asksAtWrist(false);
+    controls.menuOf = "kit";
+    sm.section = VR_ASKS_TAB;
+    return true;
+  };
   /** Closed by a press of theirs, and not as an arm went down: on a question that is a no (ui/vr-way.ts). */
   const closePressed = () => {
     if (open && sm.section === VR_ASKS_TAB) {
@@ -506,6 +514,7 @@ export function createConsole(
     if (open && controls.menuOf === which) return closePressed();
     controls.menuOf = which;
     sm.section = which === "world" ? (w?.tabs[0] ?? "") : "";
+    if (which === "kit") toWhatWaits();
     if (open) sm.paint("floating");
     else setOpen(true, arm ? "wrist" : "floating");
   };
@@ -611,7 +620,10 @@ export function createConsole(
         return sm.state;
       },
     },
-    setOpen: (next) => setOpen(next, arm ? "wrist" : "floating"),
+    setOpen(next) {
+      if (next && !open) toWhatWaits();
+      setOpen(next, arm ? "wrist" : "floating");
+    },
     pick(raycaster) {
       const hit = pickOn(raycaster);
       // Not the said line: it comes and goes by itself, and a forearm turned up to take the menu pointed its hand at it,
@@ -737,12 +749,7 @@ export function createConsole(
       const flat = hypot(facing.x, facing.z) || 1;
       const onForearm = armGrip ? placeOnArm(armGrip, arm as "left" | "right") : null;
       gameAnchor.visible = !!onForearm && !open;
-      if (askWaits && onForearm && !open) {
-        asksAtWrist(false);
-        controls.menuOf = "kit";
-        sm.section = VR_ASKS_TAB;
-        setOpen(true, "wrist");
-      }
+      if (onForearm && !open && toWhatWaits()) setOpen(true, "wrist");
       // Opened before a forearm was there to hold it, at the arm's size: once one turns up, it goes on to it.
       const typing = open && sm.writing;
       if (open && mount === "floating" && armVisitor && onForearm && !typing) setOpen(true, "wrist");

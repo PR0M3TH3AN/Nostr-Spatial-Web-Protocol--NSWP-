@@ -772,6 +772,8 @@ say(state());
   const withAsk = await until2(async () => { const ids = await keptAbove(); return ids.includes("bl-asks") ? ids : null; }, 10000);
   check("vrway/flat: BitLogin's question arrives in the client's menu, said first", withAsk?.[0] === "bl-asks", withAsk ?? (await keptAbove()));
   const yes = page2.locator("nswp-hud").getByRole("button", { name: "Save it" }).first();
+  // A yes in its first 0.9 s isn't taken, and says so; the one after it is.
+  await page2.waitForTimeout(1300);
   const pressedAt = await pressWhenOnTop(page2, yes, 20000);
   check("vrway/flat: its press, Save it, is in the client's menu and is pressed there", !!pressedAt, await keptAbove());
   const press = await until2(() => asked.find((a) => a.t === "confirmed") ?? null, 10000);
@@ -1895,7 +1897,7 @@ VISITS.often = async () => {
   await until(() => row.isVisible(), 8000);
   await row.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => undefined);
   await page.waitForTimeout(900);
-  const drawings = () => page.evaluate(() => { window.__rowsMade = 0; window.__watch?.disconnect(); window.__watch = new MutationObserver((rs) => { window.__rowsMade += rs.some((r) => r.type === "childList") ? 1 : 0; }); window.__watch.observe(document.querySelector("nswp-hud").shadowRoot.querySelector(".rows"), { childList: true }); });
+  const drawings = () => page.evaluate(() => { window.__rowsMade = 0; window.__rowsWere = []; window.__watch?.disconnect(); window.__watch = new MutationObserver((rs) => { window.__rowsMade += rs.some((r) => r.type === "childList") ? 1 : 0; for (const r of rs) window.__rowsWere.push(...[...r.addedNodes].map((n) => `+${n.textContent}`), ...[...r.removedNodes].map((n) => `-${n.textContent}`)); }); window.__watch.observe(document.querySelector("nswp-hud").shadowRoot.querySelector(".rows"), { childList: true }); });
 
   // 1. The world's description changes four times a second, then ten. Twenty presses with a real mouse at each.
   for (const [what, every] of [["four times a second", 250], ["ten times a second", 100]]) {
@@ -1964,7 +1966,7 @@ VISITS.often = async () => {
     let differed = 0;
     for (const w of heard) { const t = text(w); if (t !== prev) differed++; prev = t; }
     const row = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".rows button")].find((b) => /Press me while the world speaks/.test(b.textContent));
-    return { heard: heard.length, ours: heard.filter((w) => text(w) === text(last)).length, differed, made: window.__rowsMade, stillTheSameRow: row?.__sameOne === true };
+    return { heard: heard.length, ours: heard.filter((w) => text(w) === text(last)).length, differed, made: window.__rowsMade, which: window.__rowsWere.slice(0, 8).map((t) => t.slice(0, 80)), stillTheSameRow: row?.__sameOne === true };
   }, [saidBefore, last]);
   const heardName = "often: the world said the same description twenty more times, and the client heard each";
   const madeName = "often: and nothing in the client's menu was made anew for it: the row is the very one that was there";

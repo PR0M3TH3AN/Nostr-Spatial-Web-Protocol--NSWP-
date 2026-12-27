@@ -220,6 +220,8 @@ try {
   const eb = await enter.boundingBox();
   if (eb) await page.mouse.click(eb.x + eb.width / 2, eb.y + eb.height / 2);
   check("a real press starts a session in the made-up headset", await until(presenting, 30000), await page.evaluate(() => window.__nswpTest.state.xr));
+  // Its hands are there a moment after the session: until they are, there is no wrist to wait at, and the menu stands in front.
+  await page.waitForTimeout(2000);
   asked.length = 0;
   await page.evaluate(() => { window.__saved2 = window.__nswpTest.signer().saveFile({ name: "photo.png", type: "image/png", bytes: new Uint8Array(2048), private: false }); });
   const inVr = await until(asksTab, 5000);

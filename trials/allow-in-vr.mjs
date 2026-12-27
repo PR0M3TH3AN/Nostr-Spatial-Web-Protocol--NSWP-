@@ -173,8 +173,9 @@ try {
     check(n("the dart blaster's tile is in the Bag, offered here"), !!tile, await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.id)));
     await page.waitForTimeout(1000);
 
-    // ---- The press: the blaster's tile, which needs `items`.
-    const before = heard.filter((h) => h.t === "allow" || h.t === "want").length;
+    // ---- The press: the blaster's tile, which needs `items`. (A world of ours says at the start that a sign-in is for all
+    // of them: a `want` with nothing more in it, which puts no question to anybody.)
+    const before = heard.filter((h) => h.t === "allow" || (h.t === "want" && h.more?.length)).length;
     check(n("nothing is asked of the frame for the Allow before the press"), before === 0, heard.map((h) => h.t));
     const pressedAt = Date.now();
     await ev((id) => window.__nswpTest.controls.run(id), TILE);
