@@ -12,6 +12,8 @@ export type StudioSlider = Slider & {
     segments?: boolean;
     preview?: (value: number | null) => void;
     relative?: boolean;
+    // A relative delta reads the same neutral number after a new pick.
+    target?: () => string;
   };
 };
 type Control = Pick<UiAction, "id" | "label" | "hidden">;
@@ -48,6 +50,7 @@ export function studioChoice(
 // write, even when change, pointerup and lostpointercapture arrive together.
 export function numberGesture(slider: StudioSlider, commit: (raw: string) => void) {
   const start = slider.value();
+  const target = slider.studio?.target?.();
   const min = slider.studio?.min ?? 0;
   const max = min + slider.max();
   let active = false;
@@ -66,7 +69,7 @@ export function numberGesture(slider: StudioSlider, commit: (raw: string) => voi
       active = false;
       const raw = current - min;
       current = start + min;
-      if (!cancel && raw !== start && slider.value() === start) commit(String(raw));
+      if (!cancel && raw !== start && target === slider.studio?.target?.() && slider.value() === start) commit(String(raw));
     },
   };
 }

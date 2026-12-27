@@ -83,6 +83,11 @@ it("uses a single signed local mesh edit and keeps cycle and step actions on the
   expect(d.part.edits).toEqual([["Vertex",0,-100,0,0]]);
   d.history();
   expect(d.model).toBe(before);
+  const oldVertex = field(row("mesh-offset"));
+  oldVertex.move(3);
+  row("mesh-next").act();
+  oldVertex.finish();
+  expect(d.model).toBe(before);
   f.inXR = true;
   expect(row("mesh-offset").hidden!()).toBe(true);
   expect(row("mesh-plus").hidden!()).toBe(false);
@@ -120,10 +125,10 @@ it("groups samples from a wrist trigger through its final release and drops a ca
 it("adapts imported movement and stretch to one reshape per gesture with point and paint guards", () => {
   const rows = new Map<string,UiAction>();
   const edits: unknown[] = [];
-  let axis = 1, point = false, paint = false, brush = 3;
+  let version = 0, axis = 1, point = false, paint = false, brush = 3;
   paintedControls((id,a)=>rows.set(id,{...a,id:"fg-studio-import-"+id}),{
     inXR:()=>false, painting:()=>paint, pointMode:()=>point, vertexSelected:()=>false,
-    axis:()=>axis,setAxis:n=>{axis=n;}, yaw:()=>-30, turn(){},
+    editVersion:()=>version,axis:()=>axis,setAxis:n=>{axis=n;}, yaw:()=>-30, turn(){},
     radius:()=>brush,brush:n=>{brush=n;}, reshape:(...args)=>edits.push(args),
   });
   rows.get("direction")!.act("2");
@@ -136,6 +141,15 @@ it("adapts imported movement and stretch to one reshape per gesture with point a
   stretch.move(113);
   stretch.finish();
   expect(edits).toEqual([["z",-27,1],["z",0,1.13]]);
+  const abandoned = field(rows.get("offset")!);
+  abandoned.move(25);
+  version++;
+  abandoned.finish();
+  const wrongAxis = field(rows.get("stretch")!);
+  wrongAxis.move(135);
+  rows.get("direction")!.act("1");
+  wrongAxis.finish();
+  expect(edits).toHaveLength(2);
   expect(field(rows.get("orbit")!).value).toBe(330);
   point = true;
   expect(rows.get("stretch")!.hidden!()).toBe(true);

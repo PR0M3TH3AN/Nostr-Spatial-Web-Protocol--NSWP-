@@ -30,6 +30,7 @@ export class PaintedBench extends PaintedWorkbench {
   private checked?: Review;
   private opening = 0;
   private status = "";
+  private editVersion = 0;
   constructor(private forge:Forge, private world:WorldKit) { super(forge,world); }
 
   private get unsaved() {
@@ -43,6 +44,7 @@ export class PaintedBench extends PaintedWorkbench {
     this.discarding=false;
     this.checked=undefined;
     this.status=words;
+    this.editVersion++;
     this.world.controls.add();
   }
   override frame() {
@@ -244,6 +246,7 @@ export class PaintedBench extends PaintedWorkbench {
     paintedControls(row,{
       inXR:()=>this.forge.inXR, painting:()=>this.painting, pointMode:()=>this.pointMode,
       vertexSelected:()=>!!this.model?.vertexSelected,
+      editVersion:()=>this.editVersion,
       axis:()=>this.axis, setAxis:n=>{this.axis=n;},
       yaw:()=>this.yaw, turn:n=>{this.yaw=n; this.wheel(0);},
       radius:()=>this.radius, brush:n=>{this.radius=n;},

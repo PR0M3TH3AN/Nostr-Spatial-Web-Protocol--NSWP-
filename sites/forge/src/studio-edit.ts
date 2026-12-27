@@ -464,7 +464,7 @@ export class MeshEdit {
       mm => {
         try { offset(mm); this.refresh(); }
         catch (error) { this.warn((error as Error).message); }
-      }, {relative:true}));
+      }, {relative:true, target:()=>[this.partId,this.axis,this.mode,...this.selected].join(",")}));
     const snaps = [1,5,10];
     add(studioChoice({id:"fg-studio-mesh-grid",label:"Drag snap",hidden},
       snaps.map(n => n+" mm"), () => snaps.indexOf(this.snap), i => { this.snap = snaps[i]; notify(); }, true));
