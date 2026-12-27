@@ -28,6 +28,15 @@ export function stillRight({ base, stroke }: Drawn, tile: Tile, world: Ground, p
   // A stroke stays the same object for as long as it is part of the world, so the last one stands for all before it.
   if (!now || now.id !== stroke.id || (n && edits[n - 1] !== base.edits[n - 1])) return false;
   if (pierced && edits.slice(n).some((s) => s.profile)) return false;
+  // A streamed stroke can be resampled at identical coordinates after the
+  // detail loads. Never retain a piece drawn with the old surface.
+  if (now.skin || stroke.skin) {
+    if (!now.skin || !stroke.skin) return false;
+    for (const [i,patch] of stroke.skin.patches.entries()) {
+      const saved=now.skin.patches[i];
+      if(!saved || (patch!==saved && patch.some((v,j)=>saved[j]!==v)))return false;
+    }
+  }
   const was = stroke.pointsMm, is = now.pointsMm;
   let same = 0;
   while (same < was.length && same < is.length && was[same]!.every((v, k) => v === is[same]![k])) same++;
