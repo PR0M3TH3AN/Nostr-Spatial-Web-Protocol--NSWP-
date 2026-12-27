@@ -42,6 +42,9 @@ export class Atmosphere {
     coverage: { value: 0 },
     formation: { value: new T.Vector2(0, 1) },
   };
+  private skyRevision=0;
+  get roomRevision(){ return this.skyRevision; }
+  get roomHorizon(){ return this.uniforms.horizon.value; }
   get reflection(){
     const {zenith,skyLight,drift,coverage,formation,cloudTint}=this.uniforms;
     return {zenith,skyLight,drift,coverage,formation,cloudTint};
@@ -126,6 +129,7 @@ export class Atmosphere {
     this.resolve(!s.climate?.channel);
   }
   private resolve(active: boolean) {
+    this.skyRevision++;
     this.weatherActive = active;
     const s = this.state!, d = s.atmosphere;
     const u = this.uniforms;

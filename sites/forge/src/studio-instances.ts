@@ -30,6 +30,7 @@ class Batch {
   readonly parts = new Parts();
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
+  readonly half=new T.Vector3();
   private miniature = false;
   private bevels = false;
   copies: Copy[] = [];
@@ -43,7 +44,9 @@ class Batch {
     this.parts.draw(asset.model);
     this.feet = feet(this.parts);
     yield;
-    new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
+    const box = new T.Box3().setFromObject(this.parts.group);
+    box.getBoundingSphere(this.bounds);
+    box.getSize(this.half).multiplyScalar(.5);
     this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
     const curved = this.bevels || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
@@ -66,6 +69,12 @@ class Batch {
       draw.userData.detail = 0;
       draw.visible = false;
       this.levels.push([draw]);
+    }
+  }
+  receive(bind:(material:T.Material)=>void) {
+    for(const level of this.levels)for(const mesh of level){
+      if(Array.isArray(mesh.material))mesh.material.forEach(bind);
+      else bind(mesh.material);
     }
   }
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
@@ -238,6 +247,26 @@ export class PreparedModels {
 }
 export class PlacedModels {
   private contacts = new Contacts();
+  receive?: (material:T.Material)=>void;
+  // One stable proxy per placement across all three mesh tiers. Keep
+  // the copy's rotation for upright objects and enclose a tumbling body.
+  roomCasters(out:number[]){
+    for(const batch of this.groups.values()){
+      const h=batch.half;
+      for(const copy of batch.copies){
+        if(copy.hidden)continue;
+        const m=copy.matrix.elements,c=copy.center;
+        if(Math.abs(m[1])+Math.abs(m[9])<.0001){
+          const scale=Math.hypot(m[0],m[2]);
+          if(scale<.0001)continue;
+          out.push(c.x,c.y,c.z,Math.max(.01,h.x*scale),Math.max(.01,h.y*scale),Math.max(.01,h.z*scale),m[0]/scale,-m[2]/scale);
+        }else{
+          const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
+          out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
+        }
+      }
+    }
+  }
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     for (const batch of this.groups.values()) batch.facets(add, physics, area);
@@ -346,6 +375,7 @@ export class PlacedModels {
           batch = new Batch(this.parent);
           for (const _ of batch.build(a)) { /* synchronous editor */ }
         }
+        if(this.receive)batch.receive(this.receive);
         this.groups.set(a.hash, batch);
       }
       batch.copies.length = 0;

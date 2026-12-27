@@ -3,7 +3,7 @@ import type { Blockout } from "./blockout.js";
 import type { EditorPreview } from "./editor-preview.js";
 import { viewCentre } from "./editor-eye.js";
 import { original } from "./catalog.js";
-import { W,H,SITES,MAX_SHAPES,probeAt,spacing,type Solve,type Grid,type RGB } from "./probe-grid.js";
+import { W,H,SITES,probeAt,spacing,type Solve,type Grid,type RGB } from "./probe-grid.js";
 import type { solve } from "./probe-solve.js";
 declare const __lightVersion:string;
 
@@ -215,18 +215,16 @@ export class LightingProbes {
     if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
   }
 
-  private scene(b:Blockout,group:T.Group,g:Grid):Solve|undefined{
+  private scene(b:Blockout,group:T.Group,g:Grid):Solve{
     const paint=b.state.paint??original;
     const input:Solve={...g,heights:new Float32Array(2*W*W),
       terrain:paint.finishes?.grass?.color!==undefined?rgb(this.color.setHex(paint.finishes.grass.color)):
         [paint.grass[0]/1000,paint.grass[1]/1000,paint.grass[2]/1000],
       shapes:[],lamps:[],sky:[0,0,0],sun:[0,0,0],axis:[0,1,0]};
-    // Bound work even in dense scenes. Missing a structural wall could
-    // transmit light between rooms, so fall back to the existing shader.
+    // All nearby dividers travel together. The worker indexes them before tracing.
     const reach=g.pitch*W*2;
     for(const {p,half,cos,sin,tint} of b.coatings.shade.contacts.sources){
       if(Math.abs(p.x-g.x)>reach+half.x+half.z || Math.abs(p.z-g.z)>reach+half.z+half.x)continue;
-      if(input.shapes.length>=MAX_SHAPES)return;
       input.shapes.push({x:p.x,y:p.y,z:p.z,w:half.x,h:half.y,d:half.z,c:cos,s:sin,tint:rgb(this.color.setHex(tint))});
     }
     const scale=group.scale.x;
@@ -302,11 +300,6 @@ export class LightingProbes {
       if(overview)eye.y=(b.soil?.(eye.x*1000,eye.z*1000)||0)/1000+pitch;
       const grid={x:cell(eye.x,pitch),y:cell(eye.y,pitch),z:cell(eye.z,pitch),pitch};
       this.collect=this.scene(b,group,grid);
-      if(!this.collect){
-        this.ready=undefined;
-        p.lightReadout="Dense area · baseline lighting";
-        return;
-      }
       if(!force&&this.ready&&sameScene(this.collect,this.ready))this.collect=undefined;
       this.cursor=0;
     }

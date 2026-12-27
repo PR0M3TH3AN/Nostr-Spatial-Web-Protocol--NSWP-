@@ -1,6 +1,6 @@
 import {Shade} from "./shade.js";
 import {PackedMaps} from "./packed-maps.js";
-import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
+import {LocalReflection,reflectionGLSL,roomGroundGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
@@ -80,8 +80,24 @@ export class CoatingShader {
       }
     }
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
-    this.shade.bind(shader);
+  // Gates use the orange paint slot. Respect its existing reflection
+  // and roughness settings without changing the fixture's base paint.
+  bindGate(shader:T.WebGLProgramParametersWithUniforms,fixture:T.Matrix4){
+    this.shade.bind(shader,fixture);
+    if(!this.reflection)return;
+    Object.assign(shader.uniforms,this.reflection.uniforms,{gateFinish:{value:this.light[slots.indexOf("orange")]}});
+    shader.fragmentShader=reflectionGLSL+"uniform vec4 gateFinish;\n"+shader.fragmentShader.replace(
+      "#include <opaque_fragment>", `
+        if(roomAuto && gateFinish.z>0.){
+          float rim=1.-abs(dot(normalize(vViewPosition),normal));
+          vec3 env=localReflection(vViewPosition,normal,gateFinish.x,outgoingLight);
+          float gain=gateFinish.z*openness*(.32+.56*rim*rim)*(1.-.78*gateFinish.x);
+          outgoingLight=mix(outgoingLight,env,gain);
+        }
+        #include <opaque_fragment>`);
+  }
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground") {
+    this.shade.bind(shader, undefined, receiver);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },
@@ -97,7 +113,7 @@ export class CoatingShader {
     });
     shader.fragmentShader =
       `
-     ${this.reflection?reflectionGLSL:""}
+     ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
      uniform highp sampler2DArray fgMaps;
      uniform vec4 fgPack;
      uniform vec4 coatK[${slots.length}],coatL[${slots.length}];

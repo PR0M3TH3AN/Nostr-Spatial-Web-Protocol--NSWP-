@@ -294,6 +294,22 @@ void startWorld({
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        const rooms = forge.blockout.coatings.shade.rooms;
+        kit.controls.add({
+          id: "fg-access-room-contrast", section: visiting ? "travel" : "world-settings",
+          label: "Room contrast · This visit", on: () => rooms.enabled,
+          act() { rooms.enabled = !rooms.enabled; if (rooms.enabled) rooms.warm(forge!.blockout); },
+        });
+        kit.controls.add({
+          id: "fg-access-room-bounce", section: visiting ? "travel" : "world-settings",
+          label: "Room bounce · This visit", on: () => rooms.bounce,
+          act() { rooms.bounce = !rooms.bounce; if (rooms.bounce) rooms.warm(forge!.blockout); },
+        });
+        kit.controls.add({
+          id: "fg-access-room-reflections", section: visiting ? "travel" : "world-settings",
+          label: "Room reflections · This visit", on: () => rooms.reflections,
+          act() { rooms.reflections = !rooms.reflections; if (rooms.reflections) rooms.warm(forge!.blockout); },
+        });
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!visiting) {

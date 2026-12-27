@@ -37,7 +37,8 @@ import {Water} from "./water.js";
 import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
-import { settle } from "./voxel/skins.js";
+import { settle, skinOf } from "./voxel/skins.js";
+import { baseColor } from "./appearance-tools.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
@@ -112,7 +113,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         shader.fragmentShader = "#define FG_FINE_SKIN\nvarying float fineScale;\n" + shader.fragmentShader;
       }
     }
-    coat?.bind(shader,weatherTile());
+    coat?.bind(shader,weatherTile(),traced ? "traced" : "building");
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
@@ -231,6 +232,11 @@ export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
   get coatings(){return this.cladding;}
+  get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
+  get roomOwners():Readonly<Int16Array> { return this.ownersLight; }
+  get roomSun() { return this.sun; }
+  get roomFill(){ return this.fill; }
+  get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
   captureObjects(){return [this.boxes,this.near.mesh,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
@@ -1013,6 +1019,7 @@ export class Blockout {
       m.castShadow=m.receiveShadow=true;
       m.renderOrder=BEFORE_GROUND;
     }
+    this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);
@@ -1641,8 +1648,10 @@ export class Blockout {
       for(let i=group.start;i<group.end;i++){
         const {box,detail}=this.colliders[i];
         if(!detail&&!this.colliders[i].sliding){
-          const host=this.state.blocks[this.colliders[i].index];
-          add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,host.tint??palette[host.finish]);
+          const {index,floor,ceiling}=this.colliders[i],host=this.state.blocks[index];
+          const skin=host.skins && (floor||ceiling) ? skinOf(host,ceiling?"ceiling":"floor") : undefined;
+          const color=skin ? skin.tint??baseColor(palette,skin.finish) : host.tint??palette[host.finish];
+          add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,color);
         }
       }
     }

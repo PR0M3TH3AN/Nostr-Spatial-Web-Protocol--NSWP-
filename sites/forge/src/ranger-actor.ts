@@ -83,7 +83,9 @@ export function spawnRanger(
     ready = false,
     elapsed = 0;
   void guide.ready.then((ok) => {
-    if (!disposed) ready = ok;
+    if (disposed) return;
+    if (ok) for (const material of guide.materials) f.blockout.coatings.shade.loose(material);
+    ready = ok;
   });
   const closeBy = () => !disposed && available() && distance() <= 9;
   const trail = trailChoice(

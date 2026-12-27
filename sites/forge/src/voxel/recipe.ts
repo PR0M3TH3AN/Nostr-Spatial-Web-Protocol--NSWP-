@@ -16,6 +16,7 @@ import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, lands
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
+import { needsStudio35 } from "../studio-assets.js";
 import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
@@ -56,10 +57,12 @@ export { SCHEMA } from "./strokes.js";
  *  32: local room outlines with signed depths. 26–31 belong to separate readers.
  *  33: room fittings and placed pieces, derived from openings and local wall spans.
  *  34: additional floors with interior stairs.
+ *  35: Studio finishes, glass and lathes of the store's models.
  */
-export const FORMAT = 34;
+export const FORMAT = 35;
 const unsupported=(n:number)=>n>FORMAT || n>25&&n<32;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.models?.some(needsStudio35))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
   if(studio?.blocks.some(b=>b.cuts))return 32;
