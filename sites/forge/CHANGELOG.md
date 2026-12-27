@@ -7,6 +7,7 @@
 - **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.
 - **Sculpt the face you point at.** Smooth follows a cave wall around to the ceiling. Raise builds out from the face, Lower cuts into it and Level starts from the first contact. Use Dig to cut through rock. Worlds that use these surface patches require format 31.
 
+- **New rooms to try.** Under **My Worlds → Performance tests** a row opens our next rooms, furniture and Studio models on a page of their own. Nothing you try there touches your worlds.
 - **Worlds has room for your maps.** Look through pictures of your worlds, sort them by name or date and give a world a shorter name on this device. The open world has its own save controls. Explore follows your worlds. Open **More** for visitor settings, downloads and test maps.
 - **Shape a new world before you open it.** Choose a landscape by picture and pick a map size. Drag the preview or use the arrow keys to turn it. Adjust the slopes, rain and sea, and drag the height gradient. In a headset, use the sliders to turn the preview and move each point. Try another seed or go back through the last ten. If the open world has unsaved changes, save it first.
 - **New landscapes check where visitors will stand.** Forge looks for clear, dry ground and limits the height of peaks on small maps. Your saved worlds stay as they were.

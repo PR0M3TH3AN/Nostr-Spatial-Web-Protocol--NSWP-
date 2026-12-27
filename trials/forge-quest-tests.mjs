@@ -299,7 +299,7 @@ try {
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
   check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
   const tests = rows.filter(([id]) => /^fg-test-(?!goes|share|out)/.test(id)).map(([, label]) => label);
-  check("only the five tests that are asked for now", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater,Fern Falls · Open for LOD comparison", tests.join());
+  check("only the five tests that are asked for now, and the new rooms", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,New rooms to try · House, bunker and models,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater,Fern Falls · Open for LOD comparison", tests.join());
   await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn and a crowded map", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
   await choose("Sculpting · Lantern Tarn and a crowded map");
