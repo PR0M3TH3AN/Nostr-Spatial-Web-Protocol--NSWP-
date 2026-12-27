@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { MeshJobs } from "../src/jobs.js";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { groundAhead, MeshJobs } from "../src/jobs.js";
 import { newRecipe, normalize, type Stroke } from "../src/voxel/recipe.js";
 import type { Tile } from "../src/voxel/residency.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -8,6 +8,10 @@ const dug = (id: number, x = 0): Stroke => ({ id, op: "dig", radiusMm: 2500, poi
 const world = normalize({ ...newRecipe(7), edits: [dug(1), dug(2, 1500), dug(3, 3000)] });
 const tiles = new Map<string, Tile>([-2, -1, 0, 1].map((cx) => [`${cx},0,0`, { x: cx * 8, z: 0, cy: 0, span: 8, edges: [.25, .25, .25, .25] }]));
 const blank = (job: number, key: string): MeshAnswer => ({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null });
+
+// Off for people today. These say how it works for the day it comes back.
+beforeAll(() => { groundAhead.open = true; });
+afterAll(() => { groundAhead.open = false; });
 
 /** Helpers that answer only when told to. */
 function helpers(count: number, visit = () => false) {
@@ -130,4 +134,13 @@ it("the hand draws on another map while a stroke on the last one is still being 
     expect(begun).toBeLessThan(keys.length);
     expect(wrong).toEqual([]);
   } finally { vi.unstubAllGlobals(); vi.resetModules(); }
+});
+
+it("makes nothing ahead while it is off", () => {
+  groundAhead.open = false;
+  try {
+    const { jobs, all } = helpers(2);
+    jobs.ahead(world, tiles);
+    expect(all.map((w) => w.sent.length)).toEqual([0, 0]);
+  } finally { groundAhead.open = true; vi.unstubAllGlobals(); }
 });

@@ -48,6 +48,12 @@ function lean(recipe: Recipe, wind = false) {
   return blocks.length || marks.length || wind && studio?.wind ? { ...defaults(), blocks, marks, sea: studio?.sea, wind: studio?.wind } : undefined;
 }
 
+/**
+ * Off: ground made ready ahead of a stroke shows sooner, but a quick tunnel is finished later (first stroke 3.3 s, then 5.2 s).
+ * It comes back once both hold.
+ */
+export const groundAhead = { open: false };
+
 /** A partial batch never reaches the scene. Late and duplicate answers have no effect. */
 export class MeshJobs {
   private readonly workers: Worker[] = [];
@@ -133,7 +139,7 @@ export class MeshJobs {
    * `most`: how many workers at once.
    */
   ahead(recipe?: Recipe, tiles?: ReadonlyMap<string, Tile>, most = 2) {
-    this.next = recipe && tiles?.size && !this.stopped && !this.visit() ? { recipe, tiles, most } : undefined;
+    this.next = groundAhead.open && recipe && tiles?.size && !this.stopped && !this.visit() ? { recipe, tiles, most } : undefined;
     if (!this.next) return;
     // Ground the hand has left may have had to give way to other ground: it is asked for again once the hand comes back.
     for (const key of this.seen.keys) if (!tiles!.has(key)) this.seen.keys.delete(key);
