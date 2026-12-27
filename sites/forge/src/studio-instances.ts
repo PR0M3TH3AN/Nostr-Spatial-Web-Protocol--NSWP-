@@ -251,12 +251,13 @@ export class PlacedModels {
   receive?: (material:T.Material)=>void;
   // One stable proxy per placement across all three mesh tiers. Keep
   // the copy's rotation for upright objects and enclose a tumbling body.
-  roomCasters(out:number[]){
+  // `still`: where in `out` a copy starts that has no track and no body.
+  roomCasters(out:number[],still?:number[]){
     for(const batch of this.groups.values()){
       const h=batch.half;
       for(const copy of batch.copies){
         if(copy.hidden)continue;
-        const m=copy.matrix.elements,c=copy.center;
+        const m=copy.matrix.elements,c=copy.center,at=out.length;
         if(Math.abs(m[1])+Math.abs(m[9])<.0001){
           const scale=Math.hypot(m[0],m[2]);
           if(scale<.0001)continue;
@@ -265,6 +266,7 @@ export class PlacedModels {
           const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
           out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
         }
+        if(still && !copy.motion && !copy.body)still.push(at);
       }
     }
   }

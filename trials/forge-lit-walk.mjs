@@ -1,7 +1,7 @@
 // A keyboard walk in the laptop build. No teleport or scripted rig positions.
 // DIST points to a frozen tour build. OUT holds the timestamped capture.
 // LOCAL_HOST=127.0.0.1 sh scripts/heavy.sh node trials/forge-lit-walk.mjs
-// Requires ffmpeg with libx264 for recording. NO_RECORD=1 runs timing alone.
+// Requires ffmpeg with libx264 for recording. NO_RECORD=1 runs timing alone. SHADOWS=baked bakes the lamp shadows first.
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { origin, serveForge } from "./forge-seat-page.mjs";
@@ -24,6 +24,11 @@ try {
   await page.goto(origin+"/?tour=guard");
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"],null,{timeout:60000});
   await page.waitForFunction(()=>window.__forge.theForge().blockout.coatings.shade.rooms.ready,null,{timeout:15000});
+  // SHADOWS=baked walks the same way with the lamp shadows baked (room-mask.ts), once the bake is in place.
+  if(process.env.SHADOWS==="baked"){
+    await page.evaluate(()=>{window.__forge.theForge().blockout.coatings.shade.rooms.baked=true;});
+    await page.waitForFunction(()=>window.__forge.theForge().blockout.coatings.shade.rooms.mask.ready,null,{timeout:120000});
+  }
   await page.waitForTimeout(2200);
   const cdp=await ctx.newCDPSession(page);
   if(!process.env.NO_RECORD){
@@ -43,7 +48,7 @@ try {
       const p=f.localEye,u=r.uniforms;
       log.push({ms:Math.round(performance.now()-start),frame:k.framesDrawn()-frames,
         x:+p.x.toFixed(3),z:+p.z.toFixed(3),yaw:k.heading(),direct:u.fgRoomOn.value,bounce:u.fgRoomIndirect.value,
-        directJob:r.live?.room,indirectJob:r.solved?.room,origin:u.fgRoomOrigin.value.toArray(),
+        baked:r.mask?.ready===true,directJob:r.live?.room,indirectJob:r.solved?.room,origin:u.fgRoomOrigin.value.toArray(),
         prior:u.fgRoomPrior?.value.toArray(),progress:r.fieldProgress,
         bulb:u.fgRoomBulbs.value.map(v=>v.toArray()),gain:u.fgRoomGain?.value.toArray(),job:r.reflectionJob?.room,focus:r.reflectionJob?.focus});
       requestAnimationFrame(tick);
@@ -108,9 +113,10 @@ try {
   });
   console.log({framesInSlowestSecond:Math.min(...seconds),lampSuppressedMs:dark});
   console.log({frames:frames.length,drawn:end.frame,elapsed:end.ms,fps:end.frame*1000/end.ms,
-    p90:gaps[Math.floor(gaps.length*.9)],worst:gaps.at(-1),lit:data.log.filter(r=>r.direct&&r.bounce).length});
+    p90:gaps[Math.floor(gaps.length*.9)],worst:gaps.at(-1),lit:data.log.filter(r=>r.direct&&r.bounce).length,baked:data.log.filter(r=>r.baked).length});
   assert.ok(stops[1].x<1 && stops[2].z<-2 && stops[3].z>5 && stops[4].x>4,"Walk did not cross both doorways and return");
   assert.ok(data.log.every(r=>r.direct && r.bounce),"Lighting was disabled during the walk");
+  if(process.env.SHADOWS==="baked")assert.ok(data.log.every(r=>r.baked),"The lamp shadows went back to live during the walk");
 } finally {await browser.close();}
 if(!process.env.NO_RECORD){
   assert.ok(frames.length>2);

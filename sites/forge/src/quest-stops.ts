@@ -37,8 +37,14 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     const response = await fetch("/tour-" + id + ".json", {mode:"same-origin",credentials:"omit",redirect:"error"});
     if (!response.ok) throw Error("The room could not be opened.");
     const { checked } = await import("./library.js");
+    let shadows: import("./room-shadow-test.js").RoomShadowTest | undefined;
     return {
       recipe: checked(await response.json()),
+      ...(id === "guard" ? {
+        // Live, baked or no lamp shadows, to compare in the headset too.
+        async enter(kit: WorldKit, forge: Forge) { shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge); },
+        frame() { shadows?.frame(); },
+      } : {}),
       async beforeBuild(_, forge) {
         if (id === "cabin" && forge.fx.models) {
           const { cabinDressing } = await import("./preview-levels.js");

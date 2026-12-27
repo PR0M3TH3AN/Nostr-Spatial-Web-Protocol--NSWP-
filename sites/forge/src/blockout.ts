@@ -239,6 +239,9 @@ export class Blockout {
   get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
   get roomOwners():Readonly<Int16Array> { return this.ownersLight; }
   get roomSun() { return this.sun; }
+  /** Every lamp of the world and where it hangs, by the numbers that `roomOwners` holds. */
+  get roomFixtures():Studio["lights"] { return this.renderLamps; }
+  get roomPoints():readonly {position:THREE.Vector3; visible:boolean}[] { return this.bulbs; }
   get roomFill(){ return this.fill; }
   get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
   captureObjects(){return [this.boxes,this.near.mesh,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}

@@ -3,6 +3,7 @@ import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
 import {radians,toPlan} from "./voxel/frame.js";
+import {RoomMask,roomMaskPars,maskDark} from "./room-mask.js";
 import {original} from "./catalog.js";
 import { H, W, SITES } from "./probe-grid.js";
 import type { Blockout } from "./blockout.js";
@@ -13,6 +14,8 @@ declare const __lightVersion:string;
 declare const __questTour:boolean;
 const roomTour=typeof __questTour!=="undefined" && __questTour &&
   (typeof location==="undefined" || (location.pathname==="/" && /^\?tour=(guard|cabin|lantern|daylight)$/.test(location.search)));
+// Baked lamp shadows beside the live ones, to compare them in one room (trials/forge-room-shadow-cost.mjs).
+const roomMask=roomTour && (typeof location==="undefined" || location.search==="?tour=guard");
 const fieldBytes=28*SITES,fieldDepth=(roomTour?14:7)*W;
 
 // The display sky can vary its direct gain with the viewer's cloud
@@ -25,7 +28,7 @@ function roomIncident(b:Blockout) {
 // The original surface, before the roof and contact offsets. Use the view
 // delta to identify the corresponding bulb even with a fire in the light
 // list, the rig translated, or the whole model turned on the table.
-export const roomLightPars = (roomTour?"\n#define FG_TOUR_LIGHT\n":"") + roomGlassPars + `
+export const roomLightPars = (roomTour?"\n#define FG_TOUR_LIGHT\n":"") + roomGlassPars + (roomMask?"\n#define FG_ROOM_MASK\n"+roomMaskPars:"") + `
 uniform highp sampler2D fgRoomDepth;
 uniform mat4 fgRoomInverse;
 uniform vec3 fgRoomHeld[${roomSlots}];
@@ -235,6 +238,15 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
     vec4 source=fgRoomBulbs[slot];
     vec3 error=source.xyz-bulb;
     if(source.w==0. || dot(error,error)>.000001)continue;
+    #ifdef FG_ROOM_MASK
+    // Ahead of the live map's own state: a lamp that takes over a slot needs no new map here, so it is never dark.
+    int baked=fgMaskCode[slot];
+    if(baked==${maskDark})return 0.;
+    if(baked>=0){
+      float seen=fgMaskChannel(baked);
+      return seen>0. ? seen*fgMaskMoving(source.xyz,p) : 0.;
+    }
+    #endif
     if(source.w<0.)return 0.;
     vec3 d=p-source.xyz;
     if(source.w>1.5){
@@ -289,6 +301,7 @@ export function roomLightChunk(lights:string) {
   if (!lights.includes(point)) throw Error("The lamp shader has changed.");
   if(roomTour)lights=lights.replace("if (any(notEqual(pointLight.color,vec3(0.))) &&",
     "if (dot(deltaLight,geometryNormal)>0. && any(notEqual(pointLight.color,vec3(0.))) &&");
+  if(roomMask)lights="if(fgRoomOn)fgMaskRead(fgRoomP,fgRoomN);\n"+lights;
   return lights.replace(point,`{
     float visibility=1.;
     if(fgRoomOn)visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);
@@ -378,7 +391,18 @@ export class RoomLight {
     if(!this.running){this.release();this.failed=false;}
   }
   failed=false;
+  readonly mask=new RoomMask(()=>this.newWorker());
+  /** Baked lamp shadows instead of live ones. Only in the guard room's tour stop. */
+  get baked(){return roomMask && this.mask.wanted;}
+  set baked(on:boolean){this.mask.wanted=roomMask && on;}
+  private fixed?:Float32Array;
+  // Furniture at rest and all that may move, from the last sampled poses.
+  private stillAt:number[]=[];
+  private still:number[]=[];
+  private astir:number[]=[];
+  private sorted?:number[];
   readonly uniforms={
+    ...this.mask.uniforms,
     fgPaneCount:{value:0},fgPaneStyle:{value:new T.Vector4()},fgPaneTint:{value:new T.Vector3()},
     fgPaneOrigin:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
     fgPaneAxes:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
@@ -455,6 +479,8 @@ export class RoomLight {
     this.uniforms.fgRoomDepth.value=null;
     this.pending=this.reply=this.solved=this.live=this.wanted=this.gathering=undefined;
     this.revision=-1;
+    // A finished bake outlasts this: it checks for itself whether the room is still the one it was made of.
+    this.fixed=undefined;
   }
 
   // Start once at the settings press, independently of collecting the
@@ -465,10 +491,14 @@ export class RoomLight {
     }
   }
 
-  private start(){
+  private newWorker(){
     const url=new URL("./light-worker.js",document.baseURI);
     if(typeof __lightVersion!=="undefined")url.searchParams.set("v",__lightVersion);
-    const worker=this.worker=new Worker(url,{type:"module"});
+    return new Worker(url,{type:"module"});
+  }
+
+  private start(){
+    const worker=this.worker=this.newWorker();
     worker.onerror=worker.onmessageerror=()=>{
       if(this.worker===worker){this.release();this.failed=true;}
     };
@@ -806,6 +836,16 @@ export class RoomLight {
     // Lookup and collection can span several frames. Always match the
     // current Three light on those frames, even while its atlas is stale.
     if(roomTour && this.live)this.syncSlots(b,model,this.live);
+    if(roomMask){
+      if(this.gates!==this.sorted){
+        this.sorted=this.gates;
+        this.still=[];this.astir=[];
+        for(let i=0;i<this.gates.length;i+=roomStride)
+          (this.stillAt.includes(i)?this.still:this.astir).push(...this.gates.slice(i,i+roomStride));
+      }
+      this.mask.update(b,eye,this.live && this.enabled?this.fixed:undefined,b.coatings.shade.contacts.sources.length,this.still,this.astir);
+      this.mask.slots(b.roomOwners,this.lamps);
+    }
   }
 
   private update(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
@@ -831,10 +871,13 @@ export class RoomLight {
       // Leave the displayed texture in place until its replacement is
       // complete. Invalidate readiness even if collection takes a frame.
       this.wanted=undefined;
+      this.fixed=undefined;
     }
     if(this.gathering && (this.cursor<sources.length || this.details<b.roomGeometry.parts.length) &&
       (!this.collect(b,this.gathering) || performance.now()-start>.24))return;
     const boxes=this.gathering;
+    // The worker takes the rows themselves. The bake may be asked for later.
+    if(roomMask && boxes && !this.fixed)this.fixed=boxes.slice();
     // Separate weather changes from the room lookup, four lamp colors
     // and postMessage. Never pass a half-updated set to the worker.
     if(this.bounce && this.skyRevision!==b.atmosphere.roomRevision){
@@ -875,7 +918,8 @@ export class RoomLight {
         }
       }
       const props=gates.length;
-      fx.models?.roomCasters(gates);
+      if(roomMask)this.stillAt.length=0;
+      fx.models?.roomCasters(gates,roomMask?this.stillAt:undefined);
       for(let i=props;i<gates.length;i+=roomStride)retainPose(gates,this.gates,i);
       if(pane && panes.length){
         if(panes.length>roomPaneLimit){
