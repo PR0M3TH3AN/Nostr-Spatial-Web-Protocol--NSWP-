@@ -33,8 +33,8 @@ export interface Page {
   water?(x: number, z: number): number;
   /** Why nothing can be built at this moment. */
   busy(): string | undefined;
-  /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. */
-  take(s: Studio): Promise<string | undefined>;
+  /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. `by`: who has it built. */
+  take(s: Studio, by?: Author): Promise<string | undefined>;
   /** Whether a layout may stand, worked out off the page: words when not. Left out, or nothing: the workshop asks the checks itself. */
   check?(s: Studio): Promise<string | undefined> | undefined;
   /** Lets a picture through between two pieces of work. */
@@ -538,7 +538,7 @@ export class AgentWorkshop {
     if ((this.page.recipe().studio ?? blank) !== this.shown) return CHANGED;
     this.landing = true;
     let why: string | undefined;
-    try { why = await this.page.take(write(d.state)); } catch (e) { why = words(e); } finally { this.landing = false; }
+    try { why = await this.page.take(write(d.state), this.names.authors.get(by)); } catch (e) { why = words(e); } finally { this.landing = false; }
     // What is shown now may be a change of the person's own, made meanwhile.
     if (why) return why;
     const first = this.waiting[0], was = this.now;
