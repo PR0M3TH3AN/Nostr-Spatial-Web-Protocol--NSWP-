@@ -225,7 +225,7 @@ try {
       const watch = async () => {
         const eye = await ctx.newCDPSession(page);
         await eye.send("Profiler.enable"); await eye.send("Profiler.setSamplingInterval", { interval: 250 }); await eye.send("Profiler.start");
-        const zero = await ev(() => { function nswpMark() { const a = performance.now(); while (performance.now() - a < 4); return a; } return nswpMark(); });
+        const zero = await ev(() => { function nswpMark() { const a = performance.now(); while (performance.now() - a < 25); return a; } return nswpMark(); });
         return { zero, stop: async () => { const { profile } = await eye.send("Profiler.stop"); await eye.detach(); return profile; } };
       };
       const landed = () => until(() => ev(() => { const s = window.__forge.strokes(); return s.ends.length && s.ends.every((e) => e.shown !== undefined) && window.__landed ? { ...s, pics: window.__pics, posts: window.__posts, landed: window.__landed } : null; }), 90000);
@@ -257,7 +257,9 @@ try {
         if (eye) {
           const profile = await eye.stop(), file = (process.env.OUT ?? join(SHOTS, "forge-real-pace.json")).replace(/\.json$/, "") + `-${land}-${n}.cpuprofile`;
           mkdirSync(SHOTS, { recursive: true }); writeFileSync(file, JSON.stringify(profile));
-          row.long = pieces(profile, end.released - eye.zero, end.released - eye.zero + 3000).map((v) => ({ ...v, start: v.start + eye.zero - end.released }));
+          // Without the marker the recording is still whole, only its starting time is missing: read it by hand.
+          try { row.long = pieces(profile, end.released - eye.zero, end.released - eye.zero + 3000).map((v) => ({ ...v, start: v.start + eye.zero - end.released })); }
+          catch (e) { row.long = []; console.log(`      NOT READ: ${e.message} It is kept in ${file}`); }
           console.log(`      ground in the scene ${Math.round(end.drawn - end.released)} ms after letting go, first picture with it ${Math.round(end.shown - end.released)}. Pieces of page work over 25 ms: ${row.long.length}`);
           for (const v of row.long) { console.log(`      from ${Math.round(v.start)} ms, ${Math.round(v.ms)} ms in one go:`); for (const q of v.tree) console.log(`      ${"  ".repeat(Math.min(q.depth, 20) + 1)}${q.ms.toFixed(1)} (own ${q.own.toFixed(1)}) ${q.name}`); }
         }
