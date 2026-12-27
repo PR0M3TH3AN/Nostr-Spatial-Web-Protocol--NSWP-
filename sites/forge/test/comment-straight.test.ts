@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as T from "three";
 import { readCommentBuild, readSpatialComment, type CommentBuild, type CommentSessions, type CommentStanding, type SpatialComment } from "@nswp/core";
-import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/three";
+import { COMMENT_CHOICE_SAYS as SAYS } from "nswp-sdk/comments";
 import type { UiAction } from "nswp-sdk/ui";
 import { AgentGuest, CANT_BUILD, guests, NOT_COME, NO_ROOM } from "../src/agent-guest.js";
 import { CommentPen } from "../src/comment-pen.js";

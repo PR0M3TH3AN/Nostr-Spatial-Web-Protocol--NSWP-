@@ -20,6 +20,9 @@
 //      press; the button then names who gets it, another can be chosen, and the comment goes across whole, once. The pin
 //      stays until the session has it. In the made-up headset no window is ever asked for: the board names the phone, and
 //      the next press finds the yes. With no computer on the list, nothing is said of one before a press.
+//   7. The tool is a file of its own, which comes after the first picture (comment-row.ts): left alone, the page fetches it
+//      by itself, and not before the world has drawn a while; pressed at once, the row says so and the pen comes out; the
+//      file broken off once, the row says so, and the next press brings it.
 //
 // Real: the Gallery as built, its kit and its own content rules, Chrome, every press by mouse, finger, key or trigger.
 // Made up: the client above, a sign-in address with nobody signed in (in 6 with somebody, and their computers), and the headset with its hands (iwer). Sealed: no
@@ -29,7 +32,7 @@
 // Fails on any fault on the page or its console (but for what the seal itself refused) and on any dialog of the browser's.
 // Pictures go to SHOTS (comment-tool-*.png), never into a commit. About two minutes.
 //
-//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, strict, frame, full, headset, straight, straightVr or bare)
+//   npm run build && npm run trial -- trials/comment-tool.mjs            (one part: PART=desk, phone, strict, frame, full, headset, straight, straightVr, bare or late)
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { fulfill, GRAPHICS, headsetFrames, openArmMenu, releaseRead, ROOT as NSWP, SEALED, SHOTS, siteRules } from "./lib.mjs";
@@ -48,6 +51,8 @@ const IWER = readFileSync(join(NSWP, "node_modules", "iwer", "build", "iwer.min.
 const ROW = "Comment to an agent";
 const SIGN_IN_FIRST = "Sign in to send this to an agent.";
 const KEPT = "Waiting in BitAgents. Open it to send.";
+/** The tool's file, as the build names it. */
+const TOOL_FILE = /\/chunks\/comment-tool-[^/]*\.js$/;
 const AMBER = "#ffbb32";
 const AQUA = "#1beaff";
 const PERSON = core.getPublicKey(new Uint8Array(32).fill(7));
@@ -235,7 +240,7 @@ const lens = await (await browser.newContext()).newPage();
 /** The world's own rules, with the strict one for styles that BitPortal's pages have: no <style> element, no style="". */
 const strictRules = (path) => Object.fromEntries(Object.entries(siteRules(DIST)(path)).map(([k, v]) => [k, /^content-security-policy$/i.test(k) ? v.replace(/style-src[^;]*/, "style-src 'self'") : v]));
 
-async function visit(name, { framed = false, headset = false, phone = false, strict = false, line = null } = {}) {
+async function visit(name, { framed = false, headset = false, phone = false, strict = false, line = null, breaks = 0 } = {}) {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }) });
   // Casual, as a visitor who has answered the question once; what a part sets later stays.
   await ctx.addInitScript(() => {
@@ -248,8 +253,14 @@ async function visit(name, { framed = false, headset = false, phone = false, str
   });
   await ctx.addInitScript(EYES);
   if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: false }); window.__xr.installRuntime({ forceInstall: true }); const ask = navigator.xr.requestSession.bind(navigator.xr); navigator.xr.requestSession = async (...a) => (window.__session = await ask(...a));`);
+  /** Each time the tool's own file was asked for: its address, and whether the world was there yet. `breaks`: so many of them come to nothing. */
+  const fetched = [];
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
+    if (url.origin === WORLD && TOOL_FILE.test(url.pathname)) {
+      fetched.push({ again: url.search, at: Date.now() });
+      if (fetched.length <= breaks) return route.abort();
+    }
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === SIGN_IN && url.pathname === "/signer/") return fulfill(route, { status: 200, contentType: HTML, body: line ? linePage(WORLD, line) : signerPage(WORLD) });
     if (line && url.origin === SIGN_IN && url.pathname === "/connect/") return fulfill(route, { status: 200, contentType: HTML, body: "<!doctype html><title>the sign-in address asks</title>May this world send your comments to your agents?" });
@@ -273,6 +284,8 @@ async function visit(name, { framed = false, headset = false, phone = false, str
     // What the seal itself refused: a file or a socket of somebody else's.
     if (/^WebSocket connection to 'wss?:/.test(said)) return;
     if (/^Failed to load resource: net::ERR_/.test(said) && !from.startsWith(WORLD)) return;
+    // What this trial broke off itself.
+    if (breaks && /^Failed to load resource: net::ERR_/.test(said) && TOOL_FILE.test(new URL(from).pathname)) return;
     errors.push(`${said.slice(0, 240)} (${from})`);
   });
   page.on("dialog", (d) => {
@@ -387,7 +400,7 @@ async function visit(name, { framed = false, headset = false, phone = false, str
   /** What the made-up sign-in address knows and was asked. */
   const signer = (fn, arg) => page.frames().find((f) => f.url().startsWith(`${SIGN_IN}/signer/`)).evaluate(fn, arg);
   const asks = async (t) => (await signer(() => window.line.asked)).filter((a) => a.t === t);
-  return { name, signer, asks, ctx, page, ev, until, ready, shot, colourAt, tap, drag, hud, card, button, pressCard, cardUp, title, note, openMenu, travelTab, pickRow, menuOpen, comments, pixel, stands, clean, world };
+  return { name, fetched, signer, asks, ctx, page, ev, until, ready, shot, colourAt, tap, drag, hud, card, button, pressCard, cardUp, title, note, openMenu, travelTab, pickRow, menuOpen, comments, pixel, stands, clean, world };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -610,6 +623,8 @@ const parts = {
     await face();
     await v.page.waitForTimeout(400);
     from.splice(0, from.length, ...(await v.stands()));
+    // The pins come with the tool's file, as soon as the world draws.
+    await v.until(async () => (await v.comments()).drawn, 20000);
     await opens(await seen("desk-reloaded"), "after a reload");
     await v.pressCard("Throw away");
     check("desk: Throw away: no pin and nothing kept", !!(await v.until(async () => { const c = await v.comments(); return !c.kept.length && !c.drawn; })), await v.comments());
@@ -980,6 +995,38 @@ const parts = {
     check("bare: a press to send says so, and what to do", !!(await v.until(async () => (await v.note()) === NO_COMPUTER, 5000)), await v.note());
     await v.shot("straight-no-computer");
     check("bare: nothing went, and the comment is still there", !(await v.asks("agentsSend")).length && (await v.comments()).kept.length === 1, await v.comments());
+    v.clean();
+    await v.ctx.close();
+  },
+
+  async late() {
+    const told = (v) => v.ev(() => { window.__said = []; window.__nswpTest.controls.onSay((t) => window.__said.push(String(t))); });
+    const said = (v) => v.ev(() => window.__said);
+    // Left alone.
+    const alone = await visit("late, left alone");
+    const [there, before] = [Date.now(), alone.fetched.length];
+    check("late: the world is there before the tool's file is asked for", before === 0, alone.fetched);
+    await alone.until(() => alone.fetched.length > 0, 30000);
+    check("late: left alone, it is fetched by itself, once", alone.fetched.length === 1 && !alone.fetched[0].again, alone.fetched);
+    console.log(`late: asked for ${(alone.fetched[0]?.at ?? 0) - there} ms after the world was there`);
+    await alone.page.waitForTimeout(1000);
+    await alone.openMenu();
+    await alone.pickRow();
+    check("late: by the first press it is there, and the card is up", !!(await alone.until(alone.cardUp, 3000)) && alone.fetched.length === 1, alone.fetched);
+    alone.clean();
+    await alone.ctx.close();
+    // Broken off once: whoever asked first, the page or the press, the press after brings it.
+    const v = await visit("late, broken off", { breaks: 1 });
+    await told(v);
+    await v.openMenu();
+    if (!v.fetched.length) {
+      await v.pickRow();
+      check("late: pressed and it didn't come: the row says so", !!(await v.until(async () => (await said(v)).some((s) => /didn't load/.test(s)), 8000)), await said(v));
+      check("late: and the menu is still there to press it again", await v.menuOpen(), await v.menuOpen());
+    }
+    if (!(await v.menuOpen())) await v.openMenu();
+    await v.pickRow();
+    check("late: the next press brings it, from a new address, and the card is up", !!(await v.until(v.cardUp, 8000)) && v.fetched.at(-1).again === "?again=2", { fetched: v.fetched, said: await said(v) });
     v.clean();
     await v.ctx.close();
   },
