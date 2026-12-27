@@ -37,8 +37,8 @@ export function roomSkyLight(sky:RoomSky,trace:ReturnType<typeof probeTracer>,su
         rgb[k]=radiance*(box?Math.sqrt(box.tint[k]):1);
       }
       if(glass){
-        roomTransmit(glass,rgb,x,y,z,ray.x,ray.y,ray.z,t);
-        if(box)roomTransmit(glass,rgb,x+t*ray.x+nx*.002,y+t*ray.y+ny*.002,z+t*ray.z+nz*.002,u,v,w,128);
+        roomTransmit(glass,rgb,x,y,z,ray.x,ray.y,ray.z,t,true);
+        if(box)roomTransmit(glass,rgb,x+t*ray.x+nx*.002,y+t*ray.y+ny*.002,z+t*ray.z+nz*.002,u,v,w,128,true);
       }
       for(let a=0;a<3;a++){
         const d=a===0?ray.x:a===1?ray.y:ray.z, gain=Math.abs(d)*4/roomSkyCount;

@@ -10,18 +10,21 @@ function roomShader(auto:boolean){return `
  uniform mat4 roomInverse;
  uniform vec3 roomCentre,roomExtent;
  uniform bool roomReady;
- vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky){
+ vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky,vec3 fallback){
    if(!roomReady${auto?" && !roomAuto":""})return sky;
    vec3 eyeWorld=cameraPosition-(vec4(eyeVec,0.)*viewMatrix).xyz;
    vec3 p=(roomInverse*vec4(eyeWorld,1.)).xyz;
    vec3 dir=reflect(-normalize(eyeVec),norm);
    vec3 ray=mat3(roomInverse)*(vec4(dir,0.)*viewMatrix).xyz;
-   ${auto?"if(roomAuto)return roomSample(p,ray,clamp(rough,0.,1.)*6.,sky);":""}
+   ${auto?"if(roomAuto)return roomSample(p,ray,clamp(rough,0.,1.)*6.,sky,fallback);":""}
    vec3 offset=p-roomCentre;
    if(any(greaterThan(abs(offset),roomExtent)))return sky;
    vec3 edge=(roomExtent-sign(ray)*offset)/max(abs(ray),vec3(.00001));
    vec3 hit=offset+ray*min(edge.x,min(edge.y,edge.z));
    return textureLod(roomCube,hit,clamp(rough*5.,0.,5.)).rgb;
+ }
+ vec3 localReflection(vec3 eyeVec,vec3 norm,float rough,vec3 sky){
+   return localReflection(eyeVec,norm,rough,sky,sky);
  }`;}
 export const reflectionGLSL=roomShader(true);
 export const roomGroundGLSL=roomShader(false);

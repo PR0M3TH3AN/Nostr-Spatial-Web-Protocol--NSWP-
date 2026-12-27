@@ -267,6 +267,9 @@ it("keeps fixed sampler counts with both shadows and leaves terrain alone",()=>{
   const names=(f:string)=>[...f.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)]
     .flatMap(m=>m[1].split(",")).filter(n=>f.split(n).length>2);
   expect(building.vertexShader).toContain("sampler2D woodField");
+  expect(building.fragmentShader).toContain("if(fgRoomCapture)gl_FragColor.a");
+  expect(building.fragmentShader).toContain("roomVisible(textureLod(roomCube");
+  expect(binding(ground).fragmentShader).not.toContain("fgRoomCapture");
   expect(names(building.fragmentShader).length+2).toBe(14);
   expect(building.fragmentShader).toContain("fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN)");
   expect(building.fragmentShader).toContain("fgRoomP=2.*roomP-contactP");
@@ -538,7 +541,8 @@ it("lets the preview poll either side and releases it back to the visit controls
   const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
   b.apply(studio);
   const rooms=b.coatings.shade.rooms, fx={fixtures:new Map(),list:[]} as unknown as Workshop;
-  let starts=0;
+  let starts=0,now=100;
+  vi.stubGlobal("performance",{now:()=>now});
   vi.stubGlobal("document",{baseURI:"https://forge.test/"});
   vi.stubGlobal("Worker",class {
     constructor(){starts++;}
@@ -554,7 +558,15 @@ it("lets the preview poll either side and releases it back to the visit controls
   expect(rooms.running).toBe(false);
   expect(rooms.preview(b,true)).toBe(false);
   for(let i=0;i<16;i++)rooms.render(b,fx,new T.Vector3(0,1.6,0),model);
-  expect(rooms.preview(b)).toBe(true);
+  expect(rooms.ready).toBe(true);
+  expect(rooms.preview(b)).toBe(false);
+  expect(rooms.uniforms.fgRoomFade.value).toBe(0);
+  for(const expected of [.5,1]){
+    now+=250;
+    rooms.render(b,fx,new T.Vector3(0,1.6,0),model);
+    expect(rooms.uniforms.fgRoomFade.value).toBe(expected);
+    expect(rooms.preview(b)).toBe(expected===1);
+  }
   expect(rooms.preview(b,true)).toBe(true);
   expect(starts).toBe(1);
   expect(rooms.uniforms.fgRoomIndirect.value).toBe(true);
@@ -566,12 +578,50 @@ it("lets the preview poll either side and releases it back to the visit controls
     expect(rooms.preview(b)).toBe(false);
     probe.room(renderer as unknown as T.WebGLRenderer,model,b,.02,()=>b.captureObjects());
   }
-  expect(rooms.preview(b)).toBe(true);
   expect(probe.uniforms.roomAuto.value).toBe(true);
+  expect(rooms.preview(b)).toBe(false);
+  probe.room(renderer as unknown as T.WebGLRenderer,model,b,.5,()=>b.captureObjects());
+  expect(rooms.preview(b)).toBe(true);
   expect(rooms.preview(b,false)).toBe(true);
   expect(probe.uniforms.roomAuto.value).toBe(false);
   expect(rooms.uniforms.fgRoomDepth.value).toBeNull();
   rooms.preview(b,null);
   expect([rooms.enabled,rooms.bounce,rooms.reflections]).toEqual([true,false,true]);
   rooms.enabled=rooms.reflections=false;
+});
+
+it("fits separate probes between the real faces of the stair decks",()=>{
+  const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
+  b.apply(studio);
+  const r=b.coatings.shade.rooms;
+  const fx={fixtures:new Map(),list:[]} as unknown as Workshop;
+  const {parts}=b.roomGeometry;
+  function panel(level:number,low:number,high:number,ceiling=false){
+    const box=new T.Box3(new T.Vector3(-3,low,-3),new T.Vector3(-1,high,3));
+    parts.push({...parts[0],index:0,detail:false,ramp:undefined,box,ceiling,floor:!ceiling,...{level}});
+  }
+  panel(-1,-3.1,-2.9);
+  panel(0,-.08,.1);
+  panel(1,3.1,3.28);
+  panel(1,5.98,6.16,true);
+  const jobs:RoomJob[]=[];
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  vi.stubGlobal("Worker",class{
+    onmessage!:(ev:unknown)=>void;
+    postMessage(j:RoomJob){
+      jobs.push(j);
+      this.onmessage({data:{room:j.room,pixels:new Uint8Array(4*roomSide*roomRows),bounce:new Uint8Array(28*12*12*6)}});
+    }
+    terminate(){}
+  });
+  for(const [eye,centre,height] of [[1.7,1.6,3],[4.88,4.63,2.7],[-1.3,-1.49,2.82]]){
+    r.preview(b,true);
+    for(let i=0;i<16;i++)r.render(b,fx,new T.Vector3(0,eye,1),model);
+    const j=jobs.at(-1)!;
+    expect(j.interior!.centre[1]).toBeCloseTo(centre);
+    expect(j.interior!.half[1]*2).toBeCloseTo(height);
+    expect(j.bounce!.centre[1]).toBeCloseTo(centre);
+    r.preview(b,false);
+  }
+  expect(new Set(jobs.map(j=>j.host)).size).toBe(3);
 });
