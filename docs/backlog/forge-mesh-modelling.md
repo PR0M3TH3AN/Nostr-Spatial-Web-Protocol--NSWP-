@@ -155,3 +155,17 @@ It can't today: a part has at most 240 points and flat faces. So the modelling c
 - [ ] Proof, in this order: a chair, a hand, a head, the villager, the dog; then the child, spider, robot and spirit
 
 **Done when** a stranger who sees a picture thinks it was made in Blender by somebody who knows how, and it still runs on a Quest 3S.
+
+## A realistic one, and glass (asked 27 December 2026)
+
+The owner, after seeing nine modelled characters: "can you try one that is hyper realistic? Like  a old abandoned
+vehicle from STALKER or something? Also can we do glass with reflections  and cracks and  gloss?"
+
+- **The try:** one abandoned van of our own design (no game's model, no maker's badge), rusted, overgrown and wet. It is
+  built in a session of its own, on the branch `codex/forge-vehicle`.
+- **What realism needs beyond triangles:** a dense model turned into sheets for a light one, and wear that follows the shape:
+  rust from the seams, streaks that run down, moss where water stands. As commands that people and agents can use on their own models.
+- **Glass:** reflections of the room or the sky, from clean to filthy, and cracks that start where something hit it. For
+  windows in buildings too.
+- **Limits:** it has to run on a Quest 3S. The first try is judged from pictures before anything goes into the Forge.
+- **State:** building since 27 December 2026. Nothing of it is in the Forge.
