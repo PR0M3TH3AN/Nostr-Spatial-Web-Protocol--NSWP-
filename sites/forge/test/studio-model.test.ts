@@ -31,7 +31,8 @@ it("pins one model per version and batches copies across terrain and co-op edits
   const group = new T.Group(),
     placed = new PlacedModels(group);
   placed.apply(two, () => 0);
-  expect(group.children.length).toBe(4);
+  expect(group.children.filter(o => o.name.startsWith("forge-object-"))).toHaveLength(4);
+  expect((group.getObjectByName("studio-contact") as T.InstancedMesh).count).toBe(2);
   const mesh = group.children[0] as T.InstancedMesh;
   expect(mesh.count).toBe(2);
   placed.apply(two, () => 2);

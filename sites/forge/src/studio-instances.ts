@@ -1,3 +1,4 @@
+import { Contacts, feet } from "./studio-contact.js";
 import { buildingLayer } from "./studio-finishes.js";
 import * as T from "three";
 import { ViewInstances } from "./visibility.js";
@@ -25,6 +26,7 @@ type Copy = {
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
+  feet: T.Matrix4[] = [];
   readonly parts = new Parts();
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
@@ -39,6 +41,7 @@ class Batch {
       if (layer) yield* prepareGlaze(layer);
     }
     this.parts.draw(asset.model);
+    this.feet = feet(this.parts);
     yield;
     new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
     this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
@@ -234,6 +237,7 @@ export class PreparedModels {
   }
 }
 export class PlacedModels {
+  private contacts = new Contacts();
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     for (const batch of this.groups.values()) batch.facets(add, physics, area);
@@ -272,6 +276,7 @@ export class PlacedModels {
       this.dynamic.add(batch);
     }
     this.syncBodies();
+    this.contacts.refresh();
   }
   syncBodies() {
     for (const batch of this.dynamic) batch.syncBodies();
@@ -363,6 +368,15 @@ export class PlacedModels {
       batch.draw();
       yield;
     }
+    this.updateContacts(ground, effects);
+  }
+  private updateContacts(ground: (x: number, z: number, from: number) => number | null, effects?: Site[]) {
+    if (!this.groups.size && !this.contacts.active) return;
+    const resting = Array.from(this.groups.values()).flatMap(batch => batch.copies
+      .filter(c => !c.motion && !c.body && !effects?.some(e =>
+        e.studioBody?.copy === c.slot && this.groups.get(e.studioBody.hash) === batch))
+      .map(copy => ({ copy, feet: batch.feet, parts: batch.parts })));
+    this.contacts.update(this.parent, resting, ground);
   }
 }
 const scale = new T.Vector3();

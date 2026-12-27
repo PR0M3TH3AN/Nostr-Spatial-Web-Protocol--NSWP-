@@ -10,8 +10,9 @@ export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "
 const reach = furniture ? 2000 : 400;
 const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
 export const building = ["Oak", "Walnut", "Plaster", "Steel", "Concrete", "Rust", "Cloth", "Brick", "Painted steel"] as const;
-type Finish = (typeof original)[number] | (typeof building)[number];
-export const finishes: readonly Finish[] = furniture ? [...original, ...building] : original;
+const special = ["Old brass", "Glass", "Embers", "Linen"] as const;
+type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
+export const finishes: readonly Finish[] = furniture ? [...original, ...building, ...special] : original;
 export const dimensions = {
   x: [-reach, reach],
   y: [0, 2 * reach],
@@ -101,6 +102,7 @@ export function readDraft(raw: string) {
     Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined)
   )
     bad();
+  const version = { needs35: raw.length > 12000 || m.parts.length > 64 };
   if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
   const seen = new Set<number>();
   for (const p of m.parts) {
@@ -124,9 +126,11 @@ export function readDraft(raw: string) {
       bad();
     for (const [key, [low, high]] of Object.entries(dimensions))
       if (!Number.isInteger(p[key]) || p[key] < low || p[key] > high) bad();
+    if (!original.includes(p.finish) || Math.max(p.width,p.height,p.depth) > 600 ||
+        Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800) version.needs35 = true;
     if (p.edits !== undefined) {
       if (!p.edits?.length) bad();
-      meshes.set(p, cage(p.shape, p.edits));
+      meshes.set(p, cage(p.shape, p.edits, version));
     }
     if (
       p.stamp !== undefined &&
@@ -160,7 +164,7 @@ export function readDraft(raw: string) {
         p.edits[0][0] !== "Mesh"
       )
         bad();
-      decodeDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) }));
+      if (readDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) })).needs35) version.needs35 = true;
     }
     seen.add(p.id);
   }
@@ -170,7 +174,7 @@ export function readDraft(raw: string) {
   // dimensions. Leave legacy drafts on exactly their original read path.
   if (furniture && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
-  return { model: m as Model, meshes };
+  return { model: m as Model, meshes, needs35: version.needs35 };
 }
 type Snapshot = { model: Model; index: number; name: string };
 export class Draft {

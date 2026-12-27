@@ -22,17 +22,38 @@ export async function furnishedExample(place: "cabin" | "bunker") {
     put("chair", -3590, -3000, 77);
     put("lamp", -2850, -2950, 18, 750);
     put("stove", -4210, -1230, 90);
+    put("bed", 2950, -4040, 0);
+    put("bookshelf", 4540, -2080, 270);
+    put("trunk", 2980, -660, 180);
+    // One of the room's normal lights, independent of the model.
+    s.lights[0].power = 15;
+    s.lights.push({ x: -2850, y: 1140, z: -2950, power: 1, color: 0xffaf54, range: 950 });
   } else {
-    // The full bunker uses all eight versions. Trade the decorative water
-    // overlays for furniture here only. The sea and its collision stay put.
-    s.models = s.models!.filter(a => !["Water", "Puddle"].includes(a.model.parts[0].name));
-    const oldDesk = (p: {x:number; z:number}) => p.x === 6900 && p.z === 6000;
-    for (const asset of s.models) asset.poses = asset.poses.filter(p => !oldDesk(p));
-    s.zones = s.zones!.filter(z => z.kind !== "boundary" || !oldDesk(z));
+    // Reserve five of the eight versions in this example. Drop the water
+    // overlays, pipe runs, lab benches and tanks with their matching bounds.
+    const omitted = new Set(["Water", "Puddle", "Main", "Top", "Foot"]);
+    const cleared = new Set(["6900,6000"]);
+    s.models = s.models!.filter(a => {
+      if (!omitted.has(a.model.parts[0].name)) return true;
+      for (const p of a.poses) cleared.add([p.x,p.z].join());
+      return false;
+    });
+    const removed = (p: {x:number; z:number}) => cleared.has([p.x,p.z].join());
+    for (const asset of s.models) asset.poses = asset.poses.filter(p => !removed(p));
+    s.zones = s.zones!.filter(z => z.kind !== "boundary" || !removed(z));
+    // Trade the guard room's wall light for a hanging tube over the desk.
+    const guard = s.blocks[1];
+    guard.placed = guard.placed?.filter(p => p.kind !== "lamp");
+    const tube = s.models.find(a => a.model.parts[0].name === "Housing")!;
+    tube.poses.push({ x: 6240, y: 0, z: 6070, yaw: 90, scale: 200, liftMm: 2708 });
+    s.lights.push({ x: 6000, y: 1950, z: 6040, power: 25, color: 0xffeed5, range: 7800 });
     // Make space to pull the drawers out past the old blockout counter.
     s.blocks = s.blocks.filter(b => !(b.x === 5200 && b.z === 4900 && b.h === 1050));
     put("desk", 6700, 6360, 270);
     put("locker", 6780, 4930, 270);
+    put("bunk", 4370, 4870, 0);
+    put("radio", 6720, 6660, 270, 760);
+    put("crate", 3880, 7260, 180);
   }
   return normalize(recipe);
 }

@@ -27,6 +27,13 @@ export function modelTriangles(model: Model, checked?: ReadonlyMap<Part, Cage>) 
     return mesh.faces.reduce((count, face) => count + face.length - 2, n);
   }, 0);
 }
+// Feature level of checked, immutable versions only. Never add it to a recipe
+// or its hash. A structured clone loses this hint and can derive it again.
+const levels = new WeakMap<Asset, boolean>();
+export function needsStudio35(asset: Asset) {
+  return levels.get(asset) ?? readDraft(JSON.stringify(asset.model)).needs35;
+}
+
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
 export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
@@ -39,7 +46,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
       throw Error("Use up to 64 Studio objects per version.");
     const limit=half===320000?largeLimits.objects:64;
     if((instances+=a.poses.length)>limit)throw Error("Use up to "+limit+" Studio objects.");
-    const { model, meshes } = readDraft(JSON.stringify(a.model));
+    const { model, meshes, needs35 } = readDraft(JSON.stringify(a.model));
     const hash = assetId(model);
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
     seen.add(hash);
@@ -55,7 +62,9 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
       yaw: integer(p.yaw, 0, 359),
       scale: integer(p.scale, 25, 400),
     }));
-    return { hash, model, poses };
+    const asset = { hash, model, poses };
+    levels.set(asset, needs35);
+    return asset;
   });
   if(instances>64){
     const poses=assets.flatMap(a=>a.poses);
