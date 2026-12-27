@@ -94,3 +94,14 @@ export const table = joinery(seat.glaze, [
     ["Apron",side*206,272,0,45,40,267]
   ] as [string,number,number,number,number,number,number][])
 ]);
+
+// One length of the eaves at a 3:4 rise. Both slopes share one editable Studio version.
+// At 400 percent four across span 8.96 m. Five down the ridge cover 10 m.
+export const eaves: Model = {
+  version:1, next:2, glaze:{ color:0x526271, rough:91, shine:4 },
+  parts:[{id:1,name:"Slate slope",shape:"Box",finish:"Enamel",x:0,y:210,z:0,width:560,height:420,depth:500,yaw:0,
+    edits:[["Mesh",8,
+      -500,-500,-500, 500,500,-500, 500,500,500, -500,-500,500,
+      -500,-428,-500, 500,572,-500, 500,572,500, -500,-428,500,
+      0,1,2,3, 7,6,5,4, 0,4,5,1, 1,5,6,2, 2,6,7,3, 3,7,4,0]]}]
+};

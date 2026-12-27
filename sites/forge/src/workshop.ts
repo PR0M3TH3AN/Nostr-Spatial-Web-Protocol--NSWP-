@@ -40,6 +40,7 @@ export interface Page {
   /** Only a disposable local rehearsal can open the extra tools. */
   rehearsing?(): boolean;
   startPreview?(preview: Scene): void;
+  capture?(): import("./agent-pictures.js").Capture | undefined;
   sayBudget?(line:string): void;
   selectedEffect?(): number;
   standing?(): { x: number; z: number } | undefined;
@@ -473,7 +474,13 @@ export class AgentWorkshop {
     if (!this.page.rehearsing?.()) throw Error("This rehearsal has ended.");
     this.settle();
     if (this.changes || this.log.length || this.landing) throw Error("Start the rehearsal before building.");
-    this.scene = new Scene(commands);
+    const initial=this.opened;
+    const preview=new Scene(commands);
+    await preview.library.furnish(()=>this.page.breathe?.());
+    if(this.scene)return;
+    this.settle();
+    if(!this.page.rehearsing?.()||initial!==this.opened||this.changes||this.log.length||this.landing)throw Error("The rehearsal changed while loading.");
+    this.scene=preview;
     this.page.startPreview?.(this.scene);
     this.names.active = sceneSorts;
     for (const { piece } of items(this.shown, ["effect", "mark"])) this.names.call(piece, this.names.next(this.before));
@@ -559,6 +566,7 @@ export class AgentWorkshop {
     if (this.scene && !this.page.rehearsing?.()) return { ok: false, error: "This rehearsal has ended." };
     if (command === "search") return this.scene?.search(this.shown, i) ?? { ok: false, error: "This rehearsal has ended." };
     if (command === "world") return this.world();
+    if (command === "inspect") return this.inspect(i.steps as Step[]|undefined);
     if (command === "kinds") return this.kinds();
     if (command === "look") return this.look(i);
     if (command === "ground") return this.ground(i);
@@ -587,6 +595,27 @@ export class AgentWorkshop {
     if (waiting.length) this.now = read(this.shown, this.names, this.now.done);
   }
 
+  private async inspect(steps?:Step[]):Promise<Answer>{
+    if(!this.scene)throw Error("Start a disposable rehearsal.");
+    const recipe=this.page.recipe(),opened=this.opened;
+    const pause=async()=>{
+      await this.page.breathe?.();
+      if(!this.page.rehearsing?.()||this.opened!==opened||this.page.recipe()!==recipe)
+        throw Error("The scene changed. Inspect again.");
+    };
+    const {inspect}=await import("./agent-review.js");
+    await pause();
+    let s=this.shown;
+    if(steps){
+      const draft=this.draft();
+      for(const [i,step] of steps.entries()){
+        try{draft.apply(step);}catch(e){return {ok:false,error:words(e),step:i};}
+        if(i%16===15)await pause();
+      }
+      s=write(draft.state);
+    }
+    return inspect(s,this.page,pause,!!steps);
+  }
   private world(): Answer {
     const r = this.page.recipe(), large = r.boundsMm[3] === 320000, jobs = new Map<string, EditRecord[]>();
     for (const e of this.log) jobs.set(e.by + " " + e.job, [...(jobs.get(e.by + " " + e.job) ?? []), e]);
@@ -782,7 +811,8 @@ export class AgentWorkshop {
     const actual=budget?.suggest(this.now,this.shown,where,own(d));
     if(actual)say(actual.report.line);
     const result=actual && budget ? {budget:{...actual.report,...budget.remember(this.shown,where,tag,job,from,actual.changes)}} : {};
-    return { ok: true, job: i.job, pieces, ...more, ...result, holds: counted(this.now), kept: this.page.kept() };
+    return { ok: true, job: i.job, pieces, ...more, ...result,
+      ...(this.scene && steps.some(s=>s.asset==="bartender")?{standIn:"Mara uses the station robot until the villager arrives."}:{}), holds: counted(this.now), kept: this.page.kept() };
   }
 
   private async takeBack(tag: string, i: Content): Promise<Answer> {

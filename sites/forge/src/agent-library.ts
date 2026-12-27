@@ -14,7 +14,8 @@ import { decodeDraft, draftKey, lantern, type Model } from "./studio-model.js";
 import { nameOf } from "./studio-names.js";
 import type { Studio } from "./voxel/studio.js";
 import type { Content } from "./workshop-names.js";
-import { counter, hearth, flue, table } from "./agent-tavern.js";
+import { counter, hearth, flue, table, eaves } from "./agent-tavern.js";
+import { roomFittings } from "./new-kinds.js";
 import { seat, stone } from "./agent-camp.js";
 
 export const categories = ["library", "studio", "plant", "effect", "sound", "material"] as const;
@@ -90,6 +91,7 @@ export class AgentLibrary {
   // Copy only the browser's checked Studio draft and material shelf for this disposable visit.
   private readonly materials = [...starters, ...shelf()];
   private readonly stock = [
+    thing("library:eaves", "Slate eaves", eaves, "Sloped roof covering. At 400 percent it rises 1.68 m across 2.24 m, depth 2 m."),
     thing("library:chimney", "Chimney", flue, "A length of stone flue with coping. Stack above a hearth."),
     thing("library:table", "Trestle table", table, "A three-plank inn table. Place at 230 percent with benches either side."),
     thing("library:counter", "Oak counter", counter, "Panelled bar with a foot rail and a shelf. Use at 215 percent."),
@@ -107,6 +109,25 @@ export class AgentLibrary {
       }
     } catch { /* A missing or damaged local draft cannot be placed. */ }
   }
+  // The store and its extra Studio finishes arrive together in the fittings build.
+  // Only a local module can supply these recipes. No URLs or draft ids from the caller.
+  async furnish(breathe:()=>Promise<void>|undefined) {
+    if (!roomFittings.open) return;
+    let models: Record<string, () => Model>;
+    try {
+      models=(await import("./furniture-models.js" as string)).furnitureModels;
+    } catch { return; } // A pre-join build has only the small local library.
+    const names:Record<string,string>={table:"Oak table",chair:"Spindle chair",lamp:"Oil lamp",
+      bookshelf:"Bookshelf",mug:"Mug and plate",firewood:"Firewood rack",bench:"Tavern bench",
+      bar:"Bar",stool:"Stool",bottles:"Bottles",tankard:"Tankard",sign:"Hanging sign",trestle:"Long trestle"};
+    for(const [id,title] of Object.entries(names)){
+      if(!Object.hasOwn(models,id))continue;
+      await breathe();
+      const model=models[id]();
+      this.stock.push(thing("store:"+id,title,model,"Store furniture at full size. Place y at the foot."));
+    }
+  }
+  get storeIds(){return this.stock.map(row=>row.info.asset).filter(key=>key.startsWith("store:"));}
   private refresh(s: Studio) {
     if (this.world === s) return;
     this.rows.clear();

@@ -153,7 +153,7 @@ export class Landing<M = unknown> {
   }
   /** `firm`: the person's own step. It gives way to nobody, and isn't kept from what they hold or where they stand. */
   async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false): Promise<string | false | undefined> {
-    const stops = this.stops, site = this.site, patient = { ms: LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
+    const stops = this.stops, site = this.site, patient = { ms: this.rehearsal && !this.keeps ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
     let made: M | undefined;
     try {
       // Ground that is being refined first comes to its end.
@@ -177,6 +177,7 @@ export class Landing<M = unknown> {
         const t = performance.now(), r = merged(from, a);
         this.note("merge", performance.now() - t);
         if (!firm) this.show?.rows(a.rows);
+        if(a.scene)await stage.flush();
         const answers = a.keys.length ? await site.meshes(r, a) : [];
         await stage.flush();
         if (valid()) made = await site.prepare(stage, r, a, answers, valid, this.time);

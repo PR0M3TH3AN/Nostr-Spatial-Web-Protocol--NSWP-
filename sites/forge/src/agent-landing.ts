@@ -35,6 +35,31 @@ class ReadyModels extends PreparedModels {
   }
 }
 
+// The store caches one procedural tile per finish. Warm each used finish separately,
+// before Parts.draw constructs all the materials for the first model together.
+export async function warmFurniture(s:Studio,stage:RegionStage,valid:()=>boolean,time:Time){
+  const kinds=new Set<string>();
+  for(const a of s.models??[])for(const part of a.model.parts){
+    if(["Oak","Walnut","Cloth","Linen","Embers"].includes(part.finish))kinds.add(part.finish);
+  }
+  if(!kinds.size)return;
+  let stock:{fibres:(kind:string,mat:T.MeshStandardMaterial)=>void;prepareFibres?:(kind:string)=>Generator};
+  try{stock=await import("./studio-fibres.js" as string);}catch{return;}
+  function* prepare(){
+    for(const kind of kinds){
+      if(stock.prepareFibres){
+        for(const _ of stock.prepareFibres(kind))yield kind+" rows";
+      }else{
+        const material=new T.MeshStandardMaterial();
+        try{stock.fibres(kind,material);}finally{material.map?.dispose();material.dispose();}
+      }
+      yield kind;
+    }
+  }
+  const work=time("store finishes",prepare());
+  while(valid()&&!work.next().done)await stage.flush();
+}
+
 type Program = { isReady?(): boolean; getUniforms?(): unknown };
 type Draw = T.Mesh & { isInstancedMesh?: boolean; instanceColor?: unknown };
 export async function warmScene(renderer: T.WebGLRenderer, world: T.Group, camera: T.Camera, scene: T.Scene,
@@ -55,6 +80,9 @@ export async function warmScene(renderer: T.WebGLRenderer, world: T.Group, camer
     const rain=prepareRain(kit,b,s,offset);
     if(rain) { collect(rain); yield "rain"; }
     if (s.atmosphere && (s.atmosphere.stars ?? 70)) {
+      // Optional sky-session hook. Old skies build the atlas in apply in one piece.
+      const parts=(Celestial as typeof Celestial & {prepareStars?:()=>Generator}).prepareStars?.();
+      if(parts)for(const _ of parts)yield "star rows";
       const sky = new Celestial();
       sky.apply({ ...s.atmosphere, body: "None" }, 1, 0);
       yield "stars";
@@ -76,6 +104,7 @@ export async function warmScene(renderer: T.WebGLRenderer, world: T.Group, camer
         }
       }
     }
+    yield "models ready";
     const day = s.atmosphere;
     target.fog = day && !day.space && (day.haze || s.climate?.amount) ? new T.FogExp2(0x8797af) : null;
     target.environment = scene.environment;
@@ -86,6 +115,20 @@ export async function warmScene(renderer: T.WebGLRenderer, world: T.Group, camer
         lamps.push(o);
       } else collect(o);
     });
+    yield "visible materials";
+    // The empty site has no visible roof. Include its upcoming instanced colour
+    // variant without putting a roof in the scene or allocating a live batch.
+    if(s.blocks.some(r=>r.roof)){
+      for(const mesh of [b.roofs.cap,...b.captureObjects()]){
+        if(!(mesh instanceof T.InstancedMesh)||mesh.instanceColor)continue;
+        const sample=new T.InstancedMesh(mesh.geometry,mesh.material,1);
+        sample.setColorAt(0,new T.Color());
+        sample.receiveShadow=mesh.receiveShadow;
+        sample.name="forge-future-building";
+        collect(sample);
+      }
+      yield "building materials";
+    }
     const dome = scene.getObjectByName("forge-daylight");
     if (day && dome) collect(dome);
     if (s.effects?.length) collect(particles);

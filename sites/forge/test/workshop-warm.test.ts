@@ -85,22 +85,35 @@ it.each(["camp","inn"])("prepares the %s with its future lights before publishin
   f["renderer"]=renderer as never;
   try{
     await b.workshop.rehearse();
+    expect(b.figure["board"].visible).toBe(false);
+    b.figure.say("Checking the site");
+    expect(b.figure["board"].visible).toBe(true);
+    b.figure.say("");
+    expect(b.figure["board"].visible).toBe(false);
     const answer=await (place==="camp"?campsite:tavern)(b.run.bind(b),0,0);
     expect(answer.kept).toBe(false);
     expect(roots).toEqual(new Set([start]));
     expect(f.root).not.toBe(start);
-    expect(counts).toEqual(new Set([place==="camp"?3:4]));
+    expect(counts).toEqual(new Set([place==="camp"?3:6]));
     expect(shadow).toEqual(new Set([place==="camp"]));
     expect(renderer.shadowMap.enabled).toBe(false);
     expect(names.has("forge-daylight")).toBe(true);
     expect([...names].some(n=>n.startsWith("forge-object-"))).toBe(true);
-    if(place==="inn")expect(names.has("forge-weather")).toBe(true);
+    if(place==="inn"){
+      expect(names.has("forge-weather")).toBe(true);
+      expect(names.has("forge-future-building")).toBe(true);
+    }
     expect(frames).toBeGreaterThan(5);
     expect(uniforms).toHaveBeenCalled();
     expect(deleteSync).toHaveBeenCalled();
     expect(b.landing.figures.has("signs")).toBe(true);
     expect(b.landing.figures.has("heat shader")).toBe(true);
     expect(b.landing.figures.has("grass")).toBe(true);
+    if(place==="camp"){
+      expect(b.landing.figures.has("plant maps")).toBe(true);
+      expect(b.landing.figures.has("remaining grass")).toBe(true);
+      expect(f.blockout.planting["instances"].length).toBe(44);
+    }
     expect(f.fx.root.getObjectByName("forge-heat")!.layers.mask).not.toBe(0);
     expect(b.landing.figures.get("compile")!.n).toBeGreaterThan(3);
     expect(f.blockout.state.models?.length).toBeGreaterThan(1);

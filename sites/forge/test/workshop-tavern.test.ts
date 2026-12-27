@@ -15,6 +15,9 @@ it("takes the task back, awards a light once after a real beacon press and undoe
   const before=t.state();
   const result = await tavern(t.run,0,0);
   expect(result.kept).toBe(false);
+  expect(result.standIn).toContain("station robot");
+  expect(result.review.issues).toEqual([]);
+  expect(result.passes).toEqual([[]]);
   const s=t.state(), actor=s.ranger!.actor!;
   expect(s.climate?.kind).toBe("Rain");
   expect(s.signs?.find(p=>p.id===actor.station)?.channel).toBe(s.dive);

@@ -8,6 +8,7 @@ import { SEALED, GRAPHICS, fulfill, siteRules } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { campDrawing, campsite } from "./forge-ai-camp.mjs";
 
+import { slowPictures } from "./forge-ai-frames.mjs";
 import { tavern } from "./forge-ai-inn.mjs";
 
 const [folder, out, mode, place="campsite"] = process.argv.slice(2);
@@ -71,7 +72,10 @@ try {
     for(const [host,key,label] of [[f.objects,"apply","synchronousModels"],[f.skybox,"apply","skybox"],
       [f.displays,"apply","signs"],[f.blockout.weather,"update","weather"],[f.blockout,"apply","layout"],[f.blockout,"refreshPlants","plants"],
       [f.blockout.atmosphere,"apply","sky"],[f.blockout.cladding,"apply","paint"],[f.fx,"apply","effects"],
-      [f.renderer,"compile","compile"],[f.fx,"tick","effectsTick"],[f,"updateDetail","detail"]])
+      [f.blockout.planting,"viewer","plant view"],[f.blockout.planting,"draw","plant draw"],
+      [f.blockout.planting,"flush","plant bounds"],[f.blockout.planting,"selectDetail","plant detail"],
+      [f.blockout,"updateLights","lighting"],[f.objects,"viewer","object view"],
+      [f.renderer,"initTexture","texture upload"],[f.renderer,"compile","compile"],[f.fx,"tick","effectsTick"],[f,"updateDetail","detail"]])
       window.timePart(host,key,label);
   });
   const shot = async name => {
@@ -93,7 +97,7 @@ try {
           totals[key]=value.ms;
         }
         const landingMs=Object.values(steps).reduce((a,b)=>a+b,0);
-        if (window.campFrames.length < 500) window.campFrames.push({ began, draws, triangles, work,
+        if (window.campFrames.length < 6000) window.campFrames.push({ began, draws, triangles, work,
           frameInterval:previous===undefined?null:began-previous,steps,landingMs,
           beforeRender:window.renderAt-began,render:began+work-window.renderAt,parts:window.costs,
           glow:f.fx.glow?.intensity??0 });
@@ -133,9 +137,9 @@ try {
     return { max: Math.max(0, ...programs.map(p => p.count)), programs };
   });
   await page.evaluate(inn=>{
-    window.__nswpTest.teleport(0,inn?11:4.4);
-    window.__nswpTest.face(0,inn?5:-15);
-    const tilt=inn?Math.PI/72:-Math.PI/24;
+    window.__nswpTest.teleport(0,inn?13:4.4);
+    window.__nswpTest.face(0,inn?8:-15);
+    const tilt=inn?Math.PI/45:-Math.PI/24;
     if(window.__xr)window.__xr.quaternion.set(Math.sin(tilt),0,0,Math.cos(tilt));
   },inn);
   await page.waitForTimeout(500);
@@ -171,6 +175,13 @@ try {
   const s = await page.evaluate(() => window.__forge.recipe().studio);
   let inside=[];
   if(inn){
+    assert.match(built.standIn,/robot/);
+    assert.equal(built.review.images.length,4);
+    for(const p of built.review.images)
+      writeFileSync(file("check-"+p.name+".png"),Buffer.from(p.png.split(",")[1],"base64"));
+    writeFileSync(file("check.json"),JSON.stringify({...built.review,standIn:built.standIn,passes:built.passes,
+      images:built.review.images.map(({png,...details})=>details)},null,2));
+    assert.equal(built.review.source,"Rendered world");
     assert.equal(s.climate.kind,"Rain");
     assert.equal(s.ranger.actor.name,"Mara");
     assert.equal(s.rules.length,8);
@@ -187,7 +198,7 @@ try {
     inside=await sample();
     const indoors=await slots();
     if(indoors.max>afterSlots.max)afterSlots=indoors;
-    await page.evaluate(()=>window.__nswpTest.teleport(0,11));
+    await page.evaluate(()=>window.__nswpTest.teleport(0,13));
   }else{
   assert.equal(s.atmosphere.minutes, 1095);
   assert.equal(s.effects.filter(e => e.kind === "Lamp").length, 1);
@@ -196,7 +207,8 @@ try {
   assert.equal(s.paint.effects.shade.fire, 125);
   assert.ok(s.marks.some(m => m.kind === "clear" && m.radius === 1050));
   assert.equal(s.plants.length, plants.length - 2);
-  assert.deepEqual(s.models.map(m => m.poses.length), [10, 4]);
+  assert.equal(s.models[0].poses.length,10);
+  assert.ok([2,4].includes(s.models[1].poses.length));
   }
   assert.ok(new Set((inn?inside:on).map(f => f.glow).filter(v => v > 0)).size > 1, "Firelight flickers");
   assert.equal(await page.evaluate(async () => {
@@ -222,6 +234,11 @@ try {
   const addedMs=Math.max(...building.filter(f=>Number.isFinite(f.work)).map(f=>f.work+f.landingMs))-pageWork.off.medianMs;
   const report = { mode, place, quiet, inside, landing, addedMs, within4ms:addedMs<=4, budget:built.budget, textureSlots, elapsedMs: Date.now() - started, from, to, notes: built.notes, pageWork, off, building, on };
   writeFileSync(file("frames.json"), JSON.stringify(report));
+  const spikes=slowPictures(report);
+  writeFileSync(file("spikes.json"),JSON.stringify(spikes,null,2));
+  console.table(spikes.map(s=>({phase:s.phase,index:s.index,page:s.pageMs,render:s.renderMs,
+    landing:s.landingMs,largestPart:s.parts[0]?.join(" "),largestStep:s.steps[0]?.join(" ")})));
+  if(inn)console.log("Inspection",built.review.issues,built.standIn);
   console.log("Landing",landing,"Peak above baseline in ms",addedMs);
   console.log(place, mode, report.elapsedMs, "ms. Page work", pageWork, "Max samplers off/on", beforeSlots.max, afterSlots.max);
   assert.ok(beforeSlots.max && afterSlots.max && afterSlots.max <= 16, "Check linked programs against the 16-slot limit");

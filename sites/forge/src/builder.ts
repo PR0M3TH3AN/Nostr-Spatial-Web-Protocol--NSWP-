@@ -72,12 +72,24 @@ export class Figure implements Show {
     this.body.material.opacity=1;
     this.body.material.needsUpdate=true;
     this.frameCard=frame;
+    this.shapes.material.color.setHex(0xffcf7e);
+    this.say(this.said);
   }
   /** At once at this place, in the recipe's frame. */
   place(x: number, y: number, z: number) { this.body.position.set(x, y, z); this.to.copy(this.body.position); }
   go(x: number, y: number, z: number) { this.to.set(x, y, z); }
   /** A few words on its card. None: only its name. */
   say(words: string) {
+    if (this.frameCard) {
+      const speaking = !!words.trim();
+      this.board.visible = this.read.visible = speaking;
+      if (!speaking) {
+        if (this.card) this.card.visible = false;
+        this.card = undefined;
+        this.said = "";
+        return;
+      }
+    }
     let card = this.cards.get(words);
     if (!card) {
       card = this.kit.sign(this.name, words, [0, 0, 0], WIDE);
@@ -144,8 +156,8 @@ export class Figure implements Show {
     }
     if (p.y < this.low + LEAST) p.y = this.low + LEAST;
     const wide = Math.max(1, (away * (this.said ? (map ? SPOKEN : READ) : map ? NAMED : 0)) / WIDE);
-    if (this.frameCard && this.card && !map) {
-      this.frameCard(this.group,p,this.card.scale.x*wide,this.card.scale.y*wide+.22);
+    if (this.frameCard && !map) {
+      this.frameCard(this.group,p,this.card ? this.card.scale.x*wide : .24,this.card ? this.card.scale.y*wide+.22 : .21);
       this.body.rotation.y=Math.atan2(eye.x-p.x,eye.z-p.z);
     }
     this.board.scale.setScalar(wide);
@@ -162,7 +174,7 @@ export class Figure implements Show {
     }
     if (this.shapes.count < this.all) {
       this.since += dt * 1000;
-      this.shapes.count = Math.min(this.all, 1 + Math.floor(this.since / EACH_MS));
+      this.shapes.count = Math.min(this.all, 1 + Math.floor(this.since / (this.frameCard ? Math.min(EACH_MS,2000/this.all) : EACH_MS)));
       this.shapes.visible = true;
     }
   }

@@ -9,7 +9,8 @@ export async function campsite(run, x, z) {
     assert.ok(asset && size && cost && description);
     return asset;
   };
-  const rock = await find("library", "river rock"), seat = await find("library", "oak seat");
+  const bench=(await run("world",{})).store.includes("store:bench");
+  const rock = await find("library", "river rock"), seat = await find("library", bench?"store:bench":"oak seat");
   const fire = await find("effect", "flames"), smoke = await find("effect", "smoke");
   const sky = await find("effect", "sky"), clear = await find("plant", "clear grass"), light = await find("effect", "local light");
   const ground = await run("ground", { x, z, w: 5, d: 4 });
@@ -20,7 +21,7 @@ export async function campsite(run, x, z) {
     const a = i * Math.PI / 5;
     steps.push(use(rock, { x: x + .58 * Math.cos(a), z: z + .58 * Math.sin(a), turn: 90 - i * 36, size: 92 + (i * 7) % 22 }));
   }
-  for (const side of [-1, 1]) for (const offset of [-.38, .38]) {
+  for (const side of [-1, 1]) for (const offset of bench?[0]:[-.38, .38]) {
     steps.push(use(seat, { x: x + side * 1.55, z: z + offset, turn: 90, solid: true }));
   }
   steps.push(use(fire, { x, z, firelight: 125 }), use(smoke, { x, y: ground.highest + .36, z }),

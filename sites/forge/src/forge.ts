@@ -2451,14 +2451,23 @@ export class Forge {
         if(!meshes||!valid())return drop();
         if(cover){
           await stage.assemble(time("plants",unpackPlants(cover)),valid);
-          if(valid())maps.vegetation=await stage.assemble(time("plants",b.stagePlants(cover,s)),valid);
+          if(a.scene && valid())await stage.flush();
+          const planting=a.firstGrass?{...cover,roots:a.firstGrass}:cover;
+          if(valid())maps.vegetation=await stage.assemble(time("plants",b.stagePlants(planting,s)),valid);
         }
+        if(a.scene && valid())await stage.flush();
         if(valid())maps.structures=await stage.assemble(time("building",b.stageStructures(s)),valid);
+        if(a.scene && valid())await stage.flush();
+        if(a.scene&&this.renderer&&valid()){
+          const {warmFurniture}=await import("./agent-landing.js");
+          await warmFurniture(s,stage,valid,time);
+        }
         const models=this.objects.prepare(s.models);
         if(models&&valid()){maps.models=models;await stage.assemble(time("things",models.build()),valid);}
         const more=b.moreLights(s);
         if(a.scene && this.renderer && this.camera && valid()){
           try {
+            await stage.flush();
             const { warmScene } = await import("./agent-landing.js");
             made.hideHeat=await warmScene(this.renderer,this.group,this.camera,this.kit.scene,s,maps,stage,valid,time,b.halfExtent===320000,this.fx.batch.mesh,this.kit,b,this.groundOffset);
           } catch(e) { drop(); throw e; }
@@ -2535,9 +2544,13 @@ export class Forge {
         const draw=maps.vegetation;
         maps.vegetation=()=>{grass=draw;};
       }
-      b.waterStays=true;
-      try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
-      b.planted=r;
+      const refresh=()=>{
+        b.waterStays=true;
+        try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
+        b.planted=r;
+      };
+      const later=a.lowOnly&&!moved&&!a.built&&!!maps.vegetation;
+      if(!later)refresh();
       if(moved)b.terrainRevision++;
       const history=branch?r.edits:before.history;
       this.displayed={recipe:r,text:a.text,frame:a.frame,work:undefined,history,root:a.hash,revision:before.revision+1,saved:false};
@@ -2561,7 +2574,17 @@ export class Forge {
       const heat=hideHeat?.(this.fx.root);
       yield "in place";
       if(heat)yield* heat;
-      if(grass){grass();yield "grass";}
+      if(later){refresh();yield "plant maps";}
+      if(grass){
+        grass();yield "grass";
+        if(a.firstGrass&&cover){
+          const rest=b.stagePlants(cover,s);
+          let step=rest.next();
+          while(!step.done){yield "roots";step=rest.next();}
+          step.value?.();
+          yield "remaining grass";
+        }
+      }
       if(a.built||moved||was?.models!==s.models){
         this.fx.poseIndex=-1;
         // Things that move or have physics are pinned as they are; a change to one of those is drawn afresh.
@@ -2595,6 +2618,9 @@ export class Forge {
     return {
       recipe:()=>this.recipe(),
       rehearsing:()=>this.landing?.keeps===false,
+      capture:()=>this.landing?.keeps===false&&!this.team?.active&&!this.view.active&&this.renderer?.readRenderTargetPixelsAsync
+        ?{renderer:this.renderer,group:this.group,scene:this.kit.scene,exclude:[...this.previewExclusions(),...this.builder?[this.builder.figure.group]:[]]}
+        :undefined,
       startPreview:preview=>{
         if(!this.landing||this.landing.keeps)return;
         this.landing.rehearsal=true;

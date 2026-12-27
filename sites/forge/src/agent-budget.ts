@@ -38,8 +38,12 @@ export function estimate(s: Studio, at: {x:number;z:number}) {
   let trees=0, low=0;
   for(const p of s.plants??[])if(near(p))isLow(p.kind)?low++:trees++;
   if(trees||low)add("plants",(trees?8:0)+(low?4:0),trees*1600+low*32);
-  const rooms=s.blocks.filter(b=>near(b,24+Math.hypot(b.w,b.d)/1000)).length;
-  if(rooms)add("building",12+2*Math.ceil(rooms/8),rooms*1200);
+  // Blockout batches rectangular parts into boxes, including timber posts.
+  // Reserve the existing detail allowance, a pair per roof style and up to 80 boxes per room.
+  const blocks=s.blocks.filter(b=>near(b,24+Math.hypot(b.w,b.d)/1000));
+  const roofs=new Set(blocks.filter(b=>b.roof).map(b=>b.roofStyle));
+  if(blocks.length)add("building",12+2*roofs.size+2*blocks.filter(b=>b.sketch).length,
+    blocks.reduce((n,b)=>n+(b.type==="room"||b.sketch?2000:24),0));
   if(s.signs?.length)add("signs",s.signs.length*2,s.signs.length*4);
   if(s.ranger?.actor)add("character",16,16000);
   if(s.climate)add("weather",2,1680,.04);

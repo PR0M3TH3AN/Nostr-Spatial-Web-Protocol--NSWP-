@@ -229,7 +229,11 @@ it.each(["campsite","tavern"])("rehearses a %s through the real landing and one 
     if(which==="tavern"){
       const {prepareRain,roof}=await import("../src/agent-rain.js");
       const b=f.blockout,s=b.state;
-      expect(roof(s)?.bounds.toArray()).toEqual([0,0,5.08,4.08]);
+      expect(roof(s)?.bounds.toArray()).toEqual([0,0,4.08,4.58]);
+      expect(roof(s)?.annex?.toArray()).toEqual([6,0,2.08,2.08]);
+      const floor=s.blocks[0].y/1000;
+      for(const [x,z] of [[0,4.4],[0,2],[3.7,0],[4,0],[4.3,0],[1.31,-3.27]])
+        expect(b.bodyClear(x,floor,z,1.8),`path at ${x},${z}`).toBe(true);
       const kit=f["kit"];
       kit.controls.theme={motion:true} as typeof kit.controls.theme;
       (kit.head as THREE.Vector3).set(0,1.6,8);
@@ -238,7 +242,7 @@ it.each(["campsite","tavern"])("rehearses a %s through the real landing and one 
       expect(rain.visible).toBe(true);
       expect(rain.material.vertexShader).toContain("innBounds");
       (rain.onBeforeRender as ()=>void)();
-      expect(rain.material.uniforms.innBounds.value.z).toBe(5.08);
+      expect(rain.material.uniforms.innBounds.value.z).toBe(4.08);
       (kit.head as THREE.Vector3).set(0,1.6,2.7);
       b.weather.update(kit,.25,s.climate,b,false,0);
       expect(rain.visible).toBe(false);
