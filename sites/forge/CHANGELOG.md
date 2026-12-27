@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
+- **Studio** has compact axis selectors, draggable numbers and sliders. Open Tidekeeper or import a supported painted GLB, select a part, adjust it, paint, undo and download your copy.
+
 - **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.
 
 - **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.

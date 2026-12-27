@@ -172,12 +172,26 @@ export function seated(shape:Shape,rock:Rock,soil:(x:number,z:number)=>number) {
   for(let i=0;i<out.length;i+=3){
     const a=shape.xyz[i],b=shape.xyz[i+2];
     out[i]=(x+radius*(a*cs+b*sn))*.001;
-    out[i+1]=(base+radius*shape.xyz[i+1])*.001;
     out[i+2]=(z+radius*(b*cs-a*sn))*.001;
   }
-  for(const i of shape.feet) {
-    const h=soil(Math.round(out[3*i]*1000),Math.round(out[3*i+2]*1000));
-    if(Number.isFinite(h))out[3*i+1]=Math.min(out[3*i+1],(h-60)*.001);
-  }
+  fitHeight(shape,rock,soil,out,base);
   return out;
+}
+
+/** Reuse x,z on moving ground. Feet are recorded in vertex order by
+ * specimen(). Compare at buffer precision to skip unchanged stones. */
+export function fitHeight(shape:Shape,rock:Rock,soil:(x:number,z:number)=>number,
+  out:Float32Array,base=soil(rock.x,rock.z)){
+  if(!Number.isFinite(base))return false;
+  let changed=false,foot=0;
+  for(let i=0;i<out.length;i+=3){
+    let y=Math.fround((base+rock.radius*shape.xyz[i+1])*.001);
+    if(shape.feet[foot]===i/3){
+      foot++;
+      const h=soil(Math.round(out[i]*1000),Math.round(out[i+2]*1000));
+      if(Number.isFinite(h))y=Math.min(y,Math.fround((h-60)*.001));
+    }
+    if(out[i+1]!==y){out[i+1]=y;changed=true;}
+  }
+  return changed;
 }

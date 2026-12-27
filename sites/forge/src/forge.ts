@@ -75,7 +75,7 @@ import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
-import { previewCloudShadows, type CloudPreview } from "./sky-controls.js";
+import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
@@ -207,7 +207,8 @@ export class Forge {
   }
   store?: import("./store-panel.js").Store;
   declare chrUpdate?: (dt: number) => void;
-  bench?: import("./studio-bench.js").Workbench;
+  bench?: import("./studio-bench.js").Workbench &
+    Partial<Pick<import("./painted-model-bench.js").PaintedBench, "importedHistory" | "brushPointer" | "dragPaint" | "openModel">>;
   closeStudio() {
     if (this.panel !== "studio") return;
     this.panel = "terrain";
@@ -2865,6 +2866,7 @@ export class Forge {
     const b=this.blockout;
     return {
       recipe:()=>this.recipe(),
+      skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
       rehearsing:()=>this.landing?.keeps===false,
       capture:()=>this.landing?.keeps===false&&!this.team?.active&&!this.view.active&&this.renderer?.readRenderTargetPixelsAsync
@@ -2950,6 +2952,7 @@ export class Forge {
     if (this.landforms?.live || this.landforms?.rocks.drawing) return this.cancel();
     if(!built && this.covers?.selected){this.covers.undo();this.kit.controls.add();return;}
     this.ending = null;
+    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(false);
     if(this.stream && (!this.stream.editing || this.hydrating || !this.stream.overlay.length || this.requested<=this.strokes-this.stream.overlay.length))return;
     if (this.bench?.active) { this.bench.draft.history(false); this.bench.update(); return; }
     if(this.pen.enabled && !built) return this.pen.undo();
@@ -2972,6 +2975,7 @@ export class Forge {
   private async stepOn(): Promise<void> {
     if(this.covers?.selected)return;
     this.ending = null;
+    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(true);
     if(this.stream && (!this.stream.editing || this.hydrating))return;
     if (this.bench?.active) { this.bench.draft.history(true); this.bench.update(); return; }
     if(this.pen.enabled) return this.pen.undo(true);
@@ -3039,6 +3043,7 @@ export class Forge {
   }
 
   get canUndo(): boolean {
+    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.canUndo;
     if(this.covers?.selected)return this.covers.canUndo;
     if(this.stream)return this.stream.editing&&!!this.stream.overlay.length;
     if (this.bench?.active) return !!this.bench.draft.past.length;
@@ -3047,6 +3052,7 @@ export class Forge {
     return this.cursor > 0 || this.strokes > 0;
   }
   get canRedo(): boolean {
+    if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.canRedo;
     if(this.covers?.selected)return false;
     if (this.bench?.active) return !!this.bench.draft.future.length;
     if(this.pen.enabled) return !!this.pen.book?.canRedo;
@@ -4532,6 +4538,10 @@ export class Forge {
           if(this.turnOrMove(cast(e),e.pointerId)){this.brush.visible=false;return;}
         }
         if (this.bench?.active) {
+          if(this.bench.brushPointer===e.pointerId && this.camera){
+            plane(new THREE.Vector2(e.clientX,e.clientY));
+            return this.bench.dragPaint?.(this.ray);
+          }
           if(this.bench.transform.mouse===e.pointerId && this.camera){
             plane(new THREE.Vector2(e.clientX,e.clientY));
             return this.bench.movePart(e.pointerId,this.ray.ray,e.shiftKey);
@@ -4605,6 +4615,7 @@ export class Forge {
       { capture: true },
     );
     addEventListener("blur", () => {
+      if(this.bench?.brushPointer!==undefined)this.bench.release(this.bench.brushPointer,true);
       this.bench?.edit.end(undefined,true);
       this.bench?.finishTransform(true);
       editorPointers.clear();
@@ -4744,6 +4755,7 @@ export class Forge {
 
   disconnectHand(i: number): void {
     this.bench?.finishTransform(true);
+    if(this.bench?.brushPointer===-1-i)this.bench.release(-1-i,true);
     this.handles.end(-1-i,true);
     this.bench?.edit.end(-1-i,true);
     if (this.hand === i) this.cancel();
@@ -4861,7 +4873,7 @@ export class Forge {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
       if(!palette && src?.handedness==="right" && this.store?.previewing)
-        this.store.turn(src.gamepad?.axes[2]??0);
+        this.store.turn(heardPad(this.renderer?.xr.getSession(), src as Parameters<typeof heardPad>[1])?.axes[2] ?? 0);
       const held = !!down?.[0]?.pressed;
       // Writing a comment, A or X is held to say it.
       const lower = !!down?.[4]?.pressed, talk = lower && this.repeatSize[i] === 0 && lines[src?.handedness as "left" | "right"]?.lower?.does === "speak";
@@ -4894,6 +4906,7 @@ export class Forge {
           if (this.blockout.penFace.drawing) {if(!held)this.cancel();}
           else void this.end();
         }
+        if(this.bench?.brushPointer===-1-i)this.bench.release(-1-i);
         this.bench?.edit.end(-1-i,true);
         this.late.drop(i);
         this.triggerWas[i] = held;
@@ -4928,7 +4941,13 @@ export class Forge {
       }
       if (this.bench?.active) {
         const id = -1-i;
-        if (!held || !c.visible) this.bench.edit.end(id,!c.visible);
+        if (this.bench.brushPointer===id) {
+          if(!held || !c.visible)this.bench.release(id,!c.visible);
+          else {
+            this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
+            this.bench.dragPaint?.(this.ray);
+          }
+        } else if (!held || !c.visible) this.bench.edit.end(id,!c.visible);
         else if (!this.triggerWas[i] || this.bench.edit.active(id)) {
           this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
           if(!this.triggerWas[i])this.bench.pick(this.ray,id,!!down?.[4]?.pressed);

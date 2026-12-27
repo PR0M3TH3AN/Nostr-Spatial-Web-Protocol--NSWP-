@@ -153,17 +153,17 @@ it.each([false,true])("uses the editor's real controls to open, edit and undo th
   expect(controls.run("fg-tab-team")).toBe(false);
   expect(controls.run("preview-models")).toBe(true);
   await Promise.resolve();
-  expect(worlds()).toHaveLength(19);
-  expect(worlds()).toEqual([...Object.keys(furnitureModels).map(name=>"preview-"+name),"preview-back"]);
+  expect(worlds()).toHaveLength(Object.keys(furnitureModels).length+1);
+  expect(worlds()).toEqual([...Object.keys(furnitureModels).map(name=>"preview-piece-"+name),"preview-back"]);
   if(!xr)for(const [name,make] of Object.entries(furnitureModels)){
-    expect(controls.run("preview-"+name)).toBe(true);
+    expect(controls.run("preview-piece-"+name)).toBe(true);
     await Promise.resolve();
     await vi.waitFor(()=>expect(menu.busy).toBe(false),{interval:1});
     expect(f.bench?.draft.name,name).toBe(furnitureTitle(assetId(make())));
     expect(controls.run("preview-models")).toBe(true);
     await Promise.resolve();
   }
-  expect(controls.run("preview-desk")).toBe(true);
+  expect(controls.run("preview-piece-desk")).toBe(true);
   await Promise.resolve();
   await vi.waitFor(()=>expect(menu.busy).toBe(false));
   expect(f.bench?.draft.name).toEqual("Steel desk");

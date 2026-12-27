@@ -50,7 +50,7 @@ function wax(){
   return wax.geometry();
 }
 
-function hand(){
+export function handGeometry(){
   const palm=new Sample();
   palm.sections([[0,-101,24,14,33],[0,-74,26,13,28],[-2,-51,35,16,23],
     [-2,-30,42,16,20],[0,-6,43,14,18],[0,6,42,12,16],[0,12,40,10,13],
@@ -97,7 +97,7 @@ function leaf(){
 }
 
 export function thinSample(kind:ThinExample, shade:Shade, range:T.IUniform<T.Vector2>){
-  const geometry={candle:wax,hand,leaf}[kind]();
+  const geometry={candle:wax,hand:handGeometry,leaf}[kind]();
   const material=new T.MeshLambertMaterial({color:{candle:0xffe0b0,hand:millerSkin,leaf:0x457938}[kind]});
   const mesh=new T.Mesh(geometry,material);
   const group=new T.Group();

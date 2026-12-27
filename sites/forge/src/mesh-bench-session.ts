@@ -30,7 +30,7 @@ export class BenchSession {
     const result = session.request(["show"]);
     const lines = session.request(["wire"]);
     if (!result || typeof result !== "object" || !("cage" in result) ||
-        !lines || typeof lines !== "object" || !("buffers" in lines) || !lines.buffers.index) {
+        !lines || typeof lines !== "object" || !("buffers" in lines) || !("position" in lines.buffers) || !lines.buffers.index) {
       throw Error("No surface");
     }
     const lo: V = [Infinity, Infinity, Infinity], hi: V = [-Infinity, -Infinity, -Infinity];

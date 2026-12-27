@@ -304,17 +304,32 @@ test("a traced room's walls, floor and ceiling get the numbers of their own dire
 
 test("far away the one box keeps the outside, and near again all is as before; the ceiling goes with the roof", () => {
   const { b, boxes } = blockout(room({ roof: true, windows: true, trim: true, skins: [...all(), skin("ceiling")] }));
-  const rows = () => facesOf(boxes).map((f) => JSON.stringify([f.at.map((v) => Math.round(v * 1000)), f.normal, f.row])).sort(), near = rows();
+  // Close corners move from the box draw to the bevel draw. Count only what
+  // is visible, and keep duplicates so a wall drawn twice also fails equality.
+  const edges = boxes.parent!.getObjectByName("forge-close-edges") as InstancedMesh;
+  const faces = () => [boxes, edges].filter(m => m.visible).flatMap(facesOf);
+  const rows = () => faces().map((f) => JSON.stringify([f.at.map((v) => Math.round(v * 1000)), f.normal, f.row])).sort(), near = rows();
+  expect(near).toHaveLength(91);
   b.viewer(new Vector3(500, 2, 0));
   expect(b.distantRooms).toBe(1);
-  const far = facesOf(boxes).filter((f) => !f.normal[1]);
+  expect(edges.visible).toBe(false);
+  const far = faces().filter((f) => !f.normal[1]);
   expect(far.map((f) => f.normal.join()).sort()).toEqual(["-1,0,0", "0,0,-1", "0,0,1", "1,0,0"]);
   for (const f of far) close(drawn(b, f.row, ...f.at).uv, shows(b.state.blocks[0]!, f.normal[0] ? (f.normal[0] > 0 ? "+X" : "-X") : f.normal[2] > 0 ? "+Z" : "-Z", "out", f.at.map((v) => v * 1000) as [number, number, number]), 3);
   b.viewer(new Vector3(4, 2, 4));
+  expect(edges.visible).toBe(true);
+  expect(facesOf(edges)).toHaveLength(24);
   expect(rows()).toEqual(near);
   b.cutaway(true);
+  expect(edges.visible).toBe(false);
   expect(rows()).toHaveLength(near.length - 1);
   b.cutaway(false);
+  expect(rows()).toEqual(near);
+  b.viewer(new Vector3(4, 2, 4));
+  expect(rows()).toEqual(near);
+  b.viewer(new Vector3(4, 2, 11));
+  expect(b.distantRooms).toBe(0);
+  expect(edges.visible).toBe(false);
   expect(rows()).toEqual(near);
   // Undo to a world without: its own program again.
   b.apply(build(room()));

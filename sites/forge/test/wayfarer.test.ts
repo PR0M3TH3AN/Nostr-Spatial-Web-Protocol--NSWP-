@@ -6,7 +6,7 @@ import {stationTalk,stationHost,trailChoice} from "../src/ranger-talk.js";
 import {wayfarer} from "../wayfarer.mjs";
 import {innViews} from "../../../trials/forge-inn-views.mjs";
 import {roomFittings,faceCuts} from "../src/new-kinds.js";
-import {recipeText,type Recipe} from "../src/voxel/recipe.js";
+import {formatNeeded,recipeText,type Recipe} from "../src/voxel/recipe.js";
 import {fieldReader} from "../src/voxel/field.js";
 import {previewLevel,start} from "../src/preview-levels.js";
 import {Blockout,groundMaterial} from "../src/blockout.js";
@@ -30,6 +30,12 @@ beforeAll(async()=>{
   expect(recipeText(r)).toBe(bytes);
 });
 afterAll(()=>{roomFittings.open=faceCuts.open=false;vi.unstubAllGlobals();});
+
+it("keeps the room reader requirement when a terrain patch is added",()=>{
+  expect(r.format).toBeGreaterThanOrEqual(34);
+  expect(formatNeeded(r.studio,[{id:1,op:"smooth",strength:3,radiusMm:2500,
+    pointsMm:[[0,12800,0]],skin:{patches:[]}}])).toBe(r.format);
+});
 
 it("rebuilds the same local inn, with each repeated model on its own support",async()=>{
   expect(recipeText(await wayfarer())===recipeText(r)).toBe(true);

@@ -10,6 +10,7 @@ import {innViews} from "./forge-inn-views.mjs";
 import {stops} from "../sites/forge/src/preview-speed.ts";
 import {stairPlan} from "../sites/forge/src/voxel/storeys.ts";
 
+import { furnitureModels } from "../sites/forge/src/furniture-models.ts";
 const device=process.argv[2];
 assert(["phone","headset","desk"].includes(device),"Choose desk, phone or headset");
 const phone=device==="phone",xr=device==="headset";
@@ -145,7 +146,7 @@ try{
   }
   async function regular(){
     await press("preview-models");
-    assert.equal((await ids()).length,19);
+    assert.equal((await ids()).length,Object.keys(furnitureModels).length+1);
     const illustrated=await page.evaluate(()=>{
       const root=document.querySelector('[aria-label="Preview worlds"]').shadowRoot;
       return [...root.querySelectorAll("main canvas")].filter(tile=>{
@@ -153,9 +154,9 @@ try{
         return pixels.some(color=>color!==pixels[0]);
       }).length;
     });
-    assert.equal(illustrated,18,"Every model has its own picture");
+    assert.equal(illustrated,Object.keys(furnitureModels).length,"Every model has its own picture");
     await shot("02-models");
-    await press("preview-desk");
+    await press("preview-piece-desk");
     await wait(()=>window.__previewTrial.editor.bench?.active&&!window.__previewTrial.menu.busy);
     const draft=()=>page.evaluate(()=>JSON.stringify(window.__previewTrial.editor.bench.draft.model));
     const before=await draft();

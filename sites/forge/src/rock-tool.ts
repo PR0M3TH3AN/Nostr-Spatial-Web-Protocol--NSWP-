@@ -5,9 +5,18 @@ import { levels, moveVertices } from "./rock-levels.js";
 import { Crags, triangleLimit } from "./crags.js";
 import type { Forge } from "./forge.js";
 import type { Operation, Subject } from "./transform-handles.js";
-import { kinds, titles, stoneTint, seated, sequence, specimen, type Rock, type Shape } from "./rock-shape.js";
+import { kinds, titles, stoneTint, seated, fitHeight, sequence, specimen, type Rock, type Shape } from "./rock-shape.js";
 import { rockPicture } from "./rock-picture.js";
 
+// Both the editor and the disposable tour supply only the local controls
+// and bed needed by the rock tool. No world or save interface is required.
+type RockHost = Pick<Forge, "group"|"ready"|"team"|"stream"|"panel"|"setMode"|"note"|"refuse"|
+  "editorCamera"|"inXR"|"busyDrawing"|"rockStep"> & {
+  handles: Pick<Forge["handles"],"show">;
+  blockout: Pick<Forge["blockout"], "halfExtent"|"soil"|"terrainRevision"|"interval"|"free"> & {
+    water: {crags:Crags};
+  };
+};
 type State = { list:Rock[]; selected:number };
 const empty = ():State=>({list:[],selected:-1});
 const tint = (r:Rock) => stoneTint[kinds.indexOf(r.kind)];
@@ -31,10 +40,11 @@ export class RockTool {
   private blocked=false;
   private readonly soil=(x:number,z:number)=>this.f.blockout.soil?.(x,z)??NaN;
 
-  constructor(private f:Forge,private refresh:()=>void) {
+  constructor(private f:RockHost,private refresh:()=>void,private readonly choiceRadius=1450) {
     this.pieces=new Crags(f.group,{finish:rockMaterial,levels,moveVertices});
   }
   get drawing(){return !!this.draft;}
+  get inHand(){return !!this.holding;}
   get selected(){return this.state.list[this.state.selected];}
   private shape(r:Rock) {
     const key=r.kind+"/"+r.seed;
@@ -46,7 +56,7 @@ export class RockTool {
     return s;
   }
   choice(i:number):Rock {
-    return {kind:kinds[i],seed:(this.roll+i*65537)>>>0,radius:1450,x:0,z:0,yaw:0};
+    return {kind:kinds[i],seed:(this.roll+i*65537)>>>0,radius:this.choiceRadius,x:0,z:0,yaw:0};
   }
   private card(i:number) {
     const rock=this.choice(i);
@@ -222,6 +232,19 @@ export class RockTool {
     this.pieces.specimens(parts,triangleLimit-host.triangles);
     host.chosen=parts.length ? this.pieces : undefined;
     this.revision=this.f.blockout.terrainRevision;
+  }
+  /** A small resident bed can move every frame. Only update a stone
+   * when its centre or a buried foot changes. The floating point test
+   * uses the same rounding as the position buffer. */
+  followBed(){
+    for(let id=0;id<this.state.list.length;id++){
+      const r=this.state.list[id],xyz=this.contacts.get(r);
+      if(!xyz)continue;
+      const s=this.shape(r);
+      if(!fitHeight(s,r,this.soil,xyz))continue;
+      this.pieces.moveSpecimen({mark:-1,id,x:r.x,z:r.z,scale:r.radius},xyz,s.indices);
+      this.subject=undefined;
+    }
   }
   frame(){
     if(this.state.list.length && this.revision!==this.f.blockout.terrainRevision && !this.f.busyDrawing){

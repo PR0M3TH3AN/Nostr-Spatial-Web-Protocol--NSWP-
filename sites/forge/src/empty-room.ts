@@ -8,6 +8,12 @@ import { HeadsetLoad } from "./headset-load.js";
 import { ranLine, whatRan } from "./ran.js";
 import { countMs, large, nextStep, rateOf, read, rest, settleMs, stepWords, type Done, type Part, type Step } from "./room-steps.js";
 
+const onTour = location.search === "?tour=empty-room";
+const back = onTour ? "/?tour=return" : "/";
+if (onTour) {
+  const link = document.querySelector<HTMLAnchorElement>('a[href="/"]')!;
+  link.href = back;
+}
 const el = (id: string) => document.getElementById(id)!;
 const enter = el("enter") as HTMLButtonElement, status = el("status"), shown = el("result"), all = el("steps");
 
@@ -239,7 +245,7 @@ function flat(big: string[], small: string[], steps: string[] = []) {
 }
 const buttons: Button[] = [{ label: "Again", act: begin }, {
   label: "Back to Forge", quiet: true,
-  act: () => location.assign(buildArrivalUrl(new URL("/", location.origin).href, { immersive: true })),
+  act: () => location.assign(buildArrivalUrl(new URL(back, location.origin).href, { immersive: true })),
 }];
 function end(big: string[], small: string[], steps: string[] = []) {
   phase = "over";
@@ -367,7 +373,13 @@ function ask() {
     await renderer.xr.setSession(session);
     enter.hidden = true;
     status.textContent = "In VR.";
-    begin();
+    if (onTour) {
+      phase = "over";
+      panel.say(["Empty room"], ["A two-minute graphics test. Stand still and look straight ahead. Nothing is sent."],
+        [{ label: "Start test", act: begin }, buttons[1]]);
+      place = 5;
+      for (const line of hands) line.visible = true;
+    } else begin();
   }).catch(() => { status.textContent = "Press Enter VR."; }).finally(() => { asking = null; });
 }
 enter.addEventListener("click", ask);
@@ -381,7 +393,7 @@ async function open() {
   // A browser that carries VR from page to page says so with this event, or lets a page that was reached in VR ask.
   navigator.xr!.addEventListener("sessiongranted" as "devicechange", ask);
   if (arrivalParam(location.hash)) {
-    history.replaceState(null, "", location.pathname + stripArrivalParam(location.hash));
+    history.replaceState(null, "", location.pathname + location.search + stripArrivalParam(location.hash));
     ask();
   }
 }

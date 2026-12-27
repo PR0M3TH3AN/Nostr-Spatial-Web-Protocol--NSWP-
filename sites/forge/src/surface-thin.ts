@@ -17,6 +17,24 @@ export function falloffTable(){
   return map;
 }
 
+// Shared by the live light loop and the tour's isolated comparison lamp.
+export function thinBack(profile:typeof thinProfiles[ThinExample]) {
+  return `
+      // Soft wrap onto the silhouette, only from a source behind the hand.
+      float back=max(0.,-dot(n,light.direction));
+      ${profile.wrap ? `
+        float rim=1.-saturate(dot(n,v));
+        back=max(back,${profile.wrap}*rim*rim*smoothstep(0.,.15,back))*max(0.,-dot(v,light.direction));
+      ` : ""}`;
+}
+
+export function thinPass(profile:typeof thinProfiles[ThinExample]) {
+  return `
+      float depth=clamp(thinDepth*thinScale*.125,0.,1.);
+      float pass=textureLod(thinCurve,vec2((.5+63.*depth)/64.,.5),0.).r;
+      ${profile.wrap ? "pass*=.10+.90*smoothstep(.10,.34,pass);" : ""}`;
+}
+
 export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.DataTexture,
   profile:typeof thinProfiles[ThinExample], range:T.IUniform<T.Vector2>) {
   const {colour,distance,thickness,strength}=profile;
@@ -37,12 +55,7 @@ export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.D
     void throughDirect(const in IncidentLight light,const in vec3 p,const in vec3 n,
       const in vec3 v,const in vec3 cn,const in LambertMaterial mat,inout ReflectedLight reflected){
       RE_Direct_Lambert(light,p,n,v,cn,mat,reflected);
-      // Soft wrap onto the silhouette, only from a source behind the hand.
-      float back=max(0.,-dot(n,light.direction));
-      ${profile.wrap ? `
-        float rim=1.-saturate(dot(n,v));
-        back=max(back,${profile.wrap}*rim*rim*smoothstep(0.,.15,back))*max(0.,-dot(v,light.direction));
-      ` : ""}
+      ${thinBack(profile)}
       lightBehind+=light.color*back;
     }
     #undef RE_Direct
@@ -51,9 +64,7 @@ export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.D
     #include <lights_fragment_end>
     float nearLight=(1.-smoothstep(.65,thinRange.x,length(vViewPosition)))*thinRange.y;
     if(nearLight>0.){
-      float depth=clamp(thinDepth*thinScale*.125,0.,1.);
-      float pass=textureLod(thinCurve,vec2((.5+63.*depth)/64.,.5),0.).r;
-      ${profile.wrap ? "pass*=.10+.90*smoothstep(.10,.34,pass);" : ""}
+      ${thinPass(profile)}
       reflectedLight.directDiffuse+=lightBehind*thinTint*(RECIPROCAL_PI*pass*nearLight);
     }
   `);

@@ -157,13 +157,15 @@ function drawing(f:Forge,source:Recipe) {
     if(roots)b.planting.apply(undefined,undefined,s?.paint??original,()=>true,undefined,roots);
   }
   let bare:T.Group|undefined,revision=0;
-  function show(view:LayerView|undefined,hidden:ReadonlySet<LayerName>,first?:LayerView) {
+  function show(view:LayerView|undefined,hidden:ReadonlySet<LayerName>,first:LayerView|undefined,baseOnly:boolean) {
     const id=++revision;
     resetEyes();
     remove(bare);bare=undefined;
     if(installed!==view){
       const next=view&&models.get(view);
-      layout(view,first);
+      // On the tour even vertical contact is held. Leave the original
+      // plant batches, rooms, water and doors in the scene throughout.
+      if(!baseOnly)layout(view,first);
       remove(shown);
       installed=view;shown=next;
       if(shown)table.add(shown);

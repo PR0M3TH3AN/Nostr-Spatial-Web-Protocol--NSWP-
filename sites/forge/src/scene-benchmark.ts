@@ -1,3 +1,4 @@
+import { weatherStop } from "./weather-stop.js";
 import { skySpeed } from "./sky-speed.js";
 import { fernRoot, fernRun } from "./fern.js";
 import { prepareRoots } from "./prepared-roots.js";
@@ -299,7 +300,10 @@ export function sceneBenchmark(kit:WorldKit, f:Forge, visiting:boolean) {
       act(){ if (result) saveJSON(load?{...result,load}:result,"forge-map-test.json"); },
     });
   };
-  rows(visiting?"travel":"world-settings","fg-access-test-map",()=>false);
+  const section = visiting ? "travel" : "world-settings";
+  rows(section,"fg-access-test-map",()=>false);
+  // Play-only examples live on /. Leave the visibility of published game levels to their authors.
+  if (!visiting || location.pathname === "/") c.add(...weatherStop(kit, f, section));
   if(!visiting) rows("my-worlds","fg-fern-test",()=>!fern());
   return rows;
 }

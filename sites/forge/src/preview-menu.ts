@@ -76,9 +76,9 @@ export function previewMenu(kit:WorldKit,f:Forge){
   const actions:UiAction[]=[];
   const info=new Map<string,string>();
   function button(where:Page,key:string,label:string,act:()=>void|Promise<void>,description?:string){
-    const id="preview-"+key;
+    const id="preview-"+(where==="models" && key!=="back" ? "piece-" : "")+key;
     if(description)info.set(id,description);
-    const art=description?picture(key):undefined;
+    const art=description?picture(key,where==="models"):undefined;
     actions.push({section,id,label,...art?{kind:"tile",picture:()=>art}:{},
       hidden:()=>where!==page||busy&&key!=="stop"||!busy&&key==="stop"||key==="last"&&!result,
       act:async()=>{try{await act();}catch(e){c.say((e as Error).message);}}});
@@ -208,7 +208,7 @@ export function previewMenu(kit:WorldKit,f:Forge){
   }
   button("home","cabin","Lake house",()=>choose("cabin"),"Two floors, cellar and dining room");
   button("home","bunker","Bunker",()=>choose("bunker"),"Guard desk, locker and lower level");
-  button("home","models","Models",()=>show("models"),"Edit one of 18 Studio pieces");
+  button("home","models","Models",()=>show("models"),"Edit one of "+Object.keys(furnitureModels).length+" Studio pieces");
   button("home","speed","Speed test",speed,"Stand still and look ahead · Under 4 min in VR");
   button("home","lantern",title.lantern,()=>choose("lantern"),"Visit Mara’s inn, guest room and cellar");
   button("home","last","Last result",()=>show("results"));

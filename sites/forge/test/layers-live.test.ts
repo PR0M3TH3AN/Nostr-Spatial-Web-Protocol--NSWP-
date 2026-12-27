@@ -15,7 +15,7 @@ import { studio } from "../src/voxel/studio.js";
 vi.hoisted(()=>vi.stubGlobal("__forgeLayers",true));
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 
-it("uses the Settings actions, passes protected relief through MeshJobs and restores the same Three objects",async()=>{
+it.each([false,true])("uses the Settings actions and restores the same Three objects (ground tour %s)",async tour=>{
   vi.useFakeTimers();
   const source=normalize({seed:13,terrain:{heightMm:0},studio:{...studio(),plants:[{kind:"oak",x:1100,z:2000}]},
     edits:[{id:1,op:"add",radiusMm:3100,pointsMm:[[12000,4000,0]]}]});
@@ -39,7 +39,7 @@ it("uses the Settings actions, passes protected relief through MeshJobs and rest
   }
   vi.stubGlobal("Worker",LocalWorker);
   vi.stubGlobal("document",{baseURI:"file:///local/"});
-  vi.stubGlobal("location",{search:"?layers=1"});
+  vi.stubGlobal("location",{search:tour?"?layers=1&groundTour=1":"?layers=1"});
   const rows:UiAction[]=[],say=vi.fn(),plants=vi.fn();
   const kit={controls:{add:(...a:UiAction[])=>rows.push(...a),say}};
   const f={ready:true,view:{active:false},recipe:()=>source,group,setMode:vi.fn(),
@@ -77,9 +77,26 @@ it("uses the Settings actions, passes protected relief through MeshJobs and rest
   group.remove(late);
   expect(group.children).toEqual([ground,tree]);
   expect(ground.visible).toBe(true);
-  expect(plants).toHaveBeenCalledTimes(3);
+  expect(plants).toHaveBeenCalledTimes(tour?0:3);
   await press("new");
   await press("take");
+  if(tour){
+    const firstKeep=group.getObjectByName("Ground comparison");
+    expect(firstKeep).toBeDefined();
+    await press("new");
+    await press("take");
+    expect(group.getObjectByName("Ground comparison")).not.toBe(firstKeep);
+    await press("undo");
+    expect(group.getObjectByName("Ground comparison")).toBe(firstKeep);
+    await press("original");
+    expect(group.children).toEqual([ground,tree]);
+    expect(group.children[0]).toBe(ground);
+    expect(group.children[1]).toBe(tree);
+    expect(ground.visible).toBe(true);
+    expect(row("undo").hidden!()).toBe(true);
+    await press("new");
+    await press("take");
+  }
   expect(f.wrist.groundUndo!(false)).toBe(true);
   expect(f.wrist.groundUndo!(true)).toBe(true);
   expect(f.wrist.groundUndo!(true)).toBe(false);
@@ -90,9 +107,12 @@ it("uses the Settings actions, passes protected relief through MeshJobs and rest
   await press("plants-eye");
   expect(tree.layers.mask).toBe(0);
   await press("plants-eye");
-  await press("ground-lock");
+  if(tour){
+    expect(plants).not.toHaveBeenCalled();
+    expect(row("plants-lock").hidden!()).toBe(true);
+  }else await press("ground-lock");
   await press("back");
-  expect(row("new").hidden!()).toBe(true);
+  expect(row("new").hidden!()).toBe(!tour);
   expect(group.children.map(m=>m.layers.mask)).toEqual(masks);
   expect(recipeText(source)).toBe(bytes);
   vi.advanceTimersByTime(30000);

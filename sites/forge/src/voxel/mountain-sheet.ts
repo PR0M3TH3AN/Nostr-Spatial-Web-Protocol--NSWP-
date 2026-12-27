@@ -193,6 +193,14 @@ export class MountainSheet {
     return true;
   }
 
+  /** Direct pitched node read for a table with one vertex per lattice
+   * point. The same mm rounding as the vertex shader, no interpolation. */
+  nodeMm(i:number,j:number,height:number){
+    if(i<this.x||i>=this.x+this.nx||j<this.z||j>=this.z+this.nz)return 0;
+    const k=2*slot(i,j);
+    return Math.round((this.data[k]+this.data[k+1])*height);
+  }
+
   /** CPU readback of the four texture samples used by the colour draw.
    * Input and result in metres. This is a preview, never a collision query. */
   lift(x: number, y: number, z: number) {

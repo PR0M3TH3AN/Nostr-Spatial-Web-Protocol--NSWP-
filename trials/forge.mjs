@@ -561,7 +561,15 @@ async function studioTrial() {
       await page.keyboard.down("Control");
       await page.mouse.click(...vertices[1]);await frames(3);
       await page.keyboard.up("Control");
-      await click("+ Y");
+      const moveY = async () => {
+        const panel = page.getByLabel("Forge inspector", {exact:true});
+        await panel.getByRole("group",{name:"Local axis"}).getByRole("button",{name:"Y",exact:true}).click();
+        const distance = panel.locator('input[data-id="fg-studio-mesh-offset"]');
+        await distance.fill("15");
+        await distance.press("Enter");
+        await frames(4);
+      };
+      await moveY();
       await h.shot("studio-select");
       await click("Merge at center");
       await click("Save on device");
@@ -580,7 +588,7 @@ async function studioTrial() {
       await click("Edge");
       await click("Loop cut");
       await click("Vertex");
-      await click("+ Y");
+      await moveY();
       await click("Save on device");
       const meshOps=(await draft()).parts.at(-1).edits;
       check("desktop records a cut and vertex move",meshOps?.[2]?.[0]==="Cut" && meshOps?.[3]?.[0]==="Vertex",meshOps);

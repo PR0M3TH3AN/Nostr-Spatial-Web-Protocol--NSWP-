@@ -7,7 +7,11 @@ import { chrOrigin } from "./character-rig.js";
 import { chrGround, type ChrActor } from "./character-course.js";
 import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
 
-const chrColor = { Iron: 0x302839, Porcelain: 0xffebce, Enamel: 0x157978, Brass: 0xd98a3a, Amber: 0xffca55 };
+const chrColor: Record<Part["finish"], number> = {
+  Oak: 0x8b673e, Walnut: 0x563628, Cloth: 0x687a74, Linen: 0xc8bca5, Embers: 0xca4111,
+  "Old brass": 0x68401c, Glass: 0xb3d1dc, Plaster: 0xe4ddcc, Steel: 0x67747c,
+  Concrete: 0x87837d, Rust: 0x9a5132, Brick: 0x9d5038, "Painted steel": 0x517371,
+  Iron: 0x302839, Porcelain: 0xffebce, Enamel: 0x157978, Brass: 0xd98a3a, Amber: 0xffca55 };
 const chrRight = new T.Vector3(1, 0, 0);
 const chrUp = new T.Vector3(0, 1, 0);
 const chrFill = (v: T.Vector3, p: ChrPoint) => v.set(p.x, p.y, p.z);

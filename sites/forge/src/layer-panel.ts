@@ -9,7 +9,7 @@ type Host = {
   // A single local, editable revision. Dispose this panel on world change.
   source(): Recipe;
   selected(): readonly Target[];
-  show(view: LayerView | undefined, hidden: ReadonlySet<LayerName>, original?:LayerView): void;
+  show(view: LayerView | undefined, hidden: ReadonlySet<LayerName>, original:LayerView|undefined, baseOnly:boolean): void;
   prepare?(view:LayerView, valid:()=>boolean):Promise<void>;
   start?(): boolean;
   finish?():void;
@@ -42,6 +42,8 @@ export function layerPanel(search:string, host:Host) {
   if (!tools) return;
   const eyes=layerEyes();
   const hidden = new Set<LayerName>(), locked = new Set<LayerName>();
+  const baseOnly=new URLSearchParams(search).get("groundTour")==="1";
+  if(baseOnly)for(const layer of layerNames)if(layer!=="Ground")locked.add(layer);
   const actions: UiAction[] = [];
   const source = host.source();
   let current: LayerView | undefined, draft: GroundResult | undefined;
@@ -51,7 +53,7 @@ export function layerPanel(search:string, host:Host) {
   let running=false, busy=false, gone=false, more=false, turn=0;
   const valid = () => !gone && source===host.source();
   const display = () => {
-    host.show(draft?.preview.view ?? current,new Set(hidden),original);
+    host.show(draft?.preview.view ?? current,new Set(hidden),original,baseOnly);
     eyes.show(hidden);
     host.refresh();
   };
@@ -119,7 +121,10 @@ export function layerPanel(search:string, host:Host) {
       act:()=>{if(valid()&&when())return act();},...extra});
   }
   const home=()=>!busy&&!draft&&!more, reviewing=()=>!busy&&!!draft;
-  const another=()=>preview({seed:tools.draw()},draft?new Map(choices):new Map());
+  // The guided comparison has repeatable hills. The usual brush and
+  // regular Try new ground continue to draw their own numbers.
+  let tourPick=source.seed;
+  const another=()=>preview({seed:baseOnly?(++tourPick>>>0):tools.draw()},draft?new Map(choices):new Map());
   function finish(){
     ++turn;
     busy=false;
@@ -149,6 +154,17 @@ export function layerPanel(search:string, host:Host) {
     return true;
   }
   row("undo","Undo",()=>{undo();},()=>home()&&!!last);
+  function restore(){
+    hidden.clear();
+    current=last=undefined;
+    tourPick=source.seed;
+    finish();
+  }
+  // One Undo goes back one keep. The untouched table must still be
+  // reachable when a second Keep has passed that single history slot.
+  row("original","Return to original",restore,()=>home()&&!!current&&(!last||!!last.view));
+  row("tour","Only the hills change. Everything you made stays at its original height.",
+    ()=>{},()=>baseOnly&&home(),{kind:"line"});
 
   function where(p:Place){
     const z=p.z<-2000?"north":p.z>2000?"south":"";
@@ -167,11 +183,11 @@ export function layerPanel(search:string, host:Host) {
       host.refresh();
     },()=>reviewing()&&!!concerns()[i]&&!focus);
   }
-  row("follow","Lift it with the ground",()=>choose("follow"),()=>reviewing()&&!!focus?.target);
+  row("follow","Lift it with the ground",()=>choose("follow"),()=>!baseOnly&&reviewing()&&!!focus?.target);
   row("stay","Leave it",()=>{host.finish?.();focus=undefined;host.refresh();},()=>reviewing()&&!!focus);
   row("note","For this visit. Editing or leaving the table ends the preview.",()=>{},()=>!!current||!!draft,{kind:"line"});
   row("layers","Layers",()=>{more=true;host.refresh();},home);
-  row("title","Layers · Locks hold things in place while you try new ground.",()=>{},()=>more,{kind:"line"});
+  row("title",baseOnly?"Layers · Show or hide parts of the table.":"Layers · Locks hold things in place while you try new ground.",()=>{},()=>more,{kind:"line"});
   row("back","‹ Ground",()=>{more=false;host.refresh();},()=>more);
   for(const layer of layerNames){
     const name=layer.toLowerCase();
@@ -182,10 +198,10 @@ export function layerPanel(search:string, host:Host) {
     row(name+"-lock",()=> (locked.has(layer)?"🔒 Unlock ":"🔓 Lock ")+layer,()=>{
       if(locked.has(layer))locked.delete(layer);else locked.add(layer);
       host.refresh();
-    },()=>more,{on:()=>locked.has(layer)});
+    },()=>more&&!baseOnly,{on:()=>locked.has(layer)});
   }
   return {actions,canEdit,preview,undo,attach:eyes.attach,
     get canUndo(){return !!last||!!draft||busy;},
-    restore(){hidden.clear();current=last=undefined;finish();},get active(){return busy||!!draft||!!current||!!hidden.size;},
+    restore,get active(){return busy||!!draft||!!current||!!hidden.size;},
     dispose(){gone=true;turn++;pending=draft=current=last=original=undefined;eyes.show(new Set());}};
 }

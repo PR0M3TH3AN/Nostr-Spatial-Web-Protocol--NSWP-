@@ -1,3 +1,4 @@
+import type { ChrFigure } from "./character-skin.js";
 import { chrDressed } from "./character-course.js";
 import { chrDraft, ChrStudio, type ChrCommand } from "./character-commands.js";
 import type { Model, Part } from "./studio-model.js";
@@ -6,7 +7,7 @@ export const chrNames = ["villager", "child", "robot", "dog", "spider", "spirit"
 export type ChrName = (typeof chrNames)[number];
 
 // A travelling troupe of painted clockwork toys. Every piece fits the Studio bench.
-export function chrExample(name: ChrName) {
+export function chrExample(name: ChrName, skin?: ChrFigure) {
   const model: Model = { version: 1, parts: [], next: 1 };
   const steps: ChrCommand[] = [{ do: "propose" }];
   const ink = "Iron",
@@ -228,5 +229,5 @@ export function chrExample(name: ChrName) {
   const result = studio.run(steps);
   if (!result.ok) throw Error(name + " — " + result.error);
   studio.current.example = name;
-  return chrDressed(studio.current);
+  return chrDressed(studio.current, skin);
 }

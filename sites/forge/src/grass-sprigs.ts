@@ -3,7 +3,9 @@ import { shape, stream } from "./plant-recipe.js";
 import { forgeLighting } from "./light-lod.js";
 import { windGLSL, type Wind } from "./wind.js";
 import { ViewInstances } from "./visibility.js";
-import type { Cover } from "./grass-covers.js";
+
+// The renderer can also be used without the editor brush or its undo state.
+type Cover = "flowers" | "clover" | "reeds";
 
 export type Sprig = {
   kind:Cover; x:number; z:number; lift:number; height:number; turn:number;

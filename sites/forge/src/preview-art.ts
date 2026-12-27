@@ -9,7 +9,7 @@ export async function prepareCards(){
 }
 
 // The same illustrations fit a wrist tile and a wide desktop card.
-export function picture(id:string){
+export function picture(id:string, piece=false){
   const canvas=document.createElement("canvas");
   canvas.width=384;canvas.height=216;
   const g=canvas.getContext("2d")!;
@@ -38,7 +38,7 @@ export function picture(id:string){
     box("#ffdb83",70,28,13,14);box("#4d3225",70,54,13,26);
     for(const x of [46,105])box("#493832",x,34,3,46);
     box("#493832",44,46,96,4);
-  }else if(id==="lantern"){
+  }else if(!piece && id==="lantern"){
     box("#435069",0,0,192,108);
     box("#ed9265",0,40,192,42);
     for(const x of [5,27,145,164,183])line("#27353b",x-18,80,x,x%27+10,x+18,80);

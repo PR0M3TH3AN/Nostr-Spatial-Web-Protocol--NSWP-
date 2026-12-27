@@ -20,10 +20,11 @@ import { newKinds,roomFittings } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
+declare const __paintedModels: boolean;
 import {effectTools} from "./fx-tools.js";
 import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
-import { cloudShadowControl } from "./sky-controls.js";
+import { cloudShadowControl, skyEffectControls } from "./sky-controls.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
@@ -1111,6 +1112,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-local-light",label:"Lamp & reflection probe",act:()=>goEffects("Place")});
   add(cloudShadowControl(f));
   environment.sky();
+  skyEffectControls(f).forEach(add);
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
   const absent = () => !b.state.backdrop;
@@ -1320,7 +1322,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({ id: "fg-studio-loading", kind: "line", label: "Opening Studio…", hidden: () => !!f.bench, act() {} });
   async function openStudio() {
     try {
-      const { Workbench } = await import("./studio-bench.js");
+      const Workbench = typeof __paintedModels !== "undefined" && __paintedModels
+        ? (await import("./painted-model-bench.js")).PaintedBench
+        : (await import("./studio-bench.js")).Workbench;
       if (f.bench) return;
       const bench = new Workbench(f, kit);
       const controls: UiAction[] = [];

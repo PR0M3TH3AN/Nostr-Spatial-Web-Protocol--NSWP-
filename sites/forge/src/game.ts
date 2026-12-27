@@ -23,7 +23,7 @@ import { Expedition } from "./dive.js";
 import { previewFor } from "./hud-tools.js";
 
 // The projection belongs to this visit. Never put it in the scene or its co-op patch.
-export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
+export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = false) {
   // Keep transient messages in the free canvas column, clear of the rail,
   // properties and bottom meter. Leave the arch's inline status alone.
   const notices=document.querySelector("nswp-hud")?.shadowRoot;
@@ -562,13 +562,14 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
     } else window.removeEventListener("keydown",shortcuts,true);
     attached = on;
     c.worldMenu(
+      tour ? { name: "Worlds", icon: "list", tabs: on ? ["my-worlds", "game"] : ["my-worlds"] } :
       f.published
         ? on
           ? { name: "Game", icon: "play", deskArch: true, tabs: ["game"] }
           : null
         : { name: "Forge", icon: "raise", deskArch: true, tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds", "forge-sculpt-test"] },
     );
-    if (f.published) c.setPlaying(on);
+    if (f.published) c.setPlaying(tour || on);
     current = "";
     last = "";
     page = 0;

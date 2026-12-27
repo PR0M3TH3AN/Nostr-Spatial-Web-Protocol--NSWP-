@@ -1,3 +1,4 @@
+import {roomDisplay} from "./studio-limits.js";
 import {Shade} from "./shade.js";
 import {applyNormal,PackedMaps} from "./packed-maps.js";
 import {LocalReflection,reflectionGLSL,roomGroundGLSL} from "./local-reflection.js";
@@ -13,7 +14,7 @@ declare const __roomFittings: boolean;
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
-  readonly fine = typeof __roomFittings !== "undefined" && __roomFittings ? new FineWalls() : undefined;
+  readonly fine = roomDisplay || typeof __roomFittings !== "undefined" && __roomFittings ? new FineWalls() : undefined;
   // At .24 repeats per metre the cabin's 128 px grain has a 32.55 mm
   // pitch. Differentiating that bilinear height gives rectangular facets.
   // Retire this coarse grain up close, keeping all authored layer normals.

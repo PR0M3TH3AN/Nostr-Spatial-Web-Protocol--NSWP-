@@ -179,7 +179,7 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
   const wall = model.children.find(o => o instanceof T.InstancedMesh && o.receiveShadow && o.geometry.hasAttribute("planCenter")) as T.InstancedMesh;
   const materials = [ground, wall.material as T.Material, b.roofs.cap.material, b.sketches.mesh.material as T.Material];
   const before = materials.map(compile);
-  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([13,9,0,9]);
+  expect(before.map(s => slots(s.fragmentShader).length)).toEqual([13,12,2,12]);
   await b.atmosphere.setCloudShadows(true);
   for (const [i, material] of materials.entries()) {
     const after = compile(material);

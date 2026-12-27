@@ -47,7 +47,8 @@ export function worldsSheet(key:string):WorldSheet {
     }
     rect(1,1,width-2,height-2,"#1d2022","#53585a");
     tab("tab:forge","Editor",16,98);tab("tab:world-settings","World Settings",124,179);
-    text(editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
+    const tour=items.has("fg-tour-back");
+    text(tour?"Quest tour":editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
     tab("close","Done",1074,98);
     function pinned(id:string,x:number,y:number,w:number,h=49){
       const i=items.get(id);if(!i)return;
@@ -59,6 +60,8 @@ export function worldsSheet(key:string):WorldSheet {
       }else button(box,i.label+(i.holds?" · "+i.holds:""),false,i.tone==="primary");
     }
     const library=items.has("fg-flat");
+    pinned("fg-tour",661,13,195);
+    pinned("fg-tour-back",828,13,230);
     if(items.has("fg-tile-0"))pinned("fg-flat",873,13,186);
     pinned("fg-worlds-home",873,13,186);
     if(editor){
@@ -124,6 +127,20 @@ export function worldsSheet(key:string):WorldSheet {
     }
     for(let k=0;k<list.length;k++){
       const i=list[k],id=i.id;
+      if(tour && id.startsWith("fg-visit-")){
+        const cell=w/3;
+        for(let col=0;col<3;col++){
+          const item=list[k],b=slot(item,x+cell*col,y,cell-9,75);
+          draw.push(()=>{
+            rect(b.x,b.y,b.w,b.h,hot===b.id?"#304d4c":"#263336",hot===b.id?mint:"#415254");
+            text(item.label,b.x+15,b.y+23,b.w-30,mint,21);
+            text(item.detail??"",b.x+15,b.y+51,b.w-30,muted,17);
+          });
+          if(col===2 || !list[k+1]?.id.startsWith("fg-visit-"))break;
+          k++;
+        }
+        y+=84;continue;
+      }
       if(id==="fg-flat"){
         const b=slot(i,x,y,w,144);
         draw.push(()=>{

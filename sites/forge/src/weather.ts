@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Blockout } from "./blockout.js";
+import type { StormRain } from "./sky-rain.js";
 import type { Climate } from "./environment.js";
 
 const styles = {
@@ -13,7 +14,7 @@ const styles = {
 const cap = 420;
 // One camera-local batch. Reuse the centre of the head for stereo so
 // snowflakes have depth and don't follow the user when turning.
-function precipitation(scene: T.Scene) {
+function precipitation(scene: T.Scene, storm?: StormRain) {
   const g = new T.InstancedBufferGeometry();
   const quad = new T.PlaneGeometry(1, 1);
   g.setIndex(quad.index);
@@ -22,7 +23,7 @@ function precipitation(scene: T.Scene) {
   g.setAttribute(
     "origin",
     new T.InstancedBufferAttribute(
-      Float32Array.from({ length: 3 * cap }, () => {
+      Float32Array.from({ length: 3 * (storm?.capacity ?? cap) }, () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         return (seed / 4294967296 - 0.5) * 14;
       }),
@@ -42,7 +43,7 @@ function precipitation(scene: T.Scene) {
   const mesh = new T.Mesh(
     g,
     new T.ShaderMaterial({
-      uniforms: u,
+      uniforms: storm ? { ...u, ...storm.uniforms } : u,
       transparent: true,
       depthWrite: false,
       vertexShader: `
@@ -52,9 +53,10 @@ function precipitation(scene: T.Scene) {
    uniform float groundOffset;
    uniform bool wet;
    varying vec2 uvLocal;varying float fade;
+   ${storm?.vertex??""}
    void main(){
-     vec3 relative=mod(origin+shift-center+7.,14.)-7.;
-     float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));
+     ${storm?.place??`vec3 relative=mod(origin+shift-center+7.,14.)-7.;
+     float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));`}
      vec3 p=relative+center;
      if(wet){
        // Quarter-metre cover cells share the terrain shader’s page layout.
@@ -75,12 +77,14 @@ function precipitation(scene: T.Scene) {
        }
      }
      vec4 view=modelViewMatrix*vec4(p,1.);
-     view.xy+=position.xy*size*(1.+.055*origin.z);
+     ${storm?.stretch??"view.xy+=position.xy*size*(1.+.055*origin.z);"}
      uvLocal=position.xy;gl_Position=projectionMatrix*view;
    }`,
       fragmentShader: `uniform vec3 color;uniform float opacity;varying vec2 uvLocal;varying float fade;
+    ${storm?"varying float ripple;":""}
     void main(){
       gl_FragColor=vec4(color,opacity*fade*(1.-smoothstep(.04,.25,dot(uvLocal,uvLocal))));
+      ${storm?.alpha??""}
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -98,6 +102,9 @@ function precipitation(scene: T.Scene) {
 }
 export class Weather {
   private batch?: ReturnType<typeof precipitation>;
+  private regular?: ReturnType<typeof precipitation>;
+  private squall?: ReturnType<typeof precipitation>;
+  private previous?: StormRain;
   private audio?: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode };
   private wait = 0;
   private target = 0;
@@ -105,14 +112,16 @@ export class Weather {
   fog = 0;
   tint = 0;
   constructor(private scene: T.Scene) {}
-  update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number) {
-    if (b.state?.atmosphere?.space) w = undefined;
+  update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number, storm?: StormRain, busy=false) {
+    w = b.state?.atmosphere?.space ? undefined : b.atmosphere?.weatherPreview ?? w;
+    if (b.atmosphere?.weatherPreview) storm = undefined;
     const { x, y, z } = kit.head;
     if (w && !hidden && (this.wait -= dt) <= 0) {
       this.wait = 0.19;
       const roof = b.soil?.(x * 1000, z * 1000) ?? NaN;
       this.sheltered = roof > (y + offset + 0.35) * 1000 || !b.clear(x, y + offset, z, 20);
     }
+    const thunder=!!storm;
     const amount = hidden || !w ? 0 : w.amount / 100;
     const [color, speed, width, length, haze, hz] = styles[w?.kind ?? "Fog"];
     // Suppress precipitation and audio over the table, but preview the air.
@@ -120,22 +129,37 @@ export class Weather {
     this.fog = density * (!hidden && this.sheltered ? 0.23 : 1);
     this.tint = color;
     if (amount && speed && !this.sheltered && kit.controls.theme.motion) {
-      const { mesh, u } = (this.batch ??= precipitation(this.scene));
+      const next = storm
+        ? (this.squall ??= precipitation(this.scene, storm))
+        : (this.regular ??= precipitation(this.scene));
+      if (this.batch && this.batch!==next) this.batch.mesh.visible=false;
+      this.batch=next;
+      const { mesh, u } = next;
       mesh.visible = true;
-      mesh.geometry.instanceCount = Math.ceil(amount * cap);
+      mesh.geometry.instanceCount = storm
+        ? storm.step(b,dt,x,y+offset,z,amount,!b.atmosphere.computer || !!kit.drawnWith?.renderer.xr.isPresenting,busy)
+        : Math.ceil(amount * cap);
       u.center.value.set(x, y, z);
       u.groundOffset.value = offset;
       u.landscape.value = b.landscapeMask ?? null;
       u.wet.value = !!b.landscapeMask && b.water.visible;
-      u.size.value.set(width, length);
+      u.size.value.set(width, storm ? .14 : length);
       u.color.value.setHex(color);
       if (b.atmosphere) u.color.value.multiply(b.atmosphere.light);
       const v = b.wind.vector.value;
-      u.shift.value.x += v.x * v.z * dt * 3;
-      u.shift.value.y -= speed * dt;
-      u.shift.value.z += v.y * v.z * dt * 3;
-      u.opacity.value = w?.kind === "Rain" ? 0.4 : 0.86;
-    } else if (this.batch) this.batch.mesh.visible = false;
+      if(storm)u.shift.value.addScaledVector(storm.uniforms.velocity.value,dt);
+      else {
+        u.shift.value.x += v.x * v.z * dt * 3;
+        u.shift.value.y -= speed * dt;
+        u.shift.value.z += v.y * v.z * dt * 3;
+      }
+      u.opacity.value = storm ? .69 : w?.kind === "Rain" ? 0.4 : 0.86;
+    } else {
+      if (this.batch) this.batch.mesh.visible = false;
+      storm=undefined;
+    }
+    if(this.previous && this.previous!==storm)this.previous.reset();
+    this.previous=storm;
     const volume = amount * (w?.sound ?? 0) * 0.001 * (this.sheltered ? 0.18 : 1);
     if (!volume && !this.audio) return;
     const ctx = kit.audio.context;
@@ -163,7 +187,8 @@ export class Weather {
       src.start();
       this.audio = { src, filter, gain };
     }
-    if (this.audio.filter.frequency.value !== hz) this.audio.filter.frequency.value = hz;
+    const tone = thunder ? 88 : hz;
+    if (this.audio.filter.frequency.value !== tone) this.audio.filter.frequency.value = tone;
     if (this.target !== volume) {
       this.target = volume;
       this.audio.gain.gain.setTargetAtTime(volume, ctx.currentTime, 0.15);

@@ -1,0 +1,87 @@
+// The kit keeps the same UiSlider object on the action and the inspector's
+// item. Keep physical units and desk-only display hints local to Studio.
+import type { UiAction } from "nswp-sdk/ui";
+
+type Slider = NonNullable<UiAction["slider"]>;
+export type StudioSlider = Slider & {
+  studio?: {
+    min: number;
+    unit: string;
+    reset?: () => number;
+    choices?: () => readonly string[];
+    segments?: boolean;
+    preview?: (value: number | null) => void;
+    relative?: boolean;
+  };
+};
+type Control = Pick<UiAction, "id" | "label" | "hidden">;
+
+export function studioNumber(
+  row: Control, min: number, max: number, unit: string, read: () => number, put: (n: number) => void,
+  hints: Omit<NonNullable<StudioSlider["studio"]>, "min" | "unit"> = {},
+): UiAction {
+  const slider: StudioSlider = {
+    studio: { min, unit, ...hints },
+    max: () => max - min,
+    value: () => read() - min,
+    text: () => hints.choices?.()[read()] ?? read() + unit,
+  };
+  return {
+    ...row, kind: "slider", slider,
+    act(value) {
+      if (!value?.trim() || row.hidden?.()) return;
+      const next = Number(value) + min;
+      if (Number.isSafeInteger(next) && next >= min && next <= max && next !== read()) put(next);
+    },
+  };
+}
+
+// Direct selection for the inspector. The wrist keeps its familiar cycle or
+// step actions, which are also used by older clients and local trials.
+export function studioChoice(
+  row: Control, choices: readonly string[], read: () => number, put: (n: number) => void, segments = false,
+) {
+  return studioNumber(row, 0, choices.length - 1, "", read, put, { choices: () => choices, segments });
+}
+
+// A range and a scrub handle edit the same pending number. Only finish can
+// write, even when change, pointerup and lostpointercapture arrive together.
+export function numberGesture(slider: StudioSlider, commit: (raw: string) => void) {
+  const start = slider.value();
+  const min = slider.studio?.min ?? 0;
+  const max = min + slider.max();
+  let active = false;
+  let current = start + min;
+  return {
+    min, max,
+    get value() { return current; },
+    get active() { return active; },
+    move(value: number) {
+      if (!Number.isFinite(value)) return;
+      active = true;
+      current = Math.max(min, Math.min(max, Math.round(value)));
+    },
+    finish(cancel = false) {
+      if (!active) return;
+      active = false;
+      const raw = current - min;
+      current = start + min;
+      if (!cancel && raw !== start && slider.value() === start) commit(String(raw));
+    },
+  };
+}
+
+// Existing layer and placement controls also expose zero-based integer
+// tracks. Infer the offset once, without changing their action contract.
+export function studioSlider(id: string, slider: StudioSlider): StudioSlider {
+  if (slider.studio) return slider;
+  const label = slider.text?.() ?? "";
+  const match = /^(-?\d+)(.*)$/.exec(label);
+  const min = match ? Number(match[1]) - slider.value() : 0;
+  const defaults: Record<string,number> = {
+    zoom:100, orbit:28, scale:100, turn:0, "mesh-step":15,
+    "group-repeat-copies":1, "group-repeat-gap":0,
+  };
+  const reset = defaults[id.slice(10)];
+  return {...slider, studio:{min, unit:match?.[2] ?? "", reset:reset === undefined ? undefined : () => reset}};
+}
