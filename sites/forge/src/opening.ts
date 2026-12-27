@@ -36,9 +36,9 @@ export async function opening(location: URL): Promise<Opening> {
     const seed = q.get("seed");
     if (root === null) {
       const example = q.get("example");
-      if (furniture && (example === "cabin-furnished" || example === "bunker-furnished")) {
+      if (furniture && (example === "cabin-furnished" || example === "bunker-furnished" || example === "cabin-shelf")) {
         const { furnishedExample } = await import("./furniture-examples.js");
-        return { recipe: await furnishedExample(example === "cabin-furnished" ? "cabin" : "bunker"), from: "recipe" };
+        return { recipe: await furnishedExample(example === "cabin-shelf" ? "shelf" : example === "cabin-furnished" ? "cabin" : "bunker"), from: "recipe" };
       }
       if(q.get("example")==="cabin-cuts")return {recipe:(await import("./cut-examples.js")).furnished((await import("./lakeside.js")).lakeside(),"cabin"),from:"recipe"};
       if(q.get("example")==="bunker-cuts")return {recipe:(await import("./cut-examples.js")).furnished((await import("./bunker.js")).bunker(true),"bunker"),from:"recipe"};

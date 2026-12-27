@@ -13,7 +13,7 @@ import type { Part } from "./studio-model.js";
 
 export const previewTint: Record<Part["finish"], number> = {
   Brass: 0xb4884e, Enamel: 0x32675d, Amber: 0xf4b15d, Iron: 0x32363a, Porcelain: 0xefe8d4,
-  Oak: 0x997250, Walnut: 0x684735, Plaster: 0xd6cabb, Steel: 0x79848b, Concrete: 0x898784,
+  Oak: 0x8b673e, Walnut: 0x563628, Plaster: 0xd6cabb, Steel: 0x79848b, Concrete: 0x898784,
   Rust: 0x9a5132, Cloth: 0x73847b, Brick: 0x9b5943, "Painted steel": 0x52605d,
   "Old brass": 0x694420, Glass: 0xb5cacc, Embers: 0xcd521d, Linen: 0xc8bca5,
 };

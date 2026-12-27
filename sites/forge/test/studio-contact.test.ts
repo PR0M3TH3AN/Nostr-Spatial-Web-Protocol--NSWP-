@@ -24,6 +24,8 @@ it("turns and scales the splayed feet, fading to zero before the edge of one sha
   const m = new T.Matrix4();
   draw.getMatrixAt(0,m);
   const [x,y,z] = new T.Vector3().setFromMatrixPosition(m).toArray();
+  expect(new T.Vector3().setFromMatrixScale(m).x).toBeGreaterThan(.28);
+  expect(draw.material.opacity).toBeLessThanOrEqual(.35);
   expect(x).toBeCloseTo(-.201,3);
   expect(z).toBeCloseTo(.2,3);
   expect(y).toBeCloseTo(.101,4);

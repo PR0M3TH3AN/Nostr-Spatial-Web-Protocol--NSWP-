@@ -9,7 +9,7 @@ const tau = Math.PI * 2;
 const clamp = (x: number) => Math.max(0, Math.min(x, 1));
 function tile(kind: Surface) {
   const pixels = new Uint8Array(size * size * 4);
-  const base = kind === "Oak" ? [151, 111, 78] : kind === "Walnut" ? [102, 68, 48] : kind === "Linen" ? [200,188,165] : [104, 122, 116];
+  const base = kind === "Oak" ? [139, 103, 62] : kind === "Walnut" ? [86, 54, 40] : kind === "Linen" ? [200,188,165] : [104, 122, 116];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = (x + .5) / size, v = (y + .5) / size, i = 4 * (y * size + x);
     const speck = ((Math.imul(x + 173 * y, 2654435761) >>> 24) / 255 - .5);
@@ -27,8 +27,10 @@ function tile(kind: Surface) {
     }
     let value: number;
     if (kind === "Cloth" || kind === "Linen") {
-      const warp = Math.cos(tau * x / 4), weft = Math.cos(tau * y / 4);
-      value = 8 * (warp + weft) + 7 * speck + 5 * Math.sin(tau * (u + 2*v));
+      // Every 4x4 repeat averages to the same yarn colour at the second mip.
+      // Cross the threads on alternate pairs, with no low-frequency modulation.
+      const warp = [1,-1,-1,1][x % 4], weft = [1,-1,-1,1][y % 4];
+      value = ((x ^ y) & 2) ? 4*warp + weft : 4*weft + warp;
     } else if (y < 96) {
       const line = y + .63 * Math.sin(tau*u + y*.08) + .21 * Math.cos(3*tau*u + y*.27);
       value = 4 * Math.sin(line*.38) + 3 * Math.cos(line*1.71) + 6 * speck
@@ -52,7 +54,7 @@ export function fibres(kind: Surface, material: T.MeshStandardMaterial) {
   map.wrapS = map.wrapT = T.RepeatWrapping;
   material.map = map;
   material.roughness = kind === "Cloth" || kind === "Linen" ? .96 : .68;
-  material.userData.enamelBase = { Oak: 0x976f4e, Walnut: 0x664430, Cloth: 0x687a74, Linen: 0xc8bca5, Embers: 0xca4111 }[kind];
+  material.userData.enamelBase = { Oak: 0x8b673e, Walnut: 0x563628, Cloth: 0x687a74, Linen: 0xc8bca5, Embers: 0xca4111 }[kind];
   if (kind === "Embers") {
     material.color.setScalar(.08);
     material.emissive.setScalar(.94);

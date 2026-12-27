@@ -17,5 +17,13 @@ const titles = new Map([
   ["4b34021f2f8c2a2b05d665b1b2040e6d76a67bf1444e26a4f885627dce629e07", "Steel bunk"],
   ["c96e3f726ac65d63c4be0dede0776d31d68888ab66b4f51dc20c8495346a33e9", "Field radio"],
   ["d0fa0feba77fa5aa0fa95a4069b34bd43bf13780b97f3a39411e5ad7502795fe", "Supply crate"],
+  // Small things and the lamp with a rolled rim.
+  ["31e967797b3fd71a4039dd935611ce33f9c0318a4ac5b213a0fc2c32a042d0f1", "Oil lamp"],
+  ["e82b13fdd91ce198a1df25519bdda4243afc84e17fa19ac4bf24dd011208c250", "Wool rug"],
+  ["626cc6973b41133c9ce2144ae6f721ccca948d16989cdb3fd00d935ce00aee6f", "Wall clock"],
+  ["333bf984bc41baedfe5573f9123831bb64b58ee511f4a9fddaf62001b017fd87", "Framed picture"],
+  ["8a1d1ee5664c3ead7d3b829b5df81a4b5fe7c1356383213edbd6c39f817a00b5", "Rack of firewood"],
+  ["2ec32d35ad4b510eeceabfb0613d133574548f35c4c5765b6880701e39124d74", "Coat on a peg"],
+  ["da327faf084923aaccb624875aa03ce76aabde7f5e4ccba1bbfe3a64bb42ebf7", "Enamel mug and plate"],
 ]);
 export const furnitureTitle = (hash: string) => titles.get(hash);

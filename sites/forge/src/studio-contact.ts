@@ -46,7 +46,7 @@ function batch(capacity: number) {
   texture.magFilter = texture.minFilter = T.LinearFilter;
   texture.needsUpdate = true;
   const draw = new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI/2),
-    new T.MeshBasicMaterial({ map: texture, transparent: true, opacity: .62, depthWrite: false,
+    new T.MeshBasicMaterial({ map: texture, transparent: true, opacity: .32, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), capacity);
   draw.name = "studio-contact";
   draw.raycast = () => {};
@@ -98,7 +98,7 @@ export class Contacts {
       if (!supported(0,0) || !supported(-.45,0) || !supported(.45,0) ||
           !supported(0,-.45) || !supported(0,.45)) continue;
       const size = new T.Vector3().setFromMatrixScale(foot);
-      const width = (w: number) => w * 1.55 + .14;
+      const width = (w: number) => w * 1.55 + .24;
       foot.scale(new T.Vector3(width(size.x)/size.x,1,width(size.z)/size.z)).setPosition(x,y+.001,z);
       this.contacts.push({foot,copy,on});
     }

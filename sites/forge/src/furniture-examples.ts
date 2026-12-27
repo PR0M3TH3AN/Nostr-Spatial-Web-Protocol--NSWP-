@@ -5,17 +5,30 @@ import { normalize } from "./voxel/recipe.js";
 
 // These are ordinary pinned Studio copies, including the second chair.
 // Furniture is independent of the wall-mounted fittings and their budget.
-export async function furnishedExample(place: "cabin" | "bunker") {
-  const cabin = place === "cabin";
+export async function furnishedExample(place: "cabin" | "bunker" | "shelf") {
+  const cabin = place !== "bunker";
   const source = cabin ? (await import("./lakeside.js")).lakeside() : (await import("./bunker.js")).bunker(true);
-  const recipe = furnished(source, place);
+  const recipe = furnished(source, cabin ? "cabin" : "bunker");
   const s = recipe.studio!;
   function put(name: Furniture, x: number, z: number, yaw: number, liftMm = 0) {
     s.models = putModel(s.models, furnitureModels[name](), {
-      x, y: s.blocks[0].y, z, yaw, scale: 100, ...(liftMm ? { liftMm } : { solid: 1 }),
+      x, y: s.blocks[0].y, z, yaw, scale: 100, ...(liftMm ? { liftMm } : name === "rug" ? {} : { solid: 1 }),
     });
   }
-  if (cabin) {
+  if (place === "shelf") {
+    // The other layouts already reach either the draw or version limit.
+    // Keep a complete second arrangement with the pieces at their real heights.
+    put("table", -2450, -2910, 0);
+    put("stove", -4210, -1230, 90);
+    put("rug", -1920, -1430, 0);
+    put("clock", -3420, -226, 180, 1510);
+    put("picture", 4780, -2550, 270, 1300);
+    put("firewood", -4440, -2110, 90);
+    put("coat", -580, -312, 180, 1040);
+    put("mug", -1990, -2780, 350, 750);
+    s.lights[0].power = 15;
+    s.lights[1].power = 16;
+  } else if (cabin) {
     // Keep the approach from the door to the study clear on the right.
     put("table", -2450, -2910, 0);
     put("chair", -2210, -2130, 192);
