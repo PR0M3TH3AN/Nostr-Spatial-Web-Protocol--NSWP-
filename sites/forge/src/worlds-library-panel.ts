@@ -4,6 +4,11 @@ export const libraryStyle=`
 .library [data-id=fg-tour]{background:#203439;color:#9defde;border-color:#486469}
 .library [data-id=fg-tour]:hover{background:#304d4c}
 main.tour{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;align-content:start}
+main.tour nav{position:sticky;top:-10px;grid-column:1/-1;background:#202020;padding:8px 0;border-bottom:1px solid #415254}
+main.tour nav button{min-height:40px;font-size:14px}
+main.tour nav button[aria-pressed=true]{background:#aceedd;color:#152024}
+main.tour>button{scroll-margin-top:76px}
+@media(max-width:940px),(max-height:540px){main.tour nav{position:static}}
 main.tour p{grid-column:1/-1;margin:4px 0}
 main.tour p[data-id^=fg-group-]{margin-top:8px;font-size:17px;font-weight:600;color:#eee}
 main.tour>button[data-id^=fg-visit-]{display:block;min-height:76px;margin:0;background:#263336;border:1px solid #415254;color:#96eedb;font-size:16px}

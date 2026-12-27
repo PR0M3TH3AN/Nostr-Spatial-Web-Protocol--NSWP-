@@ -22,6 +22,23 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   expect(() => catalogue([example, example])).toThrow();
   expect(tourAt(new URL("/?tour=sample-van&recipe=/other.json", origin), stops)).toBeUndefined();
   const rows = directory(go, undefined, stops);
+  expect(rows.filter(row => row.id === "fg-group-rooms")).toHaveLength(1);
+  const visible = (id: string) => rows.some(row => row.id === "fg-visit-" + id && !row.hidden?.());
+  rows.find(row => row.id === "fg-filter-tests")!.act();
+  expect(visible("empty-room") && visible("crowded-1")).toBe(true);
+  expect(visible(example.id)).toBe(false);
+  rows.find(row => row.id === "fg-filter-all")!.act();
+  expect(visible(example.id)).toBe(true);
+  const visit = travelRows(example, go, stops);
+  const trip = (id: string) => visit.find(row => row.id === "fg-" + id)!;
+  expect(trip("filter-rooms").hidden?.()).toBe(true);
+  trip("tour-all").act();
+  trip("filter-rooms").act();
+  expect(trip("visit-orchard").hidden?.()).toBe(false);
+  expect(trip("visit-ravine").hidden?.()).toBe(true);
+  trip("tour-all").act();
+  expect(trip("visit-orchard").hidden?.()).toBe(true);
+  expect(go).not.toHaveBeenCalled();
   for (const [i, stop] of stops.entries()) {
     rows.find(row => row.id === "fg-visit-" + stop.id)!.act();
     expect(tourAt(new URL(go.mock.lastCall![0], origin), stops)).toBe(stop);
@@ -47,6 +64,11 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   Object.assign(location, { assign });
   page.f.inXR = true;
   await page.press("fg-tour");
+  expect(page.label("fg-visit-orchard")).toBe("Orchard");
+  await page.press("fg-filter-landscapes");
+  expect(page.label("fg-visit-orchard")).toBe("");
+  expect(page.label("fg-visit-ravine")).toBe("Ravine");
+  await page.press("fg-filter-all");
   expect(page.label("fg-visit-orchard")).toBe("Orchard");
   expect(page.label("fg-flat")).toBe("");
   page.f.pen.unsaved = true;

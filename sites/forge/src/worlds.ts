@@ -4201,7 +4201,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => !showingTour(), act() { tourOpen = false; } },
     { id: "fg-tour-guide", section: "my-worlds", kind: "line", hidden: () => !showingTour(),
       label: "Read-only visits. Open Worlds at any stop to travel or return to Forge. Your drawing stays in My Worlds.", act() {} },
-    ...directory(visitStop).map(row => ({ ...row, hidden: () => !showingTour() })),
+    ...directory(visitStop).map(row => ({ ...row, hidden: () => !showingTour() || !!row.hidden?.() })),
   );
   c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
   let messages = signer.more.includes("messages");

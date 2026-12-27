@@ -62,6 +62,19 @@ export function worldsSheet(key:string):WorldSheet {
     const library=items.has("fg-flat");
     pinned("fg-tour",661,13,195);
     pinned("fg-tour-back",828,13,230);
+    if(tour){
+      // Keep the category controls reachable while scrolling through the maps.
+      const filters=Array.from(items.values()).filter(i=>i.id.startsWith("fg-filter-"));
+      const step=(width-32)/filters.length;
+      filters.forEach((item,index)=>{
+        const box={id:"act:"+item.id,label:item.label,x:16+index*step,y:73,w:step-7,h:50};
+        fixed.push(box);
+        items.delete(item.id);
+        button(box,item.label,!!item.on);
+      });
+      viewport.y+=60;
+      viewport.h-=60;
+    }
     if(items.has("fg-tile-0"))pinned("fg-flat",873,13,186);
     pinned("fg-worlds-home",873,13,186);
     if(editor){

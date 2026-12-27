@@ -75,35 +75,53 @@ export function tourAt({ pathname, search }: Pick<Location, "pathname" | "search
 type Travel = (path: TourPath, name: string) => void;
 const section = "my-worlds";
 export function directory(go: Travel, current?: QuestStop, stops = tour): UiAction[] {
-  const rows: UiAction[] = [];
-  let group = "";
+  // The route follows the curated order. The directory collects each kind
+  // together, even when new exhibits are interleaved with the original maps.
+  type Group = QuestStop["group"];
+  const groups = new Map<Group, QuestStop[]>();
   for (const stop of stops) {
-    if (group !== stop.group) {
-      group = stop.group;
-      rows.push({ id: "fg-group-" + stop.id, section, kind: "line", label: group, act() {} });
-    }
-    rows.push({
-      id: "fg-visit-" + stop.id, section, icon: "look", label: stop.name, detail: stop.detail,
+    const visits = groups.get(stop.group) ?? [];
+    visits.push(stop);
+    groups.set(stop.group, visits);
+  }
+  if (!groups.has("Tests")) groups.set("Tests", []);
+  let filter: Group | "All" = "All";
+  const choose = (name: "All" | Group, count: number): UiAction => ({
+    id: "fg-filter-" + name.toLowerCase(), section, label: name + " · " + count,
+    on: () => filter === name, act() { filter = name; },
+  });
+  const rows = [choose("All", stops.length + 1)];
+  for (const [name, list] of groups) rows.push(choose(name, list.length + (name === "Tests" ? 1 : 0)));
+  for (const [name, list] of groups) {
+    const hidden = () => filter !== "All" && filter !== name;
+    rows.push({ id: "fg-group-" + name.toLowerCase(), section, kind: "line", label: name, hidden, act() {} });
+    for (const stop of list) rows.push({
+      id: "fg-visit-" + stop.id, section, icon: "look", label: stop.name, detail: stop.detail, hidden,
       ...(current === stop ? { on: () => true, label: stop.name + " · Here" } : {}),
       act: () => go(tourPath(stop), stop.name),
     });
+    if (name === "Tests") rows.push({ id: "fg-visit-empty-room", section, icon: "vr", label: "Empty room",
+      detail: "Optional two-minute VR test", hidden, act: () => go("/empty-room/?tour=empty-room", "Empty room") });
   }
-  rows.push({ id: "fg-visit-empty-room", section, icon: "vr", label: "Empty room", detail: "Optional two-minute VR test",
-    act: () => go("/empty-room/?tour=empty-room", "Empty room") });
   return rows;
 }
 
-export function travelRows(current: QuestStop, go: Travel, stops = tour): UiAction[] {
+function position(current: QuestStop, stops: readonly QuestStop[]) {
   const at = stops.indexOf(current);
   const next = stops[(at + 1) % stops.length], previous = stops[(at + stops.length - 1) % stops.length];
+  return { previous, next, count: (at + 1) + " of " + stops.length };
+}
+
+export function travelRows(current: QuestStop, go: Travel, stops = tour): UiAction[] {
+  const { previous, next, count } = position(current, stops);
   let all = false;
   return [
-    { id: "fg-tour-position", section, kind: "line", label: `${at + 1} of ${stops.length} · ${current.name}`, act() {} },
+    { id: "fg-tour-position", section, kind: "line", label: `${count} · ${current.name}`, act() {} },
     { id: "fg-tour-all", section, icon: "list", label: () => all ? "Close tour list" : "All tour stops", act() { all = !all; } },
     { id: "fg-tour-return", section, icon: "raise", label: "Back to Forge", act: () => go("/?tour=return", "Forge") },
     { id: "fg-tour-next", section, icon: "forward", label: "Next · " + next.name, act: () => go(tourPath(next), next.name) },
     { id: "fg-tour-previous", section, icon: "previous", label: "Previous · " + previous.name, act: () => go(tourPath(previous), previous.name) },
-    ...directory(go, current, stops).map(row => ({ ...row, hidden: () => !all })),
+    ...directory(go, current, stops).map(row => ({ ...row, hidden: () => !all || !!row.hidden?.() })),
   ];
 }
 
@@ -117,7 +135,7 @@ export function deskTravel(kit: WorldKit, stop: QuestStop) {
   const style = document.createElement("style");
   style.textContent = `
     :host{position:fixed;top:calc(58px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
-      display:flex;gap:4px;max-width:calc(100vw - 146px);padding:4px;border-radius:16px;
+      display:flex;gap:4px;max-width:calc(100vw - 32px);padding:4px;border-radius:16px;
       z-index:9;background:#152024ee;box-shadow:0 3px 16px #0004}
     :host([hidden]){display:none}
     button{cursor:pointer;min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:12px;
@@ -125,7 +143,10 @@ export function deskTravel(kit: WorldKit, stop: QuestStop) {
     button:hover,button:focus-visible{background:#476460;outline:2px solid #88e6cb}
     [data-id=fg-tour-worlds]{overflow:hidden;text-overflow:ellipsis;background:#aceedd;color:#152024}
     small{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis}
-    @media(max-width:570px){[data-id=fg-tour-return],small{display:none}}
+    [data-id=fg-tour-worlds]{min-width:84px}
+    [data-id=fg-tour-return]{flex:none}
+    @media(max-width:420px){button{padding:0 6px}[data-id=fg-tour-return]{white-space:normal;max-width:72px}}
+    @media(max-width:300px){:host{flex-wrap:wrap;justify-content:center}}
   `;
   root.append(style);
   const c = kit.controls;
@@ -142,10 +163,11 @@ export function deskTravel(kit: WorldKit, stop: QuestStop) {
     root.append(b);
     return b;
   };
-  button("fg-tour-previous", "Previous stop", "←");
-  const worlds = button("fg-tour-worlds", "Worlds", "Worlds");
+  const { previous, next, count } = position(stop, tour);
+  button("fg-tour-previous", "Previous stop · " + previous.name, "←");
+  const worlds = button("fg-tour-worlds", "Worlds · " + stop.name + " · " + count, "Worlds · " + count);
   worlds.append(Object.assign(document.createElement("small"), { textContent: stop.name }));
-  button("fg-tour-next", "Next stop", "→");
+  button("fg-tour-next", "Next stop · " + next.name, "→");
   button("fg-tour-return", "Back to Forge");
   document.body.append(host);
   return () => {

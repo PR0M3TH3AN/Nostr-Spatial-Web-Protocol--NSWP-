@@ -296,6 +296,13 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
       };
       main.append(b);
     }
+    if(tour){
+      const filters=document.createElement("nav");
+      filters.setAttribute("aria-label","Filter tour stops");
+      const choices=main.querySelectorAll("button[data-id^=fg-filter-]");
+      choices[0]?.before(filters);
+      filters.append(...choices);
+    }
     if(library)arrangeLibrary(main,expanded,items.find(i=>i.id==="fg-flat")?.picture);
     if(items.some(i=>i.id==="fg-details") && items.some(i=>i.id==="fg-rename"))arrangeDetails(main);
     if(editor){

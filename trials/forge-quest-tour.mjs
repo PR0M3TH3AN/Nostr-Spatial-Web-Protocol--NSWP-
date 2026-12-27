@@ -93,6 +93,12 @@ try {
   }
   await press("fg-tour");
   assert.ok(!reads.some(p => ["/pump-house.json", "/pump-dusk.json", "/woodland.json"].includes(p)));
+  await press("fg-filter-rooms");
+  await wait(() => {
+    const items = window.__nswpTest.controls.view().sections.find(s => s.id === "my-worlds")?.items ?? [];
+    return items.some(i => i.id === "fg-filter-rooms" && i.on) &&
+      !items.some(i => i.id === "fg-visit-ravine") && items.some(i => i.id === "fg-visit-pump-house");
+  });
   // A joined catalogue may put rooms below the wrist fold. The directory
   // and travel controls themselves must always be reachable without scrolling.
   if (headset) {
@@ -101,6 +107,10 @@ try {
   } else await press("fg-visit-pump-house");
   await arrive("pump-house");
   assert.ok(reads.includes("/pump-house.json") && !reads.includes("/pump-dusk.json"));
+  if (!headset) {
+    assert.match(await button(strip, "fg-tour-worlds").innerText(), /\d+ of \d+/);
+    assert.match(await button(strip, "fg-tour-next").getAttribute("aria-label"), /Pump House at dusk/);
+  }
   await press("fg-tour-next", strip);
   await arrive("pump-dusk");
   await press("fg-tour-previous", strip);
