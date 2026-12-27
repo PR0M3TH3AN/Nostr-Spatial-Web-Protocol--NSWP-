@@ -18,9 +18,10 @@ import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import { litProgress } from "./ui/how-far.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
-import { wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
+import { tabMovedAway, type TabStands, wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
 import { skinOf } from "./ui/skin.js";
 import type { UiPiece } from "@nswp/core";
 
@@ -507,7 +508,7 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
       // One with no icon starts at the edge, and is as tall as its words.
       const icon = item.icon ? LOOK.text.icon * S * scale : 0;
       const lines = wrapWords(m, item.label, font(scale), inner - 2 * LOOK.line.pad[1] - (icon ? icon + LOOK.line.gap : 0));
-      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) });
+      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) + (item.progress !== undefined ? LOOK.far.gap + LOOK.far.bar : 0) });
     } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
       const F = LOOK.field;
       full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + LOOK.writing.head + LOOK.writing.gap + writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
@@ -744,6 +745,12 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
  */
 export function tabsBand(L: Pick<SheetLayout, "tabs" | "tabsScroll" | "width" | "more">): { from: number; to: number } {
   return wholeTabsBand(L.tabs, L.tabsScroll, L.width, L.more, 1 + LOOK.tabs.more.width);
+}
+
+/** Where the sheet's open tab stands, and whether it shows. */
+function openTabStands(L: SheetLayout): TabStands | null {
+  const t = L.tabs.find((x) => x.id === `tab:${L.section?.id}`);
+  return t ? { id: t.id, x: t.x, w: t.w, wide: L.width, at: L.tabsScroll, end: !L.more.right, seen: wholeTabShown(t, L.tabsScroll, tabsBand(L)) } : null;
 }
 
 /**
@@ -1302,6 +1309,23 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       const left = b.x + L.pad[1] + (item.icon ? icon + L.gap : 0);
       if (item.icon) iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon, on ? acc(1) : ink(L.iconDim * L.dim));
       (b.lines ?? []).forEach((line, i) => textAt(line, left, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
+      if (item.progress === undefined) return;
+      const wide = b.w - 2 * L.pad[1];
+      const y = b.y + b.h - L.pad[0] - LOOK.far.bar;
+      box(b.x + L.pad[1], y, wide, LOOK.far.bar, LOOK.far.bar / 2);
+      g.fillStyle = ink(LOOK.far.track);
+      g.fill();
+      const lit = litProgress(item.progress, view.theme.motion);
+      if (lit.to <= lit.from) return;
+      if (lit.dashed) {
+        const [dash, apart] = LOOK.far.dash;
+        g.fillStyle = acc(lit.strength);
+        for (let x = 0; x < wide; x += dash + apart) g.fillRect(b.x + L.pad[1] + x, y, Math.min(dash, wide - x), LOOK.far.bar);
+        return;
+      }
+      box(b.x + L.pad[1] + wide * lit.from, y, Math.max(LOOK.far.bar, wide * (lit.to - lit.from)), LOOK.far.bar, LOOK.far.bar / 2);
+      g.fillStyle = acc(lit.strength);
+      g.fill();
       return;
     }
     case "field": {
@@ -1764,7 +1788,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       // This drawing is a headset's (the console, and an engine's): its bar leads with what is in the hand.
       const view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
-      const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
+      const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view.theme.motion).from } : i)) });
       const now = saidNow();
       const section = view.sections.find(s => s.id === d.section);
       // A field written in is shown on the kit's own list, on a world's workspace too.
@@ -1805,7 +1829,11 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
           shownTab = d.section;
         } else {
-          sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          const lay = (bring: boolean) => laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          const stood = shownTab === d.section && sheetLayout && !sheetLayout.workspace ? openTabStands(sheetLayout) : null;
+          sheetLayout = lay(d.section !== shownTab);
+          const stands = openTabStands(sheetLayout);
+          if (stands && tabMovedAway(stood, stands)) sheetLayout = lay(true);
           const waits = JSON.stringify((section?.items ?? []).flatMap((i) => (i.now ? [i.id, i.now.is] : [])));
           if (waits !== waitsFor && d.section === shownTab && !nowPressed && Math.abs(sheetLayout.rowsContent - contentWas) > 1) hold.moved();
           if (waits !== waitsFor) nowPressed = false;

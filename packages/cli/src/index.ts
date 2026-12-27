@@ -78,6 +78,7 @@ import {
   verifyEvent,
   verifyOrigin,
   WORLD_KIND,
+  worldFieldIssue,
   type Issue,
   type ItemInput,
   type LayoutInput,
@@ -580,6 +581,12 @@ function signWorld(inputPath: string): number {
     return 1;
   }
   const input = JSON.parse(readFileSync(inputPath, "utf8")) as WorldInput;
+  // A name written slightly wrong is refused: what it says would be left out, and a paid world announced as free.
+  const misnamed = worldFieldIssue(input);
+  if (misnamed) {
+    console.log(`${BAD} ${inputPath}: ${misnamed} Nothing was signed.`);
+    return 1;
+  }
   // A world must have the picture its doors show (NSWP-04), so one without isn't signed.
   const owed = doorPictureOwed(input);
   if (owed) {

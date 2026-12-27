@@ -3,6 +3,7 @@ import { cleanMenuWorld } from "@nswp/core";
 import { configure } from "../src/index.js";
 import { describeWorld } from "../src/menu-above.js";
 import { agentsAction } from "../src/ui/agents-row.js";
+import { figureAction, identityAction } from "../src/ui/identity.js";
 import { createLentTab, LENT } from "../src/ui/lent-tab.js";
 import { createControls } from "../src/ui/model.js";
 
@@ -83,6 +84,22 @@ describe("the BitAgents tab, and its button", () => {
   it("is offered only towards a client on a site the page names", () => {
     kept.set("nswp:return-airlock", "https://elsewhere.example/go/");
     expect(shown(agentsAction(createControls({ title: "A world" })))).toBe(false);
+  });
+
+  it("marks this tab for Who you are and Change how you look too; where they stayed after all, the mark goes, unless the page may still come", async () => {
+    const MARK = "nswp:stood-back:/w/";
+    const { portal } = await import("../src/index.js");
+    for (const [name, make] of [["identity", identityAction], ["figure", figureAction], ["agents", agentsAction]] as const) {
+      const ask = vi.spyOn(portal, "ask");
+      for (const [why, stays] of [["failed", false], ["unanswered", true]] as const) {
+        kept.clear();
+        let marked = false;
+        ask.mockImplementation(async (_what, o) => ((marked = kept.has(MARK)), o?.stayed?.(why), true));
+        await make(createControls({ title: "A world" })).act();
+        expect([name, why, marked, kept.has(MARK)]).toEqual([name, why, true, stays]);
+      }
+      ask.mockRestore();
+    }
   });
 
   it("leaves for the visitor's client with who=agents and the door back, their state carried, and marks this tab to come back where they stood", async () => {

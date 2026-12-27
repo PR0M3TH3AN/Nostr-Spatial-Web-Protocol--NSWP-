@@ -67,6 +67,11 @@ export interface RowWindow {
   front: (() => void) | null;
   still(): boolean;
   whenGone(fn: () => void): () => void;
+  /**
+   * Ask the sign-in address to put its question away. It never closes here: a payment that has begun goes on ("paying").
+   * Null where it gives no word. Left out where nothing is asked that could be put away (signing in).
+   */
+  putAway?: () => Promise<"closed" | "paying" | "none" | null>;
 }
 
 /**
@@ -79,7 +84,7 @@ export interface RowHandle {
   /** `said`: more than the row has room for. */
   done(words: string, said?: string): string;
   /** Not paid, by their sign-in address's own word. */
-  no(words: string, small?: string): string;
+  no(words: string, small?: string, said?: string): string;
   /** Certain that nothing was done. Stays until they press. `again` left out: only OK. Never of a payment. */
   failed(small: string, again?: () => void, said?: string): string;
   /** Nobody knows. Stays until they press, and never offers to do it again: only to look. */
@@ -221,7 +226,26 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
       const before = standing.get(id);
       for (const [row, s] of standing) if (s.is === "asking" || s.is === "held") standing.delete(row);
       const { front } = win;
-      const made = put(id, { is: "asking", words: `${win.name} is asking`, was: by?.was ?? "", still: by?.still ?? (() => true), buttons: front ? [{ label: "Show it", main: true, act: front }] : [] });
+      const asks = (words: string, buttons: Standing["buttons"]) => put(id, { is: "asking", words, was: by?.was ?? "", still: by?.still ?? (() => true), buttons });
+      const show = front ? [{ label: "Show it", main: true as const, act: front }] : [];
+      const words = `${win.name} is asking`;
+      // "Not now" on the row: what came of it is said by whoever asked, as if it had been pressed in the window.
+      const away = () => {
+        const waits = (made = asks(words, []));
+        void win.putAway!().then((how) => {
+          if (standing.get(id) !== waits || !win.still()) return;
+          // Money may be on its way: it stays up, and is waited for.
+          if (how === "paying") made = asks("Still being checked.", show);
+          // Answered under its own id already: a row nobody says anything of is as it was, also where its window stays.
+          else if (how === "closed") after(() => drop(id, waits), ROW_LAST_WORD_MS);
+          else {
+            // It put nothing away (an older one, or its page has moved on): the window itself comes forward, to be answered there.
+            made = asks(words, show);
+            front!();
+          }
+        });
+      };
+      let made = asks(words, front && win.putAway ? [{ label: win.money ? "Don't pay" : "Not now", act: away }, ...show] : show);
       const mine = { id, win };
       open = mine;
       win.whenGone(() => {
@@ -266,7 +290,7 @@ export function createRowsNow(changed: () => void, tellThem: (words: string) => 
       return {
         working: (words, small) => tell({ is: "working", words, ...(small ? { small } : {}), buttons: [] }, words, ROW_WORKS_MS),
         done: (words, said = words) => tell({ is: "done", words, buttons: [] }, said, ROW_DONE_MS),
-        no: (words, small) => tell({ is: "no", words, ...(small ? { small } : {}), buttons: [] }, words, ROW_DONE_MS),
+        no: (words, small, said = words) => tell({ is: "no", words, ...(small ? { small } : {}), buttons: [] }, said, ROW_DONE_MS),
         failed: (small, again, said) => tell({ is: "failed", words: "That didn't work.", small, buttons: [ok, ...(again ? [button(id, "Try again", again, true)] : [])] }, said ?? both("That didn't work.", small)),
         unknown: (small, look, said) => tell({ is: "unknown", words: "We don't know yet.", small, buttons: [ok, button(id, "Look again", look, true)] }, said ?? both("We don't know yet.", small)),
         clear: () => drop(id),

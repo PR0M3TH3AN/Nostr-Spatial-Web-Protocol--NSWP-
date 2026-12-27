@@ -17,10 +17,12 @@
  */
 import { askClientForSignIn, clientPanelOpen, clientSignsInAt, onClientSignIn } from "./client-frame.js";
 import { markSigningIn } from "./signing-in.js";
-import { askWindowShown, watchWindowGone, windowsShownInVr } from "./window-gone.js";
+import { askWindowShown, watchWindowGone } from "./window-gone.js";
+import { windowsShownInVr } from "./in-vr.js";
 import { askedName, askWindowHeld, askWindowOpened } from "./ui/row-now.js";
-import { checkDestination, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
-import { PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, refusedWords, tellOpen, tellRefused, tellSlow } from "./refused.js";
+import { checkDestination, cleanLine, isBagAdded, itemCoordinate, type BagAddRefusal, isListSubject, isOwnerListAsked, type OwnerListChange, isAchievementAsked, cleanFileBytes, cleanFileName, cleanFileType, cleanInvoice, cleanListing, cleanThingSold, cleanMessage, cleanTip, readReceipt, type Receipt, fileUrlNames, cleanMore, cleanWalletUri, PROPOSE_KINDS, provesPayment, cleanOrigin, cleanSlot, fitsInSave, isFollowAsked, isHex64, isReachAsked, isScoreAsked, isSealAsked, looksLikeWrap, isWhatWasAsked, looksLikeSave, readSignerReply, signerAddresses, signerAt, signerMessage, toLocal, verifyEvent, verifyRoomPass, WORLD_TAG, type NostrEvent, type PutAwayHow, type Message, type SealedMessage, type SignerMore, type SignerReply, type SignerRequest } from "@nswp/core";
+import { BUY_TOO_OFTEN, PAYMENT_FIRST, PAYMENT_ON_ITS_WAY, QUESTION_FIRST, refusedWords, tellFailed, tellOpen, tellRefused, tellSlow } from "./refused.js";
+import { createOwnFiles, type OwnFiles } from "./own-files.js";
 import type { PayAnswer } from "./pay-answer.js";
 import type { RelayPublished } from "@nswp/core";
 import { cleanBatchTitle, fileHash, FILE_BATCH, urlNamesHash, type FileBatchReason } from "@nswp/core";
@@ -322,6 +324,18 @@ export interface WorldSigner {
    */
   saveFiles(batch: { title: string; files: { name: string; type?: string; bytes: Uint8Array | ArrayBuffer }[]; post?: boolean }, progress?: (done: number, total: number) => void): Promise<FilesSaved | null>;
   /**
+   * This site's own folder among their files (own-files.ts; protocol/10-identity.md, "A site's own folder"): allowed once,
+   * and kept from then on with no question at each save. Null where it can't be had: an older sign-in address, a guest, a
+   * headset's own key. Then save as before. `onChange` tells when it comes or goes, and when their yes does.
+   */
+  readonly own: OwnFiles | null;
+  /**
+   * Say once, as the page starts, that this site keeps files in a folder of its own: its line then stands in the one Allow
+   * of a sign-in, on a phone too. It asks nobody anything by itself. `name` and `saves`: what the site is
+   * called in a sentence, and what it saves there ("the Forge", "worlds").
+   */
+  useOwnFiles(o?: { name?: string; saves?: string }): void;
+  /**
    * Ask the visitor to hand this world one of their files: they browse
    * their own files on their sign-in address's page, choose one, and say
    * yes. Call it from a press. Resolves with the file (already opened, if
@@ -367,6 +381,8 @@ export interface WorldSigner {
    * `proof` as for `buy`.
    */
   have(listing: string): Promise<(Receipt & { event: NostrEvent; proof: string | null }) | null>;
+  /** `have`, telling "they don't" from "no answer came" (`HaveAnswer`): the second says nothing of what they have. */
+  haveAnswer(listing: string): Promise<HaveAnswer>;
   /**
    * Whether `unlock()` shows a panel in the visitor's client rather than a
    * window: this world is in the frame of a client that has one, for this
@@ -563,12 +579,20 @@ export type LookAsked = { event: NostrEvent } | { refused: LookRefusal | null };
 export type ItemAsked = { event: NostrEvent; files: { model: ItemFile; thumb?: ItemFile; script?: ItemFile } } | { refused: ItemRefusal | null; unanswered?: true };
 
 /**
- * What became of asking the visitor to buy. Only `declined` means nothing was paid; only `unconfirmed` means money went.
+/**
+ * What came of asking whether they hold something: "yours", with the receipt, checked here; "none", which their sign-in
+ * address said, or a receipt that isn't one; "unanswered": nobody signed in, no answer in time, or a refusal.
+ */
+export type HaveAnswer = ({ is: "yours"; event: NostrEvent; proof: string | null } & Receipt) | { is: "none" } | { is: "unanswered" };
+
+/**
+ * What became of asking the visitor to buy. Only `declined`, and `refused` with `why: "slow"`, mean nothing was paid; only `unconfirmed` means money went.
  * - `bought`: with the receipt, checked here;
  * - `unconfirmed`: money went, and there is no receipt this world can be given yet. Never asked for as if anew;
  * - `declined`: they said no, before any payment;
  * - `refused`: the sign-in address said no in words of its own, which are what to show; or it was never asked, since
- *   another payment is open, and the words say to finish that one first;
+ *   another payment is open, and the words say to finish that one first. With `why: "slow"`, this site had asked too
+ *   often and they were never asked: nothing was paid, for certain, and the same ask works again in a while;
  * - `unanswered`: nothing said for certain (it ran out, went wrong, or was a no that doesn't say which). With `later`,
  *   its page was closed with nothing said, and that is what is heard after all: look with `have` before asking again.
  */
@@ -576,7 +600,7 @@ export type BuyAnswer =
   | ({ readonly is: "bought" } & Receipt & { event: NostrEvent; delivery: string | null; proof: string | null })
   | { readonly is: "unconfirmed"; readonly order: string | null }
   | { readonly is: "declined" }
-  | { readonly is: "refused"; readonly words: string }
+  | { readonly is: "refused"; readonly words: string; readonly why?: "slow" }
   | { readonly is: "unanswered"; readonly later?: Promise<BuyAnswer> };
 
 const NONE: WorldSigner = {
@@ -626,12 +650,15 @@ const NONE: WorldSigner = {
   saveFile: () => Promise.resolve(null),
   filesAtOnce: false,
   saveFiles: () => Promise.resolve(null),
+  own: null,
+  useOwnFiles() {},
   pickFile: () => Promise.resolve(null),
   tip: () => Promise.resolve(false),
   tipAnswer: () => Promise.resolve({ is: "declined" }),
   buy: () => Promise.resolve(null),
   buyAnswer: () => Promise.resolve({ is: "unanswered" }),
   have: () => Promise.resolve(null),
+  haveAnswer: () => Promise.resolve({ is: "unanswered" }),
   panel: false,
   lock() {},
   sign: async () => null,
@@ -675,6 +702,8 @@ function namedAddresses(at: { signer: string; window: string }): { origin: strin
 
 /** How long the visitor has to answer a question put to them: as long as the sign-in address keeps it. */
 const ASK_PERSON_MS = 5 * 60_000;
+/** How long a "Not now" pressed in the menu waits for its word. The sign-in address gives its own page 0.7 s. */
+const PUT_AWAY_MS = 2500;
 /**
  * The sign-in address ends a question that ran out with the same plain no as a press on No, and its five minutes began a
  * moment before the kit's. So a plain no this near the end is taken as the question having run out, not as a no.
@@ -713,6 +742,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const kept = new Map<string, { answer: (reply: SignerReply | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** Questions of `kept` and `pending` whose page has been shown at their "asking": shown once, however often it is said. */
   const shownFor = new Set<string>();
+  /** The page shown last for one of them, and which: it stands there while that question has no answer. */
+  let shownAt: { id: string; page: Page } | null = null;
   const askAbout = <T>(request: SignerRequest, read: (reply: SignerReply) => T | null, ms = 8000): Promise<T | null> =>
     new Promise((done) => {
       const timer = setTimeout(() => {
@@ -722,6 +753,17 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       kept.set(request.id, { answer: (reply) => done(reply ? read(reply) : null), timer });
       tell(request);
     });
+  const haveAnswer = async (listing: string): Promise<HaveAnswer> => {
+    const asked = cleanListing(listing) || cleanThingSold(listing);
+    if (state !== "unlocked" || !frame || !asked) return { is: "unanswered" };
+    const answer = await askAbout<HaveAnswer>({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
+      if (reply.t === "none") return { is: "none" };
+      if (reply.t !== "receipt") return null;
+      const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
+      return checked.ok ? { is: "yours", ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : { is: "none" };
+    });
+    return answer ?? { is: "unanswered" };
+  };
   /**
    * Questions put to the visitor themselves ("Asking the person"): answered twice. First "asking", at which the
    * sign-in address's page is shown; then, at their press there, the answer.
@@ -881,9 +923,42 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   const tell = (message: Parameters<typeof signerMessage>[0]) => {
     // A new ask: what is said of its answer is its own, never the last one's "not so fast".
     tellSlow(false);
+    tellFailed(false);
     tellOpen("");
-    frame?.contentWindow?.postMessage(signerMessage(message), origin);
+    post(message);
   };
+  /** The same for what nobody pressed for (a save of the site's own folder, once a while): what is said now stays. */
+  const post = (message: Parameters<typeof signerMessage>[0]) => frame?.contentWindow?.postMessage(signerMessage(message), origin);
+
+  // This site's own folder (own-files.ts).
+  let ownSite: { name: string; saves: string } | null = null;
+  let ownWanted = false;
+  const ownOffered = () => offers?.includes("own-files") === true;
+  /** Before a sign-in, once: that its line stand in the Allow. Only to a signer that says it has the line. */
+  const wantOwn = () => {
+    if (ownSite === null || ownWanted || !ownOffered() || !(state === "locked" || guest === true)) return;
+    ownWanted = true;
+    post({ t: "want", id: `w${++n}`, more: ["own-files"] });
+  };
+  const ownFiles = createOwnFiles({
+    post,
+    nextId: () => `of${++n}`,
+    who: () => (state === "unlocked" ? pubkey : null),
+    allowed: () => state === "unlocked" && more.includes("own-files"),
+    onChange: (fn) => (watchers.add(fn), () => void watchers.delete(fn)),
+    show(id) {
+      post({ t: "want", id, more: ["own-files"] });
+      const page = showPage(true);
+      if (!page) return null;
+      let gone = false;
+      page.whenGone(() => void (gone = true));
+      // What a window says of itself isn't believed at once (window-gone.ts). A panel that never came up says nothing.
+      return { still: () => !gone && (!!page.shut || page.still()) };
+    },
+    busy: () => (paymentFirst() ? refusedWords(PAYMENT_FIRST) : questionUp() ? QUESTION_FIRST : null),
+    look: () => post({ t: "state", id: `s${++n}` }),
+    site: () => ownSite ?? { name: "", saves: "" },
+  });
 
   /** The client's panel as a page that was shown: up from its being asked for until it goes, or never came up. */
   const panelPage = (): Page => {
@@ -902,19 +977,33 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     // It is over the world already: nothing to bring forward, and asking for it again would load it again.
     return { still: () => !gone && (was || Date.now() - asked < PANEL_UP_MS), front: () => {}, whenGone: (fn) => (told.add(fn), () => void told.delete(fn)) };
   };
+  /** "Not now" on the row that waits: said to the signer, whose page decides. Null where it says nothing: an older one. */
+  const puttingAway = new Map<string, (how: PutAwayHow | null) => void>();
+  const putAway = (): Promise<PutAwayHow | null> =>
+    new Promise((done) => {
+      const id = `nn${++n}`;
+      const end = (how: PutAwayHow | null) => {
+        clearTimeout(timer);
+        puttingAway.delete(id);
+        done(how);
+      };
+      const timer = setTimeout(() => end(null), PUT_AWAY_MS);
+      puttingAway.set(id, end);
+      post({ t: "notNow", id });
+    });
   /** Its window is up: known to whoever waits for it to close, and to the row whose press opened it (ui/row-now.ts). */
-  const shownForRow = (opened: Window, money: boolean): Page => {
+  const shownForRow = (opened: Window, money: boolean, question: boolean): Page => {
     askWindowShown(opened);
     const page: Page = { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.(), whenGone: (fn) => watchWindowGone(opened, fn) };
     // BitBrowser doesn't bring a window forward yet: no "Show it" there that would do nothing.
-    askWindowOpened({ name: askedName(new URL(windowAt).host), money, front: windowsShownInVr() ? null : page.front, still: page.still, whenGone: page.whenGone });
+    askWindowOpened({ name: askedName(new URL(windowAt).host), money, front: windowsShownInVr() ? null : page.front, still: page.still, whenGone: page.whenGone, ...(question ? { putAway } : {}) });
     return page;
   };
   /**
    * Show the sign-in address's own page, at the visitor's press: its panel, where this world is in the frame of a
    * client that has one for this address (client-frame.ts), and otherwise its window. Null if neither could be.
    */
-  const showPage = (signIn = false, money = false): Page | null => {
+  const showPage = (signIn = false, money = false, question = false): Page | null => {
     if (!windowAt) return null;
     if (!test && clientSignsInAt() === real.origin) {
       // Followed from before it is asked for, so that its coming up isn't missed.
@@ -930,7 +1019,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
       if (opened && signIn) beginSignIn(opened);
       if (!opened) return askWindowHeld(askedName(new URL(windowAt).host)), null;
-      return shownForRow(opened, money);
+      return shownForRow(opened, money, question);
     } catch {
       return null;
     }
@@ -960,6 +1049,17 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     sayPaymentFirst = setTimeout(() => {
       for (const fn of [...wordsHeard]) fn(words);
     }, 0);
+    return true;
+  };
+  /** A question of another kind that stands on the sign-in address's page, unanswered: brought to the front. */
+  const questionUp = (): boolean => {
+    const asked = shownAt && (kept.has(shownAt.id) || pending.has(shownAt.id)) ? shownAt.page : [...put.values()].find((q) => !q.money && q.at === "page" && q.up?.still())?.up;
+    if (!asked?.still()) return false;
+    try {
+      asked.front();
+    } catch {
+      /* it is open all the same */
+    }
     return true;
   };
   /** Whatever payment was open is waited for no longer by a new question. Its own answer is still listened for. */
@@ -1107,15 +1207,18 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     const reply = readSignerReply(e.data);
     if (!reply) return;
     heardSince = true;
+    if (ownFiles.heard(reply)) return;
     // A signer holding only a device key says no to what only the identity's key may sign, and may say what to do.
     if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
     // "Not so fast" is said of what the visitor did. A pass is the page's own asking, and is asked for again without a word.
-    if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
+    if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow"), tellFailed(reply.why === "failed");
     // Not put to them, since an earlier question is open there: said in the signer's words, or the kit's.
     if (reply.t === "refused" && reply.why === "open") tellOpen(reply.words || PAYMENT_FIRST);
     if (reply.t === "ready") {
       // The frame is new, and knows of no payment asked before.
       letPast();
+      ownFiles.lost();
+      ownWanted = false;
       asking = false;
       if (state === "none") state = "locked";
       // Before the first sign-in: that it be for this world's whole family. Asked once; an older signer says nothing.
@@ -1127,6 +1230,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       tell({ t: "state", id: `s${++n}` });
       return changed();
     }
+    if (reply.t === "putAway") return puttingAway.get(reply.id)?.(reply.how);
     if (reply.t === "agents-changed") {
       for (const fn of [...lineHeard]) fn();
       return;
@@ -1135,6 +1239,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       answered = true;
       asking = false;
       if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+      const asThemselves = state === "unlocked" && guest !== true;
       state = reply.unlocked ? "unlocked" : "locked";
       pubkey = reply.unlocked ? (reply.pubkey ?? null) : null;
       name = reply.unlocked ? (reply.name ?? null) : null;
@@ -1153,6 +1258,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
       relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
       agentsHere = reply.unlocked && reply.agents === true;
+      wantOwn();
+      // Just signed in, with the folder's line in the Allow.
+      if (ownWanted && !asThemselves && state === "unlocked" && guest !== true) ownFiles.lookForYes();
       // A question up stays only while the signer still lets it be drawn: its VR way, or for an Allow, allowInVr.
       if (confirming && !vr.length && !(allowInVr && confirming.what === "allow")) confirming = null;
       // The answer to a press on an Allow drawn in VR (`confirmed`): that question is done.
@@ -1176,7 +1284,11 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     const forAsk = askedFor ?? reply.id;
     const personal = put.get(forAsk);
     if (personal) {
-      if (reply.t !== "refused" || reply.why !== "open") endBefore(personal);
+      // "Not so fast" as the first answer: this one was never put to them, so nothing came of it, and an earlier one goes on.
+      const notPut = reply.t === "refused" && reply.why === "slow" && askedFor === undefined && !personal.shown && personal.at === undefined;
+      // Once it was put to them, the same word says nothing certain of a payment; and that one came to nothing never does.
+      const lateSlow = reply.t === "refused" && (reply.why === "slow" || reply.why === "failed") && !!personal.money && !notPut;
+      if (reply.t !== "refused" || (reply.why !== "open" && !notPut)) endBefore(personal);
       const end = (answer: SignerReply | null): void => {
         put.delete(forAsk);
         clearTimeout(personal.timer);
@@ -1217,9 +1329,9 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       }
       personal.heard = reply;
       // What isn't known of a payment is said by whatever asked for it.
-      if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
+      if (reply.t === "refused" && reply.why !== "unclear" && !lateSlow) heard(reply.words);
       // A refusal that says why (a look's) goes to the question, to be said; any other is no answer.
-      if (reply.t !== "asking" || askedFor !== undefined) return end((reply.t === "refused" && !reply.why && !personal.whole) || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : reply);
+      if (reply.t !== "asking" || askedFor !== undefined) return end((reply.t === "refused" && (!reply.why || reply.why === "failed") && !personal.whole) || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : lateSlow ? { t: "refused", id: reply.id, why: "unclear" } : reply);
       if (personal.shown) return;
       personal.shown = true;
       // They have as long as the sign-in address keeps the question, and no longer.
@@ -1227,7 +1339,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       personal.since = Date.now();
       personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
       // The page where they are asked: nothing to wait for if it can't be shown.
-      const page = showPage(false, personal.money);
+      const page = showPage(false, personal.money, true);
       if (page) {
         personal.at = "page";
         personal.up = page;
@@ -1270,15 +1382,16 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       clearTimeout(asked.timer);
       asked.timer = setTimeout(giveUp, ASK_PERSON_MS);
       // The page where they are asked: nothing to wait for if it can't be shown, or a payment is open on it.
-      const page = paymentFirst() ? null : showPage();
+      const page = paymentFirst() ? null : showPage(false, false, true);
       const over = () => {
         if ((kept.get(reply.id) ?? pending.get(reply.id)) !== asked) return;
         clearTimeout(asked.timer);
         giveUp();
       };
-      if (!page) over();
+      if (!page) return over();
+      shownAt = { id: reply.id, page };
       // Closed with nothing said: nothing was done, and nobody waits on.
-      else page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
+      page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
       return;
     }
     shownFor.delete(reply.id);
@@ -1288,7 +1401,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       clearTimeout(question.timer);
       if (reply.t === "refused") heard(reply.words);
       // A refusal that says why (bagAdd's) goes to the question, to be said; any other is no answer.
-      return question.answer(reply.t === "refused" && !reply.why ? null : reply);
+      return question.answer(reply.t === "refused" && (!reply.why || reply.why === "failed") ? null : reply);
     }
     const waiting = pending.get(reply.id);
     if (!waiting) return;
@@ -1480,6 +1593,13 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     get filesAtOnce() {
       return filesAtOnce;
     },
+    get own() {
+      return state !== "none" && frame && ownOffered() && guest !== true && !device ? ownFiles : null;
+    },
+    useOwnFiles(o = {}) {
+      ownSite = { name: cleanLine(o.name, 48), saves: cleanLine(o.saves, 48) };
+      wantOwn();
+    },
     get panel() {
       // Only the panel of this signer's own address can find this signer: any other client's is no use here.
       return !test && clientSignsInAt() === real.origin;
@@ -1508,7 +1628,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       try {
         const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
         if (!opened) return askWindowHeld(askedName(new URL(windowAt).host)), false;
-        shownForRow(opened, false);
+        shownForRow(opened, false, false);
         beginSignIn(opened);
         return true;
       } catch {
@@ -1699,6 +1819,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
         { t: "buy", id, listing: asked },
         (reply) => {
           if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+          // Told only as the first answer: later, it comes here as "unclear".
+          if (reply.t === "refused" && reply.why === "slow") return { is: "refused", words: BUY_TOO_OFTEN, why: "slow" };
           if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
           if (reply.t !== "bought") return null;
           // The word "bought" is not believed as theirs: the receipt is, if it is this listing's and this visitor's. But
@@ -1710,15 +1832,13 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
       );
       return unlessClosed(id, answer.then((a): BuyAnswer => a ?? { is: "unanswered" }));
     },
-    have(listing) {
-      const asked = cleanListing(listing) || cleanThingSold(listing);
-      if (state !== "unlocked" || !frame || !asked) return Promise.resolve(null);
-      return askAbout({ t: "have", id: `h${++n}`, listing: asked }, (reply) => {
-        if (reply.t !== "receipt") return null;
-        const checked = readReceipt(reply.receipt, { listing: asked, buyer: pubkey ?? "" });
-        return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
-      });
+    async have(listing) {
+      const answer = await haveAnswer(listing);
+      if (answer.is !== "yours") return null;
+      const { is: _is, ...got } = answer;
+      return got;
     },
+    haveAnswer,
     async pay(invoice) {
       const answer = await payAnswer(invoice);
       return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;
@@ -1760,7 +1880,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     want(asked) {
       // Only what this signer says it has a question for, where it says.
-      const wanted = cleanMore([...asked]).filter((name) => !offers || offers.includes(name));
+      const wanted = cleanMore([...asked]).filter((name) => (offers ? offers.includes(name) : name !== "own-files"));
       if (state === "none" || !frame || wanted.length === 0) return false;
       tell({ t: "want", id: `w${++n}`, more: wanted });
       return true;
@@ -1902,6 +2022,7 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     dispose() {
       endSignIn();
       disposed = true;
+      ownFiles.lost();
       for (const go of [...firstAnswer]) go();
       clearTimeout(waiting);
       removeEventListener("message", onMessage);

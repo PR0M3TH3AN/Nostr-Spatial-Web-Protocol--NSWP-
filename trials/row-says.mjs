@@ -2,7 +2,8 @@
 // itself"), in the Grove as built, at a desk, on a narrow phone and in a made-up headset:
 //   - a tip's row says "BitLogin is asking" while its window is up, with "Show it" faded for 0.9 s; with the menu put
 //     away the strip says it, with the same button; closed, that it is checking, then "We don't know yet" with "Look
-//     again"; "Not paid." by BitLogin's word alone; paid, a tick for four seconds;
+//     again"; "Not paid." by BitLogin's word alone; paid, a tick for four seconds; "Don't pay" on the row asks BitLogin to
+//     put its question away, and says "Still being checked." where money may be on its way;
 //   - a follow's row says it is being done, done, that it didn't work (no relay answers) with "Try again", or that
 //     nobody knows (signed, and no relay took it);
 //   - a window the browser held back is offered on the row, "Open BitLogin";
@@ -61,6 +62,8 @@ addEventListener("message", async (e) => {
   if (d.t === "state") return state(d.id);
   if (d.t === "pass") return say({ t: "signed", id: d.id, event: await window.__pass(d.session) });
   if (d.t === "have") return say({ t: "none", id: d.id });
+  if (d.t === "notNow") { window.away = d.id; if (window.how === "closed") say({ t: "refused", id: window.tip, why: "declined" }); return window.how ? say({ t: "putAway", id: d.id, how: window.how }) : undefined; }
+  if (d.t === "follow" && window.nothing) { say({ t: "asking", id: d.id }); return void setTimeout(() => say({ t: "refused", id: d.id, why: "failed" }), 1500); }
   if (d.t === "follow") { const event = await window.__follow(d); return say(event ? { t: "signed", id: d.id, event } : { t: "refused", id: d.id }); }
   if (d.t === "tip") { window.tip = d.id; return say({ t: "asking", id: d.id }); }
   if (d.t === "walletState") return say({ t: "wallet-state", id: d.id, balance: 1200, mints: [] });
@@ -174,7 +177,7 @@ const flat = async (kind) => {
   await press("world-tip-21");
   const asking = await is("world-tip", "asking");
   await picture("2-asking-faded");
-  check(name("the tip's row says BitLogin is asking"), asking?.now.words === "BitLogin is asking" && asking.now.buttons[0]?.label === "Show it", asking ?? { row: await row("world-tip"), windows: windows().length });
+  check(name("the tip's row says BitLogin is asking"), asking?.now.words === "BitLogin is asking" && asking.now.buttons.map((b) => b.label).join() === "Don't pay,Show it", asking ?? { row: await row("world-tip"), windows: windows().length });
   await until(async () => (await row("world-tip"))?.now?.ready, 3000);
   await page.waitForTimeout(300);
   await picture("3-asking");
@@ -221,6 +224,25 @@ const flat = async (kind) => {
   await windows()[0]?.close();
   await until(async () => !(await row("world-tip"))?.now, 6000);
 
+  // ---- "Don't pay" on the row: BitLogin puts its question away, or says that it is paying.
+  for (const [how, want] of [["paying", "Still being checked."], ["closed", "Not paid."]]) {
+    await press("world-tip");
+    await press("world-tip-21");
+    await is("world-tip", "asking");
+    await until(async () => (await row("world-tip"))?.now?.ready, 3000);
+    await page.waitForTimeout(300);
+    await signer((h) => { window.how = h; }, how);
+    await press("world-tip", "Don't pay");
+    const came = await until(async () => { const r = await row("world-tip"); return r?.now?.words === want ? r : null; }, 4000);
+    await page.waitForTimeout(1100);
+    await picture(`9a-not-now-${how}`);
+    check(name(`Don't pay, and BitLogin says "${how}"`), !!came && windows().length === 1, { came, row: await row("world-tip"), windows: windows().length });
+    if (how === "paying") await signer(() => window.end({ t: "paid" }));
+    await until(async () => (await row("world-tip"))?.now?.is !== "asking", 4000);
+    await windows()[0]?.close();
+    await until(async () => !(await row("world-tip"))?.now, 9000);
+  }
+
   // ---- A window held back.
   await page.evaluate(() => { window.__open = window.open; window.open = () => null; });
   await press("world-tip");
@@ -253,6 +275,18 @@ const flat = async (kind) => {
     else await press("following-toggle", "OK");
     await page.waitForTimeout(300);
   }
+  // ---- A yes that came to nothing.
+  await signer(() => { window.nothing = true; });
+  await until(async () => !(await row("following-toggle"))?.now, 6000);
+  await press("following-toggle");
+  await is("following-toggle", "asking", 4000);
+  await page.waitForTimeout(1100);
+  await picture("12-follow-asking");
+  check(name("a follow that is asked about offers Not now"), (await row("following-toggle"))?.now?.buttons.map((b) => b.label).join() === "Not now,Show it", await row("following-toggle"));
+  const nothing = await is("following-toggle", "failed", 6000);
+  await page.waitForTimeout(1100);
+  await picture("13-follow-came-to-nothing");
+  check(name("a yes that came to nothing: it didn't work, with Try again"), nothing?.now.small === "Nothing was changed." && nothing.now.buttons.map((b) => b.label).join() === "OK,Try again", nothing ?? (await row("following-toggle")));
   await v.ctx.close();
 };
 

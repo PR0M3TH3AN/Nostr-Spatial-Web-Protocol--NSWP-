@@ -32,7 +32,7 @@ import { copiedRefused } from "./client-frame.js";
 import { createProfiles, type Profiles, type ProfilesOptions } from "./profiles.js";
 import { askSoon, askWell, sendWell } from "./relay-book.js";
 import type { WorldSigner } from "./signer.js";
-import { CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, paymentClosed } from "./pay-answer.js";
+import { CHECKING_PAID, closedWord, NO_RECEIPT_YET, NOT_PAID, NOT_PAID_SOON, paymentClosed } from "./pay-answer.js";
 import type { Controls } from "./ui/model.js";
 import { rowHere } from "./ui/row-here.js";
 import { askedName, type RowHandle } from "./ui/row-now.js";
@@ -169,6 +169,11 @@ export interface PaidGate {
    * asks them on its own page. Resolves true only once a receipt that holds up has opened the gate.
    */
   buy(listing?: string): Promise<boolean>;
+  /**
+   * What to say of the last `buy` where it was never put to the visitor, since this site had asked too often: that
+   * nothing was paid, and to wait. "" otherwise.
+   */
+  readonly refusal: string;
   /** Look again now: at what is held, and for any listing that couldn't be read. */
   check(): Promise<void>;
   /** Be told when anything above may have changed. Returns how to stop. */
@@ -302,6 +307,7 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
   let closedBuy: { me: string | null; is: PaidGate["closedBuy"] } | null = null;
   const closedIs = (): PaidGate["closedBuy"] => (closedBuy && !isOpen() && closedBuy.me === (opts.signer()?.pubkey ?? null) ? closedBuy.is : "");
   const isOpen = (): boolean => state === "open";
+  let refusal = "";
   /** A change to the lists is with the keeper now; and the change a second press would start a new list for. */
   let changing = false;
   let starting: { what: string; at: number } | null = null;
@@ -789,7 +795,11 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
       if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
       return { ok: true, said: `${done} Anyone can read this list.` };
     },
+    get refusal() {
+      return refusal;
+    },
     async buy(listing) {
+      refusal = "";
       const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
       const signer = opts.signer();
       // Only what was read and shown is bought from here, by someone signed in, one purchase at a time.
@@ -809,6 +819,7 @@ export function createPaidGate(opts: PaidGateOptions): PaidGate {
       buying = true;
       changed();
       const answer = signer.buyAnswer ? await signer.buyAnswer(wanted).catch(() => null) : null;
+      if (answer?.is === "refused" && answer.why === "slow") refusal = answer.words;
       const got = signer.buyAnswer ? (answer?.is === "bought" ? answer : null) : await signer.buy(wanted).catch(() => null);
       buying = false;
       if (answer?.is === "unanswered" && answer.later) {
@@ -967,6 +978,7 @@ export function addGateControls(
       () => {
         const buying = gate.buy(offer.listing).then((bought) => {
           if (bought) return opened(offer);
+          if (gate.refusal) return controls.say(row.no(NOT_PAID, NOT_PAID_SOON, gate.refusal));
           if (gate.closedBuy) {
             waitsFor = offer;
             return controls.say(row.working(CHECKING_PAID));

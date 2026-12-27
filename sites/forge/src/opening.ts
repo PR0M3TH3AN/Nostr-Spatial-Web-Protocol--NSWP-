@@ -5,11 +5,15 @@ import { device } from "./device.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { needsNewer, newerWords, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
-// Same-origin shortcuts. Carry only the headset request, never editor links or invitations.
+/** The next rooms, furniture and Studio models, to walk through and measure before they come here. An address of its own:
+ *  it has no account, and what is tried there never touches a world kept here. */
+export const newRooms = "https://nswp-forge-preview.vercel.app/";
+
+// Shortcuts to our own pages. Carry only the headset request, never editor links or invitations.
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
 // Whoever presses this meant to leave, so the browser isn't to ask "Leave site?": in a headset that question may never be
 // seen. What was drawn is kept on the device before this is called.
-export function openForgePage(path: "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/", immersive: boolean) {
+export function openForgePage(path: "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms, immersive: boolean) {
   const target = new URL(path, location.origin).href;
   const to = immersive ? buildArrivalUrl(target, { immersive: true }) : target;
   leavingOnPurpose();

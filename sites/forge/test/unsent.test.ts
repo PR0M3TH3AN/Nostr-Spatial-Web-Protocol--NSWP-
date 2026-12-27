@@ -264,7 +264,10 @@ test("a world is written in up to 48 pieces and read again, and no more", async 
   c.most.chars = Math.ceil((await storageSize(more)).encoded / 49);
   net.signed.length = 0;
   c.signings = undefined;
-  const next = await c.save(more, rows);
+  // One piece too many: nothing could open it, so it isn't called saved.
+  await expect(c.save(more, rows)).rejects.toThrow("Your relays don't show all of this save yet.");
+  const next = await page().index();
+  expect(next[0]!.root).toBe(more.info.root);
   await expect(page().exact(next[0]!.event!)).rejects.toThrow("not an editable Forge revision");
 });
 

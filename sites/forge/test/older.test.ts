@@ -3,7 +3,7 @@ import { BITRELAY, DEFAULT_RELAYS, finalizeEvent, getConversationKey, getPublicK
 import { forgetRelays } from "../../../packages/sdk/src/relay-book.js";
 import { Cloud } from "../src/cloud.js";
 import { id, indexSlot, Library, packIndex, thumbnail, unpackShelf, type Document, type Entry } from "../src/library.js";
-import { allThatMayGo, daysLeft, earlierMayGo, lessRoom, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
+import { keptName, allThatMayGo, daysLeft, earlierMayGo, lessRoom, mayGo, none, olderSlot, keptSlot, packKept, packOlder, roomQuestion, thisDevice, unpackKept, unpackOlder, type Older } from "../src/older.js";
 import { Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Signings, Today, Unsent } from "../src/sending.js";
 import { newRecipe, normalizeEdits, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 
@@ -501,12 +501,17 @@ test("let go on one device while another names it: the one that names it is told
     await c.index();
     await c.letGo([row]);
   });
-  await b().keep(row.event!, "Mine");
+  const told = await b().keep(row.event!, "Mine").then(() => "", (e) => String(e));
   expect(met()).toBe(true);
   net.meanwhile = undefined;
+  const shown = async () => { const c = b(), all = await c.index(); return { listed: all.some((r) => r.event === row.event), name: keptName(c.older, row.event) }; };
+  // Told: then no device shows that name. Not told: then the version is there, and it stays.
+  if (told) expect(told).toMatch(/just made room for a newer one/);
+  expect(await shown()).toEqual(told ? { listed: false, name: null } : { listed: true, name: "Mine" });
   now += 6 * 60_000;
   await saves(a, 10, drawn, undefined, await a().index());
-  expect((await a().exact(row.event!)).info.root).toBe(row.root);
+  expect(await shown()).toEqual(told ? { listed: false, name: null } : { listed: true, name: "Mine" });
+  if (!told) expect((await a().exact(row.event!)).info.root).toBe(row.root);
 });
 
 test("a full device can't note down which places it uses: the save goes into new ones", async () => {

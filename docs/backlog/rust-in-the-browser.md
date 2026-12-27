@@ -4,7 +4,8 @@
   assessment. I'm looking for any performance edge I can." With it came another AI's assessment, which expects much from Rust compiled
   to WebAssembly for terrain, meshing and collision, and says that none of it is measured.
 - **Who:** Performance measures; the Forge would build.
-- **State (2026-12-25):** asked. Nothing is built or measured for this question.
+- **State (2026-12-25):** stage 1 is with Performance. Nothing is measured yet. The owner on what a Rust prototype would need on the
+  laptop: "Yes. If its worth doing". So that is added only if stage 1 leaves room by the table below.
 - **Related:** [ten-times-faster-on-the-quest](ten-times-faster-on-the-quest.md),
   [bitbrowser-as-smooth-as-the-quest-browser](bitbrowser-as-smooth-as-the-quest-browser.md),
   [webassembly-per-world](webassembly-per-world.md).

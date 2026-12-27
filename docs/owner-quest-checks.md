@@ -113,6 +113,8 @@ headset yet, so part B matters most; part A takes ten minutes at a desk.
   You, **Files**, then **Wallet**. Each opens over the world and you stay there. See 140 below.
 - **152. The stars keep moving between two worlds** (three minutes; once the next kit release is live): walk through five doors in a
   row in BitBrowser. See 152 below.
+- **155. The stars while a world is being built** (two minutes; once the kit release after 0.183.0 is live): arrive in the Grove and the
+  Cathedral, and watch the stars just before each world shows. See 155 below.
 - **149. The Forge: the bunker, with its own materials** (two minutes; live since 2026-12-24, Forge 5fb8172a): walk through the first
   bunker, and say whether the picture stands still as its walls come into view. See 149 below.
 - **150. The Forge: a pond, a cave's floor and a dark wood** (five minutes; live since 2026-12-24, Forge 5c6571a6): draw a pond's outline, smooth inside a
@@ -3003,6 +3005,19 @@ between the two is its own next step, so a short change there is still expected.
 **Say:** how long the stars stood still at most, and in which world; whether the pace feels gentle or too fast; and whether
 any of it made you feel unwell.
 
+## 155. The stars while a world is being built (two minutes; once the kit release after 0.183.0 is live)
+
+You saw the picture stand still at the door. Part of it was the new world being built in one go, about a second. It is now built in
+small pieces, and the stars get a picture in between. In a made-up headset the longest stop fell from 0.7 and 0.9 seconds to 0.15. Not
+tried on a Quest.
+
+1. In BitBrowser, in VR, walk through a door to the **Grove**. **Right:** the stars keep moving until the Grove stands there. A tiny
+   stutter is expected; a stop you could count isn't.
+2. Go on to the **Cathedral**, our heaviest world. **Right:** the same.
+3. As the Cathedral appears, turn your head at once. **Right:** the picture follows you.
+
+**Say:** in which world the stars stopped, if they did, and whether it was before or after the world showed.
+
 ## 149. The Forge: the bunker, with its own materials (two minutes; live since 2026-12-24, Forge 5fb8172a)
 
 One wall can now have a material of its own, with splits, hairline cracks and settling marks, and a way in can be wider. The Forge
@@ -3113,3 +3128,25 @@ The steps are in point 5u of [the short list](owner-checklist.md). Tried in a ma
 
 **Say:** whether the line ever said something that wasn't so, and whether shaping still feels slow, near a cave, water or a building, or
 out on open ground.
+
+## 170. The new rooms in the Forge's preview (ten minutes; asked 2026-12-26)
+
+In BitBrowser, save your drawing first. Then **My Worlds → Performance tests → New rooms to try · House, bunker and models**. If the row isn't there yet, reload the Forge.
+
+1. You should stay in VR and stand at the dining table. Walk down to the cellar and up to the bedroom.
+2. Change to the bunker. Is anything too dark, too large, too small?
+3. Press **Edit** and change something. Press **Models**, then **Edit copy** on one.
+4. Press **Speed test** and wait until it says it is finished, a little under three minutes. **Copy** or a picture of the result is what we need.
+5. New since 2026-12-27: **The Wayfarer's Lantern**, an inn. Walk through the yard, the taproom, the guest room and the cellar. All pictures of it
+   come from a computer and a made-up headset.
+
+## 171. The Forge's new Plants menu and the handles (five minutes; live since 2026-12-27)
+
+In BitBrowser: save first, then reload the Forge. Tried on a computer only.
+
+1. Open **Plants**. One large menu holds every tree and plant. Choose one and plant it. Is the menu easy to reach and read in the headset?
+2. Choose the plant again and make it larger. Its size changes now; moving and turning a plant come with the next update.
+3. Choose a room and pull one of its gold dots. The room should get wider, not turn. Then move and turn something with the handles.
+4. Leave and come back. Is everything where you put it?
+
+**Say:** whether a handle was hard to grab, and whether it felt slower than before.

@@ -16,6 +16,7 @@ import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, lands
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
+import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
 import { canonical, sha256Hex } from "./canonical.js";
@@ -51,9 +52,24 @@ export { SCHEMA } from "./strokes.js";
  *  23: a number for every piece and stroke, and who made it (`made`), 2026-12-24. Read and kept; it isn't part of the world
  *      itself nor of its hash (lasting-table.ts), so `formatNeeded` never asks for it.
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
+ *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
+ *  27: outcrops and styled river stones.
+ *  28: water palettes.
+ *  29: world plant calendar.
+ *  30: art-directed plant positions, turn and lift.
+ *  31: surface displacement patches on layered ground.
  */
-export const FORMAT = 24;
+// Local palette preview. Level 26 is reserved for packed sizes in another branch.
+export const FORMAT = 31;
+const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if (edits?.some(s=>s.skin)) return 31;
+  if(studio?.plants?.some(p=>p.origin||p.turn||p.lift))return 30;
+  if(studio?.paint?.season)return 29;
+  if(newWater(studio?.paint?.water)||studio?.waters?.some(w=>newWater(w.look)))return 28;
+  if(studio?.marks?.some(m=>m.formation||m.falls?.stone))return 27;
+  if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||
+      studio?.marks?.some(m=>m.sow?.plants.some(([k])=>isSlot(k)))) return 25;
   if (edits?.some(s=>s.along)) return 24;
   if (studio?.blocks.some(b=>b.skins || b.doorWidth!==undefined || b.doorHeight!==undefined) || studio?.decals?.some(d=>since22.includes(d.kind))) return 22;
   if (studio?.marks?.some(m=>m.sow)) return 21;
@@ -119,13 +135,15 @@ export interface Stroke {
    * in thousandths (format 24). Without it the ball smooths a floor, as it always did.
    */
   along?: [number, number, number][];
+  /** Format 31. One oriented surface displacement patch per original brush contact. */
+  skin?: {patches:string[]};
   radiusMm: number;
   /** Integer millimetres, in order; consecutive equal points are one. */
   pointsMm: [number, number, number][];
 }
 
 /** A world of a later format, which only a newer Forge reads. */
-export const needsNewer = (r: unknown) => ((r as Recipe | null)?.format ?? 0) > FORMAT;
+export const needsNewer = (r: unknown) => (r as Recipe | null)?.format===26 || ((r as Recipe | null)?.format ?? 0) > FORMAT;
 export const newerWords = (n: number) => n === 1
   ? "1 world was made with a newer Forge. Reload this page to open it."
   : n.toLocaleString("en-US") + " worlds were made with a newer Forge. Reload this page to open them.";
@@ -159,7 +177,7 @@ export function normalize(input: unknown): Recipe {
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {
     const format = int(r.format, "format", 1);
-    if (format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
+    if (format === 26 || format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
   }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
   const seed = int(r.seed, "seed", 0, 0xffffffff);

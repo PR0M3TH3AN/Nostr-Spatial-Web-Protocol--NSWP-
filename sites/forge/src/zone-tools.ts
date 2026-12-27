@@ -1,3 +1,4 @@
+import {transformPad} from "./transform-pad.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -72,6 +73,14 @@ export function zoneTools(
     },
   });
   const row = (a: UiAction) => add({ ...a, hidden: () => b.tool !== "zone" || !!a.hidden?.() });
+  transformPad(row,"zone",()=>!selected(),()=>c.add(),{
+    move:(axis,mm)=>update({[axis]:selected()![axis]+mm}),
+    rotate:deg=>update({yaw:(selected()!.yaw+deg+360)%360}),
+    scale:factor=>{
+      const p=selected()!;
+      return update({w:Math.round(p.w*factor),h:Math.round(p.h*factor),d:Math.round(p.d*factor)});
+    }
+  });
   row({
     id: "fg-zone-pick",
     label: () =>

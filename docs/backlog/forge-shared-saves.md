@@ -30,7 +30,55 @@ Forge f98a2023 (NSWP 2569). A world saved to the account is signed records on re
 
 Tried with made-up relays only. An ordinary save of five records took 4.8 seconds until "In your account" in Chrome on the desktop.
 
-**Next:** older saves also go to the person's own BitRelay storage, with kit 0.184.0. In the last two seconds of a save the count already says "3 of 3"; there it should say that it is being checked.
+## Live since 2026-12-25, late: saves use the person's own BitRelay storage
+
+Forge d6cda275 (NSWP 2574, with the kit's 2570 and 2575).
+
+- A save goes to BitRelay through BitLogin, so that it counts towards the person's own storage there. While BitRelay is still taking it in, the page says "Saved. More copies are on their way."
+- Saves from before go there too, by themselves: the newest version of each world, then the named ones, forty records a visit at most, and only while nobody plays, builds or saves. The other older versions stay on the public relays.
+- When that storage is full, or no more goes that day, it stops. Nothing is cleared for it, and nobody is asked anything.
+- At the end of a save the page says "Checking that it's all there."
+- "Go to your agents" keeps the drawing first, and the way back opens the same world again.
+
+Tried with made-up relays and a made-up account only, on the desktop; not on a Quest.
+
+## Live since 2026-12-26: what the page says about a save is what was looked up
+
+Forge aafc4117 (NSWP 2578).
+
+- "In your account" stands beside the world's name once the whole save was read back from the account.
+- A drawing that finds no room on the device waits in its tab, and the page says so.
+- Deleting one drawing leaves the others alone.
+
+## Live since 2026-12-26: a world changed on two devices keeps both versions
+
+Forge db491a92 (NSWP 2582).
+
+- The line beside the name says "Changed on two devices". A press shows both, with a picture, the device and the time: look at the
+  other one at the same spot, go on with either, or keep both as two worlds. The one put aside stands in Version history.
+- A save that waited on one device while the world was deleted on another asks before it brings the world back.
+- Saved again while a save is on its way: the newer one goes next, and "Saved" is said only once that one is there.
+- My Worlds says how many versions are in the account and how many only on this device.
+
+Tried with made-up relays and a made-up account, at a desk, on a phone and in a made-up headset; not on a Quest. A save takes about a
+quarter of a second longer than in the release two before it. When BitRelay doesn't answer at all, "In your account" takes clearly longer to
+come; the world is on the device meanwhile. That wait gets shorter in a later release.
+
+## Live since 2026-12-26: a save goes on while BitRelay says nothing
+
+Forge 500211b8 (NSWP 2594).
+
+- Once another relay has a part of the save, the next part goes. BitRelay is sent every part all the same, and gets what it missed at the
+  next visit. Until then the page says "More copies are on their way."
+- The card with the two versions of a world stays open while you compare them, with a map of each from above. Version history says which
+  version is on screen and what each one holds.
+- A copy of a shared world has its own name from the first moment. With two worlds to save, the page says which one is there and which goes next.
+
+On the desktop, in a browser with made-up relays: with a silent BitRelay a save takes 11.5 seconds, without this change 34.5. With BitRelay
+answering, 5.1 seconds both ways. Not tried on a Quest.
+
+**Next:** the version put aside goes to the account by itself; after Undo to an earlier version the line says so, and which one the other devices
+open; and a page that stays open sends BitRelay what it missed, without waiting for the next visit.
 
 ## What is there today
 

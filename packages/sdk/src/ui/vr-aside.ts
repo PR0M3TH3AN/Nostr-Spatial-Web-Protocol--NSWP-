@@ -15,8 +15,9 @@
  */
 import { controlsOf, type Controls } from "./model.js";
 import { onClientSignIn } from "../client-frame.js";
-import { askWindow, watchWindowGone, windowsShownInVr } from "../window-gone.js";
-export { windowsShownInVr };
+import { sayWhetherInVr, windowsShownInVr } from "../in-vr.js";
+export { windowsShownInVr } from "../in-vr.js";
+import { askWindow, watchWindowGone } from "../window-gone.js";
 
 /** Why a press goes out of VR: the few things only BitLogin's own screens can do. */
 /**
@@ -52,6 +53,7 @@ const hosts = new WeakMap<Controls, VrAsideHost>();
 /** Said by `addViewControls` for the controls of a page that can be in a headset. */
 export function hostVrAside(controls: Controls, host: VrAsideHost): void {
   hosts.set(controlsOf(controls), host);
+  sayWhetherInVr(() => host.presenting());
 }
 
 /**

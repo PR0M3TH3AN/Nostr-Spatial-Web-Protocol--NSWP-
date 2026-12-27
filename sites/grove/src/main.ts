@@ -91,7 +91,8 @@ void startWorld({
   // No eye here gets past 17 m from the middle (15 m round the hearth, 2 m off it), nor much above 2 m (no seat,
   // vehicle or flying lifts one): the skyline leaves out what nobody here sees, with room to spare.
   environment: { seenFrom: { radius: 40, high: 30 } },
-  build(kit) {
+  // In pieces, with a frame of the stars between, where someone waits behind them in a headset (`kit.pause`).
+  async build(kit) {
     const grove = kit.builder;
     const leaf = grove.tone.clone().lerp(kit.accent, 0.035);
     const [hx, hz] = HEARTH;
@@ -116,6 +117,7 @@ void startWorld({
       glowing.push([x, 1.64, z, 1.5]);
     }
     kit.scene.add(glows(kit.accent, glowing));
+    await kit.pause();
     // Lantern trees: a ring round the clearing, more of them thinning out behind, none in a doorway.
     const clear = (x: number, z: number) => hypot(x, z - 5) > 3 && hypot(x + 3.2, z + 9) > 2.6 && hypot(x - 3.2, z + 9) > 2.6;
     const tree = (i: number, angle: number, out: number) => {
@@ -125,10 +127,12 @@ void startWorld({
       addTree(grove, leaf, i + 1, 2.1 + (i % 4) * 0.35);
     };
     for (let i = 0; i < 16; i++) tree(i, (i / 16) * Math.PI * 2 + 0.2, 8.6 + (i % 3) * 0.9);
+    await kit.pause();
     for (let i = 0; i < 26; i++) tree(16 + i, (i / 26) * Math.PI * 2, 14 + ((i * 7) % 5) * 2.3);
     addCrystal(grove, 0.7, 9, [-6.2, 0, 1.4], 140);
     addCrystal(grove, 0.55, 2, [6.4, 0, -0.6], 250);
 
+    await kit.pause();
     // A ball to throw, on a low stand by the hearth (the owner, 2026-12-01: "Yes, add the ball"). In a headset it is
     // taken with the grip and leaves with the hand's own speed and way when the hand opens (the kit's throw, no help);
     // at a desk and on a phone it is a ball on a stand. It is this visitor's own: nobody else sees it thrown. Made here,

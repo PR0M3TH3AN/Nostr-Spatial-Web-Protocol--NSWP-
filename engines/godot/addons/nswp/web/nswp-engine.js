@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.183.0";
+  var KIT_VERSION = "0.184.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -4674,6 +4674,19 @@ var NSWP = (() => {
     const name2 = cleanListingName(only(e.tags, "title")?.[1]) || cleanListingName(words2.title) || cleanListingName(words2.name) || cleanListingName(d[1]);
     const said3 = only(e.tags, "nswp:for")?.[1] ?? "";
     return { ok: true, listing: { coordinate: wanted, seller: e.pubkey, name: name2, sats, term, for: /^3730[0-9]:[0-9a-f]{64}:[^\s]{1,200}$/.test(said3) ? said3 : "", issuer } };
+  }
+  function saysForSale(event) {
+    const tags = event?.tags;
+    if (!Array.isArray(tags))
+      return false;
+    return tags.some((t) => {
+      const name2 = Array.isArray(t) ? t[0] : null;
+      if (typeof name2 !== "string")
+        return false;
+      if (name2 === "price")
+        return !/^0+(\.0+)?$/.test(String(t[1] ?? ""));
+      return name2 === PLATFORM_TAG || name2 === SHARE_TAG || name2 === "nswp:term" || name2.startsWith("br:");
+    });
   }
   function readThingForSale(event, coordinate2, o = {}) {
     const no6 = (why) => ({ ok: false, why });
@@ -10007,6 +10020,89 @@ ${roomName}`)));
     return !!hash && bytesToHex(sha256(hexToBytes(preimage))) === hash;
   }
 
+  // packages/core/dist/own-files.js
+  var OWN_FILES = { uses: 40, reads: 200, worlds: 300, versions: 200, servers: 10, server: 120, gets: 6 };
+  var OWN_FILES_REFUSALS = [
+    "not-allowed",
+    "signed-out",
+    "no-server",
+    "no-fitting-server",
+    "unreachable",
+    "full",
+    "folders-full",
+    "too-many-today",
+    "too-big",
+    "server-refused",
+    "unread",
+    "slow",
+    "not-found",
+    "unclear",
+    "missing",
+    "newer"
+  ];
+  var OWN_FILE_STEPS = ["sending", "checking", "listing"];
+  var isOwnFile = (v2) => typeof v2 === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v2);
+  var isOwnKey = (v2) => typeof v2 === "string" && /^[0-9a-f]{24}$/.test(v2);
+  var ownCount = (v2) => Number.isSafeInteger(v2) && v2 >= 0;
+  var ownBag = (v2) => v2 && typeof v2 === "object" ? v2 : {};
+  var ownIds = (v2, most = OWN_FILES.reads) => Array.isArray(v2) && v2.length <= most && v2.every(isOwnFile) ? [...new Set(v2)] : null;
+  function readRoom(v2) {
+    const r = ownBag(v2);
+    if (!ownCount(r.used) || !ownCount(r.of))
+      return {};
+    const parts4 = ["versions", "checkpoints", "others", "rest"].filter((k) => ownCount(r[k]));
+    return { room: { used: r.used, of: r.of, ...Object.fromEntries(parts4.map((k) => [k, r[k]])) } };
+  }
+  var readToday = (v2) => {
+    const t = ownBag(v2);
+    return ownCount(t.used) && ownCount(t.of) ? { today: { used: t.used, of: t.of } } : {};
+  };
+  function cleanOwnPut(v2) {
+    const p = ownBag(v2);
+    const name2 = cleanFileName(p.name);
+    const bytes = cleanFileBytes(p.bytes);
+    const uses = p.uses === void 0 ? [] : ownIds(p.uses, OWN_FILES.uses);
+    const checkpoint = p.checkpoint === void 0 ? "" : cleanFileName(p.checkpoint);
+    if (!isOwnKey(p.key) || !name2 || !bytes || !uses || p.checkpoint !== void 0 && !checkpoint)
+      return null;
+    if (p.open !== void 0 && !isOwnFile(p.open) || p.base !== void 0 && !isOwnFile(p.base))
+      return null;
+    return { key: p.key, name: name2, bytes, type: cleanFileType(p.type), ...p.open ? { open: p.open } : {}, ...checkpoint ? { checkpoint } : {}, ...uses.length ? { uses } : {}, ...p.base ? { base: p.base } : {} };
+  }
+  function readVersion(v2) {
+    const o = ownBag(v2);
+    if (!isOwnFile(o.file) || !isHex64(o.sha256) || !ownCount(o.size) || !ownCount(o.at))
+      return [];
+    const uses = ownIds(o.uses);
+    const checkpoint = cleanFileName(o.checkpoint);
+    const sealed = o.sealed === void 0 || o.sealed === null ? "" : isOwnFile(o.sealed) ? o.sealed : "unknown";
+    return [{ file: o.file, sha256: o.sha256, size: o.size, at: o.at, listed: o.listed === true, ...checkpoint ? { checkpoint } : {}, ...uses?.length ? { uses } : {}, ...isOwnFile(o.base) ? { base: o.base } : {}, ...sealed ? { sealed } : {} }];
+  }
+  function readOwnFilesReply(d, id2) {
+    if (d.t === "own-saving" && OWN_FILE_STEPS.includes(d.step))
+      return { t: "own-saving", id: id2, step: d.step };
+    if (d.t === "own-saved" && isOwnFile(d.file) && isHex64(d.sha256) && ownCount(d.size) && ownCount(d.at)) {
+      const servers = (Array.isArray(d.servers) ? d.servers : []).slice(0, OWN_FILES.servers).flatMap((s) => cleanLine(s, OWN_FILES.server) || []);
+      return { t: "own-saved", id: id2, file: d.file, sha256: d.sha256, size: d.size, at: d.at, listed: d.listed === true, servers, ...readRoom(d.room), ...readToday(d.today), ...d.already === true ? { already: true } : {} };
+    }
+    if (d.t === "own-worlds" && Array.isArray(d.worlds)) {
+      const worlds = d.worlds.slice(0, OWN_FILES.worlds).flatMap((w) => {
+        const o = ownBag(w);
+        return isOwnKey(o.key) && ownCount(o.versions) && ownCount(o.size) && ownCount(o.at) ? [{ key: o.key, name: cleanFileName(o.name), versions: o.versions, size: o.size, at: o.at }] : [];
+      });
+      return { t: "own-worlds", id: id2, worlds, ...readRoom(d.room), ...readToday(d.today) };
+    }
+    if (d.t === "own-versions" && isOwnKey(d.key) && Array.isArray(d.versions))
+      return { t: "own-versions", id: id2, key: d.key, name: cleanFileName(d.name), versions: d.versions.slice(0, OWN_FILES.versions).flatMap(readVersion), ...isOwnFile(d.newest) ? { newest: d.newest } : {}, ...readRoom(d.room), ...readToday(d.today) };
+    if (d.t === "own-done" && isOwnFile(d.file))
+      return { t: "own-done", id: id2, file: d.file };
+    return null;
+  }
+  function readOwnRefusal(d) {
+    const files2 = Array.isArray(d.files) ? d.files.filter(isOwnFile).slice(0, OWN_FILES.reads) : [];
+    return { ...readRoom(d.room), ...readToday(d.today), ...ownCount(d.after) ? { after: d.after } : {}, ...ownCount(d.limit) ? { limit: d.limit } : {}, ...files2.length ? { files: files2 } : {} };
+  }
+
   // packages/core/dist/cancelled.js
   var CANCELLED_KIND = 30078;
   var CANCELLED_NAME = "bitunlock:cancelled:v1";
@@ -10206,7 +10302,7 @@ ${roomName}`)));
   function cleanWalletUri(input) {
     return typeof input === "string" && input.length <= 2e3 && /^nostr\+walletconnect:\/\/[0-9a-f]{64}\?[\x21-\x7e]+$/.test(input) ? input : "";
   }
-  var SIGNER_MORE = ["follows", "messages", "items"];
+  var SIGNER_MORE = ["follows", "messages", "items", "own-files"];
   function cleanMore(input) {
     if (!Array.isArray(input))
       return [];
@@ -10231,6 +10327,8 @@ ${roomName}`)));
       return { t: "ready" };
     if (d.t === "agents-changed")
       return { t: "agents-changed" };
+    if (d.t === "putAway")
+      return typeof d.id === "string" && ID2.test(d.id) && (d.how === "closed" || d.how === "paying" || d.how === "none") ? { t: "putAway", id: d.id, how: d.how } : null;
     if (d.t === "state" && typeof d.unlocked === "boolean") {
       const pubkey = typeof d.pubkey === "string" && /^[0-9a-f]{64}$/.test(d.pubkey) ? d.pubkey : void 0;
       return {
@@ -10270,6 +10368,8 @@ ${roomName}`)));
     }
     if (typeof d.id !== "string" || !ID2.test(d.id))
       return null;
+    if (d.t.startsWith("own-"))
+      return readOwnFilesReply(d, d.id);
     if (d.t === "wallet-state") {
       const wallet = readVrWallet(d);
       return wallet ? { t: "wallet-state", id: d.id, ...wallet } : null;
@@ -10283,7 +10383,7 @@ ${roomName}`)));
       return asked2 ? { t: "confirm", id: d.id, ...asked2 } : null;
     }
     if (d.t === "refused")
-      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : COMMENT_SESSION_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" ? { why: d.why } : {} };
+      return { t: "refused", id: d.id, ...cleanLine(d.words, REFUSED_WORDS) ? { words: cleanLine(d.words, REFUSED_WORDS) } : {}, ...BAG_ADD_REFUSALS.includes(d.why) ? { why: d.why } : LOOK_REFUSALS.includes(d.why) ? { why: d.why } : ITEM_REFUSALS.includes(d.why) ? { why: d.why } : COMMENT_SESSION_REFUSALS.includes(d.why) ? { why: d.why } : OWN_FILES_REFUSALS.includes(d.why) ? { why: d.why } : d.why === "not-sessions" || d.why === "declined" || d.why === "open" || d.why === "unclear" || d.why === "failed" ? { why: d.why } : {}, ...readOwnRefusal(d) };
     if (d.t === "bagAdded" && hasEventShape(d.event))
       return { t: "bagAdded", id: d.id, event: d.event, ...d.had === true ? { had: true } : {} };
     if (d.t === "asking")
@@ -10530,6 +10630,10 @@ ${roomName}`)));
       row.mark = raw.mark;
     if (raw.faint === true)
       row.faint = true;
+    if (kind === "line" && raw.progress === null)
+      row.progress = null;
+    else if (kind === "line" && typeof raw.progress === "number" && Number.isFinite(raw.progress))
+      row.progress = Math.floor(Math.min(1, Math.max(0, raw.progress)) * 100 + 1e-9) / 100;
     if (raw.bar === true && kind !== "line" && kind !== "field" && kind !== "file")
       row.bar = true;
     if (raw.picture !== void 0 && o.picture?.(raw.picture))
@@ -10951,31 +11055,31 @@ ${roomName}`)));
     };
   }
   function roomImpulse(sampleRate, reverb) {
+    return [roomImpulseFor(0, sampleRate, reverb), roomImpulseFor(1, sampleRate, reverb)];
+  }
+  function roomImpulseFor(ear, sampleRate, reverb) {
     const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
     const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
     const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
     const length = pre + tail;
     const fall = 6.907755 / (decay * sampleRate);
-    const ears = [new Float32Array(length), new Float32Array(length)];
-    for (let ear = 0; ear < 2; ear++) {
-      const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
-      const out = ears[ear];
-      let dull = 0;
-      let energy = 0;
-      const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
-      for (let i = 0; i < tail; i++) {
-        const corner = reverb.tone * (1 - 0.75 * (i / tail));
-        const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
-        dull += k * (next() * 2 - 1 - dull);
-        const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
-        out[pre + i] = v2;
-        energy += v2 * v2;
-      }
-      const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
-      for (let i = pre; i < length; i++)
-        out[i] *= scale;
+    const out = new Float32Array(length);
+    const next = rng(2654435769 ^ ear * 2246822507 ^ Math.round(decay * 1e3));
+    let dull = 0;
+    let energy = 0;
+    const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
+    for (let i = 0; i < tail; i++) {
+      const corner = reverb.tone * (1 - 0.75 * (i / tail));
+      const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+      dull += k * (next() * 2 - 1 - dull);
+      const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
+      out[pre + i] = v2;
+      energy += v2 * v2;
     }
-    return ears;
+    const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+    for (let i = pre; i < length; i++)
+      out[i] *= scale;
+    return out;
   }
 
   // packages/core/dist/item-box.js
@@ -11624,13 +11728,13 @@ postMessage({ t: "started" });
     const asked2 = localMap();
     if (!onLocalHost())
       return asked2;
-    let came = false;
+    let came2 = false;
     const late = setTimeout(() => {
-      if (!came)
+      if (!came2)
         console.warn(`[nswp] local map late: still waiting for it before ${url}`);
     }, LOCAL_MAP_WAIT);
     return asked2.then((map) => {
-      came = true;
+      came2 = true;
       clearTimeout(late);
       return map;
     });
@@ -13242,6 +13346,9 @@ postMessage({ t: "started" });
   function sayToClient(word) {
     if (framed()) say({ ...word, nswp: "menu" });
   }
+  function sayLeaving(going) {
+    if (framed()) say({ nswp: "leaving", going });
+  }
   function askClientForScreen(fill) {
     if (framed()) say({ nswp: "screen", fill });
   }
@@ -13443,14 +13550,14 @@ postMessage({ t: "started" });
   var watchers2 = /* @__PURE__ */ new Set();
   function showsPictures() {
     if (shown !== null) return shown;
-    const came = arrivedSettings().pictures;
+    const came2 = arrivedSettings().pictures;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(PICTURES_KEY);
     } catch {
     }
-    shown = came ?? kept3 !== "0";
-    if (came !== void 0) keep(shown);
+    shown = came2 ?? kept3 !== "0";
+    if (came2 !== void 0) keep(shown);
     reportSettings("pictures", () => ({ pictures: showsPictures() }), (now) => void (now.pictures !== void 0 && now.pictures !== shown && setShowsPictures(now.pictures)));
     return shown;
   }
@@ -14065,6 +14172,93 @@ postMessage({ t: "started" });
     };
   }
 
+  // packages/sdk/src/ui/sheet-look.ts
+  var SHEET_LOOK = {
+    /** The menu's words: 13 px, 1.35 lines apart. An icon is 1.55 times the words, drawn with lines 1.6 wide (of 24). */
+    text: { size: 13, line: 1.35, icon: 1.55, iconLine: 1.6, family: 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif', mono: 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace' },
+    /** Glass: its fill and its edge. */
+    glass: { fill: 0.7, edge: 0.34 },
+    /**
+     * The sheet. At a desk (`desk`, at least that wide and high) it is `wide` across, in two columns; else `narrow`,
+     * in one. It is at most `tall` high, or that share of the screen. Its top edge is lit by a line, glowing.
+     */
+    sheet: { wide: 780, narrow: 480, desk: { width: 900, height: 560 }, side: 20, deskSide: 40, tall: { desk: 780, deskShare: 74, narrow: 640, narrowShare: 70 }, corners: [22, 22, 12, 12], top: { line: 2, glow: 16 } },
+    /** The strip of tabs: its room, and each tab. A tab brought into sight is kept `clear` of the arrows at the ends. */
+    tabs: { pad: [12, 12, 0], gap: 4, clear: 46, more: { width: 40, inset: 9, fade: 45 }, tab: { pad: [9, 13, 8], gap: 7, corners: 14, under: 2, ink: 0.72, on: 0.1 } },
+    /** The list of rows under the strip: its gap, its room, and the line over it. */
+    /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
+    rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
+    /**
+     * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
+     * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
+     */
+    aimed: { fill: 0.2, edge: 0.95, line: 2 },
+    /** A row to press. */
+    row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
+    /**
+     * A row that waits, or says what came of it (row-now.ts): its words closer to its edges, so that two lines and two
+     * buttons fit the height the row had. The buttons go under the words where less than `words` is left for those.
+     */
+    now: { pad: 5, words: 140, weight: 650, line: 0.45, done: "#4fd18b", unknown: "#ffb454", off: 0.4, button: { height: 32, padX: 10, gap: 6, under: 6, corners: 9 } },
+    /** A line to read. */
+    line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
+    /** The bar under a line that says how far something is: `gap` under its words, `bar` high, its unlit part in `track` of the ink. */
+    far: { gap: 6, bar: 4, track: 0.2, dash: [8, 8], still: 0.7 },
+    /** A row typed into: a box and its button, and a line under them. */
+    field: { pad: [8, 12], gap: [6, 8], box: 40, boxPad: [6, 10], boxCorners: 8, boxEdge: 0.25, boxGlass: 0.6, buttonPad: [6, 14], to: 0.86, toInk: 0.6 },
+    /**
+     * A field while it is written in, in a headset: what it is for and two small buttons over it (`head`), then its box
+     * across the whole row, its words `text` large, `most` lines of them.
+     */
+    writing: { head: 30, gap: 6, says: 0.8, text: 1.4, pad: [9, 12], most: 4, button: { height: 28, padX: 11, corners: 8, text: 0.93 } },
+    /** The keys under it, on the same sheet: eleven across, each a row to press; `letter` for a single letter or sign. */
+    keys: { pad: [10, 10, 12], gap: 5, across: 11, height: 40, corners: 9, letter: 1.5, word: 1, second: 0.86 },
+    /** A song's bar: its words, the bar, and where it is. */
+    slide: { pad: [8, 12], gap: [4, 12], bar: 28, time: 0.86, timeInk: 0.7, onEdge: 0.5 },
+    /** A row that takes a file, and the line under it. */
+    takes: { gap: 4, to: 0.86, toInk: 0.6 },
+    /** Choices of colour: small doorways in a row. */
+    swatches: { gap: [6, 4], pad: [4, 2, 8] },
+    swatch: { width: 66, gap: 6, text: 0.86, ink: 0.8, arch: [38, 44], corners: [19, 5], sill: [46, 2], sillAt: -3, sillInk: 0.25 },
+    /** Things with pictures, side by side: each at least `min` wide at a desk, `narrowMin` on a phone. */
+    tiles: { min: 112, narrowMin: 104, gap: 8, pad: [2, 0, 4] },
+    tile: { pad: [8, 6, 9], gap: 4, corners: [14, 8], text: 0.9, line: 1.2, ink: 0.85, glow: 0.13, letter: 1.9, mark: { size: 24, inset: 6, corners: 8, icon: 15, glass: 0.85, edge: 0.55 } },
+    /** A card at the head of a tab: who, or what, it is about. */
+    card: { pad: 12, corners: [16, 8], face: 56, gap: [3, 12], edge: 0.45, fill: 0.07, title: 1.15, tag: 0.76, keyline: 0.9, quote: 7, thing: 200 },
+    /** A world's own part of a tab, under its name. */
+    from: { top: 6, padX: 12, text: 0.82, ink: 0.55 },
+    /** A tab's note. */
+    note: { pad: [4, 12, 0, 12], inset: 12, text: 0.95, edge: 0.6, ink: 0.78 },
+    /** The strip a said line has in the sheet, above its foot: `before`, one line high and `pad` more, then `after`. */
+    says: { before: 6, pad: 18, after: 8 },
+    /** The foot: keep this tab on the bar, and Close. */
+    foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
+    /** The bar of things at hand: its keys, each a small doorway on a sill. */
+    bar: { corners: [20, 10], pad: [12, 14, 8], gap: 10, more: 30, theirs: 0.2 },
+    key: { width: 62, gap: 7, arch: [52, 54], corners: [26, 7], sill: [60, 2], sillAt: -4, name: 0.84, line: 1.2, ink: 0.82, fill: 0.08, edge: 0.42, sillInk: 0.28, hoverFill: 0.2, onFill: 0.26 }
+  };
+  var alpha = (a) => String(a).replace(/^0\./, ".");
+  var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
+  var FAINT_KEY = 0.45;
+  var scrollMore = (scroll, room3, content) => {
+    const most = Math.max(0, content - room3);
+    return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
+  };
+
+  // packages/sdk/src/ui/how-far.ts
+  var FAR_STEP_MS = 600;
+  var FAR_STEPS = 8;
+  var FAR_WIDE = 0.3;
+  function cleanProgress(at) {
+    return typeof at === "number" && Number.isFinite(at) ? Math.floor(Math.min(1, Math.max(0, at)) * 100 + 1e-9) / 100 : null;
+  }
+  function litProgress(progress, motion, now = Date.now()) {
+    if (progress !== null) return { from: 0, to: progress, strength: 1 };
+    if (!motion) return { from: 0, to: 1, strength: SHEET_LOOK.far.still, dashed: true };
+    const from = Math.floor(now / FAR_STEP_MS) % FAR_STEPS / (FAR_STEPS - 1) * (1 - FAR_WIDE);
+    return { from, to: from + FAR_WIDE, strength: 1 };
+  }
+
   // packages/sdk/src/means.ts
   var CLICKED_MEANINGS = ["use", "interact", "take", "let-go", "fire", "strike", "choose"];
   var MEAN_REACH = PRESS.meanReach;
@@ -14364,14 +14558,14 @@ ${e.o.says}`;
   var watchers3 = /* @__PURE__ */ new Set();
   function showsChat() {
     if (shown2 !== null) return shown2;
-    const came = arrivedSettings().chat;
+    const came2 = arrivedSettings().chat;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(CHAT_KEY);
     } catch {
     }
-    shown2 = came ?? kept3 !== "0";
-    if (came !== void 0) keep2(shown2);
+    shown2 = came2 ?? kept3 !== "0";
+    if (came2 !== void 0) keep2(shown2);
     reportSettings("chat", () => ({ chat: showsChat() }), (now) => void (now.chat !== void 0 && now.chat !== shown2 && setShowsChat(now.chat)));
     return shown2;
   }
@@ -14813,6 +15007,7 @@ ${e.o.says}`;
   var NO_RECEIPT_YET = "No receipt yet. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
   var CHECKING_PAID = "Checking whether anything was paid\u2026";
   var NOT_PAID = "Not paid.";
+  var NOT_PAID_SOON = "Your sats are still yours. Try again in a little while.";
   var CLOSED_WORD_MS = 3e3;
   var certain = (a) => !a || a.is === "unanswered" || a.is === "refused" && !a.words ? null : a;
   var closedWord = (later) => new Promise((done) => {
@@ -14926,7 +15121,22 @@ ${e.o.says}`;
         const before = standing.get(id2);
         for (const [row, s] of standing) if (s.is === "asking" || s.is === "held") standing.delete(row);
         const { front } = win;
-        const made = put(id2, { is: "asking", words: `${win.name} is asking`, was: by?.was ?? "", still: by?.still ?? (() => true), buttons: front ? [{ label: "Show it", main: true, act: front }] : [] });
+        const asks = (words3, buttons) => put(id2, { is: "asking", words: words3, was: by?.was ?? "", still: by?.still ?? (() => true), buttons });
+        const show = front ? [{ label: "Show it", main: true, act: front }] : [];
+        const words2 = `${win.name} is asking`;
+        const away = () => {
+          const waits = made = asks(words2, []);
+          void win.putAway().then((how) => {
+            if (standing.get(id2) !== waits || !win.still()) return;
+            if (how === "paying") made = asks("Still being checked.", show);
+            else if (how === "closed") after2(() => drop(id2, waits), ROW_LAST_WORD_MS);
+            else {
+              made = asks(words2, show);
+              front();
+            }
+          });
+        };
+        let made = asks(words2, front && win.putAway ? [{ label: win.money ? "Don't pay" : "Not now", act: away }, ...show] : show);
         const mine = { id: id2, win };
         open3 = mine;
         win.whenGone(() => {
@@ -14967,7 +15177,7 @@ ${e.o.says}`;
         return {
           working: (words2, small) => tell2({ is: "working", words: words2, ...small ? { small } : {}, buttons: [] }, words2, ROW_WORKS_MS),
           done: (words2, said3 = words2) => tell2({ is: "done", words: words2, buttons: [] }, said3, ROW_DONE_MS),
-          no: (words2, small) => tell2({ is: "no", words: words2, ...small ? { small } : {}, buttons: [] }, words2, ROW_DONE_MS),
+          no: (words2, small, said3 = words2) => tell2({ is: "no", words: words2, ...small ? { small } : {}, buttons: [] }, said3, ROW_DONE_MS),
           failed: (small, again, said3) => tell2({ is: "failed", words: "That didn't work.", small, buttons: [ok, ...again ? [button(id2, "Try again", again, true)] : []] }, said3 ?? both("That didn't work.", small)),
           unknown: (small, look, said3) => tell2({ is: "unknown", words: "We don't know yet.", small, buttons: [ok, button(id2, "Look again", look, true)] }, said3 ?? both("We don't know yet.", small)),
           clear: () => drop(id2)
@@ -15011,14 +15221,14 @@ ${e.o.says}`;
   };
   function ownLookOn() {
     if (on !== null) return on;
-    const came = arrivedSettings().ownLook;
+    const came2 = arrivedSettings().ownLook;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(KEY4) ?? null;
     } catch {
     }
-    on = came === true || kept3 === "on";
-    if (came === true) keep3(true);
+    on = came2 === true || kept3 === "on";
+    if (came2 === true) keep3(true);
     reportSettings(
       "own-look",
       () => ownLookOn() ? { ownLook: true } : {},
@@ -15176,8 +15386,8 @@ ${e.o.says}`;
     const movingFns = /* @__PURE__ */ new Set();
     const coverFns = /* @__PURE__ */ new Set();
     let visitor = loadVisitorTheme();
-    const came = arrivedSettings();
-    const brought = { ...came.text !== void 0 ? { scale: came.text } : {}, ...came.motion !== void 0 ? { motion: came.motion } : {}, ...came.wrist !== void 0 ? { wrist: came.wrist } : {} };
+    const came2 = arrivedSettings();
+    const brought = { ...came2.text !== void 0 ? { scale: came2.text } : {}, ...came2.motion !== void 0 ? { motion: came2.motion } : {}, ...came2.wrist !== void 0 ? { wrist: came2.wrist } : {} };
     if (Object.keys(brought).length) {
       visitor = { ...visitor, ...brought };
       saveVisitorTheme(visitor);
@@ -15196,8 +15406,8 @@ ${e.o.says}`;
       }
     );
     let pins = loadPins();
-    if (came.pins !== void 0) {
-      pins = [...came.pins];
+    if (came2.pins !== void 0) {
+      pins = [...came2.pins];
       savePins(pins);
     }
     reportSettings(
@@ -15469,7 +15679,7 @@ ${e.o.says}`;
         const item = (a) => {
           const slot = bar.indexOf(a);
           const now = rowsNow.of(a.id);
-          return { id: a.id, label: now ? [now.words, now.small, now.buttons.find((b) => b.main)?.label ?? ""].filter(Boolean).reduce((all, next) => all + (/[.…]$/.test(all) ? " " : " \xB7 ") + next) : read2(a.label), ...now ? { now } : {}, icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...!now && a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "field" && a.about !== void 0 ? { about: read2(a.about) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.waits?.() ? { waits: true } : {}, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
+          return { id: a.id, label: now ? [now.words, now.small, now.buttons.find((b) => b.main)?.label ?? ""].filter(Boolean).reduce((all, next) => all + (/[.…]$/.test(all) ? " " : " \xB7 ") + next) : read2(a.label), ...now ? { now } : {}, icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read2(a.short) || read2(a.label), ...!now && a.detail && read2(a.detail) ? { detail: read2(a.detail) } : {}, kind: a.kind ?? "button", ...a.kind === "copy" ? { copy: read2(a.copy) } : {}, ...a.kind === "field" && a.holds !== void 0 ? { holds: read2(a.holds) } : {}, ...a.kind === "field" && a.fits ? { fits: a.fits } : {}, ...a.kind === "field" && a.does !== void 0 ? { does: read2(a.does) } : {}, ...a.kind === "field" && a.about !== void 0 ? { about: read2(a.about) } : {}, ...a.kind === "file" ? { accept: a.accept ?? [] } : {}, ...a.kind === "slider" && a.slider ? { slider: a.slider } : {}, ...a.kind === "line" && a.progress ? { progress: cleanProgress(a.progress()) } : {}, color: read2(a.color), ...a.picture ? { picture: a.picture } : {}, mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...a.waits?.() ? { waits: true } : {}, ...a.careful !== void 0 ? { careful: a.careful } : {}, ...a.kept ? { kept: true } : {}, ...a.lead && a.hotbar && !a.kept ? { lead: true } : {} };
         };
         const known = new Set(sections.map((s) => s.id));
         const extra = [...new Set(showing2.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id2) => !known.has(id2)))].map((id2) => ({ id: id2, label: id2 }));
@@ -15761,6 +15971,7 @@ ${e.o.says}`;
     let pages = 1;
     let wasMe = null;
     let looked = false;
+    let looking = null;
     const nameOf = (pubkey) => profiles.get(pubkey)?.name || shortNpub(pubkey);
     const say3 = (text2) => controls2.say(text2);
     const press2 = (pubkey, name2, adding, still, row = rowHere(controls2, void 0, still)) => {
@@ -15771,7 +15982,7 @@ ${e.o.says}`;
         refresh();
         let left = done.said;
         if (done.ok) left = row.done(adding ? `You follow ${name2}.` : `You no longer follow ${name2}.`, done.said);
-        else if (done.why === "unreachable") left = row.failed("Nothing was changed.", () => void now(say3), done.said);
+        else if (done.why === "unreachable" || done.why === "failed") left = row.failed("Nothing was changed.", () => void now(say3), done.said);
         else if (done.why === "not-sent") left = row.unknown("Look before you try again.", () => void f.people.load(true).then(refresh), done.said);
         else row.clear();
         tell2?.(left);
@@ -15813,6 +16024,7 @@ ${e.o.says}`;
         chosen = null;
         pages = 1;
         looked = false;
+        looking = null;
       }
       const allowed = !!me && f.allowed();
       const follows = allowed ? f.people.follows() : null;
@@ -15824,7 +16036,7 @@ ${e.o.says}`;
         id: "following",
         label: "Following",
         icon: "list",
-        note: () => !me ? "Sign in to see who you follow." : guestHere(controls2) ? "Secure this account to follow people. Who you follow is yours, public, and the same in every Nostr app." : !allowed ? "Who you follow is yours, and the same in every Nostr app. This place hasn't been let see to it: say so below, and your sign-in address asks you once." : follows === null ? looked ? "Who you follow couldn't be looked for just now." : "Looking for who you follow." : follows.length === 0 ? "You follow nobody yet. Follow someone from their card in People, or by their key. Who you follow is public." : `You follow ${follows.length === 1 ? "1 person" : `${follows.length} people`}. Select one to see who they are. It is your own Nostr follow list, and it is public.`,
+        note: () => !me ? "Sign in to see who you follow." : guestHere(controls2) ? "Secure this account to follow people. Who you follow is yours, public, and the same in every Nostr app." : !allowed ? "Who you follow is yours, and the same in every Nostr app. This place hasn't been let see to it: say so below, and your sign-in address asks you once." : follows === null ? looking ? "" : "Your list couldn't be read just now." : follows.length === 0 ? "You follow nobody yet. Follow someone from their card in People, or by their key. Who you follow is public." : `You follow ${follows.length === 1 ? "1 person" : `${follows.length} people`}. Select one to see who they are. It is your own Nostr follow list, and it is public.`,
         card: () => {
           if (!chosen || !follows) return null;
           const p = profiles.get(chosen);
@@ -15851,15 +16063,28 @@ ${e.o.says}`;
           icon: "check",
           tone: "primary",
           label: "Show who I follow, and let me change it here",
-          act: () => say3(f.ask(() => void f.people.load().then(refresh)))
+          act: () => say3(
+            f.ask(() => {
+              looked = false;
+              refresh();
+            })
+          )
         });
         return;
       }
       if (follows === null) {
         if (!looked) {
           looked = true;
-          void f.people.load().then(refresh);
-        } else {
+          const mine = looking = {};
+          const over = () => {
+            if (looking === mine) looking = null;
+            refresh();
+          };
+          void f.people.load().then(over, over);
+        }
+        if (looking) add({ id: "following-looking", kind: "line", icon: "list", label: "Getting your list\u2026", act: () => {
+        } });
+        else {
           add({
             id: "following-again",
             icon: "turn",
@@ -16015,14 +16240,14 @@ ${e.o.says}`;
       meetClient();
       return;
     }
-    const came = arrivedSettings().full;
+    const came2 = arrivedSettings().full;
     let kept3 = false;
     try {
       kept3 = localStorage.getItem(FULL_KEY) === "1";
     } catch {
     }
-    if (came === void 0) prefers = kept3;
-    else keepFull(came);
+    if (came2 === void 0) prefers = kept3;
+    else keepFull(came2);
     reportSettings("screen", () => ({ full: prefers }));
     meetClient();
     const mayAsk = framed();
@@ -16366,14 +16591,14 @@ ${e.o.says}`;
   };
   function ownHostsOnly() {
     if (ownOnly !== null) return ownOnly;
-    const came = arrivedSettings().filesOwnHosts;
+    const came2 = arrivedSettings().filesOwnHosts;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(OWN_HOSTS_KEY) ?? null;
     } catch {
     }
-    ownOnly = came === true || kept3 === "on";
-    if (came === true) keep4(true);
+    ownOnly = came2 === true || kept3 === "on";
+    if (came2 === true) keep4(true);
     reportSettings(
       "files-own-hosts",
       () => ownHostsOnly() ? { filesOwnHosts: true } : {},
@@ -18421,6 +18646,7 @@ ${e.o.says}`;
     const still = () => {
       if (over) return;
       stop();
+      sayLeaving(false);
       stayed("unanswered");
     };
     const gone = () => {
@@ -18442,6 +18668,7 @@ ${e.o.says}`;
     addEventListener("pagehide", gone);
     navigation?.addEventListener?.("navigate", hear);
     leavingOnPurpose();
+    sayLeaving(true);
     location.assign(to);
   };
   var leaveNoted = (how, way, opts) => {
@@ -18683,9 +18910,12 @@ ${e.o.says}`;
   var FROM_YOUR_PHONE = "Do this from your phone.";
   var ONE_MOMENT = "One moment, then try again.";
   var PAYMENT_FIRST = "Finish the payment that's open first.";
+  var QUESTION_FIRST = "Answer the question that's open first.";
   var PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
+  var BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Try again in a little while.";
   var onDevice = false;
   var askedToWait = false;
+  var toNothing = false;
   var openWords = "";
   var wordsFromSigner = "";
   function tellRefused(o) {
@@ -18696,6 +18926,10 @@ ${e.o.says}`;
   function tellSlow(slow) {
     askedToWait = slow;
   }
+  function tellFailed(failed2) {
+    toNothing = failed2;
+  }
+  var cameToNothing = () => toNothing;
   function tellOpen(words2) {
     openWords = words2;
   }
@@ -18808,6 +19042,7 @@ ${e.o.says}`;
       if (adding === follows) return { ok: true, why: "already", said: adding ? `You already follow ${them}.` : `You don't follow ${them}.` };
       const asked2 = adding ? { add: pubkey } : { remove: pubkey };
       const signed = await hand.change(list, asked2).catch(() => null);
+      if (!signed && cameToNothing()) return { ok: false, why: "failed", said: "That didn't work. Who you follow is as it was." };
       if (!signed || !isFollowAsked(signed, { list, ...asked2, pubkey: who2 })) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Who you follow is as it was." : refusedWords("It couldn't be signed. Who you follow is as it was.") };
       keep7(signed);
       known = { who: who2, list: signed, answered: true, own: known?.own ?? [], at: now() };
@@ -19525,13 +19760,6 @@ ${e.o.says}`;
   // packages/sdk/src/window-gone.ts
   var LOOK_EVERY_MS = 400;
   var NOT_BEFORE_MS = 1e3;
-  function windowsShownInVr() {
-    try {
-      return globalThis.nswp?.can?.("windows") === true;
-    } catch {
-      return false;
-    }
-  }
   var lastShown = null;
   var askWindowShown = (win) => void (lastShown = win);
   var askWindow = () => lastShown;
@@ -19546,6 +19774,306 @@ ${e.o.says}`;
       }
     }, LOOK_EVERY_MS);
     return () => clearInterval(look);
+  }
+
+  // packages/sdk/src/in-vr.ts
+  var vrNow = () => false;
+  var sayWhetherInVr = (fn) => void (vrNow = fn);
+  var pageInVr = () => vrNow();
+  function windowsShownInVr() {
+    try {
+      return globalThis.nswp?.can?.("windows") === true;
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/own-files.ts
+  var OWN_FILES_WAIT = {
+    /** With nothing heard at all of a save, it isn't known how it ended. */
+    firstMs: 1e4,
+    /** Between one word of a save and the next, and for a file to come. The signer says its step again every 20 s. */
+    wordMs: 12e4,
+    /** For a list. */
+    askMs: 3e4,
+    /** For a name, or putting one in the bin: another page of theirs may be changing the folder first. */
+    changeMs: 6e4,
+    /** For their yes, as long as the sign-in address keeps the question. */
+    yesMs: 5 * 6e4,
+    /** After its page has gone, for the signer to say how it stands. */
+    graceMs: 3e3,
+    /**
+     * When the signer is asked again how it stands, after a sign-in whose Allow had the line, or a page that has gone: their
+     * yes is written beside the sign-in, and it may be a few seconds before the signer reads it.
+     */
+    looksMs: [4e3, 1e4, 2e4, 4e4, 6e4],
+    /** For a press in VR once they were told to allow it on their phone, and when in that time the signer is asked again: it may keep a no for 5 s. */
+    phoneMs: 8e3,
+    againMs: 5200
+  };
+  var allowOwnFilesWords = (site, saves = "") => `Allow ${site || "this world"} to save ${saves || "its work"} in your files, on your phone or outside VR. It sees only the files it made.`;
+  async function hashAside(bytes) {
+    try {
+      const hash = await crypto.subtle.digest("SHA-256", bytes);
+      return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+      return fileHash(bytes);
+    }
+  }
+  function createOwnFiles(line3) {
+    const W = OWN_FILES_WAIT;
+    const waiting3 = /* @__PURE__ */ new Map();
+    const named2 = /* @__PURE__ */ new Map();
+    let whose = line3.who();
+    const refused = (why, more = {}) => ({ is: "refused", why, ...more });
+    const UNKNOWN = { is: "unknown" };
+    const send = (request, firstMs, nextMs, onStep) => new Promise((done2) => {
+      const answer = (reply) => {
+        clearTimeout(timer);
+        waiting3.delete(request.id);
+        done2(reply);
+      };
+      let timer = setTimeout(() => answer(null), firstMs);
+      waiting3.set(request.id, {
+        answer,
+        step(reply) {
+          clearTimeout(timer);
+          timer = setTimeout(() => answer(null), nextMs);
+          try {
+            if (reply.t === "own-saving") onStep?.(reply.step);
+          } catch {
+          }
+        }
+      });
+      line3.post(request);
+    });
+    const noFrom = (reply) => {
+      if (reply?.t !== "refused" || reply.why === "unclear") return UNKNOWN;
+      if (reply.why === "not-allowed") line3.look();
+      const { t: _t, id: _id2, why, ...says } = reply;
+      return { is: "refused", ...why && why !== "failed" ? { why } : {}, ...says };
+    };
+    const barred = () => !line3.who() ? refused("signed-out") : line3.allowed() ? null : refused("not-allowed");
+    let looks = [];
+    const stopLooking = () => {
+      for (const t of looks) clearTimeout(t);
+      looks = [];
+    };
+    const lookForYes = () => {
+      stopLooking();
+      if (!line3.allowed()) looks = W.looksMs.map((ms) => setTimeout(() => line3.look(), ms));
+    };
+    let asking = null;
+    let stands = null;
+    const open3 = /* @__PURE__ */ new Set();
+    let saidNo = false;
+    let toldInVr = false;
+    const wordsInVr = () => allowOwnFilesWords(line3.site().name, line3.site().saves);
+    const canAsk = () => !pageInVr() || windowsShownInVr();
+    let finding2 = null;
+    let wayToldOf = false;
+    const findInVr = () => finding2 ?? (finding2 = new Promise((done2) => {
+      const end = (yes) => {
+        clearTimeout(moment);
+        clearTimeout(again);
+        off();
+        finding2 = null;
+        wayToldOf = !yes;
+        if (!yes) lookForYes();
+        done2(yes ? { is: "done" } : refused("in-headset"));
+      };
+      stopLooking();
+      const moment = setTimeout(() => end(false), wayToldOf ? W.phoneMs : W.graceMs);
+      const again = wayToldOf ? setTimeout(() => line3.look(), W.againMs) : void 0;
+      const off = line3.onChange(() => {
+        if (line3.allowed()) end(true);
+      });
+      line3.look();
+    }));
+    const ask = (inPut = false) => {
+      if (line3.allowed()) return Promise.resolve({ is: "done" });
+      if (asking) return asking;
+      if (!canAsk())
+        return findInVr().then((how) => {
+          if (how.is === "done" || inPut && toldInVr) return how;
+          if (inPut) toldInVr = true;
+          return { ...how, words: wordsInVr() };
+        });
+      const first = line3.busy();
+      if (first) return Promise.resolve(refused("open", { words: first }));
+      const id2 = line3.nextId();
+      open3.add(id2);
+      const page = line3.show(id2);
+      if (!page) return Promise.resolve(refused("no-window"));
+      asking = new Promise((done2) => {
+        const nobody = () => {
+          end(refused("unanswered"));
+          lookForYes();
+        };
+        const end = (how) => {
+          clearInterval(look);
+          clearTimeout(cap);
+          clearTimeout(grace);
+          off();
+          asking = stands = null;
+          done2(how);
+        };
+        let grace;
+        stands = { id: id2, end, nobody };
+        const cap = setTimeout(nobody, W.yesMs);
+        const look = setInterval(() => {
+          if (grace !== void 0 || page.still()) return;
+          line3.look();
+          grace = setTimeout(nobody, W.graceMs);
+        }, 400);
+        const off = line3.onChange(() => {
+          if (line3.allowed()) end({ is: "done" });
+        });
+      });
+      return asking;
+    };
+    let saving = Promise.resolve();
+    let fetching = 0;
+    const turns = [];
+    const turn2 = async (run2) => {
+      if (fetching < OWN_FILES.gets) fetching++;
+      else await new Promise((go2) => turns.push(go2));
+      try {
+        return await run2();
+      } finally {
+        const next = turns.shift();
+        if (next) next();
+        else fetching--;
+      }
+    };
+    const put = async (v2) => {
+      let yes = null;
+      if (v2.ask === true && !line3.allowed()) {
+        if (!canAsk()) yes = ask(true);
+        else if (!saidNo || asking) yes = ask();
+      }
+      if (yes) {
+        const said3 = await yes;
+        if (said3.is !== "done") return said3.is === "unknown" ? refused("unanswered") : said3;
+      }
+      const no6 = barred();
+      if (no6) return no6;
+      const who2 = line3.who();
+      const mine = async () => {
+        let given;
+        try {
+          given = await v2.bytes;
+        } catch {
+          given = null;
+        }
+        if (line3.who() !== who2) return refused("signed-out");
+        const now = barred();
+        if (now) return now;
+        if (given instanceof Uint8Array && given.length > FILE_LIMITS.bytes) return refused("too-big", { limit: FILE_LIMITS.bytes });
+        const { ask: _ask, onStep, ...rest } = v2;
+        const asked2 = cleanOwnPut({ ...rest, bytes: cleanFileBytes(given) });
+        if (!asked2) return refused("not-sound");
+        const hash = hashAside(asked2.bytes);
+        const reply = await send({ t: "own-put", id: line3.nextId(), ...asked2 }, W.firstMs, W.wordMs, onStep);
+        if (reply?.t !== "own-saved") return noFrom(reply);
+        const sha2562 = await hash;
+        if (reply.sha256 !== sha2562 || reply.size !== asked2.bytes.length) return UNKNOWN;
+        named2.set(reply.file, sha2562);
+        const { t: _t, id: _id2, ...saved } = reply;
+        return { is: "saved", ...saved };
+      };
+      const turnOf = saving.then(mine);
+      saving = turnOf.catch(() => {
+      });
+      return turnOf;
+    };
+    const list = async (key) => {
+      const no6 = barred();
+      if (no6) return no6;
+      if (key !== void 0 && !isOwnKey(key)) return refused("not-sound");
+      const reply = await send({ t: "own-list", id: line3.nextId(), ...key !== void 0 ? { key } : {} }, W.askMs, W.askMs);
+      if (key === void 0 ? reply?.t !== "own-worlds" : reply?.t !== "own-versions" || reply.key !== key) return noFrom(reply);
+      const { t: _t, id: _id2, ...said3 } = reply;
+      if ("versions" in said3) for (const f of said3.versions) named2.set(f.file, f.sha256);
+      return { is: "done", ...said3 };
+    };
+    const done = async (request) => {
+      const reply = await send(request, W.changeMs, W.changeMs);
+      return reply?.t === "own-done" && reply.file === request.file ? { is: "done", file: reply.file } : noFrom(reply);
+    };
+    const dropAll = () => {
+      for (const w of [...waiting3.values()]) w.answer(null);
+    };
+    line3.onChange(() => {
+      const now = line3.who();
+      if (looks.length && (line3.allowed() || !now)) stopLooking();
+      if (line3.allowed()) open3.clear();
+      if (now === whose) return;
+      if (whose && now) saidNo = false;
+      open3.clear();
+      whose = now;
+      named2.clear();
+      dropAll();
+    });
+    return {
+      get allowed() {
+        return line3.allowed();
+      },
+      get canAsk() {
+        return canAsk();
+      },
+      ask: () => ask(),
+      put,
+      list,
+      get: (file) => turn2(async () => {
+        const no6 = barred();
+        if (no6) return no6;
+        if (!isOwnFile(file)) return refused("not-sound");
+        const reply = await send({ t: "own-get", id: line3.nextId(), file }, W.wordMs, W.wordMs);
+        if (reply?.t !== "file") return noFrom(reply);
+        const hash = named2.get(file);
+        if (hash && await hashAside(reply.bytes) !== hash) return refused("not-these-bytes");
+        return { is: "done", name: reply.name, type: reply.type, bytes: reply.bytes };
+      }),
+      async rename(file, name2) {
+        const no6 = barred();
+        if (no6) return no6;
+        const clean3 = cleanFileName(name2);
+        if (!isOwnFile(file) || name2 !== "" && !clean3) return refused("not-sound");
+        return done({ t: "own-name", id: line3.nextId(), file, name: clean3 });
+      },
+      async remove(file) {
+        const no6 = barred();
+        if (no6) return no6;
+        return isOwnFile(file) ? done({ t: "own-remove", id: line3.nextId(), file }) : refused("not-sound");
+      },
+      heard(reply) {
+        if (reply.t === "refused" && open3.has(reply.id)) {
+          if (reply.why === "open" || reply.why === "slow") {
+            open3.delete(reply.id);
+            if (stands?.id === reply.id) stands.end(noFrom(reply));
+            return false;
+          }
+          open3.clear();
+          if (reply.why === "declined") {
+            saidNo = true;
+            stands?.end(refused("not-allowed"));
+          } else stands?.nobody();
+          return false;
+        }
+        const w = "id" in reply && reply.id ? waiting3.get(reply.id) : void 0;
+        if (!w) return false;
+        if (reply.t === "own-saving") w.step(reply);
+        else w.answer(reply);
+        return true;
+      },
+      lost() {
+        stopLooking();
+        open3.clear();
+        dropAll();
+      },
+      lookForYes
+    };
   }
 
   // packages/sdk/src/signer.ts
@@ -19606,12 +20134,16 @@ ${e.o.says}`;
     saveFile: () => Promise.resolve(null),
     filesAtOnce: false,
     saveFiles: () => Promise.resolve(null),
+    own: null,
+    useOwnFiles() {
+    },
     pickFile: () => Promise.resolve(null),
     tip: () => Promise.resolve(false),
     tipAnswer: () => Promise.resolve({ is: "declined" }),
     buy: () => Promise.resolve(null),
     buyAnswer: () => Promise.resolve({ is: "unanswered" }),
     have: () => Promise.resolve(null),
+    haveAnswer: () => Promise.resolve({ is: "unanswered" }),
     panel: false,
     lock() {
     },
@@ -19655,6 +20187,7 @@ ${e.o.says}`;
     }
   }
   var ASK_PERSON_MS = 5 * 6e4;
+  var PUT_AWAY_MS = 2500;
   var RAN_OUT_WITHIN_MS = 1e4;
   var PAYING_MS = 1e5;
   var PANEL_UP_MS = 1e4;
@@ -19670,6 +20203,7 @@ ${e.o.says}`;
     const pending = /* @__PURE__ */ new Map();
     const kept3 = /* @__PURE__ */ new Map();
     const shownFor = /* @__PURE__ */ new Set();
+    let shownAt = null;
     const askAbout = (request, read6, ms = 8e3) => new Promise((done) => {
       const timer = setTimeout(() => {
         kept3.delete(request.id);
@@ -19678,6 +20212,17 @@ ${e.o.says}`;
       kept3.set(request.id, { answer: (reply) => done(reply ? read6(reply) : null), timer });
       tell2(request);
     });
+    const haveAnswer = async (listing) => {
+      const asked2 = cleanListing(listing) || cleanThingSold(listing);
+      if (state !== "unlocked" || !frame2 || !asked2) return { is: "unanswered" };
+      const answer = await askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
+        if (reply.t === "none") return { is: "none" };
+        if (reply.t !== "receipt") return null;
+        const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
+        return checked.ok ? { is: "yours", ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : { is: "none" };
+      });
+      return answer ?? { is: "unanswered" };
+    };
     const put = /* @__PURE__ */ new Map();
     let state = "none";
     let pubkey = null;
@@ -19785,9 +20330,37 @@ ${e.o.says}`;
     };
     const tell2 = (message) => {
       tellSlow(false);
+      tellFailed(false);
       tellOpen("");
-      frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+      post(message);
     };
+    const post = (message) => frame2?.contentWindow?.postMessage(signerMessage(message), origin);
+    let ownSite = null;
+    let ownWanted = false;
+    const ownOffered = () => offers3?.includes("own-files") === true;
+    const wantOwn = () => {
+      if (ownSite === null || ownWanted || !ownOffered() || !(state === "locked" || guest === true)) return;
+      ownWanted = true;
+      post({ t: "want", id: `w${++n}`, more: ["own-files"] });
+    };
+    const ownFiles = createOwnFiles({
+      post,
+      nextId: () => `of${++n}`,
+      who: () => state === "unlocked" ? pubkey : null,
+      allowed: () => state === "unlocked" && more.includes("own-files"),
+      onChange: (fn) => (watchers10.add(fn), () => void watchers10.delete(fn)),
+      show(id2) {
+        post({ t: "want", id: id2, more: ["own-files"] });
+        const page = showPage(true);
+        if (!page) return null;
+        let gone = false;
+        page.whenGone(() => void (gone = true));
+        return { still: () => !gone && (!!page.shut || page.still()) };
+      },
+      busy: () => paymentFirst() ? refusedWords(PAYMENT_FIRST) : questionUp() ? QUESTION_FIRST : null,
+      look: () => post({ t: "state", id: `s${++n}` }),
+      site: () => ownSite ?? { name: "", saves: "" }
+    });
     const panelPage = () => {
       const asked2 = Date.now();
       let was = clientPanelOpen();
@@ -19804,13 +20377,25 @@ ${e.o.says}`;
       return { still: () => !gone && (was || Date.now() - asked2 < PANEL_UP_MS), front: () => {
       }, whenGone: (fn) => (told.add(fn), () => void told.delete(fn)) };
     };
-    const shownForRow = (opened, money) => {
+    const puttingAway = /* @__PURE__ */ new Map();
+    const putAway = () => new Promise((done) => {
+      const id2 = `nn${++n}`;
+      const end = (how) => {
+        clearTimeout(timer);
+        puttingAway.delete(id2);
+        done(how);
+      };
+      const timer = setTimeout(() => end(null), PUT_AWAY_MS);
+      puttingAway.set(id2, end);
+      post({ t: "notNow", id: id2 });
+    });
+    const shownForRow = (opened, money, question) => {
       askWindowShown(opened);
       const page = { still: () => !opened.closed, front: () => opened.focus?.(), shut: () => opened.close?.(), whenGone: (fn) => watchWindowGone(opened, fn) };
-      askWindowOpened({ name: askedName(new URL(windowAt).host), money, front: windowsShownInVr() ? null : page.front, still: page.still, whenGone: page.whenGone });
+      askWindowOpened({ name: askedName(new URL(windowAt).host), money, front: windowsShownInVr() ? null : page.front, still: page.still, whenGone: page.whenGone, ...question ? { putAway } : {} });
       return page;
     };
-    const showPage = (signIn2 = false, money = false) => {
+    const showPage = (signIn2 = false, money = false, question = false) => {
       if (!windowAt) return null;
       if (!test && clientSignsInAt() === real.origin) {
         const up = panelPage();
@@ -19823,7 +20408,7 @@ ${e.o.says}`;
         const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}`, "nswp-connect", "popup,width=460,height=660");
         if (opened && signIn2) beginSignIn(opened);
         if (!opened) return askWindowHeld(askedName(new URL(windowAt).host)), null;
-        return shownForRow(opened, money);
+        return shownForRow(opened, money, question);
       } catch {
         return null;
       }
@@ -19849,6 +20434,15 @@ ${e.o.says}`;
       sayPaymentFirst = setTimeout(() => {
         for (const fn of [...wordsHeard]) fn(words2);
       }, 0);
+      return true;
+    };
+    const questionUp = () => {
+      const asked2 = shownAt && (kept3.has(shownAt.id) || pending.has(shownAt.id)) ? shownAt.page : [...put.values()].find((q2) => !q2.money && q2.at === "page" && q2.up?.still())?.up;
+      if (!asked2?.still()) return false;
+      try {
+        asked2.front();
+      } catch {
+      }
       return true;
     };
     const letPast = () => {
@@ -19972,11 +20566,14 @@ ${e.o.says}`;
       const reply = readSignerReply(e.data);
       if (!reply) return;
       heardSince2 = true;
+      if (ownFiles.heard(reply)) return;
       if (reply.t === "refused" && device) tellRefused({ device, words: reply.words ?? "" });
-      if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow");
+      if (reply.t === "refused" && !pending.get(reply.id)?.session) tellSlow(reply.why === "slow"), tellFailed(reply.why === "failed");
       if (reply.t === "refused" && reply.why === "open") tellOpen(reply.words || PAYMENT_FIRST);
       if (reply.t === "ready") {
         letPast();
+        ownFiles.lost();
+        ownWanted = false;
         asking = false;
         if (state === "none") state = "locked";
         if (ownFamily && !familyAsked) {
@@ -19986,6 +20583,7 @@ ${e.o.says}`;
         tell2({ t: "state", id: `s${++n}` });
         return changed();
       }
+      if (reply.t === "putAway") return puttingAway.get(reply.id)?.(reply.how);
       if (reply.t === "agents-changed") {
         for (const fn of [...lineHeard]) fn();
         return;
@@ -19994,6 +20592,7 @@ ${e.o.says}`;
         answered = true;
         asking = false;
         if (!reply.unlocked || (reply.pubkey ?? null) !== pubkey) letPast();
+        const asThemselves = state === "unlocked" && guest !== true;
         state = reply.unlocked ? "unlocked" : "locked";
         pubkey = reply.unlocked ? reply.pubkey ?? null : null;
         name2 = reply.unlocked ? reply.name ?? null : null;
@@ -20011,6 +20610,8 @@ ${e.o.says}`;
         filesAtOnce = reply.unlocked && reply.supportsFileBatch === true;
         relayAsThem = reply.unlocked && reply.guest !== true && reply.supportsRelayPublish === true;
         agentsHere = reply.unlocked && reply.agents === true;
+        wantOwn();
+        if (ownWanted && !asThemselves && state === "unlocked" && guest !== true) ownFiles.lookForYes();
         if (confirming && !vr2.length && !(allowInVr && confirming.what === "allow")) confirming = null;
         const pressed = reply.id ? answering.get(reply.id) : void 0;
         if (pressed !== void 0) {
@@ -20031,7 +20632,9 @@ ${e.o.says}`;
       const forAsk = askedFor ?? reply.id;
       const personal = put.get(forAsk);
       if (personal) {
-        if (reply.t !== "refused" || reply.why !== "open") endBefore(personal);
+        const notPut = reply.t === "refused" && reply.why === "slow" && askedFor === void 0 && !personal.shown && personal.at === void 0;
+        const lateSlow = reply.t === "refused" && (reply.why === "slow" || reply.why === "failed") && !!personal.money && !notPut;
+        if (reply.t !== "refused" || reply.why !== "open" && !notPut) endBefore(personal);
         const end = (answer) => {
           put.delete(forAsk);
           clearTimeout(personal.timer);
@@ -20066,14 +20669,14 @@ ${e.o.says}`;
           return;
         }
         personal.heard = reply;
-        if (reply.t === "refused" && reply.why !== "unclear") heard(reply.words);
-        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && !reply.why && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : reply);
+        if (reply.t === "refused" && reply.why !== "unclear" && !lateSlow) heard(reply.words);
+        if (reply.t !== "asking" || askedFor !== void 0) return end(reply.t === "refused" && (!reply.why || reply.why === "failed") && !personal.whole || reply.t === "confirm" ? null : reply.t === "refused" && personal.no && reply.why !== "unclear" ? { ...reply, why: "declined" } : lateSlow ? { t: "refused", id: reply.id, why: "unclear" } : reply);
         if (personal.shown) return;
         personal.shown = true;
         clearTimeout(personal.timer);
         personal.since = Date.now();
         personal.timer = setTimeout(() => end(null), ASK_PERSON_MS);
-        const page = showPage(false, personal.money);
+        const page = showPage(false, personal.money, true);
         if (page) {
           personal.at = "page";
           personal.up = page;
@@ -20110,14 +20713,15 @@ ${e.o.says}`;
         };
         clearTimeout(asked2.timer);
         asked2.timer = setTimeout(giveUp, ASK_PERSON_MS);
-        const page = paymentFirst() ? null : showPage();
+        const page = paymentFirst() ? null : showPage(false, false, true);
         const over = () => {
           if ((kept3.get(reply.id) ?? pending.get(reply.id)) !== asked2) return;
           clearTimeout(asked2.timer);
           giveUp();
         };
-        if (!page) over();
-        else page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
+        if (!page) return over();
+        shownAt = { id: reply.id, page };
+        page.whenGone(() => void setTimeout(over, CLOSED_GRACE_MS));
         return;
       }
       shownFor.delete(reply.id);
@@ -20126,7 +20730,7 @@ ${e.o.says}`;
         kept3.delete(reply.id);
         clearTimeout(question.timer);
         if (reply.t === "refused") heard(reply.words);
-        return question.answer(reply.t === "refused" && !reply.why ? null : reply);
+        return question.answer(reply.t === "refused" && (!reply.why || reply.why === "failed") ? null : reply);
       }
       const waiting4 = pending.get(reply.id);
       if (!waiting4) return;
@@ -20296,6 +20900,13 @@ ${e.o.says}`;
       get filesAtOnce() {
         return filesAtOnce;
       },
+      get own() {
+        return state !== "none" && frame2 && ownOffered() && guest !== true && !device ? ownFiles : null;
+      },
+      useOwnFiles(o = {}) {
+        ownSite = { name: cleanLine(o.name, 48), saves: cleanLine(o.saves, 48) };
+        wantOwn();
+      },
       get panel() {
         return !test && clientSignsInAt() === real.origin;
       },
@@ -20318,7 +20929,7 @@ ${e.o.says}`;
         try {
           const opened = window.open(`${windowAt}${test ? "?signer=test" : ""}#secure`, "nswp-connect", "popup,width=460,height=660");
           if (!opened) return askWindowHeld(askedName(new URL(windowAt).host)), false;
-          shownForRow(opened, false);
+          shownForRow(opened, false, false);
           beginSignIn(opened);
           return true;
         } catch {
@@ -20504,6 +21115,7 @@ ${e.o.says}`;
           { t: "buy", id: id2, listing: asked2 },
           (reply) => {
             if (reply.t === "unconfirmed") return { is: "unconfirmed", order: reply.order ?? null };
+            if (reply.t === "refused" && reply.why === "slow") return { is: "refused", words: BUY_TOO_OFTEN, why: "slow" };
             if (reply.t === "refused") return reply.why === "declined" ? { is: "declined" } : reply.why === "unclear" ? { is: "unanswered" } : reply.words ? { is: "refused", words: reply.words } : null;
             if (reply.t !== "bought") return null;
             const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
@@ -20513,15 +21125,13 @@ ${e.o.says}`;
         );
         return unlessClosed(id2, answer.then((a) => a ?? { is: "unanswered" }));
       },
-      have(listing) {
-        const asked2 = cleanListing(listing) || cleanThingSold(listing);
-        if (state !== "unlocked" || !frame2 || !asked2) return Promise.resolve(null);
-        return askAbout({ t: "have", id: `h${++n}`, listing: asked2 }, (reply) => {
-          if (reply.t !== "receipt") return null;
-          const checked = readReceipt(reply.receipt, { listing: asked2, buyer: pubkey ?? "" });
-          return checked.ok ? { ...checked.receipt, event: reply.receipt, proof: reply.proof ?? null } : null;
-        });
+      async have(listing) {
+        const answer = await haveAnswer(listing);
+        if (answer.is !== "yours") return null;
+        const { is: _is, ...got } = answer;
+        return got;
       },
+      haveAnswer,
       async pay(invoice) {
         const answer = await payAnswer(invoice);
         return answer.is === "paid" ? { preimage: answer.preimage, proven: answer.proven } : null;
@@ -20560,7 +21170,7 @@ ${e.o.says}`;
         return askAbout({ t: "open", id: `o${++n}`, event }, (reply) => reply.t === "opened" ? { slot: reply.slot, data: reply.data, at: reply.at } : null);
       },
       want(asked2) {
-        const wanted = cleanMore([...asked2]).filter((name3) => !offers3 || offers3.includes(name3));
+        const wanted = cleanMore([...asked2]).filter((name3) => offers3 ? offers3.includes(name3) : name3 !== "own-files");
         if (state === "none" || !frame2 || wanted.length === 0) return false;
         tell2({ t: "want", id: `w${++n}`, more: wanted });
         return true;
@@ -20688,6 +21298,7 @@ ${e.o.says}`;
       dispose() {
         endSignIn();
         disposed = true;
+        ownFiles.lost();
         for (const go2 of [...firstAnswer]) go2();
         clearTimeout(waiting3);
         removeEventListener("message", onMessage);
@@ -20708,11 +21319,42 @@ ${e.o.says}`;
     };
   }
 
+  // packages/sdk/src/reloaded.ts
+  var RELOADED_KEY = "nswp:reloaded";
+  var RELOADED_SEC = 60;
+  var secondsNow = () => Math.floor(Date.now() / 1e3);
+  function takeReloaded(path, o = {}) {
+    try {
+      const storage = o.storage === void 0 ? sessionStorage : o.storage;
+      const kept3 = storage?.getItem(RELOADED_KEY);
+      if (kept3 == null) return false;
+      storage.removeItem(RELOADED_KEY);
+      const mark = JSON.parse(kept3);
+      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
+    } catch {
+      return false;
+    }
+  }
+  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
+
+  // packages/sdk/src/stay.ts
+  var STAY_BACK_SEC = 30 * 60;
+  function wasRefreshed() {
+    if (reloadedFromAround) return true;
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      return nav?.type === "reload";
+    } catch {
+      return false;
+    }
+  }
+
   // packages/sdk/src/ui/vr-aside.ts
   var VR_ASIDE = ["sign-in", "phone", "secure", "wallet", "files", "buy", "allow", "file"];
   var hosts = /* @__PURE__ */ new WeakMap();
   function hostVrAside(controls2, host) {
     hosts.set(controlsOf(controls2), host);
+    sayWhetherInVr(() => host.presenting());
   }
   var VR_ASIDE_SAYS = {
     // BitLogin's sign-in, as a desk gets it, on this device: its panel over the world where the client draws one
@@ -21965,6 +22607,7 @@ ${e.o.says}`;
     let closedBuy = null;
     const closedIs = () => closedBuy && !isOpen() && closedBuy.me === (opts.signer()?.pubkey ?? null) ? closedBuy.is : "";
     const isOpen = () => state === "open";
+    let refusal = "";
     let changing = false;
     let starting = null;
     let disposed = false;
@@ -22375,7 +23018,11 @@ ${e.o.says}`;
         if (!sent || sent.took === 0) return { ok: true, said: `${done} It holds here, but no relay took the list yet, so nobody else sees the change.` };
         return { ok: true, said: `${done} Anyone can read this list.` };
       },
+      get refusal() {
+        return refusal;
+      },
       async buy(listing) {
+        refusal = "";
         const wanted = cleanListing(listing ?? offerList()[0]?.listing ?? "");
         const signer = opts.signer();
         if (disposed || buying || !wanted || !offers3.has(wanted) || !signer || signer.state !== "unlocked") return false;
@@ -22392,6 +23039,7 @@ ${e.o.says}`;
         buying = true;
         changed();
         const answer = signer.buyAnswer ? await signer.buyAnswer(wanted).catch(() => null) : null;
+        if (answer?.is === "refused" && answer.why === "slow") refusal = answer.words;
         const got = signer.buyAnswer ? answer?.is === "bought" ? answer : null : await signer.buy(wanted).catch(() => null);
         buying = false;
         if (answer?.is === "unanswered" && answer.later) {
@@ -22504,6 +23152,7 @@ ${e.o.says}`;
         () => {
           const buying = gate2.buy(offer.listing).then((bought) => {
             if (bought) return opened(offer);
+            if (gate2.refusal) return controls2.say(row.no(NOT_PAID, NOT_PAID_SOON, gate2.refusal));
             if (gate2.closedBuy) {
               waitsFor = offer;
               return controls2.say(row.working(CHECKING_PAID));
@@ -22726,9 +23375,9 @@ ${e.o.says}`;
       kept3 = JSON.parse(localStorage.getItem(DESK_PREFS_KEY) ?? "{}") ?? {};
     } catch {
     }
-    const came = arrivedSettings();
-    prefs = { look: clampLook(came.look ?? kept3.look), fov: came.fov !== void 0 ? clampFov(came.fov) : clampFov(kept3.fov) };
-    if (came.look !== void 0 || came.fov !== void 0) keep5(prefs);
+    const came2 = arrivedSettings();
+    prefs = { look: clampLook(came2.look ?? kept3.look), fov: came2.fov !== void 0 ? clampFov(came2.fov) : clampFov(kept3.fov) };
+    if (came2.look !== void 0 || came2.fov !== void 0) keep5(prefs);
     reportSettings(
       "desk",
       () => ({ look: load().look, ...load().fov === null ? {} : { fov: load().fov } }),
@@ -22862,6 +23511,7 @@ ${e.o.says}`;
       }
     };
   }
+  var EDGE_TURNS = [10, 20, 30, 40, 50, 60, 70, 80, 88].map((d) => d * Math.PI / 180);
 
   // packages/sdk/src/ask-once.ts
   function mayAskHowTheyMove() {
@@ -22984,7 +23634,7 @@ ${e.o.says}`;
     let now = null;
     let heard = true;
     const wetLevel = () => now && heard ? now.wet : 0;
-    const build = (r) => {
+    const build = (r, answer) => {
       const pre = ctx.createDelay(1);
       pre.delayTime.value = r.predelay;
       const dull = ctx.createBiquadFilter();
@@ -22998,7 +23648,7 @@ ${e.o.says}`;
       if (r.way === "room") {
         const echo = ctx.createConvolver();
         echo.normalize = false;
-        const [left, right] = roomImpulse(ctx.sampleRate, r);
+        const [left, right] = answer ?? roomImpulse(ctx.sampleRate, r);
         const buffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
         buffer.copyToChannel(left, 0);
         buffer.copyToChannel(right, 1);
@@ -23050,6 +23700,17 @@ ${e.o.says}`;
       m.wet.gain.cancelScheduledValues(t);
       m.wet.gain.setTargetAtTime(level2, t, 0.15);
     };
+    const put = (r, answer) => {
+      const old = made;
+      now = r;
+      made = r ? build(r, answer) : null;
+      if (made) fadeTo(made, wetLevel());
+      if (old) {
+        fadeTo(old, 0);
+        setTimeout(() => takeApart(old), 1e3);
+      }
+    };
+    let asked2 = 0;
     const bus = {
       input,
       output,
@@ -23060,20 +23721,27 @@ ${e.o.says}`;
         return heard;
       },
       set(r) {
-        const old = made;
-        now = r;
-        made = r ? build(r) : null;
-        if (made) fadeTo(made, wetLevel());
-        if (old) {
-          fadeTo(old, 0);
-          setTimeout(() => takeApart(old), 1e3);
+        asked2++;
+        put(r);
+      },
+      async setInTurns(r, turn2) {
+        const mine = ++asked2;
+        let answer;
+        if (r?.way === "room") {
+          await turn2();
+          const left = roomImpulseFor(0, ctx.sampleRate, r);
+          await turn2();
+          answer = [left, roomImpulseFor(1, ctx.sampleRate, r)];
         }
+        await turn2();
+        if (mine === asked2) put(r, answer);
       },
       setHeard(on4) {
         heard = on4;
         if (made) fadeTo(made, wetLevel());
       },
       dispose() {
+        asked2++;
         if (made) takeApart(made);
         made = null;
         input.disconnect();
@@ -23490,12 +24158,12 @@ ${e.o.says}`;
       } catch {
       }
     };
-    const came = arrivedSettings().sound;
-    let levels = cleanLevels({ ...read6(levelsKey), ...came });
+    const came2 = arrivedSettings().sound;
+    let levels = cleanLevels({ ...read6(levelsKey), ...came2 });
     let songs = cleanSongs(read6(songsKey));
     let how = cleanHow(read6(howKey));
     let disposed = false;
-    if (came) write(levelsKey, levels);
+    if (came2) write(levelsKey, levels);
     const stopReporting = reportSettings(
       "sound",
       () => ({ sound: { off: levels.off, effects: levels.effects, music: levels.music, voices: levels.voices, hum: levels.hum, echo: levels.echo, words: levels.words, nudge: levels.nudge } }),
@@ -24183,6 +24851,10 @@ ${e.o.says}`;
       },
       setAcoustics(acoustics2) {
         room3.set(cleanAcoustics(acoustics2).reverb);
+        changed();
+      },
+      async setAcousticsInTurns(acoustics2, turn2) {
+        await room3.setInTurns(cleanAcoustics(acoustics2).reverb, turn2);
         changed();
       },
       async decode(bytes) {
@@ -25095,10 +25767,10 @@ ${e.o.says}`;
     stays: 15
   };
   function keepComfort(o) {
-    const came = arrivedSettings();
-    let answered = came.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
-    let comfort = { ...loadComfort(), ...came.headset === "intense" ? INTENSE_COMFORT : came.headset === "casual" ? CASUAL_COMFORT : {}, ...came.turn !== void 0 ? { turnStep: came.turn } : {}, ...came.hand !== void 0 ? { moveHand: came.hand } : {}, ...came.narrow !== void 0 ? { narrow: came.narrow } : {}, ...came.fade !== void 0 ? { fade: came.fade } : {} };
-    if (came.turn !== void 0 || came.hand !== void 0 || came.narrow !== void 0 || came.fade !== void 0 || came.headset !== void 0) saveComfort(comfort);
+    const came2 = arrivedSettings();
+    let answered = came2.headset !== void 0 || hasComfort() || o.arrivedIntense === true;
+    let comfort = { ...loadComfort(), ...came2.headset === "intense" ? INTENSE_COMFORT : came2.headset === "casual" ? CASUAL_COMFORT : {}, ...came2.turn !== void 0 ? { turnStep: came2.turn } : {}, ...came2.hand !== void 0 ? { moveHand: came2.hand } : {}, ...came2.narrow !== void 0 ? { narrow: came2.narrow } : {}, ...came2.fade !== void 0 ? { fade: came2.fade } : {} };
+    if (came2.turn !== void 0 || came2.hand !== void 0 || came2.narrow !== void 0 || came2.fade !== void 0 || came2.headset !== void 0) saveComfort(comfort);
     reportSettings("hands", () => ({ turn: comfort.turnStep, hand: comfort.moveHand, narrow: comfort.narrow, fade: comfort.fade, ...answered ? { headset: isIntense(comfort) ? "intense" : "casual" } : {} }), (now) => {
       const patch = { ...now.headset === "intense" ? INTENSE_COMFORT : now.headset === "casual" ? CASUAL_COMFORT : {}, ...now.turn !== void 0 ? { turnStep: now.turn } : {}, ...now.hand !== void 0 ? { moveHand: now.hand } : {}, ...now.narrow !== void 0 ? { narrow: now.narrow } : {}, ...now.fade !== void 0 ? { fade: now.fade } : {} };
       if (now.headset !== void 0) answered = true;
@@ -25650,7 +26322,6 @@ ${e.o.says}`;
   // packages/sdk/src/paid-shown.ts
   var CHECKED_MOST = 512;
   function createPaidShown(o) {
-    const open3 = o.open ?? SELLING_OPEN;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const issuers = o.issuers;
     const checked = /* @__PURE__ */ new Map();
@@ -25675,12 +26346,7 @@ ${e.o.says}`;
         changed();
       }, Math.max(0, Math.min(2147e6, (ends - now()) * 1e3 + 50)));
     };
-    const paid2 = (thing) => {
-      if (!open3) return false;
-      const note = o.note(thing);
-      if (!note) return false;
-      return readThingForSale(note, thing, { ...issuers ? { issuers } : {}, ...o.platform ? { platform: o.platform } : {} }).ok;
-    };
+    const paid2 = (thing) => saysForSale(o.note(thing));
     const signed = (word, thing, holder) => {
       const k = `${holder}
 ${thing}
@@ -61812,14 +62478,14 @@ void main() {
   };
   function showsItems() {
     if (shown4 !== null) return shown4;
-    const came = arrivedSettings().items;
+    const came2 = arrivedSettings().items;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(ITEMS_KEY) ?? null;
     } catch {
     }
-    shown4 = came ?? kept3 !== "off";
-    if (came !== void 0) keep6(shown4);
+    shown4 = came2 ?? kept3 !== "off";
+    if (came2 !== void 0) keep6(shown4);
     reportSettings("items", () => ({ items: showsItems() }), (now) => void (now.items !== void 0 && now.items !== shown4 && setShowsItems(now.items)));
     return shown4;
   }
@@ -65028,6 +65694,99 @@ if (fuv.x <= 1.0) {
     if (!runs.includes(run2)) runs.push(run2);
   }
 
+  // packages/sdk/src/hyperspace.ts
+  var hyperspaceField = `
+      float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+      vec3 hyperspace(vec3 D, vec2 o, float axial, bool surrounding){
+        float into = abs(D.z) + 1e-4;
+        vec2 dxy = D.xy;
+        vec3 c = uBlue * 0.05;
+        float a = dot(dxy, dxy) + 1e-6;
+        for (int i = 0; i < 3; i++) {
+          if (float(i) >= uLayers) break;
+          float fi = float(i);
+          float R = 1.5 + fi * 0.75;
+          float b = dot(o, dxy);
+          float cc = dot(o, o) - R * R;
+          float t = (-b + sqrt(max(b * b - a * cc, 0.0))) / a;
+          vec2 q = o + dxy * t;
+          // Signed distance keeps the same particles continuous through the side view.
+          float w = surrounding ? axial + t * D.z : t * into;
+          float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
+          float N = 70.0 + fi * 40.0;
+          float cell = floor(ang * N);
+          float h = hash(cell + fi * 101.0);
+          float across = abs(fract(ang * N) - 0.5);
+          float line = 1.0 - smoothstep(0.0, 0.18, across);
+          float seg = fract(w * (0.07 + 0.05 * h) + uTime * (0.55 + 0.6 * h) + h * 9.0);
+          float streak = (1.0 - smoothstep(0.0, 0.42, seg)) * smoothstep(0.0, 0.03, seg) * step(0.35, h);
+          float fade = exp(-abs(w) * 0.045);
+          if (!surrounding) fade *= smoothstep(0.0, 1.2, w);
+          vec3 tint = mix(uBlue * 1.25, vec3(0.85, 0.94, 1.0), streak * streak * 0.6 + 0.1 * h);
+          c += tint * line * streak * fade * (1.1 - fi * 0.22);
+          // Diffuse blue light only. No opaque surface at the particle radii.
+          c += uBlue * 0.05 * fade * (1.0 - fi * 0.3);
+        }
+        // Far away, down the axis: a dark heart with a few still stars.
+        float far = 1.0 - smoothstep(0.0, 0.35, length(dxy) / into);
+        vec2 sp = D.xy / into * 45.0;
+        vec2 sc = floor(sp);
+        float star = step(0.9, hash(sc.x + sc.y * 57.0)) * (1.0 - smoothstep(0.0, 0.12, length(fract(sp) - 0.5)));
+        c = mix(c, vec3(0.0, 0.005, 0.02) + star * vec3(0.55, 0.7, 1.0) * 0.5, far * 0.85);
+        return c;
+      }`;
+
+  // packages/sdk/src/stars.ts
+  var FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 ray;
+uniform vec3 front, eye, uBlue;
+uniform float uTime, uLayers, opening;
+out vec4 colour;
+${hyperspaceField}
+void main() {
+  vec3 v = normalize(ray);
+  vec3 right = vec3(-front.z, 0.0, front.x);
+  vec3 D = vec3(dot(v, right), v.y, dot(v, front));
+  float alpha = 1.0;
+  if (opening > 0.0) alpha = smoothstep(-min(0.16, 0.3 * opening), 0.0, 1.0 - D.z - 2.16 * opening * opening);
+  vec3 c = hyperspace(D, vec2(dot(eye, right), eye.y), dot(eye, front), true);
+  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  colour = vec4(c * alpha, alpha);
+}`;
+
+  // packages/sdk/src/reduced-motion.ts
+  var reducedMotionQuery = null;
+  function prefersReducedMotion() {
+    try {
+      if (typeof matchMedia !== "function") return false;
+      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
+      return reducedMotionQuery.query.matches;
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/sdk/src/arrive.ts
+  var ARRIVAL_CHARS = 16 * 1024;
+  var came = (() => {
+    const no6 = { immersive: false };
+    try {
+      if (typeof location === "undefined" || typeof location.hash !== "string") return no6;
+      const value = new URLSearchParams(location.hash.slice(1)).get("nswp");
+      if (!value || value.length > ARRIVAL_CHARS) return no6;
+      const bytes = Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const json = JSON.parse(new TextDecoder().decode(bytes));
+      if (typeof json?.v !== "string" || !json.v.startsWith("nswp/arrival/")) return no6;
+      const motion = json.settings?.motion;
+      return { immersive: json.immersive === true, ...typeof motion === "boolean" ? { motion } : {} };
+    } catch {
+      return no6;
+    }
+  })();
+  var STARS_TURN = { afterMs: 90, waitMs: 100, againMs: 20 };
+  var turnAt = -STARS_TURN.afterMs;
+
   // packages/sdk/src/batch-put.ts
   function batchPut(a, o, v2) {
     const f = Math.fround(v2);
@@ -65160,7 +65919,7 @@ void main() {
 }
 `
   );
-  var FRAGMENT = (
+  var FRAGMENT2 = (
     /* glsl */
     `
 uniform sampler2D atlas;
@@ -65206,7 +65965,7 @@ void main() {
         name: "nswp label atlas",
         uniforms,
         vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
+        fragmentShader: FRAGMENT2,
         depthTest: (state.flags & 1) !== 0,
         depthWrite: (state.flags & 2) !== 0,
         transparent: (state.flags & 4) !== 0,
@@ -66689,11 +67448,11 @@ void main() {
     const landedFns = /* @__PURE__ */ new Set();
     const landings = [];
     const hitsSeen = { kept: 0, dropped: 0, late: 0, again: 0, away: 0, muted: 0, unknown: 0 };
-    const toldLanded = (came) => {
-      landings.push({ ...came, object: came.object ? `${came.object.type}:${came.object.name}` : null });
+    const toldLanded = (came2) => {
+      landings.push({ ...came2, object: came2.object ? `${came2.object.type}:${came2.object.name}` : null });
       if (landings.length > 16) landings.shift();
-      o.onLanded?.(came);
-      for (const fn of landedFns) fn(came);
+      o.onLanded?.(came2);
+      for (const fn of landedFns) fn(came2);
     };
     const headMiddle = (eyes, turn2) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new Quaternion()));
     const partOf = (thing, middle) => {
@@ -67554,9 +68313,9 @@ void main() {
   };
   function drawnAtOwnSize() {
     if (ownSizeOn !== null) return ownSizeOn;
-    const came = arrivedSettings().ownSize;
-    ownSizeOn = came ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
-    if (came !== void 0) ownSizeStore(OWN_SIZE_KEY, came ? null : "off");
+    const came2 = arrivedSettings().ownSize;
+    ownSizeOn = came2 ?? ownSizeStored(OWN_SIZE_KEY) !== "off";
+    if (came2 !== void 0) ownSizeStore(OWN_SIZE_KEY, came2 ? null : "off");
     reportSettings(
       "ownSize",
       () => ownSizeOn === false ? { ownSize: false } : {},
@@ -67583,8 +68342,8 @@ void main() {
   function keptSize() {
     if (!drawnAtOwnSize()) return null;
     if (ownSizeKept !== void 0) return ownSizeKept;
-    const came = arrivedSettings().size;
-    if (came && typeof came === "object") return ownSizeKept = came;
+    const came2 = arrivedSettings().size;
+    if (came2 && typeof came2 === "object") return ownSizeKept = came2;
     try {
       const kept3 = JSON.parse(ownSizeStored(SIZE_KEY) ?? "null");
       ownSizeKept = kept3 && typeof kept3.eye === "number" && typeof kept3.reach === "number" ? { eye: kept3.eye, reach: kept3.reach, sitting: kept3.sitting === true } : null;
@@ -67804,14 +68563,14 @@ void main() {
   };
   function showsModels() {
     if (showing !== null) return showing;
-    const came = arrivedSettings().models;
+    const came2 = arrivedSettings().models;
     let kept3 = null;
     try {
       kept3 = globalThis.localStorage?.getItem(MODELS_KEY) ?? null;
     } catch {
     }
-    showing = came ?? kept3 !== "off";
-    if (came !== void 0) keepModels(showing);
+    showing = came2 ?? kept3 !== "off";
+    if (came2 !== void 0) keepModels(showing);
     reportSettings("models", () => ({ models: showsModels() }), (now) => void (now.models !== void 0 && now.models !== showing && setShowsModels(now.models)));
     return showing;
   }
@@ -68172,6 +68931,8 @@ void main() {
     return Math.sqrt(sum / samples.length);
   }
   function createPresence(d) {
+    const paidThings = d.paid ?? (d.items?.note ? createPaidShown({ note: (thing) => d.items.note(thing), cancelled: createCancelled() }) : void 0);
+    const ownPaid = d.ownPaid ?? ((item) => paidThings?.paid(item) ? { proof: null } : null);
     const rulesNow = () => d.worldRules?.() ?? pageRules();
     const takeRules = () => {
       const now = rulesNow();
@@ -68297,14 +69058,14 @@ void main() {
     let myHat = null;
     let wearTurn = Promise.resolve();
     const told = (item) => {
-      const paid2 = item ? d.ownPaid?.(item) : null;
+      const paid2 = item ? ownPaid(item) : null;
       if (!paid2) return item;
       return paid2.proof && d.showsBought?.() !== false ? item : "";
     };
     const sayProofs = () => {
       const proofs = [];
       for (const item of [mine, myHat?.item ?? ""]) {
-        const paid2 = item ? d.ownPaid?.(item) : null;
+        const paid2 = item ? ownPaid(item) : null;
         if (paid2?.proof && told(item)) proofs.push(paid2.proof);
       }
       session2?.setProofs(proofs);
@@ -68609,7 +69370,7 @@ void main() {
       if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
       if (!described || a.heldItem !== item || !canBeHeld(described) || described.use === "granted") return;
-      if (d.paid && !d.paid.shows(a.member, item)) return;
+      if (paidThings && !paidThings.shows(a.member, item)) return;
       if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
       const model2 = await d.items.model(described, a.tints);
       if (a.heldItem !== item) return;
@@ -68663,7 +69424,7 @@ void main() {
       if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
       if (!described || a.wornSaid !== said3 || !canBeWorn(described) || described.use === "granted") return;
-      if (d.paid && !d.paid.shows(a.member, item)) return;
+      if (paidThings && !paidThings.shows(a.member, item)) return;
       if (a.member.guestAccount && (rulesNow().guestItems === false || !described.guests)) return;
       const got = await d.items.worn(described, cleanTints(described, said3.tints));
       if (!got.ok || a.wornSaid !== said3 || !avatars.has(a.member.pubkey)) return;
@@ -68672,12 +69433,12 @@ void main() {
       changed();
     };
     const regatePaid = (a) => {
-      if (!a || !d.paid) return;
-      if (a.heldItem && d.paid.paid(a.heldItem) && d.paid.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
+      if (!a || !paidThings) return;
+      if (a.heldItem && paidThings.paid(a.heldItem) && paidThings.shows(a.member, a.heldItem) !== !!a.held) void showHeld(a, a.heldItem);
       const worn = a.wornSaid;
-      if (worn?.item && d.paid.paid(worn.item) && d.paid.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
+      if (worn?.item && paidThings.paid(worn.item) && paidThings.shows(a.member, worn.item) !== !!a.worn) void showWorn(a, worn);
     };
-    d.paid?.onChange(() => {
+    paidThings?.onChange(() => {
       for (const a of avatars.values()) regatePaid(a);
     });
     d.items?.onChange?.((coordinate2) => {
@@ -70000,7 +70761,7 @@ void main() {
             hatDrawn: !!a.worn && isDocent(a.figure) && a.figure.worn === a.worn.model && a.worn.model.visible,
             // How many proofs they showed beside paid things, and whether what they wear may be drawn on them: for tests.
             proofs: a.member.proofs?.length ?? 0,
-            wornShown: a.wornSaid?.item && d.paid ? { paid: d.paid.paid(a.wornSaid.item), shows: d.paid.shows(a.member, a.wornSaid.item) } : null,
+            wornShown: a.wornSaid?.item && paidThings ? { paid: paidThings.paid(a.wornSaid.item), shows: paidThings.shows(a.member, a.wornSaid.item) } : null,
             // The size they said, and the size their Docent is drawn at now (eased toward it): for tests.
             size: a.member.size ?? null,
             drawnSize: isDocent(a.figure) ? a.figure.size : null,
@@ -70086,10 +70847,11 @@ void main() {
     };
     presence = createPresence({
       // Paid things others hold or wear: drawn only beside a proof that checks out, the same as in the Three.js kit
-      // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof. Closed while the
-      // kit's SELLING_OPEN is false, as all selling is: then every thing is drawn as always.
+      // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof.
       // And this visitor's own: said to the room only with its proof, and not at all where they don't show what they bought.
-      ...SELLING_OPEN ? { paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled(), open: true }), ownPaid: (item) => ownSelling?.own(item) ?? null, showsBought } : {},
+      paid: createPaidShown({ note: (thing) => engineItemStore().note(thing), cancelled: createCancelled() }),
+      ownPaid: (item) => ownSelling?.own(item) ?? null,
+      showsBought,
       // An engine draws the shapes it is handed (engine-people.ts): the simple figure's, unless its add-on said it draws
       // the Docent (`people({ docent: true })`, docs/plans/godot-docent.md). Asked each time someone is dressed.
       get figure() {
@@ -70484,36 +71246,6 @@ void main() {
     controls2.add(...vrWalletActions(controls2), ...vrFilesActions(controls2));
   }
 
-  // packages/sdk/src/reloaded.ts
-  var RELOADED_KEY = "nswp:reloaded";
-  var RELOADED_SEC = 60;
-  var secondsNow = () => Math.floor(Date.now() / 1e3);
-  function takeReloaded(path, o = {}) {
-    try {
-      const storage = o.storage === void 0 ? sessionStorage : o.storage;
-      const kept3 = storage?.getItem(RELOADED_KEY);
-      if (kept3 == null) return false;
-      storage.removeItem(RELOADED_KEY);
-      const mark = JSON.parse(kept3);
-      return mark?.path === path && typeof mark.at === "number" && Math.abs((o.now ?? secondsNow)() - mark.at) <= RELOADED_SEC;
-    } catch {
-      return false;
-    }
-  }
-  var reloadedFromAround = typeof window !== "undefined" && typeof location !== "undefined" && window.parent !== window && takeReloaded(location.pathname);
-
-  // packages/sdk/src/stay.ts
-  var STAY_BACK_SEC = 30 * 60;
-  function wasRefreshed() {
-    if (reloadedFromAround) return true;
-    try {
-      const nav = performance.getEntriesByType("navigation")[0];
-      return nav?.type === "reload";
-    } catch {
-      return false;
-    }
-  }
-
   // packages/sdk/src/ui/lent-tab.ts
   var LENT = "lent:";
   var OPENS_WITHIN_MS = 5e3;
@@ -70737,14 +71469,14 @@ void main() {
   var unseen2 = null;
   function arrivesUnseen() {
     if (unseen2 !== null) return unseen2;
-    const came = arrivedSettings().unseen;
+    const came2 = arrivedSettings().unseen;
     let kept3 = null;
     try {
       kept3 = localStorage.getItem(UNSEEN_KEY);
     } catch {
     }
-    unseen2 = came ?? kept3 === "1";
-    if (came !== void 0) keepUnseen(unseen2);
+    unseen2 = came2 ?? kept3 === "1";
+    if (came2 !== void 0) keepUnseen(unseen2);
     reportSettings("unseen", () => ({ unseen: arrivesUnseen() }), (now) => void (now.unseen !== void 0 && now.unseen !== unseen2 && setArrivesUnseen(now.unseen)));
     return unseen2;
   }
@@ -70940,7 +71672,8 @@ void main() {
     ...item.faint ? { faint: true } : {},
     ...onBar ? { bar: true } : {},
     ...item.kind === "copy" ? { copy: item.copy ?? "" } : {},
-    ...item.kind === "file" ? { accept: [...item.accept ?? []] } : {}
+    ...item.kind === "file" ? { accept: [...item.accept ?? []] } : {},
+    ...item.kind === "line" && item.progress !== void 0 ? { progress: item.progress } : {}
   });
   var cardOf = (card) => ({
     title: card.title,
@@ -71643,77 +72376,6 @@ void main() {
     c.fill();
   }
 
-  // packages/sdk/src/ui/sheet-look.ts
-  var SHEET_LOOK = {
-    /** The menu's words: 13 px, 1.35 lines apart. An icon is 1.55 times the words, drawn with lines 1.6 wide (of 24). */
-    text: { size: 13, line: 1.35, icon: 1.55, iconLine: 1.6, family: 'ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif', mono: 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace' },
-    /** Glass: its fill and its edge. */
-    glass: { fill: 0.7, edge: 0.34 },
-    /**
-     * The sheet. At a desk (`desk`, at least that wide and high) it is `wide` across, in two columns; else `narrow`,
-     * in one. It is at most `tall` high, or that share of the screen. Its top edge is lit by a line, glowing.
-     */
-    sheet: { wide: 780, narrow: 480, desk: { width: 900, height: 560 }, side: 20, deskSide: 40, tall: { desk: 780, deskShare: 74, narrow: 640, narrowShare: 70 }, corners: [22, 22, 12, 12], top: { line: 2, glow: 16 } },
-    /** The strip of tabs: its room, and each tab. A tab brought into sight is kept `clear` of the arrows at the ends. */
-    tabs: { pad: [12, 12, 0], gap: 4, clear: 46, more: { width: 40, inset: 9, fade: 45 }, tab: { pad: [9, 13, 8], gap: 7, corners: 14, under: 2, ink: 0.72, on: 0.1 } },
-    /** The list of rows under the strip: its gap, its room, and the line over it. */
-    /** The list of rows; where more of it is above or below what shows, that edge fades into the glass over `fade`. */
-    rows: { gap: 6, pad: 12, line: 0.22, fade: 28 },
-    /**
-     * What a hand points at in a headset, whatever it is (a tab, a row, a key): a light in the colour of the words, round
-     * it and over it, as the pointer's own dot is. Never in the accent, which says what is open or on.
-     */
-    aimed: { fill: 0.2, edge: 0.95, line: 2 },
-    /** A row to press. */
-    row: { height: 46, pad: [8, 12], corners: 10, gap: 12, edge: 0.12, fill: 0.03, hoverFill: 0.13, hoverEdge: 0.7, onEdge: 0.8, primaryFill: 0.26, primaryEdge: 0.85, primaryWeight: 650, state: 0.86, stateInk: 0.6, detail: 0.82, detailAt: 2, detailInk: 0.68 },
-    /**
-     * A row that waits, or says what came of it (row-now.ts): its words closer to its edges, so that two lines and two
-     * buttons fit the height the row had. The buttons go under the words where less than `words` is left for those.
-     */
-    now: { pad: 5, words: 140, weight: 650, line: 0.45, done: "#4fd18b", unknown: "#ffb454", off: 0.4, button: { height: 32, padX: 10, gap: 6, under: 6, corners: 9 } },
-    /** A line to read. */
-    line: { pad: [4, 12], gap: 12, dim: 0.55, iconDim: 0.55, iconAt: 1 },
-    /** A row typed into: a box and its button, and a line under them. */
-    field: { pad: [8, 12], gap: [6, 8], box: 40, boxPad: [6, 10], boxCorners: 8, boxEdge: 0.25, boxGlass: 0.6, buttonPad: [6, 14], to: 0.86, toInk: 0.6 },
-    /**
-     * A field while it is written in, in a headset: what it is for and two small buttons over it (`head`), then its box
-     * across the whole row, its words `text` large, `most` lines of them.
-     */
-    writing: { head: 30, gap: 6, says: 0.8, text: 1.4, pad: [9, 12], most: 4, button: { height: 28, padX: 11, corners: 8, text: 0.93 } },
-    /** The keys under it, on the same sheet: eleven across, each a row to press; `letter` for a single letter or sign. */
-    keys: { pad: [10, 10, 12], gap: 5, across: 11, height: 40, corners: 9, letter: 1.5, word: 1, second: 0.86 },
-    /** A song's bar: its words, the bar, and where it is. */
-    slide: { pad: [8, 12], gap: [4, 12], bar: 28, time: 0.86, timeInk: 0.7, onEdge: 0.5 },
-    /** A row that takes a file, and the line under it. */
-    takes: { gap: 4, to: 0.86, toInk: 0.6 },
-    /** Choices of colour: small doorways in a row. */
-    swatches: { gap: [6, 4], pad: [4, 2, 8] },
-    swatch: { width: 66, gap: 6, text: 0.86, ink: 0.8, arch: [38, 44], corners: [19, 5], sill: [46, 2], sillAt: -3, sillInk: 0.25 },
-    /** Things with pictures, side by side: each at least `min` wide at a desk, `narrowMin` on a phone. */
-    tiles: { min: 112, narrowMin: 104, gap: 8, pad: [2, 0, 4] },
-    tile: { pad: [8, 6, 9], gap: 4, corners: [14, 8], text: 0.9, line: 1.2, ink: 0.85, glow: 0.13, letter: 1.9, mark: { size: 24, inset: 6, corners: 8, icon: 15, glass: 0.85, edge: 0.55 } },
-    /** A card at the head of a tab: who, or what, it is about. */
-    card: { pad: 12, corners: [16, 8], face: 56, gap: [3, 12], edge: 0.45, fill: 0.07, title: 1.15, tag: 0.76, keyline: 0.9, quote: 7, thing: 200 },
-    /** A world's own part of a tab, under its name. */
-    from: { top: 6, padX: 12, text: 0.82, ink: 0.55 },
-    /** A tab's note. */
-    note: { pad: [4, 12, 0, 12], inset: 12, text: 0.95, edge: 0.6, ink: 0.78 },
-    /** The strip a said line has in the sheet, above its foot: `before`, one line high and `pad` more, then `after`. */
-    says: { before: 6, pad: 18, after: 8 },
-    /** The foot: keep this tab on the bar, and Close. */
-    foot: { pad: [0, 12, 12], gap: 10, pin: { pad: [7, 12], corners: 10, text: 0.93, icon: 16, gap: 7, edge: 0.22, ink: 0.82 }, close: { height: 38, padX: 14, corners: 10, edge: 0.22 } },
-    /** The bar of things at hand: its keys, each a small doorway on a sill. */
-    bar: { corners: [20, 10], pad: [12, 14, 8], gap: 10, more: 30, theirs: 0.2 },
-    key: { width: 62, gap: 7, arch: [52, 54], corners: [26, 7], sill: [60, 2], sillAt: -4, name: 0.84, line: 1.2, ink: 0.82, fill: 0.08, edge: 0.42, sillInk: 0.28, hoverFill: 0.2, onFill: 0.26 }
-  };
-  var alpha = (a) => String(a).replace(/^0\./, ".");
-  var lengths = (p) => p.map((n) => n ? `${n}px` : "0").join(" ");
-  var FAINT_KEY = 0.45;
-  var scrollMore = (scroll, room3, content) => {
-    const most = Math.max(0, content - room3);
-    return { above: most > 0.5 && scroll > 0.5, below: most > 0.5 && scroll < most - 0.5 };
-  };
-
   // packages/sdk/src/ui/tabs-whole.ts
   function wholeTabsBand(tabs, scroll, width, more, arrow) {
     let from = 0;
@@ -71726,6 +72388,10 @@ void main() {
     if (from < 0) from = 0;
     const whole2 = tabs.some((t) => t.x - scroll >= from && t.x - scroll + t.w <= to);
     return whole2 ? { from, to } : { from: 0, to: width };
+  }
+  function tabMovedAway(was, now) {
+    const slid = !!was && (now.at > was.at + 1 || now.at < was.at - 1 && !now.end);
+    return !!was && !slid && was.seen && !now.seen && was.id === now.id && (was.x !== now.x || was.w !== now.w || was.wide !== now.wide);
   }
   function wholeTabShown(t, scroll, band) {
     const x = t.x - scroll;
@@ -72163,6 +72829,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .line svg { flex: none; margin-top: ${SHEET_LOOK.line.iconAt}px; opacity: ${alpha(SHEET_LOOK.line.iconDim)}; }
 .line.on { color: rgb(var(--ink)); }
 .line.on svg { opacity: 1; color: rgb(var(--accent)); }
+/* How far something is: a bar under the words, only to be seen. */
+.line.far { flex-wrap: wrap; row-gap: ${SHEET_LOOK.far.gap}px; }
+.line.far > span { flex: 1; min-width: 0; }
+.line.far .track { flex: 0 0 100%; height: ${SHEET_LOOK.far.bar}px; border-radius: ${SHEET_LOOK.far.bar / 2}px; overflow: hidden; background: rgba(var(--ink), ${alpha(SHEET_LOOK.far.track)}); }
+.line.far .track i { display: block; height: 100%; width: calc(var(--f, 0) * 100%); border-radius: inherit; background: rgb(var(--accent)); transition: width .3s ease-out; }
+.line.far.unknown .track i { width: 30%; animation: loading-run 4s ease-in-out infinite; }
+:host(:not(.moving)) .line.far.unknown .track i { width: 100%; border-radius: 0; opacity: ${SHEET_LOOK.far.still}; background: repeating-linear-gradient(90deg, rgb(var(--accent)) 0 ${SHEET_LOOK.far.dash[0]}px, transparent ${SHEET_LOOK.far.dash[0]}px ${SHEET_LOOK.far.dash[0] + SHEET_LOOK.far.dash[1]}px); }
 /* The chat's pane and nothing else, for a world whose client has the menu. */
 :host(.chat-only) :is(.corner, .id, .menu, .quiet, .as, .full, .says, .sheet, .low) { display: none !important; }
 .row .grow { flex: 1; min-width: 0; }
@@ -72350,7 +73023,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 /* On a narrow screen the place's name and the menu take the top row: it stands just under them. */
 @media (max-width: 760px) { .as { top: calc(max(12px, env(safe-area-inset-top)) + 60px * var(--s)); } }
 
-/* ---- one moment of motion: things arrive. Nothing loops. */
+/* ---- one moment of motion: things arrive. Nothing loops, but the light on a bar that can't say how far (.loading, .far). */
 @keyframes say-in { from { opacity: 0; transform: translateX(-8px); } }
 @keyframes chat-in { from { opacity: 0; transform: translateX(8px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -72508,7 +73181,36 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const tabbar = el("div", { class: "tabbar" }, tabsBack, tabs, tabsOn);
     let tabsShowing = "";
     let cardShown = "";
+    let tabStood = null;
+    const openTab = () => tabs.querySelector('[aria-selected="true"]');
+    const bringTab = (chosen) => {
+      const clear = SHEET_LOOK.tabs.clear;
+      const left = chosen.offsetLeft - clear;
+      const right = chosen.offsetLeft + chosen.offsetWidth + clear - tabs.clientWidth;
+      if (tabs.scrollLeft > left) tabs.scrollLeft = Math.max(0, left);
+      else if (tabs.scrollLeft < right) tabs.scrollLeft = right;
+    };
     const tendTabs = () => {
+      const band = markTabs();
+      const chosen = openTab();
+      if (!chosen || !tabs.clientWidth) return;
+      const at = { x: chosen.offsetLeft, w: chosen.offsetWidth };
+      const stands = (band2) => ({
+        id: chosen.dataset.tab ?? "",
+        ...at,
+        wide: tabs.clientWidth,
+        at: tabs.scrollLeft,
+        end: tabs.scrollLeft >= tabs.scrollWidth - tabs.clientWidth - 1,
+        seen: wholeTabShown(at, tabs.scrollLeft, band2)
+      });
+      const now = stands(band);
+      const away = tabMovedAway(tabStood, now);
+      tabStood = now;
+      if (!away) return;
+      bringTab(chosen);
+      tabStood = stands(markTabs());
+    };
+    const markTabs = () => {
       const most = tabs.scrollWidth - tabs.clientWidth;
       tabsBack.hidden = tabs.scrollLeft <= 6;
       tabsOn.hidden = most <= 6 || tabs.scrollLeft >= most - 6;
@@ -72516,13 +73218,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!more.left && !more.right) {
         tabs.style.removeProperty("mask-image");
         tabs.style.removeProperty("-webkit-mask-image");
-        return;
+        return { from: 0, to: tabs.clientWidth };
       }
       const all = [...tabs.children].filter((c) => c instanceof HTMLElement && c.classList.contains("tab"));
       const band = wholeTabsBand(all.map((c) => ({ x: c.offsetLeft, w: c.offsetWidth })), tabs.scrollLeft, tabs.clientWidth, more, SHEET_LOOK.tabs.more.width);
       const mask = `linear-gradient(90deg, transparent ${band.from}px, #000 ${band.from}px, #000 ${band.to}px, transparent ${band.to}px)`;
       tabs.style.setProperty("mask-image", mask);
       tabs.style.setProperty("-webkit-mask-image", mask);
+      return band;
     };
     const slideTabs = (by) => tabs.scrollBy({ left: by * Math.max(120, tabs.clientWidth * 0.6), behavior: controls2.theme.motion ? "smooth" : "auto" });
     tabsBack.addEventListener("click", () => slideTabs(-1));
@@ -73745,14 +74448,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const bring = showing2 !== tabsShowing;
       tabsShowing = showing2;
       requestAnimationFrame(() => {
-        const chosen = tabs.querySelector('[aria-selected="true"]');
-        if (bring && open3 && chosen) {
-          const clear = 46;
-          const left = chosen.offsetLeft - clear;
-          const right = chosen.offsetLeft + chosen.offsetWidth + clear - tabs.clientWidth;
-          if (tabs.scrollLeft > left) tabs.scrollLeft = Math.max(0, left);
-          else if (tabs.scrollLeft < right) tabs.scrollLeft = right;
-        }
+        const chosen = openTab();
+        if (bring && open3 && chosen) bringTab(chosen);
         tendTabs();
       });
       const current = view2.sections.find((s) => s.id === section);
@@ -73804,6 +74501,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       };
       const drawFile = (item, whose) => el("div", { class: "takes" }, drawRow(item), whose ? el("p", { class: "to" }, `The file you choose goes to ${whose}.`) : null);
       const drawLine = (item) => el("p", { class: `line ${item.on ? "on" : "off"}` }, icon(item.icon), el("span", {}, item.label));
+      const drawFar = (item, at2) => {
+        const make = () => el("div", { class: "line", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, icon(item.icon), el("span"), el("div", { class: "track" }, el("i")));
+        const row = measuringOnly ? make() : kept3.keep(JSON.stringify(["far", item.id, item.icon]), make);
+        row.className = `line far ${item.on ? "on" : "off"}${at2 === null ? " unknown" : ""}`;
+        row.setAttribute("aria-label", item.label);
+        if (at2 === null) row.removeAttribute("aria-valuenow");
+        else row.setAttribute("aria-valuenow", String(Math.round(at2 * 100)));
+        row.style.setProperty("--f", String(at2 ?? 0));
+        const words2 = row.querySelector("span");
+        if (words2.textContent !== item.label) words2.textContent = item.label;
+        return row;
+      };
       const lay = (items2) => {
         const laid2 = [];
         let run2 = null;
@@ -73818,7 +74527,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const alone = now2 && ALONE.has(item.kind) ? keepRow(item, () => drawNow(item, now2)) : ((kind) => {
             switch (kind) {
               case "line":
-                return keepRow(item, () => drawLine(item));
+                return item.progress !== void 0 ? drawFar(item, item.progress) : keepRow(item, () => drawLine(item));
               case "field":
                 return drawField(item, view2.title);
               case "file":
@@ -75283,7 +75992,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       } else if (item.kind === "line") {
         const icon2 = item.icon ? SHEET_LOOK.text.icon * S * scale : 0;
         const lines = wrapWords2(m, item.label, font(scale), inner - 2 * SHEET_LOOK.line.pad[1] - (icon2 ? icon2 + SHEET_LOOK.line.gap : 0));
-        full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon2 ? SHEET_LOOK.line.iconAt + icon2 : 0) });
+        full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * SHEET_LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon2 ? SHEET_LOOK.line.iconAt + icon2 : 0) + (item.progress !== void 0 ? SHEET_LOOK.far.gap + SHEET_LOOK.far.bar : 0) });
       } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
         const F = SHEET_LOOK.field;
         full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + SHEET_LOOK.writing.head + SHEET_LOOK.writing.gap + writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
@@ -75485,6 +76194,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function tabsBand(L2) {
     return wholeTabsBand(L2.tabs, L2.tabsScroll, L2.width, L2.more, 1 + SHEET_LOOK.tabs.more.width);
+  }
+  function openTabStands(L2) {
+    const t = L2.tabs.find((x) => x.id === `tab:${L2.section?.id}`);
+    return t ? { id: t.id, x: t.x, w: t.w, wide: L2.width, at: L2.tabsScroll, end: !L2.more.right, seen: wholeTabShown(t, L2.tabsScroll, tabsBand(L2)) } : null;
   }
   function boxAt(L2, id2, rowsScroll) {
     const tab = L2.tabs.find((t) => t.id === id2);
@@ -75952,6 +76665,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const left = b.x + L2.pad[1] + (item.icon ? icon2 + L2.gap : 0);
         if (item.icon) iconAt(g, item.icon, b.x + L2.pad[1], b.y + L2.pad[0] + L2.iconAt, icon2, on4 ? acc(1) : ink(L2.iconDim * L2.dim));
         (b.lines ?? []).forEach((line3, i) => textAt(line3, left, b.y + L2.pad[0] + i * S * scale * LH, font(scale), on4 ? ink(1) : ink(L2.dim), false));
+        if (item.progress === void 0) return;
+        const wide = b.w - 2 * L2.pad[1];
+        const y = b.y + b.h - L2.pad[0] - SHEET_LOOK.far.bar;
+        box(b.x + L2.pad[1], y, wide, SHEET_LOOK.far.bar, SHEET_LOOK.far.bar / 2);
+        g.fillStyle = ink(SHEET_LOOK.far.track);
+        g.fill();
+        const lit = litProgress(item.progress, view2.theme.motion);
+        if (lit.to <= lit.from) return;
+        if (lit.dashed) {
+          const [dash, apart] = SHEET_LOOK.far.dash;
+          g.fillStyle = acc(lit.strength);
+          for (let x = 0; x < wide; x += dash + apart) g.fillRect(b.x + L2.pad[1] + x, y, Math.min(dash, wide - x), SHEET_LOOK.far.bar);
+          return;
+        }
+        box(b.x + L2.pad[1] + wide * lit.from, y, Math.max(SHEET_LOOK.far.bar, wide * (lit.to - lit.from)), SHEET_LOOK.far.bar, SHEET_LOOK.far.bar / 2);
+        g.fillStyle = acc(lit.strength);
+        g.fill();
         return;
       }
       case "field": {
@@ -76330,7 +77060,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (opts.shown && !opts.shown()) return false;
         const view2 = headsetBar(controls2.view());
         if (!view2.sections.some((s) => s.id === d.section)) d.section = view2.sections[0]?.id ?? "";
-        const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i) });
+        const slid = (s) => ({ ...s, items: s.items.map((i) => i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view2.theme.motion).from } : i) });
         const now = saidNow();
         const section = view2.sections.find((s) => s.id === d.section);
         const w = d.writing;
@@ -76384,7 +77114,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
             shownTab = d.section;
           } else {
-            sheetLayout = laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...w ? { writing: w } : {}, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
+            const lay = (bring) => laySheet(view2, d.section, { measure, width: opts.width ?? SHEET_LOOK.sheet.wide, most: opts.most ?? SHEET_LOOK.sheet.tall.desk, title: view2.title, tabsScroll: d.tabsScroll, bring, ...w ? { writing: w } : {}, ...now ? { says: now, ...saysMore() ? { saysMore: true } : {} } : {} });
+            const stood = shownTab === d.section && sheetLayout && !sheetLayout.workspace ? openTabStands(sheetLayout) : null;
+            sheetLayout = lay(d.section !== shownTab);
+            const stands = openTabStands(sheetLayout);
+            if (stands && tabMovedAway(stood, stands)) sheetLayout = lay(true);
             const waits = JSON.stringify((section?.items ?? []).flatMap((i) => i.now ? [i.id, i.now.is] : []));
             if (waits !== waitsFor && d.section === shownTab && !nowPressed && Math.abs(sheetLayout.rowsContent - contentWas) > 1) hold.moved();
             if (waits !== waitsFor) nowPressed = false;
@@ -77211,7 +77945,15 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/selling.ts
   var LOOK_AGAIN_MS = [4e3, 1e4, 2e4, 4e4, 9e4];
+  var ASK_AGAIN_MS = [5e3, 15e3, 45e3, 12e4];
   var UNSURE = "That didn't finish. If you did pay, press Buy again: what you paid is looked for first, and you see what is left to pay before anything goes.";
+  var NOT_SOLD_HERE = "This world can't sell this yet.";
+  var NOT_LOOKED = `Couldn't look for it just now. Press "Look again" in a moment.`;
+  var SALE_WAITS = {
+    "sign-in": "This is for sale. Sign in if you have it already.",
+    again: "Couldn't check whether you have this. Trying again.",
+    press: "Couldn't check whether you have this. Press Check again."
+  };
   function salePrice(thing) {
     const sats = `${thing.sats.toLocaleString("en-US")} sat${thing.sats === 1 ? "" : "s"}`;
     if (thing.term === null) return sats;
@@ -77223,13 +77965,24 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const got = await signer.buy(thing);
     return got ? { is: "bought", delivery: null, ...got, proof: got.proof ?? null } : { is: "unanswered" };
   };
+  var haveFrom = async (signer, thing) => {
+    try {
+      if (signer.haveAnswer) return await signer.haveAnswer(thing);
+      const got = await signer.have(thing);
+      return got ? { is: "yours", ...got, proof: got.proof ?? null } : { is: "none" };
+    } catch {
+      return { is: "unanswered" };
+    }
+  };
   function createSelling(o) {
     const open3 = o.open ?? SELLING_OPEN;
     const now = o.now ?? (() => Math.floor(Date.now() / 1e3));
     const answered = /* @__PURE__ */ new Map();
-    const asking = /* @__PURE__ */ new Set();
+    const asking = /* @__PURE__ */ new Map();
+    const silent = /* @__PURE__ */ new Map();
     const unfinished = /* @__PURE__ */ new Map();
     const unsure = /* @__PURE__ */ new Map();
+    const none = /* @__PURE__ */ new Set();
     const listeners = /* @__PURE__ */ new Set();
     const changed = () => {
       for (const fn of [...listeners]) {
@@ -77246,6 +77999,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const read6 = readThingForSale(note, thing, { ...o.issuers ? { issuers: o.issuers } : {}, ...o.platform ? { platform: o.platform } : {} });
       return read6.ok ? read6.thing : null;
     };
+    const sold = (thing) => saysForSale(o.note(thing));
     const check2 = (thing, event) => {
       const me = o.me();
       if (!event || !me) return null;
@@ -77253,26 +78007,45 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return r.ok ? { until: r.receipt.expiresAt } : null;
     };
     const key = (thing) => `${o.me() ?? ""} ${thing}`;
-    const ask = (thing) => {
+    const waits = (k) => {
+      if (!o.me()) return "sign-in";
+      const s = silent.get(k);
+      return !s ? null : s.timer || asking.has(k) ? "again" : "press";
+    };
+    const ask = (thing, atOnce = false) => {
       const signer = o.signer();
       const k = key(thing);
-      if (!signer || !o.me() || answered.has(k) || asking.has(k)) return;
-      asking.add(k);
-      void signer.have(thing).then((r) => answered.set(k, r ? { event: r.event, proof: r.proof ?? null } : null), () => answered.set(k, null)).finally(() => {
-        asking.delete(k);
-        changed();
-      });
+      if (!signer || !o.me() || answered.get(k) || asking.has(k) || !atOnce && (answered.has(k) || silent.has(k))) return;
+      clearTimeout(silent.get(k)?.timer ?? void 0);
+      asking.set(
+        k,
+        haveFrom(signer, thing).then((r) => {
+          asking.delete(k);
+          if (r.is !== "unanswered" && !answered.get(k)) answered.set(k, r.is === "yours" ? { event: r.event, proof: r.proof } : null);
+          if (answered.has(k)) silent.delete(k);
+          else {
+            const times = (silent.get(k)?.times ?? 0) + 1;
+            const wait = ASK_AGAIN_MS[times - 1];
+            const timer = wait === void 0 ? null : setTimeout(() => key(thing) === k ? ask(thing, true) : silent.delete(k), wait);
+            silent.set(k, { times, timer });
+          }
+          changed();
+        })
+      );
     };
     const lookAgain = async (thing, k, name2) => {
       const mine = {};
       unfinished.set(k, mine);
+      none.delete(k);
       changed();
       for (const ms of LOOK_AGAIN_MS) {
         await new Promise((ok) => setTimeout(ok, ms));
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-        const got = await o.signer()?.have(thing).catch(() => null) ?? null;
+        const signer = o.signer();
+        const got = signer ? await haveFrom(signer, thing) : null;
+        if (got?.is === "none") none.add(k);
         if (unfinished.get(k) !== mine || key(thing) !== k) return null;
-        if (!got || !check2(thing, got.event)) continue;
+        if (got?.is !== "yours" || !check2(thing, got.event)) continue;
         keep7(k, got);
         return `The receipt came: ${name2} is yours, in every world.`;
       }
@@ -77282,13 +78055,16 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       answered.set(k, { event: got.event, proof: got.proof ?? null });
       unfinished.delete(k);
       unsure.delete(k);
+      clearTimeout(silent.get(k)?.timer ?? void 0);
+      silent.delete(k);
       changed();
     };
     const lookNow = async (thing, k, name2) => {
-      const got = await o.signer()?.have(thing).catch(() => null) ?? null;
-      const theirs = key(thing) === k ? got : null;
-      if (theirs && check2(thing, theirs.event)) keep7(k, theirs);
+      const signer = o.signer();
+      const got = signer ? await haveFrom(signer, thing) : { is: "unanswered" };
+      if (got.is === "yours" && key(thing) === k && check2(thing, got.event)) keep7(k, got);
       if (check2(thing, answered.get(k)?.event ?? null)) return { ok: true, said: `${name2} is yours, in every world.` };
+      if (got.is === "unanswered") return { ok: false, said: NOT_LOOKED };
       if (unsure.has(k)) unsure.set(k, "looked");
       changed();
       return { ok: false, said: NO_RECEIPT_YET };
@@ -77298,7 +78074,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return new Promise((say3) => {
         void lookAgain(thing, k, name2).then((words2) => {
           if (!words2 || !unsure.has(k)) return say3(words2);
-          unsure.set(k, "looked");
+          if (none.has(k)) unsure.set(k, "looked");
           changed();
           say3(null);
         });
@@ -77321,17 +78097,26 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
     };
     return {
+      open: open3,
+      async settled(thing, pressed = false) {
+        if (!sold(thing)) return true;
+        ask(thing, pressed);
+        await asking.get(key(thing));
+        return answered.has(key(thing));
+      },
       answer(thing) {
+        if (!sold(thing)) return { is: "free" };
         const sale = forSale(thing);
-        if (!sale) return { is: "free" };
         const k = key(thing);
-        if (!answered.has(k)) {
-          ask(thing);
-          return { is: "not-known", thing: sale };
+        if (!answered.has(k)) ask(thing);
+        if (!answered.has(k) && !(sale && (unfinished.has(k) || unsure.has(k)))) {
+          const why = waits(k);
+          return { ...sale ? { is: "not-known", thing: sale } : { is: "not-here", asking: asking.has(k) }, ...why ? { waits: why } : {} };
         }
         const got = answered.get(k) ?? null;
         const held2 = check2(thing, got?.event ?? null);
-        return held2 && got ? { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof } : { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} };
+        if (held2 && got) return { is: "yours", thing: sale, until: held2.until, receipt: got.event, proof: got.proof };
+        return sale ? { is: "for-sale", thing: sale, ...unfinished.has(k) ? { unfinished: true } : {}, ...unsure.has(k) ? { closed: unsure.get(k) } : {} } : { is: "not-here", asking: false };
       },
       own(thing) {
         const a = this.answer(thing);
@@ -77340,7 +78125,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       async buy(thing, meanwhile) {
         const sale = forSale(thing);
-        if (!sale) return { ok: false, said: "That isn't for sale." };
+        if (!sale) return { ok: false, said: sold(thing) ? NOT_SOLD_HERE : "That isn't for sale." };
         const signer = o.signer();
         if (!signer || !o.me()) return { ok: false, said: "Sign in to buy it: what you buy goes with you to every world." };
         const k = key(thing);
@@ -77357,8 +78142,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           });
           answer = await closedWord(later) ?? answer;
           if (answer.is === "unanswered" && key(thing) === k) {
-            const got = await signer.have(thing).catch(() => null) ?? null;
-            if (key(thing) === k && got && check2(thing, got.event)) {
+            const got = await haveFrom(signer, thing);
+            if (key(thing) === k && got.is === "yours" && check2(thing, got.event)) {
               keep7(k, got);
               return { ok: true, said: `${sale.name} is yours, in every world.` };
             }
@@ -77384,6 +78169,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         }
         if (answer.is === "bought" || answer.is === "unconfirmed") return { ok: false, said: "Paid, but the receipt isn't here yet. Don't pay again: it is being looked for.", later: lookAgain(thing, k, sale.name) };
         if (answer.is === "declined") return { ok: false, said: unfinished.has(k) ? `Nothing more was charged for ${sale.name}. Press Buy again when you want to finish it.` : `Not bought: nothing was charged for ${sale.name}.` };
+        if (answer.is === "refused" && answer.why === "slow" && unfinished.has(k)) return { ok: false, said: `Nothing more was paid for ${sale.name}. Try again in a little while.` };
         return { ok: false, said: answer.is === "refused" ? answer.words : UNSURE };
       },
       onChange(fn) {
@@ -77454,11 +78240,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return "";
     }
   }
-  var forSaleWords = (sale) => sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? showsBought() ? ", yours" : ", yours, only you see it" : "";
+  var forSaleWords = (sale) => sale.is === "not-here" ? ": for sale, not here yet" : sale.is === "for-sale" || sale.is === "not-known" ? `: for sale, ${salePrice(sale.thing)}` : sale.is === "yours" ? showsBought() ? ", yours" : ", yours, only you see it" : "";
   function addBagControls(controls2, opts) {
     const allowedHere = (item) => opts.rule() === "none" || itemAllowed({ items: opts.rule(), ...opts.itemLists?.() }, item);
     const refusedHere = (item) => allowedHere(item) ? "" : `: ${ITEM_REFUSED_WORDS}`;
     const { bag, items: items2 } = opts;
+    const selling = opts.selling ?? (items2.note ? createSelling({ note: (thing) => items2.note(thing), signer: () => null, me: opts.me }) : void 0);
     let shown5 = [];
     let chosen = null;
     let pages = 1;
@@ -77505,7 +78292,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       void now();
     };
     const buyIt = async (item, meanwhile = say3) => {
-      const done = await opts.selling.buy(item, meanwhile);
+      const done = await selling.buy(item, meanwhile);
       refresh();
       void done.later?.then((words2) => {
         if (words2) say3(words2);
@@ -77513,19 +78300,33 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
       return done;
     };
-    const saleOf = (item) => opts.selling?.answer(item) ?? { is: "free" };
+    const saleOf = (item) => selling?.answer(item) ?? { is: "free" };
     const priced = (item) => {
       const sale = saleOf(item);
+      if (sale.is === "not-here") return { elsewhere: true };
       if (sale.is === "yours") return { bought: true };
       return sale.is === "for-sale" || sale.is === "not-known" ? { price: salePrice(sale.thing) } : {};
     };
     const notTheirs = (item) => {
       const sale = saleOf(item);
+      if ((sale.is === "not-here" || sale.is === "not-known") && sale.waits) return SALE_WAITS[sale.waits];
+      if (sale.is === "not-here") return sale.asking ? "Checking whether you have it already: a moment." : `${titleOf(item)} is for sale, but not here. ${NOT_SOLD_HERE}`;
       return sale.is === "for-sale" || sale.is === "not-known" ? `${sale.thing.name} is for sale, ${salePrice(sale.thing)}. Buy it to hold it or wear it: then it's yours, in every world.` : null;
     };
+    const maybeSold = (item) => !items2.known(item) || saleOf(item).is !== "free";
+    const lockedNow = async (item) => {
+      if (!items2.known(item)) await items2.describe(item);
+      await selling?.settled(item, true);
+      return notTheirs(item);
+    };
     const holdIt = async (item) => {
-      const locked = notTheirs(item);
-      if (locked) return { ok: false, said: locked };
+      if (maybeSold(item)) {
+        taking = item;
+        refresh();
+        const locked = await lockedNow(item);
+        taking = "";
+        if (locked) return { ok: false, said: locked };
+      }
       const wasOff = !showsItems();
       if (wasOff) setShowsItems(true);
       taking = item;
@@ -77542,8 +78343,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       return { ok: done.ok, said: wasOff ? `Items are on for you again, here and in the next world. ${done.said}` : done.said };
     };
     const wearIt = async (item) => {
-      const locked = notTheirs(item);
-      if (locked) return { ok: false, said: locked };
+      if (maybeSold(item)) {
+        puttingOn = item;
+        refresh();
+        const locked = await lockedNow(item);
+        puttingOn = "";
+        if (locked) return { ok: false, said: locked };
+      }
       const wasOff = !showsItems();
       if (wasOff) setShowsItems(true);
       puttingOn = item;
@@ -77616,9 +78422,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     let cardActs = [];
     let pinned = (() => {
-      const came = arrivedSettings().pinnedItems;
-      if (came) keepPinned(came);
-      return came ? [...came] : keptPinned();
+      const came2 = arrivedSettings().pinnedItems;
+      if (came2) keepPinned(came2);
+      return came2 ? [...came2] : keptPinned();
     })();
     const setPinned = (list) => {
       pinned = list.slice(0, PINNED_ITEMS_MOST);
@@ -77638,20 +78444,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let tookOff = false;
     let puttingOn = "";
     let cameWearing = (() => {
-      const came = arrivedSettings().wearing ?? keptWearing();
-      return came && typeof came === "object" ? came : null;
+      const came2 = arrivedSettings().wearing ?? keptWearing();
+      return came2 && typeof came2 === "object" ? came2 : null;
     })();
     const wearOn = async (has) => {
-      const came = cameWearing;
+      const came2 = cameWearing;
       cameWearing = null;
-      if (!came || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
-      const described = await items2.describe(came.item);
+      if (!came2 || !opts.wear || wearing() || opts.rule() === "none" || !showsItems() || !has.includes(came2.item)) return;
+      const described = await items2.describe(came2.item);
       if (!described || !canBeWorn(described) || wearing()) return;
-      puttingOn = came.item;
+      if (selling && !await selling.settled(came2.item)) return void (cameWearing ?? (cameWearing = came2));
+      if (notTheirs(came2.item) || wearing()) return;
+      puttingOn = came2.item;
       refresh();
       let done = { ok: false, said: "" };
       try {
-        done = await opts.wear(came.item, came.tints ?? bag.tints(came.item));
+        done = await opts.wear(came2.item, came2.tints ?? bag.tints(came2.item));
       } catch {
       }
       puttingOn = "";
@@ -77659,25 +78467,27 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       refresh();
     };
     let cameHolding = (() => {
-      const came = arrivedSettings().holding ?? keptHolding();
-      return came && typeof came === "object" ? came : null;
+      const came2 = arrivedSettings().holding ?? keptHolding();
+      return came2 && typeof came2 === "object" ? came2 : null;
     })();
     const carryOn = async (has) => {
-      const came = cameHolding;
+      const came2 = cameHolding;
       cameHolding = null;
-      if (!came || opts.holding() || opts.rule() === "none" || !showsItems() || !has.includes(came.item)) return;
-      const described = await items2.describe(came.item);
+      if (!came2 || opts.holding() || opts.rule() === "none" || !showsItems() || !has.includes(came2.item)) return;
+      const described = await items2.describe(came2.item);
       if (!described || opts.holding()) return;
-      if (described.script && came.script === described.script.sha256) allowScript(described.script.sha256);
-      taking = came.item;
+      if (selling && !await selling.settled(came2.item)) return void (cameHolding ?? (cameHolding = came2));
+      if (notTheirs(came2.item) || opts.holding()) return;
+      if (described.script && came2.script === described.script.sha256) allowScript(described.script.sha256);
+      taking = came2.item;
       refresh();
       let done = { ok: false, said: "" };
       try {
-        done = await opts.hold(came.item, came.tints ?? bag.tints(came.item));
+        done = await opts.hold(came2.item, came2.tints ?? bag.tints(came2.item));
       } catch {
       }
       taking = "";
-      if (done.ok) say3(`${items2.known(came.item)?.title ?? "What you were holding"} is still in your hand.`);
+      if (done.ok) say3(`${items2.known(came2.item)?.title ?? "What you were holding"} is still in your hand.`);
       refresh();
     };
     let drawnHolding = "";
@@ -77828,7 +78638,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             refresh();
           }
         });
-        if (opts.selling)
+        if (selling && (selling.open || (has ?? []).some((i) => selling.answer(i).is === "yours")))
           add({
             id: "bag-shows-bought",
             icon: "check",
@@ -77895,8 +78705,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (sale.is === "yours")
           add({ id: "bag-yours", kind: "line", icon: "check", label: `You have this${sale.until === null ? "" : `, until ${new Date(sale.until * 1e3).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}${showsBought() ? "" : `. Only you see it held or worn: "Show what I bought" is off`}`, act: () => {
           } });
-        if (sale.is === "for-sale" || sale.is === "not-known") {
-          const buying = sale.is === "not-known";
+        if (sale.is === "not-here") {
+          const words2 = sale.waits ? SALE_WAITS[sale.waits] : sale.asking ? "Checking whether you have it already: a moment." : NOT_SOLD_HERE;
+          add({ id: "bag-not-sold-here", kind: "line", icon: "save", label: words2, act: () => say3(words2) });
+          if (sale.waits && sale.waits !== "sign-in" && !sale.asking)
+            add({
+              id: "bag-check-again",
+              icon: "check",
+              tone: "primary",
+              label: "Check again",
+              act: async () => {
+                const locked = await lockedNow(item);
+                say3(locked ?? `${titleOf(item)} is yours.`);
+              }
+            });
+        } else if (sale.is === "for-sale" || sale.is === "not-known") {
+          const buying = sale.is === "not-known" && !sale.waits;
           const unfinished = sale.is === "for-sale" && !!sale.unfinished;
           const unsure = sale.is === "for-sale" ? sale.closed : void 0;
           add({
@@ -77914,6 +78738,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
               const { said: said3 } = await buyIt(item, (words2) => say3(row.working(words2)));
               const after2 = saleOf(item);
               if (after2.is === "for-sale" && after2.closed === "unknown") return say3(row.unknown(`Your ${sale.thing.sats.toLocaleString("en-US")} sats may have gone.`, () => void controls2.run("bag-buy"), said3));
+              if (said3 === BUY_TOO_OFTEN) return say3(row.no(NOT_PAID, NOT_PAID_SOON, said3));
               if (said3 === NOT_PAID) return say3(row.no(NOT_PAID, priceOf));
               row.clear();
               say3(said3);
@@ -78064,7 +78889,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       });
     };
     bag.onChange(soon2);
-    opts.selling?.onChange(soon2);
+    selling?.onChange(soon2);
     onItemsChange(soon2);
     items2.onChange?.(() => soon2());
     previews?.onChange(soon2);
@@ -78179,7 +79004,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         return out;
       },
       async buy(item) {
-        if (!opts.selling) return { ok: false, said: "Nothing is sold here." };
+        if (!selling) return { ok: false, said: "Nothing is sold here." };
         return buyIt(item);
       },
       async wear(item) {
@@ -78327,7 +79152,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   function addBagControls2(controls2, opts) {
     const model2 = opts.items.model;
     const previews = opts.previews === void 0 ? model2 ? createItemPreviews({ model: (item, tints) => model2(item, tints) }) : null : opts.previews;
-    return addBagControls(controls2, { ...opts, previews });
+    const signedIn = () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null;
+    const selling = opts.selling ?? (opts.items.note ? createSelling({ note: (thing) => opts.items.note(thing), signer: signedIn, me: opts.me }) : void 0);
+    return addBagControls(controls2, { ...opts, previews, ...selling ? { selling } : {} });
   }
 
   // packages/sdk/src/thumb-presses.ts
@@ -78680,12 +79507,12 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presses: null
     };
     const bag = createBag({ me, publish: worldPublish(), ...relays?.length ? { relays } : {} });
-    const selling = SELLING_OPEN ? createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me, open: true }) : void 0;
-    setEngineSelling(selling ?? null);
+    const selling = createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null, me });
+    setEngineSelling(selling);
     const bagging = addBagControls2(controls2, {
       bag,
       items: engineItemStore(),
-      ...selling ? { selling } : {},
+      selling,
       me,
       rule: () => rule,
       itemLists: () => lists2,
@@ -78700,7 +79527,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       presenting: () => world2.presenting
     });
     onHereAs(() => bagging.refresh());
-    selling?.onChange(() => presence3.retellPaid());
+    selling.onChange(() => presence3.retellPaid());
     onBoughtChange(() => presence3.retellPaid());
     state.presses = addItemControls(controls2, {
       play: () => play2,
@@ -81324,18 +82151,6 @@ ${who2}`;
     return off < mainHalf + seen2 * (1 - 2 * hiddenMost);
   }
   var round2 = (v2) => Math.round(v2 * 1e3) / 1e3;
-
-  // packages/sdk/src/reduced-motion.ts
-  var reducedMotionQuery = null;
-  function prefersReducedMotion() {
-    try {
-      if (typeof matchMedia !== "function") return false;
-      if (reducedMotionQuery?.from !== matchMedia) reducedMotionQuery = { from: matchMedia, query: matchMedia("(prefers-reduced-motion: reduce)") };
-      return reducedMotionQuery.query.matches;
-    } catch {
-      return false;
-    }
-  }
 
   // packages/sdk/src/engine.ts
   var VERSION = 33;

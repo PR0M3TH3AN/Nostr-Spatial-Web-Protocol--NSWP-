@@ -377,6 +377,37 @@ it("answers a wish for a wider door with the walls that have room for one, and t
   expect((await wish(cut("-Z", 0, 2), cut("-X", 0, 2), cut("+Z", 1.6, 1.6))).error).toMatch(/Every other wall has an opening already/);
 });
 
+it("says how long the wall has to be for a window beside the entrance, and which other wall takes it", async () => {
+  const side = { wall: "+X", offset: 0, w: 1.2, h: 1, sill: 1 }, cut = (offset: number, w = 0.8, wall = "+Z") => ({ wall, offset, w, h: 0.9, sill: 1.1 });
+  const t = made(), room = (set: object) => t.run("build", { job: "a", try: true, steps: [{ do: "place", kind: "room", set: { x: 0, z: 0, w: 4, d: 4, h: 2.6, y: 12, door: "+Z", ...set } }] });
+  const close = (n: number) => `Opening ${n} on wall +Z is too close to the entrance, which keeps the middle 1.5 m of its wall and 45 cm beside it. `;
+  // As Claude asked for its second real house: a wall of 4 m, a window 0.8 m wide.
+  expect((await room({ openings: [side, cut(1.3)] })).error).toBe(close(2) +
+    "This window, 0.8 m wide, needs a wall at least 4.9 m long beside the entrance, and +Z is 4 m: make w 4.9 and set offset to 1.6. Or put it in the middle of -Z or -X, where it fits as it is.");
+  // Both ways out hold, and the length is the limit itself: 4.9 m takes it, 10 cm less does not, wherever the window stands.
+  for (const w of [4.9, 5]) expect(await room({ w, openings: [side, cut(1.6)] })).toMatchObject({ ok: true });
+  for (const at of [1.5, 1.55, 1.6]) expect((await room({ w: 4.8, openings: [side, cut(at)] })).ok).toBe(false);
+  for (const wall of ["-Z", "-X"]) expect(await room({ openings: [side, cut(0, 0.8, wall)] })).toMatchObject({ ok: true });
+  // On the other side of the entrance, and with the entrance in a wall along Z.
+  expect((await room({ openings: [cut(-1.3)] })).error).toMatch(/make w 4\.9 and set offset to -1\.6\. Or put it in the middle of -Z or \+X or -X,/);
+  expect((await room({ door: "+X", openings: [cut(1.3, 0.8, "+X")] })).error).toMatch(/and \+X is 4 m: make d 4\.9 and set offset to 1\.6\./);
+  // The wall is long enough, only the place is wrong.
+  expect((await room({ w: 6, openings: [cut(1.3)] })).error).toBe(close(1) + "+Z is long enough for this window: set offset from 1.6 to 2.15. Or put it in the middle of -Z or +X or -X, where it fits as it is.");
+  for (const [offset, ok] of [[1.59, false], [1.6, true], [2.15, true], [2.16, false]] as const) expect((await room({ w: 6, openings: [cut(offset)] })).ok).toBe(ok);
+  // What is said holds for every width, thickness and size of the wall.
+  for (const w of [0.5, 0.85, 1.2, 2.4]) for (const thickness of [0.1, 0.25, 0.5]) {
+    const { error } = await room({ thickness, openings: [cut(1.3, w)] }), [, long, offset] = /make w ([\d.]+) and set offset to ([\d.]+)\. /.exec(error as string)!.map(Number);
+    expect(await room({ thickness, w: long, openings: [cut(offset, w)] })).toMatchObject({ ok: true });
+    expect((await room({ thickness, w: Math.round(long * 10 - 1) / 10, openings: [cut(offset, w)] })).error).toMatch(/^Opening 1 on wall \+Z /);
+  }
+  // Two on one side of it, and two in another wall.
+  expect((await room({ w: 6, openings: [cut(1.6), cut(2.3)] })).error).toMatch(/The 2 openings there need a wall at least 7\.4 m long beside the entrance, and \+Z is 6 m: make w 7\.4\./);
+  expect(await room({ w: 7.4, openings: [cut(1.6), cut(2.85)] })).toMatchObject({ ok: true });
+  expect((await room({ openings: [cut(-0.6, 1.6, "-Z"), cut(0.8, 1.6, "-Z")] })).error).toMatch(/need a wall at least 4\.6 m long, and -Z is 4 m: make w 4\.6\./);
+  // Known beforehand too.
+  expect(commands.find((c) => c.name === "build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.openings.description).toMatch(/One 0\.8 wide needs 4\.9 m, at offset 1\.6/);
+});
+
 it("what reading gives as y is what writing takes: a lantern stands on the table, and stays there", async () => {
   const t = made(), y = 9, part = (h: number) => ({ shape: "Box", finish: "Iron", x: 0, y: h, z: 0, width: 600, height: 30, depth: 400 });
   const read = async (name: string) => { const { piece: _p, kind: _k, away: _a, ...set } = (await pieces(t)).find((p) => p.piece === name)!; return set; };

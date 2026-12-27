@@ -607,6 +607,26 @@ world still reads how they arrived: all of it happens in the frame.
   - A page from before doesn't know it, so the client keeps another way
     to put its window away. (Kit: `clientFreesMouse`, `createFps`, the
     engine script.)
+- **The world is leaving.** Until the next place has loaded, a client hears
+  nothing of a door taken in its frame, and the frame may go dark. So the
+  world says it, and a client that draws a crossing of its own can cover
+  that stretch:
+  - the world, just before it changes its address for a way out the visitor
+    took (a door, the way home, their doors, their client's own page):
+    `{ nswp: "leaving", going: true }`. Not when it loads itself again.
+    A second one is another way out taken instead;
+  - the world, if they are still there after all:
+    `{ nswp: "leaving", going: false }`. They pressed Stop, they chose to
+    stay where the page asks before it is left, or no page came (kit: 10
+    seconds in view). That page may still come, and the client then takes
+    it as any arrival.
+  It never says where to: the client learns that as it always has, from its
+  Airlock. A client takes it only from the page in its frame that said
+  `here` last. A world can say it and never go, so the client keeps its own
+  way out above whatever it draws, and takes that away after a time of its
+  own, longer than the world's 10 seconds. The next page's `here` ends the
+  leaving, not what the client draws: that may stay until there is something
+  to be seen, since an Airlock often sends a visitor straight on.
 - **A place that doesn't say it came up is gone to the ordinary way.**
   The client leaves its own page for it, so a world that has changed who
   may frame it, or can't be reached, is never a blank frame.
@@ -984,6 +1004,14 @@ itself, it still takes `following` and `messages` from a world, as a
 world draws them today, and the world keeps its chat's pane in its own
 frame. Until a client draws People from passes it checks itself, nobody
 in a framed world's People carries the proven mark.
+
+**A row may say how far something is.** A row of `kind: "line"` may carry
+`progress`: a number from 0 to 1, or `null` while it goes on and nobody
+knows how far. The client draws a bar with the row's words, tells a screen
+reader that it is progress, and takes no press on it. It reads the number
+in whole hundredths, rounded down, so that nothing looks done before it is.
+Any other value, and `progress` on another kind of row, is as if it weren't
+said. The words must stand alone: a client from before this shows only them.
 
 **Two kinds of row the client does itself,** because the word of a press
 is not a press in the world's page:

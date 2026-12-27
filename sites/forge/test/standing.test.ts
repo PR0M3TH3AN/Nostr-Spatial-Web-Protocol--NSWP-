@@ -1,25 +1,33 @@
 import { expect, test } from "vitest";
-import { clock, PRESSES, standing, type Standing } from "../src/standing.js";
+import { along, clock, PRESSES, quick, standing, whereOf, type Standing } from "../src/standing.js";
 
 const at = (h: number, m: number, day = 31) => new Date(2026, 11, day, h, m).getTime(), now = at(21, 30);
 const say = (s: Partial<Standing> = {}) => standing({ name: "Island", account: true, built: true, kept: true, ...s }, now, "en-GB");
 const all = { at: at(21, 4), all: true }, part = { at: at(21, 4), all: false };
 
+const side = { label: "On screen now", small: "saved on this device, 21:04", picture: () => null };
 test.each<[string, Partial<Standing>, string, string[]]>([
   ["nothing built", { built: false }, "", []],
-  ["a guest", { account: false }, "Only in this browser", ["sign-in"]],
-  ["signed in, never saved", {}, "Only in this browser so far", ["save"]],
-  ["being saved", { going: true, saved: part }, "On its way", []],
+  ["a guest", { account: false }, "Only on this device", ["sign-in"]],
+  ["signed in, never saved", {}, "Only on this device", ["save"]],
+  ["being saved", { going: true, saved: part }, "Saving to your account", []],
   ["saved", { saved: all }, "In your account", []],
-  ["drawn on since", { saved: part }, "In your account as of 21:04, the rest in this browser", ["save"]],
-  ["drawn on since another day", { saved: { at: at(21, 4, 24), all: false } }, "In your account as of 21:04 on 24 December, the rest in this browser", ["save"]],
-  ["saved, in one place only", { saved: all, thin: at(21, 4), bitrelay: {} }, "On its way", []],
+  ["drawn on since", { saved: part }, "New changes only on this device", ["save"]],
+  ["Undo to an earlier version", { saved: { at: at(20, 0), all: true }, later: at(21, 4) }, "An older version is open", ["save"]],
+  ["drawn on since another day", { saved: { at: at(21, 4, 24), all: false } }, "New changes only on this device", ["save"]],
+  ["saved, in one place only", { saved: all, thin: at(21, 4), bitrelay: {} }, "In your account, second copy on its way", []],
   ["saved, in one place only for more than a day", { saved: all, thin: at(21, 4, 30), bitrelay: {} }, "In your account, one copy only", ["files"]],
-  ["drawn on since a version in one place only", { saved: part, thin: at(21, 4) }, "In your account as of 21:04, the rest in this browser", ["save"]],
+  ["drawn on since a version in one place only", { saved: part, thin: at(21, 4) }, "New changes only on this device", ["save"]],
   ["saved, but BitRelay lacks it", { saved: all, bitrelay: {} }, "In your account", []],
+  ["remembered, but the account's list doesn't have it", { saved: all, doubt: "gone" }, "Not found in your account", ["save"]],
+  ["on the list, but a piece is missing", { saved: all, doubt: "torn" }, "Not complete in your account", ["save"]],
+  ["the account doesn't answer", { saved: all, doubt: "silent" }, "Your account can't be reached", ["ask-again"]],
+  ["the account doesn't answer, drawn on since", { saved: part, doubt: "silent" }, "Your account can't be reached", ["ask-again", "save"]],
+  ["never saved, and the account doesn't answer", { doubt: "silent" }, "Only on this device", ["save"]],
   ["newer elsewhere", { saved: all, newer: true }, "Newer on another device", ["open-newer", "keep-own"]],
-  ["changed here and elsewhere", { saved: part, newer: true }, "Changed here and on another device", ["open-account", "keep-own"]],
-  ["changed here and elsewhere, never saved here", { newer: true }, "Changed here and on another device", ["open-account", "keep-own"]],
+  ["changed here and elsewhere", { saved: part, newer: true, two: { now: side, other: side, looked: false } }, "Changed on two devices", ["see-other", "go-on-this", "keep-both"]],
+  ["changed here and elsewhere, and looked at both", { newer: true, two: { now: side, other: side, looked: true } }, "Changed on two devices", ["go-on-this", "see-other", "keep-both"]],
+  ["just chosen", { saved: part, going: true, chosen: "Going on with this one." }, "Going on with this one", ["undo-choice"]],
   ["not kept", { kept: false, keptAt: at(20, 51), saved: part }, "Not kept since 20:51. What you built before is safe.", ["save", "download"]],
   ["a guest's, not kept", { account: false, kept: false, keptAt: at(20, 51) }, "Not kept since 20:51. What you built before is safe.", ["download", "sign-in"]],
   ["not kept, in a headset", { kept: false, keptAt: at(20, 51), inXR: true }, "Not kept since 20:51. What you built before is safe.", ["save"]],
@@ -45,6 +53,9 @@ test("lost work is said before anything else, and never that something is safe t
 
 test("it says \"in your account\" only of what is there", () => {
   for (const s of [{}, { going: true }, { account: false, saved: all }, { newer: true, saved: all }, { kept: false, saved: all }]) expect(say(s).line).not.toContain("In your account");
+  for (const doubt of ["gone", "torn", "silent"] as const) expect(say({ saved: all, doubt, thin: at(21, 4, 30), bitrelay: {} }).line).not.toContain("In your account");
+  // No answer says nothing of what is there.
+  expect(say({ saved: all, doubt: "silent" }).more).toBe("This version was saved there at 21:04. Whether it's still there can't be told now. What you see is kept on this device.");
 });
 
 test("what BitRelay lacks is said on a press, with its own words where it is full, and with no button that would do nothing", () => {
@@ -61,4 +72,39 @@ test("the day stands after the time in every sentence", () => {
 
 test("a time has its day once that isn't today, also just after midnight", () => {
   expect([clock(at(21, 4), now, "en-GB"), clock(at(23, 59, 30), at(0, 5), "en-GB")]).toEqual(["21:04", "23:59 on 30 December"]);
+});
+
+test("only here, on its way or in the account: each has its own sign, and a list knows it by the words", () => {
+  const states: [Partial<Standing>, string | undefined][] = [[{}, "here"], [{ account: false }, "here"], [{ saved: part }, "changed"], [{ going: true, slow: true }, "going"], [{ failed: "Safe on this device." }, "look"], [{ going: true }, "going"], [{ saved: all }, "there"],
+    [{ saved: all, thin: at(21, 4) }, "there"], [{ saved: all, doubt: "gone" }, "look"], [{ saved: all, doubt: "torn" }, "look"], [{ saved: all, doubt: "silent" }, "look"], [{ saved: all, newer: true }, "look"], [{ saved: all, later: at(21, 20) }, "look"], [{ kept: false }, "look"]];
+  for (const [s, where] of states) { const got = say(s); expect([got.where, whereOf(got.line)], got.line).toEqual([where, where]); }
+});
+
+test("a bad day has a sign of its own, and its first press stands beside the name in a few words", () => {
+  const says = (s: Partial<Standing>) => quick(say(s));
+  expect([says({}), says({ account: false }), says({ saved: part }), says({ saved: all }), says({ going: true }), says({ kept: false }), says({ kept: false, account: false })]).toEqual(["Save", "Sign in to save", "Save", undefined, undefined, "Save", "Download"]);
+  expect([says({ saved: all, doubt: "gone" }), says({ saved: all, doubt: "silent" }), says({ saved: all, newer: true }), says({ failed: "Why." }), says({ saved: all, thin: at(21, 4, 29) })]).toEqual(["Save", "Try again", "Open the newer one", "Try again", undefined]);
+});
+
+test("newer changes here, and a save that didn't get through, say when the account's own was saved", () => {
+  expect([say({ saved: part }).since, say({ saved: part, failed: "Why." }).since, say({ failed: "Why." }).since, say({ saved: all }).since]).toEqual(["In your account: 21:04", "In your account: 21:04", undefined, undefined]);
+  expect(say({ saved: part, failed: "Why." })).toMatchObject({ line: "Couldn't save to your account", more: "Why." });
+  // It is there after all, or on its way again.
+  expect([say({ saved: all, failed: "Why." }).line, say({ failed: "Why.", going: true }).line]).toEqual(["In your account", "Saving to your account"]);
+});
+
+test("a save that waits its turn says so, and the bar stays", () => {
+  expect(say({ going: true, slow: true, part: .4 })).toMatchObject({ line: "Still saving. You can go on building.", part: .4, presses: [] });
+});
+
+test("a save shows how far it is, and is never full before it is done", () => {
+  expect(say({ going: true, part: .4 }).part).toBe(.4);
+  expect(say({ saved: all, part: .4 }).part).toBeUndefined();
+  const steps = [along(0, 0), along(0, 10), along(1, 10), along(9, 10), along(10, 10)];
+  expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+  expect([steps[0]! > 0, steps.at(-1)! < 1]).toEqual([true, true]);
+});
+
+test("another world that is being saved is named beside the one that is open", () => {
+  expect(say({ saved: all, also: { name: "Harbor", part: .3 } })).toMatchObject({ name: "Island", line: "In your account", also: { name: "Harbor", part: .3 } });
 });

@@ -4,7 +4,7 @@
  * Times only. Nothing here leaves the page.
  */
 export type StrokeBatch = { asked: number; sent: number; points: number; patches: number; answered?: number; drawn?: number; shown?: number; workMs?: number; slowestMs?: number };
-export type StrokeEnd = { id: number; began: number; released: number; started?: number; prepared?: number; meshed?: number; drawn?: number; shown?: number; patches?: number; workMs?: number; slowestMs?: number };
+export type StrokeEnd = { id: number; began: number; released: number; started?: number; prepared?: number; meshed?: number; drawn?: number; shown?: number; patches?: number; /** Pieces that were the finished ground already as they were drawn. */ kept?: number; workMs?: number; slowestMs?: number };
 type Work = { fieldMs: number; meshMs: number }[];
 
 const KEEP = 600;
@@ -45,7 +45,7 @@ export class StrokeClock {
     if (this.ends.push({ id, began: this.began, released: now }) > KEEP) this.ends.shift();
   }
   /** One commit can finish several strokes released while an earlier one was still being made. */
-  land(id: number, at: { started: number; prepared: number; meshed: number }, now: number, answers: Work) {
+  land(id: number, at: { started: number; prepared: number; meshed: number; kept?: number }, now: number, answers: Work) {
     for (const end of this.ends) {
       if (end.id > id || end.drawn !== undefined) continue;
       Object.assign(end, at, { drawn: now, patches: answers.length }, cost(answers));

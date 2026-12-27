@@ -1,6 +1,6 @@
 // The line beside a world's name: whether it is kept, and where. A guest, signed in and not saved, saved, drawn on since, and
 // not kept, each on a desk, a phone and the wrist; the guest's sentence once by itself; two fingers on a phone. No account and
-// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--times] [--vulkan]     (SHOTS=<folder>)
+// no outside network. After building Forge: node --import tsx trials/forge-kept-line.mjs [desk] [phone] [headset] [--second] [--shared] [--doubt] [--times [--silent]] [--vulkan]     (SHOTS=<folder>, DIST=<another build>)
 import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -12,10 +12,10 @@ import { checked, thumbnail } from "../sites/forge/src/library.ts";
 import { stateRoot, newRecipe } from "../sites/forge/src/voxel/recipe.ts";
 import { prepareParts } from "../sites/forge/src/release.ts";
 
-const dist = join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
+const dist = process.env.DIST ?? join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("-")), devices = asked.length ? asked : ["desk", "phone", "headset"];
-setTimeout(() => { console.error("forge-kept-line: over 9 minutes"); process.exit(2); }, 540000).unref();
+setTimeout(() => { console.error("forge-kept-line: over 20 minutes"); process.exit(2); }, 1200000).unref();
 console.log("build", readFileSync(join(dist, "nswp-build.json"), "utf8").slice(0, 120));
 const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
 if (!app.includes("fg-kept-more") || opened === app) { console.error("forge-kept-line: this build isn't made from this code"); process.exit(2); }
@@ -37,6 +37,13 @@ const serve = (ctx) => ctx.route("**/*", (route) => {
   if (!file.startsWith(dist + "/") || !existsSync(file)) return route.abort();
   return fulfill(route, { status: 200, headers: siteRules(dist)(u.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: u.pathname === "/app.js" ? opened : readFileSync(file) });
 });
+// A device without any room left, from the moment __full is set: the small store throws, the tab's too, the large one calls the whole change off,
+// as a browser does it: never in the middle of the code that writes, but right after it.
+const fills = (ctx) => ctx.addInitScript(() => {
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) { if (window.__full) throw new DOMException("full", "QuotaExceededError"); set.call(this, k, v); };
+  for (const key of ["put", "add"]) { const own = IDBObjectStore.prototype[key]; IDBObjectStore.prototype[key] = function (...a) { const req = own.apply(this, a); if (window.__full) queueMicrotask(() => { try { this.transaction.abort(); } catch { /* Called off already, or done. */ } }); return req; }; }
+});
 const light = (page, n) => page.evaluate((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc, range: 8000, power: 20 }] }); }, n);
 const arrive = async (page) => { await page.goto(origin + "/"); await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 }); };
 
@@ -45,12 +52,7 @@ async function visit(device, account, browser) {
   kept.db.clear();
   const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } }) });
   if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
-  // A device without any room left, from the moment __full is set: the small store throws, the large one calls the whole change off.
-  await ctx.addInitScript(() => {
-    const set = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k, v) { if (window.__full) throw new DOMException("full", "QuotaExceededError"); set.call(this, k, v); };
-    for (const key of ["put", "add"]) { const own = IDBObjectStore.prototype[key]; IDBObjectStore.prototype[key] = function (...a) { const req = own.apply(this, a); if (window.__full) this.transaction.abort(); return req; }; }
-  });
+  await fills(ctx);
   await serve(ctx);
   if (account) await simulateAccount(ctx);
   const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a);
@@ -59,6 +61,9 @@ async function visit(device, account, browser) {
   const said = () => ev(() => window.__forge.theForge().keeping.said());
   const dock = page.getByLabel("Forge workspace"), bar = dock.locator("button.kept"), card = dock.locator("section.said");
   const rows = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.find((s) => s.id === "forge").items.filter((i) => i.id.startsWith("fg-kept") && !is(i.hidden)).map((i) => [i.id, String(is(i.label))]); });
+  const lights = () => ev(() => window.__forge.theForge().blockout.state.lights.length);
+  /** A row of My Worlds, by its words; nothing where it isn't shown. */
+  const rowOf = (id) => ev((id) => { const is = (v) => (typeof v === "function" ? v() : v), i = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.items.find((i) => i.id === id); return i && !is(i.hidden) ? String(is(i.label)) : ""; }, id);
   const picture = async (of) => {
     if (!shots) return;
     await page.waitForTimeout(700);
@@ -92,13 +97,13 @@ async function visit(device, account, browser) {
       check(name("and saves it with a change"), await until(async () => (await its())?.line === "In your account" && !(await there.evaluate(() => window.__forge.theForge().unfinished)), Boolean, 40000), await its());
       const lights = () => ev(() => window.__forge.theForge().blockout.state.lights.length), had = await lights();
       await page.waitForTimeout(500); await ev(() => window.__nswpTest.controls.run("fg-refresh"));
-      await shows("the first device, drawn on since, sees it", "Changed here and on another device", 30000);
+      await shows("the first device, drawn on since, sees it", "Changed on two devices", 30000);
       if (!(await card.isVisible())) await bar.click();
-      check(name("and has both ways"), (await card.innerText()).includes("Both stay, whichever you choose.") && (await card.getByRole("button").allInnerTexts()).join() === "Open the one from your account,Keep this as a world of its own", await card.innerText());
+      check(name("and has both ways"), (await card.innerText()).includes("Harbor was changed on two devices. Both are kept.".replace("Harbor", (await said()).name)) && (await card.locator("div:not(.two) button").allInnerTexts()).join() === "See the other one,Go on with the one on screen,Keep both as two worlds", await card.innerText());
       await picture("8-newer");
-      await card.getByRole("button", { name: "Keep this as a world of its own" }).click();
-      const got = await until(said, (s) => / copy$/.test(s?.name ?? "") && s.line === "In your account", 40000);
-      check(name("this one is a world of its own, with every stroke"), / copy$/.test(got?.name ?? "") && got.line === "In your account" && (await lights()) === had, [got, had, await lights()]);
+      await card.getByRole("button", { name: "Keep both as two worlds" }).click();
+      const got = await until(said, (s) => / from .+$/.test(s?.name ?? "") && s.line === "In your account", 40000);
+      check(name("this one is a world of its own, with every stroke"), / from .+$/.test(got?.name ?? "") && got.line === "In your account" && (await lights()) === had, [got, had, await lights()]);
       await page.waitForTimeout(600); await picture("9-own");
     } finally { await ctx2.close(); }
   };
@@ -106,7 +111,7 @@ async function visit(device, account, browser) {
     await arrive(page);
     const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
     if (await begin.isVisible().catch(() => false)) await (phone ? begin.tap() : begin.click());
-    if (account) await until(() => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return /account revisions/.test(String(typeof s.note === "function" ? s.note() : s.note)); }));
+    if (account) await until(() => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return /(?:versions?|Nothing) in your account/.test(String(typeof s.note === "function" ? s.note() : s.note)); }));
     if (xr) {
       await ev(() => window.__xr.position.set(0, 1.6, 0)); await ev(() => window.__nswpTest.controls.run("vr"));
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1500);
@@ -119,7 +124,7 @@ async function visit(device, account, browser) {
       await page.mouse.move(560, 380); await page.mouse.down(); await page.mouse.move(660, 460, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
     } else await build(1);
     if (!account) {
-      const got = await shows("built: only here", "Only in this browser");
+      const got = await shows("built: only here", "Only on this device");
       check(name("named by its day"), /day (morning|afternoon|evening|night)$/.test(got?.name ?? ""), got);
       const all = "This browser may forget it. Make this your account to keep it.";
       if (xr) check(name("the whole sentence and its button stand on the wrist"), JSON.stringify((await rows()).slice(1)) === JSON.stringify([["fg-kept-more", all], ["fg-kept-sign-in", "Make this your account"]]), await rows());
@@ -142,7 +147,7 @@ async function visit(device, account, browser) {
         check(name("and zoom it"), (await at())[1] > now[1] * 1.2, [now, await at()]);
       }
     } else {
-      await shows("built: not in the account yet", "Only in this browser so far");
+      await shows("built: not in the account yet", "Only on this device");
       if (!xr) { await (phone ? bar.tap() : bar.click()); await until(() => card.isVisible()); }
       await picture("2-not-saved");
       if (xr) await ev(() => window.__nswpTest.controls.run("fg-kept-save")); else { const b = card.getByRole("button", { name: "Save to account" }); await (phone ? b.tap() : b.click()); }
@@ -151,7 +156,40 @@ async function visit(device, account, browser) {
       await picture("3-saved");
       if (!xr) await page.keyboard.press("Escape");
       await build(2);
-      await shows("drawn on since", /^In your account as of .+, the rest in this browser$/);
+      await shows("drawn on since", /^New changes only on this device$/);
+      if (!xr) check(name("Save stands right beside it"), await dock.locator(".where .now").isVisible());
+      // The save itself: by name, with a bar, and no numbers.
+      kept.slow = 1500;
+      if (xr) await ev(() => window.__forge.theForge().keeping.press("save")); else await dock.locator(".where .now").click();
+      const goes = await until(said, (s) => s?.where === "going", 15000), fills = xr ? (await rows()).some(([id]) => id === "fg-kept-part") : await until(() => dock.locator(".where > .part").isVisible());
+      check(name("while it is saved: the name, a bar, no count"), goes?.line === "Saving to your account" && goes.part > 0 && goes.part < 1 && fills, [goes, fills]);
+      check(name("and the message has the world's name, and no count"), await until(() => ev(() => { const n = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note; return /Saving .+ to your account/.test(n) && !/\d+ of \d+/.test(n); })));
+      await picture("10-saving");
+      if (!xr) {
+        await ev(() => window.__forge.theForge().openWorlds()); await picture("11-my-worlds-saving");
+        await until(said, (s) => s?.line.startsWith("In your account"), 60000); await picture("12-my-worlds-saved");
+        await ev(() => window.__nswpTest.controls.run("fg-tile-0")); await picture("13-one-world");
+        await ev(() => window.__nswpTest.controls.run("fg-delete")); await picture("14-delete");
+        // Deleted, and taken back: what is on screen is that world again, and no second one.
+        const was = await said(), had = await lights();
+        await ev(() => window.__nswpTest.controls.run("fg-delete-yes"));
+        await until(() => rowOf("fg-undelete")); await picture("15-deleted");
+        // It stands whole in the panel's visible part, with nothing scrolled and nothing over it, and a finger or a mouse presses it.
+        const undo = page.locator("[data-id=fg-undelete]"), seen = await undo.evaluate((b) => {
+          const r = b.getBoundingClientRect(), m = b.closest("main"), p = m.getBoundingClientRect(), root = b.getRootNode();
+          const over = [[.5, 0], [.5, 1], [0, .5], [1, .5], [.5, .5]].map(([u, v]) => [r.left + 3 + u * (r.width - 6), r.top + 3 + v * (r.height - 6)]).every(([x, y]) => { const at = root.elementFromPoint(x, y); return at === b || b.contains(at); });
+          return { whole: r.height > 20 && r.top >= p.top && r.bottom <= Math.min(p.bottom, innerHeight) && r.left >= p.left && r.right <= Math.min(p.right, innerWidth), over, scrolled: m.scrollTop, at: [r.top, r.bottom, p.top, p.bottom].map(Math.round) };
+        }).catch((e) => String(e.message).slice(0, 200));
+        check(name("Undo stands whole in the panel, without scrolling"), seen.whole && seen.over && seen.scrolled === 0, seen);
+        await (phone ? undo.tap({ timeout: 5000 }) : undo.click({ timeout: 5000 }));
+        const back = await until(said, (s) => s?.name === was.name && s.line.startsWith("In your account"), 40000);
+        check(name("Undo after deleting it: the same world on screen, with every stroke"), back?.name === was.name && back.line.startsWith("In your account") && (await lights()) === had && !(await rowOf("fg-tile-1")), [was, back, await rowOf("fg-tile-1")]);
+        await picture("16-back"); await ev(() => window.__forge.theForge().closeWorlds());
+      }
+      kept.slow = 0;
+      await shows("and there", /^In your account/, 60000);
+      await build(7);
+      await shows("drawn on once more", "New changes only on this device");
       await picture("4-drawn-on");
       await ev(() => { window.__full = true; }); await build(3);
       const got = await shows("not kept, and since when", /^Not kept since .+\. What you built before is safe\.$/);
@@ -164,7 +202,7 @@ async function visit(device, account, browser) {
       await shows("saved to the account while the device refuses to write", "In your account", 40000);
       await picture("7-saved-though-full");
       await ev(() => { window.__full = false; }); await build(4);
-      await shows("and kept again with the next change", /^In your account as of /);
+      await shows("and kept again with the next change", /^New changes only on this device$/);
       if (device === "desk") await another();
     }
     if (!xr) {
@@ -261,24 +299,27 @@ async function second(device, browser) {
     await press("Open that one", "fg-continue-here");
     await opens("the one on this device opens", "3,Harbor,Newer on another device");
     await light(page, 7);
-    await opens("changed on both sides, it says so", "4,Harbor,Changed here and on another device");
+    await opens("changed on both sides, it says so", "4,Harbor,Changed on two devices");
     if (!xr && !(await both.isVisible())) await (phone ? bar.tap() : bar.click());
-    check(name("with both ways"), JSON.stringify((await ev(() => window.__forge.theForge().keeping.said())).presses) === '["open-account","keep-own"]' && (xr || (await until(() => both.innerText(), (t) => t?.includes("Both stay")) ?? "").includes("Both stay, whichever you choose.")));
+    check(name("with both ways"), JSON.stringify((await ev(() => window.__forge.theForge().keeping.said())).presses) === '["see-other","go-on-this","keep-both"]' && (xr || (await until(() => both.innerText(), (t) => t?.includes("Both are kept.")) ?? "").includes("Both are kept.")));
     await picture("6-changed-on-both", both);
     // Never saved, and the page opens again.
     await come();
-    await expects("what was never saved is offered under its world's name", /^Go on with Harbor\|.*Start new$/);
+    await expects("what was never saved is offered under its world's name", /^Go on with Harbor[| ]Changed on two devices\|Start new$/);
     await picture("7-unsaved-again");
     await press(/^Go on with/, "fg-continue");
-    await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed here and on another device");
-    await ev(() => window.__forge.theForge().keeping.press("keep-own"));
-    check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return s?.name === "Harbor copy" && s.line === "In your account"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
+    await opens("and it is still Harbor, changed on both sides", "4,Harbor,Changed on two devices");
+    await ev(() => window.__forge.theForge().keeping.press("keep-both"));
+    // A save reads back what it sent before it says "In your account". So far no relay here shows a single record.
+    check(name("kept beside it, and not called saved while nobody can read it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return /^Harbor from /.test(s?.name) && s.line === "Only on this device"; }), Boolean, 40000), await ev(() => window.__forge.theForge().keeping.said()));
+    kept.late = undefined;
+    check(name("kept as a world of its own beside it"), await until(() => ev(() => { const s = window.__forge.theForge().keeping.said(); return /^Harbor from /.test(s?.name) && s.line === "In your account"; }), Boolean, 70000), await ev(() => window.__forge.theForge().keeping.said()));
     // The list itself comes late.
     kept.late = undefined;
     await theirs(5, 5, "Orchard");
     kept.late = () => 4000;
     await come();
-    await expects("the account is slow: this device's own stands there", /^Go on with Harbor copy\|Start new$/, 3500);
+    await expects("the account is slow: this device's own stands there", /^Go on with Harbor from [^|]+\|Start new$/, 3500);
     // Not only written somewhere: it can be read on the screen, and is looked at while it stands there.
     const words = "Orchard is newer, from another device. It's first in My Worlds.";
     if (!xr) {
@@ -287,7 +328,7 @@ async function second(device, browser) {
     }
     const late = (await until(told, (t) => t.some((s) => s.trim() === words), 30000)).filter((s) => s.includes(words));
     check(name("told once, and moves nothing"), late.filter((s) => s.trim() === words).length === 1, late);
-    await expects("the same offer still stands", /^Go on with Harbor copy\|Start new$/, 100);
+    await expects("the same offer still stands", /^Go on with Harbor from [^|]+\|Start new$/, 100);
     const at = await ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), is = (v) => (typeof v === "function" ? v() : v); return s.items.map((i) => String(is(i.label))).filter((l) => /Orchard|Harbor/.test(l)); });
     check(name("and it is first in My Worlds"), !!at[0]?.startsWith("Orchard"), at);
     kept.late = undefined;
@@ -319,7 +360,7 @@ async function shared(browser) {
     await arrive(page);
     const begin = page.getByRole("button", { name: "Start creating" });
     if (await begin.isVisible().catch(() => false)) await begin.click();
-    await until(worlds, (s) => /account revisions/.test(s?.note));
+    await until(worlds, (s) => /(?:versions?|Nothing) in your account/.test(s?.note));
     await press("fg-browse-community");
     const list = await until(worlds, (s) => s?.items.some((i) => i.id.startsWith("fg-result-") && i.label.includes("Island")));
     await press(list.items.find((i) => i.id.startsWith("fg-result-") && i.label.includes("Island"))?.id);
@@ -335,8 +376,8 @@ async function shared(browser) {
     await dock.locator('[data-tool="Raise"]').click();
     await page.mouse.move(640, 460); await page.mouse.down(); await page.mouse.move(700, 480, { steps: 8 }); await page.mouse.up();
     check(name("a stroke stands there"), await until(strokes, (n) => n > before) > before, before);
-    const only = await until(said, (s) => s?.line === "Only in this browser so far");
-    check(name("it says that it is only here so far"), only?.line === "Only in this browser so far", only);
+    const only = await until(said, (s) => s?.line === "Only on this device");
+    check(name("it says that it is only here so far"), only?.line === "Only on this device", only);
     await dock.locator("button.kept").click(); await until(() => card.isVisible());
     if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "kept-desk-shared-0.png") }); }
     await card.getByRole("button", { name: "Save to account" }).click();
@@ -368,6 +409,8 @@ async function times(browser, later) {
   kept.late = () => 100;
   kept.relay = (url, t, e, _filters, send) => {
     const host = new URL(url).host;
+    // `--silent`: BitRelay is reached, and never says a word.
+    if (host === "relay.bitblocks.network" && process.argv.includes("--silent")) return true;
     if (t !== "EVENT" || e.kind !== 37304) return false;
     setTimeout(() => {
       if (later && host === "relay.bitblocks.network") return send("OK", e.id, false, "auth-required: sign in as the author to use your BitLogin allowance");
@@ -386,13 +429,15 @@ async function times(browser, later) {
     const begin = page.getByRole("button", { name: "Start creating" });
     if (await begin.isVisible().catch(() => false)) await begin.click();
     const note = () => ev(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return String(typeof s.note === "function" ? s.note() : s.note); });
-    await until(note, (s) => /account revisions/.test(s));
+    await until(note, (s) => /(?:versions?|Nothing) in your account|account revisions/.test(s));
     await until(() => ev(() => window.__forge.theForge().ready));
     // The page itself writes down every change of what stands there.
     await ev(() => {
-      const f = window.__forge.theForge(), from = performance.now(), seen = (window.__seen = []);
+      const f = window.__forge.theForge(), from = performance.now(), seen = (window.__seen = []), parts = (window.__parts = []);
       window.__watch = setInterval(() => {
         const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"), now = [f.keeping.said().line, String(typeof s.note === "function" ? s.note() : s.note)], last = seen.at(-1);
+        const part = f.keeping.said().part;
+        if (part !== undefined) parts.push(part);
         if (!last || last[1] !== now[0] || last[2] !== now[1]) seen.push([Math.round(performance.now() - from), ...now]);
       }, 50);
       f.keeping.press("save");
@@ -401,14 +446,15 @@ async function times(browser, later) {
     if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-" + (later ? "2-sign-in" : "1-all") + ".png") });
     // What still changes after that, and whether it goes back.
     await page.waitForTimeout(6000);
-    const seen = await ev(() => (clearInterval(window.__watch), window.__seen)), saves = [...kept.db.values()].filter((e) => e.kind === 37304).length;
+    const parts = await ev(() => window.__parts), seen = await ev(() => (clearInterval(window.__watch), window.__seen)), saves = [...kept.db.values()].filter((e) => e.kind === 37304).length;
     console.log("TIMES " + (later ? "sign-in" : "all") + " records " + saves + " " + JSON.stringify(seen));
-    const done = seen.findIndex((s) => s[1] === "In your account"), since = done < 0 ? null : seen[done][0] - (seen.find((s) => s[1] === "On its way")?.[0] ?? 0);
-    console.log("TIMES " + (later ? "sign-in" : "all") + ' from "On its way" to "In your account": ' + since + " ms");
+    const done = seen.findIndex((s) => s[1] === "In your account"), since = done < 0 ? null : seen[done][0] - (seen.find((s) => s[1] === "Saving to your account")?.[0] ?? 0);
+    console.log("TIMES " + (later ? "sign-in" : "all") + ' from "Saving to your account" to "In your account": ' + since + " ms");
     check(name("a world of several records"), saves >= 4, saves);
     check(name("it ends in the account, and stays there"), done >= 0 && seen.at(-1)[1] === "In your account", seen);
-    check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
-    check(name("the end of it says that it is being checked, not that all of it went"), seen.some((s) => /Checking that it's all there\./.test(s[2])) && !seen.some((s) => { const [, a, b] = /(\d+) of (\d+)\./.exec(s[2]) ?? []; return a && a === b; }), seen);
+    if (!process.argv.includes("--silent")) check(name("nobody reads of copies that are still on their way"), !seen.some((s) => /More copies are on their way/.test(s[2])), seen);
+    check(name("the bar only goes forward, and isn't full before it is in the account"), parts.length > 2 && parts.every((p, n) => p < 1 && (!n || p >= parts[n - 1])), parts);
+    check(name("and nobody reads a count"), !seen.some((s) => /\d+ of \d+/.test(s[2])), seen);
     check(name("no page errors"), !errors.length, errors);
   } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); if (shots) await page.screenshot({ path: join(shots, "kept-desk-times-stopped.png") }).catch(() => {}); }
   await ctx.close();
@@ -416,12 +462,148 @@ async function times(browser, later) {
   made = "";
 }
 
+/** A new visit, and the account no longer bears out what this device remembers: a piece is gone, the list is gone, or nobody answers. */
+async function doubt(device, browser) {
+  const xr = device === "headset", phone = device === "phone", name = (words) => device + ", what the account shows: " + words, errors = [], strokes = [1, 2, 3];
+  kept.db.clear();
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } }) });
+  if (xr) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
+  await fills(ctx); await serve(ctx); await simulateAccount(ctx);
+  const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), dock = page.getByLabel("Forge workspace"), bar = dock.locator("button.kept"), card = dock.locator("section.said");
+  page.on("pageerror", (e) => errors.push(e.message)); page.on("dialog", (d) => void d.accept().catch(() => {}));
+  const said = () => ev(() => window.__forge.theForge().keeping.said()), lights = () => ev(() => window.__forge.theForge().blockout.state.lights.length);
+  const begin = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
+  /** A visit of its own: nothing is remembered but what the device keeps. */
+  const come = async () => {
+    await arrive(page);
+    if (await begin.isVisible().catch(() => false)) await (phone ? begin.tap() : begin.click());
+    if (!xr) return;
+    await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
+    await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1200);
+    await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:forge"); });
+  };
+  const again = async () => { await come(); await until(async () => { if ((await lights()) === strokes.length) return true; await ev(() => window.__nswpTest.controls.run("fg-continue")); await page.waitForTimeout(400); return false; }, Boolean, 30000); };
+  const is = async (words, line, presses, ms = 40000) => { const got = await until(said, (s) => s?.line === line, ms); check(name(words), got?.line === line && got.presses.join() === presses && (await lights()) === strokes.length, [got, await lights()]); };
+  const picture = async (of) => {
+    if (!xr) {
+      if (!(await card.isVisible())) await (phone ? bar.tap() : bar.click());
+      await until(() => card.isVisible());
+      const [b, c] = [await bar.boundingBox(), await card.boundingBox()], wide = page.viewportSize().width;
+      check(name("whole on the screen, " + of), [b, c].every((r) => r && r.x >= 0 && r.x + r.width <= wide) && (await bar.evaluate((e) => [e, ...e.querySelectorAll("*")].every((x) => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === "inline"))), [b, c]);
+    }
+    if (shots) {
+      await page.waitForTimeout(700);
+      const path = join(shots, "doubt-" + device + "-" + of + ".png");
+      if (!xr) await page.screenshot({ path });
+      else {
+        const url = await ev(() => { let best; window.__nswpTest.console.group.traverse((o) => { const c = o.material?.map?.image; if (o.visible && c?.toDataURL && c.width * c.height > (best ? best.width * best.height : 0)) best = c; }); return best?.toDataURL("image/png"); });
+        if (url) writeFileSync(path, Buffer.from(url.split(",")[1], "base64"));
+      }
+    }
+    if (!xr) await page.keyboard.press("Escape");
+  };
+  /** The line and its button, with nothing opened. */
+  const beside = async (of) => { if (shots && !xr) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "doubt-" + device + "-" + of + ".png") }); } };
+  const records = (of) => [...kept.db.values()].filter((e) => e.kind === 37304 && of(kept.slotOf(e.id) ?? ""));
+  try {
+    await come();
+    for (const n of strokes) { await until(() => ev(() => window.__forge.theForge().ready)); await light(page, n); }
+    await until(said, (s) => s?.line === "Only on this device");
+    await ev(() => window.__nswpTest.controls.run("fg-as", "Harbor"));
+    await is("saved, and read back whole", "In your account", "");
+    // One piece of it is gone from every relay.
+    const piece = records((slot) => slot.startsWith("fg-v-"))[0]; check(name("the made-up relays have its pieces"), !!piece);
+    if (piece) kept.db.delete(piece.id);
+    await again();
+    await is("a part is missing there, and it says so", "Not complete in your account", "save");
+    await beside("1-torn-line"); await picture("1-torn");
+    await ev(() => window.__forge.theForge().keeping.press("save"));
+    await is("one press later it is whole again", "In your account", "");
+    // Nothing of it is there any more, the list neither.
+    kept.db.clear();
+    await again();
+    await is("the account doesn't show it, and it says so", "Not found in your account", "save");
+    await picture("2-gone");
+    await ev(() => window.__forge.theForge().keeping.press("save"));
+    await is("one press later it is there", "In your account", "");
+    // BitLogin gives no signature: the box says it, with a press beside it, and nothing else speaks up. After five signatures in a
+    // minute the Forge takes a missing one for BitLogin's limit, rightly, and waits instead: that minute has to be over first.
+    await page.waitForTimeout(62_000);
+    kept.refuse = () => true;
+    strokes.push(9); await light(page, 9);
+    await until(said, (s) => s?.line === "New changes only on this device");
+    await ev(() => window.__forge.theForge().keeping.press("save"));
+    await is("a save that wasn't signed says so", "Couldn't save to your account", "save-again");
+    if (!xr) check(name("Try again stands beside it"), (await dock.locator(".where .now").innerText()) === "Try again" && await dock.locator(".where .now").isVisible());
+    await beside("3-not-signed"); await picture("3-not-signed-open");
+    kept.refuse = undefined;
+    if (xr) await ev(() => window.__forge.theForge().keeping.press("save-again")); else { const b = dock.locator(".where .now"); await (phone ? b.tap() : b.click()); }
+    await is("one press later it is there after all", "In your account", "");
+    // No relay answers.
+    kept.late = () => Infinity;
+    await again();
+    await is("nobody answers, and it says nothing against the save", "Your account can't be reached", "ask-again", 60000);
+    await picture("3-silent");
+    kept.late = undefined;
+    await ev(() => window.__forge.theForge().keeping.press("ask-again"));
+    await is("asked again, it is there", "In your account", "");
+    // Neither this device nor the tab takes any more, and the account goes: the page is all there is of the last stroke.
+    await ev(() => { window.__full = true; }); strokes.push(4); await until(() => ev(() => window.__forge.theForge().ready)); await light(page, 4);
+    check(name("a full device doesn't keep the last change"), /^Not kept since/.test((await until(said, (s) => /^Not kept since/.test(s?.line)))?.line ?? ""), await said());
+    check(name("and the tab takes nothing either"), await ev(() => { try { sessionStorage.setItem("forge:trial", "1"); return false; } catch { return true; } }));
+    const told = () => page.frames().find((x) => x.url().startsWith("https://bitlogin.network/")).evaluate(async (o) => parent.postMessage({ nswp: "nswp-signer", v: 1, ...await window.reviewSigner({ t: "state" }) }, o), origin);
+    const alone = page.locator("#forge-alone"), stands = () => ev(() => { const f = window.__forge.theForge(); return [f.away, f.group.visible, f.ready, !!f.keeping.said()].join(); });
+    const menu = () => ev(() => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.flatMap((s) => s.items.filter((i) => ["forge", "my-worlds", "world-settings", "game"].includes(s.id)).map((i) => String(is(i.label)))).join("|"); });
+    const press = (id, words) => xr ? ev((id) => window.__nswpTest.controls.run(id), id) : phone ? alone.getByRole("button", { name: words }).tap() : alone.getByRole("button", { name: words }).click();
+    const waits = "This drawing isn't saved anywhere yet. Sign in as you were and it's back.";
+    const photo = async (of) => { if (!shots) return; await page.waitForTimeout(900); await page.screenshot({ path: join(shots, "alone-" + device + "-" + of + ".png") }); if (xr) await picture("alone-" + of); };
+    let loads = 0; page.on("load", () => loads++);
+    kept.out = true; await told();
+    check(name("signed out, the world is hidden at once and nothing of the Forge answers"), (await until(stands, (s) => s === "true,false,false,false", 5000)) === "true,false,false,false", await stands());
+    check(name("one card, and only that in the menu"), (await until(menu, (m) => m === waits + "|Sign in|Leave it", 5000)) === waits + "|Sign in|Leave it" && (xr || (await alone.innerText()).startsWith(waits)), await menu());
+    await photo("1-waits");
+    await press("fg-alone-leave", "Leave it");
+    check(name("Leave it asks once more"), (await until(menu, (m) => !!m?.startsWith("It's gone"), 3000)) === "It's gone for good then.|Keep it|Leave it", await menu());
+    await photo("2-sure");
+    await press("fg-alone-keep", "Keep it"); await until(menu, (m) => !!m?.startsWith(waits), 3000);
+    if (!xr) await page.keyboard.press("Control+z");
+    kept.out = false; await told();
+    check(name("the same account is back: the world, every stroke, and still not kept"), ((await until(stands, (s) => !!s?.startsWith("false,true,true"), 15000)) ?? "").startsWith("false,true,true") && (await lights()) === strokes.length && !!(await until(said, (s) => /^Not kept/.test(s?.line), 20000)) && !(await alone.count()) && !loads, [await stands(), await lights(), await said(), loads]);
+    if (xr) check(name("its tile in My Worlds says it first"), await until(() => ev(() => { const l = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.find((i) => i.id === "fg-tile-0")?.label; return String(typeof l === "function" ? l() : l); }), (l) => / · Not kept$/.test(l), 5000));
+    await photo("3-back");
+    // Gone for good is a page that began anew, as anybody's.
+    kept.out = true; await told(); await until(stands, (s) => !!s?.startsWith("true"), 5000);
+    await press("fg-alone-leave", "Leave it"); await until(menu, (m) => !!m?.startsWith("It's gone"), 3000);
+    await ev(() => { window.__full = false; }); await press("fg-alone-leave", "Leave it").catch(() => {});
+    check(name("left for good, the page begins anew"), await until(() => loads, Boolean, 15000) && !!await until(() => ev(() => window.__nswpTest?.state["forge-ready"] && !window.__forge.theForge().away), Boolean, 60000));
+    kept.out = false;
+    // A drawing that had no room anywhere waits in this tab for its account. A guest reads only that.
+    const other = await browser.newContext({ serviceWorkers: "block", viewport: page.viewportSize(), ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+    await serve(other); await other.addInitScript(() => { if (window === top) sessionStorage.setItem("forge:no-room:forge:user:somebody:made-up", "made up"); });
+    const guest = await other.newPage(), tab = "A drawing here isn't saved anywhere yet. Its account gets it back by signing in. Keep this tab open.";
+    guest.on("pageerror", (e) => errors.push(e.message)); guest.on("dialog", (d) => void d.accept().catch(() => {}));
+    if (!xr) {
+      await arrive(guest);
+      const start = guest.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
+      if (await start.isVisible().catch(() => false)) await (phone ? start.tap() : start.click());
+      const worlds = guest.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).first(); await (phone ? worlds.tap() : worlds.click());
+      check(name("My Worlds says that a drawing waits in this tab"), await until(() => inSight(guest, tab), Boolean, 15000));
+      if (shots) { await guest.waitForTimeout(700); await guest.screenshot({ path: join(shots, "doubt-" + device + "-4-waits.png") }); }
+    }
+    await other.close();
+    check(name("no page errors"), !errors.length, errors);
+  } catch (e) { check(name("came through"), false, String(e.stack ?? e).slice(0, 600)); await picture("stopped").catch(() => {}); }
+  kept.late = undefined; kept.out = false;
+  await ctx.close();
+}
+
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-const some = process.argv.includes("--second") || process.argv.includes("--shared") || process.argv.includes("--times"), part = (name) => !some || process.argv.includes("--" + name);
+const some = process.argv.includes("--second") || process.argv.includes("--shared") || process.argv.includes("--times") || process.argv.includes("--doubt"), part = (name) => !some || process.argv.includes("--" + name);
 for (const d of devices) {
   if (!some) for (const account of [false, true]) await visit(d, account, browser);
   if (d === "desk" && part("shared")) await shared(browser);
   if (part("second")) await second(d, browser);
+  if (part("doubt")) await doubt(d, browser);
   if (d === "desk" && part("times")) for (const later of [false, true]) await times(browser, later);
 }
 await browser.close();

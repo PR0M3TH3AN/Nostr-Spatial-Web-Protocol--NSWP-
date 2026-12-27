@@ -173,6 +173,7 @@ sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, 
 | Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
+| How far something is | `controls.add({ id, section, kind: "line", label: "Saving your world", progress: () => done / all, act() {} })`: 0 to 1, or `null` while it goes on and nobody knows how far. A bar under the words, at a desk, on a phone, in the headset, and in the menu of a client above. It is only to be seen: no arrows, no knob, nothing to press, point at or reach with the keyboard, and a screen reader hears it as progress. With `null` a light goes along the bar; for someone who asked for less motion it is short dashes along the whole bar, standing still, so that it never looks done. The menu reads it again by itself while it is open, about twice a second. Let the words say what is going on: a kit from before this shows them alone. Don't use a slider for it, which looks as if it could be moved |
 | An icon | One line of SVG path data in `packages/sdk/src/ui/icons.ts`. Both renderers draw from it. The names a row's `icon` may be: `home`, `turn`, `room`, `leave`, `mic`, `micOff`, `list`, `vr`, `exit`, `look`, `help`, `menu`, `door`, `link`, `save`, `play`, `pause`, `next`, `previous`, `rewind`, `forward`, `shuffle`, `repeat`, `music`, `pin`, `step`, `size`, `full`, `motion`, `check`, `camera`, `selfie`, `record`, `panel`, `note`, `sound`, `soundOff`, `you`, `close`, `key`, `chat`, `people`, `bag`, `trophy`, `tip`, `invite`, `sit`, `stand`, `coin`, and for sculpting, `raise` (a mound with a plus: ground made) and `dig` (a shovel: ground taken away) |
 | A new kind of control | A `kind` in `ui/model.ts`, and one drawing function for it in `ui/hud.ts` and in `console.ts`. `"swatch"`, a choice of colour, is the worked example. `"tile"` is a thing with a picture of itself (`picture`), laid out side by side with its neighbours: what is in a bag. Rows are drawn in the order they were added, and swatches or tiles that come together are one strip or one grid, where they were put `"line"` is something to read and not to press: an icon, a whole sentence (`label`) and whether it is so (`on`); `run` refuses it, it is never focused or on the hotbar, and the console wraps it whole. A door's details list what its world offers as lines (`door-controls.ts`). |
 | Something about a tile at a glance | `mark` (an icon from the console's own set, drawn small in the tile's corner) and `faint` (drawn greyed, and still pressable). The Bag gives its items the bag mark when they are in the visitor's bag or hand, and draws an item offered here faint: grey means not theirs yet, never unavailable |
@@ -1143,6 +1144,26 @@ await addViewControls(controls, { renderer, rig, camera, hud,
     `renderer.setAnimationLoop`. It never throws, does nothing in a session
     already drawing, and waits `WARM.withinMs` (3 s) at most: what isn't
     finished by then is left to the first frame, as before.
+  - **A world built in pieces behind it** (`pauseForStars()`, from
+    `nswp-sdk/arrive` and `nswp-sdk/three`). In a headset a page draws its own
+    frames, so a world built in one go holds the quiet room, or the stars,
+    still for as long. Put `await pauseForStars()` between heavy pieces of the
+    start: once 90 ms of work are done (`STARS_TURN`) it waits for the next
+    frame of the held room, 100 ms at most, and otherwise it goes straight on.
+    With no carried session it is settled at once, in the same task, so a page
+    on a screen starts just as before. `starsHeld()` says whether one is asked
+    for or held. **What can come in between:** a message, an answer from the
+    network, a key. So let nothing lead to a part that isn't made yet: hold
+    presses back while `starsHeld()`, and keep a client's Home until the
+    world stands. `warmPrograms` makes the programs a few at a time then, and
+    sends up the pictures in sight one by one. The environment's skyline has
+    `horizonLater` and `raiseHorizon(pauseForStars)`, and `createSounds`
+    has `setAcousticsInTurns(acoustics, pauseForStars)`. The kit's own worlds
+    have it as `kit.pause()` in an `async build(kit)`, and `kit.stands` for
+    what a world loads by itself: fulfilled once every part round it is made.
+    Never `await kit.stands` inside `build`, as `kit.pause()` is: it comes
+    after `build` has returned, so the world would wait for ever. Hang the rest
+    on it: `void kit.stands.then(…)`.
   - **What comes after the warm, held until its programs are made**
     (`holdUntilWarm(object)`, from `nswp-sdk/three`). What a scene gains once
     it is standing (a hall's doorways as they arrive, the doors' shared draws,
@@ -1323,7 +1344,8 @@ press where it leads. A world has nothing to add for any of them, and leaves the
 3. **"Go to your agents"** ("They open in your room. Its way back brings you here, where you stand."), anywhere else. Pressed, it leaves by the same `leaving`, with `who=agents` on the
    door back (`portal.ask("agents")`), and their client opens their BitAgents panel and offers the way back.
 
-After 3 they come back where they stood: the button marks the tab first (`markComingBack`), and a page that keeps where they
+After 3 they come back where they stood: the button marks the tab first (`markComingBack`), as "Who you are" and
+"Change how you look" do since kit 0.184.0, and a page that keeps where they
 stand with `createStay` puts them back on arrival when `stay.cameBack` says so:
 
 ```js
@@ -1331,13 +1353,17 @@ const stay = createStay();
 const stood = arrival.read().context && !stay.cameBack ? null : stay.before;
 ```
 
+If your page keeps more than where they stand, such as the work that was open, ask `goingToComeBack()` (from
+`nswp-sdk/three`) as the page goes (`pagehide`): it is true only when they are leaving for their own room just now, to come
+back. Read the mark only through it, since its name in the tab's storage may change.
+
 Under a client that draws the menu, the world doesn't describe the tab upward, and a client takes none from a world: the
 client's own BitAgents stands there. An engine's menu has the same button (`agentsRow`): it opens the window by itself, and only for the room is the engine
 told `{ type: "agents" }`, to call `NSWP.agents(state)`.
 
 ### A comment to their agents
 
-`addViewControls` also adds **"Comment to an agent"** under Travel (`addCommentTool`, packages/sdk/src/comment-tool.ts). It
+`addViewControls` also adds **"Comment to an agent"** under Travel (packages/sdk/src/comment-row.ts, and the tool behind it in comment-tool.ts). It
 closes the menu, and then the pen has the presses:
 
 - **At a desk and by touch:** a press is a pin, a press held and moved a line. The other mouse button looks round; so does
@@ -1385,6 +1411,9 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
   `onChange`, where one left out means `false`. `refused: "build"` means it was wrong or over and the comment didn't go: make a new
   one at their next press.
 
+A page with a card of its own takes these from `nswp-sdk/comments` (`createCommentChoice`, `COMMENT_CHOICE_SAYS`, `sendCommentToAgents`,
+`addCommentTool`). They are then in that page's first files.
+
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
 ```js
@@ -1400,6 +1429,19 @@ await addViewControls(controls, { renderer, rig, camera, comments: {
 A world that reads the session's `selectstart` itself is asked after the tool if it listens after `addViewControls` has
 taken the session. One that reads the trigger off the gamepad each frame still sees it pressed while somebody draws: read
 `selectstart` instead, or turn the tool off.
+
+**It comes after the first picture.** The two rows are there from the start; the tool behind them is a file of its own, which the kit
+fetches quietly once the page has loaded and the world has drawn in peace for two seconds (packages/sdk/src/late.ts). With comments
+waiting it is fetched as soon as the world draws, since their pins come with it. A press before that isn't lost: the row says
+"One moment, it's loading…" and the pen comes out as the file arrives. A file that failed is asked for again at the next press.
+A world that knows better when it is ready, for example one that loads its ground after its first picture, says so:
+
+```js
+await addViewControls(controls, { renderer, rig, camera, settled: groundIsThere });        // a promise; what comes late waits for it
+```
+
+Your build has to make more than one file for this (esbuild's `splitting: true`, as the template's; Vite does by itself), and all of
+them have to be uploaded. With a build that makes one file, everything is in it, as before.
 
 ### What a visitor prefers, in every world
 
@@ -1663,19 +1705,31 @@ own, do the same: say "Not paid." only of `{ is: "declined" }`, ask
 `gate.closedBuy`; at "unknown", `gate.buy()` only looks. A window that reads closed from
 the start is taken to be shown some other way, and is waited for as before.
 
+**Buy pressed too often** (after kit 0.183.0). A sign-in address takes only so
+many questions from one site in a while. A press on Buy beyond that is never put to
+the visitor, so `buyAnswer` gives `{ is: "refused", why: "slow", words }`, and
+the words are "Not paid. Your sats are still yours. Try again in a little
+while." A thing for sale and a paid entrance say so by themselves, and Buy can
+be pressed again. An entrance you draw yourself has the words in
+`gate.refusal`, "" after any other end.
+
 **A row that waits says so itself** (after kit 0.183.0). A press that needs the visitor's sign-in address used to leave its row
 as it was, with a line in the strip that went away. Now the row they pressed shows how it stands, in its own place and height, flat
 and in a headset:
 
 | The row says | When | Its buttons |
 |---|---|---|
-| "BitLogin is asking" | Its window is up | Show it (not in VR) |
+| "BitLogin is asking" | Its window is up | Not now ("Don't pay" of a payment), Show it (neither in VR, and only Show it while they sign in) |
+| "Still being checked." | "Don't pay" was pressed, and the payment had begun | Show it |
 | "Following Ada…", "Checking whether anything was paid…" | It is being done, or looked for | |
 | ✓ "You follow Ada." | Done. Four seconds, then the row as it now is | |
 | "Not paid." | By the sign-in address's own word. Four seconds | |
 | "That didn't work." and why | Certain that nothing was done. Stays until they press | OK, Try again |
 | "We don't know yet." and what may have happened | Stays until they press | OK, Look again |
 | Its own words, "The browser held the window back." | The browser opened no window | Open BitLogin |
+
+"Not now" asks the sign-in address to put its question away: the kit never closes that window, and what came of it is said as if they
+had pressed it there. Where the sign-in address gives no word of it, its window comes forward.
 
 Buttons that come up under a finger are faded for 0.9 seconds and take no press; where the list moved, nothing in it does. A
 payment never says "That didn't work". With the menu away, or on another tab, the strip says it, with the same button. The kit's
@@ -2243,11 +2297,23 @@ addBagControls(controls, {
   have this". Selling is in stage 2, pretend sats: no sign-in address sells a
   maker's own-kind note for real yet.
 - **Closed, until the owner says** (`SELLING_OPEN`, a kit constant, false).
-  While it is false, `createSelling` treats every thing as free: nothing is
-  asked of anyone's sign-in address, nothing is bought, and a thing whose note
-  says it is for sale is shown, held and worn as any thing is. The kit's own
-  worlds hand the Bag no selling at all. Only a trial on this machine's own
+  While it is false nothing is bought. Only a trial on this machine's own
   address opens it (`open: true`), against a sandbox.
+- **For sale, and not sold here** (`not-here`). A thing whose note says any
+  word of a sale (`saysForSale` in the core) is never free. Where this page
+  can't sell it, because selling is closed or because the kit can't read that
+  sale, the Bag shows it with "This world can't sell this yet." (`NOT_SOLD_HERE`)
+  where Hold or Wear would be. "Your look" tries it on the preview and doesn't
+  wear it. Their sign-in address is still asked whether they have it, and
+  someone who does holds and wears it as ever. `settled(thing)` waits for that
+  answer. A world that passes the Bag no `selling` gets this from the kit.
+- **Not known whether they have it** (`waits`, on `not-here` and
+  `not-known`). `sign-in`: nobody is signed in. `again`: their sign-in
+  address gave no answer, which is never taken for a no, and it is asked
+  again by itself (`ASK_AGAIN_MS`). `press`: none came each time, and it is
+  asked when they press Hold, Wear or "Check again". `SALE_WAITS` has the
+  words. `settled(thing)` is false meanwhile, so what they arrived wearing
+  waits, and goes on when the answer comes.
 
   ```ts
   const selling = createSelling({ note: (thing) => items.note(thing), signer: () => (me() ? worldSigner() : null), me });
@@ -2270,8 +2336,8 @@ addBagControls(controls, {
 - **Paid things on other people** (`createPaidShown`;
   [NSWP-10, "A paid thing held or worn shows its proof"](../protocol/10-identity.md)).
   Hand it to `createPresence` as `paid`, with the item store's `note` and a
-  `createCancelled`. A thing whose own note sells it is drawn on someone only
-  beside a proof that checks out (the room word `proof:`): signed for that
+  `createCancelled`. A thing whose own note says any word of a sale, one the
+  kit can't read among them, is drawn on someone only beside a proof that checks out (the room word `proof:`): signed for that
   thing and the key their checked pass names, not run out, and not on a
   cancelled list in date. Otherwise they are seen holding or wearing nothing.
   The proof is checked when the thing is about to be drawn, and looked at
@@ -2280,8 +2346,8 @@ addBagControls(controls, {
   receipt) and `showsBought`, and call `presence.retellPaid()` when either
   changes. Then a paid thing is said to the room only with its proof, and not
   at all where the visitor turned "Show what I bought" off (the Bag's row,
-  `setShowsBought`). Closed, like all selling, while `SELLING_OPEN` is false:
-  the kit's own worlds make neither.
+  `setShowsBought`). All of it holds whether or not the kit sells anything
+  itself. A world that passes no `paid` gets the kit's own, made from `items`.
 
   ```ts
   const cancelled = createCancelled();
@@ -2493,6 +2559,55 @@ const r = await saves.save(JSON.stringify(state));  // { kept: "account" | "devi
   a save from another device. The Arcade does this for its best time.
 - A signer has to implement its side. Until the visitor's does, `kept` is
   `"device"`, and nothing else changes for the world.
+
+### Saves too large for a save
+
+`worldSaves()` holds small things. A world people build in, whose saves run
+to many kilobytes, can keep them as files in a folder of its own among the
+visitor's files ([NSWP-10](../protocol/10-identity.md), "A site's own
+folder"). They allow it once, on their sign-in address's page, and from then
+on it saves with no question. No sign-in address offers it yet, so
+`signer.own` is null everywhere for now: write for both.
+
+```ts
+import { worldSigner } from "nswp-sdk/three";
+
+const signer = worldSigner();
+signer.useOwnFiles({ name: "the Forge", saves: "worlds" }); // once, as the page starts: its line stands in the sign-in's Allow
+
+async function saveWorld(pressed: boolean) {
+  const own = signer.own; // null: not here. Save as you do without it
+  if (!own) return saveOldWay();
+  const kept = await own.put({ key: worldId, name: worldName, bytes: pack(), type: "application/gzip", base: openVersion, ask: pressed });
+  if (kept.is === "saved") openVersion = kept.file;
+  else if (kept.is === "refused" && kept.why === "newer") askWhichToKeep(kept.files);
+  else keepOnThisDevice(kept);
+}
+```
+
+- **`ask: true` only from a press.** It opens the sign-in address's window
+  where they haven't allowed it, and goes on with the save after their yes.
+  A save your page makes by itself leaves it out.
+- **`not-allowed` and `unanswered`:** after their own no (`not-allowed`) a
+  save doesn't ask again in this visit, so put a button of your own beside it
+  that calls `own.ask()`. `unanswered` means that the question ended with
+  neither: its window went first, say. Nothing was sent. Don't call it a no:
+  the next press on Save asks again, and a save by itself never does. Say, for
+  example, "Nobody answered BitLogin's question, so this version is only on
+  this device. Press Save to be asked again."
+- **`unknown` is not a no.** The bytes may have arrived. Look for their
+  `sha256` in `await own.list(key)` before you say it wasn't saved.
+- **`newer`:** another device saved since `base`. Nothing was lost and
+  nothing was saved. Ask the person; to go on from here, save with the
+  newest as `base`.
+- **`uses`** names every earlier file a version needs, where you save only
+  what changed. On `missing`, send a whole one. A file whose own version has
+  been cleared stands in no list, so `get` has no hash to hold it to: keep
+  the hash of each part in the file that names it, and check it yourself.
+- **To open the newest,** take `newest` from `own.list(key)`, not the latest
+  `at`: two devices' clocks may differ.
+- **In a headset** the yes can't be given where the browser shows no
+  windows: `why: "in-headset"`, with words to show once. Save as before.
 
 ### Talking with a character
 
@@ -3215,6 +3330,14 @@ its first step, before anything is cut, and stops on an entry it doesn't
 know. Kit 0.112.0 stopped at BitPortal's vendor step for `nswp-sdk/keep-open`,
 after its version was merged; that check is why it stops first now.
 
+**A new row of the menu** (`controls.add({ id: … })` anywhere in the kit) is
+decided in BitPortal: may a press just beside it, in a headset, set it off?
+Yes for a row that only opens, shows or looks again
+(`src/shared/exact-press.ts`), else no (`test/exact-press.test.ts`).
+`npm run release:prepare` runs that test with the kit as `main` has it before
+anything is cut, and stops on a row it doesn't know. Kit 0.184.0 stopped
+halfway for `bag-check-again`.
+
 So what keeps them together is knowing when they aren't. Every world says
 the kit it was built with, in its manifest (`"kit"`), and BitPortal says its
 own in `/version.json`. One command sets them side by side:
@@ -3258,6 +3381,16 @@ open, the words on how to move stand aside, so the log has the tab to itself.
   was new in the worst one; a part of the frame that stopped (`frame-guard`);
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
+- **How long the arrival took** (`arrival`): from the page's start to the first
+  picture (`drawn`), to the first in the headset for someone who arrives in VR,
+  not for someone who presses to go in (`headset`), and the long tasks in the ten seconds after,
+  added up (`busy`). While the stars are up nothing counts as a picture: that
+  time is in the first two, and not in `busy`. A page that keeps daily totals of its own hears them, in
+  ms, with `onArrivalTimed((figure, ms) => …)` from `nswp-sdk/three`, and counts
+  them in coarse steps. The kit sends nothing, and a figure it can't have isn't
+  given. **If your world draws before it is there** (a sky while the ground is
+  still loading), say so before `addViewControls`:
+  `const here = arrivalWaits();`, and call `here()` when it is.
 - **What it ran in** is its first line: the browser and its version,
   BitBrowser's build, the kit, the day, and the device where the browser says
   which. BitBrowser names no Quest, so there it says "Device not given".
@@ -3871,8 +4004,24 @@ if (stroll.going && !dragging) rig.rotation.y = stroll.face(rig.rotation.y, dt);
   a stretch to the way they are going, from where the last press ended, as
   far as one press reaches from there. The line is drawn through every spot
   with a small ring at each turn, and they walk it in order at the same
-  pace. Twelve stretches may be waiting (`PATH_MOST`). Something in the way
-  ends the whole of it.
+  pace. Twelve stretches may be waiting (`PATH_MOST`).
+- **An edge is walked along.** Where your `canStand` says no, the walk
+  slides along the edge, as walking with the keys does, for as long as that
+  brings them nearer to where they pressed. Where it doesn't, it looks once
+  for a short way round (a pillar, a table) and the line on the floor shows
+  that way. With none, the walk is over there: the marks go, `onBlocked` is
+  called, and the rest of the path is dropped. A doorway in a wall they are
+  only passing isn't walked into. Nothing to wire: it is in `createStroll`.
+  It never holds a frame: it looks for 4 ms of one at most and goes on in the
+  next, so on ground where your `canStand` is dear (much of it sculpted) they
+  stand at an edge for a moment instead.
+- **A headset's step does the same**, if you use `stepAlong(fromX, fromZ,
+  toX, toZ, canStand)`. It gives back a question, "where does it land?": ask it
+  at the press, and then once each frame for as long as it says null. The spot is
+  the one pressed or as near as sliding brings them, never further than the step
+  is long. With nothing in the way it is known at the press. At an edge it looks
+  for 2 ms of a frame at most and goes on in the next, so on dear ground a step
+  lands a moment later and isn't lost.
 - **They face the way they walk.** The view turns to look along the stretch
   being walked, no faster than `FACE_RATE` (a little under half a turn a
   second), and settles there. So a press ahead is a press where they are

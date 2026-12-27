@@ -84,6 +84,8 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
   let wasMe: string | null = null;
   /** Their list has been looked for once for this person: it isn't looked for again on every drawing. */
   let looked = false;
+  /** The look that is under way, if one is: only its own answer ends it. */
+  let looking: object | null = null;
   const nameOf = (pubkey: string) => profiles.get(pubkey)?.name || shortNpub(pubkey);
   const say = (text: string) => controls.say(text);
 
@@ -96,7 +98,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
       refresh();
       let left = done.said;
       if (done.ok) left = row.done(adding ? `You follow ${name}.` : `You no longer follow ${name}.`, done.said);
-      else if (done.why === "unreachable") left = row.failed("Nothing was changed.", () => void now(say), done.said);
+      else if (done.why === "unreachable" || done.why === "failed") left = row.failed("Nothing was changed.", () => void now(say), done.said);
       // Signed, and it may have got there after all: looked for anew, and then the row is as it is.
       else if (done.why === "not-sent") left = row.unknown("Look before you try again.", () => void f.people.load(true).then(refresh), done.said);
       // They said no, or closed it, or their sign-in address didn't: which of these isn't told, so none is said of it.
@@ -147,6 +149,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
       chosen = null;
       pages = 1;
       looked = false;
+      looking = null;
     }
     const allowed = !!me && f.allowed();
     const follows = allowed ? f.people.follows() : null;
@@ -166,9 +169,9 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
           : !allowed
             ? "Who you follow is yours, and the same in every Nostr app. This place hasn't been let see to it: say so below, and your sign-in address asks you once."
             : follows === null
-              ? looked
-                ? "Who you follow couldn't be looked for just now."
-                : "Looking for who you follow."
+              ? looking
+                ? "" // its row says so
+                : "Your list couldn't be read just now."
               : follows.length === 0
                 ? "You follow nobody yet. Follow someone from their card in People, or by their key. Who you follow is public."
                 : `You follow ${follows.length === 1 ? "1 person" : `${follows.length} people`}. Select one to see who they are. It is your own Nostr follow list, and it is public.`,
@@ -199,15 +202,30 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
         icon: "check",
         tone: "primary",
         label: "Show who I follow, and let me change it here",
-        act: () => say(f.ask(() => void f.people.load().then(refresh))),
+        act: () =>
+          say(
+            f.ask(() => {
+              looked = false;
+              refresh();
+            }),
+          ),
       });
       return;
     }
     if (follows === null) {
       if (!looked) {
         looked = true;
-        void f.people.load().then(refresh);
-      } else {
+        const mine = (looking = {});
+        const over = () => {
+          if (looking === mine) looking = null;
+          refresh();
+        };
+        void f.people.load().then(over, over);
+      }
+      // A row, and not the note alone: the menu of the visitor's client shows no tab of a world's that has no row
+      // (menu-above.ts), and so left this one for another while the list was on its way.
+      if (looking) add({ id: "following-looking", kind: "line", icon: "list", label: "Getting your list…", act: () => {} });
+      else {
         add({
           id: "following-again",
           icon: "turn",
