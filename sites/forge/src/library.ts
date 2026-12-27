@@ -1,4 +1,4 @@
-import { begunAt, dayName, drawnFrom } from "./day-names.js";
+import { begunAt, dayName, drawnFrom, type From } from "./day-names.js";
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { UNREACHED, UNREAD } from "./streamed.js";
 import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
@@ -227,12 +227,13 @@ export const sinceWords = (name: string, elsewhere = false) => (elsewhere ? name
 export const backWords = (name: string, versions: number) =>
   "You deleted " + name + " on another device. This save brought it back" + (versions ? ", with " + versions + " earlier version" + (versions === 1 ? "" : "s") : "") + ".";
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
-export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null, open = false) {
-  const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "? It leaves My Worlds";
-  if (!inAccount) return what + " on this device. You can bring it back from Deleted worlds." + (open ? " " + name + " is still public. Take it down too?" : "");
-  return what + " on all your devices. You can bring it back from Deleted worlds for " + BACK_DAYS + " days." +
+export function deleteQuestion(name: string, inAccount: boolean, door?: string | null, open = false) {
+  const what = "Delete " + name + "?";
+  // Never in the account: nothing but this browser has it.
+  if (!inAccount) return what + " It's only on this device. You can bring it back from Deleted worlds, as long as this browser keeps its data." + (open ? " " + name + " is still public. Take it down too?" : "");
+  return what + " It leaves My Worlds on all your devices. You can bring it back for " + BACK_DAYS + " days." +
     (door ? " Its public door “" + door + "” stays open to visitors." : door === null ? "" : " If it has a public door, that stays open.") +
-    " Copies stay on your relays" + (open ? ". " + name + " is still public. Take it down too?" : ", and anything you published stays public.");
+    (open ? " " + name + " is still public. Take it down too?" : "");
 }
 export function living(rows: Entry[], marks: Mark[]): Entry[] {
   const gone = new Set(deleted(rows, marks).map((m) => m.world));
@@ -333,26 +334,33 @@ export class Library {
   /**
    * A drawing that nobody saved gets its place in the list. Bare ground doesn't, as an address or a sample makes it: nobody built it.
    * One that goes on from a saved world on this list comes back under that world's name, as a version that was never sent: that one
-   * is returned. Where that world or its version is gone, or can't be read, the drawing is a world of its own.
+   * is returned. Where that world or its version is gone, or can't be read, the drawing is a world of its own. `table`: the names
+   * for one that goes on from a version with names (`tableFrom` in stream-open.ts). Without them it is a world of its own, too.
    */
-  async recoverDraft(current?:string|null): Promise<Entry | undefined> {
+  async recoverDraft(current?:string|null, table?:(before:Document,drawing:Recipe,knew?:From["knew"])=>Promise<Made|undefined>): Promise<Entry | undefined> {
     const root=this.store.getItem(this.prefix+"last");
-    if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root))return;
+    if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root) || this.openedLast())return;
     const text=await this.body(this.prefix+root);
     if(!text)return;
     const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
     if(untouched(recipe) || (!recipe.edits.length && !recipe.studio && !begunAt(this.store.getItem(this.prefix+"begun"),root)))return;
     const day=this.store.getItem(this.prefix+"begun"),from=drawnFrom(day,root),before=from&&living(this.list(),this.marks()).find(r=>r.world===from.world&&r.root===from.root);
-    // Read whole, and without a table of names: the drawing was written down without one, and would drop it.
-    const whole=before&&await this.get(before).then(d=>!!d&&!d.made&&!d.lacks,()=>false);
+    // Read whole. The drawing itself was written down without a table of names, and would drop the one there is.
+    const kept=before&&await this.get(before).then(d=>d&&!d.lacks?d:undefined,()=>undefined),made=kept?.made&&await table?.(kept,recipe,from!.knew).catch(()=>undefined);
+    const whole=!!kept&&(made?made.world===before!.world:!kept.made&&!from!.knew);
     if(this.list().some(r=>r.root===root))return;
     if(from&&before&&whole){
       const row:Entry={world:before.world,root,name:before.name,date:Math.max(from.at,before.date+1),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:from.parent};
-      await this.put(row);
+      await (made ? this.put(row,recipe,false,made) : this.put(row));
       return row;
     }
     await this.put({world:id(),root,name:dayName(begunAt(day,root)??Date.now(),(name)=>this.list().some(r=>r.name===name)),date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
+  }
+  /** The version that was open last with edits beside it, where nobody drew on it since: what is kept as the last drawing is both together, and in no list. */
+  openedLast(): Entry | undefined {
+    const root = this.store.getItem(this.prefix + "last"), from = root ? drawnFrom(this.store.getItem(this.prefix + "begun"), root) : undefined;
+    return from?.opened ? this.list().find((r) => r.world === from.world && r.root === from.root) : undefined;
   }
   private async found(info: Pick<Entry, "world" | "root">) {
     let closed: unknown;

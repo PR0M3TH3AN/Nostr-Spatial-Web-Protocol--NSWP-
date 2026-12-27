@@ -42,7 +42,7 @@ test("saved on another device since the question: nothing is deleted, and it is 
   expect([account.signed.length, await now()]).toEqual([writes, [1, 2]]);
   await page.press("fg-delete-yes");
   expect(await now()).toEqual([]);
-  expect(page.said.at(-1)).toMatch(/^Deleted Harbor/);
+  expect(page.said.at(-1)).toMatch(/^Harbor was deleted\./);
 }, 30_000);
 
 for (const then of ["delete", "keep"] as const) test("a save crosses the deletion: it says so, and " + then + " is one press", async () => {
@@ -465,7 +465,7 @@ test("an earlier version from My Worlds comes as a copy with its own name: it sa
   expect([page.label("fg-open"), page.label("fg-copy")]).toEqual(["", "Restore as a copy"]);
   await page.press("fg-copy");
   expect(await page.until(() => page.root() === first.info.root && page.f.keeping.said()!.name === "Harbor copy")).toBe(true);
-  expect(line()[0]).toBe("Only in this browser so far");
+  expect(line()[0]).toBe("Only on this device");
   expect([account.signed.length, await opensThere()]).toEqual([sent, 2]);
 }, 60_000);
 

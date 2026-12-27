@@ -10,7 +10,12 @@
 - **Asked again:** 2026-12-25, by the owner, in the Forge session: "What makes hammer such a popular brush based level editor? I know we just
   started developing more robust brush based building tools. Kinda sketchup style. Can you make it as fun and flexible to develop detailed
   brush levels in forge as hammer? Where do we stand on that? And how will architectureal detail be applied?" See "As much fun as Hammer".
-- **Who:** the Forge session.
+- **Asked again:** 2026-12-26, by the owner: "Can you start a new codex session that's targeted specifically at the building kit and the
+  brush design stuff so that we can get interior level editing and kit detail things in the works for creating more detailed levels within
+  our beautiful natural worlds?"
+- **Who:** since 2026-12-26 a Codex session of its own, on `codex/forge-level-building`. It begins with a material on one single wall, then
+  drawing on any face, then detail pieces that fasten on. Two example places grow along: a cabin by a lake and the bunker in a hill. For
+  the person building it is one system, **Build**, with a large menu of pictures. Before that: the Forge session.
 - **Begun, 2026-12-23, late evening,** ahead of the light kit, on the owner's word to the Forge: "Can you use a swarm to start building out
   the building and level design stuff?" Five parts are built side by side: a rough bunker with the table of limits, leaving out rooms one
   can't see, a material on one wall, pieces that attach, and a lower level with stairs. Each new saved field is only read first; its tool

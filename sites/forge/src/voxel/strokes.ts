@@ -1,3 +1,4 @@
+import {readPatch} from "./skin-code.js";
 // Keep stroke validation shared by imports and terrain jobs without pulling
 // Studio, asset and game-layout validation into each mesher.
 import type { BrushProfile, Recipe, Stroke } from "./recipe.js";
@@ -62,7 +63,7 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank", "joins"].includes(k) && !(o.op === "smooth" && (k==="strength" || k==="along")) && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank", "joins", "skin"].includes(k) && !(o.op === "smooth" && (k==="strength" || k==="along")) && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
@@ -92,7 +93,7 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     }
     if(o.op==="smooth")weather.strength=int(o.strength,"smooth strength",1,3);
     if (o.op === "erode") {
-      if (o.pattern !== "runoff" && o.pattern !== "strata" && !(weather.profile && (physical(o.pattern) || o.pattern === "scree" || o.pattern === "gullies"))) throw Error("Unknown erosion pattern.");
+      if (o.pattern !== "runoff" && o.pattern !== "strata" && !((weather.profile || o.skin) && (physical(o.pattern) || o.pattern === "scree" || o.pattern === "gullies"))) throw Error("Unknown erosion pattern.");
       if (o.shapeOnly !== undefined) {
         if (o.shapeOnly !== true) throw Error("Invalid erosion setting.");
         weather.shapeOnly = true;
@@ -102,7 +103,7 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     }
     const pts = o.pointsMm as unknown[];
     if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
-    if(physical(weather.pattern)){
+    if(physical(weather.pattern) && !o.skin){
       if(!Array.isArray(o.flow)||o.flow.length!==N*N||pts.length>flowPoints)throw Error("Invalid transport patch.");
       weather.flow=o.flow.map(v=>int(v,"transport displacement",-limit(radiusMm),limit(radiusMm)));
     }else if(o.flow!==undefined)throw Error("Unexpected transport patch.");
@@ -113,13 +114,20 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     const reach=strokeReach({op:o.op,profile:weather.profile,radiusMm});
     const margin=district && !weather.flow ? (reach>=DISTRICT_MM?2:1)*DISTRICT_MM : 0;
     const pointsMm: Stroke["pointsMm"] = [], along: NonNullable<Stroke["along"]> = [];
+    const patches:string[]=[];
+    const raw = (o.skin as Stroke["skin"])?.patches;
+    if(o.skin!==undefined && (!o.skin || typeof o.skin!=="object" || Array.isArray(o.skin) || !Object.hasOwn(o.skin,"patches") || Object.keys(o.skin).length!==1 || !Array.isArray(raw) ||
+        weather.profile || o.along!==undefined || !pts.length || pts.length!==raw.length))throw Error("Invalid surface stroke.");
     if (o.along !== undefined && (weather.profile || !Array.isArray(o.along) || !pts.length || o.along.length !== pts.length)) throw Error("Invalid smooth direction.");
     pts.forEach((p, j) => {
       if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);
       const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!-(k===1?0:margin), boundsMm[k+3]!+(k===1?0:margin))) as [number, number, number];
+      const patch=raw?.[j];
+      if(raw)readPatch(raw,j);
       const last = pointsMm[pointsMm.length - 1];
       if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) {
         pointsMm.push(q);
+        if(patch)patches.push(patch);
         if (o.along) along.push(direction((o.along as unknown[])[j], along.at(-1)));
       }
     });
@@ -127,7 +135,7 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     if (radiusMm === 0 || pointsMm.length === 0) return;
     if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
     if (o.joins !== undefined && o.joins !== true) throw Error("Invalid water setting.");
-    const stroke:Stroke={ id, op: o.op, ...weather, ...(o.bank ? {bank:true as const} : {}), ...(o.joins ? {joins:true as const} : {}), ...(o.along ? {along} : {}), radiusMm, pointsMm };
+    const stroke:Stroke={ id, op: o.op, ...weather, ...(raw?{skin:{patches}}:{}), ...(o.bank ? {bank:true as const} : {}), ...(o.joins ? {joins:true as const} : {}), ...(o.along ? {along} : {}), radiusMm, pointsMm };
     if(margin && !touchesDistrict(pointsMm,strokeReach(stroke)))throw Error("Stroke misses this district.");
     edits.push(stroke);
   });

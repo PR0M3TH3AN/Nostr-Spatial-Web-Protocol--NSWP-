@@ -289,8 +289,10 @@ export function coatings(p: Finishes) {
 }
 export function banks(style: string) {
   switch (style) {
+    case "Alpine": case "Karst": case "Spring":
     case "Glacier":
       return { shore: "limestone", bed: "slate" } as const;
+    case "Peat": case "Silt":
     case "Marsh":
       return { shore: "moss", bed: "mud" } as const;
     case "Plasma":

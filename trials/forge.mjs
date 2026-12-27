@@ -83,6 +83,9 @@ setTimeout(
   9 * 60 * 1000,
 ).unref();
 
+const fernBench=process.argv.includes("--fern-bench");
+if(fernBench&&(!process.argv.includes("--fern-falls")||!process.argv.includes("--vulkan")||STRESS||process.env.FORGE_BENCH_OUT))
+  throw Error("Use --fern-bench with --fern-falls --vulkan only");
 // Optional local GPU run. Keep the same origin seal and assertions on either backend.
 const graphics = [...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)];
 // Uncapped throughput is a separate diagnostic. Never mix it into the
@@ -94,6 +97,7 @@ if (process.argv.includes("--uncapped-spawn")) {
   graphics.push("--disable-frame-rate-limit");
   console.log("Uncapped desktop throughput only");
 }
+if(fernBench)graphics.push("--disable-frame-rate-limit");
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...graphics] });
 
 // Two independent browser profiles. Only the test signer and the encrypted events are shared.
@@ -214,6 +218,19 @@ async function context(headset = false, mobile = false, account = false) {
     });
   });
   return ctx;
+}
+
+// The seed field now previews. Only Create may replace the open world.
+async function flatFromSeed(h,seed,size=0) {
+  const run=(id,value)=>h.ev(([id,v])=>window.__nswpTest.controls.run(id,v),[id,value]);
+  const has=id=>h.ev(id=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id===id)),id);
+  await h.until(()=>has("fg-flat"));
+  await run("fg-flat");await run("fg-terrain-flat");
+  await run(["fg-world-size","fg-world-size-320","fg-world-size-640"][size]);await run("fg-seed",String(seed));
+  if(await has("fg-save-first"))await run("fg-save-first");
+  if(!await h.until(()=>has("fg-new"),30000))throw Error("Flat preview didn't finish");
+  await run("fg-new");
+  if(!await h.until(()=>h.ev(seed=>window.__forge.recipe().seed===seed,seed),30000))throw Error("Flat map didn't open");
 }
 
 async function open(ctx, query = "") {
@@ -639,6 +656,12 @@ async function studioTrial() {
       await run("fg-explore");
       const fx=()=>ev(()=>window.__forge.effects());
       check("Studio prop starts a simulation without timber crates",await h.until(async()=>(await fx()).physics,6500),await fx());
+      // Physics can start while editView is still landing the visitor. Wait
+      // for the rig handoff so it cannot overwrite the test teleport.
+      check("Explore finishes landing before the pickup",await h.until(async()=>{
+        const f=await forge();
+        return f.exploring&&f.ready&&!f.overview;
+      },6500),await forge());
       const [x,,z]=(await fx()).boxes[0];
       await ev(([a,b])=>{window.__nswpTest.teleport(a,b+1.4);window.__nswpTest.face(0,-43)},[x,z]);
       await frames(12);
@@ -940,6 +963,8 @@ async function testLinksTrial() {
         await h.frames(14);
         await ev(()=>window.__nswpTest.console.pressLabelled("Worlds"));
         await h.frames(5);
+        await ev(()=>window.__nswpTest.controls.run("fg-worlds-more"));
+        await h.frames(5);
       }
       const dock = page.getByLabel("Forge workspace");
       const panel = page.getByLabel("Forge worlds", {exact:true});
@@ -950,6 +975,7 @@ async function testLinksTrial() {
         await wristWorlds();
       } else {
         await dock.getByRole("button",{name:"Worlds",exact:true}).click();
+        await panel.locator("details summary").click();
         await panel.getByText("Performance tests",{exact:true}).waitFor();
         await h.shot("test-links");
       }
@@ -964,6 +990,7 @@ async function testLinksTrial() {
           check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
           if(!await ev(label=>window.__nswpTest.console.pressLabelled(label),label))throw Error("Missing wrist button "+label);
         } else {
+          if(!await panel.locator("details[open]").count())await panel.locator("details summary").click();
           await panel.locator('[data-id="fg-test-'+example+'"]').click();
         }
         await page.waitForURL(WORLD+"/?example="+example,{timeout:20000});
@@ -1344,7 +1371,7 @@ async function highlandTrial() {
       const first=await titled("Woodland Dive");
       await named.ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
       const second=await titled("Bellwater 640 m");
-      await named.ev(()=>window.__nswpTest.controls.run("fg-seed","7"));
+      await flatFromSeed(named,7);
       const third=await titled("own world");
       const visit=await named.ev(()=>{window.dispatchEvent(new Event("pagehide"));return window.__visits.at(-1);});
       console.log("Map names",said2,visit?.label,visit?.startup?.map(s=>s.name));
@@ -1909,11 +1936,10 @@ async function wideTrial() {
     const again=await open(ctx,"?root="+root);
     check("reopening preserves wide edits and atmosphere",(await again.settled(1))?.root===root,await again.forge());
     await again.page.close();
-    await run("fg-seed","123");
+    await flatFromSeed(h,123);
     check("classic world still fits",!!await settled(0) && (await recipe()).boundsMm[3]===32000,(await recipe()).boundsMm);
     await h.frames(5);
-    await run("fg-world-size");
-    await run("fg-seed","456");
+    await flatFromSeed(h,456,1);
     await h.until(async()=>(await recipe()).seed===456,5000);
     check("map size action creates an editable large world",!!await settled(0) && (await recipe()).boundsMm[3]===160000,(await recipe()).boundsMm);
     await h.frames(5);
@@ -2056,22 +2082,21 @@ async function editorLodTrial() {
       await click("Worlds");
       const panel=page.getByLabel("Forge worlds",{exact:true});
       const choose=id=>panel.locator('[data-id="'+id+'"]').click({timeout:6000});
-      await choose("fg-world-size");
-      await choose("fg-world-size");
       await choose("fg-flat");
       const curve=process.argv.includes("--curve");
       const regional=curve || process.argv.includes("--regional");
       const kind=regional?"moor":"volcano";
       await choose("fg-terrain-"+kind);
+      await run("fg-world-size-640");
       if(regional){
-        await choose("fg-rainfall");
+        await run("fg-rainfall","100");
         for(const id of ["fg-auto-rivers","fg-auto-vegetation"]){
           await choose(id);
           await choose(id);
         }
       }else{
-        await choose("fg-roughness");
-        await choose("fg-relief");
+        await run("fg-roughness","100");
+        await run("fg-relief","125");
       }
       const dragPoint=async graph=>{
         await graph.scrollIntoViewIfNeeded({timeout:5000});
@@ -2084,21 +2109,19 @@ async function editorLodTrial() {
         await frames(3);
       };
       if(curve){
-        await choose("fg-new-curve");
         await dragPoint(panel.locator('canvas[data-id="fg-new-elevation-graph"]'));
-        await choose("fg-new-curve");
       }
       const thumb=panel.locator('[data-id="fg-terrain-preview"] canvas');
-      const visibleMap=()=>thumb.evaluate(c=>c.getContext("2d").getImageData(90,90,1,1).data[3] && c.toDataURL());
+      const visibleMap=()=>thumb.evaluate(c=>c.getContext("2d").getImageData(c.width/2,c.height/2,1,1).data[3] && c.toDataURL());
       const before=await until(visibleMap,8000);
-      await choose("fg-terrain-preview");
+      await choose("fg-another");
       check("heightmap · shuffle updates the preview",!!before && !!await until(async()=>{
         const next=await visibleMap();
         return !!next && before!==next;
       },8000));
       await h.shot("heightmap-picker");
-      const seed=Number((await panel.locator('[data-id="fg-terrain-preview"]').textContent()).split("Seed ").pop());
-      await choose("fg-new");
+      const seed=Number(await panel.locator("#fg-seed").inputValue());
+      await panel.locator('[data-id="fg-new"]').click({timeout:30000});
       if(!await until(()=>ev(k=>window.__forge.recipe().terrain.map?.kind===k,kind),30000))
         throw Error("Heightmap did not open. "+h.errors.join(" "));
       const initial=await h.settled(0);
@@ -2107,7 +2130,7 @@ async function editorLodTrial() {
         r.terrain.map.erosion?.strength===100 && r.studio.marks?.some(m=>m.kind==="river") && r.studio.plants?.length>0,
         [seed,r.studio.marks?.length,r.studio.plants?.length]);
       else check("heightmap · generated in the editor",initial && r.seed===seed && r.terrain.heightMm===180000 &&
-        r.terrain.map.roughness===100 && r.studio.ocean && r.format===7,r.terrain);
+        r.terrain.map.roughness===100 && r.studio.ocean && r.format===14,r.terrain);
       await frames(10);
       await page.mouse.move(550,350);
       await page.mouse.down({button:"right"});
@@ -3354,6 +3377,452 @@ async function worldTrials() {
     }
     return;
   }
+  if(process.argv.includes("--fern-falls")){
+    if(fernBench){
+      const {verifyGpu}=await import("../sites/forge/benchmark-gpu.mjs");
+      await verifyGpu(browser);
+      console.log("Fern Falls hardware Vulkan verified, uncapped desktop");
+    }
+    const ctx=await context();
+    // Hold the real worker back to inspect the exact first-load state.
+    let startWorker,held=false;
+    const gate=new Promise(resolve=>{startWorker=resolve;});
+    if(!fernBench)await ctx.route("**/tree-worker.js*",async route=>{
+      held=true;
+      await gate;
+      await route.fallback();
+    });
+    const h=await open(ctx,fernBench?"?recipe=/examples/fern-falls.json":"");
+    const press=id=>h.ev(id=>window.__nswpTest.controls.run(id),id);
+    if(!fernBench){
+      check("My Worlds opens Fern Falls",await press("fg-test-fern"));
+      await h.until(async()=>{const f=await h.forge();return f?.ready && f.root?.startsWith("72962be2") && !f.overview;},45000);
+    }
+    const {page,ev,shot,frames}=h;
+    const map=await ev(()=>window.__forge.recipe());
+    check("Fern Falls opens with all eight editable designs",Object.keys(map.studio?.paint?.garden??{}).length===8,map.format);
+    const plants=(loading=false)=>ev(loading=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      const counts={};
+      scene.traverseVisible(o=>{
+        if(!/^forge-(tree|plant)[A-Z]$/.test(o.name)||!o.count)return;
+        if(!o.material.map || (loading && (o.userData.detail!==0||o.geometry.drawRange.count!==6)))
+          throw Error("Unexpected substitute for "+o.name);
+        if(!!o.userData.treeLoading===loading)counts[o.name]=(counts[o.name]??0)+o.count;
+      });
+      return counts;
+    },loading);
+    await h.until(async()=>Object.keys(await plants(!fernBench)).length>=4,15000);
+    await shot("tree-forest");
+    if(fernBench)await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:9000});
+    await h.until(async()=>!(await h.forge()).overview,15000);
+    if(!fernBench){
+      try{
+        const cards=await h.until(async()=>Object.keys(await plants(true)).length===8,10000);
+        check("All eight designs use their own pictures during a worker delay",held && cards,await plants(true));
+        await shot("tree-loading");
+      }finally{startWorker();}
+    }
+    const visible=await h.until(async()=>{const p=await plants();return Object.keys(p).length>=8&&p;},50000);
+    check("All canopy and cover models reach the player",!!visible,await plants());
+    await frames(6);
+    await shot("tree-fern");
+    if(fernBench){
+      if(!visible)throw Error("Wait for every design before timing");
+      const {compareFern}=await import("./forge-fern-benchmark.mjs");
+      await compareFern(h,check);
+    }
+    if(!fernBench){
+      const running=()=>ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds").items.some(i=>i.id==="fg-fern-test" && i.label==="Stop speed test"));
+      for(const suffix of ["","-off"]){
+        const started=await press("fg-fern-test"+suffix);
+        await frames(5);
+        check("Started LOD "+(suffix?"off":"on")+" in My Worlds",started && await running());
+        await press("fg-fern-test");
+        await frames(3);
+        check("Stop returns to both choices",!(await running()));
+      }
+    }
+    check("Fern Falls WebGL clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
+    return;
+  }
+  if(process.argv.includes("--handles")){
+    for(const xr of [false,true]){
+      const ctx=await context(xr,false,xr),h=await open(ctx),{ev,frames,page}=h;
+      const run=async id=>{
+        if(!await ev(id=>window.__nswpTest.controls.run(id),id))throw Error(id);
+        await frames(6);
+      };
+      if(xr){
+        await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+        await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+        await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+        if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("XR unavailable");
+        await ev(()=>window.__xr.position.set(0,1.6,0));
+        await frames(12);
+        await run("fg-tab-studio");
+      }else await page.getByRole("button",{name:"Studio",exact:true}).click();
+      const save=async()=>{
+        await run("fg-studio-save");
+        return ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")).parts);
+      };
+      const name=xr?"XR":"Desktop",initial=await save();
+      await frames(10);
+      await h.shot("handles-"+name);
+      for(const op of ["move","turn","scale","spawn"]){
+        if(op==="spawn"){
+          if(xr)await run("fg-wrist-back");
+          else await page.getByLabel("Forge inspector",{exact:true}).getByRole("button",{name:"Close",exact:true}).click();
+          await run("fg-tab-entities");await run("fg-spawn");
+          await frames(12);
+          await h.shot("handles-world-"+name);
+        }
+        // Locate the actual rendered grips. Feed only mouse / controller input.
+        const points=await ev(([xr,op])=>{
+          let top=window.__nswpTest.console.group,cam;
+          while(top.parent)top=top.parent;
+          top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o;});
+          const m=top.getObjectByName("forge-transform");
+          if(!m?.parent.visible)throw Error("Missing handles");
+          const attr=m.geometry.attributes, v=new cam.position.constructor(),dir=v.clone();
+          for(let i=0;i<attr.position.count;i++){
+            const r=attr.color.getX(i),g=attr.color.getY(i),b=attr.color.getZ(i);
+            if(op==="turn"?b>.9&&r>.4&&g<.5:r>.9&&b<.3&&(op==="scale"?g>.4:g<.3)){
+              v.fromBufferAttribute(attr.position,i);
+              if(op==="turn"){dir.copy(v);break;}
+              dir.add(v);
+            }
+          }
+          const normal=m.worldToLocal(cam.getWorldPosition(v)).normalize();
+          dir.addScaledVector(normal,-normal.dot(dir)).normalize();
+          const project=(amount,angle)=>{
+            const p=m.localToWorld(dir.clone().applyAxisAngle(normal,angle).multiplyScalar(amount));
+            if(xr)return cam.parent.worldToLocal(p).toArray();
+            p.project(cam);
+            return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+          };
+          return op==="turn"?[project(1.22,0),project(1.22,.55)]:[project(.84,0),project(1.14,0)];
+        },[xr,op]);
+        if(xr){
+          const aim=async point=>{
+            await ev(([x,y,z])=>{
+              const r=window.__xr.controllers.right;
+              r.position.set(x,y,z+.22);r.quaternion.set(0,0,0,1);
+            },point);await frames(6);
+          };
+          const trigger=async value=>{
+            await ev(v=>window.__xr.controllers.right.updateButtonValue("trigger",v),value);await frames(5);
+          };
+          await aim(points[0]);await trigger(1);await aim(points[1]);await trigger(0);
+          await aim([.5,1.1,-.5]);
+        }else{
+          await drag(page,points[0],points[1],5);
+          await page.mouse.move(150,50);
+        }
+        await frames(5);
+        if(op==="spawn"){
+          const spawn=()=>ev(()=>window.__forge.recipe().studio?.entities?.[0]);
+          check(name+" moves the world entrance",await h.until(async()=>!!(await spawn())?.x,5000),{points,spawn:await spawn()});
+          await run("forge-undo");
+          check(name+" restores entrance",await h.until(async()=>!await spawn()),await spawn());
+          continue;
+        }
+        const changed=await save();
+        const field=op==="move"?"x":op==="turn"?"yaw":"width";
+        check(name+" "+op+" via rendered handle",changed.some((p,i)=>p[field]!==initial[i][field]),{points,first:changed[0],start:initial[0]});
+        await run("forge-undo");
+        check(name+" single undo after "+op,JSON.stringify(await save())===JSON.stringify(initial),null);
+      }
+      check(name+" handles WebGL clean",!h.errors.length,h.errors.slice(0,3));
+      await ctx.close();
+    }
+    return;
+  }
+  if(process.argv.includes("--panel-layout")){
+    const ctx=await context(),h=await open(ctx),{page,frames,ev}=h;
+    const workspace=page.getByLabel("Forge workspace");
+    const inspector=page.getByLabel("Forge inspector",{exact:true});
+    const worlds=page.getByLabel("Forge worlds",{exact:true});
+    const tool=async key=>workspace.locator('[data-tool="'+key+'"]').click({timeout:5000});
+    const pick=async key=>inspector.locator('[data-id="fg-plant-'+key+'"]').click({timeout:5000});
+    async function aligned(name,full=true){
+      await frames(4);
+      const r=await ev(()=>{
+        const dock=document.querySelector('[aria-label="Forge workspace"]').shadowRoot;
+        const bar=dock.querySelector(".top").getBoundingClientRect();
+        const rail=dock.querySelector(".rail").getBoundingClientRect();
+        const sheets=[...document.querySelectorAll('aside[aria-label="Forge worlds"]:not([hidden]),aside[aria-label="Forge inspector"]:not([hidden])')];
+        const pane=sheets[0].getBoundingClientRect(),main=sheets[0].shadowRoot.querySelector("main");
+        return {count:sheets.length,bar:bar.height,rail:rail.width,dy:rail.top-bar.bottom,dx:pane.left-rail.right,
+          top:pane.top-rail.top,right:innerWidth-pane.right,room:innerHeight-pane.bottom,
+          overflow:main.scrollWidth-main.clientWidth,width:pane.width};
+      });
+      check(name,r.count===1&&r.bar>0&&r.rail>0&&r.top===0&&r.dy===12&&r.right===12&&r.room>=11.9&&r.overflow<=1&&
+        (full?r.dx===r.dy:r.dx>r.dy&&r.width<=310),r);
+    }
+    await page.setViewportSize({width:1280,height:800});
+    await tool("Plant");await aligned("Plant clears both rails");
+    await pick("result-0");await aligned("The brush uses the slim panel",false);
+    const preview=inspector.locator('[data-id="fg-plant-preview"]');
+    check("Brush picture and plant name span the panel",await preview.evaluate(e=>e.offsetWidth>=e.parentElement.clientWidth-1));
+    await tool("Plant");await pick("nav-forests");await aligned("Forest shelf");
+    await tool("Worlds");await aligned("My Worlds keeps both rails");
+    await worlds.locator('[data-id="fg-flat"]').first().click({timeout:5000});
+    await aligned("New World gallery");
+    await worlds.locator('button.world').first().click({timeout:5000});
+    for(const width of [941,1128,1920]){
+      await page.setViewportSize({width,height:width===941?600:900});
+      await aligned("New World "+width);
+    }
+    await tool("Materials");await aligned("Materials from Worlds");
+    await tool("Raise");await aligned("Raise returns to the slim panel",false);
+    await tool("Plant");await aligned("Plant from Raise");
+    await page.setViewportSize({width:390,height:844});await frames(4);
+    check("Phone uses a single panel",!await workspace.isVisible()&&await inspector.isVisible());
+    await page.setViewportSize({width:1280,height:800});
+    await aligned("Restores rails on resize");
+    await tool("Worlds");await page.keyboard.press("Escape");await frames(4);
+    check("Escape restores the canvas",!await worlds.isVisible()&&await workspace.isVisible()&&!await inspector.isVisible());
+    check("No layout or rendering errors",!h.errors.length,h.errors);
+    await ctx.close();
+    return;
+  }
+  // Exercise the installed release switch. A reader build must actually hide
+  // the new actions. The authoring build must exercise them all.
+  const landscapeOpen=readFileSync(join(NSWP,"sites/forge/src/landscape-writer.ts"),"utf8").includes("open: true");
+  if(process.argv.includes("--plant-wrist")){
+    const ctx=await context(true),h=await open(ctx),{page,ev,frames,shot}=h;
+    const wrist=()=>ev(()=>window.__nswpTest.console.describe());
+    const recipe=()=>ev(()=>window.__forge.recipe().studio);
+    const press=async name=>{
+      if(!await ev(label=>window.__nswpTest.console.pressLabelled(label),name))throw Error("Missing "+name+" "+JSON.stringify((await wrist()).buttons));
+      await frames(5);
+    };
+    await page.getByLabel("Forge workspace").locator('[data-tool="VR"]').click({timeout:7000});
+    await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+    await ev(()=>{
+      window.__xr.position.set(0,1.6,0);
+      window.__xr.quaternion.set(-Math.sin(Math.PI/12),0,0,Math.cos(Math.PI/12));
+      const l=window.__xr.controllers.left;
+      l.position.set(.17,1.24,-.43);
+      l.quaternion.set(-.270598,-.653281,.270598,.653281);
+      window.__nswpTest.controls.signal("show:forge");
+    });
+    await frames(14);await press("Plant");
+    const snapshot=async name=>{
+      await frames(24);
+      await shot(name);
+      const data=await ev(()=>window.__nswpTest.console.workspaceSurface?.material.map?.image?.toDataURL?.());
+      if(data)writeFileSync(join(SHOTS,"forge-"+name+"-sheet.png"),Buffer.from(data.split(",")[1],"base64"));
+    };
+    await snapshot("plant-wrist");
+    check("Birch is on the opening wrist sheet",!!await ev(()=>window.__nswpTest.console.sheet.whereIs("Silver Birch")),await wrist());
+    await press("Silver Birch");
+    await press("Place one");
+    const tap=async x=>{
+      for(const t of [0,1,0]){
+        await ev(([x,t])=>{
+          const c=window.__xr.controllers.right;
+          c.position.set(x,1.36,-.91);c.quaternion.set(-Math.SQRT1_2,0,0,Math.SQRT1_2);
+          c.updateButtonValue("trigger",t);
+        },[x,t]);
+        await frames(5);
+      }
+    };
+    await tap(-.08);
+    check("Trigger places an individual birch",(await recipe())?.plants?.[0].form?.model===1,await recipe());
+    await press("Shape this one");await press("sapling");
+    check("Individual shape on wrist",(await recipe()).plants[0].form.variant===1&&!(await recipe()).paint.garden.treeA.variant);
+    await press("Back to brush");await press("Shape all of these");await press("old");
+    check("Group shape on wrist",(await recipe()).paint.garden.treeA.variant===2);
+    await press("Undo");
+    check("Wrist Undo restores the group",!(await recipe()).paint.garden.treeA.variant);
+    await press("Back to brush");await press("Change plant");await press(landscapeOpen?"Season & wind":"Wind");
+    if(landscapeOpen){
+      await press("Autumn");
+      check("Wrist season",(await recipe()).paint.season===287);
+    }else check("Wrist seasons wait for the writer",!await ev(()=>window.__nswpTest.console.sheet.whereIs("Autumn")));
+    await press("Forests");await snapshot("forest-wrist");
+    await press("Make your own");await press("Silver Birch");await press("Add plants");await press("Blue Spruce");
+    await press("Save on this device");await press("Paint forest");await tap(.15);
+    check("Wrist custom forest",(await recipe()).marks?.at(-1)?.sow?.plants.length===2,await recipe());
+    await press("Change plant");await press("Stream bank");await tap(-.2);
+    check("Wrist ready forest",(await recipe()).marks?.at(-1)?.sow?.plants.length===5,await recipe());
+    check("Wrist WebGL clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();return;
+  }
+  if(process.argv.includes("--tree-gen")){
+    const ctx=await context(),h=await open(ctx),{page,ev,frames,shot}=h;
+    const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
+    const pick=async id=>{await prop.locator('[data-id="fg-plant-'+id+'"]').click({timeout:8000});await frames(3);};
+    const recipe=()=>ev(()=>window.__forge.recipe());
+    const drawn=()=>ev(()=>{
+      let scene=window.__nswpTest.console.group;
+      while(scene.parent)scene=scene.parent;
+      return scene.getObjectsByProperty("name","forge-treeA").filter(o=>o.visible&&o.count&&o.material.map)
+        .map(o=>[o.userData.detail,o.count,o.geometry.drawRange.count===6?2:o.geometry.index.count/3]);
+    });
+    await dock.locator('[data-tool="Plant"]').click({timeout:5000});
+
+    check("Opening shelf has a birch and 24 portraits",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas').count().then(n=>n===24),20000));
+    check("First row of real plant pictures finishes",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas[data-loaded=true]').count().then(n=>n>=6),25000));
+    await shot("tree-library");
+    const firstCard=prop.locator('[data-id="fg-plant-result-0"]');
+    const firstName=await firstCard.textContent();
+    check("Birch is one press away",firstName.includes("Silver Birch"));
+    await pick("page-next");
+    check("Library paging changes the species",firstName!==await firstCard.textContent());
+    await pick("page-back");
+    check("Library paging returns to the first species",firstName===await firstCard.textContent());
+    await pick("result-0");
+    await pick("single");
+    await page.mouse.click(542,360);
+    const loaded=await h.until(async()=>(await drawn()).length,25000);
+    check("Silver Birch grows from the Plant inspector",loaded && (await recipe()).format>=25,await drawn());
+    await shot("tree-first");
+    const first=(await recipe()).studio?.plants;
+    check("Place one opens an independent design",first?.length===1 && first[0].form?.fixed===1,first);
+    await pick("shape-one");
+    await pick("stage-1");
+    const preview=prop.locator('[data-id="fg-plant-preview"] canvas[data-loaded=true]');
+    check("The shaped plant has a live preview",await h.until(()=>preview.count().then(n=>n===1),20000));
+    await prop.locator("main").evaluate(el=>el.scrollTop=0);
+    await shot("plant-shape");
+    const one=(await recipe()).studio;
+    check("Art direction leaves the shared design untouched",one.plants[0].form.variant===1 && !one.paint.garden.treeA.variant,one.plants[0]);
+    await pick("section-describe");
+    const prompt=prop.locator('[data-id="fg-plant-prompt"]');
+    await prompt.fill("A 12 m English Oak with Silver Birch bark and Japanese Maple leaves, seed 42");
+    await prompt.press("Enter");
+    await pick("suggest");
+    await prop.locator('[data-id="fg-plant-apply"]').waitFor({state:"visible",timeout:18000});
+    await pick("apply");
+    const suggested=(await recipe()).studio.plants[0].form;
+    check("An offline prompt creates a local hybrid without retaining the text",
+      suggested.barkFrom===1&&suggested.leafFrom>1&&suggested.seed===42&&suggested.height===120&&!JSON.stringify(suggested).includes("English"),suggested);
+    await pick("section-surface");
+    await pick("surface-add");
+    await pick("surface-mode");
+    await pick("surface-add");
+    const paint=(await recipe()).studio.plants[0].form.surface?.leaf;
+    check("Leaf paint and layers persist together",paint?.layers.length===1&&paint.strokes.length===1,paint);
+    await pick("section-draw");
+    await pick("sketch-branch");
+    await page.mouse.move(542,360);
+    await page.mouse.down();
+    await page.mouse.move(581,339,{steps:5});
+    await page.mouse.up();
+    await frames(6);
+    const branch=(await recipe()).studio.plants[0].form.sketch?.branches;
+    check("Dragging draws an editable branch",branch?.length===1,branch);
+    await pick("section-files");
+    for(const [button,header] of [["save","{"],["export-glb","glTF"],["export-png","89504e47"]]){
+      const d=page.waitForEvent("download",{timeout:30000});
+      await pick(button);
+      const bytes=readFileSync(await (await d).path());
+      check("Local plant "+button,button==="export-png"?bytes.subarray(0,4).toString("hex")===header:
+        bytes.subarray(0,header.length).toString()===header,bytes.length);
+    }
+    const start=(await recipe()).studio.plants[0];
+    await pick("done");
+    await pick("pose");
+    if(landscapeOpen){
+      for(const key of ["x-plus","y-plus","z-minus","rotate-plus","scale-plus"])await pick("pad-"+key);
+    }else{
+      check("Only legacy plant scale is available",!await prop.locator('[data-id="fg-plant-pad-x-plus"]').isVisible());
+      await pick("pad-scale-plus");
+    }
+    const moved=(await recipe()).studio.plants[0];
+    if(landscapeOpen)check("Transform one tree without moving its design",moved.x===start.x+500 && moved.z===start.z-500 &&
+      moved.lift===500 && moved.turn===15 && moved.scale>(start.scale??100) && moved.origin[0]===start.x,moved);
+    else check("Scale does not promote the save format",moved.scale>(start.scale??100) && !moved.origin && (await recipe()).format===25,moved);
+    await pick("remove");
+    check("Remove follows the moved tree",!(await recipe()).studio?.plants?.length);
+    await dock.locator('[data-tool="Undo"]').click();await frames(6);
+    check("Undo restores the moved tree",isDeepStrictEqual((await recipe()).studio.plants[0],moved));
+    if(landscapeOpen)await pick("ground");
+    await pick("rejoin");
+    await pick("shape-all");
+    await pick("stage-2");
+    check("Shape all updates the group", (await recipe()).studio.paint.garden.treeA.variant===2);
+    await pick("done");await pick("back");
+    await pick("nav-forests");await pick("custom");await pick("result-0");
+    await pick("mix-add");await pick("result-3");
+    await pick("mix-save");await pick("mix-use");
+    await page.mouse.click(580,390);
+    await frames(8);
+    const wood=(await recipe()).studio?.marks?.at(-1);
+    check("Forest saves both designs as one stroke",wood?.sow?.plants.map(p=>p[0]).join()==="treeA,treeB",wood);
+    await shot("tree-mix");
+    await pick("back");
+    check("Own forest on the shelf",await prop.locator('[data-id="fg-plant-stored-0"]').isVisible());
+    await pick("wood-0");
+    await prop.locator('[data-id="fg-plant-edit-mix"]').waitFor({state:"visible",timeout:15000});
+    await page.mouse.click(474,396);
+    await frames(6);
+    const oakwood=(await recipe()).studio;
+    check("Woodland preset adds canopy and cover without changing the first stroke",
+      oakwood.marks.length===2 && oakwood.marks[1].sow?.plants.length===4 &&
+      oakwood.marks[0].sow.plants.length===2 && oakwood.paint.garden.treeB.model===3,oakwood.marks);
+    await page.mouse.move(542,360);
+    await page.mouse.down({button:"right"});
+    await page.mouse.move(567,166,{steps:5});
+    await page.mouse.up({button:"right"});
+    await page.mouse.move(542,360);
+    await page.mouse.wheel(0,-500);
+    await frames(6);
+    await shot("tree-grove");
+    for(const delta of [-600,-600]){await page.mouse.wheel(0,delta);await frames(4);}
+    await shot("tree-close");
+    check("Near view uses the generated mesh",await h.until(async()=>(await drawn()).some(([level])=>level===2),9000),await drawn());
+    let middle=false;
+    for(const delta of [800,650,330,330,410,680]){
+      await page.mouse.wheel(0,delta);await frames(4);
+      if(!middle && (await drawn()).some(([level,,n])=>level===1&&n>2&&n<=1750)){
+        middle=true;
+        await shot("tree-middle");
+        await ev(()=>window.__nswpTest.controls.run("fg-access-middle-plants"));await frames(4);
+        check("Mid-range detail can be disabled",!(await drawn()).some(([level])=>level===1),await drawn());
+        await shot("tree-middle-off");
+        await ev(()=>window.__nswpTest.controls.run("fg-access-middle-plants"));await frames(4);
+        check("Mid-range detail reuses the design",(await drawn()).some(([level])=>level===1),await drawn());
+      }
+    }
+    check("Intermediate view uses a reduced solid",middle,await drawn());
+    check("Distant view uses generated cards",await h.until(async()=>(await drawn()).some(([level,,n])=>!level&&n===2),9000),await drawn());
+    await pick("back");await pick("nav-season");
+    if(landscapeOpen){
+      await pick("season-287");
+      check("World season persists", (await recipe()).studio.paint.season===287);
+    }else check("Season controls are held back",!await prop.locator('[data-id="fg-plant-season-287"]').isVisible());
+    await pick("nav-library");await pick("family-grasses");
+    check("Grass shelf shows 24 portraits",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas').count().then(n=>n===24),20000));
+    await shot("tree-grasses");
+    await pick("family-all");
+    check("Browsing the library leaves the garden untouched",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
+    await pick("family-in-this-world");await pick("result-1");
+    check("Reusing a design spends no slots",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
+    await dock.locator('[data-tool="Paint"]').click({timeout:5000});
+    const choose=async id=>{await prop.locator('[data-id="fg-'+id+'"]').click({timeout:5000});await frames(4);};
+    if(landscapeOpen){
+      await choose("land-outcrop");
+      await choose("outcrop-style");
+      await page.mouse.click(542,360);
+      await frames(10);
+      check("Paint adds a shaped outcrop",!!(await recipe()).studio.marks.at(-1)?.formation);
+    }else check("Outcrops wait for the writer",!await prop.locator('[data-id="fg-land-outcrop"]').isVisible());
+    await dock.locator('[data-tool="Water"]').click({timeout:5000});
+    await choose("land-river");
+    if(landscapeOpen){
+      await choose("water-rock-style");
+      check("River material is editable",!(await prop.locator('[data-id="fg-water-rock-style"]').innerText()).includes("mixed"));
+    }else check("River stones wait for the writer",!await prop.locator('[data-id="fg-water-rock-style"]').isVisible());
+    check("Plant library WebGL clean",!h.errors.length,h.errors.slice(0,3));
+    await ctx.close();
+    return;
+  }
   if (process.argv.includes("--finishes")) {
     const ctx=await context(), h=await open(ctx), {page,ev,frames,shot}=h;
     const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
@@ -3520,12 +3989,20 @@ async function worldTrials() {
       let scene = window.__nswpTest.console.group;
       while (scene.parent) scene = scene.parent;
       // Detail levels have distinct batches with the same name.
-      const oak = scene.getObjectsByProperty("name","forge-oak").find(o=>o.visible && o.count);
+      // The library's oak stands in the first of the designed trees.
+      const oak = ["forge-oak","forge-treeA"].flatMap(n=>scene.getObjectsByProperty("name",n)).find(o=>o.visible && o.count);
       return oak?.instanceMatrix.array[13] ?? null;
     });
     await click("Plant");
+    // The plant library covers the map until a plant is chosen.
+    const cards = m.page.getByLabel("Forge inspector", {exact: true}).locator('[data-id^="fg-plant-result-"]');
+    if (await cards.count()) {
+      await cards.filter({hasText: "English Oak"}).click({timeout: 4000});
+      await m.frames(4);
+    }
     await m.page.mouse.click(542, 360);
     await m.settled(0);
+    await m.until(async () => (await rootY()) !== null, 20000);
     const start = await rootY();
     await click("Pan");
     await click("Raise");
@@ -3546,7 +4023,7 @@ async function worldTrials() {
     await click("Entities");
     const at=()=>m.ev(()=>window.__forge.recipe().studio?.entities?.[0]);
     check("spawn: inspect without an edit",(await m.forge()).root===base.root && (await m.forge()).entrance==="8/8 clear",await m.forge());
-    await drag(m.page,[490,355],[602,330],4);
+    await drag(m.page,[690,250],[602,330],4);
     await m.settled(0);
     const placed=await at(), original=(await m.forge()).root;
     check("spawn: drag creates one entrance without meshing",placed?.x>0 && (await m.forge()).meshing.bytes===base.meshing.bytes,placed);
@@ -3957,7 +4434,7 @@ async function worldTrials() {
     await d.frames(3);
     await d.shot("library");
     await d.ev(() => window.__nswpTest.hud.setOpen(false));
-    await action("fg-seed", "123");
+    await flatFromSeed(d,123);
     const fresh = await d.settled(0);
     check("desktop: New landscape made in place", fresh && fresh.root !== root2, fresh);
     await action("fg-tile-0");
@@ -4326,17 +4803,29 @@ async function worldTrials() {
     check("trace: cutaway preserves the freeform building",styled===(await forge()).root,await forge());
     await click("Pan");
     await click("Plant");
+    const plantPanel=page.getByLabel("Forge inspector",{exact:true});
+    const library=await plantPanel.locator('[data-id="fg-plant-result-0"]').isVisible();
+    // The plant library shows designs by name. The short list has a row for each kind.
+    const designs={oak:"English Oak",pine:"Scots Pine","group-cover":"Blue Fescue"};
+    const choosePlant=async id=>{
+      const at=key=>plantPanel.locator('[data-id="fg-plant-'+key+'"]');
+      if(library&&designs[id]){
+        if(await at("back").isVisible()){await at("back").click({timeout:4000});await frames(4);}
+        await plantPanel.locator('[data-id^="fg-plant-result-"]').filter({hasText:designs[id]}).click({timeout:4000});
+      }else await at(id).click({timeout:4000});
+      await frames(4);
+    };
+    if(library)await choosePlant("oak");
     await run("fg-natural");
     await draw([[553,294],[535,361],[548,427],[579,515]]);
-    const plantPanel=page.getByLabel("Forge inspector",{exact:true});
-    const choosePlant=async id=>{ await plantPanel.locator('[data-id="fg-plant-'+id+'"]').click({timeout:4000}); await frames(4); };
     await choosePlant("pine");
     await draw([[316,336],[363,337],[410,345]]);
     await choosePlant("group-cover");
     await draw([[372,535],[434,539],[507,542]]);
     const plants=()=>ev(()=>window.__forge.recipe().studio?.plants??[]);
     const planted=await plants();
-    check("plant: all three species on the desktop",["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
+    check("plant: all three species on the desktop",library ? new Set(planted.map(p=>p.kind)).size===3 :
+      ["oak","pine","grass"].every(k=>planted.some(p=>p.kind===k)),planted);
     const garden=(await forge()).root;
     await choosePlant("erase");
     await page.mouse.click(553,294);
@@ -4550,10 +5039,16 @@ async function worldTrials() {
     await ray("outside");
     await ray("gap");
     await ray("Plant");
-    await ray("Forest");
+    // The plant library opens first on the wrist too: a design chosen there is the brush.
+    const wristLibrary = await ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.some(i=>i.id==="fg-plant-result-0"));
+    await ray(wristLibrary ? "Silver Birch" : "Forest");
+    // A design from the library joins the world as one step of its own: nothing planted, and one undo takes it out again.
+    const wristRoot = (await forge()).root;
+    if(wristLibrary)check("Wrist: a design joins the world without a plant",
+      wristRoot!==m.root && !(await ev(()=>window.__forge.recipe().studio?.plants?.length)),wristRoot);
     const wristRows = () => ev(() => window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.map(i=>i.id));
     const forestRows = await wristRows();
-    check("Forest brush and plant scale coexist on the wrist",["fg-plant-mix","fg-size-terrain","fg-range-plant"].every(k=>forestRows.includes(k)),forestRows);
+    check("Forest brush and plant scale coexist on the wrist",[...(wristLibrary?["fg-plant-back"]:["fg-plant-mix"]),"fg-size-terrain","fg-range-plant"].every(k=>forestRows.includes(k)),forestRows);
     await ray("Brush radius@0.5");
     const wristRadius = await ev(()=>{
       let scene=window.__nswpTest.console.group;
@@ -4578,7 +5073,12 @@ async function worldTrials() {
         ["forge-water","forge-ocean"].every(name=>scene.getObjectsByProperty("name",name).every(w=>w.renderOrder<brush.renderOrder));
     }));
     check("Editor hides both rays and the floor ring",(await preview()).clear,await preview());
-    check("Wrist radius previews without painting",Math.abs(wristRadius-9)<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===m.root,[wristRadius,wristText]);
+    check("Wrist radius previews without painting",Math.abs(wristRadius-(wristLibrary?8.25:9))<0.4&&wristRadius===parseFloat(wristText)&&(await forge()).root===wristRoot,[wristRadius,wristText]);
+    if(wristLibrary){
+      await ev(()=>window.__nswpTest.controls.run("forge-undo"));
+      await frames(6);
+      check("Wrist: one undo takes the design out",(await forge()).root===m.root,await forge());
+    }
     await ray("Materials");
     await ray("Texture");
     const textureRows = await wristRows();
@@ -4864,21 +5364,36 @@ async function worldTrials() {
     await run("fg-wrist-back");
     await run("fg-tab-terrain");
     await run("fg-wrist-plants");
-    await run("fg-plant-pine");
+    const choosePine=()=>ev(()=>{
+      const items=window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items;
+      const shelf=items.find(i=>i.id.startsWith("fg-plant-result-")&&i.label==="Scots Pine");
+      window.__nswpTest.controls.run(shelf?.id??"fg-plant-pine");
+      return !!shelf;
+    });
+    const pineShelf=await choosePine();
+    await frames(5);
     await aimTable(-.08,-.91,0);
     await aimTable(-.08,-.91,1);
     await aimTable(-.08,-.91,0);
-    check("headset: a pine planted with the trigger",await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
+    check("headset: a pine planted with the trigger",pineShelf ? await ev(()=>{const all=window.__forge.recipe().studio?.plants;return !!all?.length&&all.every(p=>p.kind===all[0].kind);}) :
+      await ev(()=>window.__forge.recipe().studio?.plants?.[0].kind)==="pine",await forge());
     await run("fg-plant-pick");
     await aimTable(-.08,-.91,1);
     await aimTable(-.08,-.91,0);
-    await run("fg-plant-shape-roots","105");
+    if(pineShelf){
+      const said=await ev(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="forge").items.find(i=>i.id==="forge-delete")?.label);
+      check("headset: Delete names the pine",said==="Delete Scots Pine",said);
+      await run("fg-plant-shape-one");
+      await run("fg-plant-tg-height","75"); // counted from the lowest, 30
+    }else await run("fg-plant-shape-roots","105");
     const pinned=await ev(()=>window.__forge.recipe().studio?.plants?.[0]);
-    check("headset: customize one pine from the wrist",pinned?.form?.roots===105,pinned);
+    check("headset: customize one pine from the wrist",(pineShelf?pinned?.form?.height:pinned?.form?.roots)===105,pinned);
     await run("forge-undo");
     await run("forge-undo");
     await run("forge-undo");
-    await run("fg-plant-pine");
+    if(pineShelf)await run("fg-plant-back");
+    await choosePine();
+    await frames(5);
     const clean = await forge();
     await run("fg-wrist-back");
     await run("fg-wrist-back");
