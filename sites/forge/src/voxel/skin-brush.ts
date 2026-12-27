@@ -1,3 +1,4 @@
+import {patchFace} from "./skin-code.js";
 import {columnFrom, influence, valueNoise} from "./field.js";
 import {limit,physical} from "./flow.js";
 import type {BrushProfile,Recipe,Stroke} from "./recipe.js";
@@ -11,7 +12,7 @@ type Field=(x:number,y:number,z:number)=>number;
  * the plane picked on press. All the other tools follow the surface round
  * a corner, with solid always on the negative side of the local axis. */
 export function brushPatch(r:Recipe,g:Field,s:Stroke,profile:BrushProfile,p:Point,index=s.pointsMm.length) {
-  const first=s.skin?.patches[0]?.[0], level=profile.curve==="level";
+  const first=s.skin?.patches.length?patchFace(s.skin.patches[0]):undefined, level=profile.curve==="level";
   const axis=level && first ? first : faceAt(g,p);
   let grid=trace(g,p,s.radiusMm,axis);
   if(!grid && !(level && first)){
@@ -24,7 +25,7 @@ export function brushPatch(r:Recipe,g:Field,s:Stroke,profile:BrushProfile,p:Poin
   }
   if(!grid)return;
   const {face,h,offsets}=grid,{w,u,v,sign}=axes(face);
-  const last=s.skin?.patches.at(-1)?.[0];
+  const last=s.skin?.patches.length?patchFace(s.skin.patches.at(-1)!):undefined;
   if(last===-face)return;
   const prev=s.pointsMm[index-1];
   if(prev && last && (Math.abs(p[w]-prev[w])>Math.hypot(p[u]-prev[u],p[v]-prev[v])*2+500))return;

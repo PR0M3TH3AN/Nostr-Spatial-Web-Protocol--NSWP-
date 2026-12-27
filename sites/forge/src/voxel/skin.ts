@@ -1,6 +1,7 @@
 // Author a small displacement map on the face under the cursor. All dimensions
 // are local to the hit, so translating a district never moves the brush texture.
 // Replay reads four samples. No recursive queries into older fields in a worker.
+import {encodePatch,readPatch} from "./skin-code.js";
 import type { Stroke } from "./recipe.js";
 
 type Point = Stroke["pointsMm"][number];
@@ -89,7 +90,6 @@ const BASE=1024, DEPTH=8;
 export function pack(height:number,move:number,inward:number,outward:number) {
   return (((height+8192)*DEPTH+inward)*DEPTH+outward)*BASE+move+512;
 }
-export const maxTexel=16384*DEPTH*DEPTH*BASE-1;
 export function stamp(g:Field,p:Point,grid:NonNullable<ReturnType<typeof trace>>,radius:number,move:(k:number,i:number,j:number)=>number) {
   const {u,v,w,sign}=axes(grid.face),step=pitch(radius),q:Point=[...p];
   const data=[grid.face];
@@ -123,7 +123,7 @@ export function stamp(g:Field,p:Point,grid:NonNullable<ReturnType<typeof trace>>
     const delta=Math.round(gradient*Math.max(-inner*60,Math.min(outer*60,request)));
     data.push(pack(h,delta,inner,outer));
   }
-  return data;
+  return encodePatch(data);
 }
 
 // Interpolate the signed movement of one sheet. A missing corner fades
@@ -134,7 +134,7 @@ export function skinDelta(s:Stroke,f:number,x:number,y:number,z:number,near?:rea
   let weights=0,result=0;
   for(let index=0,count=near?.length??patches.length;index<count;index++){
     const n=near?near[index]:index;
-    const data=patches[n],p=s.pointsMm[n],w=faceAxis(data[0]);
+    const data=readPatch(patches,n),p=s.pointsMm[n],w=faceAxis(data[0]);
     const dx=x-p[0],dy=y-p[1],dz=z-p[2];
     // Match the horizontal cylinder used by district and chunk invalidation,
     // including a sideways stamp interpolating across a sloping wall.

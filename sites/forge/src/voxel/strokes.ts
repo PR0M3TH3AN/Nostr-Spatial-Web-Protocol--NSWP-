@@ -1,4 +1,4 @@
-import {COUNT,maxTexel} from "./skin.js";
+import {readPatch} from "./skin-code.js";
 // Keep stroke validation shared by imports and terrain jobs without pulling
 // Studio, asset and game-layout validation into each mesher.
 import type { BrushProfile, Recipe, Stroke } from "./recipe.js";
@@ -114,7 +114,7 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     const reach=strokeReach({op:o.op,profile:weather.profile,radiusMm});
     const margin=district && !weather.flow ? (reach>=DISTRICT_MM?2:1)*DISTRICT_MM : 0;
     const pointsMm: Stroke["pointsMm"] = [], along: NonNullable<Stroke["along"]> = [];
-    const patches:number[][]=[];
+    const patches:string[]=[];
     const raw = (o.skin as Stroke["skin"])?.patches;
     if(o.skin!==undefined && (!o.skin || typeof o.skin!=="object" || Array.isArray(o.skin) || !Object.hasOwn(o.skin,"patches") || Object.keys(o.skin).length!==1 || !Array.isArray(raw) ||
         weather.profile || o.along!==undefined || !pts.length || pts.length!==raw.length))throw Error("Invalid surface stroke.");
@@ -123,12 +123,11 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
       if (!Array.isArray(p) || p.length !== 3) throw new Error(`edits[${i}].pointsMm[${j}]: three whole numbers`);
       const q = p.map((v, k) => int(v, `edits[${i}].pointsMm[${j}][${k}]`, boundsMm[k]!-(k===1?0:margin), boundsMm[k+3]!+(k===1?0:margin))) as [number, number, number];
       const patch=raw?.[j];
-      if(raw && (!Array.isArray(patch) || patch.length!==COUNT+1 || !patch[0] ||
-          patch.some((t,k)=>!Number.isSafeInteger(t) || (k ? t<0 || t>maxTexel : Math.abs(t)>3))))throw Error("Invalid surface patch.");
+      if(raw)readPatch(raw,j);
       const last = pointsMm[pointsMm.length - 1];
       if (!last || last[0] !== q[0] || last[1] !== q[1] || last[2] !== q[2]) {
         pointsMm.push(q);
-        if(patch)patches.push(patch.slice());
+        if(patch)patches.push(patch);
         if (o.along) along.push(direction((o.along as unknown[])[j], along.at(-1)));
       }
     });

@@ -34,7 +34,7 @@ export function stillRight({ base, stroke }: Drawn, tile: Tile, world: Ground, p
     if (!now.skin || !stroke.skin) return false;
     for (const [i,patch] of stroke.skin.patches.entries()) {
       const saved=now.skin.patches[i];
-      if(!saved || (patch!==saved && patch.some((v,j)=>saved[j]!==v)))return false;
+      if(patch!==saved)return false;
     }
   }
   const was = stroke.pointsMm, is = now.pointsMm;

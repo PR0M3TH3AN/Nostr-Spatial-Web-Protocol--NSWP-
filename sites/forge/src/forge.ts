@@ -133,6 +133,7 @@ interface Snapshot {
   saved: boolean;
   /** The recipe's canonical words, whose hash the root is. */
   text?: string;
+  saveBytes?: number;
 }
 
 const BRUSH_MIN_M = 0.5,
@@ -1053,7 +1054,7 @@ export class Forge {
   private installPieces(recipe:Recipe,ground:number[][],cover?:RegionCover,maps?:RegionMaps){
     const before=this.recipe();
     const redo=this.displayed.history.slice(this.strokes);
-    this.displayed={...this.displayed,recipe,text:undefined,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
+    this.displayed={...this.displayed,recipe,text:undefined,saveBytes:undefined,frame:undefined,work:undefined,history:recipe.edits.concat(redo)};
     this.requested=this.strokes;
     this.historyLength=this.displayed.history.length;
     this.blockout.maxHeightM=recipe.boundsMm[4]/1000;
@@ -1099,7 +1100,7 @@ export class Forge {
   private landedAt = 0;
   /** A preview of the stroke in the hand had to go: it is drawn anew as a whole. */
   private lost = false;
-  private stroke: { s: Stroke; remaining:number; ridge?:RidgeDrag; hand: number | "mouse"; surface?:BrushProfile; under?:boolean; over?:boolean; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; } | null = null;
+  private stroke: { s: Stroke; remaining:number; contacts?:number; ridge?:RidgeDrag; hand: number | "mouse"; surface?:BrushProfile; under?:boolean; over?:boolean; sourceY?:number[]; slow?:boolean; pull:number; held?:boolean; } | null = null;
   private readonly readerBeds = new BasinCache();
   private readonly readers = new WeakMap<Recipe, ReturnType<typeof fieldReader>>();
   private previewField: Recipe | null = null;
@@ -1774,6 +1775,32 @@ export class Forge {
       this.refuse("Point directly at the surface to start a stroke.");
       return false;
     }
+    // The saved frame already contains all previous strokes. Count only
+    // pending additions and reserve the largest possible contact so a long
+    // drag ends at a valid point even when the save is almost full.
+    if(landscapeWriter.open && shape.profile && !pitchMm){
+      const shown=this.displayed;
+      // A freshly opened recipe can precede its first canonical frame.
+      // Key order does not affect the size of plain recipe JSON.
+      const size=shown.saveBytes??=new TextEncoder().encode(shown.text??JSON.stringify(shown.recipe)).length;
+      let left=MAX_BYTES-4096-size;
+      if(base!==shown.recipe){
+        for(let i=base.edits.length-1;i>=0 && base.edits[i]!==shown.recipe.edits[i];i--)
+          left-=canonical(base.edits[i]).length+1;
+      }
+      const cap=this.team?.active?Math.min(left,3200):left;
+      const contacts=Math.floor((cap-320)/150);
+      if(contacts<1){
+        this.stroke=null;
+        this.refuse("Almost out of save space. Undo an edit before sculpting again.");
+        return false;
+      }
+      this.stroke.contacts=contacts;
+      if(this.team?.active && this.stroke.s.skin)
+        this.kit.controls.say("In co-op, long surface strokes finish automatically. Press again to continue.");
+      if(left<320+LIMITS.points*150)
+        this.kit.controls.say("Near the save limit. This brush will stop before the world runs out of space.");
+    }
     if(sculptWork(r,this.stroke.s)>this.stroke.remaining){
       this.stroke=null;
       this.refuse(SCULPT_LIMIT);
@@ -1921,6 +1948,11 @@ export class Forge {
       const spacing=Math.max(100,Math.min(st.s.skin?1000:Infinity,st.s.radiusMm*POINT_SPACING));
       if(hypot3(p[0]-last[0],p[1]-(st.sourceY?.at(-1)??last[1]),p[2]-last[2])<spacing)return;
       if(st.s.profile && !st.s.profile.pitchMm && this.touchesLayers(this.editBase(),st.s,p)){
+        if(st.s.pointsMm.length>=(st.contacts??Infinity)){
+          if(!st.held)this.kit.controls.say("Start a new stroke on this surface.");
+          st.held=true;
+          return;
+        }
         const candidate={...st,surface:st.s.profile,s:{...st.s,pointsMm:st.s.pointsMm.map(p=>[...p] as typeof p)}};
         if(!this.project(this.editBase(),candidate) || sculptWork(this.recipe(),candidate.s)>candidate.remaining){
           if(!st.held)this.kit.controls.say("Start a new stroke on this surface.");
@@ -1931,6 +1963,7 @@ export class Forge {
         st.s=candidate.s; st.surface=candidate.surface;
       }
       if(st.s.skin){
+        if(st.s.pointsMm.length>=(st.contacts??Infinity)){void this.end();return;}
         const r=this.editBase(),patch=brushPatch(r,this.reader(r),st.s,st.surface!,p);
         if(!patch){
           if(previous){st.s=previous; st.surface=undefined;}
@@ -1970,7 +2003,8 @@ export class Forge {
       this.previewWanted.push(previous);
       this.preview({...st.s,pointsMm:st.s.pointsMm.slice()});
     }else this.preview({ ...st.s, pointsMm: replace ? [st.s.pointsMm[st.s.pointsMm.length-2],last,p] : [last,p] });
-    if (st.s.pointsMm.length+skipped >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points)) void this.end();
+    if (st.s.pointsMm.length+skipped >= (physical(st.s.pattern)?flowPoints:this.team?.active ? 96 : LIMITS.points) ||
+        st.s.skin && st.s.pointsMm.length >= (st.contacts??Infinity)) void this.end();
   }
 
   /** Lights the ground a line has just raised, while the sculpting test asks for it. */

@@ -1,3 +1,4 @@
+import { patchFace } from "../src/voxel/skin-code.js";
 import { brushPatch } from "../src/voxel/skin-brush.js";
 import { landscapeWriter } from "../src/landscape-writer.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -80,7 +81,7 @@ it("aims into the air on both walls and ceilings", () => {
     for(const [y,z,face] of [[floor+4000,0,-2],[floor+2000,1990,-3],[floor+2000,-1990,3]]){
       const e=editor(world);
       expect(e.begin(0,y,z)).toBe(true);
-      expect(e.inside.stroke!.s.skin!.patches[0][0]).toBe(face);
+      expect(patchFace(e.inside.stroke!.s.skin!.patches[0])).toBe(face);
       expect(fieldReader(e.after()).top(0,0)).toBe(HILL);
       expect(surfaces(e.after(),0,0)[0]).toEqual([floor,"floor"]);
     }
@@ -125,7 +126,7 @@ it("keeps to its own surface in caves dug by hand", () => {
       if (!e.begin(x, floors[0]![0], z)) continue;
       strokes++;
       all(e.after()).forEach((col, i) => {
-        expect(col.length,JSON.stringify({cave,k,i,x,z,was:was[i],col,face:e.inside.stroke!.s.skin?.patches[0][0]})).toBe(was[i]!.length);
+        expect(col.length,JSON.stringify({cave,k,i,x,z,was:was[i],col,face:e.inside.stroke!.s.skin?.patches[0]})).toBe(was[i]!.length);
         col.forEach(([y, kind], j) => { if (kind === "ceiling" || y >= HILL - 1) expect([cave, k, i, y]).toEqual([cave, k, i, was[i]![j]![0]]); });
       });
     }
@@ -209,7 +210,7 @@ it.each([[2000, 8000], [1000, 8000]])("keeps the mouth of a tunnel of %i mm a ca
     for (const z of [-0.7, 0.7]) expect(touched(g, x, Math.round(y + radius * 0.71), Math.round(z * radius)), `side ${inside}`).toBe("other");
     const e = editor(world);
     expect(e.begin(x, y + radius, 0)).toBe(true);
-    expect(e.inside.stroke!.s.skin!.patches[0][0]).toBe(-2);
+    expect(patchFace(e.inside.stroke!.s.skin!.patches[0])).toBe(-2);
     e.f.cancel();
     if (!e.begin(x, floorNear(g, x, y - radius, 0, 0), 0)) continue;
     // Nothing of the roof moves: every ceiling, and the ground on top of it.
@@ -330,8 +331,8 @@ it("moves straight up a wall and around the bend with a controller",()=>{
     e.extend(0,y,Math.round(Math.sqrt(2000**2-(y-8000)**2)));
   const s=e.after().edits.at(-1)!;
   expect(s.pointsMm).toHaveLength(8);
-  expect(s.skin!.patches.map(p=>p[0])).toContain(-3);
-  expect(s.skin!.patches.at(-1)![0]).toBe(-2);
+  expect(s.skin!.patches.map(patchFace)).toContain(-3);
+  expect(patchFace(s.skin!.patches.at(-1)!)).toBe(-2);
 });
 
 it.each(["raise","lower","level","runoff","hydraulic"] as const)("uses the touched ceiling for %s, keeping the floor and thin roof",tool=>{
@@ -356,7 +357,7 @@ it("rejects malformed surface data and a mixed replay rule",()=>{
   const e=editor(tunnel(1000,lump(1000)));
   expect(e.begin(0,9800,0)).toBe(true);
   const world=e.after(),s=world.edits.at(-1)!,data=s.skin!.patches[0];
-  for(const patch of [[],data.slice(1),[0,...data.slice(1)],[2,NaN,...data.slice(2)],[2,2**30,...data.slice(2)]]){
+  for(const patch of [[],data.slice(1),data.slice(0,-1),data+"A","!"+data.slice(1),"G"+data.slice(1),"A".repeat(117),[0,...data.slice(1)],[2,NaN,...data.slice(2)],[2,2**30,...data.slice(2)]]){
     expect(()=>normalize({...world,edits:[{...s,skin:{patches:[patch]}}]})).toThrow();
   }
   expect(()=>normalize({...world,edits:[{...s,along:[[0,1000,0]]}]})).toThrow();
@@ -428,7 +429,20 @@ it("packs identical Smooth patches with column and point sampling on a cave floo
   for(const y of [10100,13300,14000]){
     const p:[number,number,number]=[0,y,0];
     const patch=brushPatch(r,g,s,profile,p);
-    expect(patch?.[0]).toBe(y===13300?-2:2);
+    expect(patchFace(patch!)).toBe(y===13300?-2:2);
     expect(patch).toEqual(brushPatch(r,(x,y,z)=>g(x,y,z),s,profile,p));
   }
+});
+
+it("warns before previewing near the save limit and refuses if even one contact cannot fit",()=>{
+  const e=editor(tunnel(2000));
+  const shown=(e.f as unknown as {displayed:{text?:string}}).displayed;
+  shown.text="x".repeat(1024*1024-4096-800);
+  expect(e.begin(0,8000,0)).toBe(true);
+  expect(e.say).toHaveBeenCalledWith(expect.stringContaining("Near the save limit"));
+  const full=editor(tunnel(2000));
+  (full.f as unknown as {displayed:{text?:string}}).displayed.text="é".repeat((1024*1024-4096-100)/2);
+  expect(full.begin(0,8000,0)).toBe(false);
+  expect(full.inside.stroke).toBeNull();
+  expect(full.say).toHaveBeenCalledWith(expect.stringContaining("save space"));
 });
