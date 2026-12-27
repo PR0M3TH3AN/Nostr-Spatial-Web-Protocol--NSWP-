@@ -1,5 +1,5 @@
-// Four half-metre sheets, shared by buildings and available to model finishes.
-// All distances below are in texels (1.95 mm). Wrap the shape and its slopes.
+// Four sheets shared by buildings and model finishes. Distances below are
+// in texels (1.95 mm at the default half metre, larger on plain plaster).
 export const side = 256;
 const mask = side - 1, area = side * side;
 const tau = Math.PI * 2;
@@ -60,14 +60,15 @@ export function fineTiles() {
     height[at(x,y)]=.42*wear(x,y,8)+.30*wear(x,y,16)+.16*wear(x,y,32)+.08*(random()-.5)
       - .53*Math.max(0,wear(x*2,y,4)+.28*wear(x,y,16));
   }
-  for(let i=0;i<17;i++){
-    const cx=random()*side,cy=random()*side,span=20+random()*35,tilt=random()-.5;
-    for(let x=-Math.floor(span);x<span;x++){
-      const t=x/span, mid=cy+x*tilt+11*t*t;
-      for(let y=Math.floor(mid)-4;y<mid+7;y++){
-        const a=y-mid;
-        height[at(Math.floor(cx)+x,y)]+=(1-t*t)*(.29*Math.exp(-a*a/3)-.21*Math.exp(-((a-2)**2)/12));
-      }
+  // Work in the blade's frame, then wrap back onto the sheet.
+  for(let i=0;i<4;i++){
+    const cx=Math.floor(random()*side),cy=Math.floor(random()*side),span=36+random()*29;
+    const angle=tau*random(),c=Math.cos(angle),s=Math.sin(angle),bend=4+random()*12;
+    const reach=Math.ceil(span+8);
+    for(let y=-reach;y<=reach;y++)for(let x=-reach;x<=reach;x++){
+      const t=(x*c+y*s)/span, a=y*c-x*s-bend*t*t;
+      if(Math.abs(t)>=1 || Math.abs(a)>11)continue;
+      height[at(cx+x,cy+y)]+=(1-t*t)**2*(.15*Math.exp(-a*a/6)-.11*Math.exp(-((a-3)**2)/15));
     }
   }
   // Torn, slanted cavities. A few deep chips among shallow aggregate.

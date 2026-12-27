@@ -92,7 +92,7 @@ export class CoatingShader {
       }
     }
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, preview=false) {
     this.shade.bind(shader);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
@@ -128,7 +128,7 @@ export class CoatingShader {
        vec2 dx=dFdx(uv),dy=dFdy(uv);
        float footprint=length(abs(dx)+abs(dy));
        if(footprint>=.32)return 0.;
-       vec2 g=textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
+       vec2 g=${preview ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
        if(k.x>11.5)f=textureGrad(coatTile,uv,dx,dy).r;
        else if(k.x>10.5){
@@ -160,7 +160,7 @@ export class CoatingShader {
      if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
        float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       ${preview ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
        vec3 halfV=normalize(v+directionalLights[0].direction);
        float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));

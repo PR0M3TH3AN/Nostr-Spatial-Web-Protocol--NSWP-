@@ -1,9 +1,11 @@
 import * as T from "three";
+import { figureDetail } from "./surface-figure.js";
+import { plasterGLSL } from "./surface-plaster.js";
 import { SurfaceCoats } from "./surface-coats.js";
 import { SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
 import { studioDetail } from "./surface-model.js";
-import { thinSample } from "./surface-samples.js";
+import { figureSample, thinSample } from "./surface-samples.js";
 import { FrameBudget } from "./frame-budget.js";
 import { slots, textures, type Finishes, type FinishLayer } from "./environment.js";
 
@@ -29,6 +31,8 @@ export class FineWalls {
   readonly prepare = new SurfacePreparation();
   readonly coats = new SurfaceCoats();
   readonly thinSample=thinSample;
+  readonly figureSample=figureSample;
+  figure(shader:T.WebGLProgramParametersWithUniforms) { figureDetail(shader,this.uniforms.fineRange); }
   // Bend the peak of bright reflected light while retaining the pigment
   // and lamp colour ratios. Keep the same response at every distance.
   lighting(shader:T.WebGLProgramParametersWithUniforms, fine:boolean) {
@@ -243,6 +247,12 @@ const fineVertex = `
   }
 `;
 const finePars = `
+  ${plasterGLSL}
+  float jointHash(vec2 p){
+    vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));
+    q+=dot(q,q.yzx+19.19);
+    return fract((q.x+q.y)*q.z);
+  }
   uniform highp sampler2DArray fineSheet;
   uniform vec2 fineRange;
   uniform float fineKind[${slots.length}], fineFinish[${slots.length}];
@@ -256,6 +266,9 @@ const fineBase = `
   float fineDistance = length(vViewPosition);
   float fineWeight = (1.-smoothstep(.65,fineRange.x,fineDistance))*fineRange.y;
   float fineClose = (1.-smoothstep(.85,min(2.,fineRange.x),fineDistance))*fineRange.y;
+  #ifdef FG_OVERLAY
+    if(targetWall){fineWeight=0.;fineClose=0.;}
+  #endif
   bool timberDoor = surfaceKind>14.5 && styleId>6.5;
   bool boards = timberDoor || (styleId>2.5 && styleId<3.5);
   bool blocks = styleId>3.5 && styleId<4.5;
@@ -303,17 +316,38 @@ const fineBase = `
     bool vertical=abs(gap.x)<abs(gap.y);
     float d=vertical ? gap.x : gap.y;
     float aa=max(.00055,(vertical ? finePixel.x : finePixel.y)*.7);
-    float width=boards ? .0024 : (blocks ? .005 : .003);
-    if((blocks || (panels && surfaceKind<6.)) && abs(d)<.02+aa){
-      float along=vertical ? p.y : p.x;
-      float chip=max(0.,sin(along*111.+seed.y*19.)+.45*sin(along*329.)-.82);
-      width+=chip*.013;
+    float width=boards ? .0024 : (blocks ? .006 : .003);
+    float joint=abs(d);
+    vec2 edgeAxis=vertical ? vec2(sign(d),0.) : vec2(0.,sign(d));
+    float softness=.003;
+    bool masonry=blocks || (panels && surfaceKind<6.);
+    if(masonry && joint<.04+aa){
+      // Round the two edges together and vary the radius per corner.
+      vec2 id=cell*2.+step(vec2(0.),-gap);
+      float radius=.006+.022*jointHash(id);
+      vec2 bevel=max(vec2(0.),radius-abs(gap));
+      float span=length(bevel);
+      if(span>.0001){
+        edgeAxis=sign(gap)*bevel/span;
+        joint=radius-span;
+      }
+      // Blend the two edge widths across the corner as well.
+      vec2 along=p.yx*16.;
+      vec2 key=cell+vec2(floor(along.x)*3.7,2.3);
+      vec2 other=cell+vec2(floor(along.y)*3.7,8.9);
+      vec2 wear=mix(vec2(jointHash(key),jointHash(other)),
+        vec2(jointHash(key+vec2(3.7,0.)),jointHash(other+vec2(3.7,0.))),
+        smoothstep(vec2(0.),vec2(1.),fract(along)));
+      width+=.006*dot(wear*wear,edgeAxis*edgeAxis);
+      aa=max(aa,.005);
+      softness=.007;
     }
-    float cut=1.-smoothstep(width-aa,width+aa,abs(d));
-    float lip=1.-smoothstep(0.,.003+aa,abs(abs(d)-width));
+    float cut=1.-smoothstep(width-aa,width+aa,joint);
+    float lip=1.-smoothstep(0.,softness+aa,abs(joint-width));
+    if(masonry)lip*=smoothstep(0.,width,joint);
     fineBody=.97+(seed.x-.5)*(boards ? .16 : .20)
-      -(blocks ? .32 : .52)*cut+.14*lip*sign(d);
-    fineEdge=(vertical ? vec2(1.,0.) : vec2(0.,1.))*sign(d)*lip*fineClose*.42;
+      -(blocks ? .32 : .52)*cut+lip*(blocks ? .045 : .14*sign(d));
+    fineEdge=edgeAxis*lip*fineClose*(blocks ? .18 : .42);
   }
 `;
 
@@ -323,13 +357,17 @@ const fineCoordinates = `
   #ifdef FG_FINE_SKIN
   fineUV *= fineScale;
   #endif
-  vec2 fineX = dFdx(fineUV), fineY = dFdy(fineUV);
+  int fineSlot=max(0,coatSlot);
+  bool plaster=fineWeight>0. && styleId<1.5 && plasterSlot[fineSlot]>.5 && fineKind[fineSlot]==1.;
+  vec2 sheetUV=plaster ? plasterUV(fineUV) : fineUV*2.;
+  vec2 sheetX=dFdx(sheetUV),sheetY=dFdy(sheetUV);
+  float scaleToMetres=plaster ? 1./plasterScale : .5;
+  vec2 fineX=sheetX*scaleToMetres,fineY=sheetY*scaleToMetres;
 `;
 const fineSample = `
   float finePigment=1.;
   vec2 fineSlope = vec2(0.);
   if(fineWeight>0. && !(styleId>1.5 && styleId<2.5)){
-    int fineSlot=max(0,coatSlot);
     float kind=fineKind[fineSlot];
     float amount=fineFinish[fineSlot];
     if(styleId>6.5) kind=timberDoor ? 0. : 2.;
@@ -342,7 +380,7 @@ const fineSample = `
     if(blocks)amount=.55;
     else if(boards || styleId>6.5)amount=timberDoor ? .75 : 1.;
     float gain=fineStrength*amount*(kind==2. ? .90 : (kind==3. ? .76 : 1.));
-    vec4 micro=textureGrad(fineSheet,vec3(fineUV*2.+fineOffset,kind),fineX*2.,fineY*2.);
+    vec4 micro=textureGrad(fineSheet,vec3(sheetUV+fineOffset,kind),sheetX,sheetY);
     micro=(micro-128./255.)*(255./127.)*fineWeight*gain;
     micro.b+=knotTone*fineWeight*gain;
     finePigment=max(.22,1.+micro.b*.62);

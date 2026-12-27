@@ -7,6 +7,8 @@ import { hosts, walls } from "./voxel/openings.js";
 type Slider=(id:string,label:string,hide:()=>boolean,get:()=>number,put:(n:number)=>void,
   max?:number,min?:number,format?:(n:number)=>string)=>void;
 
+const labels={brush:"Brushed steel",lacquer:"Lacquered oak",leather:"Worn leather",linen:"Linen"};
+
 // Draw once, when the swatch scrolls into view. No second 3D renderer.
 function swatch(mode:Response){
   let canvas:HTMLCanvasElement|undefined;
@@ -16,11 +18,27 @@ function swatch(mode:Response){
     c.width=c.height=80;
     const g=c.getContext("2d")!, steel=mode==="brush";
     const light=g.createLinearGradient(0,0,80,steel?20:54);
-    const colors=steel ? ["#293641","#94a2ae","#edf5fa","#778a97","#374752"] :
+    const colors=mode==="leather" ? ["#542b19","#804124","#a05c36","#844623","#482316"] :
+      mode==="linen" ? ["#b5a282","#d9c8a7","#eadfc5","#d4c4a6","#b3a487"] :
+      steel ? ["#293641","#94a2ae","#edf5fa","#778a97","#374752"] :
       ["#56311d","#aa6131","#f4ad61","#9c4e24","#562d1b"];
     colors.forEach((s,i)=>light.addColorStop(i/4,s));
     g.fillStyle=light;
     g.fillRect(0,0,80,80);
+    if(mode==="linen" || mode==="leather"){
+      for(let y=0;y<80;y+=3)for(let x=0;x<80;x+=3){
+        if(mode==="linen"){
+          const cross=(x+y)%2===0;
+          g.fillStyle=cross ? "#fff7df90" : "#61442b50";
+          g.fillRect(x,y,cross?4:2,cross?2:4);
+        }else{
+          const n=Math.sin(x*63+y*77);
+          g.fillStyle=n>0 ? "#ffce9550" : "#37170e58";
+          g.fillRect(x+n,y+n,1+Math.abs(n)*2,1);
+        }
+      }
+      return c;
+    }
     for(let y=1;y<80;y+=steel?1:3){
       g.strokeStyle=y%5 ? "#26170c36" : "#fff5e650";
       g.beginPath();
@@ -53,10 +71,10 @@ export function coatControls(this:SurfaceCoats, b:{readonly selectedBlock?:Block
   };
   const id="fg-skin-coat-";
   const build=()=>{
-    add({id:id+"title",kind:"line",hidden,label:()=>this.preparing?"Preparing finish…":"Metal and lacquer · Preview",act(){}});
-    for(const kind of ["brush","lacquer"] as const){
+    add({id:id+"title",kind:"line",hidden,label:()=>this.preparing?"Preparing finish…":"Try a finish",act(){}});
+    for(const kind of Object.keys(labels) as Response[]){
       add({id:id+kind,kind:"tile",picture:swatch(kind),hidden,
-        label:kind==="brush"?"Brushed steel":"Lacquered oak",
+        label:labels[kind],
         on:()=>this.preview?.kind===kind && !!sameFace(),
         act:async()=>{
           const room=b.selectedBlock;

@@ -109,6 +109,7 @@ try {
   // Count actual linked samplers (both stages) on the building material. The
   // camera and tool state must be unchanged within each off/on pair.
   const shot = async (name,on,strength=1) => {
+    const figure=name==="figure";
     const mineral=name.startsWith("stone-") || name==="bunker-wall";
     const gain=mineral ? strength/.55 : strength;
     const previous=await page.evaluate(gain=>{
@@ -119,12 +120,12 @@ try {
     const start=performance.now();
     if(thin)await page.evaluate(on=>window.__thin.set(on),on);
     else await toggle(on);
-    await page.waitForFunction(([on,previous])=>{
+    await page.waitForFunction(([on,previous,figure])=>{
       const f=window.__forge.theForge(), mat=window.__thin?.material ?? f.blockout.boxes.material;
       const props=f.renderer.properties.get(mat);
       return f.renderer.info.render.frame>previous && props.__version===mat.version &&
-        props.currentProgram?.cacheKey.includes(window.__thin?"thin-sample":"-fine")===on;
-    },[on,previous],{polling:40});
+        props.currentProgram?.cacheKey.includes(figure?"figure-sample":window.__thin?"thin-sample":"-fine")===on;
+    },[on,previous,figure],{polling:40});
     const switchMs=performance.now()-start;
     // Small paired samples for triage, not a physical headset measurement.
     // Keep all screenshots and WebGL queries outside this timing window.
@@ -159,7 +160,7 @@ try {
         lamps:f.blockout.lights.map(l=>[...l.position.toArray(),l.intensity]),range:f.blockout.coatings.fine.uniforms.fineRange.value.toArray(),
         performance:window.__forge.performance()};
     });
-    assert.equal(result.samplers[thin?"thinCurve":"fineSheet"]??0,Number(on));
+    assert.equal(result.samplers[thin?"thinCurve":"fineSheet"]??0,Number(on && !figure));
     assert.ok(result.count<=16,JSON.stringify(result.samplers));
     if(on)assert.equal(result.range[0],xr?2.6:3);
     const single=name.endsWith("-4") || name.endsWith("-1.5");
@@ -209,15 +210,15 @@ try {
     const preferred=name.startsWith("stone-") || name==="bunker-wall" ? .55 : 1;
     for(const strength of bracket ? [1,.55,1.45] : [preferred]){
       const after=await shot(name,true,strength);
-      assert.equal(after.count,before.count+1);
+      assert.equal(after.count,before.count+Number(name!=="figure"));
       assert.ok(before.pose.every((v,i)=>Math.abs(v-after.pose[i])<.0001),"View moved at "+name);
       assert.deepEqual(after.lamps,before.lamps);
       if((bracket && strength===preferred) || name.endsWith("-4") || thin || name.startsWith("plaster")){
         const centre=await compare(before.pixels,after.pixels);
         observations.at(-1).centre=centre;
-        if(["wood-4","stone-4","door-4"].includes(name))assert.ok(centre.changedPercent<1,"Distance "+name+" "+JSON.stringify(centre));
+        if(["wood-4","stone-4","door-4","plaster-4"].includes(name))assert.ok(centre.changedPercent<1,"Distance "+name+" "+JSON.stringify(centre));
         if(name.startsWith("plaster"))assert.ok(centre.whitePercent<1 && centre.whiteAfterPercent<1,"White plaster");
-        if(thin)assert.ok(centre.changedPercent>1,"No transmitted light at "+name);
+        if(thin)assert.ok(centre.changedPercent>1,"No visible change at "+name);
       }
     }
     return before;
@@ -252,12 +253,12 @@ try {
       const props=f.renderer.properties.get(m);
       if(c.preparing || (c.preview?.kind??"")!==kind || props.__version!==m.version)return false;
       const key=props.currentProgram.cacheKey;
-      return kind?key.includes("-"+kind):!key.includes("-brush")&&!key.includes("-lacquer");
+      return kind?key.includes("-"+kind):!["brush","lacquer","leather","linen"].some(k=>key.includes("-"+k));
     },kind);
     await pose(-3.83,-1.35,180);
     await press("face-2");
     await press("side-in");
-    const distant=new Map();
+    const references=new Map();
     for(const detail of [false,true]){
       const prefix=detail?"fine-":"base-";
       const old=await shot(prefix+"original",detail);
@@ -270,16 +271,28 @@ try {
         assert.deepEqual(test.lamps,old.lamps);
         assert.ok(old.pose.every((v,i)=>Math.abs(v-test.pose[i])<.0001));
         observations.at(-1).centre=await compare(old.pixels,test.pixels);
+        if(kind==="brush"){
+          // The mean stretch is visible at 1.15 m. Move in until the
+          // individual hairlines also span several pixels per pitch.
+          await pose(-3.83,-.55,180);
+          const close=await shot(prefix+"brush-close",detail);
+          if(detail){
+            const reference=references.get("brush-close");
+            assert.ok(reference.pose.every((v,i)=>Math.abs(v-close.pose[i])<.0001));
+            assert.deepEqual(close.lamps,reference.lamps);
+            observations.at(-1).centre=await compare(reference.pixels,close.pixels);
+          }else references.set("brush-close",close);
+        }
         await pose(-3.83,-3.55,180);
         const far=await shot(prefix+kind+"-far",detail);
         if(detail){
-          const reference=distant.get(kind);
+          const reference=references.get(kind);
           assert.deepEqual(far.lamps,reference.lamps);
           assert.ok(far.pose.every((v,i)=>Math.abs(v-reference.pose[i])<.0001));
           const centre=await compare(reference.pixels,far.pixels);
           observations.at(-1).centre=centre;
           assert.ok(centre.changedPercent<1,"Distant "+kind+" changed "+JSON.stringify(centre));
-        }else distant.set(kind,far);
+        }else references.set(kind,far);
         await pose(-3.83,-1.35,180);
         await press(kind==="lacquer"?"coat-clear":"coat-angle",kind==="lacquer"?"0":"90");
         const adjusted=await shot(prefix+kind+(kind==="lacquer"?"-no-clear":"-across"),detail);
@@ -289,6 +302,22 @@ try {
           await press("coat-undo");
         }else await press("coat-back");
         await settled("");
+      }
+      for(const kind of ["leather","linen"]){
+        await press("coat-"+kind);
+        await settled(kind);
+        await pose(-3.83,-.69,180);
+        const test=await shot(prefix+kind,detail);
+        assert.equal(test.count,old.count);
+        assert.deepEqual(test.lamps,old.lamps);
+        if(detail){
+          const reference=references.get(kind);
+          assert.ok(reference.pose.every((v,i)=>Math.abs(v-test.pose[i])<.0001));
+          observations.at(-1).centre=await compare(reference.pixels,test.pixels);
+        }else references.set(kind,test);
+        await press("coat-back");
+        await settled("");
+        await pose(-3.83,-1.35,180);
       }
       const restored=await shot(prefix+"restored",detail);
       observations.at(-1).centre=await compare(old.pixels,restored.pixels);
@@ -349,6 +378,7 @@ try {
       observations.at(-1).centre=await compare(plaster.pixels,weave.pixels);
     }
     await swatch(false);
+    for(const d of [1,2,4])await pair("plaster-"+d,3,-.2-d,180,.1);
     await page.evaluate(()=>{
       const b=window.__forge.theForge().blockout;
       window.__oldStudio=b.state;
@@ -398,16 +428,17 @@ try {
       b.apply(study);
       b.doors.length=0;
     });
-    for(const kind of ["candle","hand","leaf"]){
+    for(const kind of ["candle","hand","leaf","figure"]){
       await page.evaluate(kind=>{
         const b=window.__forge.theForge().blockout;
         const fine=b.coatings.fine;
-        const sample=window.__thin=fine.thinSample(kind,b.coatings.shade,fine.uniforms.fineRange);
+        const sample=window.__thin=kind==="figure" ? fine.figureSample(fine.uniforms.fineRange)
+          : fine.thinSample(kind,b.coatings.shade,fine.uniforms.fineRange);
         sample.group.rotation.y=Math.PI;
         sample.group.position.set(3,1.7,-1.14);
         b.model.add(sample.group);
       },kind);
-      await pair(kind,3,-1.4,180,.1);
+      await pair(kind,3,kind==="figure"?-1.48:-1.4,180,.1);
       await page.evaluate(()=>{window.__thin.dispose();delete window.__thin;});
     }
     await page.evaluate(()=>window.__forge.theForge().blockout.apply(window.__oldStudio));

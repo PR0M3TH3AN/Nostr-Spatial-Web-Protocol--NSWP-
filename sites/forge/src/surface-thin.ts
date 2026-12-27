@@ -1,11 +1,11 @@
 import * as T from "three";
 
 // Millimetres of material at each vertex. The curve is shared by every
-// profile. Only the depth and the tint change, never the number of samples.
+// profile. Depth, tint and edge wrap all use the same single sample.
 export const thinProfiles = {
-  candle: {colour:0xffa642, distance:9, thickness:1, strength:.68},
-  hand:   {colour:0xff4123, distance:6, thickness:1, strength:.76},
-  leaf:   {colour:0xb4ed44, distance:.31, thickness:1, strength:.38},
+  candle: {colour:0xffa642, distance:9, thickness:1, wrap:0, strength:.68},
+  hand:   {colour:0xff663a, distance:7.4, thickness:1, wrap:.38, strength:.64},
+  leaf:   {colour:0xb4ed44, distance:.31, thickness:1, wrap:0, strength:.38},
 };
 export type ThinExample = keyof typeof thinProfiles;
 export function falloffTable(){
@@ -37,7 +37,13 @@ export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.D
     void throughDirect(const in IncidentLight light,const in vec3 p,const in vec3 n,
       const in vec3 v,const in vec3 cn,const in LambertMaterial mat,inout ReflectedLight reflected){
       RE_Direct_Lambert(light,p,n,v,cn,mat,reflected);
-      lightBehind+=light.color*max(0.,-dot(n,light.direction));
+      // Soft wrap onto the silhouette, only from a source behind the hand.
+      float back=max(0.,-dot(n,light.direction));
+      ${profile.wrap ? `
+        float rim=1.-saturate(dot(n,v));
+        back=max(back,${profile.wrap}*rim*rim*max(0.,-dot(v,light.direction)));
+      ` : ""}
+      lightBehind+=light.color*back;
     }
     #undef RE_Direct
     #define RE_Direct throughDirect
