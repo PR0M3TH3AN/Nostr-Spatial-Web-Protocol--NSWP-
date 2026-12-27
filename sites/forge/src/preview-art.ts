@@ -1,4 +1,12 @@
-import {furnitureModels,type Furniture} from "./furniture-models.js";
+import {furnitureModels} from "./furniture-models.js";
+
+let cards:HTMLImageElement|undefined;
+export async function prepareCards(){
+  const sheet=new Image();
+  sheet.src="./model-cards.png";
+  await sheet.decode();
+  cards=sheet;
+}
 
 // The same illustrations fit a wrist tile and a wide desktop card.
 export function picture(id:string){
@@ -51,17 +59,8 @@ export function picture(id:string){
     line("#ffebc8",91,81,135,43,101,87);
     box("#ffebc8",91,78,10,10);
   }else{
-    const parts=furnitureModels[id==="models"?"chair":id as Furniture]().parts;
-    const scale=82/Math.max(...parts.map(p=>Math.max(p.y+p.height/2,Math.abs(p.x)+p.width/2)));
-    const project=(x:number,y:number,z:number)=>[96+(x*.78-z*.52)*scale,85+((x*.52+z*.78)*.27-y)*scale];
-    for(const p of parts.sort((a,b)=>a.z+a.x*.6-b.z-b.x*.6)){
-      const {width:w,depth:d,height:h}=p;
-      const q=(i:number,j:number,k:number)=>project(p.x+i*w/2,p.y+j*h/2,p.z+k*d/2);
-      const metal=["Steel","Iron","Painted steel"].includes(p.finish);
-      line(metal?"#819797":"#ba8354",...q(-1,-1,1),...q(1,-1,1),...q(1,1,1),...q(-1,1,1));
-      line(metal?"#546b70":"#864f36",...q(1,-1,1),...q(1,-1,-1),...q(1,1,-1),...q(1,1,1));
-      line(metal?"#c3d9d6":"#f0ba7d",...q(-1,1,-1),...q(1,1,-1),...q(1,1,1),...q(-1,1,1));
-    }
+    const i=Object.keys(furnitureModels).indexOf(id==="models"?"chair":id);
+    if(cards&&i>=0)g.drawImage(cards,i%3*384,Math.floor(i/3)*216,384,216,0,0,192,108);
   }
   return canvas;
 }

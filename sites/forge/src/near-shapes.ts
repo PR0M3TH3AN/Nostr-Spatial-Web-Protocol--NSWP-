@@ -31,7 +31,8 @@ export function chamfers(emit:(vertices:Vertex[],normal:Corner)=>void){
 // Relative morph channels give each instance its own radius in metres.
 // The original axial normals still address the six material rows. Lighting
 // uses the bevel normals corrected for nonuniform instance scale.
-export function bevelBox(){
+export function bevelBox(compact=false){
+  const inset:number[]=[],edge:number[]=[];
   const g=new T.BufferGeometry(),position:number[]=[],normal:number[]=[],index:number[]=[];
   const moves=Array.from({length:11},()=>[] as number[]),turns=moves.map(()=>[] as number[]);
   chamfers((vertices,n)=>{
@@ -43,6 +44,7 @@ export function bevelBox(){
         const flat=k===axis?n[k]:0,move=k===face?0:-corner[k];
         position.push(.5*corner[k]);normal.push(flat);
         p.setComponent(k,.5*corner[k]+move*.1);
+        if(compact){inset.push(move);edge.push(n[k]);continue;}
         for(let j=0;j<moves.length;j++){
           // End walls meet other boxes. Only the two exposed vertical
           // corners may recede, leaving the seams with lintels untouched.
@@ -60,6 +62,12 @@ export function bevelBox(){
   g.setAttribute("position",attr(position));
   g.setAttribute("normal",attr(normal));
   g.setAttribute("uv",new T.Float32BufferAttribute(new Float32Array(position.length/3*2),2));
+  if(compact){
+    g.setAttribute("edgeNormal",attr(edge));
+    g.setAttribute("edgeInset",attr(inset));
+    g.setIndex(index);
+    return g;
+  }
   g.morphTargetsRelative=true;
   g.morphAttributes.position=moves.map(attr);
   g.morphAttributes.normal=turns.map(attr);
@@ -84,6 +92,24 @@ export function edgeRadius(b:Block,p:Part){
 type Candidate={i:number;box:T.Box3;radius:number;distance:number};
 type Lane=T.InstancedBufferAttribute;
 const limit=128;
+// Three's instance and target textures would cost two more vertex samplers.
+// The staged build supplies three small attributes instead. Keep axial normals
+// for the wall pattern and match the old inverse-transpose bevel normals.
+function edgeProgram(m:T.Material){
+  const compile=m.onBeforeCompile,key=m.customProgramCacheKey;
+  m.customProgramCacheKey=function(){return key.call(this)+"-edges";};
+  m.onBeforeCompile=function(shader,renderer){
+    compile.call(this,shader,renderer);
+    shader.vertexShader="attribute vec3 edgeNormal,edgeInset,edgeRadius;\n"+shader.vertexShader
+      .replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
+        vec3 edgeSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+        objectNormal=edgeNormal*edgeSize;`)
+      .replace("#include <morphtarget_vertex>",`
+        float endRadius=position.x<0.?edgeRadius.y:edgeRadius.z;
+        vec3 wallAxis=abs(edgeInset.x)>.5?vec3(1.,0.,0.):vec3(0.,0.,1.);
+        transformed+=edgeInset*(edgeRadius.x+wallAxis*endRadius)/edgeSize;`);
+  };
+}
 export class NearShapes{
   readonly mesh:T.InstancedMesh;
   private candidates:Candidate[]=[];
@@ -92,12 +118,17 @@ export class NearShapes{
   private readonly local=new T.Vector3();
   private readonly size=new T.Vector3();
   private readonly lanes:Lane[]=[];
-  constructor(private boxes:T.InstancedMesh){
-    const m=this.mesh=new T.InstancedMesh(bevelBox(),boxes.material,limit);
+  private radii?:Lane;
+  constructor(private boxes:T.InstancedMesh,compact?:T.Material){
+    const m=this.mesh=new T.InstancedMesh(bevelBox(!!compact),compact??boxes.material,limit);
     m.name="forge-close-edges";
     m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(limit*3),3);
     this.weights.morphTargetInfluences=Array(11).fill(0);
-    m.setMorphAt(0,this.weights);
+    if(compact){
+      edgeProgram(compact);
+      this.radii=new T.InstancedBufferAttribute(new Float32Array(limit*3),3);
+      m.geometry.setAttribute("edgeRadius",this.radii);
+    }else m.setMorphAt(0,this.weights);
     m.count=0;m.visible=false;m.frustumCulled=false;
     m.castShadow=m.receiveShadow=true;
     this.lanes.push(m.instanceMatrix,m.instanceColor);
@@ -143,6 +174,12 @@ export class NearShapes{
       const {x,y,z}=box.getSize(this.size);
       const width=radius>0?radius*.001:Math.min(.009,.25*x,.25*z);
       const r=detailWeight(distance*3.5/reach)*width;
+      if(this.radii){
+        const mask=radius<0?-radius:0;
+        this.radii.setXYZ(j,radius>0?r:0,mask&1?r:0,mask&2?r:0);
+        m.count++;
+        continue;
+      }
       w.fill(0);
       if(radius>0){w[0]=r/x;w[1]=r/y;w[2]=r/z;}
       else for(const a of [0,1])if((-radius)&(1<<a)){w[3+2*a]=r/x;w[4+2*a]=r/z;}
@@ -152,7 +189,8 @@ export class NearShapes{
     }
     if(m.count){
       for(const a of this.lanes)a.needsUpdate=true;
-      m.morphTexture!.needsUpdate=true;
+      if(this.radii)this.radii.needsUpdate=true;
+      else m.morphTexture!.needsUpdate=true;
       m.visible=true;
     }
     return first;

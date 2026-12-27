@@ -234,6 +234,8 @@ const headers = [
   },
 ];
 if(preview){
+  const {modelCards}=await import("./preview-cards.mjs");
+  writeFileSync(join(out,"model-cards.png"),modelCards());
   // Keep the ordinary rules, then narrow the preview to its own static assets.
   const policy="connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'none'; object-src 'none'";
   headers[0].source="/(.*)";

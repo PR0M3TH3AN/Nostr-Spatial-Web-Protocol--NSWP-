@@ -39,6 +39,24 @@ try{
   page.on("pageerror",e=>errors.push(e.stack??e.message));
   page.on("console",m=>{if(m.type()==="error")errors.push(m.text().slice(0,500));});
   const shot=name=>page.screenshot({path:join(SHOTS,"forge-preview-"+device+"-"+name+".png")});
+  const photos=[];
+  const places=["hearth","dining","bedroom","guard","passage"];
+  await page.exposeFunction("__previewPhoto",async(index,state,calls,triangles)=>{
+    assert(calls>0&&triangles>0);
+    const name=(index+10)+"-"+places[index]+"-"+state;
+    const flags=await page.evaluate(()=>{
+      const f=window.__previewTrial.editor,b=f.blockout,u=b.coatings.shade.rooms.uniforms;
+      return {simple:b.previewSimple,detail:b.coatings.fine.on,omit:f.previewPass.omit,
+        lights:u.fgRoomOn.value&&u.fgRoomIndirect.value,cube:f.fx.probe.uniforms.roomAuto.value};
+    });
+    assert.equal(flags.simple,state==="off");
+    assert.equal(flags.detail,state==="on");
+    assert.equal(flags.omit,state==="off"?"All off":undefined);
+    if(state==="on")assert(flags.lights,"Room light missing in "+name);
+    console.log(name,calls,"draws",triangles,"triangles",state==="on"?"reflection cube "+flags.cube:"");
+    await shot(name);
+    photos.push(name);
+  });
   const wait=fn=>page.waitForFunction(fn,null,{timeout:18000});
   const press=async id=>{
     if(xr||!id.startsWith("preview-")){
@@ -84,7 +102,7 @@ try{
   }
   try{
     await page.goto(origin+"/");
-    await wait(()=>window.__previewTrial?.editor.ready);
+    await wait(()=>window.__previewTrial?.editor.ready&&window.__previewTrial.editor.previewPass.fade.open);
     await shot("01-home");
     if(xr){
       await page.evaluate(()=>window.__xr.position.set(0,1.6,0));
@@ -96,7 +114,15 @@ try{
     assert(await page.evaluate(()=>["fg-login","fg-studio-public","fg-tab-comments","fg-tab-team","fg-agent-seat","fg-share"]
       .every(id=>!window.__nswpTest.controls.run(id))));
     await press("preview-models");
-    assert.equal((await ids()).length,7);
+    assert.equal((await ids()).length,19);
+    const illustrated=await page.evaluate(()=>{
+      const root=document.querySelector('[aria-label="Preview worlds"]').shadowRoot;
+      return [...root.querySelectorAll("main canvas")].filter(tile=>{
+        const pixels=new Uint32Array(tile.getContext("2d").getImageData(0,0,tile.width,tile.height).data.buffer);
+        return pixels.some(color=>color!==pixels[0]);
+      }).length;
+    });
+    assert.equal(illustrated,18,"Every model has its own picture");
     await shot("02-models");
     await press("preview-desk");
     await wait(()=>window.__previewTrial.editor.bench?.active&&!window.__previewTrial.menu.busy);
@@ -115,14 +141,40 @@ try{
     await walk(0,"below");await shot("05-cellar");
     await worlds();
     await press("preview-speed");
-    await page.waitForFunction(()=>!!window.__previewTrial.menu.result,null,{timeout:30000});
+    await page.waitForFunction(()=>!!window.__previewTrial.menu.result,null,{timeout:45000});
     const report=await page.evaluate(()=>window.__previewTrial.menu.result);
     assert.equal(report.test,"Trial only");
-    assert.equal(report.rows.length,20);
+    assert.equal(report.rows.length,35);
+    assert.deepEqual(photos.sort(),places.flatMap((n,i)=>["on","off"].map(side=>(i+10)+"-"+n+"-"+side)).sort());
     for(const r of report.rows){
       assert(r.calls>0&&r.triangles>0);
       console.log(r.name,r.without,r.calls,"draws",r.triangles,"triangles");
     }
+    // Inspect the linked shaders outside the timed run. Include uniforms
+    // supplied by Three, especially the shadow arrays and instance inputs.
+    const units=await page.evaluate(()=>{
+      const renderer=window.__previewTrial.editor.renderer,gl=renderer.getContext();
+      const types=new Set([gl.SAMPLER_2D,gl.SAMPLER_CUBE,gl.SAMPLER_3D,gl.SAMPLER_2D_ARRAY,
+        gl.SAMPLER_2D_SHADOW,gl.SAMPLER_CUBE_SHADOW,gl.SAMPLER_2D_ARRAY_SHADOW,
+        gl.INT_SAMPLER_2D,gl.INT_SAMPLER_2D_ARRAY,gl.UNSIGNED_INT_SAMPLER_2D,gl.UNSIGNED_INT_SAMPLER_2D_ARRAY]);
+      const programs=[];
+      for(const {program,cacheKey} of renderer.info.programs){
+        if(!/building-grid|trace-grid/.test(cacheKey))continue;
+        if(!program||!gl.getProgramParameter(program,gl.LINK_STATUS))continue;
+        const count=gl.getProgramParameter(program,gl.ACTIVE_UNIFORMS);
+        const names=[],sizes=[];
+        for(let i=0;i<count;i++){
+          const u=gl.getActiveUniform(program,i);
+          if(types.has(u.type)){names.push(u.name);sizes.push(u.size);}
+        }
+        if(names.includes("buildingTiles")&&names.includes("fineSheet"))
+          programs.push({total:sizes.reduce((n,v)=>n+v,0),names});
+      }
+      return programs.sort((a,b)=>b.total-a.total)[0];
+    });
+    assert(units,"No linked building program with wall detail");
+    console.log("Largest linked building program",units.total,units.names.join(" "));
+    assert(units.total<=16,"Building sampler budget");
     await shot("06-speed");
     await press("preview-done");
     await press("preview-bunker");await ready();
@@ -136,7 +188,7 @@ try{
       next.on("pageerror",e=>errors.push(e.stack??e.message));
       await next.goto(origin+"/#nswp="+arrival);
       await next.waitForFunction(()=>window.__previewTrial?.editor.ready&&window.__nswpTest.state.xr==="presenting",null,{timeout:18000});
-      await next.waitForTimeout(500);
+      await next.waitForFunction(()=>window.__previewTrial.editor.previewPass.fade.open);
       await next.screenshot({path:join(SHOTS,"forge-preview-headset-08-arrived.png")});
       assert.equal(await next.evaluate(()=>location.hash),"");
       await next.close();

@@ -1,3 +1,5 @@
+import {prepareCards} from "./preview-art.js";
+import {PreviewPass} from "./preview-opening.js";
 import {HemisphereLight} from "three";
 import type {UiAction} from "nswp-sdk/ui";
 import {startWorld} from "../../shared/world.js";
@@ -6,7 +8,7 @@ import {toolbar} from "./toolbar.js";
 import {markBeside} from "./press-beside.js";
 import {Forge,WELCOME_AT} from "./forge.js";
 import {entryPoint,defaultEntrance} from "./entities.js";
-import {previewLevel} from "./preview-levels.js";
+import {previewLevel,cabinDressing} from "./preview-levels.js";
 import {localControls,localNotice} from "./preview-offline.js";
 import {previewMenu} from "./preview-menu.js";
 
@@ -34,6 +36,7 @@ void startWorld({
   entryPoints:{"main-entrance":entryPoint({...defaultEntrance,x:1650,z:-1350,yaw:320})},
   build(kit){
     localControls(kit);
+    const pass=new PreviewPass(kit.scene);
     const c=kit.controls;
     markBeside(c);
     const hands:(XRInputSource|null)[]=[null,null];
@@ -45,17 +48,23 @@ void startWorld({
       ray?.addEventListener("selectstart",()=>f?.blockout.wind.touch());
     }
     for(const o of kit.scene.children)if(o instanceof HemisphereLight||o.name==="environment")o.visible=false;
-    void Promise.all([previewLevel("cabin"),kit.stands]).then(async([recipe])=>{
+    void Promise.all([previewLevel("cabin"),kit.stands,prepareCards().catch(()=>{})]).then(async([recipe])=>{
       const editor=f=new Forge(kit,recipe,hands);
       editor.prefix="forge:preview:cabin:";
       editor.pen.open=()=>c.say(localNotice);
       editor.saveNow=()=>c.say(localNotice);
+      editor.previewPass=pass;
+      editor.fx.models!.previewDressing=cabinDressing(()=>editor.prefix==="forge:preview:cabin:");
       editor.watch(false);
       editor.listenDesk();
       editor.groundOffset=.1;
       if(!await editor.build(false))throw Error("Ground could not be built");
       editor.groundOffset=.1;
       editor.group.position.y=-.1;
+      editor.blockout.arrive();
+      editor.roomLight(true,true);
+      pass.fade.arrived(performance.now());
+      editor.blockout.coatings.fine!.set(true);
       authoring(kit,editor,basics(editor));
       c.addSection({id:"forge",label:"Editor",note:()=>editor.wrist.hint??(editor.panel==="studio"?"Edit copy · Save on this device":localNotice)});
       c.addSection({id:"world-settings",label:"Settings",icon:"look"});

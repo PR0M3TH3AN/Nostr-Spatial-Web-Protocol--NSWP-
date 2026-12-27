@@ -161,15 +161,22 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     expect(v).not.toContain("fineScale");
   }
   b.skins.on=true;
-  for (const m of mats) {
+  const {mesh:near}=(b as any).near;
+  expect(near.morphTexture).toBeNull();
+  expect(near.geometry.morphAttributes.position).toBeUndefined();
+  expect(program(near.material).v).toContain("edgeInset*");
+  for (const m of [...mats,near.material]) {
     const {f,v}=program(m);
     expect(v).toContain("fineScale=inversesqrt");
-    // Count each declared custom sampler once (including vertex fetches).
-    // Allow both a directional shadow and a cached spotlight shadow.
-    const textures = [...(v+f).matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
-    expect(textures.sort()).toEqual(["woodField","skinRows","contactMap","roomField","fgProbes","roomCube",
-      "fgMaps","coatTile","coatNoise","coatStack","forgeTile","fineSheet"].sort());
-    expect(textures.length+2).toBeLessThanOrEqual(16);
+    // All room textures, including both cubes during a reflection handoff.
+    const names=(source:string)=>[...source.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
+    expect(names(v).sort()).toEqual(["skinRows","woodField"]);
+    expect(names(f).sort()).toEqual(["contactMap","roomField","fgProbes","roomCube","roomPrior",
+      "fgRoomDepth","fgRoomFlux","fgMaps","coatTile","coatStack","buildingTiles","fineSheet"].sort());
+    expect(f).not.toMatch(/forgeTile|coatNoise/);
+    const shadows=2; // one directional, one spot
+    expect(names(f).length+shadows).toBe(14);
+    expect(names(v).length+names(f).length+shadows).toBeLessThanOrEqual(16);
     expect(f).toContain("#define FG_FINE_SKIN");
     expect(f).toContain("fineUV *= fineScale");
   }
@@ -389,4 +396,19 @@ it("limits the new light response to a chosen wall and compiles only the selecte
   expect(program(mats[1]).key).toMatch(/-brush$/);
   b.coatings.apply({});
   expect(mats.map(program)).toEqual(old);
+});
+
+
+it("keeps both original 128px sheets intact in their own mip chains",async()=>{
+  const {buildingTiles}=await import("../src/building-program.js");
+  const {surfaceTile}=await import("../src/finishes.js");
+  const {weatherTile}=await import("../src/weathering.js");
+  const pair=buildingTiles(),{width,height,depth,data}=pair.image;
+  expect([width,height,depth]).toEqual([128,128,2]);
+  for(const [i,t] of [surfaceTile(),weatherTile()].entries()){
+    const n=t.image.data.length;
+    expect(Buffer.compare(data.subarray(n*i,n*(i+1)),t.image.data)).toBe(0);
+    expect([pair.wrapS,pair.wrapT,pair.minFilter,pair.magFilter,pair.generateMipmaps])
+      .toEqual([t.wrapS,t.wrapT,t.minFilter,t.magFilter,t.generateMipmaps]);
+  }
 });

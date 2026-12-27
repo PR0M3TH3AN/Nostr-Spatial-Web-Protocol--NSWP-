@@ -1,6 +1,7 @@
+import {flightBit} from "../src/building-program.js";
 import {beforeEach,afterEach,it,expect,vi} from "vitest";
 import {stepAlong} from "nswp-sdk/three";
-import {Scene,Group,Vector3,BoxGeometry,Mesh} from "three";
+import {Scene,Group,Vector3,BoxGeometry,Mesh,ShaderLib} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {lakeside} from "../src/lakeside.js";
 import {furnished,stacked} from "../src/cut-examples.js";
@@ -238,4 +239,34 @@ it("keeps a tall entrance downstairs and all upstairs walls within the part allo
   expect(parts.length).toBeLessThanOrEqual(160);
   expect(parts.filter(p=>p.level===1&&!p.detail&&p.h===2700)).toHaveLength(8);
   expect(parts.some(p=>p.ramp)).toBe(true);
+});
+
+it("gives the underside of each flight and the slabs around both openings the ceiling receiver",()=>{
+  vi.stubGlobal("__roomFittings",true);
+  try{
+    const r=threeFloors(),b=model(r),room=r.studio!.blocks[0];
+    const parts=architecture(room);
+    const {boxes,near,skinDown,finishKind}=b as any;
+    const cap=parts.findIndex(p=>p.level===1&&p.y===room.y+room.h+180+2700);
+    expect(cap).toBeGreaterThan(0);
+    const row=skinDown.getY(cap);
+    expect(row).toBeGreaterThan(0);
+    let marked=0;
+    for(const [i,p] of parts.entries()){
+      const under=!!(p.ramp||p.stringer||p.nosing||p.landing&&p.level!==-1);
+      expect(!!(finishKind.getX(i)&flightBit)).toBe(under);
+      if(under){
+        marked++;
+        expect(skinDown.getY(i)).toBe(row);
+      }
+    }
+    expect(marked).toBeGreaterThan(40);
+    for(const {material} of [boxes,near.mesh]){
+      const shader={...ShaderLib.lambert,uniforms:{}};
+      material.onBeforeCompile(shader,{});
+      expect(shader.vertexShader).toContain("flightCeiling=flight*step(normal.y,-.99)");
+      expect(shader.fragmentShader).toContain("flightCeiling>.5");
+      expect(shader.fragmentShader.indexOf("flightCeiling>.5")).toBeLessThan(shader.fragmentShader.indexOf("fgRoomFill(reflectedLight"));
+    }
+  }finally{vi.unstubAllGlobals();}
 });

@@ -2,6 +2,7 @@ import * as T from "three";
 import {createControls} from "nswp-sdk/three";
 import {authoring} from "../src/tools.js";
 import {memory} from "./device-memory.js";
+import {OpeningFade,PreviewPass} from "../src/preview-opening.js";
 import {previewMenu} from "../src/preview-menu.js";
 import type {WorldKit} from "../../shared/world.js";
 
@@ -15,7 +16,7 @@ import {validateClearance} from "../src/voxel/architecture.js";
 import {fieldReader} from "../src/voxel/field.js";
 import {recipeText} from "../src/voxel/recipe.js";
 import {stairPlan} from "../src/voxel/storeys.js";
-import {previewLevel,start} from "../src/preview-levels.js";
+import {previewLevel,start,cabinDressing} from "../src/preview-levels.js";
 import {SpeedRun,order,stops,summary} from "../src/preview-speed.js";
 import {localControls,localOnly,permitted,stayInVr} from "../src/preview-offline.js";
 import {buildArrivalUrl} from "@nswp/core";
@@ -60,11 +61,11 @@ it("keeps a visitor in VR and nothing else of how they came",()=>{
 });
 it.each(["cabin","bunker"] as const)("walks the furnished %s flights and checks every test landing",async(place)=>{
   const r=await previewLevel(place),s=r.studio!,b=s.blocks[place==="cabin"?0:4];
-  expect(checked(JSON.parse(recipeText(r))).format).toBe(34);
+  expect(checked(JSON.parse(recipeText(r))).format).toBe(35);
   validateClearance(s);
-  expect(s.models?.length).toBe(place==="cabin"?4:8);
+  expect(s.models?.length).toBe(place==="cabin"?7:8);
   const ids=s.models!.map(a=>furnitureTitle(a.hash)).filter(Boolean);
-  expect(ids).toHaveLength(place==="cabin"?4:2);
+  expect(ids).toHaveLength(place==="cabin"?7:5);
   expect(s.effects?.some(e=>e.kind==="Lamp")).toBe(true);
   const m=new Blockout(new Scene(),new Group(),groundMaterial());
   m.apply(s);
@@ -92,28 +93,32 @@ it.each(["cabin","bunker"] as const)("walks the furnished %s flights and checks 
     }
   }
 });
-it("rotates conditions, measures all twenty views and restores the scene",async()=>{
-  for(let i=0;i<4;i++)expect(new Set([0,1,2,3].map(j=>order(1,j)[i])).size).toBe(4);
+it("rotates conditions, measures all 35 views and restores the scene",async()=>{
+  for(let i=0;i<7;i++)expect(new Set([0,1,2,3,4].map(j=>order(1,j)[i])).size).toBe(5);
   vi.useFakeTimers();
   const group=new Group(),chair=new Group(),lamp=new SpotLight();
   chair.name="forge-object-"+assetId(furnitureModels.chair());
   group.add(chair);
-  const release=vi.fn(),f={group,fx:{root:{children:[lamp]}},frameBudget:{hold:vi.fn(),release},blockout:{previewSimple:false},headset:{frameRate:72},sceneFrame:undefined as Forge["sceneFrame"]};
+  const fine={on:true,preparing:false,set(v:boolean){this.on=v;}};
+  const previewPass=new PreviewPass(new Scene());previewPass.fade.clear();
+  const release=vi.fn(),f={group,fx:{root:{children:[lamp]}},frameBudget:{hold:vi.fn(),release},blockout:{previewSimple:false,coatings:{fine}},previewPass,roomLight:()=>true,headset:{frameRate:72},sceneFrame:undefined as Forge["sceneFrame"]};
   const run=new SpeedRun(f as unknown as Forge,async()=>{});
   const variants=new Set<string>();
   const timer=setInterval(()=>{
     lamp.castShadow=true;run.frame();
-    variants.add([chair.layers.mask,f.blockout.previewSimple,lamp.castShadow].join(" "));
+    variants.add([chair.layers.mask,f.blockout.previewSimple,lamp.castShadow,previewPass.omit,fine.on].join(" "));
     f.sceneFrame?.(performance.now(),120,11000,5);
   },15);
   const result=run.run();
-  await vi.advanceTimersByTimeAsync(125000);
+  await vi.advanceTimersByTimeAsync(220000);
   clearInterval(timer);
   const report=await result;
-  expect(report.rows).toHaveLength(20);
+  expect(report.rows).toHaveLength(35);
   expect(report.rows.every(row=>row.frames>=333)).toBe(true);
   expect(summary(report).join(" ")).toContain("Guard desk");
-  expect(variants.size).toBe(4);
+  expect(variants.size).toBe(7);
+  expect(previewPass.omit).toBeUndefined();
+  expect(fine.on).toBe(true);
   expect(release).toHaveBeenCalledOnce();
   expect(chair.layers.mask).toBe(1);
   expect(f.blockout.previewSimple).toBe(false);
@@ -148,11 +153,21 @@ it.each([false,true])("uses the editor's real controls to open, edit and undo th
   expect(controls.run("fg-tab-team")).toBe(false);
   expect(controls.run("preview-models")).toBe(true);
   await Promise.resolve();
-  expect(worlds()).toHaveLength(7);
+  expect(worlds()).toHaveLength(19);
+  expect(worlds()).toEqual([...Object.keys(furnitureModels).map(name=>"preview-"+name),"preview-back"]);
+  if(!xr)for(const [name,make] of Object.entries(furnitureModels)){
+    expect(controls.run("preview-"+name)).toBe(true);
+    await Promise.resolve();
+    await vi.waitFor(()=>expect(menu.busy).toBe(false),{interval:1});
+    expect(f.bench?.draft.name,name).toBe(furnitureTitle(assetId(make())));
+    expect(controls.run("preview-models")).toBe(true);
+    await Promise.resolve();
+  }
   expect(controls.run("preview-desk")).toBe(true);
   await Promise.resolve();
   await vi.waitFor(()=>expect(menu.busy).toBe(false));
   expect(f.bench?.draft.name).toEqual("Steel desk");
+  expect(controls.has("fg-mat-fine")).toBe(false);
   expect(controls.has("fg-studio-public")).toBe(false);
   expect(controls.has("fg-studio-sync")).toBe(false);
   const before=JSON.stringify(f.bench!.draft.model);
@@ -171,4 +186,133 @@ it.each([false,true])("uses the editor's real controls to open, edit and undo th
   expect(controls.run("fg-explore")).toBe(true);
   await Promise.resolve();
   expect(f.exploring).toBe(false);
+});
+
+it("covers each level through first light and hands off late lighting under a half-second fade",()=>{
+  const fade=new OpeningFade();
+  fade.arrived(0);
+  fade.step(900,false);
+  expect(fade.opacity).toBe(1);
+  fade.step(950,true);
+  fade.step(1200,true);
+  expect(fade.opacity).toBe(.5);
+  fade.step(1450,true);
+  expect(fade.open).toBe(true);
+  fade.cover(1500);
+  fade.step(1640,true);
+  expect(fade.covered).toBe(true);
+  fade.arrived(1700);
+  fade.step(3699,false);
+  expect(fade.opacity).toBe(1);
+  expect(fade.step(3700,false)).toBe(true);
+  expect(fade.step(4200,false)).toBe(true);
+  expect(fade.open).toBe(true);
+  expect(fade.step(4300,true)).toBe(true);
+  expect(fade.step(4550,true)).toBe(false);
+  expect(fade.opacity).toBe(1);
+  expect(fade.step(4800,true)).toBe(false);
+  expect(fade.settled).toBe(true);
+});
+
+it("changes one light component for the main draw, restoring the actual receivers afterwards",async()=>{
+  const {LocalReflection}=await import("../src/local-reflection.js");
+  const blockout=new Blockout(new Scene(),new Group(),groundMaterial()),probe=new LocalReflection();
+  const pass=new PreviewPass(new Scene());
+  pass.fade.clear();
+  const f={blockout,fx:{probe}} as Forge;
+  const u=blockout.coatings.shade.rooms.uniforms,r=probe.uniforms;
+  u.fgRoomOn.value=u.fgRoomDay.value=u.fgRoomIndirect.value=r.roomAuto.value=true;
+  const lamp=u.fgRoomBulbs.value[0];lamp.w=2;
+  const flags=()=>[u.fgRoomOn.value,u.fgRoomDay.value,u.fgRoomIndirect.value,r.roomAuto.value,lamp.w];
+  const base=flags();
+  for(const [part,expected] of [
+    ["Daylight in rooms",[true,false,false,true,2]],
+    ["Reflections",[true,true,true,false,2]],
+    ["Lamp shadows",[true,true,true,true,0]],
+    ["All off",[false,false,false,false,2]]
+  ] as const){
+    pass.omit=part;
+    pass.before(f);
+    expect(flags()).toEqual(expected);
+    pass.after(f);
+    expect(flags()).toEqual(base);
+  }
+});
+
+it("places all six decorations on their supports and leaves no house pieces in the bunker",async()=>{
+  vi.stubGlobal("__forgePreview",true);
+  const {PlacedModels}=await import("../src/studio-instances.js");
+  let cabin=true;
+  const group=new Group(),placed=new PlacedModels(group),dress=cabinDressing(()=>cabin);
+  placed.previewDressing=dress;
+  const r=await previewLevel("cabin"),s=r.studio!,saved=recipeText(r);
+  const b=new Blockout(new Scene(),new Group(),groundMaterial());
+  b.soil=b.terrain=fieldReader(r).top;
+  b.apply(s);
+  const prepared=placed.prepare(s.models)!;
+  for(const _ of prepared.build()){ /* all batches */ }
+  placed.apply(s.models,(x,z,y)=>b.floor(x,z,y,-Infinity),undefined,false,prepared);
+  prepared.dispose();
+  const assets=dress(s.models!),matrix=new T.Matrix4();
+  expect(assets).toHaveLength(13);
+  expect(new Set(assets.map(a=>furnitureTitle(a.hash))).size).toBe(13);
+  for(const asset of assets){
+    const mesh=group.getObjectByName("forge-object-"+asset.hash) as T.InstancedMesh;
+    expect(mesh.count).toBe(asset.poses.length);
+    for(const [i,p] of asset.poses.entries()){
+      mesh.getMatrixAt(i,matrix);
+      expect(matrix.elements[13],furnitureTitle(asset.hash)).toBeCloseTo((p.y+(p.liftMm??0))/1000);
+    }
+  }
+  expect(recipeText(r)).toBe(saved);
+  const moved=structuredClone(s.models!);
+  const table=moved.find(a=>a.hash===assetId(furnitureModels.table()))!;
+  Object.assign(table.poses[0],{x:2000,z:-3300,yaw:90,scale:120});
+  const cup=dress(moved).find(a=>a.hash===assetId(furnitureModels.mug()))!;
+  expect(cup.poses[0]).toMatchObject({x:2156,z:-3852,yaw:80,scale:120,liftMm:900});
+  cabin=false;
+  const bunker=(await previewLevel("bunker")).studio!.models!;
+  expect(dress(bunker)).toBe(bunker);
+  placed.apply(bunker,()=>0);
+  for(const a of assets)expect(group.getObjectByName("forge-object-"+a.hash)).toBeUndefined();
+});
+
+it("waits for the light with everything on, takes ten local pictures, and clears every comparison",async()=>{
+  vi.useFakeTimers();
+  const group=new Group(),chair=new Group(),lamp=new SpotLight();
+  chair.name="forge-object-"+assetId(furnitureModels.chair());
+  group.add(chair);
+  const fine={on:true,preparing:false,set(v:boolean){this.on=v;}};
+  const previewPass=new PreviewPass(new Scene());previewPass.fade.clear();
+  let lit=true;
+  const f={group,fx:{root:{children:[lamp]}},frameBudget:{hold(){},release(){}},blockout:{previewSimple:false,coatings:{fine}},
+    previewPass,roomLight:()=>lit,headset:null,sceneFrame:undefined as Forge["sceneFrame"]};
+  const pictures:string[]=[];
+  const run=new SpeedRun(f as unknown as Forge,async()=>{
+    lit=false;
+    setTimeout(()=>{lit=true;},100);
+  },true,async(i,state,c,t)=>{
+    const on=state==="on";
+    expect([c,t,lit]).toEqual([120,23000,true]);
+    expect([!!chair.layers.mask,lamp.castShadow,fine.on,!f.blockout.previewSimple]).toEqual(Array(4).fill(on));
+    expect(previewPass.omit).toBe(on?undefined:"All off");
+    pictures.push(i+state);
+  });
+  const tick=setInterval(()=>{
+    lamp.castShadow=true;
+    run.frame();
+    if(!lit)expect(!!chair.layers.mask&&lamp.castShadow&&fine.on&&!f.blockout.previewSimple&&!previewPass.omit).toBe(true);
+    f.sceneFrame?.(performance.now(),120,23000,3);
+  },15);
+  const done=run.run();
+  await vi.advanceTimersByTimeAsync(2500);
+  clearInterval(tick);
+  const result=await done;
+  expect(result.rows).toHaveLength(35);
+  expect(pictures).toEqual(stops.flatMap((_,i)=>[i+"on",i+"off"]));
+  expect(f.sceneFrame).toBeUndefined();
+  expect(fine.on&&!!chair.layers.mask&&!previewPass.omit).toBe(true);
+  expect(summary(result).slice(1,6).every(line=>line.includes("pictures/s"))).toBe(true);
+  expect(summary(result).slice(7,13).map(s=>s.split(" · ")[0]))
+    .toEqual(["Furniture","Near shapes","Lamp shadows","Daylight in rooms","Reflections","Wall detail"]);
 });

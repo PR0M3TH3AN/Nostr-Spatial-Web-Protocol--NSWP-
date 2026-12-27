@@ -2,7 +2,7 @@ import type {WorldKit} from "../../shared/world.js";
 import type {Forge} from "./forge.js";
 import {previewLevel,start,type Level} from "./preview-levels.js";
 import {localNotice} from "./preview-offline.js";
-import {SpeedRun,summary,type Stop,type Result} from "./preview-speed.js";
+import {SpeedRun,summary,type Stop,type Result,type Photo} from "./preview-speed.js";
 import {saveJSON} from "./test-readout.js";
 import {picture} from "./preview-art.js";
 import {furnitureModels,type Furniture} from "./furniture-models.js";
@@ -18,14 +18,22 @@ const wait=async(test:()=>boolean)=>{
   }
   throw Error("Wait for the editor to finish, then try again.");
 };
-const storage="forge.preview.speed.v1";
+const storage="forge.preview.speed.v2";
 const section="my-worlds";
 const title={cabin:"Lake house",bunker:"Bunker"};
 type Page="home"|"models"|"results";
 export function previewMenu(kit:WorldKit,f:Forge){
   const c=kit.controls;
   let level:Level="cabin",page:Page="home",busy=false,run:SpeedRun|undefined,result:Result|undefined;
-  try{const raw=localStorage.getItem(storage);if(raw)result=JSON.parse(raw);}catch{}
+  let report:string[]=[];
+  try{
+    const raw=localStorage.getItem(storage);
+    if(raw){
+      const saved:Result=JSON.parse(raw);
+      report=summary(saved);
+      result=saved;
+    }
+  }catch{}
   const copies=new Map<Level,Recipe>();
   c.onSignal(name=>{
     if(name==="menuClose"&&!busy&&f.inXR&&page!=="home"){page="home";c.add();}
@@ -73,7 +81,7 @@ export function previewMenu(kit:WorldKit,f:Forge){
     root.querySelector("h2")!.textContent=page==="home"?"Forge preview":page==="models"?"Models · Edit copy":"Speed test";
     root.querySelector("p")!.textContent=busy?run?.progress||"Opening…":localNotice;
     main.replaceChildren();foot.replaceChildren();
-    if(page==="results"&&result)for(const line of summary(result)){
+    if(page==="results"&&result)for(const line of report){
       main.append(Object.assign(document.createElement("p"),{textContent:line}));
     }
     for(const a of actions){
@@ -105,19 +113,34 @@ export function previewMenu(kit:WorldKit,f:Forge){
   }
   async function land(p:Stop){
     const {x,y,z,yaw}=p;
-    if(level!==p.level){
-      const recipe=copies.get(p.level)??await previewLevel(p.level);
-      await f.load(recipe,"forge:preview:"+p.level+":");
-      level=p.level;
+    const fade=f.previewPass?.fade;
+    const changing=level!==p.level;
+    try{
+      if(changing){
+        fade?.cover(performance.now());
+        await wait(()=>!fade||fade.covered);
+        const recipe=copies.get(p.level)??await previewLevel(p.level);
+        f.roomLight(false);
+        await f.load(recipe,"forge:preview:"+p.level+":");
+        level=p.level;
+      }
+      await wait(()=>f.ready&&!f.transitioning);
+      let placed=false;
+      kit.editView!(()=>{
+        f.previewLanding!(y);
+        if(changing){
+          f.roomLight(true,true);
+          fade?.arrived(performance.now());
+        }
+        placed=true;
+      },[x,z],yaw);
+      await wait(()=>placed);
+      if(!f.canStand(x,z))throw Error("The landing is blocked. Clear it and try again.");
+      if(changing)await wait(()=>!fade||fade.open);
+    }catch(error){
+      fade?.clear();f.roomLight(true,true);
+      throw error;
     }
-    await wait(()=>f.ready&&!f.transitioning);
-    let placed=false;
-    kit.editView!(()=>{
-      f.previewLanding!(y);
-      placed=true;
-    },[x,z],yaw);
-    await wait(()=>placed);
-    if(!f.canStand(x,z))throw Error("The landing is blocked. Clear it and try again.");
   }
   const choose=async(to:Level)=>{
     busy=true;
@@ -149,11 +172,12 @@ export function previewMenu(kit:WorldKit,f:Forge){
       await leaveTools();
       copies.set(level,f.recipe());
       const trial=location.hostname==="localhost"&&(window as Window&{__shortPreview?:boolean}).__shortPreview===true;
-      run=new SpeedRun(f,land,trial);
+      run=new SpeedRun(f,land,trial,trial?(window as Window&{__previewPhoto?:Photo}).__previewPhoto:undefined);
       page="home";draw();
-      result=undefined;
+      result=undefined;report=[];
       try{localStorage.removeItem(storage);}catch{}
       result=await run.run();
+      report=summary(result);
       try{localStorage.setItem(storage,JSON.stringify(result));}catch{}
     }finally{
       busy=false;run=undefined;
@@ -162,8 +186,8 @@ export function previewMenu(kit:WorldKit,f:Forge){
   }
   button("home","cabin","Lake house",()=>choose("cabin"),"Two floors, cellar and dining room");
   button("home","bunker","Bunker",()=>choose("bunker"),"Guard desk, locker and lower level");
-  button("home","models","Models",()=>show("models"),"Edit one of six Studio pieces");
-  button("home","speed","Speed test",speed,"Stand still and look ahead · Shorter on screen");
+  button("home","models","Models",()=>show("models"),"Edit one of 18 Studio pieces");
+  button("home","speed","Speed test",speed,"Stand still and look ahead · Under 4 min in VR");
   button("home","last","Last result",()=>show("results"));
   button("home","stop","Stop test",()=>run?.cancel());
   for(const key of Object.keys(furnitureModels) as Furniture[]){
@@ -171,14 +195,14 @@ export function previewMenu(kit:WorldKit,f:Forge){
   }
   button("models","back","Back to worlds",()=>show("home"));
   button("results","copy","Copy",async()=>{
-    await navigator.clipboard.writeText(summary(result!).join("\n"));c.say("Copied");
+    await navigator.clipboard.writeText(report.join("\n"));c.say("Copied");
   });
   button("results","file","Save as a file",()=>saveJSON(result!,"forge-preview-speed.json"));
   button("results","done","Back to worlds",()=>show("home"));
   c.addSection({id:section,label:"Worlds",icon:"room",note:()=>run?.progress||localNotice});
-  const lines:UiAction[]=Array.from({length:15},(_,i)=>({
-    section,id:"preview-line-"+i,kind:"line",label:()=>result?summary(result)[i]??"":"",
-    hidden:()=>page!=="results"||!result||!summary(result)[i],act(){}
+  const lines:UiAction[]=Array.from({length:16},(_,i)=>({
+    section,id:"preview-line-"+i,kind:"line",label:()=>report[i]??"",
+    hidden:()=>page!=="results"||!report[i],act(){}
   }));
   c.add(...lines,...actions);
   host.hidden=f.inXR;

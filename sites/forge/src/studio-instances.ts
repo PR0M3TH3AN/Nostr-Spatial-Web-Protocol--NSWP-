@@ -246,6 +246,7 @@ export class PreparedModels {
   }
 }
 export class PlacedModels {
+  declare previewDressing?:(assets:Asset[])=>Asset[];
   private contacts = new Contacts();
   receive?: (material:T.Material)=>void;
   // One stable proxy per placement across all three mesh tiers. Keep
@@ -344,6 +345,7 @@ export class PlacedModels {
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
   prepare(assets: Asset[] = []) {
+    if(typeof __forgePreview!=="undefined"&&__forgePreview&&this.previewDressing)assets=this.previewDressing(assets);
     const missing = assets.filter(a=>!this.groups.has(a.hash));
     return missing.length ? new PreparedModels(this.parent,missing) : undefined;
   }
@@ -352,6 +354,7 @@ export class PlacedModels {
   }
   /** The same, one model after the other: each is whole when it pauses. */
   *placing(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
+    if(typeof __forgePreview!=="undefined"&&__forgePreview&&this.previewDressing)assets=this.previewDressing(assets);
     // During a page swap, simulation batches are pinned by the scene.
     // Keep the original motions, collision references and live body matrices.
     if (!region) {

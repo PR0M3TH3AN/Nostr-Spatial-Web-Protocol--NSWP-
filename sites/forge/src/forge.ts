@@ -1231,6 +1231,7 @@ export class Forge {
   settles = 0;
   /** Where the last respawn was (the recipe's frame, mm), what the field read there, and the stroke being made. */
   private lastRespawn: { headMm: number[]; f: number; offset: number; stroking: unknown } | null = null;
+  declare previewPass?:import("./preview-opening.js").PreviewPass;
   declare previewLanding?:(height:number)=>void;
   private walkingTarget: number | null = null;
   private lastFoot: THREE.Vector2 | null = null;
@@ -3977,6 +3978,7 @@ export class Forge {
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
       const xr=args[0].xr;
+      if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
         this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
@@ -4036,6 +4038,7 @@ export class Forge {
         else if (this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible)
           rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
       }
+      if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.

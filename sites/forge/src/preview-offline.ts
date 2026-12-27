@@ -40,6 +40,7 @@ export function localOnly(){
 }
 
 export function permitted(id:string,section:string){
+  if(id==="fg-mat-fine")return false;
   if(section==="my-worlds")return id.startsWith("preview-");
   if(section==="view")return ["vr","fullscreen","jump","performance","monitor","refresh"].includes(id);
   if(section==="controls"||section==="sound"||section==="accessibility")return !/share|online|music|voice|mic|wavlake/.test(id);

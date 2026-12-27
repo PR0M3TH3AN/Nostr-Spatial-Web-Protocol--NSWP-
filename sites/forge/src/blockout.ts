@@ -1,3 +1,4 @@
+import {buildingProgram,flightBit} from "./building-program.js";
 import {NearShapes,edgeRadius} from "./near-shapes.js";
 import {levels,envelope,stairPlan,deck,cellar,bedroom} from "./voxel/storeys.js";
 import {lampCount} from "./voxel/placed.js";
@@ -929,7 +930,8 @@ export class Blockout {
   private readonly ground = gridMaterial(false,this.guides,false,undefined,this.cladding.shade);
   private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
   private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
-  private readonly near=new NearShapes(this.boxes);
+  private readonly near=new NearShapes(this.boxes, this.cladding.fine ?
+    gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins) : undefined);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lightGuides = new LightGuides();
@@ -991,6 +993,7 @@ export class Blockout {
     this.threshold.visible = this.ghost.visible = this.pane.visible = false;
     this.threshold.renderOrder = this.pane.renderOrder = 5;
     this.ghost.frustumCulled = false;
+    if(this.cladding.fine)for(const material of this.skins.users)buildingProgram(material);
     this.ghost.renderOrder = 4;
     this.guideLine.setAttribute("position",this.guidePoints);
     this.stroke.visible=false;
@@ -1353,15 +1356,15 @@ export class Blockout {
         boxes.setMatrixAt(i, shapeMatrix(matrix,piece.stringer).premultiply(plan));
         const placed=hung??piece;
         planCenter.setXY(i,(placed.x+placed.w/2)/1000,(placed.z+placed.d/2)/1000);
+        const flight=b.floors && (piece.ramp||piece.stringer||piece.nosing||piece.landing&&piece.level!==-1);
         if(rows){
           const sides=dressed?.box(piece,six)??noSkins;
-          if(dressed&&piece.landing){
-            sides[1]=dressed.face("floor");
-            sides[4]=dressed.face("ceiling");
-          }
+          if(dressed&&piece.landing)sides[1]=dressed.face("floor");
+          if(dressed&&(piece.landing||flight))sides[4]=dressed.face("ceiling");
           faces.push(...sides);
         }
-        finishKind.setX(i,piece.slide?(slab&&b.profile==="timber"?15:7):surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
+        const kind=piece.slide?(slab&&b.profile==="timber"?15:7):surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0);
+        finishKind.setX(i,flight&&this.cladding.fine?kind|flightBit:kind);
         color.setHex(piece.accent ? accent : primary);
         if(piece.nosing)color.setHex(b.profile==="timber"?0xd2a370:0xd4a850);
         else if(piece.banister)color.setHex(b.profile==="timber"?0x885d3c:0xd09849);

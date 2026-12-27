@@ -128,3 +128,23 @@ it("blends the original eight pipe sides into sixteen in the same shader",()=>{
   expect(shader.vertexShader).toContain("mix(flatPoint,position,rounding)");
   expect(shader.vertexShader).toContain("mix(flatNormal,normal,rounding)");
 });
+
+it("the attribute bevel follows every old target including one-ended walls",()=>{
+  const a=bevelBox(),b=bevelBox(true);
+  const read=(attr:T.BufferAttribute|T.InterleavedBufferAttribute,i:number)=>new T.Vector3().fromBufferAttribute(attr,i);
+  const scale=new T.Vector3(.2,2.6,.9),r=.006;
+  for(const mask of [0,1,2,3]){
+    const w=[...(!mask?[r/scale.x,r/scale.y,r/scale.z]:[0,0,0]),
+      ...(mask&1?[r/scale.x,r/scale.z]:[0,0]),...(mask&2?[r/scale.x,r/scale.z]:[0,0]),...scale.toArray(),1];
+    for(let i=0;i<a.attributes.position.count;i++){
+      const old=(key:"position"|"normal")=>a.morphAttributes[key]!.reduce((p,v,j)=>p.addScaledVector(read(v,i),w[j]),read(a.attributes[key],i));
+      const normal=read(b.attributes.edgeNormal,i).multiply(scale);
+      const pt=read(b.attributes.position,i),inset=read(b.attributes.edgeInset,i);
+      const side=pt.x<0?1:2;
+      if(mask)inset.multiply(inset.x?new T.Vector3(1,0,0):new T.Vector3(0,0,1));
+      pt.addScaledVector(inset.divide(scale),!mask||mask&side?r:0);
+      expect(normal.distanceTo(old("normal"))).toBeLessThan(1e-6);
+      expect(pt.distanceTo(old("position"))).toBeLessThan(1e-6);
+    }
+  }
+});
