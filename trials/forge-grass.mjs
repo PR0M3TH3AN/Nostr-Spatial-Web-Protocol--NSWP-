@@ -1,0 +1,214 @@
+// node trials/forge-grass.mjs <dist> <out> desk|headset
+// A stereo desktop rehearsal measures this browser, never Quest throughput.
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { GRAPHICS, ROOT, SEALED } from "./lib.mjs";
+import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+import { grassField } from "./forge-grass-field.mjs";
+
+const [build, output, device] = process.argv.slice(2);
+assert(build && output && ["desk","headset"].includes(device), "Expected <dist> <out> desk|headset");
+const dist = resolve(build), out = resolve(output), xr = device === "headset";
+const source = "examples/fern-falls.json";
+const fern = JSON.parse(readFileSync(join(existsSync(join(dist,source)) ? dist : join(ROOT,"sites/forge"),source),"utf8"));
+const field = grassField(fern);
+mkdirSync(out, {recursive:true});
+const started = Date.now(), rows = [], errors = [];
+const save = () => writeFileSync(join(out,device+".json"), JSON.stringify({
+  device, stereoEmulation:xr, elapsedMs:Date.now()-started, rows, errors,
+},null,2));
+const timer = setTimeout(() => {
+  errors.push("Time limit reached before all comparisons finished");
+  save();
+  console.error(errors.at(-1));
+  process.exit(2);
+},59000).unref();
+const browser = await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
+try {
+  const ctx = await browser.newContext({serviceWorkers:"block", viewport:{width:xr?1440:1152,height:720}});
+  await ctx.routeWebSocket(/^wss?:\/\//, ws => ws.close());
+  if (xr) await headset(ctx);
+  await serveForge(ctx,dist);
+  await ctx.route(origin+"/grass-field.json",route=>route.fulfill({json:field}));
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(12000);
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",m=>{ if (/THREE\.WebGLProgram|shader error|GL_INVALID|too many active|texture units exceeded/i.test(m.text())) errors.push(m.text().slice(0,1500)); });
+  const ev = (fn,arg) => page.evaluate(fn,arg);
+  await page.goto(origin+"/?recipe=/grass-field.json");
+  await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"]);
+  assert.equal(await ev(()=>window.__forge.recipe().studio.plants.length),16384);
+  if (xr) {
+    await ev(()=>{ window.__xr.position.set(0,1.6,0); window.__nswpTest.controls.run("vr"); });
+    await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+  }
+  await ev(()=>{
+    const f=window.__forge.theForge();
+    f.explore(true);
+    window.__forge.freezeBudget?.(true);
+    // Keep wind phase fixed for paired stills only.
+    const wind=f.blockout.wind, advance=wind.advance.bind(wind);
+    wind.advance=(...args)=>{advance(...args);if(!window.walking)wind.clock.value=3;};
+  });
+  const settle = async () => {
+    await page.waitForFunction(()=>{
+      const f=window.__forge.theForge(), p=f.blockout.planting;
+      return f.ready && !f.view.active && !f.refining && !p.grass.pending &&
+        (!p.grassCover || p.grass.xr===f.inXR) && !p.generated.taking && !p.cards.taking;
+    });
+  };
+  await settle();
+  const pose = async (x,z,height,pitch,yaw=0) => {
+    await ev(([x,z,height,pitch,yaw])=>{
+      const f=window.__forge.theForge(), t=window.__nswpTest;
+      const y=f.groundBelow(f.recipe(),x,z,24);
+      if (!Number.isFinite(y)) throw Error("Missing footing");
+      f.groundOffset=y;
+      t.teleport(x,z);
+      t.face(yaw,pitch);
+      if (window.__xr) {
+        const a=pitch*Math.PI/360;
+        window.__xr.position.set(0,height,0);
+        window.__xr.quaternion.set(Math.sin(a),0,0,Math.cos(a));
+      } else f.camera.position.y=height;
+    },[x,z,height,pitch,yaw]);
+  };
+  const toggle = async on => {
+    await ev(on=>{window.__forge.theForge().blockout.planting.grassCover=on;},on);
+    await settle();
+  };
+  // Capture the selected instance count inside the draw, before ViewInstances restores it.
+  // Inspect linked uniforms only on the stills, never during the timed walk.
+  const sample = () => ev(()=>new Promise(resolve=>{
+    const f=window.__forge.theForge(), r=f.renderer, gl=r.getContext(), p=f.blockout.planting;
+    const submit=r.renderBufferDirect, programs=new Map(), tiers=[0,0,0];
+    let warm=3, grassDraws=0, grassTriangles=0;
+    r.renderBufferDirect=function(...args) {
+      const value=submit.apply(this,args);
+      if (warm) return value;
+      const [,scene,g,mat,o]=args;
+      if (scene!==f.kit.scene) return value;
+      const prog=r.properties.get(mat).currentProgram?.program;
+      if (prog) programs.set(prog,o.name || mat.type);
+      if (o.name==="forge-grass" && o.count) {
+        grassDraws++;
+        tiers[o.userData.detail]+=o.count;
+        grassTriangles+=o.count*g.index.count/3;
+      }
+      return value;
+    };
+    f.sceneFrame=(_now,draws,triangles)=>{
+      if (warm-- > 0) return;
+      f.sceneFrame=undefined;
+      r.renderBufferDirect=submit;
+      const samplerTypes = new Set([gl.SAMPLER_2D,gl.SAMPLER_CUBE,gl.SAMPLER_3D,gl.SAMPLER_2D_ARRAY,
+        gl.SAMPLER_2D_SHADOW,gl.SAMPLER_CUBE_SHADOW,gl.SAMPLER_2D_ARRAY_SHADOW,
+        gl.INT_SAMPLER_2D,gl.INT_SAMPLER_CUBE,gl.INT_SAMPLER_3D,gl.INT_SAMPLER_2D_ARRAY,
+        gl.UNSIGNED_INT_SAMPLER_2D,gl.UNSIGNED_INT_SAMPLER_CUBE,gl.UNSIGNED_INT_SAMPLER_3D,gl.UNSIGNED_INT_SAMPLER_2D_ARRAY]);
+      const slots=[];
+      for(const [program,mesh] of programs) {
+        let count=0;
+        const names=[];
+        for(let i=0;i<gl.getProgramParameter(program,gl.ACTIVE_UNIFORMS);i++) {
+          const u=gl.getActiveUniform(program,i);
+          if (samplerTypes.has(u.type)) {count+=u.size;names.push(u.name);}
+        }
+        slots.push({mesh,count,names});
+      }
+      slots.sort((a,b)=>b.count-a.count);
+      resolve({draws,triangles,grassDraws,grassTriangles,tiers,eye:f.localEye.toArray(),
+        direction:f.camera.matrixWorld.elements.slice(8,11),roots:p.instances.filter(x=>x.kind==="grass").length,
+        linkedPrograms:slots.length,textureSlots:slots[0]?.count,largest:slots[0],
+        grassSlots:slots.find(x=>x.mesh==="forge-grass")?.count,terrain:slots.find(x=>x.names.includes("grassMap")),
+        sun:window.__forge.sky().sun});
+    };
+  }));
+  const record = row => {rows.push(row);save();console.log(JSON.stringify(row));};
+  const pair = async (name,view,control=false)=>{
+    await pose(...view);
+    let before, beforeDraws;
+    for (const on of [false,true]) {
+      await toggle(on);
+      const data=await sample();
+      const file=[device,name,on?"after":"before"].join("-")+".png";
+      await page.screenshot({path:join(out,file)});
+      record({name,on,file,...data});
+      assert(data.draws && data.triangles && data.textureSlots>0 && data.textureSlots<=16,"Check linked texture slots");
+      assert(Math.abs(data.eye[1]-await ev(()=>window.__forge.offset())-view[2])<.03,"Wrong eye height");
+      assert(control ? !data.roots : data.grassDraws>0, "Unexpected grass population");
+      if (on && !control) assert(data.terrain,"No grass field on the ground");
+      if (on && data.grassDraws>beforeDraws) errors.push("More grass draws in "+name+" ("+beforeDraws+" to "+data.grassDraws+")");
+      beforeDraws=data.grassDraws;
+      const here=[...data.eye,...data.direction];
+      if (on) assert(here.every((v,i)=>Math.abs(v-before[i])<.01),"Camera moved between stills");
+      before=here;
+    }
+  };
+  await pair("lawn",[-16,18,1.6,-33]);
+  await pair("lawn-40cm",[-16,18,.4,-13]);
+  await pair("meadow-60m",[0,30,1.6,-10]);
+  await pair("lake-bank",[16,2,1.6,-18]);
+  await ev(()=>{
+    const b=window.__forge.theForge().blockout,s=b.state;
+    b.atmosphere.apply({...s,azimuth:90,atmosphere:{...s.atmosphere,minutes:410}},b.water.sky,b.water.sunlight);
+  });
+  await pair("low-sun",[-17,-5,.85,4]);
+  await ev(()=>{
+    const b=window.__forge.theForge().blockout;
+    b.atmosphere.apply(b.state,b.water.sky,b.water.sunlight);
+  });
+  // Equal camera path in fixed 1/6 m steps, independent of the emulated frame rate.
+  for (const on of [false,true]) {
+    await pose(0,25,1.6,-18);
+    await toggle(on);
+    await sample();
+    const timing=await ev(()=>new Promise(resolve=>{
+      const f=window.__forge.theForge(), frames=[], work=[], z=[], t=window.__nswpTest;
+      let last, step=0, maxDraws=0, maxTriangles=0;
+      window.walking=true;
+      f.sceneFrame=(start,draws,tris,ms)=>{
+        maxDraws=Math.max(maxDraws,draws);
+        maxTriangles=Math.max(maxTriangles,tris);
+        if (last!==undefined) {frames.push(start-last);if(Number.isFinite(ms)) work.push(ms);}
+        z.push(f.localEye.z);
+        last=start;
+        if (step<120) {t.teleport(0,25-(++step)/6);return;}
+        f.sceneFrame=undefined;
+        window.walking=false;
+        resolve({steps:step,metres:z[0]-z.at(-1),longestFrameMs:Math.max(...frames),
+          longestPageMs:Math.max(...work),pageSamples:work.length,maxDraws,maxTriangles});
+      };
+    }));
+    record({name:"walk",on,...timing});
+    assert(Math.abs(timing.metres-20)<.02 && timing.pageSamples>0,"Incomplete walk");
+  }
+  await ev(async recipe=>{
+    const f=window.__forge.theForge();
+    f.blockout.planting.grassCover=false;
+    await f.load(recipe,"grass-trial:");
+  },fern);
+  await settle();
+  await pair("fern-falls",[0,4,1.6,-6],true);
+  // The stock sow lists have library plants only. Add standard patches to the
+  // drawing for a second comparison, preserving the stock recipe and its plants.
+  await ev(()=>{
+    const f=window.__forge.theForge(), b=f.blockout, roots=b.visiblePlants.slice();
+    for(let j=0;j<18;j++) for(let i=0;i<32;i++) {
+      const x=(i-16)*540+(j%2)*170,z=6100-j*505;
+      if(b.soil(x,z)>b.water.surfaceLevel(x,z)) roots.push({kind:"grass",x,z});
+    }
+    b.planting.apply(roots,b.soil,b.state.paint,(...a)=>b.clear(...a),undefined,undefined,24,64);
+  });
+  await settle();
+  await pair("fern-falls-added-grass",[0,4,1.6,-12]);
+  assert.deepEqual(errors,[]);
+} catch (error) {
+  errors.push(String(error));
+  throw error;
+} finally {
+  save();
+  await browser.close();
+  clearTimeout(timer);
+}

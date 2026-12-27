@@ -657,7 +657,7 @@ export class Blockout {
         decisions.push({p:specimens.get(i)??(scale<0?p:{...p,scale}),accepted:!!decided[i]});
       }
     }
-    const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original);
+    const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original,true,this.halfExtent/500);
     return ()=>{
       this.plantHeights=heights;install();
       this.completeProbes=!!probes?.whole && this.halfExtent>32000 && decisions.length<probeLimit;
@@ -948,6 +948,7 @@ export class Blockout {
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind,undefined,this.cladding.shade.wood);
+    this.planting.grass.ground(natural, this.wornGrid, this.ground);
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
     this.threshold.visible = this.ghost.visible = this.pane.visible = false;
@@ -1061,6 +1062,7 @@ export class Blockout {
       this.cladding.shade.set(palette.effects?.shade);
       this.cladding.maps.set(palette.effects?.pack);
       this.cladding.apply(palette,this.water.sky);
+      this.planting.grass.paint(palette);
       this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
       this.wornGrid.paint(palette,s.wind?.heading,this.water.sky,true);
       if (s.surface !== "natural") {
