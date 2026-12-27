@@ -1,7 +1,8 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import * as THREE from "three";
 import { checkArrival, defaultEntrance } from "../src/entities.js";
 import { Forge } from "../src/forge.js";
+import { landscapeWriter } from "../src/landscape-writer.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { prepareStroke } from "../src/voxel/stroke-job.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -555,6 +556,8 @@ it("accepts a map-wide Smooth from the controller, saves it, and restores both r
 });
 
 it("undo and redo retain the exact surface sampled on a controller press",async()=>{
+  landscapeWriter.open=true; // This release only reads such a stroke.
+  onTestFinished(()=>{landscapeWriter.open=false;});
   const {f,storage}=await fixture();
   const before=f.root;
   f.mode="smooth"; f.radiusM=2;

@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The Forge:** the turn ring around a chosen room no longer covers the room's own gold dots: pulling a wall widens the room instead of turning it.
 - **Forge: corners in rooms and beside buildings are shaded softly** (`sites/forge/src/shade.ts`). A dark band used to run along every edge, also in lamplight. **Contact shadows** still sets how much.
 - **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.
 

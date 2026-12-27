@@ -1657,6 +1657,10 @@ export class Blockout {
     }
     return hit;
   }
+  /** Whether this ray, in the map's own metres, meets a dot of the chosen room. */
+  onDot(ray: THREE.Ray) {
+    return this.tool === "select" && this.handles.mesh.visible && this.handles.meets(ray);
+  }
   begin(at: THREE.Vector3) {
     if(this.rockMode){
       const hit=this.water.crags.pick(at);

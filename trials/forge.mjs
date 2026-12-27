@@ -3989,12 +3989,20 @@ async function worldTrials() {
       let scene = window.__nswpTest.console.group;
       while (scene.parent) scene = scene.parent;
       // Detail levels have distinct batches with the same name.
-      const oak = scene.getObjectsByProperty("name","forge-oak").find(o=>o.visible && o.count);
+      // The library's oak stands in the first of the designed trees.
+      const oak = ["forge-oak","forge-treeA"].flatMap(n=>scene.getObjectsByProperty("name",n)).find(o=>o.visible && o.count);
       return oak?.instanceMatrix.array[13] ?? null;
     });
     await click("Plant");
+    // The plant library covers the map until a plant is chosen.
+    const cards = m.page.getByLabel("Forge inspector", {exact: true}).locator('[data-id^="fg-plant-result-"]');
+    if (await cards.count()) {
+      await cards.filter({hasText: "English Oak"}).click({timeout: 4000});
+      await m.frames(4);
+    }
     await m.page.mouse.click(542, 360);
     await m.settled(0);
+    await m.until(async () => (await rootY()) !== null, 20000);
     const start = await rootY();
     await click("Pan");
     await click("Raise");
@@ -4015,7 +4023,7 @@ async function worldTrials() {
     await click("Entities");
     const at=()=>m.ev(()=>window.__forge.recipe().studio?.entities?.[0]);
     check("spawn: inspect without an edit",(await m.forge()).root===base.root && (await m.forge()).entrance==="8/8 clear",await m.forge());
-    await drag(m.page,[490,355],[602,330],4);
+    await drag(m.page,[690,250],[602,330],4);
     await m.settled(0);
     const placed=await at(), original=(await m.forge()).root;
     check("spawn: drag creates one entrance without meshing",placed?.x>0 && (await m.forge()).meshing.bytes===base.meshing.bytes,placed);

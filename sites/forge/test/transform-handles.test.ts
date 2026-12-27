@@ -3,6 +3,7 @@ import * as T from "three";
 import {TransformHandles,type Subject,type Operation} from "../src/transform-handles.js";
 import {resizeCopy,transformBlock,transformPlant,selection,transformEffect,effectAxes} from "../src/transform-selection.js";
 import type {Forge} from "../src/forge.js";
+import {Handles} from "../src/handles.js";
 import {layout,studio,type Studio,type Plant} from "../src/voxel/studio.js";
 import type {Site} from "../src/fx-data.js";
 
@@ -140,4 +141,15 @@ it("normalizes old zero turns without allowing a shared tree to carry a nonzero 
   const at=(turn:number)=>layout({...studio(),plants:[{kind:"oak",x:2000,z:0,turn}]});
   expect(at(0)).toEqual(layout({...studio(),plants:[{kind:"oak",x:2000,z:0}]}));
   expect(()=>at(30)).toThrow(/Select one plant/);
+});
+it("knows the chosen room's own dots, which the ring crosses, without lighting any",()=>{
+  const dots=new Handles(),room={x:-8000,y:0,z:-6000,w:16000,h:4000,d:12000,type:"room",thickness:200} as Studio["blocks"][number];
+  const down=(x:number,z:number)=>new T.Ray(new T.Vector3(x,40,z),new T.Vector3(0,-1,0));
+  dots.show(room,.02);
+  expect(dots.meets(down(8,0))).toBe(true);
+  expect(dots.meets(down(0,6))).toBe(true);
+  expect(dots.meets(down(4,3))).toBe(false);
+  const h=harness().h;
+  h.leave();
+  expect(h.hovering).toBeUndefined();
 });

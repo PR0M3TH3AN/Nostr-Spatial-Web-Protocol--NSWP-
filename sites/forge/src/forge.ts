@@ -454,6 +454,16 @@ export class Forge {
   private builds?: Author;
   /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
   private readonly passed = new WeakMap<Recipe, Promise<boolean>>();
+  private readonly dotRay = new THREE.Ray();
+  private readonly dotFrame = new THREE.Matrix4();
+  /** The arrows and the ring take a press, unless one of the chosen room's own dots is under it: the ring crosses them. */
+  private turnOrMove(ray: THREE.Ray, id: number, down = false) {
+    if (!this.handles.dragging && this.blockout.onDot(this.dotRay.copy(ray).applyMatrix4(this.dotFrame.copy(this.group.matrixWorld).invert()))) {
+      this.handles.leave();
+      return false;
+    }
+    return this.handles.point(ray, id, down);
+  }
   get busyDrawing() { return this.handles.dragging || this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
@@ -4246,7 +4256,7 @@ export class Forge {
         if(handles.dragging){handles.cancel();return;}
         if(!pan&&!orbit&&!fingers.size&&this.camera&&handles.visible){
           this.syncHandles();
-          if(handles.point(cast(e),e.pointerId,true)){
+          if(this.turnOrMove(cast(e),e.pointerId,true)){
             this.view.stopArrival();
             this.brush.visible=false;
             return;
@@ -4294,7 +4304,7 @@ export class Forge {
           return;
         }
         if(handles.visible&&!e.buttons&&this.camera&&!fingers.size){
-          if(handles.point(cast(e),e.pointerId)){this.brush.visible=false;return;}
+          if(this.turnOrMove(cast(e),e.pointerId)){this.brush.visible=false;return;}
         }
         if (this.bench?.active) {
           if(this.bench.transform.mouse===e.pointerId && this.camera){
@@ -4661,7 +4671,7 @@ export class Forge {
       }
       if(src&&c.visible&&this.hand===undefined&&this.handles.visible&&(!this.triggerWas[i]||!held)&&(held||slot===0)){
         this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
-        if(this.handles.point(this.ray.ray,pointer,held)){
+        if(this.turnOrMove(this.ray.ray,pointer,held)){
           this.triggerWas[i]=held;
           this.late.drop(i);
           this.brush.visible=false;

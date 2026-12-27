@@ -216,6 +216,12 @@ export class TransformHandles {
     }
     return true;
   }
+  /** Something else is under the pointer: nothing here stays lit. */
+  leave(){
+    if(!this.over||this.dragging)return;
+    this.over=undefined;
+    this.paint();
+  }
   private bearing(){
     this.a.subVectors(this.at,this.subject!.center);
     return Math.atan2(this.a.dot(this.up),this.a.dot(this.right));
