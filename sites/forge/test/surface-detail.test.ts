@@ -3,7 +3,7 @@ import * as T from "three";
 import {fineTiles, side} from "../src/surface-tiles.js";
 import {starterMaterials} from "../src/finish-presets.js";
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("makes four repeatable, distinct sheets with neutral filtered slopes and visible relief", () => {
   const pixels = fineTiles();
@@ -70,23 +70,33 @@ function setup() {
 
 it("cancels preparation, ignores a stale reply, recovers from failure and sheds work in XR",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
-  const jobs=setup(), detail=new FineWalls(), m=new T.MeshLambertMaterial(), notify=vi.fn();
+  const jobs=setup(), detail=new FineWalls(), m=new T.MeshLambertMaterial();
   detail.register(m);
   let pressure=0;
-  const row=detail.action(()=>pressure,notify);
-  expect(row.kind).toBe("tile");
+  let ready=false,frame=0;
+  detail.automatic(()=>ready,()=>pressure);
+  const view=(isPresenting:boolean)=>{
+    (m.onBeforeRender as Function)({xr:{isPresenting},getRenderTarget:()=>null,info:{render:{frame:frame++}}});
+    return detail.uniforms.fineRange.value.toArray();
+  };
+  view(true);
   expect(jobs).toHaveLength(0);
-  row.act();
+  ready=true;
+  view(true);
   expect(detail.preparing).toBe(true);
-  row.act();
+  pressure=1;
+  view(true);
   expect(jobs[0].terminated).toBe(true);
-  row.act();
+  pressure=0;
+  view(true);
   jobs[0].onmessage!({data:fineTiles()});
   expect(detail.on).toBe(false);
   jobs[1].onmessage!({data:new Uint8Array(1)});
-  expect(notify).toHaveBeenLastCalledWith(expect.stringContaining("Try again"));
+  view(true);
+  expect(jobs).toHaveLength(2);
   expect(detail.preparing).toBe(false);
-  detail.set(true);
+  detail.automatic(()=>ready,()=>pressure);
+  view(true);
   jobs[2].onmessage!({data:fineTiles()});
   expect(detail.on).toBe(true);
   const sheet=detail.uniforms.fineSheet.value!;
@@ -95,18 +105,18 @@ it("cancels preparation, ignores a stale reply, recovers from failure and sheds 
   expect(sheet.minFilter).toBe(T.LinearMipmapLinearFilter);
   expect(sheet.wrapS).toBe(T.RepeatWrapping);
   expect(sheet.wrapT).toBe(T.RepeatWrapping);
-  const view = (isPresenting:boolean) => {
-    (m.onBeforeRender as Function)({xr:{isPresenting}});
-    return detail.uniforms.fineRange.value.toArray();
-  };
   expect(view(false)).toEqual([3,1]);
   expect(view(true)).toEqual([2.6,1]);
+  pressure=.5;
+  expect(view(true)).toEqual([1.8,.5]);
   pressure=1;
   expect(view(true)).toEqual([1,0]);
-  expect(view(false)).toEqual([3,1]);
-  row.act();
   expect(detail.on).toBe(false);
-  row.act();
+  pressure=.85;
+  view(true);
+  expect(detail.on).toBe(false);
+  expect(view(false)).toEqual([3,1]);
+  expect(detail.on).toBe(true);
   expect(detail.uniforms.fineSheet.value).toBe(sheet);
   expect(jobs).toHaveLength(3);
 });
@@ -141,7 +151,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   const {concrete, paintedMetal}=await import("../src/bunker-materials.js");
   fine.apply({finishes:{gray:concrete,orange:paintedMetal},effects:{assign:{gray:"Concrete",orange:"Metal"}}});
   expect([...fine.uniforms.fineKind.value.slice(7,9)]).toEqual([1,2]);
-  expect(fine.uniforms.fineFinish.value[7]).toBeGreaterThan(1);
+  expect(fine.uniforms.fineFinish.value[7]).toBeCloseTo(.638);
   fine.apply({effects:{assign:{gray:"Plaster"}}});
   expect(fine.uniforms.fineFinish.value[7]).toBeLessThan(.6);
   for(const m of mats) {
@@ -155,6 +165,10 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     expect(f).toContain("if(boards && k.x<.5)detail*=1.-fineClose;");
     expect(f).toContain("min(2.,fineRange.x)");
     expect(f).toContain("fineUV*2.+fineOffset");
+    expect(f).toContain("if(blocks)amount=.55;");
+    expect(f).toContain("mod(cell.y*5.+3.,16.)<5.");
+    expect(f).toContain("length(radial)");
+    expect(f).toContain("protectPlaster");
     expect(f).toContain("width-aa,width+aa");
     expect(f).toContain("dot(fineSlope,fineX)");
     expect(f).toContain("plane.yx : plane");
@@ -181,7 +195,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
 }, 20000);
 
 // Use the actual authoring controls with a screenless Forge. No browser or relay.
-it("the same Materials tile works on the desk and wrist, and leaves the recipe alone", async () => {
+it("automatic detail needs no tile on desk or wrist and previews leave the recipe alone", async () => {
   vi.stubGlobal("__roomFittings",true);
   const {createControls}=await import("nswp-sdk/three");
   const {Forge}=await import("../src/forge.js");
@@ -210,20 +224,10 @@ it("the same Materials tile works on the desk and wrist, and leaves the recipe a
   f.wrist.open("materials");
   FakeWorker.jobs=[];
   vi.stubGlobal("Worker",FakeWorker);
-  const press=async()=>{
-    expect(controls.run("fg-mat-fine")).toBe(true);
-    await Promise.resolve();
-    await Promise.resolve();
-  };
-  await press();
-  expect(FakeWorker.jobs.length).toBe(1);
-  FakeWorker.jobs[0].onmessage!({data:fineTiles()});
-  expect(f.blockout.coatings.fine?.on).toBe(true);
+  expect(controls.run("fg-mat-fine")).toBe(false);
   xr=true;
-  await press();
-  expect(f.blockout.coatings.fine?.on).toBe(false);
-  await press();
-  expect(f.blockout.coatings.fine?.on).toBe(true);
+  expect(controls.run("fg-mat-fine")).toBe(false);
+  expect(FakeWorker.jobs).toHaveLength(0);
   expect(JSON.stringify(f.recipe())).toBe(before);
   const {lakeside}=await import("../src/lakeside.js");
   const b=f.blockout;
@@ -275,7 +279,7 @@ it("keeps the old wall drawing through compile and four separate uploads, and ca
   let release!:()=>void;
   const events:string[]=[];
   const renderer={
-    xr, getRenderTarget:()=>null,
+    xr, info:{render:{frame:1}}, getRenderTarget:()=>null,
     properties:{get:()=>({currentProgram:{getUniforms:()=>events.push("locations")}})},
     compileAsync(proxy:T.Mesh,view:T.Camera,world:T.Scene){
       expect(view).toBe(camera);
@@ -354,7 +358,7 @@ it("limits the new light response to a chosen wall and compiles only the selecte
     expect(f).not.toContain("dressTangent");
     expect(f).toContain("#define RE_Direct wallDirect");
     expect(f).toContain("RE_Direct_Lambert(light");
-    expect(f).toContain("localReflection(vViewPosition,normal,dressRough");
+    expect(f).toContain("localReflection(vViewPosition,dressNormal,dressRough");
     expect(f).not.toContain("fineSheet");
     expect(f.match(/uniform (?:highp )?sampler/g)).toHaveLength(old[0].f.match(/uniform (?:highp )?sampler/g)!.length);
   }
@@ -378,6 +382,10 @@ it("limits the new light response to a chosen wall and compiles only the selecte
     expect(key).toMatch(/-brush$/);
     expect(v).toContain("dressTangent");
     expect(f).toContain("float ratio=");
+    expect(f).toContain("grad=vec3(0.)");
+    expect(f.indexOf("coarseN=normal;")).toBeLessThan(f.indexOf("grad=vec3(0.)"));
+    expect(f).toContain("vec3 n=dressNormal;");
+    expect(f).toContain("normal=normalize(mix(coarseN,dressNormal,dressMix))");
     expect(f).not.toContain("float coatD=");
   }
   expect(program((b as any).ground)).toEqual(ground);
@@ -389,4 +397,167 @@ it("limits the new light response to a chosen wall and compiles only the selecte
   expect(program(mats[1]).key).toMatch(/-brush$/);
   b.coatings.apply({});
   expect(mats.map(program)).toEqual(old);
+});
+
+it("shares the building texture with projected Studio finishes and releases each hook",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),fine=new FineWalls();
+  const stock=["Oak","Walnut","Steel","Cloth"].map(name=>new T.MeshStandardMaterial({name}));
+  const keys=stock.map(m=>m.customProgramCacheKey());
+  for(const material of stock){
+    fine.studio(material);
+    expect(fine.studio(material)).toBeUndefined();
+  }
+  expect(fine.studio(new T.MeshStandardMaterial({name:"Glass"}))).toBeUndefined();
+  fine.set(true);
+  jobs[0].onmessage!({data:fineTiles()});
+  stock.forEach((material,i)=>{
+    const shader={...T.ShaderLib.standard,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+    expect(shader.uniforms.fineSheet).toBe(fine.uniforms.fineSheet);
+    expect(shader.uniforms.stockScale.value.z).toBe([0,0,2,3][i]);
+    expect(shader.fragmentShader.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
+    expect(material.customProgramCacheKey()).toBe(keys[i]+"-studio-fine");
+    material.dispose();
+    expect(material.customProgramCacheKey()).toBe(keys[i]);
+  });
+  expect(jobs.length).toBe(1);
+  expect(fine.on).toBe(true);
+});
+
+it("keeps the direct lamp study and the builder's lamp below white on plain plaster",async()=>{
+  const {lakeside}=await import("../src/lakeside.js");
+  const {roomLooks}=await import("../src/room-looks.js");
+  const {Blockout}=await import("../src/blockout.js");
+  const s=lakeside().studio!;
+  const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
+  const lamp=s.lights.find(l=>l.x===3000)!;
+  const d=Math.hypot(lamp.z*.001+.2,lamp.y*.001-1.7);
+  const direct=(light:typeof b.light)=>new T.Color(roomLooks.Plaster.tint).multiply(new T.Color(light.color))
+    .multiplyScalar(light.power*1.85*(1-(d*1000/light.range)**4)**2/(Math.PI*d**3));
+  for(const light of [lamp,b.light]){
+    const rgb=direct(light);
+    expect(Math.min(...rgb.toArray())).toBeGreaterThan(1);
+    const peak=Math.max(...rgb.toArray()),high=peak-.52;
+    const after=rgb.clone().multiplyScalar((.52+.38*high/(.38+high))/peak);
+    expect(Math.max(...after.toArray())).toBeLessThan(.9);
+    expect(after.g/after.r).toBeCloseTo(rgb.g/rgb.r);
+  }
+  expect(direct({...lamp,power:6}).r).toBeLessThan(.52);
+  vi.stubGlobal("__roomFittings",true);
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const fine=new FineWalls();
+  const {slots}=await import("../src/environment.js");
+  fine.apply(s.paint!);
+  expect(fine.uniforms.plasterSlot.value[slots.indexOf("sidewalk")]).toBe(1);
+  expect(fine.uniforms.plasterSlot.value[slots.indexOf("gray")]).toBe(0);
+  fine.apply({effects:{assign:{gray:"Plaster"}}});
+  expect(fine.uniforms.plasterSlot.value[slots.indexOf("gray")]).toBe(1);
+});
+
+it("gathers driver data over frames and starts compilation before the sheet arrives",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const fine=new FineWalls(),jobs=setup();
+  const m=new T.MeshLambertMaterial(),o=new T.Mesh(new T.BufferGeometry(),m);
+  fine.register(m);
+  fine.automatic(()=>true,()=>0);
+  const queue:(()=>void)[]=[],calls:string[]=[];
+  const gl={
+    LINK_STATUS:1,ACTIVE_UNIFORMS:2,ACTIVE_ATTRIBUTES:3,
+    getProgramParameter:(_:unknown,k:number)=>[0,1,67,4][k],
+    getProgramInfoLog(){calls.push("log");},
+    getActiveUniform:(_:unknown,i:number)=>({name:"u"+i}),
+    getActiveAttrib:(_:unknown,i:number)=>({name:"a"+i}),
+    getUniformLocation:(_:unknown,n:string)=>calls.push(n),
+    getAttribLocation:(_:unknown,n:string)=>calls.push(n),
+  };
+  const renderer={
+    info:{render:{frame:1}},getContext:()=>gl,getRenderTarget:()=>null,
+    xr:{isPresenting:true,getSession:()=>({requestAnimationFrame:(fn:()=>void)=>queue.push(fn)})},
+    properties:{get:()=>({currentProgram:{program:{},getUniforms:()=>calls.push("locations")}})},
+    async compileAsync(){calls.push("compile");},
+    initTexture(t:T.DataArrayTexture){t.clearLayerUpdates();},
+  };
+  const frame=async()=>{queue.shift()!();await Promise.resolve();await Promise.resolve();};
+  (m.onBeforeRender as Function)(renderer,new T.Scene(),new T.PerspectiveCamera(),o.geometry,o);
+  await frame();
+  expect(calls).toEqual(["compile"]);
+  jobs[0].onmessage!({data:fineTiles()});
+  for(let n=0;n<20 && queue.length;n++)await frame();
+  expect(fine.on).toBe(true);
+  expect(calls).toContain("u66");
+  expect(calls).toContain("a3");
+  expect(calls.at(-1)).toBe("locations");
+  const steps=fine.prepare.steps;
+  const at=(task:string)=>steps.find(s=>s.task===task)!.frame;
+  expect(at("link status")).toBeLessThan(at("program log"));
+  expect(at("program log")).toBeLessThan(at("uniforms 32"));
+  expect(at("attributes")).toBeLessThan(at("locations"));
+  expect(new Set(steps.filter(s=>s.task.startsWith("upload")).map(s=>s.frame)).size).toBe(4);
+});
+
+it("uses one filtered thickness curve for wax, skin and leaves after direct lighting",async()=>{
+  const {Shade}=await import("../src/shade.js");
+  const {thinSample}=await import("../src/surface-samples.js");
+  const shade=new Shade(),range={value:new T.Vector2(2.6,1)};
+  for(const kind of ["candle","hand","leaf"] as const){
+    const example=thinSample(kind,shade,range);
+    const g=(example.group.children[0] as T.Mesh).geometry;
+    expect(g.attributes.depthMM.count).toBe(g.attributes.position.count);
+    expect(g.index!.count/3).toBeLessThan(4500);
+    const mm=Array.from(g.attributes.depthMM.array);
+    expect(Math.min(...mm)).toBeGreaterThan(0);
+    expect(Math.max(...mm)).toBeGreaterThan(3*Math.min(...mm));
+    expect(Array.from(g.attributes.normal.array).every(Number.isFinite)).toBe(true);
+    const base=program(example.material);
+    expect(base.f).not.toContain("thinCurve");
+    example.set(true);
+    const shader={...T.ShaderLib.lambert,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+    example.material.onBeforeCompile(shader,{} as T.WebGLRenderer);
+    const f=shader.fragmentShader;
+    expect(f.match(/textureLod\(thinCurve/g)).toHaveLength(1);
+    expect(f.indexOf("textureLod(thinCurve")).toBeGreaterThan(f.indexOf("#include <lights_fragment_end>"));
+    expect(f).toContain("lightBehind+=light.color*max(0.,-dot(n,light.direction))");
+    expect(shader.uniforms.thinRange).toBe(range);
+    const table=shader.uniforms.thinCurve.value as T.DataTexture;
+    const data=table.image.data!;
+    expect(data.byteLength).toBe(64);
+    expect(data[0]).toBe(255);
+    expect(data[63]).toBe(0);
+    for(let i=1;i<64;i++)expect(data[i]).toBeLessThanOrEqual(data[i-1]);
+    example.set(false);
+    expect(program(example.material)).toEqual(base);
+    const dispose=vi.fn();
+    table.addEventListener("dispose",dispose);
+    example.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+  }
+});
+
+it("sheds detail in a slow stereo editor, then reuses the sheet when it recovers",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
+  let now=1;
+  vi.spyOn(performance,"now").mockImplementation(()=>now);
+  fine.register(material);
+  fine.automatic(()=>true,()=>undefined);
+  const renderer={info:{render:{frame:0}},getRenderTarget:()=>null,
+    xr:{isPresenting:true,getSession:()=>({frameRate:72})}};
+  const draw=(gap:number)=>{
+    now+=gap;
+    renderer.info.render.frame++;
+    for(let eye=0;eye<2;eye++)(material.onBeforeRender as Function)(renderer);
+  };
+  draw(13);
+  jobs[0].onmessage!({data:fineTiles()});
+  const sheet=fine.uniforms.fineSheet.value;
+  expect(fine.on).toBe(true);
+  for(let i=0;i<95;i++)draw(33);
+  expect(fine.on).toBe(false);
+  expect(fine.uniforms.fineRange.value.y).toBe(0);
+  for(let i=0;i<550;i++)draw(13);
+  expect(fine.on).toBe(true);
+  expect(fine.uniforms.fineRange.value.toArray()).toEqual([2.6,1]);
+  expect(jobs).toHaveLength(1);
+  expect(fine.uniforms.fineSheet.value).toBe(sheet);
 });

@@ -1,0 +1,53 @@
+import * as T from "three";
+
+// Millimetres of material at each vertex. The curve is shared by every
+// profile. Only the depth and the tint change, never the number of samples.
+export const thinProfiles = {
+  candle: {colour:0xffa642, distance:9, thickness:1, strength:.68},
+  hand:   {colour:0xff4123, distance:6, thickness:1, strength:.76},
+  leaf:   {colour:0xb4ed44, distance:.31, thickness:1, strength:.38},
+};
+export type ThinExample = keyof typeof thinProfiles;
+export function falloffTable(){
+  const data=new Uint8Array(64);
+  for(let i=0;i<data.length;i++)data[i]=Math.round(255*Math.exp(-8*i/63));
+  const map=new T.DataTexture(data,64,1,T.RedFormat);
+  map.magFilter=map.minFilter=T.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
+export function thinLight(shader:T.WebGLProgramParametersWithUniforms, table:T.DataTexture,
+  profile:typeof thinProfiles[ThinExample], range:T.IUniform<T.Vector2>) {
+  const {colour,distance,thickness,strength}=profile;
+  Object.assign(shader.uniforms,{
+    thinCurve:{value:table},thinTint:{value:new T.Color(colour).multiplyScalar(strength)},
+    thinScale:{value:thickness/Math.max(.01,distance)},thinRange:range,
+  });
+  shader.vertexShader="attribute float depthMM; varying float thinDepth;\n"+shader.vertexShader.replace(
+    "#include <begin_vertex>","#include <begin_vertex>\nthinDepth=depthMM;");
+  shader.fragmentShader=shader.fragmentShader.replace("#include <lights_lambert_pars_fragment>",`
+    #include <lights_lambert_pars_fragment>
+    varying float thinDepth;
+    uniform sampler2D thinCurve;
+    uniform vec3 thinTint;
+    uniform float thinScale;
+    uniform vec2 thinRange;
+    vec3 lightBehind=vec3(0.);
+    void throughDirect(const in IncidentLight light,const in vec3 p,const in vec3 n,
+      const in vec3 v,const in vec3 cn,const in LambertMaterial mat,inout ReflectedLight reflected){
+      RE_Direct_Lambert(light,p,n,v,cn,mat,reflected);
+      lightBehind+=light.color*max(0.,-dot(n,light.direction));
+    }
+    #undef RE_Direct
+    #define RE_Direct throughDirect
+  `).replace("#include <lights_fragment_end>",`
+    #include <lights_fragment_end>
+    float nearLight=(1.-smoothstep(.65,thinRange.x,length(vViewPosition)))*thinRange.y;
+    if(nearLight>0.){
+      float depth=clamp(thinDepth*thinScale*.125,0.,1.);
+      float pass=textureLod(thinCurve,vec2((.5+63.*depth)/64.,.5),0.).r;
+      reflectedLight.directDiffuse+=lightBehind*thinTint*(RECIPROCAL_PI*pass*nearLight);
+    }
+  `);
+}

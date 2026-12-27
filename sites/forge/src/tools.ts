@@ -723,11 +723,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   };
   section = "terrain";
   f.elevation.actions(add);
-  const fine = b.coatings.fine;
-  if (fine) add(fine.action(() => f.frameBudget.pressure, error => {
-    if (error) f.refuse(error);
-    c.add();
-  }));
   for(const tab of ["Glass","Maps"])add({id:"fg-mat-fx-"+tab,label:tab==="Glass"?"Glass":"Texture maps",act:()=>goEffects(tab)});
   environment.radius(false);
   add({

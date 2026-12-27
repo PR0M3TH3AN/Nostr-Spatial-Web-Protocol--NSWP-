@@ -2,7 +2,9 @@ import * as T from "three";
 import { SurfaceCoats } from "./surface-coats.js";
 import { SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
-import type { UiAction } from "nswp-sdk/ui";
+import { studioDetail } from "./surface-model.js";
+import { thinSample } from "./surface-samples.js";
+import { FrameBudget } from "./frame-budget.js";
 import { slots, textures, type Finishes, type FinishLayer } from "./environment.js";
 
 type WallPaint = Finishes & { effects?: Effects };
@@ -26,18 +28,51 @@ export function fineKind(f?: FinishLayer, assigned?: Surface) {
 export class FineWalls {
   readonly prepare = new SurfacePreparation();
   readonly coats = new SurfaceCoats();
+  readonly thinSample=thinSample;
+  // Bend the peak of bright reflected light while retaining the pigment
+  // and lamp colour ratios. Keep the same response at every distance.
+  lighting(shader:T.WebGLProgramParametersWithUniforms, fine:boolean) {
+    Object.assign(shader.uniforms,this.uniforms);
+    shader.fragmentShader=`
+      uniform bool protectPlaster;
+      uniform float plasterSlot[${slots.length}];
+    ` + shader.fragmentShader.replace("#include <opaque_fragment>",`
+      if(protectPlaster && styleId<1.5 && plasterSlot[max(0,coatSlot)]>.5){
+        vec3 lit=outgoingLight-totalEmissiveRadiance;
+        float peak=max(lit.r,max(lit.g,lit.b));
+        // Apply the shoulder before the fine pigment so thread contrast
+        // survives direct light. Retain headroom for the lightest fibres.
+        float pigment=${fine ? "finePigment" : "1."};
+        float high=max(0.,peak/pigment-.52);
+        if(high>0.){
+          float shoulder=.52+.38*high/(.38+high);
+          outgoingLight=totalEmissiveRadiance+lit*(min(.995,shoulder*pigment)/peak);
+        }
+      }
+      #include <opaque_fragment>`);
+  }
   readonly base = fineBase;
   readonly pars = finePars;
   readonly vertex = fineVertex;
   readonly coordinates = fineCoordinates;
   readonly sample = fineSample;
   readonly normal = fineNormal;
-  private users: T.Material[] = [];
+  private users = new Set<T.Material>();
   private pending?: Worker;
   private staging?: T.DataArrayTexture;
-  private paint?: WallPaint;
-  private pressure = () => 0;
-  private notify: (error?: string) => void = () => {};
+  private ready?:()=>boolean;
+  private pressure:()=>number|undefined=()=>0;
+  private manual=false;
+  private failed=false;
+  private readonly editor=new FrameBudget();
+  private lastFrame=-1;
+  private started=0;
+  elapsedMs=0;
+  startedInXR=false;
+  firstDrawMs=0;
+  readonly gaps:number[]=[];
+  private lastTime=0;
+  private afterDraw=0;
   private readonly kinds = new Float32Array(slots.length).fill(1);
   private readonly budget = new T.Vector2(3, 1);
   readonly uniforms = {
@@ -46,6 +81,8 @@ export class FineWalls {
     fineKind: { value: this.kinds },
     fineFinish: { value: new Float32Array(slots.length).fill(1) },
     fineStrength: { value: 1 },
+    protectPlaster: { value: true },
+    plasterSlot: { value: new Float32Array(slots.length) },
   };
   private enabled = false;
   get on() { return this.enabled; }
@@ -53,127 +90,146 @@ export class FineWalls {
   active(material:T.Material) { return this.on || this.prepare.warming(material); }
 
   register(material: T.Material,traced=false) {
-    this.users.push(material);
+    this.users.add(material);
     this.coats.register(material,traced);
     material.onBeforeRender = (renderer,scene,camera,_geometry,object) => {
       if(!this.uniforms.fineSheet.value)this.prepare.remember(material,renderer,scene,camera,object);
       this.coats.prepare.remember(material,renderer,scene,camera,object);
-      if (!this.enabled && !this.coats.preview) return;
-      const xr = renderer.xr.isPresenting;
-      const pressure = xr ? this.pressure() : 0;
-      this.coats.budget(xr,pressure);
-      this.budget.set(xr ? 2.6 - pressure * 1.6 : 3, 1 - pressure);
+      this.update(renderer);
     };
   }
 
+  // Attach once to the final, shared material. Keep Studio's existing
+  // shader hooks and UVs. Disposing the model never disposes the sheet.
+  studio(material:T.MeshStandardMaterial,finish=material.name) {
+    if(this.users.has(material))return;
+    const restore=studioDetail(this,material,finish);
+    if(!restore)return;
+    this.users.add(material);
+    const render=material.onBeforeRender,owner=this;
+    material.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
+      render.call(this,renderer,scene,camera,geometry,object,group);
+      if(!owner.uniforms.fineSheet.value)owner.prepare.remember(material,renderer,scene,camera,object);
+      owner.update(renderer);
+    };
+    const remove=()=>{
+      material.removeEventListener("dispose",remove);
+      this.users.delete(material);
+      this.prepare.forget(material);
+      material.onBeforeRender=render;
+      restore();
+      material.needsUpdate=true;
+    };
+    material.addEventListener("dispose",remove);
+    material.needsUpdate=true;
+    return remove;
+  }
+
+  // Only the fittings build installs this. Forge's budget covers play.
+  // In the editor, use the same governor once per stereo picture.
+  automatic(ready:()=>boolean,pressure:()=>number|undefined) {
+    this.ready=ready;
+    this.pressure=pressure;
+    this.manual=this.failed=false;
+  }
+
+  private update(renderer:T.WebGLRenderer) {
+    const target=renderer.getRenderTarget() as {isXRRenderTarget?:boolean}|null;
+    if(target && !target.isXRRenderTarget)return;
+    const xr=renderer.xr.isPresenting;
+    const frame=renderer.info.render.frame;
+    if(this.lastFrame===frame)return;
+    this.lastFrame=frame;
+    const now=performance.now();
+    if((this.preparing || this.afterDraw>0) && this.gaps.length<120)this.gaps.push(now-this.lastTime);
+    if(this.afterDraw>0){
+      this.afterDraw--;
+      if(!this.firstDrawMs && this.on)this.firstDrawMs=now-this.started;
+    }
+    this.lastTime=now;
+    const play=xr ? this.pressure() : 0;
+    if(play===undefined && !this.manual)this.editor.frame(now,renderer.xr.getSession()?.frameRate);
+    else if(this.editor.pressure || this.editor.level)this.editor.reset();
+    const pressure=this.manual ? 0 : play ?? this.editor.pressure;
+    this.coats.budget(xr,pressure);
+    this.budget.set(xr ? 2.6 - pressure * 1.6 : 3, 1 - pressure);
+    if(this.manual || this.failed)return;
+    if(pressure>=1){
+      if(this.on || this.preparing)this.change(false);
+    }else if(pressure<.65 && !this.on && !this.preparing && !this.coats.preparing && this.ready?.()){
+      if(!this.uniforms.fineSheet.value)this.startedInXR=xr;
+      this.change(true);
+    }
+  }
+
   apply(p: WallPaint) {
-    this.paint = p;
-    if (!this.enabled) return;
     slots.forEach((slot,i) => {
       const assigned = slot === "gray" || slot === "orange" ? p.effects?.assign?.[slot] : undefined;
       this.kinds[i] = fineKind(p.finishes?.[slot], assigned);
-      this.uniforms.fineFinish.value[i] = assigned==="Concrete" ? 1.16 :
-        assigned==="Plaster" || slot==="sidewalk" ? .53 : slot==="rock" ? 1.08 : 1;
+      this.uniforms.plasterSlot.value[i] = +(assigned==="Plaster" || slot==="sidewalk");
+      this.uniforms.fineFinish.value[i] = assigned==="Concrete" ? .638 :
+        assigned==="Plaster" || slot==="sidewalk" ? .53 : slot==="rock" ? .594 : 1;
     });
   }
 
   private show(on: boolean) {
     this.enabled = on;
-    if (on && this.paint) this.apply(this.paint);
     for (const m of this.users) m.needsUpdate = true;
   }
 
-  // The preview is local to this page. Stop even while the worker is starting.
-  // Keep one completed sheet for repeated A/B comparisons across all buildings.
-  set(on: boolean) {
-    if (typeof on !== "boolean") throw Error("Choose on or off.");
-    const notify = this.notify;
-    if (on === (this.on || this.preparing)) return;
-    if (!on) {
+  // A/B override for the sealed trial. No user control or world setting.
+  set(on:boolean) {
+    if(typeof on!=="boolean")throw Error("Choose on or off.");
+    this.manual=true;
+    this.change(on);
+  }
+
+  private change(on:boolean) {
+    if(on===(this.on || this.preparing))return;
+    if(!on){
       this.pending?.terminate();
-      this.pending = undefined;
-      this.staging = undefined;
-      if (this.enabled) this.show(false);
-      notify();
+      this.pending=undefined;
+      this.staging?.dispose();
+      this.staging=undefined;
+      if(this.enabled)this.show(false);
       return;
     }
-    if (this.uniforms.fineSheet.value) {
-      this.show(true);
-      notify();
-      return;
-    }
-    const fail = () => {
-      this.pending?.terminate();
-      this.pending = undefined;
-      this.staging = undefined;
-      notify("Couldn't prepare wall detail. Try again.");
+    if(this.uniforms.fineSheet.value)return this.show(true);
+    this.started=this.lastTime=performance.now();
+    this.gaps.length=0;
+    const fail=()=>{
+      this.failed=true;
+      this.change(false);
     };
     try {
-      const worker = this.pending = new Worker(new URL("./material-worker.js", document.baseURI), {type:"module"});
-      worker.onerror = e => {
-        e.preventDefault();
-        if (worker === this.pending) fail();
+      const worker=this.pending=new Worker(new URL("./material-worker.js",document.baseURI),{type:"module"});
+      const valid=()=>this.pending===worker;
+      const publish=()=>{
+        this.pending=undefined;
+        this.uniforms.fineSheet.value=this.staging!;
+        this.staging=undefined;
+        this.elapsedMs=performance.now()-this.started;
+        this.afterDraw=4;
+        this.show(true);
       };
-      worker.onmessageerror = () => { if (worker === this.pending) fail(); };
-      worker.onmessage = ({ data }: MessageEvent<Uint8Array>) => {
-        if (worker !== this.pending) return;
-        if (!(data instanceof Uint8Array) || data.length !== 256*256*4*4) return fail();
+      const stage=this.prepare.available;
+      worker.onerror=e=>{e.preventDefault();if(valid())fail();};
+      worker.onmessageerror=()=>{if(valid())fail();};
+      worker.onmessage=({data}:MessageEvent<Uint8Array>)=>{
+        if(!valid())return;
+        if(!(data instanceof Uint8Array) || data.length!==256*256*4*4)return fail();
         worker.terminate();
-        this.pending = undefined;
-        const sheet = new T.DataArrayTexture(data, 256, 256, 4);
-        sheet.wrapS = sheet.wrapT = T.RepeatWrapping;
-        sheet.magFilter = T.LinearFilter;
-        sheet.minFilter = T.LinearMipmapLinearFilter;
-        sheet.generateMipmaps = sheet.needsUpdate = true;
-        const publish = () => {
-          this.staging = undefined;
-          this.uniforms.fineSheet.value = sheet;
-          this.show(true);
-          notify();
-        };
-        if(!this.prepare.available)return publish();
-        this.staging=sheet;
-        const valid=()=>this.staging===sheet;
-        this.prepare.stage(sheet,valid,publish).catch(()=>{ if(valid())fail(); });
+        const sheet=this.staging=new T.DataArrayTexture(data,256,256,4);
+        sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
+        sheet.magFilter=T.LinearFilter;
+        sheet.minFilter=T.LinearMipmapLinearFilter;
+        sheet.generateMipmaps=sheet.needsUpdate=true;
+        if(!stage)publish();
       };
       worker.postMessage("fine-walls");
-      notify();
-    } catch { fail(); }
+      if(stage)this.prepare.stage(()=>this.staging,valid,publish).catch(()=>{if(valid())fail();});
+    } catch {fail();}
   }
-
-  action(pressure: () => number, notify: (error?: string) => void): UiAction {
-    this.pressure = pressure;
-    this.notify = notify;
-    let thumbnail: HTMLCanvasElement | undefined;
-    return {
-      id: "fg-mat-fine", kind: "tile",
-      picture: () => thumbnail ??= wallPicture(),
-      label: () => this.preparing ? "Preparing wall detail · Stop" : "Wall detail · " + (this.on ? "On" : "Off"),
-      on: () => this.on,
-      act: () => this.set(!(this.on || this.preparing)),
-    };
-  }
-}
-
-// A split close-up on the wrist, drawn once if the control is visible.
-function wallPicture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 64;
-  const c = canvas.getContext("2d")!;
-  c.fillStyle = "#af7750";
-  c.fillRect(0,0,64,64);
-  for (let i=0; i<32; i++) {
-    c.strokeStyle = i%3 ? "#865333" : "#d79e6e";
-    c.beginPath();
-    c.moveTo(32,i*2);
-    c.bezierCurveTo(45,i*2-4,51,i*2+3,64,i*2);
-    c.stroke();
-  }
-  c.fillStyle = "#623c29";
-  for (let y=15; y<64; y+=16) c.fillRect(0,y,64,2);
-  c.fillStyle = "#fff";
-  c.fillRect(31,0,2,64);
-  return canvas;
 }
 
 // Skin rows map real metres to pattern metres. Remove their magnification
@@ -207,7 +263,8 @@ const fineBase = `
   vec2 fineUV = timberDoor ? plane.yx : plane;
   vec2 finePixel = fwidth(fineUV);
   vec2 fineOffset=vec2(0.), fineEdge=vec2(0.);
-  float fineBody=1.;
+  float fineBody=1., knotTone=0.;
+  vec2 knotSlope=vec2(0.);
   if(fineWeight>0. && (boards || blocks || panels)){
     // Eight rows per 2 m sheet, or per 1/.65 m on a timber leaf.
     vec2 p=fineUV*(timberDoor ? 1.3 : 1.)-.0078125;
@@ -217,12 +274,41 @@ const fineBase = `
     if(boards)cell.x=0.;
     vec2 seed=fract(vec2(dot(cell,vec2(.717,.409)),dot(cell,vec2(.263,.683))));
     fineOffset=fract(seed*vec2(7.13,4.93)+seed.yx);
+    // Five of sixteen rows in a four-metre run have a single knot.
+    // Permute rows, then vary the position, lean, split and ring size.
+    if(boards && mod(cell.y*5.+3.,16.)<5.){
+      float run=floor((p.x+2.)*.25);
+      float centre=run*4.+3.5*(fract(.5+seed.x+run*.41)-.5);
+      float shape=fract(.135*cell.y+.07);
+      vec2 q=vec2(p.x-centre,p.y-.25*cell.y-.075-.10*shape);
+      if(abs(q.x)<.14 && abs(q.y)<.075){
+        float flip=shape<.5 ? -1. : 1.;
+        float tilt=(seed.x-.5)*.55;
+        mat2 turn=mat2(flip,tilt,-flip*tilt,1.)*inversesqrt(1.+tilt*tilt);
+        float size=.022+.017*shape;
+        vec2 radial=(turn*q)*vec2(.59,1.)/size;
+        float r=length(radial);
+        float visible=1.-smoothstep(.002,.006,max(finePixel.x,finePixel.y));
+        float fall=(1.-smoothstep(.32,1.45,r))*visible;
+        float phase=r*(15.+4.*seed.x);
+        float split=(1.-smoothstep(.015,.07,abs(radial.y+.075*radial.x)))
+          *smoothstep(.05,.4,radial.x);
+        knotTone=fall*(.21*cos(phase)-.59*(1.-smoothstep(.05,.52,r))-.35*split);
+        knotSlope=(radial*vec2(.59,1.))*turn*(-.24*sin(phase)*fall/max(.001,r));
+        fineOffset.y-=q.y*fall;
+      }
+    }
     vec2 gap=mod(p+.5*pitch,pitch)-.5*pitch;
     if(boards)gap.x=1.;
     bool vertical=abs(gap.x)<abs(gap.y);
     float d=vertical ? gap.x : gap.y;
     float aa=max(.00055,(vertical ? finePixel.x : finePixel.y)*.7);
     float width=boards ? .0024 : (blocks ? .005 : .003);
+    if((blocks || (panels && surfaceKind<6.)) && abs(d)<.02+aa){
+      float along=vertical ? p.y : p.x;
+      float chip=max(0.,sin(along*111.+seed.y*19.)+.45*sin(along*329.)-.82);
+      width+=chip*.013;
+    }
     float cut=1.-smoothstep(width-aa,width+aa,abs(d));
     float lip=1.-smoothstep(0.,.003+aa,abs(abs(d)-width));
     fineBody=.97+(seed.x-.5)*(boards ? .16 : .20)
@@ -240,6 +326,7 @@ const fineCoordinates = `
   vec2 fineX = dFdx(fineUV), fineY = dFdy(fineUV);
 `;
 const fineSample = `
+  float finePigment=1.;
   vec2 fineSlope = vec2(0.);
   if(fineWeight>0. && !(styleId>1.5 && styleId<2.5)){
     int fineSlot=max(0,coatSlot);
@@ -252,12 +339,15 @@ const fineSample = `
       if(coatSlot==${slots.indexOf("sidewalk")})kind=1.;
     }else if(blocks) kind=1.;
     else if(boards) kind=0.;
-    if(boards || blocks || styleId>6.5)amount=timberDoor ? .75 : 1.;
+    if(blocks)amount=.55;
+    else if(boards || styleId>6.5)amount=timberDoor ? .75 : 1.;
     float gain=fineStrength*amount*(kind==2. ? .90 : (kind==3. ? .76 : 1.));
     vec4 micro=textureGrad(fineSheet,vec3(fineUV*2.+fineOffset,kind),fineX*2.,fineY*2.);
     micro=(micro-128./255.)*(255./127.)*fineWeight*gain;
-    diffuseColor.rgb*=max(.22,1.+micro.b*.62);
-    fineSlope = micro.rg*.65+fineEdge*gain;
+    micro.b+=knotTone*fineWeight*gain;
+    finePigment=max(.22,1.+micro.b*.62);
+    diffuseColor.rgb*=finePigment;
+    fineSlope = micro.rg*.65+(fineEdge+knotSlope*fineWeight)*gain;
     if(finishLight.w<.5)finishLight=vec4(.68,0.,0.,1.);
     finishLight.x=clamp(finishLight.x-micro.a*.31,0.,1.);
     finishLight.y=clamp(finishLight.y*(1.+micro.a*.85)+max(0.,micro.a)*.22,0.,1.);

@@ -1,5 +1,5 @@
 // After the Orchestrator's --fittings build. No account, relay or listening socket.
-// Set FORGE_COATS=1 for the separate four-light run.
+// Set FORGE_COATS=1 for four lights or FORGE_THIN=1 for backlit samples.
 // node --import tsx trials/forge-materials.mjs .shots/forge-cuts <out> desk|headset
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -10,16 +10,17 @@ import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 
 const [build, pictures, device] = process.argv.slice(2);
 assert.ok(build && pictures && ["desk", "headset"].includes(device), "Expected <dist> <out> desk|headset");
-const coats=process.env.FORGE_COATS==="1";
+const coats=process.env.FORGE_COATS==="1",thin=process.env.FORGE_THIN==="1";
+assert.ok(!(coats && thin),"Choose one fixture per run");
 const started = Date.now(), xr = device === "headset", out = resolve(pictures);
 mkdirSync(out, { recursive: true });
-const path = name => join(out, (coats?"forge-coats-":"forge-materials-") + device + "-" + name);
+const path = name => join(out, (thin?"forge-thin-":coats?"forge-coats-":"forge-materials-") + device + "-" + name);
 const browser = await chromium.launch({
   channel: "chrome", headless: true, timeout: 10000,
   args: [...SEALED(), ...GRAPHICS, "--mute-audio"],
 });
 const ending = setTimeout(() => { void browser.close(); }, Math.max(1, 56000 - (Date.now()-started)));
-const errors = [], observations = [];
+const errors = [], observations = [], activations=[];
 
 try {
   const ctx = await browser.newContext({serviceWorkers:"block", viewport:{width:xr?1600:1280, height:800}});
@@ -61,7 +62,7 @@ try {
   const load = async name => {
     await page.goto(origin + "/?example=" + name + "-cuts");
     await wait();
-    assert.equal(await page.evaluate(() => window.__forge.theForge().blockout.coatings.fine?.on),false,"Use --fittings, default off");
+    assert.ok(await page.evaluate(()=>!!window.__forge.theForge().blockout.coatings.fine),"Use --fittings");
     if (xr) {
       await page.evaluate(() => {
         window.__xr.position.set(0,1.6,0);
@@ -70,6 +71,26 @@ try {
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
       await page.waitForTimeout(500);
     }
+    // Let real automatic preparation finish before holding a fixed budget
+    // for the photographic comparisons. A slow simulated headset may already
+    // have shed its detail by the time the first picture is taken.
+    if(await page.evaluate(()=>!window.__forge.theForge().blockout.coatings.fine.firstDrawMs)){
+      if(name==="cabin")await pose(-2,-4,180);
+      else await pose(-1.18,8.5,0,0);
+    }
+    await page.waitForFunction(()=>window.__forge.theForge().blockout.coatings.fine.firstDrawMs>0);
+    activations.push(await page.evaluate(async name=>{
+      const clock=window.__forge.theForge().headset ?? window;
+      for(let i=0;i<3;i++)await new Promise(done=>clock.requestAnimationFrame(done));
+      const fine=window.__forge.theForge().blockout.coatings.fine;
+      const {gaps,elapsedMs,on,prepare}=fine;
+      const frames={};
+      for(const {ms,frame} of prepare.steps)frames[frame]=(frames[frame]??0)+ms;
+      const result={name,on,gaps,elapsedMs,startedInXR:fine.startedInXR,firstDrawMs:fine.firstDrawMs,maxGap:Math.max(0,...gaps),work:prepare.steps,
+        maxWorkMs:Math.max(0,...Object.values(frames))};
+      fine.set(false);
+      return result;
+    },name));
     await page.evaluate(() => {
       const f = window.__forge.theForge();
       f.panel="terrain";
@@ -79,13 +100,7 @@ try {
     });
   };
   const toggle = async on => {
-    const pressed=await page.evaluate(([on,coats])=>{
-      const f=window.__forge.theForge();
-      if(f.blockout.coatings.fine.on===on) return true;
-      if(coats){f.blockout.coatings.fine.set(on);return true;}
-      return window.__nswpTest.controls.run("fg-mat-fine");
-    },[on,coats]);
-    assert.ok(pressed, "Wall detail control unavailable");
+    await page.evaluate(on=>window.__forge.theForge().blockout.coatings.fine.set(on),on);
     await page.waitForFunction(on=>{
       const fine=window.__forge.theForge().blockout.coatings.fine;
       return !fine.preparing && fine.on===on;
@@ -94,40 +109,26 @@ try {
   // Count actual linked samplers (both stages) on the building material. The
   // camera and tool state must be unchanged within each off/on pair.
   const shot = async (name,on,strength=1) => {
-    const first=await page.evaluate(([strength,on])=>{
-      const f=window.__forge.theForge(),fine=f.blockout.coatings.fine;
-      fine.uniforms.fineStrength.value=strength;
-      if(!on || fine.uniforms.fineSheet.value)return false;
-      // Measure across activation. Worker wall time does not equal a dropped frame.
-      const clock=f.headset ?? window, samples=window.__fineFrames=[];
-      let last;
-      const tick=now=>{
-        if(window.__fineFrames!==samples)return;
-        if(last!==undefined)samples.push(now-last);
-        last=now;
-        clock.requestAnimationFrame(tick);
-      };
-      clock.requestAnimationFrame(tick);
-      return true;
-    },[strength,on]);
+    const mineral=name.startsWith("stone-") || name==="bunker-wall";
+    const gain=mineral ? strength/.55 : strength;
+    const previous=await page.evaluate(gain=>{
+      const f=window.__forge.theForge();
+      f.blockout.coatings.fine.uniforms.fineStrength.value=gain;
+      return f.renderer.info.render.frame;
+    },gain);
     const start=performance.now();
-    await toggle(on);
-    await page.waitForFunction(on=>{
-      const f=window.__forge.theForge(), mat=f.blockout.boxes.material;
+    if(thin)await page.evaluate(on=>window.__thin.set(on),on);
+    else await toggle(on);
+    await page.waitForFunction(([on,previous])=>{
+      const f=window.__forge.theForge(), mat=window.__thin?.material ?? f.blockout.boxes.material;
       const props=f.renderer.properties.get(mat);
-      return props.__version===mat.version && props.currentProgram?.cacheKey.includes("-fine")===on;
-    },on,{polling:40});
+      return f.renderer.info.render.frame>previous && props.__version===mat.version &&
+        props.currentProgram?.cacheKey.includes(window.__thin?"thin-sample":"-fine")===on;
+    },[on,previous],{polling:40});
     const switchMs=performance.now()-start;
-    const activation=first ? await page.evaluate(async()=>{
-      const f=window.__forge.theForge(),clock=f.headset ?? window;
-      for(let i=0;i<3;i++)await new Promise(done=>clock.requestAnimationFrame(done));
-      const gaps=window.__fineFrames;
-      window.__fineFrames=null;
-      return {gaps,maxGap:Math.max(0,...gaps),work:f.blockout.coatings.fine.prepare.steps};
-    }) : undefined;
     // Small paired samples for triage, not a physical headset measurement.
     // Keep all screenshots and WebGL queries outside this timing window.
-    const intervals = coats || (strength===1 && ["wood-0.5","stone-0.5","bunker-wall"].includes(name))
+    const intervals = thin || (coats && !name.endsWith("-far")) || ((gain===1 || !on) && ["wood-0.5","stone-0.5","bunker-wall"].includes(name))
       ? await page.evaluate(()=>new Promise(resolve=>{
           const clock=window.__forge.theForge().headset ?? window, samples=[];
           let last, warm=4;
@@ -141,7 +142,7 @@ try {
         })) : [];
     const result=await page.evaluate(()=>{
       const f=window.__forge.theForge(), r=f.renderer, gl=r.getContext();
-      const program=r.properties.get(f.blockout.boxes.material).currentProgram.program;
+      const program=r.properties.get(window.__thin?.material ?? f.blockout.boxes.material).currentProgram.program;
       const types=new Set([gl.SAMPLER_2D,gl.SAMPLER_CUBE,gl.SAMPLER_3D,gl.SAMPLER_2D_ARRAY,
         gl.SAMPLER_2D_SHADOW,gl.SAMPLER_2D_ARRAY_SHADOW,gl.SAMPLER_CUBE_SHADOW,
         gl.INT_SAMPLER_2D,gl.INT_SAMPLER_3D,gl.INT_SAMPLER_CUBE,gl.INT_SAMPLER_2D_ARRAY,
@@ -158,12 +159,14 @@ try {
         lamps:f.blockout.lights.map(l=>[...l.position.toArray(),l.intensity]),range:f.blockout.coatings.fine.uniforms.fineRange.value.toArray(),
         performance:window.__forge.performance()};
     });
-    assert.equal(result.samplers.fineSheet??0,Number(on));
+    assert.equal(result.samplers[thin?"thinCurve":"fineSheet"]??0,Number(on));
     assert.ok(result.count<=16,JSON.stringify(result.samplers));
     if(on)assert.equal(result.range[0],xr?2.6:3);
-    const file=name+(coats?"":strength<1?"-soft":strength>1?"-strong":on?"-on":"-off")+".png";
+    const single=name.endsWith("-4") || name.endsWith("-1.5");
+    const suffix=!on ? "-off" : single ? "-on" : strength<1 ? "-soft" : strength>1 ? "-strong" : "-on";
+    const file=name+(coats?"":suffix)+".png";
     const pixels=await page.screenshot({path:path(file)});
-    observations.push({file,strength:on?strength:0,switchMs,activation,frameIntervalsMs:intervals,...result});
+    observations.push({file,strength:on?strength:0,gain:on?gain:0,switchMs,frameIntervalsMs:intervals,...result});
     assert.deepEqual(errors,[]);
     const after=await page.evaluate(()=>{
       const f=window.__forge.theForge();
@@ -186,30 +189,38 @@ try {
       return ctx.getImageData(0,0,320,220).data;
     };
     const old=await read(a),next=await read(b);
-    let changed=0,peak=0,light=0;
+    let changed=0,peak=0,light=0,white=0,whiteAfter=0;
     for(let i=0;i<old.length;i+=4){
       const d=Math.max(...[0,1,2].map(k=>Math.abs(next[i+k]-old[i+k])));
       light+=old[i+1];
+      if(Math.min(old[i],old[i+1],old[i+2])>=253)white++;
+      if(Math.min(next[i],next[i+1],next[i+2])>=253)whiteAfter++;
       if(d>3)changed++;
       peak=Math.max(peak,d);
     }
-    return {changedPercent:400*changed/old.length,peak,meanGreen:4*light/old.length};
+    return {changedPercent:400*changed/old.length,peak,meanGreen:4*light/old.length,
+      whitePercent:400*white/old.length,whiteAfterPercent:400*whiteAfter/old.length};
   },[a.toString("base64"),b.toString("base64"),xr]);
   const pair=async (name,x,z,yaw,floor,bracket=false)=>{
     await pose(x,z,yaw,floor);
     // After a long teleport the bunker hands lights over for up to 20 frames.
     if(name.startsWith("bunker"))await page.waitForTimeout(800);
     const before=await shot(name,false);
-    for(const strength of bracket ? [1,.55,1.45] : [1]){
+    const preferred=name.startsWith("stone-") || name==="bunker-wall" ? .55 : 1;
+    for(const strength of bracket ? [1,.55,1.45] : [preferred]){
       const after=await shot(name,true,strength);
       assert.equal(after.count,before.count+1);
       assert.ok(before.pose.every((v,i)=>Math.abs(v-after.pose[i])<.0001),"View moved at "+name);
-      if((bracket && strength===1) || name==="door-4"){
+      assert.deepEqual(after.lamps,before.lamps);
+      if((bracket && strength===preferred) || name.endsWith("-4") || thin || name.startsWith("plaster")){
         const centre=await compare(before.pixels,after.pixels);
         observations.at(-1).centre=centre;
-        if(name==="door-4")assert.ok(centre.changedPercent<1,"Distant door changed "+JSON.stringify(centre));
+        if(["wood-4","stone-4","door-4"].includes(name))assert.ok(centre.changedPercent<1,"Distance "+name+" "+JSON.stringify(centre));
+        if(name.startsWith("plaster"))assert.ok(centre.whitePercent<1 && centre.whiteAfterPercent<1,"White plaster");
+        if(thin)assert.ok(centre.changedPercent>1,"No transmitted light at "+name);
       }
     }
+    return before;
   };
   const finish=async()=>{
     await toggle(false);
@@ -246,6 +257,7 @@ try {
     await pose(-3.83,-1.35,180);
     await press("face-2");
     await press("side-in");
+    const distant=new Map();
     for(const detail of [false,true]){
       const prefix=detail?"fine-":"base-";
       const old=await shot(prefix+"original",detail);
@@ -258,6 +270,17 @@ try {
         assert.deepEqual(test.lamps,old.lamps);
         assert.ok(old.pose.every((v,i)=>Math.abs(v-test.pose[i])<.0001));
         observations.at(-1).centre=await compare(old.pixels,test.pixels);
+        await pose(-3.83,-3.55,180);
+        const far=await shot(prefix+kind+"-far",detail);
+        if(detail){
+          const reference=distant.get(kind);
+          assert.deepEqual(far.lamps,reference.lamps);
+          assert.ok(far.pose.every((v,i)=>Math.abs(v-reference.pose[i])<.0001));
+          const centre=await compare(reference.pixels,far.pixels);
+          observations.at(-1).centre=centre;
+          assert.ok(centre.changedPercent<1,"Distant "+kind+" changed "+JSON.stringify(centre));
+        }else distant.set(kind,far);
+        await pose(-3.83,-1.35,180);
         await press(kind==="lacquer"?"coat-clear":"coat-angle",kind==="lacquer"?"0":"90");
         const adjusted=await shot(prefix+kind+(kind==="lacquer"?"-no-clear":"-across"),detail);
         assert.equal(kind==="lacquer"?adjusted.settings.coat:adjusted.settings.angle,kind==="lacquer"?0:90);
@@ -294,7 +317,19 @@ try {
     }
     // The study has plain plaster on +Z. Compare a temporary cloth swatch
     // on that same wall by changing only the sheet index and finish gain.
-    await pair("plaster",3,-.7,180,.1,true);
+    await pose(3,-.7,180);
+    const protect=on=>page.evaluate(on=>{
+      window.__forge.theForge().blockout.coatings.fine.uniforms.protectPlaster.value=on;
+    },on);
+    await protect(false);
+    const raw=await shot("raw-plaster",false);
+    await protect(true);
+    const plaster=await pair("plaster",3,-.7,180,.1,true);
+    assert.ok(raw.pose.every((v,i)=>Math.abs(v-plaster.pose[i])<.0001));
+    const bright=await compare(raw.pixels,plaster.pixels);
+    observations.find(o=>o.file==="raw-plaster-off.png").centre=bright;
+    assert.deepEqual(raw.lamps,plaster.lamps);
+    assert.ok(bright.whiteAfterPercent<1,"Bright control still clips");
     const swatch=async cloth=>page.evaluate(cloth=>{
       const fine=window.__forge.theForge().blockout.coatings.fine;
       const u=fine.uniforms;
@@ -308,8 +343,31 @@ try {
       }
     },cloth);
     await swatch(true);
-    for(const strength of [1,.55,1.45])await shot("weave",true,strength);
+    for(const strength of [1,.55,1.45]){
+      const weave=await shot("weave",true,strength);
+      assert.deepEqual(weave.lamps,plaster.lamps);
+      observations.at(-1).centre=await compare(plaster.pixels,weave.pixels);
+    }
     await swatch(false);
+    await page.evaluate(()=>{
+      const b=window.__forge.theForge().blockout;
+      window.__oldStudio=b.state;
+      const study=structuredClone(b.state);
+      study.lights.find(l=>l.x===3000).power=6;
+      b.apply(study);
+      b.doors.length=0;
+    });
+    const low=await pair("plaster-low",3,-.7,180);
+    assert.ok(low.lamps.some(([x,,,power])=>x===3 && power===6),"Expected the dimmed study lamp");
+    await swatch(true);
+    const cloth=await shot("weave-low",true);
+    observations.at(-1).centre=await compare(low.pixels,cloth.pixels);
+    await swatch(false);
+    await page.evaluate(()=>{
+      const b=window.__forge.theForge().blockout;
+      b.apply(window.__oldStudio);
+      b.doors.length=0;
+    });
     // Exterior, so the full approach fits. Extra samples around the fade.
     for(const d of [6,3.1,2.9,2.5,2,1,.5]){
       await pose(-4,d,0);
@@ -329,12 +387,38 @@ try {
     await pair("bunker-door",-2.19,-1,-90,0,true);
     await finish();
   };
+  const through=async()=>{
+    await page.evaluate(()=>{
+      const b=window.__forge.theForge().blockout;
+      window.__oldStudio=b.state;
+      const study=structuredClone(b.state);
+      study.blocks[0].placed=study.blocks[0].placed.filter(p=>p.kind!=="lamp");
+      study.lights=[{x:3000,y:1770,z:-700,color:0xfff6ed,power:1,range:1100},
+        {x:2550,y:1900,z:-1900,color:0xcbdcff,power:1,range:1600}];
+      b.apply(study);
+      b.doors.length=0;
+    });
+    for(const kind of ["candle","hand","leaf"]){
+      await page.evaluate(kind=>{
+        const b=window.__forge.theForge().blockout;
+        const fine=b.coatings.fine;
+        const sample=window.__thin=fine.thinSample(kind,b.coatings.shade,fine.uniforms.fineRange);
+        sample.group.rotation.y=Math.PI;
+        sample.group.position.set(3,1.7,-1.14);
+        b.model.add(sample.group);
+      },kind);
+      await pair(kind,3,-1.4,180,.1);
+      await page.evaluate(()=>{window.__thin.dispose();delete window.__thin;});
+    }
+    await page.evaluate(()=>window.__forge.theForge().blockout.apply(window.__oldStudio));
+    await finish();
+  };
   await load("cabin");
-  if(coats)await fourLights();else await materials();
+  if(thin)await through();else if(coats)await fourLights();else await materials();
   assert.deepEqual(errors,[]);
   console.log("PASS",device,observations.length,"pictures in", Date.now()-started,"ms");
 } finally {
   clearTimeout(ending);
-  writeFileSync(path("readings.json"),JSON.stringify({device,errors,observations},null,2));
+  writeFileSync(path("readings.json"),JSON.stringify({device,errors,activations,observations},null,2));
   await browser.close();
 }

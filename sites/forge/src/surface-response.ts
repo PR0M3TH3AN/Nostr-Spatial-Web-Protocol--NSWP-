@@ -56,11 +56,12 @@ export function dressShader(shader:T.WebGLProgramParametersWithUniforms,mode:Res
     varying vec3 dressPosition;
     ${brush ? "varying vec3 dressTangent;" : ""}
     float dressMix, dressRough;
-    vec3 dressF0;
-    void wallDirect(const in IncidentLight light,const in vec3 p,const in vec3 n,
+    vec3 dressF0, dressNormal;
+    void wallDirect(const in IncidentLight light,const in vec3 p,const in vec3 diffuseN,
       const in vec3 v,const in vec3 cn,const in LambertMaterial mat,inout ReflectedLight reflected){
-      RE_Direct_Lambert(light,p,n,v,cn,mat,reflected);
+      RE_Direct_Lambert(light,p,diffuseN,v,cn,mat,reflected);
       if(dressMix<=0.)return;
+      vec3 n=dressNormal;
       float nl=saturate(dot(n,light.direction));
       if(nl<=0.)return;
       vec3 h=normalize(light.direction+v);
@@ -77,16 +78,17 @@ export function dressShader(shader:T.WebGLProgramParametersWithUniforms,mode:Res
     #undef RE_Direct
     #define RE_Direct wallDirect
   `).replace("#include <normal_fragment_maps>",`
-    vec3 originalN=normal;
-    #include <normal_fragment_maps>
-  `).replace("#include <lights_lambert_fragment>",`
+    vec3 originalN=normal, coarseN=normal;
     bool targetWall=abs(dressPosition.z)<.0015 &&
       all(greaterThanEqual(dressPosition.xy,vec2(0.))) &&
       all(lessThanEqual(dressPosition.xy,dressSize.xz));
     dressMix=targetWall ? (1.-smoothstep(2.,5.,length(vViewPosition)))*dressBudget.y : 0.;
+    #include <normal_fragment_maps>
+  `).replace("#include <lights_lambert_fragment>",`
     if(dressMix>0.){
-      normal=normalize(mix(originalN,normal,mix(1.,dressValues.z,dressMix)));
-      // Keep the authored relief and roughness variation, including maps.
+      dressNormal=normalize(mix(originalN,normal,dressValues.z));
+      normal=normalize(mix(coarseN,dressNormal,dressMix));
+      // Keep the authored roughness variation, including maps.
       dressRough=dressValues.y+(finishLight.w>.5 ? .25*(finishLight.x-.68) : 0.);
       ${brush ? "" : "dressRough=mix(dressRough,.27,dressBudget.x*dressValues.w);"}
       dressRough=clamp(dressRough,dressBudget.x>.5 ? .32 : .23,1.);
@@ -102,7 +104,7 @@ export function dressShader(shader:T.WebGLProgramParametersWithUniforms,mode:Res
     if(dressMix>0.){
       // Reuse the room's existing reflection, falling back to the coat sky.
       vec3 env=${shader.fragmentShader.includes("vec3 localReflection(")
-        ? "localReflection(vViewPosition,normal,dressRough,coatSky)" : "coatSky"};
+        ? "localReflection(vViewPosition,dressNormal,dressRough,coatSky)" : "coatSky"};
       outgoingLight+=reflectedLight.directSpecular*mix(.35,1.,openness)
         +dressMix*env*dressF0*(1.-.75*dressRough)*(.05+.31*openness*bounce);
     }

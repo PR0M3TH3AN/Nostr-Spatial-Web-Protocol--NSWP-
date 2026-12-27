@@ -1,5 +1,5 @@
 import {Shade} from "./shade.js";
-import {PackedMaps} from "./packed-maps.js";
+import {applyNormal,PackedMaps} from "./packed-maps.js";
 import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
@@ -20,8 +20,20 @@ export class CoatingShader {
   get closeLayers() {
     return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;");
   }
-  get fineNormal() {
-    return normalBasis + (this.fine?.normal ?? "") + normalResult;
+  wallNormal(fine:boolean,dressed:boolean) {
+    // Keep the unpolished response through the fade, including imported
+    // normals. The polished lobe takes only geometry, sheet and maps.
+    const smooth=dressed ? `
+      if(dressMix>0.){
+        ${normalResult}
+        ${applyNormal}
+        coarseN=normal;
+        normal=originalN;
+        grad=vec3(0.);
+      }
+    ` : "";
+    return (fine ? "{" : "if(coatOn||fgPack.x>=0.){") + normalBasis + smooth
+      + (fine ? this.fine!.normal : "") + normalResult;
   }
   shade=new Shade();
   readonly maps=new PackedMaps();
