@@ -4082,8 +4082,17 @@ export class Forge {
   /** A test's own steps leave Undo and Redo, if the world is again as it was: call it before the test, and what it gives back after. */
   undoMark() {
     const { root, cursor, strokes } = this, changes = [...this.changes];
+    // Loading another preview resets the terrain redo tail and the point at
+    // which this visit started. Keep those alongside the layout steps.
+    const visit=typeof __forgePreview!=="undefined"&&__forgePreview ?
+      {later:this.displayed.history.slice(strokes),openedWith:this.openedWith}:undefined;
     return () => {
       if (this.root !== root || this.strokes !== strokes) return;
+      if(visit){
+        this.displayed.history=this.recipe().edits.concat(visit.later);
+        this.historyLength=this.displayed.history.length;
+        this.openedWith=visit.openedWith;
+      }
       this.changes.splice(0, Infinity, ...changes);
       this.cursor = cursor;
       this.kit.controls.add();

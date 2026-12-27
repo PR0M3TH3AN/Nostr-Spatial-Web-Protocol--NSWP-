@@ -47,7 +47,7 @@ export function cabinDressing(inCabin:()=>boolean){
 
 export async function previewLevel(place:Level){
   if(place==="lantern"){
-    const reply=await fetch("./wayfarer.json");
+    const reply=await fetch("./wayfarer.json",{mode:"same-origin",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(12000)});
     if(!reply.ok)throw Error("The inn could not be opened.");
     return checked(await reply.json());
   }
