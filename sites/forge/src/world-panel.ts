@@ -1,3 +1,4 @@
+import { panelLayout } from "./panel-layout.js";
 import { arrangeDetails, arrangeLibrary, libraryStyle } from "./worlds-library-panel.js";
 import { arrangeMaker, makerStyle } from "./new-world-panel.js";
 import { whole } from "./day-names.js";
@@ -7,10 +8,11 @@ import { draggingElevation, elevationRow, watchRelief } from "./elevation-contro
 import type { WorldKit } from "../../shared/world.js";
 
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
-export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => number | undefined = () => undefined) {
+export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQueryList, part: () => number | undefined = () => undefined) {
   const c = kit.controls;
   const host = document.createElement("aside");
   host.setAttribute("aria-label", "Forge worlds");
+  host.setAttribute("data-expanded","");
   host.hidden = true;
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -51,7 +53,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
  .world[data-id=fg-details] canvas{width:min(100%,192px)}
  @media(max-width:620px){button{min-height:44px}input{font-size:16px}}
  `;
-  style.textContent+=makerStyle+libraryStyle;
+  style.textContent+=makerStyle+libraryStyle+panelLayout;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -334,7 +336,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
     true,
   );
   return {
-    header, dismiss,
+    host, header, dismiss,
     get shown() { return !host.hidden; },
     open() {
       waiting = false;
@@ -342,7 +344,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, part: () => nu
       if(more)more.open=false;
       expanded=false;
       visible(true);
-      workspace.hidden = true;
+      workspace.hidden = !wide.matches;
       previous = "";
       render();
     },

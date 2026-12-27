@@ -3540,6 +3540,55 @@ async function worldTrials() {
     }
     return;
   }
+  if(process.argv.includes("--panel-layout")){
+    const ctx=await context(),h=await open(ctx),{page,frames,ev}=h;
+    const workspace=page.getByLabel("Forge workspace");
+    const inspector=page.getByLabel("Forge inspector",{exact:true});
+    const worlds=page.getByLabel("Forge worlds",{exact:true});
+    const tool=async key=>workspace.locator('[data-tool="'+key+'"]').click({timeout:5000});
+    const pick=async key=>inspector.locator('[data-id="fg-plant-'+key+'"]').click({timeout:5000});
+    async function aligned(name,full=true){
+      await frames(4);
+      const r=await ev(()=>{
+        const dock=document.querySelector('[aria-label="Forge workspace"]').shadowRoot;
+        const bar=dock.querySelector(".top").getBoundingClientRect();
+        const rail=dock.querySelector(".rail").getBoundingClientRect();
+        const sheets=[...document.querySelectorAll('aside[aria-label="Forge worlds"]:not([hidden]),aside[aria-label="Forge inspector"]:not([hidden])')];
+        const pane=sheets[0].getBoundingClientRect(),main=sheets[0].shadowRoot.querySelector("main");
+        return {count:sheets.length,bar:bar.height,rail:rail.width,dy:rail.top-bar.bottom,dx:pane.left-rail.right,
+          top:pane.top-rail.top,right:innerWidth-pane.right,room:innerHeight-pane.bottom,
+          overflow:main.scrollWidth-main.clientWidth,width:pane.width};
+      });
+      check(name,r.count===1&&r.bar>0&&r.rail>0&&r.top===0&&r.dy===12&&r.right===12&&r.room>=11.9&&r.overflow<=1&&
+        (full?r.dx===r.dy:r.dx>r.dy&&r.width<=310),r);
+    }
+    await page.setViewportSize({width:1280,height:800});
+    await tool("Plant");await aligned("Plant clears both rails");
+    await pick("result-0");await aligned("The brush uses the slim panel",false);
+    const preview=inspector.locator('[data-id="fg-plant-preview"]');
+    check("Brush picture and plant name span the panel",await preview.evaluate(e=>e.offsetWidth>=e.parentElement.clientWidth-1));
+    await tool("Plant");await pick("nav-forests");await aligned("Forest shelf");
+    await tool("Worlds");await aligned("My Worlds keeps both rails");
+    await worlds.locator('[data-id="fg-flat"]').first().click({timeout:5000});
+    await aligned("New World gallery");
+    await worlds.locator('button.world').first().click({timeout:5000});
+    for(const width of [941,1128,1920]){
+      await page.setViewportSize({width,height:width===941?600:900});
+      await aligned("New World "+width);
+    }
+    await tool("Materials");await aligned("Materials from Worlds");
+    await tool("Raise");await aligned("Raise returns to the slim panel",false);
+    await tool("Plant");await aligned("Plant from Raise");
+    await page.setViewportSize({width:390,height:844});await frames(4);
+    check("Phone uses a single panel",!await workspace.isVisible()&&await inspector.isVisible());
+    await page.setViewportSize({width:1280,height:800});
+    await aligned("Restores rails on resize");
+    await tool("Worlds");await page.keyboard.press("Escape");await frames(4);
+    check("Escape restores the canvas",!await worlds.isVisible()&&await workspace.isVisible()&&!await inspector.isVisible());
+    check("No layout or rendering errors",!h.errors.length,h.errors);
+    await ctx.close();
+    return;
+  }
   if(process.argv.includes("--plant-wrist")){
     const ctx=await context(true),h=await open(ctx),{page,ev,frames,shot}=h;
     const wrist=()=>ev(()=>window.__nswpTest.console.describe());

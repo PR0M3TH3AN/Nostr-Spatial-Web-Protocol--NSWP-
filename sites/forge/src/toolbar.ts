@@ -1,3 +1,4 @@
+import { desktop, frame } from "./panel-layout.js";
 import { isSlot,title as treeName } from "./tree-design.js";
 import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
@@ -26,14 +27,14 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   host.setAttribute("aria-label", "Forge workspace");
   host.hidden = true;
 
-  const wide = matchMedia("(min-width:941px)");
+  const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
   const axes = compass();
   f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open(forTool,palette);
   };
-  const worlds = worldPanel(kit, host, () => f.keeping?.part());
+  const worlds = worldPanel(kit, host, wide, () => f.keeping?.part());
   f.openWorlds=()=>{sheet.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   f.worldsShown = () => worlds.shown;
@@ -107,13 +108,14 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     @media not all and ${wide.media}{.compass{height:64px;width:64px;bottom:14px;right:14px}}
     @media ${wide.media}{
       :host{inset:0;width:auto;max-height:none;overflow:visible;background:transparent;pointer-events:none;
-        box-shadow:none;border:none;border-radius:0;--panel:#202020;--muted:#cacaca;--line:#484848;--active:#f4f4f4;--ink:#f4f4f4;
-        --side:clamp(232px,21vw,310px);--rail:132px;--edge:12px}
+        box-shadow:none;border:none;border-radius:0;--panel:#202020;--muted:#cacaca;--line:#484848;--active:#f4f4f4;--ink:#f4f4f4}
+      ${frame}
+      :host([data-expanded]) :is(.where,.said,.resume,.options,.inspector,.lod-key,.compass,output){display:none}
       nav{display:contents}
       nav hr{display:none}
       .top,.rail,.options,.inspector,.resume{position:fixed;pointer-events:auto;
         border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0002;box-sizing:border-box}
-      .top{top:12px;left:var(--edge);right:74px;min-height:46px;padding:5px 8px;display:flex;align-items:center;gap:4px;overflow:auto;scrollbar-width:thin}
+      .top{top:var(--edge);left:var(--edge);right:74px;min-height:46px;padding:5px 8px;display:flex;align-items:center;gap:4px;overflow:auto;scrollbar-width:thin}
       .brand{display:flex;align-items:center;gap:8px;margin:0 12px 0 5px;letter-spacing:.16em;font-size:13px;font-weight:740}
       .brand svg{width:22px;height:22px}
       .top section{display:flex;align-items:center;gap:2px}
@@ -127,7 +129,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       button[aria-pressed=true],.top button[data-tool=Explore]{background:#eee;color:#181818}
       .top button[data-tool=Explore]{padding:0 13px;font-weight:650;margin-left:5px}
       .top [data-tool=Undo],.top [data-tool=Redo]{width:33px;justify-content:center;font-size:0;gap:0}
-      .rail{left:var(--edge);top:70px;width:var(--rail);max-height:calc(100dvh - 86px);padding:0 7px 7px;
+      .rail{left:var(--edge);top:var(--below);width:var(--rail);max-height:calc(100dvh - var(--below) - var(--edge));padding:0 7px 7px;
         overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
       .rail section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
       .rail section+section{margin-top:6px;border-top:1px solid #414141}
@@ -137,9 +139,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .rail button[data-tool=Heightmap]{grid-column:1/-1;flex-direction:row}
       .rail button svg{height:21px;width:21px}
       .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
-        padding:4px;top:70px;left:156px;scrollbar-width:thin}
+        padding:4px;top:var(--below);left:var(--beside);scrollbar-width:thin}
       .options:not(:has(button:not([hidden]))){display:none}
-      .inspector{right:var(--edge);top:70px;width:var(--side)}
+      .inspector{right:var(--edge);top:var(--below);width:var(--side)}
       .actions button,.inspector button{background:#343434;color:#eee}
       .actions .primary{background:#eee;color:#202020}
       .inspector small{color:#ccc}
@@ -247,6 +249,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     el.onclick = () => {
       if (f.transitioning) return;
       el.blur();
+      if (worlds.shown && text !== "Fullscreen") {
+        worlds.dismiss();
+        if (text === "Worlds") { refresh(); return; }
+      }
       if (wide.matches && (text === "Entities" || text === "Worlds" || text === "Explore" || text === "Clear")) sheet.dismiss();
       act();
       if (wide.matches && adjustable.includes(text)) {
@@ -269,7 +275,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     f.panel = t === "light" ? "lighting" : "build";
     c.run("fg-" + f.panel + "-" + t);
   };
-  button("Worlds", () => worlds.open());
+  button("Worlds", () => worlds.open(), () => worlds.shown);
   const full = button("Fullscreen", () => c.run("fullscreen"));
   const enterVR = button("VR", () => c.run("vr"));
   full.hidden = enterVR.hidden = true;
@@ -604,7 +610,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
   shadow.append(style, resume, nav, kept.box, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
   const strip = [...nav.childNodes];
+  const topSize = new ResizeObserver(entries => {
+    const height = entries[0]?.borderBoxSize[0]?.blockSize;
+    if (!height) return;
+    for (const panel of [host,sheet.host,worlds.host]) panel.style.setProperty("--top-height",height+"px");
+  });
   function layout() {
+    topSize.disconnect();
     if (!wide.matches) {
       nav.replaceChildren(...strip);
       return;
@@ -635,6 +647,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     for (const [name, keys] of railGroups) group(rail, name, keys);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
+    topSize.observe(top,{box:"border-box"});
   }
   layout();
   // Use the same actions and contextual inspector as a pointer selection.
@@ -656,6 +669,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       else f.resize(step * .25);
     } else if (name && !e.shiftKey) {
       const button = buttons.get(name)!;
+      if (worlds.shown) worlds.dismiss();
       if (button.hidden || button.disabled) return;
       if (!e.repeat) {
         if (button.getAttribute("aria-pressed") !== "true") button.click();
@@ -679,19 +693,24 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = worlds.update(covered, greeting);
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
-    const hidden = covered || browsing || greeting || (inspecting && !wide.matches);
+    const hidden = covered || greeting || ((browsing || inspecting) && !wide.matches);
+    const expanded = wide.matches && (browsing || (inspecting && sheet.host.hasAttribute("data-expanded")));
+    if (host.hasAttribute("data-expanded") !== expanded) {
+      host.toggleAttribute("data-expanded",expanded);
+      dirty = true;
+    }
     const panel = !wide.matches && (browsing || inspecting);
     if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
-    const showAxes = !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
+    const showAxes = !expanded && !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
-    // On a phone one panel is seen at a time, and the line is in that one. At a desk it stands beside them.
-    const near = browsing ? worlds.header : inspecting && !wide.matches ? sheet.header : nav;
+    // The Stop action belongs inside a full sheet and beside a slim one.
+    const near = browsing ? worlds.header : inspecting && (expanded || !wide.matches) ? sheet.header : nav;
     const atWork = building.update(f.inXR || covered || greeting ? undefined : { after: near, apart: near === nav && wide.matches });
     if (host.hasAttribute("data-agent") !== atWork) host.toggleAttribute("data-agent", atWork);
-    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden, f.inXR);
+    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden && !expanded, f.inXR);
     if (hidden) return;
     if (dirty || root !== f.root || unwritten !== f.unwritten) {
       root = f.root;

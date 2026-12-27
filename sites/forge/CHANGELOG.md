@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.
+
 - **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.
 
 - **Worlds has room for your maps.** Look through pictures of your worlds, sort them by name or date and give a world a shorter name on this device. The open world has its own save controls. Explore follows your worlds. Open **More** for visitor settings, downloads and test maps.

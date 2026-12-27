@@ -1,3 +1,4 @@
+import { panelLayout } from "./panel-layout.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
 import { heldPress } from "./held-press.js";
@@ -67,8 +68,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  @media(max-height:500px){:host([data-layout]){right:8px;top:6px;left:auto;bottom:8px;width:min(42vw,344px)}}
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  @media ${wide.media}{
-   :host{top:70px;right:12px;bottom:120px;width:clamp(232px,21vw,310px);height:fit-content;
-     max-height:calc(100dvh - 190px);border-radius:10px;font-size:13px;background:#202020;box-shadow:0 3px 10px #0002}
+   :host{bottom:120px;height:fit-content;border-radius:10px;font-size:13px;background:#202020;box-shadow:0 3px 10px #0002}
    header{padding:9px 12px;gap:8px}header b{font-size:10px;color:#aaa}header button{min-height:28px}
    main{padding:6px 10px 10px}
    nav{gap:4px}nav button{min-height:28px;font-size:11px;padding:4px 7px}
@@ -101,7 +101,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    }
  }
  `;
-  style.textContent += materialStyles + commentLook + plantStyle;
+  style.textContent += materialStyles + commentLook + plantStyle + panelLayout;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -114,6 +114,13 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   header.append(brand, heading, close);
   root.append(style, header, main, footer);
   document.body.append(host);
+  // Reserve only the room occupied by live feedback. Keep messages readable
+  // without covering the last row of plants or the material controls.
+  const messages=document.querySelector("nswp-hud")?.shadowRoot?.querySelector(".says");
+  if(messages)new ResizeObserver(([entry])=>{
+    const height=entry.borderBoxSize[0].blockSize;
+    host.style.setProperty("--notice-space",height ? (height+12)+"px" : "0px");
+  }).observe(messages,{box:"border-box"});
   // On flat screens recognition only fills the editable field. Save is a separate press.
   let voice: Voice | undefined;
   let spokenFor: string | undefined;
@@ -166,7 +173,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     f.materialsOpen=false;
     stopVoice();
     host.hidden = true;
-    document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials");
+    document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded");
     f.pen.reviews.cancelSend();
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
@@ -287,7 +294,9 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const scrollPanel=workbench&&samePanel&&main.dataset.channel===materialKey?main.querySelector(".properties")?.scrollTop??0:0;
     main.dataset.channel=materialKey;
     host.toggleAttribute("data-workbench",workbench);
-    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-materials",workbench);
+    const expanded=workbench || (!!page && page!=="brush" && page!=="season");
+    host.toggleAttribute("data-expanded",expanded);
+    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-expanded",expanded);
     if(workbench)heading.textContent="Material editor";
     if(topic)heading.textContent=topic.id==="fg-hud-message-back"?"Station responses":"Dialogue";
     main.replaceChildren(tabs);
@@ -638,7 +647,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     true,
   );
   return {
-    header, dismiss,
+    host, header, dismiss,
     focus:()=>host.hidden?undefined:focus,
     open(forTool = false, palette?:Focus) {
       if(palette!=="Materials")f.materialsOpen=false;
@@ -652,7 +661,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-expanded"); f.pen.reviews.cancelSend(); }
       if (f.commentsBack && !covered && host.hidden) {
         f.commentsBack = false;
         if (f.panel === "comments" && f.pen.enabled && !f.inXR) this.open();

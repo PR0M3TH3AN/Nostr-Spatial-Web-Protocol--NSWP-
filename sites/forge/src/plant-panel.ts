@@ -4,10 +4,12 @@ export const plantStyle=`
 :host([data-plants]) {color:#f4f4f4;background:#202020fa;--accent:#9aecd7}
 :host([data-plants]) header{padding:12px 18px;font-size:17px}
 :host([data-plants]) main{padding:14px 20px 20px}
+@media(max-width:940px){
 :host([data-plants=library]),:host([data-plants=forests]),:host([data-plants=mix]),:host([data-plants=shape]){
  inset:5dvh 0 auto;margin:auto;width:min(1180px,91vw);height:90dvh;max-height:none}
 :host([data-plants=season]){top:12dvh;width:min(408px,90vw)}
 :host([data-plants=brush]){width:268px;right:14px;top:68px;bottom:auto;max-height:calc(100dvh - 84px)}
+}
 :host([data-plants=brush]) main{padding:8px 12px 14px}
 :host([data-plants]) .pbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:12px}
 :host([data-plants]) .pbar:empty,:host([data-plants]) .pgrid:empty{display:none}
@@ -40,10 +42,10 @@ export const plantStyle=`
 :host([data-plants]) .pcontrols>button,:host([data-plants]) .pview>button{display:inline-block;margin:3px;padding:8px 10px}
 :host([data-plants]) .pcontrols label{font-size:14px;margin:10px 0 1px}
 :host([data-plants]) .pcontrols button[data-id^=fg-plant-section]{width:auto;text-align:center}
-:host([data-plants=brush]) button[data-id=fg-plant-preview]{display:flex;flex-direction:row;align-items:center;margin:0 0 8px}
-:host([data-plants=brush]) button[data-id=fg-plant-preview] canvas{width:64px;height:64px}
+:host([data-plants=brush]) button[data-id=fg-plant-preview]{display:flex;flex-direction:row;align-items:center;margin:0 0 8px;width:100%;padding:0;grid-column:1/-1}
+:host([data-plants=brush]) button[data-id=fg-plant-preview] canvas{flex:none;width:64px;height:64px}
 :host([data-plants=brush]) button[data-id=fg-plant-back]{width:100%;margin:0 0 5px;text-align:center;background:#29473f;color:#baf4e4}
-:host([data-plants=brush]) .pcontrols>button{margin:2px;width:calc(50% - 4px);font-size:12px;text-align:center}
+:host([data-plants=brush]) .pcontrols>button:where(:not([data-id=fg-plant-preview],[data-id=fg-plant-back])){margin:2px;width:calc(50% - 4px);font-size:12px;text-align:center}
 @media(max-width:820px){
 :host([data-plants]) header{padding-right:68px}
 :host([data-plants]:not([data-plants=brush])){inset:2dvh 0 auto;width:96vw;margin:auto;height:95dvh;max-height:95dvh}
