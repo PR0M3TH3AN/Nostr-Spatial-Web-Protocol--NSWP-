@@ -28,6 +28,9 @@ export const roomLightPars = (roomTour?"\n#define FG_TOUR_LIGHT\n":"") + roomGla
 uniform highp sampler2D fgRoomDepth;
 uniform mat4 fgRoomInverse;
 uniform vec3 fgRoomHeld[${roomSlots}];
+#ifdef FG_TOUR_LIGHT
+uniform vec4 fgRoomGain;
+#endif
 uniform vec4 fgRoomBulbs[${roomSlots}];
 uniform vec3 fgRoomU,fgRoomV,fgRoomAxis,fgRoomCentre;
 uniform bool fgRoomOn,fgRoomDay,fgRoomCapture;
@@ -253,12 +256,13 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
     int index=info.x+(face*info.y+base.y)*info.y+base.x;
     vec4 first=texelFetch(fgRoomDepth,fgRoomAddress(index),0);
     float a0=fgRoomCompare(first,info.y,base,face,d,depth,n);
-    if(info.y!=${roomFace} && first.r>.25)return a0;
+    float gain=fgRoomGain[slot];
+    if(info.y!=${roomFace} && first.r>.25)return a0*gain;
     vec2 f=uv-vec2(base);
     float a1=fgRoomTap(info,base+ivec2(1,0),face,d,depth,n);
     float b0=fgRoomTap(info,base+ivec2(0,1),face,d,depth,n);
     float b1=fgRoomTap(info,base+ivec2(1),face,d,depth,n);
-    return mix(mix(a0,a1,f.x),mix(b0,b1,f.x),f.y);
+    return gain*mix(mix(a0,a1,f.x),mix(b0,b1,f.x),f.y);
     #else
     ivec2 i0,i1,i2,i3;
     vec4 weights;
@@ -319,6 +323,9 @@ export class RoomLight {
   detail=true;
   private nextTourJob=0;
   private tourWaiting=false;
+  private ramp=new Float32Array(roomSlots).fill(1);
+  private rampTime=0;
+  private fading=false;
   private active=false;
   private indirect=false;
   private experiment?:boolean;
@@ -389,6 +396,7 @@ export class RoomLight {
     fgRoomHalf:{value:Array.from({length:roomSlots},()=>new T.Vector4())},
     fgRoomFaces:{value:Array.from({length:roomSlots},()=>new T.Vector2())},
     fgRoomHeld:{value:Array.from({length:roomSlots},()=>new T.Vector3())},
+    fgRoomGain:{value:new T.Vector4(1,1,1,1)},
     fgRoomBulbs:{value:Array.from({length:roomSlots},()=>new T.Vector4(0,0,0,0))},
   };
   private worker?:Worker;
@@ -415,7 +423,7 @@ export class RoomLight {
   private lastCapture=-Infinity;
   get ready(){
     const u=this.uniforms,live=this.live;
-    return !this.tourWaiting && !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
+    return !this.tourWaiting && !this.fading && !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
       (!live.holdField || this.lastFrame-this.motionStart>=600) &&
       (!live.fit || u.fgRoomDetail.value.x===1) && u.fgRoomDetail.value.y===1 &&
       !!live.bounce===this.bounce && (!this.enabled||u.fgRoomOn.value) && (!this.bounce||u.fgRoomIndirect.value);
@@ -423,7 +431,10 @@ export class RoomLight {
 
   private firstLight=0;
   private release(){
-    this.tourWaiting=false;
+    this.tourWaiting=this.fading=false;
+    this.nextTourJob=this.rampTime=0;
+    this.ramp.fill(1);
+    this.uniforms.fgRoomGain.value.setScalar(1);
     this.uniforms.fgRoomFade.value=0;
     this.lastCapture=-Infinity;
     this.worker?.terminate();
@@ -465,6 +476,7 @@ export class RoomLight {
 
   private sameField(request:RoomJob) {
     const old=this.live;
+    if(request.staticRoom && request.holdField && request.bounce && old?.bounce===request.bounce)return true;
     return old && request.bounce && old.bounce===request.bounce && request.host===old.host &&
       (request.holdField || (!old.holdField && old.gates===request.gates && old.glass===request.glass)) && old.sun===request.sun &&
       request.lamps.every((lamp,i)=>roomSameLamp(old.lamps[i],lamp));
@@ -721,6 +733,13 @@ export class RoomLight {
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
+    this.update(b,fx,eye,model);
+    // Lookup and collection can span several frames. Always match the
+    // current Three light on those frames, even while its atlas is stale.
+    if(roomTour && this.live)this.syncSlots(b,model,this.live);
+  }
+
+  private update(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
     const u=this.uniforms, sources=b.coatings.shade.contacts.sources;
     if(!this.running || !sources.length || b.state.atmosphere?.space){
       if(this.worker || this.gathering)this.release();
@@ -817,7 +836,7 @@ export class RoomLight {
     // Only allocate a job when the inputs change. At rest there is no
     // serialization, postMessage or upload. Ignore the bulb's gain ramp.
     const lights=b.roomLamps, last=this.wanted;
-    let moved=last?.lamps.length!==lights.length;
+    let moved=last?.lamps.length!==lights.length, handover=false;
     let nearest=-1,best=Infinity;
     for(let i=0;i<lights.length;i++){
       const light=lights[i], a=this.lamps[i];
@@ -827,6 +846,7 @@ export class RoomLight {
         const d=light.position.distanceToSquared(eye)*(last?.focus===i ? .92 : 1);
         if(d<best){best=d;nearest=i;}
       }
+      if(roomTour && last && a[3] && (!last.lamps[i]?.[3] || last.owners?.[i]!==b.roomOwners[i]))handover=true;
       if(!roomSameLamp(last?.lamps[i],a) || last?.owners?.[i]!==b.roomOwners[i])moved=true;
     }
     const light=b.roomSun;
@@ -853,11 +873,14 @@ export class RoomLight {
     const changed=!last || moved || bounce!==last.bounce || sun!==last.sun ||
       this.gates!==last.gates || this.glass!==last.glass || last.focus!==focus ||
       last.host!==this.host || holdField!==last.holdField;
-    this.tourWaiting=roomTour && !!last && changed && (!!this.pending || now<this.nextTourJob);
+    this.tourWaiting=roomTour && !!last && changed && (!!this.pending || (!handover && now<this.nextTourJob));
     if(changed && !this.tourWaiting){
       const lamps=this.lamps.slice(0,lights.length).map((a):RoomLamp=>[...a]);
       const fit=this.detail && sun && this.bounds ? roomFit(sun,this.bounds) : undefined;
-      this.wanted={room:++this.sequence,staticRoom:roomTour,fit,focus,holdField,host:this.host,interior:this.bounds,glass:this.glass,structureCount:sources.length,boxes,colors:this.colors,bounce,gates:this.gates,lamps,sun,owners:Array.from(b.roomOwners)};
+      // Don't strand a newly occupied slot behind another diffuse solve.
+      // Keep the installed field until the handover has stopped changing.
+      const carry=handover && bounce && !boxes ? this.live?.bounce : undefined;
+      this.wanted={room:++this.sequence,staticRoom:roomTour,fit,focus,holdField:!!carry || holdField,host:this.host,interior:this.bounds,glass:this.glass,structureCount:sources.length,boxes,colors:this.colors,bounce:carry??bounce,gates:this.gates,lamps,sun,owners:Array.from(b.roomOwners)};
     }
     const wanted=this.wanted!;
     // Hand over through the shared lattice while the next job runs.
@@ -892,16 +915,38 @@ export class RoomLight {
     u.fgRoomIndirect.value=this.bounce && !!this.live.bounce;
     const before=this.live;
     u.fgRoomDay.value=!!sun && !!before.sun;
+    if(!roomTour)this.syncSlots(b,model,before);
+  }
+
+  private syncSlots(b:Blockout,model:T.Group,before:RoomJob){
+    const u=this.uniforms, lights=b.roomLamps;
+    const now=roomTour?performance.now():0;
+    const dt=Math.max(0,Math.min(50,now-this.rampTime));
+    this.rampTime=now;
+    this.fading=false;
     // An edited lamp keeps its last complete pose and depth together.
     // A reassigned slot must wait for its own shadow.
     u.fgRoomBulbs.value.forEach((v,i)=>{
       const next=i<lights.length?this.lamps[i]:undefined, old=before.lamps[i];
+      if(roomTour && next){
+        const light=lights[i];
+        light.position.toArray(next);
+        next[3]=light.visible && light.intensity ? Math.round(light.distance/model.scale.x*1000)/1000 : 0;
+      }
       if(!next?.[3])v.set(0,0,0,0);
       else if(roomSameLamp(old,next))v.set(next[0],next[1],next[2],1);
       else if(old?.[3] && before.owners?.[i]===b.roomOwners[i]){
         u.fgRoomHeld.value[i].fromArray(old).applyMatrix4(model.matrixWorld);
         v.set(next[0],next[1],next[2],2);
       }else v.set(next[0],next[1],next[2],-1);
+      if(roomTour){
+        // The fixture's gain may already be full by the time its depth
+        // arrives. Fade from zero there, without lifting other shadows.
+        if(v.w<=0)this.ramp[i]=0;
+        else this.ramp[i]=Math.min(1,this.ramp[i]+dt/300);
+        u.fgRoomGain.value.setComponent(i,T.MathUtils.smoothstep(this.ramp[i],0,1));
+        if(v.w!==0 && this.ramp[i]<1)this.fading=true;
+      }
     });
   }
 }

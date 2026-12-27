@@ -92,3 +92,25 @@ it("leaves furniture in the tour lamp atlas and keeps the full layout separately
   expect(tour.compact[3]).toBe(0);
   expect(Buffer.compare(tour.pixels,full.pixels)).not.toBe(0);
 });
+
+it("caches single planes and empty squares but filters both edges of a caster",()=>{
+  const {start,size}=roomLayout(0,0),mid=(size-1)/2;
+  const job:RoomJob={room:1,focus:0,staticRoom:true,gates:[],lamps:[[0,0,0,6]],
+    boxes:Float32Array.from([0,0,2,1,1,.05,1,0, 2,0,0,.05,1,1,1,0, 0,-2,0,1,.05,1,1,0])};
+  const {pixels:p}=new RoomRaster().draw(job);
+  const at=(face:number,x=mid,y=mid)=>4*(start+(face*size+y)*size+x);
+  for(const [face,axis] of [[0,1],[3,2],[4,3]]){
+    const i=at(face);
+    expect(p[i]>>6).toBe(axis);
+    expect(((p[i]&63)*256+p[i+1])/512).toBeCloseTo(1.95,2);
+  }
+  expect(p[at(4,6)]).toBe(255);
+  for(const x of [22,71]){
+    const i=at(4,x);
+    expect(p[i]>>6).toBe(0);
+    const lit=(j:number)=>Number(p[j+2]===255);
+    const filter=(t:number)=>lit(i)*(1-t)+lit(i+4)*t;
+    expect(filter(.25)).toBe(x===22?.75:.25);
+    expect(filter(.75)).toBe(x===22?.25:.75);
+  }
+});
