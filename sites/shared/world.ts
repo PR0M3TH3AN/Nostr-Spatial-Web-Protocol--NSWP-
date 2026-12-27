@@ -1773,11 +1773,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A row to type in, and the chat panel, ask for words on the headset's own keyboard (panels, below).
   const palette = (section: string) => section === "forge" && controls.menuOf === "world" && !!handle.xrEditor?.();
   const paletteOpen = (): boolean => xrConsole.open && palette(xrConsole.section);
+  // Worlds shares the wrist's slider capture. It remains modal, so a
+  // press beside the panel never becomes an edit to the open landscape.
+  const wristSheet = (section: string) => palette(section) ||
+    (cfg.site === "forge" && section === "my-worlds" && controls.menuOf === "world" && !!handle.xrEditor?.());
   const toolActive = () => {
     const mode = handle.xrEditor?.();
     return mode === "tool" || mode === "overview";
   };
-  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: palette, reading: () => [...signs, ...readables], ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
+  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: wristSheet, reading: () => [...signs, ...readables], ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
   scene.add(xrConsole.group);
   /** "Your look"'s body beside the headset's menu, where this page offers the editor (a trial's, for now). */
   let lookBeside: LookBeside | null = null;
@@ -2341,7 +2345,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const drag = sliderDrag;
     if (!drag) return;
     if (release || !renderer.xr.isPresenting || !drag.pose.visible || crossing.state !== "none" ||
-        !paletteOpen() || panels?.keyboard.open || panels?.library.showing) {
+        !xrConsole.open || !wristSheet(xrConsole.section) || panels?.keyboard.open || panels?.library.showing) {
       sliderDrag = undefined;
       if (!release) return;
     }
@@ -2546,6 +2550,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
+  /** A key is down that walks the intense way, where all four arrows do (fps.ts, `heldKey`). */
+  const walksIntense = () => ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k));
   /** A touch screen's stick and buttons, made once the room's play is (touch-pad.ts); up while a place's pad is taken. */
   let touchPad: TouchPad | null = null;
   const stride = new THREE.Vector3();
@@ -3469,7 +3475,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         else if (hypot(sitting.place.at[0] - x, sitting.place.at[2] - z) > 0.5) leftSeat();
       }
       // Moving the intense way, the keys walk through its own code: a sitter is stood up first.
-      if (sitting.place && fps?.enabled && ["KeyW", "KeyS", "KeyA", "KeyD"].some((k) => keys.has(k))) sitting.standUp();
+      if (sitting.place && fps?.enabled && walksIntense()) sitting.standUp();
       // Its row comes and goes as a free seat is near.
       const shows = !sitting.place && !!nearFree();
       if (shows !== seatRowShows) {
@@ -3632,6 +3638,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         } else if (activeFps) {
           pointer.set(0, 0);
           dragLook.update(dt, { walking: false, active: false });
+          // "Sit" pressed on the bar this way of moving: the kit walks them to the seat, the mouse still looking round.
+          // Their own keys put it aside, as they do the casual way.
+          if (sitting.going) {
+            if (walksIntense()) {
+              sitting.going = null;
+              stroll.stop();
+            } else stroll.update(dt);
+          }
         } else {
           walk(dt);
           stroll.update(dt);

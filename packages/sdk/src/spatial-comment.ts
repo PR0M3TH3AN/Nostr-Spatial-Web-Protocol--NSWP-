@@ -59,7 +59,7 @@ export const COMMENT_SAID = {
   notTaken: "No relay took it. Try again in a moment.",
   unreadable: "This comment can't be sent from here.",
   changed: "You signed in as someone else. Press Send again.",
-  noWindow: "The window couldn't be opened. Allow this site to open windows, and press again.",
+  noWindow: "Your browser held the window back. Allow windows for this site, then press Send again.",
 } as const;
 
 const commentNo = (said: string): CommentSent => ({ ok: false, said });

@@ -200,12 +200,14 @@ try {
   else step("NSWP: tests", () => run("npm", ["test"], root));
   step("NSWP: build", () => run("npm", ["run", "build"], root));
   step("NSWP: the engine script is what the source builds", () => run("npm", ["run", "engine:check"], root));
-  step("BitPortal: types, tests, vendored files", () => {
+  step("BitPortal: types, vendored files", () => {
     run("npm", ["run", "typecheck"], portal);
-    run("npm", ["test"], portal);
     run("npm", ["run", "vendor:check"], portal);
   });
+  // Built before its tests, as in its own gate: they end with a look at the built page, which wants a build newer than
+  // the code (kit 0.184.0 stopped here). So the build that is looked at is the one deployed below.
   step("BitPortal: build", () => run("npm", ["run", "build"], portal));
+  step("BitPortal: tests", () => run("npm", ["test"], portal));
   step("The Foundry: exported from Godot", () => run("npm", ["run", "build:godot"], root));
   // The Starter Home is the template itself, as someone starting from it gets it, with this demo's own files.
   work = mkdtempSync(join(tmpdir(), "starter-home-"));

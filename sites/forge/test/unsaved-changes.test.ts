@@ -19,7 +19,7 @@ type Row = { world: string; root: string; name: string; parent: string | null; d
 const kept = (prefix = mine): Row[] => JSON.parse(small.raw.get(prefix + "library") ?? '{"rows":[]}').rows ?? [];
 const said = (page: Page) => page.f.keeping.said() as { name: string; line: string };
 const offered = (page: Page) => (page.f.startOffer.visible() ? page.f.startOffer.name() : "");
-const listed = (page: Page) => page.until(() => /account revisions/.test(page.line()));
+const listed = (page: Page) => page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
 
 /** A stroke, written down as the Forge does after each one. */
 async function draw(page: Page, n: number) {
@@ -54,7 +54,7 @@ test("Harbor comes back as Harbor, with changes that aren't in the account, and 
   expect(offered(page)).toBe("Harbor");
   await goOn(page, 2);
   expect(said(page).name).toBe("Harbor");
-  expect(await page.until(() => /^In your account as of .+, the rest in this browser$/.test(said(page).line)), said(page).line).toBe(true);
+  expect(await page.until(() => said(page).line === "New changes only on this device"), said(page).line).toBe(true);
   expect(kept()).toHaveLength(2);
   expect(kept().find((r) => r.count === 2)).toMatchObject({ world: before!.world, name: "Harbor", parent: before!.root });
   expect(kept().find((r) => r.count === 2)!.event).toBeUndefined();
@@ -80,11 +80,38 @@ test("a later Harbor from another device: both stay, and the drawing doesn't cou
   expect(await page.until(() => offered(page) === "Harbor")).toBe(true);
   await listed(page);
   await goOn(page, 2);
-  expect(await page.until(() => said(page).line === "Changed here and on another device"), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(await page.until(() => said(page).line === "Changed on two devices"), JSON.stringify([said(page), page.said])).toBe(true);
   expect(kept().find((r) => r.count === 2)!.parent).toBe(rows[0]!.root);
-  page.f.keeping.press("open-account");
+  page.f.keeping.press("see-other");
   expect(await page.until(() => page.f.strokes === 4)).toBe(true);
   expect(kept().some((r) => r.count === 2 && r.name === "Harbor")).toBe(true);
+}, 60_000);
+
+test("a comment on a saved world still stands there after a drawing on it comes back", async () => {
+  const { Notebook } = await import("../src/comment-book.js"), { viewpoint } = await import("../src/comments.js"), T = await import("three");
+  const { device } = await import("../src/device.js"), near = (await import("../src/device.js")).near;
+  const book = (page: Page) => new Notebook(near, page.f.prefix, page.root(), page.f.reviewWorld(), { versions: page.f.reviewAbout().versions.map((v: Row) => v.root) });
+  let page = await saved("Harbor", 1);
+  book(page).append({ mode: "surface", pointsMm: [[12, 55, 197]] }, viewpoint(new T.Group(), new T.PerspectiveCamera(), true), "Amber");
+  book(page).save("Build a hut here.");
+  await draw(page, 2);
+  expect(device.getItem(mine + "last")).toBe(page.root());
+  page = await again();
+  expect(await page.until(() => offered(page) === "Harbor")).toBe(true);
+  await listed(page);
+  await goOn(page, 2);
+  expect(book(page).saved.map((c) => c.text)).toEqual(["Build a hut here."]);
+}, 60_000);
+
+test("where an agent was building, that world opens by itself, also when another device has a later one", async () => {
+  let page = await saved("Harbor", 1);
+  await draw(page, 2);
+  const { Cloud } = await import("../src/cloud.js"), cloud = new Cloud(signer as any), rows = await cloud.index(), theirs = strokes(4), root = page.root(), world = rows[0]!.world;
+  await cloud.save({ recipe: theirs, info: { world: "b".repeat(24), root: await stateRoot(theirs), name: "Orchard", seed: 5, parent: null, date: Date.now() + 1000, thumb: thumbnail([]), count: 4 } } as any, rows);
+  page = await again();
+  page.f.guest = { waitsIn: (r: string, w: string) => r === root || w === world };
+  expect(await page.until(() => page.f.strokes === 2), JSON.stringify([offered(page), page.said, page.warned])).toBe(true);
+  expect(page.f.reviewWorld()).toBe(world);
 }, 60_000);
 
 for (const why of ["gone from this device", "damaged", "deleted"]) test("the version it came from is " + why + ": a world of its own, and nothing is lost", async () => {

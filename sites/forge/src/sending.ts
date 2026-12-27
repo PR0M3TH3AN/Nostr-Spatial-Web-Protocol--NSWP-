@@ -22,6 +22,8 @@ export type Sending = {
   drafts?: string[];
 };
 export type Wanted = { info: Revision; over: string[] };
+/** No relay of the account answered. */
+export const UNREACHED = "Your account can't be reached right now. Try again.";
 /** Not finished, and worth another try by itself: a relay was slow or silent, or BitLogin takes no more this minute. */
 export class Late extends Error {
   /** `after`: when it can go on, in ms, where that is known. */
@@ -83,6 +85,10 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/** Its world was deleted after this save was made (`at`): it never undoes that by itself. They are asked. */
+export class Since extends Newer {
+  constructor(readonly at: number) { super("This world was deleted since."); }
+}
 /**
  * Why a save that failed waits. It leaves the list only when it is in the account, was deleted, or was read and is damaged;
  * where another device's save is newer (nothing here) it is noted as one that stayed. Whatever else went wrong, it waits.
@@ -225,6 +231,8 @@ export class Round {
     else this.inside++, how === "public" && this.public.push(name);
     return true;
   }
+  /** While one is being saved: how many wait behind it. Nothing for the last one. */
+  get behind() { const n = this.open.size - 1; return n > 0 ? n + (n === 1 ? " more world" : " more worlds") + " after it." : ""; }
   /** Every world had its turn. One without room is tried again later. */
   get over() { return !this.open.size; }
   get done() { return this.over && !this.noRoom.size; }

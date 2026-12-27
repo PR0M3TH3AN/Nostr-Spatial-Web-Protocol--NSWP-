@@ -117,6 +117,11 @@ export class Handles {
     if(typeof side==="number" && side<0)return this.blue;
     return this.sides[i] === "turn" ? this.lilac : this.sides[i] === "up" ? this.mint : this.amber;
   }
+  /** The same reach as `hit`, and nothing lit. */
+  meets(ray: THREE.Ray) {
+    for (let i = 0; i < this.sides.length; i++) if (ray.distanceSqToPoint(this.points[i]) < (this.radius * 1.65) ** 2) return true;
+    return false;
+  }
   hit(ray: THREE.Ray, out: THREE.Vector3) {
     let best = (this.radius * 1.65) ** 2, next = -1;
     for (let i = 0; i < this.sides.length; i++) {

@@ -35,6 +35,7 @@ export const text = (v: unknown) => JSON.stringify(v, (_, o) => (o && typeof o =
 
 const equal = (a: unknown, b: unknown) => a === b || (typeof a === "object" && typeof b === "object" && text(a) === text(b));
 export function same(a: Content, b: Content) {
+  if (a === b) return true;
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => equal(a[k], b[k]));
 }
@@ -84,6 +85,8 @@ export class Names {
   followAll(before: Recipe, after: Recipe, tag: string) {
     for (const sort of allSorts) this.match(listOf(before, sort), listOf(after, sort), tag);
   }
+  /** A name it had on an earlier page. */
+  call(piece: object, name: string) { this.give(piece, name); }
   private give(piece: object, name: string) { this.names.set(piece, name); }
 
   /** Another world: its pieces are new ones, whatever they look like. */

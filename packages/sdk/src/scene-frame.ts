@@ -82,11 +82,16 @@ function hookScene(scene: THREE.Scene, key: "onBeforeRender" | "onAfterRender", 
 }
 
 const ended = new WeakMap<THREE.Scene, SceneFrame[]>();
+/** What is to hear of a real drawing only (`onSceneDrawn`). */
+const drawnOnly = new WeakSet<SceneFrame>();
 
-/** What the kit runs before and after `scene` is drawn, now: for making it all ready before its first frame (warm.ts). */
+/**
+ * What the kit runs before and after `scene` is drawn, now: for making it all ready before its first frame (warm.ts).
+ * Without what only wants to know of a drawing (`onSceneDrawn`): there is none then.
+ */
 export const sceneFrames = (scene: THREE.Scene): { before: readonly SceneFrame[]; after: readonly SceneFrame[] } => ({
   before: [...(hooked.get(scene) ?? [])],
-  after: [...(ended.get(scene) ?? [])],
+  after: (ended.get(scene) ?? []).filter((run) => !drawnOnly.has(run)),
 });
 
 /**
@@ -95,4 +100,10 @@ export const sceneFrames = (scene: THREE.Scene): { before: readonly SceneFrame[]
  */
 export function onSceneFrameEnd(scene: THREE.Scene, run: SceneFrame): void {
   hookScene(scene, "onAfterRender", ended, run);
+}
+
+/** The same for what only watches for a picture (how long an arrival takes): never run where nothing was drawn. */
+export function onSceneDrawn(scene: THREE.Scene, run: SceneFrame): void {
+  drawnOnly.add(run);
+  onSceneFrameEnd(scene, run);
 }

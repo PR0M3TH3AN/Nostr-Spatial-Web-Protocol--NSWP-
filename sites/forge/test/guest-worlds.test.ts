@@ -33,7 +33,7 @@ test("a guest with two worlds signs in: My Worlds tells of them, and nothing goe
   const page = await open(empty, true);
   expect(await page.until(() => page.all().some((l) => l.startsWith("Island ·")))).toBe(true);
   page.signIn();
-  expect(await page.until(() => /account revisions/.test(page.line()))).toBe(true);
+  expect(await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()))).toBe(true);
   expect(await page.until(() => page.all().some((l) => /before you signed in|Island/.test(l)), 1500)).toBe(true);
   expect(head(island)).toBeUndefined();
   expect(account.asks).toEqual([]);
@@ -42,7 +42,7 @@ test("a guest with two worlds signs in: My Worlds tells of them, and nothing goe
 const guestShelf = () => JSON.parse(small.raw.get("forge:library") ?? "null"), brought = () => JSON.parse(small.raw.get("forge:brought") ?? "[]");
 const signedIn = async (page: Awaited<ReturnType<typeof open>>) => {
   page.signIn();
-  expect(await page.until(() => /account revisions/.test(page.line()))).toBe(true);
+  expect(await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()))).toBe(true);
 };
 const tiles = (page: Awaited<ReturnType<typeof open>>) => [0, 1, 2, 3].map((i) => page.label("fg-before-" + i).split(" ·")[0]).filter(Boolean);
 
@@ -117,7 +117,7 @@ test("a ground that an address made isn't: nobody built on it", async () => {
   for (const [start, late] of [[seeded, false], [empty, true]] as const) {
     const page = await open(start, late);
     if (late) { await page.until(() => page.label("fg-save")); await page.until(() => false, 300); await signedIn(page); }
-    await page.until(() => /account revisions/.test(page.line()));
+    await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()));
     await page.until(() => page.label("fg-guest-line"), 600);
     expect(page.label("fg-guest-line")).toBe("");
     expect(guestShelf()).toBeNull();
@@ -130,7 +130,7 @@ test("brought along, and gone on with as a guest: the next version; gone on with
   const bring = async () => {
     const page = await open(empty);
     // The row is there once the page has read the account's list.
-    expect(await page.until(() => /account revisions/.test(page.line()) && page.label("fg-guest-look"))).toBe(true);
+    expect(await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()) && page.label("fg-guest-look"))).toBe(true);
     await page.press("fg-guest-look");
     await page.press("fg-bring-yes");
     return page;
@@ -159,7 +159,7 @@ test("no copy that can be read again, or no list from the account: nothing count
   left([island, harbor]);
   small.raw.set("forge:" + island.info.root, recipeText(strokes(7)));
   let page = await open(empty);
-  await page.until(() => /account revisions/.test(page.line()) && page.label("fg-guest-look"));
+  await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()) && page.label("fg-guest-look"));
   await page.press("fg-guest-look");
   await page.press("fg-bring-yes");
   expect(await page.until(() => head(harbor) === harbor.info.root)).toBe(true);
@@ -237,7 +237,7 @@ for (const why of ["QuotaExceededError", "SecurityError"]) test("this browser do
   const set = localStorage.setItem.bind(localStorage), full = vi.spyOn(localStorage, "setItem").mockImplementation((k, v) => { if (k === "forge:brought") throw new DOMException("The browser said no.", why); set(k, v); });
   try {
     const page = await open(empty);
-    await page.until(() => /account revisions/.test(page.line()) && page.label("fg-guest-look"));
+    await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line()) && page.label("fg-guest-look"));
     await page.press("fg-guest-look");
     await page.press("fg-bring-yes");
     expect(await page.until(() => [0, 1, 2, 3].some((i) => page.label("fg-tile-" + i).startsWith("Island copy ·")))).toBe(true);

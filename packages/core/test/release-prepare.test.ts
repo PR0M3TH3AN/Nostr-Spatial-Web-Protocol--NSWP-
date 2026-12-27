@@ -2,10 +2,13 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error a plain script, with no types of its own
 import { cutVersion, nextVersion, notePlugin, stampPlugin } from "../../../scripts/release-prepare.mjs";
+// @ts-expect-error a plain script, with no types of its own
+import { firstVisitSaid, weighFirstVisit } from "../../../scripts/first-visit.mjs";
 
 /**
  * `npm run release:prepare` does everything of a release up to the deploy (docs/backlog/one-command-release.md), and
@@ -72,6 +75,11 @@ elif [ "$cmd" = gh ]; then
     "pr create") say 'https://github.example/pull/1' ;;
     "pr view") if has state,mergeCommit "$@"; then say '{"state":"MERGED","mergeCommit":{"oid":"${SHA}"}}'; else printf '{"mergeable":"%s","headRefOid":"%s","state":"OPEN"}\\n' "\${MERGEABLE-MERGEABLE}" "\${HEAD_SEEN-${SHA}}"; fi ;;
   esac
+elif [ "$cmd" = npm ] && [ "$*" = "run build" ] && [ -n "\${PORTAL_BUILDS-}" ] && [ "\${PWD##*/}" = bitportal ]; then
+  # BitPortal's page and its one script: its own size, and what the kit vendored into it brings.
+  mkdir -p dist/walk/cyberspace
+  printf '<script type="module" src="/walk.js"></script>' > dist/walk/cyberspace/index.html
+  if [ -f dist/walk.js ]; then cp '${join(dir, "new.js")}' dist/walk.js; else cp '${join(dir, "old.js")}' dist/walk.js; fi
 elif [ "$cmd" = npm ] && [ "$*" = "run check" ]; then
   if [ -n "\${CHECK_SAYS+x}" ]; then say "$CHECK_SAYS"; else say 'check: all as the template has it'; fi
 fi
@@ -81,6 +89,10 @@ fi
     writeFileSync(join(bin, cmd), `#!/bin/sh\nexec /bin/sh "${join(bin, "stand.sh")}" ${cmd} "$@"\n`);
     chmodSync(join(bin, cmd), 0o755);
   }
+  // Letters gzip can't shorten much: one in sixteen different each time, so half a byte each.
+  const noise = (n: number) => `export const x = "${Array.from({ length: n }, (_, i) => ((Math.imul(i + 1, 2654435761) >>> 13) % 16).toString(16)).join("")}";`;
+  writeFileSync(join(dir, "old.js"), noise(20_000));
+  writeFileSync(join(dir, "new.js"), noise(60_000));
   const go = (args: string[], env: Record<string, string> = {}) => {
     const ran = spawnSync(process.execPath, [join(root, "scripts", "release-prepare.mjs"), ...args], {
       cwd: root,
@@ -122,7 +134,7 @@ describe("npm run release:prepare", () => {
 
     const merge = place("merge").go([], { FAIL_AT: "gh pr merge" });
     expect(merge.status).toBe(1);
-    expect(merge.asked.some((l) => l.startsWith("npm run vendor") || l.startsWith("git pull") || l.startsWith("npm run release:all"))).toBe(false);
+    expect(after(merge.asked, "gh pr merge").some((l) => l.startsWith("npm run vendor") || l.startsWith("git pull") || l.startsWith("npm run release:all"))).toBe(false);
 
     const vendor = place("vendor").go([], { FAIL_AT: "npm run vendor -- --only nswp" });
     expect(vendor.status).toBe(1);
@@ -154,12 +166,54 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(r.left).toEqual([]);
   }, 90_000); // it spawns the script, as its neighbours do: 5 s timed out at load 11 and stopped kit 0.115.0's deploy
 
+  it("runs BitPortal's own check of the menu's rows first: a row it hasn't decided on stops it before anything is cut", () => {
+    const good = place("rows-known").go([]);
+    expect(good.status).toBe(0);
+    expect(good.out).toContain("BitPortal has decided on every row of the kit's menu");
+    // With the kit as main has it, and before the version is built, gated or pushed. Then once more, from the merge.
+    const row = good.asked.findIndex((l) => l === "npm exec -- vitest run test/exact-press.test.ts");
+    const vendored = good.asked.flatMap((l, i) => (l === "npm run vendor -- --only nswp" ? [i] : []));
+    expect(vendored).toHaveLength(2);
+    expect(vendored[0]).toBeLessThan(row);
+    expect(row).toBeLessThan(good.asked.indexOf("npm run gate"));
+    expect(vendored[1]).toBeGreaterThan(good.asked.findIndex((l) => l.startsWith("gh pr merge")));
+
+    for (const args of [[], ["--dry-run"]]) {
+      const r = place(`rows-new-${args.length}`).go(args, { FAIL_AT: "npm exec -- vitest run test/exact-press.test.ts" });
+      expect(r.status).toBe(1);
+      expect(r.out).toContain("src/shared/exact-press.ts");
+      expect(r.out).toContain("Nothing was cut");
+      expect(after(r.asked, "npm exec -- vitest run test/exact-press.test.ts").filter((l) => !l.startsWith("git worktree remove") && !l.startsWith("git branch -D"))).toEqual([]);
+      expect(r.asked.some((l) => l.startsWith("npm run gate") || l.startsWith("git commit") || l.startsWith("git push") || l.startsWith("gh "))).toBe(false);
+      expect(r.left).toEqual([]);
+    }
+  }, 90_000);
+
+  it("says how much more code a first visit downloads, before anything is cut, and never stops for it", () => {
+    const r = place("visit").go(["--dry-run"], { PORTAL_BUILDS: "1" });
+    expect(r.status).toBe(0);
+    expect(r.out).toMatch(/BitPortal's first visit downloads \d+ KB of code, \d+ KB more than with the kit it has \(\d+ KB\)/);
+    const [was, now] = r.asked.flatMap((l, i) => (l === "npm run build" ? [i] : []));
+    const vendored = r.asked.indexOf("npm run vendor -- --only nswp");
+    expect(was).toBeLessThan(vendored);
+    expect(now).toBeGreaterThan(vendored);
+    expect(now).toBeLessThan(r.asked.indexOf("npm run gate"));
+    // Nothing built to weigh: said, and the release goes on. A BitPortal that doesn't build with this kit stops it.
+    const none = place("visit-none").go(["--dry-run"]);
+    expect(none.status).toBe(0);
+    expect(none.out).toContain("how much a first visit grows couldn't be told");
+    const broken = place("visit-broken").go([], { FAIL_AT: "npm run build" });
+    expect(broken.status).toBe(1);
+    expect(broken.asked.some((l) => l.startsWith("npm run gate") || l.startsWith("git push") || l.startsWith("gh "))).toBe(false);
+  }, 90_000);
+
   it("merges nothing when GitHub shows another commit, a conflict, or never shows it mergeable", () => {
     for (const env of [{ HEAD_SEEN: "b".repeat(40) }, { MERGEABLE: "CONFLICTING" }, { MERGEABLE: "UNKNOWN" }]) {
       const r = place(`pr-${Object.values(env)[0]!.slice(0, 6)}`).go([], env);
       expect(r.status).toBe(1);
       expect(r.out).toContain("Nothing was merged");
-      expect(r.asked.some((l) => l.startsWith("gh pr merge") || l.startsWith("npm run vendor"))).toBe(false);
+      expect(r.asked.some((l) => l.startsWith("gh pr merge"))).toBe(false);
+      expect(after(r.asked, "gh pr create").some((l) => l.startsWith("npm run vendor"))).toBe(false);
     }
   }, 90_000);
 
@@ -185,7 +239,10 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(r.out).toContain("Kit 0.83.0 -> 0.83.1");
     expect(r.out).toContain("would run: git push -u origin kit-0.83.1");
     expect(r.asked.some((l) => l.startsWith("npm run gate"))).toBe(true);
-    expect(r.asked.some((l) => l.startsWith("git push") || l.startsWith("gh ") || l.startsWith("git pull") || l.startsWith("npm run vendor") || l.startsWith("npm run release:all"))).toBe(false);
+    expect(r.asked.some((l) => l.startsWith("git push") || l.startsWith("gh ") || l.startsWith("git pull") || l.startsWith("npm run release:all"))).toBe(false);
+    // BitPortal's kit is vendored once, for its check of the rows, and never for a commit.
+    expect(r.asked.filter((l) => l.startsWith("npm run vendor"))).toHaveLength(1);
+    expect(after(r.asked, "npm run gate").some((l) => l.startsWith("npm run vendor"))).toBe(false);
     expect(r.left).toEqual([]);
   }, 90_000);
 
@@ -216,6 +273,34 @@ export function sdkEntries(exported) { const unknown = Object.keys(exported).fil
     expect(r.status).toBe(1);
     expect(r.asked.filter(Boolean)).toEqual([]);
   }, 90_000);
+});
+
+describe("the weight of a first visit", () => {
+  it("counts what the page's scripts import plainly, once each, and nothing that is fetched later", async () => {
+    const dist = join(base, "weigh");
+    mkdirSync(join(dist, "walk", "cyberspace"), { recursive: true });
+    mkdirSync(join(dist, "chunks"));
+    writeFileSync(join(dist, "walk", "cyberspace", "index.html"), '<script src="/early.js"></script><link rel="modulepreload" href="/chunks/a.js"><script type="module" src="/walk/main.js"></script><script src="https://elsewhere.example/x.js"></script>');
+    writeFileSync(join(dist, "early.js"), "window.early = 1;");
+    writeFileSync(join(dist, "walk", "main.js"), 'import { a } from "../chunks/a.js"; import "../chunks/b.js"; import("../chunks/later.js"); import("/shell/menu.js"); console.log(a);');
+    writeFileSync(join(dist, "chunks", "a.js"), "export const a = 1;");
+    writeFileSync(join(dist, "chunks", "b.js"), 'export { a } from "./a.js";');
+    writeFileSync(join(dist, "chunks", "later.js"), 'import "./only-later.js";');
+    writeFileSync(join(dist, "chunks", "only-later.js"), "window.later = 1;");
+    const before = readdirSync(dist);
+    const w = await weighFirstVisit(dist);
+    expect(w.files).toEqual(["chunks/a.js", "chunks/b.js", "early.js", "walk/main.js"]);
+    expect(w.bytes).toBe(w.files.reduce((n: number, f: string) => n + gzipSync(readFileSync(join(dist, f))).length, 0));
+    expect(readdirSync(dist)).toEqual(before);
+    await expect(weighFirstVisit(join(base, "nowhere"))).rejects.toThrow();
+  });
+  it("says it in words: more, less, or as before", () => {
+    const at = (kb: number) => ({ bytes: kb * 1024 });
+    expect(firstVisitSaid(at(1057.3), at(1037.6))).toBe("BitPortal's first visit downloads 1,057 KB of code, 19 KB more than with the kit it has (1,038 KB)");
+    expect(firstVisitSaid(at(1040), at(1057))).toContain("1,040 KB of code, 17 KB less than");
+    expect(firstVisitSaid(at(1040.2), at(1040))).toBe("BitPortal's first visit downloads 1,040 KB of code, as before");
+    expect(firstVisitSaid(at(900))).toBe("BitPortal's first visit downloads 900 KB of code");
+  });
 });
 
 describe("the kit's plugin cut for a kit", () => {
