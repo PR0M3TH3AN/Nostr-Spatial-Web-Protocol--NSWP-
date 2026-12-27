@@ -1,7 +1,7 @@
 import { landscapeWriter } from "./landscape-writer.js";
 import { panelLayout } from "./panel-layout.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
-import { studioPanel, studioGroups, studioButton, studioStyle } from "./studio-panel.js";
+import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
 import { heldPress } from "./held-press.js";
@@ -114,6 +114,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   close.textContent = "Done";
   close.setAttribute("aria-label", "Close");
   header.append(brand, heading, close);
+  const jump = studioJump(main,close);
   root.append(style, header, main, footer);
   document.body.append(host);
   // Reserve only the room occupied by live feedback. Keep messages readable
@@ -252,6 +253,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if(host.dataset.plants==="library"&&shelf===previous)shelfScroll=main.scrollTop;
   });
   const panelKey=()=>(focus??"")+talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
+    (f.panel==="studio" && f.bench?.importedHistory ? ":import" : "")+
     (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id+(f.pen.choosing?":who":""):"");
   const build = buildPanel(f, host, main, heading, render);
   function render() {
@@ -620,6 +622,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         if (compact && row.id === "fg-sculpt-curve" && !f.spherical) profileEditor();
       }
     }
+    jump(studio);
     if(plants)layoutPlants(main,page);
     build.arrange();
     if (compact && !plants && !build.compactPage) {

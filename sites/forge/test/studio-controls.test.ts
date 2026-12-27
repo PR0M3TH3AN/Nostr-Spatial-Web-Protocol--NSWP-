@@ -147,3 +147,13 @@ it("adapts imported movement and stretch to one reshape per gesture with point a
   const withAdapter = studioGroups([old,...rows.values()] as UiItemView[]);
   expect(withAdapter.flatMap(([,items])=>items)).not.toContain(old);
 });
+
+it("offers GLB entry near the top, keeps active mesh tools first and omits unavailable groups", () => {
+  const items = (...keys: string[]) => keys.map(key=>({id:"fg-studio-"+key} as UiItemView));
+  const standard = items("ruler","adjust-x","mesh-Object","save","import","import-files","example-tidekeeper");
+  const sections = (rows:UiItemView[]) => studioGroups(rows).map(([title])=>title);
+  expect(sections(standard)).toEqual(["","Import GLB","Transform","Mesh","Files"]);
+  expect(sections([...standard,...items("mesh-offset")])[1]).toBe("Mesh");
+  expect(sections(items("import-status","import-direction","import-paint","import-download")))
+    .toEqual(["","Transform","Paint & finish","Files"]);
+});

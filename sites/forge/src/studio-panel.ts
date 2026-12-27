@@ -4,7 +4,12 @@ import { numberGesture, studioSlider } from "./studio-controls.js";
 // Keep the selection above long tool lists, also on a narrow sheet. The
 // anchor uses the outline colour on the stand; cyan is the mesh highlight.
 export const studioStyle = `
-:host([data-studio]) main{scroll-padding-top:72px}
+:host([data-studio]) main{scroll-padding-top:76px}
+:host([data-studio]) header b{display:none}
+:host([data-studio]) header{gap:6px;padding-inline:9px}
+.studio-jump{width:7.5em;min-width:0;min-height:32px;background:#323232;color:inherit;border:1px solid #555;border-radius:5px;font:500 12px system-ui;color-scheme:dark}
+.studio-jump:focus-visible,:host([data-studio]) main h3:focus-visible{outline:2px solid white}
+@media(pointer:coarse){.studio-jump{min-height:44px}}
 :host([data-studio]) main h3{font:600 13px/1.4 system-ui;text-transform:none;letter-spacing:0;color:#ddd;border-top:1px solid #414141;padding:9px 0 3px;margin:9px 0 3px}
 :host([data-studio]) main>button,.studio-choice button,.studio-choice select,.studio-number input,.studio-number button{
   min-height:32px;border-radius:5px;font-size:12px;padding:4px 6px;box-sizing:border-box}
@@ -56,7 +61,7 @@ const groups = [
   ["Placement", /^(physics|place|turn|scale|recall|remove-last|version)$/],
   ["Hand grip", /^(held|handle|grip)$/],
   ["Account", /^(private|open|sync)$/],
-  ["Import", /^(import|import-files|example-tidekeeper)$/],
+  ["Import GLB", /^(import|import-files|example-tidekeeper)$/],
   ["Files", /^(import-(name|private|download|review|publish|cancel|keep|close)|title|terms|save|load|export|glb-note|cost|name|public|review|cancel)$/],
 ] as const;
 
@@ -67,6 +72,7 @@ export function studioGroups(items: UiItemView[]) {
   const order = groups.map(([title])=>title);
   // In element mode the local axis belongs before whole-part transforms.
   if (byId.has("mesh-offset")) [order[1],order[2]] = [order[2],order[1]];
+  else if (byId.has("import")) order.splice(1,0,...order.splice(order.indexOf("Import GLB"),1));
   const buckets = new Map<string, UiItemView[]>(order.map(title=>[title,[]]));
   for (const [id, item] of byId) {
     if (id.endsWith("-step-down") || id.endsWith("-step-up")) continue;
@@ -86,11 +92,44 @@ export function studioGroups(items: UiItemView[]) {
 export function studioButton(button: HTMLButtonElement, row: UiItemView) {
   const key = row.id.slice(10);
   button.toggleAttribute("data-mode", /^mesh-(Face|Edge|Object|Vertex)$/.test(key));
-  button.toggleAttribute("data-pair", /^(copy|delete|group-(root|up|enter|part|repeat-row|repeat-mirror)|mesh-(box|plane|Extrude|Inset|Bevel|flip|last|merge)|import-(undo|redo|brass|iron|porcelain))$/.test(key));
+  button.toggleAttribute("data-pair", /^(import-files|example-tidekeeper|copy|delete|group-(root|up|enter|part|repeat-row|repeat-mirror)|mesh-(box|plane|Extrude|Inset|Bevel|flip|last|merge)|import-(undo|redo|brass|iron|porcelain))$/.test(key));
   if (row.kind === "swatch" && key.startsWith("import-color-")) {
     button.style.borderLeft = "12px solid "+row.color;
     button.setAttribute("data-pair","");
   }
+}
+
+// Keep the destination list in the fixed header, outside the scrolling tools.
+// Only offer groups visible for the current mode. Tab continues from the heading.
+export function studioJump(main: HTMLElement, before: HTMLElement) {
+  const select = document.createElement("select");
+  select.className = "studio-jump";
+  select.setAttribute("aria-label","Jump to Studio section");
+  select.hidden = true;
+  before.before(select);
+  select.onchange = () => {
+    const index = select.selectedIndex - 2;
+    select.selectedIndex = 0;
+    if (index < 0) {
+      main.scrollTop = 0;
+      main.querySelector<HTMLElement>("button:not([hidden]),select,input")?.focus({preventScroll:true});
+      return;
+    }
+    const heading = main.querySelectorAll("h3")[index];
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:"start"});
+  };
+  return (studio: boolean) => {
+    select.hidden = !studio;
+    if (!studio) return;
+    const titles = [...main.querySelectorAll("h3")].map(h => h.textContent ?? "");
+    select.hidden = titles.length < 2;
+    select.replaceChildren(new Option("Jump to…"), new Option("Selection"), ...titles.map(t => new Option(t)));
+    select.options[0].disabled = true;
+    select.selectedIndex = 0;
+  };
 }
 
 type Run = (id: string, value: string) => void;
