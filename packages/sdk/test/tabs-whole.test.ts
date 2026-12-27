@@ -23,7 +23,7 @@ describe("the tab strip's band of whole tabs", () => {
     expect(wholeTabsBand([{ x: 0, w: 400 }], 0, 300, { left: false, right: true }, 40)).toEqual({ from: 0, to: 300 });
   });
   it("knows the open tab that a new layout took out of sight from one the visitor slid away", () => {
-    const was: TabStands = { id: "bag", x: 200, w: 80, wide: 300, seen: true };
+    const was: TabStands = { id: "bag", x: 200, w: 80, wide: 300, at: 100, end: false, seen: true };
     const out = { ...was, seen: false };
     for (const laid of [{ x: 260 }, { w: 100 }, { wide: 180 }]) expect(tabMovedAway(was, { ...out, ...laid })).toBe(true);
     // Slid along: the tab stands where it stood. Slid away before, still there to see, another tab, or nothing before.
@@ -32,5 +32,13 @@ describe("the tab strip's band of whole tabs", () => {
     expect(tabMovedAway(was, { ...was, x: 260 })).toBe(false);
     expect(tabMovedAway(was, { ...out, id: "you", x: 260 })).toBe(false);
     expect(tabMovedAway(null, out)).toBe(false);
+  });
+  it("leaves a strip slid along in the same moment as the text changed size, and brings back one that only met its new end", () => {
+    const was: TabStands = { id: "bag", x: 200, w: 80, wide: 300, at: 400, end: false, seen: true };
+    const out = { ...was, x: 260, w: 100, seen: false };
+    expect(tabMovedAway(was, { ...out, at: 700, end: true })).toBe(false);
+    expect(tabMovedAway(was, { ...out, at: 40 })).toBe(false);
+    expect(tabMovedAway(was, { ...out, at: 350, end: true })).toBe(true);
+    expect(tabMovedAway(was, { ...out, at: 400.4 })).toBe(true);
   });
 });

@@ -614,6 +614,13 @@ describe("the strip of tabs as the menu comes up", () => {
       c.setTheme({ scale: 1 });
       d.paint();
       expect(d.tabsScroll).toBe(400);
+      // Slid and made larger between two drawings.
+      d.openOn(ids[0]!);
+      d.paint();
+      d.tabsScroll = 300;
+      c.setTheme({ scale: 1.25 });
+      d.paint();
+      expect(d.tabsScroll).toBe(300);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -704,7 +704,7 @@ export function tabsBand(L: Pick<SheetLayout, "tabs" | "tabsScroll" | "width" | 
 /** Where the sheet's open tab stands, and whether it shows. */
 function openTabStands(L: SheetLayout): TabStands | null {
   const t = L.tabs.find((x) => x.id === `tab:${L.section?.id}`);
-  return t ? { id: t.id, x: t.x, w: t.w, wide: L.width, seen: wholeTabShown(t, L.tabsScroll, tabsBand(L)) } : null;
+  return t ? { id: t.id, x: t.x, w: t.w, wide: L.width, at: L.tabsScroll, end: !L.more.right, seen: wholeTabShown(t, L.tabsScroll, tabsBand(L)) } : null;
 }
 
 /**

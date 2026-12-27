@@ -813,12 +813,16 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // Put away, every width is nought: how it stood before is what counts when it is up again.
     if (!chosen || !tabs.clientWidth) return;
     const at = { x: chosen.offsetLeft, w: chosen.offsetWidth };
-    const now = { id: chosen.dataset.tab ?? "", ...at, wide: tabs.clientWidth, seen: wholeTabShown(at, tabs.scrollLeft, band) };
+    const stands = (band: { from: number; to: number }): TabStands => ({
+      id: chosen.dataset.tab ?? "", ...at, wide: tabs.clientWidth, at: tabs.scrollLeft,
+      end: tabs.scrollLeft >= tabs.scrollWidth - tabs.clientWidth - 1, seen: wholeTabShown(at, tabs.scrollLeft, band),
+    });
+    const now = stands(band);
     const away = tabMovedAway(tabStood, now);
     tabStood = now;
     if (!away) return;
     bringTab(chosen);
-    tabStood.seen = wholeTabShown(at, tabs.scrollLeft, markTabs());
+    tabStood = stands(markTabs());
   };
   /** The arrows and the fade at either end, as the strip stands now. Returns the part of it that shows. */
   const markTabs = (): { from: number; to: number } => {

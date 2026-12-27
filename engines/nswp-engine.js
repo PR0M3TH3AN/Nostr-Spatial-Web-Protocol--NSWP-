@@ -71978,7 +71978,8 @@ void main() {
     return whole2 ? { from, to } : { from: 0, to: width };
   }
   function tabMovedAway(was, now) {
-    return !!was && was.seen && !now.seen && was.id === now.id && (was.x !== now.x || was.w !== now.w || was.wide !== now.wide);
+    const slid = !!was && (now.at > was.at + 1 || now.at < was.at - 1 && !now.end);
+    return !!was && !slid && was.seen && !now.seen && was.id === now.id && (was.x !== now.x || was.w !== now.w || was.wide !== now.wide);
   }
   function wholeTabShown(t, scroll, band) {
     const x = t.x - scroll;
@@ -72754,12 +72755,20 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const chosen = openTab();
       if (!chosen || !tabs.clientWidth) return;
       const at = { x: chosen.offsetLeft, w: chosen.offsetWidth };
-      const now = { id: chosen.dataset.tab ?? "", ...at, wide: tabs.clientWidth, seen: wholeTabShown(at, tabs.scrollLeft, band) };
+      const stands = (band2) => ({
+        id: chosen.dataset.tab ?? "",
+        ...at,
+        wide: tabs.clientWidth,
+        at: tabs.scrollLeft,
+        end: tabs.scrollLeft >= tabs.scrollWidth - tabs.clientWidth - 1,
+        seen: wholeTabShown(at, tabs.scrollLeft, band2)
+      });
+      const now = stands(band);
       const away = tabMovedAway(tabStood, now);
       tabStood = now;
       if (!away) return;
       bringTab(chosen);
-      tabStood.seen = wholeTabShown(at, tabs.scrollLeft, markTabs());
+      tabStood = stands(markTabs());
     };
     const markTabs = () => {
       const most = tabs.scrollWidth - tabs.clientWidth;
@@ -75639,7 +75648,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
   }
   function openTabStands(L2) {
     const t = L2.tabs.find((x) => x.id === `tab:${L2.section?.id}`);
-    return t ? { id: t.id, x: t.x, w: t.w, wide: L2.width, seen: wholeTabShown(t, L2.tabsScroll, tabsBand(L2)) } : null;
+    return t ? { id: t.id, x: t.x, w: t.w, wide: L2.width, at: L2.tabsScroll, end: !L2.more.right, seen: wholeTabShown(t, L2.tabsScroll, tabsBand(L2)) } : null;
   }
   function boxAt(L2, id2, rowsScroll) {
     const tab = L2.tabs.find((t) => t.id === id2);
