@@ -1,13 +1,17 @@
 /**
- * A world as the parts of a version, and back. Cut by place, as a published one is (`partition`), so that a change touches
- * few of them. A row says the piece's name instead of its place in the list: taking one out would shift all the others.
- * The order of the lists is in the table of names, a part of its own.
+ * A world as the parts of a version, and back. Strokes are cut in the order they were made, since nearly every change adds
+ * one at the end: only the last part is new then. All else is cut by place, as a published world is (`partition`), so that
+ * a change touches few parts. A row says the piece's name instead of its place in the list: taking one out would shift all
+ * the others. The order of the lists is in the table of names, a part of its own.
  *
  *   scene          the settings, and what isn't cut by place
  *   model/<hash>   one model
  *   made           the table of names (lasting-table.ts)
  *   edits          the edits that went into this version since the one before
- *   at/<cell>/<layer>/<number>   rows [list, author's place, number, piece]
+ *   at/strokes/<number>          rows [list, author's place, number, piece], 64 strokes at most
+ *   at/<cell>/<layer>/<number>   the same for the other lists
+ *
+ * Reading asks only for the names of the rows, so files that have their strokes by place open as well.
  */
 import { covers, fits, holds, isNewer, namesIn, numberOf, stampOf, type Made } from "./lasting-table.js";
 import { checked } from "./library.js";
@@ -26,17 +30,22 @@ const sortOf: Record<string, AnySort> = { edits: "stroke", plants: "plant", mark
 type Row = [key: string, author: number, n: number, piece: object];
 type Kept = Omit<Asset, "model" | "poses"> & { slot: number; count: number };
 
+/** So many strokes to a part. By their ids, which only rise: one taken out from the middle changes its own part and no later one. */
+const TOGETHER = 64;
 export function piecesOf(r: Recipe, made: Made, edits: readonly EditRecord[] = []): Piece[] {
-  const { scene, pages } = partition(r), names = namesIn(made), author = new Map(made.authors.map((a, i) => [a[0], i])), stroke = new Map(r.edits.map((e, i) => [e.id, i])), first: number[] = [];
+  const { scene, pages } = partition({ ...r, edits: [] }), names = namesIn(made), author = new Map(made.authors.map((a, i) => [a[0], i])), first: number[] = [], strokes = new Map<number, Row[]>();
   let n = 0;
   for (const a of r.studio?.models ?? []) { first.push(n); n += a.poses.length; }
-  const place = (key: string, i: number) => (key === "edits" ? stroke.get(i)! : key === "poses" ? first[Math.floor(i / 64)] + (i % 64) : i);
+  const place = (key: string, i: number) => (key === "poses" ? first[Math.floor(i / 64)] + (i % 64) : i);
+  const row = (key: string, i: number, v: object): Row => { const { tag, n } = numberOf(names[sortOf[key]][i]); return [key, author.get(tag)!, n, v]; };
+  r.edits.forEach((e, i) => { const part = Math.floor((e.id - 1) / TOGETHER), rows = strokes.get(part); if (rows) rows.push(row("edits", i, e)); else strokes.set(part, [row("edits", i, e)]); });
   return [
     { name: "scene", bytes: bytes({ base: scene.base, assets: (scene.assets ?? []).map(({ hash, slot, count }) => ({ hash, slot, count })) }) },
     { name: "made", bytes: bytes(made) },
     ...(edits.length ? [{ name: "edits", bytes: bytes(edits) }] : []),
     ...(scene.assets ?? []).map(({ hash, model }) => ({ name: "model/" + hash, bytes: bytes(model) })),
-    ...pages.map((p) => ({ name: "at/" + p.cell + "/" + (p.layer ?? "all") + "/" + p.part, bytes: bytes(p.rows.map(([key, i, v]) => { const { tag, n } = numberOf(names[sortOf[key]][place(key, i)]); return [key, author.get(tag)!, n, v]; })) })),
+    ...pages.map((p) => ({ name: "at/" + p.cell + "/" + (p.layer ?? "all") + "/" + p.part, bytes: bytes(p.rows.map(([key, i, v]) => row(key, place(key, i), v))) })),
+    ...[...strokes].map(([part, rows]) => ({ name: "at/strokes/" + String(part).padStart(5, "0"), bytes: bytes(rows) })),
   ];
 }
 export function fromPieces(parts: ReadonlyMap<string, Uint8Array>): { recipe: Recipe; made: Made; edits: EditRecord[] } {

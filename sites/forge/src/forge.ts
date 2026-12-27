@@ -9,6 +9,8 @@
  */
 import type { OfferWords } from "./offer.js";
 import { drawnFrom, writeDrawing, type From } from "./day-names.js";
+import type { Beside } from "./stream-writer.js";
+import type { Author } from "./workshop-names.js";
 import { begunBefore } from "./library.js";
 import type { Keeping } from "./kept-bar.js";
 import { NOT_WRITTEN } from "./standing.js";
@@ -430,6 +432,13 @@ export class Forge {
   begun?: number;
   /** The saved world that what is drawn now goes on from, as My Worlds knows it. */
   goesOnFrom?: () => From | undefined;
+  /** What goes along with the drawing of a finished change, in the same change of the store. `by`: who made it, if not the person. */
+  beside?: (r: Recipe, by?: Author) => Beside | undefined;
+  /** Who has something built just now: by a landing, or the usual way. */
+  private lands?: Author;
+  private builds?: Author;
+  /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
+  private readonly passed = new WeakMap<Recipe, Promise<boolean>>();
   get busyDrawing() { return this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
@@ -1881,6 +1890,49 @@ export class Forge {
   private mayShow(st: object): boolean {
     return this.stroke ? this.stroke === st : this.ending === st && !this.playing && !this.switching && !this.kit.crossingActive?.();
   }
+  private aimed?: { recipe: Recipe; tiles: ReadonlyMap<string,Tile>; x: number; y: number; z: number; radius: number; near: ReadonlyMap<string,Tile> };
+  private lookedAhead = 0;
+  /** Where the brush came to rest, and when. */
+  private resting = { x: 0, z: 0, since: 0 };
+  /** The ground as it was at the last look, and since when. */
+  private calm = { recipe: undefined as Recipe | undefined, since: 0 };
+  /**
+   * While a sculpting brush is over the ground, helpers with nothing to do work out what the older strokes made of the pieces
+   * under it and around it, nearest first. The first stroke at a place then finds them ready. While one is drawn, it looks a
+   * little ahead of the hand, and what the hand itself waits for always goes first. For half a second after a stroke or an
+   * Undo it makes nothing: somebody who goes on at once has the helpers alone.
+   */
+  private lookAhead(now: number): void {
+    if (now - this.lookedAhead < 100) return;
+    this.lookedAhead = now;
+    const radius = Math.round(this.radiusM*1000), { tiles } = this;
+    // A broad stroke moves all the ground it reaches, so nothing kept would help it.
+    if (!tiles || this.stream || this.mode === "off" || !this.brush.visible || !this.built || this.switching || this.playing || this.brushPitch || radius > 12000 ||
+        this.elevation.open || this.pen.enabled || this.blockout.tool || this.placing || this.bench?.active) {
+      if (this.aimed) this.jobs.ahead();
+      this.aimed = undefined;
+      return;
+    }
+    const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), was = this.aimed, still = this.resting;
+    // A hand that only passes over the map asks for nothing.
+    if (Math.hypot(still.x-x,still.z-z) > 2000) this.resting = { x, z, since: now };
+    if (this.calm.recipe !== recipe) this.calm = { recipe, since: now };
+    if (now - this.calm.since < 500 || !this.stroke && now - this.resting.since < 200) return this.jobs.ahead();
+    if (!was || was.recipe !== recipe || was.tiles !== tiles || was.radius !== radius || hypot3(was.x-x,was.y-y,was.z-z) > 1000) {
+      const wanted = new Map<string,Tile>(), reach = radius + 4000;
+      previewTiles(recipe, tiles, { id: 1, op: "add", radiusMm: reach, pointsMm: [[x,y,z]],
+        ...(this.spherical ? {} : { profile: { curve: "round", core: 0, height: this.brushHeight, noise: 0, scale: 4000 } }) }, wanted);
+      const on = this.stroke && was ? Math.min(3, 4000/Math.max(1,Math.hypot(x-was.x,z-was.z))) : 0, X = x + (was ? x-was.x : 0)*on, Z = z + (was ? z-was.z : 0)*on;
+      const far = ({ x: a, z: c, cy, span, surface }: Tile) => {
+        const off = (v: number, from: number) => Math.max(0, from*1000 - v, v - (from + span)*1000);
+        return Math.hypot(off(X,a), off(Z,c), surface ? 0 : off(y,cy*span));
+      };
+      const near = new Map([...wanted].map(([key,tile]) => [far(tile),key,tile] as const).sort((a,b) => a[0] - b[0]).slice(0,24).map(([,key,tile]) => [key,tile] as const));
+      this.aimed = { recipe, tiles, x, y, z, radius, near };
+    }
+    this.jobs.ahead(recipe, this.aimed!.near, this.inXR || matchMedia("(pointer:coarse)").matches ? 1 : 2);
+  }
+
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
   private preview(segment?:Stroke): void {
     if(segment){
@@ -2380,8 +2432,11 @@ export class Forge {
       install:(r,a,answers,made,branch)=>this.installLanding(r,a,answers,made,branch),
       write:async(root,text)=>{
         const at=this.displayed;
+        // Somebody drew on it before it came to this: what they drew has it in it, and is the later one.
+        const later=at.root!==root,passed=this.passed.get(at.recipe);
+        if(passed){at.saved=await passed;return;}
         try{
-          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.());at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
+          if(this.landing?.keeps!==false){this.pen.becomes(root,()=>JSON.parse(text));const beside=this.beside?.(at.recipe,later?undefined:this.lands);if(beside&&later)return;await writeDrawing(device,this.prefix,root,text,this.begun,this.goesOnFrom?.(),beside?.entries);beside?.kept();at.saved=true;if(this.displayed===at)this.unkept=false;this.unwritten=false;this.keptAt=Date.now();}
         }catch{
           this.unwritten=true;
           this.notWritten();
@@ -2483,16 +2538,18 @@ export class Forge {
         this.published ? "This is somebody's published world." : this.playing && !this.landing ? "The world is being tried out." : !this.ready || this.busyDrawing ? "The person is in the middle of a change." : undefined,
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
-      take:async s=>{
+      take:async (s,by)=>{
         if(this.landing){
-          const said=await this.landing.land(s,true);
+          this.lands=by;
+          const said=await this.landing.land(s,true).finally(()=>{this.lands=undefined;});
           if(said!==false)return said;
           if(this.playing)this.playedOn??=this.root;
         }
         // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
         const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
         const n=this.refused.n, before=this.recipe();
-        await this.change(s);
+        this.builds=by;
+        try{await this.change(s);}finally{this.builds=undefined;}
         if(this.recipe()!==before){
           this.fx.poseIndex=-1;
           if(pick && at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
@@ -2953,7 +3010,11 @@ export class Forge {
       try {
         this.pen.becomes(root,()=>r);
         // One that is opened again keeps the world it came from. What My Worlds names is still the one before.
-        await writeDrawing(device,this.prefix,root,text,this.begun,kind==="load"&&!resizing?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.());
+        const opens=kind==="load"&&!resizing,beside=opens?undefined:this.beside?.(r,this.builds);
+        const written=writeDrawing(device,this.prefix,root,text,this.begun,opens?drawnFrom(device.getItem(this.prefix+"begun"),root):this.goesOnFrom?.(),beside?.entries);
+        if(beside)this.passed.set(previous,written.then(()=>true,()=>false));
+        await written;
+        beside?.kept();
         saved = true;
       } catch {
         this.unwritten = true;
@@ -3852,7 +3913,7 @@ export class Forge {
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
       if (args[0].xr.isPresenting ? args[0].xr.enabled && args[2]===args[0].xr.getCamera() : !args[0].getRenderTarget())
-        this.strokeClock.frame(performance.now());
+        {this.strokeClock.frame(performance.now());this.lookAhead(performance.now());}
       this.elevation.after();
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();

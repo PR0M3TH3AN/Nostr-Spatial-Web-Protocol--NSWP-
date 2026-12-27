@@ -31,11 +31,15 @@ export async function deviceEdits(who: string | null, world: string, made?: Made
     return [edit];
   });
 }
+/** One edit as it is written, to go into the same change of the store as the drawing it belongs to. */
+export function editEntry(who: string | null, world: string, edit: EditRecord): [string, string] {
+  const { tag, n } = numberOf(edit.n);
+  return [place(who, world) + tag + ":" + String(n).padStart(9, "0"), JSON.stringify({ v: 1, edit })];
+}
 /** Adds one, or gives nothing up: it is written when this ends. */
 export async function keepEdit(who: string | null, world: string, edit: EditRecord) {
   if (!streamed.open) throw Error("Edits aren't written by this Forge.");
-  const { tag, n } = numberOf(edit.n);
-  await device.keep([[place(who, world) + tag + ":" + String(n).padStart(9, "0"), JSON.stringify({ v: 1, edit })]]);
+  await device.keep([editEntry(who, world, edit)]);
 }
 /** Takes off the device what `made`, a version that is safely kept, has in it. */
 export async function dropEdits(who: string | null, world: string, made: Made) {

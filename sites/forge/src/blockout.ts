@@ -18,7 +18,7 @@ import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
-import { Landscape, N, small, waterHeight } from "./landscape.js";
+import { Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
 import { waysKey } from "./own-bodies.js";
@@ -517,25 +517,21 @@ export class Blockout {
   private plantHeights=new Map<number,number>();
   private completeProbes=false;
   private supportsAllRoots=false;
-  private decisions:{p:Plant;accepted:boolean}[]=[];
-  private canLift(changed:Map<number,number>){
+  private decisions:Tried[]=[];
+  /**
+   * The places in `decisions` where the new ground answers differently: none, and all plants only move with it. Undefined where
+   * that alone doesn't say what stands, and everything has to be planted again.
+   */
+  private turned(changed:ReadonlyMap<number,number>):number[]|undefined{
     // A foundation can change density before a candidate reaches the
     // filter. Repeat scatter whenever its altitude gate could have changed.
-    if(!this.plan || !this.supportsAllRoots)return false;
+    if(!this.plan || !this.supportsAllRoots)return;
     for(const pad of padsFor(this.state.blocks))for(const key of changed.keys()){
       const x=Math.round(key/1048576);
-      if(padWeight(pad,x,key-x*1048576))return false;
+      if(padWeight(pad,x,key-x*1048576))return;
     }
-    const allow=plantFilter(this.plan,this.state,(x,z)=>{
-      const key=x*1048576+z;
-      const y=this.plantHeights.get(key);
-      if(y!==undefined)return y;
-      const value=this.terrain!(x,z);
-      if(this.plantHeights.size<probeLimit)this.plantHeights.set(key,value);
-      else this.completeProbes=false;
-      return value;
-    },(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
-    for(const {p,accepted} of this.decisions){
+    const allow=plantFilter(this.plan,this.state,this.rootGround,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM),turned:number[]=[];
+    for(const [i,{p,accepted}] of this.decisions.entries()){
       const key=p.x*1048576+p.z;
       if(!this.waterDirty && !changed.has(key)){
         if(small(p))continue;
@@ -545,10 +541,34 @@ export class Blockout {
       }
       // Re-evaluating a previously rejected root may read new probes.
       // The filter caches those too before the next edit.
-      if(accepted!==allow(p))return false;
+      if(accepted!==allow(p)){turned.push(i);continue;}
       if(!accepted)continue;
-      if(changed.has(key)&&!this.clear(p.x/1000,changed.get(key)!/1000,p.z/1000,small(p)?.25:2))return false;
+      if(changed.has(key)&&!this.clear(p.x/1000,changed.get(key)!/1000,p.z/1000,small(p)?.25:2))return;
     }
+    return turned;
+  }
+  /** The ground at a root, remembered for the next stroke. */
+  private readonly rootGround:Ground=(x,z)=>{
+    const key=x*1048576+z,y=this.plantHeights.get(key);
+    if(y!==undefined)return y;
+    const value=this.terrain!(x,z);
+    if(this.plantHeights.size<probeLimit)this.plantHeights.set(key,value);
+    else this.completeProbes=false;
+    return value;
+  };
+  private get handPlaced(){return this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];}
+  /** Takes out and puts in only the plants that the new ground turned, with their neighbours, and moves the others. False: plant all again. */
+  private swapPlants(turned:number[],changed:ReadonlyMap<number,number>){
+    const plan=this.plan!,clear=(x:number,y:number,z:number,h:number)=>this.clear(x,y,z,h);
+    const next=plan.replant(this.land??this.state,this.handPlaced,this.decisions,turned,plantFilter(plan,this.state,this.rootGround,clear,this.maxHeightM),this.rootGround);
+    if(!next)return false;
+    const old=this.visiblePlants,now=next.tried.filter(e=>e.accepted).map(e=>e.p),{gone,came}=next;
+    if(!this.planting.swap(old,now,gone,came,changed,this.rootGround,this.state.paint??original,clear,this.maxHeightM,2*this.halfExtent/1000))return false;
+    this.decisions=next.tried;
+    this.visiblePlants=now;
+    const crown=(p:Plant):[number,number,number]=>[p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55],trees=now.filter(p=>!small(p));
+    this.cladding.shade.recanopy([...gone,...came].filter(p=>!small(p)).map(crown),trees.map(crown));
+    if(plan.mulch([...gone,...came],trees,this.waterDirty)&&!this.waterDirty)this.bindLandscape();
     return true;
   }
   /** The next stroke plants everything afresh. */
@@ -576,9 +596,12 @@ export class Blockout {
     // A surface edit cannot change a placement decision unless one of
     // its inputs changed. Include rejected candidates, pad and root probes.
     const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
-    const keep=(!this.waterDirty && !changed.size) || this.canLift(changed);
-    if(keep)pack?.();
-    if(keep && changed.size)this.planting.lift(changed);
+    const turned=!this.waterDirty && !changed.size ? [] : this.turned(changed), swapped=!!turned?.length && this.swapPlants(turned,changed);
+    const keep=swapped || turned?.length===0;
+    if(keep && !swapped){
+      pack?.();
+      if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
+    }
     this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
   }
   resettlePlants(bounds: readonly number[][]) {
@@ -673,7 +696,7 @@ export class Blockout {
       this.waterDirty=false;
     };
     if(stroke==="retain")return finishLandscape();
-    const manual=this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];
+    const manual=this.handPlaced;
     if(prepared){
       this.plan=prepared.plan;
       this.water.usePlan(this.plan);
@@ -686,10 +709,10 @@ export class Blockout {
     this.decisions=[];
     this.supportsAllRoots=false;
     const filter=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
-    const allow=(p:Plant)=>{
+    const allow=(p:Plant,at?:number)=>{
       const accepted=filter(p);
       if(this.decisions.length>=probeLimit)this.completeProbes=false;
-      if(this.completeProbes)this.decisions.push({p,accepted});
+      if(this.completeProbes)this.decisions.push({p,accepted,at});
       return accepted;
     };
     const land=this.land??this.state;
