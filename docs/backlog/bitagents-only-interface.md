@@ -5,7 +5,7 @@
   impliment in bitagents."
 - **Who:** a Codex session compares T3 Code with BitAgents and writes the plan; the orchestrator reads it and orders
   the building; BitAgents and BitPortal answer questions.
-- **State (2026-12-26):** building. The comparison has begun; no code yet.
+- **State (2026-12-26):** building. The comparison is done; four pieces wait for their tests.
 - **Related:** [agents-t3-code-and-simpler](agents-t3-code-and-simpler.md), [fleet-on-bitagents](fleet-on-bitagents.md),
   [agents-spatial-comments](agents-spatial-comments.md), docs/plans/bitagents-functions-by-place.md,
   docs/plans/bitportal-agents.md ("From T3 Code").
@@ -26,3 +26,20 @@ at the desk, on the phone and in the headset, on every computer, in any project 
 
 BitLogin is the one sign-in and messages stay sealed. BitAgents keeps its look and its words. How far an agent may go
 is the person's choice, and by default it asks before risky steps. T3 Code's code is MIT; what is taken keeps its notice.
+
+## What the owner asked for since (26 December 2026)
+
+> i want bitagents to function kinda like t3 code. With platforms kinda agnostic, sessions can move between them, agents can talk to each other and start new sessions across machines that are logged in with the bitlogin and runner app. It should be very reliable and responsive.
+
+> We also need to make sure we support sub-agent swarming on either platform.
+
+> it says "Can't reply here: its computer can't tell what it is doing. Your draft stays here."
+
+> and each bitagents session needs some sort of copyable session ID.
+
+> it would be nice if there was a way to archive sessions. or have a session archive its self once its  task is completed successfully. [...] Make sure i can bring a session back easily and it never automatically archives anything that still has work that hasn't been pushed.
+
+> go ahead with the same controls for Claude next. I want both platforms to work as similarly as possible in bitagents.
+
+Built and waiting for their tests, in this order: replying in every chat, the list of the owner's requests, the same controls for Claude
+and Codex (Stop, questions, approvals), and one helper that only reads.
