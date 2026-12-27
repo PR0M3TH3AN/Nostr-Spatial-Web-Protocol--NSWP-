@@ -251,6 +251,11 @@ export class Forge {
     this.builder?.update(dt);
     this.guest?.update();
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
+    const rooms=this.blockout.coatings.shade.rooms;
+    if(!rooms.reflections)this.fx.probe.endRoom();
+    else if(this.renderer && this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible &&
+        (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
+      this.fx.roomCapture(this.renderer,dt);
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera);
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
@@ -343,6 +348,9 @@ export class Forge {
   readonly fx:Workshop;
   readonly stickers=new Stickers(this.group);
   readonly blockout: Blockout;
+  roomLight(on?:boolean|null,reflections=false){
+    return this.blockout.coatings.shade.rooms.preview(this.blockout,on,reflections);
+  }
   readonly skybox = new Skybox(this.group, why => why ? this.refuse(why) : this.note());
   showSigns = false;
   showScale = true;
@@ -3977,8 +3985,8 @@ export class Forge {
       if (this.away) camera.getWorldPosition(this.shroud.position);
       const rooms = this.blockout.coatings.shade.rooms;
       if (rooms.running) {
-        if (preview || this.bench?.active) rooms.uniforms.fgRoomIndirect.value = rooms.uniforms.fgRoomOn.value = false;
-        else if (this.ready && !this.refining && !this.fx.stroke && this.group.visible)
+        if (preview || (this.bench?.active && !rooms.testing)) rooms.uniforms.fgRoomIndirect.value = rooms.uniforms.fgRoomOn.value = false;
+        else if (this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible)
           rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
       }
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);

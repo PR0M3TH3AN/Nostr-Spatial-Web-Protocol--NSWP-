@@ -27,6 +27,7 @@ class Batch {
   readonly parts = new Parts();
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
+  readonly half=new T.Vector3();
   private miniature = false;
   copies: Copy[] = [];
   constructor(private parent: T.Group) {}
@@ -34,7 +35,9 @@ class Batch {
     if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareGlaze(asset.model.glaze);
     this.parts.draw(asset.model);
     yield;
-    new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
+    const box=new T.Box3().setFromObject(this.parts.group);
+    box.getBoundingSphere(this.bounds);
+    box.getSize(this.half).multiplyScalar(.5);
     const curved = asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
       const merged = yield* this.parts.compactSteps(detail);
@@ -233,6 +236,25 @@ export class PreparedModels {
 }
 export class PlacedModels {
   receive?: (material:T.Material)=>void;
+  // One stable proxy per placement across all three mesh tiers. Keep
+  // the copy's rotation for upright objects and enclose a tumbling body.
+  roomCasters(out:number[]){
+    for(const batch of this.groups.values()){
+      const h=batch.half;
+      for(const copy of batch.copies){
+        if(copy.hidden)continue;
+        const m=copy.matrix.elements,c=copy.center;
+        if(Math.abs(m[1])+Math.abs(m[9])<.0001){
+          const scale=Math.hypot(m[0],m[2]);
+          if(scale<.0001)continue;
+          out.push(c.x,c.y,c.z,Math.max(.01,h.x*scale),Math.max(.01,h.y*scale),Math.max(.01,h.z*scale),m[0]/scale,-m[2]/scale);
+        }else{
+          const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
+          out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
+        }
+      }
+    }
+  }
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     for (const batch of this.groups.values()) batch.facets(add, physics, area);

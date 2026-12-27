@@ -325,3 +325,28 @@ it("separates the lower hemisphere and the diffuse return to the window wall",()
   expect(red[1]).toBe(0);
   expect(green[0]).toBe(0);
 });
+
+it("exposes the board room by its window while retaining gentle gradients on the returns",()=>{
+  for(const minutes of [720,960]){
+    const r=roomScene(minutes);
+    r.studio.lights=[];
+    const field=solved(r,[1.85,1.7,1.85]);
+    const near=field([0,.1,-2],2),far=field([2,.1,2],2);
+    expect(near[1]).toBeGreaterThan(.45);
+    expect(near[1]).toBeGreaterThan(2.5*far[1]);
+    expect(far[1]).toBeGreaterThan(.1);
+    expect(near[2]/near[0]).toBeLessThan(1.14);
+    for(const s of [-1,1])for(const y of [.45,1,1.7,2.5]){
+      for(const at of [(v:number):RGB=>[s*v,y,-2.8],(v:number):RGB=>[s*2.8,y,-v]]){
+        const face=at(2)[0]===s*2?4:s===1?1:0;
+        let old=field(at(1.4),face)[1];
+        for(let k=141;k<280;k++){
+          const v=field(at(k/100),face)[1];
+          expect(v).toBeGreaterThan(.025);
+          expect(Math.abs(v-old)).toBeLessThan(.018);
+          old=v;
+        }
+      }
+    }
+  }
+});

@@ -70,3 +70,48 @@ export function roomCellar(){
   r.studio.blocks.push(lower,{...door,y:3500});
   return r;
 }
+
+// Four ceiling panels leave a 1.5 m square of clear sky.
+export function roomSkylight(){
+  const r=roomDaylight(12,true);
+  const [room]=r.studio.blocks;
+  delete room.roof;
+  delete room.roofStyle;
+  delete room.openings;
+  const slab=(x,z,w,d)=>({type:"floor",x,z,w,d,y:3100,h:180,thickness:180,finish:"gray",tint:room.tint});
+  r.studio.blocks.push(slab(-3000,-3000,2250,6000),slab(750,-3000,2250,6000),
+    slab(-750,-3000,1500,2250),slab(-750,750,1500,2250));
+  return r;
+}
+
+export function roomFrame(shutter=false){
+  const r=roomDaylight(12,true);
+  Object.assign(r.studio.blocks[0],{profile:"timber",trim:true});
+  if(shutter)r.studio.effects=[{
+    kind:"Gate",x:0,y:1675,z:-2830,w:2760,h:1820,d:100,yaw:0,channel:1,mode:"Loop",burst:"Fire",
+    track:{dx:2850,dy:0,dz:0,delay:0,duration:1600,ease:"Smooth",reverse:true},
+  }];
+  return r;
+}
+
+const roomPaint=()=>({gray:10068395,orange:13986600,grass:[330,470,220],rock:[420,380,330]});
+const roomFixture=(kind,x,y,z,w,h,d)=>({kind,x,y,z,w,h,d,yaw:0,channel:0,mode:"Loop",burst:"Fire"});
+
+export function roomPane(style="Stained"){
+  const r=roomFrame();
+  r.studio.effects=[roomFixture("Glass",0,1675,-2890,2700,1750,100)];
+  r.studio.paint={...roomPaint(),effects:{glass:{style,tint:0xffffff,opacity:28,rim:65,
+    rough:12,ripple:0,scale:4,lead:3,seed:3}}};
+  return r;
+}
+
+export function roomPolish(rough=10){
+  const r=roomScene();
+  delete r.studio.blocks[0].cladding;
+  r.studio.paint={...roomPaint(),finishes:{gray:{rough,reflect:100,shine:30},orange:{rough,reflect:95}}};
+  r.studio.effects=[roomFixture("Valve",-850,1430,-2650,1300,1300,350),
+    roomFixture("Crate",850,575,-1550,1000,950,900),
+    {...roomFixture("Gate",0,1230,2750,1800,2260,100),channel:1,
+      track:{dx:1850,dy:0,dz:0,delay:0,duration:1600,ease:"Smooth",reverse:true}}];
+  return r;
+}

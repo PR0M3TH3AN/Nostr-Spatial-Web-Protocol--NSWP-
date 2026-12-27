@@ -65,14 +65,29 @@ function roomDay(pixels:Uint8Array,sun:NonNullable<RoomJob["sun"]>,boxes:ArrayLi
   }
 }
 
+// Reserve the closest compact solid per bulb for an exact silhouette.
+// The worker still includes it in the sun projection and bounce.
+function roomCompact(lamp:RoomJob["lamps"][number],boxes:ArrayLike<number>,best=lamp[3]**2){
+  let at=-1;
+  for(let i=0;i<boxes.length;i+=roomStride){
+    const w=boxes[i+3],h=boxes[i+4],d=boxes[i+5];
+    if(Math.max(w,h,d)>.85 || Math.min(w,h,d)<.12)continue;
+    const dx=boxes[i]-lamp[0],dy=boxes[i+1]-lamp[1],dz=boxes[i+2]-lamp[2];
+    const r=dx*dx+dy*dy+dz*dz;
+    if(r<best && r>w*w+h*h+d*d){at=i;best=r;}
+  }
+  return {at,best};
+}
+
 // Order +X -X +Y -Y +Z -Z. The other coordinates cycle (YZ, ZX, XY).
 // Bound a projected interval even when the box straddles the eye plane.
-function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number], boxes:ArrayLike<number>,focus?:number) {
+function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number], boxes:ArrayLike<number>,focus?:number,skip=-1) {
   const {size,start}=roomLayout(slot,focus);
   const inset=focus===undefined ? .5 : 0,scale=(size-1+2*inset)/2;
   const first=(low:number,near:number,far:number)=>Math.max(0,Math.min(size,Math.ceil((1+low/(low<0?near:far))*scale-inset)));
   const [lx,ly,lz,range]=lamp;
   for(let i=0;i<boxes.length;i+=roomStride){
+    if(i===skip)continue;
     const x=lx-boxes[i],y=ly-boxes[i+1],z=lz-boxes[i+2];
     const w=boxes[i+3],h=boxes[i+4],d=boxes[i+5],c=boxes[i+6],s=boxes[i+7];
     const ox=c*x-s*z, oz=s*x+c*z;
@@ -133,6 +148,28 @@ function roomPenumbra(pixels:Uint8Array,slot:number,focus:number) {
   }
 }
 
+// The room centre is preferred. Try a small fixed set of offsets in
+// its own axes when a partition or a piece of furniture occupies it.
+function roomCaptureAt(job:RoomJob,fixed:Float32Array):RoomXYZ|undefined{
+  const room=job.interior;
+  if(!room)return;
+  const {centre,half,cos,sin}=room;
+  function occupied(x:number,y:number,z:number,boxes:ArrayLike<number>){
+    for(let i=0;i<boxes.length;i+=roomStride){
+      if(Math.abs(y-boxes[i+1])>boxes[i+4]+.09)continue;
+      const dx=x-boxes[i],dz=z-boxes[i+2],c=boxes[i+6],s=boxes[i+7];
+      if(Math.abs(dx*c-dz*s)<boxes[i+3]+.09 && Math.abs(dx*s+dz*c)<boxes[i+5]+.09)return true;
+    }
+    return false;
+  }
+  for(const [a,b,h] of [[0,0,0],[0,0,.35],[.4,0,0],[-.4,0,0],[0,.4,0],[0,-.4,0],
+      [.45,.45,0],[-.45,.45,0],[.45,-.45,0],[-.45,-.45,0]]){
+    const x=centre[0]+a*half[0]*cos-b*half[2]*sin;
+    const y=centre[1]+h*half[1],z=centre[2]+a*half[0]*sin+b*half[2]*cos;
+    if(!occupied(x,y,z,fixed) && !occupied(x,y,z,job.gates))return [x,y,z];
+  }
+}
+
 // One cache per worker. Walking into a new sun patch never repaints a still
 // lamp. Send a complete snapshot so the page swaps all coordinates at once.
 export class RoomRaster {
@@ -157,11 +194,24 @@ export class RoomRaster {
       roomDay(pixels,job.sun,this.boxes,detail);
       if(job.fit)roomDay(pixels,job.sun,this.boxes,true,job.fit);
     }
+    const compact=new Float32Array(roomSlots*roomStride),moving=new Int32Array(roomSlots).fill(-1);
     for(let i=0;i<roomSlots;i++){
       const lamp=job.lamps[i],{size,start}=roomLayout(i,job.focus);
       if(!lamp?.[3]){this.keys[i+1]="";continue;}
-      if(!changed(i+1,[lamp,size,start],start,start+6*size**2))continue;
-      roomBulb(pixels,i,lamp,this.boxes,job.focus);
+      let skip=-1;
+      if(detail){
+        const fixed=roomCompact(lamp,this.boxes);
+        const dynamic=roomCompact(lamp,job.gates,fixed.best);
+        if(dynamic.at>=0){
+          moving[i]=dynamic.at;
+          compact.set(job.gates.slice(dynamic.at,dynamic.at+roomStride),i*roomStride);
+        }else if(fixed.at>=0){
+          skip=fixed.at;
+          compact.set(this.boxes.subarray(skip,skip+roomStride),i*roomStride);
+        }
+      }
+      if(!changed(i+1,[lamp,size,start,skip],start,start+6*size**2))continue;
+      roomBulb(pixels,i,lamp,this.boxes,job.focus,skip);
     }
     // Doors move independently. Add them only to the outgoing copy,
     // so even a long slide leaves the stationary depths intact.
@@ -172,12 +222,12 @@ export class RoomRaster {
         if(job.fit)roomDay(result,job.sun,job.gates,true,job.fit);
       }
       job.lamps.forEach((lamp,i)=>{
-        if(lamp[3])roomBulb(result,i,lamp,job.gates,job.focus);
+        if(lamp[3])roomBulb(result,i,lamp,job.gates,job.focus,moving[i]);
       });
     }
     if(job.focus!==undefined){
       for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])roomPenumbra(result,i,job.focus);
     }
-    return {room:job.room,pixels:result};
+    return {room:job.room,pixels:result,compact,captureAt:roomCaptureAt(job,this.boxes)};
   }
 }

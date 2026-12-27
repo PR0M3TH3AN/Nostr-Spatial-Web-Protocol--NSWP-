@@ -8,12 +8,16 @@ export type RoomLamp = [...RoomXYZ, number];
 export type RoomJob = {
   room: number;
   host?:number;
+  interior?:RoomBounds;
+  captureAt?:RoomXYZ;
   focus?:number;
   fit?:RoomFit;
   boxes?: Float32Array;
   colors?: Uint32Array;
   bounce?: RoomBounce;
+  glass?:import("./room-glass.js").RoomGlass;
   gates: number[];
+  holdField?:boolean;
   sun?: RoomSun;
   lamps: RoomLamp[];
   owners?: number[];
@@ -67,4 +71,13 @@ export function roomFit(sun:RoomSun,r:RoomBounds){
   const width=span(sun.u),height=span(sun.v);
   if(Math.max(width,height)>roomSpan)return;
   return {u:roomDot(sun.u,r.centre),v:roomDot(sun.v,r.centre),width,height};
+}
+
+
+export function roomContains(room:RoomBounds|undefined,x:number,y:number,z:number){
+  if(!room)return false;
+  const dx=x-room.centre[0],dz=z-room.centre[2];
+  return Math.abs(dx*room.cos+dz*room.sin)<=room.half[0] &&
+    Math.abs(dz*room.cos-dx*room.sin)<=room.half[2] &&
+    Math.abs(y-room.centre[1])<=room.half[1];
 }

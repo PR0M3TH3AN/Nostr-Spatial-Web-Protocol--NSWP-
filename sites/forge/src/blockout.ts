@@ -194,6 +194,8 @@ export class Blockout {
   get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
   get roomOwners():Readonly<Int16Array> { return this.ownersLight; }
   get roomSun() { return this.sun; }
+  get roomFill(){ return this.fill; }
+  get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
   captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();

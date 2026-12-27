@@ -305,6 +305,11 @@ void startWorld({
           label: "Room bounce · This visit", on: () => rooms.bounce,
           act() { rooms.bounce = !rooms.bounce; if (rooms.bounce) rooms.warm(forge!.blockout); },
         });
+        kit.controls.add({
+          id: "fg-access-room-reflections", section: visiting ? "travel" : "world-settings",
+          label: "Room reflections · This visit", on: () => rooms.reflections,
+          act() { rooms.reflections = !rooms.reflections; if (rooms.reflections) rooms.warm(forge!.blockout); },
+        });
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!visiting) {

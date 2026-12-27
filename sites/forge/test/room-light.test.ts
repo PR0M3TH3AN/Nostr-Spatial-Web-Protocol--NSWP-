@@ -92,7 +92,10 @@ it("projects the sill, lintel and jambs through both faces of the window at two 
 });
 
 function lampAt(job:RoomJob, slot=0, raster=new RoomRaster(), normal?:RoomXYZ){
-  const {pixels}=raster.draw(job), lamp=job.lamps[slot];
+  const {pixels,compact}=raster.draw(job), lamp=job.lamps[slot];
+  const [x,y,z,w,h,l,c,s]=compact.subarray(slot*8);
+  const local=(x:number,y:number,z:number)=>[c*x-s*z,y,s*x+c*z];
+  const o=local(lamp[0]-x,lamp[1]-y,lamp[2]-z),extent=[w,h,l];
   const {size,start}=roomLayout(slot,job.focus);
   const inset=job.focus===undefined?.5:0, scale=(size-1+2*inset)/2;
   return (...p:RoomXYZ)=>{
@@ -120,7 +123,17 @@ function lampAt(job:RoomJob, slot=0, raster=new RoomRaster(), normal?:RoomXYZ){
         lit*(1-T.MathUtils.smoothstep(gap,.005,width))+blocked*T.MathUtils.smoothstep(gap,.024,.075);
       seen+=light*(1-Math.abs(x-uv[0]))*(1-Math.abs(y-uv[1]));
     }
-    return Math.max(0,seen);
+    if(!w)return Math.max(0,seen);
+    const v=local(d[0],d[1],d[2]);
+    let gap=-1,end=-Infinity;
+    for(let k=0;k<3;k++){
+      const j=(k+1)%3;
+      end=Math.max(end,Math.abs(o[k]+.5*v[k])-.5*Math.abs(v[k])-extent[k]);
+      const den=Math.hypot(v[k],v[j]);
+      if(den>.0001)gap=Math.max(gap,(Math.abs(o[k]*v[j]-o[j]*v[k])-extent[k]*Math.abs(v[j])-extent[j]*Math.abs(v[k]))/den);
+    }
+    const width=Math.min(.075,.012+.10*Math.hypot(...v.map((a,k)=>Math.max(0,Math.abs(o[k]+a)-extent[k]))));
+    return Math.max(0,seen)*Math.max(T.MathUtils.smoothstep(gap,-width,width),T.MathUtils.smoothstep(end,-.018,-.001));
   };
 }
 
@@ -254,7 +267,7 @@ it("keeps fixed sampler counts with both shadows and leaves terrain alone",()=>{
   const names=(f:string)=>[...f.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)]
     .flatMap(m=>m[1].split(",")).filter(n=>f.split(n).length>2);
   expect(building.vertexShader).toContain("sampler2D woodField");
-  expect(names(building.fragmentShader).length+2).toBe(13);
+  expect(names(building.fragmentShader).length+2).toBe(14);
   expect(building.fragmentShader).toContain("fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN)");
   expect(building.fragmentShader).toContain("fgRoomP=2.*roomP-contactP");
   expect(roomSlots).toBe(MAX_LIGHTS);
@@ -519,4 +532,46 @@ it("narrows the lamp filter at contact and grades the shadow beside the crate",(
   expect(fine.worst).toBeLessThan(.52);
   expect(fine.soft).toBeGreaterThan(base.soft*1.2);
   expect(fine.far).toBeGreaterThan(fine.near);
+});
+
+it("lets the preview poll either side and releases it back to the visit controls",()=>{
+  const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
+  b.apply(studio);
+  const rooms=b.coatings.shade.rooms, fx={fixtures:new Map(),list:[]} as unknown as Workshop;
+  let starts=0;
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  vi.stubGlobal("Worker",class {
+    constructor(){starts++;}
+    onmessage!:(e:unknown)=>void;
+    postMessage(job:RoomJob){
+      this.onmessage({data:{room:job.room,pixels:new Uint8Array(4*roomSide*roomRows),bounce:new Uint8Array(28*12*12*6)}});
+    }
+    terminate(){}
+  });
+  const probe=b.coatings.reflection=new LocalReflection();
+  rooms.enabled=rooms.reflections=true;
+  expect(rooms.preview(b,false)).toBe(true);
+  expect(rooms.running).toBe(false);
+  expect(rooms.preview(b,true)).toBe(false);
+  for(let i=0;i<16;i++)rooms.render(b,fx,new T.Vector3(0,1.6,0),model);
+  expect(rooms.preview(b)).toBe(true);
+  expect(rooms.preview(b,true)).toBe(true);
+  expect(starts).toBe(1);
+  expect(rooms.uniforms.fgRoomIndirect.value).toBe(true);
+  expect(rooms.reflections).toBe(false);
+  expect(rooms.preview(b,true,true)).toBe(false);
+  const renderer={getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+    xr:{enabled:false},shadowMap:{enabled:false},setRenderTarget(){},clear(){},render(){}};
+  for(let i=0;i<20;i++){
+    expect(rooms.preview(b)).toBe(false);
+    probe.room(renderer as unknown as T.WebGLRenderer,model,b,.02,()=>b.captureObjects());
+  }
+  expect(rooms.preview(b)).toBe(true);
+  expect(probe.uniforms.roomAuto.value).toBe(true);
+  expect(rooms.preview(b,false)).toBe(true);
+  expect(probe.uniforms.roomAuto.value).toBe(false);
+  expect(rooms.uniforms.fgRoomDepth.value).toBeNull();
+  rooms.preview(b,null);
+  expect([rooms.enabled,rooms.bounce,rooms.reflections]).toEqual([true,false,true]);
+  rooms.enabled=rooms.reflections=false;
 });

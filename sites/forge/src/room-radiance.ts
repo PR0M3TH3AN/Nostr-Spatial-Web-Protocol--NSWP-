@@ -63,12 +63,12 @@ vec4 fgRoomBounce(vec3 p,vec3 n) {
 // preserves material hue and contrast between the wood fibres.
 void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,float inside,float openness) {
   if(inside<=0. || (!fgRoomOn&&!fgRoomIndirect))return;
-  float gain=roomShade.x*inside*mix(.65,1.,openness);
-  vec3 base=vec3(.066,.060,.053)*gain*(1.+.23*n.y);
+  float gain=roomShade.x*inside*mix(.86,1.,openness);
+  vec3 base=vec3(.097,.088,.078)*gain*(1.+.23*n.y);
   ambient=max(ambient,albedo*base);
   if(fgRoomIndirect){
     vec4 incoming=fgRoomBounce(p,n);
-    ambient=mix(ambient,albedo*(base+incoming.rgb*openness),incoming.a*gain);
+    ambient=mix(ambient,albedo*(base+incoming.rgb*mix(.78,1.,openness)),incoming.a*gain);
   }
   if(n.y<-.5){
     vec3 energy=(ambient+direct)/max(albedo,vec3(.08));

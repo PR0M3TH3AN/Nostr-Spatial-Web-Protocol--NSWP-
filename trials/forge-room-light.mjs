@@ -1,13 +1,13 @@
-// node trials/forge-room-light.mjs <built Forge> <picture folder> [desk|headset] [contrast|bounce|build|daylight|detail|fixtures]
+// node trials/forge-room-light.mjs <built Forge> <picture folder> [desk|headset] [contrast|bounce|build|daylight|detail|fixtures|openings|reflections|glass]
 // Without a part, run desk then simulated stereo. No real service or relay.
 import { chromium } from "playwright-core";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { SEALED, GRAPHICS } from "./lib.mjs";
 import { origin, serveForge, headset } from "./forge-seat-page.mjs";
-import { roomScene, roomCabin, roomDaylight, roomCellar } from "./forge-room-scene.mjs";
+import { roomScene, roomCabin, roomDaylight, roomCellar, roomSkylight, roomFrame, roomPane, roomPolish } from "./forge-room-scene.mjs";
 
-const sections=["contrast","bounce","build","daylight","detail","fixtures"];
+const sections=["contrast","bounce","build","daylight","detail","fixtures","openings","reflections","glass"];
 const [dist, out, part, section] = process.argv.slice(2);
 if (!dist || !out || (section && !sections.includes(section)) || (part && !["desk", "headset"].includes(part)))
   throw Error("Give the built Forge folder, output folder and optionally desk or headset and one of "+sections.join(", ")+".");
@@ -25,6 +25,10 @@ async function pictures(browser, mode, comparison) {
     await serveForge(ctx, resolve(dist));
     await ctx.route(origin + "/room-light.json", route => route.fulfill({ json: roomScene() }));
     await ctx.route(origin+"/room-cellar.json",route=>route.fulfill({json:roomCellar()}));
+    for(const [name,make] of Object.entries({skylight:roomSkylight, shutter:()=>roomFrame(true),
+      glass:roomPane, clear:()=>roomPane("Clear"), polish:roomPolish, rough:()=>roomPolish(65)})){
+      await ctx.route(origin+"/room-"+name+".json",route=>route.fulfill({json:make()}));
+    }
     const stone=roomScene();
     stone.studio.blocks[0].cladding="stone";
     stone.studio.lights[2].x=1600;
@@ -55,7 +59,7 @@ async function pictures(browser, mode, comparison) {
         const t = window.__nswpTest, f = window.__forge.theForge();
         if (t.state["forge-open"]?.from !== "recipe") throw Error("Trial world didn't open");
         const rooms = f.blockout.coatings.shade.rooms;
-        if (rooms.enabled || rooms.bounce) throw Error("Room light switches must start off");
+        if (rooms.enabled || rooms.bounce || rooms.reflections) throw Error("Room light switches must start off");
         window.__roomCosts = {};
         // Keep the phase times from the slowest frame as well as each
         // phase's own maximum. The settings press happens outside render.
@@ -76,6 +80,12 @@ async function pictures(browser, mode, comparison) {
             return result;
           };
         }
+        const capture=f.fx.roomCapture;
+        f.fx.roomCapture=function(...args){
+          const before=performance.now();
+          capture.apply(this,args);
+          window.__roomCosts.capture=Math.max(window.__roomCosts.capture||0,performance.now()-before);
+        };
         f.blockout.atmosphere.shadowsHere = !vr;
         if (vr) {
           window.__xr.position.set(0, 1.6, 0);
@@ -108,23 +118,32 @@ async function pictures(browser, mode, comparison) {
       }, { x, z, yaw, pitch, floor, minutes, vr });
       // Give the four nearest bulbs time to fade between owners in the bunker.
       await frames(/guard|corridor/.test(name) ? 24 : 3);
-      for (const on of [false, true]) {
-        const target = { contrast: indirect || on, bounce: indirect && (compareDetail || on),
-          detail: !compareDetail || on };
-        await page.evaluate(({ contrast, bounce, detail }) => {
+      for (const side of compareDetail ? ["off","standard","on"] : comparison==="reflections"?["off","lit","on"]:["off","on"]) {
+        const on=side!=="off";
+        const target = { contrast: on, bounce: indirect && on,
+          reflect:comparison==="reflections" && side==="on", detail: side!=="standard" };
+        await page.evaluate(({ contrast, bounce, detail, reflect }) => {
           const r = window.__forge.theForge().blockout.coatings.shade.rooms;
           window.__roomCosts = {};
           window.__roomPeak = undefined;
           window.__roomStart = performance.now();
           r.detail=detail;
+          if(bounce===contrast){
+            window.__forge.theForge().roomLight(contrast,reflect);
+            return;
+          }
+          window.__forge.theForge().roomLight(null);
           if (r.enabled !== contrast && !window.__nswpTest.controls.run("fg-access-room-contrast"))
             throw Error("Missing room switch");
           if (r.bounce !== bounce && !window.__nswpTest.controls.run("fg-access-room-bounce"))
             throw Error("Missing bounce switch");
         }, target);
-        await page.waitForFunction(({ contrast, bounce, detail }) => {
+        await page.waitForFunction(({ contrast, bounce, detail, reflect }) => {
           const r = window.__forge.theForge().blockout.coatings.shade.rooms;
+          if(r.reflections!==reflect || (reflect && window.__forge.theForge().fx.probe.auto?.error))
+            throw Error("Room reflection failed");
           if (r.failed) throw Error("Room light worker failed");
+          if (bounce===contrast && !window.__forge.theForge().roomLight())return false;
           if (r.detail !== detail || r.enabled !== contrast || r.bounce !== bounce || r.ready !== contrast ||
               r.uniforms.fgRoomIndirect.value !== bounce) return false;
           window.__roomWait = performance.now() - window.__roomStart;
@@ -135,7 +154,8 @@ async function pictures(browser, mode, comparison) {
           const f = window.__forge.theForge(), b = f.blockout;
           const r = b.coatings.shade.rooms;
           return { eye: f.localEye.toArray(), sun: r.enabled && r.uniforms.fgRoomDay.value,
-            fit:r.live?.fit,focus:r.live?.focus, lampFaces:r.uniforms.fgRoomFaces.value.map(v=>v.y),
+            fit:r.live?.fit,focus:r.live?.focus, panes:r.uniforms.fgPaneCount.value, cube:f.fx.probe.uniforms.roomAuto.value,
+            gate:r.live?.gates[0], lampFaces:r.uniforms.fgRoomFaces.value.map(v=>v.y),
             maxMs: window.__roomCosts, peakFrameMs: window.__roomPeak, bounce: r.uniforms.fgRoomIndirect.value, readyMs: r.enabled ? window.__roomWait : 0,
             shadows: b.atmosphere.shadowsDrawn(), programs: f.renderer.info.programs.length };
         });
@@ -144,17 +164,48 @@ async function pictures(browser, mode, comparison) {
         if (on && (minutes === 720 || minutes === 960) && !state.sun) throw Error("Missing solar map");
         if (on && minutes === 0 && state.sun) throw Error("Unexpected night sun");
         if (on && minutes === 720 && state.shadows === vr) throw Error("Check outdoor shadow setting");
-        if(compareDetail){
-          if(!state.lampFaces.includes(on?(state.focus<0?48:95):64) || (on && minutes!==960 && state.focus<0))throw Error("Lamp detail did not settle");
-          if(minutes===960 && !!state.fit!==on)throw Error("Missing room fit");
+        if(state.cube!==target.reflect)throw Error("Check room capture");
+        if(state.panes!==Number(on && name.includes("stained")))throw Error("Check stained pane");
+        if(on && name.includes("shutter") && Math.abs(state.gate-(name.endsWith("open")?2.85:0))>.01)
+          throw Error("Check shutter pose");
+        if(compareDetail && on){
+          const fine=side==="on";
+          if(!state.lampFaces.includes(fine?(state.focus<0?48:95):64) || (fine && minutes!==960 && state.focus<0))throw Error("Lamp detail did not settle");
+          if(minutes===960 && !!state.fit!==fine)throw Error("Missing room fit");
         }
-        const file = name + (on ? "-on" : "-off");
+        const file = name + "-" + side;
         await page.screenshot({ path: join(folder, file + ".png"), ...(vr ? {} : { clip: { x: 150, y: 110, width: 1130, height: 740 } }) });
         clean();
         console.log(mode, comparison, file, state);
       }
     }
-    if(comparison==="daylight"){
+    if(comparison==="openings"){
+      await open("recipe=/room-skylight.json");
+      await pair("24-skylight",2.1,2.1,40,-25);
+      await pair("25-roof",1.2,1.2,45,38);
+      await open("recipe=/room-shutter.json");
+      await pair("26-shutter-closed",1.85,1.85,24,-14);
+      await page.evaluate(()=>window.__forge.theForge().displays.signals.send(1,true,"trial"));
+      await page.waitForFunction(()=>window.__forge.theForge().fx.fixtures.get(0)?.position.x>2.8499);
+      await page.waitForFunction(()=>window.__forge.theForge().roomLight() &&
+        window.__forge.theForge().blockout.coatings.shade.rooms.live?.gates[0]>2.8499);
+      await pair("27-shutter-open",1.85,1.85,24,-14);
+      await pair("28-frame",1.85,1.85,24,-14,.1,960);
+    }else if(comparison==="reflections"){
+      await open("recipe=/room-polish.json");
+      await pair("29-wheel",-.4,-.85,15,-10,.1,720);
+      await pair("29b-gate",.2,.85,180,-5,.1,720);
+      await pair("30-floor",1.85,1.85,24,-22,.1,0);
+      await open("recipe=/room-rough.json");
+      await pair("31-rough",1.85,1.85,24,-22,.1,0);
+    }else if(comparison==="glass"){
+      await open("recipe=/room-clear.json");
+      await pair("32-clear",1.85,1.85,24,-14);
+      await open("recipe=/room-glass.json");
+      await pair("33-stained",1.85,1.85,24,-14);
+      await pair("34-stained-patch",.9,.1,21,-35);
+      await pair("35-stained-late",1.85,1.85,24,-14,.1,960);
+    }else if(comparison==="daylight"){
       await open("recipe=/room-day.json");
       await pair("12-side",2.15,2.1,36,-9);
       await pair("13-opposite",-1.65,-1.8,-145,-6);
@@ -168,7 +219,7 @@ async function pictures(browser, mode, comparison) {
       await pair("17b-upstairs",2.15,2.1,36,-9,3.5);
       await pair("17c-sealed",2.15,2.1,36,-9);
     }else if(comparison==="detail"){
-      // Contrast and bounce stay on throughout. Only the atlas changes.
+      // Off is the original Forge. Standard and on isolate the atlas.
       await open("recipe=/room-light.json");
       for(const d of [.5,1.5,4])await pair("18-sun-"+d+"m",-2.8+d,-.95,90,-Math.atan(.85/d)*180/Math.PI,.1,960);
       await pair("19-crate",1.85,1.85,24,-14,.1,0);

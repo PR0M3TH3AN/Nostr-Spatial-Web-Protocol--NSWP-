@@ -196,8 +196,9 @@ export class Shade {
     );
     // Use the near projection for the restored beam. Keep the outdoor
     // shadow for the original light and for the sky contribution.
-    if (rooms) lighting = lighting.replace("directLight.color *= sunHere;",
-      "directLight.color *= mix(sunHere,1.,fgRoomBeam);");
+    if (rooms) lighting = lighting
+      .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
+      .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
     shader.fragmentShader = probeUniforms + woodPars + (rooms ? roomLightPars : "") +
       "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars : "") + shader.fragmentShader
@@ -221,7 +222,9 @@ export class Shade {
          // neighbours must not pull ceilings down to -8m at room edges.
          story=field.rg/max(.001,field.b);
          if(!roomTall)story=story*32.-8.;
-         float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-smoothstep(story.y+.07,story.y+.15,roomP.y));
+         float roofFade=smoothstep(story.y-.08,story.y+.06,roomP.y);
+         ${rooms ? "if(fgRoomOn||fgRoomIndirect)roofFade=smoothstep(story.y+.07,story.y+.15,roomP.y);" : ""}
+         float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-roofFade);
          roomInside=inside;
          float skyAccess=1.-inside*roomShade.x;
          ${rooms ? "fgRoomCanopy=1.-field.a*roomShade.y;" : ""}
@@ -233,11 +236,19 @@ export class Shade {
        // supplies its unshifted surface in roomP.
        vec3 fgRoomP=${receiver==="traced" ? "roomP" : "2.*roomP-contactP"};
        vec3 fgRoomN=normalize(contactP-roomP);
+       if((fgRoomOn||fgRoomIndirect) && roomInside<1. && fgRoomUnder(roomP)){
+         roomInside=1.;
+         daylight=fgRoomCanopy*(1.-roomShade.x)*(1.-roomShade.x);
+         bounce=mix(.041,1.,daylight);
+       }
+       vec3 fgRoomDye=vec3(1.);
        if(fgRoomDay && fgRoomOn && roomInside>0. && roomShade.x>0.){
          float seen=fgRoomSun(fgRoomP);
          float restored=(fgRoomCanopy-daylight)*seen;
          daylight+=restored;
          fgRoomBeam=restored/max(daylight,.0001);
+         if(fgPaneCount>0 && fgRoomBeam>0.)
+           fgRoomDye=mix(vec3(1.),fgTransmitted(fgRoomP,fgRoomAxis,128.),fgRoomBeam);
        }
        ` : ""}
      ` + lighting,

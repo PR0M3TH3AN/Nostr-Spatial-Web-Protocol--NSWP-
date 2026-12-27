@@ -451,7 +451,9 @@ export class Workshop {
           this.marker.add(mesh);
         } else {
           mesh.receiveShadow = true;
-          mesh.material.onBeforeCompile = (shader) => this.b.coatings.shade.bind(shader, mesh.matrix);
+          mesh.material.onBeforeCompile = s.kind==="Gate"
+            ? shader=>this.b.coatings.bindGate(shader,mesh.matrix)
+            : shader=>this.b.coatings.shade.bind(shader,mesh.matrix);
           this.root.add(mesh);
         }
       } else if (s.kind === "Mask") {
@@ -604,7 +606,7 @@ export class Workshop {
      vec3 c=vec3(.96,.69,.35);
      vec3 bend=localReflection(-ray*length(eyeFX),vec3(0.),0.,c);
      float mask=1.-smoothstep(.0,.25,dot(st-.5,st-.5));
-     gl_FragColor=vec4(bend,shimmerGain*mask*(roomReady?.21:.03));
+     gl_FragColor=vec4(bend,shimmerGain*mask*((roomReady||roomAuto)?.21:.03));
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
     }`,
@@ -780,6 +782,17 @@ export class Workshop {
     this.batch.emit(this.kit, "Fire", p, up, 2, seed, m.position);
     if (seed % 5 === 0) this.batch.emit(this.kit, "Smoke", p, up, 1, seed);
   }
+  roomCapture(renderer:T.WebGLRenderer,dt:number){
+    this.probe.room(renderer,this.model,this.b,dt,()=>{
+      const meshes:T.Object3D[]=[...this.b.captureObjects(),...this.batches.map(b=>b.mesh)];
+      for(const [i,m] of this.fixtures){
+        const s=this.nodes[i];
+        if(s && (s.kind==="Gate"||s.kind==="Lift"||s.kind==="Glass"||(s.kind==="Valve"&&s.track)))meshes.push(m);
+      }
+      for(const m of this.model.children)if(m.name.startsWith("forge-object-"))meshes.push(m);
+      return meshes;
+    });
+  }
   tick(
     dt: number,
     renderer: T.WebGLRenderer | null,
@@ -802,7 +815,7 @@ export class Workshop {
       this.time.value += dt;
       return;
     }
-    if (renderer) {
+    if (renderer && !this.probe.auto) {
       // The probe's key light has its own direction. Keep all six faces
       // independent of the visitor's current patch of sunlight.
       const {fgRoomOn:room,fgRoomIndirect:indirect} = this.b.coatings.shade.rooms.uniforms;
