@@ -14,6 +14,7 @@
 |---|---|---|
 | Sunlight in rooms, bounced light, reflections, light through stained glass, shutters, soft light from areas | [Rooms with depth](forge-rooms-light-and-reflections.md) | building; the first two rounds are done, off |
 | Materials: fine detail up close, PBR, clear coat, brushed metal, light through wax and skin, glass, variations | [Close-up detail](forge-close-up-detail.md), [PBR](forge-pbr-materials.md), [depth](forge-parallax-depth.md); in the layer editor, never only in a node editor | begun 2026-12-26 |
+| **Fog and sky as one air.** The owner, 2026-12-27, about a picture of the storm: "the fog and the sky do not look unified correctly" | Fog takes one colour for every direction, while the sky behind it has another in each. Far ground, trees and rain must fade into exactly the sky behind them, by day, at sunset and in a storm. The live Forge has the same fault in rain and fog | begun 2026-12-27, goes out before the storm |
 | Clouds with a body, their shadows on the land, fog in valleys, storm fronts, looks at one press | The whole world answers when a cloud passes over the sun | begun 2026-12-26 |
 | Agents that build and script | Search everything there is, build in many steps with one Undo, know what it costs a Quest and take something back, rules with conditions and delays: [agents build too](forge-agents-build-too.md) | begun 2026-12-26; the door for real agents stays shut until streamed saves are in |
 
