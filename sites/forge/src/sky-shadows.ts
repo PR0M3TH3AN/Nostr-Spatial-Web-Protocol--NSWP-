@@ -1,5 +1,5 @@
 import * as T from "three";
-import { SkyAir, airVertex, airAtPoint, airFragment, airBlend } from "./sky-air.js";
+import { SkyAir, airVertex, airAtPoint } from "./sky-air.js";
 
 // The weather tile's four broad hills in each direction. Average the neighbourhood
 // of each knot once, so the grain that colours the clouds can't flicker on a leaf.
@@ -109,10 +109,9 @@ export class CloudShadows {
         ${airAtPoint}`);
     // The light already carries the visitor's shade. Replace that factor with
     // the receiver's before the ordinary shadows, specular and leaf transmission.
-    shader.fragmentShader = field + airFragment + "varying vec2 vCloud;\n" + light.replace(info, `${info}
+    shader.fragmentShader = field + "varying float vStorm; varying vec2 vCloud;\n" + light.replace(info, `${info}
         if (cloudMask.y > 0. || cloudMask.w > 0.)
-          directLight.color *= (1.-cloudMask.y*cloudBody(vCloud))*(1.-.78*vWeather.y)*cloudMask.z;`)
-      .replace("#include <fog_fragment>", "#include <fog_fragment>"+airBlend);
+          directLight.color *= (1.-cloudMask.y*cloudBody(vCloud))*(1.-.78*vStorm)*cloudMask.z;`);
   }
 
   /** Project parallel to the sun in recipe metres. Keep the dome's existing

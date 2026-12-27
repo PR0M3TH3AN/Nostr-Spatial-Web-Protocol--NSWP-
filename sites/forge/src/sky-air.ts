@@ -20,55 +20,16 @@ export function passage(distance:number) {
 }
 
 export const airVertex = `
-uniform mat4 skyFromWorld, valleyBed;
-uniform vec4 valley, stormLine;
-uniform vec2 valleyCentre;
-uniform float valleyExtent;
-uniform vec3 cloudHead;
-varying vec2 vWeather;
-float mistAt(vec3 p){
-  vec2 q=clamp((p.xz-valleyCentre)*valley.y+.5,0.,1.)*3.;
-  vec4 x=max(1.-abs(q.x-vec4(0.,1.,2.,3.)),0.);
-  vec4 z=max(1.-abs(q.y-vec4(0.,1.,2.,3.)),0.);
-  float ground=dot(z,valleyBed*x);
-  float floorY=mix(valley.z,ground,.48);
-  float wave=.26*sin(.15*p.x+.087*p.z+valley.w);
-  return 1.-smoothstep(.15,3.8,p.y-floorY+wave);
-}
+uniform mat4 skyFromWorld;
+uniform vec4 stormLine;
+varying float vStorm;
 `;
 export const airAtPoint = `
-  vWeather=vec2(0.);
-  if(valley.x>0. || stormLine.w>0.){
+  vStorm=0.;
+  if(stormLine.w>0.){
     vec3 skyPoint=(skyFromWorld*cloudP).xyz;
-    if(valley.x>0.){
-      float mist=mistAt(skyPoint)+mistAt(mix(skyPoint,cloudHead,.5))*2.+mistAt(cloudHead);
-      vWeather.x=.92*(1.-exp(-.013*mist*distance(skyPoint,cloudHead)));
-      // Finish inside the last terrain cells. Both sides of the seam
-      // reach the same opaque mist colour before any straight edge.
-      if(valleyExtent>0.){
-        float left=valleyExtent-max(abs(skyPoint.x),abs(skyPoint.z));
-        float reach=min(19.,.52*valleyExtent)+1.3*sin(dot(skyPoint.xz,vec2(.33,.26))+valley.w);
-        float rim=1.-smoothstep(1.75,max(3.,reach),left);
-        vWeather.x=mix(vWeather.x,1.,rim);
-      }
-    }
-    if(stormLine.w>0.){
-      float along=stormLine.z-dot(skyPoint.xz,stormLine.xy);
-      vWeather.y=smoothstep(14.,42.,along)*(1.-smoothstep(115.,153.,along));
-    }
-  }
-`;
-export const airFragment = `
-varying vec2 vWeather;
-uniform vec3 valleyColor;
-`;
-export const airBlend = `
-  if(vWeather.x>0.){
-    vec3 mistColor=valleyColor;
-    #ifdef TONE_MAPPING
-      mistColor=toneMapping(mistColor);
-    #endif
-    gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(mistColor,1.)).rgb,vWeather.x);
+    float along=stormLine.z-dot(skyPoint.xz,stormLine.xy);
+    vStorm=smoothstep(14.,42.,along)*(1.-smoothstep(115.,153.,along));
   }
 `;
 const airDome = `
@@ -133,7 +94,6 @@ const airDome = `
     c=mix(c,gap*daylight,arrival*glowBand*.93);
     c=mix(c,steel*daylight,arrival*shelf);
   }
-  if(valley.x>0.) c=mix(c,valleyColor,1.-smoothstep(.035,.155,d.y));
 `;
 
 export class SkyAir {
@@ -141,7 +101,7 @@ export class SkyAir {
     cloudFrame:{value:new T.Vector4()},
     cloudStyle:{value:0}, cloudView:{value:new T.Vector4()}, cloudHead:{value:new T.Vector3()},
     skyFromWorld:{value:new T.Matrix4()}, cloudSheet:{value:null as T.Texture|null},
-    valley:{value:new T.Vector4(0,0,0,0)}, valleyColor:{value:new T.Color()},
+    valley:{value:new T.Vector4(0,0,0,0)},
     valleyCentre:{value:new T.Vector2()}, valleyExtent:{value:0},
     valleyBed:{value:new T.Matrix4()}, stormLine:{value:new T.Vector4(0,0,0,0)}, stormFlash:{value:0},
   };
@@ -169,8 +129,7 @@ export class SkyAir {
   constructor(private dome:T.ShaderMaterial) {
     Object.assign(dome.uniforms,this.uniforms);
     dome.fragmentShader=bodyPars+`
-uniform vec4 valley,stormLine;
-uniform vec3 valleyColor;
+uniform vec4 stormLine;
 uniform float stormFlash;
 `+dome.fragmentShader.replace("// cloud levels",bodyShift)
       .replace("// cloud lighting",bodyLight).replace("// weather at horizon",airDome);
@@ -257,7 +216,6 @@ uniform float stormFlash;
     }
     v.w=this.clock*.12;
     v.x=+!!v.y;
-    this.uniforms.valleyColor.value.copy(this.dome.uniforms.horizon.value).lerp(this.dome.uniforms.cloudTint.value,.31);
   }
   // Once in the page update, before wind and weather. Never in an eye or
   // reflection render. The scene's own wind, precipitation and audio resume

@@ -68,7 +68,7 @@ function rig(){
     a.update(dt,kit.controls.theme.motion,false,b.water.submerged);
     return storm;
   };
-  return {s,a,b,f,sun,fill,water,kit,apply,step,...displayPair};
+  return {scene,s,a,b,f,sun,fill,water,kit,apply,step,...displayPair};
 }
 
 it("keeps both cloud choices reversible on the wrist and through the same page handler, with no sky work for space",async()=>{
@@ -213,4 +213,26 @@ it("holds the heaviest rain for a selected storm comparison and returns to the s
   expect(step()).toBeUndefined();
   expect(b.wind.front).toBe(gust);
   expect(a.skyPreview!.uniforms.stormLine.value).toEqual(line);
+});
+
+it("holds a shared horizon while the shelf arrives, flashes and passes, then releases the original dome",async()=>{
+  const {a,scene,step}=rig();
+  await a.setSkyEffect("front",true);
+  const u=(scene.getObjectByName("forge-daylight") as T.Mesh<T.SphereGeometry,T.ShaderMaterial>).material.uniforms;
+  let last=0;
+  for(const t of [0,7,12,15.4,18,24,32,37]){
+    step(t-last);
+    last=t;
+    expect(u.airLayer.value.x).toBe(1);
+    expect(u.airShower.value.x).toBeGreaterThanOrEqual(0);
+    expect(u.airShower.value.x).toBeLessThanOrEqual(1);
+    if(t===12){
+      expect(u.airBreak.value.r).toBeGreaterThan(u.airBreak.value.b);
+      expect(u.airLayer.value.y).toBeGreaterThan(.03);
+    }
+    if(t===32)expect(u.airShower.value.x).toBeLessThan(1);
+  }
+  await a.setSkyEffect("front",false);
+  step();
+  expect(u.airLayer.value.x).toBe(0);
 });
