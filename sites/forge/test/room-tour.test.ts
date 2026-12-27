@@ -19,8 +19,9 @@ async function tour(){
   const shader=roomLightChunk(forgeLighting);
   const guard=shader.indexOf("dot(deltaLight,geometryNormal)>0.");
   expect(guard).toBeGreaterThan(0);
-  expect(shader.slice(guard,shader.indexOf("visibility=fgRoomLamp"))).toContain("any(notEqual(pointLight.color");
-  expect(shader.indexOf("dot(deltaLight,deltaLight)")).toBeLessThan(shader.indexOf("visibility=fgRoomLamp"));
+  const beforeLamp=shader.slice(guard,shader.indexOf("visibility=fgRoomLamp"));
+  expect(beforeLamp).toContain("any(notEqual(pointLight.color");
+  expect(beforeLamp).toContain("dot(deltaLight,deltaLight)");
   const model=new T.Group(), b=new Blockout(new T.Scene(),model,groundMaterial());
   const scene=roomDaylight();
   Object.assign(scene.studio.blocks[0],{x:-4000,z:-4500,w:8000,d:9000});
@@ -33,11 +34,14 @@ async function tour(){
   vi.stubGlobal("performance",{now:()=>now});
   vi.stubGlobal("document",{baseURI:"file:///"});
   const pixels=new Uint8Array(4*roomSide*roomRows),bounce=new Uint8Array(28*SITES);
+  const replies={defer:false,queue:[] as (()=>void)[]};
   vi.stubGlobal("Worker",class{
     onmessage!:(e:unknown)=>void;
     postMessage(job:RoomJob){
       jobs.push(job);ticks.push(now);
-      this.onmessage({data:{room:job.room,pixels,bounce}});
+      const reply=()=>this.onmessage({data:{room:job.room,pixels,bounce:job.bounce?bounce:undefined}});
+      if(replies.defer)replies.queue.push(reply);
+      else reply();
     }
     terminate(){}
   });
@@ -49,7 +53,7 @@ async function tour(){
     r.render(b,fx,eye,model);
   }
   for(let i=0;i<72;i++)frame();
-  return {frame,r,b,jobs,eye,ticks,incident};
+  return {frame,r,b,jobs,eye,ticks,incident,replies,bounce};
 }
 
 it("anchors an inn-sized room and keeps direct fades out of the static solve",async()=>{
@@ -113,4 +117,135 @@ it("caches single planes and empty squares but filters both edges of a caster",(
     expect(filter(.25)).toBe(x===22?.75:.25);
     expect(filter(.75)).toBe(x===22?.25:.75);
   }
+});
+
+it("prioritizes a new owner, keeps the old field, and ramps only the received slot",async()=>{
+  const {b,frame,r,jobs}=await tour();
+  const u=r.uniforms;
+  const field=u.fgRoomFlux.value;
+  const replace=(x:number)=>{
+    b.roomLamps[0].position.x=x;
+    (b.roomOwners as Int16Array)[0]++;
+    frame();
+    expect(u.fgRoomBulbs.value[0].w).toBe(-1);
+    expect(u.fgRoomGain.value.x).toBe(0);
+    expect(jobs.at(-1)?.bounce).toBeUndefined();
+    expect(jobs.at(-1)?.lamps[0][0]).toBe(x);
+    frame();
+    expect(u.fgRoomBulbs.value[0].w).toBe(1);
+    expect(u.fgRoomGain.value.x).toBeGreaterThan(0);
+    expect(u.fgRoomGain.value.x).toBeLessThan(.01);
+    expect(u.fgRoomFlux.value).toBe(field);
+    expect(r.preview(b)).toBe(false);
+  };
+  replace(1);
+  replace(2);
+  let last=u.fgRoomGain.value.x;
+  for(let i=0;i<45;i++){
+    frame();
+    const gain=u.fgRoomGain.value.x;
+    expect(gain).toBeGreaterThanOrEqual(last);
+    expect(gain-last).toBeLessThan(.07);
+    last=gain;
+  }
+  expect(last).toBe(1);
+  expect(r.preview(b)).toBe(true);
+  expect(jobs.filter(j=>j.bounce)).toHaveLength(2);
+  r.preview(b,false);
+  expect(u.fgRoomGain.value.toArray()).toEqual([1,1,1,1]);
+});
+
+it("keeps a single delayed solve and requests only the last owner when it finishes",async()=>{
+  const {b,frame,r,jobs,replies}=await tour();
+  replies.defer=true;
+  const lamp=b.roomLamps[0], owners=b.roomOwners as Int16Array;
+  lamp.position.x=.125;
+  frame();
+  expect(jobs.at(-1)?.bounce).toBeDefined();
+  for(let i=0;i<60;i++){
+    if(i%20===0){
+      ++owners[0];
+      lamp.position.x+=.5;
+    }
+    frame();
+    expect(r.uniforms.fgRoomGain.value.x).toBe(0);
+    expect(r.preview(b)).toBe(false);
+  }
+  expect(replies.queue).toHaveLength(1);
+  replies.queue.shift()!();
+  frame();
+  frame();
+  expect(jobs).toHaveLength(3);
+  expect(jobs[2].lamps[0][0]).toBe(1.625);
+  expect(jobs[2].bounce).toBeUndefined();
+  expect(replies.queue).toHaveLength(1);
+  replies.defer=false;
+  replies.queue.shift()!();
+  frame();
+  expect(r.uniforms.fgRoomGain.value.x).toBeLessThan(.01);
+  for(let i=0;i<40;i++)frame();
+  expect(r.preview(b)).toBe(true);
+  expect(jobs).toHaveLength(4);
+  r.preview(b,false);
+});
+
+it("blends a fixed grid on the CPU without interpolating the divider words",async()=>{
+  const {r,b,bounce,frame}=await tour();
+  const u=r.uniforms,flux=u.fgRoomFlux.value!;
+  const divider=24*SITES;
+  bounce[0]=200;
+  bounce[divider]=71;
+  b.roomLamps[0].position.x+=.2;
+  frame();frame();
+  expect(r.preview(b)).toBe(false);
+  const page=flux.image.data as Uint8Array;
+  expect(page[0]).toBe(0);
+  let previous=0;
+  for(let i=0;i<30;i++){
+    frame();
+    expect(u.fgRoomPrior.value.w).toBe(0);
+    expect(page[divider]).toBe(71);
+    expect(page[0]-previous).toBeLessThanOrEqual(12);
+    expect(page[0]).toBeGreaterThanOrEqual(previous);
+    previous=page[0];
+  }
+  expect(previous).toBe(200);
+  expect(r.preview(b)).toBe(true);
+  r.preview(b,false);
+});
+
+it("keeps both origins in one sampler during a move and releases the prior field",async()=>{
+  const {r,b,bounce,eye,frame}=await tour();
+  const u=r.uniforms,flux=u.fgRoomFlux.value!;
+  const origin=u.fgRoomOrigin.value.clone();
+  const data=flux.image.data as Uint8Array;
+  data[0]=19;
+  data[24*SITES]=158;
+  bounce[0]=204;
+  bounce[24*SITES]=23;
+  eye.x=5;
+  for(let i=0;i<30 && !u.fgRoomPrior.value.w;i++)frame();
+  expect(u.fgRoomPrior.value.toArray()).toEqual([...origin.toArray(),1]);
+  expect(u.fgRoomOrigin.value.x).not.toBe(origin.x);
+  expect(u.fgRoomFlux.value).toBe(flux);
+  expect(data.byteLength).toBe(56*SITES);
+  expect([data[0],data[24*SITES],data[28*SITES],data[52*SITES]]).toEqual([204,23,19,158]);
+  expect(r.preview(b)).toBe(false);
+  const version=flux.version;
+  let w=1;
+  for(let i=0;i<32;i++){
+    frame();
+    expect(u.fgRoomPrior.value.w).toBeLessThanOrEqual(w);
+    expect(w-u.fgRoomPrior.value.w).toBeLessThan(.061);
+    w=u.fgRoomPrior.value.w;
+  }
+  expect(w).toBe(0);
+  expect(flux.version).toBe(version);
+  expect(r.preview(b)).toBe(true);
+  eye.x=0;
+  for(let i=0;i<30 && !u.fgRoomPrior.value.w;i++)frame();
+  expect(u.fgRoomPrior.value.w).toBe(1);
+  r.preview(b,false);
+  expect(u.fgRoomPrior.value.w).toBe(0);
+  expect(u.fgRoomFlux.value).toBeNull();
 });

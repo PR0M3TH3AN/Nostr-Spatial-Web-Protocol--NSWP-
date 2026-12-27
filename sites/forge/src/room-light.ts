@@ -13,11 +13,12 @@ declare const __lightVersion:string;
 declare const __questTour:boolean;
 const roomTour=typeof __questTour!=="undefined" && __questTour &&
   (typeof location==="undefined" || (location.pathname==="/" && /^\?tour=(guard|cabin|lantern|daylight)$/.test(location.search)));
+const fieldBytes=28*SITES,fieldDepth=(roomTour?14:7)*W;
 
 // The display sky can vary its direct gain with the viewer's cloud
 // cover. Use incident power for the cached diffuse solution.
 function roomIncident(b:Blockout) {
-  return "sunBeforeClouds" in b.atmosphere && typeof b.atmosphere.sunBeforeClouds==="number"
+  return roomTour && "sunBeforeClouds" in b.atmosphere && typeof b.atmosphere.sunBeforeClouds==="number"
     ? b.atmosphere.sunBeforeClouds : b.roomSun.intensity;
 }
 
@@ -382,6 +383,7 @@ export class RoomLight {
     fgPaneOrigin:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
     fgPaneAxes:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
     fgRoomFlux:{value:null as T.Data3DTexture|null},
+    fgRoomPrior:{value:new T.Vector4(0,0,0,0)},
     fgRoomIndirect:{value:false}, fgRoomOrigin:{value:new T.Vector3()},
     fgRoomOn:{value:false}, fgRoomDay:{value:false}, fgRoomCapture:{value:false}, fgRoomFade:{value:0},
     fgRoomDepth:{value:null as T.DataTexture|null},
@@ -423,7 +425,7 @@ export class RoomLight {
   private lastCapture=-Infinity;
   get ready(){
     const u=this.uniforms,live=this.live;
-    return !this.tourWaiting && !this.fading && !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
+    return !this.tourWaiting && !this.fading && this.fieldProgress===1 && !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
       (!live.holdField || this.lastFrame-this.motionStart>=600) &&
       (!live.fit || u.fgRoomDetail.value.x===1) && u.fgRoomDetail.value.y===1 &&
       !!live.bounce===this.bounce && (!this.enabled||u.fgRoomOn.value) && (!this.bounce||u.fgRoomIndirect.value);
@@ -434,6 +436,9 @@ export class RoomLight {
     this.tourWaiting=this.fading=false;
     this.nextTourJob=this.rampTime=0;
     this.ramp.fill(1);
+    this.fieldProgress=1;
+    this.uniforms.fgRoomPrior.value.w=0;
+    this.targetFlux=undefined;
     this.uniforms.fgRoomGain.value.setScalar(1);
     this.uniforms.fgRoomFade.value=0;
     this.lastCapture=-Infinity;
@@ -505,8 +510,73 @@ export class RoomLight {
       return;
     }
     if(this.bounce && !u.fgRoomFlux.value && !this.spareFlux){
-      this.spareFlux=new T.Data3DTexture(null,W,H,7*W);
+      this.spareFlux=new T.Data3DTexture(null,W,H,fieldDepth);
     }
+  }
+
+  private fieldProgress=1;
+  private fieldTime=0;
+  private targetFlux?:Uint8Array;
+
+  private publishField(flux:T.Data3DTexture,bounce:Uint8Array,request:RoomJob) {
+    const u=this.uniforms,centre=request.bounce!.centre;
+    const page=flux.image.data as Uint8Array|null;
+    const prior=u.fgRoomPrior.value;
+    prior.w=0;
+    this.fieldProgress=1;
+    this.targetFlux=undefined;
+    if(!roomTour)flux.image.data=bounce;
+    else if(!page || !this.live?.bounce || request.boxes || request.gates!==this.live.gates){
+      const data=page??new Uint8Array(2*fieldBytes);
+      data.set(bounce);
+      flux.image.data=data;
+    }else{
+      const origin=u.fgRoomOrigin.value;
+      const same=origin.x===centre[0] && origin.y===centre[1] && origin.z===centre[2];
+      if(same){
+        const a=new Uint32Array(page.buffer,page.byteOffset,fieldBytes/4);
+        const b=new Uint32Array(bounce.buffer,bounce.byteOffset,fieldBytes/4);
+        let i=0;
+        while(i<a.length && a[i]===b[i])i++;
+        if(i===a.length)return;
+      }
+      page.copyWithin(fieldBytes,0,fieldBytes);
+      if(same){
+        // Shared coordinates. Blend only the six lobes on the CPU.
+        // Divider words and validity bits always belong to a real solve.
+        this.targetFlux=bounce;
+        page.set(bounce.subarray(24*SITES),24*SITES);
+      }else{
+        page.set(bounce);
+        prior.set(origin.x,origin.y,origin.z,1);
+      }
+      this.fieldProgress=0;
+      this.fieldTime=performance.now();
+    }
+    flux.needsUpdate=true;
+    u.fgRoomOrigin.value.fromArray(centre);
+  }
+
+  private advanceField(){
+    const now=performance.now(),u=this.uniforms;
+    this.fieldProgress=Math.min(1,this.fieldProgress+T.MathUtils.clamp(now-this.fieldTime,0,50)/350);
+    this.fieldTime=now;
+    const t=T.MathUtils.smoothstep(this.fieldProgress,0,1),target=this.targetFlux;
+    if(!target){u.fgRoomPrior.value.w=1-t;return;}
+    const flux=u.fgRoomFlux.value!,data=flux.image.data as Uint8Array;
+    if(this.fieldProgress===1){
+      data.set(target);
+      this.targetFlux=undefined;
+    }else{
+      for(let i=0;i<24*SITES;i+=4){
+        const j=fieldBytes+i;
+        data[i]=data[j]*(1-t)+target[i]*t+.5;
+        data[i+1]=data[j+1]*(1-t)+target[i+1]*t+.5;
+        data[i+2]=data[j+2]*(1-t)+target[i+2]*t+.5;
+        data[i+3]=target[i+3];
+      }
+    }
+    flux.needsUpdate=true;
   }
 
   private install(request:RoomJob,{pixels,bounce,compact,captureAt,aperture,window}:RoomReply){
@@ -563,12 +633,10 @@ export class RoomLight {
     }
     if(request.bounce && !this.sameField(request)){
       if(!bounce || bounce.length!==7*SITES*4){this.release();this.failed=true;return;}
-      const flux=u.fgRoomFlux.value??=this.spareFlux??new T.Data3DTexture(bounce,W,H,7*W);
+      const flux=u.fgRoomFlux.value??=this.spareFlux??new T.Data3DTexture(null,W,H,fieldDepth);
       this.spareFlux=undefined;
       flux.minFilter=flux.magFilter=T.LinearFilter;
-      flux.image.data=bounce;
-      flux.needsUpdate=true;
-      u.fgRoomOrigin.value.fromArray(request.bounce.centre);
+      this.publishField(flux,bounce,request);
     }
     request.captureAt=captureAt;
     if(!request.holdField)this.solved=request;
@@ -733,6 +801,7 @@ export class RoomLight {
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
+    if(this.fieldProgress<1)this.advanceField();
     this.update(b,fx,eye,model);
     // Lookup and collection can span several frames. Always match the
     // current Three light on those frames, even while its atlas is stale.
@@ -895,7 +964,7 @@ export class RoomLight {
     detail.y=T.MathUtils.clamp(detail.y+(changeLamp?-step:step),0,1);
     const holding=this.pending===wanted && ((changeSun && detail.x>0)||(changeLamp && detail.y>0));
     if(this.pending && !this.reply && performance.now()-start<.3)this.prepare();
-    if(this.pending && this.reply && !holding){
+    if(this.pending && this.reply && !holding && (!this.reply.bounce || this.fieldProgress===1)){
       if(performance.now()-start>.45)return;
       if(this.pending===wanted)this.install(this.pending,this.reply);
       this.pending=this.reply=undefined;

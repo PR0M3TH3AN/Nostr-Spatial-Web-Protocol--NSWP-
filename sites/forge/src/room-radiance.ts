@@ -8,6 +8,9 @@ import { roomPitch } from "./room-depth.js";
 export const roomRadiancePars = `
 uniform highp sampler3D fgRoomFlux;
 uniform vec3 fgRoomOrigin;
+#ifdef FG_TOUR_LIGHT
+uniform vec4 fgRoomPrior;
+#endif
 uniform bool fgRoomIndirect;
 vec4 fgRoomLobe(ivec3 p,int slab) {
   return texelFetch(fgRoomFlux,p+ivec3(0,0,slab*${W}),0);
@@ -22,15 +25,20 @@ vec3 fgRoomWeight(ivec4 bytes,vec3 delta,vec3 offset){
   return (1.-abs(delta))*smoothstep(vec3(0.),vec3(.05),reach-abs(v));
 }
 vec4 fgRoomLinear(vec3 uv,float slab){
+  #ifdef FG_TOUR_LIGHT
+  return textureLod(fgRoomFlux,vec3(uv.xy,(uv.z+slab)/14.),0.);
+  #else
   return textureLod(fgRoomFlux,vec3(uv.xy,(uv.z+slab)/7.),0.);
+  #endif
 }
-vec4 fgRoomBounce(vec3 p,vec3 n) {
+vec4 fgRoomBounce(vec3 p,vec3 n,vec3 origin,int page) {
   vec3 dims=vec3(${W}.,${H}.,${W}.);
-  vec3 q=(p-fgRoomOrigin)/${roomPitch};
+  vec3 q=(p-origin)/${roomPitch};
   vec3 offset=n*(${roomOffset}/${roomPitch});
   vec3 g=q+offset+dims*.5-.5;
   if(any(lessThan(g,vec3(0.)))||any(greaterThanEqual(g,dims-1.)))return vec4(0.);
   ivec3 cell=ivec3(floor(g));
+  cell.z+=page*${7*W};
   vec3 f=fract(g),axes=n*n;
   vec4 flux=vec4(0.);
   ivec4 first=ivec4(round(fgRoomLobe(cell,6)*255.));
@@ -68,8 +76,18 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
   vec3 base=vec3(.097,.088,.078)*gain*(1.+.23*n.y);
   ambient=max(ambient,albedo*base);
   if(fgRoomIndirect){
-    vec4 incoming=fgRoomBounce(p,n);
-    ambient=mix(ambient,albedo*(base+incoming.rgb*mix(.78,1.,openness)),incoming.a*gain);
+    vec4 incoming=fgRoomBounce(p,n,fgRoomOrigin,0);
+    vec3 indirect=incoming.rgb*incoming.a;
+    #ifdef FG_TOUR_LIGHT
+    // Keep the two grids in their own model coordinates. Test each
+    // grid's reach before blending radiance, including at the border.
+    if(fgRoomPrior.w>0.){
+      vec4 priorField=fgRoomBounce(p,n,fgRoomPrior.xyz,1);
+      indirect=mix(indirect,priorField.rgb*priorField.a,fgRoomPrior.w);
+      incoming.a=mix(incoming.a,priorField.a,fgRoomPrior.w);
+    }
+    #endif
+    ambient=mix(ambient,albedo*base,incoming.a*gain)+albedo*indirect*(mix(.78,1.,openness)*gain);
   }
   if(n.y<-.5){
     vec3 energy=(ambient+direct)/max(albedo,vec3(.08));
