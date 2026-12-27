@@ -14,6 +14,7 @@ import { decodeDraft, draftKey, lantern, type Model } from "./studio-model.js";
 import { nameOf } from "./studio-names.js";
 import type { Studio } from "./voxel/studio.js";
 import type { Content } from "./workshop-names.js";
+import { counter, hearth, flue, table } from "./agent-tavern.js";
 import { seat, stone } from "./agent-camp.js";
 
 export const categories = ["library", "studio", "plant", "effect", "sound", "material"] as const;
@@ -25,7 +26,7 @@ type Asset = {
 };
 type Source = { model: Model; hash: string } | { species: Species; design?: number } | { effect: Site } |
   { material: Material } | { kit: Collection } | { setting: "atmosphere" | "climate" | "sounds"; value: object } | { wind: keyof typeof voices; voice: string } |
-  { tool: "light" | "clear" | "sky" };
+  { tool: "bartender" | "light" | "clear" | "sky" };
 export type Choice = { info: Asset; source: Source };
 const length = (v: number) => v / 1000;
 const size = ({ w, h, d }: { w: number; h: number; d: number }) => ({ w: length(w), h: length(h), d: length(d) });
@@ -68,6 +69,10 @@ function designAt(i: number) {
     "Individual " + family + " from the plant library.", i);
 }
 const tools: Choice[] = [
+  { info: { asset: "bartender", name: "Bartender", category: "library",
+    description: "An innkeeper and a beacon quest. Set both plaques at height y. Light the beacon on 2 and grant the reward on 3. Reserve 1–4 and 16.",
+    size: { w:1.18, h:1.9 }, cost: { actors:1, signs:2, rules:8 }, needs: [...at,"y","beaconX","beaconZ"],
+    takes: [...position,"beaconX","beaconZ","speaker","text","task"] }, source: { tool: "bartender" } },
   { info: { asset: "light", name: "Light", category: "effect", description: "A local light. Ask for shadow to use the one spotlight if free.",
     size: { range: 8 }, cost: { lights: 1, shadows: 0 }, needs: at, takes: light }, source: { tool: "light" } },
   { info: { asset: "clear", name: "Clear grass", category: "plant", description: "Remove grass in a circle. A clear stroke also excludes painted woodland there.",
@@ -85,6 +90,10 @@ export class AgentLibrary {
   // Copy only the browser's checked Studio draft and material shelf for this disposable visit.
   private readonly materials = [...starters, ...shelf()];
   private readonly stock = [
+    thing("library:chimney", "Chimney", flue, "A length of stone flue with coping. Stack above a hearth."),
+    thing("library:table", "Trestle table", table, "A three-plank inn table. Place at 230 percent with benches either side."),
+    thing("library:counter", "Oak counter", counter, "Panelled bar with a foot rail and a shelf. Use at 215 percent."),
+    thing("library:hearth", "Stone fireplace", hearth, "Paired piers and a stone mantel. Use at 300 percent with a fire on the slab."),
     thing("library:rock", "River rock", stone, "A low, faceted stone for a fire ring."),
     thing("library:seat", "Oak seat", seat, "A wooden bench with a split seat and trestle legs."),
     thing("library:lantern", "Woodland lantern", lantern(), "A Studio lantern with an amber centre. Place a light beside it."),

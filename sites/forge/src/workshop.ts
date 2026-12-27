@@ -39,6 +39,8 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 export interface Page {
   /** Only a disposable local rehearsal can open the extra tools. */
   rehearsing?(): boolean;
+  startPreview?(preview: Scene): void;
+  sayBudget?(line:string): void;
   selectedEffect?(): number;
   standing?(): { x: number; z: number } | undefined;
   recipe(): Recipe;
@@ -290,7 +292,7 @@ function small(kind: Kind, old: Content | undefined, set: Content, y: number, un
 }
 
 type Scene = import("./workshop-scene.js").Scene;
-type Step = { do: "place" | "change" | "remove" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
+export type Step = { do: "place" | "change" | "remove" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
 /** Asked before a piece is placed, changed or removed: true, or words why not. `value` is the piece as it is to be, or as it is when it goes. */
 export type MayTouch = (what: Sort | "rest", name: string, value: Content) => true | string;
 class Untouchable extends Error {}
@@ -472,6 +474,7 @@ export class AgentWorkshop {
     this.settle();
     if (this.changes || this.log.length || this.landing) throw Error("Start the rehearsal before building.");
     this.scene = new Scene(commands);
+    this.page.startPreview?.(this.scene);
     this.names.active = sceneSorts;
     for (const { piece } of items(this.shown, ["effect", "mark"])) this.names.call(piece, this.names.next(this.before));
     this.now = read(this.shown, this.names);
@@ -561,6 +564,11 @@ export class AgentWorkshop {
     if (command === "ground") return this.ground(i);
     const busy = i.try ? undefined : this.page.busy();
     if (busy) return { ok: false, busy: true, error: busy + " Nothing was done. Send it again later." };
+    if (command === "fit") {
+      if(!this.scene)return {ok:false,error:"This rehearsal has ended."};
+      const {steps,at}=this.scene.budget.changes(this.shown,tag,String(i.job),String(i.from));
+      return this.build(tag,{...i,steps},at);
+    }
     return command === "build" ? this.build(tag, i) : this.takeBack(tag, i);
   }
   private settle() {
@@ -721,13 +729,13 @@ export class AgentWorkshop {
       : `${wall} is long enough for them: move them apart, 0.45 m between two and ${m(corner)} m at the corners.`;
     return [longer, ...(others.length ? [`Or put it in the middle of ${others.join(" or ")}, where it fits as it is.`] : [])];
   }
-  private async build(tag: string, i: Content): Promise<Answer> {
+  private async build(tag: string, i: Content, focus?:{x:number;z:number}): Promise<Answer> {
     const steps = i.steps as Step[];
     let at = 0;
     const stage = (count: number, fresh?: () => string) => { const d = this.draft(fresh), pieces: string[] = []; for (at = 0; at < count; at++) pieces.push(d.apply(steps[at])); return { d, pieces }; };
     const refused = (error: string, step: number) => ({ ok: false, error: [error, ...this.helps(steps[step], error, () => { const { d, pieces } = stage(step + 1); return { d, name: pieces[step] }; })].join(" "), step, nothingChanged: true });
-    let trial: Draft;
-    try { trial = stage(steps.length).d; } catch (e) { return refused(words(e), at); }
+    let trial: Draft, planned:string[];
+    try { ({d:trial,pieces:planned}=stage(steps.length)); } catch (e) { return refused(words(e), at); }
     let error = await this.problem(trial);
     if (error) {
       // Which step it is: the shortest beginning found that can't stand.
@@ -736,11 +744,45 @@ export class AgentWorkshop {
       return refused(error, bad - 1);
     }
     const named = new Set(steps.map((s) => s.piece)), also = (["sign", "decal"] as const).flatMap((w) => [...this.now.lists[w].keys()].filter((n) => !trial.state.lists[w].has(n) && !named.has(n))), more = { ...(also.length ? { alsoRemoved: also } : {}), ...(trial.notes.length ? { notes: trial.notes } : {}) };
-    if (i.try) return { ok: true, try: true, ...more, wouldHold: counted(trial.state) };
+    const set=steps.find(step=>typeof step.set?.x==="number"&&typeof step.set.z==="number")?.set;
+    const {x=0,z=0}=focus??set??this.page.standing?.()??{};
+    const where={x:Number(x),z:Number(z)}, job=String(i.job), from=String(i.id);
+    const own=(d:Draft)=>[...d.touched].filter(n=>!named.has(n));
+    const say=(line:string)=>{try{this.page.sayBudget?.(line);}catch{/* The answer still carries the estimate. */}};
+    const budget=this.scene?.budget;
+    const expected=budget?.suggest(trial.state,write(trial.state),where,own(trial));
+    if(i.try)return { ok:true,try:true,...more,...(expected?{budget:expected.report}:{}),wouldHold:counted(trial.state) };
+    if(budget && expected?.report.fits===false){
+      const {report,changes}=expected;
+      // Allow repairs in a world which is already too large.
+      const before=budget.suggest(this.now,this.shown,where,[]).report;
+      if((["points","shadows","draws","triangles"] as const).some(k=>report.remaining[k]<Math.min(0,before.remaining[k]))){
+        const revised=budget.revise(steps,planned,changes);
+        let fits=false;
+        if(changes.length && revised.length){
+          try{
+            const check=this.draft();
+            for(const step of revised)check.apply(step);
+            fits=!!budget.suggest(check.state,write(check.state),where,[]).report.fits && !await this.problem(check);
+          }catch{/* Leave the entire draft out if the smaller one cannot stand. */}
+        }
+        if((this.page.recipe().studio??blank)!==this.shown)return {ok:false,error:CHANGED};
+        const apply=budget.remember(this.shown,where,tag,job,from,fits?revised:[]);
+        if(!fits){
+          report.proposal="Try a smaller build";
+          report.line="Too much for a Quest · "+report.reason+". Try a smaller build (estimate)";
+        }
+        say(report.line);
+        return {ok:false,nothingChanged:true,error:report.line,budget:{...report,...apply},...more};
+      }
+    }
     await this.page.breathe?.();
     const { d, pieces } = stage(steps.length, () => this.names.next(tag)), why = await this.land(d, tag, i.job as string);
     if (why) return { ok: false, error: why, nothingChanged: true };
-    return { ok: true, job: i.job, pieces, ...more, holds: counted(this.now), kept: this.page.kept() };
+    const actual=budget?.suggest(this.now,this.shown,where,own(d));
+    if(actual)say(actual.report.line);
+    const result=actual && budget ? {budget:{...actual.report,...budget.remember(this.shown,where,tag,job,from,actual.changes)}} : {};
+    return { ok: true, job: i.job, pieces, ...more, ...result, holds: counted(this.now), kept: this.page.kept() };
   }
 
   private async takeBack(tag: string, i: Content): Promise<Answer> {

@@ -121,7 +121,7 @@ it("offers usable defaults for each available kind, including active finishes, k
       for (const row of found.results as {asset: string; needs: string[]; description: string; size: object; cost: object}[]) {
         if (row.asset.startsWith("design:")) continue;
         expect(row.description && row.size && row.cost).toBeTruthy();
-        const set = row.asset === "sky" ? { hour: 12 } : row.needs.includes("slot") ? { slot: "gray" } : row.needs.includes("x") ? spot : {};
+        const set = row.asset === "bartender" ? {...spot,y:1.5,beaconX:3,beaconZ:5} : row.asset === "sky" ? { hour: 12 } : row.needs.includes("slot") ? { slot: "gray" } : row.needs.includes("x") ? spot : {};
         const preview = await t.build("preview", [use(row.asset, set)], { try: true });
         expect(preview.ok, row.asset + " " + preview.error).toBe(true);
       }
@@ -183,4 +183,63 @@ it("takes a flat sky back to the prior hour and changes a named spotlight", asyn
   expect((await t.run("look", { ...spot, kinds: ["effect"] })).pieces).toMatchObject([{ effect: "Lamp", power: 12, shadow: false, color: "#123456" }]);
   expect(await t.back("flat")).toMatchObject({ ok: true, stays: [] });
   expect((await t.run("world")).sky).toMatchObject({ hour: 18.5, shadows: false });
+});
+it("reports both-eye planning costs, tries the proposed fit and removes only its own light", async () => {
+  const t=await start(), say=vi.fn();
+  t.page.sayBudget=say;
+  t.adam(s=>{s.lights.push({x:0,y:3000,z:0,power:50,color:0xffffff,range:6000});});
+  const lights=Array.from({length:4},(_,i)=>use("light",{x:i+1,z:0}));
+  const a=await t.build("lanterns",lights);
+  expect(a).toMatchObject({ok:false,nothingChanged:true});
+  expect(a.budget).toMatchObject({fits:false,points:5,remaining:{points:-1},apply:{command:"fit",job:"lanterns",from:"b1"}});
+  expect(say).toHaveBeenCalledWith(expect.stringContaining("Remove 1 new light"));
+  const fit={job:"lanterns",from:"b1"};
+  const visitor=t.w.author({kind:"agent",name:"Jo"});
+  expect(await t.run("fit",{...fit,id:"mine"},visitor)).toMatchObject({ok:false});
+  expect(await t.run("fit",{...fit,try:true})).toMatchObject({ok:true,budget:{fits:true,points:4}});
+  expect(t.state().lights).toHaveLength(1);
+  const fixed=await t.run("fit",{...fit,id:"trim"});
+  expect(fixed).toMatchObject({ok:true,budget:{fits:true,points:4,fps:72}});
+  expect(t.state().lights.map(l=>l.x)).toEqual([0,1000,2000,3000]);
+  expect(await t.run("fit",{...fit,id:"trim"})).toEqual(fixed);
+  t.undo();
+  expect(t.state().lights).toHaveLength(1);
+});
+it("keeps the light, drops a second shadow, and invalidates a fit after a hand edit", async () => {
+  const t=await start();
+  const steps=[use("sky",{hour:10,shadows:true}),use("light",{...spot,shadow:true})];
+  const a=await t.build("shade",steps);
+  expect(a.budget).toMatchObject({shadows:2,fits:false});
+  t.adam(s=>{s.fill=79;});
+  expect(await t.run("fit",{job:"shade",from:"b1",id:"old"})).toMatchObject({ok:false});
+  expect(t.state().effects).toBeUndefined();
+  const b=await start();
+  await b.build("shade",steps);
+  expect(await b.run("fit",{job:"shade",from:"b1",id:"trim"})).toMatchObject({ok:true,budget:{shadows:1,fits:true}});
+  expect(b.state().effects?.[0].kind).toBe("Lamp");
+  expect(b.state().paint!.effects!.light!.shadow).toBe(0);
+});
+it("fits a rejected draft with two overruns in one Undo, preserving the original place",async()=>{
+  const t=await start();
+  const steps=[use("sky",{hour:11,shadows:true}),use("light",{x:26,z:0,shadow:true}),
+    ...Array.from({length:5},(_,i)=>use("light",{x:25+i,z:1}))];
+  const a=await t.build("yard",steps);
+  expect(a).toMatchObject({ok:false,nothingChanged:true,budget:{points:5,shadows:2,apply:{command:"fit"}}});
+  expect(t.w.records()).toHaveLength(0);
+  const result=await t.run("fit",{id:"smaller",from:"b1",job:"yard"});
+  expect(result).toMatchObject({ok:true,budget:{points:4,shadows:1,fits:true,at:{x:26,z:0}}});
+  expect(t.w.records()).toHaveLength(1);
+  t.undo();
+  expect(t.state().lights).toHaveLength(0);
+  expect(t.state().effects).toBeUndefined();
+});
+it("treats a sea level of zero as water in both planning and landing",async()=>{
+  const t=await start();
+  t.adam(s=>{s.sea=0;});
+  const a=await t.build("sea",[use("sky",{hour:10})],{try:true});
+  expect(a).toMatchObject({ok:true,budget:{fps:null,fits:null}});
+  const {land}=await import("../src/landing-job.js");
+  const answer=await land({text:JSON.stringify(t.page.recipe()),change:{fill:90},gone:[],rehearsal:true});
+  expect(answer).toHaveProperty("hash");
+  expect(answer).not.toHaveProperty("scene");
 });

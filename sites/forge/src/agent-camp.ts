@@ -1,5 +1,6 @@
 // Two small, editable Studio recipes for the rehearsal. Shared at every turn and scale.
 // An uneven stone with a flat foot, wider at its shoulder. Each ring goes round the same way.
+import { textures, type Noise } from "./environment.js";
 import type { Model, Part } from "./studio-model.js";
 
 const rings = [
@@ -27,7 +28,12 @@ for (const side of [-1, 1]) {
   board("Trestle", side * 209, 197, 0, 72, 394, 306);
 }
 board("Stretcher", 0, 124, 0, 536, 78, 52);
+const grain: Noise = [textures.indexOf("wood"), 105, 17, 64, 16, 90, 28];
 export const seat: Model = {
   version: 1, next: boards.length + 1, parts: boards,
-  glaze: { color: 0x93502d, pattern: "wood", mix: 47, rough: 80, shine: 4 },
+  glaze: { color: 0x736856, rough: 92, shine: 3, bump: 27, layers: [
+    { noise: grain, ramp: [[0,0x2f2923],[35,0x544e43],[58,0x928874],[100,0xbdb8a7]],
+      bump: [grain,24,66], blend: "Normal", opacity: 100 },
+    { noise: [7,120,22,80,9,0,21], ramp: [[0,0x3a3935],[100,0xd2cebf]], blend: "Overlay", opacity: 35 },
+  ] },
 };

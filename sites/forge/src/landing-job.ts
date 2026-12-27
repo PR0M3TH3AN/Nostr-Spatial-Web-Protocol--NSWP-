@@ -18,7 +18,7 @@ import { normalize, strokeFrame, type Recipe } from "./voxel/recipe.js";
 import { streamedPlan, type Focus } from "./voxel/residency.js";
 import { COLUMN, SAMPLES } from "./voxel/shore-ground.js";
 import { layout, studio, type Studio } from "./voxel/studio.js";
-import { tallness } from "./flora.js";
+import { isLow, tallness } from "./flora.js";
 import { Matrix4, Quaternion, Vector3 } from "three";
 
 /** Where somebody stands, in the world's metres: their feet and their height. */
@@ -30,6 +30,8 @@ export type LandAsk = {
   change: Partial<Studio>; gone: string[];
   /** Only say whether it may stand. */
   only?: true;
+  /** Opt in on a disposable page only. */
+  rehearsal?: boolean;
   body?: Body; focus?: Focus; tiles?: string[];
 };
 /** One box in the world's metres: middle, size, turn in radians, and what it is. */
@@ -44,6 +46,9 @@ export type Landed = {
   wet: boolean;
   /** Something here was traced by hand: such geometry is made at once, on the page. */
   traced: boolean;
+  /** A staged visit-only layout. Low plants have no trunk colliders. */
+  scene?: boolean;
+  lowOnly?: boolean;
   /** Building pieces or passages change. */
   built: boolean;
   cover?: WorkerCover; contacts?: ReturnType<Contacts["snapshot"]>;
@@ -178,7 +183,13 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
   const built = !!(change.blocks || change.joints), traced = s.blocks.some((b) => b.sketch);
   const grows = !!(s.plants?.length || s.marks?.some((m) => m.kind === "forest"));
   let cover: WorkerCover | undefined, contacts: Landed["contacts"];
-  if ((built || change.plants || dirty.length) && grows && solid && !traced) {
+  const scene = !!ask.rehearsal && !wet && !traced && solid &&
+    [...Object.keys(change), ...gone].some(k => ["effects","marks","paint","lights","atmosphere","sky","climate","ranger","rules","dive","light","sun","fill","azimuth","sounds"].includes(k)) &&
+    s.sea===undefined && !s.waters?.length && was.sea===undefined && !was.waters?.length &&
+    [was,s].every(layout => !layout.marks?.some(m => waterTools.some(k => k === m.kind)));
+  const lowOnly = scene && [was,s].every(layout =>
+    !layout.marks?.some(m => m.kind==="forest") && !layout.plants?.some(p => !isLow(p.kind)));
+  if ((built || change.plants || dirty.length || scene) && (grows || scene) && solid && !traced) {
     cover = prepareCover(r, true);
     delete (cover as Partial<WorkerCover>).bed;
     if (!wet) delete cover.water;
@@ -195,7 +206,7 @@ export async function land(ask: LandAsk): Promise<Landed | { why: string } | { o
     contacts = c.snapshot();
   }
   const rows = change.plants ? Float32Array.from([...rowsOf(was, s), ...trunks(was, s, fieldReader(r).top)]) : rowsOf(was, s);
-  return { text, frame, hash: await sha256Hex(text), ...(r.format ? { format: r.format } : {}), change, gone, rows, keys, plan, wet, traced, built, cover, contacts,
+  return { text, frame, hash: await sha256Hex(text), ...(r.format ? { format: r.format } : {}), change, gone, rows, keys, plan, wet, traced, built, cover, contacts, ...(scene ? {scene,lowOnly} : {}),
     closed: !!ask.body && built && !wayAgain(ask.body), ms: performance.now() - start };
 }
 /** What goes to the page without a copy. */

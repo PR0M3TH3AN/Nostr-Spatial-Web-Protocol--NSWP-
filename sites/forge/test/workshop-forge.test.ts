@@ -197,12 +197,15 @@ it("keeps the niche selected after a hand move and undoes the movement separatel
   }finally{faceCuts.open=false;}
 });
 
-it("rehearses a campsite through the real landing and one Undo without writing the drawing", async () => {
+it.each(["campsite","tavern"])("rehearses a %s through the real landing and one Undo without writing the drawing", async which => {
   const { campDrawing, campsite } = await import("../../../trials/forge-ai-camp.mjs");
+  const { tavern } = await import("../../../trials/forge-ai-inn.mjs");
   const { Landing } = await import("../src/landing.js");
   const { land } = await import("../src/landing-job.js");
   const { f, raw, w, tag } = await forge();
   const before = new Map(raw);
+  const pen: object = new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 10 }) : () => pen, set: () => true });
+  vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   f.landing = new Landing(f.landingSite(), () => {
     const worker = {
       onmessage: (_: unknown) => {},
@@ -218,8 +221,34 @@ it("rehearses a campsite through the real landing and one Undo without writing t
     await w.rehearse();
     await f.change(campDrawing().studio);
     const start = f.root;
-    const result = await campsite((command: string, input: object) => w.run(tag, command, input), 0, 0);
+    const synchronous = vi.spyOn(f["objects"],"apply");
+    const result = await (which==="campsite"?campsite:tavern)((command: string, input: object) => w.run(tag, command, input), 0, 0);
     expect(result.kept).toBe(false);
+    expect(synchronous).not.toHaveBeenCalled();
+    expect(f.landing.figures.has("things")).toBe(true);
+    if(which==="tavern"){
+      const {prepareRain,roof}=await import("../src/agent-rain.js");
+      const b=f.blockout,s=b.state;
+      expect(roof(s)?.bounds.toArray()).toEqual([0,0,5.08,4.08]);
+      const kit=f["kit"];
+      kit.controls.theme={motion:true} as typeof kit.controls.theme;
+      (kit.head as THREE.Vector3).set(0,1.6,8);
+      b.weather.update(kit,.25,s.climate,b,false,0);
+      const rain=prepareRain(kit,b,s,0)!;
+      expect(rain.visible).toBe(true);
+      expect(rain.material.vertexShader).toContain("innBounds");
+      (rain.onBeforeRender as ()=>void)();
+      expect(rain.material.uniforms.innBounds.value.z).toBe(5.08);
+      (kit.head as THREE.Vector3).set(0,1.6,2.7);
+      b.weather.update(kit,.25,s.climate,b,false,0);
+      expect(rain.visible).toBe(false);
+      await f.undoBuilt();
+      (rain.onBeforeRender as ()=>void)();
+      expect(rain.material.uniforms.innBounds.value.z).toBe(-1);
+      expect(f.root).toBe(start);
+      expect(raw).toEqual(before);
+      return;
+    }
     expect(f.fx.list.map(e => e.kind)).toEqual(["Emitter", "Emitter", "Lamp"]);
     expect(f.blockout.state.atmosphere?.minutes).toBe(1095);
     expect(f.blockout.state.plants).toHaveLength(44);

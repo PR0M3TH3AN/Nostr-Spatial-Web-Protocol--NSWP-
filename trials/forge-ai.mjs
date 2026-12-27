@@ -1,4 +1,4 @@
-// node trials/forge-ai.mjs <built Forge> <pictures> desk|headset
+// node trials/forge-ai.mjs <built Forge> <pictures> desk|headset [tavern]
 // One disposable drawing. No invitation, account, agent process, service worker or relay.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -8,12 +8,16 @@ import { SEALED, GRAPHICS, fulfill, siteRules } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { campDrawing, campsite } from "./forge-ai-camp.mjs";
 
-const [folder, out, mode] = process.argv.slice(2);
+import { tavern } from "./forge-ai-inn.mjs";
+
+const [folder, out, mode, place="campsite"] = process.argv.slice(2);
 assert.ok(folder && out && ["desk", "headset"].includes(mode), "Give dist, out and desk or headset.");
-const dist = resolve(folder), xr = mode === "headset", file = name => join(out, "forge-ai-" + mode + "-" + name);
+assert.ok(["campsite","tavern"].includes(place));
+const inn=place==="tavern";
+const dist = resolve(folder), xr = mode === "headset", file = name => join(out, "forge-ai-" + (inn?"tavern-":"") + mode + "-" + name);
 mkdirSync(out, { recursive: true });
 const started = Date.now();
-const deadline = setTimeout(() => { console.error("Campsite exceeded 58 seconds"); process.exit(2); }, 58000);
+const deadline = setTimeout(() => { console.error(place+" exceeded 58 seconds"); process.exit(2); }, 58000);
 deadline.unref();
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 try {
@@ -44,19 +48,32 @@ try {
     const f = window.__forge.theForge();
     return f.playing && !f.view.active && f.ready && !f.transitioning;
   });
-  const before = await page.evaluate(async () => {
-    const f = window.__forge.theForge();
-    window.campBuilder = await window.__forge.builder("Pip");
-    window.campBuilder.landing.keeps = false;
-    window.__nswpTest.teleport(0, 4.4);
-    window.__nswpTest.face(0, -15);
-    if (window.__xr) window.__xr.quaternion.set(-Math.sin(Math.PI/24), 0, 0, Math.cos(Math.PI/24));
-    return { root: f.root, plants: f.recipe().studio.plants.length, open: f.guest?.allowed.open ?? false };
+  // Trial-only split of the page clock. Nested timings overlap and must not be added.
+  await page.evaluate(() => {
+    const f=window.__forge.theForge(), scene=f.kit.scene;
+    window.costs={};
+    window.timePart=(host,key,name)=>{
+      const original=host[key];
+      if(typeof original!=="function")throw Error("Missing frame probe "+name);
+      host[key]=function(...args){
+        const start=performance.now();
+        try { return original.apply(this,args); }
+        finally { window.costs[name]=(window.costs[name]??0)+performance.now()-start; }
+      };
+    };
+    const before=scene.onBeforeRender;
+    scene.onBeforeRender=function(...args) {
+      const renderer=args[0],xr=renderer.xr;
+      if(xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !renderer.getRenderTarget())
+        window.renderAt=performance.now();
+      return before.apply(this,args);
+    };
+    for(const [host,key,label] of [[f.objects,"apply","synchronousModels"],[f.skybox,"apply","skybox"],
+      [f.displays,"apply","signs"],[f.blockout.weather,"update","weather"],[f.blockout,"apply","layout"],[f.blockout,"refreshPlants","plants"],
+      [f.blockout.atmosphere,"apply","sky"],[f.blockout.cladding,"apply","paint"],[f.fx,"apply","effects"],
+      [f.renderer,"compile","compile"],[f.fx,"tick","effectsTick"],[f,"updateDetail","detail"]])
+      window.timePart(host,key,label);
   });
-  assert.equal(before.plants, plants.length);
-  assert.equal(before.open, false);
-  const run = (command, input) => page.evaluate(([c, i]) => window.campBuilder.run(c, i), [command, input]);
-  assert.equal((await run("search", {})).ok, false);
   const shot = async name => {
     await page.waitForTimeout(500);
     await page.screenshot({ path: file(name + ".png") });
@@ -66,8 +83,22 @@ try {
     await page.evaluate(() => {
       const f = window.__forge.theForge();
       window.campFrames = [];
+      let previous, totals=Object.fromEntries([...f.landing?.figures??[]].map(([k,v])=>[k,v.ms]));
+      window.costs={};
       f.sceneFrame = (began, draws, triangles, work) => {
-        if (window.campFrames.length < 500) window.campFrames.push({ began, draws, triangles, work, glow: f.fx.glow?.intensity ?? 0 });
+        const steps={};
+        for(const [key,value] of f.landing?.figures??[]){
+          const delta=value.ms-(totals[key]??0);
+          if(delta>0)steps[key]=delta;
+          totals[key]=value.ms;
+        }
+        const landingMs=Object.values(steps).reduce((a,b)=>a+b,0);
+        if (window.campFrames.length < 500) window.campFrames.push({ began, draws, triangles, work,
+          frameInterval:previous===undefined?null:began-previous,steps,landingMs,
+          beforeRender:window.renderAt-began,render:began+work-window.renderAt,parts:window.costs,
+          glow:f.fx.glow?.intensity??0 });
+        previous=began;
+        window.costs={};
       };
     });
     if (work) await work();
@@ -101,21 +132,63 @@ try {
     }
     return { max: Math.max(0, ...programs.map(p => p.count)), programs };
   });
+  await page.evaluate(inn=>{
+    window.__nswpTest.teleport(0,inn?11:4.4);
+    window.__nswpTest.face(0,inn?5:-15);
+    const tilt=inn?Math.PI/72:-Math.PI/24;
+    if(window.__xr)window.__xr.quaternion.set(Math.sin(tilt),0,0,Math.cos(tilt));
+  },inn);
+  await page.waitForTimeout(500);
+  const quiet=await sample();
+  const before = await page.evaluate(async () => {
+    const f = window.__forge.theForge();
+    window.campBuilder = await window.__forge.builder("Pip");
+    window.campBuilder.landing.keeps = false;
+    window.timePart(window.campBuilder,"update","builder");
+    return { root: f.root, plants: f.recipe().studio.plants.length, open: f.guest?.allowed.open ?? false };
+  });
+  assert.equal(before.plants, plants.length);
+  assert.equal(before.open, false);
+  const run = (command, input) => page.evaluate(([c, i]) => window.campBuilder.run(c, i), [command, input]);
+  assert.equal((await run("search", {})).ok, false);
   const from = await shot("off"), off = await sample(), beforeSlots = await slots();
   let built;
   const building = await sample(async () => {
     await page.evaluate(() => window.campBuilder.workshop.rehearse());
-    built = await campsite(run, 0, 0);
+    built = await (inn?tavern:campsite)(run, 0, 0);
   });
   assert.equal(built.kept, false);
-  await page.waitForFunction(() => {
+  await page.waitForFunction(inn => {
     const e = window.__forge.effects();
+    if(inn)return window.__forge.theForge().kit.scene.getObjectByName("forge-weather")?.visible;
     return e.particles > 0 && e.firelight >= 0 && e.shadow;
-  });
-  const to = await shot("on"), on = await sample(), afterSlots = await slots();
+  },inn);
+  const to = await shot("on"), on = await sample();
+  let afterSlots = await slots();
   assert.deepEqual(to, from, "The same viewpoint for both pictures");
-  assert.ok(on.length && off.length && new Set(on.map(f => f.glow).filter(v => v > 0)).size > 1, "Firelight flickers");
+  assert.ok(on.length && off.length && quiet.length);
+  const landing=await page.evaluate(()=>Object.fromEntries(window.campBuilder.landing.figures));
   const s = await page.evaluate(() => window.__forge.recipe().studio);
+  let inside=[];
+  if(inn){
+    assert.equal(s.climate.kind,"Rain");
+    assert.equal(s.ranger.actor.name,"Mara");
+    assert.equal(s.rules.length,8);
+    await page.evaluate(()=>{
+      window.__nswpTest.teleport(0,2.6);
+      window.__nswpTest.face(0,-7);
+      if(window.__xr)window.__xr.quaternion.set(-.06,0,0,Math.sqrt(1-.06**2));
+    });
+    await page.waitForFunction(()=>{
+      const f=window.__forge.theForge(), scene=f.kit.scene;
+      return window.__forge.effects().particles>0 && scene.getObjectByName("forge-station-figure")?.visible && !scene.getObjectByName("forge-weather").visible && f.displays.signals.rules!==undefined;
+    });
+    await shot("inside");
+    inside=await sample();
+    const indoors=await slots();
+    if(indoors.max>afterSlots.max)afterSlots=indoors;
+    await page.evaluate(()=>window.__nswpTest.teleport(0,11));
+  }else{
   assert.equal(s.atmosphere.minutes, 1095);
   assert.equal(s.effects.filter(e => e.kind === "Lamp").length, 1);
   assert.equal(s.lights.length, 1);
@@ -124,6 +197,8 @@ try {
   assert.ok(s.marks.some(m => m.kind === "clear" && m.radius === 1050));
   assert.equal(s.plants.length, plants.length - 2);
   assert.deepEqual(s.models.map(m => m.poses.length), [10, 4]);
+  }
+  assert.ok(new Set((inn?inside:on).map(f => f.glow).filter(v => v > 0)).size > 1, "Firelight flickers");
   assert.equal(await page.evaluate(async () => {
     const f = window.__forge.theForge();
     await f.undoBuilt();
@@ -133,13 +208,22 @@ try {
   assert.deepEqual(errors, []);
   function summarize(frames) {
     const ms = frames.map(f => f.work).filter(Number.isFinite).sort((a,b) => a-b);
-    return { count: ms.length, p95Ms: ms[Math.ceil(ms.length * .95) - 1], maxMs: ms.at(-1), over4ms: ms.filter(t => t > 4).length };
+    const worst=frames.reduce((worst,f)=>f.work>worst.work?f:worst,frames[0]);
+    assert.ok(ms.length,"Missing page work");
+    const spikes=frames.filter(f=>f.work>4).map(f=>({work:f.work,render:f.render,beforeRender:f.beforeRender,builder:f.parts.builder??0}));
+    return { count: ms.length, medianMs:ms[Math.floor(ms.length/2)], worst, spikes,
+      peakStepWork:Math.max(...frames.map(f=>f.landingMs)),
+      peakInterval:Math.max(...frames.map(f=>f.frameInterval??0)), p95Ms: ms[Math.ceil(ms.length * .95) - 1], maxMs: ms.at(-1), over4ms: ms.filter(t => t > 4).length };
   }
-  const pageWork = { off: summarize(off), building: summarize(building), on: summarize(on) };
+  const pageWork = { quiet:summarize(quiet), ...(inn?{inside:summarize(inside)}:{}), off: summarize(off), building: summarize(building), on: summarize(on) };
   const textureSlots = { off: beforeSlots, on: afterSlots };
-  const report = { mode, textureSlots, elapsedMs: Date.now() - started, from, to, notes: built.notes, pageWork, off, building, on };
+  // The scene clock ends before stage generators resume. Count them alongside the next
+  // picture as a conservative additional charge and also keep intervals in the raw data.
+  const addedMs=Math.max(...building.filter(f=>Number.isFinite(f.work)).map(f=>f.work+f.landingMs))-pageWork.off.medianMs;
+  const report = { mode, place, quiet, inside, landing, addedMs, within4ms:addedMs<=4, budget:built.budget, textureSlots, elapsedMs: Date.now() - started, from, to, notes: built.notes, pageWork, off, building, on };
   writeFileSync(file("frames.json"), JSON.stringify(report));
-  console.log("Campsite", mode, report.elapsedMs, "ms. Page work", pageWork, "Max samplers off/on", beforeSlots.max, afterSlots.max);
+  console.log("Landing",landing,"Peak above baseline in ms",addedMs);
+  console.log(place, mode, report.elapsedMs, "ms. Page work", pageWork, "Max samplers off/on", beforeSlots.max, afterSlots.max);
   assert.ok(beforeSlots.max && afterSlots.max && afterSlots.max <= 16, "Check linked programs against the 16-slot limit");
 } finally {
   await browser.close();

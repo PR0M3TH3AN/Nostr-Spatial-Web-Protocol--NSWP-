@@ -1,4 +1,8 @@
 // Optional, local, visit-only additions to the workshop. Each use goes through the same draft and the editor's layout check.
+import { lanternMarker, keepInView } from "./agent-lantern.js";
+import type { Figure } from "./builder.js";
+import { bartender } from "./agent-tavern.js";
+import { Budget } from "./agent-budget.js";
 import { AgentLibrary, categories } from "./agent-library.js";
 import { original, type Paint } from "./catalog.js";
 import { fronts, noon, slots, type Slot } from "./environment.js";
@@ -122,6 +126,8 @@ function placement(d: Draft, e: Site, set: Content, old?: string) {
 }
 
 export class Scene {
+  dress(figure:Figure, camera:Parameters<typeof keepInView>[0]) { figure.lantern(lanternMarker(), keepInView(camera)); }
+  readonly budget = new Budget();
   readonly library = new AgentLibrary();
   readonly commands: typeof commands;
   constructor(base: typeof commands) {
@@ -134,11 +140,16 @@ export class Scene {
     const look = this.commands.find(c => c.name === "look")!.inputSchema.properties!.kinds.items!;
     look.enum = [...look.enum!, "effect"];
     const build = this.commands.find(c => c.name === "build")!;
+    const { id, job, try: dry } = build.inputSchema.properties!;
+    this.commands.push({name:"fit",description:"Try or apply the last build’s suggestion. Give a fresh id and its job and from. A later edit cancels it.",
+      inputSchema:{type:"object",additionalProperties:false,properties:{id,job,try:dry,from:{type:"string",maxLength:64}},required:["job","from"]}});
     build.description += " Use {do:'use',asset,set} from search. Sky, materials, wind and kits affect the whole world. A second shadow request on light becomes an ordinary light.";
     const step = build.inputSchema.properties!.steps.items!.properties!;
     step.do.enum = [...step.do.enum!, "use"];
     step.asset = { type: "string", maxLength: 80, description: "An asset from search. Use sky for hour, clear for grass, light for a lamp." };
     const extra: Record<string, Schema> = {
+      speaker: { type: "string", maxLength: 24 }, task: { type:"string", maxLength: 120 },
+      beaconX: step.set.properties!.x, beaconZ: step.set.properties!.z,
       slot: { type: "string", enum: slots }, mode: { type: "string", enum: behaviors },
       gain: integer(0, 100, "Sound volume."), channel: integer(0, 16, "0 is always on."),
       firelight: integer(0, 200, "Flicker strength for all fires, percent."),
@@ -226,6 +237,7 @@ export class Scene {
       const sounds = d.lists.rest.get("sounds")?.is as Studio["sounds"];
       return setting(d, "sounds", { ...woodlandSounds, ...sounds, [source.wind]: source.voice });
     }
+    if (source.tool === "bartender") return bartender(d, set);
     if (source.tool === "sky") return sky(d, set);
     if (source.tool === "clear") return clearGrass(d, set);
     const { shadow, ...ordinary } = set;

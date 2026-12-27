@@ -35,6 +35,12 @@ export async function campsite(run, x, z) {
   const built = await run("build", { ...plan, id: "camp-1" });
   assert.ok(built.ok, JSON.stringify(built));
   assert.deepEqual(built.holds, preview.wouldHold);
+  assert.equal(built.budget.fits,true);
+  assert.equal(built.budget.shadows,1);
+  // A rehearsal of the suggested saving, leaving the one real shadow for the pictures.
+  const {command, ...proposal}=built.budget.apply;
+  const cheaper=await run(command,{...proposal,try:true});
+  assert.ok(cheaper.ok && cheaper.budget.shadows===0,JSON.stringify(cheaper));
   assert.equal(built.pieces.length, steps.length);
   assert.deepEqual(await run("build", { ...plan, id: "camp-1" }), built);
   const near = await run("look", { x, z, within: 1 });

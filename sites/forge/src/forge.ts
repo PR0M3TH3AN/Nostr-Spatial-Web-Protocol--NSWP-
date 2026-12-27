@@ -174,7 +174,7 @@ class Timings {
 }
 
 /** A world being opened, ready to be put in. */
-type Prepared = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover?: WorkerCover };
+type Prepared = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover?: WorkerCover; hideHeat?:(root:THREE.Group)=>Generator<string,void>|undefined };
 type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: WorkerCover };
 type Crossing = {
   r:Recipe; focus:Focus; plan:ReturnType<typeof streamedPlan>;
@@ -2457,7 +2457,12 @@ export class Forge {
         const models=this.objects.prepare(s.models);
         if(models&&valid()){maps.models=models;await stage.assemble(time("things",models.build()),valid);}
         const more=b.moreLights(s);
-        if(more>warmed&&this.renderer&&this.camera&&valid()){
+        if(a.scene && this.renderer && this.camera && valid()){
+          try {
+            const { warmScene } = await import("./agent-landing.js");
+            made.hideHeat=await warmScene(this.renderer,this.group,this.camera,this.kit.scene,s,maps,stage,valid,time,b.halfExtent===320000,this.fx.batch.mesh,this.kit,b,this.groundOffset);
+          } catch(e) { drop(); throw e; }
+        } else if(more>warmed&&this.renderer&&this.camera&&valid()){
           warmed=more;
           await stage.assemble(time("shaders",warmLights(this.renderer,this.group,this.camera,this.kit.scene,Array.from({length:more},()=>new THREE.PointLight()))),valid);
         }
@@ -2495,7 +2500,7 @@ export class Forge {
     maps.dispose();
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
-  private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover}:Prepared,branch:boolean):Generator<string,void>{
+  private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
     const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
     const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
     this.switching=true;
@@ -2509,7 +2514,13 @@ export class Forge {
         }
         this.stats.chunks=this.meshes.size;
       }
-      b.apply(s,true,cover??({contacts:a.contacts} as RegionCover),maps.structures);
+      b.apply(s,!a.scene,cover??({contacts:a.contacts} as RegionCover),maps.structures);
+      if(a.scene){
+        this.skybox.apply(r,s.atmosphere?b.water.sky:undefined);
+        this.fx.apply(false);
+        this.displays.equipment(this.fx);
+        this.terrainBatches.dirty=true;
+      }
       // The first tree gives the whole ground another material, the last one gives it back: also where nothing was cut.
       for(const mesh of this.meshes.values()){
         const material=b.terrainMaterial(mesh.userData.worn);
@@ -2518,6 +2529,12 @@ export class Forge {
       b.resolvedLand(adjustedStudio(r),false);
       if(moved&&!cover)b.forgetPlants();
       // One that changes water goes the usual way (landing.ts).
+      // The camp grass can wait a picture. A tree or any unseen roots must land with the ground.
+      let grass:(()=>void)|undefined;
+      if(a.lowOnly && maps.vegetation){
+        const draw=maps.vegetation;
+        maps.vegetation=()=>{grass=draw;};
+      }
       b.waterStays=true;
       try{b.refreshPlants(moved,!moved,moved?a.keys:undefined,false,cover,maps);}finally{b.waterStays=false;}
       b.planted=r;
@@ -2541,7 +2558,10 @@ export class Forge {
       this.seen?.(s,false);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
+      const heat=hideHeat?.(this.fx.root);
       yield "in place";
+      if(heat)yield* heat;
+      if(grass){grass();yield "grass";}
       if(a.built||moved||was?.models!==s.models){
         this.fx.poseIndex=-1;
         // Things that move or have physics are pinned as they are; a change to one of those is drawn afresh.
@@ -2550,7 +2570,7 @@ export class Forge {
         while(!work.next().done)yield "things in place";
         if(tied){this.fx.apply(false);yield "effects";}
       }
-      if(was?.signs!==s.signs||moved){this.displays.apply(s.signs);this.displays.play(this.playing);yield "signs";}
+      if(was?.signs!==s.signs||moved||a.scene){this.displays.apply(s.signs,!!a.scene && was?.rules!==s.rules);this.displays.play(this.playing);yield "signs";}
       if(s.decals?.length||was?.decals?.length){this.stickers.apply(b,moved);yield "decals";}
       this.performanceSample=undefined;
       if(this.elevation.open)this.elevation.reset();
@@ -2575,7 +2595,13 @@ export class Forge {
     return {
       recipe:()=>this.recipe(),
       rehearsing:()=>this.landing?.keeps===false,
+      startPreview:preview=>{
+        if(!this.landing||this.landing.keeps)return;
+        this.landing.rehearsal=true;
+        if(this.builder)preview.dress(this.builder.figure,()=>this.camera);
+      },
       standing:()=>this.standing,
+      sayBudget:line=>this.kit.controls.say(line),
       selectedEffect:()=>this.fx.selected,
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
@@ -2586,7 +2612,9 @@ export class Forge {
       take:async (s,by,beforeSwap)=>{
         if(this.landing&&!excavation(this.recipe(),s)){
           this.lands=by;
-          const said=await this.landing.land(s,true).finally(()=>{this.lands=undefined;});
+          const landing=this.landing;
+          landing.beforeSwap=beforeSwap;
+          const said=await landing.land(s,true).finally(()=>{this.lands=undefined;landing.beforeSwap=undefined;});
           if(said!==false)return said;
           const stop=beforeSwap?.();if(stop)return stop;
           if(this.playing)this.playedOn??=this.root;
