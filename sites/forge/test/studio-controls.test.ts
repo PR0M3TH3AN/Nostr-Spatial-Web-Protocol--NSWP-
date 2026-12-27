@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { UiAction, UiItemView } from "nswp-sdk/ui";
 import * as T from "three";
+import { meshPanel } from "../src/mesh-panel.js";
 import { Workbench } from "../src/studio-bench.js";
 import { numberGesture, studioSlider, type StudioSlider } from "../src/studio-controls.js";
 import { paintedControls } from "../src/studio-painted-controls.js";
@@ -156,4 +157,18 @@ it("offers GLB entry near the top, keeps active mesh tools first and omits unava
   expect(sections([...standard,...items("mesh-offset")])[1]).toBe("Mesh");
   expect(sections(items("import-status","import-direction","import-paint","import-download")))
     .toEqual(["","Transform","Paint & finish","Files"]);
+});
+
+it("edits the clay brush as a percent of span even when the wrist shows millimetres", () => {
+  const hands = {tool:"grab", committed:{span:500}, radius:80, cancel(){}};
+  const rows = new Map<string,UiAction>();
+  meshPanel(row=>rows.set(row.id,row),hands as never,{} as never,()=>{},()=>{},()=>undefined);
+  const size = rows.get("fg-studio-mesh-bench-size")!;
+  expect(size.slider!.text!()).toBe("80 mm");
+  const drag = field(size);
+  expect([drag.min,drag.value,drag.max]).toEqual([2,16,50]);
+  drag.move(25);
+  drag.finish();
+  expect(hands.radius).toBe(125);
+  expect(field(size).value).toBe(25);
 });

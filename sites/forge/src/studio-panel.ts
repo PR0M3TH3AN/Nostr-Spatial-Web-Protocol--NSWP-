@@ -92,7 +92,7 @@ export function studioGroups(items: UiItemView[]) {
 export function studioButton(button: HTMLButtonElement, row: UiItemView) {
   const key = row.id.slice(10);
   button.toggleAttribute("data-mode", /^mesh-(Face|Edge|Object|Vertex)$/.test(key));
-  button.toggleAttribute("data-pair", /^(import-files|example-tidekeeper|copy|delete|group-(root|up|enter|part|repeat-row|repeat-mirror)|mesh-(box|plane|Extrude|Inset|Bevel|flip|last|merge)|import-(undo|redo|brass|iron|porcelain))$/.test(key));
+  button.toggleAttribute("data-pair", /^(import-files|example-tidekeeper|copy|delete|group-(root|up|enter|part|repeat-row|repeat-mirror)|mesh-(box|plane|Extrude|Inset|Bevel|flip|last|merge)|mesh-bench-(undo|redo|grab|smooth|inflate|pinch|crease|face|extrude|cut|edge|point|mode|mirror)|import-(undo|redo|brass|iron|porcelain))$/.test(key));
   if (row.kind === "swatch" && key.startsWith("import-color-")) {
     button.style.borderLeft = "12px solid "+row.color;
     button.setAttribute("data-pair","");
@@ -201,7 +201,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       input = document.createElement("input"), unit = document.createElement("small");
     const gesture = numberGesture(slider, raw => run(row.id,raw));
     const {min,max} = gesture;
-    const title = row.label + (spec.unit ? " ("+spec.unit.trim()+")" : "");
+    const clay = row.id === "fg-studio-mesh-bench-size";
+    const title = clay ? "Brush radius (% of longest side)" : row.label + (spec.unit ? " ("+spec.unit.trim()+")" : "");
     const axis = /^Position ([XYZ])$/.exec(row.label)?.[1];
     if (axis) box.dataset.axis = axis;
     box.className = "studio-number";
@@ -354,6 +355,12 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       range.onpointercancel = range.onlostpointercapture = e => { if (pointer === e.pointerId) abort(); };
       range.onblur = () => { if (cancel === abort && pointer === undefined) finish(); };
       box.append(range);
+    }
+    if (clay) {
+      const info = document.createElement("p");
+      info.className = "studio-help";
+      info.textContent = "Radius as a percentage of the longest side. Current radius " + slider.text?.() + ".";
+      main.append(info);
     }
     main.append(box);
     return true;

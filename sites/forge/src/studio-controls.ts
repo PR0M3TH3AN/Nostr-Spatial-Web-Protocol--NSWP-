@@ -75,6 +75,9 @@ export function numberGesture(slider: StudioSlider, commit: (raw: string) => voi
 // tracks. Infer the offset once, without changing their action contract.
 export function studioSlider(id: string, slider: StudioSlider): StudioSlider {
   if (slider.studio) return slider;
+  // The clay brush sends 0..48 for 2..50 percent of the longest side.
+  // Its wrist readout in mm is a measurement, not a fixed track offset.
+  if (id === "fg-studio-mesh-bench-size") return {...slider, studio:{min:2,unit:"%"}};
   const label = slider.text?.() ?? "";
   const match = /^(-?\d+)(.*)$/.exec(label);
   const min = match ? Number(match[1]) - slider.value() : 0;
