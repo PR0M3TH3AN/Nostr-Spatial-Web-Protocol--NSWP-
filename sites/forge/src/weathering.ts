@@ -264,6 +264,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       float forgeBump=0.;
       bool forgeUseBaked=false;
       vec3 forgeBakedColor=vec3(0.);
+      // Only the natural material owns a GroundBaker. Keep its three
+      // unused samplers out of the worn grid, which also needs rain cover.
+      #if ${grid ? 0 : 1}
       if(forgeBakeOn&&!forgeBakeOut&&vUp>forgeBakeSlope){
         vec2 pageCell=(vLand.xz+forgeBakeHalf)/32.;
         ivec2 page=ivec2(floor(pageCell));
@@ -277,6 +280,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           if(baked.a>.5){forgeUseBaked=true;forgeBakedColor=baked.rgb;}
         }
       }
+      #endif
       if(forgeUseBaked)diffuseColor.rgb=forgeBakedColor;
       else{
       vec3 p=vLand.xyz;

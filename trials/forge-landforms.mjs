@@ -1,4 +1,5 @@
 // node trials/forge-landforms.mjs --outline <file.svg>   (CPU skyline)
+// node trials/forge-landforms.mjs --tour          (offline, no browser or storage)
 // node trials/forge-landforms.mjs --measure       (CPU only)
 // node trials/forge-landforms.mjs <dist> <out> desk|headset [mountain|wear|rocks]
 import "tsx/esm";
@@ -410,30 +411,14 @@ function measureStones(){
   rocks.reset();
   assert.equal(crags.floor(25,0,24),-Infinity);
 }
-async function measureEditor(){
-  // Real Forge stroke, cancellation, validation and Undo. Substitute the
-  // scheduler and scene only. Browser mode below uses the real workers.
-  const {groundMaterial}=await import("../sites/forge/src/weathering.ts");
-  const ground=groundMaterial(), render=new MountainDraw();
-  render.bind(ground);
-  const source={...T.ShaderLib.lambert,uniforms:{}};
-  ground.onBeforeCompile(source);
-  assert.ok(source.vertexShader.includes("transformed.y += hill.x;"));
-  assert.ok(source.vertexShader.includes("vLand = vec4(transformed,"));
-  assert.ok(source.vertexShader.includes("vUp = objectNormal.y;"));
-  assert.ok(source.fragmentShader.includes("vAlpine>0.")&&source.fragmentShader.includes("vec3 debris"));
-  const slots=src=>Array.from(src.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g),m=>m[1].split(",").length).reduce((a,b)=>a+b,0);
-  const vertex=slots(source.vertexShader),fragment=slots(source.fragmentShader);
-  console.log("Declared terrain samplers before renderer chunks",{vertex,fragment});
-  assert.ok(vertex+fragment<=15);
+async function editorFixture(base){
   const {Forge}=await import("../sites/forge/src/forge.ts");
   const {Landforms}=await import("../sites/forge/src/voxel/mountain-tool.ts");
   const f=Object.create(Forge.prototype), group=new T.Group();
   const noop=()=>{}, material=new T.MeshLambertMaterial();
-  const base=structuredClone(valley);
   let transports=0;
   Object.assign(f,{
-    displayed:{recipe:base,history:[],work:0}, requested:0, group, built:true, view:{active:true},
+    displayed:{recipe:base,history:base.edits.slice()}, requested:base.edits.length,historyLength:base.edits.length, group, built:true, view:{active:true},
     pen:{enabled:false,cancel:noop},elevation:{open:false,cancel:noop},building:null,fx:{},
     gizmo:{dragging:false,cancel:noop}, stroke:null, changes:[],cursor:0,
     kit:{controls:{add:noop,say:noop}},jobs:{async run(r,_,__,s){transports++;return [{fieldMs:1,flow:transport(r,s)}];}},
@@ -452,6 +437,26 @@ async function measureEditor(){
   group.scale.setScalar(.005);
   const l=f.landforms=new Landforms(f,noop);
   const frame=()=>l.frame(f.jobs,new Map(),{visible:false});
+  return {f,l,frame,transports:()=>transports};
+}
+async function measureEditor(){
+  // Real Forge stroke, cancellation, validation and Undo. Substitute the
+  // scheduler and scene only. Browser mode below uses the real workers.
+  const {groundMaterial}=await import("../sites/forge/src/weathering.ts");
+  const ground=groundMaterial(), render=new MountainDraw();
+  render.bind(ground);
+  const source={...T.ShaderLib.lambert,uniforms:{}};
+  ground.onBeforeCompile(source);
+  assert.ok(source.vertexShader.includes("transformed.y += hill.x;"));
+  assert.ok(source.vertexShader.includes("vLand = vec4(transformed,"));
+  assert.ok(source.vertexShader.includes("vUp = objectNormal.y;"));
+  assert.ok(source.fragmentShader.includes("vAlpine>0.")&&source.fragmentShader.includes("vec3 debris"));
+  const slots=src=>Array.from(src.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g),m=>m[1].split(",").length).reduce((a,b)=>a+b,0);
+  const vertex=slots(source.vertexShader),fragment=slots(source.fragmentShader);
+  console.log("Declared terrain samplers before renderer chunks",{vertex,fragment});
+  assert.ok(vertex+fragment<=15);
+  const base=structuredClone(valley);
+  const {f,l,frame,transports}=await editorFixture(base);
   const start=new T.Vector3(0,4,0);
   f.useForm("mountain");
   assert.equal(f.brushHeight,9600);
@@ -491,7 +496,7 @@ async function measureEditor(){
   await Promise.resolve();
   assert.equal(l.costs.storms,1);
   await f.end();
-  assert.equal(transports,1);
+  assert.equal(transports(),1);
   assert.ok(f.recipe().edits.at(-1).flow.some(Boolean));
   await f.undo();assert.equal(f.strokes,single);
   await l.apply({tool:"rock",radiusMm:1450,kind:"basalt",seed:12,yaw:45,pathMm:[[45000,0]]});
@@ -505,6 +510,232 @@ async function measureEditor(){
   console.log("Forge gesture, cancel, release, cached transport, local commands and undo passed with in-memory scheduler");
 }
 
+async function tour(){
+  const {createLandformsTour}=await import("../sites/forge/src/voxel/mountain-tour.ts");
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.05,100);
+  const started=performance.now(),stop=createLandformsTour(),createMs=performance.now()-started;
+  scene.add(stop.root);
+  stop.root.position.set(.12,.85,-1.1);
+  stop.root.rotation.y=.23;
+  camera.position.set(.12,1.65,.2);
+  camera.lookAt(stop.root.position);
+  scene.updateMatrixWorld(true);
+  const advance=(xr=true)=>stop.frame(camera,xr,1/72);
+  const run=id=>{
+    const action=stop.actions.find(a=>a.id==="fg-tour-"+id);
+    assert.ok(action&&!action.hidden?.(),id);
+    action.act();
+  };
+  const mesh=stop.root.getObjectByName("forge-tour-valley");
+  const positions=()=>mesh.geometry.attributes.position.array.slice();
+  const y=(x,z)=>mesh.geometry.attributes.position.getY((44+z)*129+64+x);
+  const stone=()=>stop.root.getObjectByName("forge-chosen-rocks");
+  const vertices=()=>stone().geometry.attributes.position.array.slice();
+  const ray=(x,z,h=80)=>new T.Ray(stop.root.localToWorld(new T.Vector3(x,h,z)),new T.Vector3(0,-1,0));
+  const shader={...T.ShaderLib.lambert,uniforms:{}};
+  mesh.material.onBeforeCompile(shader);
+  assert.ok(shader.fragmentShader.includes("float vAlpine="));
+  advance();
+  const bare=positions(),low=y(-25,0);
+  assert.equal(stop.canUndo,false);
+  assert.equal(stop.press(1,ray(80,3),1.65),false);
+  stop.move(1,ray(-25,0),1.65);
+  const start=performance.now();
+  assert.ok(stop.press(1,ray(-25,0),1.65));
+  const pressMs=performance.now()-start;
+  const first=y(-25,0);
+  assert.ok(first>low+5);
+  stop.move(1,ray(-25,0,91),1.76);
+  const high=y(-25,0);
+  assert.ok(high>first+6);
+  assert.equal(stop.press(2,ray(30,12)),false);
+  stop.move(2,ray(30,12));
+  assert.equal(stop.release(2),false);
+  assert.equal(y(-25,0),high);
+  stop.move(1,ray(-25,0,85),1.7);
+  assert.ok(y(-25,0)<high&&y(-25,0)>first);
+  stop.undo();
+  assert.equal(stop.owner,undefined);
+  assert.deepEqual(positions(),bare);
+  assert.ok(!stop.canUndo&&!stop.canRedo);
+
+  // The example uses the same tools and leaves two independent steps.
+  run("show");
+  assert.ok(stop.showing);
+  const timings=[];
+  for(let i=0;i<450&&stop.showing;i++){
+    const now=performance.now();advance();
+    timings.push(performance.now()-now);
+  }
+  const sorted=timings.slice().sort((a,b)=>a-b);
+  const worst=Math.max(...timings);
+  console.log("CPU only, ms",{create:metric(createMs),press:metric(pressMs),frames:timings.length,
+    p50:metric(sorted[Math.floor(sorted.length*.5)]),p95:metric(sorted[Math.floor(sorted.length*.95)]),
+    max:metric(worst),worstFrame:timings.indexOf(worst)});
+  assert.ok(!stop.showing&&stop.rockCount===1);
+  const ridge=positions(),column=vertices(),kind=stone().geometry.attributes.rockKind;
+  assert.ok(kind.array.every(v=>v===3));
+  assert.ok(y(-33,-7)>20&&y(31,-7)>9);
+  assert.ok(ridge.every(Number.isFinite)&&column.every(Number.isFinite));
+  run("undo");assert.equal(stop.rockCount,0);assert.deepEqual(positions(),ridge);
+  run("undo");assert.deepEqual(positions(),bare);assert.ok(!stop.canUndo);
+  run("redo");run("redo");
+  assert.deepEqual(positions(),ridge);assert.deepEqual(vertices(),column);
+  // Aim at the real violet ring in world space on the turned table.
+  advance();
+  const handle=stop.root.getObjectByName("forge-transform");
+  assert.ok(handle?.parent.visible);
+  const centre=handle.parent.getWorldPosition(new T.Vector3());
+  const radius=handle.getWorldScale(new T.Vector3()).x*1.22;
+  const normal=camera.position.clone().sub(centre).normalize();
+  const right=camera.up.clone().cross(normal).normalize();
+  const up=normal.clone().cross(right);
+  const ring=v=>new T.Ray(camera.position.clone(),centre.clone().addScaledVector(v,radius).sub(camera.position).normalize());
+  assert.ok(stop.press(8,ring(right)));
+  stop.move(8,ring(up));
+  assert.notDeepEqual(vertices(),column);
+  stop.release(8);
+  stop.undo();
+  assert.deepEqual(vertices(),column);
+  advance();
+  // Select from the bed, and keep that hand through release.
+  run("rock-select");advance();
+  assert.ok(stop.press(11,ray(15,21)));
+  assert.equal(stop.owner,11);
+  assert.ok(stop.release(11));
+  run("rock-copy");
+  advance();
+  assert.ok(stop.press(7,ray(-28,24)));
+  stop.release(7);
+  assert.equal(stop.rockCount,2);
+  const local=stone().geometry.attributes.specimenPosition.array,half=local.length/2;
+  assert.deepEqual(local.slice(0,half),local.slice(half));
+  const paired=vertices();
+  run("mountain");
+  assert.ok(stop.press(0,ray(-28,24)));
+  assert.ok(stop.wheel(3));
+  stop.move(0,ray(10,19));
+  const held=positions(),heldRocks=vertices();
+  assert.notDeepEqual(heldRocks,paired);
+  assert.ok(stop.release(0));
+  assert.deepEqual(positions(),held);
+  assert.deepEqual(vertices(),heldRocks);
+  assert.notDeepEqual(vertices(),paired);
+  stop.undo();
+  assert.deepEqual(positions(),ridge);
+  assert.deepEqual(vertices(),paired);
+  assert.ok(stop.canRedo);
+  run("form-rock");
+  run("rock-next");
+  run("rock-limestone");
+  assert.ok(stop.press(1,ray(-42,12)));
+  stop.cancel();
+  assert.ok(stop.canRedo);
+  assert.deepEqual(vertices(),paired);
+  assert.ok(stop.press(1,ray(-42,12)));
+  stop.release(1);
+  assert.ok(!stop.canRedo&&stop.rockCount===3);
+  run("rock-group");
+  assert.ok(stop.press(1,ray(-39,31)));
+  stop.move(1,ray(38,31));
+  stop.release(1);
+  const groupCount=stop.rockCount-3;
+  assert.ok(groupCount>3);
+  stop.undo();
+  assert.equal(stop.rockCount,3);
+  while(stop.canUndo)stop.undo();
+  assert.deepEqual(positions(),bare);
+  assert.equal(stop.rockCount,0);
+  let disposed=0,shared=0;
+  mesh.geometry.addEventListener("dispose",()=>disposed++);
+  shader.uniforms.coatNoise.value.addEventListener("dispose",()=>shared++);
+  stop.dispose();stop.dispose();
+  assert.equal(disposed,1);
+  assert.equal(shared,0);
+  assert.ok(!scene.children.length&&!stop.root.children.length);
+  assert.equal(stop.press(1,ray(0,0)),false);
+  console.log("Quest table",{liftMetres:metric(high-first),groupCount,triangles:mesh.geometry.index.count/3,
+    localRockPoints:half/3,heldReleaseAndUndo:"exact",disposed});
+
+  // Exercise every silhouette on the same changing bed, including
+  // the downward-only seating rule on a steep bank.
+  const {fitHeight}=await import("../sites/forge/src/rock-shape.ts");
+  for(const kind of kinds){
+    const r={kind,seed:27,x:12300,z:-7800,radius:4800,yaw:65},shape=specimen(kind,r.seed);
+    const bed=(x,z)=>4000+.88*(x-r.x)-.37*(z-r.z);
+    const flat=()=>4000,xyz=seated(shape,r,flat),fixed=xyz.slice();
+    assert.equal(fitHeight(shape,r,flat,xyz),false);
+    assert.equal(fitHeight(shape,r,bed,xyz),true);
+    const feet=new Set(shape.feet);
+    for(let i=0;i<xyz.length;i+=3){
+      const height=feet.has(i/3)?Math.fround((bed(Math.round(xyz[i]*1000),Math.round(xyz[i+2]*1000))-60)*.001):Infinity;
+      assert.equal(xyz[i+1],Math.min(fixed[i+1],height));
+      assert.equal(xyz[i],fixed[i]);assert.equal(xyz[i+2],fixed[i+2]);
+    }
+    assert.equal(fitHeight(shape,r,bed,xyz),false);
+    fitHeight(shape,r,flat,xyz);assert.deepEqual(xyz,fixed);
+  }
+  console.log("Restored rock beds",kinds.length);
+
+  // Verify the current reader and actual Forge schedule/drain on a
+  // separate in-memory fixture. No device or save operation is installed.
+  const {recipeText}=await import("../sites/forge/src/voxel/recipe.ts");
+  const {studio}=await import("../sites/forge/src/voxel/studio.ts");
+  const {pack}=await import("../sites/forge/src/voxel/skin.ts");
+  const {encodePatch}=await import("../sites/forge/src/voxel/skin-code.ts");
+  const patch=encodePatch([2,...Array.from({length:81},(_,i)=>
+    (i%9-4)**2+(Math.floor(i/9)-4)**2<=16?pack(i*5,45,7,7):0)]);
+  const prior=mountain(24);
+  prior.pointsMm=[[143000,4000,110000]];
+  const base=normalize({...valley,edits:[prior,
+    {id:8,op:"dig",radiusMm:1750,pointsMm:[[-99000,1800,30000],[-95000,1800,30000]]},
+    {id:9,op:"smooth",strength:3,radiusMm:500,pointsMm:[[-99000,3500,30000]],skin:{patches:[patch]}}],
+    studio:{...studio(),paint:{...original,season:287},plants:[{kind:"treeA",x:5000,z:40000,
+      form:{model:0},origin:[-210,110],lift:350,turn:30}],marks:[{kind:"outcrop",points:[[0,42000,4000]],
+      radius:3000,formation:{stone:"granite",seed:5,density:75,rise:100}}]}});
+  assert.equal(base.format,31);
+  const originalText=recipeText(base);
+  const {f,l,frame}=await editorFixture(base);
+  delete f.schedule; // use real Forge.schedule and drain
+  let revisions=0;
+  f.replace=async function(recipe,history,_,kind,save,valid,resizing,from){
+    const verified=await prepareStroke(recipe,{frame:strokeFrame(recipe).frame,from,removed:this.recipe().edits.slice(from)});
+    assert.equal(verified.text,recipeText(recipe));
+    const reopened=normalize(JSON.parse(verified.text));
+    assert.equal(reopened.format,31);
+    assert.deepEqual(reopened.edits.slice(0,3),base.edits);
+    assert.deepEqual(reopened.studio,base.studio);
+    if(kind==="commit")this.changes.splice(this.cursor);
+    this.displayed={recipe,history,work:verified.work};
+    revisions++;
+    return true;
+  };
+  const point=(x,z)=>new T.Vector3(x,4,z);
+  f.useForm("mountain");
+  f.radiusM=32;f.note();
+  assert.ok(f.begin(point(-33,-7),0));
+  l.hand(1);l.hand(1.08);
+  f.extend(point(0,-16));f.extend(point(33,-7));frame();
+  await f.end();
+  const peakText=recipeText(f.recipe()),added=f.strokes-base.edits.length;
+  assert.ok(added>1);
+  await l.apply({tool:"rock",kind:"basalt",seed:27,radiusMm:4800,yaw:30,pathMm:[[15000,21000]]});
+  assert.equal(l.rocks.state.list.length,1);
+  assert.equal(recipeText(f.recipe()),peakText);
+  await f.undo();assert.equal(l.rocks.state.list.length,0);
+  assert.equal(recipeText(f.recipe()),peakText);
+  await f.undo();assert.equal(recipeText(f.recipe()),originalText);
+  await f.redo();await f.redo();
+  assert.equal(l.rocks.selected.seed,27);
+  assert.equal(recipeText(f.recipe()),peakText);
+  await f.undo();await f.undo();
+  assert.equal(recipeText(f.recipe()),originalText);
+  assert.equal(recipeText(base),originalText);
+  console.log("Current format",{format:base.format,existingStrokes:base.edits.length,added,revisions,
+    restoredBytes:Buffer.byteLength(originalText),savedRockBytes:0});
+}
+
+if(process.argv[2]==="--tour")await tour();
 if (process.argv[2]==="--measure") {await measureEditor();measure();measureStones();outline();}
 if(process.argv[2]==="--outline")outline();
 
@@ -763,7 +994,7 @@ async function trial(dist,folder,device,part) {
   } finally { await browser.close(); }
 }
 
-if(!["--measure","--outline"].includes(process.argv[2])){
+if(!["--measure","--outline","--tour"].includes(process.argv[2])){
   const [dist,out,device,part]=process.argv.slice(2);
   assert.ok(dist && out && ["desk","headset"].includes(device),"Give <dist> <out> desk|headset [mountain|wear|rocks]");
   mkdirSync(out,{recursive:true});

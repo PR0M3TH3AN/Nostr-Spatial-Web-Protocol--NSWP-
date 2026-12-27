@@ -8,6 +8,7 @@ import { panes, glazing, lighting } from "./fx-data.js";
 export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, l: typeof lighting, metal = false) {
   const mode = metal ? -1 : panes.indexOf(g.style);
   const m = new T.ShaderMaterial({
+    name: "forge-glazing",
     uniforms: {
       ...probe.uniforms,
       sky: { value: sky },

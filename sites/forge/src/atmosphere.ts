@@ -2,6 +2,7 @@ import { onComputer } from "./computer.js";
 import * as T from "three";
 import type { Climate } from "./environment.js";
 import type { Studio } from "./voxel/studio.js";
+import { RainFilm } from "./rain-film.js";
 import { OneAir } from "./sky-horizon.js";
 import { weatherTile } from "./weathering.js";
 
@@ -15,6 +16,7 @@ export { daylight } from "./solar.js";
 
 export class Atmosphere {
   private dry=0;
+  readonly rain:RainFilm;
   private air?:OneAir;
   private holdAir=false;
   // A comparison never edits the recipe. Keep tracking the world's signal
@@ -24,6 +26,7 @@ export class Atmosphere {
   private get climate() { return this.previewClimate ?? (this.weatherActive ? this.state?.climate : undefined); }
   previewWeather(w?: Climate) {
     if (this.previewClimate === w) return;
+    this.rain.preview(w && w.kind);
     this.previewClimate = w;
     this.resolve(this.weatherActive);
     this.updateClouds();
@@ -145,6 +148,7 @@ export class Atmosphere {
     private fill: T.HemisphereLight,
     readonly light = new T.Color(1,1,1),
   ) {
+    this.rain=new RainFilm(model);
     this.prior = scene.fog;
     this.dome.name = "forge-daylight";
     this.dome.frustumCulled = false;
@@ -162,7 +166,9 @@ export class Atmosphere {
     s.autoUpdate = false;
   }
   apply(s: Studio, reflection: T.Color, sunlight: T.Vector4) {
+    if(this.previewClimate)this.rain.preview(undefined);
     this.previewClimate = undefined;
+    if(s.atmosphere?.space)this.rain.reset();
     this.state = s;
     this.reflectionColor = reflection;
     this.sunlight = sunlight;
@@ -272,6 +278,7 @@ export class Atmosphere {
   }
   resetSkyPreview() {
     this.generation++;
+    this.rain.reset();
     this.previewWeather();
     this.pendingSky = undefined;
     this.previewClouds = false;
@@ -413,14 +420,19 @@ export class Atmosphere {
     const climate=this.climate;
     const rainy=climate?.kind==="Rain" && !!climate.amount;
     const wetFog=climate && !rainy && climate.kind!=="Fog" && !climate.fog && !layer?.stormLine.value.w ? 0 : fog;
-    if(this.holdAir || !d || d.space || submerged || !(wetFog || rainy || layer?.valley.value.x || layer?.stormLine.value.w)){
+    const u=this.uniforms;
+    const airOn=!this.holdAir && !!d && !d.space && !submerged && !!(wetFog || rainy || layer?.valley.value.x || layer?.stormLine.value.w);
+    if(this.rain.enabled){
+      this.rain.uniforms.rainSky.value.copy(u.horizon.value);
+      this.rain.uniforms.rainSun.value.copy(u.sunDir.value);
+    }
+    if(!this.air && (airOn || this.rain.enabled)){
+      this.air=new OneAir(this.model,this.dome.material,this.rain);
+      this.air.precipitation(this.scene);
+    }
+    if(!airOn || !this.air){
       this.air?.clear();
       return;
-    }
-    const u=this.uniforms;
-    if(!this.air){
-      this.air=new OneAir(this.model,this.dome.material);
-      this.air.precipitation(this.scene);
     }
     const air=this.air;
     air.update({horizon:u.horizon.value,sun:u.sunDir.value,light:u.skyLight.value,clouds:u.coverage.value,

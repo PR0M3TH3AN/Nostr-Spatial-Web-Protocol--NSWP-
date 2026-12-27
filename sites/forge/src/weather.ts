@@ -115,6 +115,14 @@ export class Weather {
   update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number, storm?: StormRain, busy=false) {
     w = b.state?.atmosphere?.space ? undefined : b.atmosphere?.weatherPreview ?? w;
     if (b.atmosphere?.weatherPreview) storm = undefined;
+    // The observer's roof suppresses nearby particles, never the rain on
+    // the ground outside. The surface layer tests each point separately.
+    const rain=b.atmosphere?.rain;
+    // A zero-duration particle warm-up for an inn must not wet a dry scene.
+    if(dt > 0 && rain && (rain.enabled || w?.kind==="Rain")){
+      rain.update(kit.drawnWith?.renderer,dt,kit.head,w?.kind==="Rain" ? w.amount/100 : 0,
+        kit.controls.theme.motion,b.terrainRevision+"/"+b.structureRevision);
+    }
     const { x, y, z } = kit.head;
     if (w && !hidden && (this.wait -= dt) <= 0) {
       this.wait = 0.19;

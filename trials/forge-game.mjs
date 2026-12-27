@@ -1,5 +1,6 @@
+// node --import tsx trials/forge-game.mjs --tour    (offline, no files)
 // node --import tsx trials/forge-game.mjs --measure
-// node --import tsx trials/forge-game.mjs <dist> <out> desk|headset
+// node --import tsx trials/forge-game.mjs <dist> <out> desk|headset [--tour]
 // Use a --layers build. All preview actions go through World Settings.
 import "tsx/esm";
 import assert from "node:assert/strict";
@@ -12,38 +13,16 @@ const { layerTools } = await import("../sites/forge/src/layers-seeds.ts");
 const { captureLayers, reviewGround } = await import("../sites/forge/src/layers-ground.ts");
 const { fieldReader, chunkField } = await import("../sites/forge/src/voxel/field.ts");
 const { rootStride } = await import("../sites/forge/src/prepared-roots.ts");
-const { normalize, recipeText } = await import("../sites/forge/src/voxel/recipe.ts");
-const { studio } = await import("../sites/forge/src/voxel/studio.ts");
+const { recipeText } = await import("../sites/forge/src/voxel/recipe.ts");
+const { tourLandscape } = await import("../sites/forge/src/layers-tour.ts");
 const { readBudget } = await import("../sites/forge/src/voxel/sculpt-budget.ts");
-const { original } = await import("../sites/forge/src/catalog.ts");
 const digest = v=>createHash("sha256").update(v).digest("hex");
 const hash = v=>digest(JSON.stringify(v));
 const tools = layerTools("?layers=1");
-const initial = 20261108;
 const summit = {cx:-2,cy:0,cz:-1};
-const peak = {id:1,op:"add",radiusMm:4000,pointsMm:[[-9200,4000,-4500]],
-  profile:{curve:"round",form:"mountain",core:25,height:1600,noise:60,scale:3000}};
-const cave = {id:2,op:"dig",radiusMm:1300,pointsMm:[[-9200,3000,-4500],[-9200,3900,1100]]};
-const fixture = normalize({
-  seed:initial,terrain:{heightMm:1800},edits:[peak,cave,...Array.from({length:18},(_,i)=>({
-    id:i+3,op:i%4===2?"dig":"add",radiusMm:1350,
-    pointsMm:[[6500+(i%6)*1550,4000,-12500+Math.floor(i/6)*1850]],
-    profile:{curve:"round",core:20,height:220,noise:45,scale:1200},
-  }))],
-  studio:{...studio(),surface:"natural",paint:original,
-    blocks:[{type:"room",x:1600,y:3830,z:1000,w:5400,d:4400,h:3600,thickness:150,
-      door:"-X",windows:true,roof:true,roofStyle:"gable",finish:"orange"}],
-    marks:[
-      {kind:"river",after:1,radius:1200,depth:700,natural:true,
-        points:[[-23000,9200,4000],[-10500,7400,3900],[0,8100,3800],[9500,6500,3700],[23000,7300,3600]]},
-      {kind:"forest",radius:7000,points:[[8000,-9000,4000],[14000,-8000,4000]],scale:90},
-      {kind:"clear",radius:3000,points:[[11000,-8500,4000]]},
-      {kind:"road",radius:1200,points:[[-1800,-16000,4000],[-1400,3000,4000],[500,3500,4000]],
-        road:{surface:"dirt",line:"None",walk:0}},
-    ],plants:[{kind:"pine",x:-3200,z:-3200}],
-    rules:[{when:"enter",area:1,channel:2,set:"on"}],
-  },
-});
+const fixture = tourLandscape();
+const initial = fixture.seed;
+const peak = fixture.edits[0];
 readBudget(fixture);
 
 function authored(view) {
@@ -164,12 +143,106 @@ async function measureDab() {
   }
 }
 
-async function pictures(dist,out,device) {
+// Exercise the same controls as the wrist, with the real worker calculation
+// in this process. This checks ground and placements without opening a browser.
+async function tour(){
+  const {layerPanel}=await import("../sites/forge/src/layer-panel.ts");
+  const {checkGround}=await import("../sites/forge/src/layers-worker.ts");
+  const {meshChunk}=await import("../sites/forge/src/voxel/mc.ts");
+  const {drawingRecipe}=await import("../sites/forge/src/layers-drawing.ts");
+  const opening=tourLandscape(), bytes=recipeText(opening);
+  const start=captureLayers(opening,tools);
+  assert.equal(start.world.edits.length,20);
+  assert.deepEqual(opening.studio.marks.map(m=>m.kind),["river","forest","clear","road"]);
+  assert.equal(opening.studio.blocks[0].type,"room");
+  assert.equal(opening.studio.rules.length,1);
+  assert.equal(start.roots.rows.length/rootStride,152);
+  assert.ok((opening.format??1)<40);
+  // A missed lock must be observable on the very first hill.
+  const moving=reviewGround(start,{seed:initial+1},new Map(),new Set()).view.roots.rows;
+  let displaced=0;
+  for(let i=2;i<moving.length;i+=rootStride)if(moving[i]!==start.roots.rows[i])displaced++;
+  assert.ok(displaced>0);
+  console.log("Control with unlocked plants:",displaced,"changed heights");
+  const field=r=>digest(chunkField(r,summit).values);
+  const surface=r=>digest(meshChunk(chunkField(r,summit),r.grid.cellMm,true).positions);
+  const openingField=field(opening),openingSurface=surface(opening);
+  assert.equal(field(start.world),openingField);
+  assert.equal(surface(start.world),openingSurface);
+  let shown,paints=0;
+  const host={
+    source:()=>fixture, selected:()=>[], refresh(){}, point(){},
+    say:words=>assert.fail(words),
+    review:async job=>checkGround(structuredClone(job)),
+    show(view,hidden,original,baseOnly){
+      assert.equal(baseOnly,true);
+      assert.deepEqual(original,start);
+      assert.equal(hidden.size,0);
+      shown=view;
+      paints++;
+    },
+  };
+  assert.equal(layerPanel("?groundTour=1",host),undefined);
+  const panel=layerPanel("?layers=1&groundTour=1",host);
+  const available=id=>panel.actions.find(a=>a.id==="fg-layers-"+id&&!a.hidden());
+  const seen=[];
+  async function press(id,offset){
+    const button=available(id),before=paints;
+    assert.ok(button,"Missing action "+id);
+    await button.act();
+    assert.ok(paints>before);
+    assert.equal(recipeText(fixture),bytes);
+    assert.deepEqual(fixture,opening);
+    assert.equal(!!shown,offset!==0);
+    const r=shown?drawingRecipe(shown):fixture;
+    assert.equal(r.seed,initial+offset);
+    if(shown){
+      // No exclusions for the vertical position or canopy in this mode.
+      assert.deepEqual(shown.roots,start.roots);
+      assert.deepEqual({...shown.world,seed:initial},start.world);
+      assert.deepEqual({...r,seed:initial},start.world);
+    }
+    const ground=field(r),mesh=surface(r);
+    if(offset){
+      assert.notEqual(ground,openingField);
+      assert.notEqual(mesh,openingSurface);
+    }else{
+      assert.equal(ground,openingField);
+      assert.equal(mesh,openingSurface);
+    }
+    const previous=seen.find(row=>row.offset===offset);
+    if(previous)assert.equal(previous.mesh,mesh);
+    else assert.ok(!seen.some(row=>row.mesh===mesh));
+    seen.push({action:button.label,offset,mesh});
+  }
+  await press("new",1);
+  await press("another",2);
+  await press("leave",0);
+  await press("new",3);
+  await press("take",3);
+  await press("undo",0);
+  assert.equal(panel.canUndo,false);
+  await press("new",4);
+  await press("take",4);
+  const kept=shown;
+  await press("new",5);
+  await press("take",5);
+  await press("undo",4);
+  assert.equal(shown,kept);
+  await press("original",0);
+  assert.ok(!panel.active&&!panel.canUndo&&!available("original"));
+  panel.dispose();
+  console.table(seen.map(({action,offset,mesh})=>({action,hills:offset,mesh:mesh.slice(0,12)})));
+  console.log("Unchanged: 20 strokes, house, river, wood, clearing, road, rule, 152 complete plant poses.",
+    "Opening recipe",digest(bytes).slice(0,16),"format",opening.format??1);
+}
+
+async function pictures(dist,out,device,baseOnly) {
   const { chromium }=await import("playwright-core");
   const { SEALED, GRAPHICS, fulfill }=await import("./lib.mjs");
   const { serveForge, origin, headset }=await import("./forge-seat-page.mjs");
   mkdirSync(out,{recursive:true});
-  const path=label=>join(out,device+"-layers-"+label);
+  const path=label=>join(out,device+(baseOnly?"-tour-":"-layers-")+label);
   const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
   const errors=[], results=[];
   let firstHeights;
@@ -185,7 +258,7 @@ async function pictures(dist,out,device) {
     page.setDefaultTimeout(12000);
     page.on("pageerror",e=>errors.push(e.message));
     page.on("console",m=>{if(/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text()))errors.push(m.text().slice(0,400));});
-    await page.goto(origin+"/?recipe=/layers.json&layers=1");
+    await page.goto(origin+"/?recipe=/layers.json&layers=1"+(baseOnly?"&groundTour=1":""));
     await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"]);
     const dock=page.getByLabel("Forge workspace",{exact:true});
     if(xr){
@@ -284,6 +357,7 @@ async function pictures(dist,out,device) {
       const now=digest(await page.screenshot());
       same=now===last?same+1:0;last=now;
     }
+    if(baseOnly)assert.ok(await page.evaluate(()=>window.hasGround("tour")),"Build lacks the ground tour");
     await shot("before");
     await press("new");
     const first=await ready();
@@ -330,6 +404,11 @@ async function pictures(dist,out,device) {
     await page.waitForFunction(()=>window.hasGround("undo"));
     await press("undo");
     await page.waitForFunction(()=>window.hasGround("new")&&!window.__forge.theForge().group.getObjectByName("Ground comparison"));
+    if(baseOnly){
+      await frames(2);
+      await shot("undo");
+      assert.ok(results.every(r=>r.treesMovedMm===0),"Tour must hold all plant heights");
+    }
     assert.ok(mismatch<400,"Go back must look the same");
     assert.ok(results.find(r=>r.label==="back").treesMovedMm<1,"Go back must put every tree back");
     assert.deepEqual(errors,[]);
@@ -340,8 +419,10 @@ async function pictures(dist,out,device) {
   }
 }
 
-const [dist,out,device]=process.argv.slice(2);
-if(dist==="--measure") {
+const [dist,out,device,mode]=process.argv.slice(2);
+if(dist==="--tour") {
+  await tour();
+} else if(dist==="--measure") {
   const frames=compare();
   console.table(frames.map(f=>f.summary));
   await comparePixels(frames[0].view);
@@ -349,7 +430,8 @@ if(dist==="--measure") {
   await measureDab();
 } else {
   assert.ok(dist && out && ["desk","headset"].includes(device),"Give <dist> <out> desk|headset");
-  const timeout=setTimeout(()=>{console.error("layers exceeded 90 s");process.exit(2);},90000);
-  try { await pictures(resolve(dist),resolve(out),device); }
+  const limit=mode==="--tour"?57:90;
+  const timeout=setTimeout(()=>{console.error("layers exceeded "+limit+" s");process.exit(2);},limit*1000);
+  try { await pictures(resolve(dist),resolve(out),device,mode==="--tour"); }
   finally { clearTimeout(timeout); }
 }
