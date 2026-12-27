@@ -69,6 +69,9 @@ it("looks down on actual overhangs, cave shells and roof instances even while th
   expect(passes).toHaveLength(2);
   block.terrainRevision++;
   tick();
+  expect(passes).toHaveLength(2);
+  tick();
+  tick();
   expect(passes.map(p => p.caster)).toEqual([true, false, true, false]);
   sky.previewWeather();
   expect(sky.rain.enabled).toBe(false);
@@ -177,5 +180,18 @@ it("distinguishes an opening from a covered floor in the same sculpted terrain m
   geometry.setDrawRange(0, 6);
   tick("2");
   expect(roof(-2)).toBeCloseTo(0);
+  film.reset();
+});
+
+it("coalesces continuous edits at the same rain rate as a still scene", () => {
+  const { r, passes } = renderer();
+  const model = new T.Group(), film = new RainFilm(model), eye = new T.Vector3();
+  const local = vi.spyOn(model, "worldToLocal");
+  for (let frame = 0; frame < 72; frame++) {
+    film.update(r, 1 / 72, eye, 1, true, String(frame));
+  }
+  expect(passes.filter(p => p.caster)).toHaveLength(5);
+  expect(passes.filter(p => !p.caster)).toHaveLength(5);
+  expect(local).toHaveBeenCalledTimes(5);
   film.reset();
 });

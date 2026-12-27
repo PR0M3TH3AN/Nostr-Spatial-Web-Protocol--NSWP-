@@ -74,7 +74,8 @@ class Catchment {
     depthWrite:false, depthTest:false, uniforms:this.inputs,
     vertexShader:"void main(){ gl_Position=vec4(position.xy,0.,1.); }", fragmentShader:drainGLSL,
   }));
-  private age = step;
+  private age = 0;
+  private localEye = new T.Vector3();
   private refresh = Infinity;
   private revision = "";
   private fresh = true;
@@ -123,8 +124,11 @@ class Catchment {
   advance(renderer:T.WebGLRenderer,model:T.Group,dt:number,eye:T.Vector3,rate:number,film:number,revision:string){
     this.refresh+=dt;
     this.age+=dt;
-    if(this.age<step && this.revision===revision)return;
-    const x=Math.round(eye.x/2)*2,z=Math.round(eye.z/2)*2;
+    // A stream of terrain edits can invalidate cover on every frame.
+    // Sample the latest revision on the next tick without adding extra rain.
+    if(!this.fresh && this.age<step)return;
+    const local=model.worldToLocal(this.localEye.copy(eye));
+    const x=Math.round(local.x/2)*2,z=Math.round(local.z/2)*2;
     const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
     const xr=renderer.xr.enabled,shadow=renderer.shadowMap.enabled;
     try{
@@ -144,8 +148,8 @@ class Catchment {
       this.write=old;
       this.x=x;
       this.z=z;
+      this.age=this.fresh ? 0 : this.age%step;
       this.fresh=false;
-      this.age=Math.max(0,this.age-step);
     }finally{
       this.cover.children.length=0;
       try{renderer.setRenderTarget(target,face,level);}
@@ -176,7 +180,6 @@ export class RainFilm {
   private remaining=0;
   private wet=0;
   private failed=false;
-  private eye=new T.Vector3();
   get enabled(){return !!this.uniforms.rainMap.value;}
   constructor(private model:T.Group){}
   // Keep the actual world's wetness separate from the comparison stop.
@@ -220,8 +223,7 @@ export class RainFilm {
     if(motion)this.seconds+=elapsed;
     try{
       const map=this.map??=new Catchment();
-      this.model.worldToLocal(this.eye.copy(eye));
-      map.advance(renderer,this.model,elapsed,this.eye,rate,this.wet,revision);
+      map.advance(renderer,this.model,elapsed,eye,rate,this.wet,revision);
       this.uniforms.rainMap.value=map.texture;
       this.uniforms.rainPatch.value.set(map.x,map.z,this.seconds,1+rate);
     }catch(error){

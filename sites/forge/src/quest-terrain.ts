@@ -1,3 +1,4 @@
+import { heardPad } from "nswp-sdk/three";
 import type { QuestStop } from "./quest-stops.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -118,10 +119,11 @@ function tableInput(T: typeof Three, kit: WorldKit, table: ReturnType<typeof cre
       table.frame(xr ? renderer.xr.getCamera() : camera, xr, dt);
       if (xr) {
         hands[active].move();
-        const sources = renderer.xr.getSession()?.inputSources;
+        const session = renderer.xr.getSession();
+        const sources = session?.inputSources;
         let down = false;
         if (sources) for (const source of sources) {
-          if (source.gamepad?.buttons[5]?.pressed) down = true;
+          if (heardPad(session, source as Parameters<typeof heardPad>[1])?.buttons[5]?.pressed) down = true;
         }
         if (down && !undoDown && !kit.editingBlocked?.() && !kit.crossingActive?.()) table.undo();
         undoDown = down;
