@@ -104,6 +104,7 @@ export class ChrWalk {
       from: chrPoint(),
       goal: chrSupport(),
       swing: 0,
+      hurry: false,
       planted: true,
       contact: true,
       shadow: chrPoint(),
@@ -192,7 +193,7 @@ export class ChrWalk {
             r.y + pivot.y - this.drop - foot.at.y - leg.sole,
             r.z + pivot.z * c - pivot.x * s - foot.at.z,
           ) >
-            this.length * 0.93;
+            this.length * 0.97;
         if (
           !taut &&
           (moving
@@ -201,7 +202,9 @@ export class ChrWalk {
             : !settle || up >= this.feet.length / 2)
         )
           continue;
-        if (moving && offset < g.duty) {
+        // One stretched leg hurries by itself. The others keep their rhythm.
+        foot.hurry = taut && moving && offset < g.duty;
+        if (moving && offset < g.duty && !foot.hurry) {
           this.phase = (g.duty - leg.phase + 1) % 1;
           offset = g.duty;
         }
@@ -212,7 +215,7 @@ export class ChrWalk {
         chrSet(foot.from, foot.at.x, foot.at.y, foot.at.z);
       }
       const duration = moving ? (1 - g.duty) / g.frequency : 0.28;
-      foot.swing = moving
+      foot.swing = moving && !foot.hurry
         ? offset < g.duty
           ? 1
           : (offset - g.duty) / (1 - g.duty)
@@ -246,6 +249,7 @@ export class ChrWalk {
         ay += arc * (0.115 * this.length * m.lift * (i === 0 ? 1 - 0.48 * (m.limp ?? 0) : 1) + Math.abs(p.y - f.y) * 0.75);
       } else if (supported) {
         foot.planted = true;
+        foot.hurry = false;
         up--;
       }
       chrSet(foot.at, ax, ay, az);
