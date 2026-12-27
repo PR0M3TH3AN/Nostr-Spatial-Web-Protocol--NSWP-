@@ -203,6 +203,7 @@ export class Forge {
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
   store?: import("./store-panel.js").Store;
+  declare chrUpdate?: (dt: number) => void;
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
     if (this.panel !== "studio") return;

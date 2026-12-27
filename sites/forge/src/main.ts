@@ -56,7 +56,9 @@ const stress=stress640 || location.pathname==="/" && new URLSearchParams(locatio
 const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
 const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
-const visiting=!!level || highlands || pump;
+declare const __chrExample:boolean;
+const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
+const visiting=!!level || highlands || pump || chrVisit;
 // The native modal handles focus, Tab and Escape. Keep window-level shortcuts
 // from switching modes or editing the world underneath it.
 if (!visiting) addEventListener("keydown", e => {
@@ -82,7 +84,7 @@ void startWorld({
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: testMap ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -95,11 +97,12 @@ void startWorld({
   doors: [],
   middle: [0, 0],
   reach: 454, // Forge.canStand enforces the active recipe bounds after world switches.
-  welcome: [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
+  welcome: chrVisit ? [0, 3, 10] : [WELCOME_AT[0], 2.4, WELCOME_AT[1]],
   // Leave the visitor's mix alone. Only an explicit preview or authored cue starts the playlist.
   manualMusic: true,
   sounds: { music: ["/sounds/kit/music/default.ogg", "/sounds/kit/music/default-2.ogg"] },
   build(kit) {
+    if (typeof __chrExample!=="undefined" && __chrExample && chrVisit) return import("./character-stage.js").then(m=>m.chrStage(kit));
     markBeside(kit.controls);
     // Reserve the kit's action before asynchronous landscape hydration. No
     // automatic reloads or unguarded fallback while opening a workspace.
@@ -381,6 +384,7 @@ void startWorld({
           kit.controls.setPlaying(true);
           refreshTools = toolbar(kit, forge, firstVisit);
           if (linkedWorld) await linkedWorld;
+          if(typeof __chrExample!=="undefined" && __chrExample) forge.chrUpdate=(await import("./character-open.js")).chrOpen(kit,forge);
           // A runner can take its owner straight to the trust prompt on desktop.
           // This never starts a login, sends feedback, or grants trust from a URL.
           const proposal = new URLSearchParams(location.hash.slice(1));
@@ -542,6 +546,7 @@ void startWorld({
         }
         if (forge.pen.enabled) forge.pen.update();
         forge.bench?.frame();
+        if(typeof __chrExample!=="undefined" && __chrExample) forge.chrUpdate?.(dt);
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!visiting) forge.headsetFrame(dt);
