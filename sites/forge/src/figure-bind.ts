@@ -25,9 +25,9 @@ export function skeleton(dog: boolean) {
   }
   if (dog) {
     pair(false, 0, [95, 457, 205], [100, 258, 194], [101, 58, 205]);
-    pair(false, 2, [91, 438, -212], [109, 290, -255], [110, 63, -257]);
+    pair(false, 2, [91, 438, -212], [109, 290, -200], [110, 63, -257]);
   } else {
-    pair(false, 0, [95, 871, 83], [124, 478, -25], [133, 111, -8]);
+    pair(false, 0, [95, 871, 80], [124, 478, -24], [133, 111, -8]);
     pair(true, 0, [224, 1365, -8], [295, 1114, 30], [326, 867, 30]);
   }
   add("jaw", 2, dog ? [0, 579, 359] : [0, 1575, 23], dog ? 52 : 24);
@@ -135,7 +135,7 @@ export function skinField(m: Mesh, joints: ChrBone[], dog: boolean) {
           [500, 1500, 500],
         ],
       });
-    else edits.push(["fade", { group: "leg" + i }, i < 2 ? 1 : 0, [0, 555, 0], up, 75]);
+    else edits.push(["fade", { group: "leg" + i }, i < 2 ? 1 : 0, [0, i < 2 ? 283 : 307, 0], up, 137]);
     if (!dog) {
       const s = i ? 1 : -1;
       const ids = [

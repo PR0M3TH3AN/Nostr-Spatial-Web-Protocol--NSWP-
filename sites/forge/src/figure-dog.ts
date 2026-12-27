@@ -3,7 +3,7 @@ import type { Station } from "./mesh/loft.js";
 
 // Bracken, an old sable shepherd. The ear on his right has never stood
 // quite upright. Pale muzzle, dark mantle, one front sock higher than the other.
-export function dog(p: Pattern) {
+export function dog(p: Pattern, wild = false) {
   const { near, far } = p;
   const cream = 0xefce97,
     sable = 0xb3713c,
@@ -92,12 +92,12 @@ export function dog(p: Pattern) {
       p.count(10, 6, 0),
       [
         [0, 556, 403, 76, 21],
-        [0, 541, 455, 58, 23],
-        [0, 539, 496, 41, 25],
-        [0, 543, 519, 29, 18],
+        [0, wild ? 550 : 541, 455, 58, 23],
+        [0, wild ? 550 : 539, 496, 41, 25],
+        [0, wild ? 553 : 543, 519, 29, 18],
       ],
       0,
-      0x3a1d26,
+      wild ? 0x201924 : 0x3a1d26,
       "mouth",
     );
     p.loft(
@@ -105,34 +105,35 @@ export function dog(p: Pattern) {
       p.count(10, 6, 0),
       [
         [0, 542, 395, 69, 32],
-        [0, 521, 445, 55, 23],
-        [0, 517, 484, 42, 16],
-        [0, 521, 504, 27, 12],
+        [0, wild ? 534 : 521, 445, 55, 23],
+        [0, wild ? 532 : 517, 484, 42, 16],
+        [0, wild ? 539 : 521, 504, 27, 12],
       ],
       7,
       0xb09a80,
       "jaw",
     );
-    p.loft(
-      2,
-      p.count(8, 6, 0),
-      sample(
-        [
-          [0, 538, 465, 24, 10],
-          [0, 539, 486, 34, 12],
-          [0, 537, 509, 32, 10],
-          [0, 531, 529, 28, 9],
-          [0, 520, 541, 23, 9],
-          [0, 515, 545, 15, 6],
-        ],
-        [0, 2, 4, 5],
-        [],
-      ),
-      0,
-      0xce6b6b,
-      "tongue",
-    );
-    if (near)
+    if (!wild)
+      p.loft(
+        2,
+        p.count(8, 6, 0),
+        sample(
+          [
+            [0, 538, 465, 24, 10],
+            [0, 539, 486, 34, 12],
+            [0, 537, 509, 32, 10],
+            [0, 531, 529, 28, 9],
+            [0, 520, 541, 23, 9],
+            [0, 515, 545, 15, 6],
+          ],
+          [0, 2, 4, 5],
+          [],
+        ),
+        0,
+        0xce6b6b,
+        "tongue",
+      );
+    if (near && !wild)
       p.loft(
         2,
         4,
@@ -148,7 +149,7 @@ export function dog(p: Pattern) {
   }
   for (const s of [-1, 1]) {
     const x = s * 53,
-      fold = s < 0 ? 1 : 0;
+      fold = !wild && s < 0 ? 1 : 0;
     // Ear shell leans out and rotates back. One tip doubles forward.
     p.loft(
       fold ? "rail" : 1,
@@ -224,8 +225,33 @@ export function dog(p: Pattern) {
             [s * 30, 594, 481, 15, 27],
           ],
           7,
-          0xcab498,
+          wild ? sable : 0xcab498,
         );
+        if (wild) {
+          p.loft(
+            1,
+            6,
+            [
+              [s * 38, 536, 491, 1, 2],
+              [s * 41, 548, 494, 6, 7],
+              [s * 42, 559, 495, 8, 9],
+            ],
+            0,
+            0xf1dba5,
+          );
+          p.line(
+            6,
+            [
+              [s * 15, 559, 518, 1, 2],
+              [s * 38, 555, 511, 4, 5],
+              [s * 56, 559, 480, 6, 7],
+              [s * 67, 563, 456, 4, 6],
+              [s * 72, 575, 445, 1, 2],
+            ],
+            0,
+            ink,
+          );
+        }
         for (const t of [0, 1, 2]) {
           p.loft(
             2,
@@ -269,7 +295,7 @@ export function dog(p: Pattern) {
           [x - s * 3, 646, 440, 14, 13],
         ],
         0,
-        0xc77c3d,
+        wild ? 0xf6c34e : 0xc77c3d,
       );
       if (near) {
         p.loft(
@@ -322,8 +348,8 @@ export function dog(p: Pattern) {
         0,
         p.count(7, 5, 0),
         [
-          [s * 25, 684, 417, 2, 3],
-          [s * 38, 685, 419, 11, 12],
+          [s * 25, wild ? 670 : 684, 417, 2, 3],
+          [s * 38, wild ? 676 : 685, 419, 11, 12],
           [s * 55, 678 - fold * 4, 408, 13, 16],
           [s * 75, 670 - fold * 6, 396, 5, 8],
         ],
@@ -337,8 +363,8 @@ export function dog(p: Pattern) {
         [
           [s * 57, 591, 407, 18, 19],
           [s * 84, 599, 385, 33, 34],
-          [s * 116, 593, 354, 24, 30],
-          [s * 145, 574, 315, 2, 5],
+          [s * 112, 593, 354, 24, 34],
+          [s * 127, 571, 327, 8, 13],
         ],
         7,
         ruff,
@@ -350,7 +376,7 @@ export function dog(p: Pattern) {
           [
             [s * 73, 573, 388, 20, 25],
             [s * 101, 572, 364, 18, 29],
-            [s * 126, 538, 328, 1, 3],
+            [s * 109, 543, 333, 9, 16],
           ],
           7,
           cream,
@@ -361,7 +387,7 @@ export function dog(p: Pattern) {
           [
             [s * 93, 629, 349, 22, 24],
             [s * 119, 623, 328, 15, 24],
-            [s * 137, 616, 288, 1, 3],
+            [s * 121, 612, 293, 6, 12],
           ],
           7,
           sable,
@@ -380,6 +406,11 @@ export function dog(p: Pattern) {
       );
   }
   p.do(["select", {}], ["name", "face"]);
+  if (wild) {
+    // Draw out the whole muzzle together, including nose, jaw and flews.
+    p.pull([0, 589, 563], 187, [0, 10, 44]);
+    for (const s of [-1, 1]) p.pull([s * 98, 592, 343], 104, [s * 13, -9, -6]);
+  }
   // Sable saddle painted into the rib cage. The lower contour tucks
   // between the ribs and flank, with fuller shoulder blades at the front.
   p.loft(
@@ -419,8 +450,8 @@ export function dog(p: Pattern) {
     sample(
       [
         [0, 290, 247, 66, 70],
-        [0, 366, 246, 126, 112],
-        [0, 443, 228, 151, 134],
+        [0, 366, 246, 126, 128],
+        [0, 443, 228, 151, 149],
         [0, 511, 222, 137, 142],
         [0, 575, 242, 132, 138],
         [0, 621, 276, 117, 121],
@@ -430,56 +461,37 @@ export function dog(p: Pattern) {
       [0, 3, 6],
     ),
     7,
-    ruff,
+    undefined,
     "ruff",
   );
+  p.tint([0, 411, 337], 177, [1.48, 1.52, 1.32]);
   p.tint([0, 584, 113], 215, [0.48, 0.52, 0.72]);
-  p.pin = "chest";
-  if (!far) {
-    p.loft(
-      1,
-      p.count(12, 8, 0),
-      [
-        [0, 264, 279, 19, 25],
-        [0, 325, 286, 81, 64],
-        [0, 406, 302, 114, 80],
-        [0, 505, 310, 109, 72],
-        [0, 573, 321, 65, 57],
-      ],
-      7,
-      cream,
-    );
-    for (const s of [-1, 1]) {
-      p.loft(
-        1,
-        p.count(7, 5, 0),
-        [
-          [s * 113, 326, 273, 4, 5],
-          [s * 103, 415, 272, 37, 55],
-          [s * 99, 497, 264, 43, 67],
-          [s * 80, 561, 258, 24, 38],
-        ],
-        7,
-        0xc68b48,
-      );
-      if (near)
-        for (let k = 0; k < 3; k++) {
-          const x = 21 + 33 * k,
-            y = 296 + 27 * k,
-            z = 354 - 11 * k * k;
-          p.loft(
-            1,
-            6,
+  p.do(["furEdge", [0, 404, 311], [0, -0.15, 1], 112, cream]);
+  if (wild) {
+    p.pull([0, 557, 113], 190, [0, 24, -32]);
+    for (const s of [-1, 1]) p.pull([s * 156, 483, 216], 154, [s * 31, 3, 0]);
+    if (!far)
+      for (const s of [-1, 1])
+        for (let j = 0; j < (near ? 3 : 1); j++) {
+          p.do(
             [
-              [s * (x + 8), y - 16, z - 23, 2, 4],
-              [s * x, y + 67, z + 1, 24, 27],
-              [s * (x - 8), y + 120, z - 25, 21, 28],
+              "hair",
+              [
+                [s * 79, 603 - 41 * j, 266],
+                [s * (124 + 14 * j), 563 - 40 * j, 226],
+                [s * (152 + 11 * j), 517 - j * 39, 141],
+              ],
+              49,
+              0x6a7481,
+              0.73,
+              near ? 6 : 4,
             ],
-            7,
-            k === 2 ? ruff : k ? 0xf2d39c : 0xeac38b,
+            ["collect", "@chest/mane"],
           );
         }
-    }
+  }
+  p.pin = "chest";
+  if (!far && !wild) {
     p.loft(
       1,
       p.count(16, 10, 0),
@@ -602,82 +614,41 @@ export function dog(p: Pattern) {
           [s * 79, 467, -229, 39, 88],
           [s * 78, 513, -224, 31, 48],
         ];
+    if (!far) {
+      if (front) leg.splice(5, 7, [x, 233, 158, 39, 48], [s * 105, 259, 168, 46, 61]);
+      else leg.splice(8, 4, [s * 109, 326, -186, 64, 102]);
+    }
     p.loft(
       1,
       p.count(12, 8, 6),
-      sample(leg, [0, 2, 4, 6, 7, 9, 11], front ? [0, 5, 9, 11] : [0, 4, 7, 9, 11]),
+      sample(leg, front ? [0, 2, 4, 5, 6] : [0, 2, 4, 6, 7, 8], front ? [0, 5, 9, 11] : [0, 4, 7, 9, 11]),
       7,
-      sable,
+      undefined,
       "leg" + i,
     );
-    p.tint([x, 460, z], 197, [0.48, 0.53, 0.66]);
-    p.tint([x, 94, z], 123, [1.32, 1.35, 1.37]);
-    p.pin = "foot" + i;
-    p.loft(
-      1,
-      p.count(10, 7, 5),
-      sample(
-        [
-          [x, 0, z + 21, 42, 52],
-          [x, 10, z + 22, 50, 55],
-          [x, 32, z + 21, 48, 52],
-          [x, 54, z + 12, 39, 47],
-          [x, 72, z, 29, 36],
-        ],
-        [0, 2, 4],
-        [0, 2, 4],
-      ),
-      7,
-      cream,
-      "paw" + i,
-      0.78,
-    );
+    p.tint([x, 460, z], 197, [0.68, 0.72, 0.76]);
+    p.tint([x, 220, z], 128, [1.34, 1.14, 0.92]);
+    p.do(["furEdge", [x, front ? 103 + 32 * i : 78, z], [0, -1, 0.16], front ? 86 : 69, cream]);
     if (!far) {
-      for (let k = 0; k < 4; k++) {
-        const dx = (k - 1.5) * 23,
-          t = z + 75 - 11 * Math.abs(k - 1.5);
-        p.loft(
-          1,
-          p.count(7, 4, 0),
-          sample(
-            [
-              [x + dx, 2, t, 11, 24],
-              [x + dx, 11, t, 14, 33],
-              [x + dx, 27, t - 5, 13, 29],
-              [x + dx, 41, t - 15, 7, 14],
+      p.do(
+        [
+          "select",
+          {
+            group: "trunk",
+            side: s,
+            bounds: [
+              [s === 1 ? 29 : -220, 100, front ? 87 : -325],
+              [s === 1 ? 220 : -29, 422, front ? 270 : -65],
             ],
-            [0, 2, 3],
-            [],
-          ),
-          7,
-          k === 1 || k === 2 ? 0xffdfad : 0xe4bc84,
-        );
-        if (near)
-          p.loft(
-            2,
-            5,
-            [
-              [x + dx, 10, t + 22, 6, 7],
-              [x + dx, 6, t + 37, 2, 3],
-            ],
-            0,
-            mask,
-          );
-      }
-      p.pin = front ? "knee" + i : "hip" + i;
-      if (near && front)
-        p.loft(
-          1,
-          9,
-          [
-            [x, 55, 208, 33, 39],
-            [x, 84, 199, 31, 36],
-            [x, 95 + i * 50, 189, 32, 36],
-            [x, 118 + i * 51, 192, 26, 29],
-          ],
-          7,
-          cream,
-        );
+          },
+        ],
+        ["graft", ["leg" + i, "last"]],
+        ["relax", 0.55],
+        ["relax", 0.4],
+        ["name", "root" + i],
+      );
+      p.paint(7);
     }
+    p.do(["paw", [x, 0, z], 100, cream, mask, p.tier], ["name", "paw" + i]);
   }
 }

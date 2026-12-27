@@ -367,3 +367,60 @@ The count includes accepted samples whose normals already agreed.
   `figure(id)` synchronously after that. A cold direct call builds all
   levels and can block for hundreds of milliseconds. Unknown IDs return
   undefined. No worker or figure is started by the ordinary site.
+
+## Round three · figure tools
+
+Use the same tuples in a desk preview or an agent script. Lengths and points
+are in model millimetres. +Y is up, +Z forward. Colours are integer sRGB
+0 through 16777215. Tier is optional, 0 for near, 1 for middle, 2 for far.
+Each of the four constructors leaves **all new faces** selected, so follow
+with a name, a move or another edit. One script makes one Undo. For finer
+control, expandFeature(tuple) returns the underlying ordinary commands.
+Expanding by hand leaves the selection from the last operation. Keep the
+macro when the whole result should be selected.
+
+| Tool and arguments after the command name | Use and limits |
+| --- | --- |
+| dress, waist centre, waist radius, drop, hem radius, cloth colour, tier? | Flared wool skirt with a gathered near hem. Radii 5–5000 and 5–8000, drop 5–15000. Place the waist inside a belt. |
+| hair, path, radius, colour, depth ratio?, sides? | Sweep one closed lock from root to tip through 2–32 points. Radius 0.1–5000, depth 0.15–2 (default .55), 3–10 sides (default 6). Use several short overlapping locks. |
+| furEdge, midpoint, direction, full width, colour | Feather an existing single-colour face selection into the new colour along a nonzero vector. Width .001–100000. Multiplies vertex colour, gain capped at four. Very dark base channels cannot reach white. A shared vertex also affects adjacent faces. |
+| eye, centre, radius, iris colour, round or lid, tier? | Socket and eye facing +Z. Radius .1–2000. Use round on a spider, lid for a face. Far retains only the outline. A separate lid group and weights are needed for blinking. |
+| paw, floor point, width, coat colour, claw colour?, tier? | Pad facing +Z, four toes through middle distance, claws near. Width 2–5000. Default claw colour 0x423339. |
+| collect, name | Add selection IDs to a group without replacing previous members. Kinds must match. 64 characters, 128 groups. Selection stays unchanged. |
+| graft, [branch group, first or last] | Remove a selected disk on a closed host and the specified branch cap. Join their rims and select the new strip. The two ends must be disjoint, each at most 256 edges. Check folds and crossings before relaxing. |
+| inlay, host group, path, half width, colour, material | Project a tapered raised line on named faces. Use 2–96 points, width .01–1000, samples within eight widths. New faces remain separate from the host. |
+
+### Three starts
+
+Run each independently. Adjust numbers in the preview before committing.
+
+```json
+[["dress",[0,975,0],148,452,231,5582409],["name","skirt"],["pull",[-228,531,0],152,[-7,22,12]]]
+```
+
+```json
+[["hair",[[90,992,32],[104,953,40],[97,913,50]],23,5450791],["collect","locks"],["eye",[46,950,104],23,4487032,"lid"],["name","left eye"]]
+```
+
+```json
+[["loft",1,10,[[0,40,0,32,34],[0,109,0,29,36],[0,190,-12,43,47]]],["paint",10967367,"fur"],["furEdge",[0,99,0],[0,-1,0],80,15715991],["paw",[0,0,0],100,15715991],["name","foot"]]
+```
+
+A closed border check cannot see a boot poking through cloth. Inspect a
+side view in motion. Keep a host selection small for graft. A full closed
+component has no rim. For an inlay follow curves with several samples or
+the chords may disappear inside the host. Do not attach live handles to
+evaluated triangle numbers. Preview from the original version, cancel by
+discarding the preview, and commit once on release. The bench session
+requested no new handle API from the core at b66626a0.
+
+### Recut an existing pattern
+
+In figure-variants.ts, makeMan(tier, settings) accepts partial overrides of
+otis. Height and breadth are relative (.8–1.2 and .8–1.25), beardDrop is
+0–85 mm, hair and vest are swatches. Tobin changes exactly those five.
+makeHound(tier, settings) accepts overrides of bracken. Size scales width
+and height (.75–1.25), length scales depth (.8–1.25), coat and bib are
+swatches, wild controls ear carriage, expression, muzzle, ruff and collar.
+Use the full settings with tailorBones and tailorWeights. All presets
+produce editable command lists. Extreme combinations still need fitting.

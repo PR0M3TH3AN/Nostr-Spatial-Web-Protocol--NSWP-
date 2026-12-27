@@ -1,5 +1,6 @@
+import { expandFeature, type Feature, furEdge, type FurEdge } from "./features.js";
 import { boolean, type BooleanOp } from "./boolean.js";
-import { sew, type Sew } from "./sew.js";
+import { graft, sew, type Sew } from "./sew.js";
 import {
   add,
   copy,
@@ -41,20 +42,24 @@ import { brush, type Stroke } from "./brush.js";
 import { slide, detach, recalculate, grid } from "./seams.js";
 import { checkedModifier, evaluate } from "./modifiers.js";
 
-import { loft, wrap, type Loft } from "./loft.js";
+import { inlay, type Inlay, loft, wrap, type Loft } from "./loft.js";
 export type Section = [number, V, V];
 export type Command =
   | ["part", string, Command[]]
   | BooleanOp
   | Sew
+  | Feature
+  | FurEdge
+  | ["graft", [string, "first" | "last"]]
   | Loft
+  | Inlay
   | ["wrap", string, number, number]
   | ["snapTo", number | V]
   | ["brush", Stroke]
   | ["shape", number, Section[]]
   | ["box", V, V, V?]
   | ["select", Query]
-  | ["name", string]
+  | ["name" | "collect", string]
   | ["move", V]
   | ["scale", V, V?]
   | ["turn", V, number, V?]
@@ -81,6 +86,13 @@ export type Command =
   | ["replace", number, Modifier | null];
 const arity: Record<Command[0], number[]> = {
   boolean: [4],
+  eye: [5, 6],
+  hair: [4, 5, 6],
+  paw: [4, 5, 6],
+  dress: [6, 7],
+  furEdge: [5],
+  inlay: [6],
+  graft: [2],
   sew: [3, 5],
   part: [3],
   loft: [4, 5],
@@ -97,6 +109,7 @@ const arity: Record<Command[0], number[]> = {
   shape: [3],
   box: [3, 4],
   select: [2],
+  collect: [2],
   name: [2],
   move: [2],
   scale: [2, 3],
@@ -525,6 +538,24 @@ function step(m: Mesh, c: Command) {
     case "boolean":
       boolean(m, c);
       break;
+    case "dress":
+    case "hair":
+    case "paw":
+    case "eye": {
+      const start = m.faces.length;
+      for (const part of expandFeature(c)) step(m, part);
+      m.selection = { kind: "face", ids: Array.from({ length: m.faces.length - start }, (_, i) => i + start) };
+      break;
+    }
+    case "furEdge":
+      furEdge(m, c);
+      break;
+    case "inlay":
+      inlay(m, c);
+      break;
+    case "graft":
+      graft(m, c[1]);
+      break;
     case "sew":
       sew(m, c);
       break;
@@ -543,6 +574,14 @@ function step(m: Mesh, c: Command) {
     case "select":
       m.selection = select(m, c[1]);
       break;
+    case "collect": {
+      const key = label(c[1]),
+        old = m.groups.get(key);
+      need(old || m.groups.size < 128);
+      need(!old || old.kind === m.selection.kind, "Use one selection type per group");
+      m.groups.set(key, { kind: m.selection.kind, ids: [...new Set([...(old?.ids ?? []), ...m.selection.ids])] });
+      break;
+    }
     case "name":
       need(m.groups.size < 128 || m.groups.has(c[1]), "128 named groups maximum");
       m.groups.set(label(c[1]), m.selection);

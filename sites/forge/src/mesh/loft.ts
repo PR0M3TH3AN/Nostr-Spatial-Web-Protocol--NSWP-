@@ -15,6 +15,7 @@ import {
   sub,
   unit,
   vertices,
+  vec,
   type Mesh,
   type V,
 } from "./core.js";
@@ -100,4 +101,50 @@ export function wrap(m: Mesh, name: string, gap: number, reach: number) {
     if (length(d)) changes.set(i, add(h.at, mul(unit(d), gap)));
   }
   for (const [i, p] of changes) m.points[i] = p;
+}
+
+import { label, normal } from "./core.js";
+export type Inlay = ["inlay", string, V[], number, number, string];
+// A tapered raised strip constrained to a named surface. Clip the
+// lower ridge into the host so that the line still reads from the side.
+export function inlay(m: Mesh, [, target, path, width, color, material]: Inlay) {
+  label(target);
+  const selected = select(m, { group: target });
+  need(selected.kind === "face" && selected.ids.length);
+  const choose = new Set(selected.ids);
+  need(Array.isArray(path) && path.length >= 2 && path.length <= 96);
+  num(width, 0.01, 1000);
+  integer(color, 0xffffff);
+  label(material);
+  const host = { ...m, faces: m.faces.map((f, i) => (choose.has(i) ? f : null)) };
+  const picker = new PickIndex(host);
+  const rows = path.map((p) => {
+    const hit = picker.touch(vec(p), 8 * width);
+    need(hit, "Move the line closer to the surface");
+    return { at: hit.at, n: normal(m, m.faces[hit.face]!.v) };
+  });
+  const ids: number[] = [],
+    end = rows.length - 1;
+  const emit = (v: number[]) => ids.push(face(m, v, { color, material }));
+  let last: number[] = [];
+  rows.forEach(({ at, n }, i) => {
+    const tangent = sub(rows[Math.min(i + 1, end)].at, rows[Math.max(i - 1, 0)].at);
+    const w = width * (0.1 + 0.9 * Math.sin((Math.PI * i) / end) ** 0.56);
+    const across = axis(cross(n, tangent));
+    const edge = (sign: number) => {
+      const hit = picker.touch(add(at, mul(across, w * sign)), width * 2);
+      need(hit);
+      return point(m, add(hit.at, mul(n, -width * 0.065)));
+    };
+    const ring = [edge(1), point(m, add(at, mul(n, 0.23 * w))), edge(-1), point(m, add(at, mul(n, -0.46 * w)))];
+    if (i === 0) emit(ring.slice().reverse());
+    else
+      for (let j = 0; j < 4; j++) {
+        const k = (j + 1) % 4;
+        emit([last[j], last[k], ring[k], ring[j]]);
+      }
+    last = ring;
+  });
+  emit(last);
+  m.selection = { kind: "face", ids };
 }

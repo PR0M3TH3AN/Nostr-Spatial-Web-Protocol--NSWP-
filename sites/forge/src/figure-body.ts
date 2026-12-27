@@ -3,7 +3,7 @@ import type { Station } from "./mesh/loft.js";
 
 // Four finger roots share edges in the metacarpal grid. The outer face
 // of the last phalanx carries nail colour, so no separate nail can float.
-export function handPattern(p: Pattern) {
+export function handPattern(p: Pattern, fit?: { wrist: [number, number, number]; scale: number; skin: number }) {
   const h = new Pattern(p.tier);
   if (p.far) {
     h.loft(
@@ -95,6 +95,17 @@ export function handPattern(p: Pattern) {
     h.tint([-36, -12, -8], 40, [1.08, 0.84, 0.81]);
     if (p.near) h.do(["modifier", ["smooth", 1]], ["apply"], ["select", {}]);
     h.do(["turn", [1, 0, 0], 90, [0, 0, 0]], ["turn", [0, 1, 0], 90, [0, 0, 0]], ["move", [326, 826, 32]]);
+  }
+  if (fit) {
+    const {
+      wrist: [x, y, z],
+      scale,
+      skin,
+    } = fit;
+    h.do(["select", {}], ["scale", [scale, scale, scale], [326, 867, 30]], ["move", [x - 326, y - 867, z - 30]]);
+    h.do(["select", { material: "light" }]);
+    h.paint(2, skin);
+    h.do(["select", {}]);
   }
   h.do(["modifier", ["mirror", 0]]);
   p.do(["part", "hands", h.steps]);
@@ -501,15 +512,15 @@ export function body(p: Pattern) {
           [s * 130, 276, -8, 87, 87, 0, -5],
           [s * 129, 302, -7, 68, 69, 0, 11],
           [s * 128, 371, 1, 80, 85],
-          [s * 126, 439, 17, 73, 77, 0, -4],
-          [s * 125, 460, 20, 81, 89, 0, 9],
-          [s * 124, 484, 21, 69, 81, 0, -6],
-          [s * 122, 510, 18, 85, 94, 0, 9],
-          [s * 121, 532, 13, 75, 85],
+          [s * 126, 439, 5, 73, 77, 0, -4],
+          [s * 125, 460, 5, 76, 85, 0, 6],
+          [s * 124, 484, 6, 74, 80, 0, -4],
+          [s * 122, 510, 4, 79, 89, 0, 6],
+          [s * 121, 532, 3, 79, 86],
           [s * 114, 643, 3, 90, 104],
           [s * 106, 755, -4, 99, 119],
           [s * 102, 787, -11, 97, 121],
-          [s * 101, 806, -10, 96, 123],
+          [s * 101, far ? 791 : 806, -10, 96, 123],
         ],
         [0, 2, 4, 6, 8, 10, 12, 13],
         [0, 2, 7, 13],
@@ -519,8 +530,8 @@ export function body(p: Pattern) {
       "leg" + side,
       0.88,
     );
-    p.pull([s * 200, 512, 45], 66, [s * 3, 12, -4]);
-    p.pull([s * 54, 453, 53], 55, [0, -15, 1]);
+    p.pull([s * 200, 512, 45], 66, [s * 1, 8, -3]);
+    p.pull([s * 54, 453, 53], 55, [0, -8, 1]);
     p.tint([s * 124, 488, 105], 90, [1.34, 1.31, 1.28]);
     p.tint([s * 127, 451, -56], 80, [0.7, 0.64, 0.62]);
     p.tint([s * 129, 286, 69], 58, [0.79, 0.75, 0.74]);

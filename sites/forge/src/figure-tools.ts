@@ -12,6 +12,9 @@ export const materials = [
   { name: "wool", rgb: [28, 49, 63], roughness: 0.91 },
   { name: "linen", rgb: [159, 134, 91], roughness: 0.81 },
   { name: "fur", rgb: [72, 39, 18], roughness: 0.86 },
+  { name: "brass", rgb: [191, 91, 23], roughness: 0.33, metalness: 0.8 },
+  { name: "flame", rgb: [255, 164, 32], roughness: 0.55, emissive: 0.72 },
+  { name: "enamel", rgb: [9, 47, 56], roughness: 0.21, metalness: 0.29 },
 ] as const;
 export const pigment = materials.map((m) =>
   m.rgb.reduce<number>((c, x) => 256 * c + Math.round(255 * (x / 255) ** (1 / 2.2)), 0),
