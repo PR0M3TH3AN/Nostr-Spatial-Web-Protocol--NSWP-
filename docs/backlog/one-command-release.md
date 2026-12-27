@@ -19,6 +19,9 @@
 `npm run release:prepare` (`scripts/release-prepare.mjs`; names given
 2026-11-23), run from a clean NSWP worktree on the current `main`:
 
+0. Before anything is cut: the template's page against ours, BitPortal's list
+   of the kit's entries, and BitPortal's own check of the menu's rows, run in
+   a worktree of it with this kit vendored (since 2026-12-26).
 1. Takes the next kit number (given as an argument, or the next patch or
    minor) and makes the version pull request as fleet rule 11 says: the
    `## Next` heading becomes the number, `KIT_VERSION`, `npm run build`, the

@@ -173,6 +173,7 @@ sees to all of that by itself. Our worlds' page does (`state.aimLit` says what, 
 | Words for a moment | `controls.say("Saved")`. Said again while it is still up, it stands once and stays longer. Longer words: `controls.say("You are in the room", "Others here can see you…")`, one line with **More** beside it that shows the rest in place, so the menu's strip stays one line and a tab's rows are never pushed out of sight (at most 200 and 300 characters; a client above carries both). In a headset the said line ends in **More** too: a ray and the trigger on that word show the rest in place, with the menu put away or open. The line may end in its own mark or not: shown whole, the kit adds ". " only where it has none (`sayWhole(text, more)`, from `@nswp/sdk/ui`, joins them so for a client drawing its own words) |
 | What is being pointed at | `controls.setTarget("World B, at example.org")` |
 | Still loading, though they are in | `controls.setLoading({ fraction: 0.4, words: "Loading the arena" })`, and `controls.setLoading(null)` when it is done. Plain text, at most 80 characters; nothing is held up by it |
+| How far something is | `controls.add({ id, section, kind: "line", label: "Saving your world", progress: () => done / all, act() {} })`: 0 to 1, or `null` while it goes on and nobody knows how far. A bar under the words, at a desk, on a phone, in the headset, and in the menu of a client above. It is only to be seen: no arrows, no knob, nothing to press, point at or reach with the keyboard, and a screen reader hears it as progress. With `null` a light goes along the bar; for someone who asked for less motion it stands still. The menu reads it again by itself while it is open, about twice a second. Let the words say what is going on: a kit from before this shows them alone. Don't use a slider for it, which looks as if it could be moved |
 | An icon | One line of SVG path data in `packages/sdk/src/ui/icons.ts`. Both renderers draw from it. The names a row's `icon` may be: `home`, `turn`, `room`, `leave`, `mic`, `micOff`, `list`, `vr`, `exit`, `look`, `help`, `menu`, `door`, `link`, `save`, `play`, `pause`, `next`, `previous`, `rewind`, `forward`, `shuffle`, `repeat`, `music`, `pin`, `step`, `size`, `full`, `motion`, `check`, `camera`, `selfie`, `record`, `panel`, `note`, `sound`, `soundOff`, `you`, `close`, `key`, `chat`, `people`, `bag`, `trophy`, `tip`, `invite`, `sit`, `stand`, `coin`, and for sculpting, `raise` (a mound with a plus: ground made) and `dig` (a shovel: ground taken away) |
 | A new kind of control | A `kind` in `ui/model.ts`, and one drawing function for it in `ui/hud.ts` and in `console.ts`. `"swatch"`, a choice of colour, is the worked example. `"tile"` is a thing with a picture of itself (`picture`), laid out side by side with its neighbours: what is in a bag. Rows are drawn in the order they were added, and swatches or tiles that come together are one strip or one grid, where they were put `"line"` is something to read and not to press: an icon, a whole sentence (`label`) and whether it is so (`on`); `run` refuses it, it is never focused or on the hotbar, and the console wraps it whole. A door's details list what its world offers as lines (`door-controls.ts`). |
 | Something about a tile at a glance | `mark` (an icon from the console's own set, drawn small in the tile's corner) and `faint` (drawn greyed, and still pressable). The Bag gives its items the bag mark when they are in the visitor's bag or hand, and draws an item offered here faint: grey means not theirs yet, never unavailable |
@@ -3267,6 +3268,14 @@ its first step, before anything is cut, and stops on an entry it doesn't
 know. Kit 0.112.0 stopped at BitPortal's vendor step for `nswp-sdk/keep-open`,
 after its version was merged; that check is why it stops first now.
 
+**A new row of the menu** (`controls.add({ id: … })` anywhere in the kit) is
+decided in BitPortal: may a press just beside it, in a headset, set it off?
+Yes for a row that only opens, shows or looks again
+(`src/shared/exact-press.ts`), else no (`test/exact-press.test.ts`).
+`npm run release:prepare` runs that test with the kit as `main` has it before
+anything is cut, and stops on a row it doesn't know. Kit 0.184.0 stopped
+halfway for `bag-check-again`.
+
 So what keeps them together is knowing when they aren't. Every world says
 the kit it was built with, in its manifest (`"kit"`), and BitPortal says its
 own in `/version.json`. One command sets them side by side:
@@ -3310,6 +3319,16 @@ open, the words on how to move stand aside, so the log has the tab to itself.
   was new in the worst one; a part of the frame that stopped (`frame-guard`);
   a door and what came of it; the room's state; the graphics being lost; a
   headset session beginning and ending.
+- **How long the arrival took** (`arrival`): from the page's start to the first
+  picture (`drawn`), to the first in the headset for someone who arrives in VR,
+  not for someone who presses to go in (`headset`), and the long tasks in the ten seconds after,
+  added up (`busy`). While the stars are up nothing counts as a picture: that
+  time is in the first two, and not in `busy`. A page that keeps daily totals of its own hears them, in
+  ms, with `onArrivalTimed((figure, ms) => …)` from `nswp-sdk/three`, and counts
+  them in coarse steps. The kit sends nothing, and a figure it can't have isn't
+  given. **If your world draws before it is there** (a sky while the ground is
+  still loading), say so before `addViewControls`:
+  `const here = arrivalWaits();`, and call `here()` when it is.
 - **What it ran in** is its first line: the browser and its version,
   BitBrowser's build, the kit, the day, and the device where the browser says
   which. BitBrowser names no Quest, so there it says "Device not given".
