@@ -1,22 +1,42 @@
 import { roomDot, roomFace, roomRows, roomSide, roomSlots, roomSpan, roomStride, type RoomJob, type RoomXYZ } from "./room-depth.js";
 
-// Intersect a ray with the three slabs in a box's own frame. The midpoint
-// falls inside the wall, keeping the lit face clear of its own shadow.
-// For parallel rays depth can be negative. A bulb only sees forward.
-function roomHit(x:number,y:number,z:number, dx:number,dy:number,dz:number,
-  w:number,h:number,d:number, start:number) {
-  const a=1/(dx || 1e-15), b=1/(dy || 1e-15), c=1/(dz || 1e-15);
-  const tx=-x*a, ty=-y*b, tz=-z*c, sx=Math.abs(a)*w, sy=Math.abs(b)*h, sz=Math.abs(c)*d;
-  const near=Math.max(start,tx-sx,ty-sy,tz-sz), far=Math.min(tx+sx,ty+sy,tz+sz);
-  return near<=far ? (near+far)*.5 : Infinity;
+// Distance from a sampled hit to each face visible from the bulb.
+// 31 stands for a distant face or an axis spanning the bulb.
+function roomInset(position:number,half:number,direction:number,t:number){
+  if(Math.abs(position)<=half)return 31;
+  const inset=half+(position+direction*t)*Math.sign(direction);
+  return Math.min(31,Math.max(0,Math.floor(inset*100+.0001)));
 }
 
-function roomWrite(pixels: Uint8Array, i: number, distance: number) {
-  // Two normalized bytes. 1/512 metre per count, 65535 means clear.
-  const value = Math.max(0, Math.round(distance*512));
-  if(value >= 256*pixels[i]+pixels[i+1]) return;
-  pixels[i] = value >> 8;
-  pixels[i+1] = value & 255;
+// The two extra bytes identify the entry plane. A neighbouring ray
+// can meet a different face at a corner. Compare against that face in
+// model space, independent of the slope of the depth image.
+function roomHit(pixels:Uint8Array, i:number, x:number,y:number,z:number,
+  dx:number,dy:number,dz:number, w:number,h:number,d:number, c:number,s:number, sun:boolean) {
+  const ax=1/(dx || 1e-15), ay=1/(dy || 1e-15), az=1/(dz || 1e-15);
+  const tx=-x*ax, ty=-y*ay, tz=-z*az, sx=Math.abs(ax)*w, sy=Math.abs(ay)*h, sz=Math.abs(az)*d;
+  const near=Math.max(tx-sx,ty-sy,tz-sz), far=Math.min(tx+sx,ty+sy,tz+sz);
+  if(near>far || (!sun && far<=0))return;
+  const value=Math.max(0,Math.round((sun ? 64+near : near)*512));
+  if(value >= 256*pixels[i]+pixels[i+1])return;
+  pixels[i]=value>>8;
+  pixels[i+1]=value&255;
+  if(!sun && (Math.abs(s)<1e-6 || Math.abs(c)<1e-6)){
+    const a=roomInset(x,w,dx,near),b=roomInset(z,d,dz,near);
+    const code=(Math.abs(c)>.5?a*1024+b:b*1024+a)+roomInset(y,h,dy,near)*32;
+    pixels[i+2]=code>>8;
+    pixels[i+3]=code&255;
+    return;
+  }
+  // Positive normal points INTO the casting box.
+  if(near===ty-sy){
+    pixels[i+2]=sun?127:191;
+    pixels[i+3]=dy>0?128:126;
+  }else{
+    const first=near===tx-sx, k=(first?dx:dz)>0?127:-127;
+    pixels[i+2]=sun?127+Math.round(k*(first?c:s)):191+Math.round(k*(first?c:s)*63/127);
+    pixels[i+3]=127+Math.round(k*(first?-s:c));
+  }
 }
 
 const roomPixel = roomSpan/roomSide;
@@ -39,8 +59,7 @@ function roomDay(pixels:Uint8Array, sun:NonNullable<RoomJob["sun"]>, boxes:Array
       const ox=b*vx+z*dx, oy=b*v[1]+z*dy, oz=b*vz+z*dz;
       for(let col=left;col<right;col++){
         const a=(col+.5-roomSide/2)*roomPixel-x;
-        const depth=roomHit(ox+a*ux,oy+a*u[1],oz+a*uz,dx,dy,dz,w,h,d,-Infinity);
-        if(depth!==Infinity)roomWrite(pixels,2*(row*roomSide+col),64+depth);
+        roomHit(pixels,4*(row*roomSide+col),ox+a*ux,oy+a*u[1],oz+a*uz,dx,dy,dz,w,h,d,c,s,true);
       }
     }
   }
@@ -70,8 +89,8 @@ function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number],
         for(let col=left;col<right;col++){
           const u=(col+.5)*2/roomFace-1;
           const dx=axis===0?sign:axis===1?v:u,dy=axis===0?u:axis===1?sign:v,dz=axis===0?v:axis===1?u:sign;
-          const depth=roomHit(ox,y,oz,c*dx-s*dz,dy,s*dx+c*dz,w,h,d,0);
-          if(depth!==Infinity)roomWrite(pixels,2*((roomSide+slot*roomFace+row)*roomSide+f*roomFace+col),depth);
+          roomHit(pixels,4*((roomSide+slot*roomFace+row)*roomSide+f*roomFace+col),
+            ox,y,oz,c*dx-s*dz,dy,s*dx+c*dz,w,h,d,c,s,false);
         }
       }
     }
@@ -82,7 +101,7 @@ function roomBulb(pixels:Uint8Array, slot:number, lamp:RoomJob["lamps"][number],
 // lamp. Send a complete snapshot so the page swaps all coordinates at once.
 export class RoomRaster {
   private boxes: Float32Array = new Float32Array(0);
-  private pixels = new Uint8Array(2*roomSide*roomRows).fill(255);
+  private pixels = new Uint8Array(4*roomSide*roomRows).fill(255);
   private keys: string[] = [];
   draw(job:RoomJob) {
     if(job.boxes) {
@@ -94,7 +113,7 @@ export class RoomRaster {
       const key=JSON.stringify(light);
       if(this.keys[i]===key)return false;
       this.keys[i]=key;
-      pixels.fill(255,2*roomSide*start,2*roomSide*end);
+      pixels.fill(255,4*roomSide*start,4*roomSide*end);
       return true;
     };
     if(job.sun && changed(0,job.sun,0,roomSide)){

@@ -135,6 +135,7 @@ export function company(kit: WorldKit, f: Forge, door: Pick<Door,"npc"|"companio
       ]);
       if (!ready || (role === "companion" && !map)) throw Error("Model unavailable");
       if (actors.get(role) !== v) return;
+      for(const material of v.figure.materials)f.blockout.coatings.shade.loose(material);
       // Navigation covers the central walk and the kit's arrival area. Limit
       // work on a headset. No world edits can invalidate this floor mid-step.
       const room = {

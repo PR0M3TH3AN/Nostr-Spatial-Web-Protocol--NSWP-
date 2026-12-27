@@ -1,3 +1,4 @@
+import { roomRadiancePars } from "./room-radiance.js";
 import { LightingProbes,probeUniforms,probeLight } from "./lighting-probes.js";
 import {addCanopy,canopyPlaces} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
@@ -101,21 +102,39 @@ export class Shade {
   // underside receives the interior fill. The outside keeps its own sky.
   ceiling(shader:T.WebGLProgramParametersWithUniforms) {
     Object.assign(shader.uniforms,this.rooms.uniforms,{roomShade:{value:this.amount}});
-    const vary = "varying vec3 fgRoomP; varying float fgCeiling;\n";
+    const vary = "varying vec3 fgRoomP,fgRoomN; varying float fgCeiling;\n";
     shader.vertexShader = vary + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
+      fgRoomN=normalize(mat3(instanceMatrix)*normal);
       fgCeiling=step(normal.y,-.99);`);
-    shader.fragmentShader = vary + roomLightPars + "uniform vec2 roomShade;\n" + shader.fragmentShader
+    shader.fragmentShader = vary + roomLightPars + "uniform vec2 roomShade;\n" + roomRadiancePars + shader.fragmentShader
       .replace("#include <lights_fragment_begin>",roomLightChunk(forgeLighting))
       .replace("#include <aomap_fragment>",`
-        if(fgRoomOn && fgCeiling>.5){
+        if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
           float sky=1.-roomShade.x;
           reflectedLight.indirectDiffuse*=mix(.041,1.,sky*sky);
+          fgRoomFill(reflectedLight.indirectDiffuse,diffuseColor.rgb,fgRoomP,vec3(0.,-1.,0.),1.,1.);
         }
         #include <aomap_fragment>`);
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" = "building") {
+  private receivers = new WeakSet<T.Material>();
+  // Bind before the first draw, preserving the object's existing material
+  // hooks, including the Docent's painted body and emissive displays.
+  loose(material:T.Material) {
+    if(this.receivers.has(material) || material.transparent ||
+      !(material instanceof T.MeshStandardMaterial || material instanceof T.MeshLambertMaterial))return;
+    this.receivers.add(material);
+    const former=material.onBeforeCompile, key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+"-forge-loose";
+    material.onBeforeCompile=(shader,renderer)=>{
+      former.call(material,shader,renderer);
+      this.bind(shader,undefined,"loose");
+    };
+  }
+
+  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
     const rooms = receiver !== "ground";
+    const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
     if (rooms) Object.assign(shader.uniforms, this.rooms.uniforms);
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     this.probes.bind(shader);
@@ -140,9 +159,16 @@ export class Shade {
          return normalize(axes*(n/max(d,vec3(.00000001))));
        }
       ` +
+      (receiver==="loose" ? "uniform mat4 fgRoomInverse; uniform bool fgRoomOn,fgRoomIndirect;\n" : "") +
       shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
+        receiver==="loose" ? "#include <project_vertex>" : "#include <begin_vertex>",
+        (receiver==="loose" ? `#include <project_vertex>
+       vec3 worldP=cameraPosition+(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;
+       vec3 surfaceP=(fgRoomInverse*vec4(worldP,1.)).xyz;
+       vec3 faceN=normalize(mat3(fgRoomInverse)*(vec4(transformedNormal,0.)*viewMatrix).xyz);
+       roomP=surfaceP+faceN*.16;
+       contactP=surfaceP+faceN*.32;
+        ` : `#include <begin_vertex>
      #ifdef USE_INSTANCING
        vec3 surfaceP=(instanceMatrix*vec4(position,1.)).xyz;
        vec3 faceN=forgeSurfaceNormal(mat3(instanceMatrix),normal);
@@ -157,24 +183,29 @@ export class Shade {
        roomP=position;
        contactP=position+normal*.32;
      #endif
+`) + `
      vForgeOpen=1.;
-     if(woodWidth>0.){
+     if(${active}woodWidth>0.){
        vec4 wood=texture2D(woodField,roomP.xz/woodWidth+.5);
        vForgeOpen=forgeOpen(wood.r,wood.g,roomP.y-wood.b);
      }`,
       );
-    const lighting = inWood(rooms ? roomLightChunk(forgeLighting) : forgeLighting, "roomInside").replace(
+    let lighting = inWood(rooms ? roomLightChunk(forgeLighting) : forgeLighting, "roomInside").replace(
       "getDirectionalLightInfo( directionalLight, directLight );",
       "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= daylight;",
     );
+    // Use the near projection for the restored beam. Keep the outdoor
+    // shadow for the original light and for the sky contribution.
+    if (rooms) lighting = lighting.replace("directLight.color *= sunHere;",
+      "directLight.color *= mix(sunHere,1.,fgRoomBeam);");
     shader.fragmentShader = probeUniforms + woodPars + (rooms ? roomLightPars : "") +
       "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn,roomTall;\n" +
-      shader.fragmentShader
+      (rooms ? roomRadiancePars : "") + shader.fragmentShader
         .replace(
           "#include <lights_fragment_begin>",
           `
        float daylight=1., bounce=1., openness=1., roomInside=0.;
-       if(contactAmount>0.){
+       if(${active}contactAmount>0.){
          vec3 uvw=(contactP-contactOrigin)/contactSize;
          if(all(greaterThanEqual(uvw,vec3(0.))) && all(lessThanEqual(uvw,vec3(1.)))){
            float density=texture(contactMap,uvw).r;
@@ -182,15 +213,15 @@ export class Shade {
            openness=1.-contactAmount*.52*clamp((density-.39)*1.6,0.,1.);
          }
        }
-       ${rooms ? "float fgRoomCanopy=1.;" : ""}
-       if(roomOn){
+       ${rooms ? "float fgRoomCanopy=1.,fgRoomBeam=0.;" : ""}
+       if(${active}roomOn){
          vec4 field=texture2D(roomField,roomP.xz/roomWidth+.5);
          vec2 story;
          // Blend premultiplied heights only among covered texels. Empty
          // neighbours must not pull ceilings down to -8m at room edges.
          story=field.rg/max(.001,field.b);
          if(!roomTall)story=story*32.-8.;
-         float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-smoothstep(story.y-.08,story.y+.06,roomP.y));
+         float inside=smoothstep(.12,.87,field.b)*smoothstep(story.x-.19,story.x-.03,roomP.y)*(1.-smoothstep(story.y+.07,story.y+.15,roomP.y));
          roomInside=inside;
          float skyAccess=1.-inside*roomShade.x;
          ${rooms ? "fgRoomCanopy=1.-field.a*roomShade.y;" : ""}
@@ -201,18 +232,23 @@ export class Shade {
        // Undo the two normal offsets on a box. A traced wall already
        // supplies its unshifted surface in roomP.
        vec3 fgRoomP=${receiver==="traced" ? "roomP" : "2.*roomP-contactP"};
+       vec3 fgRoomN=normalize(contactP-roomP);
        if(fgRoomDay && fgRoomOn && roomInside>0. && roomShade.x>0.){
          float seen=fgRoomSun(fgRoomP);
-         float shade=roomInside*roomShade.x;
-         daylight=mix(daylight,fgRoomCanopy,seen);
-         bounce*=1.-.22*shade;
+         float restored=(fgRoomCanopy-daylight)*seen;
+         daylight+=restored;
+         fgRoomBeam=restored/max(daylight,.0001);
        }
        ` : ""}
      ` + lighting,
         )
         .replace(
           "#include <aomap_fragment>",
-          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+probeLight+"\n#include <aomap_fragment>",
+          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+(receiver==="loose"?"":probeLight)+
+          (rooms ? `
+          fgRoomFill(reflectedLight.indirectDiffuse,diffuseColor.rgb,fgRoomP,
+            fgRoomN,roomInside,openness);
+          ` : "")+"\n#include <aomap_fragment>",
         );
   }
 }

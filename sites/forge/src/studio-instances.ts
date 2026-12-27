@@ -58,6 +58,12 @@ class Batch {
       this.levels.push([draw]);
     }
   }
+  receive(bind:(material:T.Material)=>void) {
+    for(const level of this.levels)for(const mesh of level){
+      if(Array.isArray(mesh.material))mesh.material.forEach(bind);
+      else bind(mesh.material);
+    }
+  }
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     const a = new T.Vector3(),
       b = new T.Vector3(),
@@ -226,6 +232,7 @@ export class PreparedModels {
   }
 }
 export class PlacedModels {
+  receive?: (material:T.Material)=>void;
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     for (const batch of this.groups.values()) batch.facets(add, physics, area);
@@ -333,6 +340,7 @@ export class PlacedModels {
           batch = new Batch(this.parent);
           for (const _ of batch.build(a)) { /* synchronous editor */ }
         }
+        if(this.receive)batch.receive(this.receive);
         this.groups.set(a.hash, batch);
       }
       batch.copies.length = 0;

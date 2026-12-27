@@ -21,20 +21,40 @@ function boxes(s:Studio){
     (p.x+p.w/2)/1000,(p.y+p.h/2)/1000,(p.z+p.d/2)/1000,p.w/2000,p.h/2000,p.d/2000,1,0,
   ])));
 }
-const signed = (pixels:Uint8Array,x:number,y:number) => {
-  const k=2*(x+roomSide*y);
-  return (256*pixels[k]+pixels[k+1])/512;
-};
+// Read the same RGBA8 plane that the shader receives, in model metres.
+function planeGap(pixels: Uint8Array, x: number, y: number, d: number[], ray: number[]) {
+  const t=4*(x+roomSide*y);
+  if(pixels[t+2]===255)return -Infinity;
+  const distance=(256*pixels[t]+pixels[t+1])/512;
+  if(y>=roomSide&&pixels[t+2]<128){
+    const bits=pixels[t+2]*256+pixels[t+3];
+    return Math.min(...[bits>>10,(bits>>5)&31,bits&31].map((v,k)=>
+      (v===31?128:v/100)+(d[k]-ray[k]*distance)*Math.sign(ray[k])));
+  }
+  const n=[pixels[t+2]-(y>=roomSide?191:127),0,pixels[t+3]-127];
+  if(y>=roomSide)n[0]*=127/63;
+  if(n[0]===0&&Math.abs(n[2])===1){n[1]=127*n[2];n[2]=0;}
+  return n.reduce((sum,v,k)=>sum+v*(d[k]-ray[k]*distance)/127,0);
+}
+function sunAt(pixels:Uint8Array,sun:NonNullable<RoomJob["sun"]>,p:RoomXYZ){
+  const uv=[sun.u,sun.v].map((a,i)=>((roomDot(a,p)-sun.centre[i])/roomSpan+.5)*roomSide-.5);
+  const at=uv.map(Math.round), a=uv.map((v,i)=>v-at[i]);
+  const weights=a.map(t=>[.5*(.5-t)**2,.75-t*t,.5*(.5+t)**2]);
+  let seen=0;
+  for(let j=0;j<3;j++)for(let i=0;i<3;i++){
+    const x=at[0]+i-1,y=at[1]+j-1;
+    const d=sun.axis.map((v,k)=>v*(roomDot(sun.axis,p)-sun.centre[2]-64)+
+      (sun.u[k]*(uv[0]-x)+sun.v[k]*(uv[1]-y))*roomSpan/roomSide);
+    if(planeGap(pixels,x,y,d,sun.axis.map(v=>-v))<=.005)seen+=weights[0][i]*weights[1][j];
+  }
+  return seen;
+}
 function sunlight(minutes:number,azimuth=210) {
   const axis=daylight(minutes,azimuth).sun.toArray();
   const sun=roomSun(axis,[0,1,0]);
   const {pixels}=new RoomRaster().draw({room:1,boxes:boxes(studio),sun,gates:[],lamps:[]});
-  return (x:number,z:number,y=.1)=>{
-    const p:RoomXYZ=[x,y,z];
-    const index=(u:RoomXYZ,i:number)=>Math.floor(((roomDot(u,p)-sun.centre[i])/roomSpan+.5)*roomSide);
-    const depth=signed(pixels,index(sun.u,0),index(sun.v,1));
-    return 64-roomDot(axis,p)+sun.centre[2]-.008<=depth;
-  };
+  return (x:number,z:number,y=.1)=>sunAt(pixels,sun,[x,y,z])>.5;
+
 }
 
 it("projects the sill, lintel and jambs through both faces of the window at two hours",()=>{
@@ -66,13 +86,27 @@ it("projects the sill, lintel and jambs through both faces of the window at two 
   expect(door(0,1.5)).toBe(false);
 });
 
-function lampAt(job:RoomJob, slot=0, raster=new RoomRaster()){
+function lampAt(job:RoomJob, slot=0, raster=new RoomRaster(), normal?:RoomXYZ){
   const {pixels}=raster.draw(job), lamp=job.lamps[slot];
   return (...p:RoomXYZ)=>{
     const d=p.map((v,i)=>v-lamp[i]), depth=Math.max(...d.map(Math.abs));
     const i=d.findIndex(v=>Math.abs(v)===depth), face=2*i+Number(d[i]<0);
-    const pixel=(k:number)=>Math.min(roomFace-1,Math.floor((1+d[k%3]/depth)*roomFace/2));
-    return +(depth-.008<=signed(pixels,face*roomFace+pixel(i+1),roomSide+slot*roomFace+pixel(i+2)));
+    const uv=[1,2].map(k=>Math.max(0,Math.min(roomFace-1,(1+d[(i+k)%3]/depth)*roomFace/2-.5)));
+    let seen=0;
+    for(let j=0;j<4;j++){
+      const [x,y]=uv.map((v,k)=>Math.min(roomFace-2,Math.floor(v))+((j>>k)&1));
+      const ray=[0,0,0];
+      ray[i]=Math.sign(d[i]);
+      ray[(i+1)%3]=(x+.5)*2/roomFace-1;
+      ray[(i+2)%3]=(y+.5)*2/roomFace-1;
+      const gap=planeGap(pixels,face*roomFace+x,roomSide+slot*roomFace+y,d,ray);
+      const t=4*(face*roomFace+x+roomSide*(roomSide+slot*roomFace+y));
+      const z=(256*pixels[t]+pixels[t+1])/512;
+      const behind=pixels[t+2]>=128 && normal && normal.reduce((sum,v,k)=>sum+v*(d[k]-ray[k]*z),0)>=-.0015;
+      const light=behind || gap<=.005 ? 1 : -6*T.MathUtils.clamp((.48-depth+z)/.28,0,1)-1+T.MathUtils.smoothstep(gap,.125,.32);
+      seen+=light*(1-Math.abs(x-uv[0]))*(1-Math.abs(y-uv[1]));
+    }
+    return Math.max(0,seen);
   };
 }
 
@@ -111,10 +145,10 @@ it("keeps a rotated gate, the 97th wall and all six lamp faces",()=>{
 
 it("keeps a stationary bulb's map through a change of hour and a walk",()=>{
   const raster=new RoomRaster(), job:RoomJob={room:1,boxes:boxes(studio),gates:[],lamps:[[1,2,0,6]]};
-  const before=raster.draw(job).pixels, start=2*roomSide*roomSide;
+  const before=raster.draw(job).pixels, start=4*roomSide*roomSide;
   const sun=roomSun([0,1,0],[0,1,0]);
   const after=raster.draw({...job,boxes:undefined,sun}).pixels;
-  expect(after.byteLength).toBe(480*1024);
+  expect(after.byteLength).toBe(960*1024);
   expect(after.subarray(start).every((v,i)=>v===before[start+i])).toBe(true);
   expect(roomSun([0,1,0],[3,1,0],sun)).toEqual(sun);
   const next=roomSun([0,1,0],[5,1,0],sun);
@@ -150,7 +184,7 @@ it("accepts only the current result, reuses it at rest and leaves the world byte
     terminate=vi.fn();
     postMessage(data:RoomJob){jobs.push(structuredClone(data));}
     onmessage!:(e:unknown)=>void;
-    answer(i:number){this.onmessage({data:{room:jobs[i].room,pixels:new Uint8Array(roomSide*roomRows*2).fill(i+1)}});}
+    answer(i:number){this.onmessage({data:{room:jobs[i].room,pixels:new Uint8Array(roomSide*roomRows*4).fill(i+1)}});}
   }
   vi.stubGlobal("document",{baseURI:"https://forge.test/"});
   vi.stubGlobal("Worker",Fake);
@@ -181,7 +215,8 @@ it("accepts only the current result, reuses it at rest and leaves the world byte
   expect(rooms.uniforms.fgRoomDepth.value!.image.data).not.toBe(first);
   b.roomLamps[0].position.x+=.5;
   render();
-  expect(rooms.uniforms.fgRoomBulbs.value[0].w).toBe(-1);
+  expect(rooms.uniforms.fgRoomBulbs.value[0].w).toBe(2);
+  expect(rooms.uniforms.fgRoomHeld.value[0].x).toBe(b.roomLamps[0].position.x-.5);
   expect(rooms.uniforms.fgRoomBulbs.value[1].w).toBe(1);
   expect(jobs[3].boxes).toBeUndefined();
   rooms.enabled=false;render();
@@ -205,13 +240,13 @@ it("keeps fixed sampler counts with both shadows and leaves terrain alone",()=>{
   const names=(f:string)=>[...f.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)]
     .flatMap(m=>m[1].split(",")).filter(n=>f.split(n).length>2);
   expect(building.vertexShader).toContain("sampler2D woodField");
-  expect(names(building.fragmentShader).length+2).toBe(12);
-  expect(building.fragmentShader).toContain("fgRoomLamp(fgRoomP,geometryPosition-pointLight.position)");
+  expect(names(building.fragmentShader).length+2).toBe(13);
+  expect(building.fragmentShader).toContain("fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN)");
   expect(building.fragmentShader).toContain("fgRoomP=2.*roomP-contactP");
   expect(roomSlots).toBe(MAX_LIGHTS);
   expect(binding(ground).fragmentShader).not.toContain("fgRoomDepth");
   expect(names(binding(ground).fragmentShader).length+2).toBe(14);
-  expect(names(binding(b.roofs.cap.material).fragmentShader).length+2).toBe(3);
+  expect(names(binding(b.roofs.cap.material).fragmentShader).length+2).toBe(4);
 });
 
 it("moves the door's shadow while keeping the same light behind it",()=>{
@@ -219,9 +254,7 @@ it("moves the door's shadow while keeping the same light behind it",()=>{
   const raster=new RoomRaster();
   const measure=(input:RoomJob)=>{
     const {pixels}=raster.draw(input), p:RoomXYZ=[0,.1,2.5], sun=input.sun!;
-    const cell=(a:RoomXYZ,k:number)=>Math.floor(((roomDot(a,p)-sun.centre[k])/roomSpan+.5)*roomSide);
-    const depth=signed(pixels,cell(sun.u,0),cell(sun.v,1));
-    return [lampAt({...input,boxes:undefined},0,raster)(0,1.2,2),+(depth>=64-roomDot(sun.axis,p)+sun.centre[2]-.008)];
+    return [lampAt({...input,boxes:undefined},0,raster)(0,1.2,2),+(sunAt(pixels,sun,p)>.5)];
   };
   expect(measure(job)).toEqual([1,1]);
   const gate={...job,boxes:undefined,gates:[0,1.2,2.9,.75,1.1,.05,1,0]};
@@ -266,7 +299,7 @@ it("coalesces changes of hour and gate pose, including an edit during a pending 
   let send:(i:number)=>void;
   class WorkerStub {
     constructor(){
-      send=i=>this.onmessage({data:{room:jobs[i].room,pixels:new Uint8Array(2*roomSide*roomRows)}});
+      send=i=>this.onmessage({data:{room:jobs[i].room,pixels:new Uint8Array(4*roomSide*roomRows)}});
     }
     onmessage!:(message:unknown)=>void;
     postMessage(job:RoomJob, transfer:Transferable[]){jobs.push(structuredClone(job,{transfer}));}
@@ -307,4 +340,64 @@ it("coalesces changes of hour and gate pose, including an edit during a pending 
     rooms.enabled=false;
     clock.mockRestore();
   }
+});
+
+it.each([0,.27,Math.PI/4,Math.PI/2])("sweeps both sides of the six 10 cm panels at every edge and corner at %f radians",angle=>{
+  const cs=Math.cos(angle),sn=Math.sin(angle);
+  const turn=([x,y,z]:number[]):RoomXYZ=>[x*cs+z*sn,y,z*cs-x*sn];
+  const shell:number[]=[];
+  for(let axis=0;axis<3;axis++)for(const sign of [-1,1]){
+    const c=[0,0,0],h=[3,1.5,3];
+    c[axis]=(h[axis]+.05)*sign;
+    h[axis]=.05;
+    shell.push(...turn(c),...h,cs,sn);
+  }
+  let samples=0,shadowed=0,leaks=0;
+  for(const lamp of [[0,.6,0],[2.35,.9,1.85],[-1.72,-.43,-2.2],[.8,.17,-.6]] as RoomXYZ[]){
+    const n:RoomXYZ=[0,0,0];
+    const visible=lampAt({room:1,boxes:new Float32Array(shell),gates:[],lamps:[[...turn(lamp),14]]},0,new RoomRaster(),n);
+    for(let a=0;a<3;a++)for(const s of [-1,1])for(const t of [-1,1])for(const u of [-1,1])
+    for(let i=0;i<=30;i++)for(let j=0;j<=30;j++){
+      if((!i&&t<0)||(!j&&u<0)||(!i&&!j))continue;
+      const p:RoomXYZ=[3,1.5,3],b=(a+1)%3,c=(a+2)%3;
+      n.fill(0);n[a]=-s;
+      [n[0],n[1],n[2]]=turn(n);
+      p[a]*=s;
+      p[b]=i?t*(p[b]-i/100):0;
+      p[c]=j?u*(p[c]-j/100):0;
+      if(visible(...turn(p))<.999999)shadowed++;
+      p[a]+=s*.11;
+      if(visible(...turn(p))>.000001)leaks++;
+      samples++;
+    }
+  }
+  expect({samples,shadowed,leaks}).toEqual({samples:89280,shadowed:0,leaks:0});
+});
+
+it("filters the penumbra across the floor and the edge of the window beam",()=>{
+  const lamp=lampAt({room:1,boxes:boxes(studio),gates:[],lamps:[[1.25,2.05,-.9,7.6]]});
+  const sun=roomSun(daylight(960,210).sun.toArray(),[0,1,0]);
+  const {pixels}=new RoomRaster().draw({room:1,boxes:boxes(studio),gates:[],lamps:[],sun});
+  const ramp=(sample:(x:number)=>number)=>{
+    const levels=Array.from({length:800},(_,k)=>sample(k*.005-2));
+    expect(levels.filter(x=>x>.01&&x<.99).length).toBeGreaterThan(4);
+    expect(Math.max(...levels.slice(1).map((x,i)=>Math.abs(x-levels[i])))).toBeLessThan(.3);
+  };
+  ramp(z=>lamp(-.9,.1,z));
+  ramp(z=>sunAt(pixels,sun,[-2.8,1,z]));
+});
+
+it("lights the two returns of the Control doorway from the corridor and Control",()=>{
+  const b=new Blockout(new T.Scene(),new T.Group(),groundMaterial());
+  b.apply(bunker().studio!);
+  const rows=b.coatings.shade.contacts.sources.flatMap(({p,half,cos,sin})=>
+    [...p.toArray(),...half.toArray(),cos,sin]);
+  const job:RoomJob={room:1,boxes:new Float32Array(rows),gates:[],lamps:[[0,1.8,1,10.5],[4.5,1.55,0,10]]};
+  const hall=lampAt(job,0,new RoomRaster(),[0,0,1]), control=lampAt(job,1,new RoomRaster(),[0,0,1]);
+  let darkHall=0,darkControl=0;
+  for(let i=1;i<30;i++)for(let j=1;j<220;j++){
+    if(hall(1.2+i/100,j/100,-.6)<.99999)darkHall++;
+    if(control(1.5+i/100,j/100,-.75)<.99999)darkControl++;
+  }
+  expect({darkHall,darkControl}).toEqual({darkHall:0,darkControl:0});
 });

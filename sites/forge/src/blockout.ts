@@ -29,7 +29,8 @@ import {Water} from "./water.js";
 import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
-import { settle } from "./voxel/skins.js";
+import { settle, skinOf } from "./voxel/skins.js";
+import { baseColor } from "./appearance-tools.js";
 import { weathered,weatherTile } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
@@ -191,6 +192,7 @@ export class Blockout {
   maxHeightM=24;
   get coatings(){return this.cladding;}
   get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
+  get roomOwners():Readonly<Int16Array> { return this.ownersLight; }
   get roomSun() { return this.sun; }
   captureObjects(){return [this.boxes,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
@@ -1490,8 +1492,10 @@ export class Blockout {
       for(let i=group.start;i<group.end;i++){
         const {box,detail}=this.colliders[i];
         if(!detail){
-          const host=this.state.blocks[this.colliders[i].index];
-          add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,host.tint??palette[host.finish]);
+          const {index,floor,ceiling}=this.colliders[i],host=this.state.blocks[index];
+          const skin=host.skins && (floor||ceiling) ? skinOf(host,ceiling?"ceiling":"floor") : undefined;
+          const color=skin ? skin.tint??baseColor(palette,skin.finish) : host.tint??palette[host.finish];
+          add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,color);
         }
       }
     }

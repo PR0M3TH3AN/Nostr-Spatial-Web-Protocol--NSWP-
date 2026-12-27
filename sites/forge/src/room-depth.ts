@@ -8,9 +8,12 @@ export type RoomLamp = [...RoomXYZ, number];
 export type RoomJob = {
   room: number;
   boxes?: Float32Array;
+  colors?: Uint32Array;
+  bounce?: RoomBounce;
   gates: number[];
   sun?: RoomSun;
   lamps: RoomLamp[];
+  owners?: number[];
 };
 
 export function roomDot(a: RoomXYZ, b: RoomXYZ) {
@@ -35,3 +38,6 @@ export function roomSun(axis: RoomXYZ, eye: RoomXYZ, prior?: RoomSun): RoomSun {
   };
   return {u,v,axis:[...axis],centre:[anchor(u,0),anchor(v,1),anchor(axis,2)]};
 }
+
+export const roomPitch=.8;
+export type RoomBounce = { centre:RoomXYZ; sun:RoomXYZ; bulbs:RoomXYZ[] };

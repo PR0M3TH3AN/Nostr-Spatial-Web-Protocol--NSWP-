@@ -1,6 +1,6 @@
 // Both eyes share one data texture with two cascades along Z. Half-cell
 // padding at the join keeps hardware interpolation inside its cascade.
-export const W = 12, H = 6, SITES = W * W * H, MAX_SHAPES = 96;
+export const W = 12, H = 6, SITES = W * W * H;
 export type RGB = [number, number, number];
 export type Box = { x:number; y:number; z:number; w:number; h:number; d:number; c:number; s:number; tint:RGB };
 export type Lamp = {x:number; y:number; z:number; rgb:RGB; range:number; cone?:number};
@@ -26,8 +26,8 @@ export function heightIndex(i:number){
 // between its eight probes. Zero permits filtering. 255 blocks the cell
 // if multiple dividers can't be represented. A receiver uses only probes
 // on its side, keeping hardware trilinear filtering along the other axes.
-export function barriers(g:Solve,bytes:Uint8Array) {
-  for(let level=0;level<2;level++){
+export function barriers(g:Grid & {shapes: Box[]},bytes:Uint8Array, levels=2) {
+  for(let level=0;level<levels;level++){
     const pitch=g.pitch*(level?4:1);
     const start=probeAt(g,level*SITES);
     for(const b of g.shapes){
@@ -51,7 +51,19 @@ export function barriers(g:Solve,bytes:Uint8Array) {
           const pad=(Math.abs(b.c)+Math.abs(b.s))*pitch*.5;
           if(Math.abs(b.c*u-b.s*v)>b.w+pad||Math.abs(b.s*u+b.c*v)>b.d+pad)continue;
         }
-        const k=4*(level*SITES+x+W*(y+H*z))+axis;
+        const cell=4*(level*SITES+x+W*(y+H*z)),k=cell+axis;
+        if(levels===1){
+          // At the end of a vertical panel, both probes on the open
+          // edge can see its return. Round the end toward open air.
+          // Multiple solids in the cell keep the full divider.
+          let end=0;
+          if(!oblique && axis!==1 && !bytes[cell] && !bytes[cell+1] && !bytes[cell+2]){
+            const a=2-axis,offset=a===2?z:x;
+            if(lo[a]>offset)end=1+Math.floor(126*(lo[a]-offset));
+            else if(hi[a]<offset+1)end=129+Math.ceil(126*(hi[a]-offset));
+          }
+          bytes[cell+3]=end;
+        }
         bytes[k]=oblique || (bytes[k] && bytes[k]!==value) ? 255 : value;
       }
     }

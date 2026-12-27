@@ -1310,6 +1310,7 @@ export class Forge {
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
+    this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
@@ -3975,8 +3976,8 @@ export class Forge {
       this.camera = camera;
       if (this.away) camera.getWorldPosition(this.shroud.position);
       const rooms = this.blockout.coatings.shade.rooms;
-      if (rooms.enabled) {
-        if (preview || this.bench?.active) rooms.uniforms.fgRoomOn.value = false;
+      if (rooms.running) {
+        if (preview || this.bench?.active) rooms.uniforms.fgRoomIndirect.value = rooms.uniforms.fgRoomOn.value = false;
         else if (this.ready && !this.refining && !this.fx.stroke && this.group.visible)
           rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
       }

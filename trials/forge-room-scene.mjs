@@ -19,3 +19,18 @@ export function roomScene(minutes = 720) {
     },
   };
 }
+
+// Format 22 snapshots of lakeside() and bunker(true) from b1a80ead.
+// Reproduce the raised wood from the building trial with this branch's
+// wall blocks. A 100 mm shelf is the smallest block the reader accepts.
+export function roomCabin(recipe) {
+  const r = structuredClone(recipe);
+  const wood = { type: "wall", thickness: 100, finish: "orange", cladding: "boards" };
+  r.studio.blocks.push(
+    { ...wood, x: -4800, y: 1350, z: -2950, w: 370, h: 700, d: 900 },
+    { ...wood, x: -4800, y: 950, z: -4400, w: 270, h: 100, d: 1300 },
+    { ...wood, x: -3550, y: 100, z: -4800, w: 3100, h: 440, d: 510 },
+    { ...wood, x: -1050, y: 950, z: -800, w: 1400, h: 100, d: 600 },
+  );
+  return r;
+}

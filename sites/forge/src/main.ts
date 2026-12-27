@@ -298,7 +298,12 @@ void startWorld({
         kit.controls.add({
           id: "fg-access-room-contrast", section: visiting ? "travel" : "world-settings",
           label: "Room contrast · This visit", on: () => rooms.enabled,
-          act() { rooms.enabled = !rooms.enabled; },
+          act() { rooms.enabled = !rooms.enabled; if (rooms.enabled) rooms.warm(forge!.blockout); },
+        });
+        kit.controls.add({
+          id: "fg-access-room-bounce", section: visiting ? "travel" : "world-settings",
+          label: "Room bounce · This visit", on: () => rooms.bounce,
+          act() { rooms.bounce = !rooms.bounce; if (rooms.bounce) rooms.warm(forge!.blockout); },
         });
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
