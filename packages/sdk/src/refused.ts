@@ -16,11 +16,21 @@ export const ONE_MOMENT = "One moment, then try again.";
 /** What a visitor is told where a payment they were asked for is still open: nothing else is asked until it is done. */
 export const PAYMENT_FIRST = "Finish the payment that's open first.";
 
-/** The same, where they have said yes and it is being paid: nothing is on their screen to finish. */
+/** The same, where the question that is open is about something else: a note to sign, say. */
+export const QUESTION_FIRST = "Answer the question that's open first.";
+
+/** Of a payment, where they have said yes and it is being paid: nothing is on their screen to finish. */
 export const PAYMENT_ON_ITS_WAY = "A payment is still on its way. Try again in a moment.";
+
+/**
+ * What a visitor is told where they pressed Buy more often than their sign-in address takes from one site: they were
+ * never asked, so it is certain that nothing was paid.
+ */
+export const BUY_TOO_OFTEN = "Not paid. Your sats are still yours. Try again in a little while.";
 
 let onDevice = false;
 let askedToWait = false;
+let toNothing = false;
 let openWords = "";
 let wordsFromSigner = "";
 
@@ -35,6 +45,13 @@ export function tellRefused(o: { device: boolean; words?: string }): void {
 export function tellSlow(slow: boolean): void {
   askedToWait = slow;
 }
+
+/** @internal The page's signer: whether its last no was a yes of theirs that came to nothing (`why: "failed"`). False again at the next ask. */
+export function tellFailed(failed: boolean): void {
+  toNothing = failed;
+}
+/** Whether the last no was no no of theirs: they said yes, and it couldn't be done. Certain that nothing was. */
+export const cameToNothing = (): boolean => toNothing;
 
 /** @internal The page's signer: what to say where its last no was only that something is open. Empty again at the next ask. */
 export function tellOpen(words: string): void {

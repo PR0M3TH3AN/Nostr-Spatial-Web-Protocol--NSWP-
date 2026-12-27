@@ -1,0 +1,47 @@
+import {it,expect} from "vitest";
+import {available,existing,families,library,matches,reserve,usedPlants} from "../src/plant-shelf.js";
+import {trees,plants} from "../src/tree-design.js";
+import {woodFile,openWood} from "../src/tree-files.js";
+import type {Studio} from "../src/voxel/studio.js";
+import {original} from "../src/catalog.js";
+import {mixWeights} from "../src/tree-tools.js";
+import type {Sow} from "../src/sown.js";
+
+it("opens with Silver Birch even on a planted map and finds every family",()=>{
+  const old=[existing("pine"),existing("grass"),existing("treeC",{model:1,height:134})];
+  const all=matches("","All",old);
+  expect(all[0]).toBe(old[2]);
+  expect(all.filter(p=>p.model===1)).toHaveLength(1);
+  expect(matches("Birch SILVER","All",old)).toContain(old[2]);
+  expect(matches("","In this world",old)).toEqual(old);
+  const models=Object.keys(families).flatMap(f=>matches("",f,[])).filter(p=>p.model!==undefined);
+  expect(new Set(models).size).toBe(library.length);
+  expect(all).toContain(old[0]);
+  expect(matches("","All",[]).some(p=>p.kind==="pine")).toBe(false);
+});
+it("protects the garden, implicit designs, forests and the pending mix during reclamation",()=>{
+  const garden=Object.fromEntries(trees.slice(1).map((k,i)=>[k,{model:i+1}]));
+  const forest:Sow={v:1,seed:1,plants:[["treeB",100]]};
+  const pending:Sow={...forest,plants:[["treeC",100]]};
+  const state={blocks:[],paint:{...original,garden},plants:[{kind:"treeA",x:0,z:1}],
+    marks:[{kind:"forest",radius:4000,points:[[0,0,0]],sow:forest}]} as Studio;
+  const before=JSON.stringify(state);
+  const {next,taken}=available(state,pending);
+  expect([...usedPlants(state)]).toEqual(["treeA","treeB"]);
+  expect(reserve(library[30],next,taken)).toBe("treeD");
+  expect(reserve(library[31],next,taken)).toBe("treeE");
+  expect(JSON.stringify(state)).toBe(before);
+  for(const key of trees)taken.add(key);
+  expect(()=>reserve(library[32],next,taken)).toThrow(/In this world/);
+  expect(reserve(library[1],next,taken)).toBe("treeB");
+  expect(reserve(library[113],next,taken)).toBe(plants[0]);
+});
+it("keeps a saved forest portable and its two layers individually balanced",()=>{
+  const sow:Sow={v:1,seed:34,plants:mixWeights([["treeA",1],["treeB",99],["plantA",13],["plantB",8]])};
+  const g={treeA:{model:1},treeB:{model:3},plantA:{model:113},plantB:{model:114}};
+  const file=JSON.stringify(woodFile(g,sow));
+  const {next,sow:restored}=openWood(file,{treeA:{model:5}});
+  expect(next.treeA).toEqual({model:5});
+  expect(restored.plants.map(([k])=>next[k]?.model)).toEqual([1,3,113,114]);
+  for(const layer of ["tree","plant"])expect(restored.plants.filter(([k])=>k.startsWith(layer)).reduce((sum,[,n])=>sum+n,0)).toBe(100);
+});

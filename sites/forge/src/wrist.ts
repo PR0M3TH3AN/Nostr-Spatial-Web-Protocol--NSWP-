@@ -22,14 +22,14 @@ const pages: Page[] = [
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
   {panel:"studio",key:"mesh",label:"Edit mesh",rows:/^fg-studio-mesh-/},
   {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
-  {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(held|handle|grip|try-left|try-right|public|review|cancel)$/},
+  {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(name|held|handle|grip|try-left|try-right|public|public-name|review|cancel)$/},
   {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-(adjust-|grid|yaw-snap)/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
   { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
   { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
-  { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
+  { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|build-pad-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
   { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
@@ -44,13 +44,13 @@ const pages: Page[] = [
     label: "Forest & growth",
     rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
   },
-  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|land-(road|unroad|grass|soil|rock|sand|mineral|restore)|softness|accent)$/ },
+  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore)|softness|accent)$/ },
   { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
-  { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting[xyz]-/ },
-  { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw)$/ },
+  { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting([xyz]-|-pad-)/ },
+  { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw|pad-.+)$/ },
   { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
-  { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(yaw|tilt|y)-/ },
+  { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(pad|yaw|tilt|y)-/ },
   { panel:"kits",key:"geology",label:"Mix terrain",rows:/^fg-geo-/ },
   { panel: "kits", key: "samples", label: "Choose a kit", rows: /^fg-kit-(\d+|custom)$/ },
   { panel: "hud", key: "inputs", label: "Use prompt", rows: /^fg-hud-input-/ },
@@ -148,6 +148,7 @@ export class Wrist {
       if (name === "Plant") {
         f.panel = "terrain";
         this.chosen = pages.find(p=>p.key==="plants");
+        if(byId.has("fg-plant-open"))return invoke("fg-plant-open");
         if (!b.plantBrush) return invoke("fg-plant-group-trees");
         return;
       }
@@ -204,6 +205,13 @@ export class Wrist {
         f.refreshActions();
       }
     });
+    // Whoever builds here, in a line of its own under the title, on every page: what it does, and Stop.
+    actions.push({
+      id:"arm-guest", section:"forge", label:() => f.guest?.atWork ?? "", careful:false, hidden:() => unavailable() || !f.guest?.atWork,
+      act:() => { this.asked = true; f.guest?.look(); this.resetScroll?.(); },
+    }, {
+      id:"arm-stop", section:"forge", label:"Stop", careful:false, hidden:() => unavailable() || !f.guest?.building, act:() => f.guest?.pause(),
+    });
     actions.push({
       id:"arm-properties", section:"forge", label:"Properties", hidden:unavailable,
       act:()=>{
@@ -221,6 +229,7 @@ export class Wrist {
   constructor(private f: Forge) {}
 
   home() {
+    this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
@@ -231,6 +240,7 @@ export class Wrist {
 
   /** Opens the panel's first page, or one of its others by its name. */
   open(page?: string) {
+    this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
     this.direct = undefined;
@@ -259,10 +269,37 @@ export class Wrist {
     if (this.f.panel === "nature") return "Choose water, vegetation, textures or wind.";
   }
 
+  /** Somebody builds here, or waits for a word from them: the wrist has opened on that, with Stop, and on nothing else until they ask for their tools. */
+  private asked = false;
+  private get stopFirst() { return this.asked && this.f.inXR && !!this.f.guest?.standing; }
+  /** How it stood when they went on to their tools. While it builds, the wrist opens on Stop all the same. */
+  private passed = "";
+  /**
+   * A row of whoever builds here. It belongs to no panel: in a headset `show` says where it stands, on the first page, beside the
+   * comments and, while somebody builds, before everything else. At a desk it is the comments' own.
+   */
+  agent(row: UiAction): UiAction { return { ...row, section: "forge", hidden: () => (!this.f.inXR && this.f.panel !== "comments") || !!row.hidden?.() }; }
+  /** Stop, first on every page that hasn't the rest of it: behind any tool, and in the Forge's other tabs. */
+  stops(): UiAction[] {
+    const { f } = this, elsewhere = () => !!f.guest?.building && f.inXR;
+    const row = (id: string, section: string, hidden: () => boolean): UiAction => ({ id: "fg-stop-" + id, section, label: "Stop", detail: () => f.guest?.atWork ?? "", tone: "primary", careful: false, hidden, act: () => f.guest?.pause() });
+    return [row("here", "forge", () => !elsewhere() || this.stopFirst || this.root || f.exploring || f.panel === "comments"),
+      ...["my-worlds", "world-settings"].map((s) => row(s, s, () => !elsewhere()))];
+  }
+  /** Everything else again, though somebody builds. */
+  tools() { this.passed = this.f.guest?.standing ?? ""; this.asked = false; this.home(); }
+  /** The wrist is being opened. */
+  opens() {
+    const { guest, pen } = this.f;
+    // A comment they are at stays: there Stop stands above it.
+    this.asked = !!guest?.standing && (guest.building || guest.standing !== this.passed) && !pen.finishing && !pen.choosing && !(this.f.panel === "comments" && pen.sendable);
+  }
+
   // Private reviews, dictation and finishing a drawing have their own back
   // controls. Don't navigate away mid-recording or cover up a confirmation.
   get focused() {
     const f = this.f;
+    if (this.stopFirst) return true;
     if (f.panel === "comments") return f.pen.finishing || f.pen.reviews.open;
     return f.panel === "hud" && !!this.recording && !this.recording.hidden?.();
   }
@@ -277,7 +314,7 @@ export class Wrist {
       ...pages.filter(p => ["water","paint","materials","surface","sky"].includes(p.key)).map((p): UiAction => ({
         id: "fg-quick-" + p.key, section: "forge",
         label: p.key === "surface" ? "Surfaces" : p.key === "sky" ? "Sky" : p.key === "paint" ? "Paint" : p.key === "water" ? "Water" : "Materials",
-        hidden: () => !f.inXR || !this.root || f.exploring || !this.members.has(p),
+        hidden: () => !f.inXR || !this.root || f.exploring || this.stopFirst || !this.members.has(p),
         act: () => {
           f.setMode("off", p.key==="surface" ? "select" : null);
           f.panel=p.panel;
@@ -301,6 +338,11 @@ export class Wrist {
         },
       },
       {
+        id: "fg-wrist-tools", section: "forge", label: "All tools", careful: true,
+        hidden: () => !this.stopFirst,
+        act: () => { this.tools(); this.resetScroll?.(); },
+      },
+      {
         id: "fg-wrist-home",
         section: "forge",
         icon: "raise",
@@ -319,12 +361,14 @@ export class Wrist {
           !f.inXR ||
           f.exploring ||
           this.root ||
+          this.stopFirst ||
           f.panel !== p.panel ||
           !!this.page ||
           !this.members.get(p)?.some((a) => !a.hidden?.()),
         act: () => {
           this.chosen = p;
           this.resetScroll?.();
+          if(p.key==="plants")return this.members.get(p)?.find(a=>a.id==="fg-plant-open")?.act();
           if(p.key==="heightmap") {
             const open=this.members.get(p)?.find(a=>a.id==="fg-elevation-open");
             if(open && !open.hidden?.())return open.act();
@@ -335,17 +379,22 @@ export class Wrist {
   }
 
   private show(id: string, page?: Page) {
+    if(id==="fg-plant-open")return false;
     const f = this.f;
-    if (f.exploring) return id === "fg-explore";
+    if (this.stopFirst) return id.startsWith("fg-agent-");
+    if (f.exploring) return id === "fg-explore" || id.startsWith("fg-agent-");
     if (id === "fg-explore")
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
     if (id === "forge-delete") return !this.focused;
+    // Where this world is kept: on the first page, and wherever they are once something has to be done.
+    if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
     if (
       id.startsWith("fg-tab-") ||
-      id === "fg-continue" ||
+      id === "fg-newer" ||
+      id.startsWith("fg-continue") ||
       id === "fg-blank" ||
       id === "forge-view" ||
       id === "forge-walk" ||
@@ -353,6 +402,8 @@ export class Wrist {
       id === "forge-fit"
     )
       return this.root;
+    // Whoever builds here stands on the first page and with the comments, not behind another tool.
+    if (id.startsWith("fg-agent-")) return this.root || f.panel === "comments";
     if (this.root) return false;
     if(id==="fg-hud-radio-keep"||id==="fg-hud-radio-drop")return true;
     if(f.panel==="entities"&&f.blockout.tool==="effect")return id.startsWith("fg-fx");
@@ -381,7 +432,7 @@ export class Wrist {
   // The desktop inspector keeps its existing controls and labels.
   arrange(nav: UiAction[], actions: UiAction[], dismiss: () => void) {
     this.dismiss = dismiss;
-    return [...nav, ...this.rows(...actions)]
+    return [...this.stops().filter((a) => a.section === "forge"), ...nav, ...this.rows(...actions)]
       .sort((a, b) => priority(a.id) - priority(b.id))
       .map(a => illustrated(a, () => this.f.inXR));
   }
@@ -402,8 +453,8 @@ export class Wrist {
         hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
         act: (value, file) => {
           if (this.f.inXR) {
-            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

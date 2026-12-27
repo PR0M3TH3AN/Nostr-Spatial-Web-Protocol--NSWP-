@@ -13,7 +13,7 @@
  */
 import { verifyEvent, type NostrEvent } from "./event.js";
 import { cleanListing, cleanThingSold, listingSeller, RECEIPT_ISSUERS, type ReceiptIssuer } from "./receipt.js";
-import { readPlatforms, readShares, SHARE_TAG, type Share } from "./shares.js";
+import { PLATFORM_TAG, readPlatforms, readShares, SHARE_TAG, type Share } from "./shares.js";
 
 /** The kind a listing is: application data, addressed by its own name. */
 export const LISTING_KIND = 30078;
@@ -156,6 +156,23 @@ export interface ThingForSale {
   readonly issuer: ReceiptIssuer;
   /** The note it was read from, by its event id: a sale holds to the one registered, and a changed note isn't it. */
   readonly eventId: string;
+}
+
+/**
+ * Whether a thing's own note says anything of a sale: a price other than nothing, a platform, a share, a term, or any
+ * of the selling service's own words (`br:`). A thing whose note does is never free, whether or not this kit can read
+ * the sale (`readThingForSale`), sells anything itself, or knows the service: a note may be written by rules newer
+ * than the kit that reads it. It says only that, and never who may have the thing: a receipt does.
+ */
+export function saysForSale(event: unknown): boolean {
+  const tags = (event as { tags?: unknown } | null)?.tags;
+  if (!Array.isArray(tags)) return false;
+  return tags.some((t) => {
+    const name: unknown = Array.isArray(t) ? t[0] : null;
+    if (typeof name !== "string") return false;
+    if (name === "price") return !/^0+(\.0+)?$/.test(String(t[1] ?? ""));
+    return name === PLATFORM_TAG || name === SHARE_TAG || name === "nswp:term" || name.startsWith("br:");
+  });
 }
 
 export type ThingForSaleRefusal = "not-a-listing" | "other-seller" | "not-signed" | "other-listing" | "not-for-sale" | "unknown-service" | "no-platform" | "shares";

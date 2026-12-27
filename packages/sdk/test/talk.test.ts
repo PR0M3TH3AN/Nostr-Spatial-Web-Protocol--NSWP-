@@ -5,9 +5,10 @@
 import * as THREE from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryStore, type Conversation } from "../src/dialogue.js";
-import { addTalk, ENDED_STAYS_S, lineSeconds, OPENING_MS, TALK_HINT, TALK_PANEL, talkLines, WALK_AWAY } from "../src/talk.js";
+import { addTalk, CLICK_AFTER_MS, ENDED_STAYS_S, lineSeconds, OPENING_MS, TALK_HINT, TALK_PANEL, talkLines, WALK_AWAY } from "../src/talk.js";
 import { boardPoint, createMenuAim } from "../src/menu-aim.js";
 import { createControls } from "../src/ui/model.js";
+import { repliesUp } from "../src/replies-up.js";
 
 const GUIDE: Conversation = {
   id: "guide",
@@ -25,6 +26,10 @@ const GUIDE: Conversation = {
     who: { says: "Your guide. That's all." },
   },
 };
+
+/** Every talk made here, put away after each test: whether replies are up is the whole page's. */
+const made: { dispose(): void }[] = [];
+afterEach(() => made.splice(0).forEach((talk) => talk.dispose()));
 
 function world(store = memoryStore(), face?: { speaking(seconds: number): void }) {
   const controls = createControls({ title: "A world" });
@@ -52,6 +57,7 @@ function world(store = memoryStore(), face?: { speaking(seconds: number): void }
     presenting: () => presenting,
     ...(face ? { face } : {}),
   });
+  made.push(talk);
   const line = (i: number) => talk.panel.getObjectByName(`nswp-talk-line-${i}`)!;
   return { controls, scene, camera, who, talk, said, line, inHeadset: (on: boolean) => void (presenting = on) };
 }
@@ -282,5 +288,174 @@ describe("a conversation's lines, pointed at", () => {
     const before = w.said.length;
     w.talk.press("line:0");
     expect(w.said.length).toBe(before);
+  });
+});
+
+describe("a click on a reply, moving the intense way", () => {
+  type Press = { type: string; button: number; pointerType: string; clientX: number; clientY: number; target: unknown; stopPropagation: ReturnType<typeof vi.fn> };
+  const canvas = { tagName: "CANVAS", getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 600 }) };
+  const page = async () => {
+    const listeners = new Map<string, Set<(e: unknown) => void>>();
+    const doc = { pointerLockElement: null as unknown };
+    vi.stubGlobal("document", doc);
+    // No canvas to draw on here: the lines and their places are what is tried.
+    Object.assign(doc, { createElement: () => ({ getContext: () => null }) });
+    vi.stubGlobal("addEventListener", (by: string, fn: (e: unknown) => void) => void (listeners.get(by) ?? listeners.set(by, new Set()).get(by)!).add(fn));
+    vi.stubGlobal("removeEventListener", (by: string, fn: (e: unknown) => void) => void listeners.get(by)?.delete(fn));
+    let t = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => t);
+    const w = world();
+    w.controls.setMoving("intense");
+    await Promise.resolve();
+    await Promise.resolve();
+    w.camera.updateMatrixWorld(true);
+    const send = (type: string, at: [number, number] = [450, 300], more: Partial<Press> = {}): Press => {
+      const e: Press = { type, button: 0, pointerType: "mouse", clientX: at[0], clientY: at[1], target: canvas, stopPropagation: vi.fn(), ...more };
+      for (const fn of [...(listeners.get(type) ?? [])]) fn(e);
+      return e;
+    };
+    /** A whole click: which parts of it were kept from everything behind the replies. */
+    const click = (at?: [number, number], more?: Partial<Press>) =>
+      ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].filter((type) => send(type, at, more).stopPropagation.mock.calls.length > 0);
+    /** Where a line is on the screen. */
+    const at = (i: number): [number, number] => {
+      w.scene.updateMatrixWorld(true);
+      const p = w.line(i).getWorldPosition(new THREE.Vector3()).project(w.camera);
+      return [((p.x + 1) / 2) * 900, ((1 - p.y) / 2) * 600];
+    };
+    return { ...w, send, click, at, listeners, later: (ms: number) => void (t += ms), lock: (on: boolean) => void (doc.pointerLockElement = on ? canvas : null) };
+  };
+  const ALL = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+  afterEach(() => {
+    // Put away while the page they listened to is still there.
+    made.splice(0).forEach((talk) => talk.dispose());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("with the mouse the view's: says the lit one, once they have stood a moment, one click one reply, and nothing behind it hears", async () => {
+    const w = await page();
+    w.lock(true);
+    expect(w.click()).toEqual([]);
+    w.talk.open();
+    w.talk.aim("line:1");
+    w.later(CLICK_AFTER_MS - 1);
+    expect(w.click()).toEqual(ALL);
+    expect(w.talk.describe().says).toBe("Welcome! Ask me anything.");
+    w.later(1);
+    w.talk.aim(null);
+    w.talk.aim("line:0");
+    expect(w.click()).toEqual(ALL);
+    expect(w.talk.describe().says).toBe("In the kit's own world.");
+    // The second click of a double one: the new replies have only just come.
+    w.later(200);
+    expect(w.click()).toEqual(ALL);
+    expect(w.talk.describe().says).toBe("In the kit's own world.");
+    // The other button is not a click, and stays whoever's it is.
+    expect(w.click(undefined, { button: 2 })).toEqual([]);
+    // Goodbye: the click that closes it is wholly its own, and the next is the world's again.
+    w.later(CLICK_AFTER_MS);
+    w.talk.aim("line:1");
+    // While that press lasts, a listener that hears it after the talk still finds the replies up.
+    expect(ALL.map((type) => [w.send(type).stopPropagation.mock.calls.length, w.talk.isOpen, repliesUp()])).toEqual([
+      ...ALL.slice(0, 4).map(() => [1, false, true]),
+      [1, false, false],
+    ]);
+    expect(w.click()).toEqual([]);
+  });
+
+  it("the press that opened it says nothing, however long it is held, and its rest uses nothing", async () => {
+    const w = await page();
+    w.lock(true);
+    expect(w.send("pointerdown").stopPropagation).not.toHaveBeenCalled();
+    w.talk.open();
+    expect(repliesUp()).toBe(true);
+    expect(w.send("mousedown").stopPropagation).toHaveBeenCalled();
+    w.later(CLICK_AFTER_MS * 3);
+    for (const by of ["pointerup", "mouseup", "click"]) w.send(by);
+    expect(w.said).toEqual(["Welcome! Ask me anything."]);
+  });
+
+  it("with the mouse still free: a press on a reply says that one and goes no further; beside the panel it goes on", async () => {
+    const w = await page();
+    w.talk.open();
+    w.later(OPENING_MS);
+    w.send("pointermove", w.at(1));
+    expect(w.talk.describe().lit).toBe(1);
+    // Off the panel: the world's, which takes the mouse with it.
+    expect(w.click([5, 5])).toEqual([]);
+    expect(w.said).toHaveLength(1);
+    // On the panel and beside its lines: nothing is said, and the mouse isn't taken.
+    const [x, y] = w.at(0);
+    expect(w.click([x, y - 30])).toEqual(ALL);
+    expect(w.said).toHaveLength(1);
+    expect(w.click(w.at(0))).toEqual(ALL);
+    expect(w.talk.describe().says).toBe("In the kit's own world.");
+  });
+
+  it("says nothing they can't see: with the panel behind them a click is still only the replies'", async () => {
+    const w = await page();
+    w.lock(true);
+    w.talk.open();
+    w.later(CLICK_AFTER_MS);
+    w.camera.rotation.y = Math.PI;
+    expect(w.click()).toEqual(ALL);
+    expect(w.said).toHaveLength(1);
+    w.camera.rotation.y = 0;
+    w.click();
+    expect(w.talk.describe().says).toBe("In the kit's own world.");
+  });
+
+  it("the reply under the dot is the lit one, where the panel stands still in the room", async () => {
+    const w = await page();
+    w.lock(true);
+    w.talk.open();
+    w.camera.lookAt(...w.talk.whereIs(1)!);
+    w.scene.updateMatrixWorld(true);
+    w.talk.update(0.016);
+    expect(w.talk.describe().lit).toBe(1);
+    // New replies come under the resting dot: the one there is lit again, never another than they look at.
+    w.later(CLICK_AFTER_MS);
+    w.talk.aim("line:0");
+    w.talk.update(0);
+    w.talk.aim("line:0");
+    w.click();
+    expect(w.talk.describe().says).toBe("In the kit's own world.");
+    w.camera.lookAt(...w.talk.whereIs(1)!);
+    w.scene.updateMatrixWorld(true);
+    w.talk.update(0.016);
+    expect(w.talk.describe().lit).toBe(1);
+  });
+
+  it("counts as up only where a click says a reply: never on a phone, the casual way or in a headset", async () => {
+    const w = await page();
+    expect(repliesUp()).toBe(false);
+    w.talk.open();
+    const up = (["intense", "casual", "touch", "headset", "intense"] as const).map((way) => (w.controls.setMoving(way), repliesUp()));
+    expect(up).toEqual([true, false, false, false, true]);
+    w.inHeadset(true);
+    expect(repliesUp()).toBe(false);
+  });
+
+  it("leaves a press to others: the casual way, in a headset, with the menu open, by touch, on the page's own buttons, and once put away", async () => {
+    const w = await page();
+    w.lock(true);
+    w.talk.open();
+    w.later(CLICK_AFTER_MS);
+    w.controls.setMoving("casual");
+    expect(w.click()).toEqual([]);
+    w.controls.setMoving("intense");
+    w.inHeadset(true);
+    expect(w.click()).toEqual([]);
+    w.inHeadset(false);
+    w.controls.signal("menuOpen");
+    expect(w.click()).toEqual([]);
+    w.controls.signal("menuClose");
+    expect(w.send("pointerdown", undefined, { pointerType: "touch" }).stopPropagation).not.toHaveBeenCalled();
+    expect(w.click(undefined, { target: { tagName: "BUTTON" } })).toEqual([]);
+    expect(w.said).toHaveLength(1);
+    w.talk.dispose();
+    expect(repliesUp()).toBe(false);
+    expect([...w.listeners.values()].reduce((n, l) => n + l.size, 0)).toBe(0);
   });
 });

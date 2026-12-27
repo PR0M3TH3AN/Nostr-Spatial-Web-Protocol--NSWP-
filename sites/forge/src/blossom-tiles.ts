@@ -1,3 +1,4 @@
+import type { NostrEvent } from "@nswp/core";
 import { restoreOrder } from "./page-order.js";
 import { read as readHorizon, type Horizon } from "./horizon.js";
 import { budgetPages, layerReach, streamOrder } from "./stream-layers.js";
@@ -5,7 +6,7 @@ import { checkLeaves, readBranch, TREE, LAYERED } from "./manifest-tree.js";
 import { StreamPressure } from "./stream-pressure.js";
 import { forPoses, readDefinition, footprint, compose, pageTree, type Scene, type Row } from "./spatial-pages.js";
 import { strokeBox } from "./voxel/field.js";
-import { MAX_BYTES, checked, checkBudget, sculptBudget, SCULPT_BUDGET, SCULPT_LIMIT, fileOf, verify } from "./library.js";
+import { MAX_BYTES, checked, checkBudget, countWork, READ_BUDGET, sculptBudget, SCULPT_BUDGET, SCULPT_LIMIT, fileOf, verify } from "./library.js";
 import { entrance } from "./entities.js";
 import { testMaps, type TestMap } from "./test-maps.js";
 import { decodeSpatial, readExample, decodePages, prepareHosts, readPin, readPins } from "./release.js";
@@ -100,7 +101,7 @@ export class BlossomTiles {
   private constructor(readonly index:Release,private base:Recipe,private scene?:Scene,private reader=readPin,readonly horizon?:Horizon){
     // Credit only verified base strokes. Unseen legacy pages retain their
     // full signed reservation until the whole world is assembled.
-    if(scene?.work!==undefined)this.reservedWork=scene.surfaceWork ? scene.work
+    if(scene?.work!==undefined)this.reservedWork=scene.surfaceWork || scene.stripWork ? scene.work
       : scene.work-checkBudget(base,scene.columnWork?"columns":"volume")+sculptBudget(base);
     this.assets=index.parts.filter(p=>p.slot==="asset");
     this.directories=index.parts.filter(p=>p.slot==="branch");
@@ -220,6 +221,10 @@ export class BlossomTiles {
     return {...(this.spatial?{layers,layerBytes,systems:this.index.parts.flatMap(p=>p.system?[p.system]:[]),versions:this.versions.size,reachMm:this.pressure.reach,holdMm:this.pressure.hold}:{}),reads:this.reads,readBytes:this.readBytes,failures:this.failures,readMs:this.readMs,resident:this.active.size,total:this.total,branches:this.directories.length,branchReads:this.branchReads,bytes,pinned:this.fixed.size};
   }
   readonly pressure=new StreamPressure();
+  /** The post it was opened from, and whether that is kept beside the strokes. */
+  post?:NostrEvent;
+  // Beside which strokes the post is kept: after signing in they go to the account's, and it has to stand there too.
+  postKept="";
   draftKey(prefix:string){return prefix+"regions:"+this.index.info.root+":";}
   get spatial(){return !!this.scene;}
   get nextId(){return this.scene?.next??0;}
@@ -227,8 +232,8 @@ export class BlossomTiles {
   overlay:Stroke[]=[];
   // Count unloaded pages too when warning the author during a gesture.
   sculptWork(current:Recipe){
-    return this.reservedWork===undefined ? sculptBudget(current)
-      : this.reservedWork + sculptBudget({...this.base,edits:this.overlay});
+    return this.reservedWork===undefined ? countWork(current)
+      : this.reservedWork + countWork({...this.base,edits:this.overlay},this.scene?.stripWork?"strip":"surface");
   }
   // A brush crossing a corner must see every contributor within its sweep,
   // including neighbours supplying normals, smooth samples and bank heights.
@@ -242,11 +247,12 @@ export class BlossomTiles {
     if(strokes[0].id<this.nextId||strokes.length+this.index.info.count>LIMITS.strokes)
       throw Error("Invalid regional edit history.");
     // Reserve work for the entire signed revision, including unloaded pages.
-    if(this.reservedWork!==undefined && sculptBudget({...this.base,edits:strokes})+this.reservedWork>SCULPT_BUDGET)
+    const strip=this.scene?.stripWork;
+    if(this.reservedWork!==undefined && countWork({...this.base,edits:strokes},strip?"strip":"surface")+this.reservedWork>(strip?READ_BUDGET:SCULPT_BUDGET))
       throw Error(SCULPT_LIMIT);
     const prior=this.index.parts.reduce((sum,p)=>sum+(p.subtree?.decoded??p.decoded),0);
     const extra=new TextEncoder().encode(JSON.stringify(strokes.map(s=>["edits",s.id,s]))).length;
-    if(prior + extra > MAX_BYTES-4096)throw Error("Regional draft is full. Save a full copy before continuing.");
+    if(prior + extra > MAX_BYTES-4096)throw Error("No more strokes fit on this shared world. Save a full copy to go on.");
   }
   withOverlay(source:Recipe,strokes=this.overlay){
     if(!Array.isArray(strokes))throw Error("Invalid regional strokes.");
@@ -314,7 +320,7 @@ export class BlossomTiles {
       {...this.base,edits:[...(pages as Map<Pin,Stroke[]>).values()].flat().sort((a,b)=>a.id-b.id)};
     const edits=recipe.edits;
     for(let i=1;i<edits.length;i++)if(edits[i-1].id===edits[i].id)throw Error("Duplicate tile edit.");
-    sculptBudget(recipe);
+    checkBudget(recipe,"strip",READ_BUDGET);
     if(pages.size===this.total){
       fileOf(await verify(this.index.info,recipe));
       request.signal.throwIfAborted();

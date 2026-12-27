@@ -57,6 +57,22 @@ describe("the skyline", () => {
     expect(none).toBe(0);
   });
 
+  it("raised later, in pieces (a start behind the stars), is the same skyline to the last number", async () => {
+    const find = (env: ReturnType<typeof createEnvironment>) => env.group.getObjectByName("skyline") as THREE.Mesh;
+    const at = (x: number, z: number) => Math.hypot(x, z) > 70;
+    const whole = find(createEnvironment(0x6cf0ff, { seed: 5, seen: at } as never));
+    const env = createEnvironment(0x6cf0ff, { seed: 5, seen: at, horizonLater: true } as never);
+    const later = find(env);
+    expect(Object.keys(later.geometry.attributes)).toEqual([]);
+    let turns = 0;
+    await env.raiseHorizon(async () => void turns++);
+    expect(turns).toBeGreaterThan(3);
+    expect(find(env)).toBe(later);
+    expect(Object.keys(later.geometry.attributes)).toEqual(Object.keys(whole.geometry.attributes));
+    for (const [name, a] of Object.entries(whole.geometry.attributes))
+      expect(Buffer.from(later.geometry.attributes[name]!.array.buffer).equals(Buffer.from((a as THREE.BufferAttribute).array.buffer))).toBe(true);
+  });
+
   it("bakes each copy as the alloy drew it instanced: positions by the placement, normals by its own 3 × 3, the rest copied", () => {
     const a = new THREE.Matrix4().compose(new THREE.Vector3(10, 0, -4), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(7, 30, 7));
     const b = new THREE.Matrix4().makeTranslation(-3, 0, 2);

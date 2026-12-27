@@ -1,5 +1,6 @@
 /**
- * "Comment to an agent", in every world of the kit (`addViewControls` adds it): point at a spot or draw on what is
+ * "Comment to an agent", in every world of the kit (`addViewControls` adds its rows, comment-row.ts, and this file comes
+ * after the first picture): point at a spot or draw on what is
  * there, say or type a few words, and send it to one's own agents. Never by itself: at a press on "Send to: <session>",
  * where the visitor's sign-in address offers that to this world (comment-choice.ts), and otherwise laid ready in
  * BitAgents, where it waits until the visitor sends it from there (spatial-comment.ts).
@@ -17,7 +18,8 @@
  */
 import * as THREE from "three";
 import { COMMENT_LIMITS, COMMENT_NOT_GONE, type CommentStanding, type CommentMark, type Mm, type SpatialComment } from "@nswp/core";
-import { COMMENT_BOOK, createCommentBook, newCommentId, type CommentBook, type CommentKept } from "./comment-book.js";
+import { createCommentBook, newCommentId, type CommentBook, type CommentKept } from "./comment-book.js";
+import { COMMENT_BOOK, COMMENT_ROW_SAYS, commentPlace, commentRows, commentShelf } from "./comment-row.js";
 import { COMMENT_COLOURS, commentPinHead, commentWidth, createCommentInk, type CommentInk } from "./comment-ink.js";
 import { createCommentReach, type CommentReach } from "./comment-reach.js";
 import { createCommentBoard, createCommentCard, type CommentBoard, type CommentButton, type CommentCard, type CommentSheetView } from "./comment-sheet.js";
@@ -28,12 +30,12 @@ import { createMenuAim, holdHands, MENU_AIM, type MenuAim } from "./menu-aim.js"
 import { freeMouseForTool } from "./mouse-free.js";
 import type { RayHit } from "./press-pointer.js";
 import { askWorldSigner } from "./signer-ask.js";
-import { COMMENT_CHOICE, COMMENT_CHOICE_SAYS, commentStandingSaid, createCommentChoice, type CommentChoice, type CommentResult } from "./comment-choice.js";
+import { COMMENT_CHOICE, COMMENT_CHOICE_SAYS, commentStandingSaid, commentWent, createCommentChoice, type CommentChoice, type CommentResult } from "./comment-choice.js";
 import type { CommentSessionsLine } from "./signer.js";
 import { outOfVr, windowsShownInVr } from "./ui/vr-aside.js";
 import { commentGoesUp, sendCommentToAgents, type CommentSent } from "./spatial-comment.js";
 import { worldSigner } from "./ui/identity.js";
-import type { Controls, UiAction } from "./ui/model.js";
+import type { Controls } from "./ui/model.js";
 
 export const COMMENT_TOOL = {
   /** Where a pin or a line hangs with nothing to draw on, in metres from the eyes or the hand. */
@@ -58,8 +60,8 @@ export const COMMENT_TOOL = {
 } as const;
 
 export const COMMENT_TOOL_WORDS = {
-  row: "Comment to an agent",
-  waiting: (n: number) => `Comments not sent · ${n}`,
+  row: COMMENT_ROW_SAYS.row,
+  waiting: COMMENT_ROW_SAYS.waiting,
   point: "Point at a spot, or hold and draw",
   pointVr: "Trigger on a spot, or hold it and draw",
   look: "Drag to look round. Press Draw to go on.",
@@ -80,9 +82,11 @@ export const COMMENT_TOOL_WORDS = {
   allThatFits: `That is all that fits: ${COMMENT_LIMITS.text} characters.`,
   sending: "Laying it ready…",
   failed: "It couldn't be sent. Try again.",
-  onItsWay: (n: number) => `Comments on their way · ${n}`,
+  onItsWay: COMMENT_ROW_SAYS.onItsWay,
   who: "Who gets it?",
   sendTo: (name: string) => `Send to: ${name}`,
+  /** In the list of who gets it: choosing sends. */
+  sendNow: (name: string) => `Send to ${name}`,
   sendingTo: "Sending…",
   others: "Another agent",
   toAgent: "Send to an agent",
@@ -139,9 +143,21 @@ export interface CommentToolOptions extends CommentToolWorld {
 /** What is out: nothing, the pen, the words, the list of who may get it, one that was sent, or one just thrown away. */
 export type CommentStage = "off" | "draw" | "words" | "choose" | "sent" | "thrown";
 
+/** What it hears of a headset session's triggers, each before anybody else on the page does. */
+export interface CommentEars {
+  selectstart(e: XRInputSourceEvent): void;
+  select(e: XRInputSourceEvent): void;
+  selectend(e: XRInputSourceEvent): void;
+  end(): void;
+}
+
 export interface CommentTool {
   /** Out, as its row does. */
   start(): void;
+  /** The next of those that wait here, out, as their row does. */
+  next(): void;
+  /** A headset session's triggers, for a page that listens for it (comment-row.ts): `watch` listens by itself. */
+  hear(session: XRSession): CommentEars;
   /** Hear a headset session's triggers: said before three takes the session, so that the pen is asked first. */
   watch(session: XRSession): void;
   /** What a press on the card or the board does, by its button. */
@@ -193,21 +209,13 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   const taking = () => stage !== "off" && !menuUp && !gone;
 
   // ---- What waits here.
-  const store = (): CommentToolOptions["store"] => {
-    if (o.store !== undefined) return o.store;
-    try {
-      return localStorage;
-    } catch {
-      return null;
-    }
-  };
   let bookOf = "";
   let bookNow: CommentBook | null = null;
   const book = (): CommentBook => {
-    const place = o.place?.() ?? (typeof location === "undefined" ? "/" : location.pathname);
+    const place = commentPlace(o);
     if (!bookNow || place !== bookOf) {
       bookOf = place;
-      bookNow = createCommentBook(place, store() ?? null);
+      bookNow = createCommentBook(place, commentShelf(o));
     }
     return bookNow;
   };
@@ -494,7 +502,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   let choiceMade: CommentChoice | null = null;
   let stopSigner: (() => void) | null = null;
   /** Where those sent stand, as last heard: what has been said once isn't said again. */
-  const stands = new Map<string, CommentStanding["step"]>();
+  const stands = new Map<string, Omit<CommentStanding, "id">>();
   const quiet = new Map<string, ReturnType<typeof setTimeout>>();
   /** Only in a world of its own: inside a client, that client has the say on who gets it. */
   const lineNow = o.toSession === false ? () => null : o.line ?? (() => (o.send || commentGoesUp() ? null : worldSigner().commentLine));
@@ -537,12 +545,15 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   };
   const isUp = (id: string) => stage === "sent" && hand?.id === id;
   /** What became of one that was sent: its pin goes once a session has it, and it is a comment not sent again where nothing went. */
-  const stood = ({ id, step }: CommentStanding, pressed = false) => {
+  const stood = ({ id, ...now }: CommentStanding, pressed = false) => {
+    const { step } = now;
     const to = book().went(id);
     if (!to) return;
-    const news = stands.get(id) !== step;
-    stands.set(id, step);
-    const line = commentStandingSaid(step, to);
+    // It can wait on for another reason, and that is news as well.
+    const was = stands.get(id);
+    const news = was?.step !== step || was.why !== now.why || was.until !== now.until || was.kept !== now.kept;
+    stands.set(id, now);
+    const line = commentStandingSaid(step, to, false, now);
     if (step === "given") {
       book().remove(id);
       if (hand?.id === id) putAway();
@@ -580,7 +591,20 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     sending = false;
     if (gone) return;
     if (found !== "unread") phoneSaid = found === "ask";
+    if (found === "ready") return goOn(hand?.id);
     if (stage === "words") note = found === "ask" ? onPhone() : found === "unread" ? COMMENT_CHOICE_SAYS.unread : bareNow();
+    refresh();
+  };
+  /**
+   * They pressed Send, and may be asked no more: with one session it goes there by itself, with several the list comes
+   * up, where choosing sends. `id`: the comment they pressed it for.
+   */
+  const goOn = (id: string | undefined): void => {
+    if (stage !== "words" || !hand || hand.id !== id || !commentSays(hand)) return refresh();
+    const { targets, chosen } = choice();
+    if (targets.length === 1 && chosen) return void sendStraight();
+    note = bareNow();
+    if (targets.length) [stage, note, page, turned] = ["choose", "", 0, performance.now()];
     refresh();
   };
   /** After a press of theirs: that their list holds no computer, where it holds none. */
@@ -595,12 +619,14 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   /** In a headset, out of VR for a moment for it where its browser shows no window there. On the page, right from the press. */
   const askThem = () => {
     let asked: Promise<boolean> = Promise.resolve(false);
+    const id = hand?.id;
     outOfVr(
       controls,
       () => {
         asked = choice().allow();
         void asked.then((yes) => {
-          if (stage === "words") note = yes ? bareNow() : COMMENT_CHOICE_SAYS.notYes;
+          if (yes) return goOn(id);
+          if (stage === "words") note = COMMENT_CHOICE_SAYS.notYes;
           refresh();
         });
         return { shown: true, gone: asked.then(() => {}) };
@@ -627,16 +653,16 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       return refresh();
     }
     if (hand?.id === c.id) putAway();
-    book().setWent(c.id, { name: to.name, ...(to.off ? { off: true as const } : {}) });
+    book().setWent(c.id, commentWent(to));
     stands.delete(c.id);
     draw();
-    stood({ id: c.id, step: sent.step }, true);
+    stood({ id: c.id, step: sent.step, ...(sent.why ? { why: sent.why } : {}), ...(sent.until ? { until: sent.until } : {}), ...(sent.kept ? { kept: true as const } : {}) }, true);
     if (sent.step !== "sent" || to.off) return;
     quiet.set(
       c.id,
       setTimeout(() => {
         quiet.delete(c.id);
-        if (!gone && stands.get(c.id) === "sent" && book().went(c.id)) controls.say(COMMENT_CHOICE_SAYS.quiet);
+        if (!gone && stands.get(c.id)?.step === "sent" && book().went(c.id)) controls.say(COMMENT_CHOICE_SAYS.quiet);
       }, COMMENT_CHOICE.quietMs),
     );
   };
@@ -676,13 +702,15 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       };
     }
     if (stage === "sent") {
-      const step = hand ? (stands.get(hand.id) ?? "sent") : "sent";
+      const at = hand ? stands.get(hand.id) : undefined;
+      const step = at?.step ?? "sent";
       const to = hand && book().went(hand.id);
       return {
         title: W.sentOne(hand?.text ?? ""),
-        note: to ? commentStandingSaid(step, to, !!hand && !quiet.has(hand.id)) : "",
+        note: to ? commentStandingSaid(step, to, !!hand && !quiet.has(hand.id), at) : "",
         buttons: [
-          ...(step === "unsure" ? [{ id: "again", label: "Send again", icon: "chat" } satisfies CommentButton] : []),
+          // One that was found in the chat would stand there twice.
+          ...(step === "unsure" && !at?.kept ? [{ id: "again", label: "Send again", icon: "chat" } satisfies CommentButton] : []),
           { id: "unpin", label: "Take the pin away", icon: "exit", careful: true },
           { id: "close", label: "Close", icon: "check", main: true },
         ],
@@ -706,7 +734,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
         title: W.who,
         note: targets.length ? "" : state === "unread" ? COMMENT_CHOICE_SAYS.unread : state === "ready" ? choice().nobody : COMMENT_CHOICE_SAYS.looking,
         buttons: [
-          ...targets.slice(at * most, (at + 1) * most).map((t): CommentButton => ({ id: `to:${t.id}`, label: t.name, detail: t.detail, wide: true, on: t.id === chosen?.id })),
+          ...targets.slice(at * most, (at + 1) * most).map((t): CommentButton => ({ id: `to:${t.id}`, label: hand && commentSays(hand) ? W.sendNow(t.name) : t.name, detail: t.detail, wide: true, on: t.id === chosen?.id })),
           ...(pages > 1 ? [{ id: "next", label: `More (${at + 1} of ${pages})`, icon: "look", wide: true } satisfies CommentButton] : []),
           { id: "leave", label: W.leave, icon: "chat", careful: true, off: sending },
           { id: "back", label: "Back", icon: "rewind" },
@@ -757,16 +785,19 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   };
   const pressed = (id: string): void => {
     if (stage === "off") return;
-    if (tooSoon() && (id === "send" || id === "leave" || id === "away" || (stage === "thrown" && id === "close"))) return;
+    if (tooSoon() && (id === "send" || id.startsWith("to:") || id === "leave" || id === "away" || (stage === "thrown" && id === "close"))) return;
     if (id.startsWith("to:")) {
+      if (sending) return;
       choice().choose(id.slice(3));
       [stage, note] = ["words", ""];
+      // Choosing is sending, where there is something to send and that session is still there.
+      if (hand && commentSays(hand) && choice().chosen?.id === id.slice(3)) return void sendStraight();
     } else if (id === "choose" || id === "pick") {
       settleWords();
       wordsMade?.stop();
       [stage, note, page] = ["choose", "", 0];
       void lookNow();
-    } else if (id === "next") page++;
+    } else if (id === "next") [page, turned] = [page + 1, performance.now()];
     else if (id === "back") [stage, note] = ["words", ""];
     else if (id === "look-again") {
       note = "";
@@ -1028,66 +1059,75 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     menus.hide();
     if (pen) pen.visible = false;
   };
-  const watch = (now: XRSession) => {
+  const hear = (now: XRSession): CommentEars => {
     session = now;
     ticking = false;
     downBy.clear();
-    now.addEventListener("selectstart", (e) => {
-      const source = e.inputSource;
-      if (taking() && presenting()) {
-        const along = alongHand(source, e.frame);
-        // The arch, and so the menu, is always theirs to press.
-        if (along && onKitFront(raycaster)) return;
+    return {
+      selectstart(e) {
+        const source = e.inputSource;
+        if (taking() && presenting()) {
+          const along = alongHand(source, e.frame);
+          // The arch, and so the menu, is always theirs to press.
+          if (along && onKitFront(raycaster)) return;
+          stopped(e);
+          downBy.set(source, "none");
+          if (!along) return;
+          const at = [...now.inputSources].indexOf(source);
+          if (aim().down(raycaster, at)) return void downBy.set(source, "keys"); // a key: typed now
+          if (aim().pick(raycaster)) return void downBy.set(source, "board");
+          if (stage !== "draw" || stroke) return;
+          penHand = at;
+          downBy.set(source, "pen");
+          penDown(source);
+          pulse(source, 0.3, 15);
+        } else if (stage === "off" && !menuUp && presenting() && book().list.length && alongHand(source, e.frame) && !onKitFront(raycaster)) {
+          const pin = pinAt();
+          if (!pin) return;
+          stopped(e);
+          downBy.set(source, "none");
+          pulse(source, 0.5, 30);
+          open(pin);
+        }
+      },
+      // A press is the tool's to its end, whatever has come up meanwhile; one that began before it, the world's.
+      select(e) {
+        const how = downBy.get(e.inputSource);
+        if (!how) return;
         stopped(e);
-        downBy.set(source, "none");
-        if (!along) return;
-        const at = [...now.inputSources].indexOf(source);
-        if (aim().down(raycaster, at)) return void downBy.set(source, "keys"); // a key: typed now
-        if (aim().pick(raycaster)) return void downBy.set(source, "board");
-        if (stage !== "draw" || stroke) return;
-        penHand = at;
-        downBy.set(source, "pen");
-        penDown(source);
-        pulse(source, 0.3, 15);
-      } else if (stage === "off" && !menuUp && presenting() && book().list.length && alongHand(source, e.frame) && !onKitFront(raycaster)) {
-        const pin = pinAt();
-        if (!pin) return;
+        if ((how !== "board" && how !== "keys") || !taking() || !alongHand(e.inputSource, e.frame)) return;
+        if (how === "keys") {
+          aim().up(raycaster, [...now.inputSources].indexOf(e.inputSource));
+          return refresh();
+        }
+        const on = aim().pick(raycaster);
+        if (!on) return;
+        if (on.button) pulse(e.inputSource, 0.5, 30);
+        aim().press(on);
+        refresh();
+      },
+      selectend(e) {
+        if (!downBy.delete(e.inputSource)) return;
         stopped(e);
-        downBy.set(source, "none");
-        pulse(source, 0.5, 30);
-        open(pin);
-      }
-    });
-    // A press is the tool's to its end, whatever has come up meanwhile; one that began before it, the world's.
-    now.addEventListener("select", (e) => {
-      const how = downBy.get(e.inputSource);
-      if (!how) return;
-      stopped(e);
-      if ((how !== "board" && how !== "keys") || !taking() || !alongHand(e.inputSource, e.frame)) return;
-      if (how === "keys") {
-        aim().up(raycaster, [...now.inputSources].indexOf(e.inputSource));
-        return refresh();
-      }
-      const on = aim().pick(raycaster);
-      if (!on) return;
-      if (on.button) pulse(e.inputSource, 0.5, 30);
-      aim().press(on);
-      refresh();
-    });
-    now.addEventListener("selectend", (e) => {
-      if (!downBy.delete(e.inputSource)) return;
-      stopped(e);
-      menus?.drop([...now.inputSources].indexOf(e.inputSource));
-      if (stroke?.by === e.inputSource) penUp();
-    });
-    now.addEventListener("end", () => {
-      if (session !== now) return;
-      onLeave();
-      session = null;
-      ticking = false;
-      downBy.clear();
-      wordsMade?.stop();
-    });
+        menus?.drop([...now.inputSources].indexOf(e.inputSource));
+        if (stroke?.by === e.inputSource) penUp();
+      },
+      end() {
+        if (session !== now) return;
+        onLeave();
+        session = null;
+        ticking = false;
+        downBy.clear();
+        wordsMade?.stop();
+      },
+    };
+  };
+  const watch = (now: XRSession) => {
+    const ears = hear(now);
+    now.addEventListener("selectstart", ears.selectstart);
+    now.addEventListener("select", ears.select);
+    now.addEventListener("selectend", ears.selectend);
+    now.addEventListener("end", ears.end);
   };
   const onSession = () => refresh();
   renderer.xr.addEventListener("sessionstart", onSession);
@@ -1116,28 +1156,22 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
     refresh();
     controls.signal("closeMenu");
   };
-  const waitingRow: UiAction = {
-    id: "comments-waiting",
-    section: "travel",
-    icon: "pin",
-    label: () => {
-      const { list } = book();
-      const left = list.filter((c) => !book().went(c.id)).length;
-      return left || !list.length ? W.waiting(left) : W.onItsWay(list.length);
-    },
-    short: "Comments",
-    hidden: () => book().list.length === 0,
-    // Both rows only open something here: nothing is sent before "Send to an agent".
-    careful: false,
-    act: () => {
-      const { list } = book();
-      const next = list[(list.findIndex((c) => c.id === hand?.id) + 1) % list.length];
-      settleWords();
-      if (next) open(next);
-      controls.signal("closeMenu");
-    },
+  const next = () => {
+    const { list } = book();
+    const one = list[(list.findIndex((c) => c.id === hand?.id) + 1) % list.length];
+    settleWords();
+    if (one) open(one);
+    controls.signal("closeMenu");
   };
-  controls.add({ id: "comment", section: "travel", icon: "note", label: W.row, short: "Comment", careful: false, act: start }, waitingRow);
+  const [startRow, waitingRow] = commentRows({
+    count: () => {
+      const { list } = book();
+      return { all: list.length, went: list.filter((c) => book().went(c.id)).length };
+    },
+    start,
+    next,
+  });
+  controls.add(startRow, waitingRow);
   // Those that waited since last time, as their pins.
   if (book().list.length) {
     draw();
@@ -1147,6 +1181,8 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
 
   return {
     start,
+    next,
+    hear,
     watch,
     press,
     get state() {

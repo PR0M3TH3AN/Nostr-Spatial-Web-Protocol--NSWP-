@@ -8,6 +8,9 @@
   bitlogin wallet to the plan." The trial with pretend sats is being built: BitUnlock starts with the messages between the
   two halves, BitLogin joins after its Wallet view. The seller's settings exist, switched off and only in the test area.
   Real sats, new tables in the live database, a share on renewals and other sellers are each a yes of their own.
+- **2026-12-25:** the owner asked for it in Satisfied too: "for bitlogin we should make that pull payment option a real thing."
+  See [satisfied-bitlogin-wallet](satisfied-bitlogin-wallet.md). Its first use is there, where the person has just pressed the
+  button; renewals follow.
 - **Builds on:** [recurring-subscriptions](recurring-subscriptions.md), which holds what exists today.
 
 ## The owner's rules

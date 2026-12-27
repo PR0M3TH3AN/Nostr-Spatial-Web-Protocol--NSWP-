@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { sharing, stateOf, unsaved } from "../src/drafts.js";
+import { sharing, stateOf, unsaved, madeOf, placedOf } from "../src/drafts.js";
 import { behindWords, guestWords, lookedWords, ONLY_HERE } from "../src/library.js";
 import { FORMAT, needsNewer, newerWords, newRecipe, recipeText, type Recipe } from "../src/voxel/recipe.js";
 
@@ -43,6 +43,15 @@ it("puts single steps last, never away, and never into another drawing's Delete"
   const got = look({ 1: world(5, [1, 2]), 2: world(5, [1, 2, 3]), 3: world(5, [1, 2, 9]), 4: world(5, [1, 2, 3, 4]) });
   expect(got).toMatchObject([{ root: 4, roots: [2, 4], small: false }, { root: 3, roots: [3], small: true }]);
 });
+it("Delete leaves a drawing on other ground, though it began with the same stroke", () => {
+  const on = (heightMm: number, edits: number[], studio?: object) => { const r = newRecipe(5); return JSON.stringify({ ...r, terrain: { ...r.terrain, heightMm }, edits: edits.map((n) => stroke(n)), ...(studio ? { studio } : {}) }); };
+  const kept = { 1: on(1000, [1]), 2: on(2000, [1]), 3: on(2000, [1, 2]) };
+  expect(look(kept, [], undefined, 1)).toMatchObject([{ root: 3, roots: [2, 3] }]);
+  // The other one is deleted: this one is found now.
+  expect(look({ 1: kept[1] })).toMatchObject([{ root: 1, roots: [1] }]);
+  // Another sky on the way is still the same drawing, and one press takes all of it.
+  expect(look({ 1: on(0, [1], { sky: { hour: 9 } }), 2: on(0, [1, 2], { sky: { hour: 18 } }) })).toMatchObject([{ root: 2, roots: [1, 2] }]);
+});
 it("takes a thing moved many times for one drawing, the newest state first", () => {
   const at = (n: number) => world(5, [1], { plants: [0, 1, 2, 3, 4, 5].map((i) => plant(i < n ? 100 + i : i)) });
   const got = look({ 1: at(0), 2: at(1), 3: at(2), 4: at(3), 5: at(4), 6: at(5), 7: at(6) }, [], undefined, 7);
@@ -76,4 +85,10 @@ it("what is only in this browser says what clearing it does", () => {
   for (const words of [guestWords(1), guestWords(3), behindWords(1), ONLY_HERE]) expect(words).toContain("Only in this browser. Clearing its site data deletes it.");
   expect(behindWords(1)).toMatch(/^1 world isn't in your account yet\. /);
   expect(behindWords(12)).toBe("12 worlds aren't in your account yet. Only in this browser. Clearing its site data deletes them.");
+});
+
+it("says what a version holds, and of one with lamps alone never that it has no strokes", () => {
+  expect([madeOf(0, 4), madeOf(1, 1), madeOf(12, 0), madeOf(0, 0)]).toEqual([["4 things placed"], ["1 stroke", "1 thing placed"], ["12 strokes"], []]);
+  expect(placedOf({ studio: { lights: [1, 2], blocks: [1], sky: 5 } })).toBe(3);
+  expect([placedOf({}), placedOf(null)]).toEqual([0, 0]);
 });

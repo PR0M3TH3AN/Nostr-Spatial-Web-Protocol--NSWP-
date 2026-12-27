@@ -177,3 +177,47 @@ it("the way back out of the color editor stands above its rows, below the wrist'
   const rows = ["fg-mat-opacity", "fg-mat-users", "fg-mat-back", "fg-wrist-back"].sort((a, b) => priority(a) - priority(b));
   expect(rows.slice(0, 2)).toEqual(["fg-wrist-back", "fg-mat-back"]);
 });
+
+it("while an agent builds it opens on Stop, whatever was open last, and on nothing else until they ask for their tools", () => {
+  const { editor, wrist, press, ids } = menu(), guest = { building: true, standing: "building" };
+  Object.assign(editor, { guest });
+  const agent = wrist.rows(wrist.agent({ id: "fg-agent-stop", section: "comments", label: "Stop", act() {} })), stop = () => !agent[0]!.hidden?.();
+  press("fg-tab-terrain");
+  expect(ids()).toContain("forge-add");
+  wrist.opens();
+  expect(editor.panel).toBe("terrain");
+  expect([ids(), stop(), wrist.focused, wrist.workspace()]).toEqual([["fg-wrist-tools"], true, true, undefined]);
+  // Stopped: what comes after it stands in the same place.
+  Object.assign(guest, { building: false, standing: "halted" });
+  expect(ids()).toEqual(["fg-wrist-tools"]);
+  press("fg-wrist-tools");
+  expect(ids()).toContain("fg-tab-terrain");
+  expect(stop()).toBe(true);
+  // They went on to their tools: it doesn't stand in the way again. What comes after it does, once.
+  wrist.opens();
+  expect(ids()).toContain("fg-tab-terrain");
+  for (const standing of ["done", "left", "back"]) {
+    guest.standing = standing;
+    wrist.opens();
+    expect([standing, ids()]).toEqual([standing, ["fg-wrist-tools"]]);
+    press("fg-wrist-tools");
+    wrist.opens();
+    expect([standing, ids().includes("fg-tab-terrain")]).toEqual([standing, true]);
+  }
+  // A comment of theirs that is being finished isn't covered up, and on foot Stop is there too.
+  Object.assign(guest, { building: true, standing: "building" });
+  editor.pen.finishing = true;
+  wrist.opens();
+  expect(ids()).not.toContain("fg-wrist-tools");
+  editor.pen.finishing = false;
+  editor.exploring = true;
+  expect(stop()).toBe(true);
+  Object.assign(guest, { building: false, standing: "" });
+  wrist.opens();
+  expect(ids()).toEqual(["fg-explore"]);
+  // At a desk it stands with the comments.
+  editor.exploring = editor.inXR = false;
+  expect(stop()).toBe(false);
+  editor.panel = "comments";
+  expect(stop()).toBe(true);
+});

@@ -20,7 +20,7 @@
  * On a flat screen the ring to aim by, the mark of a hit, how the visitor is and their item's counter are drawn
  * by the page, over the canvas, as the menu is. In a headset they are the engine's to draw, from the same numbers.
  */
-import { cleanItemLists, floorFar, isMeaning, pressOf, SELLING_OPEN, type PressHit } from "@nswp/core";
+import { cleanItemLists, floorFar, isMeaning, pressOf, type PressHit } from "@nswp/core";
 import * as THREE from "three";
 import { createBag } from "./bag.js";
 import { addBagControls } from "./bag-pictures.js";
@@ -28,7 +28,7 @@ import { engineParts } from "./engine-menu.js";
 import { enginePresence, engineAllowsItems, engineItemStore, onEnginePresence, setEngineSelling } from "./engine-presence.js";
 import { createSelling } from "./selling.js";
 import { onBoughtChange } from "./shows-bought.js";
-import { signerNamed, worldSigner } from "./ui/identity.js";
+import { signerNamed, worldPublish, worldSigner } from "./ui/identity.js";
 import { addFramePart, addFrameStart, base64, engineWorld, num, read, three, type EngineWorld } from "./engine-world.js";
 import { addItemControls, type ItemControls } from "./item-controls.js";
 import type { ModelNamed } from "./item-store.js";
@@ -185,15 +185,15 @@ export function items(options?: string): string {
     overlay: makeOverlay(),
     presses: null as unknown as ItemControls,
   });
-  const bag = createBag({ me, ...(relays?.length ? { relays } : {}) });
-  // Things for sale, bought on the visitor's own sign-in address, as in the Three.js kit: closed while the kit's
-  // SELLING_OPEN is false, and then the Bag shows, holds and wears every thing as it always has.
-  const selling = SELLING_OPEN ? createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => (signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null), me, open: true }) : undefined;
-  setEngineSelling(selling ?? null);
+  const bag = createBag({ me, publish: worldPublish(), ...(relays?.length ? { relays } : {}) });
+  // Things for sale, bought on the visitor's own sign-in address, as in the Three.js kit. While the kit's SELLING_OPEN
+  // is false nothing is bought, and one for sale is held and worn only by someone who has it.
+  const selling = createSelling({ note: (thing) => engineItemStore().note(thing), signer: () => (signerNamed() && worldSigner().state === "unlocked" ? worldSigner() : null), me });
+  setEngineSelling(selling);
   const bagging = addBagControls(controls, {
     bag,
     items: engineItemStore(),
-    ...(selling ? { selling } : {}),
+    selling,
     me,
     rule: () => rule,
     itemLists: () => lists,
@@ -209,7 +209,7 @@ export function items(options?: string): string {
   });
   onHereAs(() => bagging.refresh());
   // A proof that comes with a receipt, and showing what they bought turned on or off: said to the room again.
-  selling?.onChange(() => presence.retellPaid());
+  selling.onChange(() => presence.retellPaid());
   onBoughtChange(() => presence.retellPaid());
   state.presses = addItemControls(controls, {
     play: () => play,

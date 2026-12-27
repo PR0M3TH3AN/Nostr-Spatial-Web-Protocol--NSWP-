@@ -632,9 +632,10 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 
 | From the world | The signer answers |
 |---|---|
-| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), and `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`). Said again, unasked, whenever it changes |
+| `state` | `state`: `unlocked`, and once unlocked `pubkey`, `name`, `picture`, `about`, `until`, `remembered`, `device: true` where it holds only a device key, and `vr` where the visitor chose BitLogin inside VR ("The VR way"), `supportsFileBatch: true` where it saves many public files at one press (`file-save-batch`), and `supportsRelayPublish: true` where it sends this visitor's records to BitRelay as them (`relayPublish`). Said again, unasked, whenever it changes |
 | `sign`, with `event`: `kind`, `content`, `tags` | `signed`, with the whole signed note; or `refused`. Or, where the sign-in address puts it to the person first (a note to post, for a visitor signed in with no Allow), `asking` at once, then under the same `id` `signed` or `refused` ("Asking the person", below) |
 | `pass`, with `session`: a session public key | `signed`, with a room pass the signer wrote, and `device`, the grant behind it, where its own device key wrote it ("A device's own key", above); or `refused` ("A pass from the signer", below) |
+| `notNow`: "Not now", pressed in the world's own menu | `putAway` with `how`: `closed`, `paying` or `none` ("Asking the person", below) |
 | `lock` | `state`, locked. The visitor's own way to end it, from the world's menu |
 | `save`, `find`, `open` | A save kept, found or opened for this world and no other: [NSWP-12](12-saves.md) |
 | `want`, with `more`: a list of names | `state`. It approves nothing: the signer remembers it for its own window ("Asking for more", below) |
@@ -646,6 +647,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `pay`, with `invoice`: a Lightning invoice the world made | `asking` at once; then, under the same `id`, `paid`, with `preimage` where there is one, or `refused` ("Asking the person", below) |
 | `file-save`, with `name`, `type`, `bytes`, and `private` (true unless said) | `asking` at once; then, under the same `id`, `file-saved` with `name`, `size`, `private`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `file-save-batch`, with `title` (one plain line, 120 characters at most), `files`: each `name`, `type` and `bytes`, all public; and `post: true` where a note follows | `asking` at once; then, under the same `id`, `files-saving` with `done` and `total` after each file, and `files-saved` with `files`, each `sha256`, `url` and `size` and `already: true` where the person's files held it before, in the order asked; with `partial: true` and `reason` where only some were saved; or `refused` ("Many files at one press", below) |
+| `own-put`, `own-list`, `own-get`, `own-name`, `own-remove` | This site's own folder among the visitor's files, once they allowed `own-files` ("A site's own folder", below) |
 | `file-pick` | `asking` at once; then, under the same `id`, `file` with `name`, `type`, `bytes`, and `url` for a public file; or `refused` ("Asking the person", below) |
 | `tip`, with `sats`, and `to` (a person's key) or nobody (this world itself) | `asking` at once; then, under the same `id`, `paid`, or `refused` ("Tips, buying, and receipts", below) |
 | `buy`, with `listing`: a listing's coordinate | `asking` at once; then, under the same `id`, `bought` with `receipt`, `delivery` where something is released, and `proof` where the service signed one ("A proof's form", below); `unconfirmed`, with `order` where it is known; or `refused` ("Tips, buying, and receipts", below) |
@@ -656,6 +658,7 @@ each `{ "nswp": "nswp-signer", "v": 1, "t": ..., "id": ... }`:
 | `reach`, with `relays` | `signed`, with the list of where the visitor's messages reach them (kind 10050); or `refused` |
 | `score`, with `world`, `board` and `score` | `signed`, with the visitor's score for that world's board; or `refused` ([NSWP-15](15-scores.md)) |
 | `achieve`, with `world`, `achievement` and `title` | `signed`, with a note that the visitor holds that achievement of that world; or `refused` ([NSWP-16](16-achievements.md)) |
+| `relayPublish`, with `event`: a record of the visitor's, signed for this page a moment ago, or a save of this world's ([NSWP-12](12-saves.md)) from an earlier visit | `relayPublished`: `ok: true` once BitRelay has it; `ok: false` with `said`, BitRelay's own words, where it didn't take it, or with `why` where it wasn't sent: `full` (their storage there has no room for a record that adds to it; with `said` too where BitRelay said so), `limited` (no more goes today, until midnight UTC, or the same record was asked more than three times), `offline`, `unclaimed` or `not-ours`; or `refused`. Making room helps against `full` only. With no question put to anyone. Asked only where `state` says `supportsRelayPublish`, and only after BitRelay answered this page `auth-required:`, or for a save left over from an earlier visit. The signer sends such a save only where it opens as this world's own and nothing newer, and no deletion of it, is on the visitor's other relays (else `not-ours`, or `offline` where none of them answered), and only so many an hour: past that `said` begins `rate-limited:` and holds for older saves alone. The signer signs in there itself: a world is never given a relay sign-in for this |
 | `confirmed`, with `confirm`, `yes`, `file` for a pick, and `answer` and `account` for an Allow | The visitor's press on a question the signer put as `confirm`: what the ask was for, or `refused` ("The VR way", under "Asking the person") |
 | `vrOff` | `state`, without `vr` ("The VR way") |
 | `walletState`, `walletReceive`, `walletClaim`, `walletSend`, `walletTake`, `filesList`, `fileOpen`, `fileSave` | The VR way's wallet and files, where `vr` names them ("The VR way") |
@@ -723,6 +726,7 @@ trust is given to, and how, is the visitor's:
   |---|---|---|
   | `follows` | "Change who you follow" | Follow and unfollow people for them, one at a time, with `follow` |
   | `messages` | "Send and read your private messages" | Have a message to one person written and sealed (`seal`), have one that was sent to them opened (`unwrap`), and have the list of where their messages reach them signed (`reach`) |
+  | `own-files` | "Save its files in your files, in a folder of its own" | Keep private files in a folder it made, and list, open, name and bin those, with no question at each ("A site's own folder", below) |
 
 - **The visitor is shown it in their signer's own window,** the same one
   that unlocks it, in the signer's words, for that one world. `want`
@@ -835,8 +839,9 @@ always will. A world can put them to the visitor instead:
   comes at the end of the five minutes is read the same way as nothing
   heard. The world then says it didn't hear whether it was paid, and to look
   in the wallet before sending it again. It says that nothing went only where
-  that is certain: `why: "declined"`, a No to a question the world drew
-  itself, or a question the world itself never put. A `refused` without that
+  that is certain: `why: "declined"`, `why: "slow"` as the first answer
+  (asked too often, so the person was never asked), a No to a question the
+  world drew itself, or a question the world itself never put. A `refused` without that
   word, or with one the world doesn't know, is never certain, whenever it
   comes: also one that comes before `asking`, or where there is none, as in
   the VR way. After a yes to a question the world drew, it is read the same
@@ -844,13 +849,19 @@ always will. A world can put them to the visitor instead:
   said as not finished; with `words`, the world shows the words and adds
   nothing about money. `why: "unclear"` is never read as a no: they said
   yes, and the sign-in address doesn't know how it ended, so the world says
-  what it says when nothing was heard. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
+  what it says when nothing was heard. Where the sign-in address's page is
+  closed with nothing said, the same holds from that moment: the world gives
+  it a few seconds to say how it ended (`why: "declined"` where nothing was
+  paid), then says that it isn't known yet, still takes an answer that comes,
+  and offers no new payment before it was looked up: `have` for a purchase, their wallet
+  for the rest. (Kit: `payAnswer`, `tipAnswer`, `walletSendAnswer`.)
 - **A question that wasn't put.** `refused` with `why: "open"` says that this
   question was never put to the person, since an earlier one of the same
   page's is still open, and `words` what to do. The earlier one goes on, and
   is answered under its own `id`, so a world ends an earlier question only
   once the sign-in address has taken up the new one (`asking`, `confirm`, or
-  an answer that isn't `open`).
+  an answer that isn't `open`). `why: "slow"` as the first answer says the
+  same for another reason: this site has asked too often.
 - **To be paid, a world asks for one payment** (`pay`). It makes the
   invoice itself, with whoever it takes payments through, and the sign-in
   address shows the visitor the amount and pays at their press. The world
@@ -909,6 +920,88 @@ always will. A world can put them to the visitor instead:
   sign-in address's page, except where the visitor chose otherwise on that
   page: the VR way, below.
 
+### A site's own folder
+
+**Status:** the kit's half is implemented (`signer.own`, `useOwnFiles`;
+`packages/core/src/own-files.ts`, `packages/sdk/src/own-files.ts`), tried
+with a stand-in for the signer. Until a signer offers `own-files`,
+`signer.own` is null and nothing changes.
+
+A site that saves large things often (the Forge's worlds) can't ask at each
+save. The visitor allows `own-files` once, on their sign-in address's own
+page, for that one address and on all their devices, until they take it
+back. The site then keeps private files in folders it made: one for each
+`key`, a world, with that world's versions in it. It never sees, lists or
+touches a file it didn't make, can't make one public, pay a server or
+choose one, and deletes nothing for good.
+
+- **Offered and allowed** as in "Asking for more": `own-files` in `offers`
+  says this signer has the calls, in `more` that the visitor allowed them.
+  A kit asks for it only of a signer whose `offers` has it. A guest, and a
+  headset's own key, have no such folder.
+- **Never drawn by a world,** in VR neither. In a headset it is allowed on
+  the phone, at the sign-in, or in a window the browser shows over the
+  world.
+- **A yes may come late.** It is written beside the sign-in, or given on
+  another device, and `state` says it once the signer has read it. A site
+  that has just asked asks for `state` again for about a minute before it
+  takes the answer to be no. The kit does that by itself.
+- **A no is said.** The visitor's own no to the question (`want` with
+  `own-files`), pressed on the question's page, is `refused` with that `id`
+  and `why: "declined"`. A window that is gone with no such word is nobody's
+  no: the site says that nobody answered, and may ask at the next press. The
+  signer keeps the question for up to five minutes and shows the same one
+  again, under its first `id`, so a site takes the answer for any `want` of
+  its own that hasn't been answered. `refused` without `declined` says that
+  the question is over, and nothing of the visitor.
+
+| From the site | The signer answers |
+|---|---|
+| `own-put`, with `key`, `name`, `bytes`, `type`; and `open`, `checkpoint`, `uses`, `base` where they apply | `own-saving` with `step` (`sending`, `checking`, `listing`) at once, at each step and again while one lasts; then `own-saved` with `file`, `sha256`, `size`, `at`, `listed`, `servers`, and `room`, `today` and `already: true` where they apply |
+| `own-list` | `own-worlds` with `worlds`: each `key`, `name`, `versions`, `size`, `at` |
+| `own-list`, with `key` | `own-versions` with `key`, `name` and `versions`: each `file`, `sha256`, `size`, `at`, `listed`, and `checkpoint`, `uses`, `base`, `sealed` where they apply; and `newest`, the id of the newest one |
+| `own-get`, with `file` | `file` with `name`, `type`, `bytes` |
+| `own-name`, with `file` and `name` | `own-done`: a checkpoint of that name; with an empty one, an ordinary version again |
+| `own-remove`, with `file` | `own-done`: it is off the list and in the visitor's bin. Its bytes stay for as long as another version needs them |
+
+- **What the fields are.** `file` is an id, 1 to 80 of `A-Z a-z 0-9 _ -`;
+  `key` is 24 hex characters in small letters, made by the site, and never
+  changes. `at` is in Unix seconds.
+  `sha256` and `size` are of the bytes the site gave, not of the sealed
+  ones. `listed` says whether the record naming the file has reached a
+  relay. `room` and `today` are each `used` and `of`: bytes, and saves.
+- **A version may need earlier files.** `uses` names every one of them
+  directly, 40 at most, never "that version and whatever it uses". The signer keeps a
+  file for as long as any version needs it. Where one is gone it answers
+  `refused` with `why: "missing"` and the ids in `files`.
+- **No branches unseen.** `base` is the version this one was made from. If
+  the newest version is neither that one nor one it was made from, nothing
+  is saved, and the answer is `refused` with `why: "newer"` and the newest
+  one's id in `files`. The site asks the person. A kit never tries again
+  with another `base` by itself.
+- **Which version is the newest is the signer's to say,** as `newest`: by
+  where each came from, not by `at`, since two devices' clocks may differ.
+  A site can't work it out from `base`, as versions in between are cleared
+  away.
+- **Handing the same save over again is safe:** the same bytes with the
+  same `base` are answered with the version that is there, `already: true`,
+  before `newer` is looked at.
+- **`sealed`** names a key other than the person's own. A site that meets
+  one it doesn't know says so and doesn't open the file.
+- **A no** is `refused` with `why`: `not-allowed`, `signed-out`,
+  `no-server`, `no-fitting-server` (the person has file servers, and none
+  takes such files), `unreachable`, `full`, `folders-full`,
+  `too-many-today`, `too-big`, `server-refused`, `unread`, `slow`,
+  `not-found`, `missing`, `newer`, or `unclear`: the bytes went out, and how
+  it ended isn't known. It may carry `room`, `today`, `limit` (bytes),
+  `after` (seconds from now) and `files`.
+- **A save may begin again:** `sending` after `checking` means that one of
+  the person's servers didn't take the file or couldn't hand it back, and the
+  next on their list is being tried. A site shows the step it hears last.
+- **Not knowing isn't a no.** Where nothing is heard for ten seconds, or no
+  next word for two minutes, a site says that it doesn't know, and looks for
+  the file's `sha256` in the list before it says anything was lost.
+
 ### The VR way: the questions drawn in VR
 
 **Status:** the kit's half is implemented (`signer.vr`, `confirming`,
@@ -940,8 +1033,8 @@ them anything. Where they did:
   money), `lines` as `{ group, words, sensitive }` in the signer's order,
   and `accounts` as `{ n, name, short, picture?, color? }` with `chosen`,
   the one offered first. The world draws a heading wherever `group`
-  changes, marks each sensitive line and draws those after the rest, under
-  their own heading, and draws Allow and Not now alike, neither one the
+  changes, marks each sensitive line and draws those before the rest, so
+  that they are in sight before anything is scrolled, and draws Allow and Not now alike, neither one the
   default. A `picture` is only ever a PNG or JPEG sent whole as a `data:`
   address, at most 24 KB, and drawn only at most 96 pixels on a side;
   anything else is dropped and the account's `color` drawn instead. A
@@ -1015,6 +1108,18 @@ buying.**
   name, and pays at their press. The world hears `paid` or `refused`,
   and nothing else, and reads them by "What a world may say of a payment". Nothing is owned afterwards and no one takes a share.
   A world can't call a payment to itself a tip to somebody.
+- **A yes that came to nothing.** `refused` with `why: "failed"` says that the
+  person said yes and nothing was done. A world says that it didn't work,
+  and may offer it again; it never calls it their no. It isn't said of
+  money: of a payment, a world reads it as `unclear`.
+- **"Not now" in the world's own menu.** While the sign-in address's page is
+  up for a question, a world may send `notNow`. That page decides, since
+  only it knows whether Pay was just pressed. `putAway` says how it went.
+  `closed`: put away, and the question was answered under its own `id`
+  before. `paying`: it stays, since money may be on its way, and the world
+  says that it is still being checked. `none`: no question stood. An older
+  signer says nothing: after a moment the world brings the page forward, to
+  be answered there. A world never closes that page itself.
 - **A purchase** (`buy`): a listing's coordinate,
   `30078:<the seller's key>:<its name>`, or, for a thing sold through a
   platform, the thing's own (`37303:<the maker's key>:<its name>`: its note
@@ -1032,6 +1137,11 @@ buying.**
   - `refused` with `why: "declined"`: the person said no, before any
     payment. Only then may a world say that nothing was charged. A No to a
     question the world drew itself ("The VR way") is as certain.
+  - `refused` with `why: "slow"` as the first answer, before any `asking` or
+    `confirm`: this site has asked too often, and the person was never
+    asked. As certain: the world says that nothing was paid, and to try
+    again in a while. Once the question was taken up, `slow` says nothing
+    certain, and is read as `unclear`, below.
   - `refused` with `why: "unclear"`: they said yes, and how it ended isn't
     known. Read as no answer, below, whatever `words` it carries.
   - `refused` with `words`: the world shows the words, and adds nothing
@@ -1137,7 +1247,7 @@ the signed note itself, to anyone, cached five minutes.
   others.
 
 **A paid thing held or worn shows its proof** (settled 2026-12-03; built
-in the kit, closed by `SELLING_OPEN`: `proof:` in a room, [NSWP-06](06-rooms.md);
+in the kit: `proof:` in a room, [NSWP-06](06-rooms.md);
 `createPaidShown`; `docs/plans/selling-a-paid-item-and-skin.md` and
 `docs/plans/selling-what-a-world-learns.md`). Others are never handed the
 receipt itself: it names the order, the payments, the shares and the terms,
@@ -1541,6 +1651,15 @@ a world's) is then the listing, and names each platform that may sell it:
 ```
 ["nswp:platform", <the platform's key>]
 ```
+
+**A note that speaks of a sale is never free.** A price (other than `0`), an
+`nswp:platform`, an `nswp:share`, an `nswp:term` or any `br:` tag on a
+thing's note says it is for sale (the kit's `saysForSale`). A reader that
+can't read that sale, or sells nothing itself, shows the thing as for sale
+and not sold there. It lets nobody hold, wear or show it but someone with a
+receipt for it, and never takes "I can't read this" for "it costs nothing":
+a note may be written by rules newer than its reader. A maker who gives a
+thing away takes those tags off.
 
 One tag for each platform. A note with none is sold by nobody but its
 maker. Under a platform, the platform is the **seller**, and the maker is
