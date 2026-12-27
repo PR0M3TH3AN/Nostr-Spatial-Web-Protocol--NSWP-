@@ -31,8 +31,9 @@ The simulated desktop used AMD Radeon 840M Graphics through ANGLE Vulkan at 2256
 | `ef2860ba2` | Without recording | 22.5 | 12 | 66 ms | 263 ms | 3344 ms |
 | `3f753f5e5` | Recorded | 32.3 | 20 | 45 ms | 153 ms | 611 ms |
 | `6f8035e74` | Recorded | 32.5 | 15 | 42 ms | 180 ms | 301 ms |
+| `c9ebc9de4` | Recorded | 33.7 | 20 | 40 ms | 157 ms | 265 ms |
 
-These are individual passes. The last change improved the lamp transition. The worst gap and slowest second still need attention. Do not infer a sustained headset rate from any of these numbers. Even 42 ms exceeds a 72 Hz frame budget of 13.9 ms.
+These are individual passes. The last change improved the lamp transition. The worst gap and slowest second still need attention. Do not infer a sustained headset rate from any of these numbers. Even 40 ms exceeds a 72 Hz frame budget of 13.9 ms.
 
 Review the local evidence under `../codex-forge-quest-hub/.shots/` relative to the joined checkout. The MP4s, JPEGs and traces stay off the source branch.
 
@@ -51,7 +52,9 @@ Review the local evidence under `../codex-forge-quest-hub/.shots/` relative to t
 
 ## Subsequent bounce change
 
-The room-light session reproduced the old and new indirect grids switching abruptly. Integration commit `c9ebc9de4` adds a nominal 350 ms transition in the tour, limiting each advance to 50 ms. Matching grid origins use a CPU blend of directional color, keeping the current solve's validity and divider data. Shifted grids retain both origins and sample two regions of one texture. A changed gate or replacement geometry invalidates the prior solution. Compare against `6f8035e74` before accepting it. The integration owner queued the repeat walk. The table above predates this change.
+The room-light session reproduced the old and new indirect grids switching abruptly. Integration commit `c9ebc9de4` adds a nominal 350 ms transition in the tour, limiting each advance to 50 ms. Matching grid origins use a CPU blend of directional color, keeping the current solve's validity and divider data. Shifted grids retain both origins and sample two regions of one texture. A changed gate or replacement geometry invalidates the prior solution. The repeat walk passed through both doors and back with direct and indirect light enabled across all 646 observations. See `.shots/quest/walk-c9ebc9de4/{walk.mp4,walk.json}` in the integration checkout, plus `.shots/quest/grid.log` and `.shots/quest/grid-analysis.log`. The runtime is `c9ebc9de4`, with the extra trace fields in `2ffecc89a`. The build stamp is `7446737327f8f107273b07bb7619b8b9`. Seventy focused tests and the four room stops passed.
+
+On re-entry the new field moved to (5, 1.4, 6) at 17.775 s. The old field's weight dropped from 1 through 0.521 at 17.945 s to 0.001 at 18.120 s. Mean brightness moved from 120.9 to 146.3 over frames 604–615. The largest adjacent change in that handover was 3.84. Across the walk the largest change with unchanged yaw was 7.3 at a doorway, down from 13.4 with the first ramp and 52.2 originally. These JPEG measures locate discontinuities. They also reflect motion, camera occlusion and capture cadence. The two old videos in the hub comparison predate the indirect blend.
 
 ## Next experiments
 
