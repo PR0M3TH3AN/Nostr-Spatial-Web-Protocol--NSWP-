@@ -104,6 +104,7 @@ export class MeshJobs {
     }
   }
 
+  dispose() { this.stop("Preview closed"); }
   private stop(reason: string): void {
     this.stopped = true;
     for (const worker of this.workers) {

@@ -1,7 +1,6 @@
-// node trials/forge-game.mjs --measure
-// node trials/forge-game.mjs <dist> <out> desk|headset layers
-// The terrain worker in dist must have __forgeLayers=true. The runner
-// supplies the preview adapter until the shared editor hooks are available.
+// node --import tsx trials/forge-game.mjs --measure
+// node --import tsx trials/forge-game.mjs <dist> <out> desk|headset
+// Use a --layers build. All preview actions go through World Settings.
 import "tsx/esm";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -11,7 +10,7 @@ import { join, resolve } from "node:path";
 globalThis.__forgeLayers = true;
 const { layerTools } = await import("../sites/forge/src/layers-seeds.ts");
 const { captureLayers, reviewGround } = await import("../sites/forge/src/layers-ground.ts");
-const { fieldReader, chunkField, keyOf, candidateChunks } = await import("../sites/forge/src/voxel/field.ts");
+const { fieldReader, chunkField } = await import("../sites/forge/src/voxel/field.ts");
 const { rootStride } = await import("../sites/forge/src/prepared-roots.ts");
 const { normalize, recipeText } = await import("../sites/forge/src/voxel/recipe.ts");
 const { studio } = await import("../sites/forge/src/voxel/studio.ts");
@@ -26,7 +25,11 @@ const peak = {id:1,op:"add",radiusMm:4000,pointsMm:[[-9200,4000,-4500]],
   profile:{curve:"round",form:"mountain",core:25,height:1600,noise:60,scale:3000}};
 const cave = {id:2,op:"dig",radiusMm:1300,pointsMm:[[-9200,3000,-4500],[-9200,3900,1100]]};
 const fixture = normalize({
-  seed:initial,terrain:{heightMm:1800},edits:[peak,cave],
+  seed:initial,terrain:{heightMm:1800},edits:[peak,cave,...Array.from({length:18},(_,i)=>({
+    id:i+3,op:i%4===2?"dig":"add",radiusMm:1350,
+    pointsMm:[[6500+(i%6)*1550,4000,-12500+Math.floor(i/6)*1850]],
+    profile:{curve:"round",core:20,height:220,noise:45,scale:1200},
+  }))],
   studio:{...studio(),surface:"natural",paint:original,
     blocks:[{type:"room",x:1600,y:3830,z:1000,w:5400,d:4400,h:3600,thickness:150,
       door:"-X",windows:true,roof:true,roofStyle:"gable",finish:"orange"}],
@@ -117,62 +120,51 @@ async function comparePixels(first) {
   console.log(comparison);
 }
 
-// A paired sample of one fine dab. Excludes the scheduler, worker transport,
-// admission, mesh, page and GPU. Never a release or device latency check.
-function measure() {
-  const a={...fixture,studio:undefined,edits:[peak]}, b=tools.protect(a);
-  const times=[[],[]];
-  let check=0;
-  for(let i=0;i<36;i++){
-    for(const index of (i%2?[0,1]:[1,0])){
-      const start=performance.now();
-      const r=index?b:a;
-      const top=fieldReader(r).top;
-      for(let j=-16;j<=16;j++)check+=top(-9200+j*250,-4500);
-      if(i>=6)times[index].push(performance.now()-start);
-    }
-  }
-  assert.ok(check>0);
-  return times.map((values,i)=>{
-    values.sort((a,b)=>a-b);
-    return {path:i?"protected":"legacy",medianMs:+values[15].toFixed(4),p95Ms:+values[28].toFixed(4)};
-  });
-}
-
-// A small stroke contained in one 8 m chunk. Include press, field and
-// meshing. Alternate order. Exclude transport, input and display time.
+// Each pair measures a fresh dab through mesh creation. Equal relief on
+// both paths. Same allocation and deterministic input for the two controls.
 async function measureDab() {
   const {meshChunk}=await import("../sites/forge/src/voxel/mc.ts");
-  const base=normalize({seed:initial,terrain:{heightMm:0}});
-  const stroke={...peak,radiusMm:1750,pointsMm:[[4000,4000,4000]],profile:{...peak.profile,height:700}};
   const deterministic=layerTools("?layers=1",()=>initial);
-  const key={cx:0,cy:0,cz:0},legacy=[],protectedTimes=[],deltas=[];
-  let expected;
-  for(let i=0;i<32;i++){
-    const pair=[];
-    for(const n of i%2?[0,1]:[1,0]){
-      const start=performance.now();
-      const edit=n?deterministic.begin(stroke):{...stroke};
-      const m=meshChunk(chunkField({...base,edits:[edit]},key),250,true);
-      pair[n]=performance.now()-start;
-      const bytes=digest(m.positions);
-      expected??=bytes;
-      assert.ok(m.indices.length>0);
-      assert.equal(bytes,expected);
-    }
-    if(i<8)continue;
-    legacy.push(pair[0]);
-    protectedTimes.push(pair[1]);
-    deltas.push(pair[1]-pair[0]);
-  }
+  let rng=4923;
+  const draw=()=>((rng=Math.imul(1664525,rng)+1013904223)>>>0)/4294967296;
   const stats=series=>{
     series.sort((a,b)=>a-b);
-    return {medianMs:+((series[11]+series[12])/2).toFixed(4),p95Ms:+series[22].toFixed(4)};
+    return {medianMs:+((series[199]+series[200])/2).toFixed(4),p95Ms:+series[379].toFixed(4)};
   };
-  console.table({legacy:stats(legacy),protected:stats(protectedTimes),pairedDelta:stats(deltas)});
+  for(const [name,key,x,z] of [["mountain",summit,-10600,-4500],["wood",{cx:1,cy:0,cz:-2},11500,-11500]]){
+    const stroke={...peak,id:21,radiusMm:1750,pointsMm:[[x,4000,z]],profile:{...peak.profile,height:700}};
+    const a=fixture,b=tools.protect(a);
+    const expected=digest(meshChunk(chunkField({...a,edits:[...a.edits,stroke]},key),250,true).positions);
+    assert.notEqual(expected,digest(meshChunk(chunkField(a,key),250,true).positions));
+    function run(enabled) {
+      const base=enabled?b:a;
+      const start=performance.now();
+      const edit=enabled?deterministic.begin(stroke):{...stroke};
+      const field=chunkField({...base,edits:[...base.edits,edit]},key);
+      const mesh=meshChunk(field,250,true);
+      const elapsed=performance.now()-start;
+      assert.equal(digest(mesh.positions),expected);
+      return elapsed;
+    }
+    const legacy=[],protectedTimes=[],deltas=[],controls=[];
+    const orders=()=>Array.from({length:400},(_,i)=>[i%2,draw()]).sort((a,b)=>a[1]-b[1]).map(r=>r[0]);
+    const trials=orders(),same=orders();
+    for(let i=-24;i<400;i++){
+      for(const control of draw()<.5?[false,true]:[true,false]){
+        const reverse=(control?same:trials)[i]??i%2;
+        const first=run(!control && !!reverse),second=run(!control && !reverse);
+        if(i<0)continue;
+        const left=reverse?second:first,right=reverse?first:second;
+        if(control)controls.push(right-left);
+        else { legacy.push(left);protectedTimes.push(right);deltas.push(right-left); }
+      }
+    }
+    console.log(name,"400 pairs each, 200 in either order");
+    console.table({legacy:stats(legacy),protected:stats(protectedTimes),pairedDelta:stats(deltas),legacyVsLegacy:stats(controls)});
+  }
 }
 
-async function pictures(dist,out,device,frames) {
+async function pictures(dist,out,device) {
   const { chromium }=await import("playwright-core");
   const { SEALED, GRAPHICS, fulfill }=await import("./lib.mjs");
   const { serveForge, origin, headset }=await import("./forge-seat-page.mjs");
@@ -180,6 +172,7 @@ async function pictures(dist,out,device,frames) {
   const path=label=>join(out,device+"-layers-"+label);
   const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
   const errors=[], results=[];
+  let firstHeights;
   try {
     const xr=device==="headset";
     const ctx=await browser.newContext({serviceWorkers:"block",viewport:{width:xr?1600:1280,height:900}});
@@ -192,120 +185,171 @@ async function pictures(dist,out,device,frames) {
     page.setDefaultTimeout(12000);
     page.on("pageerror",e=>errors.push(e.message));
     page.on("console",m=>{if(/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text()))errors.push(m.text().slice(0,400));});
-    const keys=[...new Set(frames.flatMap(f=>candidateChunks(f.view.world).map(keyOf)))];
-    const mount=async enabled=>{
-      await page.goto(origin+"/?recipe=/layers.json"+(enabled?"&layers=1":""));
-      await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"]);
-      if(xr) {
-        await page.evaluate(()=>window.__xr.position.set(0,1.6,0));
-        if(!await page.evaluate(()=>window.__nswpTest.state.xr==="presenting"))
-          await page.getByLabel("Forge workspace",{exact:true}).locator('[data-tool="VR"]').click();
-        await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
-      }
-      await page.evaluate(()=>{
-        const f=window.__forge.theForge();
-        f.kit.closeEditor?.();
-        if(!f.view.active)f.toggleView(true);
-      });
-      await page.waitForFunction(()=>{
-        const f=window.__forge.theForge();
-        return f.ready && f.view.active && !f.refining && !f.switching && !f.pending && !f.kit.crossingActive?.();
-      });
-      await page.evaluate(()=>{
-        const f=window.__forge.theForge();
-        let scene=f.group;
-        while(scene.parent)scene=scene.parent;
-        const old=scene.onAfterRender;
-        let done,sample;
-        window.summitPixels=()=>new Promise(resolve=>{sample=resolve;});
-        window.rendered=()=>new Promise(resolve=>{done=resolve;});
+    await page.goto(origin+"/?recipe=/layers.json&layers=1");
+    await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"]);
+    const dock=page.getByLabel("Forge workspace",{exact:true});
+    if(xr){
+      await page.evaluate(()=>window.__xr.position.set(0,1.6,0));
+      if(!await page.evaluate(()=>window.__nswpTest.state.xr==="presenting"))
+        await dock.locator('[data-tool="VR"]').click();
+      await page.waitForFunction(()=>window.__nswpTest.state.xr==="presenting");
+    }
+    await page.evaluate(()=>{
+      const f=window.__forge.theForge();
+      f.kit.closeEditor?.();
+      f.setMode("off");
+      if(!f.view.active)f.toggleView(true);
+      window.groundRows=()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="world-settings")
+        ?.items.filter(i=>i.id.startsWith("fg-access-layers-"))??[];
+      window.hasGround=id=>window.groundRows().some(row=>row.id==="fg-access-layers-"+id);
+    });
+    await page.waitForFunction(()=>{
+      const f=window.__forge.theForge();
+      return f.ready && f.view.active && !f.refining && !f.switching && !f.pending && !f.kit.crossingActive?.() && window.hasGround("new");
+    });
+    await page.evaluate(()=>{
+      const f=window.__forge.theForge(), g=f.group, b=f.blockout;
+      if(f.recipe().edits.length!==20)throw Error("Wrong trial world");
+      window.originalWorld=JSON.stringify(f.recipe());
+      // Freeze moving scenery only in this disposable tab. Compare the
+      // complete PNGs, including the edges of the table and both eyes.
+      for(const part of [b.wind,b.water,b.atmosphere,b.weather])part.update=()=>{};
+      f.view.stopArrival();
+      const q=g.quaternion.clone().setFromRotationMatrix(f.camera.matrixWorld);
+      const eye=g.position.clone().setFromMatrixPosition(f.camera.matrixWorld);
+      g.quaternion.copy(q);g.rotateX(.84);g.rotateY(-.16);
+      g.scale.setScalar(2.1/42);
+      g.position.copy(eye).add(eye.clone().set(0,0,-2).applyQuaternion(q))
+        .sub(eye.clone().set(0,4,-2).applyQuaternion(g.quaternion).multiplyScalar(g.scale.x));
+      g.updateMatrixWorld(true);
+      window.framesDone=n=>new Promise(resolve=>{
+        const scene=f.kit.scene,old=scene.onAfterRender;
         scene.onAfterRender=function(renderer,scene,camera,...rest){
           old.call(this,renderer,scene,camera,...rest);
           if(renderer.xr.isPresenting?camera!==renderer.xr.getCamera():renderer.getRenderTarget())return;
-          done?.(performance.now());done=undefined;
-          if(!sample)return;
-          const eye=camera.cameras?.[0]??camera,gl=renderer.getContext();
-          const point=f.group.localToWorld(f.group.position.clone().set(-9.2,5.2,-4.5)).project(eye);
-          const v=eye.viewport;
-          const x=Math.round((v?.x??0)+(point.x+1)*.5*(v?.z??gl.drawingBufferWidth))-8;
-          const y=Math.round((v?.y??0)+(point.y+1)*.5*(v?.w??gl.drawingBufferHeight))-8;
-          const rgba=new Uint8Array(16*16*4);
-          gl.readPixels(x,y,16,16,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
-          sample(Array.from(rgba));sample=undefined;
+          if(!--n){this.onAfterRender=old;resolve(true);}
         };
       });
+    });
+    const frames=n=>page.evaluate(n=>window.framesDone(n),n);
+    const press=async(id,n=1)=>assert.ok(await page.evaluate(({id,n})=>{
+      window.pressed=performance.now();
+      for(let i=0;i<n;i++)if(!window.__nswpTest.controls.run("fg-access-layers-"+id))return false;
+      return true;
+    },{id,n}),"World Settings · "+id);
+    const ready=async()=>{
+      await page.waitForFunction(()=>window.hasGround("take") && window.__forge.theForge().group.getObjectByName("Ground comparison")?.children.length);
+      await frames(1);
+      return page.evaluate(()=>performance.now()-window.pressed);
     };
-    async function shot(frame,enabled) {
-      const {label,summary,view}=frame, name=enabled?label:"off";
-      const world=enabled?view.world:fixture;
-      const wood=view.roots.wood;
-      const roots=enabled?{designs:view.roots.designs,rows:Array.from(view.roots.rows),
-        wood:wood && {...wood,data:Array.from(wood.data)}}:undefined;
-      const state=await page.evaluate(async ({keys,world,roots,chunk})=>{
-        const f=window.__forge.theForge(), g=f.group, b=f.blockout;
-        const before=JSON.stringify(f.recipe());
-        const start=performance.now();
-        const [probe]=await f.jobs.run(world,[chunk],true);
-        // A disposable drawing, never submitted to history or a save.
-        const answers=await f.jobs.run(world,keys);
-        f.draw(answers,false);
-        if (roots) {
-          if(roots.wood)roots.wood.data=Float32Array.from(roots.wood.data);
-          const work=b.planting.stagePlants({...roots,rows:Float64Array.from(roots.rows)},b.state.paint);
-          let step=work.next();
-          while(!step.done) { await window.rendered();step=work.next(); }
-          step.value();
-        }
-        const installed=performance.now();
-        f.view.stopArrival();
-        const q=g.quaternion.clone().setFromRotationMatrix(f.camera.matrixWorld);
-        const eye=g.position.clone().setFromMatrixPosition(f.camera.matrixWorld);
-        g.quaternion.copy(q);g.rotateX(.84);g.rotateY(-.16);
-        g.scale.setScalar(2.1/42);
-        g.position.copy(eye).add(eye.clone().set(0,0,-2).applyQuaternion(q))
-          .sub(eye.clone().set(0,4,-2).applyQuaternion(g.quaternion).multiplyScalar(g.scale.x));
-        g.updateMatrixWorld(true);
-        await window.rendered();
-        const t=await window.rendered(),end=await window.rendered();
-        const instances=b.planting.instances.map(p=>[p.kind,...p.matrix.elements.filter((_,i)=>i!==13)]);
-        const pixels=await window.summitPixels();
-        return {pixels,digest:probe.digest,unchanged:before===JSON.stringify(f.recipe()),instances,
-          ms:installed-start,frameInterval:end-t,draws:f.renderer.info.render.calls,triangles:f.renderer.info.render.triangles};
-      },{keys,world,roots,chunk:keyOf(summit)});
-      const {instances,pixels,...stats}=state;
-      await page.screenshot({path:path(name+".png")});
-      results.push({...summary,...stats,label:name,instanceHash:hash(instances),pixelHash:hash(pixels)});
-      assert.ok(new Set(pixels.filter((_,i)=>i%4===0)).size>1,"expected a shaded piece of the mountain");
-      assert.equal(stats.digest,summary.field,"terrain worker and protected CPU samples disagree. Check __forgeLayers");
-      assert.ok(stats.unchanged);
-      assert.equal(instances.length,summary.roots);
-      assert.equal(hash(instances),results[0].instanceHash,"different forest in the drawing");
+    const unmarked=()=>page.waitForFunction(()=>!window.__forge.theForge().group.getObjectByName("Hand work"));
+    async function shot(label,ms){
+      const data=await page.evaluate(()=>{
+        const f=window.__forge.theForge();
+        return {unchanged:window.originalWorld===JSON.stringify(f.recipe()),marked:!!f.group.getObjectByName("Hand work"),
+          heights:f.blockout.planting.instances.map(p=>p.matrix.elements[13]),
+          instances:f.blockout.planting.instances.map(p=>[p.kind,...p.matrix.elements.filter((_,i)=>i!==13)]),
+          rows:window.groundRows().map(r=>r.label),draws:f.renderer.info.render.calls};
+      });
+      const png=await page.screenshot({path:path(label+".png")});
+      const diff=await page.evaluate(async encoded=>{
+        const image=await createImageBitmap(new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],{type:"image/png"}));
+        const {width,height}=image,ctx=new OffscreenCanvas(width,height).getContext("2d");
+        ctx.drawImage(image,0,0);image.close();
+        const pixels=new Uint32Array(ctx.getImageData(0,0,width,height).data.buffer);
+        const before=window.beforePixels??=pixels;
+        if(before.length!==pixels.length || !pixels.some(p=>p!==pixels[0]))throw Error("Invalid picture");
+        // Count what an eye could see: more than 8 of 255 in any colour.
+        const a=new Uint8Array(before.buffer),b=new Uint8Array(pixels.buffer);
+        let changed=0;
+        for(let i=0;i<a.length;i+=4)
+          if(Math.abs(a[i]-b[i])>8||Math.abs(a[i+1]-b[i+1])>8||Math.abs(a[i+2]-b[i+2])>8)changed++;
+        return changed;
+      },png.toString("base64"));
+      const {instances,heights,...rest}=data,instanceHash=hash(instances);
+      firstHeights??=heights;
+      rest.treesMovedMm=Math.max(...heights.map((y,i)=>1000*Math.abs(y-firstHeights[i])));
+      results.push({label,ms,...rest,instanceHash,differentPixels:diff,picture:digest(png)});
+      assert.ok(data.unchanged,label+" changed the recipe");
+      assert.ok(instances.length>5 && instanceHash===results[0].instanceHash,label+" changed the wood");
       assert.deepEqual(errors,[]);
+      return diff;
     }
-    await mount(false);
-    await shot(frames[0],false);
-    await mount(true);
-    for(const frame of frames) await shot(frame,true);
-    const [off,on,second,third,back]=results;
-    assert.equal(off.pixelHash,on.pixelHash,"old mountain on first opening");
-    assert.equal(on.pixelHash,back.pixelHash,"mountain after the return");
-    assert.ok(second.pixelHash!==on.pixelHash || third.pixelHash!==on.pixelHash,"expected visible ground change");
+    await frames(6);
+    // Trees grow in and the page says a word or two after the first
+    // picture. Begin only once nothing has changed for three seconds.
+    for(let last="",same=0,i=0;same<4;i++) {
+      assert.ok(i<30,"The world never came to rest");
+      await page.waitForTimeout(750);
+      const now=digest(await page.screenshot());
+      same=now===last?same+1:0;last=now;
+    }
+    await shot("before");
+    await press("new");
+    const first=await ready();
+    await shot("marks",first);
+    assert.ok(results.at(-1).marked);
+    await unmarked();
+    assert.ok(await shot("new")>0);
+    await press("another",10);
+    const latest=await ready();
+    await unmarked();
+    const another=await shot("another",latest);
+    assert.ok(another>0);
+    assert.notEqual(results.at(-1).picture,results.at(-2).picture,"Another should change the picture");
+    await press("leave");
+    await page.waitForFunction(()=>window.hasGround("new")&&!window.__forge.theForge().group.getObjectByName("Ground comparison"));
+    await frames(5);
+    const mismatch=await shot("back");
+    // Show the line in the actual inspector, then follow it and leave it.
+    if(xr)await page.evaluate(()=>window.__nswpTest.controls.signal("show:world-settings"));
+    else await dock.locator('[data-tool="Settings"]').click();
+    const button=id=>page.getByLabel("Forge inspector",{exact:true}).locator('[data-id="fg-access-layers-'+id+'"]');
+    if(xr){
+      await frames(3);
+      assert.ok(await page.evaluate(()=>window.__nswpTest.console.pressLabelled("Try new ground")));
+    }else await button("new").click();
+    await ready();
+    for(let i=0;i<3 && !await page.evaluate(()=>window.hasGround("issue-0"));i++){
+      await press("another");
+      await ready();
+    }
+    assert.ok(await page.evaluate(()=>window.hasGround("issue-0")),"No conflict to inspect");
+    if(!xr)await button("issue-0").scrollIntoViewIfNeeded();
+    await frames(3);
+    await shot("conflict");
+    if(xr)assert.ok(await page.evaluate(()=>{
+      const label=window.groundRows().find(r=>r.id.endsWith("-issue-0")).label;
+      const wrist=window.__nswpTest.console;
+      return !!wrist.sheet.whereIs(label) && wrist.pressLabelled(label);
+    }),"First warning must be visible on the wrist");
+    else await button("issue-0").click();
+    await page.waitForFunction(()=>window.hasGround("stay"));
+    await press("stay");
+    await press("take");
+    await page.waitForFunction(()=>window.hasGround("undo"));
+    await press("undo");
+    await page.waitForFunction(()=>window.hasGround("new")&&!window.__forge.theForge().group.getObjectByName("Ground comparison"));
+    assert.ok(mismatch<400,"Go back must look the same");
+    assert.ok(results.find(r=>r.label==="back").treesMovedMm<1,"Go back must put every tree back");
+    assert.deepEqual(errors,[]);
+    console.table(results.map(({label,ms,differentPixels,treesMovedMm})=>({label,ms,differentPixels,treesMovedMm})));
   } finally {
     writeFileSync(path("results.json"),JSON.stringify({device,results,errors},null,2));
     await browser.close();
   }
 }
 
-const [dist,out,device,part]=process.argv.slice(2);
+const [dist,out,device]=process.argv.slice(2);
 if(dist==="--measure") {
   const frames=compare();
   console.table(frames.map(f=>f.summary));
   await comparePixels(frames[0].view);
-  console.table(measure());
+
   await measureDab();
 } else {
-  assert.ok(dist && out && ["desk","headset"].includes(device) && part==="layers","Give <dist> <out> desk|headset layers");
-  const timeout=setTimeout(()=>{console.error("layers exceeded 59 s");process.exit(2);},59000);
-  try { await pictures(resolve(dist),resolve(out),device,compare()); }
+  assert.ok(dist && out && ["desk","headset"].includes(device),"Give <dist> <out> desk|headset");
+  const timeout=setTimeout(()=>{console.error("layers exceeded 90 s");process.exit(2);},90000);
+  try { await pictures(resolve(dist),resolve(out),device); }
   finally { clearTimeout(timeout); }
 }

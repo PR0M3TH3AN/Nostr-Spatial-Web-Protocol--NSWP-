@@ -1,7 +1,7 @@
 import type { UiAction } from "nswp-sdk/ui";
 import type { Recipe } from "./voxel/recipe.js";
 import { layerTools } from "./layers-seeds.js";
-import { layerEyes, layerNames, suggested, type LayerName } from "./layers-list.js";
+import { layerEyes, layerNames, type LayerName } from "./layers-list.js";
 import type { Ground, HeightChoice, LayerView, Place, Target } from "./layers-ground.js";
 import type { GroundJob, GroundResult } from "./layers-worker.js";
 
@@ -9,7 +9,10 @@ type Host = {
   // A single local, editable revision. Dispose this panel on world change.
   source(): Recipe;
   selected(): readonly Target[];
-  show(view: LayerView | undefined, hidden: ReadonlySet<LayerName>): void;
+  show(view: LayerView | undefined, hidden: ReadonlySet<LayerName>, original?:LayerView): void;
+  prepare?(view:LayerView, valid:()=>boolean):Promise<void>;
+  start?(): boolean;
+  finish?():void;
   point(at: Place): void;
   refresh(): void;
   say(words:string): void;
@@ -44,96 +47,145 @@ export function layerPanel(search:string, host:Host) {
   let current: LayerView | undefined, draft: GroundResult | undefined;
   let last: { view?:LayerView } | undefined;
   let ground:Ground | undefined, choices = new Map<string,HeightChoice>();
-  let busy = false, gone = false, issue = 0, place = 0;
+  let original:LayerView|undefined, focus:Place|undefined;
+  let running=false, busy=false, gone=false, more=false, turn=0;
   const valid = () => !gone && source===host.source();
   const display = () => {
-    host.show(draft?.preview.view ?? current,new Set(hidden));
+    host.show(draft?.preview.view ?? current,new Set(hidden),original);
     eyes.show(hidden);
     host.refresh();
   };
   const canEdit = (layer:LayerName) => valid() && !busy && !draft && !locked.has(layer);
   const concerns = () => draft?.preview.concerns ?? [];
-  async function preview(pick:Ground, modes = new Map<string,HeightChoice>()) {
-    if (!valid() || busy || locked.has("Ground")) return;
+  // One running job and at most one replacement. Each press chooses a
+  // number immediately. A stale answer never reaches the scene.
+  type Request={pick:Ground;modes:Map<string,HeightChoice>;ticket:number};
+  let pending:Request|undefined;
+  const pop=()=>{const job=pending;pending=undefined;return job;};
+  async function preview(pick:Ground,modes=new Map<string,HeightChoice>()) {
+    if(!valid()||locked.has("Ground"))return;
+    if(!busy&&!draft&&host.start?.()===false)return;
+    pending={pick,modes,ticket:++turn};
     busy=true;
+    if(running){host.refresh();return;}
+    running=true;
+    if(focus)host.finish?.();
+    focus=undefined;
     host.refresh();
     try {
-      const result = await (host.review ?? workerReview)({
-        layers:1,source:draft?.before ?? current ?? source,ground:pick,choices:modes,locked:new Set(locked),
-      });
-      if (!valid()) return;
-      draft=result;
-      ground=pick;
-      choices=modes;
-      issue=place=0;
-      display();
-    } catch(e) {
-      if (valid()) host.say((e as Error).message);
+      for(let job=pop();job && valid();job=pop()) {
+        const {ticket,pick,modes}=job;
+        const latest=()=>valid() && turn===ticket;
+        try {
+          const result=await (host.review??workerReview)({
+            layers:1,source:current??original??source,ground:pick,choices:modes,locked:new Set(locked),
+          });
+          if(!valid())return;
+          original??=result.before;
+          if(!latest())continue;
+          await host.prepare?.(result.preview.view,latest);
+          if(!latest())continue;
+          draft=result;
+          ground=pick;
+          choices=modes;
+          display();
+        } catch {
+          if(latest())host.say("Couldn't show that ground. Your work is unchanged.");
+        }
+      }
     } finally {
-      busy=false;
-      if (valid()) host.refresh();
+      running=busy=false;
+      if(valid()){
+        if(!draft)host.finish?.();
+        host.refresh();
+      }
     }
   }
-  const choose = async (mode:HeightChoice) => {
-    if (!draft || !ground) return;
-    const selection=host.selected();
-    if (!selection.length) return host.say("Point at something first.");
+  function selection(){
+    return focus?.target?[focus.target]:host.selected();
+  }
+  async function choose(mode:HeightChoice) {
+    if(!draft||!ground)return;
     const next=new Map(choices);
-    for (const item of selection) {
-      if (locked.has(item.layer)) return host.say("Unlock "+item.layer+" first.");
+    for(const item of selection()){
+      if(locked.has(item.layer))return host.say("Unlock "+item.layer+" first.");
       next.set(item.id,mode);
     }
+    if(!selection().length)return host.say("Choose something first.");
     await preview(ground,next);
-  };
+  }
   function row(id:string,label:UiAction["label"],act:UiAction["act"],when:()=>boolean,extra:Partial<UiAction>={}) {
-    actions.push({id:"fg-layers-"+id,label,section:"Layers",hidden:()=>!valid() || !when(),
-      act:()=>{if(valid() && when()) return act();},...extra});
+    actions.push({id:"fg-layers-"+id,label,section:"Layers",hidden:()=>!valid()||!when(),
+      act:()=>{if(valid()&&when())return act();},...extra});
   }
-  const home=()=>!busy && !draft, reviewing=()=>!busy && !!draft;
-  for (const layer of layerNames) {
-    const name=layer.toLowerCase();
-    row(name+"-eye",()=> (hidden.has(layer)?"👁 Show ":"👁 Hide ")+layer,()=>{
-      if (hidden.has(layer)) hidden.delete(layer); else hidden.add(layer);
-      display();
-    },home,{on:()=>!hidden.has(layer)});
-    row(name+"-lock",()=> (locked.has(layer)?"🔒 Unlock ":"🔓 Lock ")+layer,()=>{
-      if (locked.has(layer)) locked.delete(layer); else locked.add(layer);
-      host.refresh();
-    },home,{on:()=>locked.has(layer)});
+  const home=()=>!busy&&!draft&&!more, reviewing=()=>!busy&&!!draft;
+  const another=()=>preview({seed:tools.draw()},draft?new Map(choices):new Map());
+  function finish(){
+    ++turn;
+    busy=false;
+    pending=draft=focus=undefined;
+    host.finish?.();
+    display();
   }
-  row("note","Changes to layers last for this visit.",()=>{},home,{kind:"line"});
-  row("new","New ground",()=>preview({seed:tools.draw()}),()=>canEdit("Ground"));
-  row("busy","Checking the ground…",()=>{},()=>busy,{kind:"line"});
-  row("issue",()=>concerns()[issue]?.words ?? "No problems found in the places checked",()=>{},reviewing,{kind:"line"});
-  row("show","Show me",()=>{
-    const group=concerns()[issue]!;
-    host.point(group.places[place]!);
-    place=(place+1)%group.places.length;
-  },()=>reviewing() && !!concerns().length);
-  row("next",()=> "Next · "+(issue+1)+" of "+concerns().length,()=>{
-    issue=(issue+1)%concerns().length;
-    place=0;
-    host.refresh();
-  },()=>reviewing() && concerns().length>1);
-  function selectedMode(mode:HeightChoice) {
-    if (!draft) return false;
-    const selection=host.selected();
-    return !!selection.length && selection.every(({id,layer,soil})=>
-      (locked.has(layer) ? "stay" : draft!.preview.view.heights.get(id) ?? suggested(id,soil))===mode);
-  }
-  row("stay","Stay at this height",()=>choose("stay"),reviewing,{on:()=>selectedMode("stay")});
-  row("follow","Follow the ground",()=>choose("follow"),reviewing,{on:()=>selectedMode("follow")});
-  row("take","Take it",()=>{
+  row("new","Try new ground",another,()=>home()&&!hidden.has("Ground")&&canEdit("Ground"),{tone:"primary"});
+  row("closed",()=>hidden.has("Ground")?"Show Ground in Layers to try new hills.":"Unlock Ground in Layers to try new hills.",
+    ()=>{},()=>home()&&(hidden.has("Ground")||locked.has("Ground")),{kind:"line"});
+  row("another","Another",another,()=>busy||!!draft);
+  row("take","Keep this",()=>{
     last={view:current};
     current=draft!.preview.view;
-    draft=undefined;
-    display();
+    finish();
   },reviewing,{tone:"primary"});
-  row("leave","Leave it",()=>{ draft=undefined; display(); },reviewing);
-  row("undo","Undo",()=>{ current=last!.view; last=undefined; display(); },()=>home() && !!last);
-  return {actions,canEdit,preview,attach:eyes.attach,dispose(){
-    gone=true;
-    draft=current=last=undefined;
-    eyes.show(new Set());
-  }};
+  row("leave","Go back",finish,()=>busy||!!draft);
+  row("busy","Checking the ground…",()=>{},()=>busy,{kind:"line"});
+  function undo(){
+    if(!valid())return false;
+    if(!draft&&!busy){
+      if(!last)return false;
+      current=last.view;
+      last=undefined;
+    }
+    finish();
+    return true;
+  }
+  row("undo","Undo",()=>{undo();},()=>home()&&!!last);
+
+  function where(p:Place){
+    const z=p.z<-2000?"north":p.z>2000?"south":"";
+    const x=p.x<-2000?"west":p.x>2000?"east":"";
+    return z+x||"centre";
+  }
+  for(let i=0;i<3;i++){
+    let place=0;
+    row("issue-"+i,()=>{
+      const issue=concerns()[i];
+      return issue?issue.words+" · "+where(issue.places[place%issue.places.length]!):"";
+    },()=>{
+      const places=concerns()[i]!.places;
+      focus=places[place++%places.length]!;
+      host.point(focus);
+      host.refresh();
+    },()=>reviewing()&&!!concerns()[i]&&!focus);
+  }
+  row("follow","Lift it with the ground",()=>choose("follow"),()=>reviewing()&&!!focus?.target);
+  row("stay","Leave it",()=>{host.finish?.();focus=undefined;host.refresh();},()=>reviewing()&&!!focus);
+  row("note","For this visit. Editing or leaving the table ends the preview.",()=>{},()=>!!current||!!draft,{kind:"line"});
+  row("layers","Layers",()=>{more=true;host.refresh();},home);
+  row("title","Layers · Locks hold things in place while you try new ground.",()=>{},()=>more,{kind:"line"});
+  row("back","‹ Ground",()=>{more=false;host.refresh();},()=>more);
+  for(const layer of layerNames){
+    const name=layer.toLowerCase();
+    row(name+"-eye",()=> (hidden.has(layer)?"👁 Show ":"👁 Hide ")+layer,()=>{
+      if(hidden.has(layer))hidden.delete(layer);else hidden.add(layer);
+      display();
+    },()=>more,{on:()=>!hidden.has(layer)});
+    row(name+"-lock",()=> (locked.has(layer)?"🔒 Unlock ":"🔓 Lock ")+layer,()=>{
+      if(locked.has(layer))locked.delete(layer);else locked.add(layer);
+      host.refresh();
+    },()=>more,{on:()=>locked.has(layer)});
+  }
+  return {actions,canEdit,preview,undo,attach:eyes.attach,
+    get canUndo(){return !!last||!!draft||busy;},
+    restore(){hidden.clear();current=last=undefined;finish();},get active(){return busy||!!draft||!!current||!!hidden.size;},
+    dispose(){gone=true;turn++;pending=draft=current=last=original=undefined;eyes.show(new Set());}};
 }

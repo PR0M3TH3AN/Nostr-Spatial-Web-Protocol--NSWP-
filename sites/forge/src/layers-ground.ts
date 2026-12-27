@@ -14,7 +14,7 @@ import { suggested, type LayerName } from "./layers-list.js";
 export type { LayerName } from "./layers-list.js";
 export type HeightChoice = "stay" | "follow";
 export type Target = { layer: LayerName; id: string; soil?:boolean };
-export type Place = { x:number; z:number };
+export type Place = { x:number; z:number; target?:Target; y?:number };
 export type Concern = { words:string; places:Place[] };
 export type Ground = Pick<Recipe,"seed"> & { heightMm?:number };
 export type LayerView = {
@@ -160,9 +160,10 @@ export function reviewGround(before: LayerView, ground: Ground, choices: Readonl
   }
   const wet = (x:number,z:number,y:number) => waterHeight(plan,x,z)>y+30;
   const groups = new Map<string,Place[]>();
-  function warn(words:string,x:number,z:number) {
+  function warn(words:string,x:number,z:number,target?:Target) {
     const places = groups.get(words) ?? [];
-    places.push({x,z});
+    const y=top(x,z);
+    places.push({x,z,target,y:Number.isFinite(y)?y:undefined});
     groups.set(words,places);
   }
   const roots = before.roots && {...before.roots,rows:before.roots.rows.slice()};
@@ -181,9 +182,10 @@ export function reviewGround(before: LayerView, ground: Ground, choices: Readonl
         a[k+10] = original[k+10]! + shift;
       }
       const root = Math.round(a[k+2]!*1000);
-      if (wet(x,z,root)) warn(isLow(roots.designs[a[k]!]!.kind) ? "plants under water" : "trees under water",x,z);
+      const plant={layer:"Plants" as const,id:"plant:"+k/rootStride};
+      if (wet(x,z,root)) warn(isLow(roots.designs[a[k]!]!.kind) ? "plants under water" : "trees under water",x,z,plant);
       else if (!Number.isFinite(y) || Math.abs(root-y)>300 && Math.abs(root-y)>Math.abs(Math.round(before.roots!.rows[k+2]!*1000)-first))
-        warn("plants away from the ground",x,z);
+        warn("plants away from the ground",x,z,plant);
     }
   }
   if (pending.size) throw Error("This selection has changed. Choose again.");
@@ -191,29 +193,42 @@ export function reviewGround(before: LayerView, ground: Ground, choices: Readonl
     if (cut.op!=="dig" || cut.profile) continue;
     for (const [x,y,z] of cut.pointsMm) {
       if (was(x,y,z)>0 && field(x,y,z)<=0) {
-        warn("The way through is blocked here",x,z);
+        warn("The way through is blocked here",x,z,{layer:"Sculpting",id:"stroke:"+cut.id});
         break;
       }
       if (was.top(x,z)>y+250 && top(x,z)<=y+250) {
-        warn("The cave opens to the sky here",x,z);
+        warn("The cave opens to the sky here",x,z,{layer:"Sculpting",id:"stroke:"+cut.id});
         break;
       }
     }
   }
-  s?.zones?.forEach(p=>{
-    if (top(p.x,p.z)>=p.y+p.h) warn("The ground covers a game area here",p.x,p.z);
+  s?.zones?.forEach((p,i)=>{
+    const door=p.kind==="door"||p.kind==="portal"||p.kind==="bitportal";
+    if (top(p.x,p.z)>=p.y+(door?300:p.h)) warn(door?"Ground blocks the door":"The ground covers a game area here",
+      p.x,p.z,{layer:"Game",id:"zone:"+i});
   });
-  s?.blocks.forEach(b=>{
+  s?.blocks.forEach((b,i)=>{
+    const room:Target={layer:"Buildings",id:"block:"+i};
     const {x,z}=centre(b), y=top(x,z), floor=b.y-(b.steps??b.base??50);
-    if (wet(x,z,floor)) warn("Water reaches the floor here",x,z);
-    else if (!Number.isFinite(y) || y<floor-300) warn("The floor hangs above the ground here",x,z);
-    else if (y>floor+300) warn("The ground comes through the floor here",x,z);
+    if(b.type==="room") {
+      const face=b.door??"+Z";
+      const door=toPlan(b.frame,b.x+(face==="-X"?0:face==="+X"?b.w:b.w/2),
+        b.z+(face==="-Z"?0:face==="+Z"?b.d:b.d/2));
+      const u=Math.round(door.x),v=Math.round(door.z);
+      if(top(u,v)>b.y+300){
+        warn("Ground blocks the door",u,v,room);
+        return;
+      }
+    }
+    if (wet(x,z,floor)) warn("Water reaches the floor here",x,z,room);
+    else if (!Number.isFinite(y) || y<floor-300) warn("The floor hangs above the ground here",x,z,room);
+    else if (y>floor+300) warn("The ground comes through the floor here",x,z,room);
   });
-  for (const m of render.studio?.marks??[]) {
+  for (const [i,m] of (render.studio?.marks??[]).entries()) {
     if (m.kind==="river" || m.kind==="pond") {
       for (const [x,z,h] of m.points) {
-        if (top(x,z)>h+50) { warn("The water is covered here",x,z); break; }
-        if (top(x,z)<h-(m.depth??350)-600) { warn("The water hangs above the ground here",x,z); break; }
+        if (top(x,z)>h+50) { warn("The water is covered here",x,z,{layer:"Water",id:"mark:"+i}); break; }
+        if (top(x,z)<h-(m.depth??350)-600) { warn("The water hangs above the ground here",x,z,{layer:"Water",id:"mark:"+i}); break; }
       }
     }
     if (m.kind!=="road") continue;
@@ -244,5 +259,8 @@ export function reviewGround(before: LayerView, ground: Ground, choices: Readonl
     words:/^(trees|plants) /.test(words) ? places.length+" "+(places.length===1 ? words.replace("s "," ") : words) : words,
     places,
   }));
+  const rank=(c:Concern)=>c.words==="Ground blocks the door"?0:
+    c.places[0]!.target?.layer==="Buildings"?1:c.places[0]!.target?.layer==="Water"?2:c.places[0]!.target?3:4;
+  concerns.sort((a,b)=>rank(a)-rank(b));
   return {view:{world,roots,soil,originalRows:before.originalRows,heights,held,reaches}, concerns};
 }

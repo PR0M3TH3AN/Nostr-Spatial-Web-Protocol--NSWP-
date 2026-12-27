@@ -86,6 +86,7 @@ it("shares eye, lock, Show me, leave, accept and one Undo across action callers"
   })!;
   const press=(id:string)=>panel.actions.find(a=>a.id==="fg-layers-"+id)!.act();
   expect(panel.actions.filter(a=>a.id.endsWith("-eye"))).toHaveLength(6);
+  await press("layers");
   const water={visible:true}, streamed={visible:true}, wood={visible:true};
   panel.attach("Water",water);
   panel.attach("Plants",wood);
@@ -101,14 +102,16 @@ it("shares eye, lock, Show me, leave, accept and one Undo across action callers"
   await panel.preview({seed:4});
   expect(shown).toBeUndefined();
   await press("ground-lock");
+  await press("back");
   await panel.preview({seed:4,heightMm:15000});
-  await press("show");
+  await press("issue-0");
   expect(points.length).toBe(1);
-  const active=(id:string)=>panel.actions.find(a=>a.id==="fg-layers-"+id)!.on!();
-  expect(active("follow")).toBe(true);
+  expect(points[0]!.target?.layer).toBe("Buildings");
   await press("stay");
-  expect(active("stay")).toBe(true);
-  expect(shown!.roots!.rows[2]).toBe(4);
+  expect(shown!.world.studio!.blocks[0]!.y).toBe(4200);
+  await press("issue-0");
+  await press("follow");
+  expect(shown!.world.studio!.blocks[0]!.y).not.toBe(4200);
   await press("leave");
   expect(shown).toBeUndefined();
   await panel.preview({seed:4,heightMm:15000});
@@ -175,4 +178,51 @@ it("moves connected rooms together and refuses an ambiguous or stale selection",
   expect(()=>reviewGround(original,{seed:4},new Map([["block:2","follow"]]),new Set()))
     .toThrow(/changed/);
   expect(original.world.studio).toEqual(source.studio);
+});
+
+it("accepts ten rapid requests, shows the last and keeps the first ground for Back",async()=>{
+  const r=plot(), bytes=recipeText(r),shown:(number|undefined)[]=[],asked:number[]=[];
+  let release!:()=>void;
+  const wait=new Promise<void>(ok=>release=ok);
+  const panel=layerPanel("?layers=1",{
+    source:()=>r,selected:()=>[],point(){},show:v=>shown.push(v?.world.seed),refresh(){},say(s){throw Error(s);},
+    review:async job=>{asked.push(job.ground.seed);await wait;return checkGround(job);},
+  })!;
+  const action=(id:string)=>panel.actions.find(a=>a.id==="fg-layers-"+id)!;
+  const first=action("new").act();
+  for(let i=0;i<10;i++){
+    expect(action("another").hidden!()).toBe(false);
+    void action("another").act();
+  }
+  expect(asked).toHaveLength(1);
+  release();
+  await first;
+  expect(asked).toHaveLength(2);
+  expect(shown).toEqual([asked[1]]);
+  await action("leave").act();
+  expect(shown.at(-1)).toBeUndefined();
+  const cancelled=action("new").act();
+  await action("leave").act();
+  expect(action("new").hidden!()).toBe(false);
+  await cancelled;
+  expect(shown.at(-1)).toBeUndefined();
+  expect(recipeText(r)).toBe(bytes);
+});
+
+it("shows the door first when the new hillside covers its sill and can carry it uphill",()=>{
+  const door={kind:"door",id:"0123456789ab",level:"woodland",channel:1,yaw:0,x:0,z:0,
+    y:4000,w:1500,h:2600,d:200};
+  const source=normalize({seed:23,terrain:{heightMm:0},studio:{...studio(),zones:[door]}});
+  const first=captureLayers(source,tools);
+  const next={seed:2,heightMm:10000};
+  const check=reviewGround(first,next,new Map(),new Set());
+  expect(check.concerns[0]?.words).toBe("Ground blocks the door");
+  const target=check.concerns[0]!.places[0]!.target!;
+  expect(target).toEqual({id:"zone:0",layer:"Game"});
+  const lifted=reviewGround(first,next,new Map([[target.id,"follow"]]),new Set());
+  const moved=lifted.view.world.studio!.zones![0]!;
+  expect(moved.y).toBeGreaterThan(door.y);
+  expect({...moved,y:door.y}).toEqual(door);
+  expect(lifted.concerns.map(c=>c.words)).not.toContain("Ground blocks the door");
+  expect(source.studio!.zones![0]).toEqual(door);
 });

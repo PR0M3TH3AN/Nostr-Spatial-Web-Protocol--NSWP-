@@ -1,5 +1,8 @@
 import { captureLayers, reviewGround, type Ground, type HeightChoice, type LayerName, type LayerView, type Review } from "./layers-ground.js";
-import { layersBuild, protect } from "./layers-seeds.js";
+import { model } from "./landscape-model.js";
+import { startLayers } from "./layers-start.js";
+import type { PlaceRequest } from "./layers-new.js";
+import { layersBuild, protect, layerTools } from "./layers-seeds.js";
 import type { Recipe } from "./voxel/recipe.js";
 
 export type GroundJob = {
@@ -18,8 +21,16 @@ export function checkGround(job: GroundJob): GroundResult {
 }
 
 if (typeof self!=="undefined" && typeof document==="undefined") {
-  self.onmessage = ({data}: MessageEvent<GroundJob>)=>{
+  self.onmessage = ({data}: MessageEvent<GroundJob|PlaceRequest>)=>{
     try {
+      if ("settings" in data) {
+        const tools=layerTools("layers="+data.layers);
+        if (!tools) throw Error("Layers are unavailable.");
+        const recipe=data.placed??startLayers(tools,...data.settings).place();
+        const frame=model(recipe,data.turn,data.tilt,840,128);
+        self.postMessage({recipe,frame},{transfer:[frame.pixels.buffer]});
+        return;
+      }
       const result=checkGround(data);
       // This worker has finished with its own copies. A repeated answer
       // may share the same original rows and shade map with its preview.
