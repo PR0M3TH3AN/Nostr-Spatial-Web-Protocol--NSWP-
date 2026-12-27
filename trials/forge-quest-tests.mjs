@@ -98,6 +98,14 @@ try {
   const shown = async (section) => { await ev((s) => window.__nswpTest.controls.signal("show:" + s), section); await wrist(); await page.waitForTimeout(1200); };
   // As a hand does it: the ray on the menu and the stick down, until this row stands there.
   const scroll = async (label, from) => {
+    if(from==="Save as"){
+      await ev(()=>{
+        const c=window.__nswpTest.controls;
+        const more=c.view().sections.find(s=>s.id==="my-worlds")?.items.find(i=>i.id==="fg-worlds-more");
+        if(more&&!more.on)c.run(more.id);
+      });
+      await page.waitForTimeout(400);
+    }
     await aim(from); const stick = (y) => ev((y) => window.__xr.controllers.right.updateAxes("thumbstick", 0, y), y);
     await stick(.6); const there = await until(() => ev((l) => !!window.__nswpTest.console.sheet.whereIs(l), label), 8000); await page.waitForTimeout(250); await stick(0);
     check("scrolled to: " + label, !!there);

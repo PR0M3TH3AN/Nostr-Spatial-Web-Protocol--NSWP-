@@ -97,7 +97,7 @@ function plants(input:Plant[]|undefined,half:number){
     if(isLow(kind)) grass++; else trees++;
     if(detached!==undefined&&(detached!==true||!form))throw Error("Invalid detached plant.");
     if(form!==undefined&&++unique>specimenLimit)throw Error("Up to eight unique plants per world.");
-    if((origin!==undefined || lift!==undefined || turn!==undefined) && !form)throw Error("Select one plant before posing it.");
+    if((origin!==undefined || (lift!==undefined && lift!==0) || (turn!==undefined && turn!==0)) && !form)throw Error("Select one plant before posing it.");
     if(origin!==undefined && (!Array.isArray(origin)||origin.length!==2))throw Error("Invalid plant origin.");
     return {kind,...(origin?{origin:[n(origin[0],-half,half),n(origin[1],-half,half)] as [number,number]}:{}),
       ...(lift!==undefined&&lift!==0?{lift:n(lift,-5000,5000)}:{}),

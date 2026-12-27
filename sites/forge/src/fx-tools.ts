@@ -1,3 +1,5 @@
+import {allows} from "./transform-handles.js";
+import {transformEffect,effectAxes,resizeCopy} from "./transform-selection.js";
 import {transformPad} from "./transform-pad.js";
 import { traceLabel } from "./play-rules.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -212,6 +214,7 @@ export function effectTools(
     },
   });
   let propIndex = -1;
+  fx.propSelection=()=>tab==="Rigging"?propIndex:fx.poseIndex;
   row(
     "save-stamp",
     () => "Capture " + (cur().studioBody ? "physics" : cur().kind) + " in kit",
@@ -372,21 +375,11 @@ export function effectTools(
         return axis !== (angle === undefined ? "y" : angle % 1800 === 0 ? "z" : "x");
       },
     );
-  transformPad(add,"fx",()=>!open()||tab!=="Place"||fx.selected<0||!!cur().studioBody||!!cur().studioFace,()=>c.add(),{
-    allow:op=>{
-      const p=cur();
-      if(op==="rotate")return !["Lamp","Probe","Emitter","Paint"].includes(p.kind);
-      if(op==="scale")return p.kind!=="Emitter";
-      if(!p.support)return true;
-      return op!==(p.wallAngle===undefined?"y":p.wallAngle%1800===0?"z":"x");
-    },
-    move:(axis,mm)=>edit({[axis]:cur()[axis]+mm}),
-    rotate:deg=>edit({yaw:(cur().yaw+deg+360)%360}),
-    scale:factor=>{
-      const p=cur();
-      return edit({w:Math.round(p.w*factor),...(!emitter()?{h:Math.round(p.h*factor)}:{}),
-        ...(!emitter()&&!["Lamp","Glass"].includes(p.kind)?{d:Math.round(p.d*factor)}:{})});
-    }
+  transformPad(add,"fx",()=>!open()||tab!=="Place"||fx.selected<0||!!cur().studioBody||!effectAxes(cur()),()=>c.add(),{
+    allow:op=>allows(effectAxes(cur()),op==="rotate"?"turn":op==="scale"?"size":op),
+    move:(axis,mm)=>change(s=>transformEffect(s.effects![fx.selected],axis,mm)),
+    rotate:deg=>change(s=>transformEffect(s.effects![fx.selected],"turn",deg)),
+    scale:factor=>change(s=>transformEffect(s.effects![fx.selected],"size",factor))
   });
   group = "Rigging";
   const placements = () => (b.state.models ?? []).flatMap(a => a.poses);
@@ -413,8 +406,11 @@ export function effectTools(
       pose.yaw=(pose.yaw+degrees+360)%360;
     }),
     scale:factor=>change(s=>{
-      const pose=s.models!.flatMap(m=>m.poses)[propIndex];
-      pose.scale=Math.round(pose.scale*factor);
+      let slot=propIndex;
+      for(const [index,asset] of s.models!.entries()){
+        if(slot<asset.poses.length)return resizeCopy(s,index,slot,factor);
+        slot-=asset.poses.length;
+      }
     })
   });
   row("loose", () => bodyFor(selectedProp()) >= 0 ? "Make fixed" : "Make loose prop", async () => {

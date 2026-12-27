@@ -35,6 +35,7 @@ export const text = (v: unknown) => JSON.stringify(v, (_, o) => (o && typeof o =
 
 const equal = (a: unknown, b: unknown) => a === b || (typeof a === "object" && typeof b === "object" && text(a) === text(b));
 export function same(a: Content, b: Content) {
+  if (a === b) return true;
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => equal(a[k], b[k]));
 }

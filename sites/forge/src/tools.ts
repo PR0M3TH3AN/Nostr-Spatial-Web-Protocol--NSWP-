@@ -1,3 +1,4 @@
+import {transformBlock} from "./transform-selection.js";
 import {transformPad} from "./transform-pad.js";
 import {calm as baseWind} from "./wind-settings.js";
 import {stoneTypes} from "./voxel/studio.js";
@@ -36,7 +37,7 @@ import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
-import { rotate, translate } from "./voxel/frame.js";
+import { rotate } from "./voxel/frame.js";
 import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
@@ -177,16 +178,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     const tab = section;
     const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
     transformPad(add,tab,hidden,()=>c.add(),{
-      ...(!isLight?{rotate:(deg:number)=>change(s=>{
-        const i=b.pick!.index;
-        rotate(s,i,((s.blocks[i].frame?.angle??0)+deg*100+36000)%36000);
-      })}:{}),
-      allow:op=>op==="rotate"||isLight||!b.selectedBlock?.sketch,
+      ...(!isLight?{rotate:(deg:number)=>change(s=>transformBlock(s,b.pick!.index,"turn",deg))}:{}),
       scale:factor=>change(s=>{
         const i=b.pick!.index;
         if(isLight){s.lights[i].range=Math.round(s.lights[i].range*factor);return;}
-        const block=s.blocks[i];
-        resize(s,i,{...block,w:Math.round(block.w*factor),h:Math.round(block.h*factor),d:Math.round(block.d*factor)});
+        transformBlock(s,i,"size",factor);
       })
     });
     for (const [axis, name] of [
@@ -201,25 +197,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           label: () => "Move " + name + (d < 0 ? " −" : " +") + metres(b.snap),
           act: () =>
             change((s) => {
-              const o = (isLight ? s.lights : s.blocks)[b.pick!.index];
-              const delta = d * b.snap;
-              if ("type" in o && axis !== "y") {
-                translate(s,b.pick!.index,axis === "x" ? delta : 0,axis === "z" ? delta : 0);
-                return;
-              }
-              if (!("type" in o) && axis==="y" && o.aboveSoil!==undefined) o.aboveSoil+=delta;
-              o[axis] += delta;
-              if ("type" in o && axis === "y" && o.type === "room") {
-                // Keep the base and bottom landing fixed when raising a room.
-                if (o.base) {
-                  o.base += delta;
-                  if (o.base <= o.thickness) delete o.base;
-                }
-                if (o.steps) {
-                  o.steps += delta;
-                  if (o.steps < 100) delete o.steps;
-                }
-              }
+              const delta = d * b.snap, i=b.pick!.index;
+              if(!isLight)return transformBlock(s,i,axis,delta);
+              const light=s.lights[i];
+              if(axis==="y"&&light.aboveSoil!==undefined)light.aboveSoil+=delta;
+              light[axis]+=delta;
             }),
         });
       }

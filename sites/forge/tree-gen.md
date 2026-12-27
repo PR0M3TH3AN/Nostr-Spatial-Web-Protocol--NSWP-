@@ -31,7 +31,18 @@ Use local copies only. This review branch supports experimental formats 27 throu
 - **Season & wind · World** controls the season, strength, heading and gusts. Native restores the catalog defaults. A plant with a calendar uses the selected day. Compatible trees without a calendar get an autumn tint. Explicit design colors and dates take precedence. This control does not advance time or make every species shed leaves.
 - **Water → River → River stone** cycles through mixed stone, granite, slate, basalt, sandstone and rounded rocks. Apply to the last channel or layer, or draw a new one. Alpine, Karst, Peat, Silt and Spring change the water and shore palette.
 - **Paint → Paint outcrops** draws formations on land. Set relative height, density and seed and use **Update last outcrop** to reshape the last stroke. Formations follow the ground and share a bounded mesh with river stones. They do not change terrain elevation.
-- The wrist and inspector share transform actions for plants, signs, volumes, effects and props in Rigging. Blocks and lights keep their existing position controls. Lights scale by range. Attachments and constrained geometry restrict available axes. The new controls use step buttons. Freeform scene handles for all object types remain open.
+
+## Move, turn and scale
+
+Select the object in its own tool. Use **Select** for a building or path, **Edit one plant** for a specimen and **Rigging** for a placed Studio copy. The Studio bench follows the selected model, group or part. A single set of handles stays the same apparent size as you zoom.
+
+- Drag red for X, green for height, blue for Z, the violet ring for yaw or the gold cube for uniform size. A pointer press or either trigger owns the drag until release. Hold Shift or squeeze the same grip after starting for fine adjustments.
+- Check the outline and the measurement before releasing. A Studio part or group also previews its shape. Release once to commit. **Undo** reverses that drag. Escape, loss of tracking, leaving the selection or crossing onto the wrist panel cancels a pending transform.
+- Each tool shows only the supported grips. Lights scale their range. Spawns stay on a floor, roads and river stones stay on terrain, and sound sources and emitters move as points. A cable pinned to a fixture follows its anchor. Use the face and clipping tools for local shape edits. Water appearance, decals and terrain paint are surface tools.
+- The inspector and wrist also have step controls. The tree pose writer requires the tree preview build. A tree keeps its chosen height offset when the soil under it changes.
+
+Run `npm run trial -- trials/forge.mjs --handles --vulkan` after building the preview. This uses mouse and simulated Quest controllers. On Quest 3S, check both hands, the wrist and loss of tracking, then compare the same map view with an object selected, while dragging and after deselection. Check both Fern Falls LOD options separately.
+
 
 ## Fern Falls
 

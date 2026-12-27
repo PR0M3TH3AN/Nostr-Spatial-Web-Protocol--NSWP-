@@ -220,6 +220,19 @@ async function context(headset = false, mobile = false, account = false) {
   return ctx;
 }
 
+// The seed field now previews. Only Create may replace the open world.
+async function flatFromSeed(h,seed,size=0) {
+  const run=(id,value)=>h.ev(([id,v])=>window.__nswpTest.controls.run(id,v),[id,value]);
+  const has=id=>h.ev(id=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id===id)),id);
+  await h.until(()=>has("fg-flat"));
+  await run("fg-flat");await run("fg-terrain-flat");
+  await run(["fg-world-size","fg-world-size-320","fg-world-size-640"][size]);await run("fg-seed",String(seed));
+  if(await has("fg-save-first"))await run("fg-save-first");
+  if(!await h.until(()=>has("fg-new"),30000))throw Error("Flat preview didn't finish");
+  await run("fg-new");
+  if(!await h.until(()=>h.ev(seed=>window.__forge.recipe().seed===seed,seed),30000))throw Error("Flat map didn't open");
+}
+
 async function open(ctx, query = "") {
   const page = await ctx.newPage();
   const errors = [];
@@ -643,6 +656,12 @@ async function studioTrial() {
       await run("fg-explore");
       const fx=()=>ev(()=>window.__forge.effects());
       check("Studio prop starts a simulation without timber crates",await h.until(async()=>(await fx()).physics,6500),await fx());
+      // Physics can start while editView is still landing the visitor. Wait
+      // for the rig handoff so it cannot overwrite the test teleport.
+      check("Explore finishes landing before the pickup",await h.until(async()=>{
+        const f=await forge();
+        return f.exploring&&f.ready&&!f.overview;
+      },6500),await forge());
       const [x,,z]=(await fx()).boxes[0];
       await ev(([a,b])=>{window.__nswpTest.teleport(a,b+1.4);window.__nswpTest.face(0,-43)},[x,z]);
       await frames(12);
@@ -944,6 +963,8 @@ async function testLinksTrial() {
         await h.frames(14);
         await ev(()=>window.__nswpTest.console.pressLabelled("Worlds"));
         await h.frames(5);
+        await ev(()=>window.__nswpTest.controls.run("fg-worlds-more"));
+        await h.frames(5);
       }
       const dock = page.getByLabel("Forge workspace");
       const panel = page.getByLabel("Forge worlds", {exact:true});
@@ -954,6 +975,7 @@ async function testLinksTrial() {
         await wristWorlds();
       } else {
         await dock.getByRole("button",{name:"Worlds",exact:true}).click();
+        await panel.locator("details summary").click();
         await panel.getByText("Performance tests",{exact:true}).waitFor();
         await h.shot("test-links");
       }
@@ -968,6 +990,7 @@ async function testLinksTrial() {
           check("wrist target "+example,target,await ev(()=>window.__nswpTest.console.describe()));
           if(!await ev(label=>window.__nswpTest.console.pressLabelled(label),label))throw Error("Missing wrist button "+label);
         } else {
+          if(!await panel.locator("details[open]").count())await panel.locator("details summary").click();
           await panel.locator('[data-id="fg-test-'+example+'"]').click();
         }
         await page.waitForURL(WORLD+"/?example="+example,{timeout:20000});
@@ -1348,7 +1371,7 @@ async function highlandTrial() {
       const first=await titled("Woodland Dive");
       await named.ev(()=>window.__nswpTest.controls.run("fg-bellwater640"));
       const second=await titled("Bellwater 640 m");
-      await named.ev(()=>window.__nswpTest.controls.run("fg-seed","7"));
+      await flatFromSeed(named,7);
       const third=await titled("own world");
       const visit=await named.ev(()=>{window.dispatchEvent(new Event("pagehide"));return window.__visits.at(-1);});
       console.log("Map names",said2,visit?.label,visit?.startup?.map(s=>s.name));
@@ -1913,11 +1936,10 @@ async function wideTrial() {
     const again=await open(ctx,"?root="+root);
     check("reopening preserves wide edits and atmosphere",(await again.settled(1))?.root===root,await again.forge());
     await again.page.close();
-    await run("fg-seed","123");
+    await flatFromSeed(h,123);
     check("classic world still fits",!!await settled(0) && (await recipe()).boundsMm[3]===32000,(await recipe()).boundsMm);
     await h.frames(5);
-    await run("fg-world-size");
-    await run("fg-seed","456");
+    await flatFromSeed(h,456,1);
     await h.until(async()=>(await recipe()).seed===456,5000);
     check("map size action creates an editable large world",!!await settled(0) && (await recipe()).boundsMm[3]===160000,(await recipe()).boundsMm);
     await h.frames(5);
@@ -2060,22 +2082,21 @@ async function editorLodTrial() {
       await click("Worlds");
       const panel=page.getByLabel("Forge worlds",{exact:true});
       const choose=id=>panel.locator('[data-id="'+id+'"]').click({timeout:6000});
-      await choose("fg-world-size");
-      await choose("fg-world-size");
       await choose("fg-flat");
       const curve=process.argv.includes("--curve");
       const regional=curve || process.argv.includes("--regional");
       const kind=regional?"moor":"volcano";
       await choose("fg-terrain-"+kind);
+      await run("fg-world-size-640");
       if(regional){
-        await choose("fg-rainfall");
+        await run("fg-rainfall","100");
         for(const id of ["fg-auto-rivers","fg-auto-vegetation"]){
           await choose(id);
           await choose(id);
         }
       }else{
-        await choose("fg-roughness");
-        await choose("fg-relief");
+        await run("fg-roughness","100");
+        await run("fg-relief","125");
       }
       const dragPoint=async graph=>{
         await graph.scrollIntoViewIfNeeded({timeout:5000});
@@ -2088,21 +2109,19 @@ async function editorLodTrial() {
         await frames(3);
       };
       if(curve){
-        await choose("fg-new-curve");
         await dragPoint(panel.locator('canvas[data-id="fg-new-elevation-graph"]'));
-        await choose("fg-new-curve");
       }
       const thumb=panel.locator('[data-id="fg-terrain-preview"] canvas');
-      const visibleMap=()=>thumb.evaluate(c=>c.getContext("2d").getImageData(90,90,1,1).data[3] && c.toDataURL());
+      const visibleMap=()=>thumb.evaluate(c=>c.getContext("2d").getImageData(c.width/2,c.height/2,1,1).data[3] && c.toDataURL());
       const before=await until(visibleMap,8000);
-      await choose("fg-terrain-preview");
+      await choose("fg-another");
       check("heightmap · shuffle updates the preview",!!before && !!await until(async()=>{
         const next=await visibleMap();
         return !!next && before!==next;
       },8000));
       await h.shot("heightmap-picker");
-      const seed=Number((await panel.locator('[data-id="fg-terrain-preview"]').textContent()).split("Seed ").pop());
-      await choose("fg-new");
+      const seed=Number(await panel.locator("#fg-seed").inputValue());
+      await panel.locator('[data-id="fg-new"]').click({timeout:30000});
       if(!await until(()=>ev(k=>window.__forge.recipe().terrain.map?.kind===k,kind),30000))
         throw Error("Heightmap did not open. "+h.errors.join(" "));
       const initial=await h.settled(0);
@@ -2111,7 +2130,7 @@ async function editorLodTrial() {
         r.terrain.map.erosion?.strength===100 && r.studio.marks?.some(m=>m.kind==="river") && r.studio.plants?.length>0,
         [seed,r.studio.marks?.length,r.studio.plants?.length]);
       else check("heightmap · generated in the editor",initial && r.seed===seed && r.terrain.heightMm===180000 &&
-        r.terrain.map.roughness===100 && r.studio.ocean && r.format===7,r.terrain);
+        r.terrain.map.roughness===100 && r.studio.ocean && r.format===14,r.terrain);
       await frames(10);
       await page.mouse.move(550,350);
       await page.mouse.down({button:"right"});
@@ -3429,6 +3448,98 @@ async function worldTrials() {
     await ctx.close();
     return;
   }
+  if(process.argv.includes("--handles")){
+    for(const xr of [false,true]){
+      const ctx=await context(xr,false,xr),h=await open(ctx),{ev,frames,page}=h;
+      const run=async id=>{
+        if(!await ev(id=>window.__nswpTest.controls.run(id),id))throw Error(id);
+        await frames(6);
+      };
+      if(xr){
+        await page.locator("nswp-hud").getByRole("button",{name:"Menu",exact:true}).click();
+        await ev(()=>window.__nswpTest.hud.setOpen(true,"look"));
+        await page.locator("nswp-hud").getByRole("button",{name:/Enter VR/}).first().click({timeout:10000});
+        if(!await h.until(()=>ev(()=>window.__nswpTest.state.xr==="presenting")))throw Error("XR unavailable");
+        await ev(()=>window.__xr.position.set(0,1.6,0));
+        await frames(12);
+        await run("fg-tab-studio");
+      }else await page.getByRole("button",{name:"Studio",exact:true}).click();
+      const save=async()=>{
+        await run("fg-studio-save");
+        return ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")).parts);
+      };
+      const name=xr?"XR":"Desktop",initial=await save();
+      await frames(10);
+      await h.shot("handles-"+name);
+      for(const op of ["move","turn","scale","spawn"]){
+        if(op==="spawn"){
+          if(xr)await run("fg-wrist-back");
+          else await page.getByLabel("Forge inspector",{exact:true}).getByRole("button",{name:"Close",exact:true}).click();
+          await run("fg-tab-entities");await run("fg-spawn");
+          await frames(12);
+          await h.shot("handles-world-"+name);
+        }
+        // Locate the actual rendered grips. Feed only mouse / controller input.
+        const points=await ev(([xr,op])=>{
+          let top=window.__nswpTest.console.group,cam;
+          while(top.parent)top=top.parent;
+          top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o;});
+          const m=top.getObjectByName("forge-transform");
+          if(!m?.parent.visible)throw Error("Missing handles");
+          const attr=m.geometry.attributes, v=new cam.position.constructor(),dir=v.clone();
+          for(let i=0;i<attr.position.count;i++){
+            const r=attr.color.getX(i),g=attr.color.getY(i),b=attr.color.getZ(i);
+            if(op==="turn"?b>.9&&r>.4&&g<.5:r>.9&&b<.3&&(op==="scale"?g>.4:g<.3)){
+              v.fromBufferAttribute(attr.position,i);
+              if(op==="turn"){dir.copy(v);break;}
+              dir.add(v);
+            }
+          }
+          const normal=m.worldToLocal(cam.getWorldPosition(v)).normalize();
+          dir.addScaledVector(normal,-normal.dot(dir)).normalize();
+          const project=(amount,angle)=>{
+            const p=m.localToWorld(dir.clone().applyAxisAngle(normal,angle).multiplyScalar(amount));
+            if(xr)return cam.parent.worldToLocal(p).toArray();
+            p.project(cam);
+            return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+          };
+          return op==="turn"?[project(1.22,0),project(1.22,.55)]:[project(.84,0),project(1.14,0)];
+        },[xr,op]);
+        if(xr){
+          const aim=async point=>{
+            await ev(([x,y,z])=>{
+              const r=window.__xr.controllers.right;
+              r.position.set(x,y,z+.22);r.quaternion.set(0,0,0,1);
+            },point);await frames(6);
+          };
+          const trigger=async value=>{
+            await ev(v=>window.__xr.controllers.right.updateButtonValue("trigger",v),value);await frames(5);
+          };
+          await aim(points[0]);await trigger(1);await aim(points[1]);await trigger(0);
+          await aim([.5,1.1,-.5]);
+        }else{
+          await drag(page,points[0],points[1],5);
+          await page.mouse.move(150,50);
+        }
+        await frames(5);
+        if(op==="spawn"){
+          const spawn=()=>ev(()=>window.__forge.recipe().studio?.entities?.[0]);
+          check(name+" moves the world entrance",await h.until(async()=>!!(await spawn())?.x,5000),{points,spawn:await spawn()});
+          await run("forge-undo");
+          check(name+" restores entrance",await h.until(async()=>!await spawn()),await spawn());
+          continue;
+        }
+        const changed=await save();
+        const field=op==="move"?"x":op==="turn"?"yaw":"width";
+        check(name+" "+op+" via rendered handle",changed.some((p,i)=>p[field]!==initial[i][field]),{points,first:changed[0],start:initial[0]});
+        await run("forge-undo");
+        check(name+" single undo after "+op,JSON.stringify(await save())===JSON.stringify(initial),null);
+      }
+      check(name+" handles WebGL clean",!h.errors.length,h.errors.slice(0,3));
+      await ctx.close();
+    }
+    return;
+  }
   if(process.argv.includes("--tree-gen")){
     const ctx=await context(),h=await open(ctx),{page,ev,frames,shot}=h;
     const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
@@ -4180,7 +4291,7 @@ async function worldTrials() {
     await d.frames(3);
     await d.shot("library");
     await d.ev(() => window.__nswpTest.hud.setOpen(false));
-    await action("fg-seed", "123");
+    await flatFromSeed(d,123);
     const fresh = await d.settled(0);
     check("desktop: New landscape made in place", fresh && fresh.root !== root2, fresh);
     await action("fg-tile-0");

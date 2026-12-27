@@ -31,6 +31,10 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   if(notices){
     const rule=document.createElement("style");
     rule.textContent=`
+      /* Worlds fills the canvas. Save feedback is already in the sheet.
+         Keep the console's own inline messages when it takes over. */
+      :host([data-forge-worlds]) .says:not(.sheet>*){display:none}
+
       @media(min-width:941px){
         :host(:not([data-bar])) .says:not(.sheet>*){
           left:calc(50% - 65px);transform:translateX(-50%);right:auto;
