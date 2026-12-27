@@ -1,3 +1,4 @@
+import { ChrSkin, ChrDetails } from "./character-skin.js";
 import * as T from "three";
 import type { Part } from "./studio-model.js";
 import { editedGeometry } from "./studio-mesh.js";
@@ -37,6 +38,8 @@ type ChrDrawPart = {
   small: boolean;
 };
 class ChrBinding {
+  frame?: T.Matrix4;
+  card = false;
   readonly matrices;
   readonly parts: ChrDrawPart[] = [];
   readonly turn = new T.Quaternion();
@@ -50,7 +53,11 @@ class ChrBinding {
   readonly ground = { at: new T.Vector3(), normal: new T.Vector3() };
   readonly delta = new T.Matrix4();
   readonly final = new T.Matrix4();
-  constructor(readonly actor: ChrActor) {
+  private details = new ChrDetails();
+  constructor(
+    readonly actor: ChrActor,
+    readonly skin?: ChrSkin,
+  ) {
     this.matrices = actor.draft.rig.bones.map(() => new T.Matrix4());
   }
   // A part's local matrix is relative to its pivot in the original model.
@@ -87,23 +94,27 @@ class ChrBinding {
       }
       this.matrices[first + 2].makeRotationFromQuaternion(this.rotation).setPosition(chrFill(this.v, j[first + 2].at));
     }
+    if (this.skin) this.details.solve(this.actor, this.matrices);
   }
   draw(tier: number, shade?: T.InstancedMesh) {
-    if (shade && tier < 2) {
+    if (!this.card && shade && tier < 2) {
       const a = this.actor,
         legs = a.draft.rig.legs;
-      // Vertex alpha fades to the rim without a texture. Stay inside each tread.
+      // Vertex alpha fades to the rim without a texture. Reproject lifting feet onto their support.
       for (let i = 0; i < Math.max(1, legs.length); i++) {
         const f = a.pose.walk.feet[i];
-        if (f && !f.planted) continue;
-        const radius = f ? legs[i].halfDepth : 0.18;
-        if (!f) chrGround(a.root.x, a.root.z, a.root.y, radius, this.ground);
-        const at = f ? f.at : this.ground.at,
-          normal = f ? f.normal : this.ground.normal;
+
+        const radius = f ? Math.max(0.052, legs[i].halfDepth * 1.88) : 0.28;
+        if (!f?.planted && !a.ground(f?.at.x ?? a.root.x, f?.at.z ?? a.root.z, a.root.y, 0, this.ground)) continue;
+        const at = f?.planted ? f.at : this.ground.at,
+          normal = f?.planted ? f.normal : this.ground.normal;
         this.rotation.setFromUnitVectors(chrUp, chrFill(this.a, normal));
         this.v.set(at.x, at.y + 0.0015, at.z);
-        this.shadowScale.set(radius, 1, radius);
-        shade.setMatrixAt(shade.count++, this.final.compose(this.v, this.rotation, this.shadowScale));
+        const falloff = f ? Math.max(0, 1 - (f.at.y - at.y) * 4) : 1;
+        this.shadowScale.set(radius * falloff, 1, radius * falloff);
+        this.final.compose(this.v, this.rotation, this.shadowScale);
+        if (this.frame) this.final.premultiply(this.frame);
+        shade.setMatrixAt(shade.count++, this.final);
       }
     }
     const r = this.actor.root,
@@ -112,6 +123,8 @@ class ChrBinding {
     this.delta.makeRotationY(r.yaw - l.yaw);
     this.v.set(-l.x, -l.y, -l.z).applyMatrix4(this.delta);
     this.delta.setPosition(this.v.x + r.x, this.v.y + r.y, this.v.z + r.z);
+    if (this.frame) this.delta.premultiply(this.frame);
+    if (this.skin) return this.skin.draw(tier, this.matrices, this.delta);
     for (let i = 0; i < this.parts.length; i++) {
       const p = this.parts[i];
       if (tier === 3 && p.small) continue;
@@ -123,20 +136,21 @@ class ChrBinding {
   }
 }
 
-// One batch per shape and detail across the whole cast. No skin, texture
-// fetches or per-part scene nodes. Build fully before attaching to the scene.
+// Share each figure or rigid shape across the whole cast at that detail.
+// Build fully before attaching to the scene.
 export class ChrBatch {
   readonly group = new T.Group();
   readonly bindings: ChrBinding[] = [];
   private meshes: T.InstancedMesh[] = [];
   private shade: T.InstancedMesh<T.CircleGeometry, T.MeshBasicMaterial>;
   private material = new T.MeshPhongMaterial({ specular: 0x37312b, shininess: 26 });
+  readonly skins: ChrSkin[] = [];
   draws = 0;
   triangles = 0;
   constructor(actors: ChrActor[]) {
     const disk = new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2);
     const ink = new T.BufferAttribute(new Float32Array(disk.attributes.position.count * 4), 4);
-    ink.setXYZW(0, 0, 0, 0, 0.56);
+    ink.setXYZW(0, 0.03, 0.015, 0.01, 0.76);
     disk.setAttribute("color", ink);
     this.shade = new T.InstancedMesh(
       disk,
@@ -148,7 +162,8 @@ export class ChrBatch {
     const key = (p: Part) => p.shape + JSON.stringify(p.edits ?? []);
     const pool = new Map<string, T.InstancedMesh>();
     const totals = new Map<string, number>();
-    for (const a of actors) for (const p of a.draft.model.parts) totals.set(key(p), (totals.get(key(p)) ?? 0) + 1);
+    for (const a of actors)
+      if (!a.figureData) for (const p of a.draft.model.parts) totals.set(key(p), (totals.get(key(p)) ?? 0) + 1);
     const batch = (p: Part, far: boolean) => {
       const id = key(p) + (far && !p.edits ? "far" : "");
       let mesh = pool.get(id);
@@ -168,6 +183,7 @@ export class ChrBatch {
         mesh.setColorAt(0, new T.Color());
         mesh.instanceColor!.setUsage(T.DynamicDrawUsage);
         mesh.frustumCulled = false;
+        mesh.castShadow = mesh.receiveShadow = true;
         mesh.count = 0;
         this.group.add(mesh);
         pool.set(id, mesh);
@@ -176,6 +192,17 @@ export class ChrBatch {
       return mesh;
     };
     for (const a of actors) {
+      if (a.figureData) {
+        const f = a.figureData;
+        let skin = this.skins.find((v) => v.figure.id === f.id);
+        if (!skin) {
+          skin = new ChrSkin(f, a.pose.rig, actors.filter((v) => v.figureData?.id === f.id).length);
+          this.skins.push(skin);
+          this.group.add(...skin.meshes);
+        }
+        this.bindings.push(new ChrBinding(a, skin));
+        continue;
+      }
       const binding = new ChrBinding(a),
         d = a.draft,
         origin = chrOrigin({ ...d.model, parts: d.model.parts.map((p) => ({ ...p, name: d.labels[p.id] })) }),
@@ -203,6 +230,7 @@ export class ChrBatch {
     this.bindings[index].draw(tier, this.shade);
   }
   begin() {
+    for (let i = 0; i < this.skins.length; i++) this.skins[i].begin();
     this.shade.count = 0;
     for (let i = 0; i < this.meshes.length; i++) this.meshes[i].count = 0;
   }
@@ -211,6 +239,18 @@ export class ChrBatch {
     this.shade.instanceMatrix.needsUpdate = true;
     this.draws = Number(this.shade.visible);
     this.triangles = this.shade.count * 18;
+    for (let i = 0; i < this.skins.length; i++) {
+      const skin = this.skins[i];
+      skin.finish();
+      for (let j = 0; j < 3; j++) {
+        const mesh = skin.meshes[j],
+          g = mesh.geometry;
+        if (mesh.visible) {
+          this.draws++;
+          this.triangles += (g.instanceCount * g.index!.count) / 3;
+        }
+      }
+    }
     for (let i = 0; i < this.meshes.length; i++) {
       const m = this.meshes[i];
       m.visible = m.count > 0;
@@ -223,6 +263,7 @@ export class ChrBatch {
   }
   dispose() {
     this.group.removeFromParent();
+    for (const skin of this.skins) skin.dispose();
     for (const m of this.meshes) {
       m.dispose();
       m.geometry.dispose();

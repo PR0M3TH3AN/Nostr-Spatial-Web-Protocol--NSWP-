@@ -81,6 +81,8 @@ try {
   }
   report.live = await page.evaluate(() => window.__nswpTest.drawn?.());
   for (const count of [1, 8, 24]) report.cost.push(await page.evaluate((n) => window.__chrTrial.cost(n), count));
+  report.skin = await page.evaluate(() => window.__chrTrial.skin());
+  if (report.skin.draws !== 3) errors.push("Expected three shared skin draws.");
   const names = await page.evaluate(() => window.__chrTrial.names);
   if (names.length !== 6) throw Error("Expected the six Studio characters.");
   for (const name of names) {
@@ -105,6 +107,21 @@ try {
     }
   }
   save("lever", await page.evaluate(() => window.__chrTrial.lever()));
+  await page.evaluate(() => window.__chrTrial.open());
+  await page.waitForTimeout(650);
+  await page.screenshot({ path: join(folder, "characters-panel.png") });
+  const run = async (id) => {
+    const ok = await page.evaluate((id) => window.__nswpTest.controls.run(id), id);
+    if (!ok) throw Error("Missing character action " + id);
+  };
+  await run("chr-put-dog");
+  await page.waitForFunction(() => window.__chrTrial.state().length === 7);
+  for (const mode of ["roam", "follow", "stay"]) {
+    await run("chr-mode-" + mode);
+    if (mode === "roam") await run("chr-only");
+    await page.waitForFunction((mode) => window.__chrTrial.state()[6].mode === mode, mode);
+  }
+  await page.screenshot({ path: join(folder, "characters-choices.png") });
   report.maxSlipMm = Math.max(...report.steps.map((s) => s.slipMm));
   report.maxHeightMm = Math.max(...report.steps.map((s) => s.heightMm));
   report.reachMm = report.steps.find((s) => s.name === "villager").reachMm;
@@ -113,7 +130,7 @@ try {
   console.log(JSON.stringify({ ...report, steps: report.steps.length }, null, 2));
   if (errors.length) process.exitCode = 1;
 } catch (e) {
-  errors.push(String(e).slice(0,400));
+  errors.push(String(e).slice(0, 400));
   throw e;
 } finally {
   writeFileSync(join(folder, "report.json"), JSON.stringify(report, null, 2));

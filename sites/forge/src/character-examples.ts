@@ -128,15 +128,26 @@ export function chrExample(name: ChrName) {
             strength: 1,
             phase: 0,
             tempo: 1,
-            when: "moving",
+            when: "greeting",
           },
         },
         {
           do: "add",
-          block: { kind: "swing", bone: "elbow0", axis: "z", strength: 0.48, phase: 0, tempo: 2, when: "moving" },
+          block: { kind: "swing", bone: "elbow0", axis: "z", strength: 0.48, phase: 0, tempo: 2, when: "greeting" },
         },
       );
-    else steps.push({ do: "manner", name: small ? "hurried" : "careful" });
+    else {
+      steps.push({ do: "manner", name: small ? "hurried" : "careful" });
+      steps.push(
+        { do: "dial", name: "lift", value: small ? 1.25 : 2.15 },
+        { do: "dial", name: "sway", value: small ? 1.1 : 0.45 },
+      );
+      if (small)
+        steps.push({
+          do: "add",
+          block: { kind: "bounce", bone: "chest", axis: "y", strength: 0.21, tempo: 2, phase: 0.22, when: "moving" },
+        });
+    }
   } else if (name === "dog") {
     scale = 1.35;
     for (const s of [-1, 1]) {
@@ -232,5 +243,6 @@ export function chrExample(name: ChrName) {
   const studio = new ChrStudio(chrDraft(model, scale));
   const result = studio.run(steps);
   if (!result.ok) throw Error(name + " — " + result.error);
+  studio.current.example = name;
   return studio.current;
 }

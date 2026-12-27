@@ -199,6 +199,7 @@ export class Forge {
       !!this.team?.blocked||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
+  declare chrUpdate?: (dt: number) => void;
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
     if (this.panel !== "studio") return;

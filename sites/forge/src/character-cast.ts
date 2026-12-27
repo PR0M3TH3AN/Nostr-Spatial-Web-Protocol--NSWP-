@@ -1,4 +1,4 @@
-import { ChrActor, chrGround, chrStep } from "./character-course.js";
+import { ChrActor, chrStep } from "./character-course.js";
 import { ChrBatch } from "./character-draw.js";
 import { chrNames, type ChrName, chrExample } from "./character-examples.js";
 import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
@@ -13,12 +13,20 @@ export class ChrCast {
   private elapsed: Uint8Array;
   private tick = 0;
 
-  constructor(count: number) {
+  constructor(
+    count: number,
+    private live?: ChrActor[],
+  ) {
     const drafts = new Map<ChrName, ReturnType<typeof chrExample>>();
     this.distances = new Float64Array(count);
     this.tiers = new Uint8Array(count);
     this.elapsed = new Uint8Array(count);
     for (let i = 0; i < count; i++) {
+      if (live) {
+        this.actors.push(live[i]);
+        this.order.push(i);
+        continue;
+      }
       const name = chrNames[i % 6];
       if (!drafts.has(name)) drafts.set(name, chrExample(name));
       this.actors.push(new ChrActor(drafts.get(name)!, [0, -1.25, 1.35, -2.55, 2.75, -3.8][i % 6]));
@@ -50,6 +58,11 @@ export class ChrCast {
       const i = this.order[k],
         d = this.distances[i],
         old = this.tiers[i];
+      if (this.actors[i].figureData) {
+        this.tiers[i] = d < 4 && full < 8 ? 0 : d < 12 ? 1 : d < 36 ? 2 : 3;
+        if (this.tiers[i] === 0) full++;
+        continue;
+      }
       if (full < 4 && d < (old === 0 ? 5 : 4)) {
         this.tiers[i] = 0;
         full++;
@@ -64,10 +77,11 @@ export class ChrCast {
   }
   frame(eye: ChrPoint) {
     this.batch.begin();
-    for (let i = 0; i < this.actors.length; i++) {
-      const actor = this.actors[i];
-      actor.route(this.tick * chrStep + Math.floor(i / 6) * 3.2, eye, i === 0);
-    }
+    if (!this.live)
+      for (let i = 0; i < this.actors.length; i++) {
+        const actor = this.actors[i];
+        actor.route(this.tick * chrStep + Math.floor(i / 6) * 3.2, eye, i === 0);
+      }
     if (this.tick % 14 === 0) this.select(eye);
     for (let i = 0; i < this.actors.length; i++) {
       const actor = this.actors[i],
@@ -75,7 +89,7 @@ export class ChrCast {
         binding = this.batch.bindings[i];
       this.elapsed[i]++;
       if (this.tick === 0 || (this.tick + i) % chrIntervals[tier] === 0 || this.elapsed[i] >= 7) {
-        actor.pose.step(actor.root, chrStep * this.elapsed[i], chrGround, actor.input);
+        actor.pose.step(actor.root, chrStep * this.elapsed[i], actor.ground, actor.input);
         this.elapsed[i] = 0;
         binding.solve();
       }

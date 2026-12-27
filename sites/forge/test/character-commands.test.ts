@@ -105,9 +105,9 @@ it("layers a wag and wave while walking and lets a live reach take precedence", 
   for (let i = 0; i < 180; i++) {
     for (const a of [d, v]) {
       a.root.z = i / 90;
-      a.pose.step(a.root, chrStep, chrGround);
+      a.pose.step(a.root, chrStep, chrGround, { greet: i >= 40 });
     }
-    if (i < 80) continue;
+    if (i < 80 || i >= 138) continue;
     const yaw = d.pose.joints[3].turn.y;
     min = Math.min(min, yaw);
     max = Math.max(max, yaw);
@@ -118,6 +118,11 @@ it("layers a wag and wave while walking and lets a live reach take precedence", 
   }
   expect(max - min).toBeGreaterThan(1);
   expect(handMax - handMin).toBeGreaterThan(0.14);
+  for (let i = 180; i < 255; i++) {
+    v.root.z = i / 90;
+    v.pose.step(v.root, chrStep, chrGround, { greet: true });
+  }
+  expect(v.pose.hands[0].weight).toBeCloseTo(0);
   const target = chrPoint(-0.4, 1.1, 2.4);
   for (let i = 0; i < 60; i++) v.pose.step(v.root, chrStep, chrGround, { reach: target });
   expect(v.pose.hands[0].error).toBeCloseTo(0);

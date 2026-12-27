@@ -84,7 +84,7 @@ void startWorld({
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: testMap ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View to compare in VR." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -368,6 +368,7 @@ void startWorld({
           kit.controls.setPlaying(true);
           refreshTools = toolbar(kit, forge, firstVisit);
           if (linkedWorld) await linkedWorld;
+          if(typeof __chrExample!=="undefined" && __chrExample) forge.chrUpdate=(await import("./character-open.js")).chrOpen(kit,forge);
           // A runner can take its owner straight to the trust prompt on desktop.
           // This never starts a login, sends feedback, or grants trust from a URL.
           const proposal = new URLSearchParams(location.hash.slice(1));
@@ -529,6 +530,7 @@ void startWorld({
         }
         if (forge.pen.enabled) forge.pen.update();
         forge.bench?.frame();
+        if(typeof __chrExample!=="undefined" && __chrExample) forge.chrUpdate?.(dt);
         refreshTools?.();
         forge.skybox.mesh.visible = !forge.view.active && forge.skybox.triangles > 0;
         if (!visiting) forge.headsetFrame(dt);

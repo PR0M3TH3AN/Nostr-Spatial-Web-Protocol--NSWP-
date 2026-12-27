@@ -58,6 +58,7 @@ export function chrPlace() {
   const merged = mergeGeometries(pieces)!;
   for (const piece of pieces) piece.dispose();
   const surface = new T.Mesh(merged, new T.MeshLambertMaterial({ vertexColors: true }));
+  surface.receiveShadow = true;
   group.add(surface);
   return {
     group,
@@ -67,4 +68,17 @@ export function chrPlace() {
       surface.material.dispose();
     },
   };
+}
+
+export function chrSun(span: number) {
+  const sun = new T.DirectionalLight(0xffeed7, 2.2);
+  sun.position.set(4, 7, 3);
+  sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.1, far: 22 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.normalBias = 0.004;
+  sun.shadow.bias = -0.00018;
+  sun.shadow.radius = 2;
+  return sun;
 }

@@ -1,3 +1,4 @@
+import type { ChrState } from "./step.js";
 import { chrClamp, chrPoint, chrSet, type ChrPoint, type ChrRig } from "./rig.js";
 import { ChrWalk, chrEase, chrFlat, chrManners, chrTwoBone, type ChrDials, type ChrGround, type ChrRoot } from "./walk.js";
 
@@ -7,12 +8,12 @@ export type ChrBlock = {
   strength: number;
   tempo: number;
   phase: number;
-  when: "always" | "moving" | "still";
+  when: "always" | "moving" | "still" | "greeting";
   axis: "x" | "y" | "z";
   // A held point in body space. Look and reach use the caller's permitted world targets.
   point?: ChrPoint;
 };
-export type ChrIntent = { look?: ChrPoint; reach?: ChrPoint; hand?: number };
+export type ChrIntent = { look?: ChrPoint; reach?: ChrPoint; hand?: number; jaw?: number; grip?: number; greet?: boolean };
 export type ChrMotion = { dials: ChrDials; blocks: ChrBlock[] };
 export const chrMotion = (): ChrMotion => ({ dials: { ...chrManners.plain }, blocks: [] });
 const chrTau = 2 * Math.PI;
@@ -32,7 +33,12 @@ export class ChrPose {
   readonly pelvis;
   private pole = chrPoint();
   private goal = chrPoint();
+  private shift = 0;
+  private greeting = 0;
+  private greeted = false;
   private time = 0;
+  private readonly details;
+  private readonly eyeShare;
   private cycles = 0;
   private readonly explicitReach: boolean;
   private lookYaw = 0;
@@ -44,6 +50,10 @@ export class ChrPose {
     readonly motion = chrMotion(),
   ) {
     this.walk = new ChrWalk(rig);
+    this.details = rig.bones
+      .map((b, i) => ({ i, name: b.name.toLowerCase() }))
+      .slice(4 + 3 * (rig.legs.length + rig.arms.length));
+    this.eyeShare = this.details.some((d) => d.name.startsWith("eye") && !d.name.includes("lid")) ? 0.82 : 1;
     this.explicitReach = motion.blocks.some((v) => v.kind === "reach");
     this.joints = rig.bones.map(() => ({ at: chrPoint(), turn: chrPoint(), rise: 0 }));
     this.pelvis = this.joints[0].at;
@@ -60,6 +70,8 @@ export class ChrPose {
   }
   reset() {
     this.walk.fresh = true;
+    this.greeting = this.shift = 0;
+    this.greeted = false;
     this.cycles = this.time = this.lookYaw = this.lookPitch = 0;
     for (let i = 0; i < this.layers.length; i++) this.layers[i].weight = this.layers[i].elapsed = this.layers[i].lag = 0;
     for (let i = 0; i < this.hands.length; i++) this.hands[i].swing = this.hands[i].weight = 0;
@@ -94,12 +106,18 @@ export class ChrPose {
         h.request = 1;
       }
     }
+    if (intent.greet && !this.greeted) this.greeting = 1.45;
+    this.greeted = !!intent.greet;
+    this.greeting = Math.max(0, this.greeting - dt);
     let look = 1;
     for (let i = 0; i < this.layers.length; i++) {
       const layer = this.layers[i],
         v = layer.b,
         d = j[layer.index];
-      const active = v.when === "always" || (moving ? v.when === "moving" : v.when === "still");
+      const active =
+        (v.when === "greeting" && this.greeting > 0) ||
+        v.when === "always" ||
+        (moving ? v.when === "moving" : v.when === "still");
       // Sustained constraints start after the selected fraction of a stride.
       // Oscillators use that fraction as a phase offset on the gait clock.
       const sustained = v.kind === "hold" || v.kind === "look" || v.kind === "reach" || v.kind === "follow";
@@ -146,7 +164,18 @@ export class ChrPose {
         }
       }
     }
+    const stride = chrTau * w.phase,
+      energy = Math.min(1, w.speed * 1.8);
+    const twist = energy * Math.cos(stride) * 0.095 * m.sway;
+    j[0].turn.y -= twist;
+    j[1].turn.y += twist * 1.22;
     j[1].turn.x += w.lean;
+    if (r.legs.length === 4) {
+      const flex = 0.072 * energy * Math.sin(2 * stride);
+      j[0].turn.x -= flex;
+      j[1].turn.x += flex;
+      j[3].turn.x -= flex * 1.5;
+    }
     for (let i = 0; i < this.layers.length; i++) {
       const layer = this.layers[i],
         v = layer.b;
@@ -166,7 +195,19 @@ export class ChrPose {
         chrClamp(d.turn.z, -limit, limit),
       );
     }
-    const sway = moving ? Math.sin(chrTau * w.phase) * 0.02 * m.sway : 0;
+    let support = 0,
+      count = 0;
+    for (let i = 0; i < r.legs.length; i++)
+      if (w.feet[i].planted) {
+        support += b[r.legs[i].first].rest.x;
+        count++;
+      }
+    this.shift +=
+      ((count ? chrClamp(support / count, -0.12, 0.12) * energy * m.sway * 0.37 : 0) - this.shift) * Math.min(1, dt * 13);
+    const sway = this.shift;
+    const hipTurn = j[0].turn.y,
+      hs = Math.sin(root.yaw + hipTurn),
+      hc = Math.cos(root.yaw + hipTurn);
     const bob = this.hovering
       ? this.hovering + 0.055 * Math.sin(this.time * 3)
       : moving
@@ -185,7 +226,7 @@ export class ChrPose {
         n = f.normal;
       const hip = j[l.first].at,
         ankle = j[l.first + 2].at;
-      chrSet(hip, x + c * p.x + s * p.z, p.y - base.y, z + c * p.z - s * p.x);
+      chrSet(hip, x + hc * p.x + hs * p.z, p.y - base.y, z + hc * p.z - hs * p.x);
       const extra = f.planted ? 0 : j[l.first + 2].rise * Math.sin(Math.PI * f.swing);
       chrSet(ankle, a.x + n.x * l.sole, a.y + n.y * l.sole + extra, a.z + n.z * l.sole);
       const h = (l.upper + l.lower - 0.00011) ** 2 - (ankle.x - hip.x) ** 2 - (ankle.z - hip.z) ** 2;
@@ -205,7 +246,7 @@ export class ChrPose {
       chrSet(
         j[i].at,
         x + c * p.x + s * forward,
-        y + dy * Math.cos(a) - dz * Math.sin(a) + j[i].rise,
+        y + dy * Math.cos(a) - dz * Math.sin(a) + j[i].rise + (i === 2 ? chest.rise * 0.75 : 0),
         z + c * forward - s * p.x,
       );
     }
@@ -221,8 +262,8 @@ export class ChrPose {
     const k = Math.min(1, dt * 8);
     this.lookYaw += (chrClamp(yaw, -b[2].limit, b[2].limit) - this.lookYaw) * k;
     this.lookPitch += (chrClamp(pitch, -Math.PI / 4, Math.PI / 3) - this.lookPitch) * k;
-    head.turn.y = chrClamp(head.turn.y + this.lookYaw * look, -b[2].limit, b[2].limit);
-    head.turn.x = chrClamp(head.turn.x + this.lookPitch * look, -Math.PI / 4, Math.PI / 3);
+    head.turn.y = chrClamp(head.turn.y + this.lookYaw * look * this.eyeShare, -b[2].limit, b[2].limit);
+    head.turn.x = chrClamp(head.turn.x + this.lookPitch * look * this.eyeShare, -Math.PI / 4, Math.PI / 3);
 
     for (let i = 0; i < r.legs.length; i++) {
       const l = r.legs[i],
@@ -240,11 +281,13 @@ export class ChrPose {
       const lean = chest.turn.x,
         dy = p.y - base.y,
         forward = p.z + Math.sin(lean) * dy;
+      const cs = Math.sin(root.yaw + chest.turn.y),
+        cc = Math.cos(root.yaw + chest.turn.y);
       const shoulder = chrSet(
         j[u].at,
-        x + c * p.x + s * forward,
+        x + cc * p.x + cs * forward,
         y + dy * Math.cos(lean) + chest.rise,
-        z + c * forward - s * p.x,
+        z + cc * forward - cs * p.x,
       );
       const swing = -w.arm * Math.cos(chrTau * (w.phase + l.phase - (w.gait.duty - 0.5) / 2));
       h.swing += (swing - h.swing) * Math.min(1, dt / 0.05);
@@ -275,6 +318,36 @@ export class ChrPose {
       chrSet(this.pole, c * l.pole.x + s * l.pole.z, l.pole.y, c * l.pole.z - s * l.pole.x);
       h.error = chrTwoBone(shoulder, goal, l.upper, l.lower, this.pole, j[u + 1].at, j[u + 2].at, b[u + 1].limit);
     }
+    // Eyeballs finish a glance before the neck catches up. Lids pivot
+    // around the eye centre. Optional detail joints stay local to the pose.
+    const blink = Math.max(0, 1 - Math.abs((this.time % 3.71) - 2.93) / 0.095);
+    for (let k = 0; k < this.details.length; k++) {
+      const { i, name } = this.details[k],
+        t = j[i].turn;
+      if (name.includes("lid")) t.x = blink * (name.includes("lower") ? -0.36 : 0.92);
+      else if (name.startsWith("eye")) {
+        t.y = chrClamp(yaw - head.turn.y, -0.32, 0.32) * look;
+        t.x = chrClamp(pitch - head.turn.x, -0.22, 0.22) * look;
+      } else if (name.startsWith("jaw")) t.x = chrClamp(intent.jaw ?? 0, 0, 1) * 0.42;
+      else if (name.startsWith("ear")) t.x = 0.07 * Math.sin(chrTau * w.phase) * Math.min(1, w.speed);
+      else if (name.startsWith("finger")) t.x = chrClamp(intent.grip ?? 0, 0, 1) * 0.85;
+      else if (name.startsWith("tail")) t.y = j[3].turn.y * 0.4;
+      const limit = b[i].limit;
+      chrSet(t, chrClamp(t.x, -limit, limit), chrClamp(t.y, -limit, limit), chrClamp(t.z, -limit, limit));
+    }
     return this;
   }
+}
+
+// A display samples two already accepted roots. Return true when the caller
+// must clear any planted feet and smoothing history on this transition.
+export function chrBetween(out: ChrRoot, a: ChrState, b: ChrState, fraction: number) {
+  const snap = b.teleport || b.actor !== a.actor || b.step !== a.step + 1;
+  const t = snap ? 1 : chrClamp(fraction, 0, 1);
+  out.x = (a.position[0] + t * (b.position[0] - a.position[0])) * 0.001;
+  out.y = (a.position[1] + t * (b.position[1] - a.position[1])) * 0.001;
+  out.z = (a.position[2] + t * (b.position[2] - a.position[2])) * 0.001;
+  const turn = ((b.facing - a.facing + 54000) % 36000) - 18000;
+  out.yaw = (((a.facing + t * turn + 36000) % 36000) * Math.PI) / 18000;
+  return snap;
 }

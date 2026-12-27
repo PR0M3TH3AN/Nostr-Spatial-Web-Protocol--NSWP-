@@ -11,6 +11,7 @@ import {
 } from "../../../packages/sdk/src/characters/index.js";
 
 export type ChrDraft = {
+  example?: string;
   model: Model;
   scale: number;
   rig: ChrRig;
@@ -66,8 +67,8 @@ function chrIndex(r: ChrRig, name: string) {
 function chrCheckBlock(r: ChrRig, b: ChrBlock) {
   chrFields(b, "kind bone strength tempo phase when axis point");
   const i = chrIndex(r, b.bone);
-  if (!["always", "moving", "still"].includes(b.when) || !["x", "y", "z"].includes(b.axis))
-    throw Error("Choose always, moving or still and an axis x, y or z.");
+  if (!["always", "moving", "still", "greeting"].includes(b.when) || !["x", "y", "z"].includes(b.axis))
+    throw Error("Choose always, moving, greeting or still and an axis x, y or z.");
   chrNumber(b.strength, 0, 1);
   chrNumber(b.tempo, 0.1, 6);
   chrNumber(b.phase, 0, 1);
@@ -140,6 +141,7 @@ function chrApply(d: ChrDraft, a: ChrCommand) {
     case "model":
       chrFields(a, "do model");
       chrRefit(d, chrRead(a.model));
+      delete d.example;
       break;
     case "propose":
       chrFields(a, "do");

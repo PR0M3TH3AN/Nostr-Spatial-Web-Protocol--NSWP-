@@ -1,3 +1,5 @@
+import { chrRest, type ChrFigure } from "./character-skin.js";
+import { figure } from "./character-source.js";
 import {
   ChrPose,
   chrPoint,
@@ -57,6 +59,7 @@ export const chrGround: ChrGround = (x, z, _, margin, out) => {
 export const chrLever = chrPoint(-0.25, 1.03, 1.68);
 export const chrEnd = 1.23;
 export class ChrActor {
+  ground: ChrGround = chrGround;
   readonly pose;
   readonly root = { x: 0, y: 0, z: 0, yaw: 0 };
   readonly input: ChrIntent = {};
@@ -65,8 +68,10 @@ export class ChrActor {
   constructor(
     readonly draft: ChrDraft,
     readonly lane = 0,
+    readonly figureData: ChrFigure | undefined = draft.example ? figure(draft.example) : undefined,
   ) {
-    this.pose = new ChrPose(draft.rig, draft.motion);
+    if (figureData) this.draft = { ...draft, rig: chrRest(draft.rig, figureData) };
+    this.pose = new ChrPose(this.draft.rig, draft.motion);
     this.speed = chrClamp(this.pose.walk.length * 1.42, 0.52, 1.18);
     this.start = -11.8;
   }

@@ -1,10 +1,12 @@
+import { chrSkinProbe } from "./character-probe.js";
 import * as T from "three";
 import type { WorldHandle, WorldKit } from "../../shared/world.js";
 import { ChrStudio } from "./character-commands.js";
 import { ChrCast } from "./character-cast.js";
-import { chrStep } from "./character-course.js";
+import { chrPanel } from "./character-panel.js";
+import { chrResidents, chrYard } from "./character-yard.js";
 import { chrNames, chrExample, type ChrName } from "./character-examples.js";
-import { chrPlace } from "./character-place.js";
+import { chrSun } from "./character-place.js";
 import { ChrPictures, chrEye } from "./character-preview.js";
 
 function chrBenchmark(count: number) {
@@ -31,7 +33,8 @@ function chrBenchmark(count: number) {
       maxMs: samples[799],
       draws,
       triangles,
-      textureSlots: 0,
+      textureSlots: 1 + cast.batch.skins.length,
+      skinned: cast.batch.skins.length,
       basis:
         "800 individual 72 Hz page updates including matrices. Browser timer resolution applies. Peak character geometry for one view. No GPU timing.",
     };
@@ -41,10 +44,13 @@ function chrBenchmark(count: number) {
 }
 
 export function chrStage(kit: WorldKit): WorldHandle {
-  const cast = new ChrCast(6),
-    place = chrPlace();
-  const sun = new T.DirectionalLight(0xffecd2, 2.35);
-  sun.position.set(4, 7, 3);
+  const panel = chrPanel(kit),
+    place = chrYard(),
+    sun = chrSun(8.5);
+  const renderer = kit.drawnWith?.renderer;
+  if (renderer) renderer.shadowMap.enabled = true;
+  panel.people[0].head.z = 4;
+  chrResidents(panel.company, panel.people);
   const environment = kit.scene.getObjectByName("environment");
   if (environment) environment.visible = false;
   kit.scene.background = new T.Color(0xd9e3e5);
@@ -53,18 +59,20 @@ export function chrStage(kit: WorldKit): WorldHandle {
       child.groundColor.setHex(0xba9988);
       child.intensity = 1.9;
     }
-  cast.frame(kit.head);
-  kit.scene.add(sun, place.group, cast.batch.group);
-  let debt = 0;
+  kit.scene.add(sun, place.mesh);
+  kit.scene.fog = new T.Fog(0xd9e3e5, 8, 26);
   let pictures: ChrPictures | undefined;
   if (navigator.webdriver && kit.drawnWith) {
     const renderer = kit.drawnWith.renderer;
     Object.assign(window, {
       __chrTrial: {
         names: chrNames,
+        skin: () => chrSkinProbe(renderer),
+        open: () => panel.open(),
+        state: () => panel.company.members.map((m) => ({ id: m.id, mode: m.mode, name: m.name })),
         cost: chrBenchmark,
         visible(on: boolean) {
-          cast.batch.group.visible = on;
+          panel.visible(on);
         },
         lever() {
           return (pictures ??= new ChrPictures(renderer)).lever(chrExample("villager"));
@@ -83,19 +91,16 @@ export function chrStage(kit: WorldKit): WorldHandle {
   addEventListener("pagehide", (e) => {
     if (e.persisted) return;
     pictures?.dispose();
-    cast.dispose();
+    sun.shadow.dispose();
     place.dispose();
     sun.removeFromParent();
     Reflect.deleteProperty(window, "__chrTrial");
   });
   return {
-    canStand: (x, z) => Math.abs(x) < 7.5 && z >= 0.1 && z < 7.5 && (Math.abs(x) > 0.8 || Math.abs(z - 1.75) > 0.5),
+    freeCursor: () => panel.opened,
+    canStand: (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 5.7,
     update(_, dt) {
-      debt = Math.min(debt + dt, 3 * chrStep);
-      while (debt >= chrStep) {
-        cast.frame(kit.head);
-        debt -= chrStep;
-      }
+      panel.update(dt);
     },
   };
 }

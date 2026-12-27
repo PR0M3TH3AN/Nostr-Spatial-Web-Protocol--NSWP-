@@ -2,7 +2,7 @@ import * as T from "three";
 import { chrGait } from "../../../packages/sdk/src/characters/index.js";
 import { ChrActor, ChrMeasures, chrFloor, chrGround, chrStep, chrLever, chrEnd } from "./character-course.js";
 import { ChrBatch } from "./character-draw.js";
-import { chrPlace } from "./character-place.js";
+import { chrPlace, chrSun } from "./character-place.js";
 import type { ChrDraft, ChrPreview } from "./character-commands.js";
 
 export const chrEye = { x: 0, y: 1.6, z: 4 };
@@ -43,25 +43,30 @@ export function chrMoment(a: ChrActor, moment: number, center: number, batch: Ch
 }
 // A separate camera for inspection. The visitor's view and tracking are untouched.
 export class ChrPictures {
+  private sun = chrSun(2.1);
   private scene = new T.Scene();
   private place = chrPlace();
-  private target = new T.WebGLRenderTarget(384, 384, { samples: 2 });
+  private target = new T.WebGLRenderTarget(768, 768, { samples: 4 });
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 40);
   private canvas = document.createElement("canvas");
   private context = this.canvas.getContext("2d")!;
-  private pixels = new Uint8Array(384 * 384 * 4);
-  private image = this.context.createImageData(384, 384);
+  private large = document.createElement("canvas");
+  private pixels = new Uint8Array(768 * 768 * 4);
+  private image = this.context.createImageData(768, 768);
   constructor(private renderer: T.WebGLRenderer) {
     this.scene.background = new T.Color(0xd9e3e5);
     this.target.texture.colorSpace = T.SRGBColorSpace;
-    const sun = new T.DirectionalLight(0xffeed7, 2.2);
-    sun.position.set(4, 7, 3);
+    const sun = this.sun;
+    this.scene.add(sun.target);
     this.scene.add(this.place.group, sun, new T.HemisphereLight(0xfff9ed, 0xba9988, 1.9));
+    this.large.width = this.large.height = 768;
     this.canvas.width = this.canvas.height = 384;
   }
   private picture(actor: ChrActor, batch: ChrBatch, off: boolean, front = false) {
     const { root: r, draft: d } = actor;
-    const h = (Math.max(...d.model.parts.map((p) => p.y + p.height / 2)) * d.scale) / 1000 + (d.rig.legs.length ? 0 : 0.46);
+    const h =
+      actor.figureData?.height ??
+      (Math.max(...d.model.parts.map((p) => p.y + p.height / 2)) * d.scale) / 1000 + (d.rig.legs.length ? 0 : 0.46);
     const span = Math.max(h * 0.67, 0.66, ...d.model.parts.map((p) => (Math.abs(p.z) + p.depth / 2) * d.scale * 0.0014));
     const cam = this.camera;
     cam.left = cam.bottom = -span;
@@ -71,23 +76,32 @@ export class ChrPictures {
     cam.position.set(front ? 1.5 : 6, y + 0.88, r.z + (front ? 6 : 0.55));
     cam.lookAt(0, y, r.z);
     if (!off) this.scene.add(batch.group);
+    this.sun.position.set(4, 7 + y, r.z + 3);
+    this.sun.target.position.set(0, y, r.z);
     const g = this.renderer,
+      enabled = g.shadowMap.enabled,
+      auto = g.shadowMap.autoUpdate,
       original = g.getRenderTarget(),
       xr = g.xr.enabled;
     try {
+      g.shadowMap.enabled = g.shadowMap.autoUpdate = true;
       g.xr.enabled = false;
       g.setRenderTarget(this.target);
       g.render(this.scene, cam);
-      g.readRenderTargetPixels(this.target, 0, 0, 384, 384, this.pixels);
+      g.readRenderTargetPixels(this.target, 0, 0, 768, 768, this.pixels);
     } finally {
       g.setRenderTarget(original);
+      g.shadowMap.enabled = enabled;
+      g.shadowMap.autoUpdate = auto;
       g.xr.enabled = xr;
       batch.group.removeFromParent();
     }
-    const stride = 384 * 4;
-    for (let i = 0; i < 384; i++)
-      this.image.data.set(this.pixels.subarray(i * stride, (i + 1) * stride), (383 - i) * stride);
-    this.context.putImageData(this.image, 0, 0);
+    const stride = 768 * 4;
+    for (let i = 0; i < 768; i++)
+      this.image.data.set(this.pixels.subarray(i * stride, (i + 1) * stride), (767 - i) * stride);
+    this.large.getContext("2d")!.putImageData(this.image, 0, 0);
+    this.context.imageSmoothingQuality = "high";
+    this.context.drawImage(this.large, 0, 0, 384, 384);
     return this.canvas.toDataURL("image/png");
   }
   preview: ChrPreview = (draft, moments) => this.stride(draft, moments, -10.6);
@@ -130,7 +144,7 @@ export class ChrPictures {
           ms: spent / Math.max(1, samples),
           draws: batch.draws,
           triangles: batch.triangles,
-          textureSlots: 0,
+          textureSlots: 1 + Number(!!a.figureData),
         },
       };
     } finally {
@@ -155,6 +169,7 @@ export class ChrPictures {
     }
   }
   dispose() {
+    this.sun.shadow.dispose();
     this.target.dispose();
     this.place.dispose();
   }
