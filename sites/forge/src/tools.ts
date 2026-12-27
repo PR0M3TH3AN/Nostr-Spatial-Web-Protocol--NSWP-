@@ -50,6 +50,7 @@ import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
 import { resize } from "./voxel/joints.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
+import { installLayers } from "./layers-live.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
@@ -62,7 +63,13 @@ const tones = [0xffdda0, 0xffffff, 0x9bcfff, 0xff8855, 0x86ffbc, 0xbb88ff];
 const hex = (c: number) => "#" + c.toString(16).padStart(6, "0").toUpperCase();
 const metres = (n: number) => n / 1000 + " m";
 
+declare const __forgeLayers:boolean;
 export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
+  if (typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"){
+    const undo=basics.find(a=>a.id==="forge-undo"), prior=undo?.act;
+    if(undo&&prior)undo.act=()=>{if(!f.wrist.groundUndo?.(true))return prior();};
+    installLayers(kit,f);
+  }
   const b = f.blockout,
     c = kit.controls;
   const change = async (apply: (s: Studio) => void) => {

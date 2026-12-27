@@ -75,6 +75,7 @@ const pages: Page[] = [
 ];
 
 export class Wrist {
+  groundUndo?: (press:boolean)=>boolean;
   private root = true;
   private previewOpen = false;
   private direct?: ArmTool;
@@ -175,7 +176,7 @@ export class Wrist {
       careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
-        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
+        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo && !this.groundUndo?.(false)) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
     const unavailable = () => !f.inXR || f.playing || this.focused || large();
@@ -394,7 +395,7 @@ export class Wrist {
     if (id === "fg-explore")
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
-      return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
+      return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
     if (id === "forge-delete") return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
