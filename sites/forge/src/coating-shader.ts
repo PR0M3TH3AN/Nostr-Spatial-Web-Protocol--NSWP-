@@ -4,11 +4,19 @@ import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
+import { FineWalls } from "./surface-detail.js";
 import { MaterialAtlas } from "./material-atlas.js";
+
+// The preview is compiled into --fittings only. No world or URL can enable it.
+declare const __roomFittings: boolean;
 
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
+  readonly fine = typeof __roomFittings !== "undefined" && __roomFittings ? new FineWalls() : undefined;
+  get fineNormal() {
+    return normalBasis + (this.fine?.normal ?? "") + normalResult;
+  }
   shade=new Shade();
   readonly maps=new PackedMaps();
   reflection?:LocalReflection;
@@ -30,6 +38,7 @@ export class CoatingShader {
     this.tile.needsUpdate = true;
   }
   apply(p: Finishes, horizon?: T.Color) {
+    this.fine?.apply(p);
     this.atlas.apply(p);
     this.sky.value = horizon ?? new T.Color(0xbbd7ef);
     this.active.value = false;
@@ -167,10 +176,12 @@ export const layerGLSL = `
     }
   }
 `;
-export const normalGLSL = `
+const normalBasis = `
   vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
   vec3 rx=cross(sy,normal),ry=cross(normal,sx);
   float det=dot(sx,rx);
   vec3 grad=sign(det)*(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry);
-  normal=normalize(normal-grad/max(abs(det),1.e-10));
+`;
+const normalResult = "  normal=normalize(normal-grad/max(abs(det),1.e-10));";
+export const normalGLSL = normalBasis + normalResult + `
 `;

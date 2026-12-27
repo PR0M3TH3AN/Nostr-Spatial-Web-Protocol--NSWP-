@@ -92,7 +92,18 @@ const boxOf = (p: Part) =>
 function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
+  const preview = building ? coat?.fine : undefined;
+  preview?.register(mat);
   mat.onBeforeCompile = (shader) => {
+    const fine = preview?.on ? preview : undefined;
+    if (preview) Object.assign(shader.uniforms, preview.uniforms);
+    if (fine) {
+      shader.fragmentShader = fine.pars + shader.fragmentShader;
+      if (skins?.on) {
+        shader.vertexShader = "varying float fineScale;\n" + shader.vertexShader;
+        shader.fragmentShader = "#define FG_FINE_SKIN\nvarying float fineScale;\n" + shader.fragmentShader;
+      }
+    }
     coat?.bind(shader,weatherTile());
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
@@ -109,7 +120,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) : ""),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) + (fine?.vertex ?? "") : ""),
       );
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
@@ -156,16 +167,16 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         float forgeHeight=0.;
         ${layerGLSL}
         ${building?"if(styleId>6.5)coatSlot=-2;":""}
-        ${sampleMaps}
+        ${fine?.coordinates ?? ""}${sampleMaps}${fine?.sample ?? ""}
         #include <alphamap_fragment>`)
       .replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
-        if(coatOn||fgPack.x>=0.){${normalGLSL}
+        ${fine ? "{" + coat.fineNormal : "if(coatOn||fgPack.x>=0.){" + normalGLSL}
         ${applyNormal}}`);
   };
   coat?.maps.use(mat);
   skins?.users.push(mat);
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "");
+  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "") + (preview?.on ? "-fine" : "");
   return mat;
 }
 
