@@ -1,5 +1,6 @@
 import { landscapeWriter } from "./landscape-writer.js";
 import {specimenKey} from "./voxel/studio.js";
+import {coverPictures} from "./grass-sprigs.js";
 import {covers,type Cover} from "./grass-covers.js";
 import {portraits} from "./plant-pictures.js";
 import {matches,existing,available,reserve,usedPlants,families,library,type Choice} from "./plant-shelf.js";
@@ -155,7 +156,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     finally{working=false;}
   }
   const preview=f.coverPreview;
-  const coverPicture=(key:Cover)=>preview.tile(pics.picture(covers[key].mix.map(([model,n])=>[library[model],n]),true,turn,key));
+  const drawCover=coverPictures(), coverPicture=(key:Cover)=>drawCover(key,turn);
   for(const key of Object.keys(covers) as Cover[]){
     row("result-cover-"+key,covers[key].name,
       ()=>picking()&&!adding&&!donor&&category==="Grasses"&&!page&&b.planting.grassCover,

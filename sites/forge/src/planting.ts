@@ -258,6 +258,43 @@ export class Planting {
   readonly grass: Grass;
   private grassWidth = 64;
   private readonly grassKeys = new Set<string>();
+  private grassTrial?: {bare:boolean; sample?:Instance[]};
+  get hasGrass() { return this.grassKeys.size>0; }
+  // The optional Fern Falls sample lives outside the editor's roots, pools
+  // and collision index. Both halves keep the same tree and lighting settings.
+  measureGrass(sample?:{roots:PreparedRoots;paint:Paint}) {
+    if(this.grassTrial)return;
+    const before=this.grass.on, extra:Instance[]=[];
+    if(!this.hasGrass){
+      if(!sample?.roots.rows.length)return;
+      const {rows,designs}=sample.roots;
+      if(designs.length!==1 || designs[0].kind!=="grass")return;
+      for(let i=0;i<rows.length;i+=rootStride){
+        const p=blank(designs[0]);
+        this.place(p,rows,i,designs,sample.paint);
+        extra.push(p);
+      }
+    }
+    const trial={bare:false,sample:extra.length?extra:undefined};
+    this.grassTrial=trial;
+    this.grass.on=true;
+    this.refreshGrass();
+    this.resetGrass();
+    return {
+      off:()=>{
+        if(this.grassTrial!==trial)return;
+        trial.bare=true;
+        this.refreshGrass();
+        this.resetGrass();
+      },
+      release:()=>{
+        if(this.grassTrial!==trial)return;
+        this.grassTrial=undefined;
+        if(!before)this.grassCover=false;
+        else {this.refreshGrass();this.resetGrass();}
+      },
+    };
+  }
   get grassCover() { return this.grass.on; }
   set grassCover(on: boolean) {
     if (this.grass.on === on) return;
@@ -274,10 +311,10 @@ export class Planting {
       mesh.geometry.dispose();
       mesh.dispose();
     }
-    this.redraw(this.grassKeys);
+    this.redraw(this.grassTrial?.sample ? [this.grassTrial.sample[0].key] : this.grassKeys);
   }
   private refreshGrass() {
-    this.grass.refresh(this.grassKeys.size ? this.instances : [], this.grassWidth);
+    this.grass.refresh(this.grassTrial?.bare ? [] : this.grassTrial?.sample ?? (this.hasGrass ? this.instances : []), this.grassWidth);
   }
   readonly generated=new TreeBatches(this.material);
   readonly cards=new PlantCards(this.material);
@@ -401,7 +438,7 @@ export class Planting {
   }
   viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0,camera?:T.Camera|null) {
     this.fadeClock.value+=dt;
-    if (!this.instances.length) return;
+    if (!this.instances.length && !this.grassTrial?.sample) return;
     // Both eyes use the same local head position. This also accounts for the
     // model's orientation and scale when grabbing the table or zooming in.
     if (local) this.head.copy(local);
@@ -417,6 +454,7 @@ export class Planting {
         // Only the per-patch slope changed. Leave tree choices and dissolves alone.
         this.changedKeys.clear();
         for (const key of this.grassKeys) this.changedKeys.add(key);
+        if(this.grassTrial?.sample)this.changedKeys.add(this.grassTrial.sample[0].key);
         this.draw(true);
       }
     }
@@ -512,8 +550,11 @@ export class Planting {
       }
     }
     const grass = this.grass.on && grassRange(this.grass.xr);
-    for (const p of this.localCover()) {
-      if (p.trunk) continue;
+    const cover=this.localCover(), sample=this.grassTrial?.sample;
+    const extra=this.grassTrial?.bare ? 0 : sample?.length ?? 0;
+    for (let i=0;i<cover.length+extra;i++) {
+      const p=i<cover.length?cover[i]:sample![i-cover.length];
+      if (p.trunk || (this.grassTrial?.bare && p.kind==="grass")) continue;
       const m = p.matrix.elements;
       const dx = m[12] - this.head.x, dz = m[14] - this.head.z;
       const dy = m[13] + .18 * p.size - this.head.y;
@@ -896,6 +937,7 @@ export class Planting {
       if(this.dense)this.drawRows(this.trunks,partial);
       this.drawRows(this.activeCover,partial);
     }else this.drawRows(this.instances,partial);
+    if(this.grassTrial?.sample && !this.grassTrial.bare)this.drawRows(this.grassTrial.sample,partial);
     this.flush(partial);
   }
   private drawRows(rows:Instance[],partial:boolean){
@@ -906,6 +948,7 @@ export class Planting {
     }
   }
   private submit(p:Instance,detail:Detail,fade:number){
+    if(p.kind==="grass" && this.grassTrial?.bare)return;
     const blades = p.kind === "grass" && this.grass.on;
     const style = p.form?.style;
     const distant=this.dense && detail===0 && p.trunk>0 && !p.form?.fixed;
@@ -919,7 +962,7 @@ export class Planting {
     const mid=detail===1 && made?.middle;
     const key = made ? (far?made.pictureKey:mid?made.midKey:made.shapeKey) : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
-    let needed=this.population.get(p.key)!;
+    let needed=this.grassTrial?.sample && p.kind==="grass" ? this.grassTrial.sample.length : this.population.get(p.key)!;
     // Whole meshes only need room for their detail slots and overlap.
     // A district can have thousands of trees sharing one card.
     if(made && !far)needed=Math.min(needed,p.trunk?treeCount+fadeLimit:Math.floor(groundBudget/this.weight(p,detail)));

@@ -95,7 +95,7 @@ try {
       if (scene!==f.kit.scene) return value;
       const prog=r.properties.get(mat).currentProgram?.program;
       if (prog) programs.set(prog,o.name || mat.type);
-      if (f.coverPreview.size && o.name.startsWith("forge-plant") && o.count) {
+      if (f.coverPreview.size && o.name.startsWith("forge-cover-") && o.count) {
         const eye=perEye[cameras.indexOf(camera)];
         if(eye) {
           eye.previewDraws++;
@@ -137,7 +137,7 @@ try {
         direction:f.camera.matrixWorld.elements.slice(8,11),roots:p.instances.filter(x=>x.kind==="grass").length,
         linkedPrograms:slots.length,textureSlots:slots[0]?.count,largest:slots[0],
         grassSlots:slots.find(x=>x.mesh==="forge-grass")?.count,terrain:slots.find(x=>x.names.includes("grassMap")),
-        sun:window.__forge.sky().sun});
+        shadows:f.blockout.atmosphere.shadowsDrawn(),sun:window.__forge.sky().sun});
     };
   }));
   const record = row => {rows.push(row);save();console.log(JSON.stringify(row));};
@@ -182,7 +182,7 @@ try {
         try {
           const data=await ev(grassStrips,{png,radius,arc:Math.min(.47,(hill?5:9)/radius)});
           const difference=data.bands.flatMap(band=>band.views.map(colourDifference));
-          record({name,on:true,file,sun:frame.sun,...data,difference});
+          record({name,on:true,file,shadows:frame.shadows,sun:frame.sun,...data,difference});
           if(difference.length!==(xr?4:2)||difference.some(d=>!d.pass))
             errors.push("Grass colour or brightness differs by 3% or more in "+name);
         } catch(e) {
@@ -216,6 +216,27 @@ try {
     b.atmosphere.apply({...s,azimuth:90,atmosphere:{...s.atmosphere,minutes:410}},b.water.sky,b.water.sunlight);
   });
   await pair("low-sun",[-17,-5,.85,4]);
+  // Hold pose, light, wind and tiers fixed. Only the hill's cast shadow
+  // changes. Restore the normal render before scoring any of the strips.
+  if(!xr) {
+    const previous=await ev(()=>{
+      const air=window.__forge.theForge().blockout.atmosphere;
+      const kept=air.shadowsHere;
+      air.shadowsHere=false;
+      return kept;
+    });
+    try {
+      const data=await sample();
+      const file=device+"-low-sun-no-shadow.png";
+      await page.screenshot({path:join(out,file)});
+      const control=rows.find(r=>r.name==="low-sun"&&r.on);
+      record({name:"low-sun-no-shadow",file,...data});
+      if(!control.shadows || data.shadows || JSON.stringify(control.tiers)!==JSON.stringify(data.tiers) ||
+        !data.eye.every((v,i)=>Math.abs(v-control.eye[i])<.01))errors.push("Check low sun shadow control");
+    } finally {
+      await ev(previous=>{window.__forge.theForge().blockout.atmosphere.shadowsHere=previous;},previous);
+    }
+  }
   await strips("low-sun");
   await ev(()=>{
     const b=window.__forge.theForge().blockout;
@@ -262,15 +283,28 @@ try {
     await ev(key=>{
       const f=window.__forge.theForge(), b=f.blockout, preview=f.coverPreview;
       const {tool,plantRadius}=b;
-      b.tool="plant";b.plantRadius=key==="reeds"?1300:2350;
-      preview.choose(key);
-      const at=f.localEye.clone();
-      for(let i=0;i<=12;i++) {
-        const point=key==="reeds"?at.set(12+i*.45,4,-.7+i*.10):at.set(-19+i*.5,4,14.8);
-        if(i===0)preview.begin(point);else preview.move(point);
-      }
-      preview.end();
-      b.tool=tool;b.plantRadius=plantRadius;
+      try {
+        b.tool="plant";b.plantRadius=key==="reeds"?1450:2350;
+        preview.choose(key);
+        const at=f.localEye.clone();
+        for(let i=0;i<=16;i++) {
+          if(key==="reeds"){
+            // Trace the actual shallows, including the irregular pond edge.
+            const x=12+i*.45;
+            let best=Infinity,shore;
+            for(let z=2300;z>=-5800;z-=90) {
+              const depth=b.water.waterLevel(x*1000,z)-b.soil(x*1000,z);
+              if(depth>0 && depth<=580 && Math.abs(depth-190)<best){
+                best=Math.abs(depth-190);shore=z;
+              }
+            }
+            if(shore===undefined)continue;
+            at.set(x,4,shore/1000);
+          } else at.set(-19+i*.375,4,14.8);
+          if(!preview.painting)preview.begin(at);else preview.move(at);
+        }
+        preview.end();
+      } finally { b.tool=tool;b.plantRadius=plantRadius; }
     },key);
     await page.waitForFunction(()=>!window.__forge.theForge().coverPreview.busy);
     const roots=await ev(()=>window.__forge.theForge().coverPreview.size);
@@ -278,15 +312,26 @@ try {
     const data=await sample();
     const file=device+"-cover-"+key+"-after.png";
     await page.screenshot({path:join(out,file)});
+    if(key==="clover") {
+      await pose(-16,15,.22,-21);
+      await sample();
+      await page.screenshot({path:join(out,device+"-cover-clover-close.png")});
+    }
     const result=await ev(()=>{
       const f=window.__forge.theForge(),p=f.coverPreview;
       const designs=p.readyDesigns, unchanged=()=>window.grassStudio===JSON.stringify(f.blockout.state);
       const clean=unchanged();
+      const depths=[];
+      for(const root of p.roots.values())if(root.kind==="reeds")
+        depths.push(f.blockout.water.waterLevel(root.x,root.z)-root.lift);
       p.undo();
-      return {designs,undo:p.size===0,unchanged:clean&&unchanged()};
+      return {designs,undo:p.size===0,unchanged:clean&&unchanged(),
+        depths:depths.length?[Math.min(...depths),Math.max(...depths)]:null};
     });
     record({name:"cover-"+key,file,previewRoots:roots,...result,...data});
-    if(!result.undo||!result.unchanged||result.designs!==(key==="clover"?1:3)||!data.grassPerEye.every(e=>e.previewDraws>0)||data.textureSlots>16)
+    if(key==="reeds" && (!result.depths || result.depths[0]<=0 || result.depths[1]>580))
+      errors.push("Reeds outside the shallows");
+    if(!result.undo||!result.unchanged||result.designs!==1||!data.grassPerEye.every(e=>e.previewDraws===1&&(!xr||e.previewTriangles<=90000))||data.textureSlots>16)
       errors.push("Check "+key+" brush, drawing and Undo");
     await page.waitForFunction(()=>!window.__forge.theForge().coverPreview.busy);
   }

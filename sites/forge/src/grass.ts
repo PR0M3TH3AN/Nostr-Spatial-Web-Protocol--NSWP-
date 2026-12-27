@@ -2,6 +2,7 @@ import * as T from "three";
 import type { Detail } from "./detail.js";
 import type { Growth } from "./growth.js";
 import { mineralColors } from "./geology.js";
+import { shadowReach } from "./shadow-edge.js";
 import { leafThrough } from "./leaf-light.js";
 import { shape, stream } from "./plant-recipe.js";
 import type { Paint } from "./catalog.js";
@@ -169,9 +170,30 @@ const land = (grain:boolean) => `
   diffuseColor.rgb = mix(diffuseColor.rgb,bedding * (.98-.13*tuft.a+.64*grassGrain),grassMix);
 `;
 
-// Same diffuse transmission on the blades and on the fine growth underneath.
-// Use the shadowed sun, including the wood's shelter. Fade tip contrast toward
-// the field mean as individual blades become too small to see.
+// A low sun projects the shadow map's 9 cm texels across much of a
+// tussock. Average light arriving at successive heights through the canopy.
+// The sun camera's vertical axis is world up projected onto its image plane.
+// Use only the existing shadow sampler, and leave the shared shadow code alone.
+function meadowLight(source:string, coverage:string) {
+  const attenuate="directLight.color *= sunHere;";
+  const tap=(metres:number)=>`getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize,
+      directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias,
+      directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + vec4(0.,${metres/(2*shadowReach)},0.,0.) )`;
+  return source.replace(attenuate, `
+    {
+      float low = 1.-smoothstep(.24,.52,dot(viewMatrix[1].xyz,directLight.direction));
+      if (low * ${coverage} > .0 && sunHere < 1. && receiveShadow) {
+        float canopy = .14*sunHere + .23*${tap(.09)} + .25*${tap(.19)}
+                     + .22*${tap(.31)} + .16*${tap(.46)};
+        sunHere = mix(sunHere, canopy, low * ${coverage});
+      }
+    }
+    ${attenuate}`);
+}
+
+// Light scattered by the sky still reaches the leaves under the lip of
+// a hill. Let it supply part of the missing forward light at grazing angles.
+// Limit it by both available skylight and the occluded sun. Keep wood shade.
 const grassThrough = (amount:string) => `
     {
       // Diffuse transmission follows the bearing of the sun even when
@@ -181,7 +203,18 @@ const grassThrough = (amount:string) => `
       float forwardSun = dot(bearing,directLight.direction) * inversesqrt(max(.32,dot(bearing,bearing)));
       float toward = smoothstep(.16,.82,mix(dot(-geometryViewDir,directLight.direction),forwardSun,.56));
       float through = (${amount}) * toward*toward;
-      reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(2.95,2.34,1.24)
+      vec3 grassLight = directLight.color;
+      #if ( NUM_HEMI_LIGHTS > 0 ) && defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+        float grazing = 1.-smoothstep(.24,.52,dot(upGrass,directLight.direction));
+        if (sunHere < 1. && grazing > 0. && through > 0.) {
+          vec3 sky = getHemisphereLightIrradiance(hemisphereLights[0],geometryNormal);
+          // Use the incident colour, even in a fully occluded texel. Only
+          // the transmitted lobe borrows sky light. Diffuse stays in shade.
+          vec3 missing = directionalLight.color * (1.-sunHere);
+          grassLight += .9*grazing*min(missing,sky*2.2);
+        }
+      #endif
+      reflectedLight.directDiffuse += grassLight * diffuseColor.rgb * vec3(2.95,2.34,1.24)
         * (woodLeaf * through * RECIPROCAL_PI);
     }`;
 
@@ -189,7 +222,7 @@ function lightField(source:string) {
   const sun = source.indexOf("getDirectionalLightInfo(");
   if (sun < 0) return source; // Plain construction grid.
   const end = source.indexOf(";",source.indexOf("RE_Direct(",sun)) + 1;
-  return source.slice(0,end) + "\n    if (grassMix > 0.)" + grassThrough(".58 * grassMix") + source.slice(end);
+  return meadowLight(source.slice(0,end) + "\n    if (grassMix > 0.)" + grassThrough(".58 * grassMix") + source.slice(end),"grassMix");
 }
 
 function toneAt(a: number, b: number) {
@@ -362,7 +395,7 @@ export class Grass {
           transformed.y = mix(-.045,transformed.y,rise) + dot(grassFoot.xy,slope);
           #include <project_vertex>`);
       // Both sides share the hill's diffuse normal.
-      shader.fragmentShader = height + shader.fragmentShader.replace(leafThrough,grassThrough("vGrassLight"))
+      shader.fragmentShader = height + meadowLight(shader.fragmentShader.replace(leafThrough,grassThrough("vGrassLight")),"1.")
         .replace("irradiance *= min(skyHere, woodSky);","irradiance *= max(.34,min(skyHere,woodSky));")
         .replace("#include <normal_fragment_begin>",
         "#include <normal_fragment_begin>\nnormal *= faceDirection;");

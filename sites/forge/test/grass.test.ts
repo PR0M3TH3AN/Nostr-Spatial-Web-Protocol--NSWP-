@@ -135,6 +135,14 @@ it("changes only the drawing, including when a headset is put on and taken off",
   expect(after.fragmentShader).toContain(".58 * grassMix");
   expect(after.fragmentShader.indexOf(".58 * grassMix")).toBeGreaterThan(after.fragmentShader.indexOf("float grassMix ="));
   expect(blades.fragmentShader).toContain("irradiance *= max(.34,min(skyHere,woodSky))");
+  for(const s of [after.fragmentShader,blades.fragmentShader]){
+    expect(s.match(/getShadow\( directionalShadowMap/g)).toHaveLength(5);
+    expect(s.indexOf("sunHere = mix(sunHere, canopy")).toBeLessThan(s.indexOf("directLight.color *= sunHere;"));
+    expect(s).toContain("getHemisphereLightIrradiance(hemisphereLights[0],geometryNormal)");
+    expect(s).toContain("directionalLight.color * (1.-sunHere)");
+    expect(s).toContain("min(missing,sky*2.2)");
+  }
+  expect(old.fragmentShader).not.toContain("float canopy =");
   expect(after.fragmentShader).not.toContain("grassCell");
   expect(blades.fragmentShader).toContain("(vGrassLight) * toward");
   expect(blades.fragmentShader).not.toContain("float leaf =");
@@ -243,4 +251,31 @@ it("shares the chosen paint, hue and autumn between a plant and its ground",()=>
   plants.grass.paint({...paint,season:140});
   expect(blade.grassDry.value).toBe(0);
   expect(blade.grassTint.value.toArray()).toEqual([r,g,b]);
+});
+
+for(const temporary of [false,true])it("returns the original grass after measuring "+(temporary?"a temporary stand":"a painted stand"),()=>{
+  const {plants,land,visible,settle,shader}=setup();
+  const patch:Plant={kind:"grass",x:0,z:0};
+  const originalPlants:Plant[]=temporary?[{kind:"fern",x:0,z:0}]:[patch];
+  plants.apply(originalPlants,()=>0,original,()=>true);
+  settle();
+  const before=shader(land).fragmentShader;
+  expect(plants.grassCover).toBe(false);
+  expect(plants.hasGrass).toBe(!temporary);
+  const trial=plants.measureGrass(temporary?{roots:prepareRoots([patch],()=>0,()=>true,original),paint:original}:undefined)!;
+  settle();
+  expect(visible()[0].geometry.index!.count/3).toBe(768);
+  expect(shader(land).fragmentShader).toContain("grassMap");
+  trial.off();
+  settle();
+  expect(visible()).toHaveLength(0);
+  expect(shader(land).fragmentShader).toBe(before);
+  trial.release();
+  settle();
+  expect(plants.grassCover).toBe(false);
+  expect(plants.hasGrass).toBe(!temporary);
+  expect(visible()).toHaveLength(temporary?0:1);
+  if(!temporary)expect(visible()[0].geometry.index!.count/3).toBe(24);
+  expect(shader(land).fragmentShader).toBe(before);
+  expect(originalPlants).toHaveLength(1);
 });

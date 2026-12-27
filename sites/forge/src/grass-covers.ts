@@ -1,21 +1,16 @@
-import type { Camera, Vector3 } from "three";
+import type { Vector3 } from "three";
 import type { Forge } from "./forge.js";
-import { Planting } from "./planting.js";
-import { original } from "./catalog.js";
-import { plants, designHeight, woods } from "./tree-design.js";
-import type { Garden } from "./growth.js";
-import type { Plant } from "./voxel/studio.js";
+import { CoverDrawing, type Sprig } from "./grass-sprigs.js";
 
-// The same entries are used for the tile, for the brush and by the plant
-// worker. A preview has a separate renderer and its own private slot names.
 export const covers = {
-  flowers: {name:"Flower meadow", mix:[[113,76],[121,16],[122,8]], density:.58},
-  clover: {name:"White clover", mix:[[487,100]], density:.97},
-  reeds: {name:"Reed bank", mix:woods["Reed bank"], density:.33},
+  flowers: {name:"Flower meadow", density:.81, high:.34},
+  clover: {name:"White clover", density:1, high:.13},
+  reeds: {name:"Reed bank", density:.96, high:2.02},
 } as const;
 export type Cover = keyof typeof covers;
 const cell = 300, limit = 1024;
-type Stroke = Map<number,Plant|undefined>;
+type Stroke = Map<number,Sprig|undefined>;
+const suitable=(kind:Cover,depth:number)=>kind==="reeds" ? depth>0 && depth<=580 : depth<=0;
 
 function random(i:number,j:number,seed:number) {
   let h = Math.imul(i,73856093)+Math.imul(j,19349663)+Math.imul(seed,0x9e3779b1);
@@ -24,42 +19,20 @@ function random(i:number,j:number,seed:number) {
   return ((h^(h>>>16))>>>0)/4294967296;
 }
 
-// This is deliberately outside Studio, including while the brush is down.
-// Ending a stroke never calls change(), reserves a saved slot or adds a mark.
+// A local minimum among four neighbours puts single flowers in the
+// sward with at least one unflowered plant between adjacent heads.
+function flowersHere(i:number,j:number) {
+  const rank=random(i,j,509);
+  return rank<Math.min(random(i-1,j,509),random(i+1,j,509),random(i,j-1,509),random(i,j+1,509));
+}
+
+// The temporary brush never calls change(), reserves a garden slot or adds a mark.
 export class GrassCovers {
   selected?: Cover;
   height = 100;
   thickness = 100;
   dryness = 0;
-  // One private slot per species and condition. Dryness controls how many
-  // plants have dried, so varying it cannot grow 101 designs per species.
-  private readonly garden:Garden = {};
-  private readonly slots=new Map<number,typeof plants[number]>();
-  private slot(model:number,dry:boolean) {
-    const id=2*model+Number(dry);
-    let kind=this.slots.get(id);
-    if(!kind) {
-      kind=plants[this.slots.size];
-      this.slots.set(id,kind);
-      this.garden[kind]={model,height:designHeight(model),fixed:1,...(dry?{autumn:100}:{})};
-    }
-    return kind;
-  }
-  // Wrist pictures are square. Keep the plants' proportions when using a
-  // wide mix portrait, and reuse the canvas between picture updates.
-  private readonly tiles=new WeakMap<HTMLCanvasElement,HTMLCanvasElement>();
-  tile(source:HTMLCanvasElement|null) {
-    if(!source || !this.forge.inXR)return source;
-    let square=this.tiles.get(source);
-    if(!square) {
-      square=document.createElement("canvas");
-      square.width=square.height=source.height;
-      this.tiles.set(source,square);
-    }
-    square.getContext("2d")!.drawImage(source,(source.height-source.width)/2,0);
-    return square;
-  }
-  private readonly roots = new Map<number,Plant>();
+  private readonly roots = new Map<number,Sprig>();
   private readonly undoStack:Stroke[] = [];
   private stroke?:Stroke;
   private queue:{stroke:Stroke; work:Generator<void>}[]=[];
@@ -67,15 +40,13 @@ export class GrassCovers {
   private dirty = false;
   private season?:number;
   private revision=-1;
-  private drawing?: Planting;
+  private drawing?:CoverDrawing;
+  private stereo=false;
   constructor(private readonly forge:Forge,private readonly changed?:(full:boolean)=>void) {}
   get size(){return this.roots.size;}
   get painting(){return !!this.stroke;}
-  get busy(){
-    const trees = this.drawing?.generated;
-    return !!this.queue.length || this.dirty || !!trees && (trees.taking || !!trees.arrived.size);
-  }
-  get readyDesigns(){return this.drawing?.generated.ready.size ?? 0;}
+  get busy(){return !!this.queue.length || this.dirty;}
+  get readyDesigns(){return this.drawing?.count??0;}
   get canUndo(){return !!this.undoStack.length;}
   choose(key:Cover) {
     this.cancel();
@@ -115,24 +86,21 @@ export class GrassCovers {
         const v=Math.round(cell*(j+.12+.76*random(i,j,97)));
         if((u-x)**2+(v-z)**2>r*r || Math.max(Math.abs(u),Math.abs(v))>b.halfExtent)continue;
         const patch=random(Math.floor(i/4),Math.floor(j/4),137);
-        if(random(i,j,31)>chance*(.8+.4*patch) && r>cell)continue;
+        if(random(i,j,31)>chance*(key==="reeds"?.58+.63*patch:.86+.28*patch) && r>cell)continue;
         const prior=this.roots.get(id);
         if(!prior && this.size>=limit)continue;
         if(b.plan?.roads.has(u,v))continue;
         const y=(b.soil??b.terrain)?.(u,v);
         if(y===undefined || !Number.isFinite(y))continue;
         const depth=b.water.waterLevel(u,v)-y;
-        if(depth>(key==="reeds"?260:0))continue;
-        let choice=100*random(i,j,509);
-        // Common reed in shallow water. The shorter grasses stay on land.
-        const model=key==="reeds" && depth>0 ? 142 :
-          (cover.mix.find(([,weight])=>(choice-=weight)<=0)??cover.mix[0])[0];
-        const scale=Math.round(high*(.86+.28*random(i,j,613)));
-        const height=designHeight(model);
-        if(!b.clear(u/1000,y/1000,v/1000,scale*height/10000))continue;
+        if(!suitable(key,depth))continue;
+        const height=high*.01*(key==="reeds"?.62+.43*patch+.32*random(i,j,613):.86+.28*random(i,j,613));
+        if(!b.clear(u/1000,y/1000,v/1000,height*cover.high))continue;
         stroke.set(id,prior);
-        const dry=dryness>100*(.6*patch+.4*random(i,j,919));
-        this.roots.set(id,{kind:this.slot(model,dry),x:u,z:v,lift:y,scale,turn:Math.floor(360*random(i,j,769))});
+        const dry=dryness>100*(.6*patch+.4*random(i,j,919))?1:0;
+        const bloom=key==="reeds"?random(i,j,509)<.56:flowersHere(i,j);
+        this.roots.set(id,{kind:key,x:u,z:v,lift:y,height,dry,turn:Math.PI*2*random(i,j,769),
+          variation:random(i,j,1087),bloom:Number(bloom)});
         this.dirty=true;
       }
     }
@@ -168,11 +136,11 @@ export class GrassCovers {
     this.stroke=undefined;
     this.undoStack.length=this.queue.length=0;
     this.roots.clear();
-    this.drawing?.apply([],undefined,original,()=>true);
+    this.drawing?.clear();
     this.dirty=false;
   }
   // Follow committed sculpting and undo. A drowned plant stays in the
-  // temporary stroke but is omitted by prepareRoots until the bank returns.
+  // temporary stroke but is hidden until the bank returns.
   private *refit(revision:number) {
     const b=this.forge.blockout;
     let n=0;
@@ -181,12 +149,11 @@ export class GrassCovers {
       if(revision!==b.terrainRevision)return;
       const y=(b.soil??b.terrain)?.(p.x,p.z)??NaN;
       const depth=b.water.waterLevel(p.x,p.z)-y;
-      const tolerance=this.garden[p.kind]?.model===142?260:0;
-      p.lift=depth>tolerance || b.plan?.roads.has(p.x,p.z)?NaN:y;
+      p.lift=!suitable(p.kind,depth) || b.plan?.roads.has(p.x,p.z)?NaN:y;
     }
     this.dirty=true;
   }
-  view(eye:Vector3,dt:number,camera?:Camera|null) {
+  view() {
     const b=this.forge.blockout;
     if(!b.planting.grassCover) {
       if(this.dirty || this.size || this.queue.length)this.clear();
@@ -214,15 +181,13 @@ export class GrassCovers {
       if(filled || hadUndo!==this.canUndo)this.changed?.(filled);
     }
     if(!this.dirty && !this.size)return;
-    const paint=b.state.paint??original;
-    this.drawing??=new Planting(this.forge.group,b.wind,eye);
-    // The cheap path for library plants uses their own generated pictures.
-    this.drawing.lowPoly=!!this.forge.inXR;
-    if(this.dirty || paint.season!==this.season) {
-      this.season=paint.season;
-      this.drawing.apply([...this.roots.values()],undefined,{...paint,garden:this.garden},()=>true,undefined,undefined,b.maxHeightM);
+    const season=b.state.paint?.season??0, stereo=!!this.forge.inXR;
+    if(this.dirty || season!==this.season || stereo!==this.stereo) {
+      this.season=season;
+      this.stereo=stereo;
+      this.drawing??=new CoverDrawing(this.forge.group,b.wind,limit);
+      this.drawing.apply(this.roots.values(),stereo,season);
       this.dirty=false;
     }
-    if(this.size)this.drawing.viewer(eye.x,eye.z,this.forge.view.active,eye.y,eye,dt,camera);
   }
 }

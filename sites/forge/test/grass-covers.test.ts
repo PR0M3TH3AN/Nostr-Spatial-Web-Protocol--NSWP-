@@ -4,7 +4,7 @@ import { covers, GrassCovers, type Cover } from "../src/grass-covers.js";
 import type { Forge } from "../src/forge.js";
 import { Wind } from "../src/wind.js";
 import { original } from "../src/catalog.js";
-import { models } from "../src/tree-design.js";
+import { sprigShape } from "../src/grass-sprigs.js";
 import { Planting } from "../src/planting.js";
 import { colourDifference, grassStrips } from "../../../trials/forge-grass-strips.mjs";
 
@@ -23,20 +23,80 @@ function setup() {
     expect(preview.begin(point)).toBe(true);
     preview.move(point);
     preview.end();
-    const eye=new T.Vector3(0,5.6,2);
     let frames=0;
     do {
-      preview.view(eye,.016);
+      preview.view();
       if(++frames>200)throw Error("Preview still busy");
     } while(preview.busy);
   };
-  return {preview,blockout,paint,point};
+  return {preview,blockout,paint,point,group};
 }
 
-it("uses the library's plant identities and the existing Reed bank proportions",()=>{
-  expect(covers.flowers.mix.map(([i])=>models[i][0])).toEqual(["Blue Fescue","Oxeye Daisy","Common Poppy"]);
-  expect(models[covers.clover.mix[0][0]][0]).toBe("White Clover");
-  expect(covers.reeds.mix.map(([i,w])=>[models[i][0],w])).toEqual([["Common Reed",30],["Tufted Hairgrass",42],["Purple Moor Grass",28]]);
+for(const xr of [false,true])it(`makes ankle-high trifoliate clover and a rounded thumb-sized head (${xr?"headset":"desk"})`,()=>{
+  const g=sprigShape("clover",xr), pos=g.getAttribute("position"), parts=g.getAttribute("forgeFlex");
+  const head=new T.Box3(), stems=new Map<string,number>(), point=new T.Vector3();
+  for(let i=0;i<pos.count;i++) {
+    point.fromBufferAttribute(pos,i);
+    if(parts.getY(i)===2 && point.y>.09)head.expandByPoint(point);
+    if(parts.getY(i)!==1 || g.getAttribute("uv").getY(i)!==0)continue;
+    expect(point.y).toBeLessThan(.10);
+    // The midpoint of the two base corners is the petiole attachment.
+    if(g.getAttribute("uv").getX(i)!==-1)continue;
+    point.add(new T.Vector3().fromBufferAttribute(pos,i+(xr?2:4))).multiplyScalar(.5);
+    const key=[point.x,point.z].map(v=>v.toFixed(5)).join();
+    stems.set(key,(stems.get(key)??0)+1);
+  }
+  expect(stems.size).toBe(xr?8:16);
+  expect([...stems.values()].every(n=>n===3)).toBe(true);
+  // All three blades of a leaf start at the actual top of its stem,
+  // even when the cheaper mesh omits the middle fold.
+  const tips=new Set<string>();
+  for(let i=0;i<pos.count;i++)if(parts.getY(i)===0 && pos.getY(i)>0)tips.add(pos.getY(i).toFixed(6));
+  for(let i=0;i<pos.count;i++)if(parts.getY(i)===1 && g.getAttribute("uv").getY(i)===0)
+    expect(tips.has(pos.getY(i).toFixed(6))).toBe(true);
+  expect(head.max.y).toBeLessThan(.13);
+  expect(head.getSize(point).x).toBeGreaterThan(.017);
+  expect(head.getSize(point).x).toBeLessThan(.027);
+});
+
+it("keeps every full stereo swatch under 90,000 triangles and in one draw",()=>{
+  for(const key of Object.keys(covers) as Cover[]) {
+    const g=sprigShape(key,true);
+    expect(g.index!.count*1024/3).toBeLessThanOrEqual(90000);
+    expect(Math.max(...g.index!.array)).toBeLessThan(g.getAttribute("position").count);
+    const {group,blockout,paint}=setup();
+    if(key==="reeds")blockout.water.waterLevel=()=>4180;
+    paint(key);
+    expect(group.children.map(c=>c.name)).toEqual(["forge-cover-"+key]);
+    expect(group.children[0].castShadow).toBe(false);
+    const mesh=group.children[0] as T.InstancedMesh;
+    const mat=mesh.material as T.Material;
+    const shader={...T.ShaderLib.lambert,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+    mat.onBeforeCompile(shader,{} as T.WebGLRenderer);
+    expect(shader.vertexShader).toContain("forgeWindAt(root)");
+    expect(shader.fragmentShader.includes("cloverUV")).toBe(key==="clover");
+  }
+});
+
+it("spreads four colours of single flowers through green blades",()=>{
+  const {blockout,group,paint}=setup();
+  blockout.plantRadius=3700;
+  paint("flowers");
+  const mesh=group.children[0] as T.InstancedMesh;
+  const cells=new Set<number>(), shades=new Set<number>();
+  const m=new T.Matrix4(),c=new T.Color();
+  for(let i=0;i<mesh.count;i++) {
+    mesh.getColorAt(i,c);
+    if(!c.b)continue;
+    mesh.getMatrixAt(i,m);
+    shades.add(Math.floor(c.r*4));
+    const cell=Math.floor(m.elements[12]/.3)*4096+Math.floor(m.elements[14]/.3);
+    for(const delta of [-4096,-1,1,4096])expect(cells.has(cell+delta)).toBe(false);
+    cells.add(cell);
+  }
+  expect(shades.size).toBe(4);
+  expect(cells.size/mesh.count).toBeGreaterThan(.1);
+  expect(cells.size/mesh.count).toBeLessThan(.3);
 });
 
 it("paints independently of Studio and undoes an overlapping stroke or a cancellation",()=>{
@@ -50,7 +110,7 @@ it("paints independently of Studio and undoes an overlapping stroke or a cancell
   preview.undo();
   expect(preview.size).toBe(flowers);
   preview.begin(point.set(4,4,0));
-  preview.view(point,.016);
+  preview.view();
   expect(preview.size).toBeGreaterThan(flowers);
   preview.cancel();
   expect(preview.size).toBe(flowers);
@@ -63,6 +123,8 @@ it("paints independently of Studio and undoes an overlapping stroke or a cancell
 
 it("allows reeds in shallow water but skips deep water, roads and blocked ground",()=>{
   const {preview,blockout,paint}=setup();
+  paint("reeds");
+  expect(preview.size).toBe(0);
   blockout.water.waterLevel=()=>4120;
   paint("clover");
   expect(preview.size).toBe(0);
@@ -123,7 +185,7 @@ it("offers the three temporary pictures first under Grasses and keeps the brush 
     expect(preview.busy).toBe(true);
     expect(row("cover-undo").hidden?.()).toBe(false);
     row("cover-undo").act();
-    preview.view(point,.016);
+    preview.view();
     expect(preview.busy).toBe(false);
     expect(preview.size).toBe(0);
     expect(change).not.toHaveBeenCalled();
@@ -140,7 +202,7 @@ it("keeps the preview bounded and makes a discarded stroke leave no drawing",()=
   expect(preview.size).toBe(1024);
   preview.undo();
   blockout.planting.grassCover=false;
-  preview.view(point,.016);
+  preview.view();
   expect(preview.size).toBe(0);
   expect(preview.selected).toBeUndefined();
   expect(preview.busy).toBe(false);
@@ -179,26 +241,19 @@ it("detects a boundary in one eye even when the other eye is uniform",async()=>{
 });
 
 it("resamples the bank after a terrain edit and restores clover after the water recedes",()=>{
-  const {preview,blockout,paint,point}=setup();
-  const apply=vi.spyOn(Planting.prototype,"apply");
-  try {
-    paint("clover");
-    const change=()=>{
-      blockout.terrainRevision++;
-      for(let frames=0;frames<120;frames++){
-        preview.view(point,.016);
-        if(!preview.busy)return apply.mock.calls.at(-1)![0]!;
-      }
-      throw Error("Ground still pending");
-    };
-    blockout.soil=()=>4800;
-    expect(change().every(p=>p.lift===4800)).toBe(true);
-    blockout.water.waterLevel=()=>5000;
-    expect(change().every(p=>Number.isNaN(p.lift))).toBe(true);
-    blockout.water.waterLevel=()=>4000;
-    expect(change().every(p=>p.lift===4800)).toBe(true);
-    expect(preview.size).toBeGreaterThan(0);
-  } finally {
-    apply.mockRestore();
-  }
+  const {preview,blockout,paint,group}=setup();
+  paint("clover");
+  const change=()=>{
+    blockout.terrainRevision++;
+    do preview.view(); while(preview.busy);
+    const mesh=group.children[0] as T.InstancedMesh;
+    return mesh?.instanceMatrix.array[13];
+  };
+  blockout.soil=()=>4800;
+  expect(change()).toBeCloseTo(4.8);
+  blockout.water.waterLevel=()=>5000;
+  expect(change()).toBeUndefined();
+  blockout.water.waterLevel=()=>4000;
+  expect(change()).toBeCloseTo(4.8);
+  expect(preview.size).toBeGreaterThan(0);
 });
