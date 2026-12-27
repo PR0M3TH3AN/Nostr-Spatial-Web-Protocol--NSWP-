@@ -105,7 +105,7 @@ export class Weather {
   fog = 0;
   tint = 0;
   constructor(private scene: T.Scene) {}
-  update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number) {
+  update(kit: WorldKit, dt: number, w: Climate | undefined, b: Blockout, hidden: boolean, offset: number, thunder=false) {
     if (b.state?.atmosphere?.space) w = undefined;
     const { x, y, z } = kit.head;
     if (w && !hidden && (this.wait -= dt) <= 0) {
@@ -163,7 +163,8 @@ export class Weather {
       src.start();
       this.audio = { src, filter, gain };
     }
-    if (this.audio.filter.frequency.value !== hz) this.audio.filter.frequency.value = hz;
+    const tone = thunder ? 88 : hz;
+    if (this.audio.filter.frequency.value !== tone) this.audio.filter.frequency.value = tone;
     if (this.target !== volume) {
       this.target = volume;
       this.audio.gain.gain.setTargetAtTime(volume, ctx.currentTime, 0.15);

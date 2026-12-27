@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { Atmosphere } from "../src/atmosphere.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { Forge } from "../src/forge.js";
+import { cloudHeight } from "../src/sky-shadows.js";
 import { cloudShadowControl } from "../src/sky-controls.js";
 import { Wrist } from "../src/wrist.js";
 import { noon } from "../src/environment.js";
@@ -55,8 +56,9 @@ it("takes the same share of sunlight and glints, without changing the recipe, fi
   sun.shadow.needsUpdate = false;
   await air.setCloudShadows(true);
   const dark = sun.intensity;
-  expect(dark / power).toBeGreaterThan(.28);
-  expect(dark / power).toBeLessThan(.8);
+  // A small opening in a broad bank at this bearing.
+  expect(dark / power).toBeGreaterThan(.8);
+  expect(dark / power).toBeLessThan(.9);
   expect(water.w / glint).toBeCloseTo(dark / power, 12);
   expect(air.sunBeforeClouds).toBe(power);
   expect(air.sunPowerAt(new T.Vector3(0, 5.6, 9))).toBe(dark);
@@ -123,9 +125,7 @@ function rendered(dome: T.ShaderMaterial, x: number, z: number) {
   const weights = (p: number) => new T.Vector4().fromArray([.5, .25, 0, -.25].map(d =>
     T.MathUtils.smoothstep(1 - 4 * Math.abs(p + d - Math.floor(p + d) - .5), 0, 1)));
   const patch = (a: number, b: number) => weights(b).dot(weights(a).applyMatrix4(u.cloudKnots.value));
-  const m = patch(x - drift.x, z - drift.y);
-  const cloud = mask.w ? .65*m + .35*patch(x*2.52-drift.x*1.43+.16*m,z*2.52-drift.y*1.43+.16*m) : m;
-  return 1 - mask.y * T.MathUtils.smoothstep(cloud, mask.x-.06, mask.x+.105);
+  return 1 - mask.y * patch(x - drift.x, z - drift.y);
 }
 
 it("aligns the sun on the dome, the eye and each receiver across negative coordinates, wind, heights, table turns and stereo", async () => {
@@ -149,7 +149,7 @@ it("aligns the sun on the dome, the eye and each receiver across negative coordi
       air.before(renderer(xr), false);
       const d = u.sunDir.value, k = u.skyLight.value.z / (d.y+.12), f = u.formation.value, shift = u.cloudEye.value;
       const visible = rendered(dome, d.x*k*f.y+f.x+shift.x, d.z*k+shift.y);
-      expect(u.cloudMask.value.w).toBe(+!xr);
+      expect(1 / u.cloudMask.value.z).toBeCloseTo(visible, 10);
       expect(sun.intensity / power).toBeCloseTo(visible, 10);
       expect(at(eye)).toBeCloseTo(visible, 10);
       expect(at(eye.clone().addScaledVector(d, 12))).toBeCloseTo(visible, 10);
@@ -194,7 +194,7 @@ it("adds no sampler to the real ground, walls, roofs or later trees and dims sun
     b.atmosphere.cloudGround(material);
     const fragment = compile(material).fragmentShader;
     expect(slots(fragment)).toHaveLength(worn ? 14 : 1);
-    expect(fragment).toContain("cloudBody(vCloud)");
+    expect(fragment.includes("cloudBody(vCloud)")).toBe(!worn);
   }
   b.terrain = () => 0;
   b.apply({ ...day(), plants: [{ kind: "oak", x: 2000, z: -2000 }] });
@@ -216,6 +216,7 @@ it("keeps the wrist on Sky for one-press undo and shares the explicit on/off act
     refreshActions() { refreshes++; } } as unknown as Forge;
   const desk = cloudShadowControl(f), wrist = new Wrist(f), page = Forge.prototype.workshopPage.call(f);
   wrist.open("sky");
+  expect(desk.label).toBe("Cloud shadows");
   const [row] = wrist.rows(desk);
   expect(row!.hidden!()).toBe(false);
   await row!.act();
@@ -234,4 +235,61 @@ it("keeps the wrist on Sky for one-press undo and shares the explicit on/off act
   expect((await page.cloudShadows(true)).ok).toBe(false);
   delete state.atmosphere;
   expect(desk.hidden!()).toBe(true);
+});
+
+
+it("keeps the torn outline and spreads shade across tens of metres even with small stretched clouds", async () => {
+  const { air, dome, apply } = world();
+  await air.setCloudShadows(true);
+  expect(dome.fragmentShader).toContain(".65*m.r+.26*n.r+.09*n.g");
+  expect(dome.fragmentShader).not.toContain("alpha=cloudBody");
+  expect(dome.fragmentShader).toContain("1.-1./cloudMask.z");
+  const s = day();
+  const at = (x:number) => air.sunPowerAt(new T.Vector3(x,6,-3))/air.sunBeforeClouds;
+  expect(Math.abs(at(-4)-at(4))).toBeLessThan(.03);
+  s.atmosphere!.scale = 1;
+  s.atmosphere!.stretch = 100;
+  apply(s);
+  const step = cloudHeight(1,5) / (4*5);
+  expect(step).toBe(64);
+  // A cubic transition between arbitrary knots has slope <= 1.5 per cell.
+  let largest = 0;
+  for (let x=-256; x<256; x++) largest=Math.max(largest, Math.abs(at(x+1)-at(x)));
+  expect(largest).toBeGreaterThan(.002);
+  expect(largest).toBeLessThanOrEqual(.72*1.5/step);
+});
+
+it("dims the yard under a visible cloud, then clears as the same patch uncovers the sun", async () => {
+  const { air, dome, sun, water, apply } = world(), s=day();
+  s.azimuth=337;
+  s.atmosphere!.speed=20;
+  s.atmosphere!.pattern=10;
+  apply(s);
+  const power=sun.intensity, glint=water.w;
+  air.follow(new T.Vector3(0,5.6,9),32);
+  await air.setCloudShadows(true);
+  // Independent bilinear samples of the real tile along the solar ray.
+  const u=dome.uniforms, {data,width}=u.skyNoise.value.image;
+  const sample=(x:number,y:number,channel=0)=>{
+    const a=x*width-.5,b=y*width-.5,i=Math.floor(a),j=Math.floor(b);
+    const at=(x:number,y:number)=>data[4*((x&(width-1))+width*(y&(width-1)))+channel]/255;
+    const mix=T.MathUtils.lerp;
+    return mix(mix(at(i,j),at(i+1,j),a-i),mix(at(i,j+1),at(i+1,j+1),a-i),b-j);
+  };
+  const alpha=()=>{
+    const d=u.sunDir.value, f=u.formation.value, w=u.drift.value;
+    const k=u.skyLight.value.z/(d.y+.12), p=u.cloudEye.value;
+    const x=d.x*k*f.y+f.x+p.x, y=d.z*k+p.y, m=sample(x-w.x,y-w.y);
+    const a=x*2.52-w.x*1.43+.16*m, b=y*2.52-w.y*1.43+.16*m;
+    const edge=.79-.6*u.coverage.value;
+    return T.MathUtils.smoothstep(.65*m+.26*sample(a,b)+.09*sample(a,b,1),edge-.06,edge+.105);
+  };
+  expect(alpha()).toBeGreaterThan(.95);
+  expect(sun.intensity/power).toBeLessThan(.4);
+  expect(water.w/glint).toBeCloseTo(sun.intensity/power,10);
+  const a=75*Math.PI/180;
+  air.update(240,true,false,false,0,0,false,new T.Vector4(Math.sin(a),-Math.cos(a),.12,0));
+  expect(alpha()).toBeLessThan(.05);
+  expect(sun.intensity/power).toBeGreaterThan(.9);
+  expect(water.w/glint).toBeCloseTo(sun.intensity/power,10);
 });

@@ -14,7 +14,7 @@ import {Workbench} from "./studio-bench.js";
 import {effectTools} from "./fx-tools.js";
 import {offered} from "./decal-data.js";
 import {appearance} from "./appearance-tools.js";
-import { cloudShadowControl } from "./sky-controls.js";
+import { cloudShadowControl, skyEffectControls } from "./sky-controls.js";
 import {landforms} from "./voxel/forms.js";
 import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
@@ -1027,6 +1027,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-local-light",label:"Lamp & reflection probe",act:()=>goEffects("Place")});
   add(cloudShadowControl(f));
   environment.sky();
+  skyEffectControls(f).forEach(add);
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
   const absent = () => !b.state.backdrop;

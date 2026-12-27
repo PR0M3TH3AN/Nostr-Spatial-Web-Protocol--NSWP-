@@ -5,6 +5,7 @@ import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
 import { castsShadows, resolveSky } from "./solar.js";
+import type { SkyEffect } from "./sky-air.js";
 import type { CloudShadows } from "./sky-shadows.js";
 import type { WoodShade } from "./wood-shade.js";
 import { onShadowPoints, shadowReach } from "./shadow-edge.js";
@@ -27,6 +28,7 @@ export class Atmosphere {
   private reflectionColor = new T.Color();
   private sunlight = new T.Vector4();
   private weatherActive = false;
+  private underwater = false;
   private exposure = 1;
   private ownsEnable = false;
   private celestial = new Celestial();
@@ -85,19 +87,25 @@ export class Atmosphere {
           q.x=q.x*formation.y+formation.x;
           #ifdef FORGE_CLOUD_SHADE
             q+=cloudEye;
+            // cloud levels
           #endif
           vec4 m=texture2D(skyNoise,q-drift);
           vec4 n=texture2D(skyNoise,q*2.52-drift*1.43+.16*m.r);
           float cloud=.65*m.r+.26*n.r+.09*n.g;
           float edge=.79-.6*coverage;
           float alpha=smoothstep(edge-.06,edge+.105,cloud)*smoothstep(.008,.17,h);
-          #ifdef FORGE_CLOUD_SHADE
-            if(cloudMask.y>0.) alpha=cloudBody(q)*smoothstep(.008,.17,h);
-          #endif
           vec3 shade=cloudTint*mix(1.,.54,smoothstep(edge+.03,edge+.31,cloud));
           shade=mix(shade,glow*(.49+.55*a),warm*.76);
+          // cloud lighting
+          #ifdef FORGE_CLOUD_SHADE
+            // Dim the direct solar disc by the same gain as the sun on the
+            // ground. Never replace the fine silhouette, even over the sun.
+            if(cloudMask.y>0.) c-=glow*2.4*smoothstep(.99979,.99994,a)*
+              smoothstep(-.06,.03,sunDir.y)*(1.-1./cloudMask.z);
+          #endif
           c=mix(c,shade+.29*pow(a,12.)*glow*lit,alpha*.95);
         }
+        // weather at horizon
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -151,7 +159,7 @@ export class Atmosphere {
       this.sunlight.w = -1;
       this.fill.color.setHex(0xf3f7ff);
       this.sun.intensity = this.fullSun = s.sun / 100;
-      this.fill.intensity = s.fill / 100;
+      this.fill.intensity = this.fullFill = s.fill / 100;
       this.aim.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
       this.place();
       u.sunDir.value.copy(this.aim).normalize();
@@ -175,7 +183,7 @@ export class Atmosphere {
     else this.fill.groundColor.lerp(sky.fill, .45);
     this.sun.shadow.intensity = sky.shade; this.sun.shadow.radius = sky.shadeSky;
     this.wood?.under(sky.wood);
-    this.fill.intensity = sky.fillPower;
+    this.fill.intensity = this.fullFill = sky.fillPower;
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));
     this.airColor.copy(horizon);
@@ -196,6 +204,7 @@ export class Atmosphere {
   }
   // A visit-only preview. Never write to the recipe, history or device settings.
   private fullSun = 0;
+  private fullFill = 0;
   /** Incident light for other receivers, e.g. a window in recipe metres.
    * The probe cache can use the unchanged source power between bakes. */
   get sunBeforeClouds() { return this.fullSun; }
@@ -204,20 +213,54 @@ export class Atmosphere {
   private clouds?: CloudShadows;
   private previewClouds = false;
   private holdClouds = false;
-  private presenting = false;
   get cloudShadows() { return this.previewClouds; }
+  get skyPreview(){return this.clouds?.air;}
+  // Keep the most recent press while the optional module loads. A new
+  // world cancels the whole request, an undo cancels only its own switch.
+  private generation = 0;
+  private pendingSky?: Set<SkyEffect>;
+  skyEffectOn(key: SkyEffect) {
+    return this.skyPreview?.has(key) ?? this.pendingSky?.has(key) ?? false;
+  }
+  private async prepareSky() {
+    const epoch = this.generation;
+    try {
+      const { CloudShadows } = await import("./sky-shadows.js");
+      if (epoch !== this.generation || this.clouds || !(this.previewClouds || this.pendingSky?.size)) return;
+      this.clouds = new CloudShadows(this.model, this.dome.material, this.uniforms.skyNoise.value);
+      this.pendingSky?.forEach(key => this.clouds!.air.set(key, true));
+      this.pendingSky = undefined;
+      this.updateClouds();
+    } catch (err) {
+      if (epoch === this.generation) {
+        this.pendingSky = undefined;
+        this.previewClouds = false;
+      }
+      throw err;
+    }
+  }
+  resetSkyPreview() {
+    this.generation++;
+    this.pendingSky = undefined;
+    this.previewClouds = false;
+    this.skyPreview?.reset();
+    this.updateClouds();
+  }
+  async setSkyEffect(key: SkyEffect, on: boolean) {
+    if (!this.clouds) {
+      if (!on) { this.pendingSky?.delete(key); return; }
+      const pending = this.pendingSky ??= new Set<SkyEffect>();
+      if (key === "billows") pending.delete("towers");
+      if (key === "towers") pending.delete("billows");
+      pending.add(key);
+      return this.prepareSky();
+    }
+    this.clouds.air.set(key, on);
+    this.updateClouds();
+  }
   async setCloudShadows(on: boolean) {
     this.previewClouds = on;
-    if (on && !this.clouds) {
-      try {
-        const { CloudShadows } = await import("./sky-shadows.js");
-        if (!this.previewClouds) return;
-        this.clouds ??= new CloudShadows(this.model, this.dome.material, this.uniforms.skyNoise.value);
-      } catch (err) {
-        this.previewClouds = false;
-        throw err;
-      }
-    }
+    if (on && !this.clouds) return this.prepareSky();
     this.updateClouds();
   }
   /** Ground can switch from plain to painted in place, without adding a mesh. */
@@ -227,10 +270,13 @@ export class Atmosphere {
     const u = this.uniforms;
     this.reflectedDrift.value.copy(u.drift.value);
     if (!this.clouds) return;
-    const cover = this.previewClouds && !this.holdClouds && this.fullSun > 0 ? u.coverage.value : 0;
-    const gain = this.clouds.update(this.eye, u.sunDir.value, u.skyLight.value.z, u.formation.value, u.drift.value, cover, this.computer && !this.presenting);
+    const air = this.clouds.air;
+    air.suspend(this.holdClouds || !this.state?.atmosphere || !!this.state.atmosphere.space || this.underwater);
+    const cover = (this.previewClouds || air.form) && !this.holdClouds && this.fullSun > 0 ? u.coverage.value : 0;
+    const gain = this.clouds.update(this.eye, u.sunDir.value, u.skyLight.value.z, u.formation.value, u.drift.value, cover, this.previewClouds);
     this.clouds.reflect(this.reflectedDrift.value);
     this.sun.intensity = this.fullSun * gain;
+    this.fill.intensity = this.fullFill * (1 - .35 * air.darkness(this.eye)) + air.uniforms.stormFlash.value * .85;
     this.sunlight.w = this.state?.atmosphere ? Math.min(1, this.fullSun * .65) * gain : -1;
   }
   private place() {
@@ -259,6 +305,7 @@ export class Atmosphere {
     const d = this.state?.atmosphere;
     if (d && this.weatherActive !== active) this.resolve(active);
     if (overview) this.eye.set(0, 0, 0);
+    this.underwater=submerged;
     this.dome.visible = !!d && !submerged;
     // The editor turns the world beneath a fixed camera. Apply only that
     // rotation to the eye-centred dome, never its pan or tabletop scale.
@@ -340,13 +387,7 @@ export class Atmosphere {
   /** Whether the sun's shadows were in the last picture. */
   shadowsDrawn() { return this.sun.castShadow; }
   before(renderer: T.WebGLRenderer, overview: boolean) {
-    if (this.clouds) {
-      if (this.presenting !== !!renderer.xr?.isPresenting) {
-        this.presenting = !!renderer.xr?.isPresenting;
-        this.updateClouds();
-      }
-      this.clouds.before();
-    }
+    this.clouds?.before();
     const enabled = this.requested && this.shadowsShown() && !overview && this.model.visible;
     if (enabled && !this.sun.castShadow) this.invalidate();
     this.sun.castShadow = enabled;
