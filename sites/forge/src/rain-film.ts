@@ -287,14 +287,19 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil){
   float time=rainPatch.z;
   vec3 viewDir=normalize(-ray);
   float closeUp=1.-smoothstep(.008,.052,max(length(dx),length(dy)));
-  float basin=.67*rainNoise(p.xz*.93)+.33*rainNoise(p.xz*3.7);
-  float margin=water.a*.48-basin*.70-.13;
-  float pool=levelness*smoothstep(-.035,.045,margin);
-  float mud=soil*levelness*smoothstep(.16,.4,water.a)*smoothstep(-.17,-.045,margin)*(1.-pool);
+  // Walls and grades have no basins. Below .16 free water even
+  // the lowest possible basin is outside both the pool and mud masks.
+  float pool=0.,mud=0.;
+  if(levelness>0. && water.a>.16){
+    float basin=.67*rainNoise(p.xz*.93)+.33*rainNoise(p.xz*3.7);
+    float margin=water.a*.48-basin*.70-.13;
+    pool=levelness*smoothstep(-.035,.045,margin);
+    mud=soil*levelness*smoothstep(.16,.4,water.a)*smoothstep(-.17,-.045,margin)*(1.-pool);
+  }
   float smoothness=1.-rough;
   float sheet=0.,bead=0.;
   vec3 bump=vec3(0.);
-  if(closeUp>0.){
+  if(closeUp>0. && levelness>0. && rate>0.){
     // Short lived impact rings. Cell jitter keeps the outer crest inside
     // its cell. The radial gradient bends the sky highlight on both rims.
     vec2 tile=p.xz*4.6;
@@ -307,22 +312,26 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil){
     float ring=hit*(1.-smoothstep(.2,1.3,abs(band)));
     bead=ring*(.48+.52*max(pool,smoothness));
     bump.xz+=q/max(.01,r)*ring*band*.19;
-
+  }
+  if(closeUp>0. && slope>.03){
     // Project gravity onto the face. Elevation decreases in the direction
     // of travel. Across-slope lanes bend and widen as their supply grows.
-    if(slope>.03){
-      vec3 down=normalize(n*n.y-vec3(0.,1.,0.));
-      vec3 across=normalize(vec3(n.z,0.,-n.x));
-      float run=smoothstep(.03,.34,slope);
-      float path=-p.y/max(.12,slope);
-      float span=dot(p,across);
-      float supply=smoothstep(.075,.47,water.a)*smoothstep(.32,.93,water.b);
+    vec3 down=normalize(n*n.y-vec3(0.,1.,0.));
+    vec3 across=normalize(vec3(n.z,0.,-n.x));
+    float run=smoothstep(.03,.34,slope);
+    float path=-p.y/max(.12,slope);
+    float span=dot(p,across);
+    float supply=smoothstep(.075,.47,water.a)*smoothstep(.32,.93,water.b);
+    if(supply>0.){
       float lane=span*3.5+.14*sin(path*4.+span*9.)+.06*sin(path*11.);
       float width=.016+.125*supply;
       float offset=fract(lane)-.5;
       float channel=1.-smoothstep(width*.4,width,abs(offset));
       float wave=sin(21.*(path-time*(.32+slope*.52))+rainHash(floor(vec2(lane,0.)))*9.);
       sheet=channel*supply*run*closeUp;
+      bump+=across*(sheet*offset/width*.22)+down*(wave*sheet*.045);
+    }
+    if(rate>0.){
       vec2 fine=vec2(span*13.,path*2.7);
       float stripe=rainHash(vec2(floor(fine.x),1.));
       fine.y-=time*(.42+stripe*1.2)*(.42+slope);
@@ -330,7 +339,7 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil){
       float trail=(1.-smoothstep(.025,.112,abs(drop.x)))*smoothstep(-.45,.06,drop.y)*(1.-smoothstep(.05,.145,drop.y));
       trail*=run*closeUp*step(stripe,rate)*smoothstep(.04,.35,wet);
       bead+=trail;
-      bump+=across*(sheet*offset/width*.22+trail*drop.x*2.)+down*(wave*sheet*.045+trail*.06);
+      bump+=across*(trail*drop.x*2.)+down*(trail*.06);
     }
   }
   vec3 glossy=normalize(n+bump);
