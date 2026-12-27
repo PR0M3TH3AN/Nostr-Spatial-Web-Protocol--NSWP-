@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A release says how much a first visit grows, before anything is cut** (`scripts/first-visit.mjs`, run by `npm run release:prepare`): the code
+  BitPortal's Cyberspace page downloads before it starts, with the kit it has and with the new one. It is said, and stops nothing.
 - **A row that only shows how far something is** (`progress` on a `kind: "line"` row; NSWP-02). A label and a bar, at a desk, on a phone, in the
   headset and in the menu of a client above: nothing on it can be pressed, pointed at or moved, and a screen reader hears it as progress. 0 to 1, or
   `null` while nobody knows how far; then a light goes along the bar, and stands still with less motion. An older kit or client shows the words alone.
