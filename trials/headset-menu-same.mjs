@@ -283,11 +283,20 @@ try {
       const first = JSON.stringify(await heard());
       check(`${pass.name}, ${name}: how far something is, is heard as progress`, first === wanted("40"), first);
       await bars.nth(0).evaluate((e) => { window.__farRow = e; window.__far = 0.75; });
-      await page.waitForTimeout(1000);
+      // The menu reads its rows again a few times a second, and the light then glides there, a frame at a time: waited
+      // for, up to 5 s, since a page drawn by the processor alone may give few frames.
+      const asked = Date.now();
+      const litNow = () => bars.nth(0).evaluate((e) => e.querySelector(".track i").getBoundingClientRect().width / e.querySelector(".track").getBoundingClientRect().width);
+      let lit = await litNow();
+      while (Math.abs(lit - 0.75) >= 0.02 && Date.now() - asked < 5000) {
+        await page.waitForTimeout(100);
+        lit = await litNow();
+      }
+      const ms = Date.now() - asked;
       const next = JSON.stringify(await heard());
       const same = await bars.nth(0).evaluate((e) => e === window.__farRow);
-      const lit = await bars.nth(0).evaluate((e) => e.querySelector(".track i").getBoundingClientRect().width / e.querySelector(".track").getBoundingClientRect().width);
-      check(`${pass.name}, ${name}: the bar moves on in the same row`, next === wanted("75") && same && Math.abs(lit - 0.75) < 0.02, { next, same, lit });
+      console.log(`${pass.name}, ${name}: the bar's light was at its new place after ${ms} ms`);
+      check(`${pass.name}, ${name}: the bar moves on in the same row`, next === wanted("75") && same && Math.abs(lit - 0.75) < 0.02, { next, same, lit, ms });
       for (let i = 0; i < 3; i++) await bars.nth(i).click({ force: true });
       const pressed = await page.evaluate(() => window.__farPressed === true);
       const reached = await bars.evaluateAll((all) => all.some((e) => e.tabIndex >= 0 || e.querySelector("button, input, [tabindex]")));
