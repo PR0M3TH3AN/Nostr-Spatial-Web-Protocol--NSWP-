@@ -93,6 +93,15 @@ const common = {
   legalComments: "linked",
   logLevel: "warning",
 };
+// Isolate the inspection page completely. No import, chunk or changed HTML
+// in builds that did not explicitly request the fittings trial.
+const vehicle = process.argv.includes("--fittings");
+if (vehicle) {
+  await build({...common, entryPoints:["vehicle-page","vehicle-worker"].map(name=>join(dir,"src",name+".ts")),
+    define:{__forgePreview:"false",__roomFittings:"true",__faceCuts:"true"},outdir:out});
+  writeFileSync(join(out,"vehicle-entry.js"),`const local = location.hostname === "127.0.0.1" && new URLSearchParams(location.search).get("vehicle")==="1";
+import(local ? "./vehicle-page.js" : "./app.js");`);
+}
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
@@ -173,7 +182,7 @@ writeFileSync(
 </head>
 <body>
 <div id="stage"></div>
-<script type="module" src="./app.js?v=${createHash("sha256").update(readFileSync(join(out, "app.js"))).digest("hex").slice(0, 16)}"></script>
+<script type="module" src="./${vehicle?"vehicle-entry":"app"}.js?v=${createHash("sha256").update(readFileSync(join(out, "app.js"))).digest("hex").slice(0, 16)}"></script>
 </body>
 </html>
 `,
