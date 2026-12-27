@@ -473,11 +473,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .now .does button:disabled { opacity: ${a(LOOK.now.off)}; cursor: default; }
 /* A finger's press just beside it is its own. */
 .now .does button::after { content: ""; position: absolute; inset: -6px -3px; }
-.now .mark { flex: none; box-sizing: border-box; width: ${a(LOOK.text.icon)}em; height: ${a(LOOK.text.icon)}em; display: grid; place-items: center; border-radius: 50%; border: 2px solid rgb(var(--edge)); color: rgb(var(--edge)); font-weight: 800; font-size: 1em; line-height: 1; }
-.now .mark svg { width: 1.05em; height: 1.05em; stroke-width: 3; }
-.now.done .mark { background: rgb(var(--edge)); color: rgb(var(--glass)); }
-.now:is(.asking, .working) .mark { border-color: rgba(var(--ink), .25); border-top-color: rgb(var(--accent)); }
-:host(.moving) .now:is(.asking, .working) .mark { animation: now-turns 1.1s linear infinite; }
+.now .stands { flex: none; box-sizing: border-box; width: ${a(LOOK.text.icon)}em; height: ${a(LOOK.text.icon)}em; display: grid; place-items: center; border-radius: 50%; border: 2px solid rgb(var(--edge)); color: rgb(var(--edge)); font-weight: 800; font-size: 1em; line-height: 1; }
+.now .stands svg { width: 1.05em; height: 1.05em; stroke-width: 3; }
+.now.done .stands { background: rgb(var(--edge)); color: rgb(var(--glass)); }
+.now:is(.asking, .working) .stands { border-color: rgba(var(--ink), .25); border-top-color: rgb(var(--accent)); }
+:host(.moving) .now:is(.asking, .working) .stands { animation: now-turns 1.1s linear infinite; }
 @keyframes now-turns { to { rotate: 1turn; } }
 .row.primary { background: rgba(var(--accent), ${a(LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${a(LOOK.row.primaryEdge)}); }
 .row.primary .grow { font-weight: ${LOOK.row.primaryWeight}; }
@@ -1323,7 +1323,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   const ALONE: ReadonlySet<UiItemView["kind"]> = new Set(["button", "copy", "save", "file", "field"]);
   const stopSeen = controls.rowsNow?.seenBy((id) => open && !host.hidden && !!controls.view().sections.find((s) => s.id === section)?.items.some((i) => i.id === id && ALONE.has(i.kind)));
   /** The parts of a row that waits, for the row and for the strip: its sign, its words, its buttons. */
-  const signOf = (is: RowNowView["is"], own: IconName | null): Node | null => (is === "held" || is === "no" ? icon(own) : el("span", { class: "mark", "aria-hidden": "true" }, is === "done" ? icon("check") : is === "failed" ? "!" : is === "unknown" ? "?" : ""));
+  const signOf = (is: RowNowView["is"], own: IconName | null): Node | null => (is === "held" || is === "no" ? icon(own) : el("span", { class: "stands", "aria-hidden": "true" }, is === "done" ? icon("check") : is === "failed" ? "!" : is === "unknown" ? "?" : ""));
   const nowParts = (id: string, now: RowNowView, own: IconName | null): (Node | null)[] => {
     const sign = signOf(now.is, own);
     const does = now.buttons.map((button, n) => {

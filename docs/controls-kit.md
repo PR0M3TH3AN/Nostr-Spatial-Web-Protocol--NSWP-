@@ -1766,7 +1766,7 @@ chosen). A client that draws the menu shows the words as the row's label.
 a tick for two seconds, three for a payment, and the menu is back on the tab and at the row they pressed. A failure, and "We don't know yet", stay until they
 press. Closing the menu on a question is a no; after a yes it only puts the menu away. In a headset the question comes where
 their menu is, or waits at the wrist with the line "BitLogin is asking. Look at your wrist."; an arm that goes down answers nothing. A
-long Allow shows three plain lines and everything sensitive, with the rest behind "More info".
+long Allow shows everything sensitive first, then two plain lines, with the rest behind "More info".
 
 A tab of yours that says to sign in can have the same press right there:
 `controls.add(signInHere(controls, "my-tab"))` (from `nswp-sdk/ui`), before

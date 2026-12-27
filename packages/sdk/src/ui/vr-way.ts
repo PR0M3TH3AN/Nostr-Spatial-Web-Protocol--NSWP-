@@ -95,13 +95,15 @@ export interface VrAllowRow {
 }
 
 /**
- * An Allow's rows, in BitLogin's order with the sensitive ones last (as core reads them): a heading wherever the group
- * changes, and each line, a sensitive one marked as such in its words, so every menu shows it.
+ * An Allow's rows: the sensitive ones first, so that they are in sight before anything is scrolled, and the rest in
+ * BitLogin's order. A heading wherever the group changes, and each line, a sensitive one marked as such in its words, so
+ * every menu shows it.
  */
 export function vrAllowRows(c: VrConfirm): VrAllowRow[] {
   const rows: VrAllowRow[] = [];
   let group: string | null = null;
-  for (const l of c.allows ?? []) {
+  const all = c.allows ?? [];
+  for (const l of [...all.filter((x) => x.sensitive), ...all.filter((x) => !x.sensitive)]) {
     if (l.group !== group && l.group) rows.push({ heading: true, words: l.group, sensitive: l.sensitive });
     group = l.group;
     rows.push({ heading: false, words: l.sensitive ? `Sensitive: ${l.words}` : l.words, sensitive: l.sensitive });
@@ -182,7 +184,7 @@ let vrAsked: (VrConfirm & { shown: number }) | null = null;
 /** When the question last came into sight: a press sooner than 0.9 s after that isn't taken. */
 let vrSeenAt = 0;
 /** So many of the plain lines of an Allow are in sight at first. */
-const VR_PLAIN_LINES = 3;
+const VR_PLAIN_LINES = 2;
 /** A done one goes by itself after this long; a payment's a little later. */
 const VR_DONE_MS = [2000, 3000] as const;
 /** Anything but money that BitLogin says nothing of for this long after the yes has failed; it still counts if it comes. */
@@ -391,12 +393,8 @@ export function vrWayActions(controls: Controls, opts: { presenting?: () => bool
       const all = vrAllowRows(c);
       const plain = all.filter((r) => !r.heading && !r.sensitive);
       // A long list is shown in part, with the rest a press away. What is sensitive is always in sight, and said to be.
-      const folded = plain.length > VR_PLAIN_LINES + 1 ? new Set<VrAllowRow>(plain.slice(VR_PLAIN_LINES)) : new Set<VrAllowRow>();
-      all.forEach((r, i) => {
-        if (!r.heading) return;
-        const next = all.findIndex((x, j) => j > i && x.heading);
-        if (all.slice(i + 1, next < 0 ? undefined : next).every((x) => folded.has(x))) folded.add(r);
-      });
+      // Its headings come with the rest: in a headset's menu five lines are in sight, and "More info" is to be one of them.
+      const folded = new Set<VrAllowRow>(plain.length > VR_PLAIN_LINES + 1 ? [...all.filter((r) => r.heading), ...plain.slice(VR_PLAIN_LINES)] : []);
       const allow = [...(c.warning ? [{ heading: false, words: c.warning, sensitive: true }] : []), ...all, ...(c.more ? [{ heading: false, words: c.more, sensitive: false }] : [])];
       allow.forEach((r, i) => {
         const id = `bitlogin-asks-allow-${i}`;

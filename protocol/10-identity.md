@@ -1033,8 +1033,8 @@ them anything. Where they did:
   money), `lines` as `{ group, words, sensitive }` in the signer's order,
   and `accounts` as `{ n, name, short, picture?, color? }` with `chosen`,
   the one offered first. The world draws a heading wherever `group`
-  changes, marks each sensitive line and draws those after the rest, under
-  their own heading, and draws Allow and Not now alike, neither one the
+  changes, marks each sensitive line and draws those before the rest, so
+  that they are in sight before anything is scrolled, and draws Allow and Not now alike, neither one the
   default. A `picture` is only ever a PNG or JPEG sent whole as a `data:`
   address, at most 24 KB, and drawn only at most 96 pixels on a side;
   anything else is dropped and the account's `color` drawn instead. A

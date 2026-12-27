@@ -22179,7 +22179,8 @@ ${e.o.says}`;
   function vrAllowRows(c) {
     const rows = [];
     let group = null;
-    for (const l of c.allows ?? []) {
+    const all = c.allows ?? [];
+    for (const l of [...all.filter((x) => x.sensitive), ...all.filter((x) => !x.sensitive)]) {
       if (l.group !== group && l.group) rows.push({ heading: true, words: l.group, sensitive: l.sensitive });
       group = l.group;
       rows.push({ heading: false, words: l.sensitive ? `Sensitive: ${l.words}` : l.words, sensitive: l.sensitive });
@@ -22229,7 +22230,7 @@ ${e.o.says}`;
   var vrStands = null;
   var vrAsked = null;
   var vrSeenAt = 0;
-  var VR_PLAIN_LINES = 3;
+  var VR_PLAIN_LINES = 2;
   var VR_DONE_MS = [2e3, 3e3];
   var VR_SILENT_MS = 2e4;
   var VR_DOING = {
@@ -22405,12 +22406,7 @@ ${e.o.says}`;
         }
         const all = vrAllowRows(c);
         const plain = all.filter((r) => !r.heading && !r.sensitive);
-        const folded = plain.length > VR_PLAIN_LINES + 1 ? new Set(plain.slice(VR_PLAIN_LINES)) : /* @__PURE__ */ new Set();
-        all.forEach((r, i) => {
-          if (!r.heading) return;
-          const next = all.findIndex((x, j) => j > i && x.heading);
-          if (all.slice(i + 1, next < 0 ? void 0 : next).every((x) => folded.has(x))) folded.add(r);
-        });
+        const folded = new Set(plain.length > VR_PLAIN_LINES + 1 ? [...all.filter((r) => r.heading), ...plain.slice(VR_PLAIN_LINES)] : []);
         const allow = [...c.warning ? [{ heading: false, words: c.warning, sensitive: true }] : [], ...all, ...c.more ? [{ heading: false, words: c.more, sensitive: false }] : []];
         allow.forEach((r, i) => {
           const id2 = `bitlogin-asks-allow-${i}`;
@@ -72921,11 +72917,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .now .does button:disabled { opacity: ${alpha(SHEET_LOOK.now.off)}; cursor: default; }
 /* A finger's press just beside it is its own. */
 .now .does button::after { content: ""; position: absolute; inset: -6px -3px; }
-.now .mark { flex: none; box-sizing: border-box; width: ${alpha(SHEET_LOOK.text.icon)}em; height: ${alpha(SHEET_LOOK.text.icon)}em; display: grid; place-items: center; border-radius: 50%; border: 2px solid rgb(var(--edge)); color: rgb(var(--edge)); font-weight: 800; font-size: 1em; line-height: 1; }
-.now .mark svg { width: 1.05em; height: 1.05em; stroke-width: 3; }
-.now.done .mark { background: rgb(var(--edge)); color: rgb(var(--glass)); }
-.now:is(.asking, .working) .mark { border-color: rgba(var(--ink), .25); border-top-color: rgb(var(--accent)); }
-:host(.moving) .now:is(.asking, .working) .mark { animation: now-turns 1.1s linear infinite; }
+.now .stands { flex: none; box-sizing: border-box; width: ${alpha(SHEET_LOOK.text.icon)}em; height: ${alpha(SHEET_LOOK.text.icon)}em; display: grid; place-items: center; border-radius: 50%; border: 2px solid rgb(var(--edge)); color: rgb(var(--edge)); font-weight: 800; font-size: 1em; line-height: 1; }
+.now .stands svg { width: 1.05em; height: 1.05em; stroke-width: 3; }
+.now.done .stands { background: rgb(var(--edge)); color: rgb(var(--glass)); }
+.now:is(.asking, .working) .stands { border-color: rgba(var(--ink), .25); border-top-color: rgb(var(--accent)); }
+:host(.moving) .now:is(.asking, .working) .stands { animation: now-turns 1.1s linear infinite; }
 @keyframes now-turns { to { rotate: 1turn; } }
 .row.primary { background: rgba(var(--accent), ${alpha(SHEET_LOOK.row.primaryFill)}); border-color: rgba(var(--accent), ${alpha(SHEET_LOOK.row.primaryEdge)}); }
 .row.primary .grow { font-weight: ${SHEET_LOOK.row.primaryWeight}; }
@@ -73612,7 +73608,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }, { capture: true });
     const ALONE = /* @__PURE__ */ new Set(["button", "copy", "save", "file", "field"]);
     const stopSeen = controls2.rowsNow?.seenBy((id3) => open3 && !host.hidden && !!controls2.view().sections.find((s) => s.id === section)?.items.some((i) => i.id === id3 && ALONE.has(i.kind)));
-    const signOf = (is, own3) => is === "held" || is === "no" ? icon(own3) : el("span", { class: "mark", "aria-hidden": "true" }, is === "done" ? icon("check") : is === "failed" ? "!" : is === "unknown" ? "?" : "");
+    const signOf = (is, own3) => is === "held" || is === "no" ? icon(own3) : el("span", { class: "stands", "aria-hidden": "true" }, is === "done" ? icon("check") : is === "failed" ? "!" : is === "unknown" ? "?" : "");
     const nowParts2 = (id3, now, own3) => {
       const sign = signOf(now.is, own3);
       const does = now.buttons.map((button, n) => {

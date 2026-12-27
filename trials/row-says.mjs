@@ -4,8 +4,8 @@
 //     away the strip says it, with the same button; closed, that it is checking, then "We don't know yet" with "Look
 //     again"; "Not paid." by BitLogin's word alone; paid, a tick for four seconds; "Don't pay" on the row asks BitLogin to
 //     put its question away, and says "Still being checked." where money may be on its way;
-//   - a follow's row says it is being done, done, that it didn't work (no relay answers) with "Try again", or that
-//     nobody knows (signed, and no relay took it);
+//   - a follow's row says it is being done, done, that it didn't work (their yes came to nothing) with "Try again", or
+//     that nobody knows (signed, and no relay took it or answered);
 //   - a window the browser held back is offered on the row, "Open BitLogin";
 //   - in the headset BitLogin's question has the same states in the menu, and goes back by itself to the tab that was
 //     open; with the menu away it waits at the wrist, and says so.
@@ -65,7 +65,7 @@ addEventListener("message", async (e) => {
   if (d.t === "pass") return say({ t: "signed", id: d.id, event: await window.__pass(d.session) });
   if (d.t === "have") return say({ t: "none", id: d.id });
   if (d.t === "notNow") { window.away = d.id; if (window.how === "closed") say({ t: "refused", id: window.tip, why: "declined" }); return window.how ? say({ t: "putAway", id: d.id, how: window.how }) : undefined; }
-  if (d.t === "follow" && window.nothing) { say({ t: "asking", id: d.id }); return void setTimeout(() => say({ t: "refused", id: d.id, why: "failed" }), 1500); }
+  if (d.t === "follow" && window.nothing) { say({ t: "asking", id: d.id }); return void setTimeout(() => say({ t: "refused", id: d.id, why: "failed" }), 4000); }
   if (d.t === "follow") { const event = await window.__follow(d); return say(event ? { t: "signed", id: d.id, event } : { t: "refused", id: d.id }); }
   if (d.t === "tip") { window.tip = d.id; return say({ t: "asking", id: d.id }); }
   if (d.t === "walletState") return say({ t: "wallet-state", id: d.id, balance: 1200, mints: [] });
@@ -275,7 +275,7 @@ const flat = async (kind) => {
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
   }
   check(name("Ada is chosen"), await until(async () => /Ada$/.test((await row("following-toggle"))?.label ?? ""), 4000), { friend: await row(friend), toggle: await row("following-toggle") });
-  for (const [mode, want, words] of [["ok", "done", "You no longer follow Ada."], ["silent", "failed", "That didn't work."], ["refuse", "unknown", "We don't know yet."]]) {
+  for (const [mode, want, words] of [["ok", "done", "You no longer follow Ada."], ["silent", "unknown", "We don't know yet."], ["refuse", "unknown", "We don't know yet."]]) {
     relays.mode = mode;
     said.length = 0;
     await press("following-toggle");
@@ -284,7 +284,7 @@ const flat = async (kind) => {
     if (mode === "silent") check(name("a follow says that it is being done"), /^Following Ada…$/.test(works?.now.words ?? ""), works ?? (await row("following-toggle")));
     const came = await is("following-toggle", want, 40000);
     await page.waitForTimeout(want === "done" ? 200 : 1100);
-    await picture(`11-follow-${want}`);
+    await picture(`11-follow-${mode}`);
     check(name(`relays "${mode}": ${want}`), came?.now.words === words, came ?? { row: await row("following-toggle"), said });
     check(name(`relays "${mode}": said on the row, and not once more in the menu's line`), said.length === 0, said);
     relays.mode = "ok";
@@ -298,9 +298,10 @@ const flat = async (kind) => {
   await press("following-toggle");
   await is("following-toggle", "asking", 4000);
   await page.waitForTimeout(1100);
+  const askedOf = await row("following-toggle");
   await picture("12-follow-asking");
-  check(name("a follow that is asked about offers Not now"), (await row("following-toggle"))?.now?.buttons.map((b) => b.label).join() === "Not now,Show it", await row("following-toggle"));
-  const nothing = await is("following-toggle", "failed", 6000);
+  check(name("a follow that is asked about offers Not now"), askedOf?.now?.buttons.map((b) => b.label).join() === "Not now,Show it", askedOf);
+  const nothing = await is("following-toggle", "failed", 9000);
   await page.waitForTimeout(1100);
   await picture("13-follow-came-to-nothing");
   check(name("a yes that came to nothing: it didn't work, with Try again"), nothing?.now.small === "Nothing was changed." && nothing.now.buttons.map((b) => b.label).join() === "OK,Try again", nothing ?? (await row("following-toggle")));
@@ -325,11 +326,11 @@ const headset = async () => {
   // With the menu open on You: the question comes there, and the menu goes back to You by itself.
   await page.evaluate(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:you"); });
   await until(async () => (await menu()).section === "you");
-  await picture("1-the-menu");
+  await near("1-the-menu");
   await ask("allow");
   const asked = await until(card);
   await near("2-allow-faded");
-  check(name("a long Allow shows part of it, and what is private"), asked?.sign === "ask" && asked.rows.includes("More info") && asked.rows.includes("Sensitive: Read your private messages") && !asked.rows.includes("Put scores up"), asked);
+  check(name("a long Allow shows part of it, and what is private"), asked?.rows.join() === "Not now,Allow,Sensitive: Read your private messages,Read your profile,Read who you follow,More info", asked);
   await page.waitForTimeout(1100);
   await near("3-allow");
   await run("bitlogin-asks-more");

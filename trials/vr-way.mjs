@@ -185,8 +185,8 @@ try {
   await page.evaluate(() => { window.__allowed = window.__nswpTest.signer().saveFile({ name: "allow.txt", type: "text/plain", bytes: new Uint8Array([1]), private: true }); });
   const allowing = await until(async () => { const t = await asksTab(); return t?.card?.title === "Allow The Museum?" ? t : null; }, 5000);
   check("an Allow comes up in the same tab, BitLogin's heading and site", allowing?.card?.sub === "https://museum.example · for 30 days", allowing ?? (await asksTab()));
-  const want = ["Read", "Read your profile", "Read who you follow", "Private", "Sensitive: Read your private messages", "Paying is allowed only on BitLogin's own page."];
-  check("with BitLogin's headings where they change, and the sensitive line marked and last", want.every((w, i) => allowing?.items.indexOf(w) >= 0 && (i === 0 || allowing.items.indexOf(w) > allowing.items.indexOf(want[i - 1]))), allowing?.items);
+  const want = ["Private", "Sensitive: Read your private messages", "Read", "Read your profile", "Read who you follow", "Paying is allowed only on BitLogin's own page."];
+  check("with BitLogin's headings where they change, and the sensitive line marked and first", want.every((w, i) => allowing?.items.indexOf(w) >= 0 && (i === 0 || allowing.items.indexOf(w) > allowing.items.indexOf(want[i - 1]))), allowing?.items);
   check("Allow and Not now, with a row for each account", ["Not now", "As Ada · npub1ada…", "As Ada at work · npub1wrk…"].every((w) => allowing?.items.includes(w)), allowing?.items);
   const face = await until(() => hud.evaluate((h) => { const c = h.shadowRoot?.querySelector(".person .face canvas"); return c ? { w: c.width, h: c.height } : null; }), 5000);
   check("the account's picture as BitLogin sent it is on the card", !!face, face);

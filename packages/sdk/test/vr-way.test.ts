@@ -172,7 +172,7 @@ describe("BitLogin's question, drawn in the menu", () => {
     const card = m.tab()!.card!;
     expect(card).toMatchObject({ title: "Allow The Museum?", sub: "https://museum.example · for 30 days", text: "As Ada · npub1ada…", color: "#aabbcc" });
     const lines = m.tab()!.items.filter((i) => i.kind === "line");
-    expect(lines.map((i) => i.label)).toEqual(["Read", "Read your profile", "Read your follows", "Private", "Sensitive: Read your private messages", "Paying is allowed on BitLogin's own page."]);
+    expect(lines.map((i) => i.label)).toEqual(["Private", "Sensitive: Read your private messages", "Read", "Read your profile", "Read your follows", "Paying is allowed on BitLogin's own page."]);
     expect(lines.filter((i) => i.tone === "warn").map((i) => i.label)).toEqual(["Private", "Sensitive: Read your private messages"]);
     expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-no")?.label).toBe("Not now");
     // The other account, pressed: the card and the answer are it.
@@ -322,8 +322,8 @@ describe("BitLogin's question, drawn in the menu", () => {
     const read = Array.from({ length: 8 }, (_, i) => ({ group: "Read", words: `Read thing ${i + 1}`, sensitive: false }));
     ask({ ...ALLOW, allows: [...read, { group: "Private", words: "Read your private messages", sensitive: true }] });
     const lines = () => m.tab()!.items.filter((i) => i.kind === "line").map((i) => i.label);
-    expect(lines()).toEqual(["Read", "Read thing 1", "Read thing 2", "Read thing 3", "Private", "Sensitive: Read your private messages"]);
-    expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-more")).toMatchObject({ label: "More info", detail: "And 5 more it could do" });
+    expect(lines()).toEqual(["Sensitive: Read your private messages", "Read thing 1", "Read thing 2"]);
+    expect(m.tab()!.items.find((i) => i.id === "bitlogin-asks-more")).toMatchObject({ label: "More info", detail: "And 6 more it could do" });
     m.controls.run("bitlogin-asks-more");
     await Promise.resolve();
     expect(lines()).toHaveLength(11);
