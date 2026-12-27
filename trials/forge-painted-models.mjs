@@ -93,9 +93,14 @@ try {
   await page.waitForFunction(()=>window.__forge.theForge().bench.importedHistory.canRedo);
   await shot("04-shape-undone");
   if(!xr) {
+    const title = panel.locator('input[data-id="fg-studio-import-name"]');
+    assert.equal(await title.inputValue(),"Tidekeeper");
+    await title.fill("Harbor flags"); // Clicking download must apply a name even before Enter.
     const waiting=page.waitForEvent("download");
     await act("fg-studio-import-download");
     const download=await waiting;
+    assert.equal(download.suggestedFilename(),"harbor-flags-edited.glb");
+    assert.equal(await title.inputValue(),"Harbor flags");
     assert.deepEqual(readFileSync(await download.path()),original);
     await act("fg-studio-import-close");
     assert(!await present());

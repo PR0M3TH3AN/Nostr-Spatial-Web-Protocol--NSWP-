@@ -237,7 +237,7 @@ export class PaintedBench extends PaintedWorkbench {
     const button=(id:string,label:UiAction["label"],run:(m:PaintedModel)=>void,hidden?:()=>boolean)=>
       row(id,{label,hidden,act:()=>{run(this.model!); this.changed();}});
     row("status",{kind:"line",label:()=>this.saving?"Checking model…":this.status||this.model?.label||"",act(){}});
-    row("name",{kind:"field",holds:()=>this.title,label:()=>this.title?"Name · "+this.title:"Model name",does:"Name it",
+    row("name",{kind:"field",holds:()=>this.title,label:()=>this.forge.inXR && this.title?"Name · "+this.title:"Model name",does:"Name it",
       act:v=>{this.title=cleanName(v??""); this.changed();}});
     // The inspector commits one signed delta per gesture. Wrist and command
     // actions below keep their existing step semantics and the same undo stack.

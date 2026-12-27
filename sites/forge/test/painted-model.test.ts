@@ -208,6 +208,10 @@ it("runs Studio controls, protects the existing draft and requires review by the
   await run("publish");
   expect(errors).toEqual([]);
   expect(identity.item).not.toHaveBeenCalled();
+  await run("name","Renamed flags");
+  expect(rows.get("fg-studio-import-review")!.hidden!()).toBe(true);
+  await run("publish");
+  expect(identity.item).not.toHaveBeenCalled();
   identity.pubkey="b".repeat(64);
   await run("publish");
   expect(errors.pop()).toMatch(/changed/);

@@ -246,7 +246,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     main.append(box);
   }
   /** Where a thing made in the Studio gets its name. */
-  const nameField = () => main.querySelector<HTMLInputElement>('input[data-id="fg-studio-name"]');
+  const nameField = () => main.querySelector<HTMLInputElement>('input[data-id="fg-studio-name"],input[data-id="fg-studio-import-name"]');
   let talkPage="";
   let shelf="",shelfScroll=0;
   main.addEventListener("scroll",()=>{
@@ -467,11 +467,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             input.value=samePanel&&key===row.id?old.get(row.id)??input.defaultValue:input.defaultValue;
           }
           input.autocomplete = "off";
-          const naming = row.id === "fg-studio-name";
+          const naming = row.id === "fg-studio-name" || row.id === "fg-studio-import-name";
           if (naming) {
             // The name stands in its field; half-typed words stay in it, through a new drawing too.
             input.defaultValue = row.holds ?? "";
-            input.value = (samePanel ? typed : undefined) ?? input.defaultValue;
+            input.value = (samePanel && field?.dataset.id === row.id ? typed : undefined) ?? input.defaultValue;
             input.placeholder = "e.g. Reading lamp";
             input.maxLength = 60;
           }
@@ -605,9 +605,16 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           // A name typed and not yet entered counts for whatever is pressed next. The rows run in the order they are asked to, a
           // moment later, so what was typed is known here and not yet to the Studio.
           const naming = row.id.startsWith("fg-studio-") ? nameField() : null;
-          if (naming?.value.trim() && naming.value !== naming.defaultValue) {
-            if (c.run(naming.dataset.id!, naming.value)) naming.defaultValue = naming.value;
+          const imported = naming?.dataset.id === "fg-studio-import-name";
+          if (naming && (imported || naming.value.trim()) && naming.value !== naming.defaultValue) {
+            if (!c.run(naming.dataset.id!, naming.value)) return;
+            naming.defaultValue = naming.value;
           } else if (row.id === "fg-studio-public" && f.bench?.unnamed) queueMicrotask(() => nameField()?.focus());
+          if (row.id === "fg-studio-import-publish" && !naming?.value.trim()) {
+            c.say("Name this item first.");
+            queueMicrotask(() => nameField()?.focus());
+            return;
+          }
           if(row.id==="fg-plant-mix-save"||row.id==="fg-plant-mix-use"){
             const name=main.querySelector<HTMLInputElement>('input[data-id="fg-plant-mix-name"]');
             if(name)c.run("fg-plant-mix-name",name.value);
