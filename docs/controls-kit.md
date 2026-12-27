@@ -1442,7 +1442,7 @@ taken the session. One that reads the trigger off the gamepad each frame still s
 **It comes after the first picture.** The two rows are there from the start; the tool behind them is a file of its own, which the kit
 fetches quietly once the page has loaded and the world has drawn in peace for two seconds (packages/sdk/src/late.ts). With comments
 waiting it is fetched as soon as the world draws, since their pins come with it. A press before that isn't lost: the row says
-"One moment, it's loading…" and the pen comes out as the file arrives. A file that failed is asked for again at the next press.
+"One moment, it's loading…" where that takes more than a moment, and the pen comes out as the file arrives. A file that failed is asked for again at the next press.
 A world that knows better when it is ready, for example one that loads its ground after its first picture, says so:
 
 ```js
