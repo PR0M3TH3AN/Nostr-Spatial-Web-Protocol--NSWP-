@@ -43,7 +43,7 @@ try {
       const p=f.localEye,u=r.uniforms;
       log.push({ms:Math.round(performance.now()-start),frame:k.framesDrawn()-frames,
         x:+p.x.toFixed(3),z:+p.z.toFixed(3),yaw:k.heading(),direct:u.fgRoomOn.value,bounce:u.fgRoomIndirect.value,
-        bulb:u.fgRoomBulbs.value.map(v=>v.toArray()),job:r.reflectionJob?.room,focus:r.reflectionJob?.focus});
+        bulb:u.fgRoomBulbs.value.map(v=>v.toArray()),gain:u.fgRoomGain?.value.toArray(),job:r.reflectionJob?.room,focus:r.reflectionJob?.focus});
       requestAnimationFrame(tick);
     };
     tick();
