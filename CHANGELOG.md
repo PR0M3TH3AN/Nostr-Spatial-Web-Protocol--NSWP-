@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: corners in rooms and beside buildings are shaded softly** (`sites/forge/src/shade.ts`). A dark band used to run along every edge, also in lamplight. **Contact shadows** still sets how much.
 - **Forge gives Worlds a large menu of its own.** Pick a landscape by picture, choose a map size and turn the 3D preview as you shape the land. New worlds check the entrance and keep high peaks inside small maps. Existing worlds keep their original ground.
 - **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, four woodland mixes, local descriptions, seasonal controls, branch drawing, surface painting and specimen export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves. The optional mid-range mesh shares the existing forest triangle budget. Fern Falls loads with its own distant views while the worker grows the detailed plants. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
 
