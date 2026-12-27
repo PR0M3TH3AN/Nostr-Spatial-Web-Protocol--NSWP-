@@ -1,3 +1,4 @@
+import {isSlot} from "./tree-slots.js";
 import {specimenKey} from "./voxel/studio.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
@@ -213,6 +214,9 @@ export class Blockout {
   /** In percent of a real plant. */
   plantScale=100;
   plantRadius=250;
+  plantDensity=150;
+  plantPictureRevision=0;
+  copyPlant?:import("./growth.js").Growth;
   forestFringe=25;
   forestSow?: import("./sown.js").Sow;
   forestMix?: import("./voxel/studio.js").ForestMix;
@@ -767,7 +771,7 @@ export class Blockout {
         if(d<=Math.max(350,(small(p)?6:17)*(p.scale??100))&&d<score){score=d;match=p;}
       }
       if(!match){this.traceError="Tap a plant at its base.";return;}
-      if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight unique plants already. Rejoin one to its species first.";return;}
+      if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight plants have individual shapes. Choose one and use the group shape to free space.";return;}
       const i=list.findIndex(p=>p.x===match!.x&&p.z===match!.z);
       this.specimen=specimenKey(match);
       list[i<0?list.length:i]={...match,...(i<0?{detached:true as const}:{}),form:{...design(match,this.state.paint?.garden)}};
@@ -777,7 +781,7 @@ export class Blockout {
     }
     if(this.selectedPlant || this.singlePlant&&this.plantChanged)return;
     if(this.singlePlant && list.filter(p=>p.form).length>=specimenLimit){
-      this.traceError="Eight unique plants already. Rejoin one to its species first.";
+      this.traceError="Eight plants have individual shapes. Choose one and use the group shape to free space.";
       return;
     }
     const r=this.singlePlant?0:this.plantRadius;
@@ -789,7 +793,7 @@ export class Blockout {
       this.draftPlants=kept;
     } else {
       const grass=isLow(kind);
-      const scale=realScale(kind,this.plantScale), gap=10*flora[kind].spacing*scale, regional=grass?MAX_GRASS:MAX_TREES;
+      const scale=realScale(kind,this.plantScale), gap=10*flora[kind].spacing*scale*(250-this.plantDensity)/100, regional=grass?MAX_GRASS:MAX_TREES;
       const limit=this.halfExtent===320000?(grass?largeLimits.grass:largeLimits.trees):regional;
       if (this.plantGrid?.plants !== list || this.plantGrid.gap !== gap || this.plantGrid.grass !== grass)
         this.plantGrid = new PlantGrid(list,gap,grass);
@@ -816,7 +820,7 @@ export class Blockout {
         const plant = {kind,x:u,z:v,...(scale!==100?{scale}:{})};
         if(this.singlePlant){
           this.specimen=u*1048576+v;
-          Object.assign(plant,{form:{...this.state.paint?.garden?.[kind],fixed:1}});
+          Object.assign(plant,{form:{...(this.copyPlant??this.state.paint?.garden?.[kind]),...(kind==="oak"||isSlot(kind)?{fixed:1}:{})}});
         }
         grid.add(plant);
         list.push(plant);
@@ -2265,7 +2269,7 @@ export class Blockout {
     if(plants){
       if(!this.plantChanged)return this.state;
       if(this.pickPlant)this.pickPlant=false;
-      this.singlePlant=false;
+      this.singlePlant=false;this.copyPlant=undefined;
       s.plants=plants;
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }

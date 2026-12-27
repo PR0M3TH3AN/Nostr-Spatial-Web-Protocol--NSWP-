@@ -748,7 +748,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   let erasingCover=false;
   const group=()=>forestActive()?"forest":(b.seed==="erase"?erasingCover:isLow(b.seed))?"cover":"trees";
   const plant=(kind:typeof b.seed)=>{
-    b.specimen=undefined;b.pickPlant=false;b.singlePlant=false;
+    b.specimen=undefined;b.pickPlant=false;b.singlePlant=false;b.copyPlant=undefined;
     f.setMode("off","plant");
     if(kind==="erase")erasingCover=group()==="cover";
     b.seed=kind;
@@ -761,21 +761,23 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     }});
   }
   let climate=false;
-  const hideClimate=()=>!climate||(!forestActive()&&b.tool!=="plant");
+  const hideClimate=()=>!plantMenu&&!climate||(!forestActive()&&b.tool!=="plant");
   add({id:"fg-plant-climate",label:"Season & wind · World",on:()=>climate,
     hidden:()=>!forestActive()&&b.tool!=="plant",act(){climate=!climate;c.add();}});
-  for(const [name,day] of [["Native",0],["Spring",106],["Summer",190],["Autumn",287],["Winter",15]] as const)
+  for(const [name,day] of [["Original",0],["Spring",106],["Summer",190],["Autumn",287],["Winter",15]] as const)
     add({id:"fg-plant-season-"+day,label:name,hidden:hideClimate,on:()=>(b.state.paint?.season??0)===day,
       act:()=>change(s=>{s.paint={...(s.paint??original),season:day};})});
   for(const [key,label] of [["strength","Wind"],["heading","Heading"],["gust","Gusts"]] as const)
     environment.slider("fg-plant-wind-"+key,label,()=>hideClimate()||!!b.state.atmosphere?.space,
       ()=>(b.state.wind??baseWind)[key],v=>change(s=>{s.wind={...baseWind,...s.wind,[key]:v};}),
       key==="heading"?359:100,0,v=>v+(key==="heading"?"°":"%"));
-  const inTreeGen=treeTools(f,add,environment.slider,change,plant,()=>c.add());
+  const firstPlant=actions.length;
+  const plantMenu=treeTools(f,add,environment.slider,change,plant,()=>c.add(),()=>{c.run("forge-delete");},words=>c.say(words));
+  const libraryRows=new Set(actions.slice(firstPlant));
   for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":flora[kind].action,
-    hidden:()=>inTreeGen()||group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
+    hidden:()=>group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
       const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;
@@ -816,7 +818,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest"&&!m.sow).at(-1);
   add({id:"fg-plant-real",label:"Real-sized trees in last forest",hidden:()=>noForest()||!lastForest()||!!lastForest()!.real,
     act:()=>change(s=>{lastForest(s)!.real=true;})});
-  plantTools(f,add,environment.slider,change);
+  plantTools(f,add,environment.slider,change,plantMenu?.group);
   const geo=()=>b.state.paint?.geology??highland;
   const terrainSetting=(patch:Partial<Geology>)=>change(s=>{
     s.surface="natural";
@@ -1257,6 +1259,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const resetScroll = () => {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
+  if(plantMenu)for(const action of actions){
+    if(libraryRows.has(action)||!/^fg-(plant-|size-terrain|range-plant)/.test(action.id))continue;
+    const hidden=action.hidden;
+    action.hidden=()=>!plantMenu.visible(action.id)||!!hidden?.();
+  }
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.

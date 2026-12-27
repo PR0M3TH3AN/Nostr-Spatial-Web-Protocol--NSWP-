@@ -118,7 +118,7 @@ export class TreeBatches {
         return;
       }
       this.pending.clear();
-      console.warn("Tree Gen worker unavailable. Only available design pictures will be shown.");
+      console.warn("Plant worker unavailable. Only available design pictures will be shown.");
     };
     try {
       const worker=active=this.worker??=new Worker(new URL("./tree-worker.js?v="+__treeVersion,document.baseURI),{type:"module"});
@@ -133,7 +133,7 @@ export class TreeBatches {
             if(!ask.compact)this.sharp.add(data.key);
             this.add(data.key,data.result);
           }
-          else {this.failed.add(data.key);console.warn("Tree Gen could not grow this design.",data.error);}
+          else {this.failed.add(data.key);console.warn("Forge could not grow this design.",data.error);}
         }
         this.dispatch();
       };

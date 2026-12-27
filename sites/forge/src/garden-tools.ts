@@ -17,17 +17,17 @@ type Add = (a: UiAction) => void;
 type Slider = ReturnType<typeof appearance>["slider"];
 type Change = (fn: (s: Studio) => void) => Promise<void>;
 
-export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
+export function plantTools(f: Forge, add: Add, slider: Slider, change: Change, group=()=>false) {
   const b = f.blockout;
   const species = () => (b.seed === "erase" ? "oak" : b.seed);
   const disabled = () => b.tool !== "plant" || b.seed === "erase";
-  const current = () => b.selectedPlant?.form ?? b.state.paint?.garden?.[species()] ?? {};
+  const current = () => (group()?undefined:b.selectedPlant?.form) ?? b.state.paint?.garden?.[species()] ?? {};
   const write = (patch: Growth) =>
     change((s) => {
       const p = s.plants?.find((q) => q.form && specimenKey(q) === b.specimen);
       const next = { ...current(), ...(species() === "oak" ? { style: oakStyle(current()) } : {}), ...patch };
       if (p) p.form = next;
-      else s.paint = { ...(s.paint ?? original), garden: { ...s.paint?.garden, [species()]: next } };
+      if(!p||group())s.paint = { ...(s.paint ?? original), garden: { ...s.paint?.garden, [species()]: next } };
     });
   const pose=(apply:(p:Plant,plants:Plant[])=>void)=>change(s=>{
     const p=s.plants?.find(q=>q.form && specimenKey(q)===b.specimen);
@@ -36,7 +36,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   });
   let posing=false;
   const noPose=()=>!treeGenWrite||disabled()||!b.selectedPlant||b.pickPlant;
-  add({id:"fg-plant-pose",hidden:noPose,label:()=>"Transform · "+(b.selectedPlant?.scale??100)+"%",on:()=>posing,
+  add({id:"fg-plant-pose",hidden:noPose,label:()=>"Move · "+(b.selectedPlant?.scale??100)+"%",on:()=>posing,
     act(){posing=!posing;f.note();}});
   transformPad(add,"plant",()=>noPose()||!posing,()=>f.note(),{
     move:(axis,mm)=>pose((p,list)=>transformPlant(list,p,axis,mm)),
@@ -52,7 +52,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
     label: () => (b.pickPlant ? "Tap base · Cancel" : b.selectedPlant ? "Choose another" : "Edit one plant"),
     on: () => b.pickPlant,
     act() {
-      b.singlePlant = false;
+      b.singlePlant = false;b.copyPlant=undefined;
       b.pickPlant = !b.pickPlant;
       b.specimen = undefined;
       expanded = b.pickPlant;
@@ -72,7 +72,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
       f.note();
     },
   });
-  const closed = () => disabled() || b.pickPlant || (!expanded && !b.selectedPlant);
+  const closed = () => disabled() || b.pickPlant || (!treeGenWrite&&!expanded && !b.selectedPlant);
   for (const [style, label] of oakStyles.entries())
     add({
       id: "fg-plant-style-" + style,
@@ -91,7 +91,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   });
   add({
     id: "fg-plant-promote",
-    label: "Use as shared oak design",
+    label: "Apply this look to all oaks",
     hidden: () => disabled() || !b.selectedPlant || !customOak(),
     act: () =>
       change((s) => {
@@ -138,7 +138,7 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change) {
   }
   add({
     id: "fg-plant-rejoin",
-    label: () => (b.selectedPlant?.detached ? "Return to forest" : "Rejoin species"),
+    label: () => (b.selectedPlant?.detached ? "Return to forest" : "Use the group shape"),
     hidden: () => !b.selectedPlant || disabled(),
     act: () =>
       change((s) => {

@@ -437,7 +437,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const plants=button("Plant",()=>{
     const b=f.blockout;
     f.panel="terrain";
-    if(b.tool!=="plant"&&!plantArea())c.run("fg-plant-group-trees");
+    if(!c.run("fg-plant-open")&&b.tool!=="plant"&&!plantArea())c.run("fg-plant-group-trees");
     if(!wide.matches)queueMicrotask(()=>sheet.open());
   },()=>f.blockout.tool==="plant"||plantArea());
   const plantArea=()=>f.panel==="terrain"&&f.blockout.tool==="land"&&["forest","grow","shrink","clear"].includes(f.blockout.layer);

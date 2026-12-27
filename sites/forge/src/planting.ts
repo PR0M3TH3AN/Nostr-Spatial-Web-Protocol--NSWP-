@@ -54,7 +54,7 @@ const viewRank=(along:number,range:number)=>1-.34*along/Math.max(.01,range);
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
 export const oakNear = 12;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
-  if(isSlot(kind))throw Error("Tree Gen designs require their own mesh or picture.");
+  if(isSlot(kind))throw Error("Plant designs require their own mesh or picture.");
   if(kind==="oak"&&form?.style)return oak(form,detail);
   if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){

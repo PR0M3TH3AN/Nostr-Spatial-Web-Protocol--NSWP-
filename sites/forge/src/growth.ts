@@ -35,20 +35,20 @@ export function growth(form: Growth, kind: Plant["kind"] = "oak") {
   const out: Growth = {};
   for (const k of Object.keys(form).sort() as (keyof Growth)[]) {
     if(k==="sketch"){
-      if(!isSlot(kind)||!kind.startsWith("tree"))throw Error("Draw on a Tree Gen tree.");
+      if(!isSlot(kind)||!kind.startsWith("tree"))throw Error("Choose a tree that supports drawn branches.");
       out.sketch=readSketch(form.sketch);
       continue;
     }
     if(k==="surface"){
-      if(!isSlot(kind))throw Error("Choose a Tree Gen plant.");
+      if(!isSlot(kind))throw Error("Choose a plant from the library.");
       out.surface=readSurface(form.surface);
       continue;
     }
     if (!Object.hasOwn(growthRanges, k)) throw Error("Unknown plant control.");
     if(Object.hasOwn(treeControls,k) && !kind.startsWith("tree"))throw Error("Choose a tree for this control.");
-    if(Object.hasOwn(controls,k) && !isSlot(kind)) throw Error("Tree Gen control on a legacy plant.");
+    if(Object.hasOwn(controls,k) && !isSlot(kind)) throw Error("This plant does not support that adjustment.");
     if (isSlot(kind) && ["classic","style","forks","droop","crown","root","reach","bend","density","twist"].includes(k))
-      throw Error("Unknown Tree Gen control.");
+      throw Error("Unknown plant control.");
     if (kind !== "oak" && !(k==="fixed" && isSlot(kind)) && ["classic", "style", "fixed", "forks", "droop", "crown"].includes(k))
       throw Error("Oak controls require an oak.");
     const [lo, hi, base] = growthRanges[k],

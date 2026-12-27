@@ -107,7 +107,7 @@ export function buildPlant({kind, form,compact}:Request, starter=false) {
     const {albedo,normal,orm}=generateMaps(recipe,i?"leaf":"bark");
     sources[i]={normal:normal.image.data,orm:orm.image.data};
     const image=albedo.image;
-    if(image.width!==n || image.height!==n)throw Error("Unexpected Tree Gen atlas.");
+    if(image.width!==n || image.height!==n)throw Error("Unexpected plant atlas.");
     atlas.set(image.data,i*4*n*n);
   }
   const positions:number[]=[],normals:number[]=[],colors:number[]=[],tex:number[]=[],indices:number[]=[];
