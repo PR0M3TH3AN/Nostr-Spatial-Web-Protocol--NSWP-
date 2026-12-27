@@ -100,7 +100,18 @@ const boxOf = (p: Part) =>
 function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
-  mat.onBeforeCompile = (shader) => {
+  const preview = building ? coat?.fine : undefined;
+  preview?.register(mat,traced);
+  mat.onBeforeCompile = function(shader) {
+    const fine = preview?.active(this) ? preview : undefined;
+    if (preview) Object.assign(shader.uniforms, preview.uniforms);
+    if (fine) {
+      shader.fragmentShader = fine.pars + shader.fragmentShader;
+      if (skins?.on) {
+        shader.vertexShader = "varying float fineScale;\n" + shader.vertexShader;
+        shader.fragmentShader = "#define FG_FINE_SKIN\nvarying float fineScale;\n" + shader.fragmentShader;
+      }
+    }
     coat?.bind(shader,weatherTile());
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
@@ -117,7 +128,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
           // Measure in the brush plane so an oblique wall still has metre marks.
           coord.xz=planCenter+position.xz*vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
           coord.y=instanceMatrix[3].y+position.y*instanceMatrix[1].y;
-        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) : ""),
+        ` : traced ? "coord=position;surfaceKind=finishKind;" : "coord=position;") + (skins?.on ? skinVertex(instanced) + (fine?.vertex ?? "") : ""),
       );
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
@@ -138,7 +149,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         `
       #include <color_fragment>
       vec2 plane=axis.y>=max(axis.x,axis.z)?coord.xz:(axis.x>axis.z?coord.zy:coord.xy);
-      ${building ? "float styleId=mod(surfaceKind,8.); if(styleId<0.5){" : ""}
+      ${building ? "float styleId=mod(surfaceKind,8.); " + (fine?.base ?? "") + "if(styleId<0.5){" : ""}
       float minor=ruled(plane*4.,.82);
       float major=ruled(plane,1.3);
       float section=ruled(plane*.25,1.65);
@@ -146,11 +157,11 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*showGuides);
       ${building ? `} else if(styleId>6.5){
         // A door leaf has its own finish. Vertical boards on a timber room.
-        if(surfaceKind>14.5)diffuseColor.rgb*=texture2D(forgeTile,plane.yx*.65).r*1.12;
+        if(surfaceKind>14.5)diffuseColor.rgb*=${fine ? "mix(texture2D(forgeTile,plane.yx*.65).r*1.12,fineBody*.96,fineClose)" : "texture2D(forgeTile,plane.yx*.65).r*1.12"};
       }else if(styleId>2.5){
         vec4 texel=texture2D(forgeTile,plane*.5);
         float shade=styleId<3.5?texel.r:styleId<4.5?texel.g:styleId<5.5?texel.b:texel.a;
-        diffuseColor.rgb*=shade*1.16;
+        diffuseColor.rgb*=${fine ? "mix(shade*1.16,fineBody,styleId<5.5 ? fineClose : 0.)" : "shade*1.16"};
       }else if(styleId>1.5){totalEmissiveRadiance+=diffuseColor.rgb*0.85;}` : ""}
     `,
       );
@@ -162,18 +173,23 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         float stackWeight=1.;
         vec2 coatUV=plane;
         float forgeHeight=0.;
-        ${layerGLSL}
+        ${fine ? coat.closeLayers : layerGLSL}
         ${building?"if(styleId>6.5)coatSlot=-2;":""}
-        ${sampleMaps}
+        ${fine?.coordinates ?? ""}${sampleMaps}${fine?.sample ?? ""}
         #include <alphamap_fragment>`)
       .replace("#include <normal_fragment_maps>",`
         #include <normal_fragment_maps>
-        if(coatOn||fgPack.x>=0.){${normalGLSL}
+        ${fine ? "{" + coat.fineNormal : "if(coatOn||fgPack.x>=0.){" + normalGLSL}
         ${applyNormal}}`);
+    preview?.coats.bind(this,shader);
   };
   coat?.maps.use(mat);
   skins?.users.push(mat);
-  mat.customProgramCacheKey = () => (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid") + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "");
+  mat.customProgramCacheKey = function() {
+    return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
+      + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "")
+      + (preview?.active(this) ? "-fine" : "") + (preview?.coats.key(this) ?? "");
+  };
   return mat;
 }
 

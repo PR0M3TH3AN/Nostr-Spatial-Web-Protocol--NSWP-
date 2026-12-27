@@ -4,11 +4,25 @@ import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
+import { FineWalls } from "./surface-detail.js";
 import { MaterialAtlas } from "./material-atlas.js";
+
+// The preview is compiled into --fittings only. No world or URL can enable it.
+declare const __roomFittings: boolean;
 
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
+  readonly fine = typeof __roomFittings !== "undefined" && __roomFittings ? new FineWalls() : undefined;
+  // At .24 repeats per metre the cabin's 128 px grain has a 32.55 mm
+  // pitch. Differentiating that bilinear height gives rectangular facets.
+  // Retire this coarse grain up close, keeping all authored layer normals.
+  get closeLayers() {
+    return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;");
+  }
+  get fineNormal() {
+    return normalBasis + (this.fine?.normal ?? "") + normalResult;
+  }
   shade=new Shade();
   readonly maps=new PackedMaps();
   reflection?:LocalReflection;
@@ -30,6 +44,8 @@ export class CoatingShader {
     this.tile.needsUpdate = true;
   }
   apply(p: Finishes, horizon?: T.Color) {
+    this.fine?.coats.clear();
+    this.fine?.apply(p);
     this.atlas.apply(p);
     this.sky.value = horizon ?? new T.Color(0xbbd7ef);
     this.active.value = false;
@@ -143,14 +159,14 @@ export class CoatingShader {
       );
   }
 }
-export const layerGLSL = `
+function layerSource(near="") { return `
   vec4 finishLight=vec4(0.);
   if(coatOn){
     vec4 k=coatK[coatSlot];
     finishLight=coatL[coatSlot];
     finishLight.yz*=coatWeight;
     float detail=(k.z>0.||k.w>0.)?coatDetail(coatUV,k,coatSlot)*coatWeight:0.;
-    vec4 tint=coatTint[coatSlot];
+    ${near}vec4 tint=coatTint[coatSlot];
     diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
     diffuseColor.rgb*=1.+detail*k.z;
     forgeHeight+=detail*k.w;
@@ -167,10 +183,14 @@ export const layerGLSL = `
     }
   }
 `;
-export const normalGLSL = `
+}
+export const layerGLSL=layerSource();
+const normalBasis = `
   vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
   vec3 rx=cross(sy,normal),ry=cross(normal,sx);
   float det=dot(sx,rx);
   vec3 grad=sign(det)*(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry);
-  normal=normalize(normal-grad/max(abs(det),1.e-10));
+`;
+const normalResult = "  normal=normalize(normal-grad/max(abs(det),1.e-10));";
+export const normalGLSL = normalBasis + normalResult + `
 `;
