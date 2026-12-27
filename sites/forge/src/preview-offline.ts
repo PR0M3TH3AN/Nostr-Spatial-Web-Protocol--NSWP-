@@ -33,6 +33,9 @@ export function localOnly(){
   Object.defineProperty(navigator,"sendBeacon",{value:()=>false});
   Object.defineProperty(navigator,"share",{value:undefined});
   window.open=()=>null;
+  // Nothing here outlives the visit, and in a headset the browser's "Leave site?" may never be seen: nobody is asked.
+  const listen=window.addEventListener.bind(window) as (...a:unknown[])=>void;
+  window.addEventListener=((type:string,...rest:unknown[])=>{if(type!=="beforeunload")listen(type,...rest);}) as typeof window.addEventListener;
   // This is a standalone visit. Accept no remote identities, rooms,
   // destinations, editing instructions or recipes from an arrival.
   Reflect.deleteProperty(window,"__nswpTrial");

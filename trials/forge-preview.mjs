@@ -129,6 +129,8 @@ try{
     await shot("07-desk");
     await walk(4,"below");
     assert.equal(await page.evaluate(()=>window.__previewTrial.menu.level),"bunker");
+    // Somebody in a headset may never see the browser's "Leave site?".
+    assert.equal(await page.evaluate(()=>dispatchEvent(new Event("beforeunload",{cancelable:true}))),true,"The way back is questioned");
     if(xr){
       // The row in the Forge brings people here with their headset on: no press may be needed.
       const arrival=Buffer.from(JSON.stringify({v:"nswp/arrival/0.3",immersive:true})).toString("base64url");

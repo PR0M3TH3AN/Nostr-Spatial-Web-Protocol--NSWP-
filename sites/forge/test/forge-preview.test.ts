@@ -27,7 +27,7 @@ beforeEach(()=>{roomFittings.open=faceCuts.open=true;});
 afterEach(()=>{roomFittings.open=faceCuts.open=false;vi.unstubAllGlobals();vi.useRealTimers();});
 it("refuses sign-in, remote actions, writes and relay connections before transport",async()=>{
   const fetch=vi.fn(),run=vi.fn(()=>true),add=vi.fn();
-  const w={fetch,WebSocket:vi.fn(),XMLHttpRequest:vi.fn(),open:vi.fn()};
+  const listen=vi.fn(),w={fetch,WebSocket:vi.fn(),XMLHttpRequest:vi.fn(),open:vi.fn(),addEventListener:listen};
   vi.stubGlobal("window",w);
   vi.stubGlobal("navigator",{});
   vi.stubGlobal("location",{origin:"https://preview.invalid",pathname:"/"});
@@ -37,6 +37,11 @@ it("refuses sign-in, remote actions, writes and relay connections before transpo
   await expect(window.fetch("/save",{method:"POST"})).rejects.toThrow();
   expect(()=>new window.WebSocket("wss://relay.invalid")).toThrow();
   expect(navigator.sendBeacon("/")).toBe(false);
+  // The way back is never questioned; everything else is still heard.
+  window.addEventListener("beforeunload",()=>{});
+  expect(listen).not.toHaveBeenCalled();
+  window.addEventListener("keydown",()=>{},true);
+  expect(listen).toHaveBeenCalledOnce();
   expect(fetch).not.toHaveBeenCalled();
   await window.fetch("/app.js");
   expect(fetch).toHaveBeenCalledOnce();
