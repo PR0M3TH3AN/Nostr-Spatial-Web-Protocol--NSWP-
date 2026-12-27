@@ -5,8 +5,14 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **Forge: corners in rooms and beside buildings are shaded softly** (`sites/forge/src/shade.ts`). A dark band used to run along every edge, also in lamplight. **Contact shadows** still sets how much.
+- **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.
+
+- **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.
+
+- **Forge landscape preview** adds outcrops and styled river stones, water palettes, world plant calendar, art-directed plant positions, turn and lift. Use [local copies](sites/forge/tree-gen.md#landscape-preview) until all readers ship.
+
 - **Forge gives Worlds a large menu of its own.** Pick a landscape by picture, choose a map size and turn the 3D preview as you shape the land. New worlds check the entrance and keep high peaks inside small maps. Existing worlds keep their original ground.
-- **Forge can read Tree Gen plant designs.** The preview build adds a searchable Plant library, four woodland mixes, local descriptions, seasonal controls, branch drawing, surface painting and specimen export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves. The optional mid-range mesh shares the existing forest triangle budget. Fern Falls loads with its own distant views while the worker grows the detailed plants. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
+- **The plant library** brings trees, flowers, ground cover and forests together in one large Forge preview on desktop and wrist. Pick a picture to paint, save a forest mix on this device, set the season and wind, or shape one plant or a whole group. Detailed controls include branch drawing, bark and leaf painting, local descriptions and export. Fern Falls demonstrates mixed canopy and ground cover. Nearby trees use smoother trunks, detailed fronds and filtered leaves. The optional mid-range mesh shares the existing forest triangle budget. Fern Falls loads with its own distant views while the worker grows the detailed plants. [Preview instructions](sites/forge/tree-gen.md). The normal build keeps these authoring actions closed while the shared format 25 reader is under review.
 
 - **A save into a site's own folder tells a no from no answer** (`signer.own`). Where the question's window goes before anybody answered, the site hears `unanswered`
   and the next press on Save asks again; after the visitor's own no it doesn't ask again by itself (`packages/sdk/src/own-files.ts`, `protocol/10-identity.md`).

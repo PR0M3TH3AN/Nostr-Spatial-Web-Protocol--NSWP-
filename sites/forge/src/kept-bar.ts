@@ -74,12 +74,12 @@ export const keptStyle = (wide: string) => `${placeColors}
     :host([data-explore]) .where:not([data-warn]){display:none}
     :host([data-drawing]) .where,:host([data-drawing]) .said{pointer-events:none}
     @media ${wide}{
-      .where,.said{position:fixed;left:156px;pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
-      .where{top:64px;width:max-content;min-width:180px;border-radius:10px;max-width:min(360px,calc(100vw - var(--side) - 180px))}
+      .where,.said{position:fixed;left:var(--beside);pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
+      .where{top:var(--below);width:max-content;min-width:180px;border-radius:10px;max-width:min(360px,calc(100vw - var(--side) - 180px))}
       .kept{min-height:50px;padding:6px 11px 6px 7px}
-      .said{top:calc(72px + var(--kept,52px));width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
-      :host([data-kept]) .options{top:calc(72px + var(--kept,52px))}
-      :host([data-kept]) .resume:not([hidden])~nav .options{top:max(146px,calc(72px + var(--kept,52px)))}
+      .said{top:calc(var(--below) + 8px + var(--kept,52px));width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
+      :host([data-kept]) .options{top:calc(var(--below) + 8px + var(--kept,52px))}
+      :host([data-kept]) .resume:not([hidden])~nav .options{top:max(146px,calc(var(--below) + 8px + var(--kept,52px)))}
     }
     @media not all and ${wide}{
       .where,.said{width:0;min-width:100%;box-sizing:border-box;border-radius:0;border-top:1px solid var(--line)}

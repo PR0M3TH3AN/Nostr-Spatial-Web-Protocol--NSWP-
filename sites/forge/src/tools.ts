@@ -1,3 +1,7 @@
+import {transformBlock} from "./transform-selection.js";
+import {transformPad} from "./transform-pad.js";
+import {calm as baseWind} from "./wind-settings.js";
+import {stoneTypes} from "./voxel/studio.js";
 import {treeTools} from "./tree-tools.js";
 import {isSlot} from "./tree-slots.js";
 import { AgentGuest } from "./agent-guest.js";
@@ -33,7 +37,7 @@ import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waters, type WaterStyle, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
 import { distance, fitTrail, knots, reshape } from "./voxel/sketch.js";
-import { rotate, translate } from "./voxel/frame.js";
+import { rotate } from "./voxel/frame.js";
 import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
@@ -173,6 +177,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   function transform(isLight: boolean) {
     const tab = section;
     const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
+    transformPad(add,tab,hidden,()=>c.add(),{
+      ...(!isLight?{rotate:(deg:number)=>change(s=>transformBlock(s,b.pick!.index,"turn",deg))}:{}),
+      scale:factor=>change(s=>{
+        const i=b.pick!.index;
+        if(isLight){s.lights[i].range=Math.round(s.lights[i].range*factor);return;}
+        transformBlock(s,i,"size",factor);
+      })
+    });
     for (const [axis, name] of [
       ["x", "X"],
       ["z", "Z"],
@@ -185,25 +197,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           label: () => "Move " + name + (d < 0 ? " −" : " +") + metres(b.snap),
           act: () =>
             change((s) => {
-              const o = (isLight ? s.lights : s.blocks)[b.pick!.index];
-              const delta = d * b.snap;
-              if ("type" in o && axis !== "y") {
-                translate(s,b.pick!.index,axis === "x" ? delta : 0,axis === "z" ? delta : 0);
-                return;
-              }
-              if (!("type" in o) && axis==="y" && o.aboveSoil!==undefined) o.aboveSoil+=delta;
-              o[axis] += delta;
-              if ("type" in o && axis === "y" && o.type === "room") {
-                // Keep the base and bottom landing fixed when raising a room.
-                if (o.base) {
-                  o.base += delta;
-                  if (o.base <= o.thickness) delete o.base;
-                }
-                if (o.steps) {
-                  o.steps += delta;
-                  if (o.steps < 100) delete o.steps;
-                }
-              }
+              const delta = d * b.snap, i=b.pick!.index;
+              if(!isLight)return transformBlock(s,i,axis,delta);
+              const light=s.lights[i];
+              if(axis==="y"&&light.aboveSoil!==undefined)light.aboveSoil+=delta;
+              light[axis]+=delta;
             }),
         });
       }
@@ -750,7 +748,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   let erasingCover=false;
   const group=()=>forestActive()?"forest":(b.seed==="erase"?erasingCover:isLow(b.seed))?"cover":"trees";
   const plant=(kind:typeof b.seed)=>{
-    b.specimen=undefined;b.pickPlant=false;b.singlePlant=false;
+    b.specimen=undefined;b.pickPlant=false;b.singlePlant=false;b.copyPlant=undefined;
     f.setMode("off","plant");
     if(kind==="erase")erasingCover=group()==="cover";
     b.seed=kind;
@@ -762,11 +760,24 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       else plant(key==="trees"?"oak":"grass");
     }});
   }
-  const inTreeGen=treeTools(f,add,environment.slider,change,plant,()=>c.add());
+  let climate=false;
+  const hideClimate=()=>!plantMenu&&!climate||(!forestActive()&&b.tool!=="plant");
+  add({id:"fg-plant-climate",label:"Season & wind · World",on:()=>climate,
+    hidden:()=>!forestActive()&&b.tool!=="plant",act(){climate=!climate;c.add();}});
+  for(const [name,day] of [["Original",0],["Spring",106],["Summer",190],["Autumn",287],["Winter",15]] as const)
+    add({id:"fg-plant-season-"+day,label:name,hidden:hideClimate,on:()=>(b.state.paint?.season??0)===day,
+      act:()=>change(s=>{s.paint={...(s.paint??original),season:day};})});
+  for(const [key,label] of [["strength","Wind"],["heading","Heading"],["gust","Gusts"]] as const)
+    environment.slider("fg-plant-wind-"+key,label,()=>hideClimate()||!!b.state.atmosphere?.space,
+      ()=>(b.state.wind??baseWind)[key],v=>change(s=>{s.wind={...baseWind,...s.wind,[key]:v};}),
+      key==="heading"?359:100,0,v=>v+(key==="heading"?"°":"%"));
+  const firstPlant=actions.length;
+  const plantMenu=treeTools(f,add,environment.slider,change,plant,()=>c.add(),()=>{c.run("forge-delete");},words=>c.say(words));
+  const libraryRows=new Set(actions.slice(firstPlant));
   for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
     label:kind==="erase"?"Erase plants":flora[kind].action,
-    hidden:()=>inTreeGen()||group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
+    hidden:()=>group()==="forest"||kind!=="erase"&&((group()==="cover")!==isLow(kind)||!newKinds.open&&isGrown(kind)),
     on:()=>b.tool==="plant"&&b.seed===kind,
     act(){
       const off=b.tool==="plant"&&b.seed===kind&&!b.selectedPlant&&!b.pickPlant;
@@ -807,7 +818,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const lastForest=(s=b.state)=>s.marks?.filter(m=>m.kind==="forest"&&!m.sow).at(-1);
   add({id:"fg-plant-real",label:"Real-sized trees in last forest",hidden:()=>noForest()||!lastForest()||!!lastForest()!.real,
     act:()=>change(s=>{lastForest(s)!.real=true;})});
-  plantTools(f,add,environment.slider,change);
+  plantTools(f,add,environment.slider,change,plantMenu?.group);
   const geo=()=>b.state.paint?.geology??highland;
   const terrainSetting=(patch:Partial<Geology>)=>change(s=>{
     s.surface="natural";
@@ -917,6 +928,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     });
   environment.slider("fg-water-speed","Flow speed",()=>!drawingRiver(),
     ()=>b.fallsRate,async n=>{b.fallsRate=n;},250,10);
+  add({id:"fg-water-rock-style",label:()=>"River stone · "+(b.fallsStone??"mixed"),hidden:()=>!drawingRiver(),
+    act(){b.fallsStone=stoneTypes[b.fallsStone?stoneTypes.indexOf(b.fallsStone)+1:0];c.add();}});
   environment.slider("fg-water-rocks","Rock density",()=>!drawingRiver(),
     ()=>b.fallsRocks,async n=>{b.fallsRocks=n;});
   add({
@@ -951,6 +964,16 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
   for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive||river()&&b.riverMode==="rock",
     label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
+  land("outcrop","Paint outcrops");
+  const noStone=()=>b.tool!=="land"||b.layer!=="outcrop";
+  add({id:"fg-outcrop-style",label:()=>"Stone · "+b.formation.stone,hidden:noStone,
+    act(){b.formation.stone=stoneTypes[(stoneTypes.indexOf(b.formation.stone)+1)%stoneTypes.length];c.add();}});
+  for(const [key,label,min,max] of [["rise","Height",20,800],["density","Density",1,100]] as const)
+    environment.slider("fg-outcrop-"+key,label,noStone,()=>b.formation[key],n=>{b.formation[key]=n;c.add();},max,min,n=>n+"%");
+  add({id:"fg-outcrop-seed",label:()=>"Shuffle · "+b.formation.seed,hidden:noStone,
+    act(){b.formation.seed=(b.formation.seed+1)%65536;c.add();}});
+  add({id:"fg-outcrop-apply",label:"Update last outcrop",hidden:()=>noStone()||!b.state.marks?.some(m=>m.formation),
+    act:()=>change(s=>{s.marks!.filter(m=>m.formation).at(-1)!.formation={...b.formation};})});
   land("forest","Plant forest");
   land("grow","Grow plants");land("shrink","Shrink plants");land("clear","Clear planting");
   for(const sectionName of ["nature","terrain"]){
@@ -1115,6 +1138,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   };
   add({id:"fg-sign",icon:"note",label:"Signs & buttons",on:()=>!hiddenSign(),act:()=>{f.panel="entities";f.setMode("off",hiddenSign()?"sign":null);}});
   const control=(a:UiAction)=>add({...a,hidden:()=>hiddenSign()||!!a.hidden?.()});
+  transformPad(control,"sign",()=>!panels.selected,()=>c.add(),{
+    move:(axis,mm)=>update({[axis]:sign()[axis]+mm}),
+    rotate:deg=>update({yaw:(sign().yaw+deg+360)%360}),
+    scale:factor=>update({width:Math.round(sign().width*factor)})
+  });
   control({id:"fg-sign-info",kind:"line",label:()=>panels.selected?"Selected · Tap another sign to edit it":"New sign · Tap a surface to place",act(){}});
   control({id:"fg-sign-new",icon:"note",label:"Copy settings to a new sign",hidden:()=>!panels.selected,act(){
     panels.draft={...sign(),id:"",y:0};delete panels.draft.soil;panels.selected="";
@@ -1231,6 +1259,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const resetScroll = () => {
     if (kit.editingBlocked?.() && c.menuOf === "world") c.signal("show:forge");
   };
+  if(plantMenu)for(const action of actions){
+    if(libraryRows.has(action)||!/^fg-(plant-|size-terrain|range-plant)/.test(action.id))continue;
+    const hidden=action.hidden;
+    action.hidden=()=>!plantMenu.visible(action.id)||!!hidden?.();
+  }
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.

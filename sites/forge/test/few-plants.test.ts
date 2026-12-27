@@ -7,6 +7,8 @@ import {studio,type Mark,type Plant,type Studio} from "../src/voxel/studio.js";
 import {adjustedStudio,chunksTouched,fieldReader,keyOf} from "../src/voxel/field.js";
 import {touchedGround} from "../src/voxel/touched.js";
 import {isSlot} from "../src/tree-slots.js";
+import {woodDesigns} from "../src/tree-design.js";
+import {original} from "../src/catalog.js";
 import {crowded,overTunnel,riverWood} from "../src/crowded.js";
 import {normalize,type Recipe,type Stroke} from "../src/voxel/recipe.js";
 
@@ -235,3 +237,53 @@ for(const [name,make,places] of [
   expect(sum.whole).toBe(name==="Fern Falls"?5:0);
   expect(sum.swapped).toBeGreaterThan(8);
 },60000);
+
+it("keeps painted outcrops, an autumn wood and a meadow seated across a four-way seam",()=>{
+  const half=320000,x=64000,z=-64000,{first,done}=strokes(77,10,x,z,half);
+  const wood=woodDesigns("Oak and bluebells",{}),meadow=woodDesigns("High meadow",wood.next);
+  const patch=(plants:typeof wood.mix,offset:number,seed:number):Mark=>({
+    kind:"forest",radius:9000,points:[[x+offset,z,4000]],sow:{v:1,seed,plants}
+  });
+  const marks=[...world(4,x,z,false).marks!,patch(wood.mix,-6500,42),patch(meadow.mix,6500,43)];
+  const state:Studio={...studio(),paint:{...original,garden:meadow.next,season:287},marks};
+  const few=build(state,first,half),all=build(state,first,half,true),sum=counted(few);
+  const rock=(b:Blockout)=>b.water.crags.find(marks.length,0)?.box;
+  const place=(s:Studio)=>{for(const b of [few,all]){b.apply(s);b.refreshPlants(false,true);}};
+  const outcrop:Mark={kind:"outcrop",radius:3000,points:[[x,z,4000]],formation:{stone:"granite",seed:5,density:75,rise:100}};
+  const painted={...state,marks:[...marks,outcrop]};
+  place(painted);
+  const y=rock(few)!.max.y;
+  for(const mix of [wood.mix,meadow.mix])expect(inside(few).visiblePlants.some(p=>p.kind===mix[0]![0])).toBe(true);
+  const raised:Ground=(u,v)=>first(u,v)+Math.round(1500*Math.max(0,Math.min(1,(6000-Math.hypot(u-x,v-z))/3000)));
+  const keys=keysOf(x,z,6000,half);
+  both(few,all,raised,keys);
+  expect(rock(few)!.max.y).toBeCloseTo(y+1.5);
+  expect(differs(few,all)).toEqual([]);
+  both(few,all,first,keys);
+  expect(rock(few)!.max.y).toBe(y);
+  place(state);
+  expect(rock(few)).toBeUndefined();
+  place(painted);
+  for(const {ground,keys} of done){
+    both(few,all,ground,keys);
+    expect(differs(few,all,false)).toEqual([]);
+  }
+  const reopened=build(painted,done.at(-1)!.ground,half);
+  expect(rock(few)).toEqual(rock(reopened));
+  expect(differs(few,reopened)).toEqual([]);
+  expect(sum.swapped).toBeGreaterThan(0);
+  expect(sum.whole).toBe(0);
+},60000);
+
+it("keeps a moved specimen's lift through local sculpt, undo and reopening",()=>{
+  const half=320000,x=64000,z=-64000;
+  const state:Studio={...studio(),plants:[{kind:"oak",x,z,form:{},lift:350,origin:[x-5000,z]}]};
+  const first=()=>4000,raised=()=>4600;
+  const few=build(state,first,half),all=build(state,first,half,true),sum=counted(few);
+  for(const ground of [raised,first]){
+    both(few,all,ground,keysOf(x,z,3000,half));
+    expect(differs(few,all)).toEqual([]);
+    expect(differs(few,build(state,ground,half))).toEqual([]);
+  }
+  expect(sum.whole).toBe(0);
+});

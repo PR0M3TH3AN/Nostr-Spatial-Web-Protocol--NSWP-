@@ -81,6 +81,7 @@ import { toPlan } from "./voxel/frame.js";
 import { knots, lerp } from "./voxel/sketch.js";
 import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
+import {EditorHandles} from "./transform-selection.js";
 import { checkArrival, withinWalkArea, defaultEntrance, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
 import { ArrivalMarkers } from "./markers.js";
 import { facing, lastBuilt, LOOK_MS, standAt } from "./arriving.js";
@@ -186,6 +187,16 @@ export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
 export class Forge {
+  private gizmo?:EditorHandles;
+  get handles(){return this.gizmo??=new EditorHandles();}
+  private syncHandles(){
+    const b=this.blockout;
+    if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
+      (b.tool==="land"&&!b.rockMode&&b.layer!=="road")))return;
+    this.handles.sync(this,this.playing||this.switching||!this.built||!!this.opening||!!this.pending||
+      !!this.team?.blocked||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
+      (!this.inXR&&!!this.kit.editorCovered?.()));
+  }
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
     if (this.panel !== "studio") return;
@@ -440,7 +451,7 @@ export class Forge {
   private builds?: Author;
   /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
   private readonly passed = new WeakMap<Recipe, Promise<boolean>>();
-  get busyDrawing() { return this.hand != null || this.blockout.drawing; }
+  get busyDrawing() { return this.handles.dragging || this.hand != null || this.blockout.drawing; }
   /** Drawing, or the ground of what was drawn is still being made. */
   get unfinished() { return this.busyDrawing || !!this.pending; }
   get transitioning() { return this.switching; }
@@ -510,7 +521,7 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() {
-    return this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
+    return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
   }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
@@ -957,7 +968,7 @@ export class Forge {
           if(staged && valid() && cover?.packedPlants){
             await preparing.assemble(unpackPlants(cover),valid);
           }
-          if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river")){
+          if(staged && valid() && cover && maps && recipe.studio?.marks?.some(m=>m.kind==="river"||m.kind==="outcrop")){
             const next=new Map(answers.map((answer,i)=>[answer.key,staged![i]] as const));
             const rocks=this.blockout.water.crags.stage(adjustedStudio(recipe)?.marks??[],cover.plan,
               (x,z,limit)=>soil(this.meshes,next,x,z,limit,tiles));
@@ -1408,7 +1419,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.treePen?.mesh?[this.treePen.mesh]:[]), ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [this.handles.root,...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.treePen?.mesh?[this.treePen.mesh]:[]), ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -2033,6 +2044,7 @@ export class Forge {
   }
 
   cancel(): void {
+    this.handles.cancel();
     this.treePen?.cancel();
     this.elevation.cancel();
     this.fx.stroke=undefined;
@@ -4016,6 +4028,13 @@ export class Forge {
       if(e.code==="Escape"&&this.kit.closeDialogue?.())return;
       if(!e.repeat)this.explore(!this.exploring);
     },true);
+    const handles=this.handles;
+    addEventListener("keydown",e=>{
+      if(e.code==="Escape"&&handles.dragging){
+        e.preventDefault();e.stopImmediatePropagation();handles.cancel();
+      }
+    },true);
+    addEventListener("lostpointercapture",e=>handles.end(e.pointerId,true),true);
     const pointer = new THREE.Vector2();
     const aim = (e: Pick<MouseEvent,"clientX"|"clientY">): THREE.Vector3 | null => {
       const canvas = this.renderer?.domElement;
@@ -4026,6 +4045,12 @@ export class Forge {
       return this.hit(this.ray.ray.origin.clone(), this.ray.ray.direction.clone());
     };
     const fingers = new Map<number, THREE.Vector2>();
+    const cast = (p: Pick<PointerEvent,"clientX"|"clientY">) => {
+      const box=this.renderer!.domElement.getBoundingClientRect();
+      pointer.set(2*(p.clientX-box.left)/box.width-1,1-2*(p.clientY-box.top)/box.height);
+      this.ray.setFromCamera(pointer,this.camera!);
+      return this.ray.ray;
+    };
     const plane = (p: THREE.Vector2) => {
       const box = this.renderer!.domElement.getBoundingClientRect();
       pointer.set((2 * (p.x - box.left)) / box.width - 1, 1 - (2 * (p.y - box.top)) / box.height);
@@ -4101,6 +4126,15 @@ export class Forge {
         e.stopPropagation();
         editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
+        if(handles.dragging){handles.cancel();return;}
+        if(!pan&&!orbit&&!fingers.size&&this.camera&&handles.visible){
+          this.syncHandles();
+          if(handles.point(cast(e),e.pointerId,true)){
+            this.view.stopArrival();
+            this.brush.visible=false;
+            return;
+          }
+        }
         if (this.bench?.active && this.camera) {
           plane(new THREE.Vector2(e.clientX, e.clientY));
           this.bench.down(e,this.ray,pan);
@@ -4135,6 +4169,16 @@ export class Forge {
       "pointermove",
       (e) => {
         if (!mine(e)) return;
+        if(handles.dragging){
+          if(handles.owns(e.pointerId)&&this.camera){
+            e.stopPropagation();
+            handles.move(cast(e),e.pointerId,e.shiftKey);
+          }
+          return;
+        }
+        if(handles.visible&&!e.buttons&&this.camera&&!fingers.size){
+          if(handles.point(cast(e),e.pointerId)){this.brush.visible=false;return;}
+        }
         if (this.bench?.active) {
           if(this.bench.transform.mouse===e.pointerId && this.camera){
             plane(new THREE.Vector2(e.clientX,e.clientY));
@@ -4172,6 +4216,10 @@ export class Forge {
       { capture: true },
     );
     const release = (e: PointerEvent) => {
+      if(handles.owns(e.pointerId)){
+        this.syncHandles();
+        handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.());
+      }
       this.bench?.release(e.pointerId,e.type==="pointercancel");
       // Touchscreens also capture ordinary taps implicitly. Only consume editor gestures.
       if (editorPointers.delete(e.pointerId)) e.stopPropagation();
@@ -4211,6 +4259,7 @@ export class Forge {
     addEventListener(
       "wheel",
       (e) => {
+        if(handles.dragging){e.preventDefault();return;}
         if (!mine(e) || e.ctrlKey || e.metaKey || e.altKey || !e.deltaY ||
             (!this.view.active && this.mode === "off" && this.blockout.tool!=="land" && this.blockout.tool!=="plant")) return;
         e.preventDefault();
@@ -4325,6 +4374,7 @@ export class Forge {
 
   disconnectHand(i: number): void {
     this.bench?.finishTransform(true);
+    this.handles.end(-1-i,true);
     this.bench?.edit.end(-1-i,true);
     if (this.hand === i) this.cancel();
     this.view.reset();
@@ -4393,6 +4443,8 @@ export class Forge {
 
   private offeredPalette = false;
   headsetFrame(dt = 1/72): void {
+    if(this.handles.dragging&&this.handles.xrOwner!==this.inXR)this.handles.cancel();
+    this.syncHandles();
     const x = this.renderer?.xr;
     if (!x?.isPresenting) {
       this.offeredPalette = false;
@@ -4412,9 +4464,9 @@ export class Forge {
     const palette = !!this.kit.editorPaletteOpen?.() && !this.wrist.focused;
     const blocked = this.playing || this.switching || this.kit.crossingActive?.() || this.kit.editingBlocked?.(palette);
     if (blocked) this.view.reset();
-    const movingPart=this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
+    const movingPart=!this.handles.dragging && this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
       !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
-    const grabbing = !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
+    const grabbing = !this.handles.dragging && !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
     if (blocked || grabbing || movingPart) {
@@ -4465,6 +4517,7 @@ export class Forge {
       if (c.visible && (palette || (held && !this.triggerWas[i]) || this.late.waits(i)) && this.kit.editorRayBlocked?.(i)) {
         // End at the last valid point. Never join two strokes across the UI,
         // or start a new one by dragging off a slider with the trigger down.
+        this.handles.end(-1-i,true);
         if (this.hand === i) void this.end();
         this.bench?.edit.end(-1-i,true);
         this.late.drop(i);
@@ -4476,6 +4529,28 @@ export class Forge {
       if (!c.visible || this.hand !== undefined || !this.drawsOnMap) this.late.drop(i);
       c.getWorldPosition(o);
       c.getWorldQuaternion(q);
+      const pointer=-1-i;
+      if(this.handles.dragging){
+        if(this.handles.owns(pointer)){
+          if(!src||!down||!c.visible)this.handles.cancel();
+          else if(!held)this.handles.end(pointer);
+          else{
+            this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
+            this.handles.move(this.ray.ray,pointer,!!down[1]?.pressed);
+          }
+        }
+        this.triggerWas[i]=held;
+        continue;
+      }
+      if(src&&c.visible&&this.hand===undefined&&this.handles.visible&&(!this.triggerWas[i]||!held)&&(held||slot===0)){
+        this.ray.set(o,this.aimDirection.set(0,0,-1).applyQuaternion(q));
+        if(this.handles.point(this.ray.ray,pointer,held)){
+          this.triggerWas[i]=held;
+          this.late.drop(i);
+          this.brush.visible=false;
+          continue;
+        }
+      }
       if (this.bench?.active) {
         const id = -1-i;
         if (!held || !c.visible) this.bench.edit.end(id,!c.visible);

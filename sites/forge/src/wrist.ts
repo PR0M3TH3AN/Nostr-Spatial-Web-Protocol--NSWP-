@@ -29,7 +29,7 @@ const pages: Page[] = [
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
   { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
   { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
-  { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|angle|size-[wdh]$)/ },
+  { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|build-pad-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
   { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
@@ -44,13 +44,13 @@ const pages: Page[] = [
     label: "Forest & growth",
     rows: /^fg-(size-nature|land-(forest|grow|shrink|clear))/,
   },
-  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|land-(road|unroad|grass|soil|rock|sand|mineral|restore)|softness|accent)$/ },
+  { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore)|softness|accent)$/ },
   { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
-  { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting[xyz]-/ },
-  { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw)$/ },
+  { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting([xyz]-|-pad-)/ },
+  { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw|pad-.+)$/ },
   { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
-  { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(yaw|tilt|y)-/ },
+  { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(pad|yaw|tilt|y)-/ },
   { panel:"kits",key:"geology",label:"Mix terrain",rows:/^fg-geo-/ },
   { panel: "kits", key: "samples", label: "Choose a kit", rows: /^fg-kit-(\d+|custom)$/ },
   { panel: "hud", key: "inputs", label: "Use prompt", rows: /^fg-hud-input-/ },
@@ -148,6 +148,7 @@ export class Wrist {
       if (name === "Plant") {
         f.panel = "terrain";
         this.chosen = pages.find(p=>p.key==="plants");
+        if(byId.has("fg-plant-open"))return invoke("fg-plant-open");
         if (!b.plantBrush) return invoke("fg-plant-group-trees");
         return;
       }
@@ -367,6 +368,7 @@ export class Wrist {
         act: () => {
           this.chosen = p;
           this.resetScroll?.();
+          if(p.key==="plants")return this.members.get(p)?.find(a=>a.id==="fg-plant-open")?.act();
           if(p.key==="heightmap") {
             const open=this.members.get(p)?.find(a=>a.id==="fg-elevation-open");
             if(open && !open.hidden?.())return open.act();
@@ -377,6 +379,7 @@ export class Wrist {
   }
 
   private show(id: string, page?: Page) {
+    if(id==="fg-plant-open")return false;
     const f = this.f;
     if (this.stopFirst) return id.startsWith("fg-agent-");
     if (f.exploring) return id === "fg-explore" || id.startsWith("fg-agent-");
@@ -450,8 +453,8 @@ export class Wrist {
         hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
         act: (value, file) => {
           if (this.f.inXR) {
-            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-group-|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

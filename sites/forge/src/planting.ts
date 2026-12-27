@@ -54,7 +54,7 @@ const viewRank=(along:number,range:number)=>1-.34*along/Math.max(.01,range);
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
 export const oakNear = 12;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
-  if(isSlot(kind))throw Error("Tree Gen designs require their own mesh or picture.");
+  if(isSlot(kind))throw Error("Plant designs require their own mesh or picture.");
   if(kind==="oak"&&form?.style)return oak(form,detail);
   if(kind==="pine")return detail ? shaped(evergreen(form),form) : canopy("pine",form);
   if(isGrown(kind)){
@@ -529,6 +529,12 @@ export class Planting {
   }
   // The visible plants stay in their existing batches during a stroke.
   // Only changed columns need a new height. The accepted recipe is untouched.
+  // Index only manually posed roots when a layout changes, never during a stroke.
+  private offsets?:Map<number,number>;
+  setOffsets(plants?:readonly Plant[]){
+    this.offsets=undefined;
+    if(plants)for(const p of plants)if(p.lift)(this.offsets??=new Map()).set(p.x*1048576+p.z,p.lift/1000);
+  }
   private readonly lifted = new Map<T.InstancedMesh,Map<number,number>>();
   preview(columns: Set<number>, support: (x:number,z:number)=>number,half=32000) {
     for(const mesh of this.batches.values()){
@@ -539,7 +545,7 @@ export class Planting {
         if(!columns.has(Math.min(half/8000-1,Math.floor(x/8000))*128+Math.min(half/8000-1,Math.floor(z/8000))))continue;
         const y=support(x,z);
         // Unsupported roots are clipped by the vertex shader until soil returns.
-        const next=Number.isFinite(y)?y/1000:-1000;
+        const next=Number.isFinite(y)?y/1000+(this.offsets?.get(x*1048576+z)??0):-1000;
         if(Math.abs(next-data[at+13])<.0001)continue;
         let saved=this.lifted.get(mesh);
         if(!saved)this.lifted.set(mesh,saved=new Map());
@@ -569,10 +575,10 @@ export class Planting {
     let tree=false;
     for(const p of this.instances){
       const m=p.matrix.elements;
-      const y=heights.get(Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000));
+      const key=Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000), y=heights.get(key);
       if(y===undefined)continue;
-      p.top=y/1000+2.35*tallness(p.kind)*m[5]*(p.form?.height??100)/100;
-      m[13]=y/1000;
+      m[13]=y/1000+(this.offsets?.get(key)??0);
+      p.top=m[13]+2.35*tallness(p.kind)*m[5]*(p.form?.height??100)/100;
       tree||=p.trunk>0;
       keys.add(p.key);
     }

@@ -65,3 +65,17 @@ it("places one editable Tree Gen specimen even with a very wide brush",()=>{
   expect(b.selectedPlant).toMatchObject({x:2000,z:3000,kind:"treeZ",form:{fixed:1}});
   expect(b.singlePlant).toBe(false);
 });
+
+it("keeps the original default spacing and makes a denser brush on demand",()=>{
+  const normal=garden(100), dense=garden(100);
+  dense.plantDensity=180;
+  expect(dab(dense,"pine",26000).length).toBeGreaterThan(dab(normal,"pine",26000).length);
+});
+
+it("can place an older pine individually and duplicate its shape",()=>{
+  const b=garden(100);
+  b.singlePlant=true;
+  b.copyPlant={lean:20};
+  expect(dab(b,"pine",5000)).toMatchObject([{kind:"pine",form:{lean:20}}]);
+  expect(b.copyPlant).toBeUndefined();
+});

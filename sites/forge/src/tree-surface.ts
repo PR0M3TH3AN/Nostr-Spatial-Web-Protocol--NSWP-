@@ -13,12 +13,12 @@ export const ink = (rgb:number) => "#"+rgb.toString(16).padStart(6,"0");
 function record(input:unknown, keys:string[]) {
   if (!input || typeof input!=="object" || Array.isArray(input) ||
       Object.keys(input).length!==keys.length || !keys.every(k=>Object.hasOwn(input,k)))
-    throw Error("Invalid Tree Gen surface.");
+    throw Error("Invalid plant surface.");
   return input as Record<string,unknown>;
 }
 function integer(n:unknown,max:number,min=0) {
   if (typeof n!=="number" || !Number.isSafeInteger(n) || n<min || n>max)
-    throw Error("Invalid Tree Gen surface control.");
+    throw Error("Invalid plant surface control.");
   return n;
 }
 function rows<T>(data:unknown,limit:number,length:number,decode:(row:unknown[])=>T) {
@@ -42,7 +42,7 @@ function finish(value:unknown,leaf:boolean):Finish {
 }
 export function readSurface(value:unknown):TreeSurface {
   const {v,bark,leaf}=record(value,["v","bark","leaf"]);
-  if(v!==1)throw Error("Unknown Tree Gen surface version.");
+  if(v!==1)throw Error("Unknown plant surface version.");
   return {v:1,bark:finish(bark,false),leaf:finish(leaf,true)};
 }
 

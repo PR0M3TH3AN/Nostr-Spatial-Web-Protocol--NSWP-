@@ -1,3 +1,5 @@
+import seasons from "./tree-seasons.json" with {type:"json"};
+const seasonal=new Set(seasons);
 import { isSlot } from "./tree-slots.js";
 import { footOf, isGrown, isLow, ceiling, tallness } from "./flora.js";
 import type { Paint } from "./catalog.js";
@@ -24,15 +26,22 @@ export function prepareRoots(
   let i=0;
   for(let index=0;index<plants.length;index++){
     const p=plants[index], x=p.x/1000,z=p.z/1000;
-    const y=(typeof ground==="function" ? ground(p.x,p.z) : ground?.[index]??0)/1000;
+    const y=(p.lift??0)/1000+(typeof ground==="function" ? ground(p.x,p.z) : ground?.[index]??0)/1000;
     const grass=isLow(p.kind);
     if(!Number.isFinite(y) || y+plantHeight(p,paint.garden)>ceiling(p.scale,maxHeightM) ||
        !(typeof clear==="function"?clear(x,y,z,grass?.25:2):clear[index]))continue;
     let form=design(p,paint.garden);
+    if(paint.season && isSlot(p.kind) && !form?.day && !form?.autumn && !form?.hue && !form?.surface?.leaf){
+      // Upstream calendars control flowers and leaf stages. Other trees
+      // use the generator's autumn response (needle and fern shapes opt out).
+      if(seasonal.has(form?.model??(grass?101:0)))form={...form,day:paint.season};
+      else if(!grass && paint.season>=245 && paint.season<=325)
+        form={...form,autumn:Math.round(75*(1-Math.abs(paint.season-285)/40))};
+    }
     if(p.kind==="oak" && oakStyle(form))form={...form,style:oakStyle(form)};
     const detailed=p.kind==="oak" && !!form?.style;
     const grown=isGrown(p.kind), fixed=(detailed || isSlot(p.kind)) && !!form?.fixed;
-    const hash=(Math.imul(p.x,73856093)^Math.imul(p.z,19349663))>>>0;
+    const hash=(Math.imul(p.origin?.[0]??p.x,73856093)^Math.imul(p.origin?.[1]??p.z,19349663))>>>0;
     // Four reusable silhouettes for a painted population, two for low plants:
     // each takes draw calls of its own. Fixed specimens keep their exact pose
     // for art direction.
@@ -59,7 +68,7 @@ export function prepareRoots(
     }
     designs[id].count++;
     const size=((fixed?1:.78+(.37*((hash>>>8)%101))/100)*(p.scale??100))/100;
-    const angle=(fixed?0:(hash%628)/100)+(form?.yaw??0)*Math.PI/180;
+    const angle=(fixed?0:(hash%628)/100)+((form?.yaw??0)+(p.turn??0))*Math.PI/180;
     rows[i++]=id;
     rows[i++]=x;
     rows[i++]=y;

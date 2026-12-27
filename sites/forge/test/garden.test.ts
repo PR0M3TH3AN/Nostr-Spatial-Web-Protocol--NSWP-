@@ -104,7 +104,7 @@ it("never duplicates a detached fern, even when the canopy grows again", () => {
 it("keeps generated meshes deterministic, wind ready and bounded", () => {
   for (const kind of species) {
     if (isSlot(kind)) {
-      expect(() => template(kind, form)).toThrow("Tree Gen designs require their own mesh or picture.");
+      expect(() => template(kind, form)).toThrow("Plant designs require their own mesh or picture.");
       continue;
     }
     const a = template(kind, form),
