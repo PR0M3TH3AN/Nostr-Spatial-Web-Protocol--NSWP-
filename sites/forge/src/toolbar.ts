@@ -1,4 +1,5 @@
 import { desktop, frame } from "./panel-layout.js";
+import { storeEnabled } from "./store-switch.js";
 import { isSlot,title as treeName } from "./tree-design.js";
 import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
@@ -136,7 +137,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
       .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
       .rail button[aria-pressed=true]:disabled{opacity:1}
-      .rail button[data-tool=Heightmap]{grid-column:1/-1;flex-direction:row}
+      .rail button:is([data-tool=Heightmap],[data-tool=Store]){grid-column:1/-1;flex-direction:row}
       .rail button svg{height:21px;width:21px}
       .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
         padding:4px;top:var(--below);left:var(--beside);scrollbar-width:thin}
@@ -276,6 +277,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     c.run("fg-" + f.panel + "-" + t);
   };
   button("Worlds", () => typeof __forgePreview!=="undefined"&&__forgePreview ? f.openWorlds?.() : worlds.open(), () => worlds.shown);
+  if(storeEnabled)button("Store",()=>{sheet.dismiss();c.run("fg-tab-store");});
   const full = button("Fullscreen", () => c.run("fullscreen"));
   const enterVR = button("VR", () => c.run("vr"));
   full.hidden = enterVR.hidden = true;
@@ -692,6 +694,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
+    if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     const hidden = covered || greeting || ((browsing || inspecting) && !wide.matches);
     const expanded = wide.matches && (browsing || (inspecting && sheet.host.hasAttribute("data-expanded")));

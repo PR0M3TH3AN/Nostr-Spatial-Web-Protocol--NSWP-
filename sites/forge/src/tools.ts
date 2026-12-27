@@ -38,6 +38,7 @@ import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
+import { storeEnabled } from "./store-switch.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
@@ -122,6 +123,19 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
+  if(storeEnabled) actions.push({
+    id:"fg-tab-store", section:"forge", label:"Store", icon:"bag",
+    async act(){
+      try {
+        const { Store } = await import("./store-panel.js");
+        if(!f.store) {
+          f.store=new Store(f,kit);
+          c.add(...f.store.actions());
+        }
+        f.store.open();
+      } catch { f.warning("Couldn’t open the Store. Try again."); }
+    },
+  });
   for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "studio", "hud", "comments"] as const)
     actions.push({
       id: "fg-tab-" + panel,

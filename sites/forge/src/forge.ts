@@ -202,6 +202,7 @@ export class Forge {
       !!this.team?.blocked||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
+  store?: import("./store-panel.js").Store;
   bench?: import("./studio-bench.js").Workbench;
   closeStudio() {
     if (this.panel !== "studio") return;
@@ -3786,7 +3787,7 @@ export class Forge {
     return at && { ...at, moved: at.x !== h.x || at.z !== h.z, yaw: built && facing(at, built) };
   }
 
-  toggleView(fit = false, point?: THREE.Vector3, explore = false) {
+  toggleView(fit = false, point?: THREE.Vector3, explore = false, afterChange?: () => void) {
     if(this.stream&&!this.stream.editing)return this.editStream?.();
     this.closeStudio();
     if (!this.camera || !this.ready) return this.refuse("Wait for the ground to finish.");
@@ -3848,6 +3849,7 @@ export class Forge {
       this.placeSigns();
       this.note();
       this.kit.controls.add();
+      afterChange?.();
     };
     if (this.kit.editView) this.kit.editView(change, point ? [point.x, point.z] : by?.moved || by?.yaw !== undefined ? [by.x, by.z] : undefined, by?.yaw);
     else change();
@@ -4013,6 +4015,7 @@ export class Forge {
     this.blockout.fitOpening=undefined;
     this.blockout.clearRoad();
     this.elevation.close();
+    this.store?.reset();
     this.placing=undefined;
     this.closeStudio();
     this.cancel();
@@ -4482,6 +4485,11 @@ export class Forge {
       const target = e.composedPath()[0];
       if (this.kit.editorCovered?.() || e.defaultPrevented ||
           (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
+      if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.store?.turn(e.shiftKey?-1:1)){
+        this.store.turn(0);
+        e.preventDefault();
+        return;
+      }
       if (e.code === "Space" && this.view.active && !this.inXR && !this.playing && !this.switching &&
           !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing &&
           !(target instanceof HTMLElement && target.closest("button,[role=button]"))) {
@@ -4543,7 +4551,11 @@ export class Forge {
       if(this.treePen?.enabled()){this.brush.scale.setScalar(Math.min(.12,.008/this.group.scale.x));return;}
       if(this.elevation.paintingRegion){this.brush.scale.setScalar(this.elevation.radius);return;}
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
-      if(this.placing){this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));return}
+      if(this.placing){
+        this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));
+        this.store?.aim(this.brush);
+        return;
+      }
       if(this.pen.enabled){
         this.brush.scale.setScalar(Math.min(.3,.025 / this.group.scale.x));
         this.penColour();
@@ -4690,6 +4702,8 @@ export class Forge {
     for (let slot = 0; slot < 2; slot++) {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
+      if(!palette && src?.handedness==="right" && this.store?.previewing)
+        this.store.turn(src.gamepad?.axes[2]??0);
       const held = !!down?.[0]?.pressed;
       // Writing a comment, A or X is held to say it.
       const lower = !!down?.[4]?.pressed, talk = lower && this.repeatSize[i] === 0 && lines[src?.handedness as "left" | "right"]?.lower?.does === "speak";

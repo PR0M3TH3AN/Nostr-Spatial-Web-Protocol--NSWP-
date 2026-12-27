@@ -36,8 +36,8 @@ function tile(kind: Surface) {
       value = 4 * Math.sin(line*.38) + 3 * Math.cos(line*1.71) + 6 * speck
         - 6 * Math.pow(.5 + .5 * Math.sin(line*2.25), 6) + 5 * Math.cos(y*.079);
     } else {
-      const ring = Math.hypot(50*u - 9, y - 92);
-      value = -5 + 6 * Math.sin(2.4*ring + .45*Math.sin(ring)) + 7 * speck;
+      const ring = Math.hypot(31*(u-.5), y-112);
+      value = -4 + 10 * Math.sin(2.02*ring + .36*Math.sin(ring) + .16*Math.cos(y)) + 5 * speck;
     }
     for (let c = 0; c < 3; c++) pixels[i+c] = base[c] + value;
   }
