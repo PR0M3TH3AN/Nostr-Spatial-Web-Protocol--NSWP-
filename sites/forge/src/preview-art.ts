@@ -38,6 +38,27 @@ export function picture(id:string){
     box("#ffdb83",70,28,13,14);box("#4d3225",70,54,13,26);
     for(const x of [46,105])box("#493832",x,34,3,46);
     box("#493832",44,46,96,4);
+  }else if(id==="lantern"){
+    box("#435069",0,0,192,108);
+    box("#ed9265",0,40,192,42);
+    for(const x of [5,27,145,164,183])line("#27353b",x-18,80,x,x%27+10,x+18,80);
+    box("#4a4a39",0,76,192,32);
+    line("#9d7a55",70,76,84,76,122,108,43,108);
+    const timber="#372823";
+    box(timber,44,18,9,32);
+    for(const [x,y] of [[40,48],[98,29]]){
+      box("#b77e50",x,y,60,80-y);
+      line("#422b29",x-9,y,x+30,y-26,x+68,y);
+      for(const dx of [0,17,39,56])box(timber,x+dx,y,4,80-y);
+      for(let v=78;v>y;v-=23)box(timber,x,v,60,4);
+      for(const dx of [5,44])box("#ffdc82",x+dx,61,11,13);
+      box("#ffcf66",x+24,y+6,12,15);
+    }
+    box(timber,62,55,17,27);box("#ffe995",84,54,6,9);
+    for(const x of [0,110]){
+      box("#352720",x,88,80,4);
+      for(let i=3;i<80;i+=18)box("#352720",x+i,83,5,17);
+    }
   }else if(id==="bunker"){
     line("#5b6966",0,0,192,0,135,45,57,45);
     line("#465452",0,108,70,58,122,58,192,108);

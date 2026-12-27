@@ -290,11 +290,11 @@ type Step = { do: "place" | "change" | "remove"; kind?: Kind; piece?: string; se
 export type MayTouch = (what: Sort, name: string, value: Content) => true | string;
 class Untouchable extends Error {}
 /** A copy of what stands, to work on by names. */
-class Draft {
+export class Draft {
   readonly state: State;
   readonly touched = new Set<string>();
   constructor(from: State, private page: Page, private may: MayTouch, private fresh: () => string) { this.state = { ...from, lists: copied(from.lists) }; }
-  private get lists() { return this.state.lists; }
+  get lists() { return this.state.lists; }
   put(...step: RecordStep) {
     const [, what, name, value] = step, may = what === "joint" || what === "model" || this.may(what as Sort, name, value);
     if (may !== true) throw new Untouchable(may);

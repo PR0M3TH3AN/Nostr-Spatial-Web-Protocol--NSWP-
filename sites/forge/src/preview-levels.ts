@@ -6,9 +6,10 @@ import {site,lighting} from "./fx-data.js";
 import {defaultEntrance} from "./entities.js";
 import {checked} from "./library.js";
 
-export type Level="cabin"|"bunker";
+export type Level="cabin"|"bunker"|"lantern";
 export const start={
   cabin:{x:1.65,z:-1.35,y:.1,yaw:320},
+  lantern:{x:0,z:15.6,y:0,yaw:0},
   bunker:{x:3.4,z:6.2,y:0,yaw:275}
 };
 // Display-only dressing for this showcase. Keep the world's eight-version
@@ -45,6 +46,11 @@ export function cabinDressing(inCabin:()=>boolean){
 }
 
 export async function previewLevel(place:Level){
+  if(place==="lantern"){
+    const reply=await fetch("./wayfarer.json");
+    if(!reply.ok)throw Error("The inn could not be opened.");
+    return checked(await reply.json());
+  }
   const r=await furnishedExample(place),s=structuredClone(r.studio!);
   const {x,z,y,yaw}=start[place];
   s.entities=[{...defaultEntrance,x:x*1000,z:z*1000,floor:y*1000,yaw}];

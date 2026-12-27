@@ -4,6 +4,7 @@ import {HemisphereLight} from "three";
 import type {UiAction} from "nswp-sdk/ui";
 import {startWorld} from "../../shared/world.js";
 import {authoring} from "./tools.js";
+import {gameInterface} from "./game.js";
 import {toolbar} from "./toolbar.js";
 import {markBeside} from "./press-beside.js";
 import {Forge,WELCOME_AT} from "./forge.js";
@@ -40,7 +41,7 @@ void startWorld({
     const c=kit.controls;
     markBeside(c);
     const hands:(XRInputSource|null)[]=[null,null];
-    let f:Forge|undefined,tick:(()=>void)|undefined,loaded=false;
+    let f:Forge|undefined,tick:((dt:number)=>void)|undefined,loaded=false;
     for(const i of [0,1]){
       const ray=kit.editorXR?.().getController(i);
       ray?.addEventListener("connected",e=>{hands[i]=e.data;});
@@ -73,7 +74,8 @@ void startWorld({
       const refresh=toolbar(kit,editor);
       const menu=previewMenu(kit,editor);
       c.worldMenu({name:"Forge",icon:"raise",deskArch:true,tabs:["my-worlds","forge","world-settings"]});
-      tick=()=>{refresh();menu.frame();};
+      const game=gameInterface(kit,editor);
+      tick=dt=>{refresh();menu.frame();game(dt);};
       loaded=true;
       kit.note("forge-ready",true);
       kit.note("picture-ready",true);
@@ -106,7 +108,7 @@ void startWorld({
         b.wind.update(kit,dt,b.planting,over,b.water.submerged,b.state.sounds);
         b.weather.update(kit,dt,b.state.climate,b,over||b.water.submerged,f.groundOffset);
         b.atmosphere.update(dt,c.theme.motion,over,b.water.submerged,b.weather.fog,b.weather.tint,!!b.state.climate,b.wind.vector.value);
-        tick?.();
+        tick?.(dt);
       }
     };
   }

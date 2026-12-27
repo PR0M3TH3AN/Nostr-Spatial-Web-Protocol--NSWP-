@@ -20,7 +20,7 @@ const wait=async(test:()=>boolean)=>{
 };
 const storage="forge.preview.speed.v2";
 const section="my-worlds";
-const title={cabin:"Lake house",bunker:"Bunker"};
+const title={cabin:"Lake house",bunker:"Bunker",lantern:"The Wayfarer's Lantern"};
 type Page="home"|"models"|"results";
 export function previewMenu(kit:WorldKit,f:Forge){
   const c=kit.controls;
@@ -48,8 +48,15 @@ export function previewMenu(kit:WorldKit,f:Forge){
   main p,.wide{grid-column:1/-1}button{border:1px solid #495050;background:#2a3134;color:inherit;cursor:pointer;min-height:44px;border-radius:12px;overflow:hidden;padding:8px 15px;font:600 15px system-ui}
   button:hover,button:focus-visible{border-color:#a9ead7;background:#384c49}button.tile{padding:0 0 10px;text-align:left}canvas{display:block;width:100%;margin-bottom:8px}
   .tile span,.tile small{display:block;padding:1px 12px}.tile small{font-weight:400;color:#c7d3cf}
+  button[data-id=preview-lantern]{grid-column:1/-1;display:grid;grid-template-columns:min(27%,138px) 1fr;align-items:end;padding:0}
+  [data-id=preview-lantern] canvas{grid-row:span 2;margin:0;align-self:center}
+  [data-id=preview-lantern] small{align-self:start}
+  @media(max-height:840px){main.home canvas{max-height:16dvh;object-fit:cover}}
   @media(max-width:580px){:host{padding:14px}main{gap:8px}h2{font-size:20px}.tile small{font-size:12px}}
-  </style><header><h2></h2><button id="close">Close</button></header><p></p><main></main><footer></footer>`;
+  :host([data-running]:not([hidden])){display:flex;gap:15px;align-items:center;top:auto;bottom:14px;transform:translateX(-50%);width:max-content;max-width:94vw;padding:6px 8px 6px 18px;border-radius:16px}
+  :host([data-running]) header,:host([data-running]) main{display:none}
+  :host([data-running]) footer button{background:#92382b}
+  </style><header><h2></h2><button id="close">Close</button></header><p role="status"></p><main></main><footer></footer>`;
   const main=root.querySelector("main")!,foot=root.querySelector("footer")!;
   const workspace=document.querySelector('[aria-label="Forge workspace"]')!.shadowRoot!;
   for(const name of ["Team","Comments","Bag"])workspace.querySelector('[data-tool="'+name+'"]')?.remove();
@@ -63,7 +70,7 @@ export function previewMenu(kit:WorldKit,f:Forge){
     draw();
   };
   f.openWorlds=()=>show("home");
-  f.worldsShown=()=>!host.hidden;
+  f.worldsShown=()=>!host.hidden&&!run;
   f.closeWorlds=close;
   document.body.append(host);
   const actions:UiAction[]=[];
@@ -77,10 +84,12 @@ export function previewMenu(kit:WorldKit,f:Forge){
       act:async()=>{try{await act();}catch(e){c.say((e as Error).message);}}});
   }
   function draw(){
+    host.toggleAttribute("data-running",!!run);
+    if(run)host.hidden=f.inXR;
     c.add();
     root.querySelector("h2")!.textContent=page==="home"?"Forge preview":page==="models"?"Models · Edit copy":"Speed test";
     root.querySelector("p")!.textContent=busy?run?.progress||"Opening…":localNotice;
-    main.replaceChildren();foot.replaceChildren();
+    main.className=page;main.replaceChildren();foot.replaceChildren();
     if(page==="results"&&result)for(const line of report){
       main.append(Object.assign(document.createElement("p"),{textContent:line}));
     }
@@ -114,19 +123,25 @@ export function previewMenu(kit:WorldKit,f:Forge){
   async function land(p:Stop){
     const {x,y,z,yaw}=p;
     const fade=f.previewPass?.fade;
+    const task=run;
+    const valid=()=>!task?.stopped;
     const changing=level!==p.level;
     try{
       if(changing){
         fade?.cover(performance.now());
-        await wait(()=>!fade||fade.covered);
+        await wait(()=>!valid()||!fade||fade.covered);
+        if(!valid())return;
         const recipe=copies.get(p.level)??await previewLevel(p.level);
+        if(!valid())return;
         f.roomLight(false);
-        await f.load(recipe,"forge:preview:"+p.level+":");
+        await f.load(recipe,"forge:preview:"+p.level+":",valid);
         level=p.level;
       }
-      await wait(()=>f.ready&&!f.transitioning);
+      await wait(()=>!valid()||f.ready&&!f.transitioning);
+      if(!valid())return;
       let placed=false;
       kit.editView!(()=>{
+        if(!valid())return false;
         f.previewLanding!(y);
         if(changing){
           f.roomLight(true,true);
@@ -134,11 +149,12 @@ export function previewMenu(kit:WorldKit,f:Forge){
         }
         placed=true;
       },[x,z],yaw);
-      await wait(()=>placed);
+      await wait(()=>!valid()||placed);
+      if(!valid())return;
       if(!f.canStand(x,z))throw Error("The landing is blocked. Clear it and try again.");
-      if(changing)await wait(()=>!fade||fade.open);
+      if(changing&&!run)await wait(()=>!fade||fade.open);
     }catch(error){
-      fade?.clear();f.roomLight(true,true);
+      if(valid()){fade?.clear();f.roomLight(true,true);}
       throw error;
     }
   }
@@ -173,10 +189,16 @@ export function previewMenu(kit:WorldKit,f:Forge){
       copies.set(level,f.recipe());
       const trial=location.hostname==="localhost"&&(window as Window&{__shortPreview?:boolean}).__shortPreview===true;
       run=new SpeedRun(f,land,trial,trial?(window as Window&{__previewPhoto?:Photo}).__previewPhoto:undefined);
+      run.onProgress=message=>{
+        root.querySelector("p")!.textContent=message;
+        c.add();
+        if(f.inXR)c.say(message+" · Stop in Worlds");
+      };
       page="home";draw();
       result=undefined;report=[];
       try{localStorage.removeItem(storage);}catch{}
-      result=await run.run();
+      try{result=await run.run();}
+      finally{if(run.stopped){f.previewPass?.fade.clear();f.roomLight(true,true);}}
       report=summary(result);
       try{localStorage.setItem(storage,JSON.stringify(result));}catch{}
     }finally{
@@ -188,8 +210,9 @@ export function previewMenu(kit:WorldKit,f:Forge){
   button("home","bunker","Bunker",()=>choose("bunker"),"Guard desk, locker and lower level");
   button("home","models","Models",()=>show("models"),"Edit one of 18 Studio pieces");
   button("home","speed","Speed test",speed,"Stand still and look ahead · Under 4 min in VR");
+  button("home","lantern",title.lantern,()=>choose("lantern"),"Visit Mara’s inn, guest room and cellar");
   button("home","last","Last result",()=>show("results"));
-  button("home","stop","Stop test",()=>run?.cancel());
+  button("home","stop","Stop",()=>run?.cancel());
   for(const key of Object.keys(furnitureModels) as Furniture[]){
     button("models",key,furnitureTitle(assetId(furnitureModels[key]()))!,()=>model(key),"Edit copy");
   }
@@ -217,8 +240,8 @@ export function previewMenu(kit:WorldKit,f:Forge){
     get level(){return level;},get result(){return result;},get busy(){return busy;},
     frame(){
       run?.frame();
-      if(f.inXR)host.hidden=true;
-
+      if(f.inXR&&!host.hidden)host.hidden=true;
+      else if(run&&!f.inXR&&host.hidden)host.hidden=false;
     }
   };
 }

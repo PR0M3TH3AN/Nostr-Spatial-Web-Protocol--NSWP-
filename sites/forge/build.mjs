@@ -234,6 +234,9 @@ const headers = [
   },
 ];
 if(preview){
+  const {wayfarer}=await import("./wayfarer.mjs");
+  const {recipeText}=await import("./src/voxel/recipe.ts");
+  writeFileSync(join(out,"wayfarer.json"),recipeText(await wayfarer()));
   const {modelCards}=await import("./preview-cards.mjs");
   writeFileSync(join(out,"model-cards.png"),modelCards());
   // Keep the ordinary rules, then narrow the preview to its own static assets.

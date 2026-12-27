@@ -1,11 +1,13 @@
 // node --import tsx sites/forge/build.mjs --preview
-// node --import tsx trials/forge-preview.mjs desk|phone|headset
+// node --import tsx trials/forge-preview.mjs desk|phone|headset [lantern]
 import assert from "node:assert/strict";
 import {existsSync,mkdirSync,readFileSync} from "node:fs";
 import {extname,join,resolve} from "node:path";
 import {chromium} from "playwright-core";
 import {ROOT,SHOTS,SEALED,GRAPHICS,fulfill,siteRules} from "./lib.mjs";
 import {headset} from "./forge-seat-page.mjs";
+import {innViews} from "./forge-inn-views.mjs";
+import {stops} from "../sites/forge/src/preview-speed.ts";
 import {stairPlan} from "../sites/forge/src/voxel/storeys.ts";
 
 const device=process.argv[2];
@@ -41,7 +43,7 @@ try{
   const shot=name=>page.screenshot({path:join(SHOTS,"forge-preview-"+device+"-"+name+".png")});
   const photos=[];
   const places=["hearth","dining","bedroom","guard","passage"];
-  await page.exposeFunction("__previewPhoto",async(index,state,calls,triangles)=>{
+  await page.exposeFunction("__previewPhoto",async(index,state,calls,triangles,warning)=>{
     assert(calls>0&&triangles>0);
     const name=(index+10)+"-"+places[index]+"-"+state;
     const flags=await page.evaluate(()=>{
@@ -52,8 +54,9 @@ try{
     assert.equal(flags.simple,state==="off");
     assert.equal(flags.detail,state==="on");
     assert.equal(flags.omit,state==="off"?"All off":undefined);
-    if(state==="on")assert(flags.lights,"Room light missing in "+name);
-    console.log(name,calls,"draws",triangles,"triangles",state==="on"?"reflection cube "+flags.cube:"");
+    if(warning)assert.equal(warning,"Room light didn't start here");
+    if(state==="on"&&!warning)assert(flags.lights,"Room light missing in "+name);
+    console.log(name,warning??"",calls,"draws",triangles,"triangles",state==="on"?"reflection cube "+flags.cube:"");
     await shot(name);
     photos.push(name);
   });
@@ -100,19 +103,47 @@ try{
     },{route,y:(base+(dir==="above"?0:rise))/1000});
     assert(Math.abs(height-(base+(dir==="above"?rise:0))/1000)<.04,"Wrong landing "+height);
   }
-  try{
-    await page.goto(origin+"/");
-    await wait(()=>window.__previewTrial?.editor.ready&&window.__previewTrial.editor.previewPass.fade.open);
-    await shot("01-home");
-    if(xr){
-      await page.evaluate(()=>window.__xr.position.set(0,1.6,0));
-      await page.locator('[aria-label="Preview worlds"]').getByText("Enter VR",{exact:true}).click();
-      await wait(()=>window.__nswpTest.state.xr==="presenting");
-      await worlds();
-    }
-    assert.deepEqual(await ids(),["preview-cabin","preview-bunker","preview-models","preview-speed"]);
-    assert(await page.evaluate(()=>["fg-login","fg-studio-public","fg-tab-comments","fg-tab-team","fg-agent-seat","fg-share"]
-      .every(id=>!window.__nswpTest.controls.run(id))));
+  async function sample(view){
+    const cost=await page.evaluate(async({x,y,z,yaw})=>{
+      const f=window.__previewTrial.editor;
+      return new Promise((resolve,reject)=>{
+        const fail=()=>{f.sceneFrame=undefined;reject(Error("No complete view"));};
+        const timer=setTimeout(fail,9000);
+        f.kit.editView(()=>{
+          f.previewLanding(y);
+          if(!f.canStand(x,z)){clearTimeout(timer);fail();return false;}
+          const start=performance.now(),frames=[];
+          f.sceneFrame=(_,calls,triangles,work)=>{
+            const elapsed=performance.now()-start;
+            if(elapsed<500||(!f.roomLight()&&elapsed<3000))return;
+            const lamps=f.blockout.roomLamps.filter(l=>l.intensity>0&&l.visible).length;
+            const effects=f.fx.root.children.filter(l=>l.isLight&&l.intensity>0&&l.visible).length;
+            frames.push({calls,triangles,work,lamps,effects,lit:f.roomLight()});
+            if(frames.length===7){
+              clearTimeout(timer);
+              f.sceneFrame=undefined;
+              resolve(frames.sort((a,b)=>a.triangles-b.triangles)[3]);
+            }
+          };
+        },[x,z],yaw);
+      });
+    },view);
+    console.log(device,view.name,cost);
+    assert(cost.calls>0&&cost.triangles>0&&cost.lamps<=4);
+    await shot("lantern-"+view.name.toLowerCase().replaceAll(" ","-"));
+  }
+  async function lantern(){
+    await press("preview-lantern");await ready();
+    assert.equal(await page.evaluate(()=>window.__previewTrial.menu.level),"lantern");
+    await sample(innViews[0]);
+    await sample(innViews[1]);
+    assert(await page.evaluate(()=>!!window.__previewTrial.editor.group.getObjectByName("forge-station-ranger")),"Mara is behind the counter");
+    await walk(1,"above");await sample(innViews[2]);
+    await walk(1,"below");await sample(innViews[3]);
+    await worlds();await press("preview-bunker");await ready();
+    for(const p of stops.filter(p=>p.level==="bunker"))await sample(p);
+  }
+  async function regular(){
     await press("preview-models");
     assert.equal((await ids()).length,19);
     const illustrated=await page.evaluate(()=>{
@@ -141,6 +172,8 @@ try{
     await walk(0,"below");await shot("05-cellar");
     await worlds();
     await press("preview-speed");
+    await wait(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds")?.items.some(i=>i.id==="preview-stop"));
+    if(!xr)await page.locator('[aria-label="Preview worlds"][data-running] [data-id="preview-stop"]').waitFor();
     await page.waitForFunction(()=>!!window.__previewTrial.menu.result,null,{timeout:45000});
     const report=await page.evaluate(()=>window.__previewTrial.menu.result);
     assert.equal(report.test,"Trial only");
@@ -193,6 +226,22 @@ try{
       assert.equal(await next.evaluate(()=>location.hash),"");
       await next.close();
     }
+  }
+  try{
+    await page.goto(origin+"/");
+    await wait(()=>window.__previewTrial?.editor.ready&&window.__previewTrial.editor.previewPass.fade.open);
+    await shot("01-home");
+    if(xr){
+      await page.evaluate(()=>window.__xr.position.set(0,1.6,0));
+      await page.locator('[aria-label="Preview worlds"]').getByText("Enter VR",{exact:true}).click();
+      await wait(()=>window.__nswpTest.state.xr==="presenting");
+      await worlds();
+    }
+    assert.deepEqual(await ids(),["preview-cabin","preview-bunker","preview-models","preview-speed","preview-lantern"]);
+    assert(await page.evaluate(()=>["fg-login","fg-studio-public","fg-tab-comments","fg-tab-team","fg-agent-seat","fg-share"]
+      .every(id=>!window.__nswpTest.controls.run(id))));
+    if(process.argv[3]==="lantern")await lantern();
+    else await regular();
     if(xr)assert.equal(await page.evaluate(()=>window.__nswpTest.state.xr),"presenting");
     assert.deepEqual(errors,[]);
     const seconds=(Date.now()-started)/1000;

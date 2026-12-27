@@ -148,7 +148,7 @@ it.each([false,true])("uses the editor's real controls to open, edit and undo th
   authoring(kit,f,[{section:"forge",id:"forge-undo",label:"Undo",act:()=>f.undo()}]);
   const menu=previewMenu(kit,f);
   const worlds=()=>controls.view().sections.find(s=>s.id==="my-worlds")!.items.map(i=>i.id);
-  expect(worlds()).toEqual(["preview-cabin","preview-bunker","preview-models","preview-speed"]);
+  expect(worlds()).toEqual(["preview-cabin","preview-bunker","preview-models","preview-speed","preview-lantern"]);
   expect(f.guest).toBeUndefined();
   expect(controls.run("fg-tab-team")).toBe(false);
   expect(controls.run("preview-models")).toBe(true);
@@ -315,4 +315,81 @@ it("waits for the light with everything on, takes ten local pictures, and clears
   expect(summary(result).slice(1,6).every(line=>line.includes("pictures/s"))).toBe(true);
   expect(summary(result).slice(7,13).map(s=>s.split(" · ")[0]))
     .toEqual(["Furniture","Near shapes","Lamp shadows","Daylight in rooms","Reflections","Wall detail"]);
+});
+
+it("bounds a cold guard room once, reports fallback in Copy and retries the passage",async()=>{
+  vi.useFakeTimers();
+  const pass=new PreviewPass(new Scene());pass.fade.clear();
+  const fine={on:true,preparing:false,set(v:boolean){this.on=v;}};
+  let at="",on=true,landed=0;
+  const changes:number[]=[],progress:string[]=[];
+  const f={group:new Group(),fx:{root:new Group()},headset:null,frameBudget:{hold(){},release(){}},
+    blockout:{coatings:{fine}},previewPass:pass,sceneFrame:undefined as Forge["sceneFrame"],
+    roomLight(value?:boolean){
+      if(value!==undefined){on=value;if(!value)changes.push(performance.now()-landed);}
+      return on&&at!=="Guard desk";
+    }};
+  const run=new SpeedRun(f as unknown as Forge,async p=>{
+    at=p.name;landed=performance.now();
+    if(at==="Guard desk")pass.fade.arrived(landed);
+  },true);
+  run.onProgress=s=>progress.push(s);
+  const timer=setInterval(()=>f.sceneFrame?.(performance.now(),120,21000,3),15);
+  const done=run.run();
+  await vi.advanceTimersByTimeAsync(4500);
+  const result=await done;
+  clearInterval(timer);
+  expect(changes).toEqual([3000]);
+  expect(progress[3]).toBe("4 of 5 · Guard desk");
+  expect(on).toBe(true);
+  expect(result.rows).toHaveLength(35);
+  expect(result.rows.filter(r=>r.warning).map(r=>r.name)).toEqual(Array(7).fill("Guard desk"));
+  expect(summary(result).join("\n")).toMatch(/Guard desk .*Room light didn't start here/);
+  expect(summary(result).join("\n")).toMatch(/Reflections .*4 lit views/);
+  expect(f.sceneFrame).toBeUndefined();
+});
+
+it.each(["loading","lighting","measuring"])("stops during %s and releases the editor",async phase=>{
+  vi.useFakeTimers();
+  const pass=new PreviewPass(new Scene());pass.fade.clear();
+  const fine={on:true,preparing:false,set(v:boolean){this.on=v;}};
+  const release=vi.fn(),f={group:new Group(),fx:{root:new Group()},headset:null,frameBudget:{hold(){},release},
+    blockout:{coatings:{fine}},previewPass:pass,sceneFrame:undefined as Forge["sceneFrame"],roomLight:()=>phase==="measuring"};
+  const run=new SpeedRun(f as unknown as Forge,()=>phase==="loading"?new Promise<void>(()=>{}):Promise.resolve());
+  const done=expect(run.run()).rejects.toThrow("Test stopped");
+  const clock=setInterval(()=>f.sceneFrame?.(performance.now(),100,20000,3),16);
+  await vi.advanceTimersByTimeAsync(90);
+  run.cancel();
+  await done;
+  clearInterval(clock);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(release).toHaveBeenCalledOnce();
+  expect(pass.omit).toBeUndefined();
+  expect(fine.on).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("finishes the headset route when all five light jobs stay pending",async()=>{
+  vi.useFakeTimers();
+  const pass=new PreviewPass(new Scene());
+  const fine={on:true,preparing:false,set(v:boolean){this.on=v;}};
+  const f={group:new Group(),fx:{root:new Group()},headset:{frameRate:72},frameBudget:{hold(){},release(){}},
+    blockout:{coatings:{fine}},previewPass:pass,sceneFrame:undefined as Forge["sceneFrame"],roomLight:()=>false};
+  const landings:number[]=[];
+  const run=new SpeedRun(f as unknown as Forge,async()=>{
+    landings.push(performance.now());
+    pass.fade.arrived(performance.now());
+  });
+  const clock=setInterval(()=>f.sceneFrame?.(performance.now(),100,20000,3),14);
+  const done=run.run().then(result=>({result,end:performance.now()}));
+  await vi.advanceTimersByTimeAsync(230000);
+  const {result,end}=await done;
+  clearInterval(clock);
+  expect(result.rows).toHaveLength(35);
+  expect(result.rows.every(r=>r.warning==="Room light didn't start here"&&r.frames>=357)).toBe(true);
+  expect(landings[3]-landings[0]).toBeGreaterThanOrEqual(135000);
+  expect(landings[3]-landings[0]).toBeLessThan(136000);
+  expect(end-landings[0]).toBeGreaterThanOrEqual(225000);
+  expect(end-landings[0]).toBeLessThan(227000);
+  expect(pass.fade.open).toBe(true);
 });
