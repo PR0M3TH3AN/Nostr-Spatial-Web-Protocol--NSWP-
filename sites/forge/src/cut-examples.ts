@@ -1,3 +1,6 @@
+import {lakeside} from "./lakeside.js";
+import {bunker} from "./bunker.js";
+import {putFloor,excavation} from "./floor-tools.js";
 import {setFittings,setPlaced} from "./room-pieces.js";
 import {roomFittings} from "./new-kinds.js";
 import { normalize, type Recipe } from "./voxel/recipe.js";
@@ -51,4 +54,20 @@ export function furnished(r:Recipe,place:"cabin"|"bunker"){
     }
   }
   return normalize(r);
+}
+
+
+export function stacked(place:"cabin"|"bunker"){
+  const cabin=place==="cabin",base=furnished(cabin?lakeside():bunker(true),place);
+  if(!roomFittings.open)return base;
+  const s=structuredClone(base.studio!);
+  if(cabin){
+    putFloor(s.blocks[0],"above","auto");
+    s.lights.push({x:-2000,y:4820,z:-2900,color:0xffedcd,power:16,range:4900});
+  }else{
+    putFloor(s.blocks[4],"below","-Z");
+    // Reuse an entrance light. The bunker is at the light limit.
+    s.lights[0]={x:-5500,y:-1500,z:-1400,color:0xffdbb3,power:24,range:6500};
+  }
+  return normalize(excavation(base,s)??{...base,studio:s});
 }

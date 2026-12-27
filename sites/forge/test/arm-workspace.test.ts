@@ -163,7 +163,7 @@ it("fits the cabin plan, drawing tools and eight room looks before scrolling", (
   const ids = ["face-0","face-1","face-2","face-3","face-floor","face-ceiling","side-in","side-out","side-both",
     "look-plaster","look-painted-wood","look-bare-wood","look-brick","look-concrete","look-tile","look-stone","look-metal"];
   const items = ids.map(id => ({ id: "fg-skin-" + id, label: id, picture: /^look/.test(id) ? () => ({}) : undefined }));
-  items.unshift({id:"fg-wrist-draw",label:"Draw & pull ›",picture:undefined},{id:"fg-wrist-pieces",label:"Pieces ›",picture:undefined});
+  items.unshift({id:"fg-wrist-room",label:"Room details ›",picture:undefined},{id:"fg-wrist-draw",label:"Draw & pull ›",picture:undefined},{id:"fg-wrist-pieces",label:"Pieces ›",picture:undefined});
   const drawImage = vi.fn();
   const g = new Proxy({ drawImage, measureText: () => ({ width: 10 }) },
     { get: (o, k) => Reflect.get(o, k) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;

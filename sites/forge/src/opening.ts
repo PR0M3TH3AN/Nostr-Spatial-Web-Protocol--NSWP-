@@ -34,6 +34,7 @@ export async function opening(location: URL): Promise<Opening> {
     const file = dive ? "/woodland.json" : q.get("recipe");
     const seed = q.get("seed");
     if (root === null) {
+      if(q.get("example")==="cabin-floors"||q.get("example")==="bunker-floors")return {recipe:(await import("./cut-examples.js")).stacked(q.get("example")==="cabin-floors"?"cabin":"bunker"),from:"recipe"};
       if(q.get("example")==="cabin-cuts")return {recipe:(await import("./cut-examples.js")).furnished((await import("./lakeside.js")).lakeside(),"cabin"),from:"recipe"};
       if(q.get("example")==="bunker-cuts")return {recipe:(await import("./cut-examples.js")).furnished((await import("./bunker.js")).bunker(true),"bunker"),from:"recipe"};
       if (q.get("example") === "cabin") return { recipe: (await import("./lakeside.js")).lakeside(), from: "recipe" };

@@ -1,3 +1,4 @@
+import {floorTools} from "./floor-tools.js";
 import {names as placedNames} from "./voxel/placed.js";
 import {labels as fittingNames} from "./room-pieces.js";
 import { wallName, openingPicture, pointedOpening } from "./room-plan.js";
@@ -10,7 +11,7 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { newKinds } from "./new-kinds.js";
+import { newKinds,roomFittings } from "./new-kinds.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
 import {plantTools,roadTools} from "./garden-tools.js";
@@ -504,6 +505,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     ()=>roofHidden() || !b.selectedBlock?.roofStyle || b.selectedBlock.roofStyle==="flat",
     ()=>b.selectedBlock?.roofPitch??25,
     n=>change(s=>{s.blocks[b.pick!.index].roofPitch=n;}),60,5,n=>n+" cm");
+  floorTools(f,add,change,()=>c.add());
   const loft=()=>b.selectedBlock?.loft;
   add({
     id:"fg-room-clip",icon:"size",
@@ -517,7 +519,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     },
   });
   add({
-    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch,
+    id:"fg-room-loft",icon:"room",hidden:()=>!room()||!!b.selectedBlock?.sketch||!!b.selectedBlock?.floors||roomFittings.open&&!loft(),
     label:()=>loft()?"Remove upper floor and stairs":"Add upper floor and stairs",
     act:()=>change(s=>{const p=s.blocks[b.pick!.index];setLoft(p,!p.loft);}),
   });

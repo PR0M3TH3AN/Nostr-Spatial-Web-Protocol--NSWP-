@@ -55,10 +55,12 @@ export { SCHEMA } from "./strokes.js";
  *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
  *  31: local room outlines with signed depths. 26–30 belong to separate readers.
  *  32: room fittings and placed pieces, derived from openings and local wall spans.
+ *  33: additional floors with interior stairs.
  */
-export const FORMAT = 32;
+export const FORMAT = 33;
 const unsupported=(n:number)=>n>FORMAT || n>25&&n<31;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.blocks.some(b=>b.floors))return 33;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 32;
   if(studio?.blocks.some(b=>b.cuts))return 31;
   if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||

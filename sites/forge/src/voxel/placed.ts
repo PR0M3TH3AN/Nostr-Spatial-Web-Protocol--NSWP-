@@ -39,7 +39,7 @@ export function readPlaced(b:Block):Placement[]|undefined{
 
 // Local coordinates along the wall, up from the floor and into the room (mm).
 export type Point=[number,number,number];
-export type Profile={color:number;a:Point;b:Point;radius?:number};
+export type Profile={color:number;a:Point;b:Point;radius?:number;diffuser?:true};
 type Detail={owner:number;placement:Placement;profiles:Profile[];triangles:number};
 export function at(b:Block,on:Face,[u,y,v]:Point):Point{
   const x=on.endsWith("X"),q=on[0]==="+"?(x?b.w:b.d)-b.thickness-v:b.thickness+v;
@@ -49,7 +49,7 @@ export function at(b:Block,on:Face,[u,y,v]:Point):Point{
 
 // Clip to the same wall intervals used by the shell and its casing.
 type Support={on:Face;left:number;right:number;low:number;high:number};
-function spans(b:Block,r:Run,p:Placement,occupied:Support[]){
+function spans(b:Block,r:Run,p:Placement,occupied:Support[],bridges:Support[]){
   const {kind:k,u,y}=p,t=b.thickness,span=wallLength(b,p.on);
   const w=p.length??(k==="vent"?640:k==="plate"?460:240);
   const half=({shelf:30,pipe:80,cable:70,lamp:245,vent:210,plate:125,edge:0,rail:0})[k];
@@ -58,7 +58,9 @@ function spans(b:Block,r:Run,p:Placement,occupied:Support[]){
   const left=Math.max(t,u-w/2),right=Math.min(span-t,u+w/2);
   let parts:[number,number][]=[[left,right]];
   const lip=b.fittings?.includes("frames")||b.trim?100:12;
+  const gaps:Support[]=[];
   function avoid(a:number,end:number,sill:number,head:number){
+    gaps.push({on:p.on,left:a-lip,right:end+lip,low:sill-lip,high:head+lip});
     if(sill-lip<high&&head+lip>low)parts=split(parts,a-lip,end+lip);
   }
   for(const o of r.bays)avoid(o.center-o.width/2,o.center+o.width/2,o.sill,o.head);
@@ -72,6 +74,19 @@ function spans(b:Block,r:Run,p:Placement,occupied:Support[]){
     if(occupied.some(q=>q.on===p.on&&high>q.low&&low<q.high&&left<q.right&&right>q.left))
       throw Error("Leave space between the pieces on this wall.");
     occupied.push({on:p.on,left,right,low,high});
+  }
+  if(k==="pipe"||k==="cable")for(let i=1;i<fits.length;i++){
+    const left=fits[i-1][1]-90,right=fits[i][0]+90;
+    const across=(q:Support)=>q.on===p.on&&q.left<right+half&&q.right>left-half;
+    const top=Math.max(...gaps.filter(q=>across(q)&&q.low<high&&q.high>low).map(q=>q.high))+half+20;
+    if(!Number.isFinite(top)||top+half>b.h-(b.fittings?.includes("cornice")?110:20))continue;
+    if(occupied.some(q=>across(q)&&q.low<top+half&&q.high>high))continue;
+    if(gaps.some(q=>across(q)&&q.low<top+half&&q.high>high&&
+      (q.high>top-half||q.left<left+half||q.right>right-half)))continue;
+    if(left-fits[i-1][0]<90||fits[i][1]-right<90)continue;
+    fits[i-1][1]=left;fits[i][0]=right;
+    bridges.push({on:p.on,left,right,low:y,high:top});
+    occupied.push({on:p.on,left:left-half,right:right+half,low:high,high:top+half});
   }
   return fits;
 }
@@ -90,7 +105,8 @@ export function compileDetails(blocks:Block[],joints?:Studio["joints"]){
     const occupied:Support[]=[];
     for(const placement of b.placed){
       const {kind:k,on,u,y}=placement,run=runs.find(r=>r.side===on);
-      const ranges=run&&!stair(k)?spans(b,run,placement,occupied):[];
+      const bridges:Support[]=[];
+      const ranges=run&&!stair(k)?spans(b,run,placement,occupied,bridges):[];
       if(!run||!stair(k)&&!ranges.length)throw Error(names[k]+" needs clear backing. Move or remove it first.");
       const profiles:Profile[]=[];
       const start=triangles;
@@ -122,7 +138,20 @@ export function compileDetails(blocks:Block[],joints?:Studio["joints"]){
         }
         if(k==="rail")rod(steel,[x,height(0)+900,v(0)+18],[x,height(n-1)+900,v(n-1)-18],35);
       }
+      for(const {left,right,high} of bridges){
+        if(k==="pipe")rod(0x49918c,[left,high,116],[right,high,116],56);
+        else for(const j of [-1,0,1])box(j===0?brass:dark,(left+right)/2,high+j*38,46,right-left,30,36);
+        for(const x of [left,right]){
+          if(k==="pipe")rod(0x49918c,[x,y,116],[x,high,116],56);
+          else for(const j of [-1,0,1])box(j===0?brass:dark,x+j*38,(y+high)/2,46,30,high-y,36);
+          for(const h of [y,high])box(steel,x,h,k==="pipe"?110:40,140,140,k==="pipe"?144:80);
+        }
+      }
       for(const [a,end] of ranges){
+        if(k==="pipe"||k==="cable")for(const x of [a,end]){
+          if(!bridges.some(q=>q.left===x||q.right===x))
+            box(steel,x,y,k==="pipe"?96:40,28,152,k==="pipe"?192:80);
+        }
         const w=end-a,m=(a+end)/2;
         if(k==="shelf"){
           box(0x87502f,m,y,144,w,54,288);
@@ -137,6 +166,7 @@ export function compileDetails(blocks:Block[],joints?:Studio["joints"]){
           const supports=w<260?1:Math.ceil((w-160)/spacing)+1;
           for(let i=0;i<supports;i++){
             const x=supports===1?m:a+80+(w-160)*i/(supports-1);
+            if(bridges.some(q=>Math.abs(q.left-x)<90||Math.abs(q.right-x)<90))continue;
             if(k==="shelf"){
               box(dark,x,y-135,22,48,216,44);
               box(dark,x,y-48,133,48,42,190);
@@ -158,13 +188,13 @@ export function compileDetails(blocks:Block[],joints?:Studio["joints"]){
           for(let j=1;j<=3;j++)for(const s of [-1,1])box(light,u-140+j*26,y+s*j*22,36,46,26,8);
         }else if(k==="lamp"){
           box(dark,u,y,35,186,440,70);
-          rod(light,[u,y-170,142],[u,y+170,142],88);
+          emit({color:light,a:[u,y-170,142],b:[u,y+170,142],radius:88,diffuser:true});
           for(const j of [-1,1]){
             rod(brass,[u,y+j*168,142],[u,y+j*212,142],112);
-            box(dark,u+j*58,y,211,12,350,22);
+            box(dark,u+j*90,y,165,10,350,18);
           }
-          const [x,h,z]=at(b,on,[u,y,400]);
-          lamps.push({x:Math.round(x),y:Math.round(h),z:Math.round(z),color:0xffdfac,power:9,range:4300});
+          const [x,h,z]=at(b,on,[u,y,142]);
+          lamps.push({x:Math.round(x),y:Math.round(h),z:Math.round(z),color:0xffcd91,power:3,range:4300});
         }
       }
       items.push({owner,placement,profiles,triangles:triangles-start});

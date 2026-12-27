@@ -25,6 +25,12 @@ export const buildStyle = `
  .build-grid button{padding:4px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;font-size:12px;text-align:center;min-width:0}
  .build-grid canvas{width:100%;height:58px;object-fit:contain;margin:0;border-radius:6px}
  .build-grid button[aria-pressed=true]{background:#c9f5e6;color:#112a23}
+ .build-pieces button{flex-direction:row;min-height:46px;padding:2px}
+ .build-pieces canvas{width:44px;height:42px}
+ @media(max-width:650px){
+   .build-pieces button{flex-direction:column;gap:1px;min-height:50px}
+   .build-pieces canvas{height:36px}
+ }
  .build-three{grid-template-columns:repeat(3,minmax(0,1fr))}
  .build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
  .build-plan{position:relative;margin:auto;width:100%;max-width:270px}
@@ -86,7 +92,18 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
     return active ? page === tab : tab === "Room" || tab==="Openings" && !id.startsWith("fg-room-wall-plan-");
   }
   function arrange() {
-    if (!active || page === "Room") return;
+    if (!active)return;
+    if(page==="Room"){
+      const list=main.querySelectorAll<HTMLButtonElement>('button[data-id^="fg-room-floor-"]');
+      if(list.length){
+        heading.textContent=b.floorName??"Room";
+        const box=document.createElement("section");
+        box.className="build-grid build-two";
+        box.append(...list);
+        main.querySelector(".build-tabs")?.after(box);
+      }
+      return;
+    }
     const columns=document.createElement("div"), [left,middle,right]=Array.from({length:3},()=>document.createElement("section"));
     columns.className="build-columns";
     columns.append(left,middle,right);
@@ -117,7 +134,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
         if(!list.length)return;
         const tip=document.createElement("p");
         tip.textContent=text;tip.style.margin="6px 0";main.append(tip);
-        grid(main,list);
+        grid(main,list,"build-pieces");
       }
       section("Fit to room · Press again to remove",/^fg-fitting-(skirting|cornice|frames|door)$/);
       section("Choose a piece, then press a wall",/^fg-fitting-place-/);
@@ -171,6 +188,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
     main.append(columns);
   }
   return { begin, show, arrange, get active() { return active; },get hint(){
+    if(b.floorName)return b.floorName+" · Room → Show all floors";
     if(host.hidden||!active)return;
     if(page==="Pieces")return "Press a picture to fit the room or place one piece";
     if(page==="Draw & pull")return "Draw a new shape or press one to edit it";

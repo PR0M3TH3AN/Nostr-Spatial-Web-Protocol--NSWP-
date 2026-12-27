@@ -1,3 +1,4 @@
+import {buildFloors,stairPlan} from "./storeys.js";
 import {fitRoom,type Fitting,type Run} from "./fittings.js";
 import {shapeRoom} from "./face-cuts.js";
 import { entrance, fitted, readEntrance, stairWidth, standardDoor } from "./openings.js";
@@ -16,6 +17,10 @@ export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
   detail?: boolean;
   glow?: boolean;
   upper?: boolean;
+  level?: -1|0|1;
+  landing?:boolean;
+  banister?:boolean;
+  nosing?:boolean;
   ramp?: { axis: "x" | "z"; positive: boolean; rise: number; lead?: number };
 };
 export const MAX_PARTS = 80;
@@ -26,7 +31,8 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
   const runs:Run[]=[];
   const shell=roomParts(b,cuts,runs);
   const parts=b.cuts?shapeRoom(b,shell,MAX_PARTS):shell;
-  return b.fittings?fitRoom(b,runs,parts,MAX_PARTS):parts;
+  if(b.fittings)fitRoom(b,runs,parts,MAX_PARTS);
+  return b.floors?buildFloors(b,parts,MAX_PARTS):parts;
 }
 export function wallRuns(b:Block,cuts:Sockets){
   const runs:Run[]=[];
@@ -188,7 +194,7 @@ export function toggleConnection(s: Studio, index: number, face: Face) {
 
 // Run only on release or an explicit command. Decorative trim has no collider.
 export function validateClearance(s: Studio, previous?: Studio) {
-  if (!s.joints?.length && !s.blocks.some(b => b.steps || b.loft)) return;
+  if (!s.joints?.length && !s.blocks.some(b => b.steps || b.loft || b.floors)) return;
   const ports = sockets(s.blocks, s.joints);
   // A previously accepted building may already have trim or columns in
   // its stair clearance. Check every new or changed pair, including changes
@@ -257,6 +263,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
   }
   for (let i=0; i<s.blocks.length; i++) {
     const room = s.blocks[i];
+    for(const dir of ["above","below"] as const)if(room.floors?.[dir])clear(stairPlan(room,dir).space,i);
     if (room.loft) for(const space of stairClearance(room)) clear(space,i);
     if (!room.steps) continue;
     for (const p of parts[i]) if (p.support && p.y < room.y && p.y + p.h < room.y) {
@@ -292,6 +299,7 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.gone;
   delete wing.skins;
   delete wing.cuts;
+  delete wing.floors;
   delete wing.fittings;
   delete wing.placed;
   delete wing.doorWidth;

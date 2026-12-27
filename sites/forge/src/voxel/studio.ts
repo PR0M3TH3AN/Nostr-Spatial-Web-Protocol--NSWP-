@@ -1,3 +1,4 @@
+import {readFloors,levels,type Storeys} from "./storeys.js";
 import {readPlaced,compileDetails,type Placement} from "./placed.js";
 import {readFittings,type Fitting} from "./fittings.js";
 import {readCuts,type FaceCut} from "./face-cuts.js";
@@ -42,6 +43,7 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  floors?: Storeys;
   loft?: Loft;
   openings?: Opening[];
   /** Walls taken out of a room (see `readGone`). */
@@ -361,6 +363,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
+      ...(b.floors!==undefined?{floors:readFloors(b,bottom,top-roofHeight(b))}:{}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
       ...(openings ? { openings } : {}),
@@ -388,19 +391,19 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   const combined=[...lights,...compileDetails(blocks,joints).lamps];
   if(combined.length>(large?largeLimits.lights:REGION_LIGHTS))throw Error("Light limit reached. Remove a lamp first.");
   checkRegions(combined,REGION_LIGHTS,"lights");
-  if(blocks.some(b=>(b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)){
+  if(blocks.some(b=>(b.floors||b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)){
     const ports=sockets(blocks,joints);
-    blocks.forEach((b,i)=>{if((b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)architecture(b,ports[i]);});
+    blocks.forEach((b,i)=>{if((b.floors||b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)architecture(b,ports[i]);});
   }
-  if(blocks.length>MAX_BLOCKS){
-    if(joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
+  if(blocks.reduce((n,b)=>n+levels(b),0)>MAX_BLOCKS){
+    if(blocks.length>MAX_BLOCKS&&joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
     // Preserve the original renderer and collider work bound. A simple
     // wall uses one instance, a standard room uses seven, a decorated room
     // reserves all 80 parts. Traced geometry has a separate mesh budget.
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings||b.cuts||b.fittings||b.placed||b.gone?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.floors||b.openings||b.cuts||b.fittings||b.placed||b.gone?80*levels(b):7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");

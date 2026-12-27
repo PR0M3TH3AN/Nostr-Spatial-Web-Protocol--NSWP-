@@ -1,3 +1,4 @@
+import {excavation,FloorCover} from "./floor-tools.js";
 /**
  * The Forge, in the world: its terrain drawn from the recipe (src/voxel), sculpted at a desk with the mouse and in a
  * headset with the trigger, undone and redone, its state root shown, and the visitor kept on its ground.
@@ -203,6 +204,7 @@ export class Forge {
   private terrainLoad=0;
   private readonly terrainSample=new ViewSample();
   private readonly terrainBatches=new TerrainBatches();
+  private readonly floorCover=new FloorCover();
   private readonly horizon=new HorizonRender(this.group);
   readonly mechanics:Mechanics;
   impact(object:THREE.Object3D,at:THREE.Vector3){
@@ -2379,6 +2381,17 @@ export class Forge {
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
     validateClearance(value, this.blockout.state);
+    const dug=excavation(this.recipe(),value);
+    if(dug){
+      if(this.team?.active||this.playing||this.recipe().district)return this.refuse("Open a local drawing in the editor to excavate a cellar.");
+      const selected=this.blockout.pick;
+      if(await this.exchange(dug)&&selected&&!selected.light&&value.blocks[selected.index]?.floors){
+        this.blockout.pick=selected;
+        this.blockout.highlight();
+        this.kit.controls.add();
+      }
+      return;
+    }
     if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
@@ -2567,7 +2580,7 @@ export class Forge {
       check:s=>this.landing?.check(s),
       breathe:()=>this.landing&&this.renderer?new Promise(done=>this.breathing.push(done)):undefined,
       take:async (s,by)=>{
-        if(this.landing){
+        if(this.landing&&!excavation(this.recipe(),s)){
           this.lands=by;
           const said=await this.landing.land(s,true).finally(()=>{this.lands=undefined;});
           if(said!==false)return said;
@@ -2998,7 +3011,8 @@ export class Forge {
       }
       const arrival=entrance(r.studio?.entities);
       const x=h?.x??this.kit.head?.x??0,z=h?.z??this.kit.head?.z??0;
-      const from=arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
+      const stay=resizing&&h&&r.studio?.blocks.some(b=>b.floors);
+      const from=stay?this.groundOffset+SLAB_STEP:arrival.floor!==undefined && Math.hypot(x-arrival.x/1000,z-arrival.z/1000)<3
         ? arrival.floor/1000+.4 : r.boundsMm[4]/1000;
       this.groundOffset = this.footing(r,x,z,from) ??
         (!ground && r.studio?.motion?.gravity === 0 ? (arrival.floor ?? 0)/1000 : 0);
@@ -3337,13 +3351,15 @@ export class Forge {
     } else {
       const foot = (this.lastFoot ??= new THREE.Vector2(head.x, head.z));
       const speed = dt > 0 ? hypot3(head.x - foot.x, head.z - foot.y, 0) / dt : 0;
+      const stair=this.blockout.stairHeight({x:foot.x,z:foot.y},this.groundOffset,head.x,head.z);
       foot.set(head.x, head.z);
       const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
       if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.bodyClear(head.x,deck,head.z,head.y,head)){
         this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
       }else if (speed > WALKING && !this.stroke) {
         this.settle = null;
-        this.walkingTarget = this.footing(r, head.x, head.z, headY, this.groundOffset + SLAB_STEP);
+        const target=stair??this.groundOffset;
+        this.walkingTarget = this.footing(r, head.x, head.z, target+head.y, target + SLAB_STEP);
       }
       // Keep easing to the last step after releasing movement. Never sample a new
       // destination while stationary or leave the visitor floating at an edge.
@@ -3352,7 +3368,8 @@ export class Forge {
         if (Math.abs(delta) < 0.001) {
           this.groundOffset = this.walkingTarget;
           this.walkingTarget = null;
-        } else this.groundOffset += delta * Math.min(1, dt * 6);
+        } else if(stair!==undefined&&speed*dt>.35)this.groundOffset=this.walkingTarget;
+        else this.groundOffset += delta * Math.min(1, dt * (stair===undefined?6:14));
       } else if (this.settle) {
         const st = this.settle;
         st.t = Math.min(1, st.t + dt / Math.min(DOWN_MOST_S, SETTLE_S + DOWN_S * Math.max(0, st.from - st.to)));
@@ -3384,7 +3401,8 @@ export class Forge {
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
     const r = this.recipe();
-    const floor = this.footing(r, x, z, this.groundOffset + STEP_UP, this.groundOffset + SLAB_STEP);
+    const target=this.blockout.stairHeight(this.lastHead,this.groundOffset,x,z)??this.groundOffset;
+    const floor = this.footing(r, x, z, target + STEP_UP, target + SLAB_STEP);
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
@@ -3512,6 +3530,8 @@ export class Forge {
         ? this.blockout.aim(o, d, p, this.view.landing || this.blockout.tool === "spawn" || this.blockout.tool === "zone")
         : p;
     };
+    const volume=this.blockout.floorVolume;
+    if(volume&&new THREE.Ray(o,d).intersectsBox(volume))return aim(null);
     if (this.building !== null && !this.fx.stroke && this.blockout.tool !== "spawn" && this.blockout.tool !== "light" && this.blockout.tool!=="plant" && this.blockout.tool!=="land") return aim(null);
     // A grid at zero is still available to start the first floor in empty space.
     const far=this.view.active ? box.min.distanceTo(box.max) : AIM_FAR_M;
@@ -3948,6 +3968,7 @@ export class Forge {
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();
       this.terrainBatches.end();
+      this.floorCover.restore();
       this.visibility.end(this.group);
       after.apply(this.kit.scene, args);
       if(args[0].xr.isPresenting || !args[0].getRenderTarget()){
@@ -3970,6 +3991,7 @@ export class Forge {
       if (this.group.visible) {
         const sky=this.blockout.atmosphere;
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);
+        if(this.blockout.floorVolume)this.floorCover.hide(this.blockout.floorVolume,this.meshes.values());
         this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);
       }
       if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());

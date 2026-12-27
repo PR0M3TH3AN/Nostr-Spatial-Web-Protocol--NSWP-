@@ -1,3 +1,4 @@
+import type {Shade} from "./shade.js";
 import {Box3,BufferGeometry,Color,Float32BufferAttribute,Mesh,MeshLambertMaterial,Vector3} from "three";
 import {at,compileDetails,type Point} from "./voxel/placed.js";
 import type {Lamp,Studio} from "./voxel/studio.js";
@@ -9,7 +10,15 @@ export class PlacedLayer {
   private ranges:Range[]=[];
   private indices:number[]=[];
   private eye=new Vector3();
-  constructor(){
+  constructor(roof?:Shade){
+    const material=this.mesh.material;
+    material.onBeforeCompile=shader=>{
+      roof?.bind(shader);
+      shader.vertexShader="attribute float diffuser; varying float glassGlow;\n"+shader.vertexShader.replace(
+        "#include <begin_vertex>","#include <begin_vertex>\nglassGlow=diffuser;");
+      shader.fragmentShader="varying float glassGlow;\n"+shader.fragmentShader.replace(
+        "#include <opaque_fragment>","outgoingLight=mix(outgoingLight,vec3(1.45,.59,.17),glassGlow);\n#include <opaque_fragment>");
+    };
     this.mesh.name="forge-room-pieces";
     this.mesh.visible=false;
     this.mesh.receiveShadow=true;
@@ -21,8 +30,9 @@ export class PlacedLayer {
     this.mesh.geometry.dispose();
     const g=this.mesh.geometry=new BufferGeometry();
     this.ranges=[];
-    const indices:number[]=this.indices=[],positions:number[]=[],colors:number[]=[];
+    const indices:number[]=this.indices=[],positions:number[]=[],colors:number[]=[],glass:number[]=[];
     const shade=new Color();
+    let glow=0;
     for(const {owner,placement,profiles} of items){
       const b=s.blocks[owner],start=indices.length,bounds=new Box3();
       const world=(p:Point)=>new Vector3(...at(b,placement.on,p)).multiplyScalar(.001);
@@ -32,12 +42,12 @@ export class PlacedLayer {
         for(const point of points){
           bounds.expandByPoint(point);
           positions.push(point.x,point.y,point.z);
-          colors.push(shade.r,shade.g,shade.b);
+          colors.push(shade.r,shade.g,shade.b);glass.push(glow);
         }
         for(let i=2;i<points.length;i++)indices.push(base,base+i-1,base+i);
       }
-      for(const {color,a,b:to,radius} of profiles){
-        shade.setHex(color);
+      for(const {color,a,b:to,radius,diffuser} of profiles){
+        glow=diffuser?1:0;shade.setHex(color);
         const p=world(a),q=world(to),middle=p.clone().lerp(q,.5);
         if(radius){
           const axis=q.clone().sub(p).normalize(),up=Math.abs(axis.y)>.9?new Vector3(1,0,0):new Vector3(0,1,0);
@@ -63,6 +73,7 @@ export class PlacedLayer {
     }
     g.setAttribute("position",new Float32BufferAttribute(positions,3));
     g.setAttribute("color",new Float32BufferAttribute(colors,3));
+    g.setAttribute("diffuser",new Float32BufferAttribute(glass,1));
     g.setIndex(indices);
     g.computeVertexNormals();
     g.setDrawRange(0,indices.length);

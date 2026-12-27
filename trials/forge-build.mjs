@@ -1,4 +1,4 @@
-// After node sites/forge/build.mjs --fittings: node --import tsx trials/forge-build.mjs [desk|phone|headset]
+// After node sites/forge/build.mjs --fittings: node --import tsx trials/forge-build.mjs [desk|phone|headset] [floors]
 // DIST selects the build. SHOTS selects the picture directory. No account or relay.
 // Only the viewpoint and observations use the test harness. Edits use the visible controls.
 import assert from "node:assert/strict";
@@ -10,7 +10,8 @@ import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, ".shots", "forge-cuts"));
 mkdirSync(SHOTS, { recursive: true });
-const devices = ["desk", "phone", "headset"].filter(d => !process.argv[2] || d === process.argv[2]);
+const floors=process.argv.includes("floors");
+const devices = ["desk", "phone", "headset"].filter(d => !process.argv[2] || process.argv[2]==="floors" || d === process.argv[2]);
 assert.ok(devices.length, "Choose desk, phone or headset");
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 
@@ -27,7 +28,7 @@ async function run(device) {
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 500)); });
   const wait = ms => page.waitForTimeout(ms);
-  const path = name => join(SHOTS, "forge-build-" + device + "-" + name + ".png");
+  const path = name => join(SHOTS, (floors?"forge-floors-":"forge-build-") + device + "-" + name + ".png");
   const shot = async name => { await wait(180); await page.screenshot({ path: path(name) }); console.log(path(name)); };
   const settle = async () => {
     await wait(140);
@@ -91,6 +92,14 @@ async function run(device) {
     if(phone)await finger("touchEnd");else await page.mouse.up();
     await settle();
   };
+  const levels=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].floors);
+  const digCount=()=>page.evaluate(()=>window.__forge.theForge().recipe().edits.length);
+  const roomTab=async()=>{
+    if(!await panel.locator(".build-tabs").isVisible())await tool("Surfaces");
+    await press(panel.locator(".build-tabs").getByText("Room",{exact:true}));
+  };
+  const floorButton=id=>press(action("fg-room-floor-"+id));
+  const close=async()=>{if(await panel.isVisible())await press(panel.getByRole("button",{name:"Close",exact:true}));};
   const niche=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].cuts?.[0]?.points[0][1]);
   const cuts=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].cuts?.length??0);
   try {
@@ -105,10 +114,72 @@ async function run(device) {
       if (!await page.evaluate(() => window.__nswpTest.state.xr === "presenting")) await tool("VR");
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 });
       await wait(1500);
-      await stand(-2, -2.5, 90);
+      await stand(-2, floors?-2.75:-2.5, 90);
       await handTrial(page, shot, path);
-      assert.equal((await face("-X","in"))?.tint, 0xa45c46);
-      assert.equal((await face("-X","in"))?.cladding, "stone");
+      if(floors){
+        await settle();
+        assert.deepEqual(await levels(),{above:"+Z",below:"-Z"});
+        await stand(-4.15,-1.92,-90,24);
+        await shot("04-flight");
+        await stand(-2,-2.95,0,0,3.28);
+        await shot("05-bedroom");
+      }else{
+        assert.equal((await face("-X","in"))?.tint, 0xa45c46);
+        assert.equal((await face("-X","in"))?.cladding, "stone");
+      }
+    } else if(floors){
+      await stand(-2,-2.75,90);
+      await tool("Select");
+      await aim(-4.8,1.65,-2.75);
+      await roomTab();
+      await shot("01-room");
+      await floorButton("above");
+      assert.deepEqual(await levels(),{above:"+Z"});
+      await roomTab();
+      await floorButton("above-0");
+      assert.deepEqual(await levels(),{above:"-Z"});
+      await shot("02-moved");
+      await close();
+      await tool("Undo");
+      assert.deepEqual(await levels(),{above:"+Z"});
+      await tool("View");
+      await roomTab();
+      await floorButton("view-ground");
+      assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.floorName),"Ground floor");
+      await shot("03-ground");
+      await floorButton("view-upper");
+      await shot("04-upstairs");
+      await floorButton("view-all");
+      await close();
+      await tool("View");
+      await roomTab();
+      const before=await digCount();
+      await floorButton("below");
+      assert.deepEqual(await levels(),{above:"+Z",below:"-Z"});
+      assert.ok(await digCount()>before);
+      await close();
+      await stand(.22,-3.6,90,-36);
+      await shot("05-cellar-stairs");
+      await stand(-4.15,-3.6,-90,23,-2.9);
+      await shot("06-cellar");
+      await stand(-2,-2.75,90);
+      await tool("Undo");
+      assert.equal(await digCount(),before);
+      assert.deepEqual(await levels(),{above:"+Z"});
+      await load("cabin-floors");
+      await stand(-4.15,-1.92,-90,24);
+      await shot("07-flight");
+      await stand(.21,-2.8,65,-13,3.28);
+      await shot("08-landing");
+      await stand(-2,-2.95,0,0,3.28);
+      await shot("09-lake");
+      await stand(0,11,0,12,0);
+      await shot("10-house");
+      await load("bunker-floors");
+      await stand(-2.4,-3.5,90,-32,0);
+      await shot("11-plant");
+      await stand(-8.3,-3.5,-90,20,-3);
+      await shot("12-below");
     } else {
       await stand(0, 9, 0, 6, 0);
       await shot("01-approach");
@@ -298,10 +369,21 @@ async function handTrial(page, shot, path) {
   await wrist(true);
   await pull("Select");
   await wrist(false);
-  await pull([-4.8, 1.65, -2.5]);
+  await pull([-4.8, 1.65, floors?-2.75:-2.5]);
   await shot("01-wall");
   await wrist(true);
   await pull("Surfaces");
+  if(floors){
+    await pull("Room details ›");
+    await shot("02-room");
+    await pull("Add a floor above");
+    await page.waitForFunction(()=>window.__forge.theForge().blockout.state.blocks[0].floors?.above);
+    await shot("03-upstairs");
+    await pull("Add a floor below");
+    await page.waitForFunction(()=>window.__forge.theForge().blockout.state.blocks[0].floors?.below);
+    await wrist(false);
+    return;
+  }
   await shot("02-pictures");
   await pull("Brick");
   await shot("03-stone");

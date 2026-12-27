@@ -50,9 +50,9 @@ it("interrupts repeating runs at doors, windows and cut faces",()=>{
     cuts:[{on:"-Z",points:rectangle(500,900,1200,2000),depth:-200}],
     fittings:["frames"],placed:[pipe,{...pipe,on:"+Z",kind:"cable"}]});
   const [p,c]=compileDetails(state(b).blocks).items;
-  expect(p.profiles.filter(o=>o.radius===56).map(o=>[o.a[0],o.b[0]])).toEqual([[200,400],[1300,2400],[3600,5800]]);
-  expect(c.profiles.filter(o=>o.b[0]-o.a[0]>100).map(o=>[o.a[0],o.b[0]])).toEqual([
-    ...Array(3).fill([200,2150]),...Array(3).fill([3850,5800])
+  expect(p.profiles.filter(o=>o.radius===56&&o.a[1]===1700&&o.b[1]===1700).map(o=>[o.a[0],o.b[0]])).toEqual([[200,310],[1390,2310],[3690,5800]]);
+  expect(c.profiles.filter(o=>o.b[0]-o.a[0]>200&&o.b[1]<1800).map(o=>[o.a[0],o.b[0]])).toEqual([
+    ...Array(3).fill([200,2060]),...Array(3).fill([3940,5800])
   ]);
 });
 it("refits each tread and post on a resized stair",()=>{
@@ -75,9 +75,9 @@ it("moves a real light with the room and releases its slot",()=>{
   const source=()=>group.children.find(o=>o instanceof PointLight);
   b.apply(state(room({placed:[lamp]})));
   expect(b.lampTotal).toBe(1);
-  expect(source()?.position.toArray()).toEqual([1,1.8,.6]);
+  expect(source()?.position.toArray()).toEqual([1,1.8,.342]);
   b.apply(state(room({placed:[lamp],x:1000,frame:{x:0,z:0,angle:9000}})));
-  expect(source()?.position.toArray()).toEqual([-.6,1.8,2]);
+  expect(source()?.position.toArray()).toEqual([-.342,1.8,2]);
   b.apply(state(room()));expect(source()).toBeUndefined();
 });
 it("bounds the world and room before making render buffers",()=>{
@@ -113,4 +113,22 @@ it("lets agents inspect and replace the two lists independently",async()=>{
     expect(t.state().blocks[0].placed).toBeUndefined();
     expect(t.state().blocks[0].fittings).toEqual(["skirting"]);
   }finally{roomFittings.open=false;vi.resetModules();}
+});
+
+it.each(["pipe","cable"] as const)("leads a %s over a door or sleeves both ends under a low roof",kind=>{
+  const run=(h:number)=>compileDetails(state(room({h,doorHeight:2250,fittings:["frames"],placed:[{...pipe,kind,on:"+Z"}]})).blocks).items[0].profiles;
+  const high=run(3000),low=run(2500);
+  expect(high.some(p=>p.a[0]<2200&&p.b[0]>3800&&p.a[1]>2200)).toBe(true);
+  expect(high.filter(p=>p.b[1]-p.a[1]>400)).toHaveLength(kind==="pipe"?2:6);
+  expect(low.some(p=>p.a[0]<3000&&p.b[0]>3000)).toBe(false);
+  expect(low.filter(p=>p.b[0]-p.a[0]===28)).toHaveLength(4);
+});
+it("shades the placed batch but lights the diffuser from within",()=>{
+  const bind=vi.fn(),layer=new PlacedLayer({bind} as any);
+  layer.update(state(room({placed:[lamp]})));
+  const shader={vertexShader:"#include <begin_vertex>",fragmentShader:"#include <opaque_fragment>"};
+  layer.mesh.material.onBeforeCompile(shader as any,{} as any);
+  expect(bind).toHaveBeenCalledWith(shader);
+  expect(shader.fragmentShader).toContain("mix(outgoingLight");
+  expect(new Set(layer.mesh.geometry.attributes.diffuser.array)).toEqual(new Set([0,1]));
 });

@@ -1,3 +1,4 @@
+import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
 import { roomFittings } from "./new-kinds.js";
 import { setFittings,setPlaced } from "./room-pieces.js";
@@ -93,6 +94,8 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
   doorHeight: { on: room, ...num("Entrance height, at least 2.1 m. Leave 0.25 m above. 2.2 restores the standard height.") },
   fittings: {on:room,type:"array",maxItems:4,description:"Complete list of room fittings. Empty removes them.",items:pick(fittings,"Fitting")},
+  above:{on:room,...pick(["auto",...faces],"Add upstairs with stairs along this wall, or move the existing flight.")},
+  below:{on:room,...pick(["auto",...faces],"Excavate a cellar with stairs on this wall, or move its stairs.")},
   placed: {on:room,type:"array",maxItems:perRoom,description:"All placed pieces on this room. Empty removes them. Metres from local minimum X or Z and floor.",items:object({
     kind:pick(placedKinds,"Room piece"),on:pick(faces,"Wall. Steps use the entrance."),u:num("Horizontal centre. For rail use -1 or 1 for side, edge 0."),y:num("Height above floor. Steps use 0."),length:num("Required only for shelf, pipe and cable. 0.4 to 20 m.")
   },["kind","on","u","y"])},
@@ -151,7 +154,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
       do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove." },
-      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>k==="fittings"||k==="placed"?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
+      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
 ];
 
@@ -207,6 +210,7 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"]): Co
     y: m(c.y), h: m(c.h), ...(kind === "floor" ? {} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
+      ...c.floors,
       ...(c.placed?{placed:c.placed.map(({kind,on,u,y,length})=>({kind,on,u:stair(kind)?u:m(u),y:m(y),...(length?{length:m(length)}:{})}))}:{}),
       ...(c.fittings?{fittings:c.fittings}:{}),
       ...(c.cuts?{cuts:c.cuts.map(({on,depth,points})=>({on,depth:m(depth),points:points.map(([x,y])=>[m(x),m(y)])}))}:{}),
@@ -345,13 +349,17 @@ class Draft {
         changeCut(room,set.changeCut-1,cuts[0]);
       }else for(const cut of cuts)putCut(room,cut);
     }
-    if (kind === "room" && (set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined)) {
+    if (kind === "room" && (set.above || set.below || set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined)) {
       const s = write(this.state), index = old ? [...this.lists.block.keys()].indexOf(step.piece!) : s.blocks.length;
       s.blocks[index] = value as unknown as Block;
       if (set.doorWidth !== undefined || set.doorHeight !== undefined) sizeEntrance(s, index, {
         ...(set.doorWidth !== undefined ? { doorWidth: mm(set.doorWidth) } : {}),
         ...(set.doorHeight !== undefined ? { doorHeight: mm(set.doorHeight) } : {}),
       });
+      if(set.above||set.below)putFloors(s.blocks[index],{
+        above:set.above as typeof faces[number]|"auto"|undefined,
+        below:set.below as typeof faces[number]|"auto"|undefined
+      },s);
       for (const { on, side, color, ...edit } of (set.surfaces ?? []) as (Target & FinishChange & {color?:string})[]) {
         if(color!==undefined)edit.tint=paintOf(color);
         if (!Object.keys(edit).length || edit.reset === false || edit.lineUp === false) throw Error("Say what changes on the surface.");
@@ -588,7 +596,8 @@ export class AgentWorkshop {
     try {
       const asked = this.page.check?.(write(d.state));
       if (asked) return await asked;
-      const next = checked({ ...r, studio: layout(write(d.state), r.boundsMm[3], r.boundsMm[4] > 24000) });
+      const studio=layout(write(d.state),r.boundsMm[3],r.boundsMm[4]>24000);
+      const next=checked(excavation(r,studio)??{...r,studio});
       validateClearance(next.studio!, r.studio ?? blank);
       if (bytes(canonical(next)) > MAX_BYTES - 4096) throw Error("The world is full: it has to stay below 1 MiB.");
     } catch (e) { return words(e); }

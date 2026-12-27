@@ -114,11 +114,11 @@ it.each([["cabin-cuts",3,912],["bunker-cuts",2,3624]] as const)("counts the fini
 });
 
 import {roomFittings} from "../src/new-kinds.js";
-it.each([["cabin-cuts",4,1896],["bunker-cuts",3,7208]] as const)("counts room fittings in %s",async(name,draws,triangles)=>{
+it.each([["cabin-cuts",4,1896],["bunker-cuts",3,7652],["cabin-floors",4,2580],["bunker-floors",3,8228]] as const)("counts room fittings in %s",async(name,draws,triangles)=>{
   try{
     roomFittings.open=faceCuts.open=true;
     const {recipe}=await opening(new URL("https://forge.test/?example="+name));
-    expect(recipe.format).toBe(32);
+    expect(recipe.format).toBe(name.endsWith("floors")?33:32);
     expect(build(recipe).cost).toEqual({draws,triangles});
     validateClearance(recipe.studio!);
   }finally{roomFittings.open=faceCuts.open=false;}

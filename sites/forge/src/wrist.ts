@@ -257,6 +257,7 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
+    if(this.f.blockout.floorName)return this.f.blockout.floorName+" · Room details to show all floors";
     if (this.f.blockout.fitOpening)return this.f.blockout.fitOpening.hint??"Point at a wall to fit the opening";
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
@@ -365,7 +366,7 @@ export class Wrist {
           this.root ||
           this.stopFirst ||
           f.panel !== p.panel ||
-          (!!this.page && !(this.page.key==="skins" && (p.key==="draw"||p.key==="pieces"))) ||
+          (!!this.page && !(this.page.key==="skins" && (p.key==="draw"||p.key==="pieces"||p.key==="room"))) ||
           !this.members.get(p)?.some((a) => !a.hidden?.()),
         act: () => {
           f.blockout.fitOpening=undefined;
