@@ -195,8 +195,46 @@ it("dresses one face with one press and changes its color independently",async()
   expect(t.own()).toEqual([{on:"+X",side:"in",finish:"cobble",cladding:"stone",tint:0xa45c46,scale:55}]);
   expect(t.changes).toHaveLength(1);
   await t.row("color-Slate").act();
-  expect(t.own()![0]).toMatchObject({finish:"cobble",cladding:"stone",tint:0x556277,scale:55});
+  expect(t.own()![0]).toMatchObject({finish:"cobble",cladding:"stone",tint:0x91877a,scale:55});
   expect(t.row("use-grass").hidden!()).toBe(true);
   t.row("more").act();
   expect(t.row("use-grass").hidden!()).toBe(false);
+});
+
+it("routes Delete to the selected shape and leaves the room and its other cuts alone",async()=>{
+  const {faceCuts}=await import("../src/new-kinds.js");
+  const {chosen,deleteRow}=await import("../src/delete-chosen.js");
+  const {rectangle}=await import("../src/face-pen.js");
+  faceCuts.open=true;
+  try{
+    const niche={on:"-Z" as const,depth:-100,points:rectangle(2400,500,3400,1500)};
+    const ledge={on:"-Z" as const,depth:300,points:rectangle(2400,400,3400,500)};
+    const t=tools(room({cuts:[niche,ledge]}));
+    t.point([4,2,4],[0,0,-1]);t.b.finishDrag();
+    expect(chosen(t.f)?.row).toBe("fg-skin-draw-delete");
+    await deleteRow(t.f,[...t.rows.values()],()=>{},()=>{}).act();
+    expect(t.b.state.blocks[0].cuts).toEqual([ledge]);
+    expect(t.changes).toHaveLength(1);
+    expect(t.b.penFace.selected).toBeUndefined();
+  }finally{faceCuts.open=false;}
+});
+
+it("opens a separate wrist page for drawing from the room materials",async()=>{
+  const {faceCuts}=await import("../src/new-kinds.js");
+  faceCuts.open=true;
+  try{
+    const t=tools();
+    t.point([4,2,4],[0,0,-1]);
+    (t.f as unknown as {inXR:boolean}).inXR=true;
+    const w=new Wrist(t.f);
+    const actions=w.rows(...t.rows.values()),draw=actions.find(r=>r.id==="fg-skin-draw-Rectangle")!;
+    w.open("skins");
+    expect(draw.hidden!()).toBe(true);
+    const go=w.navigation().find(r=>r.id==="fg-wrist-draw")!;
+    expect(go.hidden!()).toBe(false);
+    await go.act();
+    expect(draw.hidden!()).toBe(false);
+    draw.act();
+    expect(t.b.penFace.mode).toBe("Rectangle");
+  }finally{faceCuts.open=false;}
 });

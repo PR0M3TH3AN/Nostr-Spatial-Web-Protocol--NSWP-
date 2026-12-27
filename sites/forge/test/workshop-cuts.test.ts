@@ -24,3 +24,19 @@ it("places a tinted niche with one agent job on a trial build",async()=>{
     t.undo();expect(t.state().blocks).toHaveLength(0);
   }finally{faceCuts.open=false;vi.resetModules();}
 });
+it("changes or removes just the numbered shape",async()=>{
+  vi.resetModules();
+  const {faceCuts}=await import("../src/new-kinds.js");
+  faceCuts.open=true;
+  try{
+    const {made}=await import("./workshop-page.js");
+    const t=made(),{pieces:[piece]}=await t.build("niche",[command]);
+    const change=(set:Record<string,unknown>)=>t.build("adjust",[{do:"change",piece,set}]);
+    const cuts=[{...command.set.cuts[0],depth:-.15}];
+    expect((await change({changeCut:1,cuts})).ok).toBe(true);
+    expect(t.state().blocks[0].cuts![0].depth).toBe(-150);
+    expect((await change({changeCut:2})).ok).toBe(false);
+    expect((await change({changeCut:1})).ok).toBe(true);
+    expect(t.state().blocks[0].cuts).toBeUndefined();
+  }finally{faceCuts.open=false;vi.resetModules();}
+});

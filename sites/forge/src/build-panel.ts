@@ -1,5 +1,6 @@
+import { shapeGuide } from "./shape-guide.js";
 import type { Forge } from "./forge.js";
-import { wallMaterials } from "./new-kinds.js";
+import { roomFittings, faceCuts, wallMaterials } from "./new-kinds.js";
 import type { Focus } from "./workspace.js";
 import { drawPlan, roomPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
@@ -11,6 +12,12 @@ export const buildStyle = `
  :host([data-build]) main{padding:0 12px 10px;scrollbar-gutter:stable}
  .build-tabs{display:flex;gap:5px;padding:5px 0}
  .build-tabs button{flex:1;text-align:center;font-weight:600;min-height:32px;padding:5px}
+ .build-guide{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:12px;max-width:760px;margin:auto}
+ .build-guide canvas{display:block;width:100%;min-width:0}
+ .build-guide .build-grid button{overflow-wrap:anywhere;min-height:44px}
+ @media(max-width:520px){.build-guide{grid-template-columns:1fr}.build-guide canvas{max-width:260px;margin:auto}}
+ .build-guide p{grid-column:1/-1;text-align:center;margin:4px}
+ :host([data-build]) button[data-id="fg-room-wall-delete"]{border:1px solid #ce8576;background:#452b28;color:#ffe8e0}
  .build-columns{display:grid;grid-template-columns:24% 40% minmax(0,1fr);gap:12px}
  .build-columns section{min-width:0}
  .build-columns section>button{width:100%;margin:3px 0;text-align:center}
@@ -34,6 +41,7 @@ export const buildStyle = `
    .build-plan button{width:24px;height:24px}
    .build-columns section:first-child .build-grid button{font-size:11px;padding:2px}
    .build-columns section:first-child .build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .build-tabs button{min-width:0;overflow-wrap:anywhere}
    .build-grid button,.build-tabs button{min-height:44px;font-size:12px;padding:4px}
    :host([data-build]) main{padding:0 9px 12px}
    .build-plan{max-width:200px}
@@ -41,7 +49,7 @@ export const buildStyle = `
 `;
 
 export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, heading: HTMLElement, render: () => void) {
-  const pages = ["Room", "Openings", "Materials"] as const;
+  const pages = ["Room", "Openings", "Materials", "Draw & pull", "Pieces"] as const;
   let page: typeof pages[number] = "Room", active = false;
   let hit: typeof f.blockout.materialTarget, resetScroll = false;
   const b = f.blockout;
@@ -52,25 +60,28 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
     if (!active) { hit = undefined; return; }
     if (!same || hit !== b.materialTarget) {
       resetScroll = true;
-      if(!same || page!=="Openings")page = wallMaterials.open && (focus === "Surfaces" || b.materialTarget || b.wallTarget) ? "Materials" : "Room";
+      if(b.penFace.selected)page="Draw & pull";
+      else if(!same || page!=="Openings")page = wallMaterials.open && (focus === "Surfaces" || b.materialTarget || b.wallTarget) ? "Materials" : "Room";
       hit = b.materialTarget;
     }
     heading.textContent = "Build";
     const tabs = document.createElement("div");
     tabs.className = "build-tabs";
     for (const name of pages) {
+      if(name==="Draw & pull" && (!faceCuts.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
+      if(name==="Pieces" && (!roomFittings.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
       if (name === "Materials" && !wallMaterials.open) continue;
       const button = document.createElement("button");
       button.textContent = name;
       button.setAttribute("aria-pressed", String(page === name));
-      button.onclick = () => { b.fitOpening=undefined; b.penFace.cancel(); page = name; main.scrollTop = 0; render(); f.refreshActions(); };
+      button.onclick = () => { b.fitOpening=undefined; if(name!=="Draw & pull")b.penFace.cancel(); page = name; main.scrollTop = 0; render(); f.refreshActions(); };
       tabs.append(button);
     }
     main.append(tabs);
   }
   function show(id: string) {
-    const tab = id.startsWith("fg-skin-") ? "Materials" : id.startsWith("fg-room-wall-") ? "Openings" : "Room";
-    return active ? page === tab : tab !== "Materials" && !id.startsWith("fg-room-wall-plan-");
+    const tab = id.startsWith("fg-skin-draw-")?"Draw & pull":id.startsWith("fg-fitting-")?"Pieces":id.startsWith("fg-skin-") ? "Materials" : id.startsWith("fg-room-wall-") ? "Openings" : "Room";
+    return active ? page === tab : tab === "Room" || tab==="Openings" && !id.startsWith("fg-room-wall-plan-");
   }
   function arrange() {
     if (!active || page === "Room") return;
@@ -85,6 +96,24 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
       const g=document.createElement("div");
       g.className="build-grid "+cls;
       g.append(...list);parent.append(g);
+    }
+    if(page==="Draw & pull"){
+      heading.textContent=b.penFace.selected?"Shape · "+b.penFace.size:"Draw & pull";
+      const guide=document.createElement("section"),picture=document.createElement("canvas"),tip=document.createElement("p");
+      guide.className="build-guide";picture.width=600;picture.height=176;
+      shapeGuide(picture.getContext("2d")!,0,0,600);
+      tip.textContent=b.penFace.selected?"Drag the centre to move or an edge to resize.":"Draw on the face, release, then drag up to pull or down to cut.";
+      guide.append(picture);
+      grid(guide,named(/^fg-skin-draw-/),"build-two");
+      guide.append(tip);main.append(guide);
+      return;
+    }
+    if(page==="Pieces"){
+      heading.textContent="Room pieces";
+      grid(main,named(/^fg-fitting-/));
+      const tip=document.createElement("p");
+      tip.textContent="Press to fit or remove · Trim follows the walls · The heavy door slides open as you approach";
+      main.append(tip);return;
     }
     const walls=named(/^fg-(skin-face|room-wall-plan)-\d/), flats=named(/^fg-skin-face-[fc]/), sides=named(/^fg-skin-side-/);
     heading.textContent=[selected([...walls,...flats]),selected(sides)].filter(Boolean).map(el=>el!.textContent).join(" · ")||"Build";
@@ -114,7 +143,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
       pick?.click();
     };
     left.append(diagram);
-    grid(left,named(/^fg-skin-draw-/),"build-two");
+
     grid(left,flats,"build-two");grid(left,sides,"build-three");
     grid(middle,named(/^fg-skin-look-/));
     grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
@@ -133,6 +162,8 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
   }
   return { begin, show, arrange, get active() { return active; },get hint(){
     if(host.hidden||!active)return;
+    if(page==="Pieces")return "Choose a fitting for this room";
+    if(page==="Draw & pull")return "Draw a new shape or press one to edit it";
     if(page==="Materials")return "Pick a wall here or on the plan · Choose a finish · Line up at a corner";
     if(page==="Openings")return "Choose a window or passage · Point at the wall to fit it";
   },get compactPage() { return active && page !== "Room"; }, get resetScroll() { return resetScroll; } };

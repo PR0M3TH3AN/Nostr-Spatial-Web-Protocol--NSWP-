@@ -13,10 +13,10 @@ export function lakeside(): Recipe {
   s.entities = [{ ...defaultEntrance, x: -2000, z: 6500 }];
   s.atmosphere = { minutes: 945, clouds: 32, scale: 55, speed: 20, haze: 24, shadows: true };
   s.paint = {
-    ...original, gray: 0x978373, orange: 0x433b37,
+    ...original, gray: 0x978373, orange: 0x997250,
     finishes: {
       gray: { pattern: "wood", mix: 35, tint: 0x685849, bump: 18, rough: 74 },
-      orange: { pattern: "planks", mix: 32, tint: 0x342e29, rough: 62 },
+      orange: { pattern: "wood", mix: 51, tint: 0x684735, rough: 62 },
       cobble: { color: 0x929084, pattern: "clouds", tint: 0x504f47, mix: 63, bump: 48 },
       sidewalk: { color: 0xffe3b3, pattern: "clouds", mix: 12, rough: 85 },
     },
@@ -34,7 +34,7 @@ export function lakeside(): Recipe {
   s.blocks[1].openings = [{ wall: "-Z", width: 1900, height: 1400, offset: 0, sill: 850 }];
   s.blocks[1].roofStyle = "gable";
   s.blocks[1].roofPitch = 34;
-  s.lights = [-2000,3000].map(x => ({ x, y: 2240, z: -2050, color: 0xfff7ed, power: 14, range: 5500 }));
+  s.lights = [-2000,3000].map(x => ({ x, y: 2000, z: -2050, color: 0xfff7ed, power: 34, range: 5500 }));
   finishFace(s, 0, { on: "floor" }, { finish: "orange", pattern: "boards", scale: 85, y: 75 });
   finishFace(s, 0, { on: "ceiling" }, { finish: "sidewalk", pattern: "boards", turn: 90 });
   for (const on of ["floor", "ceiling"] as const) finishFace(s, 1, { on }, { lineUp: true });

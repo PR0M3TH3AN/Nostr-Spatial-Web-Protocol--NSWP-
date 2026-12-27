@@ -174,3 +174,25 @@ it("keeps both gestures in one Forge Undo and reopens the finished recess",async
     expect(next.recipe.studio!.blocks[0].cuts).toEqual([{on:"-Z",depth:-100,points:[[2500,1000],[3500,1000],[3500,2000],[2500,2000]]}]);
   }finally{faceCuts.open=false;}
 });
+it("keeps the niche selected after a hand move and undoes the movement separately",async()=>{
+  const {faceCuts}=await import("../src/new-kinds.js");
+  faceCuts.open=true;
+  try{
+    const {f,build}=await forge(),b=f.blockout;
+    const placed=await build({do:"place",kind:"room",set:{x:-2,z:-2.5,w:6,d:5,y:.1,thickness:.2}});
+    expect(placed.ok,placed.error).toBe(true);
+    const state=structuredClone(b.state);
+    state.blocks[0].cuts=[{on:"-X",points:[[650,950],[1850,950],[1850,1900],[650,1900]],depth:-150}];
+    await f.change(state);
+    const original=f.root,eye=new THREE.Vector3(-2,1.65,-3.75);
+    b.tool="select";
+    const aim=(y:number)=>b.aim(eye,new THREE.Vector3(-4.8,y,-3.75).sub(eye).normalize(),null,false)!;
+    expect(f.begin(aim(1.68),"mouse")).toBe(true);await f.end();
+    expect(b.penFace.selected?.index,JSON.stringify(b.state.blocks[0])).toBe(0);
+    expect(f.root).toBe(original);
+    f.begin(aim(1.68),"mouse");f.extend(aim(1.93));await f.end();
+    expect(f.root).not.toBe(original);
+    expect(b.penFace.selected?.cut.points[0]).toEqual([650,1200]);
+    await f.undo();expect(f.root).toBe(original);
+  }finally{faceCuts.open=false;}
+});

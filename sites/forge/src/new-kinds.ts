@@ -23,6 +23,9 @@ export const entranceSizes: { open: boolean } = { open: true };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";
 
-/** Only a local build made with --face-cuts has the authoring tools for 31. */
+/** Only a local build made with --face-cuts or --fittings has the authoring tools for 31. */
 declare const __faceCuts: boolean;
 export const faceCuts = {open: typeof __faceCuts !== "undefined" && __faceCuts};
+/** Format 32 is read everywhere. Only --fittings enables new pieces. */
+declare const __roomFittings:boolean;
+export const roomFittings={open:typeof __roomFittings!=="undefined"&&__roomFittings};

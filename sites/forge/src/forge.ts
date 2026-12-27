@@ -314,7 +314,7 @@ export class Forge {
     if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
-    this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active);
+    this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active,dt);
     if (this.terrainSample.moved(eye)) {
       const stats=this.terrainStats;
       stats.reduced=stats.triangles=stats.full=0;
@@ -1724,10 +1724,13 @@ export class Forge {
         this.kit.controls.add();
         return false;
       }
-      if (this.blockout.begin(at)) this.building = hand;
+      if (this.blockout.begin(at)) {
+        if(this.blockout.penFace.selected)this.panel="build";
+        this.building = hand;
+      }
       else {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
-        this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
+        if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -2078,7 +2081,7 @@ export class Forge {
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
-          this.kit.controls.say(this.blockout.penFace.hint ?? this.blockout.chosenWords);
+          if(this.inXR && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
           this.kit.controls.add();
         }
       } catch (err) {
@@ -4189,7 +4192,8 @@ export class Forge {
         release(e);
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        if (this.kit.editorCovered?.() || (this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY)!==this.renderer?.domElement)) this.cancel();
+        const over=this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY);
+        if (this.kit.editorCovered?.() || (over && over!==this.renderer?.domElement)) this.cancel();
         else {
           if(this.blockout.penFace.drawing){const at=aim(e);if(at)this.extend(at);}
           void this.end();
@@ -4471,7 +4475,7 @@ export class Forge {
         // End at the last valid point. Never join two strokes across the UI,
         // or start a new one by dragging off a slider with the trigger down.
         if (this.hand === i) {
-          if (this.blockout.penFace.drawing) this.cancel();
+          if (this.blockout.penFace.drawing) {if(!held)this.cancel();}
           else void this.end();
         }
         this.bench?.edit.end(-1-i,true);
@@ -4510,7 +4514,7 @@ export class Forge {
         return;
       }
       if (this.hand === i) {
-        if (this.blockout.penFace.drawing && !at) this.cancel();
+        if (!held && this.blockout.penFace.drawing && this.kit.editorRayBlocked?.(i)) this.cancel();
         else if (!held) {
           if (at && this.blockout.penFace.drawing) this.extend(at);
           void this.end();

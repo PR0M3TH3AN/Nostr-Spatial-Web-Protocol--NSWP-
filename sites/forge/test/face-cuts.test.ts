@@ -84,3 +84,20 @@ it("opens a flat ceiling including its visible cap",()=>{
   expect(b.aim(new Vector3(3,2,3),new Vector3(0,1,0),null,false)).toBeNull();
   expect(b.roofs.cap.count).toBe(0);
 });
+it("uses the exact slab height unless a ceiling has been split",async()=>{
+  const {roofPart}=await import("../src/blockout.js");
+  const piece={...room(),y:4001};
+  expect(roofPart(room(),piece)).toBe(false);
+  expect(roofPart(room(),{...piece,y:4000})).toBe(true);
+  expect(roofPart(room({cuts:[cut()]}),piece)).toBe(false);
+  expect(roofPart(room({cuts:[cut(-80,"ceiling")]}),piece)).toBe(true);
+});
+it("carries stone across the full wall around a recess",async()=>{
+  const {RoomSkins,SkinRows}=await import("../src/skin-draw.js");
+  const {architecture}=await import("../src/voxel/architecture.js");
+  const b=room({cuts:[cut(-150,"-X")],skins:[{on:"-X",side:"in",finish:"cobble"}]});
+  const paint=new RoomSkins(b,new SkinRows());
+  const wall=architecture(b).filter(p=>p.x===0&&p.y>=b.y&&p.w<=200);
+  expect(wall.length).toBeGreaterThan(2);
+  for(const p of wall)expect(paint.box(p,[0,0,0,0,0,0])[0]).toBeGreaterThan(0);
+});

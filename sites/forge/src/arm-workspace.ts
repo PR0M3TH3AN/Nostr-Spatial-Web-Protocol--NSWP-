@@ -1,3 +1,4 @@
+import {shapeGuide} from "./shape-guide.js";
 import { roomPlan,drawPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
 import { deleteWords } from "./delete-chosen.js";
@@ -21,6 +22,7 @@ const pageNames: Record<string, string> = {
   water: "Water",
   surface: "Surfaces",
   skins: "Build · Materials",
+  draw:"Draw & pull",
   sky: "Sky",
   materials: "Materials",
   paint: "Paint",
@@ -48,7 +50,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
               ? upper(f.panel)
               : (tools[tool] ?? upper(tool))));
   const pan = f.view.active ? "Pan" : "Clear";
-  const active = title === "Editor" && !f.editing ? pan : title, deleting = deleteWords(f);
+  const active = title === "Editor" && !f.editing ? pan : title, deleting = b.penFace?.selected ? b.penFace.size + " · Delete shape" : deleteWords(f);
   return {
     width,
     height,
@@ -326,6 +328,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           continue;
         }
         if (k.startsWith("fg-tab-")) continue;
+        if(k==="fg-wrist-draw"||k==="fg-wrist-pieces"){add("Build",i);continue;}
         if (k === "fg-wrist-back") {
           if (page) add("", i);
           continue;
@@ -362,6 +365,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         add(group, i);
       }
       const order = [
+        "Build","Surface","Walls & openings",
         "This world",
         "Last time",
         ...skyGroups,
@@ -415,7 +419,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       let diagram: { y:number; plan:ReturnType<typeof roomPlan>; selected?:ReturnType<typeof roomPlan>[number]["on"] }|undefined;
       const edgeId=/^fg-(skin-face|room-wall-plan)-(\d+)$/;
-      y = start;
+      y = start+(page==="draw"?114:0);
       for (const [name, list] of [...groups].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
         if (name) {
           heads.push({ label: name, y: y + 16 });
@@ -438,7 +442,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const faceChoice = /^fg-skin-(face|side|draw|look|pattern|use)-/.exec(item.id)?.[1];
           if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
-            const columns = item.id.startsWith("fg-day-preset-") || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
+            const columns = faceChoice==="draw"?2:item.id.startsWith("fg-day-preset-") || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
             const height = faceChoice && item.picture ? 84 : 41;
             const prefix = faceChoice==="look"?"fg-skin-look-":item.id.slice(0, item.id.lastIndexOf("-") + 1);
             const width = (w - 24) / columns - 4;
@@ -496,6 +500,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       g.rect(x, start, w, viewport.h);
       g.clip();
       g.translate(0, -scroll);
+      if(page==="draw")shapeGuide(g,x+15,start,w-30);
       for (const head of heads) {
         if (head.y > start + 18) rect(x + 14, head.y - 14, w - 28, 1, 0, "#484848");
         header(head.label, x + 17, head.y);

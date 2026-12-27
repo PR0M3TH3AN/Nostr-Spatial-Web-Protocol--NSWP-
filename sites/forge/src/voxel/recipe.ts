@@ -54,10 +54,12 @@ export { SCHEMA } from "./strokes.js";
  *  24: smooth strokes on a wall or a ceiling (`along` on a stroke), 2026-12-24. Read, kept and drawn; no tool here makes one yet.
  *  25: Tree Gen rule 1, garden designs, single specimens and forest mixes.
  *  31: local room outlines with signed depths. 26–30 belong to separate readers.
+ *  32: room fittings, derived from openings and local wall spans.
  */
-export const FORMAT = 31;
+export const FORMAT = 32;
 const unsupported=(n:number)=>n>FORMAT || n>25&&n<31;
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.blocks.some(b=>b.fittings))return 32;
   if(studio?.blocks.some(b=>b.cuts))return 31;
   if (studio?.plants?.some(p=>isSlot(p.kind)) || Object.keys(studio?.paint?.garden ?? {}).some(isSlot) ||
       studio?.marks?.some(m=>m.sow?.plants.some(([k])=>isSlot(k)))) return 25;

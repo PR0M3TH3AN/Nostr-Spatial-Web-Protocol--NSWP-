@@ -1,3 +1,4 @@
+import {readFittings,type Fitting} from "./fittings.js";
 import {readCuts,type FaceCut} from "./face-cuts.js";
 import { places, placesLimit, readSow, type Sow } from "../sown.js";
 import type { Flare } from "./mouths.js";
@@ -46,6 +47,7 @@ export interface Block {
   gone?: Host[];
   /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
   skins?: Skin[];
+  fittings?: Fitting[];
   cuts?: FaceCut[];
   frame?: Frame;
   sketch?: Sketch;
@@ -353,7 +355,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-wide/2 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : wide,across ? wide : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), cuts=readCuts(b);
+    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), cuts=readCuts(b), fittings=readFittings(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
@@ -361,6 +363,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(sketch ? { sketch } : {}),
       ...(openings ? { openings } : {}),
       ...(gone ? { gone } : {}),
+      ...(fittings ? { fittings } : {}),
       ...(cuts ? { cuts } : {}),
       ...(skins ? { skins } : {}),
       ...(frame ? { frame } : {}),
@@ -380,9 +383,9 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   });
   checkRegions(lights,REGION_LIGHTS,"lights");
   const joints = links(blocks, s.joints);
-  if(blocks.some(b=>(b.openings||b.cuts)&&!b.sketch)){
+  if(blocks.some(b=>(b.openings||b.cuts||b.fittings)&&!b.sketch)){
     const ports=sockets(blocks,joints);
-    blocks.forEach((b,i)=>{if((b.openings||b.cuts)&&!b.sketch)architecture(b,ports[i]);});
+    blocks.forEach((b,i)=>{if((b.openings||b.cuts||b.fittings)&&!b.sketch)architecture(b,ports[i]);});
   }
   if(blocks.length>MAX_BLOCKS){
     if(joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
@@ -392,7 +395,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings||b.cuts||b.gone?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings||b.cuts||b.fittings||b.gone?80:7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");

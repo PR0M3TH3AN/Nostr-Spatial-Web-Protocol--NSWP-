@@ -162,7 +162,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     f.materialsOpen=false;
     stopVoice();
     host.hidden = true;
-    document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials");
+    document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); document.querySelector("nswp-hud")?.removeAttribute("data-forge-building");
     f.pen.reviews.cancelSend();
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
   }
@@ -275,6 +275,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if(topic)heading.textContent=topic.id==="fg-hud-message-back"?"Station responses":"Dialogue";
     main.replaceChildren(tabs);
     build.begin(focus, samePanel);
+    document.querySelector("nswp-hud")?.toggleAttribute("data-forge-building",build.active && !host.hidden);
     close.textContent=focus==="Heightmap"?"Close":"Done";
     footer.replaceChildren();
     if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
@@ -622,7 +623,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     },
     update(covered: boolean) {
       if (contextual && !host.hidden && !f.editing) dismiss();
-      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); f.pen.reviews.cancelSend(); }
+      if (covered && !host.hidden) { f.commentsBack = f.panel === "comments" && f.pen.enabled; if(!f.inXR && f.elevation.open)f.elevation.close(); restoreSky(); if(!f.inXR)f.closeStudio(); stopVoice(); host.hidden = true; document.querySelector("nswp-hud")?.removeAttribute("data-forge-materials"); document.querySelector("nswp-hud")?.removeAttribute("data-forge-building"); f.pen.reviews.cancelSend(); }
       if (f.commentsBack && !covered && host.hidden) {
         f.commentsBack = false;
         if (f.panel === "comments" && f.pen.enabled && !f.inXR) this.open();

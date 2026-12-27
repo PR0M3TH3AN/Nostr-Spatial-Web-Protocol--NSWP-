@@ -1,3 +1,7 @@
+import { roomFittings } from "./new-kinds.js";
+import { fittingPicture,labels,setFittings } from "./room-pieces.js";
+import { fittings } from "./voxel/fittings.js";
+import { changeCut } from "./face-pen.js";
 import { roomLooks, colors } from "./room-looks.js";
 import { wallName } from "./room-plan.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -101,6 +105,23 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       refresh();
     },
   });
+  for(const kind of fittings)add({
+    id:"fg-fitting-"+kind,label:labels[kind],kind:"tile",picture:fittingPicture(kind),
+    hidden:()=>noRoom()||!roomFittings.open||!!room().sketch||!!room().loft||kind==="cornice"&&!room().roof,
+    on:()=>!!room().fittings?.includes(kind),
+    act:()=>change(s=>{
+      const p=s.blocks[b.pick!.index],old=p.fittings??[];
+      setFittings(p,old.includes(kind)?old.filter(k=>k!==kind):[...old,kind]);
+    })
+  });
+  const noSelection=()=>closed()||!faceCuts.open||!b.penFace.selected;
+  add({id:"fg-skin-draw-pull",label:"Pull again",hidden:noSelection,act:()=>{b.penFace.pull();refresh();}});
+  add({id:"fg-skin-draw-delete",label:"Delete shape",tone:"warn",hidden:noSelection,act:async()=>{
+    const hit=b.penFace.selected;
+    if(!hit)return;
+    await change(s=>changeCut(s.blocks[hit.room],hit.index));
+    refresh();
+  }});
   const sample = () => sampleBall(64, b.materialAtlas, refresh);
   for (const [label, look] of Object.entries(roomLooks)) {
     const draw = sample();

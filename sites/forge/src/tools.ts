@@ -1,3 +1,4 @@
+import {labels as fittingNames} from "./room-pieces.js";
 import { wallName, openingPicture, pointedOpening } from "./room-plan.js";
 import { MAX_KNOTS } from "./voxel/sketch.js";
 import {treeTools} from "./tree-tools.js";
@@ -376,7 +377,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         });
         if(room()&&cuts().length>n)focusWall(w,n);
       }});
-  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:"Take this wall out",
+  add({id:"fg-room-wall-delete",icon:"close",tone:"warn",careful:true,hidden:()=>noWall()||!!b.selectedBlock?.loft,label:()=>{
+      const p=b.selectedBlock;
+      const pieces=p?.fittings?.filter(k=>k!=="door"||wall()===front(p)).map(k=>fittingNames[k]);
+      return "Remove this wall"+(pieces?.length?" · Affects "+pieces.join(", "):"");
+    },
     act:async()=>{
       const w=wall();
       await change(s=>deleteWall(s,b.pick!.index,w));
@@ -418,8 +423,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   skinTools(f,{add,change,environment,wall,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
-  environment.slider("fg-room-wall-depth","Wing depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
-  add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add connected wing",
+  environment.slider("fg-room-wall-depth","New room depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
+  add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add a room here",
     act:()=>change(s=>{
       const w=wall();
       if(typeof w==="string")extendRoom(s,b.pick!.index,w,wingDepth);

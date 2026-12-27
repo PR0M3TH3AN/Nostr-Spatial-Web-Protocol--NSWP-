@@ -1,4 +1,4 @@
-// After node sites/forge/build.mjs --face-cuts: node --import tsx trials/forge-build.mjs [desk|phone|headset]
+// After node sites/forge/build.mjs --fittings: node --import tsx trials/forge-build.mjs [desk|phone|headset]
 // DIST selects the build. SHOTS selects the picture directory. No account or relay.
 // Only the viewpoint and observations use the test harness. Edits use the visible controls.
 import assert from "node:assert/strict";
@@ -91,10 +91,13 @@ async function run(device) {
     if(phone)await finger("touchEnd");else await page.mouse.up();
     await settle();
   };
+  const niche=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].cuts?.[0]?.points[0][1]);
   const cuts=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].cuts?.length??0);
   try {
     await load("cabin-cuts");
-    assert.equal(await cuts(),4,"Build with node sites/forge/build.mjs --face-cuts");
+    assert.equal(await cuts(),4,"Build with node sites/forge/build.mjs --fittings");
+    const fittings=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].fittings);
+    assert.deepEqual(await fittings(),["skirting","door"],"Build with node sites/forge/build.mjs --fittings");
     if (xr) {
       await page.evaluate(() => window.__xr.position.set(0, 1.6, 0));
       if (!await page.evaluate(() => window.__nswpTest.state.xr === "presenting")) await tool("VR");
@@ -123,7 +126,7 @@ async function run(device) {
       assert.equal((await face("-X","in"))?.cladding, "stone");
       assert.deepEqual((await faces()).filter(k => k.on !== "-X" || k.side !== "in"), before.filter(k=>k.on!=="-X"||k.side!=="in"));
       for (const label of ["Move across","Move up or along","Turn pattern","Pattern size"]) await nudge(label);
-      assert.deepEqual(await face("-X","in"), { on: "-X", side: "in", finish: "cobble", cladding: "stone", x: 50, y: 50, turn: 5, scale: 65, tint: 0x556277 });
+      assert.deepEqual(await face("-X","in"), { on: "-X", side: "in", finish: "cobble", cladding: "stone", x: 50, y: 50, turn: 5, scale: 65, tint: 0x91877a });
       await shot("03-placement");
       const prior = await faces();
       await choose("face-0");
@@ -138,6 +141,8 @@ async function run(device) {
       await tool("Redo");
       assert.deepEqual(await faces(), lined);
       await tool("Surfaces");
+      await press(panel.locator(".build-tabs").getByText("Draw & pull",{exact:true}));
+      await shot("03-pull-tools");
       await choose("draw-Rectangle");
       await press(panel.getByRole("button",{name:"Close",exact:true}));
       await drag([-4.8,1.25,-2.95],[-4.8,1.95,-2.05],"03a-rectangle");
@@ -147,9 +152,23 @@ async function run(device) {
       await shot("03c-ledge");
       await tool("Undo");assert.equal(await cuts(),4);
       await tool("Redo");assert.equal(await cuts(),5);
+      await stand(-2,-3.75,90);
+      await aim(-4.8,1.68,-3.75);
+      assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.penFace.selected?.index),0);
+      await shot("03d-select-niche");
+      await drag([-4.8,1.68,-3.75],[-4.8,1.93,-3.75],"03e-slide");
+      assert.ok((await niche())>950);
+      await shot("03f-moved");
+      await tool("Delete");
+      assert.equal(await cuts(),4);
+      assert.equal(await niche(),875);
+      await shot("03g-deleted");
+      await tool("Undo");assert.ok((await niche())>950);
+      await tool("Undo");assert.equal(await niche(),950);
       await stand(-1.5, -1.3, 42, -4);
       await shot("04-corner");
       await tool("Surfaces");
+      await press(panel.locator(".build-tabs").getByText("Materials",{exact:true}));
       await choose("face-floor");
       await choose("look-bare-wood");
       assert.equal((await face("floor")).finish, "gray");
@@ -170,6 +189,18 @@ async function run(device) {
       assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].openings.length),2);
       await shot("06-window");
       await tool("Undo");
+      await tool("Surfaces");
+      await press(panel.locator(".build-tabs").getByText("Pieces",{exact:true}));
+      await shot("06-pieces");
+      await press(action("fg-fitting-door"));
+      await press(action("fg-fitting-frames"));
+      assert.deepEqual(await fittings(),["skirting","frames"]);
+      await press(panel.getByRole("button",{name:"Close",exact:true}));
+      await stand(-2,-3,180);
+      await shot("06-framed");
+      await tool("Undo");await tool("Undo");
+      assert.deepEqual(await fittings(),["skirting","door"]);
+      await shot("06-heavy-door");
       await tool("Clear");
       await stand(-1.8, -1.4, -58, -38);
       await shot("06a-floor");
@@ -266,12 +297,25 @@ async function handTrial(page, shot, path) {
   });
   assert.ok(png);
   writeFileSync(path("04-wrist"), Buffer.from(png.split(",")[1], "base64"));
+  await pull("Draw & pull ›");
+  await shot("04-pull-tools");
   await pull("Rectangle");
   await wrist(false);
   await pull([-4.8,1.25,-2.95],[-4.8,1.95,-2.05],"04a-rectangle");
   await pull([-4.8,1.6,-2.5],[-4.8,1.97,-2.5],"04b-depth");
   assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].cuts.length),5);
   await shot("05-result");
+  await pull([-4.8,1.68,-3.75]);
+  assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.penFace.selected?.index),0);
+  await shot("06-select-niche");
+  await pull([-4.8,1.68,-3.75],[-4.8,1.93,-3.75],"07-slide");
+  assert.ok(await page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].cuts[0].points[0][1]>950));
+  await shot("08-moved");
+  await wrist(true);
+  await pull("Delete");
+  assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].cuts[0].points[0][1]),875);
+  await wrist(false);
+  await shot("09-deleted");
 }
 
 try {

@@ -272,7 +272,7 @@ Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open 
 - Press the **Add window** or **Add passage** picture, then point and press where its centre belongs on the wall. Passages reach the floor. A window follows the height you chose. **Flank entrance with windows** adds a pair in one edit. Use the numbered opening buttons to switch between cuts, slide them along the wall and adjust width, height and window sill. Remove the last fitted cut on a wall to restore its automatic layout. The entrance stays centred.
 - A room can have up to twelve fitted cuts within its part budget. Leave 45 cm between frames, 25 cm above and space around the corners. Passages require at least 1 m width and 2.1 m height. Leave shared walls and the stair wall clear. Loft cuts apply downstairs.
 - **Project bay** and **Inset bay** reshape an unlinked, single-storey brush. Set width and depth first. Four new corners become editable handles. Existing cuts on that wall must fit on the moved face. Use Undo to recover the rectangle before connecting another room.
-- **Add connected wing** builds from a free rectangular wall at the same floor height. Set its depth before adding. Both rooms remain brushes. A shared passage follows the joint. Check the new foundation against the terrain in Explore.
+- **Add a room here** builds from a free rectangular wall at the same floor height. Set its depth before adding. Both rooms remain brushes. A shared passage follows the joint. Check the new foundation against the terrain in Explore.
 - Use **Room kit** for timber, tower, hull or civic detailing. Choose a roof and rise separately. Use **Kits** to restyle a connected building. A passage is an architectural opening. Add a travel door or a trigger separately for game behavior.
 
 ## Give one surface its own material
@@ -303,12 +303,25 @@ Widths, heights and offsets are metres. Use `in`, `out` or `both` on walls. A tr
 
 The standard Forge reads format 31. Only a build made with `node sites/forge/build.mjs --face-cuts` offers drawing. It goes into `.shots/forge-cuts` separately. In that build try `?example=cabin-cuts` or `?example=bunker-cuts`.
 
-1. Select a rectangular room without a loft. In **Materials** press **Rectangle** or **Outline**. Close the panel for more space.
+1. Select a rectangular room without a loft. In **Draw & pull** press **Rectangle** or **Outline**. Close the panel for more space.
 2. Drag on an inside wall, floor or ceiling and release. **Outline** follows a stepped path with right-angle corners. The line closes when you release. The outline snaps to the middle, edges and grid, using 10 cm subdivisions on coarse grids.
-3. Drag again on the same plane. Up pulls a ledge into the room. Down makes a recess and stops at the far side for an opening. Watch the dimensions and depth. Release once to keep the whole edit. Escape or release outside the face cancels it.
+3. Drag again along the projected direction of the shape. Up also pulls a ledge into the room. Down makes a recess and stops at the far side for an opening. Watch the dimensions and depth. Release once to keep the whole edit. Escape cancels. Releasing outside the face cancels the first outline. During the pull you can continue beyond the wall and release over the panel to cancel.
 4. Keep clear of windows, entrances, other outlines and the thickness of the adjoining walls. An edit that shortens the wall past an outline is refused. A hole in a floor leaves the underlying terrain alone. Through cuts overhead require a flat roof.
 
+5. Press a finished shape, including the empty space of a passage. Amber shows a cut. Mint shows a projection. Drag the centre to move it on the face or drag near one edge to resize it. **Surfaces → Draw & pull → Pull again** changes the depth. **Delete shape** or the toolbar bin removes just that shape. Undo reverses one edit.
+
 Each room may have 12 outlines with 4 to 24 corners, within the existing 80-part limit. Each entry in `cuts` holds `on`, `points` and signed `depth` in integer millimetres. Wall points follow increasing local X or Z, then height above the floor. Horizontal points follow X and Z. Both start at the room's low corner. Positive depth projects into the room. Trial builders append outlines with the same fields in metres in a room's `set`. Finish requests also take an optional `color` such as `"#75818b"`.
+
+Use the numbered position in the room's list, starting at 1, to change a shape in the workshop. For example, `set: {changeCut: 2, cuts: [{on: "-X", points: [[1,1],[2,1],[2,2],[1,2]], depth: -0.1}]}` replaces the second shape. `set: {changeCut: 2}` removes it.
+
+## Fit room pieces · local trial
+
+Build with `node sites/forge/build.mjs --fittings` for both drawing and fittings in `.shots/forge-cuts`. The normal build reads formats 31 and 32 with both tools closed. Choose a rectangular room without a loft. Open **Surfaces → Pieces** and press a picture to add or remove a fitting. In the workshop set `fittings` to the whole list, for example `["skirting","cornice","frames","door"]`, or an empty list to clear it. Only those names are saved. Rebuilding the room fits the pieces again.
+
+* Skirting and ceiling trim follow the remaining walls and break at openings or shapes crossing the run. Ceiling trim needs a roof.
+* Frames surround fitted openings, shared passages and rectangular through cuts. They omit rails without backing. An upper rail projects beyond the jambs and a window has a deeper sill.
+* The heavy door fits a private entrance in a wall at least 16 cm thick with room for the whole leaf to slide sideways. It opens automatically as you approach and closes after you leave. Each visitor sees the door respond to their own position. A cut that takes its sliding space is refused if neither side fits.
+* Each room still has an 80-part budget including all its new fittings. Simplify the trim or the openings if it runs out.
 
 ## Make a room from a path
 

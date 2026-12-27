@@ -49,7 +49,7 @@ export function readCuts(b:Block):FaceCut[]|undefined{
 
 // Slice at each turn. The resulting non-overlapping solids are used by the
 // existing renderer, picking, movement and stairs, including after rotation.
-function strips(b:Block,c:FaceCut){
+export function strips(b:Block,c:FaceCut){
   const {on,points,depth}=c,t=b.thickness,levels=[...new Set(points.map(p=>p[1]))].sort((x,y)=>x-y);
   const out:Part[]=[];
   for(let i=1;i<levels.length;i++){
@@ -70,10 +70,11 @@ function strips(b:Block,c:FaceCut){
 
 const axes=[["x","w"],["y","h"],["z","d"]] as const;
 const overlaps=(a:Part,b:Part)=>axes.every(([x,w])=>a[x]<b[x]+b[w]&&b[x]<a[x]+a[w]);
-function subtract(p:Part,hole:Part){
+function subtract(p:Part,hole:Part,normal?:string){
   if(!overlaps(p,hole))return [p];
   const middle={...p},pieces:Part[]=[];
-  for(const [x,w] of axes){
+  // Keep the original thickness on each uncut piece for the wall material.
+  for(const [x,w] of normal ? [...axes].sort(([a],[b])=>Number(a===normal)-Number(b===normal)) : axes){
     const end=middle[x]+middle[w],lo=hole[x],hi=lo+hole[w];
     if(middle[x]<lo){
       pieces.push({...middle,[w]:lo-middle[x]});
@@ -109,7 +110,7 @@ export function shapeRoom(b:Block,shell:Part[],max:number) {
     if(Math.abs(covered-volume(wall))>.01)throw Error("Keep the outline off windows, doors and passages.");
     if(c.depth>0)parts.push({...box,support:c.on!=="ceiling",accent:true});
     else{
-      parts=parts.flatMap(p=>subtract(p,box));
+      parts=parts.flatMap(p=>subtract(p,box,axis));
       if(!flatFace(c.on)&&-c.depth===b.thickness){
         const reveal={...box,[axis]:box[axis]-(c.on.startsWith("-")?160:0),[size]:box[size]+160};
         parts=parts.flatMap(p=>p.detail?subtract(p,reveal):[p]);

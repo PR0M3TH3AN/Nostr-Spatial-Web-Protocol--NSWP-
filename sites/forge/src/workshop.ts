@@ -1,4 +1,7 @@
-import { putCut } from "./face-pen.js";
+import { roomFittings } from "./new-kinds.js";
+import { setFittings } from "./room-pieces.js";
+import { fittings,type Fitting } from "./voxel/fittings.js";
+import { changeCut, putCut } from "./face-pen.js";
 import { faceCuts } from "./new-kinds.js";
 import type { FaceCut } from "./voxel/face-cuts.js";
 /**
@@ -88,6 +91,8 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   door: { on: room, ...pick(faces, "The side with the room's entrance. Shared passages stay 1.5 by 2.2 m.") },
   doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
   doorHeight: { on: room, ...num("Entrance height, at least 2.1 m. Leave 0.25 m above. 2.2 restores the standard height.") },
+  fittings: {on:room,type:"array",maxItems:4,description:"Complete list of room fittings. Empty removes them.",items:pick(fittings,"Fitting")},
+  changeCut: {on:room,type:"integer",minimum:1,maximum:12,description:"Replace this shape (count from 1) with the single entry in cuts. Omit cuts to remove it."},
   cuts: { on:room, type:"array", minItems:1,maxItems:12,description:"Append inside face outlines, rectangular rooms only. Metres from local minimum X or Z and floor. Horizontal faces use X,Z. Alternate horizontal and vertical edges.",items:object({
     on:pick([...faces,"floor","ceiling"],"Face"),depth:num("Metres into room. Negative cuts into the face."),points:{type:"array",minItems:4,maxItems:24,items:spot("Corner in metres.")},
   },["on","depth","points"]) },
@@ -142,7 +147,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
       do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove." },
-      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>k!=="cuts"||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
+      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>k==="fittings"?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
 ];
 
@@ -198,6 +203,7 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"]): Co
     y: m(c.y), h: m(c.h), ...(kind === "floor" ? {} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
+      ...(c.fittings?{fittings:c.fittings}:{}),
       ...(c.cuts?{cuts:c.cuts.map(({on,depth,points})=>({on,depth:m(depth),points:points.map(([x,y])=>[m(x),m(y)])}))}:{}),
       ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, x, y, turn, scale, tint }) => ({
         on, ...(side ? { side } : {}), ...(tint!==undefined?{color:hex(tint)}:{}), finish, pattern: cladding ?? "plain", x: m(x ?? 0), y: m(y ?? 0), turn: turn ?? 0, scale: scale ?? 100,
@@ -230,6 +236,7 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("color")) put("tint", set.color === "none" ? undefined : paintOf(set.color));
   for (const k of ["steps", "base", "blend"] as const) if (has(k)) put(k, mm(set[k]) || undefined);
   if (has("gone")) put("gone", (set.gone as unknown[]).length ? set.gone : undefined);
+  if (has("fittings"))setFittings(b,set.fittings as Fitting[]);
   if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
   return b;
@@ -322,9 +329,13 @@ class Draft {
     }
     const building = kind === "room" || kind === "wall" || kind === "floor", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
     const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
-    if(kind==="room" && set.cuts){
-      for(const {on,depth,points} of set.cuts as FaceCut[])
-        putCut(value as unknown as Block,{on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])});
+    if(kind==="room" && (set.cuts||set.changeCut!==undefined)){
+      const room=value as unknown as Block;
+      const cuts=((set.cuts??[]) as FaceCut[]).map(({on,depth,points}):FaceCut=>({on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])}));
+      if(set.changeCut!==undefined){
+        if(typeof set.changeCut!=="number"||!old||cuts.length>1||set.cuts&&!cuts.length)throw Error("Choose one shape to change.");
+        changeCut(room,set.changeCut-1,cuts[0]);
+      }else for(const cut of cuts)putCut(room,cut);
     }
     if (kind === "room" && (set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined)) {
       const s = write(this.state), index = old ? [...this.lists.block.keys()].indexOf(step.piece!) : s.blocks.length;

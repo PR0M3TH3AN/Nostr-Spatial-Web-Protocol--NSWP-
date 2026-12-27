@@ -1,3 +1,5 @@
+import {strips} from "./voxel/face-cuts.js";
+import {faceCuts} from "./new-kinds.js";
 import {FacePen} from "./face-pen.js";
 import { touched, type Target } from "./room-material.js";
 import type { ChosenWater } from "./water-choice.js";
@@ -71,6 +73,7 @@ function overlaps(b: THREE.Box3, x: number, z: number) {
 
 const up = new THREE.Vector3(0, 1, 0);
 const noSkins = [0, 0, 0, 0, 0, 0];
+export const roofPart=(b:Block,p:Part)=>!!b.roof && (p.y===b.y+b.h || p.y>b.y+b.h && !!b.cuts?.some(c=>c.on==="ceiling"));
 const boxOf = (p: Part) =>
   new THREE.Box3(
     new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.001),
@@ -862,6 +865,8 @@ export class Blockout {
   private invalid = "";
   readonly handles = new Handles();
   readonly penFace=new FacePen();
+  private shapeHit?:{room:number;index:number};
+  private shapeBoxes:{box:THREE.Box3;index:number}[][]=[];
   readonly screenUp = new THREE.Vector3(0,0,-1);
   private lastDelta = 0;
   private lastKnot?:Point;
@@ -912,7 +917,7 @@ export class Blockout {
   private readonly lightScores=new Float32Array(largeLimits.lights);
   private readonly nearest:number[]=[];
   private readonly lightEye=new THREE.Vector3();
-  private colliders: { box: THREE.Box3; index: number; floor: boolean; ramp?:Part["ramp"]; upper?:boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
+  private colliders: { sliding?:boolean; box: THREE.Box3; index: number; floor: boolean; ramp?:Part["ramp"]; upper?:boolean; ceiling?: boolean; detail?: boolean; optional?: boolean }[] = [];
   private readonly ray = new THREE.Ray();
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
@@ -980,7 +985,7 @@ export class Blockout {
     return !!this.start || this.penFace.drawing;
   }
   get dimensions() {
-    if(this.penFace.mode)return this.penFace.size;
+    if(this.penFace.editing||this.penFace.selected)return this.penFace.size;
     const p = this.pending;
     if (this.traceError) return this.traceError;
     if(this.draftZone)return [this.draftZone.w,this.draftZone.d,this.draftZone.h].map(n=>n/1000).join(" × ")+" m";
@@ -1133,7 +1138,27 @@ export class Blockout {
   private lastEditing=false;
   private lastSelected=-1;
   private readonly gains = new Float32Array(MAX_LIGHTS).fill(1);
-  viewer(eye:THREE.Vector3, overview = false, editor = overview) {
+  private doors:{index:number;start:number;end:number;distance:number;axis:"x"|"z";closed:THREE.Box3;offset:number}[]=[];
+  private slideDoors(eye:THREE.Vector3,dt:number){
+    for(const door of this.doors){
+      const {index,start,end,axis,distance,closed,offset}=door;
+      if(this.masked.includes(index))continue;
+      const group=this.ranges[index],local=this.tmp.copy(eye).applyMatrix4(group.inverse);
+      const near=closed.distanceToPoint(local)<(offset?2.7:2.3);
+      const travel=Math.min(.1,dt)*Math.abs(distance)/.8;
+      const delta=THREE.MathUtils.clamp((near?distance:0)-offset,-travel,travel);
+      if(!delta)continue;
+      door.offset+=delta;
+      for(let i=start;i<end;i++){
+        const box=this.colliders[i].box;
+        box.min[axis]+=delta;box.max[axis]+=delta;
+        this.maskPart(i,false,group.matrix);
+      }
+      this.boxes.instanceMatrix.needsUpdate=true;
+    }
+  }
+  viewer(eye:THREE.Vector3, overview = false, editor = overview,dt=1/60) {
+    if(this.doors.length&&!overview)this.slideDoors(eye,dt);
     this.lightGuides.group.visible=editor;
     // Unlike trim, lights need continuous attenuation even within one LOD
     // cell. Keep shader light counts stable and bulb handles selectable.
@@ -1202,7 +1227,7 @@ export class Blockout {
     const planCenter=staged?new THREE.InstancedBufferAttribute(new Float32Array(capacity*2),2):this.planCenter;
     const finishKind=staged?new THREE.InstancedBufferAttribute(new Uint8Array(capacity),1):this.finishKind;
     const colliders:typeof this.colliders=[],ranges:typeof this.ranges=[],trim:typeof this.trim=[];
-    const shells:typeof this.shells=new Map();
+    const shells:typeof this.shells=new Map(),doors:typeof this.doors=[];
     const rows=s.blocks.some(b=>b.skins)?new SkinRows(s.paint):undefined,faces:number[]=[],panels:typeof this.panels=[];
     const six=[0,0,0,0,0,0];
     if(!staged){this.sketches.reset();this.sketches.rows=rows;}
@@ -1225,11 +1250,16 @@ export class Blockout {
       for (const piece of architecture(b, ports[index])) {
         const box = boxOf(piece);
         const sculpted = b.cuts?.some(c=>c.on==="ceiling");
-        const ceiling = !!b.roof && piece.y >= b.y + b.h;
+        const ceiling = roofPart(b,piece);
         bounds.union(box);
-        const optional=piece.detail && !piece.glow;
+        const slab=!!piece.slide && piece.h>=2100;
+        if(piece.slide){
+          if(slab)doors.push({index,start:i,end:i+1,axis:piece.w>piece.d?"x":"z",distance:piece.slide/1000,closed:box.clone(),offset:0});
+          else doors[doors.length-1].end=i+1;
+        }
+        const optional=piece.detail && !piece.glow && !slab;
         hasTrim ||= !!optional;
-        colliders.push({ box, index, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail, ceiling, optional });
+        colliders.push({ box, index, sliding:slab, floor: !!piece.support, ramp:piece.ramp, upper:piece.upper, detail: piece.detail&&!slab, ceiling, optional });
         const hung=ceiling?(sculpted?piece:hasCeiling(b)?ceilingPanel(b):undefined):undefined;
         if(hung){
           const box=boxOf(hung);
@@ -1244,7 +1274,9 @@ export class Blockout {
         if(rows)faces.push(...(dressed?.box(piece,six)??noSkins));
         finishKind.setX(i,surfaceKind(b,piece.detail,piece.glow)+(!!piece.accent!==(b.finish==="orange")?8:0));
         color.setHex(piece.accent ? accent : primary);
-        if (b.profile && piece.accent && !piece.glow) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
+        if(piece.slide)color.setHex(piece.accent?0x46555a:0xb99665);
+        else if(piece.fitting)color.multiplyScalar(piece.accent?.91:1.3);
+        else if (b.profile && piece.accent && !piece.glow && !(b.cuts && piece.support && piece.y>=b.y)) color.multiplyScalar(b.profile === "timber" ? 0.42 : 0.73);
         if (b.profile && piece.support && piece.y + piece.h === b.y) color.multiplyScalar(0.72);
         boxes.setColorAt(i++,color);
       }
@@ -1276,6 +1308,8 @@ export class Blockout {
       this.shells=shells;
       this.colliders=colliders;
       this.ranges=ranges;
+      this.doors=doors;
+      this.shapeBoxes=faceCuts.open?s.blocks.map(b=>b.cuts?.flatMap((c,index)=>strips(b,c).map(p=>({index,box:boxOf(p)})))??[]):[];
       this.nearbyBlocks=this.indexBlocks();
       this.panels=panels;
       if(staged){
@@ -1491,7 +1525,7 @@ export class Blockout {
       const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);
       for(let i=group.start;i<group.end;i++){
         const {box,detail}=this.colliders[i];
-        if(!detail){
+        if(!detail&&!this.colliders[i].sliding){
           const host=this.state.blocks[this.colliders[i].index];
           add(box.getCenter(new THREE.Vector3()).applyMatrix4(group.matrix),box.getSize(new THREE.Vector3()),q,host.tint??palette[host.finish]);
         }
@@ -1579,12 +1613,13 @@ export class Blockout {
     this.aimDir.copy(d);
     this.faceNormal.set(0,1,0);
     this.hover = null;
-    if(!landing && this.penFace.mode){
+    this.shapeHit=undefined;
+    if(!landing && this.penFace.editing){
       const hit=this.penFace.project(this.ray,this.at);
       if(hit!==undefined)return hit;
     }
     if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
-    if (this.tool === "select" && !landing && !this.penFace.mode && !this.fitOpening && this.handles.mesh.visible) {
+    if (this.tool === "select" && !landing && !this.penFace.editing && !this.fitOpening && !this.penFace.selected && this.handles.mesh.visible) {
       const handle = this.handles.hit(this.ray, this.at);
       if (handle) return handle;
     }
@@ -1632,6 +1667,22 @@ export class Blockout {
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
     if (this.tool === "select" && !landing) {
+      if(!this.penFace.mode&&!this.fitOpening&&faceCuts.open){
+        for(const [room,boxes] of this.shapeBoxes.entries()){
+          const group=this.ranges[room];
+          if(!boxes.length||!this.ray.intersectsBox(group.bounds))continue;
+          const ray=this.localAim.copy(this.ray).applyMatrix4(group.inverse);
+          for(const {index,box} of boxes){
+            if(!ray.intersectBox(box,this.tmp))continue;
+            const dist=this.tmp.applyMatrix4(group.matrix).distanceToSquared(o);
+            if(dist>best+1e-6)continue;
+            best=dist;
+            this.shapeHit={room,index};
+            this.hover={index:room,light:false};
+            hit=this.at.copy(this.tmp);
+          }
+        }
+      }
       // The editor icons have a fixed screen size even at tabletop scale.
       const radius=Math.max(.3,Math.min(4,.012/this.model.scale.x));
       for (let i = 0; i < this.bulbs.length; i++) {
@@ -1653,7 +1704,7 @@ export class Blockout {
       if(!this.pick||!this.selectedBlock)return false;
       const i=this.pick.index;
       const target=this.hover?.index===i&&!this.hover.light?touched(this.selectedBlock,at,this.wallAt(i,at)):undefined;
-      return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp);
+      return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp,this.aimDir);
     }
     if(this.tool==="select" && this.fitOpening){
       const fit=this.fitOpening;this.fitOpening=undefined;
@@ -1670,6 +1721,15 @@ export class Blockout {
       return true;
     }
     if (this.tool === "select") {
+      if(this.shapeHit&&!this.hover?.light){
+        const {room,index}=this.shapeHit;
+        this.pick={index:room,light:false};
+        this.wallTarget=this.contactFace=undefined;
+        this.penFace.select(this.state.blocks[room],room,index,at);
+        this.highlight();
+        return true;
+      }
+      this.penFace.cancel();
       const selected = this.selectedBlock;
       const hit = this.hover;
       this.contactFace = hit && !hit.light ? {
@@ -2104,7 +2164,7 @@ export class Blockout {
     this.boxes.instanceMatrix.needsUpdate = true;
   }
   overlays() {
-    return [this.lightGuides.group,this.pondFill,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
+    return [this.penFace.mesh,this.lightGuides.group,this.pondFill,this.stroke,this.alignment.mesh,this.preview.mesh, this.handles.mesh, this.ghost, this.opening, this.threshold, this.pane, this.outline];
   }
   cancel() {
     this.penFace.cancel();
@@ -2208,8 +2268,13 @@ export class Blockout {
   highlight() {
     this.selectLightGuide();
     const b = this.selectedBlock;
+    this.penFace.sync(b,this.pick?.index);
     this.handleSetup();
     this.stroke.visible=false;
+    if(this.penFace.selected){
+      this.handles.mesh.visible=this.outline.visible=this.opening.visible=this.pane.visible=this.threshold.visible=false;
+      return;
+    }
     if (b?.sketch) {
       this.showOpening();
       this.highlightWall(b);
@@ -2228,8 +2293,16 @@ export class Blockout {
   }
   finishDrag(after = 0, gradeSoil = false) {
     if(this.penFace.drawing){
+      const selected=this.penFace.selected;
       const s=this.penFace.release(this.state);
-      return s===this.state?s:layout(s,this.halfExtent,this.maxHeightM>24);
+      if(s===this.state)return s;
+      try{return layout(s,this.halfExtent,this.maxHeightM>24);}
+      catch(e){
+        this.penFace.cancel();
+        if(selected)this.penFace.select(this.state.blocks[selected.room],selected.room,selected.index);
+        this.highlight();
+        throw e;
+      }
     }
     if(this.rockDrag){
       const move=this.rockDrag, rock=this.pickedRock;

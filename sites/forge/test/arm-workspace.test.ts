@@ -161,15 +161,16 @@ it("fits the cabin plan, drawing tools and eight room looks before scrolling", (
   const f = { panel: "build", editing: true, blockout: { tool: "select", alignment: { mode: "Magnet" },state,pick:{index:0},selectedBlock:state.blocks[0] }, view: { active: false }, previewMode: { mode: "game" } } as unknown as Forge;
   const sheet = armWorkspace(f, false, "skins");
   const ids = ["face-0","face-1","face-2","face-3","face-floor","face-ceiling","side-in","side-out","side-both",
-    "draw-Rectangle","draw-Outline","look-plaster","look-painted-wood","look-bare-wood","look-brick","look-concrete","look-tile","look-stone","look-metal"];
+    "look-plaster","look-painted-wood","look-bare-wood","look-brick","look-concrete","look-tile","look-stone","look-metal"];
   const items = ids.map(id => ({ id: "fg-skin-" + id, label: id, picture: /^look/.test(id) ? () => ({}) : undefined }));
+  items.unshift({id:"fg-wrist-draw",label:"Draw & pull ›",picture:undefined},{id:"fg-wrist-pieces",label:"Pieces ›",picture:undefined});
   const drawImage = vi.fn();
   const g = new Proxy({ drawImage, measureText: () => ({ width: 10 }) },
     { get: (o, k) => Reflect.get(o, k) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
   vi.stubGlobal("Path2D", class {});
   try {
     const { rows, viewport } = sheet.draw(g, { items } as unknown as UiSectionView, "", 0, () => ({ left: 0, wide: 1 }));
-    expect(rows).toHaveLength(ids.length);
+    expect(rows).toHaveLength(items.length);
     expect(drawImage).toHaveBeenCalledTimes(8);
     for (const [i, a] of rows.entries()) {
       expect(a.y + a.h).toBeLessThanOrEqual(viewport.y + viewport.h);

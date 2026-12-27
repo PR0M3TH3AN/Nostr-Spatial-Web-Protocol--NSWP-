@@ -48,8 +48,14 @@ it("drops the pending outline on cancel",()=>{
   expect(b.penFace.mode).toBeUndefined();
   expect(b.state.blocks[0].cuts).toHaveLength(4);
 });
-it("lets go outside without an edit",()=>{
+it("keeps pulling past the edge of a wall",()=>{
   const {b,aim,draw}=cabin();draw();
+  b.begin(aim(-2.5,1.6));b.move(aim(-2.5,3.6));
+  expect(b.penFace.body.visible).toBe(true);
+  expect(b.finishDrag().blocks[0].cuts!.at(-1)?.depth).toBeGreaterThan(1900);
+});
+it("lets go outside during the outline without an edit",()=>{
+  const {b,aim}=cabin();
   b.begin(aim(-2.5,1.6));b.move(aim(1,1));
   expect(b.finishDrag()).toBe(b.state);
   expect(b.penFace.mesh.visible).toBe(false);
@@ -73,4 +79,43 @@ it.each(["floor","ceiling"] as const)("draws directly on the cabin %s",on=>{
   expect(b.begin(hit(-2,-2.5))).toBe(true);
   b.move(hit(-2,-2.5+b.screenUp.z*.25));
   expect(b.finishDrag().blocks[0].cuts!.at(-1)).toMatchObject({on,depth:250,points:[[2300,2100],[3700,2100],[3700,2900],[2300,2900]]});
+});
+it("selects the finished niche, moves it, resizes an edge and pulls again",()=>{
+  const {b,aim}=cabin();b.penFace.cancel();
+  const first=b.state.blocks[0].cuts!;
+  expect(b.begin(aim(-3.75,1.5))).toBe(true);
+  expect(b.finishDrag()).toBe(b.state);
+  expect(b.penFace.selected?.index).toBe(0);
+  expect(b.dimensions).toContain("1.2 × 0.95 m");
+  b.begin(aim(-3.75,1.5));b.move(aim(-3.75,1.75));
+  b.apply(b.finishDrag());
+  expect(b.state.blocks[0].cuts!.slice(1)).toEqual(first.slice(1));
+  expect(b.state.blocks[0].cuts![0].points[0]).toEqual([650,1200]);
+  b.begin(aim(-3.75,2.24));b.move(aim(-3.75,2.44));b.apply(b.finishDrag());
+  expect(b.state.blocks[0].cuts![0].points[2]).toEqual([1850,2350]);
+  expect(b.penFace.selected?.index).toBe(0);
+  b.penFace.pull();
+  b.begin(aim(-3.75,1.5));b.move(aim(-3.75,1.6));
+  expect(b.finishDrag().blocks[0].cuts![0].depth).toBe(-50);
+});
+it("can choose the empty space of a through cut",()=>{
+  const {b,aim,draw}=cabin();draw();
+  b.begin(aim(-2.5,1.6));b.move(aim(-2.5,1));b.apply(b.finishDrag());
+  b.penFace.cancel();
+  b.begin(aim(-2.5,1.6));
+  expect(b.penFace.selected?.index).toBe(4);
+});
+it("pulls along the projected normal when seen from the side",()=>{
+  const {b,aim,draw}=cabin();draw();
+  const eye=new Vector3(-2,1.6,-.6);
+  const pick=(z:number)=>b.aim(eye,new Vector3(-4.8,1.6,z).sub(eye).normalize(),null,false)!;
+  b.begin(pick(-2.5));b.move(pick(-2.9));
+  expect(b.finishDrag().blocks[0].cuts!.at(-1)!.depth).toBeGreaterThan(0);
+});
+it("keeps the original shape after a move would cut across its shelf",()=>{
+  const {b,aim}=cabin();b.penFace.cancel();
+  b.begin(aim(-3.75,1.5));b.move(aim(-3.75,1.25));
+  expect(()=>b.finishDrag()).toThrow(/apart/);
+  expect(b.penFace.selected?.index).toBe(0);
+  expect(b.penFace.selected?.cut.points[0]).toEqual([650,950]);
 });

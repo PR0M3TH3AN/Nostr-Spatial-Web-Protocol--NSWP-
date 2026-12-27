@@ -1,3 +1,4 @@
+import {fitRoom,type Fitting,type Run} from "./fittings.js";
 import {shapeRoom} from "./face-cuts.js";
 import { entrance, fitted, readEntrance, stairWidth, standardDoor } from "./openings.js";
 import { inn, stairClearance } from "./inn.js";
@@ -8,6 +9,8 @@ import { faces, pieces, stairCount, type Block, type Studio, type Face } from ".
 import { seam, sockets, opposite, type Sockets } from "./joints.js";
 
 export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
+  fitting?: Fitting;
+  slide?: number;
   support?: boolean;
   accent?: boolean;
   detail?: boolean;
@@ -20,12 +23,17 @@ export const MAX_PARTS = 80;
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
-  if(b.cuts)return shapeRoom(b,architecture({...b,cuts:undefined},cuts),MAX_PARTS);
+  const runs:Run[]=[];
+  const shell=roomParts(b,cuts,runs);
+  const parts=b.cuts?shapeRoom(b,shell,MAX_PARTS):shell;
+  return b.fittings?fitRoom(b,runs,parts,MAX_PARTS):parts;
+}
+function roomParts(b:Block,cuts:Sockets,runs:Run[]){
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
-  if (!b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+  if (!b.fittings && !b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
   const style = roomStyle(b);
@@ -55,6 +63,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     const manual=fitted(b,side,width,t+250,linked);
     const bays=manual??(passage||b.windows?[{center,width:passage?door.width:Math.min(style.window,span-600),
       sill:passage?0:style.sill,head:passage?door.height:style.head}]:[]);
+    if(b.fittings)runs.push({side,bays,linked});
     let cursor=inset;
     for (const [i,bay] of bays.entries()) {
       const {width:opening,sill,head,center}=bay;
@@ -278,6 +287,7 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.gone;
   delete wing.skins;
   delete wing.cuts;
+  delete wing.fittings;
   delete wing.doorWidth;
   delete wing.doorHeight;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}
