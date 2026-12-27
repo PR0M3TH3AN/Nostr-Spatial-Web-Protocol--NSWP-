@@ -3,7 +3,7 @@
  * alone. Each is the form that is sent (core `SpatialComment`) and nothing else, read again as strictly as a
  * stranger's when it is taken out. One is written down as soon as it has a mark, so a closed tab loses nothing.
  */
-import { cleanLine, COMMENT_TO_SESSION, isCommentId, readSpatialComment, type SpatialComment } from "@nswp/core";
+import { cleanLine, COMMENT_TO_SESSION, isCommentId, readSpatialComment, SESSION_KINDS, type SpatialComment } from "@nswp/core";
 import type { CommentWent } from "./comment-choice.js";
 import { COMMENT_BOOK } from "./comment-row.js";
 
@@ -78,9 +78,11 @@ export function createCommentBook(place: string, store: CommentStore | null): Co
   const takeWent = (): Map<string, CommentWent> => {
     const out = new Map<string, CommentWent>();
     try {
-      for (const [id, to] of Object.entries(JSON.parse(store?.getItem(wentKey) ?? "{}") as Record<string, { name?: unknown; off?: unknown } | null>)) {
+      for (const [id, to] of Object.entries(JSON.parse(store?.getItem(wentKey) ?? "{}") as Record<string, { name?: unknown; off?: unknown; kind?: unknown; computer?: unknown } | null>)) {
         const name = cleanLine(to?.name, COMMENT_TO_SESSION.name);
-        if (isCommentId(id) && name && out.size < COMMENT_BOOK.most) out.set(id, { name, ...(to?.off === true ? { off: true as const } : {}) });
+        const kind = SESSION_KINDS.find((k) => k === to?.kind);
+        const computer = cleanLine(to?.computer, COMMENT_TO_SESSION.name);
+        if (isCommentId(id) && name && out.size < COMMENT_BOOK.most) out.set(id, { name, ...(kind ? { kind } : {}), ...(computer ? { computer } : {}), ...(to?.off === true ? { off: true as const } : {}) });
       }
     } catch {
       /* nothing of it can be read: those pins are comments not sent, and the signer still knows their ids */

@@ -19,7 +19,7 @@ import { hasEventShape, isHex64 } from "./event.js";
 import { cleanVr, cleanVrFile, readVrConfirm, readVrWallet, VR_CONFIRM, type VrConfirm, type VrFile, type VrPart, type VrWallet } from "./vr-way.js";
 import { cleanAbout, cleanPicture } from "./pass.js";
 import { cleanSlot, fitsInSave } from "./save.js";
-import { COMMENT_SESSION_REFUSALS, COMMENT_TO_SESSION, isCommentId, isCommentSession, readCommentSessions, readCommentStanding, type CommentSessionRefusal, type CommentSessions, type CommentStanding } from "./comment-to-session.js";
+import { COMMENT_SESSION_REFUSALS, COMMENT_TO_SESSION, isCommentId, isCommentSession, readCommentSessions, readCommentStanding, SESSION_KINDS, type CommentSessionRefusal, type CommentSessions, type CommentStanding, type SessionKind } from "./comment-to-session.js";
 import { readSpatialComment, type SpatialComment } from "./spatial-comment.js";
 import { cleanMessage, cleanRead, type Message, type SealedMessage } from "./message.js";
 import { cleanChallenge, cleanSessionsText, type SessionsRumor } from "./sessions.js";
@@ -362,10 +362,12 @@ export type SignerRequest =
    * comment's and not the press's: the same one never arrives twice. `build` is leave to build here, given with it at the
    * person's own press: read here as it came, and by the signer whole (`readCommentBuild`), which refuses a wrong one.
    * `start` with `agentsAllow`: that this world may start a session for a comment too (`CommentStart.ask`).
+   * `check` with `agents`: look again whether that agent can be started, at the person's press on "Try again" and no other time.
+   * `after`, with a comment that starts a session: the one it goes on from (`CommentStart.after`), at their press for that.
    */
-  | { t: "agents"; id: string }
+  | { t: "agents"; id: string; check?: SessionKind }
   | { t: "agentsAllow"; id: string; start?: true }
-  | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number; build?: unknown }
+  | { t: "agentsSend"; id: string; to: string; comment: SpatialComment; points?: number; build?: unknown; after?: string }
   | { t: "agentsComments"; id: string; ids: string[] };
 
 /**
@@ -589,11 +591,12 @@ export function readSignerRequest(data: unknown): SignerRequest | null {
   if ((d.t as string).startsWith("own-")) return readOwnFilesRequest(d, d.id);
   if (d.t === "sessionsOpen" && hasEventShape(d.event)) return { t: "sessionsOpen", id: d.id, event: d.event };
   if (d.t === "relayPublish" && hasEventShape(d.event)) return { t: "relayPublish", id: d.id, event: d.event };
-  if (d.t === "agents") return { t: "agents", id: d.id };
+  if (d.t === "agents") return { t: "agents", id: d.id, ...(SESSION_KINDS.includes(d.check as SessionKind) ? { check: d.check as SessionKind } : {}) };
   if (d.t === "agentsAllow") return { t: "agentsAllow", id: d.id, ...(d.start === true ? { start: true as const } : {}) };
-  if (d.t === "agentsSend" && isCommentSession(d.to)) {
+  // An `after` that is no session's handle is never dropped in silence: the new session wouldn't know what they were promised.
+  if (d.t === "agentsSend" && isCommentSession(d.to) && (d.after === undefined || isCommentSession(d.after))) {
     const comment = readSpatialComment(d.comment);
-    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}), ...(d.build !== undefined ? { build: d.build } : {}) };
+    return comment && { t: "agentsSend", id: d.id, to: d.to, comment, ...(Number.isSafeInteger(d.points) && (d.points as number) > 0 ? { points: d.points as number } : {}), ...(d.build !== undefined ? { build: d.build } : {}), ...(d.after !== undefined ? { after: d.after as string } : {}) };
   }
   if (d.t === "agentsComments" && Array.isArray(d.ids) && d.ids.length <= COMMENT_TO_SESSION.asked && d.ids.every(isCommentId)) return { t: "agentsComments", id: d.id, ids: d.ids };
   if (d.t === "follow" && (d.list === null || (d.list && typeof d.list === "object")) && isHex64(d.add) !== isHex64(d.remove)) {

@@ -30,7 +30,7 @@ import { createMenuAim, holdHands, MENU_AIM, type MenuAim } from "./menu-aim.js"
 import { freeMouseForTool } from "./mouse-free.js";
 import type { RayHit } from "./press-pointer.js";
 import { askWorldSigner } from "./signer-ask.js";
-import { COMMENT_CHOICE, COMMENT_CHOICE_SAYS, commentStandingSaid, createCommentChoice, type CommentChoice, type CommentResult } from "./comment-choice.js";
+import { COMMENT_CHOICE, COMMENT_CHOICE_SAYS, commentStandingSaid, commentWent, createCommentChoice, type CommentChoice, type CommentResult } from "./comment-choice.js";
 import type { CommentSessionsLine } from "./signer.js";
 import { outOfVr, windowsShownInVr } from "./ui/vr-aside.js";
 import { commentGoesUp, sendCommentToAgents, type CommentSent } from "./spatial-comment.js";
@@ -502,7 +502,7 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   let choiceMade: CommentChoice | null = null;
   let stopSigner: (() => void) | null = null;
   /** Where those sent stand, as last heard: what has been said once isn't said again. */
-  const stands = new Map<string, CommentStanding["step"]>();
+  const stands = new Map<string, Omit<CommentStanding, "id">>();
   const quiet = new Map<string, ReturnType<typeof setTimeout>>();
   /** Only in a world of its own: inside a client, that client has the say on who gets it. */
   const lineNow = o.toSession === false ? () => null : o.line ?? (() => (o.send || commentGoesUp() ? null : worldSigner().commentLine));
@@ -545,12 +545,15 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
   };
   const isUp = (id: string) => stage === "sent" && hand?.id === id;
   /** What became of one that was sent: its pin goes once a session has it, and it is a comment not sent again where nothing went. */
-  const stood = ({ id, step }: CommentStanding, pressed = false) => {
+  const stood = ({ id, ...now }: CommentStanding, pressed = false) => {
+    const { step } = now;
     const to = book().went(id);
     if (!to) return;
-    const news = stands.get(id) !== step;
-    stands.set(id, step);
-    const line = commentStandingSaid(step, to);
+    // It can wait on for another reason, and that is news as well.
+    const was = stands.get(id);
+    const news = was?.step !== step || was.why !== now.why || was.until !== now.until || was.kept !== now.kept;
+    stands.set(id, now);
+    const line = commentStandingSaid(step, to, false, now);
     if (step === "given") {
       book().remove(id);
       if (hand?.id === id) putAway();
@@ -650,16 +653,16 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       return refresh();
     }
     if (hand?.id === c.id) putAway();
-    book().setWent(c.id, { name: to.name, ...(to.off ? { off: true as const } : {}) });
+    book().setWent(c.id, commentWent(to));
     stands.delete(c.id);
     draw();
-    stood({ id: c.id, step: sent.step }, true);
+    stood({ id: c.id, step: sent.step, ...(sent.why ? { why: sent.why } : {}), ...(sent.until ? { until: sent.until } : {}), ...(sent.kept ? { kept: true as const } : {}) }, true);
     if (sent.step !== "sent" || to.off) return;
     quiet.set(
       c.id,
       setTimeout(() => {
         quiet.delete(c.id);
-        if (!gone && stands.get(c.id) === "sent" && book().went(c.id)) controls.say(COMMENT_CHOICE_SAYS.quiet);
+        if (!gone && stands.get(c.id)?.step === "sent" && book().went(c.id)) controls.say(COMMENT_CHOICE_SAYS.quiet);
       }, COMMENT_CHOICE.quietMs),
     );
   };
@@ -699,13 +702,15 @@ export function addCommentTool(controls: Controls, o: CommentToolOptions): Comme
       };
     }
     if (stage === "sent") {
-      const step = hand ? (stands.get(hand.id) ?? "sent") : "sent";
+      const at = hand ? stands.get(hand.id) : undefined;
+      const step = at?.step ?? "sent";
       const to = hand && book().went(hand.id);
       return {
         title: W.sentOne(hand?.text ?? ""),
-        note: to ? commentStandingSaid(step, to, !!hand && !quiet.has(hand.id)) : "",
+        note: to ? commentStandingSaid(step, to, !!hand && !quiet.has(hand.id), at) : "",
         buttons: [
-          ...(step === "unsure" ? [{ id: "again", label: "Send again", icon: "chat" } satisfies CommentButton] : []),
+          // One that was found in the chat would stand there twice.
+          ...(step === "unsure" && !at?.kept ? [{ id: "again", label: "Send again", icon: "chat" } satisfies CommentButton] : []),
           { id: "unpin", label: "Take the pin away", icon: "exit", careful: true },
           { id: "close", label: "Close", icon: "check", main: true },
         ],

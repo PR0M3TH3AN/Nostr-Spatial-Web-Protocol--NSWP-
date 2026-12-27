@@ -21,7 +21,7 @@
 //      stays until the session has it. In the made-up headset no window is ever asked for: the board names the phone, and
 //      the next press finds the yes. With no computer on the list, nothing is said of one before a press.
 //   7. The tool is a file of its own, which comes after the first picture (comment-row.ts): left alone, the page fetches it
-//      by itself, and not before the world has drawn a while; pressed at once, the row says so and the pen comes out; the
+//      by itself, and not before the world has drawn a while; pressed at once, the pen comes out; the
 //      file broken off once, the row says so, and the next press brings it.
 //
 // Real: the Gallery as built, its kit and its own content rules, Chrome, every press by mouse, finger, key or trigger.

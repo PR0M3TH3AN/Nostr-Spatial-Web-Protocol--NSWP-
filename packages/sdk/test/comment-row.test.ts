@@ -5,7 +5,7 @@ import { build } from "esbuild";
 import type * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCommentBook } from "../src/comment-book.js";
-import { addCommentRows, COMMENT_BOOK, COMMENT_PRESS_MS, COMMENT_ROW_SAYS, type CommentRows } from "../src/comment-row.js";
+import { addCommentRows, COMMENT_BOOK, COMMENT_PRESS_MS, COMMENT_SLOW_MS, COMMENT_ROW_SAYS, type CommentRows } from "../src/comment-row.js";
 import { COMMENT_TOOL_WORDS, type CommentTool, type CommentToolOptions } from "../src/comment-tool.js";
 import { createControls, type Controls } from "../src/ui/model.js";
 
@@ -96,9 +96,19 @@ describe("the comments' rows before their tool has come", () => {
     expect(row("comments-waiting")).toBeUndefined();
   });
 
+  it("a file that comes at once is answered by the card alone, with no word of loading, then or later", async () => {
+    add();
+    await press("comment");
+    await loads[0]!.ok();
+    await new Promise((ok) => setTimeout(ok, COMMENT_SLOW_MS + 50));
+    expect([said, told]).toEqual([[], ["made", "start"]]);
+  });
+
   it("a press before it has come isn't lost: it says so, the menu stays, and the pen comes out with it", async () => {
     add();
     await press("comment");
+    expect(said).toEqual([]);
+    await new Promise((ok) => setTimeout(ok, COMMENT_SLOW_MS + 50));
     expect([said, signals.includes("closeMenu"), told, loads.length]).toEqual([[COMMENT_ROW_SAYS.coming], false, [], 1]);
     await press("comment");
     expect(loads).toHaveLength(1);

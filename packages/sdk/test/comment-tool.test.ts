@@ -1160,7 +1160,7 @@ describe("straight to a session of theirs", () => {
       const { c } = choiceOf(l);
       await c.look();
       expect([c.targets, c.chosen]).toEqual([[], null]);
-      expect(c.starts).toEqual([{ id: handle(90), name: "New chat that can build", computer: "Desktop", off: false, detail: "Claude · Desktop", starts: true }]);
+      expect(c.starts).toEqual([{ id: handle(90), name: "New chat that can build", kind: "claude", computer: "Desktop", off: false, detail: "Claude · Desktop", starts: true }]);
       l.got = list([1, "Forge", 9]);
       await c.look();
       expect([c.starts, c.chosen?.name]).toEqual([[], "Forge"]);
@@ -1319,9 +1319,9 @@ describe("straight to a session of theirs", () => {
       expect([t.c.state, t.c.targets, t.c.starts]).toEqual(["ask", [], []]);
     });
 
-    it("a reason changes nothing in what is said of a comment to a session that is there", () => {
+    it("many at once is said of a comment only where that is the reason", () => {
       const to = { name: "Forge" };
-      expect(commentStandingSaid("limited", to, false, "many")).toBe(commentStandingSaid("limited", to));
+      expect([commentStandingSaid("limited", to, false, "many"), commentStandingSaid("limited", to)]).toEqual([COMMENT_CHOICE_SAYS.limited, COMMENT_CHOICE_SAYS.cantTake]);
     });
 
     it("whoever they chose meanwhile stays", async () => {

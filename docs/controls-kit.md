@@ -1397,12 +1397,23 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
 - `starts` holds the new sessions their computers can start, a row each, apart from `targets`: show them only where a person would
   want one, as where they can build. `choose` one and `send` as with any other. After that nobody is chosen until the new session
   stands in the list, and then that is: the kit asks about that one by itself. Keep `starts: true` in what you write down of
-  the comment, and give it to `commentStandingSaid`, whose sentences are others then (hand it the standing's `why` too). Leave to build can go with that first comment, from one press on a button that says both,
+  the comment, and give it to `commentStandingSaid`, whose sentences are others then. Leave to build can go with that first comment, from one press on a button that says both,
   like "Send, and let Claude build here". The kit's own card shows none of them.
 - `ask: true` on one of `starts`: they are asked once whether this world may start a chat. Call `allow({ start: true })` straight
   from the press that is to start it, and `send` once that is true: the list has been read again by then. A `send` before is refused with
   `not-allowed`, and the list stays as it is. In a headset that shows no window, offer to leave VR and allow it there (`outOfVr`, from that press),
   and keep the comment meanwhile; their phone is the second way (`COMMENT_CHOICE_SAYS.onPhone`).
+- `builders(here)` gives the rows of who can build in your world, by one rule for every world: `top`, one for each agent and so two at
+  most, the one who built here last first; `others`, new ones for "On another computer" below; and `not`, an agent that has no row, with
+  `said`, why. `here` tells whether a world is yours. Where `not` has `again`, a button "Try again" calls `look(true, { check: kind })`.
+- `commentSpent(target)`, asked at each drawing, says for a row that the agent's allowance is used up. Make the row wait only where `wait`
+  is true. Without an hour it is said, and the press stays: they may have bought more since.
+- `goesOn(sessionId)` holds the new sessions that can go on from that one, told what was said there last. Send with
+  `send(comment, build, { after: sessionId })`, **only from a press on a button that says so**. Where it is empty there is no such button, and
+  a new session knows nothing of the one before: don't say that it does.
+- `why`, `until` and `kept` in a result or a standing say why a comment stands where it does. Give `commentStandingSaid` the whole
+  standing, and what `commentWent(target)` gave you when it went (`kind` and `computer`, kept with the name): some sentences name the agent and
+  its computer. The reason can change while the step stays, so compare both.
 - `buildsIn` of a target is the world it was started for, `{ site, name, id?, address? }`: where that is yours, offer it before a new one.
 - `send(comment, build)` gives the session leave to build in your world along with the comment
   ([NSWP-19](../protocol/19-spatial-comments.md), "Leave to build"). **Call it so only from the person's own press for that**, on
@@ -1411,8 +1422,8 @@ the Forge (`https://forge.bitblocks.network`) and no other world today. Everywhe
   `onChange`, where one left out means `false`. `refused: "build"` means it was wrong or over and the comment didn't go: make a new
   one at their next press.
 
-A page with a card of its own takes these from `nswp-sdk/comments` (`createCommentChoice`, `COMMENT_CHOICE_SAYS`, `sendCommentToAgents`,
-`addCommentTool`). They are then in that page's first files.
+A page with a card of its own takes these from `nswp-sdk/comments` (`createCommentChoice`, `COMMENT_CHOICE_SAYS`, `commentStandingSaid`, `commentWent`, `commentSpent`,
+`sendCommentToAgents`, `addCommentTool`). They are then in that page's first files.
 
 It draws one mesh, and nothing with no comments. A world is told nothing and need do nothing. Its options:
 
@@ -1433,7 +1444,7 @@ taken the session. One that reads the trigger off the gamepad each frame still s
 **It comes after the first picture.** The two rows are there from the start; the tool behind them is a file of its own, which the kit
 fetches quietly once the page has loaded and the world has drawn in peace for two seconds (packages/sdk/src/late.ts). With comments
 waiting it is fetched as soon as the world draws, since their pins come with it. A press before that isn't lost: the row says
-"One moment, it's loading…" and the pen comes out as the file arrives. A file that failed is asked for again at the next press.
+"One moment, it's loading…" where that takes more than a moment, and the pen comes out as the file arrives. A file that failed is asked for again at the next press.
 A world that knows better when it is ready, for example one that loads its ground after its first picture, says so:
 
 ```js
