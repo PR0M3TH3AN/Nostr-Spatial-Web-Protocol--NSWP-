@@ -7,3 +7,6 @@ export * from "./pick.js";
 export * from "./surface.js";
 export * from "./session.js";
 export * from "./crossings.js";
+export * from "./weights.js";
+export * from "./loft.js";
+export * from "./transfer.js";

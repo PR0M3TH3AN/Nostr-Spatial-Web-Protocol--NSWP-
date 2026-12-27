@@ -1,3 +1,5 @@
+import { transferNormals } from "./transfer.js";
+import { bind, type Span, type WeightStep } from "./weights.js";
 // A desk in a worker. Keep the version tree and pick index on that side.
 // Only a successful run changes the picking target. A preview is disposable.
 import { crossings } from "./crossings.js";
@@ -11,6 +13,8 @@ import { PickIndex, type PickMode } from "./pick.js";
 import { surface } from "./surface.js";
 
 export type Request =
+  | ["transfer", Command[], number, number?]
+  | ["weights", number, Span[], WeightStep[]]
   | ["open", Part]
   | ["run" | "preview", Command[]]
   | ["drag", Command[]]
@@ -29,6 +33,15 @@ export class MeshSession {
   request(request: Request) {
     const d = this.desk;
     switch (request[0]) {
+      case "transfer":
+        return transferNormals(
+          evaluate(new MeshDesk().preview(request[1])),
+          evaluate(d.state),
+          request[2],
+          request[3],
+        );
+      case "weights":
+        return { buffers: bind(d.state, request[1], request[2], request[3]) };
       case "open": {
         const next = openPart(request[1]);
         this.desk = next;

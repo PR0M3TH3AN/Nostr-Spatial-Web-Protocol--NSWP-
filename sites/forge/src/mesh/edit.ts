@@ -1,3 +1,5 @@
+import { boolean, type BooleanOp } from "./boolean.js";
+import { sew, type Sew } from "./sew.js";
 import {
   add,
   copy,
@@ -39,8 +41,14 @@ import { brush, type Stroke } from "./brush.js";
 import { slide, detach, recalculate, grid } from "./seams.js";
 import { checkedModifier, evaluate } from "./modifiers.js";
 
+import { loft, wrap, type Loft } from "./loft.js";
 export type Section = [number, V, V];
 export type Command =
+  | ["part", string, Command[]]
+  | BooleanOp
+  | Sew
+  | Loft
+  | ["wrap", string, number, number]
   | ["snapTo", number | V]
   | ["brush", Stroke]
   | ["shape", number, Section[]]
@@ -72,6 +80,11 @@ export type Command =
   | ["modifier", Modifier]
   | ["replace", number, Modifier | null];
 const arity: Record<Command[0], number[]> = {
+  boolean: [4],
+  sew: [3, 5],
+  part: [3],
+  loft: [4, 5],
+  wrap: [4],
   slide: [3],
   split: [1],
   recalculate: [1],
@@ -473,6 +486,54 @@ function step(m: Mesh, c: Command) {
     case "brush":
       brush(m, c[1]);
       break;
+    case "part": {
+      const prefix = label(c[1]);
+      need(
+        Array.isArray(c[2]) && c[2].length <= 1024 && c[2].every((x) => Array.isArray(x) && x[0] !== "part"),
+        "Use one level of parts",
+      );
+      const part = evaluate(new MeshDesk().preview(c[2]));
+      const ids = part.points.map((p) => (p ? point(m, p) : -1));
+      const faceIds = part.faces.map((f) =>
+        f
+          ? face(
+              m,
+              f.v.map((i) => ids[i]),
+              f,
+            )
+          : -1,
+      );
+      const remap = (e: number) => {
+        const [a, b] = ends(e);
+        return edge(ids[a], ids[b]);
+      };
+      for (const [e, w] of part.creases) m.creases.set(remap(e), w);
+      for (const [i, v] of part.tint) m.tint.set(ids[i], v);
+      for (const [key, g] of part.groups) {
+        const name = label(prefix + "/" + key);
+        need(!m.groups.has(name), "Duplicate part group");
+        m.groups.set(name, {
+          kind: g.kind,
+          ids: g.ids.map((i) => (g.kind === "point" ? ids[i] : g.kind === "face" ? faceIds[i] : remap(i))),
+        });
+      }
+      m.selection = { kind: "face", ids: faceIds.filter((i) => i >= 0) };
+      need(!m.groups.has(prefix) && m.groups.size < 128, "Use a fresh part name and at most 128 groups");
+      m.groups.set(prefix, m.selection);
+      break;
+    }
+    case "boolean":
+      boolean(m, c);
+      break;
+    case "sew":
+      sew(m, c);
+      break;
+    case "loft":
+      loft(m, c);
+      break;
+    case "wrap":
+      wrap(m, c[1], c[2], c[3]);
+      break;
     case "shape":
       shape(m, c[1], c[2]);
       break;
@@ -665,6 +726,10 @@ export class MeshDesk {
   }
   private execute(commands: Command[], log?: string[]) {
     need(Array.isArray(commands) && commands.length > 0 && commands.length <= 1024, "Use 1–1,024 commands");
+    need(
+      commands.reduce((n, c) => n + (c?.[0] === "part" ? c[2]?.length : 1), 0) <= 1024,
+      "Use at most 1024 steps including parts",
+    );
     const m = copy(this.current);
     for (const [i, c] of commands.entries()) {
       const n = m.points.length,

@@ -1,6 +1,6 @@
-# Studio mesh desk · round one
+# Studio mesh desk · round two
 
-Round one contract for the controls session. Import from
+Shared contract for the controls session. Import from
 `sites/forge/src/mesh/index.ts`. Millimetres, Y up, degrees, RGB hex integers.
 Keep a MeshDesk per edited part, separate from the unchanged Studio model.
 No persistence or format 39 yet. Work on the cage. Display the result of
@@ -249,3 +249,121 @@ A drag never rebuilds the evaluated surface or changes history.
 * `["open",part]` starts a fresh worker desk from one Box or Plane in
   an already checked Studio model. This replaces the worker's current
   history. Keep one worker or desk per active part and preserve the original.
+
+## Round two · edit a character
+
+`recipe("head" | "villager" | "dog", tier)` from `figure-recipe.ts` returns
+the JSON-compatible geometry commands. Tier 0 is near, 1 middle, 2 far.
+Run the list on an empty desk. For a single history entry use one run.
+To step through construction run one command at a time. The driver
+`figure-index.ts` is only needed to produce a drawable character.
+Forward is **+Z**, up +Y, character left +X. The walker uses metres.
+The modelling tools and the weight brush below use **millimetres**.
+
+### New geometry commands
+
+| Tuple | What the controls should do |
+|---|---|
+| `["loft",axis,n,stations,power?]` | Join 2–256 elliptical sections with n quads per strip and close both ends. n is 3–96. Selects all new faces. |
+| `["part",name,commands]` | Run an isolated local recipe, evaluate its modifiers, append the editable result and select it. Names become name/group. The entire result also takes name. One level of parts. Maximum 1,024 steps counting part contents, 128 groups, 64 characters per final name. |
+| `["sew",endA,endB]` | Remove two distinct caps and bridge them at the least total squared span over cyclic alignments. Equal loops make quads. Unequal loops also make triangles. |
+| `["sew",trunk,branchA,branchB,k]` | Fork a trunk onto two parallel matching branches. Join the nearest k inner edges on each branch, then bridge the remaining rim to the trunk. k is 1 to branch count minus 2. |
+| `["wrap",target,gap,reach]` | Project selected points onto the nearest face of a named target face group within reach. Shared target points stay pinned. Gap in mm follows the displacement toward the source. Negative crosses the target. Reach .001–100000. |
+| `["boolean",mode,left,right]` | Replace two disjoint named sets of closed outward faces with their join, cut (left minus right) or intersect. Mode is a string. Selects the output. A disjoint intersection is empty. |
+
+A loft station is `[x,y,z,radiusA,radiusB,twistDegrees?,tiltDegrees?]`.
+Both radii must be positive and at least .001 mm. The two angles default
+to zero. On axes 0, 1, 2 the radius pairs are YZ, XZ, XY. Axis 1's second
+basis direction is −Z. Use a monotonic sequence on fixed axes. For a sweep,
+choose `"rail"` to follow the tangent. Avoid coincident centres and sudden
+reversals. Twist rotates the frame around the tangent. Tilt then turns about
+the first radius. Power .25–2, default 1. Lower powers square the section.
+Any scalar without a narrower bound is finite within ±100000.
+
+A sew end is `[group,"first" | "last"]`. Name the whole loft while it is
+selected. The cap is the first or last face in that group. It is consumed.
+The other names keep surviving IDs. Each cap can have up to 256 points.
+The new strip inherits the first cap's finish. Name it separately before
+starting another operation. The older `bridge` works on already open loops.
+Use `slide` with one neighbouring edge as guide and `relax` only on the
+intended selection. Relaxing a whole finger can erase its joints.
+
+```ts
+desk.run([
+  ["loft",1,8,[[0,0,0,18,17],[0,12,0,19,17]]], ["name","rim"],
+  ["loft",1,6,[[0,18,0,20,18],[0,30,0,21,18]]], ["name","tip"],
+  ["sew",["rim","last"],["tip","first"]], ["name","transition"]
+])
+```
+
+Booleans are destructive **within one undoable operation**. They use
+plane partition, join split points along edges and check output edge
+incidence. Max 4,096 input triangles per operand, 512 plane levels and
+4 million partition and edge-search work units. Faces split into planar
+pieces with source face names, finish and interpolated point colour.
+Point and edge groups and creases on replaced geometry are lost. Rebind
+afterward. A thin or numerically ambiguous cut can fail and roll back.
+Use preview on release of a coarse placement. This is not a live modifier.
+Avoid self-intersecting inputs and inspect the result before accepting it.
+
+### Binding and normal transfer
+
+The worker query `["weights",boneCount,spans,steps]` and direct
+`bind(mesh,boneCount,spans,steps)` return byte arrays joint and weight
+indexed by **cage point**, four entries per slot, weights sum to 255
+on live points. The worker wraps them in buffers. Keep the bind recipe
+with the rig. It is a query and does not enter geometry undo. Rerun it
+when topology changes. A span `[joint,start,end,radius]` seeds a distance
+field around a segment, including a point when the ends coincide. Use
+1–32 bones, IDs starting at 0, 1–128 spans, positive radius from .001,
+and up to 512 corrections. The first pass uses inverse fourth-power
+falloff in space. Diffusion uses only connected surface edges. Restrict
+corrections to named clothing groups to keep nearby limbs independent.
+
+| Step | Use |
+|---|---|
+| `["pin",query,joint]` | Rigidly attach all selected points. |
+| `["ramp",query,a,b,centre,axis,halfWidth]` | Replace with a smooth two-bone transition from a to b along axis. |
+| `["fade",query,joint,centre,axis,halfWidth]` | Mix that joint into the existing field across the transition. |
+| `["dab",query,joint,centre,radius,pressure]` | Paint toward one joint with smooth radial falloff and trigger pressure 0–1. |
+| `["diffuse",iterations,reach]` | Smooth along actual edges for 1–12 passes with exponential decay by edge length. |
+| `["reflect",side,pairs]` | Copy matching positions across X from +1 or −1, swapping up to 16 disjoint [a,b] joint pairs. Matching uses coordinates rounded to .0001 mm. Asymmetric points stay untouched. |
+
+Half widths, brush radii and reach are .001–100000 mm. Direction vectors
+must be nonzero. Query is the same selection object as for geometry. The
+final four strongest influences survive. Apply reflection last.
+
+Use `["transfer",detailCommands,reach,strength?]` on the light model's
+worker or `transferNormals(detailMesh,lightMesh,reach,strength)`.
+Both return `{buffers,changed}`. Reach is .001–100000 mm. Strength is
+0–1, default 1. The high mesh supplies the three corner normals at a
+nearest hit. Interpolate by barycentric coordinates and blend into each
+low corner, fading to zero at reach. Skip material mismatches and dot
+products ≤ .35. This preserves the low mesh's topology and uses its
+existing normal attribute. The middle figures use 16 mm and .55.
+There is no image or shader lookup. It cannot preserve a silhouette,
+detail smaller than the spacing of the receiving points or a moving eyelid.
+The count includes accepted samples whose normals already agreed.
+
+### First-time pitfalls and the controls handoff
+
+* Use a named cap or group, never an evaluated triangle ID. After sew,
+  the group's last surviving face is no longer the consumed end.
+* A fixed-axis loft is not a path follower. For an ear folding back over
+  itself switch to rail. Check the side view before increasing sections.
+* Isolate the target for wrap. A nearby sleeve can win a closest-point
+  test over the body underneath. This tool has no collision guarantee.
+* A closed edge check can pass on overlapping layers. Check the silhouette,
+  intersections and a posed turn. Passing an isolated hinge test does not
+  imply that the adjacent garment or the opposite limb clears it.
+* For changing values use full preview against the original version and
+  discard on cancel. Drag's sparse response supports only the earlier
+  list. Run weights and transfer in the worker. Keep the latest request
+  ID per preview. No workbench implementation is required in this module.
+* To prepare for walking, bundle `figure-worker.ts` as a separate module
+  worker, then await `prepareFigure(id, () => new Worker(workerURL,
+  {type:"module"}))` from `figure-index.ts`. The factory must create a
+  fresh dedicated worker. The received arrays stay cached. Call
+  `figure(id)` synchronously after that. A cold direct call builds all
+  levels and can block for hundreds of milliseconds. Unknown IDs return
+  undefined. No worker or figure is started by the ordinary site.
