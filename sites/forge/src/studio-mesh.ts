@@ -247,7 +247,7 @@ function project(g: T.BufferGeometry, p: Part) {
       // The bottom 96 rows hold long grain. The remaining rows hold end grain.
       const end = axis === size.indexOf(Math.max(...size));
       const offset = (p.id * .381966) % 1;
-      if (end) uv.setXY(i, .5 + (offset-.5)*.18 + xyz[u] * .72, .875 + xyz[v] * .17);
+      if (end) uv.setXY(i, .5 + (offset-.5)*.051 + xyz[u] * .72, .875 + xyz[v] * .17);
       else {
         const span = Math.min(.55, size[v] / 450);
         uv.setXY(i, xyz[u] * size[u] / 830 + offset, .375 + span * xyz[v] + (.63-span)*(offset-.5));
@@ -284,7 +284,7 @@ export class Parts {
       let geo = this.shapes.get(p.shape)!;
       const mapped = p.shape === "Box" && (p.finish === "Oak" || p.finish === "Walnut" || p.finish === "Cloth" || p.finish === "Linen" || !!buildingLayer(p.finish));
       const curved = p.edits?.[0][0] === "Mesh" &&
-        ["Glass","Old brass","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
+        ["Glass","Old brass","Steel","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
       if (p.edits || mapped) {
         const key = p.shape + JSON.stringify(p.edits) + (mapped || curved ? JSON.stringify([p.id,p.width,p.height,p.depth,p.finish]) : "");
         active.add(key);

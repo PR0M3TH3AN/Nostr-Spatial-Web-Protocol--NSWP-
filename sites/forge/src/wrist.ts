@@ -81,6 +81,7 @@ export class Wrist {
   workspace() {
     const f = this.f;
     if (!f.inXR || f.playing || this.focused) return;
+    if(f.store?.active && !f.guest?.building)return f.store.sheet();
     return armWorkspace(f, this.root, this.page?.key, this.direct, this.previewOpen);
   }
 
@@ -127,7 +128,7 @@ export class Wrist {
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
       f.closeStudio();
       this.open();
-      if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Kits")
+      if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Store" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
       if (name === "Heightmap") {
         category("terrain","heightmap");
@@ -230,6 +231,7 @@ export class Wrist {
   constructor(private f: Forge) {}
 
   home() {
+    if(this.f.store?.active)this.f.store.close();
     this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;

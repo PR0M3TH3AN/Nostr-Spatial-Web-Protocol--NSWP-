@@ -1,3 +1,4 @@
+import { storeEnabled } from "./store-switch.js";
 import {shapeGuide} from "./shape-guide.js";
 import { roomPlan,drawPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
@@ -201,6 +202,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const leftX = 57;
       panel(leftX, 69, 214, 680);
+      const pitch=storeEnabled?39:42;
       let y = 73;
       for (const [group, keys] of railGroups) {
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
@@ -212,15 +214,15 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             id(key),
             label,
             leftX + 7 + (i % 2) * 101,
-            y + Math.floor(i / 2) * 42,
-            key==="Heightmap"?200:99,
-            40,
+            y + Math.floor(i / 2) * pitch,
+            key==="Heightmap" || key==="Store" ? 200 : 99,
+            pitch-2,
             active === label,
             label,
             true,
           );
         });
-        y += Math.ceil(keys.length / 2) * 42 + 2;
+        y += Math.ceil(keys.length / 2) * pitch + 2;
       }
       // The open middle stays transparent. Controls live on small islands.
       let optionX = 297;

@@ -31,10 +31,12 @@ const portalChoices = readdirSync(announcements).filter(name => name.endsWith(".
 const shooting = process.argv.includes("--before-pictures");
 const framers = [new URL(config.airlock).origin, ...config.trustedClients.map((url) => new URL(url).origin)];
 const trialFittings = process.argv.includes("--fittings");
+const trialStore = trialFittings && process.argv.includes("--store");
 const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const out = trialCuts ? join(root, ".shots", "forge-cuts") : join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+const shelfIndex = trialFittings ? (await import("./store-pictures.mjs")).shelfPictures(out) : {};
 // Same-origin, content-addressed benchmark. Build once, load only on demand.
 // Bundle the pure recipe path so the standard node build needs no TS loader.
 const benchmark=await build({stdin:{resolveDir:dir,contents:
@@ -118,7 +120,7 @@ const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __roomFittings:JSON.stringify(trialFittings), __faceCuts:JSON.stringify(trialCuts), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __roomFittings:JSON.stringify(trialFittings), __faceCuts:JSON.stringify(trialCuts), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",

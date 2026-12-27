@@ -25,5 +25,21 @@ const titles = new Map([
   ["8a1d1ee5664c3ead7d3b829b5df81a4b5fe7c1356383213edbd6c39f817a00b5", "Rack of firewood"],
   ["2ec32d35ad4b510eeceabfb0613d133574548f35c4c5765b6880701e39124d74", "Coat on a peg"],
   ["da327faf084923aaccb624875aa03ce76aabde7f5e4ccba1bbfe3a64bb42ebf7", "Enamel mug and plate"],
+  // Tavern and village
+  ["4711bf0723a70bd20c13ccb92dea839ab5d61c1a72ddd89079ef194cb1a990f4", "Bar counter"],
+  ["23f0fbd1e4d28192c94509d965e49fc6b97f80a6457049a897446be26c4f6805", "Bar stool"],
+  ["0a0e6dbcd4fd390b4897f16f6e6f7dbe17a17bd607868218b73319496adc9e14", "Oak barrel"],
+  ["80c588ad9b64b96ac938ee667b0c03a7c68999cc23c9e01f0087cd54570fade3", "Pewter tankard"],
+  ["d4dc550e416a822a95bd725c6456f81d0d78f2f75d679e29f65d84c740795264", "Green bottle"],
+  ["f1112baef61931a90840a441331b1fc251c2d0b6b59c8e1522685fc74eedc09c", "Shelf of bottles"],
+  ["dec0d43e310645e4a3fa4a0e026164d408811f4b56176ca9350908ff77561580", "Wall lantern"],
+  ["a494ae95521e4327c8a02d7bcdb9c1a534d9f05ffaf80a81c4287b55ca3aa00a", "Iron chandelier"],
+  ["550baac0f6497d2ea692d36bc5192e6889b5684c7f9b2b5ee61a039cd7e477f9", "Hanging sign"],
+  ["d7c610ab1d3415539cef73e565159977610e9291d0ae6a9c16bb81f284261b3e", "Long bench"],
+  ["55e732dcc0fab34a17a6214167d8a8f46aa4d171dca357781eea5e93192e77b2", "Trestle table"],
+  ["8a80124482467951dbb05f8c242412c991df3b2cd46dc8520252171f7a503f25", "Fence section"],
+  ["5c5ba17ff10d41f6727c77883f59d68ce50605c4267fe7b3b36e5fecbf9e2034", "Garden gate"],
+  ["89c5598d88fb03ac5089e6faac1c85a1ea3ab8c2b65d746416aa9ae11dc965bb", "Village well"],
+  ["fca4737640d2d4bc8a75b2f378651a67b3d8a13ae7740fb65fced5aff1895f4c", "Handcart"],
 ]);
 export const furnitureTitle = (hash: string) => titles.get(hash);

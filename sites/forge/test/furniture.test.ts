@@ -1,3 +1,5 @@
+import { tavern } from "../src/furniture-tavern.js";
+import { village } from "../src/furniture-village.js";
 import { it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { finishes, readDraft, lantern, Draft, building, decodeDraft, limit } from "../src/studio-model.js";
@@ -65,6 +67,7 @@ for (const [name, build] of Object.entries(furnitureModels)) {
     expect(bounds.min.y).toBeCloseTo(0, 6);
     expect(cost(near)).toBeLessThanOrEqual(modelTriangles(model));
     if (name in smallThings) expect(modelTriangles(model)).toBeLessThan(1000);
+    if (name in tavern || name in village) expect(modelTriangles(model)).toBeLessThan(1500);
     expect(cost(near)).toBeLessThanOrEqual(["chair", "lamp", "radio", "crate"].includes(name) ? 1500 : 4000);
     expect(cost(far)).toBeLessThan(cost(near));
     for (const m of [...near.children, ...far.children]) (m as T.Mesh).geometry.dispose();
@@ -378,5 +381,30 @@ it("gives the lamp a round reservoir, a taller flame and a grazing highlight in 
   glass.onBeforeCompile(shader as never,{} as never);
   expect(shader.fragmentShader).toContain("float glint");
   expect(shader.fragmentShader).toContain("#include <opaque_fragment>");
+  parts.dispose();
+});
+
+it("centres rings on both cuts of every log with quiet variation around a ring",()=>{
+  const parts=new Parts();
+  parts.draw(furnitureModels.firewood());
+  const cuts=parts.meshes.filter(m=>m.name.startsWith("Cut end"));
+  expect(cuts).toHaveLength(18);
+  for (const m of cuts) {
+    const uv=m.geometry.attributes.uv;
+    const u=Array.from({length:uv.count},(_,i)=>uv.getX(i));
+    const v=Array.from({length:uv.count},(_,i)=>uv.getY(i));
+    expect((Math.max(...u)+Math.min(...u))/2).toBeCloseTo(.5,1);
+    expect((Math.max(...v)+Math.min(...v))/2).toBeCloseTo(.875,3);
+    expect(Math.min(...v)).toBeGreaterThan(.75);
+  }
+  const {data,width}=(cuts[0].material.map as T.DataTexture).image;
+  const red=(x:number,y:number)=>data[4*(width*y+x)];
+  const radial:number[]=[];
+  for(let r=1;r<=10;r++){
+    const around=[red(63,112+r),red(63,112-r),red(64+Math.round(r*128/31)-1,112)];
+    expect(Math.max(...around)-Math.min(...around)).toBeLessThan(13);
+    radial.push(around[0]);
+  }
+  expect(Math.max(...radial)-Math.min(...radial)).toBeGreaterThan(14);
   parts.dispose();
 });
