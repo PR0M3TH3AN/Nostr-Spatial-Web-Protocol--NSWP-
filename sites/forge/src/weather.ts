@@ -1,4 +1,5 @@
 import * as T from "three";
+import { dropGLSL } from "./rain-film.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Blockout } from "./blockout.js";
 import type { StormRain } from "./sky-rain.js";
@@ -33,6 +34,8 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
   const u = {
     center: { value: new T.Vector3() },
     shift: { value: new T.Vector3() },
+    dropCover: { value: null as T.Texture | null },
+    dropPatch: { value: new T.Vector3() },
     size: { value: new T.Vector2() },
     color: { value: new T.Color() },
     opacity: { value: 0 },
@@ -50,6 +53,7 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
    attribute vec3 origin;
    uniform vec3 center,shift;uniform vec2 size;
    uniform sampler2D landscape;
+   ${dropGLSL}
    uniform float groundOffset;
    uniform bool wet;
    varying vec2 uvLocal;varying float fade;
@@ -58,6 +62,10 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
      ${storm?.place??`vec3 relative=mod(origin+shift-center+7.,14.)-7.;
      float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));`}
      vec3 p=relative+center;
+     if(dropUnderCover(p,groundOffset,size.y)){
+       gl_Position=vec4(2.,2.,2.,1.);
+       return;
+     }
      if(wet){
        // Quarter-metre cover cells share the terrain shader’s page layout.
        // Alpha 0 and 1 mark dry land and damp banks. Read the exact cell so
@@ -136,7 +144,8 @@ export class Weather {
     const density=w?.fog===undefined ? haze*(w?.amount??0)/100 : .117*w.fog/100;
     this.fog = density * (!hidden && this.sheltered ? 0.23 : 1);
     this.tint = color;
-    if (amount && speed && !this.sheltered && kit.controls.theme.motion) {
+    const outsideRain = !storm && w?.kind === "Rain" && rain?.enabled;
+    if (amount && speed && (!this.sheltered || outsideRain) && kit.controls.theme.motion) {
       const next = storm
         ? (this.squall ??= precipitation(this.scene, storm))
         : (this.regular ??= precipitation(this.scene));
@@ -149,6 +158,9 @@ export class Weather {
         : Math.ceil(amount * cap);
       u.center.value.set(x, y, z);
       u.groundOffset.value = offset;
+      const patch = outsideRain ? rain.uniforms.rainPatch.value : undefined;
+      u.dropCover.value = outsideRain ? rain.uniforms.rainMap.value : null;
+      u.dropPatch.value.set(patch?.x ?? 0, patch?.y ?? 0, patch ? 1 : 0);
       u.landscape.value = b.landscapeMask ?? null;
       u.wet.value = !!b.landscapeMask && b.water.visible;
       u.size.value.set(width, storm ? .14 : length);

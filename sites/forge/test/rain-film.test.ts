@@ -45,7 +45,8 @@ it("looks down on actual overhangs, cave shells and roof instances even while th
   const kit = { drawnWith: { renderer: r }, head: new T.Vector3(), controls: { theme: { motion: true } } };
   const state = { ...studio(), atmosphere: noon };
   sky.apply(state, new T.Color(), new T.Vector4());
-  const block = { state, atmosphere: sky, clear: () => false, terrainRevision: 1, structureRevision: 1 };
+  const block = { state, atmosphere: sky, clear: () => false, terrainRevision: 1, structureRevision: 1,
+    wind: { vector: { value: new T.Vector3() } } };
   const tick = () => weather.update(kit as never, .05, undefined, block as never, false, 0);
   tick();
   expect(passes).toHaveLength(0);
@@ -55,7 +56,12 @@ it("looks down on actual overhangs, cave shells and roof instances even while th
   expect(passes).toHaveLength(0);
   expect(sky.rain.enabled).toBe(false);
   tick();
-  expect(scene.getObjectByName("forge-weather")).toBeUndefined();
+  const drops = scene.getObjectByName("forge-weather") as T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>;
+  expect(drops?.visible).toBe(true);
+  expect(drops.geometry.instanceCount).toBe(420);
+  const uniforms = drops.material.uniforms;
+  expect(uniforms.dropCover.value).toBe(sky.rain.uniforms.rainMap.value);
+  expect(drops.material.vertexShader).toContain("dropUnderCover(p,groundOffset,size.y)");
   expect(passes.map(p => p.caster)).toEqual([true, false]);
   const [roof, cave] = passes[0].objects;
   expect((roof as T.InstancedMesh).instanceMatrix).toBe(wall.instanceMatrix);
@@ -73,6 +79,10 @@ it("looks down on actual overhangs, cave shells and roof instances even while th
   tick();
   tick();
   expect(passes.map(p => p.caster)).toEqual([true, false, true, false]);
+  expect(uniforms.dropCover.value).toBe(sky.rain.uniforms.rainMap.value);
+  sky.previewWeather({ kind: "Snow", amount: 100, sound: 0, channel: 0 });
+  tick();
+  expect(drops.visible).toBe(false);
   sky.previewWeather();
   expect(sky.rain.enabled).toBe(false);
 });

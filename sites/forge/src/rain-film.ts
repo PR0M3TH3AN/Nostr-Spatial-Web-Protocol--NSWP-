@@ -13,6 +13,19 @@ vec2 packRoof(float z){
 float roofY(vec2 rg){return 512.-dot(rg,vec2(256.,1.))*(768.*255./65535.);}
 `;
 
+// Each falling streak uses the same column as the wet finish. Test its
+// lower tip once per vertex, before billboarding, identically for both eyes.
+export const dropGLSL = heights + `
+uniform sampler2D dropCover;
+uniform vec3 dropPatch;
+bool dropUnderCover(vec3 point,float ground,float streak){
+  if(dropPatch.z<.5)return false;
+  vec2 uv=.5+(point.xz-dropPatch.xy)*vec2(1.,-1.)/${width}.;
+  if(any(greaterThan(abs(uv-.5),vec2(.5))))return true;
+  return point.y+ground-.7*streak<roofY(textureLod(dropCover,uv,0.).rg);
+}
+`;
+
 // RG holds the depth, B the damp film and A the free water. Every edge
 // transfers the same quantity out of its high cell and into its low one.
 // Clamp each export to 1/4 of the source so four neighbours can't overdraw.
@@ -263,7 +276,7 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil){
   if(fade<=0. || n.y<-.02)return base;
   // Offset towards open air on steep faces so a wall does not shelter
   // itself. The comparison is per pixel, never a flag on the camera.
-  vec2 uv=.5+(delta+n.xz*.075)*vec2(1.,-1.)/32.;
+  vec2 uv=.5+(delta+n.xz*.075)*vec2(1.,-1.)/${width}.;
   vec4 water=textureLod(rainMap,uv,0.);
   float roof=roofY(water.rg);
   if(roof>p.y+.052 || water.b<=0.)return base;
