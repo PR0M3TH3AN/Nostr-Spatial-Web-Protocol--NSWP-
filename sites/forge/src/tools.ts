@@ -54,7 +54,7 @@ import { resize } from "./voxel/joints.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import {largeLimits} from "./regional-budget.js";
-import { sliderStep, withStepRows } from "./slider-steps.js";
+import { sliderStep, sliderText, withTypedRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
@@ -258,15 +258,18 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id:"fg-path-refit",label:"Fit path to terrain",hidden:()=>!b.selectedBlock?.sketch?.width,
     act:()=>change(s=>{ if (b.terrain) fitTrail(s.blocks[b.pick!.index],b.terrain); }),
   });
+  // A path that is chosen, also one just drawn with the path tool still in hand. Without one: the next path.
+  const chosenPath=()=>b.tool==="select"||b.tool==="path"&&!b.drawing?b.selectedBlock?.sketch?.width:undefined;
   add({
     id:"fg-path-width",kind:"field",
-    holds:()=>String((b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth)/1000), fits:"number",
-    hidden:()=>b.tool==="path"?f.inXR:!(b.tool==="select" && b.selectedBlock?.sketch?.width),
-    label:()=>"Path width · "+metres(b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth),
+    holds:()=>String((chosenPath() ?? b.pathWidth)/1000), fits:"number",
+    hidden:()=>b.tool==="path"?f.inXR:!chosenPath(),
+    label:()=>"Path width · "+metres(chosenPath() ?? b.pathWidth),
     act(value) {
       const width=Math.round(Number(value)*1000);
       if (!Number.isSafeInteger(width) || width<400 || width>6000) return f.refuse("Enter a width of 0.4–6 m.");
-      if (b.tool!=="select") { b.pathWidth=width; return; }
+      if (b.tool!=="select") b.pathWidth=width;
+      if (!chosenPath()) return;
       return change(s=>{
         const i=b.pick!.index, p=s.blocks[i];
         s.blocks[i]=reshape(p,knots(p),width);
@@ -1001,8 +1004,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-water-remove",label:"Remove rock",tone:"warn",hidden:()=>!selectedRock(),act:()=>applyRiver("remove")});
   environment.slider("fg-water-depth","Bed depth",()=>b.tool!=="land"||!(b.layer==="pond"||b.layer==="river"&&b.riverMode==="channel"),
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
-  for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive||river()&&b.riverMode==="rock",
-    label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
   if(landscapeWriter.open)land("outcrop","Paint outcrops");
   const noStone=()=>!landscapeWriter.open||b.tool!=="land"||b.layer!=="outcrop";
   add({id:"fg-outcrop-style",label:()=>"Stone · "+b.formation.stone,hidden:noStone,
@@ -1155,6 +1156,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;
+    if(min)sliderText.set("fg-decal-"+key,v=>min+v*step+" mm");
     add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",
       slider:{value:()=>(stamp[key]-min)/step,max:()=>max,text:()=>stamp[key]+(min?" mm":"°")},
       act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
@@ -1297,7 +1299,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         const shell = (await import("./studio-shell.js")).studioShell(kit, f, bench);
         bench.shell = () => shell.update(bench.active);
       } catch { f.studioShell = false; }
-      c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
+      c.add(...withTypedRows(f.wrist.rows(...controls), () => f.inXR));
     } catch {
       f.closeStudio();
       f.warning("Couldn’t open Studio. Try again.");
@@ -1318,6 +1320,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.
   c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));
-  c.add(...withStepRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
+  c.add(...withTypedRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
     ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }

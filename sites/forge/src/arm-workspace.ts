@@ -6,7 +6,7 @@ import { deleteWords } from "./delete-chosen.js";
 import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
-import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
+import { EXACT_ROW, isExactRow } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { toolIcons, toolNames } from "./transform-toolbar.js";
 import { transformTools } from "./transform-handles.js";
@@ -327,7 +327,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         /^(fg-(build-(wall|room|floor|path|select)|lighting-(light|select)|smooth|erode|sign|zones|spawn)|forge-(add|dig))$/;
       for (const i of ordinary) {
         const k = i.id;
-        if (skip.test(k) || isStepRow(k)) continue;
+        if (skip.test(k) || isExactRow(k)) continue;
         // It stands in the line under the title.
         if (guest && (/^fg-(agent-stop|agent-stopped|stop-here)$/.test(k) || (k === "fg-agent-state" && i.label === guest.label + "."))) continue;
         if (/^fg-(newer|continue.*|blank)$/.test(k)) {
@@ -506,20 +506,18 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             y += height + 4;
             continue;
           }
-          // A slider with step rows gets an arrow box at each end of its track, each its own ray target.
-          const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
-          const side = arrows ? 46 : 0;
-          const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
+          // A slider whose value can be typed has a box after its track that opens the number keys, a ray target of its own.
+          const exact = !!item.slider && items.has(item.id + EXACT_ROW);
+          const side = exact ? 50 : 0;
+          const lines = wrap(item.label, w - (item.picture ? 76 : 48) - side);
           const h = library&&item.id==="fg-plant-preview"?240:item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
-          const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
+          const box = { id: "act:" + item.id, x: x + 12, y, w: w - 28 - side, h };
           labels.set(box, lines);
           rows.push(box);
-          if (arrows) {
-            const down = { id: "act:" + item.id + STEP_DOWN, x: x + 12, y, w: side - 4, h };
-            const up = { id: "act:" + item.id + STEP_UP, x: x + w - 16 - side + 4, y, w: side - 4, h };
-            labels.set(down, ["‹"]);
-            labels.set(up, ["›"]);
-            rows.push(down, up);
+          if (exact) {
+            const keys = { id: "act:" + item.id + EXACT_ROW, x: x + w - 12 - side, y, w: side - 4, h };
+            labels.set(keys, ["123"]);
+            rows.push(keys);
           }
           y += h + 4;
         }
@@ -599,9 +597,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         }
         const swatch=i.kind==="swatch"&&i.color&&by+8>=start+scroll&&by+h-8<=start+scroll+viewport.h;
         if(swatch)rect(bx+9,by+h/2-9,24,18,3,i.color!,muted);
-        if (isStepRow(i.id)) {
-          // A step arrow: one large chevron centred in its box.
-          text(i.id.endsWith(STEP_DOWN) ? "‹" : "›", bx + bw / 2, by + h / 2, 24, color, 650, bw, true);
+        if (isExactRow(i.id)) {
+          text("123", bx + bw / 2, by + h / 2, 14, color, 600, bw, true);
           continue;
         }
         const dx = picture||swatch ? 43 : 12;

@@ -113,7 +113,7 @@ export class Handles {
     this.mesh.count = this.sides.length;
     this.mesh.visible = !!this.sides.length;
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor!.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; // None until a first bead was drawn.
   }
   private color(i: number) {
     const side=this.sides[i];
@@ -135,7 +135,7 @@ export class Handles {
     if (next !== this.hover) {
       if (this.hover !== -1) this.mesh.setColorAt(this.hover, this.color(this.hover));
       if (next !== -1) this.mesh.setColorAt(next, this.white);
-      this.mesh.instanceColor!.needsUpdate = true;
+      if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; // None until a first bead was drawn.
       this.hover = next;
     }
     return next === -1 ? null : ray.closestPointToPoint(this.points[next], out);

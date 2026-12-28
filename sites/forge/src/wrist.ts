@@ -442,7 +442,7 @@ export class Wrist {
     if (this.page?.key==="surface" && id==="fg-build-select") return true;
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;
     if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";
-    if (id === "fg-range-land" || id === "fg-width-up" || id === "fg-width-down")
+    if (id === "fg-range-land")
       return this.direct==="Nature" || (!!this.page && this.page.rows.test("fg-land-" + f.blockout.layer));
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
     return page === this.page;

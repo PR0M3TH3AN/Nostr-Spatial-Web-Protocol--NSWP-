@@ -5,7 +5,7 @@ import { mapSides, type MapSide } from "./map-size.js";
 import { heightLimit, type LandscapeSettings } from "./new-landscape.js";
 import { layersNew } from "./layers-new.js";
 import { newWorldView } from "./new-world-view.js";
-import { sliderStep, withStepRows } from "./slider-steps.js";
+import { sliderStep, sliderText, withTypedRows } from "./slider-steps.js";
 import { identityCurve, type ElevationCurve } from "./voxel/elevation-curve.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { regions } from "./voxel/regions.js";
@@ -93,6 +93,7 @@ export function newWorld(options:{
   function slider(id:string,label:string,value:()=>number,max:number,format:(v:number)=>string,
     set:(v:number)=>void,initial:()=>number,hidden=lacksMap,step=5){
     sliderStep.set(id,step);
+    sliderText.set(id,format);
     add({id,label,kind:"slider",hidden,slider:{value,max:()=>max,text:()=>format(value())},act(v){
       if(v===undefined || !Number.isFinite(+v))return;
       set(Math.max(0,Math.min(max,Math.round(+v))));
@@ -167,5 +168,5 @@ export function newWorld(options:{
       making=true;
       try{await options.create(view.recipe);}finally{making=false;}
     }});
-  return {rows:withStepRows(rows,options.xr),close,get page(){return page;},get revision(){return view.revision;}};
+  return {rows:withTypedRows(rows,options.xr),close,get page(){return page;},get revision(){return view.revision;}};
 }

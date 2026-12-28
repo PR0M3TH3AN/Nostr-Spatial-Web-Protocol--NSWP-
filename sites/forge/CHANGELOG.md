@@ -2,6 +2,10 @@
 
 ## Next
 
+- **A calmer editor.** Choose something and a small toolbar beside the axes switches between **Move**, **Scale** and **Rotate** (M, S and R on the keyboard, and the arrow keys nudge). The buttons that stepped a move, a turn or a size are gone from every menu, in the headset too. Wall, Room, Floor and Path each have one short panel. Exact size, material and drawing aids wait in dropdowns. The tools at the left stand in one column with groups that fold, and **Particles** has its own place there.
+- **Type an exact value.** Every slider has its number beside its name, and you can type into it. In a headset the box marked 123 opens the number keys. The arrows at both ends of the sliders are gone.
+- **World or Studio.** A switch in the top bar says which one you work in. The world's name and whether it is saved stand beside it in small print. They ask for you only when something went wrong.
+
 - **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
 - **Studio** has compact axis selectors, draggable numbers and sliders. Open Tidekeeper or import a supported painted GLB, select a part, adjust it, paint, undo and download your copy.
 
@@ -118,7 +122,7 @@
 - **District travel.** Travel still opens a published neighbour at its spawn. During atlas edits Forge can reuse files whose bytes remain unchanged. Keep an earlier copy for older editors before saving a landscape stroke or an upper floor.
 
 - **Raise or lower, and Dig.** Raise and Lower are one tool: switch direction beside it, as Erode switches pattern. Lower pushes the surface down without cutting under it. Dig cuts a sphere out where the brush is, for tunnels and caves.
-- **Sliders with arrows.** Bigger and smaller brush, wall height, thickness, path width, the brush profile, lamp power, range and placement height, snow line, moisture, paint softness, wind, water level, skybox size and turn, and sign turn and tilt are sliders. Every slider on the property sheet, the material colours and the wrist has a step arrow at each end.
+- **Sliders with arrows.** Bigger and smaller brush, wall height, thickness, path width, the brush profile, lamp power, range and placement height, snow line, moisture, paint softness, wind, water level, skybox size and turn, and sign turn and tilt are sliders.
 - **Sculpting without waiting.** Start the next terrain stroke while the last one is still building. It joins the queue instead of showing "Finishing the ground". Loading neighbouring regions and sediment moves still wait their turn. Wide sphere brushes on 320 m and 640 m maps preview on the detailed tiles while you drag.
 
 - **Baked ground (test).** **World Settings → Baked ground (test)** draws each 32 m area of natural ground once from above and then reads that colour on flat ground instead of working out the layers every frame. Every area bakes at 25 cm and the nine nearest at 6.25 cm. Steep ground, caves and areas you just edited stay live until they bake again. The switch stays on this device and is off by default. Run BitPulse once with it off and once with it on to compare frame times.

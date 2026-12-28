@@ -1,6 +1,6 @@
 import type { UiItemView,WorldButton,WorldSheet } from "nswp-sdk/ui";
 import { exampleRow,moreOrder } from "./worlds-library.js";
-import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
+import { EXACT_ROW, isExactRow } from "./slider-steps.js";
 import { OPEN_NOW } from "./standing.js";
 
 // Match the editor's logical sheet and return every hit box to the kit.
@@ -107,7 +107,7 @@ export function worldsSheet(key:string):WorldSheet {
       y+=6;
     }
     const expanded=items.get("fg-worlds-more")?.on;
-    const list=Array.from(items.values()).filter(i=>!isStepRow(i.id) && (!library || expanded || !moreOrder(i.id)));
+    const list=Array.from(items.values()).filter(i=>!isExactRow(i.id) && (!library || expanded || !moreOrder(i.id)));
     if(editor){
       // The terrain and gradient come first. Put view adjustments and
       // finer handle controls lower down, never ahead of the landscape.
@@ -252,13 +252,13 @@ export function worldsSheet(key:string):WorldSheet {
         draw.push(()=>button(box,"↺"));
       }
       if(i.slider){
-        const slider=i.slider,down=items.get(id+STEP_DOWN),up=items.get(id+STEP_UP);
-        const arrow=down&&up?61:0;
-        if(down&&up){
-          const a=slot(down,x,y,54,54),b=slot(up,x+span-54,y,54,54);
-          draw.push(()=>{button(a," −");button(b," +");});
+        const slider=i.slider,exact=items.get(id+EXACT_ROW),side=exact?64:0;
+        // The number keys, for a value that a held-out hand can't hit.
+        if(exact){
+          const keys=slot(exact,x+span-57,y,57,54);
+          draw.push(()=>button(keys,"123"));
         }
-        const box=slot(i,x+arrow,y,span-2*arrow,54);
+        const box=slot(i,x,y,span-side,54);
         draw.push(()=>{
           const value=slider.text?.()??"",t=track(box,value);
           const end=t.left+t.wide*slider.value()/Math.max(1,slider.max());

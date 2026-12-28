@@ -8,7 +8,7 @@ type Key = keyof typeof toolPaths;
 /** Always in sight at the top, and at the foot. */
 export const pinnedTop = "Tools", pinnedFoot: readonly Key[] = ["Settings"];
 /** One row of the column, in CSS pixels. Rows, headings and the pinned tools are all as high. */
-export const ROW = 30, FINGER_ROW = 44;
+export const ROW = 30, TIGHT_ROW = 26, FINGER_ROW = 44;
 
 /** Which groups stand open: the newest first, as many as there is room for, and always the newest itself. */
 export function openGroups(wanted: readonly string[], sizes: Readonly<Record<string, number>>, rows: number): string[] {
@@ -29,6 +29,8 @@ export const railStyle = `
       .rail section{display:block}
       .rail section+section{margin-top:6px;padding-top:6px;border-top:1px solid #383838}
       .rail button{width:100%;min-height:${ROW}px;padding:0 10px;gap:10px;justify-content:flex-start;text-align:left;font-size:13px;font-weight:500;border-radius:6px}
+      .rail[data-tight] button{min-height:${TIGHT_ROW}px}
+      .rail[data-tight] section+section{margin-top:4px;padding-top:4px}
       .rail button svg{width:17px;height:17px;opacity:.85}
       .rail button[aria-pressed=true] svg{opacity:1}
       .rail button[aria-pressed=true]:disabled{opacity:1}
@@ -37,7 +39,7 @@ export const railStyle = `
       .rail .fold[aria-expanded=true]::after{transform:rotate(45deg) translate(-1px,-1px)}
       .rail .fold[aria-expanded=true]{color:#f4f4f4}
       .rail section[data-shut] .editing{display:none}
-      @media(pointer:coarse){.rail button{min-height:${FINGER_ROW}px}}`;
+      @media(pointer:coarse){.rail button,.rail[data-tight] button{min-height:${FINGER_ROW}px}}`;
 
 const KEEP = "forge.tools";
 const remembered = () => { try { const v: unknown = JSON.parse(localStorage.getItem(KEEP) ?? "null"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined; } catch { return; } };
@@ -68,9 +70,12 @@ export function toolRail(rail: HTMLElement, button: (key: Key) => HTMLElement, h
   // Whoever hasn't chosen yet sees as much as fits, in the order things are usually made.
   let wanted = remembered() ?? names, chosen: string | undefined;
   const draw = () => {
-    const row = matchMedia("(pointer:coarse)").matches ? FINGER_ROW : ROW, fixed = 3 + names.length;
+    const fingers = matchMedia("(pointer:coarse)").matches, fixed = 3 + names.length;
     // 13 px between two parts, and 14 px of frame around them all.
-    const open = openGroups(wanted, sizes, Math.floor((high() - 14 - 13 * (names.length + 1)) / row) - fixed);
+    const open = openGroups(wanted, sizes, Math.floor((high() - 14 - 13 * (names.length + 1)) / (fingers ? FINGER_ROW : ROW)) - fixed);
+    // The newest group opens in any case. On a low screen the long ones then stand a little closer, so that Settings stays in sight.
+    const rows = fixed + open.reduce((n, name) => n + sizes[name]!, 0);
+    rail.toggleAttribute("data-tight", !fingers && rows * ROW + 14 + 13 * (names.length + 1) > high());
     for (const [name, { part, fold }] of parts) {
       part.toggleAttribute("data-shut", !open.includes(name));
       fold.setAttribute("aria-expanded", String(open.includes(name)));
@@ -88,7 +93,7 @@ export function toolRail(rail: HTMLElement, button: (key: Key) => HTMLElement, h
     draw,
     /** The group of the tool in hand opens by itself, also when a key chose it. */
     follow() {
-      const at = [...home].find(([el]) => el.getAttribute("aria-pressed") === "true")?.[1];
+      const pressed = [...home].filter(([el]) => el.getAttribute("aria-pressed") === "true").map(([, name]) => name), at = pressed.find((name) => name !== pinnedTop) ?? pressed[0];
       if (at === chosen) return;
       chosen = at;
       if (at && parts.get(at)?.part.hasAttribute("data-shut")) { wanted = [at, ...wanted.filter((n) => n !== at)]; draw(); }

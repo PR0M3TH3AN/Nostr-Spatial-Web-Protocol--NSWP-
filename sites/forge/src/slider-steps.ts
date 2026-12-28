@@ -1,11 +1,11 @@
-// Every slider in the Forge's menus has a step arrow at each end, so a value can be nudged by a click or a
-// controller press instead of a drag. On a desk the sheet draws them as buttons beside the track. In a headset
-// the wrist draws two companion rows as arrow boxes at the track's ends (arm-workspace.ts).
+// Every slider in the Forge's menus is dragged for a rough value and typed for an exact one. The arrows that stood at both ends are
+// gone (the owner, 27 December 2026: "never show these kinds of tedious and pointless buttons in any menu that can be easily replaced
+// by a movement or some other type of widget tool"). On a desk the number stands beside the slider's name and is typed into. In a
+// headset a small box after the track opens the number keys (arm-workspace.ts, worlds-sheet.ts).
 import type { UiAction } from "nswp-sdk/ui";
 
-export const STEP_DOWN = "-step-down";
-export const STEP_UP = "-step-up";
-export const isStepRow = (id: string) => id.endsWith(STEP_DOWN) || id.endsWith(STEP_UP);
+export const EXACT_ROW = "-exact";
+export const isExactRow = (id: string) => id.endsWith(EXACT_ROW);
 
 /** About a twentieth of a slider's range, rounded to 1, 2 or 5 of a power of ten, and never below one unit. */
 export function niceStep(range: number): number {
@@ -18,73 +18,143 @@ export function niceStep(range: number): number {
 
 /**
  * What a slider row shows for a value it hasn't taken yet, by row id: the sheet reads it while the track is
- * dragged so the number beside the label stays in the row's own units.
+ * dragged so the number beside the label stays in the row's own units, and a typed number is looked up with it.
  */
 export const sliderText = new Map<string, (value: number) => string>();
 
-/** A slider whose arrows move it by a set number of its own units rather than a twentieth of its range. */
+/** A slider whose arrow keys move it by a set number of its own units rather than a twentieth of its range. */
 export const sliderStep = new Map<string, number>();
+
+type Slider = { value(): number; max(): number; text?(): string };
+const NUMBER = /^\s*([−-]?\d+(?:[.,]\d+)?)/;
+
+/** The number that words begin with, minutes for a time of day, 0 for "Off"; NaN where there is none. */
+export function numberIn(words: string): number {
+  const clock = /^\s*(\d{1,2}):(\d{2})/.exec(words);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+  if (/^\s*(off|none)\b/i.test(words)) return 0;
+  const n = NUMBER.exec(words);
+  return n ? Number(n[1]!.replace("−", "-").replace(",", ".")) : NaN;
+}
+/** The words cut in two: what is typed, and the unit after it. */
+export function parts(words: string): { value: string; unit: string } {
+  const value = /^\s*\d{1,2}:\d{2}/.exec(words)?.[0] ?? NUMBER.exec(words)?.[0];
+  return value === undefined ? { value: Number.isNaN(numberIn(words)) ? words : "0", unit: "" } : { value: value.trim(), unit: words.slice(value.length).trim() };
+}
+
+/** What the slider would show at each value. Without words of its own in `sliderText`, one unit of the slider is one of what it shows. */
+export function showing(id: string, s: Slider): (value: number) => string {
+  const own = sliderText.get(id);
+  if (own) return own;
+  const words = s.text?.() ?? String(s.value()), off = numberIn(words) - s.value(), { unit } = parts(words), clock = /^\s*\d{1,2}:\d{2}/.test(words);
+  if (Number.isNaN(off)) return (value) => (value === s.value() ? words : String(value));
+  return (value) => {
+    const n = Number((value + off).toFixed(4));
+    return clock ? String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0") : n + (/^[a-z\/]/i.test(unit) ? " " : "") + unit;
+  };
+}
+/** Whether a number can be typed: the slider's words begin with one, and it grows or falls along the track. */
+export const typable = (show: (value: number) => string, min: number, max: number) => max > min && numberIn(show(min)) !== numberIn(show(max)) && !Number.isNaN(numberIn(show(min)) + numberIn(show(max)));
+
+/** Where on the slider the typed number is: the whole step of the slider that shows the nearest one, or undefined where nothing was typed that is a number. */
+export function typedValue(typed: string, show: (value: number) => string, min: number, max: number, step = 1): number | undefined {
+  const want = numberIn(typed);
+  if (Number.isNaN(want)) return;
+  const at = (i: number) => Math.min(max, min + i * step), shown = (i: number) => numberIn(show(at(i)));
+  let lo = 0, hi = Math.max(0, Math.ceil((max - min) / step - 1e-9));
+  const up = shown(hi) >= shown(lo);
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (up ? shown(mid) <= want : shown(mid) >= want) lo = mid; else hi = mid;
+  }
+  return at(Math.abs(shown(lo) - want) <= Math.abs(shown(hi) - want) ? lo : hi);
+}
 
 const read = (v: string | (() => string)) => (typeof v === "function" ? v() : v);
 
 /**
- * Insert a step down and a step up after each slider row. They share the slider's visibility, shown only where
- * `shown` says (a headset; the desk sheet draws its own arrows), and pass the slider a value one step away.
+ * Adds a row to type in after each slider row. It shares the slider's visibility, shown only where `shown` says (a headset;
+ * the desk sheet has the number beside the name), and hands the slider the value that shows what was typed.
  */
-export function withStepRows(rows: UiAction[], shown: () => boolean): UiAction[] {
+export function withTypedRows(rows: UiAction[], shown: () => boolean): UiAction[] {
   return rows.flatMap((row) => {
     const s = row.kind === "slider" ? row.slider : undefined;
     if (!s) return [row];
-    const nudge = (dir: -1 | 1) => {
-      const max = s.max(), value = s.value();
-      const next = Math.max(0, Math.min(max, Math.round(value) + dir * (sliderStep.get(row.id) ?? niceStep(max))));
-      if (next !== value) return row.act(String(next));
-    };
-    const step = (dir: -1 | 1): UiAction => ({
-      id: row.id + (dir < 0 ? STEP_DOWN : STEP_UP),
-      section: row.section,
-      label: () => (dir < 0 ? "Decrease " : "Increase ") + read(row.label),
-      short: dir < 0 ? "‹" : "›",
-      hidden: () => !shown() || !!row.hidden?.(),
-      act: () => nudge(dir),
-    });
-    return [row, step(-1), step(1)];
+    const show = () => showing(row.id, s), words = () => s.text?.() ?? show()(s.value());
+    return [row, {
+      id: row.id + EXACT_ROW, section: row.section, kind: "field", label: () => read(row.label), short: "123",
+      hidden: () => !shown() || !!row.hidden?.() || !typable(show(), 0, s.max()),
+      holds: () => parts(words()).value,
+      // The number keys have no colon.
+      get fits() { return words().includes(":") ? "plain" as const : "number" as const; },
+      act(typed) {
+        const next = typed === undefined ? undefined : typedValue(typed, show(), 0, s.max());
+        if (next !== undefined && next !== s.value()) return row.act(String(next));
+      },
+    } satisfies UiAction];
   });
 }
 
+export const sliderStyle = `
+ .slider-row{display:block;margin:2px 0 8px;min-width:0}
+ .slider-row .head{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 4px}
+ .slider-row .head>label{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.3;color:#e6e6e6}
+ .slider-row .num{display:flex;flex:none;align-items:center;gap:4px;font-size:12px;color:#a9a9a9;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .slider-row .num input[type=text]{flex:none;box-sizing:border-box;width:58px;min-width:0;min-height:26px;height:26px;margin:0;padding:0 7px;border-radius:6px;border:1px solid transparent;background:#161616;color:#f4f4f4;font:inherit;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;cursor:text}
+ .slider-row .num input[type=text]:hover{border-color:#555}
+ .slider-row .num input[type=text]:disabled{opacity:.5}
+ .slider-row>input[type=range]{display:block;box-sizing:border-box;width:calc(100% - 8px);min-width:0;margin:2px 4px 0}
+ @media(pointer:coarse){.slider-row .num input[type=text]{height:40px;width:70px;font-size:16px}.slider-row>input[type=range]{min-height:32px}}`;
+
 /**
- * Put a range input between two step buttons. A press moves it one step (its own `step`, or a twentieth of its
- * range) and fires `input` then `change`, so the input's own handlers do the rest.
+ * A slider with its name at the left and its number at the right, to type in. What is typed goes through the slider's own `input` and
+ * `change`, so its handlers do the rest. The arrow keys move it by its step, with Shift by the smallest. `draw` after a change from elsewhere.
  */
-export function stepped(range: HTMLInputElement, name: string, by?: number): HTMLElement {
-  const box = document.createElement("div");
-  box.className = "slider-steps";
-  box.style.cssText = "display:flex;align-items:center;gap:6px;width:100%;min-width:0";
-  range.style.flex = "1";
-  range.style.minWidth = "0";
-  const button = (dir: -1 | 1) => {
-    const el = document.createElement("button");
-    el.type = "button";
-    el.textContent = dir < 0 ? "‹" : "›";
-    el.setAttribute("aria-label", (dir < 0 ? "Decrease " : "Increase ") + name);
-    el.title = el.getAttribute("aria-label")!;
-    el.style.cssText =
-      "flex:none;width:32px;height:32px;margin:0;padding:0;text-align:center;border-radius:6px;border:1px solid #555;" +
-      "background:#2b2b2b;color:#eee;font:600 18px/1 system-ui,sans-serif;cursor:pointer";
-    el.onclick = (e) => {
-      e.preventDefault();
-      const min = Number(range.min || 0), max = Number(range.max || 100);
-      const own = Number(range.step);
-      const step = by ?? (own > 0 ? own : niceStep(max - min));
-      const before = range.valueAsNumber;
-      const next = Math.max(min, Math.min(max, before + dir * step));
-      if (next === before) return;
-      range.value = String(next);
-      range.dispatchEvent(new Event("input", { bubbles: true }));
-      range.dispatchEvent(new Event("change", { bubbles: true }));
-    };
-    return el;
+export function sliderRow(o: { label: HTMLElement; range: HTMLInputElement; name: string; show(value: number): string; step?: number }) {
+  const { range, name, show } = o, el = document.createElement("div"), head = document.createElement("div"), num = document.createElement("span");
+  const min = () => Number(range.min || 0), max = () => Number(range.max || 100), own = () => Number(range.step) > 0 ? Number(range.step) : 1;
+  el.className = "slider-row";
+  head.className = "head";
+  num.className = "num";
+  const field = typable(show, min(), max()) ? document.createElement("input") : undefined, unit = document.createElement("span");
+  const draw = () => {
+    const words = show(range.valueAsNumber), cut = parts(words);
+    if (field) { field.value = field.defaultValue = cut.value; unit.textContent = cut.unit; } else unit.textContent = words;
+    range.setAttribute("aria-valuetext", words);
   };
-  box.append(button(-1), range, button(1));
-  return box;
+  const send = (value: number) => {
+    range.value = String(value);
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    range.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  if (field) {
+    field.type = "text";
+    field.inputMode = "decimal";
+    field.autocomplete = "off";
+    field.disabled = range.disabled;
+    field.setAttribute("aria-label", "Type " + name.charAt(0).toLowerCase() + name.slice(1));
+    field.onfocus = () => field.select();
+    field.onchange = () => {
+      const next = typedValue(field.value, show, min(), max(), own());
+      if (next === undefined || next === range.valueAsNumber) draw(); else send(next);
+    };
+    field.onkeydown = (e) => {
+      if (e.code === "Enter" || e.code === "NumpadEnter") field.blur();
+      else if (e.code === "Escape") { draw(); field.blur(); e.stopPropagation(); }
+    };
+    num.append(field);
+  }
+  range.addEventListener("input", draw);
+  range.addEventListener("keydown", (e) => {
+    const way = e.code === "ArrowRight" || e.code === "ArrowUp" ? 1 : e.code === "ArrowLeft" || e.code === "ArrowDown" ? -1 : 0;
+    if (!way) return;
+    e.preventDefault();
+    const next = Math.max(min(), Math.min(max(), range.valueAsNumber + way * (e.shiftKey ? own() : o.step ?? (own() > 1 ? own() : niceStep(max() - min())))));
+    if (next !== range.valueAsNumber) send(next);
+  });
+  num.append(unit);
+  head.append(o.label, num);
+  el.append(head, range);
+  draw();
+  return { el, draw };
 }
