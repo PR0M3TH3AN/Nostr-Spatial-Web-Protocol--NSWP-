@@ -21,7 +21,7 @@ people were here.
 | Woods on a ridge | Bare trees, being built | Seen from 200 m and more: a haze that lets the sky through, pines along the top |
 | Fields | Grass in many kinds | Dry winter grass, tufts, broom sedge at the roadside, brush along old fences |
 | Sky | Clouds, haze, fog | A low layered gray sky with darker bellies and a bright edge |
-| Water | Rivers with one kind of bank | Valley creek, field ditch, dead water |
+| Water | Rivers with one kind of bank | Valley creek, field ditch, drowned woods |
 | Things | Roads, cables | Poles with wires, guardrail, barn, billboard with words of our own, wire fence |
 
 ## How it is ready
