@@ -1,4 +1,4 @@
-import { MeshDesk, triangles, check, cross, dot, type Command } from "../sites/forge/src/mesh/index.js";
+import { MeshDesk, triangles, check, cross, dot, type Command } from "../../src/mesh/index.js";
 import assert from "node:assert/strict";
 function test(b: Command[], expected: number[], label: string) {
   const d = new MeshDesk();

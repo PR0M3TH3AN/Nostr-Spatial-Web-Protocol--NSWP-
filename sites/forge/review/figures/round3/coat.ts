@@ -1,5 +1,5 @@
-import { MeshDesk, crossings, mean } from "../../sites/forge/src/mesh/index.js";
-import { recipe } from "../../sites/forge/src/figure-recipe.js";
+import { MeshDesk, crossings, mean } from "../../../src/mesh/index.js";
+import { recipe } from "../../../src/figure-recipe.js";
 const m = new MeshDesk().preview(recipe("dog", 0));
 const tags = new Map<number, string>();
 for (const [k, g] of m.groups) if (/^(trunk|leg|root)/.test(k)) for (const i of g.ids) tags.set(i, k);

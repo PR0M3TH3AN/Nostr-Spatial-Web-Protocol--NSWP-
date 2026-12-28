@@ -3,18 +3,18 @@
 import {writeFileSync,openSync,closeSync,unlinkSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import * as T from "three";
-import {cabPanes,glazing,sorted,windscreen,glassChoices} from "../sites/forge/src/vehicle-glass.js";
-import {yard} from "../sites/forge/src/vehicle-yard.js";
-import {survey} from "../sites/forge/src/vehicle-recipe.js";
-import {abandoned} from "../sites/forge/src/vehicle-wear.js";
-import {unwrap,form,bake} from "../sites/forge/src/vehicle-sheet.js";
-import {half,windowStudy} from "../sites/forge/src/vehicle-tools.js";
-import {views} from "../sites/forge/src/vehicle-views.js";
-import {vertex,fragment} from "../sites/forge/src/vehicle-shader.js";
-import type {BufferSet} from "../sites/forge/src/vehicle-skin.js";
+import {cabPanes,glazing,sorted,windscreen,glassChoices} from "../../src/vehicle-glass.js";
+import {yard} from "../../src/vehicle-yard.js";
+import {survey} from "../../src/vehicle-recipe.js";
+import {abandoned} from "../../src/vehicle-wear.js";
+import {unwrap,form,bake} from "../../src/vehicle-sheet.js";
+import {half,windowStudy} from "../../src/vehicle-tools.js";
+import {views} from "../../src/vehicle-views.js";
+import {vertex,fragment} from "../../src/vehicle-shader.js";
+import type {BufferSet} from "../../src/vehicle-skin.js";
 const w=1600,h=1100,lot=yard(),tiles=unwrap(survey(),2048);
 let maps:Uint8Array[]|undefined;
-const dir="vehicle-review/",input=dir+".input-"+process.pid,exe=dir+".draw-"+process.pid;
+const dir="sites/forge/review/vehicle/",input=dir+".input-"+process.pid,exe=dir+".draw-"+process.pid;
 function run(program:string,args:string[],options={}){
  const result=spawnSync(program,args,{timeout:18000,maxBuffer:w*h*5,...options});
  if(result.status!==0)throw Error(String(result.error??result.signal??result.status)+" "+result.stderr.toString().slice(0,1000));

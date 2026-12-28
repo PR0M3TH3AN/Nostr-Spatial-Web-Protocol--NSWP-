@@ -1,5 +1,5 @@
-import { MeshDesk } from "../sites/forge/src/mesh/index.js";
-import { recipe } from "../sites/forge/src/figure-recipe.js";
+import { MeshDesk } from "../../src/mesh/index.js";
+import { recipe } from "../../src/figure-recipe.js";
 import { poses } from "./flex.js";
 for (const id of ["villager", "dog"]) {
   const model = new MeshDesk().preview(recipe(id, 0));

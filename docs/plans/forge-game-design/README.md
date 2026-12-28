@@ -45,7 +45,7 @@ A later chapter can add the map.
 
 ## 1 · One Director under every view — 2 of 4
 
-**Read in code.** [PlayRules](sites/forge/src/play-rules.ts) already turns eight local cards into [WorldDirector](sites/forge/src/world-director.ts) rules with an output slot and no agents. [Circuits](sites/forge/src/circuits.ts) carries 16 local signals, including reserved objectives. The Director has conditions, flags, counts, delayed events, skills, scenes and named calls. [Rule tools](sites/forge/src/rule-tools.ts) shows a trace. Skipped conditions need an explanation.
+**Read in code.** [PlayRules](../../../sites/forge/src/play-rules.ts) already turns eight local cards into [WorldDirector](../../../sites/forge/src/world-director.ts) rules with an output slot and no agents. [Circuits](../../../sites/forge/src/circuits.ts) carries 16 local signals, including reserved objectives. The Director has conditions, flags, counts, delayed events, skills, scenes and named calls. [Rule tools](../../../sites/forge/src/rule-tools.ts) shows a trace. Skipped conditions need an explanation.
 
 **Proposed.** Keep one World Director. Cards edit simple rules. Wires show inputs and outputs. The life simulation supplies observations and carries out skills. Events enter the Director once. It tests conditions, commits changes and queues consequences for the next tick. Circuits display the result. A solo run lives locally. Only a shared campaign hands durable decisions to its writer. Start once per run. Restore steady levels with `reconcile` without pressing switches or replaying announcements. Show occupied channels. Advanced rules stay intact when a card cannot express them.
 
@@ -59,7 +59,7 @@ Install a Director like a skill through Tessera. Pin its publisher and revision,
 
 ## 3 · The player's wrist
 
-**Read.** [Woodland Dive](docs/forge-game-hud.md) has a station, filters and a refill. [Expedition](sites/forge/src/dive.ts) checks revision, proximity and recent requests. The HUD delegates Bag actions to the kit.
+**Read.** [Woodland Dive](../../forge-game-hud.md) has a station, filters and a refill. [Expedition](../../../sites/forge/src/dive.ts) checks revision, proximity and recent requests. The HUD delegates Bag actions to the kit.
 
 **Proposed.** Show only chosen readouts. Raise a wrist for the current goal and charge, tap **Pocket** for held items. At the bench **Make fuse** shows “Wire 1 of 2 · find more at the shed”, a casing and reusable pliers. Pause offers Resume and Restart. The Arch keeps its controls.
 
@@ -101,7 +101,7 @@ Two players can each hear a personal clue. For a shared fuse the writer orders i
 
 ## 6 · A table of worlds, only when wanted — 4 of 4
 
-**Read.** [Volumes](sites/forge/src/volumes.ts) open listed or addressed doors. [Journal](sites/forge/src/journal.ts) checks maker, world and revision. [NSWP-12](protocol/12-saves.md) scopes saves to the asking origin. [NSWP-02](protocol/02-doors.md) crosses via the Airlock.
+**Read.** [Volumes](../../../sites/forge/src/volumes.ts) open listed or addressed doors. [Journal](../../../sites/forge/src/journal.ts) checks maker, world and revision. [NSWP-12](../../../protocol/12-saves.md) scopes saves to the asking origin. [NSWP-02](../../../protocol/02-doors.md) crosses via the Airlock.
 
 **Proposed.** On a table, join website cards by entrance and return door. Makers see dead ends. Players see discoveries and clues. Districts stay inside one site. An unlisted world can accept an exact visit. Ordinary visits carry no progress.
 
@@ -117,7 +117,7 @@ Reserve before leaving. Confirm arrival and spend together. Cancel releases the 
 
 ## 8 · Play in this order
 
-**Proposed · ten minutes on the [island](docs/backlog/forge-island-game.md), one website.**
+**Proposed · ten minutes on the [island](../../backlog/forge-island-game.md), one website.**
 
 * **0–2** Walk from the beach to the dark bunker. Crossing the sill wakes the radio. Answer “I'm inside” and the mechanic opens a shutter. Play this first with only a trigger and a reply.
 * **2–5** The generator lacks a fuse. Fetch two wires and a casing beyond the broken fence. Something follows your footsteps.
@@ -126,4 +126,4 @@ Reserve before leaving. Confirm arrival and spend together. Cancel releases the 
 
 Next, replay in a storm without the mechanic. Then close and resume at the bunker. Later, visit the lab website and return with a clue. Finally race a friend for the fuse.
 
-**For Adam.** Should the creature be visible before power returns? I recommend footprints and sound until the camera works.
+**For the owner.** Should the creature be visible before power returns? I recommend footprints and sound until the camera works.

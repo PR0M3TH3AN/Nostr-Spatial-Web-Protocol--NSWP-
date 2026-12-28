@@ -2,9 +2,9 @@
 // worktree on the command line. No imports into the site from that tree.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { figure, weightsFor } from "../sites/forge/src/figure-index.js";
+import { figure, weightsFor } from "../../src/figure-index.js";
 
-import { copy, type Mesh, type V } from "../sites/forge/src/mesh/index.js";
+import { copy, type Mesh, type V } from "../../src/mesh/index.js";
 export async function walk(m: Mesh, id: string, path: string) {
   const module = (name: string) =>
     import(pathToFileURL(resolve(path, "sites/forge/src/character-" + name + ".ts")).href);

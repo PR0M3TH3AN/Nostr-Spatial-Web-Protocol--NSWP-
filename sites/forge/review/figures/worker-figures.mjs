@@ -1,15 +1,15 @@
 // Node adapter exercises the same entry and ArrayBuffer transfer list.
-// node --import tsx figure-review/worker-figures.mjs
+// node --import tsx sites/forge/review/figures/worker-figures.mjs
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import assert from "node:assert/strict";
 import { register } from "tsx/esm/api";
 if (!isMainThread) {
   register();
   globalThis.self = { postMessage: (value, { transfer }) => parentPort.postMessage(value, transfer) };
-  await import("../sites/forge/src/figure-worker.ts");
+  await import("../../src/figure-worker.ts");
   parentPort.once("message", (data) => self.onmessage({ data }));
 } else {
-  const { catalogue, prepareFigure, figure } = await import("../sites/forge/src/figure-index.ts");
+  const { catalogue, prepareFigure, figure } = await import("../../src/figure-index.ts");
   function start() {
     const worker = new Worker(new URL(import.meta.url));
     return {

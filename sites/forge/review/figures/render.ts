@@ -1,4 +1,4 @@
-// Offline only. node --import tsx figure-review/render.ts chair 01
+// Offline only. node --import tsx sites/forge/review/figures/render.ts chair 01
 import { readFileSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import {
@@ -15,9 +15,9 @@ import {
   unit,
   type Mesh,
   type V,
-} from "../sites/forge/src/mesh/index.js";
-import { reduce } from "../sites/forge/src/mesh/reduce.js";
-import { chair, hand } from "../sites/forge/src/mesh/studies.js";
+} from "../../src/mesh/index.js";
+import { reduce } from "../../src/mesh/reduce.js";
+import { chair, hand } from "../../src/mesh/studies.js";
 
 function uint(n: number) {
   const b = Buffer.alloc(4);
@@ -34,7 +34,7 @@ function png(name: string, w: number, h: number, data: Buffer) {
     Buffer.concat([Buffer.from([0]), data.subarray(i * w * 3, (i + 1) * w * 3)]),
   );
   writeFileSync(
-    "figure-review/" + name + ".png",
+    "sites/forge/review/figures/" + name + ".png",
     Buffer.concat([
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       chunk("IHDR", header),
@@ -243,7 +243,7 @@ const [which = "chair", version = "01", kind = "draft"] = process.argv.slice(2);
 const isHand = which === "hand",
   desk = new MeshDesk();
 import { poses } from "./flex.js";
-import { recipe } from "../sites/forge/src/figure-recipe.js";
+import { recipe } from "../../src/figure-recipe.js";
 const study = [
   "head",
   "villager",
@@ -368,7 +368,7 @@ if (study && kind === "walk") {
       tile.copy(data, 3 * ((Math.floor(i / 4) * h + y) * 4 * w + (i % 4) * w), y * w * 3, (y + 1) * w * 3);
   }
   console.table(results);
-  writeFileSync("figure-review/" + name + ".json", JSON.stringify(results, null, 2));
+  writeFileSync("sites/forge/review/figures/" + name + ".json", JSON.stringify(results, null, 2));
   png(name, w * 4, h * 6, data);
 } else if (study && kind !== "camera") {
   const head = ["head", "portrait"].includes(which),

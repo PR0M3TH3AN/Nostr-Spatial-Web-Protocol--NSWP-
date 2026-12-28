@@ -1,4 +1,4 @@
-import { skeleton, skinField } from "../sites/forge/src/figure-bind.js";
+import { skeleton, skinField } from "../../src/figure-bind.js";
 import {
   check,
   crossings,
@@ -12,7 +12,7 @@ import {
   copy,
   type Mesh,
   type V,
-} from "../sites/forge/src/mesh/index.js";
+} from "../../src/mesh/index.js";
 type Hinge = [string, string, V, number, string[], number];
 export function poses(m: Mesh, dog: boolean) {
   const joints = skeleton(dog),

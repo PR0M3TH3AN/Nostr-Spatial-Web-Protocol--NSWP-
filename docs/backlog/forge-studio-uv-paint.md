@@ -1,6 +1,6 @@
 # Forge Studio · Shape a model and paint each part
 
-**Asked** by Adam, 27 December 2026
+**Asked** by the owner, 27 December 2026
 
 > How are they having these AIs create these models? Is it using blender or python or something else? How are they making the UV maps? These look like hand crafted meshes with hand painted textures. I need forge studio to be at least this good.
 

@@ -7,9 +7,9 @@ import {
   type Command,
   type Feature,
   expandFeature,
-} from "../sites/forge/src/mesh/index.js";
-import { makeHound, makeMan, bracken, otis, tobin, wolf } from "../sites/forge/src/figure-variants.js";
-import { recipe } from "../sites/forge/src/figure-recipe.js";
+} from "../../src/mesh/index.js";
+import { makeHound, makeMan, bracken, otis, tobin, wolf } from "../../src/figure-variants.js";
+import { recipe } from "../../src/figure-recipe.js";
 const d = new MeshDesk();
 const examples: Feature[] = [
   ["dress", [0, 800, 0], 122, 410, 214, 0x663344],

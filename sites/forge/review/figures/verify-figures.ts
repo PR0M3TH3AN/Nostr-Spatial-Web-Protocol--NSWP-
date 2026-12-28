@@ -9,11 +9,11 @@ import {
   transferNormals,
   bind,
   type Command,
-} from "../sites/forge/src/mesh/index.js";
-import { catalogue, figure } from "../sites/forge/src/figure-index.js";
-import { recipe } from "../sites/forge/src/figure-recipe.js";
-import { handPattern } from "../sites/forge/src/figure-body.js";
-import { Pattern } from "../sites/forge/src/figure-tools.js";
+} from "../../src/mesh/index.js";
+import { catalogue, figure } from "../../src/figure-index.js";
+import { recipe } from "../../src/figure-recipe.js";
+import { handPattern } from "../../src/figure-body.js";
+import { Pattern } from "../../src/figure-tools.js";
 
 const original: Command[] = [
   [
@@ -170,4 +170,4 @@ for (const id of catalogue) {
   });
 }
 console.log(JSON.stringify(output));
-writeFileSync("figure-review/round3/numbers.json", JSON.stringify(output, null, 2) + "\n");
+writeFileSync("sites/forge/review/figures/round3/numbers.json", JSON.stringify(output, null, 2) + "\n");

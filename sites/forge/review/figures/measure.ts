@@ -8,9 +8,9 @@ import {
   summary,
   surface,
   type Mesh,
-} from "../sites/forge/src/mesh/index.js";
-import { chair, hand } from "../sites/forge/src/mesh/studies.js";
-import { reduce } from "../sites/forge/src/mesh/reduce.js";
+} from "../../src/mesh/index.js";
+import { chair, hand } from "../../src/mesh/studies.js";
+import { reduce } from "../../src/mesh/reduce.js";
 function bytes(data: unknown) {
   const json = JSON.stringify(data);
   return [Buffer.byteLength(json), deflateSync(json).length];

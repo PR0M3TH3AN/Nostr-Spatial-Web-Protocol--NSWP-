@@ -1,7 +1,7 @@
 // Sample the actual solver palette, not a second version of the walk.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { figure } from "../sites/forge/src/figure-index.js";
+import { figure } from "../../src/figure-index.js";
 import { writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const [root, id, base = id] = process.argv.slice(2);
@@ -96,7 +96,7 @@ for (let frame = 0; frame < 288; frame++) {
   }
 }
 batch.dispose();
-writeFileSync("figure-review/round3/" + id + "-plants.json", JSON.stringify(result, null, 2));
+writeFileSync("sites/forge/review/figures/round3/" + id + "-plants.json", JSON.stringify(result, null, 2));
 console.table(
   result.map(({ i, plants, frames, pointTravel, contactStep, minFloor, maxFloor }) => ({
     i,
