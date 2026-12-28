@@ -1,6 +1,6 @@
 # Forge night shift · Codex and Claude Duet
 
-Adam has reserved all choices about merging to main for the BitPortal Orchestrator. Keep candidates separate. No push, merge to main or deployment from this shift. Recheck the remote and the latest local reports when picking up at 02:00 Eastern on December 28.
+Adam has reserved all choices about merging to main for the BitPortal Orchestrator. Keep candidates separate. The subsequent [Codex review branch](../FORGE-REVIEW.md) is authorized for GitHub. This earlier comparison records the revisions examined before that request. Recheck current heads before selecting any changes.
 
 ## What is actually available
 

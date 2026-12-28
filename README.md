@@ -1,5 +1,7 @@
 # Nostr Spatial Web Protocol (NSWP)
 
+**Forge Quest review** · [Feature guide, commit links, local tour and test results](FORGE-REVIEW.md)
+
 An open protocol for linking independently hosted 3D and VR worlds through
 Nostr. A world is a website, a door is a link, and who runs what is said with
 signed events, so there is no index to be listed in and no platform to ask.
