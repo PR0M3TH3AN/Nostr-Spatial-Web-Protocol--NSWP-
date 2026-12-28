@@ -4,6 +4,7 @@ import { radians, toPlan } from "./voxel/frame.js";
 import { canClip, corners, clipCorner, pullEdge } from "./voxel/face-edit.js";
 import { settle } from "./voxel/skins.js";
 import type { Block, Face } from "./voxel/studio.js";
+import type { TransformTool } from "./transform-handles.js";
 
 export type Handle = Face | "up" | "turn";
 const clamp = THREE.MathUtils.clamp;
@@ -62,7 +63,9 @@ export class Handles {
     this.mesh.renderOrder = 8;
     this.mesh.frustumCulled = false;
   }
-  show(b: Block | undefined, scale: number, canTurn = true) {
+  /** `tool`: only the beads that go with it. Move keeps the points of a drawn line, scale has the sides and the top, rotate none. */
+  show(b: Block | undefined, scale: number, canTurn = true, tool?: TransformTool) {
+    const pulls = !tool || tool === "scale", points = pulls || tool === "move";
     this.hover = -1;
     this.sides.length = 0;
     this.mesh.visible = !!b;
@@ -85,31 +88,32 @@ export class Handles {
     if (this.clipping) {
       this.radius=Math.min(this.radius,0.36);
       corners(b).forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z));
-    } else if (b.sketch) {
+    } else if (b.sketch && points) {
       this.radius=Math.min(this.radius,0.36);
       const heights=knotHeights(b);
       const pts=knots(b);
       pts.forEach(([u,v],i)=>add(i,u/1000-x,v/1000-z,heights[i]/1000));
       // Negative handles drag a whole edge. Leave short edges free for
       // their corner beads when viewing an entire district at once.
-      if (!isStrip(b)) pts.forEach(([u,v],i)=>{
+      if (pulls && !isStrip(b)) pts.forEach(([u,v],i)=>{
         const [a,c]=pts[(i+1)%pts.length];
         if (Math.hypot(u-a,v-c)>this.radius*4200)
           add(-i-1,(u+a)/2000-x,(v+c)/2000-z);
       });
-    } else if (b.type !== "wall" || b.w >= b.d) {
+    } else if (pulls && !b.sketch && (b.type !== "wall" || b.w >= b.d)) {
       add("-X", -b.w / 2000, 0);
       add("+X", b.w / 2000, 0);
     }
-    if (!this.clipping && !b.sketch && (b.type !== "wall" || b.d > b.w)) {
+    if (pulls && !this.clipping && !b.sketch && (b.type !== "wall" || b.d > b.w)) {
       add("-Z", 0, -b.d / 2000);
       add("+Z", 0, b.d / 2000);
     }
-    if (!this.clipping) add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
-    if (canTurn && !this.clipping) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2);
+    if (pulls && !this.clipping) add("up", 0, b.sketch ? -b.d/2000-this.radius*3 : 0);
+    if (!tool && canTurn && !this.clipping) add("turn", b.w/2000 + this.radius, -b.d/2000 - this.radius*2);
     this.mesh.count = this.sides.length;
+    this.mesh.visible = !!this.sides.length;
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor!.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; // None until a first bead was drawn.
   }
   private color(i: number) {
     const side=this.sides[i];
@@ -131,7 +135,7 @@ export class Handles {
     if (next !== this.hover) {
       if (this.hover !== -1) this.mesh.setColorAt(this.hover, this.color(this.hover));
       if (next !== -1) this.mesh.setColorAt(next, this.white);
-      this.mesh.instanceColor!.needsUpdate = true;
+      if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; // None until a first bead was drawn.
       this.hover = next;
     }
     return next === -1 ? null : ray.closestPointToPoint(this.points[next], out);

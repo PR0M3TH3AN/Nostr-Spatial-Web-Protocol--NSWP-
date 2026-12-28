@@ -133,7 +133,8 @@ export const NOT_WRITTEN = "This device couldn't keep your last changes.";
 /** Somebody else's world, open in pieces, with the tools out. */
 export const ON_SHARED = "You're building on a shared world. Some tools need a copy of your own.";
 /** Told by itself: nothing stands above it that says where the world is. */
-export const onlyHere = (name: string) => name + " is only in this browser, which may forget it. Make this your account to keep it.";
+export const MAKE_YOURS = "Make this your account to keep it.";
+export const onlyHere = (name: string) => name + " is only in this browser, which may forget it. " + MAKE_YOURS;
 /** In a headset whose browser can't show BitLogin's question. */
 export const ON_PHONE = "Say yes once on your phone or computer, and your worlds save by themselves here too.";
 /** Paired with a key that is this device's alone: it may sign no save and can't have the folder, so it is told and never asked. */

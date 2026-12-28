@@ -1,6 +1,7 @@
 import { panelLayout } from "./panel-layout.js";
 import { arrangeDetails, arrangeLibrary, libraryStyle } from "./worlds-library-panel.js";
 import { arrangeMaker, makerStyle } from "./new-world-panel.js";
+import { sliderStyle } from "./slider-steps.js";
 import { whole } from "./day-names.js";
 import { partBar, placeColors, SIGNS } from "./kept-bar.js";
 import { OPEN_NOW, whereOf } from "./standing.js";
@@ -53,7 +54,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
  .world[data-id=fg-details] canvas{width:min(100%,192px)}
  @media(max-width:620px){button{min-height:44px}input{font-size:16px}}
  `;
-  style.textContent+=makerStyle+libraryStyle+panelLayout;
+  style.textContent+=sliderStyle+makerStyle+libraryStyle+panelLayout;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),

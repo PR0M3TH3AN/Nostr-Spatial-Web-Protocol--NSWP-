@@ -28,6 +28,8 @@ type Copy = {
 class Batch {
   feet: T.Matrix4[] = [];
   readonly parts = new Parts();
+  /** The ends of a long bulb in it, if it is a lamp with one. */
+  tube?: [T.Vector3, T.Vector3];
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
   readonly half=new T.Vector3();
@@ -43,6 +45,11 @@ class Batch {
     }
     this.parts.draw(asset.model);
     this.feet = feet(this.parts);
+    const tube = asset.model.parts.find(p => p.name === "Tube"), glass = tube && this.parts.meshes.find(m => m.userData.part === tube.id);
+    if (glass) {
+      const long = new T.Box3().setFromObject(glass);
+      if (long.max.x - long.min.x > 4 * (long.max.z - long.min.z)) this.tube = [new T.Vector3(long.min.x, long.min.y, 0), new T.Vector3(long.max.x, long.min.y, 0)];
+    }
     yield;
     const box = new T.Box3().setFromObject(this.parts.group);
     box.getBoundingSphere(this.bounds);
@@ -251,12 +258,13 @@ export class PlacedModels {
   receive?: (material:T.Material)=>void;
   // One stable proxy per placement across all three mesh tiers. Keep
   // the copy's rotation for upright objects and enclose a tumbling body.
-  roomCasters(out:number[]){
+  // `still`: where in `out` a copy starts that has no track and no body.
+  roomCasters(out:number[],still?:number[]){
     for(const batch of this.groups.values()){
       const h=batch.half;
       for(const copy of batch.copies){
         if(copy.hidden)continue;
-        const m=copy.matrix.elements,c=copy.center;
+        const m=copy.matrix.elements,c=copy.center,at=out.length;
         if(Math.abs(m[1])+Math.abs(m[9])<.0001){
           const scale=Math.hypot(m[0],m[2]);
           if(scale<.0001)continue;
@@ -265,8 +273,33 @@ export class PlacedModels {
           const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
           out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
         }
+        if(still && !copy.motion && !copy.body)still.push(at);
       }
     }
+  }
+  /** Each piece that has a track or a body, where it is now. */
+  roomMovers(add: (key: object, matrix: T.Matrix4, centre: T.Vector3, radius: number) => void) {
+    for (const batch of this.groups.values()) for (const copy of batch.copies)
+      if ((copy.motion || copy.body) && !copy.hidden) add(copy, copy.matrix, copy.center, copy.radius);
+  }
+  /** The same furniture at rest as in `roomCasters`' `still`, by its triangles, each piece with the place that the shader knows it by. */
+  roomShapes() {
+    const out: number[] = [], starts: number[] = [], origins: [number, number, number][] = [], tubes: number[][] = [], v = new T.Vector3();
+    for (const batch of this.groups.values()) for (const copy of batch.copies) {
+      if (copy.hidden || copy.motion || copy.body) continue;
+      starts.push(out.length / 9);
+      if (batch.tube) tubes.push(batch.tube.flatMap(end => v.copy(end).applyMatrix4(copy.matrix).toArray()));
+      origins.push([copy.matrix.elements[12]!, copy.matrix.elements[13]!, copy.matrix.elements[14]!]);
+      for (const mesh of batch.fullGeometry) {
+        if (Array.isArray(mesh.material) ? mesh.material.every(m => m.transparent) : mesh.material.transparent) continue;
+        const at = mesh.geometry.attributes.position!, ix = mesh.geometry.index;
+        for (let i = 0; i < (ix?.count ?? at.count); i++) {
+          v.fromBufferAttribute(at, ix ? ix.getX(i) : i).applyMatrix4(copy.matrix);
+          out.push(v.x, v.y, v.z);
+        }
+      }
+    }
+    return { triangles: Float32Array.from(out), starts, origins, tubes };
   }
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {

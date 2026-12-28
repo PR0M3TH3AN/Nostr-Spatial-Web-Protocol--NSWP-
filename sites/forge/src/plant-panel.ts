@@ -60,7 +60,7 @@ export const plantStyle=`
 :host([data-plants=brush]){top:auto;bottom:8px;right:8px;width:calc(100vw - 18px);max-height:36dvh}
 :host([data-plants=brush]) header{padding:5px 10px}
 :host([data-plants=brush]) .pcontrols{display:grid;grid-template-columns:1fr 1fr;align-items:center}
-:host([data-plants=brush]) .pcontrols>label,:host([data-plants=brush]) .slider-steps{grid-column:1/-1}
+:host([data-plants=brush]) .pcontrols>label,:host([data-plants=brush]) .slider-row{grid-column:1/-1}
 :host([data-plants=brush]) .pcontrols>button{width:auto}
 :host([data-plants=brush]) .pcontrols>div{min-width:0}
 }

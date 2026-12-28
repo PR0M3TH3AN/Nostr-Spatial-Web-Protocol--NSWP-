@@ -240,19 +240,23 @@ export class EditorHandles extends TransformHandles {
     if(!blocked&&(!f.busyDrawing||this.dragging)){
       switch(tool){
         case "studio":
-          if (bench?.canTransform) {
+          if (bench?.canHandle) {
             if (bench.mesh) {
               key = bench.mesh.hands.selected;
               detail = bench.mesh.hands.tool;
               secondary = bench.mesh.hands.busy;
             } else {
               key = bench.draft.part;
-              detail = bench.draft.selection.depth;
+              detail = bench.edit.editing ? bench.edit.picked : bench.draft.selection.depth;
               secondary = bench.draft.model;
             }
           }
           break;
-        case "select":case "light":if(!b.handles.clipping)key=b.pick;break;
+        case "select":
+          // A room grip in front of a face must not take either press of a cut.
+          if(!b.handles.clipping&&!b.penFace?.editing&&!b.penFace?.selected)key=b.pick;
+          break;
+        case "light":if(!b.handles.clipping)key=b.pick;break;
         case "spawn":key=f.arrival??b.state.entities??b;break;
         case "plant":if(treeGenWrite&&!b.pickPlant&&!f.treePen?.enabled()&&b.seed!=="erase")key=b.specimen;break;
         case "zone":key=b.zoneSelection||undefined;break;

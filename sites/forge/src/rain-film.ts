@@ -13,6 +13,36 @@ vec2 packRoof(float z){
 float roofY(vec2 rg){return 512.-dot(rg,vec2(256.,1.))*(768.*255./65535.);}
 `;
 
+// The lamps near by, drawn out toward the eye as wet ground does it. It stands at the end of the shader, where the lamps are known.
+export const wetLampsGLSL = (lit: boolean) => lit ? `
+vec3 wetLamps(vec3 ray,vec3 reflected,float still){
+  vec3 sum=vec3(0.);
+  #if NUM_POINT_LIGHTS > 0
+  float flatOut=length(reflected.xz);
+  vec3 eye=(airFromWorld*vec4(cameraPosition,1.)).xyz;
+  if(flatOut>.02)for(int i=0;i<NUM_POINT_LIGHTS;i++){
+    vec3 color=pointLights[i].color;
+    float reach=pointLights[i].distance;
+    if(color.r+color.g+color.b<=0.)continue;
+    vec3 away=mat3(airFromWorld)*(pointLights[i].position*mat3(viewMatrix))-ray;
+    float far=length(away),level=length(away.xz);
+    // A lamp is seen mirrored from farther off than it lights the ground.
+    float seen=reach>0.?1.-smoothstep(reach*1.2,reach*3.,far):1.;
+    if(seen<=0. || level<.01)continue;
+    // A lamp in a house would shine through its wall. A lantern's own cap is no roof.
+    vec3 at=eye+ray+away;
+    vec2 uv=.5+(at.xz-rainPatch.xy)*vec2(1.,-1.)/${width}.;
+    if(all(lessThan(abs(uv-.5),vec2(.5))) && roofY(textureLod(rainMap,uv,0.).rg)>at.y+.6)continue;
+    float side=dot(reflected.xz,away.xz)/(flatOut*level),rise=reflected.y-away.y/far;
+    sum+=min(color,vec3(4.))*seen*pow(max(side,0.),mix(60.,260.,still))*exp(-rise*rise*mix(5.,16.,still));
+  }
+  #endif
+  return sum;
+}
+` : `
+vec3 wetLamps(vec3 ray,vec3 reflected,float still){return vec3(0.);}
+`;
+
 // Each falling streak uses the same column as the wet finish. Test its
 // lower tip once per vertex, before billboarding, identically for both eyes.
 export const dropGLSL = heights + `
@@ -119,11 +149,16 @@ class Catchment {
         this.proxies.set(o,copy);
       }
       copy.geometry=o.geometry;
+      // A shape that changes form needs its own amounts here too, and three.js gives a mesh of many none. Without them it
+      // stops at the first one, and the rain on everything with it.
+      const forms=o.geometry.morphAttributes.position;
+      if(forms)copy.morphTargetInfluences=o.morphTargetInfluences??forms.map(()=>0);
       copy.matrixWorld.multiplyMatrices(this.inverse,o.matrixWorld);
       if(copy instanceof T.InstancedMesh && o instanceof T.InstancedMesh){
         if(!o.count)return;
         copy.instanceMatrix=o.instanceMatrix;
         copy.count=o.count;
+        copy.morphTexture=o.morphTexture;
         copy.boundingSphere=o.boundingSphere;
         copy.frustumCulled=!!o.boundingSphere;
       }
@@ -255,6 +290,7 @@ uniform mat4 airFromWorld;
 uniform sampler2D rainMap;
 uniform vec4 rainPatch; // centre x,z, motion clock, enabled + rain rate
 uniform vec3 rainSky,rainSun;
+vec3 wetLamps(vec3 ray,vec3 reflected,float still);
 float rainHash(vec2 p){
   vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
@@ -265,6 +301,21 @@ float rainNoise(vec2 p){
   s=s*s*(3.-2.*s);
   return mix(mix(rainHash(a),rainHash(a+vec2(1,0)),s.x),
              mix(rainHash(a+vec2(0,1)),rainHash(a+1.),s.x),s.y);
+}
+// One layer of drops on water. Every drop lands somewhere else in its cell than the one before it, some don't land at all, and
+// the crest stays inside the cell. Two layers, turned and sized differently, leave no rows to see.
+vec3 rainRings(vec2 at,float time,float rate,float salt){
+  vec2 cell=floor(at);
+  float seed=rainHash(cell+salt);
+  float beat=time*(.9+.7*seed)+seed*31.;
+  float turn=floor(beat),age=fract(beat);
+  vec2 pick=vec2(rainHash(cell+turn*1.7+salt),rainHash(cell.yx+turn*2.3+salt+9.));
+  float size=.09+.12*rainHash(pick*61.);
+  vec2 q=fract(at)-mix(vec2(size+.03),vec2(.97-size),pick);
+  float r=length(q),band=(r-size*sqrt(age))*60.;
+  float lands=step(rainHash(pick*83.+turn),.25+.6*rate);
+  float ring=lands*(1.-age)*(1.-age)*(1.-smoothstep(.3,1.5,abs(band)));
+  return vec3(q/max(.01,r)*band,1.)*ring;
 }
 vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
   if(rainPatch.w<.5)return base;
@@ -289,11 +340,13 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
     water=textureLod(rainMap,.5+(delta-offset)*scale,0.);
     roof=roofY(water.rg);
   }
-  if(roof>p.y+.052 || water.b<=0.)return base;
+  // A cell of the map is 8 cm wide: on a grade the ground itself stands that much higher at its far side.
+  float grade=length(n.xz)/max(.25,abs(n.y));
+  if(roof>p.y+.052+.1*min(grade,3.) || water.b<=0.)return base;
   float wet=water.b*fade;
   float rate=rainPatch.w-1.;
   float slope=length(n.xz);
-  float levelness=1.-smoothstep(.018,.105,slope);
+  float levelness=1.-smoothstep(.03,.2,slope);
   float time=rainPatch.z;
   vec3 viewDir=normalize(-ray);
   float closeUp=1.-smoothstep(.008,.052,max(length(dx),length(dy)));
@@ -301,27 +354,21 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
   // the lowest possible basin is outside both the pool and mud masks.
   float pool=0.,mud=0.;
   if(levelness>0. && water.a>.16){
-    float basin=.67*rainNoise(p.xz*.93)+.33*rainNoise(p.xz*3.7);
-    float margin=water.a*.48-basin*.70-.13;
-    pool=levelness*smoothstep(-.035,.045,margin);
+    float basin=.62*rainNoise(p.xz*.93)+.28*rainNoise(p.xz*3.7)+.1*rainNoise(p.xz*13.);
+    float margin=water.a*.48-basin*.70-.17-slope*.9;
+    pool=levelness*smoothstep(-.06,.07,margin);
     mud=soil*levelness*smoothstep(.16,.4,water.a)*smoothstep(-.17,-.045,margin)*(1.-pool);
   }
   float smoothness=1.-rough;
   float sheet=0.,bead=0.;
   vec3 bump=vec3(0.);
   if(closeUp>0. && levelness>0. && rate>0.){
-    // Short lived impact rings. Cell jitter keeps the outer crest inside
-    // its cell. The radial gradient bends the sky highlight on both rims.
-    vec2 tile=p.xz*4.6;
-    float seed=rainHash(floor(tile));
-    vec2 q=fract(tile)-.5+.22*(vec2(seed,fract(seed*37.))-.5);
-    float age=fract(time*1.61+seed*23.);
-    float r=length(q);
-    float band=(r-age*.36)*40.;
-    float hit=(1.-smoothstep(.62,1.,age))*step(seed,rate)*levelness*closeUp;
-    float ring=hit*(1.-smoothstep(.2,1.3,abs(band)));
-    bead=ring*(.48+.52*max(pool,smoothness));
-    bump.xz+=q/max(.01,r)*ring*band*.19;
+    // Impact rings bend what the water mirrors. On damp ground without a puddle only a trace of them is left.
+    vec3 near=rainRings(p.xz*3.1,time,rate,0.);
+    vec3 small=rainRings(mat2(.81,.59,-.59,.81)*p.xz*5.3,time*1.2,rate,40.);
+    float seen=levelness*closeUp*mix(.12,1.,pool);
+    bead=(near.z+small.z*.8)*seen;
+    bump.xz+=(near.xy+small.xy*mat2(.81,.59,-.59,.81)*.8)*seen*.3;
   }
   if(closeUp>0. && slope>.03){
     // Project gravity onto the face. Elevation decreases in the direction
@@ -341,26 +388,36 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
       sheet=channel*supply*run*closeUp;
       bump+=across*(sheet*offset/width*.22)+down*(wave*sheet*.045);
     }
-    if(rate>0.){
-      vec2 fine=vec2(span*13.,path*2.7);
+    // Single drops run down what is smooth: glass, metal, paint, a tiled roof. Bark, needles, soil and rough timber only get dark.
+    float slick=(1.-soil)*smoothstep(.22,.55,smoothness);
+    if(rate>0. && slick>0.){
+      vec2 fine=vec2(span*13.+.9*rainNoise(vec2(span*3.,path*.8)),path*2.7);
       float stripe=rainHash(vec2(floor(fine.x),1.));
       fine.y-=time*(.42+stripe*1.2)*(.42+slope);
       vec2 drop=fract(fine+vec2(.0,stripe*7.))-.5;
       float trail=(1.-smoothstep(.025,.112,abs(drop.x)))*smoothstep(-.45,.06,drop.y)*(1.-smoothstep(.05,.145,drop.y));
-      trail*=run*closeUp*step(stripe,rate)*smoothstep(.04,.35,wet);
+      trail*=slick*run*closeUp*step(stripe,rate*.6)*smoothstep(.04,.35,wet);
       bead+=trail;
       bump+=across*(trail*drop.x*2.)+down*(trail*.06);
     }
   }
   vec3 glossy=normalize(n+bump);
-  float rim=pow(1.-clamp(dot(glossy,viewDir),0.,1.),4.);
+  // Water shows the ground from above and mirrors at a low angle. Never a color of its own: that reads as snow.
+  float turned=1.-clamp(dot(glossy,viewDir),0.,1.);
+  float water4=turned*turned*turned*turned;
   vec3 reflected=reflect(-viewDir,glossy);
-  float shine=max(pool,sheet);
-  float mirror=clamp(.035+.07*smoothness+.36*shine+.34*bead+rim*.49,0.,.93);
+  float shine=max(pool,sheet*.6);
+  float mirror=clamp((.02+.05*smoothness)+shine*(.05+.9*water4)+(1.-shine)*water4*(.1+.35*smoothness)+bead*.1,0.,.93);
   float glint=pow(clamp(dot(reflected,rainSun),0.,1.),mix(28.,160.,max(smoothness,shine)));
-  vec3 sky=rainSky*(.56+.44*smoothstep(-.2,.42,reflected.y)+.6*glint+bead*.28);
-  vec3 damp=base*mix(.59,.8,smoothness);
+  // What there is to mirror: a dark line of land, a lighter band over it, and clouds above.
+  float up=reflected.y;
+  float cloud=rainNoise(reflected.xz/max(.12,up)*1.7+time*.02);
+  vec3 sky=rainSky*(mix(.24,.92,smoothstep(.02,.3,up))*mix(1.,.55+.6*cloud,smoothstep(.1,.45,up))+.6*glint+bead*.35);
+  vec3 damp=base*mix(.5,.74,smoothness)*(1.-.3*pool);
   damp=mix(damp,damp*vec3(.68,.48,.31),mud*.87);
-  return mix(base,mix(damp,sky,mirror),wet);
+  // Bare wet earth only glitters, grain by grain. Still water carries the whole lamp.
+  float grain=mix(.25+1.1*rainNoise(p.xz*34.)*rainNoise(p.zx*11.),1.,shine);
+  vec3 lamps=n.y>.35?wetLamps(ray,reflected,shine)*grain*mix(.015+.16*water4,.12+.8*mirror,shine):vec3(0.);
+  return mix(base,mix(damp,sky,mirror)+lamps,wet);
 }
 `;

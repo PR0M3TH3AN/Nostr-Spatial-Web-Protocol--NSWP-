@@ -22,6 +22,14 @@ export type Subject={
 export function allows(axes:string,op:Operation){
   return axes.includes(op==="turn"?"r":op==="size"?"s":op);
 }
+/** What the small toolbar beside the axes chooses: one kind of grip at a time. */
+export type TransformTool="move"|"scale"|"rotate";
+export const transformTools:readonly TransformTool[]=["move","scale","rotate"];
+const gripsOf={move:"xyz",scale:"s",rotate:"r"} as const;
+/** The grips a selection has for this tool. */
+export const gripsFor=(axes:string,tool:TransformTool)=>[...gripsOf[tool]].filter(a=>axes.includes(a)).join("");
+/** The chosen tool, or the first one this selection can use: a sound can't be turned. */
+export const usableTool=(axes:string,tool:TransformTool)=>[tool,...transformTools].find(t=>gripsFor(axes,t));
 const axes=["x","y","z"] as const;
 const spokes=[...axes,"size"] as const;
 const colors={x:0xff6258,y:0x69eda5,z:0x56acff,turn:0xc69aff,size:0xffcc65};
@@ -55,7 +63,7 @@ function makeHandles(){
   }
   const geometry=mergeGeometries(pieces)!;
   const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,depthTest:false,depthWrite:false,transparent:true,toneMapped:false}));
-  mesh.renderOrder=35;mesh.frustumCulled=false;mesh.name="forge-transform";
+  mesh.renderOrder=28;mesh.frustumCulled=false;mesh.name="forge-transform";
   mesh.raycast=()=>{};
   return {mesh,spans,base:geometry.attributes.position.clone()};
 }
@@ -91,6 +99,25 @@ export class TransformHandles {
   private previous=0;
   private sweep=0;
   hint="";
+  /** Grips of one tool only. Undefined shows every grip at once, as a headset does until one is chosen there. */
+  private only?:TransformTool;
+  get grip(){return this.only;}
+  set grip(next:TransformTool|undefined){
+    if(next===this.only)return;
+    this.cancel();
+    this.only=next;
+    this.over=undefined;
+    if(this.art)this.paint();
+    this.last.x=Infinity;
+  }
+  /** The tool whose grips this selection shows now. */
+  get usable(){return this.subject&&this.only?usableTool(this.subject.axes,this.only):undefined;}
+  private get grips(){
+    const s=this.subject;
+    if(!s)return "";
+    const tool=this.usable;
+    return tool?gripsFor(s.axes,tool):s.axes;
+  }
   constructor(){this.root.visible=false;this.root.name="forge-transform-overlay";}
   get xrOwner(){return this.owner!==undefined&&this.owner<0;}
   get dragging(){return this.owner!==undefined;}
@@ -113,7 +140,7 @@ export class TransformHandles {
       this.art=makeHandles();
       this.paint();
       this.guide=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:0xffedb6,depthTest:false,depthWrite:false,transparent:true,opacity:.86}));
-      this.guide.renderOrder=34;
+      this.guide.renderOrder=27;
       this.guide.visible=false;
       this.root.add(this.art.mesh,this.guide);
     }
@@ -150,10 +177,10 @@ export class TransformHandles {
       dir.normalize();
     }
     // Separate coincident projections and keep the scale cube in a free quadrant.
-    const placed=this.placed;
+    const placed=this.placed,grips=this.grips;
     placed.length=0;
     for(const op of spokes){
-      if(!allows(subject.axes,op))continue;
+      if(!allows(grips,op))continue;
       const dir=this.directions[op];
       if(op==="size")dir.copy(this.right).add(this.up).normalize();
       for(let j=0;j<12&&placed.some(p=>p.dot(dir)>.77);j++)dir.applyAxisAngle(this.normal,Math.PI/6);
@@ -163,7 +190,7 @@ export class TransformHandles {
     const pos=mesh.geometry.attributes.position;
     for(const [op,[from,end]] of spans){
       if(op!=="turn"&&op!=="size")this.q.setFromUnitVectors(unit,this.directions[op]);
-      const enabled=allows(subject.axes,op);
+      const enabled=allows(grips,op);
       for(let i=from;i<end;i++){
         const a=this.a.fromBufferAttribute(base,i);
         if(!enabled)a.setScalar(0);
@@ -193,12 +220,13 @@ export class TransformHandles {
     if(!target||!this.visible||this.dragging)return false;
     this.plane.setFromNormalAndCoplanarPoint(this.normal,target.center);
     let hit:Operation|undefined;
+    const grips=this.grips;
     if(this.project(ray)){
       const p=this.b.subVectors(this.at,target.center).divideScalar(this.span);
-      if(allows(target.axes,"turn")&&Math.abs(p.length()-radius)<.123)hit="turn";
+      if(allows(grips,"turn")&&Math.abs(p.length()-radius)<.123)hit="turn";
       let best=.18**2;
       for(const op of this.art!.spans.keys()){
-        if(op==="turn"||!allows(target.axes,op))continue;
+        if(op==="turn"||!allows(grips,op))continue;
         const dir=this.directions[op];
         const d=p.distanceToSquared(this.a.copy(dir).multiplyScalar(op==="size"?.84:T.MathUtils.clamp(p.dot(dir),.39,.95)));
         if(d<best){best=d;hit=op;}
@@ -261,7 +289,7 @@ export class TransformHandles {
       map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
       this.reading=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,depthWrite:false,toneMapped:false}));
       this.reading.raycast=()=>{};
-      this.reading.renderOrder=36;
+      this.reading.renderOrder=29;
       this.root.add(this.reading);
     }
     const ctx=this.label,sprite=this.reading!;

@@ -10,12 +10,26 @@
   - **Name this version** gives a version a name in your files.
 - **Plainer words for where a world is.** What only this device has is **Kept on this device**, since a browser may clear its storage. **Version history** is called **Earlier versions**. Two versions of one world say which device each is from, and the day.
 - **Building without an account:** the Forge says once more on your next visit, and for each world, that only this browser has it. It does on a phone, too.
+- **Draw on a wall and pull.** Select a room, open **Draw and pull**, draw a shape on a wall, floor or ceiling, then drag: up makes a ledge, down makes a niche, and all the way makes a doorway or window you can walk or look through.
+- **Entities shows you your world.** Standing on an entrance, you no longer look out through its yellow figure.
+- **The entrance's number is called Visitors face,** so it says whose direction it is.
+- **The Studio in a headset says whether your model is kept,** and its handles no longer cover the menu.
+- **Studio in a headset takes fewer presses.** Finish and Shape open all their choices at once. The model's name, whether it is kept and the rows that save it stand first.
 - **Getting ready for worlds that save by themselves.** This Forge can open a world whose newest version is in a folder of its own in your files. Nothing is saved there yet, and nothing asks you about it. A page of the Forge that was opened before this one can't see such a version, so this comes first.
   - A world that is only there shows in My Worlds like any other, and says **In your account**.
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
-- **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 
+## 28 December 2026
+
+- **A calmer editor.** Choose something and a small toolbar beside the axes switches between **Move**, **Scale** and **Rotate** (M, S and R on the keyboard, and the arrow keys nudge). The buttons that stepped a move, a turn or a size are gone from every menu, in the headset too. Wall, Room, Floor and Path each have one short panel. Exact size, material and drawing aids wait in dropdowns. The tools at the left stand in one column with groups that fold, and **Particles** has its own place there.
+- **Type an exact value.** Every slider has its number beside its name, and you can type into it. In a headset the box marked 123 opens the number keys. The arrows at both ends of the sliders are gone.
+- **World or Studio.** A switch in the top bar says which one you work in. The world's name and whether it is saved stand beside it in small print. They ask for you only when something went wrong.
+- **Walls you can walk right up to.** In Quest tour → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
+- **Type which way your entrance faces.** Under Entities, **Facing** takes a number of degrees, also where you stand on the entrance and can't see its ring.
+- **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
+- **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
+- **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
 - **Rain that knows about roofs.** In a world with rain the ground gets wet and shows rings where drops land. It stays dry under a roof, and from indoors you see the rain through the windows.
 - **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
@@ -136,7 +150,7 @@
 - **District travel.** Travel still opens a published neighbour at its spawn. During atlas edits Forge can reuse files whose bytes remain unchanged. Keep an earlier copy for older editors before saving a landscape stroke or an upper floor.
 
 - **Raise or lower, and Dig.** Raise and Lower are one tool: switch direction beside it, as Erode switches pattern. Lower pushes the surface down without cutting under it. Dig cuts a sphere out where the brush is, for tunnels and caves.
-- **Sliders with arrows.** Bigger and smaller brush, wall height, thickness, path width, the brush profile, lamp power, range and placement height, snow line, moisture, paint softness, wind, water level, skybox size and turn, and sign turn and tilt are sliders. Every slider on the property sheet, the material colours and the wrist has a step arrow at each end.
+- **Sliders with arrows.** Bigger and smaller brush, wall height, thickness, path width, the brush profile, lamp power, range and placement height, snow line, moisture, paint softness, wind, water level, skybox size and turn, and sign turn and tilt are sliders.
 - **Sculpting without waiting.** Start the next terrain stroke while the last one is still building. It joins the queue instead of showing "Finishing the ground". Loading neighbouring regions and sediment moves still wait their turn. Wide sphere brushes on 320 m and 640 m maps preview on the detailed tiles while you drag.
 
 - **Baked ground (test).** **World Settings → Baked ground (test)** draws each 32 m area of natural ground once from above and then reads that colour on flat ground instead of working out the layers every frame. Every area bakes at 25 cm and the nine nearest at 6.25 cm. Steep ground, caves and areas you just edited stay live until they bake again. The switch stays on this device and is off by default. Run BitPulse once with it off and once with it on to compare frame times.

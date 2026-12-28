@@ -12,6 +12,8 @@ type Page = {
   panel: Forge["panel"];
   key: string;
   label: string;
+  /** What is chosen there now, for the row that opens the page. */
+  now?: (f: Forge) => string | undefined;
   rows: RegExp;
 };
 
@@ -23,19 +25,21 @@ const pages: Page[] = [
     {panel:"studio",key:"import-save",label:"Save & share",rows:/^fg-studio-import-(name|private|publish|review|cancel|download)/},
   ] as Page[] : []),
   {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
+  {panel:"studio",key:"shape",label:"Shape",now:f=>f.bench?.nextShape,rows:/^fg-studio-shape-\d+$/},
+  {panel:"studio",key:"finish",label:"Finish",now:f=>f.bench?.draft?.part.finish,rows:/^fg-studio-finish-\d+$/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
   {panel:"studio",key:"mesh",label:"Edit mesh",rows:/^fg-studio-mesh-/},
   {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
   {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(name|held|handle|grip|try-left|try-right|public|public-name|review|cancel)$/},
-  {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
+  {panel:"studio",key:"drafts",label:"My account",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-(adjust-|grid|yaw-snap)/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
   { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
   { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
-  { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|build-pad-|angle|size-[wdh]$)/ },
+  { panel: "build", key: "position", label: "Exact size", rows: /^fg-(angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
   { panel: "build", key:"pieces",label:"Pieces",rows:/^fg-fitting-/ },
@@ -55,7 +59,6 @@ const pages: Page[] = [
   { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore)|softness|accent)$/ },
   { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
-  { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting([xyz]-|-pad-)/ },
   { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw|pad-.+)$/ },
   { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
   { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(pad|yaw|tilt|y)-/ },
@@ -134,7 +137,13 @@ export class Wrist {
       }
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
       f.closeStudio();
+      if (name === "World") return this.home();
       this.open();
+      if (name === "Particles") {
+        if (f.openParticles) return f.openParticles();
+        f.panel = "entities";
+        return invoke("fg-fx");
+      }
       if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Store" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
       if (name === "Heightmap") {
@@ -267,6 +276,7 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
+    if(this.page?.key==="draw")return this.f.blockout.penFace.hint?.replace("Esc cancels","Back cancels") ?? "Choose a shape, then drag with the trigger on an inside face.";
     if(this.f.blockout.floorName)return this.f.blockout.floorName+" · Room details to show all floors";
     if (this.f.blockout.fitOpening)return this.f.blockout.fitOpening.hint??"Point at a wall to fit the opening";
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
@@ -346,6 +356,7 @@ export class Wrist {
         hidden: () => !f.inXR || f.exploring || this.root || this.focused,
         act: () => {
           this.resetScroll?.();
+          if(this.page?.key==="draw")f.blockout.penFace.cancel();
           if (this.page) return this.open();
           this.home();
           if (f.panel === "comments") f.setMode("off");
@@ -370,7 +381,7 @@ export class Wrist {
       ...pages.map((p): UiAction => ({
         id: "fg-wrist-" + p.key,
         section: "forge",
-        label: p.label + " ›",
+        label: () => { const now = p.now?.(f); return p.label + (now ? " · " + now : "") + " ›"; },
         hidden: () =>
           !f.inXR ||
           f.exploring ||
@@ -403,7 +414,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
-    if (id === "forge-delete") return !this.focused;
+    if (id === "forge-delete" || id.startsWith("fg-grip-")) return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
@@ -437,9 +448,11 @@ export class Wrist {
     if (this.page?.key==="surface" && id==="fg-build-select") return true;
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;
     if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";
-    if (id === "fg-range-land" || id === "fg-width-up" || id === "fg-width-down")
+    if (id === "fg-range-land")
       return this.direct==="Nature" || (!!this.page && this.page.rows.test("fg-land-" + f.blockout.layer));
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
+    // The model's name and its place on the account stand with the rest that says what is kept, not only on their own pages.
+    if (!this.page && f.panel==="studio" && /^fg-studio-(name|sync)$/.test(id)) return true;
     return page === this.page;
   }
 
@@ -475,6 +488,7 @@ export class Wrist {
               this.resetScroll?.();
             }
             if (a.id === "fg-explore") this.home();
+            if (a.id.startsWith("fg-studio-shape-")) { this.open(); this.resetScroll?.(); }
           }
           const result = a.act(value, file);
           if (this.f.inXR && a.id === "fg-explore" && this.f.exploring) this.dismiss?.();

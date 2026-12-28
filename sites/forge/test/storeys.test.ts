@@ -16,7 +16,7 @@ import {stairPlan} from "../src/voxel/storeys.js";
 import {layout,type Block} from "../src/voxel/studio.js";
 
 beforeEach(()=>{roomFittings.open=faceCuts.open=true;});
-afterEach(()=>{roomFittings.open=faceCuts.open=false;});
+afterEach(()=>{roomFittings.open=false;});
 function threeFloors(){
   const r=stacked("cabin"),s=structuredClone(r.studio!);
   putFloor(s.blocks[0],"below","auto");

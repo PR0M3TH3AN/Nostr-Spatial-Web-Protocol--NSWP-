@@ -55,48 +55,54 @@ async function visit(mode, browser) {
   await open();
 
   if (!xr) {
-    const panel = page.getByLabel("Forge inspector"), field = panel.locator('input[data-id="fg-studio-name"]'), out = panel.locator('[data-id="fg-studio-public"]');
-    await out.waitFor();
-    check(name("a thing nobody has named says so"), (await title()).startsWith("Not named yet · "), await title());
-    await out.click();
-    const inField = () => ev(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.dataset?.id === "fg-studio-name"; });
+    const studio = page.locator('aside[aria-label="Studio"]'), field = studio.locator('[id="fg-studio-name"]'), menu = studio.locator(".menu"), files = studio.getByRole("button", { name: "File \u25be" });
+    // What saves, opens and publishes stands in the Studio's File menu, and the name with the model's own properties.
+    const inFile = async (id) => { if (!(await menu.isVisible())) await files.click(); return menu.locator('[data-id="fg-studio-' + id + '"]'); };
+    await files.waitFor();
+    check(name("a thing nobody has named says so"), (await title()).startsWith("New model \u00b7 "), await title());
+    await (await inFile("public")).click();
+    const inField = () => ev(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.id === "fg-studio-name"; });
     check(name("without a name the press puts the cursor in the field"), await until(inField));
     check(name("and says " + FIRST), await said(FIRST));
     await page.waitForTimeout(500);
     check(name("the cursor stays there"), await inField());
     await picture("asks");
     await page.keyboard.type("Reading lamp");
-    // Not entered: the next press is on the button itself. It is held as long as a hand holds it, while the panel has news to draw.
+    // Not entered: the next press is on the menu itself. It is held as long as a hand holds it, while the Studio has news to draw.
     // In Safari on a Mac a pressed button takes no focus, so the field's own blur reaches the page under the press: made here.
-    await out.hover(); await page.mouse.down();
-    const same = await out.evaluateHandle((b) => b);
+    await files.hover(); await page.mouse.down();
     await field.evaluate((f) => f.dispatchEvent(new FocusEvent("blur", { composed: true })));
     await ev(() => window.__nswpTest.controls.add());
     await page.waitForTimeout(300);
-    check(name("a held button stays while the field beside it blurs"), await same.evaluate((b) => b.isConnected));
     await page.mouse.up();
+    check(name("a menu held for a moment opens while the field beside it takes its name"), !!await until(() => menu.isVisible(), Boolean, 2000));
+    check(name("a name only typed counts"), !!(await until(title, (t) => t?.startsWith("Reading lamp \u00b7 ")))?.startsWith("Reading lamp \u00b7 "), await title());
+    await (await inFile("public")).click();
     const go = await until(() => row("public"), (r) => r?.label === "Publish Reading lamp");
-    check(name("a name only typed counts, and the button says it"), go?.label === "Publish Reading lamp", go);
-    const shown = await until(() => out.textContent(), (w) => w === "Publish Reading lamp", 3000);
-    check(name("the panel shows it by itself"), shown === "Publish Reading lamp", shown);
-    check(name("what is looked over names it too"), (await row("review"))?.label.startsWith("Public · Reading lamp · "), await row("review"));
-    check(name("the title line has it"), (await title()).startsWith("Reading lamp · "), await title());
+    check(name("the button says the name"), go?.label === "Publish Reading lamp", go);
+    const words = await (await inFile("public")).textContent();
+    check(name("and says it in the menu"), words === "Publish Reading lamp", words);
+    check(name("what is looked over names it too"), (await row("review"))?.label.startsWith("Public \u00b7 Reading lamp \u00b7 "), await row("review"));
     await picture("named");
     await field.fill("Desk lamp"); await field.press("Enter");
-    const again = await until(() => row("public"), (r) => r?.label === "Review public item");
-    check(name("another name is looked over anew"), again?.label === "Review public item" && !(await row("review")), again);
+    const again = await until(() => row("public"), (r) => r?.label === "Make public \u2026");
+    check(name("another name is looked over anew"), again?.label === "Make public \u2026" && !(await row("review")), again);
     check(name("the field shows the name it has"), await until(() => field.inputValue(), (v) => v === "Desk lamp") === "Desk lamp", await field.inputValue());
     const down = page.waitForEvent("download", { timeout: 20000 });
-    await panel.locator('[data-id="fg-studio-export"]').click();
+    await (await inFile("export")).click();
     const file = (await down).suggestedFilename();
     check(name("the file is called after it"), file === "desk-lamp.glb", file);
-    await panel.getByRole("button", { name: "Add part", exact: true }).click();
-    await panel.locator('[data-id="fg-studio-save"]').click();
-    check(name("a changed thing keeps its name"), (await title()).startsWith("Desk lamp · 25/"), await title());
+    const parts = (t) => Number(/^Desk lamp \u00b7 (\d+)\//.exec(t ?? "")?.[1]), had = parts(await title());
+    await studio.locator(".shelf .tiles button").first().click();
+    const more = await until(async () => parts(await title()), (n) => n === had + 1);
+    check(name("a changed thing keeps its name"), more === had + 1, await title());
+    await (await inFile("save")).click();
+    await page.waitForTimeout(300);
     await open();
-    await panel.locator('[data-id="fg-studio-load"]').click();
-    const back = await until(title, (t) => t.startsWith("Desk lamp · 25/"));
-    check(name("after a reload the saved draft has its name again"), !!back?.startsWith("Desk lamp · 25/"), back);
+    await files.waitFor();
+    await (await inFile("load")).click();
+    const back = await until(title, (t) => parts(t) === had + 1);
+    check(name("after a reload the saved draft has its name again"), parts(back) === had + 1, back);
   } else {
     const aim = (target) => ev((target) => {
       const c = window.__nswpTest.console; let top = c.group; while (top.parent) top = top.parent;
@@ -132,7 +138,20 @@ async function visit(mode, browser) {
     await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
     await page.waitForTimeout(900);
     check(name("Studio opens on the wrist"), await press("Studio") && !!(await until(() => row("title"))), await ev(() => window.__nswpTest.state.forge.panel));
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(700); await picture("studio");
+    // Finish and shape open all their choices at once. A finish leaves the page open, a shape goes back to "Add part".
+    const opens = (what) => ev((id) => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === id && !(typeof i.hidden === "function" ? i.hidden() : i.hidden)); return i && (typeof i.label === "function" ? i.label() : i.label); }, "fg-wrist-" + what);
+    const was = await opens("finish");
+    check(name("Finish opens all finishes"), await press(was) && !!await until(() => row("finish-3")), was);
+    await page.waitForTimeout(500); await picture("finishes");
+    check(name("one press on Iron, and the page stays"), await press("Iron") && !!await until(() => row("finish-0")) && !(await opens("finish")), await opens("finish"));
+    await ev(() => window.__nswpTest.controls.run("fg-wrist-back"));
+    check(name("the part is iron now"), await until(() => opens("finish"), (l) => l === "Finish · Iron ›") === "Finish · Iron ›", await opens("finish"));
+    await page.waitForTimeout(500);
+    check(name("Shape opens all shapes"), await press(await opens("shape")) && !!await until(() => row("shape-4")), await opens("shape"));
+    await page.waitForTimeout(500); await picture("shapes");
+    check(name("a press on Cone goes back to Add part"), await press("Cone") && await until(() => opens("shape"), (l) => l === "Shape · Cone ›") === "Shape · Cone ›" && !!await row("add"), await opens("shape"));
+    await ev(() => window.__nswpTest.controls.run("forge-undo")); await page.waitForTimeout(500);
     check(name("Hold & publish opens"), await press("Hold & publish ›") && !!await until(() => row("public-name")), await ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => i.id.startsWith("fg-")).map((i) => i.id)));
     check(name("the button that publishes says what it needs first"), (await row("public-name"))?.label === VR_FIRST && !(await row("public")), await row("public-name"));
     check(name("it takes the press"), await press(VR_FIRST));

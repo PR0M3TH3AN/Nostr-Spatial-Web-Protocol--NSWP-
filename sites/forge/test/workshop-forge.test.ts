@@ -177,7 +177,7 @@ it("keeps both gestures in one Forge Undo and reopens the finished recess",async
     const next=await opening(new URL("https://forge.test/?resume=1"));
     expect(await stateRoot(next.recipe)).toBe(saved);
     expect(next.recipe.studio!.blocks[0].cuts).toEqual([{on:"-Z",depth:-100,points:[[2500,1000],[3500,1000],[3500,2000],[2500,2000]]}]);
-  }finally{faceCuts.open=false;}
+  }finally{faceCuts.open=true;}
 });
 it("keeps the niche selected after a hand move and undoes the movement separately",async()=>{
   const {faceCuts}=await import("../src/new-kinds.js");
@@ -199,7 +199,7 @@ it("keeps the niche selected after a hand move and undoes the movement separatel
     expect(f.root).not.toBe(original);
     expect(b.penFace.selected?.cut.points[0]).toEqual([650,1200]);
     await f.undo();expect(f.root).toBe(original);
-  }finally{faceCuts.open=false;}
+  }finally{faceCuts.open=true;}
 });
 
 it.each(["campsite","tavern","chapel","cabin","skylight","hut","friendly"])("rehearses a %s through the real landing and one Undo without writing the drawing", async which => {
