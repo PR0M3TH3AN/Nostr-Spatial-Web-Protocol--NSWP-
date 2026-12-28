@@ -48,6 +48,7 @@ import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
+import { stillBare } from "./still-bare.js";
 import { Wrist } from "./wrist.js";
 import { CommentPen } from "./comment-pen.js";
 import { hypot3 } from "@nswp/core";
@@ -370,7 +371,7 @@ export class Forge {
     if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
-    this.blockout.measure(!this.playing);
+    this.blockout.measure(!this.playing || stillBare(this.recipe()));
     this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active,dt);
     if (this.terrainSample.moved(eye)) {
       const stats=this.terrainStats;

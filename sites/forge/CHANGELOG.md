@@ -10,7 +10,7 @@
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
 - **Entities shows you your world.** Standing on an entrance, you no longer look out through its yellow figure.
 - **The Studio in a headset says whether your model is kept,** and its handles no longer cover the menu.
-- **The measuring grid is for building.** Whoever plays or visits a world no longer sees its thin lines on walls and ground. While you build they are there as before, also in a headset. Switchyard keeps them: it is a measured test course.
+- **The measuring grid is for building.** Whoever plays or visits a world no longer sees its thin lines on walls and ground. While you build they are there as before, also in a headset. Switchyard keeps them: it is a measured test course. So does a new world where nothing stands yet.
 - **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 
 ## 28 December 2026
