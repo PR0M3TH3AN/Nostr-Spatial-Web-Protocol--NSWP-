@@ -40,6 +40,8 @@ import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
 import { storeEnabled } from "./store-switch.js";
+import { studioKeys } from "./studio-keys.js";
+import { studioStandin } from "./studio-standin.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
@@ -145,6 +147,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       } catch { f.warning("Couldn’t open the Store. Try again."); }
     },
   });
+  studioKeys(kit, f);
   for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "studio", "hud", "comments"] as const)
     actions.push({
       id: "fg-tab-" + panel,
@@ -1332,6 +1335,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         ...row, section: "forge", hidden: () => f.panel !== "studio" || !!row.hidden?.(),
       }));
       f.bench = bench;
+      // The Studio's own panels at a desk, before its first frame.
+      const shell = (await import("./studio-shell.js")).studioShell(kit, f, bench), standin = studioStandin(kit, f);
+      bench.shell = () => { shell.update(bench.active); standin(); };
       c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
     } catch {
       f.closeStudio();
