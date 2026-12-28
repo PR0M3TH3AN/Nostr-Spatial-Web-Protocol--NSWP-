@@ -6,7 +6,8 @@ import type { Draft } from "./studio-model.js";
 import { chosenKey, rows, type Row } from "./studio-tree.js";
 
 export type Tool = { id: string; label: string; icon: string; key?: string; item?: UiItemView; why?: string };
-export type Group = { title: string; tools: Tool[] };
+/** `tiles`: small pictures side by side, for tools whose picture says it all. */
+export type Group = { title: string; tools: Tool[]; tiles?: boolean };
 export type Fold = { key: string; title: string; items: UiItemView[]; open?: boolean };
 export type Menu = { title: string; parts: Tool[][] };
 export type Mode = { id: string; label: string; key: string; on: boolean; off: boolean };
@@ -89,7 +90,7 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
     modes: modes.map(([key, label], i) => ({ id: id("mesh-" + key), label, key: String(i + 1),
       on: usable ? !!state(key)?.on : key === "Object", off: !usable && key !== "Object" })),
     shelf: editing ? [{ title: "Mesh", tools: mesh.map(tool) }] :
-      [{ title: "Add", tools: shapes.map(tool) }, { title: "Edit", tools: objects.map(tool) }, { title: "Combine", tools: combine.map(tool) }],
+      [{ title: "Add", tools: shapes.map(tool), tiles: true }, { title: "Edit", tools: objects.map(tool) }, { title: "Combine", tools: combine.map(tool) }],
     menus: [
       { title: "File", parts: [
         [item("new"), item("file-open"), item("file-save")],
@@ -106,10 +107,12 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
       const inside = items.filter(i => {
         const k = i.id.slice(10);
         if (!i.id.startsWith("fg-studio-") || !match.test(k) || /-step-(down|up)$/.test(k)) return false;
+        // Faces and points have their own few settings, and a place in the world belongs to the whole model.
+        if (editing && key !== "tool" && key !== "finish" && key !== "more") return false;
+        if (key === "world" || key === "share") { if (row?.kind !== "model") return false; }
         // The name of the model belongs to the model, the name of a part to the part.
         if (key === "name") return k === (row?.kind === "model" ? "name" : "rename") && !many;
-        if (key === "repeat") return !editing;
-        if (key === "transform" && editing) return false;
+        if (key === "repeat") return true;
         return !elsewhere.test(k);
       });
       if (!inside.length) return [];

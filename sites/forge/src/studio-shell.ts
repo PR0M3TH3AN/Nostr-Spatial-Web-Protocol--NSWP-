@@ -34,6 +34,9 @@ svg{width:17px;height:17px;flex:none}
 .shelf{top:var(--below);left:var(--edge);width:var(--shelf);max-height:calc(100dvh - var(--below) - var(--edge));overflow-y:auto;padding:4px 8px 10px;scrollbar-width:thin;scrollbar-color:#666 transparent}
 h2{margin:0;padding:12px 6px 6px;font:600 12px/1.3 system-ui;color:#bdbdbd}
 .shelf button{display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:0 6px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+.shelf .tiles button{justify-content:center;min-height:36px;padding:0}
+.tiles svg{width:21px;height:21px}
 .shelf button[aria-disabled=true]{color:#8a8a8a;cursor:default;background:none}
 .shelf kbd{margin-left:auto;font:500 11px system-ui;color:#999}
 .side section{right:var(--edge);width:var(--side)}
@@ -127,12 +130,13 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     input.click();
   }
 
-  function toolButton(t: Tool) {
+  function toolButton(t: Tool, tile = false) {
     const b = el("button");
     b.type = "button";
     b.dataset.id = t.id;
-    b.append(icon(t.icon), t.label);
-    if (t.key) b.append(el("kbd", t.key));
+    b.append(icon(t.icon));
+    if (tile) b.setAttribute("aria-label", t.label); else b.append(t.label);
+    if (t.key && !tile) b.append(el("kbd", t.key));
     b.title = t.item ? t.label + (t.key ? " (" + t.key + ")" : "") : t.why ?? "";
     // It stays pressable, so a press on a tool that waits says what it waits for.
     if (!t.item) b.setAttribute("aria-disabled", "true");
@@ -318,7 +322,13 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
       const items = c.view().sections.find(s => s.id === "forge")?.items.filter(i => i.id.startsWith("fg-studio-")) ?? [];
       const l = shown = layout(items, bench.draft, bench.selectionSize);
       if (menu.hidden) drawBar(l);
-      shelf.replaceChildren(...l.shelf.flatMap(g => [el("h2", g.title), ...g.tools.map(toolButton)]));
+      shelf.replaceChildren(...l.shelf.flatMap(g => {
+        const tools = g.tools.map(t => toolButton(t, g.tiles));
+        if (!g.tiles) return [el("h2", g.title), ...tools];
+        const box = el("div", "", "tiles");
+        box.append(...tools);
+        return [el("h2", g.title), box];
+      }));
       drawTree(l);
       if (l.chosen !== lastChosen) {
         lastChosen = l.chosen;
