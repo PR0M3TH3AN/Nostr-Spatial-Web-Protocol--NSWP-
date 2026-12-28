@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(process.argv[3] ?? ".shots/atmosphere");
 mkdirSync(out, { recursive: true });
 // CHECK=/path/to/chromium tries the script itself in a browser without a graphics chip. Its times mean nothing and say so.
-const check = process.env.CHECK, frames = +(process.env.FRAMES ?? (check ? 2 : 36)), before = check ? 1 : 16;
+const check = process.env.CHECK, frames = +(process.env.FRAMES ?? (check ? 1 : 36)), before = check ? 1 : 16;
 const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", tube: "off", shafts: 25, spot: "off", mask: "leaves", window: "off", dust: "off" };
 const list = [
   ["Flickering bulb", { flicker: "tube" }],
@@ -37,12 +37,16 @@ const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], mean = (a) =>
 const said = [], say = (line) => { said.push(line); console.log(line); writeFileSync(join(out, "summary.txt"), said.join("\n") + "\n"); };
 const git = (...args) => { try { return execFileSync("git", args, { encoding: "utf8" }).trim(); } catch { return "not known"; } };
 
-const browser = await chromium.launch({ ...(check ? { executablePath: check } : { channel: "chrome" }), headless: true, args: [...SEALED(), ...(check ? [...SOFTWARE, "--no-sandbox"] : GRAPHICS), "--mute-audio", "--disable-frame-rate-limit", "--disable-gpu-vsync"] });
-try {
+const open = async (...args) => {
+  const browser = await chromium.launch({ ...(check ? { executablePath: check } : { channel: "chrome" }), headless: true, args: [...SEALED(), ...(check ? [...SOFTWARE, "--no-sandbox"] : GRAPHICS), "--mute-audio", ...args] });
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: check ? { width: 240, height: 160 } : { width: 1128, height: 752 }, deviceScaleFactor: check ? 1 : 2 });
   // A bare Chromium has no speech to ask for, and closes a page that asks.
   if (check) await ctx.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
-  const { page, errors } = await guardRoom(ctx, dist);
+  return { browser, ...await guardRoom(ctx, dist).catch(async (e) => { await browser.close(); throw e; }) };
+};
+const timed = await open("--disable-frame-rate-limit", "--disable-gpu-vsync");
+try {
+  const { page, errors } = timed;
   const [chip, w, h] = await page.evaluate(() => {
     const gl = window.__forge.theForge().renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
     return [ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL), gl.drawingBufferWidth, gl.drawingBufferHeight];
@@ -73,28 +77,36 @@ try {
   // The dim room's bounced light, its materials and every shader once, before the clock.
   await page.evaluate((set) => { window.__forge.theForge().group.userData.evening.held = set; }, dim);
   await page.waitForTimeout(check ? 500 : 3000);
-  for (const [, set] of list) await time(set, views[0], 4);
+  for (const [, set] of list) await time(set, views[0], check ? 1 : 4);
   const all = [];
-  for (const view of views) {
+  // A check draws a few frames a second, so it goes through the list once and from one view.
+  for (const view of check ? views.slice(1) : views) {
     const runs = list.map(() => []), bare = [];
-    for (const order of [list, [...list].reverse()]) for (const row of order) {
+    for (const order of check ? [list] : [list, [...list].reverse()]) for (const row of order) {
       const a = await time(dim, view), t = await time(row[1], view), b = await time(dim, view);
       bare.push(a, b);
       runs[list.indexOf(row)].push(t - (a + b) / 2);
     }
     say(`${view[0][0].toUpperCase() + view[0].slice(1)}: ${mean(bare).toFixed(1)} ms a frame without any of it`);
     list.forEach(([name], i) => {
-      const apart = Math.abs(runs[i][0] - runs[i][1]);
+      const apart = Math.abs(runs[i][0] - runs[i].at(-1));
       say(`  ${name.trim() === name ? name : "  " + name.trim()}: ${mean(runs[i]) >= 0 ? "adds" : "saves"} ${Math.abs(mean(runs[i])).toFixed(1)} ms${apart > 1.5 ? ` (its two runs differ by ${apart.toFixed(1)})` : ""}`);
       all.push({ view: view[0], name, runs: runs[i] });
     });
   }
   writeFileSync(join(out, "times.json"), JSON.stringify(all));
+  assert.deepEqual(errors, []);
+} finally { await timed.browser.close(); }
+
+// The pictures come from a second browser that keeps the screen's own pace: one that draws as fast as it can may never stand still for them.
+const pictured = await open();
+try {
+  const { page, errors } = pictured;
   await page.evaluate(() => { window.__nswpTest.face(285, -4); });
   for (const [name, set] of [["evening", list.at(-2)[1]], ["cheaper", list.at(-1)[1]], ["as-built", { ...dim, lamps: "built" }]]) {
     await page.evaluate((set) => { window.__forge.theForge().group.userData.evening.held = set; }, set);
-    await page.waitForTimeout(check ? 4000 : 1500);
+    await page.waitForTimeout(check ? 2500 : 1500);
     await page.screenshot({ path: join(out, name + ".png") });
   }
   assert.deepEqual(errors, []);
-} finally { await browser.close(); }
+} finally { await pictured.browser.close(); }

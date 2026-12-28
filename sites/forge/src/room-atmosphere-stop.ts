@@ -122,10 +122,10 @@ export function atmosphereRows(kit: WorldKit, forge: Forge) {
     { id: "fg-evening", section, label: "Evening atmosphere", on: () => stop.on, hidden: () => stop.timing, act: () => { stop.on = !stop.on; } },
     choice("flicker", () => "Bulb · " + flickerNames[s.flicker], () => { s.flicker = next(flickers, s.flicker); }),
     choice("typed", () => "Flicker pattern", (typed?: string) => {
-      if (typed === undefined) return kit.controls.say("Type a pattern on a computer: a is dark, m is normal, z is twice as bright.");
+      if (typed === undefined) return kit.controls.say("Type a pattern: a is dark, m is normal, z is twice as bright.");
       s.typed = cleanPattern(typed); s.flicker = "own";
       kit.controls.say(tooFast(s.typed) ? "That pattern flashes fast, so it is shown softened." : "Your pattern: " + s.typed);
-    }, { kind: "field", detail: `Letters from a, dark, to z, twice as bright. Ten a second, ${MAX_LETTERS} at most.`, hidden: () => shown() || s.flicker !== "own" } as Partial<UiAction>),
+    }, { kind: "field", holds: () => s.typed, detail: `Letters from a, dark, to z, twice as bright. Ten a second, ${MAX_LETTERS} at most.`, hidden: () => shown() || s.flicker !== "own" }),
     choice("comfort", () => "Flicker for you · " + (kit.controls.theme.motion ? comfortNames[s.comfort] : "Off with Motion"), () => { s.comfort = next(comforts, s.comfort); }),
     choice("tube", () => "Tube light · " + qualityNames[s.tube], () => { s.tube = next(qualities, s.tube); }),
     choice("spot", () => "Spotlight · " + qualityNames[s.spot], () => { s.spot = next(qualities, s.spot); }),
