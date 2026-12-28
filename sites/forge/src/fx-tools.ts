@@ -204,7 +204,7 @@ export function effectTools(
     id: "fg-fx-item",
     hidden: () => !open() || !fx.list.length,
     label: () =>
-      fx.selected < 0 ? "Select placed effect" : fx.selected + 1 + " / " + fx.list.length + " · " + (cur().studioBody ? "Studio prop" : cur().kind) + " ›",
+      fx.selected < 0 ? "Select placed effect" : fx.selected + 1 + " / " + fx.list.length + " · " + (cur().studioBody ? "Studio prop" : particleEditor.open && emitter() ? named() + (cur().kind === "Paint" ? ", painted" : "") : cur().kind) + " ›",
     act() {
       fx.poseIndex = -1;
       fx.selected = (fx.selected + 1) % fx.list.length;

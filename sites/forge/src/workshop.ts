@@ -484,7 +484,8 @@ export class AgentWorkshop {
     this.settle();
     if (this.changes || this.log.length || this.landing) throw Error("Start the rehearsal before building.");
     const initial=this.opened;
-    const preview=new Scene(commands, mode==="tour");
+    // A rehearsal places its effects as pieces of `build`, and nothing in it is kept.
+    const preview=new Scene(commands.filter(c=>!effectCommands.includes(c)), mode==="tour");
     if(mode!=="tour")await preview.library.furnish(()=>this.page.breathe?.());
     if(this.scene)return;
     this.settle();
@@ -862,7 +863,6 @@ export class AgentWorkshop {
   }
   /** The particle editor's work, for somebody who isn't at its panel (effect-commands.ts). One step of Undo. */
   private async effect(tag: string, i: Content): Promise<Answer> {
-    if (this.scene) return { ok: false, error: "Effects can't be made in a rehearsal." };
     const { apply, StepError } = await import("./effect-commands.js"), from = this.shown, held = from.effects?.[this.page.selectedEffect?.() ?? -1];
     let made: Awaited<ReturnType<typeof apply>>;
     try { made = await apply(from, i.steps as EffectStep[], this.page.ground, this.spotOf, held && this.spotOf(held)); }
