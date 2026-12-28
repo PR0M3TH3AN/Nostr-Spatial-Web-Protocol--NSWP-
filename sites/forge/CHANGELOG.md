@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Trees and plants no longer change in front of you.** A tree takes on more detail little by little as you walk up to it, and gives it back the same way as you walk away. Stand still and it stays as it is.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
   - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
   - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.
