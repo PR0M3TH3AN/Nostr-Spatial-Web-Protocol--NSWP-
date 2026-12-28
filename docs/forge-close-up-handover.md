@@ -124,5 +124,10 @@ The first pictures showed a soft dark blot round each hole of a formwork tie, wi
 - **Proved:** with that upload mended and nothing else changed the blot is gone from the drawing, with the detail on and off. The concrete was too blotchy in the old pictures for the same reason. So was the
   green paint too clean: its rust is in those layers too. A real chip should show rust on the green wall and the ceiling, which is a quick way to check this there.
 
-The pictures and the video in `docs/plans/pictures/` are drawn again. Nothing in Forge was changed for this. To see it the other way round in a test build, in the page's console: `atlas = __forge.theForge().blockout.coatings.atlas; keep = atlas.ready.slice(); atlas.ready.fill(0)`
-should bring the blot out, and `atlas.ready.set(keep)` should take it away again. That was not run in a browser.
+The pictures and the video in `docs/plans/pictures/` are drawn again. Nothing in Forge was changed for this.
+
+**Then the shade was added on purpose.** The owner saw both and chose it. It is one line in `surface-close.ts`, in a commit of its own: up to a third darker at the hole's rim and gone 8 cm out. It goes with
+"Holes and brick joints", fades from 1.5 to 3 m as the holes do, and is in the concrete's shader only, not in the damage's. The pictures show it.
+
+To see the fault of the drawing the other way round in a test build, in the page's console: `atlas = __forge.theForge().blockout.coatings.atlas; keep = atlas.ready.slice(); atlas.ready.fill(0)`
+should bring the tile's own blot out, also with the detail off, and `atlas.ready.set(keep)` should take it away again. That was not run in a browser.
