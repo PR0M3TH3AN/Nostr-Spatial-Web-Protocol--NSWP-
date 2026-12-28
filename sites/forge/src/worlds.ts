@@ -49,7 +49,7 @@ import { departForTour } from "./quest-departure.js";
 import { noteTourLeft, noteWorldLeft, worldLeft } from "./room-and-back.js";
 import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
 import { aloneCard, aloneSays, shutRow, type Alone } from "./alone.js";
-import { Behind, type Lacking, Late, Newer, Since, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today, Waits } from "./sending.js";
+import { Behind, type Lacking, Late, Newer, Since, Stuck, Today, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today, Waits } from "./sending.js";
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
 import { allGone, deletionOf, downQuestion, downWords, earlierPublic, HEADSET_MOST, isDeletionOf, lookOut, nobodyReached, readDowns, sendDown, stillTold, stillTried, withDown, type Down, type Out } from "./take-down.js";
@@ -1534,6 +1534,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     cloud.here = savedHere(owner);
     cloud.heard = (list, at) => { if (owner === who) heardList(list, at); };
     cloud.refusals = caring()?.refusals;
+    cloud.wrote = () => { if (owner === who) saver.wrote(); };
     // As the last save heard it: a page just opened knows it, too, and lets nothing go in a smaller room.
     if (isFull() > 1) cloud.roomSize = isFull();
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
@@ -1983,7 +1984,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       } else if (e instanceof Newer || e instanceof NewerForm) {
         void lookAgain(world);
         throw new Late("Another device has something newer.", Date.now() + PACE.version);
-      } else if (e instanceof Late) stops.set(world, e.after ? { is: "later", at: e.after } : unheard());
+      } else if (e instanceof Late && !(e instanceof Today && files.here)) stops.set(world, e.after ? { is: "later", at: e.after } : unheard());
       throw e;
     } finally {
       recording = undefined;

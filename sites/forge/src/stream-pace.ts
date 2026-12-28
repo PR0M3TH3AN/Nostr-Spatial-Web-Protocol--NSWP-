@@ -23,6 +23,12 @@ export const PACE = {
   most: 6, within: 10 * MINUTE,
   /** Of the day's files, so many go by themselves. The rest is for a press. */
   share: .8,
+  /**
+   * So many records a day from this device, of whatever kind, and nothing by itself writes another: with the larger storage,
+   * and without. BitRelay takes 1,000 new records a day from an account, or 200, for all its apps and devices together. So two
+   * devices of theirs still leave room for a press on Save and for what they write elsewhere.
+   */
+  daily: 400, dailySmall: 80,
 } as const;
 /** Characters a record may have, and from where on a version is made early. */
 export const RECORD_MOST = 32_768, RECORD_FULL = 24_576;
@@ -52,6 +58,8 @@ export type Stand = {
   /** When each was last tried. */
   record?: number;
   version?: number;
+  /** The records this device wrote to the account today, by themselves or not. */
+  wrote?: number;
   /** What went out by itself, the latest last. */
   sent: readonly number[];
   /** The day's files, and until when they stand. */
@@ -62,20 +70,26 @@ export type Stand = {
 export type Due = { what: "record" | "version"; at: number };
 /** The day's files that go by themselves are used up. The rest is for a press. */
 export const spent = (today: Stand["today"], now: number) => !!today && now < today.until && today.used >= Math.floor(today.of * PACE.share);
+/** No more records by themselves today. What waits goes into the folder as a version, or waits until midnight UTC where there is none. */
+export const dayFull = (s: Pick<Stand, "wrote" | "large">, share = 1) => (s.wrote ?? 0) >= (s.large ? PACE.daily : PACE.dailySmall) * share;
 /** What goes next by itself, and when. A press on Save never comes here: it waits for nothing. */
 export function due(s: Stand): Due | undefined {
   if (s.waits === undefined && s.since === undefined && s.based) return;
   // Without the folder a first save is theirs to press: it may be many records, and only they know whether they want it.
   if (s.unsaved && !s.folder) return;
-  const begun = s.since ?? s.waits ?? s.now, early = !s.based || !s.fits || s.length >= RECORD_FULL;
+  const begun = s.since ?? s.waits ?? s.now, early = !s.based || !s.fits || s.length >= RECORD_FULL, out = dayFull(s);
   let version = Infinity;
   if (early) version = Math.max(begun + (s.unsaved || !s.folder ? PACE.first : PACE.gather), s.version === undefined ? 0 : s.version + PACE.version);
   // All of it is in the record or on its way there. A version now and then makes the next opening quick, and is one to go back to.
-  else if (s.folder && !s.walked) version = Math.max(begun + PACE.version, (s.version ?? 0) + PACE.versionQuiet);
+  // With no more records today, versions are all that goes: then whoever walks has them, too.
+  else if (s.folder && (!s.walked || (out && s.waits !== undefined))) version = Math.max(begun + PACE.version, (s.version ?? 0) + PACE.versionQuiet);
   if (s.folder && spent(s.today, s.now)) version = Math.max(version, s.today!.until);
+  // Without the folder a version is records as well.
+  if (!s.folder && out) version = Math.max(version, dayEnds(s.now));
   const lately = s.sent.filter((t) => s.now - t < PACE.within), most = PACE.most - 1, free = lately.length >= most ? lately[lately.length - most]! + PACE.within : 0;
-  const rests = s.last !== undefined && lately.length < PACE.pauses ? s.last + PACE.pause : Infinity;
-  const record = s.based && s.fits && s.waits !== undefined ? Math.min(rests, Math.max(s.waits + PACE.gather, s.record === undefined ? 0 : s.record + (s.large ? PACE.record : PACE.recordSmall))) : Infinity;
+  const rests = s.last !== undefined && lately.length < PACE.pauses && !dayFull(s, .5) ? s.last + PACE.pause : Infinity;
+  let record = s.based && s.fits && s.waits !== undefined ? Math.min(rests, Math.max(s.waits + PACE.gather, s.record === undefined ? 0 : s.record + (s.large ? PACE.record : PACE.recordSmall))) : Infinity;
+  if (out) record = Math.max(record, dayEnds(s.now));
   const at = Math.min(version, record);
   if (at === Infinity) return;
   return { what: version <= record ? "version" : "record", at: Math.max(at, s.rest ?? 0, free) };
@@ -83,7 +97,7 @@ export function due(s: Stand): Due | undefined {
 /** The page is hidden, or the headset comes off: what goes now, if anything may. It may be the last moment, and is under the same most. */
 export function leaving(s: Stand): Due["what"] | undefined {
   if (s.waits === undefined || (s.rest ?? 0) > s.now || s.sent.filter((t) => s.now - t < PACE.within).length >= PACE.most) return;
-  if (s.based && s.fits) return "record";
+  if (s.based && s.fits && !dayFull(s)) return "record";
   if (s.folder && !spent(s.today, s.now) && (s.version === undefined || s.now - s.version >= PACE.version)) return "version";
 }
 /** After a try that failed, the next one: soon at first, and never more often than every ten minutes in the end. */

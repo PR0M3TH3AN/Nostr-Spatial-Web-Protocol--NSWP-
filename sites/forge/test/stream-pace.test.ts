@@ -1,8 +1,8 @@
 // When a world that saves itself sends something (stream-pace.ts, stream-saver.ts): the rules one by one, and then three hours of
 // fast sculpting with every send counted. The clock is a made-up one, and so is the account.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { Late } from "../src/sending.js";
-import { due, leaving, PACE, pause, RECORD_FULL, RECORD_MOST, spent, type Stand } from "../src/stream-pace.js";
+import { Late, Today } from "../src/sending.js";
+import { dayEnds, due, leaving, PACE, pause, RECORD_FULL, RECORD_MOST, spent, type Stand } from "../src/stream-pace.js";
 import { LOOK_AGAIN, Saver, type Here } from "../src/stream-saver.js";
 import { streamed } from "../src/streamed.js";
 import type { EditRecord } from "../src/workshop-records.js";
@@ -67,10 +67,27 @@ test("leaving: what waits goes at once, if anything may", () => {
   expect(leaving(at({ waits: now, based: false, unsaved: true, folder: false }))).toBeUndefined();
 });
 
+test("a record more than the day's share waits for the next day, and a version in the folder goes instead", () => {
+  const small = { large: false, wrote: PACE.dailySmall }, all = { wrote: PACE.daily }, end = dayEnds(now);
+  for (const day of [small, all]) {
+    expect(due(at({ waits: now, since: now, last: now, ...day }))).toEqual({ what: "version", at: now + PACE.version });
+    // Whoever walks has them, too: nothing else goes. But not for what the record already has.
+    expect(due(at({ waits: now, since: now, walked: true, ...day }))!.what).toBe("version");
+    expect(due(at({ since: now, walked: true, ...day }))).toBeUndefined();
+    expect(leaving(at({ waits: now, ...day }))).toBe("version");
+    // Without the folder both are records.
+    expect(due(at({ folder: false, waits: now, ...day }))!.at).toBe(end);
+    expect(due(at({ folder: false, waits: now, fits: false, ...day }))!.at).toBe(end);
+    expect(leaving(at({ folder: false, waits: now, ...day }))).toBeUndefined();
+  }
+  // From half of it on, by the clock alone.
+  expect(due(at({ large: false, wrote: PACE.dailySmall / 2, waits: now, last: now, record: now - MIN }))!.at).toBe(now + 9 * MIN);
+});
+
 /** An account that takes what the saver gives it, and counts. A stroke takes 1.6 KB in the record. */
 function made(more: Partial<Here> = {}) {
   const all = new Map<string, string>(), a = {
-    n: 0, held: 0, inVersion: 0, going: false, says: undefined as (() => void) | undefined, holds: true, sends: [] as [what: "record" | "version", at: number][], here: true, more,
+    n: 0, held: 0, inVersion: 0, going: false, says: undefined as (() => void) | undefined, goes: undefined as ((what: "record" | "version") => void) | undefined, holds: true, sends: [] as [what: "record" | "version", at: number][], here: true, more,
     store: { getItem: (k: string) => all.get(k) ?? null, setItem: (k: string, v: string) => void all.set(k, v) },
   };
   const page = () => {
@@ -79,13 +96,14 @@ function made(more: Partial<Here> = {}) {
       record: async () => {
         a.says?.();
         const length = (a.n - a.inVersion) * 1600 + 200, fits = length <= RECORD_MOST;
-        if (fits) a.held = a.n, a.sends.push(["record", Date.now()]);
+        if (fits) a.held = a.n, a.sends.push(["record", Date.now()]), a.goes?.("record");
         return { length, fits, upTo: { me: a.held } };
       },
       version: async () => {
         a.says?.();
         const n = a.n, cut = Date.now();
         a.sends.push(["version", cut]);
+        a.goes?.("version");
         a.going = true;
         setTimeout(() => { a.inVersion = Math.max(a.inVersion, n); a.held = Math.max(a.held, n); a.going = false; s.saved(world, cut); }, 4000);
         return true;
@@ -96,6 +114,51 @@ function made(more: Partial<Here> = {}) {
   };
   return { a, page };
 }
+/** Building from midnight to midnight, a stroke every quarter of a minute, and to the other device and back every few minutes: as many records as there can be. */
+async function wholeDay(more: Partial<Here>, version: number) {
+  vi.setSystemTime(dayEnds(now));
+  const { a, page } = made(more), s = page(), end = dayEnds(Date.now());
+  a.inVersion = a.n = a.held = 1;
+  s.opened(world, [], true);
+  let wrote = 0, behind = 0, since = Date.now();
+  a.goes = (what) => { for (let n = what === "record" ? 1 : version; n; n--) wrote++, s.wrote(); };
+  for (let n = 0; Date.now() < end - 20_000; n++) {
+    if (n % 20 === 19) void s.leave();
+    a.n++;
+    s.changed(world);
+    await vi.advanceTimersByTimeAsync(15_000);
+    if (a.held >= a.n - 1) since = Date.now();
+    behind = Math.max(behind, Date.now() - since);
+  }
+  const files = a.sends.filter(([w]) => w === "version").length, says = s.says(world);
+  await vi.advanceTimersByTimeAsync(20 * MIN);
+  const after = a.held;
+  s.stop();
+  return { wrote, files, behind: behind / MIN, until: says.until, after, all: a.n };
+}
+for (const [who, more, version, records, behind] of [["the larger storage", {}, 0, PACE.daily, 31], ["the folder alone", { large: false }, 0, PACE.dailySmall, 31], ["no folder", { folder: false, large: false }, 10, PACE.dailySmall + 10, Infinity]] as const)
+  test("a whole day of building with " + who + " leaves most of the account's day to everything else", async () => {
+    const got = await wholeDay(more, version);
+    if (process.env.COUNT) console.log(who, JSON.stringify(got));
+    expect(got.wrote).toBeLessThanOrEqual(records);
+    expect(got.behind).toBeLessThanOrEqual(behind);
+    // Files have a day of their own, 180 of them.
+    if (!version) expect(got.files).toBeLessThanOrEqual(144);
+    // Where nothing goes any more the line can say so, and the new day has it all.
+    expect(got.until === undefined).toBe(!version);
+    expect(got.after).toBe(got.all);
+  }, 60_000);
+test("the account says that its day is used up: versions go on in the folder", async () => {
+  const { a, page } = made({ large: false }), s = page();
+  a.inVersion = a.n = a.held = 1;
+  s.opened(world, [], true);
+  a.says = () => { if (!a.going && a.sends.length === 0 && a.n === 2 && Date.now() < now + 5 * MIN) throw new Today(); };
+  a.n++;
+  s.changed(world);
+  await vi.advanceTimersByTimeAsync(12 * MIN);
+  expect([a.sends.map(([w]) => w), a.held]).toEqual([["version"], 2]);
+  s.stop();
+});
 const records = (sends: [string, number][]) => sends.filter(([w]) => w === "record");
 const most = (sends: number[], within: number) => Math.max(0, ...sends.map((t) => sends.filter((o) => o >= t && o < t + within).length));
 beforeEach(() => { vi.useFakeTimers({ now }); streamed.open = true; });
