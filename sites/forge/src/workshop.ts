@@ -1,3 +1,12 @@
+import type { Angle } from "./agent-review.js";
+import {excavation,putFloors} from "./floor-tools.js";
+import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
+import { roomFittings } from "./new-kinds.js";
+import { setFittings,setPlaced } from "./room-pieces.js";
+import { fittings,type Fitting } from "./voxel/fittings.js";
+import { changeCut, putCut } from "./face-pen.js";
+import { faceCuts } from "./new-kinds.js";
+import type { FaceCut } from "./voxel/face-cuts.js";
 /**
  * The workshop: what the open Forge page can carry out for somebody who isn't at its buttons, an agent for one. Only the
  * commands and their answers, plain JSON in metres. No way in from outside, and nothing here that saves to an account,
@@ -6,6 +15,8 @@
  * The editor's own checks decide what may stand (`layout`, `validateClearance`, `checked`). This file only translates.
  */
 import { gridColors, construction, profiles } from "./catalog.js";
+import { finishFace, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
+import { patternsOnWalls, wallSlots } from "./voxel/skins.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { checked, MAX_BYTES } from "./library.js";
@@ -22,11 +33,18 @@ import { entrance, front, wallLength, walls, type Host, type Opening } from "./v
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
-import { items, Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
+import { items, Names, sceneSorts, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
 import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 export interface Page {
+  /** Only a disposable local rehearsal can open the extra tools. */
+  rehearsing?(): boolean;
+  startPreview?(preview: Scene): void;
+  capture?(): import("./agent-pictures.js").Capture | undefined;
+  sayBudget?(line:string): void;
+  selectedEffect?(): number;
+  standing?(): { x: number; z: number } | undefined;
   recipe(): Recipe;
   /** The top of the bare ground, in metres. Not a number where there is none. */
   ground(x: number, z: number): number;
@@ -34,7 +52,7 @@ export interface Page {
   /** Why nothing can be built at this moment. */
   busy(): string | undefined;
   /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. `by`: who has it built. */
-  take(s: Studio, by?: Author): Promise<string | undefined>;
+  take(s: Studio, by?: Author, beforeSwap?: () => string | undefined): Promise<string | undefined>;
   /** Whether a layout may stand, worked out off the page: words when not. Left out, or nothing: the workshop asks the checks itself. */
   check?(s: Studio): Promise<string | undefined> | undefined;
   /** Lets a picture through between two pieces of work. */
@@ -47,7 +65,7 @@ export interface Page {
   watch(seen: (s: Studio | undefined, other: boolean) => void): void;
 }
 export type Answer = { ok: boolean; error?: string } & Content;
-type Schema = { type: string | string[]; description?: string; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; maxItems?: number; minItems?: number; maxLength?: number; minimum?: number; maximum?: number; additionalProperties?: false };
+export type Schema = { type: string | string[]; description?: string; enum?: readonly unknown[]; properties?: Record<string, Schema>; required?: string[]; items?: Schema; maxItems?: number; minItems?: number; maxLength?: number; minimum?: number; maximum?: number; additionalProperties?: false };
 
 const kinds = ["room", "wall", "floor", "light", "plant", "sign", "thing"] as const;
 type Kind = (typeof kinds)[number];
@@ -80,7 +98,29 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of a building piece.") },
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
-  door: { on: room, ...pick(faces, "The side with the room's entrance, 1.5 m wide and 2.2 m high. A room always has one, and its size is fixed. For a wider way in on that side, set door to another side and cut a passage where it was: openings with sill 0, w up to 6. The room then has both.") },
+  door: { on: room, ...pick(faces, "The side with the room's entrance. Shared passages stay 1.5 by 2.2 m.") },
+  doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
+  doorHeight: { on: room, ...num("Entrance height, at least 2.1 m. Leave 0.25 m above. 2.2 restores the standard height.") },
+  fittings: {on:room,type:"array",maxItems:4,description:"Complete list of room fittings. Empty removes them.",items:pick(fittings,"Fitting")},
+  above:{on:room,...pick(["auto",...faces],"Add upstairs with stairs along this wall, or move the existing flight.")},
+  below:{on:room,...pick(["auto",...faces],"Excavate a cellar with stairs on this wall, or move its stairs.")},
+  placed: {on:room,type:"array",maxItems:perRoom,description:"All placed pieces on this room. Empty removes them. Metres from local minimum X or Z and floor.",items:object({
+    kind:pick(placedKinds,"Room piece"),on:pick(faces,"Wall. Steps use the entrance."),u:num("Horizontal centre. For rail use -1 or 1 for side, edge 0."),y:num("Height above floor. Steps use 0."),length:num("Required only for shelf, pipe and cable. 0.4 to 20 m.")
+  },["kind","on","u","y"])},
+  changeCut: {on:room,type:"integer",minimum:1,maximum:12,description:"Replace this shape (count from 1) with the single entry in cuts. Omit cuts to remove it."},
+  cuts: { on:room, type:"array", minItems:1,maxItems:12,description:"Append inside face outlines, rectangular rooms only. Metres from local minimum X or Z and floor. Horizontal faces use X,Z. Alternate horizontal and vertical edges.",items:object({
+    on:pick([...faces,"floor","ceiling"],"Face"),depth:num("Metres into room. Negative cuts into the face."),points:{type:"array",minItems:4,maxItems:24,items:spot("Corner in metres.")},
+  },["on","depth","points"]) },
+  surfaces: { on: room, type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
+    on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." },
+    side: pick(["in", "out", "both"], "Required for walls only."), finish: pick(wallSlots, "World material."), color: { type:"string", description:"Face tint as #rrggbb." },
+    pattern: pick(["plain", ...patternsOnWalls], "Pattern over the material."),
+    x: num("Across the face in metres."), y: num("Up the wall or along the floor or ceiling in metres."),
+    turn: { type: "integer", minimum: 0, maximum: 359, description: "Degrees counterclockwise." },
+    scale: { type: "integer", minimum: 10, maximum: 1000, description: "Percent." },
+    lineUp: { type: "boolean", description: "Use alone with on and side to align to a neighbor." },
+    reset: { type: "boolean", description: "Use alone with on and side to inherit the room finish." },
+  }, ["on"]) },
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
   openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
@@ -122,7 +162,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
       do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove." },
-      set: object(Object.fromEntries(Object.entries(fields).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
+      set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
 ];
 
@@ -175,8 +215,16 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"]): Co
   if (kind === "thing") return { ...out, ...at, y: tidy(m(c.y + (c.liftMm ?? 0))), ...clockwise, size: c.scale, model: c.hash === lampHash ? "lantern" : short(c.hash), ...(c.solid ? { solid: true } : {}) };
   const p = middle(c), wall = kind === "wall" && !c.sketch, [a, b] = ends(c);
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
-    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
+    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
+      ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
+      ...c.floors,
+      ...(c.placed?{placed:c.placed.map(({kind,on,u,y,length})=>({kind,on,u:stair(kind)?u:m(u),y:m(y),...(length?{length:m(length)}:{})}))}:{}),
+      ...(c.fittings?{fittings:c.fittings}:{}),
+      ...(c.cuts?{cuts:c.cuts.map(({on,depth,points})=>({on,depth:m(depth),points:points.map(([x,y])=>[m(x),m(y)])}))}:{}),
+      ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, x, y, turn, scale, tint }) => ({
+        on, ...(side ? { side } : {}), ...(tint!==undefined?{color:hex(tint)}:{}), finish, pattern: cladding ?? "plain", x: m(x ?? 0), y: m(y ?? 0), turn: turn ?? 0, scale: scale ?? 100,
+      })) } : {}),
       ...(c.openings ? { openings: c.openings.map((o) => ({ wall: o.wall, offset: m(o.offset), w: m(o.width), h: m(o.height), sill: m(o.sill) })) } : {}), ...(c.loft ? { upperFloor: true } : {}), ...Object.fromEntries((["steps", "base", "blend"] as const).flatMap((k) => (c[k] ? [[k, m(c[k]!)]] : []))) }) };
 }
 
@@ -205,6 +253,10 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("color")) put("tint", set.color === "none" ? undefined : paintOf(set.color));
   for (const k of ["steps", "base", "blend"] as const) if (has(k)) put(k, mm(set[k]) || undefined);
   if (has("gone")) put("gone", (set.gone as unknown[]).length ? set.gone : undefined);
+  if(has("placed"))setPlaced(b,(set.placed as Placement[]).map(({kind,on,u,y,length})=>({
+    kind,on,u:stair(kind)?u:mm(u),y:mm(y),...(length===undefined?{}:{length:mm(length)})
+  })));
+  if (has("fittings"))setFittings(b,set.fittings as Fitting[]);
   if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
   return b;
@@ -241,16 +293,18 @@ function small(kind: Kind, old: Content | undefined, set: Content, y: number, un
   return next;
 }
 
-type Step = { do: "place" | "change" | "remove"; kind?: Kind; piece?: string; set?: Content };
+type Scene = import("./workshop-scene.js").Scene;
+export type Step = { do: "place" | "change" | "remove" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
 /** Asked before a piece is placed, changed or removed: true, or words why not. `value` is the piece as it is to be, or as it is when it goes. */
-export type MayTouch = (what: Sort, name: string, value: Content) => true | string;
+export type MayTouch = (what: Sort | "rest", name: string, value: Content) => true | string;
 class Untouchable extends Error {}
 /** A copy of what stands, to work on by names. */
-class Draft {
+export class Draft {
+  readonly notes: string[] = [];
   readonly state: State;
   readonly touched = new Set<string>();
-  constructor(from: State, private page: Page, private may: MayTouch, private fresh: () => string) { this.state = { ...from, lists: copied(from.lists) }; }
-  private get lists() { return this.state.lists; }
+  constructor(from: State, readonly page: Page, private may: MayTouch, readonly fresh: () => string, private scene?: Scene) { this.state = { ...from, lists: copied(from.lists) }; }
+  get lists() { return this.state.lists; }
   put(...step: RecordStep) {
     const [, what, name, value] = step, may = what === "joint" || what === "model" || this.may(what as Sort, name, value);
     if (may !== true) throw new Untouchable(may);
@@ -258,7 +312,7 @@ class Draft {
     this.touched.add(name);
   }
   find(name: string) {
-    const what = sorts.find((w) => this.lists[w].has(name));
+    const what = (this.scene ? sceneSorts : sorts).find((w) => this.lists[w].has(name));
     if (!what) throw Error(`There is no piece ${name.slice(0, 40)} here now.`);
     return { what, value: this.lists[what].get(name)! };
   }
@@ -278,7 +332,21 @@ class Draft {
   }
   /** Carries out one step and answers with the piece's name. */
   apply(step: Step): string {
+    if (step.do === "use") {
+      if (!this.scene || !step.asset || step.kind !== undefined || step.piece !== undefined) throw Error("Use an asset from search and its settings.");
+      return this.scene.use(this, step.asset, step.set ?? {});
+    }
+    if (step.asset !== undefined) throw Error("Choose do: use for an asset.");
+    // Never discard edit settings and carry out a deletion instead.
+    if (step.do === "remove" && step.set !== undefined) throw Error("Remove takes only a piece. To edit it, choose change.");
+    if (step.do !== "place" && step.kind !== undefined) throw Error("Only place takes a kind.");
+    if (step.do === "place" && step.piece !== undefined) throw Error("Place makes a new piece. Leave out piece.");
     const old = step.do === "place" ? undefined : this.find(step.piece ?? ""), set = step.set ?? {}, given = Object.keys(set);
+    if (old?.what === "mark") throw Error("Use take_back for a clearing. Other landscape strokes stay as they are.");
+    if (old?.what === "effect") {
+      if (old.value.studioBody || old.value.studioFace || old.value.support) throw Error("Edit an attached effect by hand.");
+      if (step.do === "change") return this.scene!.change(this, step.piece!, old.value, set);
+    }
     if (step.do === "remove") { this.cut(step.piece!, true); return step.piece!; }
     const kind = old ? kindOf(old.what, old.value) : step.kind;
     if (!kind) throw Error("Say which kind to place: " + kinds.join(", ") + ".");
@@ -297,6 +365,33 @@ class Draft {
     }
     const building = kind === "room" || kind === "wall" || kind === "floor", of = kind === "thing" && !old ? { hash: this.model(set) } : {};
     const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
+    if(kind==="room" && (set.cuts||set.changeCut!==undefined)){
+      const room=value as unknown as Block;
+      const cuts=((set.cuts??[]) as FaceCut[]).map(({on,depth,points}):FaceCut=>({on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])}));
+      if(set.changeCut!==undefined){
+        if(typeof set.changeCut!=="number"||!old||cuts.length>1||set.cuts&&!cuts.length)throw Error("Choose one shape to change.");
+        changeCut(room,set.changeCut-1,cuts[0]);
+      }else for(const cut of cuts)putCut(room,cut);
+    }
+    if (kind === "room" && (set.above || set.below || set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined)) {
+      const s = write(this.state), index = old ? [...this.lists.block.keys()].indexOf(step.piece!) : s.blocks.length;
+      s.blocks[index] = value as unknown as Block;
+      if (set.doorWidth !== undefined || set.doorHeight !== undefined) sizeEntrance(s, index, {
+        ...(set.doorWidth !== undefined ? { doorWidth: mm(set.doorWidth) } : {}),
+        ...(set.doorHeight !== undefined ? { doorHeight: mm(set.doorHeight) } : {}),
+      });
+      if(set.above||set.below)putFloors(s.blocks[index],{
+        above:set.above as typeof faces[number]|"auto"|undefined,
+        below:set.below as typeof faces[number]|"auto"|undefined
+      },s);
+      for (const { on, side, color, ...edit } of (set.surfaces ?? []) as (Target & FinishChange & {color?:string})[]) {
+        if(color!==undefined)edit.tint=paintOf(color);
+        if (!Object.keys(edit).length || edit.reset === false || edit.lineUp === false) throw Error("Say what changes on the surface.");
+        if (edit.x !== undefined) edit.x = mm(edit.x);
+        if (edit.y !== undefined) edit.y = mm(edit.y);
+        finishFace(s, index, { on, side }, edit);
+      }
+    }
     const name = old ? step.piece! : this.fresh();
     if (old) this.put("set", old.what, name, value, old.value); else this.put("add", building ? "block" : kind, name, value);
     return name;
@@ -330,7 +425,7 @@ function fit<T>(name: string, all: T[]): Content {
   while (n < all.length && (room -= bytes(all[n]) + 1) >= 0) n++;
   return { [name]: all.slice(0, n), ...(n < all.length ? { cut: { shown: n, of: all.length } } : {}) };
 }
-const counted = ({ lists: l }: State) => ({ building: l.block.size, lights: l.light.size, plants: l.plant.size, signs: l.sign.size, things: l.thing.size, models: new Set([...l.thing.values()].map((v) => v.hash)).size });
+const counted = ({ lists: l, scene }: State) => ({ ...(scene ? { effects: l.effect.size, marks: l.mark.size } : {}), building: l.block.size, lights: l.light.size, plants: l.plant.size, signs: l.sign.size, things: l.thing.size, models: new Set([...l.thing.values()].map((v) => v.hash)).size });
 /** How a piece stood at one time, by whom, and what it was made from. No value: nothing stood there. */
 type Version = { key: string; value?: Content; mine: boolean; from?: Version };
 /** Every piece a job's records speak of, with the ways it stood, oldest first. */
@@ -373,6 +468,29 @@ export class AgentWorkshop {
   private readonly before: string;
   private readonly person: string;
   mayTouch: MayTouch = () => true;
+  private scene?: Scene;
+  get commands() { return this.scene?.commands ?? commands; }
+  /** A switch on this workshop only, never on the seat or in a world. */
+  async rehearse(mode?: "tour") {
+    if (!this.page.rehearsing?.()) throw Error("Use a disposable workshop for this rehearsal.");
+    if (this.scene) return;
+    const { Scene } = await import("./workshop-scene.js");
+    if (this.scene) return;
+    if (!this.page.rehearsing?.()) throw Error("This rehearsal has ended.");
+    this.settle();
+    if (this.changes || this.log.length || this.landing) throw Error("Start the rehearsal before building.");
+    const initial=this.opened;
+    const preview=new Scene(commands, mode==="tour");
+    if(mode!=="tour")await preview.library.furnish(()=>this.page.breathe?.());
+    if(this.scene)return;
+    this.settle();
+    if(!this.page.rehearsing?.()||initial!==this.opened||this.changes||this.log.length||this.landing)throw Error("The rehearsal changed while loading.");
+    this.scene=preview;
+    this.page.startPreview?.(this.scene);
+    this.names.active = sceneSorts;
+    for (const { piece } of items(this.shown, ["effect", "mark"])) this.names.call(piece, this.names.next(this.before));
+    this.now = read(this.shown, this.names);
+  }
   constructor(private page: Page, readonly names = new Names(), person = "The person at this page", from?: Memory) {
     this.before = names.author({ name: "Here before this visit", kind: "person" });
     this.person = names.author({ name: person, kind: "person" });
@@ -387,17 +505,17 @@ export class AgentWorkshop {
   /** All of it, for the page that comes after this one. */
   memory(): Memory {
     this.settle();
-    const all = items(this.shown);
+    const all = items(this.shown, this.names.active);
     return {
       by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
-      names: sorts.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
+      names: this.names.active.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
       log: structuredClone(this.log),
       ...(this.worn.size ? { worn: [...this.worn] } : {}),
     };
   }
   /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
   private goOn({ by, names, log, worn }: Memory) {
-    const all = items(this.shown), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
+    const all = items(this.shown, this.names.active), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
     if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
     for (const [tag, who, last] of by) this.names.known(tag, who, last);
     for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
@@ -415,9 +533,9 @@ export class AgentWorkshop {
 
   /** Carries out one command, after the ones before it. Never throws: what went wrong is in the answer. */
   run(tag: string, command: string, input: unknown = {}): Promise<Answer> {
-    const known = commands.find((c) => c.name === command), no = (error: string) => Promise.resolve({ ok: false, error });
+    const known = this.commands.find((c) => c.name === command), no = (error: string) => Promise.resolve({ ok: false, error });
     if (!this.names.authors.has(tag)) return no("Unknown builder.");
-    if (!known) return no(`There is no command ${String(command).slice(0, 40)}. There are: ${commands.map((c) => c.name).join(", ")}.`);
+    if (!known) return no(`There is no command ${String(command).slice(0, 40)}. There are: ${this.commands.map((c) => c.name).join(", ")}.`);
     const bad = wrong(input, known.inputSchema);
     if (bad) return no(bad);
     const i = structuredClone(input) as Content, builds = !!known.inputSchema.properties!.id && !i.try;
@@ -450,28 +568,82 @@ export class AgentWorkshop {
   }
   private once(tag: string, command: string, i: Content): Answer | Promise<Answer> {
     this.settle();
+    if (this.scene && !this.page.rehearsing?.()) return { ok: false, error: "This rehearsal has ended." };
+    if (command === "search") return this.scene?.search(this.shown, i) ?? { ok: false, error: "This rehearsal has ended." };
     if (command === "world") return this.world();
+    if (command === "inspect") return this.inspect(i.steps as Step[]|undefined,i.views as Angle[]|undefined);
+    if (command === "survey"&&this.scene)return this.survey();
     if (command === "kinds") return this.kinds();
     if (command === "look") return this.look(i);
     if (command === "ground") return this.ground(i);
     const busy = i.try ? undefined : this.page.busy();
     if (busy) return { ok: false, busy: true, error: busy + " Nothing was done. Send it again later." };
+    if (command === "fit") {
+      if(!this.scene)return {ok:false,error:"This rehearsal has ended."};
+      const {steps,at}=this.scene.budget.changes(this.shown,tag,String(i.job),String(i.from));
+      return this.build(tag,{...i,steps},at);
+    }
     return command === "build" ? this.build(tag, i) : this.takeBack(tag, i);
   }
   private settle() {
     const now = this.page.recipe().studio ?? blank, waiting = this.waiting.splice(0);
     if (now !== (waiting.at(-1)?.s ?? this.shown)) waiting.push({ s: now, other: false });
     for (const { s, other } of waiting) {
-      if (other) { this.log = []; this.worn.clear(); this.names.start(s, this.before); } else this.names.follow(this.shown, s, this.person);
+      if (other) {
+        this.scene = undefined;
+        this.names.active = sorts;
+        this.log = [];
+        this.worn.clear();
+        this.names.start(s, this.before);
+      } else this.names.follow(this.shown, s, this.person);
       this.shown = s;
     }
     if (waiting.length) this.now = read(this.shown, this.names, this.now.done);
   }
 
+  private async survey():Promise<Answer>{
+    const recipe=this.page.recipe(),points=[];
+    const stride=Math.min(4,recipe.boundsMm[3]/6000);
+    for(let j=-4;j<=4;j++){
+      for(let i=-4;i<=4;i++){
+        const x=tidy(i*stride),z=tidy(j*stride);
+        const y=this.page.ground(x,z),water=this.page.water?.(x,z)??-Infinity;
+        if(Number.isFinite(y))points.push({x,z,y:tidy(y),...(water>y?{water:tidy(water)}:{})});
+      }
+      await this.page.breathe?.();
+      if(!this.page.rehearsing?.()||this.page.recipe()!==recipe)throw Error("Scene changed. Survey again.");
+    }
+    const p=this.page.standing?.();
+    const rivers=this.shown.marks?.filter(m=>m.kind==="river").slice(0,16).map(r=>({
+      radius:m(r.radius),line:r.points.slice(0,64).map(([x,z])=>[m(x),m(z)]),partial:r.points.length>64}));
+    return {ok:true,points,rivers:rivers??[],here:p?{x:p.x,z:p.z}:undefined,spacing:stride};
+  }
+
+  private async inspect(steps?:Step[],views?:Angle[]):Promise<Answer>{
+    if(!this.scene)throw Error("Start a disposable rehearsal.");
+    const recipe=this.page.recipe(),opened=this.opened;
+    const pause=async()=>{
+      await this.page.breathe?.();
+      if(!this.page.rehearsing?.()||this.opened!==opened||this.page.recipe()!==recipe)
+        throw Error("The scene changed. Inspect again.");
+    };
+    const {inspect}=await import("./agent-review.js");
+    await pause();
+    let s=this.shown;
+    if(steps){
+      const draft=this.draft();
+      for(const [i,step] of steps.entries()){
+        try{draft.apply(step);}catch(e){return {ok:false,error:words(e),step:i};}
+        if(i%16===15)await pause();
+      }
+      s=write(draft.state);
+    }
+    return inspect(s,this.page,pause,!!steps,views);
+  }
   private world(): Answer {
     const r = this.page.recipe(), large = r.boundsMm[3] === 320000, jobs = new Map<string, EditRecord[]>();
     for (const e of this.log) jobs.set(e.by + " " + e.job, [...(jobs.get(e.by + " " + e.job) ?? []), e]);
-    return { ok: true, side: m(r.boundsMm[3] - r.boundsMm[0]), bottom: m(r.boundsMm[1]), top: m(r.boundsMm[4]), format: r.format ?? 0, kept: this.page.kept(), holds: counted(this.now),
+    return { ok: true, ...this.scene?.world(this.shown), side: m(r.boundsMm[3] - r.boundsMm[0]), bottom: m(r.boundsMm[1]), top: m(r.boundsMm[4]), format: r.format ?? 0, kept: this.page.kept(), holds: counted(this.now),
       most: { building: large ? largeLimits.blocks : MAX_BLOCKS, lights: large ? largeLimits.lights : REGION_LIGHTS, trees: large ? largeLimits.trees : MAX_TREES, lowPlants: large ? largeLimits.grass : MAX_GRASS, signs: 16, things: large ? largeLimits.objects : 64, models: 8, ...(large ? { inOneRegionOf128m: { building: MAX_BLOCKS, lights: REGION_LIGHTS, things: 64 } } : {}) },
       builders: Object.fromEntries(this.names.authors), ...fit("jobs", [...jobs.values()].map((all) => ({ job: all[0].job, by: all[0].by, pieces: [...history(all).values()].filter((h) => h.what !== "joint").length }))) };
   }
@@ -480,15 +652,15 @@ export class AgentWorkshop {
     const model = (hash: string, of: Model) => { const { w, h, d } = bodyBounds(of, 100); return { size: [m(w), m(h), m(d)], parts: of.parts.length, placed: this.shown.models?.find((a) => a.hash === hash)?.poses.length ?? 0 }; };
     return { ok: true, kinds: Object.fromEntries(kinds.map((k) => [k, { needs: needed[k], takes: Object.keys(fields).filter((f) => fields[f].on.includes(k)), ...(limits[k] ? { from_to: limits[k] } : {}) }])),
       openings: "A window: w 0.5 to 6, h from 0.4, sill from 0.3. A passage: sill 0, w from 1, h from 2.1. 0.25 of wall stays above, 0.45 between two. A window beside the entrance needs a wall 3.3 longer than twice its width.", sign: "Up to 96 characters.",
-      finishes: { gray: now("gray"), orange: now("orange") }, plants: Object.fromEntries(species.map((k) => [k, { tall: tidy((flora[k].height * flora[k].real) / 100), apart: flora[k].spacing, low: isLow(k) }])),
+      surfaceFinishes: wallSlots, finishes: { gray: now("gray"), orange: now("orange") }, plants: Object.fromEntries(species.map((k) => [k, { tall: tidy((flora[k].height * flora[k].real) / 100), apart: flora[k].spacing, low: isLow(k) }])),
       models: { lantern: model(lampHash, lamp), ...Object.fromEntries((this.shown.models ?? []).filter((a) => a.hash !== lampHash).map((a) => [short(a.hash), model(a.hash, a.model)])) } };
   }
-  private pieces() { return sorts.flatMap((what) => (what === "decal" ? [] : [...this.now.lists[what]].map(([name, value]) => ({ what, name, value, kind: kindOf(what, value), c: value as unknown as Block & Plant })))); }
+  private pieces() { return this.names.active.flatMap((what) => (what === "decal" || what === "mark" ? [] : [...this.now.lists[what]].map(([name, value]) => ({ what, name, value, kind: kindOf(what, value), c: value as unknown as Block & Plant })))); }
   private look(i: Content): Answer {
     const x = i.x as number, z = i.z as number, within = (i.within as number) ?? 10, only = i.kinds as Kind[] | undefined;
     const near = this.pieces().filter((o) => !only || only.includes(o.kind)).map((o) => ({ ...o, far: o.what === "block" ? Math.min(...plans(o.c).map((r) => away(r, [x * 1000, z * 1000]))) / 1000 : Math.max(0, Math.hypot(m(o.c.x) - x, m(o.c.z) - z) - 0.3) }))
       .filter((o) => o.far <= within).sort((a, b) => a.far - b.far).slice(Math.max(0, (i.skip as number) ?? 0));
-    return { ok: true, ground: this.point(x, z), ...fit("pieces", near.map((o) => ({ ...shown(o.what, o.value, o.name, this.page.ground), away: Math.round(o.far * 100) / 100 }))) };
+    return { ok: true, ground: this.point(x, z), ...fit("pieces", near.map((o) => ({ ...(o.what === "effect" ? this.scene!.show(this.shown, o.name, o.value) : shown(o.what, o.value, o.name, this.page.ground)), away: Math.round(o.far * 100) / 100 }))) };
   }
   private point(x: number, z: number) {
     const at = (u: number, v: number) => this.page.ground(u, v), y = at(x, z), wet = this.page.water?.(x, z) ?? -Infinity;
@@ -523,22 +695,33 @@ export class AgentWorkshop {
   private async problem(d: Draft): Promise<string | undefined> {
     const r = this.page.recipe();
     try {
-      const asked = this.page.check?.(write(d.state));
+      const guard = this.scene?.guard(d, this.now);
+      if (guard) return guard;
+      const draft = write(d.state);
+      if (this.scene && excavation(r, draft)) return "Excavation is unavailable in a disposable rehearsal.";
+      const asked = this.page.check?.(draft);
       if (asked) return await asked;
-      const next = checked({ ...r, studio: layout(write(d.state), r.boundsMm[3], r.boundsMm[4] > 24000) });
+      const studio=layout(draft,r.boundsMm[3],r.boundsMm[4]>24000);
+      const next=checked(excavation(r,studio)??{...r,studio});
       validateClearance(next.studio!, r.studio ?? blank);
       if (bytes(canonical(next)) > MAX_BYTES - 4096) throw Error("The world is full: it has to stay below 1 MiB.");
     } catch (e) { return words(e); }
   }
-  private draft(fresh?: () => string) { let n = 0; return new Draft(this.now, this.page, this.mayTouch, fresh ?? (() => "try-" + ++n)); }
+  private draft(fresh?: () => string) { let n = 0; return new Draft(this.now, this.page, this.mayTouch, fresh ?? (() => "try-" + ++n), this.scene); }
   /** Has the page take it up, names what stands there then, and writes the record. Words when the page didn't. */
   private async land(d: Draft, by: string, job: string): Promise<string | undefined> {
     await this.page.breathe?.();
     // What was worked out stands on the world as it was then.
     if ((this.page.recipe().studio ?? blank) !== this.shown) return CHANGED;
+    if (this.scene && !this.page.rehearsing?.()) return STOPPED;
+    const guard = this.scene?.guard(d, this.now);
+    if (guard) return guard;
     this.landing = true;
     let why: string | undefined;
-    try { why = await this.page.take(write(d.state), this.names.authors.get(by)); } catch (e) { why = words(e); } finally { this.landing = false; }
+    try {
+      const beforeSwap = this.scene ? () => this.page.rehearsing?.() ? this.scene?.guard(d, this.now) : STOPPED : undefined;
+      why = await this.page.take(write(d.state), this.names.authors.get(by), beforeSwap);
+    } catch (e) { why = words(e); } finally { this.landing = false; }
     // What is shown now may be a change of the person's own, made meanwhile.
     if (why) return why;
     const first = this.waiting[0], was = this.now;
@@ -546,7 +729,7 @@ export class AgentWorkshop {
     this.waiting.shift();
     await this.page.breathe?.();
     const { lists } = d.state, models = [...lists.model.keys()], things = [...lists.thing].sort(([, a], [, b]) => models.indexOf(a.hash as string) - models.indexOf(b.hash as string)).map(([name]) => name);
-    this.names.carry(this.shown, sorts.flatMap((w) => (w === "thing" ? things : [...lists[w].keys()])), d.touched, first.s);
+    this.names.carry(this.shown, this.names.active.flatMap((w) => (w === "thing" ? things : [...lists[w].keys()])), d.touched, first.s);
     this.shown = first.s;
     await this.page.breathe?.();
     this.now = read(first.s, this.names, was.done);
@@ -568,7 +751,7 @@ export class AgentWorkshop {
       const v = set[k];
       return typeof v !== "number" || (v >= least && v <= most) || (!v && ["steps", "base", "blend"].includes(k)) ? [] : [`${k} is ${v}. For a ${kind} it goes from ${least} to ${most}.`];
     });
-    if (out.length || !set.openings) return out;
+    if (out.length || !set.openings || /Room detail limit|through cut|flat roof/.test(error)) return out;
     let b: Block, joined: boolean;
     try { const { d, name } = stood(); b = d.state.lists.block.get(name) as unknown as Block; joined = [...d.state.lists.joint.keys()].some((n) => n.split("+").includes(name)); } catch { return out; }
     if (b.sketch || joined) return out;
@@ -599,26 +782,62 @@ export class AgentWorkshop {
       : `${wall} is long enough for them: move them apart, 0.45 m between two and ${m(corner)} m at the corners.`;
     return [longer, ...(others.length ? [`Or put it in the middle of ${others.join(" or ")}, where it fits as it is.`] : [])];
   }
-  private async build(tag: string, i: Content): Promise<Answer> {
+  private async build(tag: string, i: Content, focus?:{x:number;z:number}): Promise<Answer> {
     const steps = i.steps as Step[];
     let at = 0;
     const stage = (count: number, fresh?: () => string) => { const d = this.draft(fresh), pieces: string[] = []; for (at = 0; at < count; at++) pieces.push(d.apply(steps[at])); return { d, pieces }; };
     const refused = (error: string, step: number) => ({ ok: false, error: [error, ...this.helps(steps[step], error, () => { const { d, pieces } = stage(step + 1); return { d, name: pieces[step] }; })].join(" "), step, nothingChanged: true });
-    let trial: Draft;
-    try { trial = stage(steps.length).d; } catch (e) { return refused(words(e), at); }
+    let trial: Draft, planned:string[];
+    try { ({d:trial,pieces:planned}=stage(steps.length)); } catch (e) { return refused(words(e), at); }
     let error = await this.problem(trial);
+    if (error === STOPPED) return { ok: false, error };
     if (error) {
       // Which step it is: the shortest beginning found that can't stand.
       let good = 0, bad = steps.length;
       while (bad - good > 1) { const mid = (good + bad) >> 1, w = await this.problem(stage(mid).d); if (w) { bad = mid; error = w; } else good = mid; }
       return refused(error, bad - 1);
     }
-    const named = new Set(steps.map((s) => s.piece)), also = (["sign", "decal"] as const).flatMap((w) => [...this.now.lists[w].keys()].filter((n) => !trial.state.lists[w].has(n) && !named.has(n))), more = also.length ? { alsoRemoved: also } : {};
-    if (i.try) return { ok: true, try: true, ...more, wouldHold: counted(trial.state) };
+    const named = new Set(steps.map((s) => s.piece)), also = (["sign", "decal"] as const).flatMap((w) => [...this.now.lists[w].keys()].filter((n) => !trial.state.lists[w].has(n) && !named.has(n))), more = { ...(also.length ? { alsoRemoved: also } : {}), ...(trial.notes.length ? { notes: trial.notes } : {}) };
+    const set=steps.find(step=>typeof step.set?.x==="number"&&typeof step.set.z==="number")?.set;
+    const {x=0,z=0}=focus??set??this.page.standing?.()??{};
+    const where={x:Number(x),z:Number(z)}, job=String(i.job), from=String(i.id);
+    const own=(d:Draft)=>[...d.touched].filter(n=>!named.has(n));
+    const say=(line:string)=>{try{this.page.sayBudget?.(line);}catch{/* The answer still carries the estimate. */}};
+    const budget=this.scene?.budget;
+    const expected=budget?.suggest(trial.state,write(trial.state),where,own(trial));
+    if(i.try)return { ok:true,try:true,...more,...(expected?{budget:expected.report}:{}),wouldHold:counted(trial.state) };
+    if(budget && expected?.report.fits===false){
+      const {report,changes}=expected;
+      // Allow repairs in a world which is already too large.
+      const before=budget.suggest(this.now,this.shown,where,[]).report;
+      if((["points","shadows","draws","triangles"] as const).some(k=>report.remaining[k]<Math.min(0,before.remaining[k]))){
+        const revised=budget.revise(steps,planned,changes);
+        let fits=false;
+        if(changes.length && revised.length){
+          try{
+            const check=this.draft();
+            for(const step of revised)check.apply(step);
+            fits=!!budget.suggest(check.state,write(check.state),where,[]).report.fits && !await this.problem(check);
+          }catch{/* Leave the entire draft out if the smaller one cannot stand. */}
+        }
+        if((this.page.recipe().studio??blank)!==this.shown)return {ok:false,error:CHANGED};
+        const apply=budget.remember(this.shown,where,tag,job,from,fits?revised:[]);
+        if(!fits){
+          report.proposal="Try a smaller build";
+          report.line="Too much for a Quest · "+report.reason+". Try a smaller build (estimate)";
+        }
+        say(report.line);
+        return {ok:false,nothingChanged:true,error:report.line,budget:{...report,...apply},...more};
+      }
+    }
     await this.page.breathe?.();
     const { d, pieces } = stage(steps.length, () => this.names.next(tag)), why = await this.land(d, tag, i.job as string);
     if (why) return { ok: false, error: why, nothingChanged: true };
-    return { ok: true, job: i.job, pieces, ...more, holds: counted(this.now), kept: this.page.kept() };
+    const actual=budget?.suggest(this.now,this.shown,where,own(d));
+    if(actual)say(actual.report.line);
+    const result=actual && budget ? {budget:{...actual.report,...budget.remember(this.shown,where,tag,job,from,actual.changes)}} : {};
+    return { ok: true, job: i.job, pieces, ...more, ...result,
+      ...(this.scene && steps.some(s=>s.asset==="bartender")?{standIn:"Mara uses the station robot until the villager arrives."}:{}), holds: counted(this.now), kept: this.page.kept() };
   }
 
   private async takeBack(tag: string, i: Content): Promise<Answer> {
@@ -639,7 +858,11 @@ export class AgentWorkshop {
     let at = "";
     const undo = (d: Draft, { name, what, to, is }: (typeof plan)[number]) => {
       at = name;
-      if (!to) { if (d.state.lists[what].has(name)) d.cut(name, false); return; }
+      if (!to) {
+        if (what === "rest" && is) d.put("cut", what, name, is);
+        else if (d.state.lists[what].has(name)) d.cut(name, false);
+        return;
+      }
       if (what === "joint" && name.split("+").some((n) => !d.state.lists.block.has(n))) throw Error("One of its rooms is gone.");
       if (what === "thing" && !d.state.lists.model.has(to.hash as string)) { const model = models.get(to.hash as string); if (!model) throw Error("Its model is gone."); d.put("add", "model", to.hash as string, model); }
       if (is) d.put("set", what, name, to, is); else d.put("add", what, name, to);

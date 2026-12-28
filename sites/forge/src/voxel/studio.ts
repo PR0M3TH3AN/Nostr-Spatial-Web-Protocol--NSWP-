@@ -1,3 +1,7 @@
+import {readFloors,levels,type Storeys} from "./storeys.js";
+import {readPlaced,compileDetails,type Placement} from "./placed.js";
+import {readFittings,type Fitting} from "./fittings.js";
+import {readCuts,type FaceCut} from "./face-cuts.js";
 import { places, placesLimit, readSow, type Sow } from "../sown.js";
 import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
@@ -39,12 +43,16 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  floors?: Storeys;
   loft?: Loft;
   openings?: Opening[];
   /** Walls taken out of a room (see `readGone`). */
   gone?: Host[];
   /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
   skins?: Skin[];
+  fittings?: Fitting[];
+  placed?: Placement[];
+  cuts?: FaceCut[];
   frame?: Frame;
   sketch?: Sketch;
   cladding?: "boards" | "stone" | "panels";
@@ -369,14 +377,18 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-wide/2 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : wide,across ? wide : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b);
+    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
+      ...(b.floors!==undefined?{floors:readFloors(b,bottom,top-roofHeight(b))}:{}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
       ...(openings ? { openings } : {}),
       ...(gone ? { gone } : {}),
+      ...(fittings ? { fittings } : {}),
+      ...(placed ? { placed } : {}),
+      ...(cuts ? { cuts } : {}),
       ...(skins ? { skins } : {}),
       ...(frame ? { frame } : {}),
       ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
@@ -393,21 +405,23 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}),
       ...doorway };
   });
-  checkRegions(lights,REGION_LIGHTS,"lights");
   const joints = links(blocks, s.joints);
-  if(blocks.some(b=>b.openings&&!b.sketch)){
+  const combined=[...lights,...compileDetails(blocks,joints).lamps];
+  if(combined.length>(large?largeLimits.lights:REGION_LIGHTS))throw Error("Light limit reached. Remove a lamp first.");
+  checkRegions(combined,REGION_LIGHTS,"lights");
+  if(blocks.some(b=>(b.floors||b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)){
     const ports=sockets(blocks,joints);
-    blocks.forEach((b,i)=>{if(b.openings&&!b.sketch)architecture(b,ports[i]);});
+    blocks.forEach((b,i)=>{if((b.floors||b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)architecture(b,ports[i]);});
   }
-  if(blocks.length>MAX_BLOCKS){
-    if(joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
+  if(blocks.reduce((n,b)=>n+levels(b),0)>MAX_BLOCKS){
+    if(blocks.length>MAX_BLOCKS&&joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
     // Preserve the original renderer and collider work bound. A simple
     // wall uses one instance, a standard room uses seven, a decorated room
     // reserves all 80 parts. Traced geometry has a separate mesh budget.
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings||b.gone?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.floors||b.openings||b.cuts||b.fittings||b.placed||b.gone?80*levels(b):7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");

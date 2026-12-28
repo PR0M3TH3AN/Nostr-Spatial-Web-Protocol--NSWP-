@@ -79,7 +79,7 @@ function visitor(opened: number[]) {
   });
   const solid = s.zones!.filter((z) => z.kind === "boundary").map(bounds);
   return Object.assign(Object.create(Forge.prototype) as Forge, {
-    recipe: () => world, view: { active: false }, blockout: b, readers: new WeakMap(), readerBeds: new BasinCache(), lastHead: new Vector3(0, 1.65, 0), groundOffset: 0, published: true,
+    recipe: () => world, view: { active: false }, blockout: b, readers: new WeakMap(), readerBeds: new BasinCache(), lastHead: new Vector3(0, 1.65, 0), groundOffset: 0, published: true, built: true,
     fx: { platform: (_x: number, _z: number, _from: number, floor: number | null) => floor, clear: (x: number, y: number, z: number, h: number) => gates.every((g) => g.clear(x, y, z, h)) },
     volumes: { clear: (x: number, y: number, z: number, h: number) => !solid.some((inside) => inside(x, y, z, h, 0.25)) },
     displays: { clear: () => true },

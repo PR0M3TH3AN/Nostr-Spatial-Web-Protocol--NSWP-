@@ -240,7 +240,17 @@ export class EditorHandles extends TransformHandles {
     if(!blocked&&(!f.busyDrawing||this.dragging)){
       switch(tool){
         case "studio":
-          if(bench?.canTransform){key=bench.draft.part;detail=bench.draft.selection.depth;secondary=bench.draft.model;}
+          if (bench?.canTransform) {
+            if (bench.mesh) {
+              key = bench.mesh.hands.selected;
+              detail = bench.mesh.hands.tool;
+              secondary = bench.mesh.hands.busy;
+            } else {
+              key = bench.draft.part;
+              detail = bench.draft.selection.depth;
+              secondary = bench.draft.model;
+            }
+          }
           break;
         case "select":case "light":if(!b.handles.clipping)key=b.pick;break;
         case "spawn":key=f.arrival??b.state.entities??b;break;

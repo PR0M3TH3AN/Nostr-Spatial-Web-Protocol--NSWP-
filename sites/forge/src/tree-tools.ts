@@ -1,5 +1,7 @@
 import { landscapeWriter } from "./landscape-writer.js";
 import {specimenKey} from "./voxel/studio.js";
+import {coverPictures} from "./grass-sprigs.js";
+import {covers,type Cover} from "./grass-covers.js";
 import {portraits} from "./plant-pictures.js";
 import {matches,existing,available,reserve,usedPlants,families,library,type Choice} from "./plant-shelf.js";
 import type {Garden} from "./growth.js";
@@ -153,6 +155,16 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     }catch(e){f.refuse((e as Error).message);}
     finally{working=false;}
   }
+  const preview=f.coverPreview;
+  const drawCover=coverPictures(), coverPicture=(key:Cover)=>drawCover(key,turn);
+  for(const key of Object.keys(covers) as Cover[]){
+    row("result-cover-"+key,covers[key].name,
+      ()=>picking()&&!adding&&!donor&&category==="Grasses"&&!page&&b.planting.grassCover,
+      ()=>{
+        plant("grass");preview.choose(key);last="library";turn=0;show("brush");
+        say("This visit only. Cover previews are left out of saves.");
+      },{kind:"tile",picture:()=>coverPicture(key),detail:"Paint cover · This visit only"});
+  }
   for(let i=0;i<pageSize;i++){
     row("result-"+i,()=>at(i)?.name??"",()=>picking()&&!!at(i),()=>choose(at(i)),{
       kind:"tile",picture:()=>at(i)?pics.picture([[at(i),1]]):null,
@@ -161,12 +173,18 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   for(const [key,label,delta] of [["back","Previous",-1],["next","More plants",1]] as const)
     row("page-"+key,label,()=>picking()&&(delta<0?page>0:(page+1)*pageSize<found.length),()=>{page+=delta;search();});
 
-  row("preview",()=>wood()?mixName||"Forest":one().name,
+  row("preview",()=>preview.selected?covers[preview.selected].name:wood()?mixName||"Forest":one().name,
     ()=>shaping()||editingMix()||brushing()&&!b.pickPlant&&b.seed!=="erase",()=>{turn=(turn+1)%8;refresh();},{
-      kind:"tile",picture:()=>editingMix()||wood()?mixPicture():pics.picture([[one(),1]],false,turn)});
+      kind:"tile",picture:()=>preview.selected?coverPicture(preview.selected):editingMix()||wood()?mixPicture():pics.picture([[one(),1]],false,turn)});
   row("turn","Turn preview",shaping,()=>{turn=(turn+1)%8;refresh();});
   row("done","Back to brush",()=>shaping()||inMenu()&&mode==="season",()=>open("brush"));
-  const paintable=()=>brushing()&&b.tool==="plant"&&!b.pickPlant&&b.seed!=="erase";
+  const paintingCover=()=>brushing()&&!!preview.selected;
+  row("cover-note","This visit only · left out of saves",paintingCover,()=>{},{kind:"line"});
+  for(const [key,label,min,max] of [["height","Height",30,180],["thickness","Thickness",25,180],["dryness","Dryness",0,100]] as const)
+    slider("fg-plant-cover-"+key,label,()=>!paintingCover(),()=>preview[key],n=>{preview[key]=n;refresh();},max,min,n=>n+"%");
+  row("cover-undo","Undo cover stroke",()=>paintingCover()&&preview.canUndo,()=>{preview.undo();refresh();});
+  row("cover-clear","Clear preview",()=>paintingCover()&&!!preview.size,()=>{preview.clear();refresh();});
+  const paintable=()=>brushing()&&!preview.selected&&b.tool==="plant"&&!b.pickPlant&&b.seed!=="erase";
   row("single",()=>b.singlePlant?"Cancel placement":"Place one",()=>paintable()&&!selected(),()=>{
     b.copyPlant=undefined;b.singlePlant=!b.singlePlant;refresh();
   },{on:()=>b.singlePlant});
@@ -389,7 +407,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   for(const [key,name,min,max,base] of [["gap","Spacing",50,200,100],["vary","Size variation",0,50,20],["seed","Forest seed",0,999,359]] as const)
     slider("fg-plant-sow-"+key,name,()=>!editingMix()||!b.forestSow,()=>b.forestSow?.[key]??base,
       n=>{b.forestSow![key]=n;refresh();},max,min,n=>String(n)+(key==="seed"?"":"%"));
-  slider("fg-plant-density","Density",()=>!brushing()||!!selected()||b.pickPlant||!(mixed()||b.tool==="plant"&&b.seed!=="erase"),
+  slider("fg-plant-density","Density",()=>!brushing()||!!preview.selected||!!selected()||b.pickPlant||!(mixed()||b.tool==="plant"&&b.seed!=="erase"),
     ()=>wood()?250-(b.forestSow?.gap??100):b.plantDensity,n=>{
       if(wood()&&b.forestSow)b.forestSow.gap=250-n;else b.plantDensity=n;refresh();
     },200,50,n=>Math.round(n*100/150)+"%");
@@ -410,6 +428,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   }));
   const visible=(id:string)=>{
     if(!active())return false;
+    if(paintingCover())return id==="fg-range-plant";
     if(/^fg-plant-(season-|wind-)/.test(id))return mode==="season";
     if(/^fg-plant-(style-|shape-|reset$|fixed$|promote$)/.test(id))return shaping();
     if(id==="fg-plant-fringe")return editingMix()||brushing()&&wood()&&!b.forestSow;

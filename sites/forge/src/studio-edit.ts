@@ -1,4 +1,6 @@
+import { studioChoice, studioNumber } from "./studio-controls.js";
 import * as T from "three";
+import { furniture, maxFaces } from "./studio-limits.js";
 import { editedGeometry } from "./studio-mesh.js";
 import {
   faceAt,
@@ -57,7 +59,7 @@ export class MeshEdit {
   private dot = new T.InstancedMesh(
     new T.SphereGeometry(0.004, 10, 6),
     new T.MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true }),
-    384,
+    4 * maxFaces,
   );
   private face = new T.Mesh(
     new T.BufferGeometry(),
@@ -331,7 +333,7 @@ export class MeshEdit {
       (p.edits ??= []).push(op);
     });
   }
-  actions(add: (row: UiAction) => void, notify: () => void) {
+  actions(add: (row: UiAction) => void, notify: () => void, wrist = () => false) {
     const d = this.d;
     const show = () => supported(d.part);
     const button = (key: string, name: string | (() => string), act: () => void, visible = () => this.editing) => {
@@ -446,23 +448,37 @@ export class MeshEdit {
         this.axis = (this.axis + 1) % 3;
       },
     );
+    const offset = (mm: number) => {
+      const delta: Point = [0, 0, 0];
+      const span = [d.part.width, d.part.height, d.part.depth][this.axis];
+      delta[this.axis] = Math.sign(mm) * Math.round((Math.abs(mm) * 1000) / span);
+      if (!delta[this.axis]) throw Error("Move farther for a part this large.");
+      this.apply(this.movement(delta, this.group(this.data())));
+    };
     for (const dir of [-1, 1])
-      button(
-        dir > 0 ? "plus" : "minus",
-        () => (dir > 0 ? "+ " : "− ") + axis(),
-        () => {
-          const delta: Point = [0, 0, 0];
-          delta[this.axis] =
-            dir * Math.round((this.amount * 1000) / [d.part.width, d.part.height, d.part.depth][this.axis]);
-          this.apply(this.movement(delta, this.group(this.data())));
-        },
-      );
+      button(dir > 0 ? "plus" : "minus", () => (dir > 0 ? "+ " : "− ") + axis(), () => offset(dir * this.amount));
+    const hidden = () => wrist() || !this.editing;
+    add(studioChoice({id:"fg-studio-mesh-direction",label:"Local axis",hidden},
+      ["X","Y","Z"], () => this.axis, n => { this.axis = n; notify(); }, true));
+    add(studioNumber({id:"fg-studio-mesh-offset",label:"Move by",hidden}, -100, 100, " mm", () => 0,
+      mm => {
+        try { offset(mm); this.refresh(); }
+        catch (error) { this.warn((error as Error).message); }
+      }, {relative:true, target:()=>[this.partId,this.axis,this.mode,...this.selected].join(",")}));
+    const snaps = [1,5,10];
+    add(studioChoice({id:"fg-studio-mesh-grid",label:"Drag snap",hidden},
+      snaps.map(n => n+" mm"), () => snaps.indexOf(this.snap), i => { this.snap = snaps[i]; notify(); }, true));
     button(
       "snap",
       () => "Drag snap · " + this.snap + " mm",
       () => {
         this.snap = this.snap === 1 ? 5 : this.snap === 5 ? 10 : 1;
       },
+    );
+    if (furniture) button(
+      "chamfer", () => "Bevel all edges · " + this.amount + " mm",
+      () => this.apply(["Chamfer", this.amount, d.part.width, d.part.height, d.part.depth]),
+      () => this.editing && d.part.shape === "Box" && !d.part.edits,
     );
     const face = () => this.editing && this.mode === "Face" && !multiple();
     for (const kind of ["Extrude", "Inset", "Bevel"] as const)

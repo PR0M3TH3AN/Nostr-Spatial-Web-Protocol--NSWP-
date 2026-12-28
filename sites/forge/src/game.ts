@@ -23,7 +23,7 @@ import { Expedition } from "./dive.js";
 import { previewFor } from "./hud-tools.js";
 
 // The projection belongs to this visit. Never put it in the scene or its co-op patch.
-export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
+export function gameInterface(kit: WorldKit, f: Forge, level?: Door, tour = false) {
   // Keep transient messages in the free canvas column, clear of the rail,
   // properties and bottom meter. Leave the arch's inline status alone.
   const notices=document.querySelector("nswp-hud")?.shadowRoot;
@@ -31,6 +31,7 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
   if(notices){
     const rule=document.createElement("style");
     rule.textContent=`
+      :host(:not([data-forge-play])) .says:not(.sheet>*) .say[title="Playing: your controls are behind the mark."]{display:none}
       /* Worlds fills the canvas. Save feedback is already in the sheet.
          Keep the console's own inline messages when it takes over. */
       :host([data-forge-worlds]) .says:not(.sheet>*){display:none}
@@ -51,6 +52,10 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
       }
       @media(min-width:621px) and (max-width:940px){
         :host([data-forge-panel]:not([data-bar])) .says:not(.sheet>*){max-width:max(110px,calc(100vw - 510px))}
+      }
+      :host([data-forge-building]:not([data-bar])) .says:not(.sheet>*){bottom:calc(42dvh + 60px)}
+      @media(max-width:940px){
+        :host([data-forge-building]:not([data-bar])) .says:not(.sheet>*){bottom:calc(48dvh + 18px)}
       }
       /* In play: the notes stand in the middle, never on the game's buttons, and the newest is always whole. */
       :host([data-forge-play]:not([data-bar])) .says:not(.sheet>*){
@@ -557,13 +562,14 @@ export function gameInterface(kit: WorldKit, f: Forge, level?: Door) {
     } else window.removeEventListener("keydown",shortcuts,true);
     attached = on;
     c.worldMenu(
+      tour ? { name: "Worlds", icon: "list", tabs: on ? ["my-worlds", "game"] : ["my-worlds"] } :
       f.published
         ? on
           ? { name: "Game", icon: "play", deskArch: true, tabs: ["game"] }
           : null
         : { name: "Forge", icon: "raise", deskArch: true, tabs: on ? ["game", "forge", "my-worlds"] : ["forge", "world-settings", "my-worlds", "forge-sculpt-test"] },
     );
-    if (f.published) c.setPlaying(on);
+    if (f.published) c.setPlaying(tour || on);
     current = "";
     last = "";
     page = 0;

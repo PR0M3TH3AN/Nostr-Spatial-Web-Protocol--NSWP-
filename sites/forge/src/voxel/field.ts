@@ -1,3 +1,4 @@
+import { pathContact } from "./path-contact.js";
 import {skinDelta} from "./skin.js";
 import { footprint } from "./pond.js";
 import { overPool } from "./mouths.js";
@@ -19,6 +20,7 @@ import {smoothReach} from "./smooth.js";
 import {displacement} from "./flow.js";
 import {featureSize,shape} from "./forms.js";
 import { type BasinCache, basin,bedPage,bedPages,needsBanks,pageBox,resolveMouths,locateBed,pageIndex,type Plan,blendReach,bedAt,cutBed,channels } from "./basins.js";
+import { layersBuild, type LayerStroke } from "../layers-seeds.js";
 import type { Recipe, Stroke } from "./recipe.js";
 import type { Mark, Studio } from "./studio.js";
 
@@ -440,11 +442,10 @@ export function profileColumn(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: S
 }
 
 /** The noise of the last spacing asked for at one place: strokes of the same grain share it. */
-export type Waves = { size:number; x:number; z:number; warp:number; wide:number; grain:number };
+export type Waves = { seed?:number; size:number; x:number; z:number; warp:number; wide:number; grain:number };
 export type Contact = NonNullable<ReturnType<typeof contact>>;
 /** What a brush does in one column, once it is known how near its path is. */
 export function columnFrom(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: Stroke, hit: Contact, x: number, z: number, waves?: Waves): Column | undefined {
-  const seed=r.seed;
   const {target,weight,side,best}=hit,p=s.profile!,radius=s.radiusMm;
   if(s.flow){
     const delta=-displacement(s,x,z,r.boundsMm[3]);
@@ -457,13 +458,14 @@ export function columnFrom(r: Pick<Recipe,"seed"|"district"|"boundsMm">, s: Stro
   let relief = 1;
   if (s.op === "erode" || p.noise || p.form) {
     if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
+    const seed = layersBuild ? (s as Partial<LayerStroke>).reliefSeed ?? r.seed : r.seed;
     const wave = (a:number, b:number, length:number, octave:number) =>
       valueNoise(seed, Math.round(a), Math.round(b), Math.round(length), octave)/32768 - 1;
-    const known = waves?.size===size && waves.x===x && waves.z===z;
+    const known = waves?.size===size && waves.x===x && waves.z===z && (!layersBuild || waves.seed===seed);
     const warp = known ? waves.warp : wave(x,z,size*1.5,5)*size*.38;
     const wide = known ? waves.wide : wave(x+warp,z-warp,size,6);
     const grain = known ? waves.grain : wave(x,z,Math.max(500,size*.36),7);
-    if(waves && !known){waves.size=size;waves.x=x;waves.z=z;waves.warp=warp;waves.wide=wide;waves.grain=grain;}
+    if(waves && !known){if(layersBuild)waves.seed=seed;waves.size=size;waves.x=x;waves.z=z;waves.warp=warp;waves.wide=wide;waves.grain=grain;}
     const noise = p.noise/100;
     if (s.op === "erode") {
       // Seeded channels and beds stay registered across neighbouring passes.
@@ -602,7 +604,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
   if (d >= 0) return f;
   const t = -d / s.radiusMm;
   const weight = t * t * (3 - 2 * t) * s.strength! / 3;
-  const seed=r.seed;
+  const seed = layersBuild ? (s as Partial<LayerStroke>).reliefSeed ?? r.seed : r.seed;
   if(r.district){x+=r.district[0]*DISTRICT_MM;z+=r.district[1]*DISTRICT_MM;}
   const warp = idiv(valueNoise(seed, x, z, 2250, 2) - 32768, 64);
   // Runoff follows winding ridges of noise. Strata cut along gently tilted beds.
@@ -1082,17 +1084,69 @@ export class HillCache {
   }
 }
 
+// The numeric part of applyProfile for indexed replay with no wear channel.
+function profileSample(col: Column, f: number, y: number, far: number, blend: boolean) {
+  const dy=y-col.target, distance=Math.max(Math.abs(dy),Math.abs(dy-f));
+  if (distance>=far) return f;
+  const w=distance<=far*.5 ? col.weight : col.weight*ease(2-2*distance/far);
+  return clamp16(Math.round(f+w*(blend ? dy-f : col.delta)));
+}
+
+/** Reuse one horizontal contact across a stack of cold blocks. Only the vertical
+ * fade and the existing field vary with height. Preserve the order of rounding
+ * in applyProfile, including the subtraction of later lifts. */
+type Slab = { bottom: number; values: Int16Array; wear?: Uint8Array };
+function project(r: Recipe, s: Stroke, origin: number[], size: number, cell: number, b: number[],
+  slabs: Slab[], indexed: boolean, grain?: Waves[]) {
+  const path = indexed ? pathContact(s, origin[0]!*cell, origin[2]!*cell, (size-1)*cell) : undefined;
+  if (indexed && !path) return;
+  const far = verticalReach(s), blend = s.op === "smooth" || s.profile!.curve === "level";
+  const i0 = Math.max(0, Math.ceil(b[0]! / cell) - origin[0]!), i1 = Math.min(size-1, Math.floor(b[3]! / cell) - origin[0]!);
+  const k0 = Math.max(0, Math.ceil(b[2]! / cell) - origin[2]!), k1 = Math.min(size-1, Math.floor(b[5]! / cell) - origin[2]!);
+  const low = Math.ceil(b[1]! / cell), high = Math.floor(b[4]! / cell);
+  for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+    const x=(origin[0]!+i)*cell,z=(origin[2]!+k)*cell;
+    const hit = path ? path(x,z) : contact(s,x,z);
+    if (!hit) continue;
+    const col = columnFrom(r,s,hit,x,z,grain && (grain[k*size+i] ??= {size:0,x:0,z:0,warp:0,wide:0,grain:0}));
+    if (!col) continue;
+    const lift=laterLift(r,s,x,z);
+    const lo = indexed || lift ? Math.max(low, Math.ceil((lift+col.target-far)/cell)) : low;
+    const hi = indexed || lift ? Math.min(high, Math.floor((lift+col.target+far)/cell)) : high;
+    for (let n=0; n<slabs.length; n++) {
+      const { bottom, values, wear } = slabs[n]!;
+      const from=Math.max(lo,bottom), to=Math.min(hi,bottom+size-1);
+      let at=i+size*(from-bottom+size*k);
+      if (!indexed || wear) {
+        for (let j=from;j<=to;j++,at+=size) values[at]=applyProfile(s,col,values[at]!,j*cell-lift,wear,at);
+      } else {
+        for (let j=from;j<=to;j++,at+=size) values[at]=profileSample(col,values[at]!,j*cell-lift,far,blend);
+      }
+    }
+  }
+}
+
 /** One chunk's field, from the recipe alone: the hills, then every stroke that reaches it, in the recipe's order. */
 export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: ChunkField,
   start = prefix ? r.edits.length - 1 : 0, indexed = false, cell = r.grid.cellMm, end = r.edits.length): ChunkField {
+  return replay(r,c,cache,prefix,start,indexed,cell,end);
+}
+
+// An unfinished checkpoint is private to BrushCache. Only a finished copy is
+// handed to the mesher. An idle task may continue its own buffer between yields.
+function replay(r: Recipe, c: ChunkKey, cache: HillCache | undefined, prefix: ChunkField | undefined,
+  start: number, indexed: boolean, cell: number, end: number, scratch?: { waves?: Waves[]; resume: boolean }): ChunkField {
   const { origin, size } = chunkSpan(r, c);
-  const values = prefix ? prefix.values.slice() : new Int16Array(size * size * size);
-  let wear = prefix?.wear?.slice();
+  const values = prefix ? (scratch?.resume ? prefix.values : prefix.values.slice()) : new Int16Array(size ** 3);
+  let wear = scratch?.resume ? prefix?.wear : prefix?.wear?.slice();
   if (!prefix) {
     const heights = cache && cell===r.grid.cellMm ? cache.get(r, origin, size) : heightTile(r, origin, size,cell);
     for (let k = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++)
       values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
   }
+  // Stacked terrain strokes at the same grain share their three noise samples.
+  // The scratch rows live only for this block, never in a cached field.
+  let waves: Waves[] | undefined = scratch?.waves;
   // A cached prefix already contains all edits except the current gesture.
   for (let e = start; e < end; e++) {
     const s = r.edits[e]!;
@@ -1100,28 +1154,14 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
     const b = liftedBox(r,s);
     if(origin.some((v,i)=>v*cell>b[i+3] || (v+size-1)*cell<b[i]))continue;
     if (s.op === "erode" && !s.shapeOnly) wear ??= new Uint8Array(values.length);
-    const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
-    const [i0, i1] = range(0), [j0, j1] = range(1), [k0, k1] = range(2);
     if (s.profile) {
-      // A profile is projected horizontally. Keep original segment IDs,
-      // including the initial point, to preserve the first tie and side.
-      const segments = indexed && s.pointsMm.length >= 8
-        ? profileSegments(s, origin[0]*cell, origin[2]*cell, (size-1)*cell) : undefined;
-      if (segments?.length === 0) continue;
-      for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-        const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell;
-        const col = profileColumn(r,s,x,z,segments);
-        if (!col) continue;
-        const lift=laterLift(r,s,x,z);
-        const lo = indexed || lift ? Math.max(j0, Math.ceil((lift+col.target-verticalReach(s))/cell)-origin[1]) : j0;
-        const hi = indexed || lift ? Math.min(j1, Math.floor((lift+col.target+verticalReach(s))/cell)-origin[1]) : j1;
-        for (let j = lo; j <= hi; j++) {
-          const at = i + size * (j + size*k);
-          values[at] = applyProfile(s,col,values[at]!, (origin[1]+j)*cell-lift,wear,at);
-        }
-      }
+      const grain = indexed && end-start > 1 && (s.op === "erode" || s.profile.noise || s.profile.form)
+        ? (waves ??= new Array<Waves>(size*size)) : undefined;
+      project(r,s,origin,size,cell,b,[{bottom:origin[1],values,wear}],indexed,grain);
       continue;
     }
+    const range = (axis: number) => [Math.max(0, Math.ceil(b[axis]! / cell) - origin[axis]!), Math.min(size - 1, Math.floor(b[axis + 3]! / cell) - origin[axis]!)] as const;
+    const [i0, i1] = range(0), [j0, j1] = range(1), [k0, k1] = range(2);
     const localBox=r.boundsMm[1]===-128000 ? strokeBox(s) : b;
     if (i1 < i0 || j1 < j0 || k1 < k0) continue;
     if (s.pointsMm.length < 4) {
@@ -1168,6 +1208,10 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
         }
       }
     }
+  }
+  if (scratch) {
+    scratch.waves = waves;
+    return { key: keyOf(c), size, origin, values, wear, crosses: false };
   }
   for(const pad of foundations(r)){
     if(origin.some((v,i)=>v*cell>pad.box[i+3]||(v+size-1)*cell<pad.box[i]))continue;
@@ -1282,6 +1326,11 @@ export function fieldReader(r: Recipe, base?: Sample) {
   const pads=foundations(r);
   const entries = r.edits.filter(s=>!s.profile?.pitchMm).map(s => ({ s, b: strokeBox(s) }));
   const column=columnIndex(entries,span);
+  const waves: Waves = {size:-1,x:0,z:0,warp:0,wide:0,grain:0};
+  const profile = (s: Stroke, x: number, z: number) => {
+    const hit = contact(s,x,z);
+    return hit && columnFrom(r,s,hit,x,z,waves);
+  };
   const sample: Sample = (x, y, z) => {
     let f = base ? base(x, y, z) : clamp16(y - hillsHeight(r, x, z));
     const nearby = column(x, z);
@@ -1300,7 +1349,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       const height = hillsHeight(r, x, z), hits: { s: Stroke; b: number[]; lift: number; col?: Column }[] = [];
       for (const { s, b } of column(x, z) ?? []) {
         if (x < b[0] || z < b[2] || x > b[3] || z > b[5]) continue;
-        const col = s.profile ? profileColumn(r, s, x, z) : undefined;
+        const col = s.profile ? profile(s, x, z) : undefined;
         if (!s.profile || col) hits.push({ s, b, col, lift: laterLift(r, s, x, z) });
       }
       const cut = bed ? bedAt(bed.cut, x, z) : 32767, fill = bed?.fill ? bedAt(bed.fill, x, z, true) : undefined;
@@ -1344,14 +1393,14 @@ export function fieldReader(r: Recipe, base?: Sample) {
       // for cavities, overlapping cuts and stacked surfaces.
       const cut=bed?bedAt(bed.cut,x,z):32767;
       const fill=bed?.fill?bedAt(bed.fill,x,z,true):32767;
-      const hits:{s:Stroke;b:number[];lift:number;col?:Column}[]=[];
+      const hits:{s:Stroke;low:number;high:number;lift:number;col?:Column;far:number;blend:boolean}[]=[];
       // A broad brush may reach the ceiling yet raise the ground by only
       // centimetres. Bound each profile's maximum lift with upward rounding.
       // Volumetric edits, overlays and saturated base fields keep the full scan.
       let ceiling=base || (r.boundsMm[1]!==-128000 && r.boundsMm[4]-height>FIELD_MAX) ? Infinity : height;
       if(nearby)for(const {s,b} of nearby){
         if(x<b[0]||z<b[2]||x>b[3]||z>b[5])continue;
-        const col=s.profile?profileColumn(r,s,x,z):undefined;
+        const col=s.profile?profile(s,x,z):undefined;
         if(s.profile && !col)continue;
         const lift=laterLift(r,s,x,z);
         if(!s.profile)ceiling=Infinity;
@@ -1359,15 +1408,22 @@ export function fieldReader(r: Recipe, base?: Sample) {
           if(s.op==="smooth" || s.profile.curve==="level")ceiling=Math.max(ceiling,Math.ceil(col.target+lift)+1);
           else ceiling+=Math.ceil(Math.max(0,-col.delta))+1;
         }
-        hits.push({s,b,col,lift});
+        // The shore and plant roots search the same column in half-cell
+        // steps. Discard the part of a sloping path's box that this contact
+        // cannot reach. Keep the exact sample sequence, including caves.
+        const far=col ? verticalReach(s) : 0;
+        const low=col ? Math.max(b[1]!,col.target-far) : b[1]!;
+        const high=col ? Math.min(b[4]!,col.target+far) : b[4]!;
+        hits.push({s,low,high,lift,col,far,blend:s.op==="smooth" || s.profile?.curve==="level"});
       }
       for(const pad of grades)ceiling=Math.max(ceiling,pad.y);
       if(fill!==32767)ceiling=Math.max(ceiling,fill);
       return terrainTop(r,y=>{
         let f=base?base(x,y,z):clamp16(y-height);
-        for(const {s,b,col,lift} of hits){
-          const local=y-lift;
-          if(local>=b[1] && local<=b[4])f=col?applyProfile(s,col,f,local):sculpt(r,s,f,x,local,z);
+        for(let i=0;i<hits.length;i++){
+          const h=hits[i]!, local=y-h.lift;
+          if(local<h.low || local>h.high)continue;
+          f=h.col ? profileSample(h.col,f,local,h.far,h.blend) : sculpt(r,h.s,f,x,local,z);
         }
         for(const pad of grades)if(Math.abs(y-pad.y)<2000)f=grade(f,y-pad.y,pad.weight);
         return bed?cutBed(f,y,cut,fill):f;
@@ -1467,12 +1523,26 @@ export class BrushCache {
     return n;
   }
   /** With `keep` false nothing is kept, and what there was goes: for a visit, where nobody sculpts. */
-  prepare(r: Recipe, keep = true) {
+  prepare(r: Recipe, keep = true, checkpoint = r.edits.length, batch?: readonly ChunkKey[]) {
     if (!keep) this.forget();
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
     this.land(r);
     const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
     const all = this.reaches(r), ground = this.ground;
+    // Converting a surface to a tunnel asks for several exact blocks in one
+    // column. Share the old surface history only. Replay cuts, wear, pending
+    // strokes, foundations and water through the ordinary per-block path.
+    const columns = batch && new Map<string, ChunkKey[]>();
+    let end = 0;
+    if (batch && columns) {
+      while (end < Math.min(start, checkpoint) && all[end]!.s.profile && all[end]!.s.op !== "erode") end++;
+      if (end >= 16 && !all.slice(end).some(o => o.broad)) for (const c of batch) {
+        const id = c.cx + "," + c.cz;
+        const group = columns.get(id) ?? [];
+        group.push(c);
+        columns.set(id, group);
+      }
+    }
     return (c: ChunkKey) => {
       // Finished ground is made piece by piece, and the hand may be on another map by now: a late piece is made whole and not kept.
       if (this.ground !== ground) return chunkField(r, c, this.hills, undefined, 0, true);
@@ -1483,6 +1553,15 @@ export class BrushCache {
       // A broad stroke moves all of it, and reaches far more pieces than there is room for.
       if (newest?.broad) return chunkField(r, c, this.hills, undefined, 0, true);
       if (!over.length) return chunkField(r, c, this.hills, undefined, start, true);
+      if (columns?.size) {
+        const id = c.cx + "," + c.cz, group = columns.get(id);
+        if (group) {
+          columns.delete(id);
+          const cold = group.filter(q => q.cy*span >= r.boundsMm[1] && q.cy*span < r.boundsMm[4] && !this.fields.has(keyOf(q)));
+          if (cold.length >= 2 && cold.length <= 8 && cold.length*size**3*2 <= this.limit-this.bytes)
+            this.stack(base, cold, all.slice(0,end), run);
+        }
+      }
       const of = over.map(({ s }) => this.name(s));
       const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);
       const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; kept.guess = false; this.checkpointHits++; };
@@ -1500,15 +1579,45 @@ export class BrushCache {
         chunkField(base, c, this.hills, from?.field, from ? over[from.of.length - 1]!.at + 1 : 0, true, cell, over[n - 1]!.at + 1);
       if (kept) again(kept);
       // Going back stroke by stroke, a piece is kept a little below, so that the next step back needs a few strokes and not all.
-      const count = back ? Math.max(kept?.of.length ?? 0, of.length - BACK, least, 1) : of.length;
+      // A preview can be several edits ahead of a commit still in flight. Keep
+      // their shared prefix in the single cache slot. Replay the short tail only
+      // for this answer. Never split off a broad lift, already in the hills.
+      let shared = of.length;
+      while (shared > least && over[shared - 1]!.at >= checkpoint) shared--;
+      const count = Math.max(kept?.of.length ?? 0, least, 1, back ? Math.min(shared, of.length - BACK) : shared);
       if (!kept || (kept.of.length < count && !back)) {
         const from = kept;
         kept = { field: upTo(from, count), of: of.slice(0, count), asked, run };
         this.keep(key, kept, from ?? prior);
       }
-      const field = kept.of.length === of.length ? kept.field : upTo(kept, of.length);
-      return chunkField(r, c, this.hills, field, start, true);
+      const from = kept.of.length === of.length ? start : over[kept.of.length]!.at;
+      return chunkField(r, c, this.hills, kept.field, from, true);
     };
+  }
+  /** Only requested blocks, each in its normal cache slot. No tall temporary
+   * volume or per-stroke contact table, even in a 640 m district. */
+  private stack(r: Recipe, keys: ChunkKey[], history: ReturnType<BrushCache["reaches"]>, run: number) {
+    const { origin, size } = chunkSpan(r,keys[0]!), cell = r.grid.cellMm;
+    const near = history.filter(({b}) => origin[0]*cell <= b[3]! && (origin[0]+size-1)*cell >= b[0]! &&
+      origin[2]*cell <= b[5]! && (origin[2]+size-1)*cell >= b[2]!);
+    if (near.length < 16) return;
+    const heights = this.hills.get(r,origin,size);
+    const slabs = keys.map(c => {
+      const {origin} = chunkSpan(r,c), values = new Int16Array(size**3);
+      for (let k=0;k<size;k++) for (let j=0;j<size;j++) for (let i=0;i<size;i++)
+        values[i+size*(j+size*k)] = clamp16((origin[1]+j)*cell-heights[i+k*size]!);
+      return { bottom:origin[1], of:[] as number[], origin, values, key:keyOf(c) };
+    });
+    const waves = new Array<Waves>(size*size);
+    for (const {s,b,broad} of near) {
+      const hit = slabs.filter(q => q.bottom*cell <= b[4]! && (q.bottom+size-1)*cell >= b[1]!);
+      if (!hit.length) continue;
+      const name = this.name(s);
+      for (const q of hit) q.of.push(name);
+      if (!broad) project(r,s,origin,size,cell,b,hit,true,waves);
+    }
+    for (const {origin,values,key,of} of slabs) if (of.length)
+      this.keep(key,{field:{key,origin,values,size,crosses:false},of,asked:of.length,run});
   }
   private land(r: Recipe) {
     const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
@@ -1539,9 +1648,17 @@ export class BrushCache {
     while (least && !over[least - 1]!.broad) least--;
     const count = Math.max(1, least, of.length - 1);
     let last = prior, have = from;
+    const scratch = {resume:false};
     for (let n = have?.of.length ?? 0; n < count;) {
       const next = Math.min(count, n + 4);
-      const field = chunkField(base, c, this.hills, have?.field, n ? over[n - 1]!.at + 1 : 0, true, cell, over[next - 1]!.at + 1);
+      // Detach the buffer before changing it. Even a failed speculative
+      // slice must not leave a half-updated checkpoint in the cache.
+      if (scratch.resume && last === have && last) {
+        this.fields.delete(key);
+        this.bytes -= fieldBytes(last.field);
+      }
+      const field = replay(base, c, this.hills, have?.field, n ? over[n - 1]!.at + 1 : 0, true, cell, over[next - 1]!.at + 1, scratch);
+      scratch.resume = true;
       have = { field, of: of.slice(0, next), asked: of.length, run, guess: !last || last.guess };
       // Somebody who can't wait goes on from here. Not before the last broad stroke is named: it has lifted this ground already.
       if (next >= least) {
@@ -1551,7 +1668,7 @@ export class BrushCache {
       n = next;
       if (n < count) yield;
       // Let go meanwhile, no room for it, or taken over by somebody.
-      if (this.gone !== gone || this.fields.get(key) !== last) return;
+      if (this.gone !== gone || this.fields.get(key) !== last || (last === have && last.run !== run)) return;
     }
   }
   private keep(key: string, kept: Kept, prior?: Kept) {

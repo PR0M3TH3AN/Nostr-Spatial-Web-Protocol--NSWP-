@@ -1,3 +1,6 @@
+import {toPlan,radians} from "./voxel/frame.js";
+import type {Block} from "./voxel/studio.js";
+import {bedroom,deck,cellar} from "./voxel/storeys.js";
 import * as THREE from "three";
 
 const up = new THREE.Vector3(0, 1, 0);
@@ -104,6 +107,39 @@ export class Overview {
       m.scale.setScalar(clampScale(datumScale/(1+.5*this.relief*datumScale),this.side));
     }
     m.position.add(this.tmp.set(0, -4 * m.scale.x, 0).applyQuaternion(m.quaternion));
+    m.updateMatrixWorld();
+  }
+  frameFloor(camera:THREE.Camera,b:Block,level:number,xr:boolean,narrow:boolean,head?:THREE.Vector3){
+    if(!this.active)return;
+    this.fit(camera,xr,head);
+    const m=this.model,centre=toPlan(b.frame,b.x+b.w/2,b.z+b.d/2);
+    const height=(level>0?bedroom:level<0?cellar-deck:b.h)/1000;
+    const floor=(b.y+(level>0?b.h+deck:level<0?-cellar:0))/1000;
+    const anchor=new THREE.Vector3(centre.x/1000,floor+height/2,centre.z/1000);
+    this.pitch=.43;
+    m.rotateX(xr?Math.PI/2-this.pitch:-this.pitch);
+    m.rotateY(radians(b.frame)-.21);
+    if(xr){
+      const pivot=m.localToWorld(new THREE.Vector3(0,4,0));
+      pivot.y+=.19;
+      this.place(anchor,pivot,.68/Math.max(b.w/1000,b.d/1000,height));
+    }else{
+      // Fit all eight projected corners into the space clear of the inspector.
+      const p=camera.projectionMatrix.elements;
+      const nx=narrow?0:-.16,ny=narrow?.29:0;
+      const sx=narrow?.87:.5,sy=narrow?.43:.72;
+      const eye=new THREE.Vector3(),q=new THREE.Quaternion();
+      cameraPose(camera,eye,q);
+      const pivot=new THREE.Vector3(2*nx/p[0],2*ny/p[5],-2).applyQuaternion(q).add(eye);
+      const turn=q.invert().multiply(m.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(up,-radians(b.frame)));
+      let scale=1;
+      for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
+        const v=new THREE.Vector3(x*b.w/2000,y*height/2,z*b.d/2000).applyQuaternion(turn);
+        const bound=v.z+Math.max(Math.abs(v.x*p[0]+nx*v.z)/sx,Math.abs(v.y*p[5]+ny*v.z)/sy);
+        if(bound>0)scale=Math.min(scale,2/bound);
+      }
+      this.place(anchor,pivot,scale);
+    }
     m.updateMatrixWorld();
   }
   /** The chamber doors are 1.86 m from the centre. Keep the entire square beyond

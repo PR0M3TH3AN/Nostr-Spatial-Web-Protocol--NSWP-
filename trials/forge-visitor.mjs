@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
-import { ROOT, SEALED, siteRules, fulfill } from "./lib.mjs";
+import { ROOT, SEALED, GRAPHICS, SOFTWARE, siteRules, fulfill } from "./lib.mjs";
 import { buildArrivalUrl, parseAirlockFragment } from "@nswp/core";
 import { chromium } from "playwright-core";
 
@@ -11,7 +11,7 @@ const catalog = JSON.parse(readFileSync(join(ROOT, "sites/forge/door/catalog.jso
 const headset = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 const origin = "https://forge.test";
 const browser = await chromium.launch({ channel: "chrome", headless: true,
-  args: [...SEALED(), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  args: [...SEALED(), ...(process.argv.includes("--vulkan") ? GRAPHICS : SOFTWARE)] });
 const errors = [];
 async function profile(mode) {
   const ctx = await browser.newContext(mode === "mobile"
@@ -205,13 +205,23 @@ async function profile(mode) {
         await page.evaluate(() => window.__nswpTest.console.setOpen(false));
       }
       if (mode !== "mobile") {
-        const before = await page.evaluate(() => window.__nswpTest.where());
+        const before = await page.evaluate(() => {
+          const kit = window.__nswpTest;
+          return { point: kit.where(), drawn: kit.framesDrawn(), at: performance.now() };
+        });
         if (mode === "xr") await page.evaluate(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, -.95));
         else await page.keyboard.down("w");
         await page.waitForFunction(([x,z]) => {
           const [px,pz] = window.__nswpTest.where();
           return Math.hypot(px-x,pz-z) > .28;
-        }, before, { timeout: 5000 });
+        }, before.point, { timeout: 5000 }).catch(async error => {
+          const after = await page.evaluate(() => {
+            const kit = window.__nswpTest;
+            return { point: kit.where(), drawn: kit.framesDrawn(), at: performance.now() };
+          });
+          console.error("Visitor movement", mode, row.slug, { before, after });
+          throw error;
+        });
         if (mode === "xr") await page.evaluate(() => window.__xr.controllers.left.updateAxes("thumbstick", 0, 0));
         else await page.keyboard.up("w");
       }

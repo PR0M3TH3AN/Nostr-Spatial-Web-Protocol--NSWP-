@@ -1,3 +1,4 @@
+import { storeEnabled } from "./store-switch.js";
 // Desktop and XR use this order, including the grouping of the two-column tool rail.
 export const topGroups = [
   ["Project", ["Worlds", "Undo", "Redo", "Delete"]],
@@ -5,7 +6,7 @@ export const topGroups = [
   ["Workspace", ["Comments", "Team", "HUD", "Preview", "Explore", "Jump", "Bag"]],
 ] as const;
 export const railGroups = [
-  ["Tools", ["Select", "Clear"]],
+  ["Tools", ["Select", "Clear", ...(storeEnabled ? ["Store"] as const : [])]],
   ["Build", ["Wall", "Room", "Floor", "Path"]],
   ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],

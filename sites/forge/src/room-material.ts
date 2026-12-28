@@ -1,0 +1,83 @@
+import { corners } from "./voxel/face-edit.js";
+import { toPlan } from "./voxel/frame.js";
+import { seam } from "./voxel/joints.js";
+import { front, hosts, type Host } from "./voxel/openings.js";
+import { basis, beside, isFlat, ownSkin, placing, putSkin, skinOf, type Flat, type Placing, type Side, type Skin } from "./voxel/skins.js";
+import type { Block, Studio } from "./voxel/studio.js";
+import { entranceSizes, wallMaterials } from "./new-kinds.js";
+
+export type Surface = Host | Flat;
+export type Target = { on: Surface; side?: Side | "both" };
+export type FinishChange = Placing & {
+  tint?: number;
+  finish?: Skin["finish"];
+  pattern?: Skin["cladding"] | "plain";
+  lineUp?: boolean;
+  reset?: boolean;
+};
+
+/** The contact is in world metres. Use the centre line of the actual wall, including on a turned trace. */
+export function touched(b: Block, hit: { x: number; y: number; z: number }, wall?: Host): Target | undefined {
+  if (b.type !== "room") return;
+  const above = hit.y * 1000 - b.y;
+  if (Math.abs(above) < 1) return { on: "floor" };
+  if (wall === undefined) return b.roof && Math.abs(above - b.h) < 1 ? { on: "ceiling" } : undefined;
+  const [x, z] = corners(b)[hosts(b).indexOf(wall)];
+  const p = toPlan(b.frame, hit.x * 1000, hit.z * 1000, true), [dx, dz] = basis(b, wall).out;
+  return { on: wall, side: (p.x - x) * dx + (p.z - z) * dz > 0 ? "out" : "in" };
+}
+
+export function sidesOf({ on, side }: Target): (Side | undefined)[] {
+  return isFlat(on) ? [undefined] : side === "both" ? ["out", "in"] : [side];
+}
+
+/** Show the source before applying it. When already aligned, offer the next adjoining face. */
+export function neighbor(s: Studio, index: number, on: Surface, side?: Side) {
+  const all = beside(s, index, on, side), now = skinOf(s.blocks[index], on, side);
+  if (!all.length) return;
+  const match = now ? all.findIndex(n => JSON.stringify(placing(now)) === JSON.stringify(n.placing)) : -1;
+  return all[(match + 1) % all.length];
+}
+
+/** Resolve a single request on the caller's draft. Only the finished numbers travel to another builder. */
+export function finishFace(s: Studio, index: number, target: Target, edit: FinishChange) {
+  const b = s.blocks[index], { on, side } = target;
+  if (!wallMaterials.open || b.type !== "room") throw Error("Choose a room first.");
+  if (isFlat(on)) {
+    if (side !== undefined) throw Error("Only a wall takes a side.");
+    if (on === "ceiling" && !b.roof) throw Error("Cover the room first.");
+  } else if (!hosts(b).includes(on) || b.gone?.includes(on) || !side) throw Error("Choose a standing wall and a side.");
+  if (edit.reset && Object.keys(edit).length > 1) throw Error("Reset a surface on its own.");
+  if (edit.lineUp && Object.keys(edit).length > 1) throw Error("Line up a surface on its own.");
+  let changed = false;
+  for (const which of sidesOf(target)) {
+    let k = ownSkin(b, on, which);
+    if (edit.lineUp) {
+      const next = neighbor(s, index, on, which);
+      if (!next) continue;
+      const { x, y, turn, scale, ...look } = skinOf(b, on, which) ?? next.skin;
+      k = { ...look, on, ...(which ? { side: which } : {}), ...next.placing };
+    } else {
+      const { x, y, turn, scale, ...look } = k;
+      k = { ...look, ...placing({ x, y, turn, scale, ...edit }) };
+      if (edit.finish) { k.finish = edit.finish; delete k.tint; }
+      if (edit.tint !== undefined) k.tint = edit.tint;
+      if (edit.pattern === "plain") delete k.cladding;
+      else if (edit.pattern) k.cladding = edit.pattern;
+    }
+    putSkin(b, on, which, edit.reset ? undefined : k);
+    changed = true;
+  }
+  if (!changed) throw Error(isFlat(on) ? "Give the room beside it a material there first." : "Give the wall beside it a material of its own first.");
+}
+
+export function ownEntrance(s: Studio, index: number) {
+  const b = s.blocks[index], w = front(b);
+  return entranceSizes.open && b.type === "room" && !b.gone?.includes(w) &&
+    !s.joints?.some(pair => pair.includes(index) && seam(b, s.blocks[pair[0] === index ? pair[1] : pair[0]])?.face === w);
+}
+
+export function sizeEntrance(s: Studio, index: number, size: Pick<Block, "doorWidth" | "doorHeight">) {
+  if (!ownEntrance(s, index)) throw Error("Choose a room with its own entrance. Shared passages keep their size.");
+  Object.assign(s.blocks[index], size);
+}

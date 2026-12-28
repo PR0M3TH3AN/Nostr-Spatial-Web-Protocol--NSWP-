@@ -69,7 +69,7 @@ const wall = (x: number, y: number, z: number, w: number, d: number, h: number, 
 const slab = (x: number, y: number, z: number, w: number, d: number, h: number, tint?: number): Block => ({ type: "floor", thickness: Math.min(500, h), finish: "gray", cladding: "panels", x, y, z, w, d, h, ...(tint === undefined ? {} : { tint }) });
 /** Painted steel instead of concrete, in the color of its paint. */
 const metal = (x: number, y: number, z: number, w: number, d: number, h: number, tint: number): Block => ({ ...wall(x, y, z, w, d, h, tint), finish: "orange" });
-function structure(): Block[] {
+function structure(lined: boolean): Block[] {
   const out = [
     // The yard and the path at the way out, over the pits the brush leaves, and the walls that hold back the hill.
     slab(-3800, -300, 8000, 12600, 5400, 300, 0x6a655a), slab(16500, -300, -15500, 5500, 4000, 300, 0x6a655a),
@@ -87,7 +87,7 @@ function structure(): Block[] {
   // Beams, clear of the pipes along one wall.
   for (let i = 0; i < 7; i++) out.push(wall(-1000, 2600, 1800 - i * 2600, 2200, 240, 200));
   for (let i = 0; i < 4; i++) out.push(wall(2700 + i * 2600, LOW + 2450, -23500, 240, 2200, 150));
-  return [...out, ...waterline(), ...frames(), ...deadLamp(), ...stripes(), ...racks(), ...linings(), ...vents.flatMap(([x, y, z, side]) => [metal(x - 300, y, side > 0 ? z - 70 : z - 30, 600, 100, 400, 0x26292c),
+  return [...out, ...waterline(), ...frames(), ...deadLamp(), ...stripes(), ...racks(), ...(lined ? linings() : []), ...vents.flatMap(([x, y, z, side]) => [metal(x - 300, y, side > 0 ? z - 70 : z - 30, 600, 100, 400, 0x26292c),
     ...[15, 150, 285].map((up) => metal(x - 270, y + up, side > 0 ? z - 45 : z - 55, 540, 100, 100, 0x6b6f69))])];
 }
 /** A piece is at least 100 mm thick, so what should stand out by a few mm is sunk into its wall. */
@@ -417,9 +417,9 @@ function ground(): Stroke[] {
   return out;
 }
 
-export function bunker(): Recipe {
+export function bunker(materials = false): Recipe {
   const s = studio();
-  s.blocks = [...rooms.map((name) => plan[name]), ...structure()];
+  s.blocks = [...rooms.map((name) => plan[name]), ...structure(!materials)];
   s.joints = joints.map(([a, b]) => [at(a), at(b)]);
   s.lights = lamps.map(shines);
   s.models = placed();
@@ -450,5 +450,15 @@ export function bunker(): Recipe {
     finishes: { gray: cast, orange: paintedMetal, water: { color: 0x1c2622, reflect: 0, shine: 0 }, deep: { color: 0x0c1210 } },
     effects: { light: { ...lighting, tint: 0xffd9a0, power: 190, brass: 0x77493a, shine: 30 }, shade: { indoor: 90, trees: 60, contact: 35 }, assign: { gray: "Concrete", orange: "Metal" } } };
   s.plants = [[-24000, 12000], [-26500, 2000], [-22500, -9000], [-20500, -19500], [22500, 9500], [26000, 1500], [14500, 22000], [-14000, 21500], [-10500, 25500], [24500, -4500]].map(([x, z]) => ({ kind: "pine", x, z }));
+  // The comparison route uses the same plan and lights, with no separate lining blocks.
+  if (materials) {
+    for (const name of rooms) {
+      const b = s.blocks[at(name)] = { ...s.blocks[at(name)] };
+      b.skins = [{ on: "ceiling", finish: "orange", cladding: "panels", tint: name === "lab" ? 0xb4bab6 : 0x75736a }];
+      if (b.y >= 0) b.skins.push({ on: "floor", finish: "gray", cladding: "panels", tint: name === "lab" ? 0x8d928d : 0x67635a });
+    }
+    s.blocks[at("guard")].skins!.push({ on: "-Z", side: "in", finish: "orange", cladding: "panels", turn: 90, scale: 75, tint: 0x45656a });
+    s.blocks[at("corridor")].skins!.push({ on: "-X", side: "in", finish: "gray", cladding: "panels", scale: 125, tint: 0x886344 });
+  }
   return normalize({ seed: 21, boundsMm: DEFAULTS.boundsMm, terrain: { preset: "rolling-hills", baseMm: -50, heightMm: 0 }, edits: ground(), studio: s });
 }

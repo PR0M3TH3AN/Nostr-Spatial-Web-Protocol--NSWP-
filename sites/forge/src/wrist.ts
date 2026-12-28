@@ -15,7 +15,13 @@ type Page = {
   rows: RegExp;
 };
 
+declare const __paintedModels:boolean;
 const pages: Page[] = [
+  ...((typeof __paintedModels!=="undefined" && __paintedModels) ? [
+    {panel:"studio",key:"import-shape",label:"Shape a piece",rows:/^fg-studio-import-(point|axis|step|move-|scale-)/},
+    {panel:"studio",key:"import-finish",label:"Paint & finish",rows:/^fg-studio-import-(paint|color-|size|iron|brass|porcelain)/},
+    {panel:"studio",key:"import-save",label:"Save & share",rows:/^fg-studio-import-(name|private|publish|review|cancel|download)/},
+  ] as Page[] : []),
   {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
@@ -32,7 +38,9 @@ const pages: Page[] = [
   { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|build-pad-|angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
-  { panel: "build", key: "skins", label: "Wall material", rows: /^fg-skin-/ },
+  { panel: "build", key:"pieces",label:"Pieces",rows:/^fg-fitting-/ },
+  { panel: "build", key: "draw", label:"Draw & pull", rows:/^fg-skin-draw-/ },
+  { panel: "build", key: "skins", label: "Room materials", rows: /^fg-skin-/ },
   { panel: "build", key: "surface", label: "Selected material", rows: /^fg-(coat-.+|cladding|repaint|pin-tint)$/ },
   { panel: "terrain", key: "sculpt", label: "Brush profile", rows: /^fg-sculpt-/ },
   { panel: "terrain", key: "plants", label: "Plants & forests", rows: /^fg-(plant-|size-terrain|range-plant)/ },
@@ -73,12 +81,14 @@ const pages: Page[] = [
 ];
 
 export class Wrist {
+  groundUndo?: (press:boolean)=>boolean;
   private root = true;
   private previewOpen = false;
   private direct?: ArmTool;
   workspace() {
     const f = this.f;
     if (!f.inXR || f.playing || this.focused) return;
+    if(f.store?.active && !f.guest?.building)return f.store.sheet();
     return armWorkspace(f, this.root, this.page?.key, this.direct, this.previewOpen);
   }
 
@@ -125,7 +135,7 @@ export class Wrist {
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
       f.closeStudio();
       this.open();
-      if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Kits")
+      if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Store" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
       if (name === "Heightmap") {
         category("terrain","heightmap");
@@ -135,9 +145,9 @@ export class Wrist {
       if (name === "Water" || name === "Paint") return category("nature",name.toLowerCase());
       if (name === "Materials") return category("terrain","materials");
       if (name === "Surfaces") {
-        f.setMode("off","select");
+        if (b.tool !== "select") f.setMode("off","select");
         f.panel="build";
-        this.chosen = pages.find(p=>p.key==="surface");
+        this.open(b.selectedBlock?.type === "room" ? b.penFace?.selected?"draw":"skins" : "surface");
         return;
       }
       if (name === "Nature") {
@@ -172,7 +182,7 @@ export class Wrist {
       careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
-        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo) || (name==="Redo" && !f.canRedo),
+        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo && !this.groundUndo?.(false)) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
     const unavailable = () => !f.inXR || f.playing || this.focused || large();
@@ -229,6 +239,7 @@ export class Wrist {
   constructor(private f: Forge) {}
 
   home() {
+    if(this.f.store?.active)this.f.store.close();
     this.asked = false;
     if(this.f.elevation?.open)this.f.elevation.close();
     this.previewOpen = false;
@@ -256,10 +267,13 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
+    if(this.f.blockout.floorName)return this.f.blockout.floorName+" · Room details to show all floors";
+    if (this.f.blockout.fitOpening)return this.f.blockout.fitOpening.hint??"Point at a wall to fit the opening";
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)
-      return this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · Radius on wrist · B or Y undo";
+      return this.f.landforms?.hint ?? (this.f.mode==="erode"&&this.f.transport ? "Sweep a slope. Release to move sediment." : "Trigger to sculpt · Radius on wrist · B or Y undo");
+    if(this.f.panel==="studio" && this.f.bench?.importedHistory)return this.f.bench.importedHistory.editHint;
     if(this.f.panel==="studio" && (!this.page || this.page.key==="mesh" || this.page.key==="part"))return this.f.bench?.edit.editing ? "Trigger to drag · A/X adds · Grip for precision" : "Grip to move · Two grips to scale and turn";
     if (this.page) return this.page.label;
     if (this.f.panel === "comments" && !this.f.pen.reviews.open)
@@ -363,9 +377,11 @@ export class Wrist {
           this.root ||
           this.stopFirst ||
           f.panel !== p.panel ||
-          !!this.page ||
+          (!!this.page && !(this.page.key==="skins" && (p.key==="draw"||p.key==="pieces"||p.key==="room"))) ||
           !this.members.get(p)?.some((a) => !a.hidden?.()),
         act: () => {
+          f.blockout.fitOpening=undefined;
+          if(p.key==="pieces")f.blockout.clearRoomFocus();
           this.chosen = p;
           this.resetScroll?.();
           if(p.key==="plants")return this.members.get(p)?.find(a=>a.id==="fg-plant-open")?.act();
@@ -386,7 +402,7 @@ export class Wrist {
     if (id === "fg-explore")
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
-      return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo : f.canRedo);
+      return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
     if (id === "forge-delete") return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
@@ -454,7 +470,7 @@ export class Wrist {
         act: (value, file) => {
           if (this.f.inXR) {
             if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }

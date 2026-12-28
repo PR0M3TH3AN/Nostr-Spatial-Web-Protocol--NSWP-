@@ -343,11 +343,11 @@ it("builds nothing in another world that was opened while the command waited", a
 });
 
 it("names the part, the number and the way out when a model's part is too large", async () => {
-  const t = made(), part = { shape: "Box", finish: "Iron", x: 0, y: 40, z: 0, width: 900, height: 40, depth: 500 };
+  const t = made(), part = { shape: "Box", finish: "Iron", x: 0, y: 40, z: 0, width: 4001, height: 40, depth: 500 };
   const place = (more: object, size?: number) => t.build("table", [wall(0), { do: "place", kind: "thing", set: { x: 0, z: 4, ...(size ? { size } : {}), parts: [part, { ...part, ...more }] } }]);
-  expect((await place({})).error).toBe("steps[1].set.parts[0].width must be 1 to 600, not 900. Millimetres at size 100. For something bigger make all numbers smaller and raise size, up to 400.");
+  expect((await place({})).error).toBe("steps[1].set.parts[0].width must be 1 to 4000, not 4001. Millimetres at size 100. For something bigger make all numbers smaller and raise size, up to 400.");
   part.width = 450;
-  expect((await place({ x: 500 })).error).toMatch(/parts\[1\].x must be -400 to 400, not 500/);
+  expect((await place({ x: 2001 })).error).toMatch(/parts\[1\].x must be -2000 to 2000, not 2001/);
   expect(await place({}, 200)).toMatchObject({ ok: true });
   expect(commands.find((c) => c.name === "build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.w.description).toMatch(/From room 3 to 64, floor 0.1 to 64, sign 0.2 to 8\.$/);
 });

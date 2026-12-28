@@ -26,7 +26,7 @@ export const colors = [0xff8ad8, 0x8fd0ff, 0xc9a2ff, 0xffb27a];
 
 export class Figure implements Show {
   readonly group = new T.Group();
-  private readonly body = new T.Mesh(new T.IcosahedronGeometry(0.12, 2), new T.MeshBasicMaterial({ transparent: true, opacity: 0.92 }));
+  private readonly body = new T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>(new T.IcosahedronGeometry(0.12, 2), new T.MeshBasicMaterial({ transparent: true, opacity: 0.92 }));
   private readonly shapes = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false }), MOST);
   /** One card for each thing it says, made once. */
   private readonly cards = new Map<string, T.Sprite>();
@@ -61,11 +61,35 @@ export class Figure implements Show {
     this.unread = this.kit.readable?.(this.read);
     this.say("");
   }
+  private frameCard?: (space:T.Object3D,p:T.Vector3,width:number,height:number)=>void;
+  lantern(geometry:T.BufferGeometry, frame:NonNullable<Figure["frameCard"]>) {
+    this.body.geometry.dispose();
+    this.body.geometry=geometry;
+    this.body.material.color.setHex(0xffffff);
+    this.body.material.side=T.DoubleSide;
+    this.body.material.vertexColors=true;
+    this.body.material.transparent=false;
+    this.body.material.opacity=1;
+    this.body.material.needsUpdate=true;
+    this.frameCard=frame;
+    this.shapes.material.color.setHex(0xffcf7e);
+    this.say(this.said);
+  }
   /** At once at this place, in the recipe's frame. */
   place(x: number, y: number, z: number) { this.body.position.set(x, y, z); this.to.copy(this.body.position); }
   go(x: number, y: number, z: number) { this.to.set(x, y, z); }
   /** A few words on its card. None: only its name. */
   say(words: string) {
+    if (this.frameCard) {
+      const speaking = !!words.trim();
+      this.board.visible = this.read.visible = speaking;
+      if (!speaking) {
+        if (this.card) this.card.visible = false;
+        this.card = undefined;
+        this.said = "";
+        return;
+      }
+    }
     let card = this.cards.get(words);
     if (!card) {
       card = this.kit.sign(this.name, words, [0, 0, 0], WIDE);
@@ -132,6 +156,10 @@ export class Figure implements Show {
     }
     if (p.y < this.low + LEAST) p.y = this.low + LEAST;
     const wide = Math.max(1, (away * (this.said ? (map ? SPOKEN : READ) : map ? NAMED : 0)) / WIDE);
+    if (this.frameCard && !map) {
+      this.frameCard(this.group,p,this.card ? this.card.scale.x*wide : .24,this.card ? this.card.scale.y*wide+.22 : .21);
+      this.body.rotation.y=Math.atan2(eye.x-p.x,eye.z-p.z);
+    }
     this.board.scale.setScalar(wide);
     this.board.position.set(p.x, p.y + 0.2 * size, p.z);
     // Its lower edge is over the light, however many lines it has. Seen from straight above, over the light is on the work: there
@@ -146,7 +174,7 @@ export class Figure implements Show {
     }
     if (this.shapes.count < this.all) {
       this.since += dt * 1000;
-      this.shapes.count = Math.min(this.all, 1 + Math.floor(this.since / EACH_MS));
+      this.shapes.count = Math.min(this.all, 1 + Math.floor(this.since / (this.frameCard ? Math.min(EACH_MS,2000/this.all) : EACH_MS)));
       this.shapes.visible = true;
     }
   }

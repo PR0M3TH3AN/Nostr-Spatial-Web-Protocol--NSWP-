@@ -1,5 +1,6 @@
 // Exact plane partition of orthogonal solids. No voxel resolution, sampled
 // surface or tolerance joins. Only run while authoring, never in the renderer.
+import { maxFaces } from "./studio-limits.js";
 import { cage, validateCage, type Point, type Cage, type Op } from "./studio-cage.js";
 import type { Part } from "./studio-model.js";
 export const operations = ["Union", "Subtract", "Intersect"] as const;
@@ -73,7 +74,7 @@ export function solid(kind: Operation, left: Part, right: Part): Part {
         const other = cell.slice();
         other[i] += sign;
         if (inside.has(other.join())) continue;
-        if (result.faces.length >= 96) throw Error("Result exceeds 96 faces. Simplify a part first.");
+        if (result.faces.length >= maxFaces) throw Error("Result exceeds " + maxFaces + " faces. Simplify a part first.");
         const face = [
           [0, 0],
           [1, 0],

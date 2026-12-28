@@ -68,6 +68,10 @@ export class Landing<M = unknown> {
   private ended = false;
   /** Off for a test: nothing of what it builds goes to the device. */
   keeps = true;
+  rehearsal = false;
+  /** The exact rehearsal drawing installed, before later edits or command replies. */
+  rehearsed?: (drawing: Recipe) => void;
+  beforeSwap?: () => string | undefined;
   /** The person's own press takes something back: it is their own step, wherever they stand and whatever they hold. */
   firm = false;
   private line: Promise<unknown> = Promise.resolve();
@@ -92,6 +96,7 @@ export class Landing<M = unknown> {
     this.asked.clear();
   }
   private post<T>(job: object): Promise<T> {
+    if (this.ended) return Promise.reject(Error(STOPPED));
     if (!this.worker) {
       const worker = this.worker = this.make();
       worker.onerror = worker.onmessageerror = () => this.fail("The change couldn't be worked out.");
@@ -108,14 +113,20 @@ export class Landing<M = unknown> {
     const { root, text } = this.site.saved(), was = (this.site.recipe().studio ?? studio()) as unknown as Record<string, unknown>, now = next as unknown as Record<string, unknown>;
     if (!text) return Promise.reject(Error("The world isn't ready yet."));
     const body = this.site.body(), tiles = this.site.tiles();
-    const land: LandAsk = { change: Object.fromEntries(Object.keys(now).filter((k) => !alike(was[k], now[k])).map((k) => [k, now[k]])), gone: Object.keys(was).filter((k) => was[k] !== undefined && now[k] === undefined),
+    const land: LandAsk = { ...(this.rehearsal && !this.keeps ? {rehearsal:true} : {}), change: Object.fromEntries(Object.keys(now).filter((k) => !alike(was[k], now[k])).map((k) => [k, now[k]])), gone: Object.keys(was).filter((k) => was[k] !== undefined && now[k] === undefined),
       ...(only ? { only } : { body: body && { x: body.x, y: body.y, z: body.z }, focus: this.site.focus(), tiles: tiles && [...tiles.keys()] }), ...(this.sent === root ? {} : { text }) };
     const answer = this.post<T>({ land });
     this.sent = root;
     return answer;
   }
   /** Whether a layout may stand: words when not. */
-  async check(next: Studio): Promise<string | undefined> { return (await this.ask<{ why?: string }>(next, true)).why; }
+  async check(next: Studio): Promise<string | undefined> {
+    try { return (await this.ask<{ why?: string }>(next, true)).why; }
+    catch (error) {
+      if (this.ended) return STOPPED;
+      throw error;
+    }
+  }
 
   private note(part: string, ms: number) {
     const f = this.figures.get(part);
@@ -151,7 +162,7 @@ export class Landing<M = unknown> {
   }
   /** `firm`: the person's own step. It gives way to nobody, and isn't kept from what they hold or where they stand. */
   async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false): Promise<string | false | undefined> {
-    const stops = this.stops, site = this.site, patient = { ms: LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
+    const stops = this.stops, site = this.site, patient = { ms: this.rehearsal && !this.keeps ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
     let made: M | undefined;
     try {
       // Ground that is being refined first comes to its end.
@@ -168,13 +179,14 @@ export class Landing<M = unknown> {
         let no = firm ? undefined : await this.near(a.rows, stage, valid);
         if (no) return no;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
-        if (a.wet || a.traced || [...Object.keys(a.change), ...a.gone].some((k) => !lists.has(k))) {
+        if (a.wet || a.traced || (!a.scene && [...Object.keys(a.change), ...a.gone].some((k) => !lists.has(k)))) {
           no = firm ? undefined : site.held(next);
           return no ?? false;
         }
         const t = performance.now(), r = merged(from, a);
         this.note("merge", performance.now() - t);
         if (!firm) this.show?.rows(a.rows);
+        if(a.scene)await stage.flush();
         const answers = a.keys.length ? await site.meshes(r, a) : [];
         await stage.flush();
         if (valid()) made = await site.prepare(stage, r, a, answers, valid, this.time);
@@ -191,7 +203,8 @@ export class Landing<M = unknown> {
         if (!firm && made && valid() && body && a.built && !(await this.post<boolean>({ way: { x: body.x, y: body.y, z: body.z } }))) return "That would close the person in. Leave them a way out: a door or a passage.";
         await stage.flush();
         if (made && valid() && site.ready()) {
-          if (!firm && (no = site.held(r.studio!))) return no;
+          if (a.scene && (this.keeps || !this.rehearsal)) return STOPPED;
+          if (!firm && (no = this.beforeSwap?.() ?? site.held(r.studio!))) return no;
           const at = firm ? undefined : site.body();
           if (at && tooNear(a.rows, at)) no = STEP_BACK;
           if (!no) {
@@ -199,7 +212,13 @@ export class Landing<M = unknown> {
             made = undefined;
             // From here on it is finished also when no more pictures come: nothing stays half in place.
             patient.finish = true;
-            await stage.assemble(this.time("install", site.install(r, a, answers, ready, branch)), () => true);
+            const install = this.time("install", site.install(r, a, answers, ready, branch));
+            // A rehearsal lands its floor, low plants, each model batch, then signs on separate pictures.
+            // The site has already made its one history entry by the first yield.
+            if (a.scene) {
+              while (!install.next().done) await stage.flush();
+              if (branch && !firm) this.rehearsed?.(r);
+            } else await stage.assemble(install, () => true);
             this.show?.clear();
             await stage.flush();
             await site.write(a.hash, a.text);

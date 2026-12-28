@@ -1,5 +1,12 @@
+import { studioChoice, studioNumber } from "./studio-controls.js";
+import { StudioWrist } from "./studio-wrist.js";
+import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
+import { sliderStep } from "./slider-steps.js";
+import { assetId } from "./studio-assets.js";
+import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
+import { trialBench, type BenchHistory } from "./mesh-bench.js";
 import { MeshEdit } from "./studio-edit.js";
 import { handlePoint, studioGrip } from "./studio-grip.js";
 import { worldSigner, publishItem, fitToSize, heldModelOn, holdInHand, howHeld, palmOnGrip } from "nswp-sdk/three";
@@ -53,9 +60,13 @@ class Turntable {
 
 export class Workbench {
   readonly draft = new Draft();
+  readonly mesh?: ReturnType<typeof trialBench>;
+  get importedHistory(): BenchHistory | undefined { return this.mesh; }
+  private readonly wrist = new StudioWrist(this.draft, () => this.kit.controls.add());
+  private readonly repeat = repeatEnabled() ? new RepeatTool(this.draft) : undefined;
   private readonly original = this.draft.model;
   get safeToRefresh() {
-    return !this.saving && !this.edit.dragging && !this.transform.active &&
+    return !this.mesh?.dirty && !this.saving && !this.edit.dragging && !this.transform.active &&
       (this.draft.model === this.original || localStorage.getItem(draftKey) === JSON.stringify(this.draft.model));
   }
   readonly transform = new PartTransform();
@@ -71,18 +82,25 @@ export class Workbench {
   private pending = "";
   yaw = 28;
   zoom = 1;
+  private fit = 1;
+  private gridStep = 50;
+  private sample?: string;
   notice = "";
   saving = false;
   private review?:{model:Draft["model"];name:string;who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
   private previous = true;
-  private drag?: { id: number; x: number; y:number; yaw: number; pan:boolean; offset:T.Vector2 };
+  protected drag?: { id: number; x: number; y:number; yaw: number; pan:boolean; offset:T.Vector2 };
   private offset=new T.Vector2();
   private dimensions="";
-  get selectionSize() { return this.dimensions; }
+  get selectionSize() {
+    const h = this.mesh?.hands;
+    return h?.committed ? h.name + " · " + h.committed.skin.index.length / 3 + " triangles" : this.dimensions;
+  }
   constructor(
     private f: Forge,
     private kit: WorldKit,
   ) {
+    this.mesh = trialBench(kit);
     // The starter lantern has a body, two guard assemblies and a cap.
     // Assign paths only on this workbench copy, preserving old world hashes.
     for(const p of this.draft.model.parts) {
@@ -154,14 +172,17 @@ export class Workbench {
   }
   frame() {
     const camera = this.f.editorCamera;
+    this.wrist.frame(this.f.inXR && this.active && camera && !this.kit.crossingActive?.() ? this.f.headset : undefined);
     if (!this.active || !camera || this.kit.crossingActive?.()) {
       this.review=undefined;
       this.stopPreview();
       if (this.view) {
         this.replace = false;
         this.stamp=undefined;
+        this.mesh?.detach();
         this.edit.dispose();
         this.transform.finish(this.draft,true);
+        this.repeat?.dispose();
         this.view.dispose();
         this.view = undefined;
         this.f.group.visible = this.previous;
@@ -169,6 +190,7 @@ export class Workbench {
       }
       return;
     }
+    if (this.repeat?.active && this.f.inXR && this.f.wrist.at !== "groups") this.update();
     if (this.preview && this.f.studioController(this.preview.side) !== this.preview.controller) {
       this.stopPreview();
       this.kit.controls.add();
@@ -208,23 +230,37 @@ export class Workbench {
       m.translateY(-0.215 * scale);
       m.scale.setScalar(scale);
     }
-    this.draw();
+    if (this.mesh) {
+      v.parts.group.visible = false;
+      this.mesh.attach(v.root, v.xr);
+    } else this.draw();
     this.kit.controls.add();
   }
   private pose() {
     const v = this.view;
     if (!v) return;
     v.parts.group.rotation.y = (this.yaw * Math.PI) / 180;
-    v.parts.group.scale.setScalar(this.zoom);
+    v.parts.group.scale.setScalar(this.zoom * this.fit);
     v.parts.group.position.x=this.offset.x;
     v.grid.position.x=v.base.position.x=this.offset.x;
     v.parts.group.position.y = (1 - this.zoom) * 0.22 + this.offset.y;
-    v.grid.scale.setScalar(this.zoom);
-    v.base.scale.set(this.zoom,1,this.zoom);
+    const grid = this.zoom * this.fit * this.gridStep / 50;
+    v.grid.scale.setScalar(grid);
+    v.base.scale.set(grid,1,grid);
     v.grid.position.y = v.parts.group.position.y;
     v.base.position.y = v.grid.position.y - 0.009;
   }
+  // Reset to the dimensions and anchor position at selection time. Draft
+  // edits replace the part object, so the original remains immutable.
+  private selectionStart = this.draft.part;
+  private selectionDepth = -1;
   private draw() {
+    if (this.mesh) return;
+    const d = this.draft;
+    if (this.selectionStart.id !== d.part.id || this.selectionDepth !== d.selection.depth) {
+      this.selectionStart = d.part;
+      this.selectionDepth = d.selection.depth;
+    }
     const v = this.view;
     if (!v) return;
     if(this.transform.active){
@@ -232,6 +268,17 @@ export class Workbench {
       this.waitForRelease=true;
     }
     v.parts.draw(this.draft.model);
+    this.sample = furnitureTitle(assetId(this.draft.model));
+    // Only the view shrinks. Keep the original scale and framing for the lantern.
+    const box = new T.Box3(), bounds = new T.Box3();
+    for (const m of v.parts.meshes) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      box.union(bounds.copy(m.geometry.boundingBox!).applyMatrix4(m.matrix));
+    }
+    this.repeat?.draw(v.parts.group, v.parts.meshes, box);
+    const radius = Math.hypot(Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z));
+    this.fit = Math.min(1, 0.29 / radius, 0.5 / Math.max(0.5, box.max.y));
+    this.gridStep = 50 * Math.max(1, Math.ceil(radius / .3));
     const handle = this.draft.model.parts.find(p => p.id === this.draft.model.grip);
     v.grip.visible = !!handle;
     if (handle) v.grip.position.copy(handlePoint(handle));
@@ -256,6 +303,7 @@ export class Workbench {
     v.outline.box.expandByScalar(.001);
   }
   update() {
+    this.repeat?.clear();
     this.stopPreview();
     this.review=undefined;
     this.notice = "";
@@ -268,6 +316,7 @@ export class Workbench {
   }
   handleSubject():import("./transform-handles.js").Subject|undefined{
     if(!this.view||!this.canTransform)return;
+    if (this.mesh) return this.mesh.handleSubject();
     const d=this.draft,p=d.part,v=this.view;
     const pose=(op:import("./transform-handles.js").Operation,value:number)=>{
       const {x,y,z,width,height,depth,yaw}=p;
@@ -287,6 +336,11 @@ export class Workbench {
         this.update();
       }};
   }
+  private previewNumber(pose: Draft["part"] | null) {
+    if (!this.view || this.transform.active || this.edit.editing || this.preview || this.repeat?.active) return;
+    this.showTransform(pose ?? this.draft.part);
+    if (!pose) this.view.grip.visible = !!this.draft.model.grip;
+  }
   private showTransform(p:ReturnType<PartTransform["movePointer"]>){
     const v=this.view;
     if(!p||!v)return;
@@ -303,15 +357,17 @@ export class Workbench {
     this.outline(v);
   }
   finishTransform(cancel=false){
+    if (cancel && this.mesh) return this.mesh.cancel();
     if(!this.transform.active)return;
     try{this.transform.finish(this.draft,cancel)}catch(error){this.f.warning((error as Error).message)}
     this.waitForRelease=cancel;
     this.update();
   }
   grab(a:T.Vector3|null,b:T.Vector3|null,fine:boolean,blocked:boolean){
+    if (this.mesh) return this.mesh.grab(a, b, blocked);
     const held=!!(a||b);
     if(!held)this.waitForRelease=false;
-    if(!this.view||this.preview||this.edit.editing||blocked){
+    if(!this.view||this.preview||this.repeat?.active||this.edit.editing||blocked){
       if(held)this.waitForRelease=true;
       this.finishTransform(true);
       return false;
@@ -325,7 +381,7 @@ export class Workbench {
     this.showTransform(this.transform.movePointer(id,ray,fine));
   }
   pick(ray: T.Raycaster, id: number, extend=false, fine=false, enter=false) {
-    if (this.preview || !this.view || this.edit.dragging || this.transform.active) return;
+    if (this.mesh || this.preview || !this.view || this.edit.dragging || this.transform.active) return;
     this.view.parts.group.updateWorldMatrix(true,true);
     const parts = this.view.parts.meshes;
     const hit = ray.intersectObjects(parts, false)[0];
@@ -364,11 +420,13 @@ export class Workbench {
     return toggled;
   }
   down(e: PointerEvent, ray: T.Raycaster, pan=e.button===1) {
+    if (this.mesh) return this.mesh.down(e, ray.ray, pan);
     if (!pan&&e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey,e.shiftKey,e.detail===2)) return;
     if(this.edit.dragging)return;
     this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pan,offset:this.offset.clone() };
   }
   move(e: PointerEvent) {
+    if (this.mesh) return this.mesh.move(e);
     if (this.drag?.id === e.pointerId) {
       if(this.drag.pan){
         const unit=1/(Math.max(1,Math.min(window.innerWidth,window.innerHeight))*1.9);
@@ -378,6 +436,7 @@ export class Workbench {
     }
   }
   release(id: number, cancel=false) {
+    if (this.mesh) return this.mesh.release(id, cancel);
     if(this.transform.mouse===id)this.finishTransform(cancel);
     this.edit.end(id,cancel);
     if (this.drag?.id === id) {
@@ -386,12 +445,15 @@ export class Workbench {
     }
   }
   wheel(delta: number) {
+    if (this.mesh) return this.mesh.wheel(delta);
     if(this.transform.active||this.edit.dragging)return;
     this.zoom = T.MathUtils.clamp(this.zoom * Math.exp(-delta * 0.001), 0.2, 5);
     this.pose();
     this.kit.controls.add();
   }
-  actions(add: (row: UiAction) => void) {
+  actions(register: (row: UiAction) => void) {
+    const add = (row: UiAction) => register(this.wrist.wrap(row));
+    if (this.mesh) return this.mesh.actions(register);
     const d = this.draft,
       c = this.kit.controls;
     let shape = 0;
@@ -421,12 +483,13 @@ export class Workbench {
       c.add();
       try {
         const result = save ? await cloud.studioSave(snapshot, head, name) : await cloud.studioRead();
-        if (!result) throw Error("No private lantern saved to this account yet.");
+        if (!result) throw Error("No private model saved to this account yet.");
         if (who !== account(signer) || !this.active) throw Error("Studio or account changed. Open the draft again.");
         if (!save) {
           if (d.model !== snapshot) throw Error("Model changed during download. Open again.");
           const called = result.name || nameOf(result.model);
           d.restore(JSON.stringify(result.model), called);
+          this.selectionDepth = -1;
           this.update();
         }
         keepName(result.model, result.name);
@@ -445,7 +508,7 @@ export class Workbench {
       add({
         id: "fg-studio-" + id,
         label,
-        hidden,
+        hidden: () => (!!this.repeat?.active && id.startsWith("group-")) || !!hidden?.(),
         act: () => {
           try {
             action();
@@ -467,17 +530,22 @@ export class Workbench {
         (this.view?.parts.triangles ?? 0) +
         " / " + MODEL_BUDGET.triangles + " triangles · " + new Set(d.model.parts.map(p=>p.finish)).size + " export draws",
     );
+    add({ id: "fg-studio-terms", kind: "line", hidden: () => !this.sample,
+      label: () => this.sample + " · " + furnitureUse, act() {} });
     const selection=d.selection;
+    const wrist = () => this.f.inXR;
     const root=()=>selection.depth===0;
     const leaf=()=>selection.depth>(d.part.path?.length??0);
     const scope=()=>root()?"Model":leaf()?d.part.name+" #"+d.part.id:"Group "+d.part.path![selection.depth-1];
-    line("ruler",()=>scope()+" · "+this.dimensions+" · grid 50 mm");
+    line("ruler",()=>scope()+" · "+this.dimensions+" · grid "+this.gridStep+" mm");
     line("group-trail",()=>["Model",...(d.part.path??[]).slice(0,selection.depth).map(id=>"Group "+id),...(leaf()?[d.part.name]:[])].join(" › "));
     line("group-tip",()=>this.f.inXR?"Pick, then enter a group. Grip to move. Two grips to turn and size.":"Double-click to enter. Right drag to turn. Space + drag to pan.");
     button("group-root","Select whole model",()=>{selection.depth=0;},()=>root()||this.edit.editing);
     button("group-up","Up one level",()=>selection.up(d.part),()=>root()||this.edit.editing);
     button("group-enter",()=>"Enter "+scope(),()=>selection.enter(d.part),()=>leaf()||this.edit.editing);
     button("group-part","Edit picked part",()=>{selection.depth=9;},()=>leaf()||this.edit.editing);
+    this.repeat?.actions(add,()=>this.edit.editing || !!this.preview || !!this.stamp || this.transform.active,
+      ()=>{this.draw();c.add();},()=>this.update());
     button("group-mark",()=>"Mark "+scope(),()=>{selection.marked=d.members.map(p=>p.id);},()=>root()||this.edit.editing);
     button("group-join",()=>"Group with marked ("+selection.marked.length+")",()=>d.group(),()=>!selection.marked.length||this.edit.editing);
     button("group-split","Ungroup",()=>d.change((m,p)=>selection.ungroup(m,p)),()=>root()||leaf()||this.edit.editing);
@@ -486,10 +554,21 @@ export class Workbench {
     add({id:"fg-studio-zoom",label:"View zoom",kind:"slider",
       slider:{max:()=>480,value:()=>Math.round(this.zoom*100)-20,text:()=>Math.round(this.zoom*100)+"%"},
       act:value=>{const n=Number(value);if(Number.isInteger(n)&&n>=0&&n<=480){this.zoom=(n+20)/100;this.pose();c.add();}}});
-    for(const ratio of [.9,1.1])button("group-scale-"+(ratio<1?"down":"up"),()=>scope()+(ratio<1?" −10%":" +10%"),()=>{
-      const p=d.part;
-      d.transform({...p,width:Math.max(1,Math.round(p.width*ratio)),depth:Math.max(1,Math.round(p.depth*ratio)),height:Math.max(1,Math.round(p.height*ratio))});
-    },()=>this.edit.editing);
+    const scaled = (ratio: number) => {
+      const p = d.part;
+      const size = (mm: number) => Math.max(1, Math.round(mm * ratio));
+      return { ...p, width:size(p.width), depth:size(p.depth), height:size(p.height) };
+    };
+    const transform = (pose: typeof d.part) => {
+      try { d.transform(pose); this.update(); }
+      catch (error) { this.f.warning((error as Error).message); }
+    };
+    // The original press actions remain available on the wrist and to clients.
+    for(const ratio of [.9,1.1])button("group-scale-"+(ratio<1?"down":"up"),()=>scope()+(ratio<1?" −10%":" +10%"),
+      ()=>d.transform(scaled(ratio)),()=>this.edit.editing);
+    add(studioNumber({id:"fg-studio-adjust-uniform",label:"Scale by",hidden:()=>wrist() || this.edit.editing || !!this.repeat?.active},
+      10,400,"%",()=>100,n=>transform(scaled(n/100)),{ relative:true,
+        preview:n=>this.previewNumber(n===null ? null : scaled(n/100)) }));
     line("solid-info",()=>d.part.recipe?"Live "+d.part.recipe[0]+" · Expand to edit faces":"Mark a cutter. Select another closed, axis-aligned box mesh.");
     button("solid-tool",()=>"Use #"+d.part.id+" as cutter",()=>{selection.depth=9;selection.marked=[d.part.id];},()=>d.part.shape!=="Box"||!!d.part.recipe||this.edit.editing);
     for(const operation of operations)button("solid-"+operation,()=>operation+" with #"+selection.marked[0],()=>d.combine(operation,selection.marked[0]),
@@ -499,7 +578,7 @@ export class Workbench {
     button("solid-bake","Expand to editable mesh",()=>d.change((_,p)=>{delete p.recipe;}),()=>!d.part.recipe);
     button("solid-separate","Restore original operands",()=>d.separate(),()=>!d.part.recipe);
     StudioSurface.actions(add,d,this.f,()=>this.update());
-    this.edit.actions(add,()=>c.add());
+    this.edit.actions(add,()=>c.add(), wrist);
     add({id:"fg-studio-move",label:"Drag part",hidden:()=>this.f.inXR||this.edit.editing||d.members.length>1,
       on:()=>this.moving,act:()=>{this.moving=!this.moving;this.update()}});
     button("grid",()=>"Move snap · "+this.transform.snap+" mm",()=>{
@@ -508,6 +587,9 @@ export class Workbench {
     button("yaw-snap",()=>this.transform.rotateSnap?"Rotation · 15°":"Rotation · 1°",()=>{
       this.transform.rotateSnap=!this.transform.rotateSnap;
     },()=>!this.f.inXR||this.edit.editing);
+    const snaps = [1,5,10];
+    add(studioChoice({id:"fg-studio-pick-grid",label:"Snap",hidden:()=>wrist() || this.edit.editing},
+      snaps.map(n=>n+" mm"),()=>snaps.indexOf(this.transform.snap),i=>{this.transform.snap=snaps[i]; c.add();},true));
     const stored = () => this.f.blockout.state.models ?? [];
     let loose = false;
     button("physics", () => loose ? "Placement · Loose prop" : "Placement · Fixed", () => { loose = !loose; });
@@ -537,8 +619,8 @@ export class Workbench {
     );
     button(
       "recall",
-      () => "Edit copy · " + (asset()?.hash.slice(0, 8) ?? ""),
-      () => d.restore(JSON.stringify(asset().model), nameOf(asset().model)),
+      () => "Edit copy · " + (furnitureTitle(asset()?.hash) ?? asset()?.hash.slice(0, 8) ?? ""),
+      () => { d.restore(JSON.stringify(asset().model), nameOf(asset().model)); this.selectionDepth = -1; },
       () => !asset(),
     );
     button(
@@ -551,21 +633,28 @@ export class Workbench {
       () => !asset(),
     );
     line("selected", () => "Active part · "+d.part.name + " #" + d.part.id + " · " + d.part.shape);
+    add(studioNumber({id:"fg-studio-pick-part",label:"Part",hidden:wrist},
+      0,limit-1,"",()=>d.index,i=>{
+        if (i >= d.model.parts.length) return;
+        selection.depth = 9;
+        d.index = i;
+        this.update();
+      },{choices:()=>d.model.parts.map(p=>p.name+" #"+p.id+" · "+p.shape)}));
     for (const direction of [-1, 1])
       button(direction < 0 ? "prev" : "next", direction < 0 ? "Previous" : "Next", () => {
         selection.depth=9;
         d.index = (d.index + direction + d.model.parts.length) % d.model.parts.length;
       });
-    button(
-      "finish",
-      () => "Finish · " + d.part.finish,
-      () => {
-        d.change((_, p) => {
-          selection.depth=9;
-          p.finish = finishes[(finishes.indexOf(p.finish) + 1) % finishes.length];
-        });
-      },
-    );
+    const finish = (i: number) => d.change((_, p) => {
+      selection.depth = 9;
+      p.finish = finishes[i];
+    });
+    button("finish", () => "Finish · " + d.part.finish,
+      () => finish((finishes.indexOf(d.part.finish) + 1) % finishes.length));
+    add(studioChoice({id:"fg-studio-pick-finish", label:"Finish", hidden:wrist},
+      finishes, () => finishes.indexOf(d.part.finish), i => { finish(i); this.update(); }));
+    add(studioChoice({id:"fg-studio-pick-shape", label:"Shape", hidden:wrist},
+      forms, () => shape, i => { shape = i; c.add(); }));
     add({
       id: "fg-studio-orbit",
       kind: "slider",
@@ -605,22 +694,19 @@ export class Workbench {
       () => d.add(forms[shape]),
       () => d.model.parts.length >= limit,
     );
+    // A step remains a millimetre even when the whole track spans four metres.
+    sliderStep.set("fg-studio-mesh-step", 1);
     for (const k of Object.keys(dimensions) as (keyof typeof dimensions)[]) {
       const [lo, hi] = dimensions[k];
-      add({
+      sliderStep.set("fg-studio-adjust-" + k, 1);
+      add(studioNumber({
         id: "fg-studio-adjust-" + k,
         label: k.length === 1 ? "Position " + k.toUpperCase() : k[0].toUpperCase() + k.slice(1),
-        kind: "slider",
         hidden: () => (k.length>1&&k!=="yaw"&&!leaf())||k === "depth" && d.part.shape === "Plane",
-        slider: { max: () => hi - lo, value: () => d.part[k] - lo, text: () => d.part[k] + (k === "yaw" ? "°" : " mm") },
-        act: (v) => {
-          const n = Number(v) + lo;
-          if (Number.isInteger(n) && n >= lo && n <= hi) {
-            try {d.transform({...d.part,[k]:n});this.update();}
-            catch(error){this.f.warning((error as Error).message);}
-          }
-        },
-      });
+      }, lo, hi, k === "yaw" ? "°" : " mm", () => d.part[k], n => transform({...d.part,[k]:n}), {
+        reset: () => this.selectionStart[k],
+        preview: n => this.previewNumber(n === null ? null : {...d.part,[k]:n}),
+      }));
     }
 
     add({
@@ -663,9 +749,10 @@ export class Workbench {
     );
     button("load", "Reopen draft", () => {
       const raw = localStorage.getItem(draftKey);
-      if (!raw) throw Error("No lantern saved here yet.");
+      if (!raw) throw Error("No model saved here yet.");
       const depth=d.selection.depth,id=d.part.id;
       d.restore(raw, nameOf(decodeDraft(raw)));
+      this.selectionDepth = -1;
       const selected=d.model.parts.findIndex(p=>p.id===id);
       if(selected>=0){d.index=selected;d.selection.depth=depth;}
       this.saved = raw;
