@@ -1271,9 +1271,11 @@ export class Blockout {
     // Unlike trim, lights need continuous attenuation even within one LOD
     // cell. Keep shader light counts stable and bulb handles selectable.
     this.lightEye.copy(eye);
+    // Over after three pictures, with lamps or without.
+    const arrived=this.arriving>0;
+    if(arrived)this.arriving--;
     if(this.lights.length){
-      const arrived=this.arriving>0;
-      if(arrived){this.arriving--;this.ownersLight.fill(-1);}
+      if(arrived)this.ownersLight.fill(-1);
       this.assignLights(eye,overview,arrived);
     }
     // At tabletop scale even an entire house may span only a few pixels.

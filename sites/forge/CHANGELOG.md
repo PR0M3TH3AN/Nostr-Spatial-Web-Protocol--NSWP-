@@ -11,6 +11,8 @@
   - A world that is only there shows in My Worlds like any other, and says **In your account**.
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
+- **"Window light" in the Quest tour has a real ceiling.** Pale boards, where the drawing grid was. The cabin an agent builds has a boarded ceiling too.
+- **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
 
 ## 28 December 2026
 
