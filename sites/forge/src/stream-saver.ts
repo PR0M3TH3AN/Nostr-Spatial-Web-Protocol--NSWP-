@@ -7,15 +7,15 @@
  */
 import { covers, numberOf } from "./lasting-table.js";
 import { Late, Today } from "./sending.js";
-import { dayEnds, dayFull, due, leaving, PACE, pause, spent, type Due, type Stand } from "./stream-pace.js";
+import { dayEnds, dayFull, due, leaving, PACE, pause, RECORD_FULL, spent, versionFits, type Due, type Stand } from "./stream-pace.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 
 type Upto = Record<string, number>;
-/** `waits`: since when the account lacks something, and `since`: since when no version has all of it. `upTo`: what the record holds, and `at`: since when. */
-type Kept = { waits?: number; since?: number; record?: number; version?: number; length?: number; full?: 1; fails?: number; rest?: number; upTo?: Upto; at?: number; seen: number };
-/** `day`: the records this device wrote today, and until when they count. */
-type Noted = { worlds: Record<string, Kept>; sent: number[]; day?: { n: number; until: number } };
+/** `waits`: since when the account lacks something, and `since`: since when no version has all of it. `upTo`: what the record holds, and `at`: since when. `cost`: how many records its last version took. */
+type Kept = { waits?: number; since?: number; record?: number; version?: number; length?: number; full?: 1; fails?: number; rest?: number; upTo?: Upto; at?: number; cost?: number; seen: number };
+/** `day`: the records this device wrote today, `run` of them since the last record or version was through, and until when they count. */
+type Noted = { worlds: Record<string, Kept>; sent: number[]; day?: { n: number; run?: number; until: number } };
 /** How it is with the world on screen. `going`: a version is in line or on its way, which goes on by itself. */
 export type Here = Pick<Stand, "folder" | "large" | "based" | "unsaved" | "walked" | "today"> & { world: string; going: boolean };
 export type Doors = {
@@ -47,7 +47,7 @@ export class Saver {
     try {
       const o = JSON.parse(this.doors.store.getItem(this.doors.key()) ?? "null");
       if (o && typeof o.worlds === "object" && o.worlds && Array.isArray(o.sent)) {
-        const day = o.day && Number.isFinite(o.day.n) && o.day.until > Date.now() && o.day.until <= dayEnds(Date.now()) ? { n: o.day.n, until: o.day.until } : undefined;
+        const day = o.day && Number.isFinite(o.day.n) && o.day.until > Date.now() && o.day.until <= dayEnds(Date.now()) ? { n: o.day.n, run: Number(o.day.run) || 0, until: o.day.until } : undefined;
         return { worlds: o.worlds, sent: o.sent.filter(Number.isFinite), ...(day ? { day } : {}) };
       }
     } catch { /* Begins anew: at worst something goes out once more than it had to. */ }
@@ -90,17 +90,19 @@ export class Saver {
       for (const f of ["length", "full", "fails", "rest", "upTo", "at"] as const) delete k[f];
       k.version = Date.now();
     });
+    // What was written since the last of anything was this version.
+    this.write((all) => { if (all.day?.run) all.worlds[world]!.cost = all.day.run, all.day.run = 0; });
     this.again = undefined;
     this.plan();
   }
   /** Something went out without `record` or `version` here: a version that was tried once more. */
   sent() { this.write((all) => void all.sent.push(Date.now())); }
   /** A record goes out to the account, by itself or by a press. */
-  wrote() { if (streamed.open) this.write((all) => { all.day = { n: (all.day?.n ?? 0) + 1, until: dayEnds(Date.now()) }; }); }
+  wrote() { if (streamed.open) this.write((all) => { all.day = { n: (all.day?.n ?? 0) + 1, run: (all.day?.run ?? 0) + 1, until: dayEnds(Date.now()) }; }); }
   /** For the line beside the name. `at`: when the account last got something. `all`: nothing waits. `until`: nothing more goes by itself today. */
   says(world: string): { at?: number; all: boolean; until?: number } {
-    const k = this.of(world), h = this.doors.here(), { day } = this.read(), out = !!h && dayFull({ large: h.large, wrote: day?.n });
-    const full = h?.world === world && (h.folder ? (k.full || !h.based || out) && spent(h.today, Date.now()) : out);
+    const k = this.of(world), h = this.doors.here(), { day } = this.read(), now = { large: !!h?.large, wrote: day?.n, ...(k.cost ? { cost: k.cost } : {}) }, out = !!h && dayFull(now), whole = !!k.full || (k.length ?? 0) >= RECORD_FULL || !h?.based;
+    const full = h?.world === world && (h.folder ? (k.full || !h.based || out) && spent(h.today, Date.now()) : out || (whole && k.version !== undefined && !versionFits(now)));
     return { all: k.waits === undefined, ...(k.at ? { at: k.at } : {}), ...(full ? { until: dayEnds(Date.now()) } : {}) };
   }
   stop() { clearTimeout(this.timer); this.again = undefined; }
@@ -138,7 +140,7 @@ export class Saver {
   }
   private stand(h: Here, now: number): Stand | undefined {
     const { worlds, sent, day } = this.read(), k = worlds[h.world];
-    return k && { ...h, now, sent, wrote: day?.n ?? 0, waits: k.waits, since: k.since, length: k.length ?? 0, fits: !k.full, record: k.record, version: k.version, rest: k.rest, ...(this.last ? { last: this.last } : {}) };
+    return k && { ...h, now, sent, wrote: day?.n ?? 0, waits: k.waits, since: k.since, length: k.length ?? 0, fits: !k.full, ...(k.cost ? { cost: k.cost } : {}), record: k.record, version: k.version, rest: k.rest, ...(this.last ? { last: this.last } : {}) };
   }
   private next(h: Here, now: number) {
     const stand = h.going || this.busy ? undefined : this.stand(h, now);
@@ -185,6 +187,7 @@ export class Saver {
       const k = all.worlds[world]!;
       if (!took) { all.sent = all.sent.filter((t) => t !== now); if (before === undefined) delete k.record; else k.record = before; }
       if (!got) return;
+      if (all.day) all.day.run = 0;
       k.length = got.length;
       delete k.fails, delete k.rest;
       // Nothing of it was written: a version is next, and has it all.

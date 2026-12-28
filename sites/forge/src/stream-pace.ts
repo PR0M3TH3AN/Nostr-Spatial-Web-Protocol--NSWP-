@@ -63,6 +63,8 @@ export type Stand = {
   version?: number;
   /** The records this device wrote to the account today, by themselves or not. */
   wrote?: number;
+  /** How many of them this world's last version took, where that was counted here. */
+  cost?: number;
   /** What went out by itself, the latest last. */
   sent: readonly number[];
   /** The day's files, and until when they stand. */
@@ -75,6 +77,8 @@ export type Due = { what: "record" | "version"; at: number };
 export const spent = (today: Stand["today"], now: number) => !!today && now < today.until && today.used >= Math.floor(today.of * PACE.share);
 /** No more records by themselves today. What waits goes into the folder as a version, or waits until midnight UTC where there is none. */
 export const dayFull = (s: Pick<Stand, "wrote" | "large">, share = 1) => (s.wrote ?? 0) >= (s.large ? PACE.daily : PACE.dailySmall) * share;
+/** Without the folder a version is up to fifty records: one that would go past the day's waits for the next. Not counted yet: half a day's. */
+export const versionFits = (s: Pick<Stand, "wrote" | "large" | "cost">) => { const most = s.large ? PACE.daily : PACE.dailySmall; return (s.wrote ?? 0) + (s.cost ?? most / 2) <= most; };
 /** What goes next by itself, and when. A press on Save never comes here: it waits for nothing. */
 export function due(s: Stand): Due | undefined {
   if (s.waits === undefined && s.since === undefined && s.based) return;
@@ -88,7 +92,7 @@ export function due(s: Stand): Due | undefined {
   else if (s.folder && (!s.walked || (out && s.waits !== undefined))) version = Math.max(begun + PACE.version, (s.version ?? 0) + PACE.versionQuiet);
   if (s.folder && spent(s.today, s.now)) version = Math.max(version, s.today!.until);
   // Without the folder a version is records as well.
-  if (!s.folder && out) version = Math.max(version, dayEnds(s.now));
+  if (!s.folder && !versionFits(s)) version = Math.max(version, dayEnds(s.now));
   const lately = s.sent.filter((t) => s.now - t < PACE.within), most = PACE.most - 1, free = lately.length >= most ? lately[lately.length - most]! + PACE.within : 0;
   const rests = s.last !== undefined && lately.length < PACE.pauses && !dayFull(s, .5) ? s.last + PACE.pause : Infinity;
   let record = s.based && s.fits && s.waits !== undefined ? Math.min(rests, Math.max(s.waits + PACE.gather, s.record === undefined ? 0 : s.record + (s.large ? PACE.record : PACE.recordSmall))) : Infinity;

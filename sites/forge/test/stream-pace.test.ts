@@ -84,6 +84,18 @@ test("a record more than the day's share waits for the next day, and a version i
   expect(due(at({ large: false, wrote: PACE.dailySmall / 2, waits: now, last: now, record: now - MIN }))!.at).toBe(now + 9 * MIN);
 });
 
+test("without the folder a version goes only where all of its records still fit into the day", () => {
+  const s = { folder: false, large: false, waits: now, since: now, fits: false, version: now - 3 * PACE.versionRecords }, end = dayEnds(now);
+  expect(due(at({ ...s, wrote: 9, cost: 50 }))!.at).toBe(now + PACE.first);
+  expect(due(at({ ...s, wrote: 11, cost: 50 }))!.at).toBe(end);
+  expect(due(at({ ...s, wrote: 55, cost: 3 }))!.at).toBe(now + PACE.first);
+  // Not counted on this device yet.
+  expect(due(at({ ...s, wrote: 30 }))!.at).toBe(now + PACE.first);
+  expect(due(at({ ...s, wrote: 31 }))!.at).toBe(end);
+  // Three devices of theirs, each with its whole day, and the account still has room.
+  expect(3 * PACE.dailySmall).toBeLessThan(200);
+});
+
 /** An account that takes what the saver gives it, and counts. A stroke takes 1.6 KB in the record. */
 function made(more: Partial<Here> = {}) {
   const all = new Map<string, string>(), a = {
@@ -136,7 +148,7 @@ async function wholeDay(more: Partial<Here>, version: number) {
   s.stop();
   return { wrote: day, files, last: Math.round((a.sends.filter(([, t]) => t < end).at(-1)![1] - dayEnds(now)) / MIN), behind: behind / MIN, until: says.until, after, all: a.n };
 }
-for (const [who, more, version, records, behind] of [["the larger storage", {}, 0, PACE.daily, 31], ["the folder alone", { large: false }, 0, PACE.dailySmall, 31], ["no folder", { folder: false, large: false }, 10, PACE.dailySmall + 10, Infinity]] as const)
+for (const [who, more, version, records, behind] of [["the larger storage", {}, 0, PACE.daily, 31], ["the folder alone", { large: false }, 0, PACE.dailySmall, 31], ["no folder", { folder: false, large: false }, 10, PACE.dailySmall, Infinity]] as const)
   test("a whole day of building with " + who + " leaves most of the account's day to everything else", async () => {
     const got = await wholeDay(more, version);
     if (process.env.COUNT) console.log(who, JSON.stringify(got));

@@ -217,6 +217,9 @@ const parts = {
     check("bare: the line says that it is kept here, and when it goes on", /kept on this device/i.test(now.line + " " + now.more) && /\d:\d\d/.test(now.line + now.more), now);
     for (const [name, size] of [["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
       await p.setViewportSize(size); await p.waitForTimeout(800);
+      // The welcome card comes once, after a first sign-in, and lies over the line.
+      const card = p.locator("#forge-welcome button");
+      if (await card.isVisible()) await card.click();
       const bar = p.getByLabel("Forge workspace").locator("button.kept");
       if (await bar.isVisible()) await bar.click();
       await p.waitForTimeout(500);
