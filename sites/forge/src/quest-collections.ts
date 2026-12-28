@@ -97,7 +97,9 @@ export const collections: QuestStop[] = [
           entities: [windowSeat], lights: [],
           blocks: [
             { ...wall, type: "room", x: -3000, z: -3000, w: 6000, d: 6000, roof: true, roofStyle: "flat",
-              openings: [{ wall: "-Z", offset: 0, width: 2700, sill: 700, height: 1750 }] },
+              openings: [{ wall: "-Z", offset: 0, width: 2700, sill: 700, height: 1750 }],
+              // Plaster like the walls. Without a material of its own the roof's underside shows.
+              skins: [{ on: "ceiling", finish: "gray", tint: 0xf6f4eb }] },
             { ...wall, type: "wall", x: -1100, z: 2800, w: 2200, d: 200 },
           ],
         },

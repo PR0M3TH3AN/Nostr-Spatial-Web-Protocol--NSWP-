@@ -127,6 +127,7 @@ export async function order(sentence,run){
   }
   if(key==="cabin"){
     set.roof="flat";set.color="#bf9266";
+    set.surfaces.push({on:"ceiling",finish:"gray",pattern:"boards",color:"#d8c19c"});
     set.openings=[-1.5,0,1.5].map(q=>opening("-Z",q,.74,.74,1.18));
     for(const q of [-1.84,0,1.84])block(0,q,h-.17,w-.4,.18,.17);
     if(!await put("bunk",-1.34,-1.43))block(-1.34,-1.43,0,2.06,1,.52,blue);

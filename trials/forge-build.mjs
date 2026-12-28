@@ -438,6 +438,12 @@ async function handTrial(page, shot, path) {
     return;
   }
   await shot("02-pictures");
+  // The looks stand further down that page. The stick scrolls it, with the ray on the list, as anybody does.
+  await point("Try a finish");
+  for (let i = 0; i < 3; i++) for (const y of [1, 0]) {
+    await page.evaluate(y => window.__xr.controllers.right.updateAxes("thumbstick", 0, y), y);
+    await wait(250);
+  }
   await pull("Brick");
   await shot("03-stone");
   const png = await page.evaluate(() => {
