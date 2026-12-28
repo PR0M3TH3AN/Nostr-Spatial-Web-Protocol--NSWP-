@@ -49,7 +49,7 @@ today's materials for terrain, plants and the distance.
 
 ## Wall preview follow-up · 26 December 2026
 
-Adam asked that the fleet carries this on. Forge materials owns the surface code. The store session owns its Studio integration. The trial controls belong to Forge. No client changes are expected.
+The owner asked that the fleet carries this on. Forge materials owns the surface code. The store session owns its Studio integration. The trial controls belong to Forge. No client changes are expected.
 
 **Resume from the saved second round.** The Orchestrator ran the detail and coat comparisons at a desk and in simulated XR. All four finished, using at most 13 texture units. Close wood and concrete are readable and the 4 m comparison held still. See the Orchestrator's `materials-third.md` and `pictures-2/` under `forge-engine-features-2026-12-26`. The figures below describe that run.
 
