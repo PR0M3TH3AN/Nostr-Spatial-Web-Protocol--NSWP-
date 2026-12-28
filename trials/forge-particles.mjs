@@ -57,7 +57,11 @@ try {
   await part("desk", browser, { viewport: { width: 1504, height: 1003 } }, async ({ page, shot }) => {
     const panel = panelOf(page);
     const start = (await effects(page)).root;
-    await page.getByRole("button", { name: "Particles", exact: true }).first().click();
+    // Its group of the left menu is folded in until it is pressed, and stays open then.
+    const inMenu = page.getByRole("button", { name: "Particles", exact: true }).first();
+    if (!(await inMenu.isVisible())) await page.getByRole("button", { name: /^Scene/ }).first().click();
+    await shot("desk-0-menu");
+    await inMenu.click();
     check("desk: Particles in the left menu opens the panel", await panel.isVisible());
     check("desk: opening it changes nothing", (await effects(page)).root === start);
     await page.waitForTimeout(1500);
@@ -108,7 +112,7 @@ try {
     check("desk: one tap places it", one.placed[0]?.own === 1 && one.placed[0]?.kind === "Emitter", one.placed);
     await page.waitForTimeout(2000);
     await shot("desk-4-placed");
-    await page.getByRole("button", { name: "Particles", exact: true }).first().click();
+    await inMenu.click();
     await panel.getByRole("button", { name: "Paint a patch" }).click();
     await page.waitForTimeout(400);
     await page.mouse.move(420, 760);
@@ -178,18 +182,34 @@ try {
     await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
     await forge(page, (f) => f.openParticles());
     await page.waitForTimeout(2000);
+    // The head turned to the menu on the left arm for a picture, and back.
+    const atArm = async (name) => {
+      await page.evaluate(() => window.__xr.quaternion.set(0, 0.32, 0, 0.947));
+      await page.waitForTimeout(700);
+      await shot(name);
+      await page.evaluate(() => window.__xr.quaternion.set(0, 0, 0, 1));
+    };
     const wrist = await rows();
-    check("headset: the wrist has the effects and their settings", wrist.some((r) => r.label === "Fire") && wrist.some((r) => r.id.startsWith("fg-particle-set-")), wrist.length);
+    check("headset: the wrist says what is open and what can be done with it", ["name", "place", "paint", "done"].every((r) => wrist.some((w) => w.id === "fg-particle-" + r)), wrist);
     await shot("headset-1-fire");
-    const color = wrist.find((r) => /-tint$/.test(r.id)).id;
+    await atArm("headset-2-wrist");
+    await run("fg-wrist-particle-look");
+    await page.waitForTimeout(300);
+    const color = (await rows()).find((r) => /-tint$/.test(r.id))?.id;
+    check("headset: a page has the settings of its section", !!color, await rows());
     await run(color);
     await run(color + "-ink-0", "220");
     const blue = await until(() => effects(page), (e) => e.kit?.recipes?.Fire?.tint !== undefined);
     check("headset: the fire's hue from the wrist", (blue.kit?.recipes?.Fire?.tint & 255) > 200, blue.kit?.recipes?.Fire?.tint);
     await page.waitForTimeout(1200);
-    await shot("headset-2-blue-fire");
+    await atArm("headset-3-blue-fire");
+    await run("fg-wrist-home");
+    await page.waitForTimeout(200);
+    await forge(page, (f) => { if (!f.particles.shown) f.openParticles(); f.wrist.open("particle-pick"); });
+    await page.waitForTimeout(300);
     await run("fg-particle-pick-new");
     await until(() => effects(page), (e) => e.kit?.own?.length === 1);
+    await forge(page, (f) => f.wrist.open());
     await run("fg-particle-place");
     await page.waitForTimeout(500);
     check("headset: Place gives the world back with the effect in hand", await forge(page, (f) => !f.particles.shown && f.blockout.tool === "effect" && f.fx.draft.own === 1));
@@ -202,7 +222,7 @@ try {
     const placed = await until(() => effects(page), (e) => e.placed.length === 1);
     check("headset: the trigger places it", placed.placed[0]?.own === 1, placed.placed);
     await page.waitForTimeout(2000);
-    await shot("headset-3-placed");
+    await shot("headset-4-placed");
   });
   console.log(bad ? bad + " didn't pass" : "All passed");
 } finally { await browser.close(); }

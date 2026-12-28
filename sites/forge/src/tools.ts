@@ -1172,7 +1172,12 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section = "entities";
   zoneTools(f,c,add,change);
   effectTools(f,c,add,change);
-  if (particleEditor.open) particleTools(f,kit,add,change);
+  if (particleEditor.open) {
+    // Its rows are there while it is open, on pages of their own.
+    section = "particles";
+    particleTools(f,kit,add,change);
+    section = "entities";
+  }
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
   add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,

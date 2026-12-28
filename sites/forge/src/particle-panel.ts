@@ -111,7 +111,8 @@ export const particleStyle = (wide: string) => `
     .shelf{padding:6px 10px}.shelf button{width:66px;min-height:0}.shelf i{width:58px;height:34px}.shelf span{max-width:58px}
     footer{padding-bottom:max(10px,env(safe-area-inset-bottom))}
   }
-  @media not all and ${wide} and (orientation:landscape){.frame{grid-template:minmax(0,1fr) auto/minmax(0,1fr) minmax(300px,46%)}.side{grid-area:1/2/3/3}}
+  /* Lying down. A media query of its own inside the other: "not" would turn the two of them round together. The corner is the kit's. */
+  @media not all and ${wide}{@media (orientation:landscape){.frame{grid-template:minmax(0,1fr) auto/minmax(0,1fr) minmax(300px,46%)}.side{grid-area:1/2/3/3}header{padding-right:64px}}}
   @media ${wide}{
     ${frame}
     :host{z-index:8}
