@@ -73,6 +73,43 @@ A recipe states `format` when it uses a feature that older editors can't read. R
 
 Builds from before the format field reject any recipe that states it.
 
+## Versions in the person's own folder
+
+Read from this Forge on, and written by none yet (`streamed.open`). Each version is one file that names the earlier files it needs, at most nine. [stream-pack.ts](src/stream-pack.ts) packs and checks it, [stream-parts.ts](src/stream-parts.ts) cuts a world into parts, [stream-own.ts](src/stream-own.ts) finds the newest one.
+
+| Bytes | Meaning |
+| --- | --- |
+| 0–3 | `FGPK` |
+| 4 | The file's form, 1. Any other number is refused as a newer Forge's. |
+| 5–8 | Length of the list, big-endian |
+| then | The list: JSON, raw deflate |
+| then | The new parts, each raw deflate, one after the other |
+
+| Field of the list | Meaning |
+| --- | --- |
+| `is` | The version's stamp: a hash of the recipe with its table of names |
+| `from` | Up to 40 stamps of versions that are in this one, the one before it first. A version without names stands here by its recipe's root. |
+| `holds` | For each author's tag, the number of the last edit that is in it |
+| `needs` | The world format a Forge must know to open it. A higher one than its own is refused before anything else is read. |
+| `files` | The other files, `[SHA-256, bytes]` |
+| `parts` | Sorted by name: `[name, SHA-256 of the plain part, file (0: this one, else the place in files), start, bytes, key?]` |
+
+| Part | Contents |
+| --- | --- |
+| `scene` | The settings, and what isn't cut by place |
+| `made` | The table of names |
+| `info` | Name, date, thumbnail and the version before, for My Worlds. Damaged or missing, the world opens all the same. |
+| `edits` | The edits that went into this version since the one before, with their authors |
+| `model/<hash>` | One model |
+| `at/strokes/<number>` | Strokes in the order they were made: ids 1–64, 65–128 and so on |
+| `at/<cell>/<layer>/<number>` | The other lists, cut by place |
+
+Finished ground is never in it: each device works it out from the strokes.
+
+Which of two versions is the later one is told by `is`, `from` and `holds`, never by a clock. A version that has something the open one lacks, and comes from it, opens. Where neither comes from the other, both are kept and the person chooses. No save to the account goes over a folder version whose `holds` it doesn't cover.
+
+**Held to the packed size.** A private save that begins with `"table":26` may be up to 8 MiB unpacked. Forges from before refuse that number by name. It stands only there: `recipe.format` still says which features a world uses, and can be higher.
+
 ## Versioned public game files
 
 Forge uses the same ordinary signed kind 1 event, origin, #forge, project identifier, root and optional door policy for all encodings. The existing ordered `forge-v1` tags carry a gzip-compressed, Base64-encoded Forge document. The decompressed JSON discriminator selects the reader. Old `forge-terrain/1` documents remain self-contained. The `forge-release/1` document is a Forge application index. It introduces no NSWP message, signing permission or new event kind. Older readers will refuse it.

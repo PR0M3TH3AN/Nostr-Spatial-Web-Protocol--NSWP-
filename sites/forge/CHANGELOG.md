@@ -13,6 +13,10 @@
 - **The Studio in a headset says whether your model is kept,** and its handles no longer cover the menu.
 - **Studio in a headset takes fewer presses.** Finish and Shape open all their choices at once. The model's name, whether it is kept and the rows that save it stand first.
 - **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
+- **Getting ready for worlds that save by themselves.** This Forge can open a world whose newest version is in a folder of its own in your files. Nothing is saved there yet, and nothing asks you about it. A page of the Forge that was opened before this one can't see such a version, so this comes first.
+  - A world that is only there shows in My Worlds like any other, and says **In your account**.
+  - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
+  - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 
 ## 28 December 2026
 
