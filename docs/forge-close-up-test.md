@@ -52,8 +52,10 @@ joints (3 to 8 looks at the pattern) and the same loop over the lamps. The dust 
 Beyond three metres:
 
 - **Walls:** two distances and a few comparisons. No read, no loop.
-- **Damage:** flat, without the loop and the steps. It still is 3 draws with about 19,000 triangles for the whole room (12,900 broken, 4,600 lid, 1,400
-  dust), near or far. A coarser version for afar is the next saving, if a headset shows that it matters.
+- **Damage:** a second, flat version takes over between 3 and 3.6 m, pixel by pixel, so that nothing jumps. The whole room's has about 1,480 triangles
+  in place of 12,900, and the unseen lids (4,600) go as soon as a place is flat. The dust round about has 1,040. Each place goes by its own distance.
+- **From another room:** a place is drawn only where a door or a window shows it (`room-sight.ts`). Where those are is read from the walls once. A door
+  counts as open. Out of sight, nothing is drawn at all.
 
 ## Shapes or parallax, for a headset
 

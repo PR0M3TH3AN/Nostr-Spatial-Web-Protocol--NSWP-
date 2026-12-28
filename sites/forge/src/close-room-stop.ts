@@ -4,8 +4,9 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Blockout } from "./blockout.js";
-import type { ShaderMaterial } from "three";
+import { Box3, Vector3, type ShaderMaterial } from "three";
 import { guardDamage, guardGlows, guardPuddles } from "./close-room.js";
+import { RoomSight } from "./room-sight.js";
 import { damageModes, overDamage, RoomDamage, shapesBeside, type DamageMode } from "./damage.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { evening, type RoomAtmosphere } from "./room-atmosphere.js";
@@ -40,6 +41,8 @@ export const closeTurns: Readonly<Record<string, CloseSetup>> = {
 };
 export const distances = [50, 75, 100, 150, 200] as const;
 
+/** The inside of the guard room, metres. */
+const INSIDE = new Box3(new Vector3(2.8, 0, 4.3), new Vector3(7.2, 2.8, 7.7));
 /** What the switches do to a room. */
 export class CloseRoom {
   readonly wet: WetFloor;
@@ -80,7 +83,7 @@ export class CloseRoom {
     if (this.damage) {
       this.damage.mode = s.damage;
       const u = this.damage.uniforms;
-      u.dmgDepth.value.y = 1.8 * far; u.dmgDepth.value.z = 3 * far;
+      u.dmgDepth.value.y = 1.8 * far; u.dmgDepth.value.z = 3 * far; this.damage.range = [3 * far, 3.6 * far];
       u.dmgJoints.value = +s.depth; u.dmgShine.value = +(s.mirror !== "off");
     }
     if (this.wet.mode === s.mirror) return;
@@ -88,6 +91,15 @@ export class CloseRoom {
     if (s.mirror === "full") { this.had = rooms.reflections; rooms.reflections = true; }
     else if (this.wet.mode === "full") rooms.reflections = this.had ?? false;
     this.wet.mode = s.mirror;
+  }
+  private sight?: RoomSight;
+  /** Once a frame: only what is near is drawn in full, and nothing that no door or window shows. */
+  frame(eye: Vector3) {
+    const wet = this.wet.mode !== "off";
+    if (!wet && (!this.damage || this.damage.mode === "off")) return;
+    const sight = (this.sight ??= new RoomSight(INSIDE, this.b.roomGeometry)), { center, radius } = this.wet.mesh.geometry.boundingSphere!;
+    this.wet.mesh.visible = wet && sight.sees(eye, center, radius);
+    this.damage?.frame(eye, (middle, r) => sight.sees(eye, middle, r));
   }
   /** Beams and their patches lie on the walls as they were built. */
   under(effects?: RoomAtmosphere) {
@@ -126,7 +138,7 @@ export class CloseStop {
   private last = 0;
   private closing = false;
   private load?: HeadsetLoad;
-  constructor(private readonly make: () => CloseRoom, private readonly say: (text: string) => void, private readonly mood: () => AtmosphereStop | undefined) {}
+  constructor(private readonly make: () => CloseRoom, private readonly say: (text: string) => void, private readonly mood: () => AtmosphereStop | undefined, private readonly eye: () => Vector3) {}
   get timing() { return this.at >= 0; }
   time() {
     if (this.timing) return this.stop("Stopped.");
@@ -150,6 +162,7 @@ export class CloseStop {
     const room = (this.room ??= this.make());
     room.apply(this.wanted);
     room.under(this.mood()?.effects);
+    room.frame(this.eye());
   }
   private count(now: number) {
     const dt = Math.min(5, Math.max(0, now - this.last) / 1000), mood = this.mood();
@@ -191,7 +204,7 @@ const damageNames: Record<DamageMode, string> = { shapes: "Real shapes", flat: "
 const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "Lamps only", off: "Off" };
 
 export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined) {
-  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood);
+  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye);
   let asked = false;
   const section = "travel", s = stop.setup, shown = () => !stop.on || stop.timing;
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });

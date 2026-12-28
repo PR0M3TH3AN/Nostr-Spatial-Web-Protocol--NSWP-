@@ -25,8 +25,13 @@ export type Damage = {
   tone?: number;
 };
 /** One face's worth of triangles. `lift` is the way out of the wall, less than 0 inside. */
-export type Shape = { flat: number[]; lift: number[]; normal: number[]; tone: number[]; look: number[]; rim: number[]; index: number[]; lid: number[]; lidIndex: number[]; stain: number[]; stainTone: number[]; stainIndex: number[] };
+export type Shape = { flat: number[]; lift: number[]; normal: number[]; tone: number[]; look: number[]; rim: number[]; index: number[]; lid: number[]; lidIndex: number[]; stain: number[]; stainTone: number[]; stainIndex: number[]; far: Far };
 export const sectors = 8;
+/**
+ * The same damage for somebody three metres off or more, when its depth has gone flat (damage.ts): a few flat pieces with the colours of the
+ * true shape. `areas` are outlines with holes, still to be cut into triangles.
+ */
+export type Far = { flat: number[]; lift: number[]; tone: number[]; look: number[]; index: number[]; areas: { outline: [number, number][]; holes: [number, number][][]; tone: [number, number, number, number]; look: number }[] };
 
 const TAU = Math.PI * 2, clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x)), mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -43,7 +48,7 @@ const blend = (a: RGB, b: RGB, t: number): RGB => [mix(a[0], b[0], t), mix(a[1],
 const srgb = (hex: number): RGB => [16, 8, 0].map((n) => { const c = ((hex >> n) & 255) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }) as unknown as RGB;
 const fresh = srgb(0x938c7e), under = srgb(0x6f675a), dust = srgb(0xa19a8c), bare = srgb(0xa7a9a8), rust = srgb(0x6a4128), black = srgb(0x0b0a09), bed = srgb(0x9a9386);
 
-const blank = (): Shape => ({ flat: [], lift: [], normal: [], tone: [], look: [], rim: [], index: [], lid: [], lidIndex: [], stain: [], stainTone: [], stainIndex: [] });
+const blank = (): Shape => ({ flat: [], lift: [], normal: [], tone: [], look: [], rim: [], index: [], lid: [], lidIndex: [], stain: [], stainTone: [], stainIndex: [], far: { flat: [], lift: [], tone: [], look: [], index: [], areas: [] } });
 type Height = (u: number, v: number) => number;
 /** How far up the edge of the hole stands around a point, in eight directions: 0 is open, 1 is straight up. */
 export function horizon(height: Height, u: number, v: number, h: number, reach: number) {
@@ -78,6 +83,19 @@ class Builder {
     s.tone.push(...colour, 1 - .72 * shut); s.look.push(look, gloss); s.rim.push(...around);
     return i;
   }
+  /** A corner of the far version. */
+  farPoint(u: number, v: number, colour: RGB, shade1: number, look: Look, lift = 0, gloss = 0) {
+    const f = this.shape.far;
+    f.flat.push(u, v); f.lift.push(lift); f.tone.push(...colour, shade1); f.look.push(look, gloss);
+    return f.lift.length - 1;
+  }
+  /** One that the true shape has too. */
+  farOf(i: number) {
+    const s = this.shape, [r, g, b, a] = s.tone.slice(4 * i, 4 * i + 4) as [number, number, number, number];
+    return this.farPoint(s.flat[2 * i]!, s.flat[2 * i + 1]!, [r, g, b], a, s.look[2 * i]! as Look);
+  }
+  farFan(ring: readonly number[]) { for (let i = 2; i < ring.length; i++) this.shape.far.index.push(ring[0]!, ring[i - 1]!, ring[i]!); }
+  farQuad(a: number, b: number, c: number, d: number) { this.shape.far.index.push(a, b, c, a, c, d); }
   fan(ring: readonly number[]) { for (let i = 2; i < ring.length; i++) this.shape.index.push(ring[0]!, ring[i - 1]!, ring[i]!); }
   quad(a: number, b: number, c: number, d: number) { this.shape.index.push(a, b, c, a, c, d); }
   lid(points: readonly (readonly [number, number])[]) {
@@ -87,7 +105,7 @@ class Builder {
   }
   /** Round about: rings of [radius, tone], where .5 leaves the wall as it is, less is darker and more is lighter. */
   stain(u: number, v: number, rings: readonly (readonly [number, RGB])[], seed: number, squash = 1, turn = 0) {
-    const s = this.shape, n = 18, middle = s.stain.length / 2, at = middle + 1, c = Math.cos(turn), d = Math.sin(turn);
+    const r0 = rings[0]![0], s = this.shape, n = r0 < .06 ? 10 : 18, middle = s.stain.length / 2, at = middle + 1, c = Math.cos(turn), d = Math.sin(turn);
     s.stain.push(u, v); s.stainTone.push(...rings[0]![1]);
     for (let i = 0; i < n; i++) s.stainIndex.push(middle, at + i, at + (i + 1) % n);
     rings.forEach(([r, tone], k) => {
@@ -136,6 +154,13 @@ function crater(d: Damage): Shape {
   }
   for (let k = 1; k < rings.length; k++) for (let i = 0; i < n; i++) { const j = (i + 1) % n; b.quad(rings[k]![i]!, rings[k - 1]![i]!, rings[k - 1]![j]!, rings[k]![j]!); }
   b.fan(rings.at(-1)!);
+  {
+    // A chip is large enough for its whole outline to be missed.
+    const every = (ring: readonly number[]) => ring.filter((_, i) => !bore || i % 2 === 0), rim = every(rings[0]!).map((i) => b.farOf(i)), middle = every(rings[4]!).map((i) => b.farOf(i)), last = [rim, middle];
+    if (bore) last.push(every(rings.at(-3)!).map((i) => b.farOf(i)));
+    for (let k = 1; k < last.length; k++) last[k]!.forEach((p, i) => { const j = (i + 1) % rim.length; b.farQuad(p, last[k - 1]![i]!, last[k - 1]![j]!, last[k]![j]!); });
+    b.farFan(bore ? every(rings.at(-3)!).map((i) => { const s = b.shape; return b.farPoint(s.flat[2 * i]!, s.flat[2 * i + 1]!, black, .3, looks.dark); }) : middle);
+  }
   const s = b.shape;
   // From the middle: seen from there every point of the rim is in view, and a dent in the outline stays one.
   const outline = rings[0]!.map((i) => [s.flat[2 * i]!, s.flat[2 * i + 1]!] as const);
@@ -167,6 +192,10 @@ function crack(d: Damage): Shape {
       right.push(b.point(x - nx * w, y - ny * w, 0, tone, looks.broken, 0, [.85 * nx, .85 * ny, .53], true));
       path.push([x + nx * w, y + ny * w], [x - nx * w, y - ny * w]);
     });
+    // From afar: a dark line, with every other bend.
+    const bends = line.map((_, i) => i).filter((i) => i % 2 === 0 || i === n), dark = blend(shade(under, .7), shade(black, 2), .45);
+    const strip = bends.map((i) => [path[2 * i]!, path[2 * i + 1]!].map(([x, y]) => b.farPoint(x, y, dark, 1, looks.broken)) as [number, number]);
+    for (let i = 1; i < strip.length; i++) b.farQuad(strip[i - 1]![1], strip[i]![1], strip[i]![0], strip[i - 1]![0]);
     for (let i = 1; i <= n; i++) {
       b.quad(floor[i - 1]!, floor[i]!, left[i]!, left[i - 1]!); b.quad(right[i - 1]!, right[i]!, floor[i]!, floor[i - 1]!);
       b.lid([path[2 * i - 1]!, path[2 * i + 1]!, path[2 * i]!, path[2 * i - 2]!]);
@@ -175,6 +204,31 @@ function crack(d: Damage): Shape {
   const [w, h] = d.size, a = Math.atan2(h, w);
   run(-w / 2, -h / 2, a, Math.hypot(w, h), .0042, true);
   return b.shape;
+}
+
+type Outline = [number, number][];
+const turning = (o: Outline) => o.reduce((sum, [x, y], i) => { const [u, v] = o[(i + 1) % o.length]!; return sum + x * v - u * y; }, 0) / 2;
+const within = ([x, y]: readonly [number, number], o: Outline) => o.reduce((is, [a, b], i) => { const [c, d] = o[(i + 1) % o.length]!; return (b > y) !== (d > y) && x < a + (c - a) * (y - b) / (d - b) ? !is : is; }, false);
+/** Loose pieces of line put together, without the bends that are smaller than 2.5 mm and the islands smaller than a coin. */
+function outlines(line: readonly (readonly [{ u: number; v: number }, { u: number; v: number }])[]) {
+  const key = (p: { u: number; v: number }) => Math.round(p.u * 1e5) + "," + Math.round(p.v * 1e5), next = new Map(line.map(([a, c]) => [key(a), c])), out: Outline[] = [];
+  const straight = (p: Outline): Outline => {
+    if (p.length < 3) return p;
+    const [a, c] = [p[0]!, p.at(-1)!], x = c[0] - a[0], y = c[1] - a[1], n = Math.hypot(x, y);
+    let far = 0, at = 0;
+    for (let i = 1; i < p.length - 1; i++) { const u = p[i]![0] - a[0], v = p[i]![1] - a[1], d = n < 1e-9 ? Math.hypot(u, v) : Math.abs(u * y - v * x) / n; if (d > far) { far = d; at = i; } }
+    return far < .0025 ? [a, c] : [...straight(p.slice(0, at + 1)).slice(0, -1), ...straight(p.slice(at))];
+  };
+  while (next.size) {
+    const ring: Outline = [];
+    for (let k = next.keys().next().value as string | undefined; k !== undefined && next.has(k); ) { const to = next.get(k)!; next.delete(k); ring.push([to.u, to.v]); k = key(to); }
+    if (ring.length < 4) continue;
+    // Cut in two where it is widest, so that both halves have a line to be measured against.
+    const half = ring.reduce((best, p, i) => (Math.hypot(p[0] - ring[0]![0], p[1] - ring[0]![1]) > Math.hypot(ring[best]![0] - ring[0]![0], ring[best]![1] - ring[0]![1]) ? i : best), 0);
+    const o = [...straight(ring.slice(0, half + 1)).slice(0, -1), ...straight([...ring.slice(half), ring[0]!]).slice(0, -1)];
+    if (o.length > 2 && Math.abs(turning(o)) > 3e-4) out.push(o);
+  }
+  return out;
 }
 
 /** Render that has come off a brick wall: a coat 18 mm thick, first its rough under coat and then the bricks. */
@@ -189,13 +243,16 @@ function render(d: Damage): Shape {
   const at = (i: number, j: number): P => { const u = (i - nu / 2) * step + .3 * step * (hash(i, j, seed) - .5), v = (j - nv / 2) * step + .3 * step * (hash(j, i, seed) - .5); return { u, v, g: gone(u, v), k: inner(u, v) }; };
   const between = (a: P, c: P, t: number): P => ({ u: mix(a.u, c.u, t), v: mix(a.v, c.v, t), g: mix(a.g, c.g, t), k: mix(a.k, c.k, t) });
   const cut = (ring: P[], f: (p: P) => number) => ring.flatMap((p, i) => { const q = ring[(i + 1) % ring.length]!, a = f(p), c = f(q); return [...(a >= 0 ? [p] : []), ...((a >= 0) !== (c >= 0) ? [between(p, q, a / (a - c))] : [])]; });
+  /** Where the top coat ends and where the bricks begin, piece by piece, with what is open on the left. */
+  const torn: [P, P][] = [], bared: [P, P][] = [];
   const rough = (u: number, v: number) => blend(under, fresh, .4 + .4 * noise(u * 40, v * 40, seed + 11));
   /** The torn face between two depths, along the line where `f` is 0. Its foot stands a little further in than its top. */
-  const cliff = (ring: P[], f: (p: P) => number, top: number, foot: (p: P) => number, field: Height) => {
+  const cliff = (ring: P[], f: (p: P) => number, top: number, foot: (p: P) => number, field: Height, line: [P, P][]) => {
     const ends = ring.flatMap((p, i) => { const q = ring[(i + 1) % ring.length]!, a = f(p), c = f(q); return (a >= 0) !== (c >= 0) ? [{ p: between(p, q, a / (a - c)), out: a >= 0 }] : []; });
     if (ends.length !== 2) return;
     // Walk so that the open side is on the left.
     const [from, to] = ends[0]!.out ? [ends[0]!.p, ends[1]!.p] : [ends[1]!.p, ends[0]!.p];
+    line.push([from, to]);
     const side = (p: P) => { const e = .011, x = field(p.u + e, p.v) - field(p.u - e, p.v), y = field(p.u, p.v + e) - field(p.u, p.v - e), n = Math.hypot(x, y) || 1; return [x / n, y / n] as const; };
     const make = (p: P, lift: number, inwards: number, k: number) => { const [x, y] = side(p); return b.point(p.u + x * inwards, p.v + y * inwards, lift, shade(blend(fresh, dust, .5), k), looks.broken, 0, [.86 * x, .86 * y, .5]); };
     b.quad(make(from, top, 0, 1.15), make(from, foot(from), .0028, .8), make(to, foot(to), .0028, .8), make(to, top, 0, 1.15));
@@ -210,9 +267,17 @@ function render(d: Damage): Shape {
       const upper = cut(open, (p) => -p.k), lower = cut(open, (p) => p.k);
       if (upper.length > 2) b.fan(upper.map((p) => b.point(p.u, p.v, Math.min(-coat * .6, -coat - .0016 * noise(p.u * 70, p.v * 70, seed + 7)), rough(p.u, p.v), looks.mortar)));
       if (lower.length > 2) b.fan(lower.map((p) => b.point(p.u, p.v, -brick, [1, 1, 1], looks.brick, 0, [0, 0, 1])));
-      cliff(tri, (p) => p.g, 0, (p) => (p.k > 0 ? -brick : -coat), gone);
-      if (open.length > 2) cliff(open, (p) => p.k, -coat, () => -brick, inner);
+      cliff(tri, (p) => p.g, 0, (p) => (p.k > 0 ? -brick : -coat), gone, torn);
+      if (open.length > 2) cliff(open, (p) => p.k, -coat, () => -brick, inner, bared);
     }
+  }
+  {
+    const s = b.shape, mean = (look: number): [number, number, number, number] => { const sum: [number, number, number, number] = [0, 0, 0, 0]; let n = 0; s.lift.forEach((_, i) => { if (s.look[2 * i] === look) { n++; for (let c = 0; c < 4; c++) sum[c]! += s.tone[4 * i + c]!; } }); return sum.map((c) => c / Math.max(1, n)) as [number, number, number, number]; };
+    const open = outlines(torn), bricks = outlines(bared), around = (o: Outline, holes: Outline[]) => holes.filter((q) => within(q[0]!, o));
+    const [hole, whole] = [(o: Outline) => turning(o) < 0, (o: Outline) => turning(o) > 0];
+    for (const outline of open.filter(whole)) s.far.areas.push({ outline, holes: around(outline, [...open.filter(hole), ...bricks.filter(whole)]), tone: mean(looks.mortar), look: looks.mortar });
+    for (const outline of bricks.filter(hole)) s.far.areas.push({ outline, holes: [], tone: mean(looks.mortar), look: looks.mortar });
+    for (const outline of bricks.filter(whole)) s.far.areas.push({ outline, holes: around(outline, bricks.filter(hole)), tone: mean(looks.brick), look: looks.brick });
   }
   b.stain(0, -h * .1, [[w * .5, [.47, .465, .46]], [w * .95, [.46, .455, .45]], [w * 1.35, even]], seed, h / w);
   // What it left on the wall as it ran down.
@@ -231,6 +296,7 @@ function tiles(d: Damage): Shape {
   const m = 2, side = (n: number) => Array.from({ length: n * m + 1 }, (_, i) => (i / m - n / 2) * pitch);
   const us = side(nu), vs = side(nv), grid = vs.map((v) => us.map((u) => b.point(u, v, base, shade(bed, .9 + .2 * noise(u * 30, v * 30, 7)), looks.mortar, 0, [0, 0, 1])));
   for (let j = 1; j < vs.length; j++) for (let i = 1; i < us.length; i++) b.quad(grid[j - 1]![i - 1]!, grid[j - 1]![i]!, grid[j]![i]!, grid[j]![i - 1]!);
+  b.farFan([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => b.farPoint(x! * nu * pitch / 2, y! * nv * pitch / 2, shade(bed, .9), .8, looks.mortar, base)));
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
     const s = state[j * nu + i]!;
     if (s === "off") continue;
@@ -242,6 +308,7 @@ function tiles(d: Damage): Shape {
       const inset = ring.map(([u, v]) => { const x = cu - u, y = cv - v, n = Math.hypot(x, y); return [u + x / n * round * 1.4, v + y / n * round * 1.4] as [number, number]; });
       const top = inset.map(([u, v]) => b.point(u, v, lift(u, v), colour, looks.tile, 1, face, true));
       b.fan(top);
+      b.farFan(ring.map(([u, v]) => b.farPoint(u, v, colour, 1, looks.tile, lift(u, v), 1)));
       ring.forEach(([u, v], k) => {
         const [x, y] = ring[(k + 1) % ring.length]!, [iu, iv] = inset[k]!, [ix, iy] = inset[(k + 1) % ring.length]!, nx = y - v, ny = u - x, n = Math.hypot(nx, ny), o = [nx / n, ny / n] as const;
         const edge = (pu: number, pv: number, h: number, out: number, c: RGB, g: number) => b.point(pu, pv, h, c, looks.tile, g, [o[0] * out, o[1] * out, Math.sqrt(1 - out * out)], true);
@@ -263,6 +330,7 @@ function tiles(d: Damage): Shape {
 
 export function damageShape(d: Damage): Shape {
   const s = d.kind === "crack" ? crack(d) : d.kind === "render" ? render(d) : d.kind === "tiles" ? tiles(d) : crater(d);
-  if (d.tone !== undefined) s.tone = s.tone.map((t, i) => (i % 4 === 3 ? t : t * d.tone!));
+  const { tone } = d;
+  if (tone !== undefined) for (const all of [s.tone, s.far.tone, ...s.far.areas.map((a) => a.tone)]) all.forEach((t, i) => { if (i % 4 < 3) all[i] = t * tone; });
   return s;
 }

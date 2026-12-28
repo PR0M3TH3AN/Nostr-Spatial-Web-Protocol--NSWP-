@@ -8,6 +8,7 @@ import { guardDamage } from "../src/close-room.js";
 import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { LocalReflection } from "../src/local-reflection.js";
+import { roomOpenings, RoomSight } from "../src/room-sight.js";
 import { BeamLight } from "../src/beam.js";
 import { LightPool } from "../src/light-pool.js";
 
@@ -48,14 +49,19 @@ it("breaks a wall inside its outline, with a lid as large as the hole", () => {
     const s = damageShape(d), n = s.lift.length;
     expect(damageShape(d)).toEqual(s);
     expect([s.flat.length, s.normal.length, s.tone.length, s.look.length, s.rim.length]).toEqual([2 * n, 3 * n, 4 * n, 2 * n, sectors * n]);
-    for (const list of Object.values(s)) expect(list.every(Number.isFinite)).toBe(true);
+    const { far: flat1, ...rest } = s, { areas, ...points } = flat1;
+    for (const list of [...Object.values(rest), ...Object.values(points), ...areas.map((a) => [...a.outline, ...a.holes.flat()].flat())]) expect(list.every(Number.isFinite)).toBe(true);
     expect(Math.max(...s.index)).toBeLessThan(n);
+    expect(s.far.index.length + s.far.areas.length).toBeGreaterThan(0);
     expect(Math.min(...s.lift)).toBeGreaterThan(-.06);
     expect(Math.max(...s.lift)).toBeLessThan(d.kind === "tiles" ? .012 : .001);
     for (let i = 0; i < n; i++) if (d.kind !== "crack") expect(Math.abs(s.flat[2 * i]!) / d.size[0] + Math.abs(s.flat[2 * i + 1]!) / d.size[1]).toBeLessThan(1.6);
     // Seen flat, what is broken fills the hole: else the wall would show nothing there.
     if (d.kind === "render" || d.kind === "chip") {
       expect(area(s.flat, s.index)).toBeGreaterThan(.97 * area(s.lid, s.lidIndex));
+      // And so does what is drawn from afar.
+      const { far } = damageLists([{ ...d, normal: [0, 0, 1], at: [0, 0, 0], turn: 0 }]), flat = far.position.filter((_, i) => i % 3 < 2);
+      expect(area(flat, far.index) / area(s.lid, s.lidIndex)).toBeCloseTo(1, 1);
     }
   }
 });
@@ -64,6 +70,9 @@ it("keeps the guard room's damage small, and turns it out of its wall", () => {
   const all = damageLists(guardDamage), at = new T.Vector3(), n = new T.Vector3();
   expect((all.index.length + all.lidIndex.length + all.stainIndex.length) / 3).toBeLessThan(20000);
   expect(all.lift.length).toBeLessThan(13000);
+  // From afar a tenth of it does.
+  expect(all.far.index.length / 3).toBeLessThan(1600);
+  expect(all.places.reduce((n, p) => n + p.far[1], 0)).toBe(all.far.index.length);
   expect(new Set(all.look.filter((_, i) => i % 4 === 2)).size).toBe(Object.keys(looks).length);
   // Every place is on a wall, the floor or the ceiling of the room.
   for (let i = 0; i < all.position.length; i += 3) {
@@ -72,6 +81,48 @@ it("keeps the guard room's damage small, and turns it out of its wall", () => {
   }
   const { right, up, out } = faceAxes([0, 0, -1]);
   expect(right.clone().cross(up).distanceTo(out)).toBeLessThan(1e-9);
+});
+
+/** A room of 4 by 3 by 4 m with walls 20 cm thick, and a door in the wall at x = 0. */
+function walls() {
+  const parts: { box: T.Box3; index: number; sliding: boolean }[] = [], plans: { matrix: T.Matrix4 }[] = [];
+  const wall = (a: [number, number, number], b: [number, number, number], sliding = false) => { parts.push({ box: new T.Box3(new T.Vector3(...a), new T.Vector3(...b)), index: plans.length, sliding }); plans.push({ matrix: new T.Matrix4() }); };
+  wall([-.2, 0, -.2], [0, 3, 1]); wall([-.2, 0, 2], [0, 3, 4.2]); wall([-.2, 2.2, 1], [0, 3, 2]);
+  wall([4, 0, -.2], [4.2, 3, 4.2]); wall([-.2, 0, -.2], [4.2, 3, 0]); wall([-.2, 0, 4], [4.2, 3, 4.2]);
+  wall([-.2, -.2, -.2], [4.2, 0, 4.2]); wall([-.2, 3, -.2], [4.2, 3.2, 4.2]);
+  wall([-.2, 0, 1], [0, 2.2, 2], true);
+  return { inside: new T.Box3(new T.Vector3(0, 0, 0), new T.Vector3(4, 3, 4)), walls: { parts, plans } as never };
+}
+it("knows where one can see into a room, and takes a door for open", () => {
+  const { inside, walls: made } = walls(), holes = roomOpenings(inside, made), sight = new RoomSight(inside, made), across = new T.Vector3(4, 1.5, 1.5);
+  expect(holes).toHaveLength(1);
+  expect(holes[0]!.axis).toBe("x");
+  expect(holes[0]!.min.z).toBeLessThan(1); expect(holes[0]!.max.z).toBeGreaterThan(2);
+  expect(sight.sees(new T.Vector3(1, 1.6, 1), across, .1)).toBe(true);
+  expect(sight.sees(new T.Vector3(-3, 1.6, 1.5), across, .1)).toBe(true);
+  // Past the door's side, behind the far wall, and over the roof.
+  expect(sight.sees(new T.Vector3(-1, 1.6, 3.6), across, .1)).toBe(false);
+  expect(sight.sees(new T.Vector3(6, 1.6, 1.5), across, .1)).toBe(false);
+  expect(sight.sees(new T.Vector3(2, 9, 2), across, .1)).toBe(false);
+});
+
+it("draws a place in full from close by, flat from afar, both on the way, and not at all where nothing shows it", () => {
+  const coat = { fine: new FineWalls(), reflection: new LocalReflection() }, one = [{ kind: "chip", at: [0, 1.5, 0], normal: [0, 0, 1], size: [.2, .2], seed: 5 }] as const;
+  const d = new RoomDamage(one, coat as never), at = (z: number) => { d.frame(new T.Vector3(0, 1.5, z)); return [d.uniforms.dmgGone.value[0]!, d.drawn] as const; };
+  const { broken, lid, stain, far } = d.triangles;
+  expect(at(1)).toEqual([0, broken + lid + stain]);
+  expect(at(2.99)).toEqual([0, broken + lid + stain]);
+  const [gone, both] = at(3.3);
+  expect(gone).toBeCloseTo(.5);
+  expect(both).toBe(broken + stain + far);
+  expect(at(3.7)).toEqual([1, stain + far]);
+  // A chip keeps its whole outline, so it saves less than a bullet hole or a broken wall.
+  expect(far).toBeLessThan((broken + lid) / 5);
+  d.frame(new T.Vector3(0, 1.5, 1), () => false);
+  expect(d.drawn).toBe(0);
+  d.mode = "off";
+  expect(d.drawn).toBe(0);
+  d.dispose();
 });
 
 class FakeWorker {

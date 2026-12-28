@@ -1,5 +1,6 @@
 // Damage on the walls of a room, drawn: see damage-shapes.ts for what it is made of. One mesh for all broken places, one lid
-// for them, and one thin film for dust and dirt round about. Three draws, however many there are.
+// for them, one thin film for dust and dirt round about, and one flat version of all of it for afar. Four draws at most, however
+// many there are, and each draws only the places that are near enough, or far enough, and can be seen (`frame`).
 //
 // It takes the room's light just as the wall beside it does, so that no seam shows, and shades itself from each lamp by how
 // high its own edges stand in that direction. Within three metres the depth is let go smoothly, and past that it is flat paint in the wall's own light.
@@ -21,19 +22,22 @@ export function faceAxes(normal: readonly [number, number, number], turn = 0) {
   return { right: right.clone().multiplyScalar(c).addScaledVector(up, s), up: up.clone().multiplyScalar(c).addScaledVector(right, -s), out };
 }
 
-type Lists = { position: number[]; normal: number[]; wall: number[]; lift: number[]; tone: number[]; look: number[]; rimA: number[]; rimB: number[]; index: number[]; lid: number[]; lidIndex: number[]; stain: number[]; stainTone: number[]; stainIndex: number[] };
+type Lists = { position: number[]; normal: number[]; wall: number[]; lift: number[]; tone: number[]; look: number[]; rimA: number[]; rimB: number[]; index: number[]; lid: number[]; lidIndex: number[]; stain: number[]; stainTone: number[]; stainIndex: number[]; item: number[]; far: Pick<Lists, "position" | "normal" | "wall" | "lift" | "tone" | "look" | "index" | "item">; places: Place[] };
+/** Which triangles are one place's, as a first number and a count in each list, and the disc on the wall that holds it. */
+export type Place = { middle: T.Vector3; out: T.Vector3; radius: number; index: Run; lid: Run; stain: Run; far: Run };
+type Run = readonly [from: number, count: number];
 export function damageLists(list: readonly Damage[], shapes: readonly Shape[] = list.map(damageShape)): Lists {
-  const out: Lists = { position: [], normal: [], wall: [], lift: [], tone: [], look: [], rimA: [], rimB: [], index: [], lid: [], lidIndex: [], stain: [], stainTone: [], stainIndex: [] };
+  const out: Lists = { position: [], normal: [], wall: [], lift: [], tone: [], look: [], rimA: [], rimB: [], index: [], lid: [], lidIndex: [], stain: [], stainTone: [], stainIndex: [], item: [], far: { position: [], normal: [], wall: [], lift: [], tone: [], look: [], index: [], item: [] }, places: [] };
   const p = new V(), a = new V(), b = new V(), c = new V(), n = new V();
   for (const [k, d] of list.entries()) {
-    const s = shapes[k]!, x = faceAxes(d.normal, d.turn), base = out.lift.length, lids = out.lid.length / 3, stains = out.stain.length / 3;
+    const s = shapes[k]!, x = faceAxes(d.normal, d.turn), base = out.lift.length, lids = out.lid.length / 3, stains = out.stain.length / 3, first = [out.index.length, out.lidIndex.length, out.stainIndex.length, out.far.index.length] as const;
     const place = (u: number, v: number, off = 0) => p.set(...d.at).addScaledVector(x.right, u).addScaledVector(x.up, v).addScaledVector(x.out, off);
     for (let i = 0; i < s.lift.length; i++) {
       const u = s.flat[2 * i]!, v = s.flat[2 * i + 1]!, [e, f, g] = s.normal.slice(3 * i, 3 * i + 3) as [number, number, number];
       out.position.push(...place(u, v).toArray());
       out.normal.push(...n.set(0, 0, 0).addScaledVector(x.right, e).addScaledVector(x.up, f).addScaledVector(x.out, g).normalize().toArray());
       out.wall.push(...x.out.toArray());
-      out.lift.push(s.lift[i]!);
+      out.lift.push(s.lift[i]!); out.item.push(k);
       out.tone.push(...s.tone.slice(4 * i, 4 * i + 4));
       out.look.push(u, v, s.look[2 * i]!, s.look[2 * i + 1]!);
       out.rimA.push(...s.rim.slice(sectors * i, sectors * i + 4)); out.rimB.push(...s.rim.slice(sectors * i + 4, sectors * i + 8));
@@ -53,6 +57,22 @@ export function damageLists(list: readonly Damage[], shapes: readonly Shape[] = 
     for (let i = 0; i < s.stain.length; i += 2) out.stain.push(...place(s.stain[i]!, s.stain[i + 1]!, .0004).toArray());
     out.stainTone.push(...s.stainTone);
     for (const i of s.stainIndex) out.stainIndex.push(stains + i);
+    const f = out.far, corner = (u: number, v: number, lift: number, tone: readonly number[], look: number, gloss: number) => {
+      f.position.push(...place(u, v).toArray()); f.normal.push(...x.out.toArray()); f.wall.push(...x.out.toArray());
+      f.lift.push(lift); f.tone.push(...tone); f.look.push(u, v, look, gloss); f.item.push(k);
+    };
+    const flats = f.lift.length;
+    s.far.lift.forEach((lift, i) => corner(s.far.flat[2 * i]!, s.far.flat[2 * i + 1]!, lift, s.far.tone.slice(4 * i, 4 * i + 4), s.far.look[2 * i]!, s.far.look[2 * i + 1]!));
+    for (const i of s.far.index) f.index.push(flats + i);
+    for (const area of s.far.areas) {
+      const at0 = f.lift.length, all = [area.outline, ...area.holes].map((ring) => ring.map(([u, v]) => new T.Vector2(u, v)));
+      for (const q of all.flat()) corner(q.x, q.y, 0, area.tone, area.look, 0);
+      for (const [j, l, m] of T.ShapeUtils.triangulateShape(all[0]!, all.slice(1)) as [number, number, number][]) f.index.push(at0 + j, at0 + l, at0 + m);
+    }
+    const run = (which: number, now: number): Run => [first[which]!, now - first[which]!];
+    let radius = 0;
+    for (let i = 0; i < s.lift.length; i++) radius = Math.max(radius, Math.hypot(s.flat[2 * i]!, s.flat[2 * i + 1]!));
+    out.places.push({ middle: new V(...d.at), out: x.out, radius, index: run(0, out.index.length), lid: run(1, out.lidIndex.length), stain: run(2, out.stainIndex.length), far: run(3, f.index.length) });
   }
   return out;
 }
@@ -61,12 +81,12 @@ const slices: Record<keyof typeof looks, CloseSheet> = { broken: "broken", brick
 const sliceOf = `float[${Object.keys(looks).length}](${(Object.keys(looks) as (keyof typeof looks)[]).map((k) => closeSlice(slices[k]) + ".").join(",")})`;
 
 const vertexPars = `
-attribute vec3 dmgWall;attribute float dmgLift;attribute vec4 dmgTone,dmgLook,dmgRimA,dmgRimB;
-uniform vec4 dmgDepth;
-varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec3 vDmgLook;varying float vDmgAmount;flat varying int vDmgKind;flat varying vec3 vDmgFace;
+attribute vec3 dmgWall;attribute float dmgLift,dmgItem;attribute vec4 dmgTone,dmgLook,dmgRimA,dmgRimB;
+uniform vec4 dmgDepth;uniform float dmgGone[PLACES];
+varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec3 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
 `;
 const fragmentPars = `
-varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec3 vDmgLook;varying float vDmgAmount;flat varying int vDmgKind;flat varying vec3 vDmgFace;
+varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec3 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
 uniform highp sampler2DArray fineSheet;
 uniform float dmgJoints;
 uniform vec4 dmgDepth;
@@ -85,6 +105,11 @@ float dmgSeen(vec3 way,float facing){
 
 const close1 = (1 / closeSpan).toFixed(4);
 const surface = `
+  // On its way from the true shape to the flat one, a pixel shows one or the other, more and more of them the flat one.
+  if(vDmgGone>0. && vDmgGone<1.){
+    float dice=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+    if((dice<vDmgGone)!=FAR)discard;
+  }
   vec3 dmgSx=dFdx(-vViewPosition),dmgSy=dFdy(-vViewPosition);
   vec2 dmgPx=dFdx(vDmgLook.xy),dmgPy=dFdy(vDmgLook.xy);
   float dmgFar=length(vViewPosition),dmgDot=max(length(dmgPx),length(dmgPy));
@@ -170,50 +195,97 @@ export class RoomDamage {
     /** Depth of the joints between the bricks, worked out for each pixel. */
     dmgJoints: { value: 1 },
     dmgShine: { value: 1 },
+    /** For each place: 0 is the true shape, 1 the flat one. */
+    dmgGone: { value: [] as number[] },
   };
-  readonly triangles: { broken: number; lid: number; stain: number };
+  /** All there are. What is drawn of them now: `drawn`. */
+  readonly triangles: { broken: number; lid: number; stain: number; far: number };
+  readonly places: readonly Place[];
   private how: DamageMode = "shapes";
-  private readonly meshes: T.Mesh[];
+  private readonly meshes: Record<"index" | "lid" | "stain" | "far", { mesh: T.Mesh; all: Uint32Array }>;
+  /** Metres from a place's edge at which its depth is gone, and at which the flat version has wholly taken over. */
+  range: [flat: number, far: number] = [3, 3.6];
   constructor(readonly list: readonly Damage[], coat: CoatingShader, shapes?: readonly Shape[]) {
     const all = damageLists(list, shapes), set = (g: T.BufferGeometry, name: string, values: number[], size: number) => g.setAttribute(name, new T.Float32BufferAttribute(values, size));
-    const g = new T.BufferGeometry();
-    set(g, "position", all.position, 3); set(g, "normal", all.normal, 3); set(g, "dmgWall", all.wall, 3); set(g, "dmgLift", all.lift, 1);
-    set(g, "dmgTone", all.tone, 4); set(g, "dmgLook", all.look, 4); set(g, "dmgRimA", all.rimA, 4); set(g, "dmgRimB", all.rimB, 4);
-    g.setIndex(all.index);
+    const shape = (from: Lists["far"], rimA: number[], rimB: number[]) => {
+      const g = new T.BufferGeometry();
+      set(g, "position", from.position, 3); set(g, "normal", from.normal, 3); set(g, "dmgWall", from.wall, 3); set(g, "dmgLift", from.lift, 1); set(g, "dmgItem", from.item, 1);
+      set(g, "dmgTone", from.tone, 4); set(g, "dmgLook", from.look, 4); set(g, "dmgRimA", rimA, 4); set(g, "dmgRimB", rimB, 4);
+      return g;
+    };
+    const none = new Array<number>(4 * all.far.lift.length).fill(0), g = shape(all, all.rimA, all.rimB);
     const lidShape = new T.BufferGeometry();
-    set(lidShape, "position", all.lid, 3); lidShape.setIndex(all.lidIndex);
+    set(lidShape, "position", all.lid, 3);
     const film = new T.BufferGeometry();
-    set(film, "position", all.stain, 3); set(film, "tone", all.stainTone, 3); film.setIndex(all.stainIndex);
-    this.triangles = { broken: all.index.length / 3, lid: all.lidIndex.length / 3, stain: all.stainIndex.length / 3 };
-    const broken = new T.Mesh(g, this.material(coat)), lid = new T.Mesh(lidShape, new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    set(film, "position", all.stain, 3); set(film, "tone", all.stainTone, 3);
+    this.triangles = { broken: all.index.length / 3, lid: all.lidIndex.length / 3, stain: all.stainIndex.length / 3, far: all.far.index.length / 3 };
+    this.places = all.places;
+    this.uniforms.dmgGone.value = all.places.map(() => 0);
+    const broken = new T.Mesh(g, this.material(coat, false)), far = new T.Mesh(shape(all.far, none, none), this.material(coat, true)), lid = new T.Mesh(lidShape, new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
     const stain = new T.Mesh(film, this.film(coat));
     // What is broken first, then the lid over it, and only then the wall, which finds the place taken.
-    broken.renderOrder = BEFORE_GROUND - .2; lid.renderOrder = BEFORE_GROUND - .1; stain.renderOrder = 1;
-    broken.receiveShadow = true;
-    broken.name = "forge-damage"; lid.name = "forge-damage-lid"; stain.name = "forge-damage-dust";
-    this.meshes = [broken, lid, stain];
-    for (const m of this.meshes) { m.raycast = () => {}; m.userData.nswpNoHit = true; m.geometry.computeBoundingSphere(); this.group.add(m); }
+    broken.renderOrder = far.renderOrder = BEFORE_GROUND - .2; lid.renderOrder = BEFORE_GROUND - .1; stain.renderOrder = 1;
+    broken.receiveShadow = far.receiveShadow = true;
+    broken.name = "forge-damage"; far.name = "forge-damage-far"; lid.name = "forge-damage-lid"; stain.name = "forge-damage-dust";
+    const kept = (mesh: T.Mesh, index: number[]) => {
+      const all = new Uint32Array(index), own = new T.BufferAttribute(all.slice(), 1).setUsage(T.DynamicDrawUsage);
+      mesh.geometry.setIndex(own); mesh.geometry.setDrawRange(0, 0); mesh.geometry.computeBoundingSphere();
+      mesh.raycast = () => {}; mesh.userData.nswpNoHit = true;
+      this.group.add(mesh);
+      return { mesh, all };
+    };
+    this.meshes = { index: kept(broken, all.index), lid: kept(lid, all.lidIndex), stain: kept(stain, all.stainIndex), far: kept(far, all.far.index) };
     this.group.name = "forge-room-damage";
   }
   get mode() { return this.how; }
   set mode(how: DamageMode) { this.how = how; this.group.visible = how !== "off"; this.uniforms.dmgDepth.value.x = how === "shapes" ? 1 : 0; }
 
-  private material(coat: CoatingShader) {
-    const m = new T.MeshLambertMaterial({ side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -.5, polygonOffsetUnits: -1 }), fine = coat.fine!;
-    m.customProgramCacheKey = () => "forge-damage";
+  private readonly way = new V();
+  private shown = "";
+  /** How many triangles are drawn, of all kinds. */
+  get drawn() { return this.group.visible ? Object.values(this.meshes).reduce((n, { mesh }) => n + mesh.geometry.drawRange.count / 3, 0) : 0; }
+  /** Once a frame. `eye` in the metres of the world's model. `seen`: whether a ball there can be seen at all. */
+  frame(eye: T.Vector3, seen: (middle: T.Vector3, radius: number) => boolean = () => true) {
+    if (this.how === "off") return;
+    const [flat, far] = this.range, gone = this.uniforms.dmgGone.value, want = { index: "", lid: "", stain: "", far: "" };
+    this.places.forEach((p, k) => {
+      const off = this.way.subVectors(eye, p.middle), up = off.dot(p.out), along = Math.sqrt(Math.max(0, off.lengthSq() - up * up));
+      const away = Math.hypot(up, Math.max(0, along - p.radius)), t = Math.min(1, Math.max(0, (away - flat) / (far - flat)));
+      gone[k] = t * t * (3 - 2 * t);
+      const here = seen(p.middle, p.radius + .1);
+      want.stain += +here; want.index += +(here && t < 1); want.far += +(here && t > 0);
+      // Once all of a place is flat, nothing lies behind the wall that needs a hole in it.
+      want.lid += +(here && t <= 0);
+    });
+    const now = Object.values(want).join();
+    if (now === this.shown) return;
+    this.shown = now;
+    for (const kind of ["index", "lid", "stain", "far"] as const) {
+      const { mesh, all } = this.meshes[kind], own = mesh.geometry.index!, to = own.array as Uint32Array;
+      let n = 0;
+      this.places.forEach((p, k) => { if (want[kind][k] === "1") { const [from, count] = p[kind]; to.set(all.subarray(from, from + count), n); n += count; } });
+      mesh.geometry.setDrawRange(0, n);
+      mesh.visible = n > 0;
+      own.clearUpdateRanges(); own.addUpdateRange(0, n); own.needsUpdate = n > 0;
+    }
+  }
+
+  private material(coat: CoatingShader, far: boolean) {
+    const m = new T.MeshLambertMaterial({ side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }), fine = coat.fine!;
+    m.customProgramCacheKey = () => "forge-damage" + (far ? "-far" : "") + this.places.length;
     m.onBeforeCompile = (shader) => {
       coat.shade.bind(shader, undefined, "traced");
       const probe = coat.reflection;
       Object.assign(shader.uniforms, fine.uniforms, fine.close.uniforms, probe?.uniforms, this.uniforms);
       const from = "roomP=position;\n       contactP=position+normal*.32;";
       if (!shader.vertexShader.includes(from)) throw Error("The shade's place on a surface has changed.");
-      shader.vertexShader = vertexPars + shader.vertexShader
+      shader.vertexShader = vertexPars.replace("PLACES", String(this.places.length)) + shader.vertexShader
         .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares ? "fgSharePlane(position,dmgWall);" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));
           transformed+=dmgWall*(dmgLift<0.?dmgLift*vDmgAmount:dmgLift);
-          vDmgTone=dmgTone;vDmgRimA=dmgRimA;vDmgRimB=dmgRimB;vDmgLook=dmgLook.xyw;vDmgKind=int(dmgLook.z+.5);vDmgFace=normalMatrix*dmgWall;`);
-      shader.fragmentShader = "#define FG_DAMAGE\n" + CloseUp.pars + fragmentPars + (probe ? reflectionGLSL + "\nuniform float dmgShine;\n" : "") + shader.fragmentShader
+          vDmgTone=dmgTone;vDmgRimA=dmgRimA;vDmgRimB=dmgRimB;vDmgLook=dmgLook.xyw;vDmgKind=int(dmgLook.z+.5);vDmgFace=normalMatrix*dmgWall;vDmgGone=dmgGone[int(dmgItem+.5)];`);
+      shader.fragmentShader = `#define FG_DAMAGE\n#define FAR ${far}\n` + CloseUp.pars + fragmentPars + (probe ? reflectionGLSL + "\nuniform float dmgShine;\n" : "") + shader.fragmentShader
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + surface)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal=normalize(normal-dmgSlope.x*closeA-dmgSlope.y*closeB);");
       fine.close.lean(shader);
@@ -259,5 +331,5 @@ void main(){
 }`,
     });
   }
-  dispose() { this.group.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); (m.material as T.Material).dispose(); } }
+  dispose() { this.group.removeFromParent(); for (const { mesh: m } of Object.values(this.meshes)) { m.geometry.dispose(); (m.material as T.Material).dispose(); } }
 }
