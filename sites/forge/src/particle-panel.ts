@@ -320,6 +320,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
     const at = shelf.scrollLeft, fresh = button("New, empty effect", () => { try { say(editor.make("New effect")); } catch (e) { f.refuse((e as Error).message); } });
     fresh.replaceChildren(make("i", "", drawing(icons.plus)), make("span", "", "New"));
     fresh.title = "New, empty effect";
+    fresh.setAttribute("aria-label", fresh.title);
     shelf.replaceChildren(fresh);
     let own = true;
     all.forEach((it, i) => {
@@ -390,7 +391,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
   new ResizeObserver(measure).observe(view);
   addEventListener("resize", measure);
   addEventListener("keydown", (e) => {
-    if (host.hidden) return;
+    if (host.hidden || !tool.shown) return;
     const target = e.composedPath()[0], text = target instanceof HTMLInputElement && !["range", "checkbox", "color"].includes(target.type);
     if (e.key === "Escape") {
       if (text) target.blur(); else tool.close();

@@ -7,6 +7,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
 import { original } from "./catalog.js";
+import { nearest, styleOf } from "./effect-style.js";
 import { offered, type Decal } from "./decal-data.js";
 import { readStamp } from "./appearance-tools.js";
 import { encodeMap } from "./packed-maps.js";
@@ -24,9 +25,6 @@ import {
   defaults,
   bursts,
   behaviors,
-  maxRate,
-  preset,
-  shapes,
   panes,
   glazing,
   lighting,
@@ -102,9 +100,6 @@ export function effectTools(
       const p = s.paint ?? original;
       s.paint = { ...p, effects: { ...p.effects, ...patch } };
     });
-  const recipe = () => ({ ...preset(cur().burst), ...fx.palette.recipes?.[cur().burst] });
-  const update = (patch: Partial<ReturnType<typeof recipe>>) =>
-    tune({ recipes: { ...fx.palette.recipes, [cur().burst]: { ...recipe(), ...patch } } });
   const glass = () => fx.palette.glass ?? glazing;
   const light = () => fx.palette.light ?? lighting;
   const response = () => fx.palette.responses?.[surface] ?? defaults[surface];
@@ -722,28 +717,8 @@ export function effectTools(
     () => cur().kind === "Sound",
   );
   group = "Particles";
-  row(
-    "sound",
-    () => "Recipe audio · " + recipe().sound,
-    () => update({ sound: cycle(sounds, recipe().sound) }),
-    emitter,
-  );
-  slider(
-    "volume",
-    "Recipe volume",
-    () => recipe().volume,
-    (v) => update({ volume: v }),
-    0,
-    100,
-    "%",
-    emitter,
-  );
-  row(
-    "residue",
-    () => "Leave · " + recipe().stain,
-    () => update({ stain: cycle(["None", ...offered] as const, recipe().stain) }),
-    emitter,
-  );
+  const named = () => fx.palette.own?.find((e) => e.id === cur().own)?.name ?? cur().burst;
+  row("edit-effect", () => "Edit " + named() + " ›", () => f.openParticles?.(fx.palette.own?.some((e) => e.id === cur().own) ? cur().own : cur().burst), emitter);
   row(
     "pick-emitter",
     "New emitter",
@@ -758,8 +733,12 @@ export function effectTools(
   );
   row(
     "burst",
-    () => "Recipe · " + cur().burst,
-    () => edit({ burst: cycle(bursts, cur().burst) }),
+    () => "Effect · " + named(),
+    () => {
+      const own = fx.palette.own ?? [], all: Pick<Site, "burst" | "own">[] = [...bursts.map((burst) => ({ burst, own: undefined })), ...own.map((e) => ({ burst: nearest(e), own: e.id }))];
+      const at = all.findIndex((e) => (own.some((o) => o.id === cur().own) ? e.own === cur().own : e.own === undefined && e.burst === cur().burst));
+      return edit(all[(at + 1) % all.length]);
+    },
     emitter,
   );
   row(
@@ -799,7 +778,7 @@ export function effectTools(
     () => page("Place"),
     () => cur().kind === "Paint" && !!(cur().support || cur().studioFace),
   );
-  const attached = () => !!(cur().follow ?? cur().burst === "Fire");
+  const attached = () => !!(cur().follow ?? styleOf(fx.palette, cur()).burns);
   row(
     "follow",
     () => (attached() ? "Follow surfaces" : "Free space"),
@@ -815,7 +794,7 @@ export function effectTools(
     0,
     100,
     " HP/s",
-    () => emitter() && cur().burst === "Fire" && (cur().kind === "Paint" || cur().mode === "Loop"),
+    () => emitter() && styleOf(fx.palette, cur()).burns && (cur().kind === "Paint" || cur().mode === "Loop"),
   );
   slider(
     "growth",
@@ -826,47 +805,6 @@ export function effectTools(
     10000,
     " mm/s",
     () => cur().kind === "Paint",
-  );
-  row(
-    "shape",
-    () => "Source · " + recipe().shape,
-    () => update({ shape: cycle(shapes, recipe().shape) }),
-    emitter,
-  );
-  for (const [k, label, min, max] of [
-    ["rate", "Rate / burst", 1, maxRate],
-    ["life", "Lifetime (ms)", 100, 5000],
-    ["speed", "Speed (mm/s)", 0, 8000],
-    ["spread", "Spread", 0, 100],
-    ["gravity", "Gravity", -16, 16],
-    ["drag", "Drag", 0, 100],
-    ["wind", "Wind response", 0, 100],
-    ["start", "Initial size (mm)", 5, 1200],
-    ["end", "Final size (mm)", 0, 1200],
-    ["opacity", "Opacity", 0, 100],
-    ["seed", "Seed", 0, 255],
-  ] as const)
-    slider(
-      k,
-      label,
-      () => recipe()[k],
-      (v) => update({ [k]: v }),
-      min,
-      max,
-      "",
-      emitter,
-    );
-  color(
-    "start",
-    "Start",
-    () => recipe().tint,
-    (v) => update({ tint: v }),
-  );
-  color(
-    "end",
-    "End",
-    () => recipe().fade,
-    (v) => update({ fade: v }),
   );
   group = "Timeline";
   let tracing = false;
