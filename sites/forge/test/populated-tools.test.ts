@@ -51,7 +51,7 @@ it("keeps intentional bends and explains missing support without changing the sc
     return b.finishDrag();
   };
   const state=b.state;
-  expect(draw).toThrow(/Follow terrain/);
+  expect(draw).toThrow(/Follow the ground/);
   expect(b.state).toBe(state);
   b.follow=false;
   const path=draw().blocks.at(-1)!;
