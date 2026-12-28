@@ -22,7 +22,10 @@ type Source = string | URL | (() => Worker);
 function request(source: Source, id: Member["id"], signal: AbortSignal) {
   return new Promise<ChrFigure | undefined>((resolve, reject) => {
     const worker = typeof source === "function" ? source() : new Worker(source, { type: "module" });
+    let stopped = false;
     const stop = () => {
+      if (stopped) return;
+      stopped = true;
       signal.removeEventListener("abort", cancel);
       worker.onmessage = worker.onerror = worker.onmessageerror = null;
       worker.terminate();
@@ -31,6 +34,8 @@ function request(source: Source, id: Member["id"], signal: AbortSignal) {
       stop();
       resolve(undefined);
     };
+    // A host factory can synchronously end the visit before we subscribe.
+    if (signal.aborted) return cancel();
     signal.addEventListener("abort", cancel);
     worker.onmessage = ({ data }: { data: { result?: ChrFigure; error?: string } }) => {
       stop();
@@ -146,11 +151,11 @@ class Exhibit {
     this.mesh.geometry = this.levels[tier];
   }
 
-  update(distance: number, seconds: number) {
+  update(distanceSquared: number, seconds: number) {
     // Both eyes share the cut. Give each switch a dead band for head motion.
     const near = this.tier === 0 ? 3.3 : 3;
     const far = this.tier === 2 ? 8 : 8.6;
-    this.setTier(distance < near ? 0 : distance < far ? 1 : 2);
+    this.setTier(distanceSquared < near * near ? 0 : distanceSquared < far * far ? 1 : 2);
     const t = seconds + this.slot * 2.4;
     this.head.rotation.y = 0.085 * Math.sin(1.2 * t);
     if (this.canine) this.tail.rotation.y = 0.24 * Math.sin(3.6 * t);
@@ -167,6 +172,22 @@ class Exhibit {
   }
 }
 
+// A view can be superseded while its worker is still useful to the next view.
+class Selection {
+  resolve!: (loaded: boolean) => void;
+  reject!: (error: unknown) => void;
+  readonly done = new Promise<boolean>((resolve, reject) => {
+    this.resolve = resolve;
+    this.reject = reject;
+  });
+
+  constructor(readonly view: FigureView) {}
+
+  wants(id: Member["id"]) {
+    return this.view === "all" || this.view === id;
+  }
+}
+
 // Anchor the parent at floor level, with local -Z pointing into the gallery.
 // One instance per visit. The host owns the frame loop and selection UI.
 export class FigureGallery {
@@ -174,7 +195,11 @@ export class FigureGallery {
   private readonly exhibits = new Map<Member["id"], Exhibit>();
   private readonly centre = new T.Vector3();
   private material?: T.MeshPhongMaterial;
-  private current?: { view: FigureView; controller: AbortController; done: Promise<boolean> };
+  private current?: Selection;
+  private pending?: { id: Member["id"]; controller: AbortController };
+  private settle?: ReturnType<typeof setTimeout>;
+  private eye?: T.Vector3;
+  private seconds = 0;
   private closed = false;
 
   constructor(parent: T.Object3D, private readonly source: Source) {
@@ -187,49 +212,97 @@ export class FigureGallery {
     if (this.closed) return Promise.resolve(false);
     if (this.current?.view === view) return this.current.done;
     if (view !== "all" && !figureCast.some((m) => m.id === view)) return Promise.reject(Error("Unknown figure"));
-    this.current?.controller.abort();
-    const controller = new AbortController();
-    const done = this.load(view, controller.signal).catch((error) => {
-      if (controller.signal.aborted) return false;
-      this.current = undefined;
-      throw error;
-    });
-    this.current = { view, controller, done };
-    return done;
-  }
-
-  private async load(view: FigureView, signal: AbortSignal) {
+    this.current?.resolve(false);
+    const selection = new Selection(view);
+    this.current = selection;
+    if (this.pending && !selection.wants(this.pending.id)) this.pending.controller.abort();
     for (const [id, exhibit] of this.exhibits) {
-      if (view === "all" || id === view) exhibit.place(view !== "all");
+      if (selection.wants(id)) this.place(exhibit, view !== "all");
       else {
-        exhibit.dispose();
         this.exhibits.delete(id);
+        exhibit.dispose();
       }
     }
-    for (const member of figureCast) {
-      if (signal.aborted) return false;
-      if ((view !== "all" && view !== member.id) || this.exhibits.has(member.id)) continue;
-      const figure = await request(this.source, member.id, signal);
-      if (!figure || signal.aborted) return false;
-      this.material ??= paint(figure);
-      const exhibit = new Exhibit(member, figure, this.material);
-      exhibit.place(view !== "all");
-      this.exhibits.set(member.id, exhibit);
-      this.root.add(exhibit.mesh);
+    // A cancelled job resumes fill on its next microtask. Let it pick the
+    // latest selection instead of starting a worker for every intervening tap.
+    if (!this.pending) void this.fill();
+    return selection.done;
+  }
+
+  private clearDelay() {
+    if (this.settle === undefined) return;
+    clearTimeout(this.settle);
+    this.settle = undefined;
+  }
+
+  private async fill() {
+    let interrupted = 0;
+    while (this.current) {
+      const selection = this.current;
+      const member = figureCast.find(m => selection.wants(m.id) && !this.exhibits.has(m.id));
+      if (!member) {
+        this.clearDelay();
+        selection.resolve(true);
+        return;
+      }
+      // The first change is immediate. After two abandoned builds in a
+      // row, let the selector settle instead of creating a worker per frame.
+      if (this.settle !== undefined || interrupted >= 2) {
+        this.clearDelay();
+        this.settle = setTimeout(() => {
+          this.settle = undefined;
+          void this.fill();
+        }, 80);
+        return;
+      }
+      const controller = new AbortController();
+      this.pending = { id: member.id, controller };
+      try {
+        const figure = await request(this.source, member.id, controller.signal);
+        if (!figure || controller.signal.aborted || !this.current) continue;
+        this.material ??= paint(figure);
+        const exhibit = new Exhibit(member, figure, this.material);
+        this.place(exhibit, this.current.view !== "all");
+        this.exhibits.set(member.id, exhibit);
+        this.root.add(exhibit.mesh);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          this.current?.reject(error);
+          this.current = undefined;
+        }
+      } finally {
+        interrupted = controller.signal.aborted ? interrupted + 1 : 0;
+        this.pending = undefined;
+      }
     }
-    return true;
+  }
+
+  private place(exhibit: Exhibit, solo: boolean) {
+    exhibit.place(solo);
+    // A reply can arrive between the host's update and first draw. Pick
+    // the cut here too, before the renderer uploads any vertex buffers.
+    if (this.eye) {
+      this.root.updateWorldMatrix(true, false);
+      this.sample(exhibit, this.eye);
+    }
+  }
+
+  private sample(exhibit: Exhibit, eye: T.Vector3) {
+    const p = this.centre.copy(exhibit.mesh.position);
+    p.y += exhibit.mesh.boundingSphere!.center.y;
+    p.applyMatrix4(this.root.matrixWorld);
+    exhibit.update(p.distanceToSquared(eye), this.seconds);
   }
 
   // World-space centre eye in metres and elapsed time in seconds.
   update(eye: T.Vector3Like, seconds: number) {
+    if (this.closed) return;
+    this.eye ??= new T.Vector3();
+    this.eye.copy(eye);
+    this.seconds = seconds;
     if (!this.exhibits.size) return;
     this.root.updateWorldMatrix(true, false);
-    for (const exhibit of this.exhibits.values()) {
-      const p = this.centre.copy(exhibit.mesh.position);
-      p.y += exhibit.mesh.boundingSphere!.center.y;
-      p.applyMatrix4(this.root.matrixWorld);
-      exhibit.update(Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), seconds);
-    }
+    for (const exhibit of this.exhibits.values()) this.sample(exhibit, this.eye);
   }
 
   // Diagnostics for the tour. Counts submitted by the gallery before culling.
@@ -250,7 +323,9 @@ export class FigureGallery {
   dispose() {
     if (this.closed) return;
     this.closed = true;
-    this.current?.controller.abort();
+    this.clearDelay();
+    this.pending?.controller.abort();
+    this.current?.resolve(false);
     this.current = undefined;
     this.root.removeFromParent();
     for (const exhibit of this.exhibits.values()) exhibit.dispose();
