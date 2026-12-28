@@ -42,6 +42,7 @@ import type { AskWords } from "./menu-press.js";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine, SAID_MORE } from "./said-line.js";
+import { worldSigner } from "./ui/identity.js";
 import { VR_ASKS_TAB } from "./ui/row-now.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
@@ -65,7 +66,7 @@ export interface XrConsole {
   readonly open: boolean;
   /** The section it shows while open (its id: "your-look", say), or "" while it is put away. */
   readonly section: string;
-  /** Which menu is up, BitPortal's or the world's, and on which section; "" while it is put away (menu-aim.ts). */
+  /** Which menu is up, BitPortal's or the world's, on which section, and which question of BitLogin's; "" while it is put away (menu-aim.ts). */
   readonly onPage: string;
   setOpen(open: boolean): void;
   /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
@@ -611,7 +612,10 @@ export function createConsole(
       return open ? sm.section : "";
     },
     get onPage() {
-      return open ? `${controls.menuOf}:${sm.section}` : "";
+      if (!open) return "";
+      // BitLogin's questions share one tab and its buttons: each question is a page of its own.
+      const asked = sm.section === VR_ASKS_TAB ? (worldSigner().confirming?.confirm ?? "") : "";
+      return `${controls.menuOf}:${sm.section}:${asked}`;
     },
     get saying() {
       return said.showing;

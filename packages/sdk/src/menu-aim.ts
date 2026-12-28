@@ -181,7 +181,10 @@ export interface AimedMenus {
   console?: Aimable;
   /** The panels, with their keyboard and library (panels.ts). */
   panels?: Aimable & { keyboard: { pick(raycaster: THREE.Raycaster): string | null } & Partial<Pick<Keyboard, "aim" | "down" | "up" | "drop">> };
-  /** Panels of the page's own that are up: a palette, a cockpit's dash. Before the kit's hanging panels, behind its menu. */
+  /**
+   * Panels of the page's own that are up: a palette, a cockpit's dash. Before the kit's hanging panels, behind its menu.
+   * The same object for a panel each time: a new one is a panel that has just come (`MenuAim.up`).
+   */
   own?: () => readonly Aimable[];
   /** True while only the keyboard may be pointed at (one docked over a menu being typed into). */
   typing?: () => boolean;
@@ -293,8 +296,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const at = new THREE.Vector3();
   const toward = new THREE.Vector3();
   const wasDown = new Set<number>();
-  /** What stood there to press as each hand's trigger went down: the menu's page, and every button. */
-  const pulls = new Map<number, { page: string; buttons: Set<string> }>();
+  /** What stood there to press as each hand's trigger went down: of each menu and panel, its page and its buttons. */
+  const pulls = new Map<number, Map<Aimable, { page: string; buttons: Set<string> }>>();
   const places: HandFound[] = [];
   /** Whether a tool of another's has the hands (`holdHands`): only the menu, its arch and the card are this one's then. */
   const resting = () => !!handsHeldBy && handsHeldBy !== made;
@@ -302,14 +305,23 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const through: THREE.Vector3[] = [];
   let throughs = 0;
 
-  const boards = (): PressBoard[] => {
+  /** Whose boards can be pressed now, the front one first. The panels may come twice: their keyboard, and what hangs. */
+  const layers = (): [Aimable, PressBoard[]][] => {
     const card = o.crossing?.boards() ?? [];
-    if (card.length) return card;
+    if (card.length) return [[o.crossing!, card]];
     const panels = o.panels?.boards() ?? [];
     // The keyboard's come first of the panels', and is before the menu; what hangs is behind it.
     const keys = panels.filter((b) => b.boxes[0]?.id.startsWith("kb:"));
-    return o.typing?.() ? keys : [...keys, ...(o.console?.boards() ?? []), ...(o.own?.() ?? []).flatMap((k) => k.boards()), ...panels.filter((b) => !keys.includes(b))];
+    const all: [Aimable, PressBoard[]][] = keys.length ? [[o.panels!, keys]] : [];
+    if (o.typing?.()) return all;
+    if (o.console) all.push([o.console, o.console.boards()]);
+    for (const own of o.own?.() ?? []) all.push([own, own.boards()]);
+    if (o.panels) all.push([o.panels, panels.filter((b) => !keys.includes(b))]);
+    return all;
   };
+  const boards = (): PressBoard[] => layers().flatMap(([, b]) => b);
+  /** Which of them that is. */
+  const whoseIs = (on: MenuOn): Aimable | undefined => (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels);
   const ask = (raycaster: THREE.Raycaster): Omit<MenuOn, "button"> | null => {
     const card = o.crossing?.pick(raycaster);
     if (card) return { of: "card", id: card };
@@ -502,7 +514,13 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       return on?.id === SAID_MORE && through.some((at, i) => i < throughs && at.distanceToSquared(raycaster.ray.origin) < 0.01) ? null : on;
     },
     down(raycaster, hand) {
-      pulls.set(hand, { page: o.console?.onPage ?? "", buttons: new Set(boards().flatMap((b) => b.boxes.map((x) => x.id))) });
+      const there = new Map<Aimable, { page: string; buttons: Set<string> }>();
+      for (const [who, its] of layers()) {
+        const known = there.get(who) ?? { page: who.onPage ?? "", buttons: new Set<string>() };
+        for (const b of its) for (const box of b.boxes) known.buttons.add(box.id);
+        there.set(who, known);
+      }
+      pulls.set(hand, there);
       const kb = board();
       const key = kb?.down ? keyAtHand(raycaster) : null;
       if (!key) return false;
@@ -515,14 +533,17 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       if (board()?.up?.(keyAtHand(raycaster), hand)) return true;
       const on = began && made.pick(raycaster);
       if (!on?.button) return false;
-      return !began!.buttons.has(on.id) || (on.of === "menu" && on.id !== SAID_MORE && began!.page !== (o.console?.onPage ?? ""));
+      const who = whoseIs(on);
+      const was = who && began!.get(who);
+      // The word More is a line's, not a page's.
+      return !was?.buttons.has(on.id) || (on.id !== SAID_MORE && was.page !== (who!.onPage ?? ""));
     },
     drop(hand) {
       pulls.delete(hand);
       board()?.drop?.(hand);
     },
     press(on) {
-      (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels)?.press(on.id);
+      whoseIs(on)?.press(on.id);
     },
     boards,
     update(dt, camera, given, frame) {

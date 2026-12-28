@@ -135,6 +135,52 @@ describe("a pull that began before", () => {
   });
 });
 
+describe("a panel of the page's own", () => {
+  const panel = (id: string, up: () => boolean, pressed: string[], page?: () => string): Aimable => {
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+    plate.position.set(0, 1.6, -3);
+    plate.updateMatrixWorld(true);
+    return {
+      pick: (ray) => (up() && ray.intersectObject(plate, false).length ? "ok" : null),
+      aim() {},
+      press: () => pressed.push(id),
+      boards: () => (up() ? [{ surface: plate, width: 1, height: 1, boxes: [{ id: "ok", x: 0, y: 0, w: 1, h: 1 }], menu: false }] : []),
+      get onPage() {
+        return page?.();
+      },
+    };
+  };
+  const ray = () => new THREE.Raycaster(new THREE.Vector3(0, 1.6, -1), new THREE.Vector3(0, 0, -1));
+
+  it("that says it is on another page takes nothing from a pull on the page before", async () => {
+    let page = "wares";
+    const pressed: string[] = [];
+    const mine = panel("mine", () => true, pressed, () => page);
+    const r = room(() => [mine]);
+    r.aim.down(ray(), 0);
+    page = "till";
+    await r.release(ray(), 0);
+    expect(pressed).toEqual([]);
+    r.aim.down(ray(), 0);
+    await r.release(ray(), 0);
+    expect(pressed).toEqual(["mine"]);
+  });
+
+  it("in another's place takes nothing from a pull on that one, though their buttons are called alike", async () => {
+    let first = true;
+    const pressed: string[] = [];
+    const [one, two] = [panel("one", () => first, pressed), panel("two", () => !first, pressed)];
+    const r = room(() => [one, two]);
+    r.aim.down(ray(), 0);
+    first = false;
+    await r.release(ray(), 0);
+    expect(pressed).toEqual([]);
+    r.aim.down(ray(), 0);
+    await r.release(ray(), 0);
+    expect(pressed).toEqual(["two"]);
+  });
+});
+
 describe("a menu just opened", () => {
   it("takes no ray before it has its place, and every one from its first frame on", async () => {
     const r = room();

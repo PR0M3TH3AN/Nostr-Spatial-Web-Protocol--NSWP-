@@ -6,9 +6,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **In a headset, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/menu-aim.ts`, `console.ts`). A menu that
   came up while a trigger or a pinch was held, another page of it, a list a world put in its place, or a panel that has just come takes nothing from that
-  release. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first
+  release. Nor does a question of BitLogin's that came in another's place. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first
   frame, when it stands in its place. Nothing to do for a world on the kit's page. A page of its own that asks `menus.down` and `menus.up` has it too.
-  A menu of its own with several pages can say which is up (`Aimable.onPage`).
+  A menu or panel of its own with several pages can say which is up (`Aimable.onPage`), and hands over the same object each time.
 
 - **Forge tunnel sculpting.** Fast successive cuts reuse the existing ground while earlier edits finish. Workers reuse brush calculations across stacked blocks and skip unreachable heights when checking shores and plant roots. Interrupted preloads can resume while the brush rests. Preloading stays switched off.
 
