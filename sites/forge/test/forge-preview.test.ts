@@ -26,7 +26,7 @@ import {assetId} from "../src/studio-assets.js";
 import {furnitureTitle} from "../src/furniture-labels.js";
 
 beforeEach(()=>{roomFittings.open=faceCuts.open=true;});
-afterEach(()=>{roomFittings.open=faceCuts.open=false;vi.unstubAllGlobals();vi.useRealTimers();});
+afterEach(()=>{roomFittings.open=false;vi.unstubAllGlobals();vi.useRealTimers();});
 it("refuses sign-in, remote actions, writes and relay connections before transport",async()=>{
   const fetch=vi.fn(),run=vi.fn(()=>true),add=vi.fn();
   const w={fetch,WebSocket:vi.fn(),XMLHttpRequest:vi.fn(),open:vi.fn()};

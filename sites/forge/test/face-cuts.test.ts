@@ -1,7 +1,6 @@
 import {expect,it} from "vitest";
 import {Group,Scene,Vector3,MeshBasicMaterial} from "three";
 import {Blockout} from "../src/blockout.js";
-import {faceCuts} from "../src/new-kinds.js";
 import {rectangle,putCut} from "../src/face-pen.js";
 import {type FaceCut} from "../src/voxel/face-cuts.js";
 import {layout,studio,type Block} from "../src/voxel/studio.js";
@@ -17,9 +16,10 @@ function build(...cuts:FaceCut[]){
   b.apply(state({cuts}));return b;
 }
 
-it("reads 32 while the normal authoring switch stays closed",async()=>{
-  expect(faceCuts.open).toBe(false);
-  expect(()=>putCut(room(),cut())).toThrow();
+it("a drawn shape is saved as 32 and read back the same",async()=>{
+  const drawn=room();
+  putCut(drawn,cut());
+  expect(drawn.cuts).toEqual([cut()]);
   const r=normalize({seed:8,studio:state({cuts:[cut()]})});
   expect(r.format).toBe(32);
   const bytes=await pack(new TextEncoder().encode(recipeText(r)));

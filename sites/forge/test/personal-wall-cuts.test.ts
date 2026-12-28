@@ -14,7 +14,6 @@ import { memory } from "./device-memory.js";
 
 // Only the switches of --face-cuts. Import the real editor with the other writers closed.
 vi.hoisted(() => {
-  vi.stubGlobal("__faceCuts", true);
   for (const key of ["__roomFittings", "__store", "__forgePreview", "__questTour"]) vi.stubGlobal(key, false);
 });
 afterEach(() => vi.restoreAllMocks());

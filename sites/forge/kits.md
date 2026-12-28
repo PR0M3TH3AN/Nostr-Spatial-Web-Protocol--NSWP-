@@ -299,16 +299,16 @@ An invited builder uses the same room edits in `build`. For example, the followi
 
 Widths, heights and offsets are metres. Use `in`, `out` or `both` on walls. A traced edge starts at zero in a request. Omit the side for `floor` and `ceiling`. Use `reset: true` or `lineUp: true` alone with the face and side. The list runs in order. Ask `kinds` for finish names and `look` for the saved result.
 
-## Draw on an inside face · local trial
+## Draw on an inside face
 
-The standard Forge reads format 31. Only a build made with `node sites/forge/build.mjs --face-cuts` offers drawing. It goes into `.shots/forge-cuts` separately. In that build try `?example=cabin-cuts` or `?example=bunker-cuts`.
+To cut a doorway: draw a rectangle on a wall down to the floor, then drag down until the line says **through**. Visitors can walk through it. Worlds that use this are saved as format 32. Try `?example=cabin-cuts` or `?example=bunker-cuts`.
 
-1. Select a rectangular room without a loft. In **Draw & pull** press **Rectangle** or **Outline**. Close the panel for more space.
+1. Select a rectangular room without a loft. In **Draw and pull** press **Rectangle** or **Outline**. Close the panel for more space.
 2. Drag on an inside wall, floor or ceiling and release. **Outline** follows a stepped path with right-angle corners. The line closes when you release. The outline snaps to the middle, edges and grid, using 10 cm subdivisions on coarse grids.
 3. Drag again along the projected direction of the shape. Up also pulls a ledge into the room. Down makes a recess and stops at the far side for an opening. Watch the dimensions and depth. Release once to keep the whole edit. Escape cancels. Releasing outside the face cancels the first outline. During the pull you can continue beyond the wall and release over the panel to cancel.
 4. Keep clear of windows, entrances, other outlines and the thickness of the adjoining walls. An edit that shortens the wall past an outline is refused. A hole in a floor leaves the underlying terrain alone. Through cuts overhead require a flat roof.
 
-5. Press a finished shape, including the empty space of a passage. Amber shows a cut. Mint shows a projection. Drag the centre to move it on the face or drag near one edge to resize it. **Surfaces → Draw & pull → Pull again** changes the depth. **Delete shape** or the toolbar bin removes just that shape. Undo reverses one edit.
+5. Press a finished shape, including the empty space of a passage. Amber shows a cut. Mint shows a projection. Drag the centre to move it on the face or drag near one edge to resize it. **Surfaces → Draw and pull → Pull again** changes the depth. **Delete shape** or the toolbar bin removes just that shape. Undo reverses one edit.
 
 Each room may have 12 outlines with 4 to 24 corners, within the existing 80-part limit. Each entry in `cuts` holds `on`, `points` and signed `depth` in integer millimetres. Wall points follow increasing local X or Z, then height above the floor. Horizontal points follow X and Z. Both start at the room's low corner. Positive depth projects into the room. Trial builders append outlines with the same fields in metres in a room's `set`. Finish requests also take an optional `color` such as `"#75818b"`.
 
