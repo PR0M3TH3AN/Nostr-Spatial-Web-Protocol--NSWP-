@@ -43,7 +43,8 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
       recipe: checked(await response.json()),
       ...(id === "guard" ? {
         // Live, baked or no lamp shadows, to compare in the headset too.
-        async enter(kit: WorldKit, forge: Forge) { shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
+        async enter(kit: WorldKit, forge: Forge) {
+          if (!forge.blockout.placeLit) shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
           // And the evening light: flicker, beams and dust, off until somebody switches it on.
           mood = (await import("./room-atmosphere-stop.js")).atmosphereRows(kit, forge);
         },

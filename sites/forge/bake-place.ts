@@ -2,7 +2,7 @@
 //   node --import tsx sites/forge/bake-place.ts
 // Run it again after a change to the place, its lamps or the way light is worked out. The page checks that the light was
 // made of the place it has (place-file.ts), and without one it draws the lamps as elsewhere.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";

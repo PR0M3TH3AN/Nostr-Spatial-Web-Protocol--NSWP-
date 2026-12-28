@@ -65,6 +65,15 @@ export function apart(flat: Flat): Flat[] {
   return groups.map(g => ({ dir: flat.dir, faces: flat.faces.filter(f => g.faces.includes(f)) }));
 }
 
+/** And further under a cover whatever is nearest along a row or a column: a seam between two boxes can show a pixel of it. */
+function spread(d: Uint8Array, w: number, h: number) {
+  const copy = (k: number, from: number) => { d[4 * k] = d[4 * from]!; d[4 * k + 1] = d[4 * from + 1]!; d[4 * k + 2] = d[4 * from + 2]!; d[4 * k + 3] = d[4 * from + 3]!; };
+  // A sample that light was worked out for is never quite 0.
+  const none = (k: number) => !d[4 * k] && !d[4 * k + 1] && !d[4 * k + 2];
+  for (let k = 0; k < w * h; k++) if (none(k)) { if (k % w && !none(k - 1)) copy(k, k - 1); else if (k >= w && !none(k - w)) copy(k, k - w); }
+  for (let k = w * h - 1; k >= 0; k--) if (none(k)) { if (k % w < w - 1 && !none(k + 1)) copy(k, k + 1); else if (k < w * (h - 1) && !none(k + w)) copy(k, k + w); }
+}
+
 export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   const began = performance.now(), room = job.rooms[index]!, { min, max, pitch } = room, moods = job.moods.length;
   const building = roomBoxes(job.boxes), coloured = roomBoxes(job.boxes, job.colors);
@@ -223,7 +232,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
     const light = job.moods.map(() => new Uint8Array(4 * w * h));
     for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) if (open[k]) { place(i, j, -1); finish(total, k, n, light); }
     // What a cover hides is read only by a blend at its edge. Give it the mean of what is open around it, three samples deep.
-    light.forEach(d => dilate(d, open, w, h));
+    light.forEach(d => { dilate(d, open, w, h); spread(d, w, h); });
     sheets.push({ dir: flat.dir, offsets, w, h, u0, v0, light });
   }
 

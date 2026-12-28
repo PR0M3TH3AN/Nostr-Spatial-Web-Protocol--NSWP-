@@ -88,9 +88,19 @@ export class RoomAtmosphere {
   private readonly unhook: () => void;
   private readonly built = new Map<{ power: number }, number>();
   /** Whether the lamps are drawn with the new shadows (room-mask.ts, room-near.ts): then they do more of the work here. */
-  get baked() { return this.rooms.sharp && this.rooms.mask.ready; }
+  get baked() { return this.rooms.place.ready || (this.rooms.sharp && this.rooms.mask.ready); }
   /** False while a lamp was just turned up or down and its light on the walls is being put together again, about a second. */
-  get settled() { return !this.rooms.sharp || this.rooms.mask.lighted; }
+  get settled() { return this.rooms.place.ready ? this.rooms.place.mood === this.mood : !this.rooms.sharp || this.rooms.mask.lighted; }
+  /** Of the two finished pictures of the bunker's light, the one that the switches ask for. */
+  private get mood() { return this.setup.lamps === "evening" ? "evening" : "built"; }
+  private fetching = false;
+  /** With the light finished ahead of time an evening is another picture. The one there is stays until the other has come, and then they change places between two frames. */
+  private turn(place: Blockout["coatings"]["shade"]["rooms"]["place"]) {
+    const { mood } = this;
+    if (place.mood === mood || place.show(mood) || this.fetching) return;
+    this.fetching = true;
+    void import("./place-load.js").then(l => l.loadPlace("guard", mood)).then(file => { place.add(file); this.fetching = false; }, () => {});
+  }
   /**
    * The evening turns the room's lamps down in the drawing itself, so that the light they throw back from the walls goes
    * down with them. That is worked out once, beside the page. Flicker is quicker than that, and only touches the lamps.
@@ -120,11 +130,14 @@ export class RoomAtmosphere {
   frame(eye: T.Vector3, still = false, seconds = sharedClock()) {
     const s = this.setup, evening = s.lamps === "evening";
     const baked = this.baked, tube = s.tube !== "off", desk = tube || s.deskLamp, lamps = `${evening} ${baked} ${desk}`;
-    if (this.dimmed !== lamps) { this.dimmed = lamps; this.dim(evening, baked, desk); }
+    const { place } = this.rooms;
+    if (place.ready) this.turn(place);
+    else if (this.dimmed !== lamps) { this.dimmed = lamps; this.dim(evening, baked, desk); }
     this.widen(tube && !baked);
     // From another room there is nothing of this to see, and nothing to pay.
     this.root.visible = ROOM.distanceToPoint(eye) < 9;
     this.level = still ? 1 : flickerLevel(s.flicker, seconds, s.comfort, s.typed);
+    if (place.ready) place.level(BULB_AT, this.level);
     this.b.roomLamps.forEach((lamp, i) => {
       if (this.b.roomOwners[i]! >= 0 && lamp.position.distanceTo(BULB_AT) < .3) this.levels.set(lamp, this.level * (evening && !baked ? MAIN / FILL : 1));
     });
@@ -147,7 +160,8 @@ export class RoomAtmosphere {
   static show(camera: T.Camera) { camera.layers.enable(LIGHT_LAYER); }
   dispose() {
     this.unhook();
-    this.dim(false);
+    if (this.rooms.place.ready) { this.rooms.place.show("built"); this.rooms.place.level(BULB_AT, 1); }
+    else this.dim(false);
     this.widen(false);
     for (const { beam, pool } of [this.tube, this.spot, this.window]) { beam.dispose(); pool.dispose(); }
     this.bulb.dispose(); this.can.dispose();

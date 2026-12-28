@@ -134,7 +134,7 @@ export function atmosphereRows(kit: WorldKit, forge: Forge) {
     { id: "fg-evening", section, label: "Evening atmosphere", on: () => stop.on, hidden: () => stop.timing, act: () => {
       stop.on = !stop.on;
       // It is made for the new lamp shadows. Whoever then chooses others in the rows above keeps them.
-      if (stop.on && !asked) { asked = true; setLampShadows(rooms, "new"); if (drawnShadows(rooms) !== "new") kit.controls.say("The new shadows take up to a minute the first time. Until then the light is simpler."); }
+      if (stop.on && !asked && !rooms.place.ready) { asked = true; setLampShadows(rooms, "new"); if (drawnShadows(rooms) !== "new") kit.controls.say("The new shadows take up to a minute the first time. Until then the light is simpler."); }
     } },
     choice("flicker", () => "Bulb · " + flickerNames[s.flicker], () => { s.flicker = next(flickers, s.flicker); }),
     choice("typed", () => "Flicker pattern", (typed?: string) => {

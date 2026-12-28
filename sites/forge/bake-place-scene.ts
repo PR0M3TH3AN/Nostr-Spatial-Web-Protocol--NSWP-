@@ -1,17 +1,23 @@
 // The guard tour's place, set up as the page does it but without a screen, for bake-place.ts and its check.
-import { readFileSync } from "node:fs";
 import * as T from "three";
 import { lighting } from "./src/fx-data.js";
 import { eveningMood } from "./src/place-moods.js";
 import { asBuilt, placeJob } from "./src/place-job.js";
 
-export async function guardScene(recipePath = new URL("./dist/tour-guard.json", import.meta.url)) {
+/** The recipe as the tour's build makes it (quest-rooms.mjs). */
+async function guardRecipe() {
+  const { roomFittings, faceCuts } = await import("./src/new-kinds.js"), { previewLevel } = await import("./src/preview-levels.js"), was = [roomFittings.open, faceCuts.open] as const;
+  roomFittings.open = faceCuts.open = true;
+  try { return JSON.parse(JSON.stringify(await previewLevel("bunker"))); } finally { [roomFittings.open, faceCuts.open] = was; }
+}
+
+export async function guardScene() {
   const page = globalThis as Record<string, unknown>, blank = { style: {}, addEventListener() {}, getContext: () => null };
   page.__questTour = true;
-  page.location ??= { pathname: "/", search: "?tour=guard", href: "https://forge.invalid/?tour=guard" };
+  if (!(page.location as { search?: string } | undefined)?.search) page.location = { pathname: "/", search: "?tour=guard", href: "https://forge.invalid/?tour=guard" };
   page.document ??= { baseURI: "file:///", createElement: () => blank, createElementNS: () => blank };
   const { Blockout, groundMaterial } = await import("./src/blockout.js"), { PlacedModels } = await import("./src/studio-instances.js"), { checked } = await import("./src/library.js");
-  const studio = checked(JSON.parse(readFileSync(recipePath, "utf8"))).studio!, scene = new T.Scene(), model = new T.Group();
+  const studio = checked(await guardRecipe()).studio!, scene = new T.Scene(), model = new T.Group();
   scene.add(model);
   const b = new Blockout(scene, model, groundMaterial() as ConstructorParameters<typeof Blockout>[2]), models = new PlacedModels(model);
   b.apply(studio);
