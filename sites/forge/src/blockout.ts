@@ -241,6 +241,7 @@ export class Blockout {
   get roomSun() { return this.sun; }
   get roomFill(){ return this.fill; }
   get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
+  primeRoomDepth(){this.near.primeRoomDepth();}
   captureObjects(){return [this.boxes,this.near.mesh,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();

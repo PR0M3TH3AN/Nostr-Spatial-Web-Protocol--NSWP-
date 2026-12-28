@@ -95,16 +95,18 @@ const limit=128;
 // Three's instance and target textures would cost two more vertex samplers.
 // The staged build supplies three small attributes instead. Keep axial normals
 // for the wall pattern and match the old inverse-transpose bevel normals.
-function edgeProgram(m:T.Material){
+function edgeProgram(m:T.Material,depth=false){
   const compile=m.onBeforeCompile,key=m.customProgramCacheKey;
   m.customProgramCacheKey=function(){return key.call(this)+"-edges";};
   m.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
+    const size="vec3 edgeSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));";
     shader.vertexShader="attribute vec3 edgeNormal,edgeInset,edgeRadius;\n"+shader.vertexShader
-      .replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
-        vec3 edgeSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      .replace("#include <beginnormal_vertex>",depth?"":`#include <beginnormal_vertex>
+        ${size}
         objectNormal=edgeNormal*edgeSize;`)
       .replace("#include <morphtarget_vertex>",`
+        ${depth?size:""}
         float endRadius=position.x<0.?edgeRadius.y:edgeRadius.z;
         vec3 wallAxis=abs(edgeInset.x)>.5?vec3(1.,0.,0.):vec3(0.,0.,1.);
         transformed+=edgeInset*(edgeRadius.x+wallAxis*endRadius)/edgeSize;`);
@@ -137,6 +139,35 @@ export class NearShapes{
       m.geometry.setAttribute(name,a);
       this.lanes.push(a);
     }
+  }
+  // Prime depth for the visitor before shading either opaque batch. Keep
+  // colour order intact at coincident seams. Both batches use their current
+  // instance data, including door motion and bevel changes on this frame.
+  private primed=false;
+  primeRoomDepth(){
+    const {boxes,mesh}=this, surface=boxes.material, bevel=mesh.material;
+    if(this.primed || !this.radii || !(surface instanceof T.MeshLambertMaterial) || !(bevel instanceof T.MeshLambertMaterial))return;
+    this.primed=true;
+    const flat=new T.MeshDepthMaterial({colorWrite:false});
+    const rounded=new T.MeshDepthMaterial({colorWrite:false});
+    edgeProgram(rounded,true);
+    const whole={start:0,count:Infinity,materialIndex:0};
+    const before=surface.onBeforeRender;
+    surface.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
+      before.call(this,renderer,scene,camera,geometry,object,group);
+      if(object!==boxes || this.wireframe || this.transparent || !this.depthWrite || scene.overrideMaterial)return;
+      const target=renderer.getRenderTarget() as {isXRRenderTarget?:boolean}|null;
+      if(target && !target.isXRRenderTarget)return;
+      // Three has already prepared the box matrices for this eye. The
+      // close batch normally draws later, so prepare its view matrix here.
+      if(mesh.visible && mesh.count && mesh.layers.test(camera.layers) && mesh.parent===boxes.parent &&
+         mesh.material===bevel && bevel.visible && !bevel.wireframe && !bevel.transparent && bevel.depthWrite){
+        mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld);
+        renderer.renderBufferDirect(camera,scene,mesh.geometry,rounded,mesh,whole);
+      }
+      if(boxes.count)renderer.renderBufferDirect(camera,scene,geometry,flat,boxes,whole);
+    };
+    surface.addEventListener("dispose",()=>{flat.dispose();rounded.dispose();});
   }
   restore(){
     this.boxes.count+=this.mesh.count;
