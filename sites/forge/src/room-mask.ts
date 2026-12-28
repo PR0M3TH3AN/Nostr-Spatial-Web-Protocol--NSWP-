@@ -48,7 +48,7 @@ void fgSharePlane(vec3 p,vec3 n){
   fgShareA=vec4(ivec4(fgShareZ+256*of.x+of.y,of.z,256*at.x+at.y,256*at.z+at.w));
   fgShareB=vec4(ivec4(256*from.x+from.y-32768,256*from.z+from.w-32768,256*size.x+size.y,256*size.z+size.w));
 }
-void fgSharePiece(vec3 origin){
+void fgSharePiece(vec3 origin,vec3 p,vec3 n){
   fgShareK=-1;fgShareA=fgShareB=vec4(0.);
   if(!fgShareOn)return;
   for(int i=0;i<${shareModels};i++)if(fgShareOf[i].w>0. && distance(origin,fgShareOf[i].xyz)<.002){

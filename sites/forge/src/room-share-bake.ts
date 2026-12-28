@@ -177,7 +177,7 @@ type Rect = [number, number, number, number];
 type Flat = { dir: number; faces: { offset: number; rect: Rect }[] };
 
 /** The faces of boxes that stand along the axes, by the plane they lie in and the way they look: +x -x +y -y +z -z. */
-function planes(boxes: Float32Array, min: RoomXYZ, max: RoomXYZ) {
+export function planes(boxes: Float32Array, min: RoomXYZ, max: RoomXYZ) {
   const faces: { offset: number; rect: Rect }[][] = [[], [], [], [], [], []], square: { lo: number[]; hi: number[] }[] = [];
   for (let i = 0; i < boxes.length; i += roomStride) {
     const c = Math.abs(boxes[i + 6]!), s = Math.abs(boxes[i + 7]!);

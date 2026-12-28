@@ -57,6 +57,11 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
         // Use the visitor's switches, not the measurement overrides. Fine
         // surfaces already respond to the headset frame budget in Forge.
         const rooms = forge.blockout.coatings.shade.rooms;
+        // The light comes with the room. It is there before the first frame, so nothing about it changes as one walks in.
+        if (id === "guard" && (await import("./room-light.js")).roomPlace) {
+          rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", "built"));
+          forge.blockout.placeLit = rooms.place.show("built");
+        }
         rooms.enabled = rooms.bounce = true;
         // A moving cubemap can re-render the whole room. Let the visitor
         // choose live reflections from Travel without disabling daylight.
