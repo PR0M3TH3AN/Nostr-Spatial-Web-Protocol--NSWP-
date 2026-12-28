@@ -210,11 +210,13 @@ const parts = {
     await press(p, "by-itself");
     await until(() => said(p), (s) => ALL.test(s?.line ?? ""), 60_000);
     say("     after the yes:", JSON.stringify(await said(p)), "· records", records());
-    for (let n = 2; n < 6; n++) { await build(p, n); await p.waitForTimeout(4000); }
+    // The welcome card comes once, after a first sign-in, and nothing is told under it.
     const card = p.locator("#forge-welcome button");
     if (await card.isVisible()) await card.click();
-    const words = p.getByText("Today's automatic saves are used up", { exact: false }).first();
-    check("bare: the line opens once by itself and says it, with no press", await words.waitFor({ timeout: 30_000 }).then(() => true, () => false));
+    const words = p.locator("text=Today's automatic saves are used up >> visible=true").first();
+    const told = words.waitFor({ timeout: 40_000 }).then(() => p.screenshot({ path: join(SHOTS, "bare-told.png") })).then(() => true, () => false);
+    for (let n = 2; n < 6; n++) { await build(p, n); await p.waitForTimeout(4000); }
+    check("bare: it is said once by itself, with no press", await told);
     const stood = records(), now = await said(p);
     say("     the day is used up:", JSON.stringify(now), "· records", stood);
     check("bare: in words of its own", now.line === "Kept on this device" && /^Today's automatic saves are used up\. They go on at .+\. Save still works\.$/.test(now.more), now);
