@@ -18,9 +18,12 @@ Nothing to do. Keeping a model in Studio also makes its simpler shapes and its f
 1. **Things that stand still** (van, furniture, buildings' props): the full shape, one or two simpler ones, then a picture. Eight around,
    and a few from above, because people fly and stand on hills. The pictures hold color and which way each surface faces, not finished
    light, so that evening, rain and lamps still fit. They are taken in a worker, one model at a time, as with trees.
-2. **Things that move** (people, animals): a picture can't walk. Near and middle distance keep real shapes with fewer joints and fewer
-   steps a second. Far away a small set of pictures for each of a few steps of the walk, shared by everybody who has the same body.
-   Beyond that, one standing picture.
+2. **Things that move** (people, animals). The owner, 2026-12-28: "For things that move we could use animated gif type images maybe?"
+   Yes, as a flip book: one picture sheet with the steps of a walk side by side, for each direction. Not a GIF file: a graphics chip
+   can't read one, it has 256 colors and hard edges, and everybody would walk in step. With a sheet each one starts at a step of its
+   own and walks at its own pace. First size to try: 8 directions, 8 steps, 64 × 128 points each, about half a megabyte compressed
+   for color and as much again for the way surfaces face. Walk, stand and run each need a sheet; bodies that are alike share them, and
+   clothes' colors are tinted. Near and middle distance keep real shapes with fewer joints and fewer steps a second.
 3. **The change** fades with the dither trees use, never a jump, and has a little slack so that it doesn't flicker at the border.
 4. **By size on the screen, not by a fixed distance:** a cup changes after a few meters, a van after about forty.
 
