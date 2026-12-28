@@ -63,11 +63,13 @@ export { SCHEMA } from "./strokes.js";
  *  33: room fittings and placed pieces, derived from openings and local wall spans.
  *  34: additional floors with interior stairs.
  *  35: Studio finishes, glass and lathes of the store's models.
+ *  36: ground materials by slope and height (`layers` in the paint and in a painted area).
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 35;
+export const FORMAT = 36;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
   if(studio?.models?.some(needsStudio35))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
