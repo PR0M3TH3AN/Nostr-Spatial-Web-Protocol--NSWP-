@@ -13,6 +13,8 @@
 // Then the page takes them to another room, the join held for 2.5 s by the stand-in for the room's connection service,
 // and once more: the same keys in the same places and with the same numbers, a real press on Mic on the way says that
 // the room is still being joined, and the room is joined.
+// Last, the menu taken out of the page's layout and put back, as it is for a moment while it is being mounted: a bar with
+// no size covers nothing of the view, never all of it, and the page is told what it covers once it has one again.
 //
 //   npm run build && npm run trial -- trials/bar-stays-while-joining.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -136,6 +138,22 @@ try {
   const slid = between.filter((s) => s.keys.length !== before.keys.length || s.keys.some((k, i) => place(k) !== place(before.keys[i]) || k.n !== before.keys[i].n) || s.ids.join() !== before.ids.join());
   check("the same keys, places and numbers all along, from one room to another", !!before && between.length > 5 && slid.length === 0, { before, changed: slid.slice(0, 3) });
   check("a press on Mic on the way says the room is still being joined", /Still joining the room/.test(pressed ?? ""), pressed);
+  const laid = await page.evaluate(async () => {
+    const { controls, hud } = window.__nswpTest;
+    const until = async (is) => { for (let i = 0; i < 100 && !is(); i++) await new Promise((done) => setTimeout(done, 50)); };
+    const host = document.querySelector("nswp-hud");
+    const heard = [];
+    const stop = controls.onCover((c) => heard.push(c.bottom));
+    const before = controls.cover().bottom;
+    host.style.display = "none";
+    const without = hud.cover().bottom;
+    await until(() => controls.cover().bottom === 0);
+    host.style.display = "";
+    await until(() => controls.cover().bottom === before);
+    stop();
+    return { before, without, heard, after: controls.cover().bottom, high: innerHeight };
+  });
+  check("a bar with no size covers nothing, and the page is told what it covers once it has one", laid.before > 20 && laid.before < laid.high / 2 && laid.without === 0 && laid.after === laid.before && !laid.heard.some((n) => n > laid.high / 2), laid);
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();

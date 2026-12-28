@@ -71554,6 +71554,23 @@ void main() {
     }
   });
 
+  // packages/sdk/src/ui/bar-cover.ts
+  function edgesCovered(mark, bar, high) {
+    const laidOut = (b) => b.width > 0 && b.height > 0;
+    return { top: laidOut(mark) ? Math.max(0, Math.round(mark.bottom)) : 0, bottom: laidOut(bar) ? Math.max(0, Math.round(high - bar.top)) : 0, left: 0, right: 0 };
+  }
+  var coverHearers = /* @__PURE__ */ new WeakMap();
+  function onCoverChange(menu2, fn) {
+    if (!menu2) return () => {
+    };
+    const fns = coverHearers.get(menu2) ?? /* @__PURE__ */ new Set();
+    coverHearers.set(menu2, fns.add(fn));
+    return () => void fns.delete(fn);
+  }
+  function coverMayHaveChanged(menu2) {
+    for (const fn of [...menu2 && coverHearers.get(menu2) || []]) fn();
+  }
+
   // packages/sdk/src/menu-keeper.ts
   function keepMenu(controls2, above2, mount) {
     let own3 = null;
@@ -71593,6 +71610,7 @@ void main() {
           if (gone || above2.has || own3) menu2.remove();
           else {
             own3 = menu2;
+            onCoverChange(menu2, tellCover);
             if (hidden2) menu2.setHidden(true);
           }
           return settle();
@@ -71630,6 +71648,7 @@ void main() {
     const stopSignals = controls2.onSignal((name2) => {
       if ((name2 === "chatOpen" || name2 === "feedOpen") && above2.has && above2.menu.open) above2.menu.setOpen(false);
     });
+    const stopCovers = onCoverChange(above2.menu, tellCover);
     const stopChange = above2.onChange(() => {
       void settle().then(tellCover);
       tellCover();
@@ -71669,6 +71688,7 @@ void main() {
         stopView();
         stopSignals();
         stopChange();
+        stopCovers();
         own3?.remove();
         chatPane?.remove();
         own3 = null;
@@ -71991,6 +72011,7 @@ void main() {
     let open3 = false;
     const lent = createLentTab(controls2, (word) => has && above2.say(word));
     let covers = null;
+    let coversOf = null;
     const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
     above2.hear((data) => {
       const word = readMenuWordDown(data);
@@ -72005,7 +72026,10 @@ void main() {
       if (!has) return;
       if (word.what === "settings") return void takeSettings(word.settings);
       if (word.what === "playing") return void hearPlaying(word.playing);
-      if (word.what === "covers") return void (covers = word.covers);
+      if (word.what === "covers") {
+        covers = word.covers;
+        return coverMayHaveChanged(coversOf);
+      }
       if (word.what === "mic") return void heardClientMic(word.mic);
       if (word.what === "log") return void heardClientLog(word.log);
       if (word.what === "clientTab") return void lent.take(word.tab);
@@ -72163,6 +72187,7 @@ void main() {
       }
     };
     const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+    coversOf = made.menu;
     return made;
   }
 
@@ -75073,9 +75098,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       cover() {
         if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return { top: 0, bottom: 0, left: 0, right: 0 };
-        const low = bar.getBoundingClientRect();
-        const high = id2.getBoundingClientRect();
-        return { top: Math.round(high.bottom), bottom: Math.round(innerHeight - low.top), left: 0, right: 0 };
+        return edgesCovered(id2.getBoundingClientRect(), bar.getBoundingClientRect(), innerHeight);
       },
       pressKey,
       setHidden(hidden2) {
@@ -75105,6 +75128,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
         topWatch?.disconnect();
+        coverWatch?.disconnect();
         for (const type of INPUTS2) removeEventListener(type, onInput, { capture: true });
         removeEventListener("blur", onBlurKeys);
         if (resized) clearTimeout(resized);
@@ -75135,6 +75159,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopCover();
       }
     };
+    const coverWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => coverMayHaveChanged(hud2));
+    for (const part of [bar, id2]) coverWatch?.observe(part);
     stopCover = addViewCover(() => {
       if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return [];
       const r = bar.getBoundingClientRect();

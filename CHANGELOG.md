@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The bar's buttons stay still while you change rooms** (`packages/sdk/src/room-controls.ts`, `presence.ts`). Every button keeps its place and its number
   through any join, also one the page itself begins with `presence.join`. Mic and Chat are dimmed until the room is joined and say so when pressed; only where a
   join fails do they go. New to read: `presence.joining`. Nothing to do for a world.
+- **A menu whose bar isn't laid out yet covers nothing** (`packages/sdk/src/ui/bar-cover.ts`). For a moment after it was mounted, `cover()`, the `cover` event
+  and `--nswp-cover-bottom` gave the view's whole height, so a page that keeps its picture clear of the bar moved it far up and back. The right number is told
+  as soon as the bar has a size, also to a world whose client draws the menu (`covers`), and a world's own page hears it as the client says it. Nothing to do.
 - **In a headset, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/menu-aim.ts`, `console.ts`). A menu that
   came up while a trigger or a pinch was held, another page of it, a list a world put in its place, or a panel that has just come takes nothing from that
   release. Nor does a question of BitLogin's that came in another's place. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first

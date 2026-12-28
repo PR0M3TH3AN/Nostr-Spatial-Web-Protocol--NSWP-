@@ -2933,6 +2933,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   answers what the kept menu's `cover()` does, whoever draws it, and zeros
   where no menu is drawn. `controls.onCover(fn)` (the `cover` event) is told
   when it changes, measured a moment after the bars change, never each frame.
+  A bar that isn't laid out yet covers nothing: you are told again once it is.
   And the same four are on the page's root as CSS variables, kept current:
   `--nswp-cover-top`, `--nswp-cover-bottom`, `--nswp-cover-left`,
   `--nswp-cover-right`, so your own words keep clear with no script:
