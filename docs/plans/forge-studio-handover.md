@@ -6,7 +6,8 @@ For whoever chooses what goes into main. Branch `claude/forge-studio-modeler-654
 
 ## Try it
 
-`sh trials/forge-studio.sh` builds, checks the panels in a hidden Chrome with pictures, and opens a window to model in.
+`sh trials/forge-studio.sh` builds, checks the panels in a hidden Chrome with pictures, and
+serves it at http://localhost:4391 to model in.
 
 ## Pieces, each a commit or two
 
@@ -28,7 +29,8 @@ joined here at `269f8afb8`. Take that branch first.
 ## Tests
 
 `studio-modeller`, `studio-layout` and `studio-element-widgets` are new. All of `npm run test:forge` passed in parts on
-28 December 2026 (three slow tests only when run with fewer at a time). The typecheck and the build pass.
+28 December 2026 (three slow tests only when run with fewer at a time). The typecheck and the build pass. After the
+second join of the panels branch only the Studio, widget, wrist, slider and panel tests were run again (155).
 
 ## Not done, and not known
 
