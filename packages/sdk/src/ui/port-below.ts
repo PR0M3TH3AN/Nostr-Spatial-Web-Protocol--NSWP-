@@ -765,29 +765,36 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       return;
     }
     if (data.nswp === "here") {
-      coloursMayGo();
-      // Another page: its tile and colour are its own to say.
-      menuOf = "kit";
-      worldAccent = undefined;
-      // A new page is up in the frame. Said after its load, it is that load's; said before, it is the next one's.
-      if (awaiting) awaiting = false;
-      else early = true;
-      world = null;
-      worldText = "";
-      forget();
-      saidPlaying = false;
-      pictures.clear();
-      // What was lent was lent to the page before: this one has none until the client lends it again.
-      lending.drop();
-      logRows?.close();
-      origin = typeof e.origin === "string" ? e.origin : "";
-      speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
+      // The page that is up already, at another address of its own without a load (`again`): what it described stands
+      // until it describes something else, so nothing on the bar goes or moves. Only from the page this menu is drawn
+      // for, with no load since: after one it is another page, whatever it says.
+      const again = (data as { again?: unknown }).again === true && speaks && !awaiting && e.origin === origin && menuVersionOf(data) > 0;
+      if (!again) {
+        coloursMayGo();
+        // Another page: its tile and colour are its own to say.
+        menuOf = "kit";
+        worldAccent = undefined;
+        // A new page is up in the frame. Said after its load, it is that load's; said before, it is the next one's.
+        if (awaiting) awaiting = false;
+        else early = true;
+        world = null;
+        worldText = "";
+        forget();
+        saidPlaying = false;
+        pictures.clear();
+        // What was lent was lent to the page before: this one has none until the client lends it again.
+        lending.drop();
+        logRows?.close();
+        origin = typeof e.origin === "string" ? e.origin : "";
+        speaks = menuVersionOf(data) > 0 && !!origin && origin !== "null";
+      }
       if (speaks) {
         const settings = settingsNow();
         saidSettings = JSON.stringify(settings);
         // What they held where they were: said in this first word only, and then forgotten.
-        const held = heldAsTheyLeft;
-        heldAsTheyLeft = undefined;
+        // The same page still holds it, and nothing was left.
+        const held = again ? undefined : heldAsTheyLeft;
+        if (!again) heldAsTheyLeft = undefined;
         // And the client's own record of the room they came from: in this first word only.
         const place = { origin, path: typeof (data as { at?: unknown }).at === "string" ? ((data as { at?: string }).at ?? "") : "" };
         let room: MenuRoomWord | null = null;
