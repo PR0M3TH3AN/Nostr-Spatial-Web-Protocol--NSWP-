@@ -120,8 +120,9 @@ export class LightingProbes {
   // The plain grid has no coat, contact field or indoor dimming.
   // Preserve its existing lighting exactly with the preview disabled.
   bindGrid(shader:T.WebGLProgramParametersWithUniforms) {
-    if(!carries(shader,"probes"))return;
+    // Handed over with either program (Shade.hand).
     this.bind(shader);
+    if(!carries(shader,"probes"))return;
     shader.vertexShader="varying vec3 roomP;\n"+shader.vertexShader.replace(
       "#include <begin_vertex>","#include <begin_vertex>\nroomP=position;");
     shader.fragmentShader=probeUniforms+"varying vec3 roomP;\n"+shader.fragmentShader.replace(
