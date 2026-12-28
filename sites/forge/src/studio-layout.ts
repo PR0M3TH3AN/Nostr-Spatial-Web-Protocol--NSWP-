@@ -15,6 +15,8 @@ export type Mode = { id: string; label: string; key: string; on: boolean; off: b
 const id = (key: string) => "fg-studio-" + key;
 export const modes = [["Object", "Object"], ["Face", "Face"], ["Edge", "Edge"], ["Vertex", "Point"]] as const;
 
+export const ONLY_BOXES = "Only boxes and planes open for this so far.";
+
 type Plan = [key: string, label: string, icon: string, why?: string, press?: string];
 const shapes: Plan[] = [
   ["new-Box", "Box", "box"], ["new-Cylinder", "Cylinder", "cylinder"], ["new-Sphere", "Sphere", "sphere"], ["new-Capsule", "Capsule", "capsule"],
@@ -34,7 +36,7 @@ const combine: Plan[] = [
 const face = "Pick one face first.", edge = "Pick one edge first.", points = "Pick two or more points with Ctrl.";
 const mesh: Plan[] = [
   ["mesh-Extrude", "Extrude", "extrude", face, "E"], ["mesh-Inset", "Inset", "inset", face, "I"], ["mesh-Bevel", "Bevel", "bevel", face, "B"],
-  ["mesh-cut", "Loop cut", "cut", edge, "K"], ["mesh-merge", "Merge at center", "merge", points, "M"], ["mesh-last", "Merge at last", "mergelast", points],
+  ["mesh-cut", "Loop cut", "cut", edge, "K"], ["mesh-merge", "Merge at center", "merge", points, "Shift M"], ["mesh-last", "Merge at last", "mergelast", points],
   ["mesh-chamfer", "Bevel all edges", "bevelall", "Only a box without other changes."],
   ["mesh-flip", "Flip", "flip", face, "N"], ["mesh-delete", "Delete face", "delete", face, "X"],
   ["mesh-reset", "Reset mesh", "reset", "Nothing was changed yet."],
@@ -96,10 +98,9 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
       [{ title: "Add", tools: shapes.map(tool), tiles: true }, { title: "Edit", tools: objects.map(tool) }, { title: "Combine", tools: combine.map(tool) }],
     menus: [
       { title: "File", parts: [
-        [item("new"), item("file-open"), item("file-save")],
+        [item("sync", "", "Save to my account"), item("save"), item("file-save")],
+        [item("new"), item("open", "", "Open from my account"), item("load", "", "Open what this browser keeps"), item("file-open")],
         [item("place"), item("world-save")],
-        [item("sync", "", "Save to my account"), item("open", "", "Open from my account")],
-        [item("save", "", "Keep in this browser"), item("load", "", "Open what this browser keeps")],
         [item("export"), item("public"), item("cancel")],
       ].map(part => part.filter(has)).filter(part => part.length) },
       { title: "View", parts: [[item("look-front"), item("look-right"), item("look-top"), item("recenter", "", "Fit the model")]].map(p => p.filter(has)) },

@@ -6,9 +6,9 @@ import type { UiItemView } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { desktop, frame } from "./panel-layout.js";
-import type { Workbench } from "./studio-bench.js";
+import { REPLACE_KEPT, type Workbench } from "./studio-bench.js";
 import { shapeIcon, studioIcons } from "./studio-icons.js";
-import { layout, type Layout, type Tool } from "./studio-layout.js";
+import { layout, ONLY_BOXES, type Layout, type Tool } from "./studio-layout.js";
 import { studioPanel, studioStyle } from "./studio-panel.js";
 import { also, choose, nest, rename, rows, type Row } from "./studio-tree.js";
 import { toolStroke } from "./tool-icons.js";
@@ -27,7 +27,7 @@ svg{width:17px;height:17px;flex:none}
 .bar button{min-height:30px;padding:0 10px}
 .bar i{width:1px;height:20px;background:#484848;margin:0 6px}
 .bar [aria-pressed=true]{background:#eee;color:#181818;font-weight:600}
-.bar button:disabled{color:#8a8a8a;cursor:default;background:none}
+.bar button[aria-disabled=true]{color:#8a8a8a;cursor:default;background:none}
 .menu{position:fixed;pointer-events:auto;z-index:3;min-width:236px;padding:6px;background:#202020;border:1px solid #555;border-radius:8px;box-shadow:0 8px 24px #0006}
 .menu button{display:block;width:100%;min-height:32px;padding:4px 10px}
 .menu hr{border:0;border-top:1px solid #414141;margin:6px 4px}
@@ -38,12 +38,14 @@ h2{margin:0;padding:12px 6px 6px;font:600 12px/1.3 system-ui;color:#bdbdbd}
 .shelf .tiles button{justify-content:center;min-height:36px;padding:0}
 .tiles svg{width:21px;height:21px}
 .shelf button[aria-disabled=true]{color:#8a8a8a;cursor:default;background:none}
-.shelf kbd{margin-left:auto;font:500 11px system-ui;color:#999}
+.shelf kbd{margin-left:auto;white-space:nowrap;font:500 11px system-ui;color:#999}
 .side section{right:var(--edge);width:var(--side)}
 .list{top:var(--below);display:flex;flex-direction:column;max-height:38dvh}
 .list [role=tree]{overflow-y:auto;padding:0 6px 8px;scrollbar-width:thin;scrollbar-color:#666 transparent}
 [role=treeitem]{display:flex;align-items:center;gap:8px;min-height:28px;padding-right:8px;border-radius:5px;cursor:pointer;white-space:nowrap}
 [role=treeitem] span{overflow:hidden;text-overflow:ellipsis}
+[role=treeitem] small{display:block;font-size:11px;line-height:14px;opacity:.75;overflow:hidden;text-overflow:ellipsis}
+[role=treeitem]:has(small){min-height:42px}
 [role=treeitem]:hover{background:#333}
 [role=treeitem][data-inside]{background:#2f3a39}
 [role=treeitem][aria-selected=true]{background:#62fff2;color:#112626;font-weight:600}
@@ -125,6 +127,15 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
 
   /** A row that takes a file opens the computer's own chooser. */
   function press(item: UiItemView) {
+    if (item.id === "fg-studio-save") {
+      c.run(item.id);
+      // The controls run it in a microtask. The menu stays there while the row asks whether to replace the model that is kept.
+      queueMicrotask(() => {
+        const row = menu.querySelector('[data-id="fg-studio-save"]');
+        if (bench.replaces && row) row.textContent = REPLACE_KEPT; else closeMenu();
+      });
+      return;
+    }
     // A thing goes out under a name: the press opens the field for it, and says why.
     if (item.id === "fg-studio-public" && bench.unnamed) {
       choose(bench.draft, rows(bench.draft.model, "")[0]);
@@ -188,10 +199,11 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
       const b = el("button", m.label);
       b.type = "button";
       b.dataset.id = m.id;
-      b.disabled = m.off;
-      b.title = m.off ? "Only boxes and planes open for this so far." : m.label + " (" + m.key + ")";
+      // It stays pressable, like a tool that waits, and says why nothing happens.
+      if (m.off) b.setAttribute("aria-disabled", "true");
+      b.title = m.off ? ONLY_BOXES : m.label + " (" + m.key + ")";
       b.setAttribute("aria-pressed", String(m.on));
-      b.onclick = () => run(m.id);
+      b.onclick = () => m.off ? c.say(ONLY_BOXES) : run(m.id);
       bar.append(b);
     }
     bar.append(el("i"), opener(l.menus[1]));
@@ -224,16 +236,19 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
         fold.onclick = e => { e.stopPropagation(); if (folded) closed.delete(row.key); else closed.add(row.key); dirty = true; };
       }
       line.append(fold, icon(row.kind === "part" ? shapeIcon[row.part!.shape] : row.kind === "group" ? "folder" : "model"));
-      if (renaming === row.key && row.part) {
+      if (renaming === row.key && row.kind !== "group") {
+        const was = row.part?.name ?? bench.draft.name;
         const input = el("input");
         input.type = "text";
-        input.value = row.part.name;
-        input.maxLength = 28;
+        input.value = was;
+        input.maxLength = row.part ? 28 : 60;
+        input.setAttribute("aria-label", row.part ? "Name of this part" : "Name of this model");
         const done = (keep: boolean) => {
           if (renaming !== row.key) return;
           renaming = "";
           dirty = true;
-          if (!keep || input.value === row.part!.name) return;
+          if (!keep || input.value === was) return;
+          if (!row.part) return void (bench.call(input.value) && bench.update());
           try { choose(bench.draft, row); rename(bench.draft, input.value); bench.update(); }
           catch (e) { f.warning((e as Error).message); }
         };
@@ -241,16 +256,20 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
         input.onblur = () => done(true);
         line.append(input);
         queueMicrotask(() => { input.focus(); input.select(); });
-      } else line.append(el("span", row.label));
+      } else {
+        const words = el("span", row.label), kept = row.kind === "model" ? bench.kept : "";
+        if (kept) words.append(el("small", kept));
+        line.append(words);
+      }
       line.onclick = e => pick(row, e.ctrlKey || e.metaKey || e.shiftKey);
-      line.ondblclick = () => { if (row.part) { renaming = row.key; dirty = true; } };
+      line.ondblclick = () => { if (row.kind !== "group") { renaming = row.key; dirty = true; } };
       line.onkeydown = e => {
         const items = [...tree.querySelectorAll<HTMLElement>("[role=treeitem]")], at = items.indexOf(line);
         const next = e.key === "ArrowDown" ? items[at + 1] : e.key === "ArrowUp" ? items[at - 1] : undefined;
         if (next) { const to = l.tree.find(r => r.key === next.dataset.key)!; pick(to, e.shiftKey); refocus = to.key; }
         else if (e.key === "ArrowLeft" && row.kind !== "part") closed.add(row.key);
         else if (e.key === "ArrowRight") closed.delete(row.key);
-        else if (e.key === "F2" && row.part) renaming = row.key;
+        else if (e.key === "F2" && row.kind !== "group") renaming = row.key;
         else return;
         dirty = true;
         e.preventDefault();

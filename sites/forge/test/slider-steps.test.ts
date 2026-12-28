@@ -87,3 +87,13 @@ it("on a desk a slider has its name, a number to type and its track, and no butt
   range.value = "9500"; key("ArrowUp");
   expect(did).toHaveLength(3);
 });
+it("a number past the end of the track goes to whoever takes it, and one within it moves the track", () => {
+  const range = new Node(), did: number[] = [], more: number[] = [];
+  Object.assign(range, { type: "range", min: "0", max: "256", value: "8" });
+  range.onchange = () => did.push(range.valueAsNumber);
+  const { el } = sliderRow({ label: new Node() as never, range: range as never, name: "Radius", show: (v) => v / 4 + " m", beyond: (n) => more.push(n) }) as unknown as { el: Node };
+  const field = ((el.kids as Node[])[0]!.kids[1] as Node).kids[0] as Node;
+  field.value = "320"; field.onchange!();
+  field.value = "24"; field.onchange!();
+  expect([more, did]).toEqual([[320], [96]]);
+});

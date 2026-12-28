@@ -20,10 +20,11 @@ import { Parts } from "./studio-mesh.js";
 import { operations } from "./studio-solid.js";
 import { StudioSurface } from "./studio-surface.js";
 import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
-import { also, blank, duplicate, erase, gather, rename, rows } from "./studio-tree.js";
+import { also, blank, duplicate, erase, gather, NEW_MODEL, rename, rows } from "./studio-tree.js";
 import { modelFileName, modelEnding, readModel, writeModel } from "./studio-file.js";
 import { replaceModel } from "./studio-place.js";
 import { cleanName, keepName, nameOf, NAME_FIRST } from "./studio-names.js";
+import { clock } from "./standing.js";
 import type { UiAction } from "nswp-sdk/ui";
 
 class Turntable {
@@ -65,6 +66,7 @@ class Turntable {
 }
 
 const lean = .2;
+export const NOT_KEPT = "Not kept yet", IN_BROWSER = "Kept in this browser", REPLACE_KEPT = "Replace the model kept here?";
 
 export class Workbench {
   readonly draft = new Draft();
@@ -75,7 +77,29 @@ export class Workbench {
   private readonly original = this.draft.model;
   get safeToRefresh() {
     return !this.mesh?.dirty && !this.saving && !this.edit.dragging && !this.transform.active &&
-      (this.draft.model === this.original || localStorage.getItem(draftKey) === JSON.stringify(this.draft.model));
+      (this.draft.model === this.original || this.inBrowser || this.inAccount);
+  }
+  private get inBrowser() {
+    const last = localStorage.getItem(draftKey), { model } = this.draft;
+    return !!last && (last === JSON.stringify(model) || last === this.saved?.raw && this.saved.model === model);
+  }
+  /** The account's copy as this page last wrote or read it. */
+  private onAccount?: { model: Draft["model"]; raw: string; name: string; who: string; words: string };
+  private get inAccount() {
+    const o = this.onAccount, d = this.draft;
+    return !!o && o.name === d.name && (o.model === d.model || o.raw === JSON.stringify(d.model)) && o.who === account(worldSigner());
+  }
+  /**
+   * Whether this very model is kept, and where. "" for the sample nobody has changed. Another device may have replaced the
+   * account's copy since, so the words for it say what was done and not what is there now.
+   */
+  get kept(): string {
+    if (this.mesh) return "";
+    if (this.inAccount) return this.onAccount!.words;
+    try { if (this.inBrowser) return IN_BROWSER; } catch { /* This browser keeps nothing. */ }
+    if (this.draft.model === this.original) return "";
+    const placed = this.f.blockout.state.models;
+    return placed?.length && placed.some(a => a.hash === assetId(this.draft.model)) ? "In this world" : NOT_KEPT;
   }
   readonly transform = new PartTransform();
   moving=false;
@@ -86,9 +110,13 @@ export class Workbench {
   view?: Turntable;
   private looked = false;
   private screen: string | number = "";
-  private saved = "";
+  /** What this page last wrote to this browser or opened from it. `line`: the model it was, so that another one never takes its place unasked. */
+  private saved?: { raw: string; model: Draft["model"]; line: number };
   private replace = false;
   private pending = "";
+  private asked = 0;
+  /** The next press on Keep replaces another model, and its row says so. */
+  get replaces() { return this.replace; }
   yaw = 28;
   pitch = 0;
   zoom = 1;
@@ -124,7 +152,7 @@ export class Workbench {
   }
   /** Whether the press on the button that publishes has to ask for a name first. */
   get unnamed() { return !this.draft.name; }
-  private call(words: string) {
+  call(words: string) {
     const name=cleanName(words);
     if(!name){this.f.warning(NAME_FIRST);return false;}
     this.draft.rename(name);
@@ -538,6 +566,8 @@ export class Workbench {
           this.update();
         }
         keepName(result.model, result.name);
+        const model = save ? snapshot : d.model;
+        this.onAccount = { model, raw: JSON.stringify(model), name: save ? name : d.name, who, words: save ? "Saved to your account at " + clock(Date.now()) : "Opened from your account" };
         head = result.id;
         status = (save ? "Saved" : "Opened") + " · " + result.hash.slice(0, 8);
         c.say(status + (save && snapshot !== d.model ? " · New edits are still unsaved" : ""));
@@ -567,7 +597,7 @@ export class Workbench {
     line(
       "title",
       () =>
-        (d.name || "Not named yet") + " · " +
+        (d.name || NEW_MODEL) + " · " +
         d.model.parts.length +
         "/" +
         limit +
@@ -584,7 +614,7 @@ export class Workbench {
     const scope=()=>root()?"Model":leaf()?d.part.name+" #"+d.part.id:"Group "+d.part.path![selection.depth-1];
     line("ruler",()=>scope()+" · "+this.dimensions+" · grid "+this.gridStep+" mm");
     line("group-trail",()=>["Model",...(d.part.path??[]).slice(0,selection.depth).map(id=>"Group "+id),...(leaf()?[d.part.name]:[])].join(" › "));
-    line("group-tip",()=>this.f.inXR?"Pick, then enter a group. Grip to move. Two grips to turn and size.":"Double-click to enter. Right drag to turn. Space + drag to pan.");
+    line("group-tip",()=>this.f.inXR?"Pick, then enter a group. Grip to move. Two grips to turn and size.":this.f.studioShell?"Double-click to enter. Right drag to turn. Space + drag to pan.":"Double-tap to enter. Drag beside it to turn.");
     button("group-root","Select whole model",()=>{selection.depth=0;},()=>root()||this.edit.editing);
     button("group-up","Up one level",()=>selection.up(d.part),()=>root()||this.edit.editing);
     button("group-enter",()=>"Enter "+scope(),()=>selection.enter(d.part),()=>leaf()||this.edit.editing);
@@ -697,7 +727,7 @@ export class Workbench {
       0, 7, "", () => version % Math.max(1, stored().length), i => { version = i; c.add(); },
       {choices:()=>stored().map((a,i)=>(nameOf(a.model)||"Model "+(i+1))+" · "+a.poses.length+(a.poses.length===1?" copy":" copies"))}));
     // A model file of its own. The same saved form as the private draft on the account.
-    add({id:"fg-studio-file-save",label:"Save model file",hidden:wrist,act:()=>{
+    add({id:"fg-studio-file-save",label:"Download model file",hidden:wrist,act:()=>{
       try {
         const url=URL.createObjectURL(new Blob([writeModel(d.model,d.name)],{type:"application/json"})), a=document.createElement("a");
         a.href=url;
@@ -804,26 +834,31 @@ export class Workbench {
 
     add({
       id: "fg-studio-save",
-      label: () => (this.replace ? "Replace draft?" : "Save on device"),
+      label: () => (this.replace ? REPLACE_KEPT : "Keep in this browser"),
       act: () => {
         try {
           const last = localStorage.getItem(draftKey) ?? "",
             raw = JSON.stringify(d.model);
-          if (last && last !== this.saved && last !== raw && !(this.replace && last === this.pending)) {
+          const own = last === this.saved?.raw && this.saved.line === d.line;
+          if (last && !own && last !== raw && !(this.replace && last === this.pending)) {
             this.replace = true;
             this.pending = last;
-            c.say("Press Replace draft to overwrite the existing device copy.");
+            this.asked = performance.now();
+            c.say("This browser keeps one model, and it has another one already. Press \u201c" + REPLACE_KEPT + "\u201d to put this one in its place.");
+          } else if (this.replace && performance.now() - this.asked < 700) {
+            // The second half of a double press: nobody has read the new words yet.
+            return;
           } else {
             localStorage.setItem(draftKey, raw);
             keepName(d.model, d.name);
-            this.saved = raw;
+            this.saved = { raw, model: d.model, line: d.line };
             this.replace = false;
-            this.notice = "Saved on this device";
+            this.notice = IN_BROWSER;
             c.say(this.notice);
           }
           c.add();
         } catch {
-          this.f.warning("Device save unavailable. Use Save private draft or download a GLB.");
+          this.f.warning("This browser couldn't keep it. Save it to your account, or download the model file.");
         }
       },
     });
@@ -848,7 +883,7 @@ export class Workbench {
       this.selectionDepth = -1;
       const selected=d.model.parts.findIndex(p=>p.id===id);
       if(selected>=0){d.index=selected;d.selection.depth=depth;}
-      this.saved = raw;
+      this.saved = { raw, model: d.model, line: d.line };
     });
     add({id:"fg-studio-glb-note",kind:"line",hidden:()=>!d.model.parts.some(p=>p.stamp),
       label:"Particle stamps stay in Forge drafts and placements. GLB contains geometry and materials only.",act(){}});
@@ -929,7 +964,7 @@ export class Workbench {
       hidden:()=>!this.f.inXR||!this.unnamed,
       act:v=>{if(this.call(v??""))void publish();}});
     add({id:"fg-studio-public",hidden:()=>this.f.inXR&&this.unnamed,
-      label:()=>this.saving?"Working…":this.review?"Publish "+this.review.name:"Review public item",
+      label:()=>this.saving?"Working…":this.review?"Publish "+this.review.name:"Make public …",
       act:publish});
     add({id:"fg-studio-review",kind:"line",hidden:()=>!this.review,
       label:()=>"Public · "+this.review?.name+" · "+(this.review?.model.grip ? "Held + placed" : "Placed item")+" · "+Math.ceil((this.review?.made.files.model.bytes.length??0)/1000)+" KB. Anyone can use the model.",act(){}});

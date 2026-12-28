@@ -4,11 +4,11 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { desktop } from "./panel-layout.js";
-import { modes, pressed } from "./studio-layout.js";
+import { modes, ONLY_BOXES, pressed } from "./studio-layout.js";
 
 const views: Record<string, string> = { Numpad1: "look-front", Numpad3: "look-right", Numpad7: "look-top", KeyF: "recenter", Home: "recenter" };
-// G as in Blender. M, S and R are the letters of the small toolbar beside the axes.
-const widgets = { KeyG: "move", KeyR: "rotate", KeyS: "scale" } as const;
+// G as in Blender. M, S and R are the letters of the small toolbar beside the axes, so merging points takes Shift M.
+const widgets = { KeyG: "move", KeyM: "move", KeyR: "rotate", KeyS: "scale" } as const;
 
 /** What a key does now: the rows to try in order, or a widget to choose. */
 export function studioKey(e: Pick<KeyboardEvent, "code" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey">): { rows: string[] } | { widget: "move" | "rotate" | "scale" } | undefined {
@@ -51,6 +51,6 @@ export function studioKeys(kit: WorldKit, f: Forge) {
       f.setTransformTool(does.widget);
       return;
     }
-    if (!does.rows.some(id => kit.controls.run(id)) && e.code === "KeyM" && !e.ctrlKey && !e.metaKey && !e.shiftKey) f.setTransformTool("move");
+    if (!does.rows.some(id => kit.controls.run(id)) && /^Digit[2-4]$/.test(e.code)) kit.controls.say(ONLY_BOXES);
   }, true);
 }

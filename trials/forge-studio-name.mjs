@@ -57,7 +57,7 @@ async function visit(mode, browser) {
   if (!xr) {
     const panel = page.getByLabel("Forge inspector"), field = panel.locator('input[data-id="fg-studio-name"]'), out = panel.locator('[data-id="fg-studio-public"]');
     await out.waitFor();
-    check(name("a thing nobody has named says so"), (await title()).startsWith("Not named yet · "), await title());
+    check(name("a thing nobody has named says so"), (await title()).startsWith("New model · "), await title());
     await out.click();
     const inField = () => ev(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a?.dataset?.id === "fg-studio-name"; });
     check(name("without a name the press puts the cursor in the field"), await until(inField));
@@ -83,8 +83,8 @@ async function visit(mode, browser) {
     check(name("the title line has it"), (await title()).startsWith("Reading lamp · "), await title());
     await picture("named");
     await field.fill("Desk lamp"); await field.press("Enter");
-    const again = await until(() => row("public"), (r) => r?.label === "Review public item");
-    check(name("another name is looked over anew"), again?.label === "Review public item" && !(await row("review")), again);
+    const again = await until(() => row("public"), (r) => r?.label === "Make public …");
+    check(name("another name is looked over anew"), again?.label === "Make public …" && !(await row("review")), again);
     check(name("the field shows the name it has"), await until(() => field.inputValue(), (v) => v === "Desk lamp") === "Desk lamp", await field.inputValue());
     const down = page.waitForEvent("download", { timeout: 20000 });
     await panel.locator('[data-id="fg-studio-export"]').click();

@@ -102,7 +102,7 @@ export const NOT_WRITTEN = "This device couldn't keep your last changes.";
 /** Somebody else's world, open in pieces, with the tools out. */
 export const ON_SHARED = "You're building on a shared world. Some tools need a copy of your own.";
 /** Told once, by itself: nothing stands above it that says where the world is. */
-export const ONLY_HERE_ONCE = "Only in this browser, which may forget it. Make this your account to keep it.";
+export const ONLY_HERE = "Only in this browser, which may forget it.", ONLY_HERE_ONCE = ONLY_HERE + " Make this your account to keep it.";
 
 export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   const said = words(s, now, locale);

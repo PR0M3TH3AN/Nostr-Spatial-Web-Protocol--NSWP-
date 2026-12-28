@@ -18,6 +18,8 @@ import { commentLook, kitColours } from "./comment-look.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 
+const radiusEntry = /^fg-range-(land|sculpt)-entry$/;
+
 // Same registered actions as the wrist. Account, files and travel stay in the kit.
 export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide: MediaQueryList) {
   const c = kit.controls;
@@ -420,7 +422,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           control.dataset.id=row.id;control.setAttribute("aria-label",sample?"Preview value":name);
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
           const show=showing(row.id,row.slider);
-          const box=sliderRow({label,range:control,name,show,step:sliderStep.get(row.id)});
+          const box=sliderRow({label,range:control,name,show,step:sliderStep.get(row.id),
+            ...(radiusEntry.test(row.id+"-entry")?{beyond:(typed:number)=>{c.run(row.id+"-entry",String(typed));update();}}:{})});
           const live=sample||row.id.startsWith("fg-range-")||row.id==="fg-road-width"||row.id==="fg-fx-scrub";
           if (row.id.startsWith("fg-day-")) {
             if (row.id==="fg-day-time") {
@@ -444,6 +447,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           main.append(box.el);
           continue;
         }
+        // The number beside the slider takes it already.
+        if (radiusEntry.test(row.id)) continue;
         if (row.kind === "field") {
           const form = document.createElement("form"),
             label = document.createElement("label"),

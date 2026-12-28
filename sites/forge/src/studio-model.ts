@@ -176,7 +176,7 @@ export function readDraft(raw: string) {
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
   return { model: m as Model, meshes, needs35: version.needs35 };
 }
-type Snapshot = { model: Model; index: number; name: string; source: string };
+type Snapshot = { model: Model; index: number; name: string; source: string; line: number };
 export class Draft {
   model = lantern();
   index = 0;
@@ -184,6 +184,9 @@ export class Draft {
   name = "";
   /** The version in the world this one is a change of, by its hash; "" for one of its own. Undo gives it back with the model. */
   source = "";
+  /** Which model it is, however much it is edited: a new or opened one gets the next number, and undo gives the old one back. */
+  line = 0;
+  private lines = 0;
   readonly selection = new Selection();
   get members() {
     return this.selection.members(this.model, this.part);
@@ -262,7 +265,7 @@ export class Draft {
     return this.model.parts[this.index];
   }
   private snapshot() {
-    return { model: this.model, index: this.index, name: this.name, source: this.source };
+    return { model: this.model, index: this.index, name: this.name, source: this.source, line: this.line };
   }
   history(redo = false) {
     const state = (redo ? this.future : this.past).pop();
@@ -343,6 +346,7 @@ export class Draft {
     // One undo brings back the thing that was here and its name together.
     this.name = name;
     this.source = source;
+    this.line = ++this.lines;
     this.selection.depth = 0;
     this.selection.marked = [];
     this.selection.extra = [];

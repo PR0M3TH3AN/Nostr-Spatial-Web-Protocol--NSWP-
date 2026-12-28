@@ -108,8 +108,9 @@ export const sliderStyle = `
 /**
  * A slider with its name at the left and its number at the right, to type in. What is typed goes through the slider's own `input` and
  * `change`, so its handlers do the rest. The arrow keys move it by its step, with Shift by the smallest. `draw` after a change from elsewhere.
+ * `beyond` takes a typed number that is more than the track goes to.
  */
-export function sliderRow(o: { label: HTMLElement; range: HTMLInputElement; name: string; show(value: number): string; step?: number }) {
+export function sliderRow(o: { label: HTMLElement; range: HTMLInputElement; name: string; show(value: number): string; step?: number; beyond?(typed: number): void }) {
   const { range, name, show } = o, el = document.createElement("div"), head = document.createElement("div"), num = document.createElement("span");
   const min = () => Number(range.min || 0), max = () => Number(range.max || 100), own = () => Number(range.step) > 0 ? Number(range.step) : 1;
   el.className = "slider-row";
@@ -134,6 +135,8 @@ export function sliderRow(o: { label: HTMLElement; range: HTMLInputElement; name
     field.setAttribute("aria-label", "Type " + name.charAt(0).toLowerCase() + name.slice(1));
     field.onfocus = () => field.select();
     field.onchange = () => {
+      const typed = numberIn(field.value);
+      if (o.beyond && typed > numberIn(show(max()))) return o.beyond(typed);
       const next = typedValue(field.value, show, min(), max(), own());
       if (next === undefined || next === range.valueAsNumber) draw(); else send(next);
     };

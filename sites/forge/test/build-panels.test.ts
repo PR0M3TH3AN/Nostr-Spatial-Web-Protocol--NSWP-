@@ -1,7 +1,7 @@
 // The panels of the Build tools, the column of tools at the left, and the frame that the bigger editors share (piece-panel.ts, tool-rail.ts, full-panel.ts).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Handles } from "../src/handles.js";
-import { openGroups, ROW } from "../src/tool-rail.js";
+import { contents, openGroups, ROW } from "../src/tool-rail.js";
 import { piecePanel, pieceShown, sizeNote, wallSides } from "../src/piece-panel.js";
 import { foldHeadings, fullPanel, section } from "../src/full-panel.js";
 import { railGroups } from "../src/workspace.js";
@@ -136,4 +136,8 @@ it("draws a plain wall that is chosen with Move before any bead was ever shown",
   expect(() => h.show(wall, 1, true, "move")).not.toThrow();
   expect(h.mesh.visible).toBe(false);
   h.show(wall, 1, true, "scale"); expect(h.mesh.visible).toBe(true);
+});
+it("a shut group says what is in it", () => {
+  const of = (name: string) => contents(railGroups.find(([n]) => n === name)![1]);
+  expect([of("Scene"), of("Finish")]).toEqual(["Sky, Light …", "Surfaces …"]);
 });

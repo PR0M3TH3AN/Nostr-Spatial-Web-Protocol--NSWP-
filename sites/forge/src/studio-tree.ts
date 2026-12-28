@@ -6,6 +6,8 @@ import { limit } from "./studio-model.js";
 
 export const deepest = 8;
 export const rootKey = "model";
+/** What a model is called until somebody names it. */
+export const NEW_MODEL = "New model";
 export type Row = {
   key: string;
   kind: "model" | "group" | "part";
@@ -39,7 +41,7 @@ export function rows(model: Model, name = ""): Row[] {
     }
     at.items.push(p);
   }
-  const out: Row[] = [{ key: rootKey, kind: "model", level: 0, label: name || "Not named yet", path: [], members: model.parts.map(p => p.id) }];
+  const out: Row[] = [{ key: rootKey, kind: "model", level: 0, label: name || NEW_MODEL, path: [], members: model.parts.map(p => p.id) }];
   const walk = (b: Branch, level: number): number[] => b.items.flatMap(n => {
     if (!isBranch(n)) {
       out.push({ key: "p" + n.id, kind: "part", level, label: n.name, path: n.path ?? [], members: [n.id], part: n });

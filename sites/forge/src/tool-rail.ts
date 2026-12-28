@@ -23,6 +23,13 @@ export function openGroups(wanted: readonly string[], sizes: Readonly<Record<str
   return open;
 }
 
+/** The first tools of a shut group: whole names, as many as fit beside its own. */
+export function contents(keys: readonly string[]) {
+  let n = 1;
+  while (n < keys.length && keys.slice(0, n + 1).join(", ").length <= 11) n++;
+  return keys.slice(0, n).join(", ") + (n < keys.length ? " …" : "");
+}
+
 export const railStyle = `
       .rail{left:var(--edge);top:var(--below);width:var(--rail);max-height:calc(100dvh - var(--below) - var(--edge));padding:6px;
         overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
@@ -34,8 +41,10 @@ export const railStyle = `
       .rail button svg{width:17px;height:17px;opacity:.85}
       .rail button[aria-pressed=true] svg{opacity:1}
       .rail button[aria-pressed=true]:disabled{opacity:1}
-      .rail .fold{color:#b9b9b9;font-size:12px;font-weight:600;justify-content:space-between}
-      .rail .fold::after{content:"";width:6px;height:6px;margin-right:3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.8}
+      .rail .fold{color:#e0e0e0;font-size:12px;font-weight:600;gap:6px}
+      .rail .fold small{flex:1;min-width:0;overflow:hidden;font-size:11px;font-weight:400;color:#a9a9a9}
+      .rail .fold[aria-expanded=true] small{visibility:hidden}
+      .rail .fold::after{content:"";width:6px;height:6px;flex:none;margin:0 3px 0 auto;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.8}
       .rail .fold[aria-expanded=true]::after{transform:rotate(45deg) translate(-1px,-1px)}
       .rail .fold[aria-expanded=true]{color:#f4f4f4}
       .rail section[data-shut] .editing{display:none}
@@ -54,7 +63,11 @@ export function toolRail(rail: HTMLElement, button: (key: Key) => HTMLElement, h
       const fold = document.createElement("button");
       fold.type = "button";
       fold.className = "fold";
-      fold.textContent = name;
+      // Shut, it says what is in it.
+      const holds = document.createElement("small");
+      holds.setAttribute("aria-hidden", "true");
+      holds.textContent = contents(own);
+      fold.append(name, holds);
       fold.onclick = () => { fold.blur(); toggle(name); };
       part.append(fold);
       parts.set(name, { part, fold });

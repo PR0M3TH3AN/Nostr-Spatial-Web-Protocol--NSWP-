@@ -486,18 +486,18 @@ async function studioTrial() {
       await laptop.frames(4);
       await laptop.page.getByRole("button",{name:"Open private draft",exact:true}).click({timeout:5000});
       const opened=await laptop.until(async()=>(await status(laptop))?.startsWith("Opened ·"),12000);
-      await laptop.page.getByRole("button",{name:"Save on device",exact:true}).click({timeout:5000});
+      await laptop.page.getByRole("button",{name:"Keep in this browser",exact:true}).click({timeout:5000});
       const restored=await laptop.ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")));
       check("clean desktop opens exact editable headset draft",opened && JSON.stringify(restored)===JSON.stringify(saved)
         && !laptop.errors.length,[await status(laptop),laptop.errors]);
       const action=name=>laptop.page.getByRole("button",{name,exact:true}).click({timeout:5500});
-      await action("Review public item");
+      await action("Make public …");
       check("a thing without a name isn't looked over: the press asks for one",await laptop.until(()=>laptop.page.getByText("Give it a name first.").first().isVisible(),5000)
         &&!await laptop.page.getByRole("button",{name:"Cancel publishing",exact:true}).isVisible());
       await laptop.page.locator('input[data-id="fg-studio-name"]').fill("Reading lamp");
-      await action("Review public item");
+      await action("Make public …");
       await action("Cancel publishing");
-      await action("Review public item");
+      await action("Make public …");
       await laptop.page.getByRole("button",{name:"Publish Reading lamp",exact:true}).waitFor({timeout:5000});
       check("review and cancel keep the GLB private",itemRequests.length===0,itemRequests.length);
       await action("Publish Reading lamp");
@@ -537,13 +537,13 @@ async function studioTrial() {
         return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
       });
       await drag(page,corner,[corner[0],corner[1]-8],5);
-      await click("Save on device");
+      await click("Keep in this browser");
       const moved=(await draft()).parts.at(-1);
       check("one real pointer drag produces one face move",moved.edits?.length===1&&moved.edits[0][0]==="Face"&&moved.edits[0][3]>0,moved);
       await click("Undo");
       await click("Object");await click("Drag part");
       await drag(page,corner,[corner[0]+12,corner[1]-9],6);
-      await click("Save on device");
+      await click("Keep in this browser");
       const positioned=(await draft()).parts.at(-1);
       check("Drag part moves the whole box independently of mesh edits",positioned.x>150&&positioned.y>220&&!positioned.edits,positioned);
       await click("Undo");await click("Drag part");
@@ -573,7 +573,7 @@ async function studioTrial() {
       await moveY();
       await h.shot("studio-select");
       await click("Merge at center");
-      await click("Save on device");
+      await click("Keep in this browser");
       const weld=(await draft()).parts.at(-1).edits;
       check("two projected pointer picks move then weld in one step each",JSON.stringify(weld)===JSON.stringify([["Move",0,250,0,3,2],["Merge",0,3,2]]),weld);
       const mergedFile=page.waitForEvent("download",{timeout:10000});
@@ -583,14 +583,14 @@ async function studioTrial() {
       await click("Undo");await click("Undo");await click("Face");
       await click("Extrude");
       await click("Inset");
-      await click("Save on device");
+      await click("Keep in this browser");
       const meshDraft = (await draft()).parts.at(-1);
       check("desktop keeps face edits in the draft",meshDraft.shape==="Box" && meshDraft.edits?.length===2,meshDraft);
       await click("Edge");
       await click("Loop cut");
       await click("Vertex");
       await moveY();
-      await click("Save on device");
+      await click("Keep in this browser");
       const meshOps=(await draft()).parts.at(-1).edits;
       check("desktop records a cut and vertex move",meshOps?.[2]?.[0]==="Cut" && meshOps?.[3]?.[0]==="Vertex",meshOps);
       await page.getByRole("button",{name:"Vertex",exact:true}).evaluate(el=>el.scrollIntoView({block:"center"}));
@@ -608,21 +608,21 @@ async function studioTrial() {
       await click("Item · Place only");
       await h.shot("studio-grip");
       await click("Grip selected part");
-      await click("Save on device");
+      await click("Keep in this browser");
       const selected = await draft();
       check("desktop can choose another handle", selected.grip===selected.parts[0].id, selected.grip);
       await click("Undo");
       await click("Undo");
-      await click("Save on device");
+      await click("Keep in this browser");
       check("undo restores a place-only item", !(await draft()).grip, null);
       await click("Duplicate");
       await click("Undo");
       await click("Redo");
-      await click("Save on device");
+      await click("Keep in this browser");
       check("part redo", (await draft()).parts.length === 25, null);
       await click("Remove");
       await click("Reopen draft");
-      await click("Save on device");
+      await click("Keep in this browser");
       check("local draft reopens", (await draft()).parts.length === 25, null);
       await click("Remove");
       const download = page.waitForEvent("download",{timeout:10000});
@@ -2799,7 +2799,7 @@ async function worldTrials() {
     await drag(m.page, [453, 243], [597, 360], 4);
     check("build: drag a room", await until((f) => f.ready && f.blocks === 1), await m.forge());
     const room = (await m.forge()).root;
-    await click("Turn");
+    await click("Turn door");
     check("dock: rotate opening", await until(f => f.ready && f.root !== room) &&
       await m.ev(() => window.__forge.recipe().studio.blocks[0].door === "-X"), await m.forge());
     await click("Undo");
@@ -4785,7 +4785,7 @@ async function worldTrials() {
     await draw([[332,375],[426,375],[426,429],[500,429],[500,511],[332,511]]);
     const room=(await scene())[2];
     check("trace: concave room with an entrance",room?.type==="room" && room.sketch?.entrance===4,room);
-    await click("Turn");
+    await click("Turn door");
     check("trace: move entrance to another side",(await scene())[2]?.sketch?.entrance!==room?.sketch?.entrance,await scene());
     await click("Undo");
     await click("Path");

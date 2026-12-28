@@ -131,6 +131,7 @@ async function visit(device, account, browser) {
       if (xr) check(name("the whole sentence and its button stand on the wrist"), JSON.stringify((await rows()).slice(1)) === JSON.stringify([["fg-kept-more", all], ["fg-kept-sign-in", "Make this your account"]]), await rows());
       else {
         await page.waitForTimeout(9000); check(name("nothing opens by itself: the name says where it is, and has no button beside it"), !(await card.isVisible()) && !(await dock.locator(".where .now").isVisible()), await said());
+        if (!phone) check(name("a line over the hint has said once that the browser may forget it"), (await dock.locator(".told").innerText()).includes("Only in this browser, which may forget it."));
         await (phone ? bar.tap() : bar.click()); check(name("a press on the name shows the whole sentence"), await until(() => card.isVisible()) && (await card.innerText()).includes(all), await said());
         await picture("1-guest");
         const map = phone ? [195, 700] : [700, 700]; await (phone ? page.touchscreen.tap(...map) : page.mouse.click(...map));
@@ -140,7 +141,7 @@ async function visit(device, account, browser) {
       }
       if (xr) { await picture("1-guest"); check(name("said once in the room too"), await until(() => ev(() => { try { return Object.entries(localStorage).some(([k, v]) => k === "forge:told-here" && v === "1"); } catch { return false; } }), Boolean, 9000)); }
       if (phone) {
-        check(name("the hint says what fingers do"), (await dock.locator("output").innerText()).includes("Drag to move, pinch to zoom, twist to turn"));
+        check(name("the hint says what fingers do"), (await dock.locator("output").innerText()).includes("Drag to move · Pinch to zoom · Twist to turn"));
         const cdp = await ctx.newCDPSession(page), at = () => ev(() => { const g = window.__forge.theForge().group; return [g.rotation.y, g.scale.x, g.position.x]; }), touch = (type, a, r) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [0, Math.PI].map((o, id) => ({ id, x: 195 + r * Math.cos(a + o), y: 560 + r * Math.sin(a + o) })) });
         const was = await at(); await touch("touchStart", 0, 60); for (let i = 1; i <= 8; i++) { await touch("touchMove", i * 0.08, 60); await page.waitForTimeout(30); } await touch("touchEnd"); const now = await at();
         check(name("two fingers turn the map"), Math.abs(now[0] - was[0]) > 0.2, [was, now]);

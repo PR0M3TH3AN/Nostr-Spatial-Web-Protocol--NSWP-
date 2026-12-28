@@ -6,7 +6,7 @@ import type { Forge } from "./forge.js";
 // beside the axes. This is that toolbar. The wrist has the same three choices (tools.ts, arm-workspace.ts).
 
 export const toolNames: Record<TransformTool, string> = { move: "Move", scale: "Scale", rotate: "Rotate" };
-export const toolIcons = { move: "Pan", scale: "Scale", rotate: "Rotate" } as const;
+export const toolIcons = { move: "Move", scale: "Scale", rotate: "Rotate" } as const;
 /** Letters that work while something is chosen. */
 export const toolKeys: Record<string, TransformTool> = { KeyM: "move", KeyS: "scale", KeyR: "rotate" };
 
@@ -19,14 +19,16 @@ export const gripsNow = (f: Pick<Forge, "blockout" | "handles">) => f.handles.so
 export const transformStyle = (wide: string) => `
     .grips{position:fixed;z-index:1;display:flex;gap:3px;padding:4px;box-sizing:border-box;pointer-events:auto;
       border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0003;right:84px;bottom:20px}
-    .grips button{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;justify-content:center;border-radius:7px}
+    .grips button{width:52px;min-width:52px;height:48px;min-height:48px;padding:0;justify-content:center;border-radius:7px}
     .grips button svg{width:21px;height:21px}
     :host([data-explore]) .grips,:host([data-expanded]) .grips{display:none}
     @media ${wide}{
       .grips{right:calc(var(--edge) + 6px);bottom:18px}
       :host([data-axes]) .grips{right:calc(var(--edge) + 104px)}
-      .grips button{width:36px;min-width:36px;height:36px;min-height:36px}
-      .grips button svg{width:20px;height:20px}
+      .grips button{width:auto;min-width:0;height:36px;min-height:36px;padding:0 9px 0 7px}
+      .grips button svg{width:19px;height:19px}
+      /* The hint in the middle ends before them. */
+      :host([data-grips]) output{max-width:calc(100vw - 760px)}
     }`;
 
 /** Move, scale, rotate, just left of the axes. It is there only while something is chosen. */
@@ -47,7 +49,7 @@ export function transformToolbar(f: Forge) {
     for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", stroke: "currentColor", "stroke-width": String(toolStroke), "stroke-linejoin": "round", "stroke-linecap": "round", fill: "none", "aria-hidden": "true" })) svg.setAttribute(k, v);
     shape.setAttribute("d", toolPaths[toolIcons[tool]]);
     svg.append(shape);
-    el.append(svg);
+    el.append(svg, toolNames[tool]);
     el.onclick = () => {
       el.blur();
       if (!f.transitioning) f.setTransformTool(tool);

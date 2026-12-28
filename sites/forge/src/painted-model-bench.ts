@@ -276,7 +276,7 @@ export class PaintedBench extends PaintedWorkbench {
     row("download",{label:"Download edited GLB",hidden:()=>this.forge.inXR,act:()=>this.save(false)});
     row("review",{kind:"line",label:()=>"Public item · "+Math.ceil((this.checked?.item.files.model.bytes.length??0)/1000)+" KB including images. Anyone can use it.",
       hidden:()=>!this.checked,act(){}});
-    row("publish",{label:()=>this.checked?"Publish "+this.checked.title:"Review public item",act:()=>this.save(true)});
+    row("publish",{label:()=>this.checked?"Publish "+this.checked.title:"Make public …",act:()=>this.save(true)});
     row("cancel",{label:"Cancel publishing",hidden:()=>!this.checked,act:()=>this.changed()});
     row("keep",{label:"Keep editing",hidden:()=>!this.discarding,act:()=>this.changed()});
     row("close",{label:()=>this.discarding?"Discard local edits":"Close imported model",tone:()=>this.discarding?"warn":"normal",
