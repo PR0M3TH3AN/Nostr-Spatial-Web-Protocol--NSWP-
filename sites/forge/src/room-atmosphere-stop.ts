@@ -63,19 +63,23 @@ export class AtmosphereStop {
   private last = 0;
   private closing = false;
   private load?: HeadsetLoad;
-  constructor(private readonly make: () => RoomAtmosphere, private readonly say: (text: string) => void, private readonly eye: () => Parameters<RoomAtmosphere["frame"]>[0], private readonly still: () => boolean) {}
+  constructor(private readonly make: () => RoomAtmosphere, private readonly say: (text: string) => void, private readonly eye: () => Parameters<RoomAtmosphere["frame"]>[0], private readonly still: () => boolean,
+    /** What is timed is drawn in full, whatever a headset under strain would give up by itself. */
+    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">) {}
   get timing() { return this.at >= 0; }
   time() {
     if (this.timing) return this.stop("Stopped.");
     this.turns = []; this.lines = []; this.now = undefined; this.settled = this.waited = 0;
     this.last = performance.now();
     this.at = 0;
+    this.budget?.hold();
     this.say("Timing each effect, about two minutes once the new shadows are in. Stand still and look at the desk with the window in view.");
   }
   private stop(why: string) {
     void this.load?.end();
     this.load = undefined;
     this.at = -1; this.closing = false;
+    this.budget?.release();
     this.say(why);
   }
   /** Once a frame, after the Forge has set its lamps. */
@@ -125,7 +129,7 @@ export function atmosphereRows(kit: WorldKit, forge: Forge) {
     const camera = kit.drawnWith?.camera;
     if (camera) RoomAtmosphere.show(camera);
     return new RoomAtmosphere(forge.group, forge.blockout, forge.fx);
-  }, (text) => kit.controls.say(text), () => forge.localEye, () => !kit.controls.theme.motion);
+  }, (text) => kit.controls.say(text), () => forge.localEye, () => !kit.controls.theme.motion, forge.frameBudget);
   const rooms = forge.blockout.coatings.shade.rooms;
   let asked = false;
   const section = "travel", s = stop.setup, shown = () => !stop.on || stop.timing;

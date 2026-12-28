@@ -97,7 +97,8 @@ it("times each effect there and back, and puts the switches back", async () => {
   let now = 0;
   vi.stubGlobal("performance", { now: () => now });
   const drawn: string[] = [], effects = { settled: false, setup: { ...evening }, frame() { drawn.push(JSON.stringify(this.setup)); } };
-  const said: string[] = [], stop = new AtmosphereStop(() => effects as unknown as RoomAtmosphere, (t) => said.push(t), () => v(0, 0, 0), () => false);
+  const budget = { held: 0, hold() { this.held++; return 0; }, release() { this.held--; } };
+  const said: string[] = [], stop = new AtmosphereStop(() => effects as unknown as RoomAtmosphere, (t) => said.push(t), () => v(0, 0, 0), () => false, budget);
   stop.frame();
   // Nothing is built, and nothing drawn, until somebody asks.
   expect(drawn).toHaveLength(0);
@@ -107,9 +108,12 @@ it("times each effect there and back, and puts the switches back", async () => {
   // Nothing is counted while a lamp's light on the walls is being put together again.
   for (let i = 0; i < 500; i++) stop.frame(now += 20);
   expect(new Set(drawn).size).toBe(1);
+  // A headset under strain gives nothing up while the parts are timed, and may again afterwards.
+  expect(budget.held).toBe(1);
   effects.settled = true;
   for (let i = 0; i < 50 * 2 * names.length * (settleS + countS + 1) && stop.timing; i++) { stop.frame(now += 20); await Promise.resolve(); await Promise.resolve(); }
   expect(stop.timing).toBe(false);
+  expect(budget.held).toBe(0);
   expect(stop.lines).toHaveLength(names.length);
   expect(stop.lines[0]).toContain("50.0 frames a second");
   expect(new Set(drawn).size).toBe(names.length);

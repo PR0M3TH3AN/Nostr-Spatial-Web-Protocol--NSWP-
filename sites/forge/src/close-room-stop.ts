@@ -152,19 +152,23 @@ export class CloseStop {
   private last = 0;
   private closing = false;
   private load?: HeadsetLoad;
-  constructor(private readonly make: () => CloseRoom, private readonly say: (text: string) => void, private readonly mood: () => AtmosphereStop | undefined, private readonly eye: () => Vector3) {}
+  constructor(private readonly make: () => CloseRoom, private readonly say: (text: string) => void, private readonly mood: () => AtmosphereStop | undefined, private readonly eye: () => Vector3,
+    /** A headset under strain gives up fine walls by itself. A part is timed as it is drawn in full, so that waits. */
+    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">) {}
   get timing() { return this.at >= 0; }
   time() {
     if (this.timing) return this.stop("Stopped.");
     this.turns = []; this.lines = []; this.now = undefined; this.settled = this.waited = 0;
     this.last = performance.now();
     this.at = 0;
+    this.budget?.hold();
     this.say("Timing each part, about two minutes. Stand an arm's length from the broken wall over the desk and look at it.");
   }
   private stop(why: string) {
     void this.load?.end();
     this.load = undefined;
     this.at = -1; this.closing = false;
+    this.budget?.release();
     const mood = this.mood();
     if (mood) mood.held = undefined;
     this.say(why);
@@ -218,7 +222,7 @@ const damageNames: Record<DamageMode, string> = { shapes: "Real shapes", flat: "
 const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "Lamps only", off: "Off" };
 
 export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined) {
-  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye);
+  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget);
   const section = "travel", s = stop.setup, shown = () => !stop.on || stop.timing;
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? "On" : "Off"}`, () => { s[id] = !s[id]; });
