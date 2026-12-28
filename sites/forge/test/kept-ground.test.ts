@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { BrushCache, chunkField, type ChunkKey } from "../src/voxel/field.js";
+import { BrushCache, chunkField, fieldReader, type ChunkKey } from "../src/voxel/field.js";
 import { newRecipe, normalize, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { studio } from "../src/voxel/studio.js";
 
@@ -211,3 +211,77 @@ it("a cube half made ahead is taken over where it stands, whatever was drawn or 
   expect(found([...plain.slice(0, -1), ball(30, 5000)])).toBe(1);
   expect(found([...plain, ball(31)])).toBe(1);
 }, 60000);
+
+it("a quick tunnel preview leaves the history needed by the older commit in the same cache slot", () => {
+  const keys = [{ cx:-1, cy:0, cz:0 }, { cx:0, cy:0, cz:0 }];
+  const old: Stroke[] = Array.from({length: 20}, (_, i) => ({
+    id: i+1, op: i%2 ? "add" : "dig", radiusMm:5000,
+    pointsMm:[[-2000,4000,2000],[2000,5000,2000]],
+    profile:{curve:"round",core:35,height:500,noise:30,scale:i%5 ? 4000 : 2000},
+  }));
+  const cuts: Stroke[] = Array.from({length: 5}, (_, i) => ({
+    id:old.length+i+1, op:"dig", radiusMm:2500, pointsMm:[[i*100,4000,1500],[i*200,4000,2200]],
+  }));
+  const cache = new BrushCache(), shown=world(old), soon=world([...old,cuts[0]!]), later=world([...old,...cuts]);
+  for (const c of keys) for (const _ of cache.ahead(shown,c)) { /* finish warming */ }
+  same(cache.prepare(later,true,old.length),later,keys,"new preview");
+  const hits=cache.checkpointHits, bytes=cache.kept;
+  same(cache.prepare(soon),soon,keys,"late commit");
+  expect(cache.checkpointHits-hits).toBe(keys.length);
+  expect(cache.kept).toBe(bytes);
+  same(cache.prepare(later),later,keys,"last commit");
+  same(cache.prepare(shown),shown,keys,"undo");
+});
+
+it("a first tunnel shares surface history only in the exact requested layers and survives Undo", () => {
+  const profile: Stroke["profile"] = {curve:"round",core:35,height:570,noise:30,scale:4000};
+  const old:Stroke[] = Array.from({length:24},(_,i)=>({
+    id:i+1, op:i%3===0?"smooth":i%3===1?"dig":"add", ...(i%3===0?{strength:2 as const}:{}),
+    pointsMm:[[-1000,i*500-2000,1000],[5000,8000,6000]],radiusMm:9200,profile
+  }));
+  const cut:Stroke = {id:25,op:"dig",radiusMm:4100,pointsMm:[[2400,5900,1200]]};
+  const before=high(old), after=high([...old,cut],{studio:river});
+  const stack=[1,-1,0].map(cy=>({cx:0,cy,cz:0}));
+  const cache=new BrushCache();
+  const read=cache.prepare(after,true,old.length,stack);
+  same(read,after,[stack[0]!],"first layer");
+  expect(cache.kept).toBe(3*35**3*2);
+  same(read,after,stack.slice(1),"other layers");
+  same(cache.prepare(before),before,stack,"undo");
+  const lift=high([...old,wide(25,0,0),{...cut,id:26}]);
+  same(new BrushCache().prepare(lift,true,old.length,stack),lift,stack,"later broad lift");
+  const tiny=new BrushCache(90000);
+  same(tiny.prepare(after,true,old.length,stack),after,stack,"too little room");
+  expect(tiny.kept).toBeLessThanOrEqual(90000);
+});
+
+it("an idle replay stops after a reader takes over the same partial buffer", () => {
+  const edits:Stroke[]=Array.from({length:14},(_,i)=>({id:i+1,op:"dig",radiusMm:1000,pointsMm:[[i*400,4000,0]]}));
+  const here={cx:0,cy:0,cz:0}, cache=new BrushCache(), task=cache.ahead(world(edits),here);
+  task.next(); task.next();
+  const early=world(edits.slice(0,9));
+  same(cache.prepare(early),early,[here],"uses eight strokes");
+  expect(task.next().done).toBe(true);
+  same(cache.prepare(early),early,[here],"still eight strokes");
+  same(cache.prepare(world(edits)),world(edits),[here],"later");
+});
+
+it("keeps the highest shore and root sample across a sloping profile and a tunnel roof", () => {
+  const r=high([
+    {id:1,op:"add",radiusMm:5000,pointsMm:[[-8000,1000,0],[8000,9000,0]],
+      profile:{curve:"round",core:35,height:1800,noise:30,scale:4000}},
+    {id:2,op:"dig",radiusMm:1700,pointsMm:[[-6000,2400,0],[4000,3300,0]]}
+  ]);
+  const reader=fieldReader(r);
+  for(let x=-8000;x<=8000;x+=500){
+    const column=reader.column(x,0);
+    let y=14000;
+    while(y>r.boundsMm[1] && column(y)>0)y-=125;
+    let hi=y+125;
+    while(hi-y>1){
+      const mid=Math.floor((hi+y)/2);
+      if(column(mid)<=0)y=mid;else hi=mid;
+    }
+    expect(reader.top(x,0)).toBe(y);
+  }
+});
