@@ -156,6 +156,25 @@ try {
       await ev(() => { delete window.__forge.theForge().brush.visible; window.__forge.theForge().brush.visible = true; window.__nswpTest.controls.run("forge-undo"); });
       check(what + ": Undo", await until(() => ev((n) => window.__forge.theForge().ready && window.__forge.theForge().recipe().edits.length === n, before), 30000)); await settle();
     }
+    // Once the last tree has gone, the sun's shadow is drawn once more. What that costs a picture: every other one draws it, 40 pictures in all,
+    // each timed until the graphics card has finished it. SLOW=<n> slows the processor n times.
+    if (crowd[land]) {
+      const slow = Number(process.env.SLOW ?? 1), cdp = slow > 1 ? await ctx.newCDPSession(page) : null; await cdp?.send("Emulation.setCPUThrottlingRate", { rate: slow });
+      const cost = await ev(() => new Promise((done) => {
+        const f = window.__forge.theForge(), r = f.renderer, gl = r.getContext(), own = r.render, one = new Uint8Array(4), took = [[], []]; let n = 0, sum = 0;
+        r.render = function (...a) { const from = performance.now(); own.apply(this, a); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); sum += performance.now() - from; };
+        const middle = (l) => l.sort((a, b) => a - b)[l.length >> 1];
+        const next = () => {
+          if (n > 3) took[(n - 1) % 2].push(sum); sum = 0;
+          if (n === 44) { r.render = own; return done({ without: +middle(took[0]).toFixed(1), with: +middle(took[1]).toFixed(1), most: +Math.max(...took[1]).toFixed(1), casts: f.blockout.atmosphere.sun.castShadow }); }
+          if (n++ % 2) f.blockout.atmosphere.invalidate();
+          requestAnimationFrame(next);
+        };
+        requestAnimationFrame(next);
+      }));
+      await cdp?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      console.log(`     ${land}: a picture takes ${cost.without} ms, and ${cost.with} ms with the sun's shadow drawn anew (most ${cost.most}): ${(cost.with - cost.without).toFixed(1)} ms more${slow > 1 ? `, processor ${slow} times slower` : ""}${cost.casts ? "" : " — NO SHADOW IS ON, this says nothing"}`);
+    }
     check(land + ": no page errors", !errors.length, errors.join(" ; ")); await ctx.close();
   }
 } finally { await browser.close(); }
