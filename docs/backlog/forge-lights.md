@@ -28,6 +28,9 @@
   from the long light bulb above the desk needs to shine its rays more like a long bulb and not in a cone", and "lets also tone way down
   the light shafts on the light and the window". Built as a test in the guard room, not merged or live:
   [the evening test](../forge-atmosphere-test.md).
+- **Asked again:** 2026-12-27 (evening, New York), by the owner, after walking the bunker: "there are still tons of issues with the shadows moving and cliping and getting
+  cut and all kinds of stuff. Also lights fad on and off as i walk under them like they are motion activated." Built as a test there, not merged or live:
+  [light finished ahead of time](../forge-place-light.md).
 - **State (2026-12-23):** live: light through leaves and the deep light with its choice (Forge bc9d3595, world format 19), and the
   shadow that goes along, with the darker shade (Forge 7d515215, 23:45 UTC). Bellwater on the laptop, at the Quest's eye size and on
   power-saver, graphics time at the fires: 21.9 ms before, 21.9 with the new shadows, 19.3 with them off, as a headset starts. Not

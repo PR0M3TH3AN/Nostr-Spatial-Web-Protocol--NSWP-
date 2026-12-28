@@ -41,7 +41,7 @@ try {
     const page = await ctx.newPage(), errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID|CONTEXT_LOST_WEBGL/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
-    await page.goto(origin + "/?tour=guard");
+    await page.goto(origin + "/?tour=guard&light=old");
     await page.waitForFunction(() => window.__nswpTest?.state["forge-tour"] === "guard", null, { timeout: 60000 });
     await page.waitForFunction(() => window.__forge.theForge().blockout.coatings.shade.rooms.ready, null, { timeout: 30000 });
     const [chip, w, h] = await page.evaluate(() => {

@@ -36,51 +36,139 @@ export type ShareModel = { origin: RoomXYZ; min: RoomXYZ; z: number; turned: boo
 export type Shares = { data: Uint8Array; slices: number; sheetSlices: number; models: ShareModel[]; planes: number; texels: number; rays: number };
 type Blocked = (x: number, y: number, z: number, u: number, v: number, w: number, limit: number) => boolean;
 
-/** A plain tree over triangles: is anything in the way. */
-export function shapeTracer(tris: Float32Array): Blocked {
-  const n = tris.length / 9;
-  if (!n) return () => false;
-  const order = Uint32Array.from({ length: n }, (_, i) => i), nodes: number[] = [], mid = new Float32Array(3 * n);
-  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) mid[3 * i + k] = tris[9 * i + k]! + tris[9 * i + 3 + k]! + tris[9 * i + 6 + k]!;
+/** A tree of bounds, depth first: six limits, where the next one after a miss is, and which part of `order` a leaf holds. */
+function boundsTree(n: number, lows: Float64Array, highs: Float64Array) {
+  const order = Uint32Array.from({ length: n }, (_, i) => i), nodes: number[] = [], mid = lows.map((v, i) => (v + highs[i]!) / 2);
+  const bins = 16, count = new Uint32Array(bins), low = new Float64Array(3 * bins), high = new Float64Array(3 * bins), right = new Float64Array(bins);
+  const area = (lo: ArrayLike<number>, hi: ArrayLike<number>) => { const x = hi[0]! - lo[0]!, y = hi[1]! - lo[1]!, z = hi[2]! - lo[2]!; return x * y + y * z + z * x; };
+  /** Where to cut so that a ray meets the fewest triangles: the size of each half's box times what is in it. */
+  const cut = (from: number, to: number) => {
+    let best = Infinity, axis = -1, edge = 0;
+    for (let k = 0; k < 3; k++) {
+      let a = Infinity, b = -Infinity;
+      for (let i = from; i < to; i++) { const m = mid[3 * order[i]! + k]!; if (m < a) a = m; if (m > b) b = m; }
+      if (b - a < 1e-9) continue;
+      count.fill(0); low.fill(Infinity); high.fill(-Infinity);
+      for (let i = from; i < to; i++) {
+        const t = 3 * order[i]!, q = Math.min(bins - 1, Math.floor((mid[t + k]! - a) / (b - a) * bins));
+        count[q]!++;
+        for (let c = 0; c < 3; c++) { if (lows[t + c]! < low[3 * q + c]!) low[3 * q + c] = lows[t + c]!; if (highs[t + c]! > high[3 * q + c]!) high[3 * q + c] = highs[t + c]!; }
+      }
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], grow = (q: number) => { for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c]!, low[3 * q + c]!); hi[c] = Math.max(hi[c]!, high[3 * q + c]!); } };
+      for (let q = bins - 1, m = 0; q > 0; q--) { grow(q); m += count[q]!; right[q] = m ? m * area(lo, hi) : Infinity; }
+      lo.fill(Infinity); hi.fill(-Infinity);
+      for (let q = 0, m = 0; q < bins - 1; q++) {
+        grow(q); m += count[q]!;
+        const cost = m ? m * area(lo, hi) + right[q + 1]! : Infinity;
+        if (cost < best) { best = cost; axis = k; edge = a + (b - a) * (q + 1) / bins; }
+      }
+    }
+    if (axis < 0) return (from + to) >> 1;
+    let i = from, j = to;
+    while (i < j) { if (mid[3 * order[i]! + axis]! < edge) i++; else { j--; const t = order[i]!; order[i] = order[j]!; order[j] = t; } }
+    return i === from || i === to ? (from + to) >> 1 : i;
+  };
   // Depth first, each with where its own part of the list ends, so a miss skips it without a stack.
   const build = (from: number, to: number) => {
     const at = nodes.length, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (let i = from; i < to; i++) for (let v = 0; v < 9; v++) {
-      const x = tris[9 * order[i]! + v]!, k = v % 3;
-      if (x < lo[k]!) lo[k] = x;
-      if (x > hi[k]!) hi[k] = x;
-    }
+    for (let i = from; i < to; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, lows[3 * order[i]! + k]!); hi[k] = Math.max(hi[k]!, highs[3 * order[i]! + k]!); }
     nodes.push(lo[0]! - 1e-6, lo[1]! - 1e-6, lo[2]! - 1e-6, hi[0]! + 1e-6, hi[1]! + 1e-6, hi[2]! + 1e-6, 0, from, to - from <= 4 ? to : from);
-    if (to - from > 4) {
-      const size = hi.map((v, k) => v - lo[k]!), k = size.indexOf(Math.max(...size)), half = (from + to) >> 1;
-      order.subarray(from, to).sort((a, b) => mid[3 * a + k]! - mid[3 * b + k]!);
-      build(from, half); build(half, to);
-    }
+    if (to - from > 4) { const half = cut(from, to); build(from, half); build(half, to); }
     nodes[at + 6] = nodes.length;
   };
   build(0, n);
-  const tree = Float64Array.from(nodes);
+  return { tree: Float64Array.from(nodes), order };
+}
+
+/** Is anything in the way. Which thing doesn't matter, so the one that stopped the last ray is asked first: rays next to each other mostly end at the same one. */
+function blocked(tree: Float64Array, hit: (i: number, x: number, y: number, z: number, u: number, v: number, w: number, limit: number) => boolean): Blocked {
+  const size = tree.length;
+  let last = 0;
   return (x, y, z, u, v, w, limit) => {
+    if (hit(last, x, y, z, u, v, w, limit)) return true;
     const ix = 1 / (u || 1e-15), iy = 1 / (v || 1e-15), iz = 1 / (w || 1e-15);
-    for (let at = 0; at < tree.length;) {
-      const ax = (tree[at]! - x) * ix, bx = (tree[at + 3]! - x) * ix, ay = (tree[at + 1]! - y) * iy, by = (tree[at + 4]! - y) * iy;
-      const az = (tree[at + 2]! - z) * iz, bz = (tree[at + 5]! - z) * iz;
-      if (Math.max(0, Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz)) > Math.min(limit, Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz))) { at = tree[at + 6]!; continue; }
-      for (let i = tree[at + 7]!; i < tree[at + 8]!; i++) {
-        const t = 9 * order[i]!, px = tris[t]!, py = tris[t + 1]!, pz = tris[t + 2]!;
-        const ex = tris[t + 3]! - px, ey = tris[t + 4]! - py, ez = tris[t + 5]! - pz, fx = tris[t + 6]! - px, fy = tris[t + 7]! - py, fz = tris[t + 8]! - pz;
-        const hx = v * fz - w * fy, hy = w * fx - u * fz, hz = u * fy - v * fx, det = ex * hx + ey * hy + ez * hz;
-        if (Math.abs(det) < 1e-14) continue;
-        const f = 1 / det, sx = x - px, sy = y - py, sz = z - pz, a = f * (sx * hx + sy * hy + sz * hz);
-        if (a < 0 || a > 1) continue;
-        const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, b = f * (u * qx + v * qy + w * qz);
-        if (b < 0 || a + b > 1) continue;
-        const s = f * (fx * qx + fy * qy + fz * qz);
-        if (s > 0 && s < limit) return true;
-      }
+    // Which side of a box comes first is the same for the whole ray.
+    const nx = ix < 0 ? 3 : 0, ny = iy < 0 ? 4 : 1, nz = iz < 0 ? 5 : 2, mx = 3 - nx, my = 5 - ny, mz = 7 - nz;
+    for (let at = 0; at < size;) {
+      let from = (tree[at + nx]! - x) * ix, to = (tree[at + mx]! - x) * ix;
+      const ay = (tree[at + ny]! - y) * iy, by = (tree[at + my]! - y) * iy, az = (tree[at + nz]! - z) * iz, bz = (tree[at + mz]! - z) * iz;
+      if (ay > from) from = ay;
+      if (az > from) from = az;
+      if (by < to) to = by;
+      if (bz < to) to = bz;
+      if (from > to || to < 0 || from > limit) { at = tree[at + 6]!; continue; }
+      for (let i = tree[at + 7]!; i < tree[at + 8]!; i++) if (hit(i, x, y, z, u, v, w, limit)) { last = i; return true; }
       at += 9;
     }
     return false;
+  };
+}
+
+/** Boxes turned about Y. As with `probeTracer`, one that the ray starts in doesn't stop it. */
+export function boxTracer(boxes: readonly { x: number; y: number; z: number; w: number; h: number; d: number; c: number; s: number }[]): Blocked {
+  const n = boxes.length;
+  if (!n) return () => false;
+  const lows = new Float64Array(3 * n), highs = new Float64Array(3 * n);
+  boxes.forEach((b, i) => {
+    const r = [Math.abs(b.c) * b.w + Math.abs(b.s) * b.d, b.h, Math.abs(b.s) * b.w + Math.abs(b.c) * b.d];
+    [b.x, b.y, b.z].forEach((v, k) => { lows[3 * i + k] = v - r[k]! - .001; highs[3 * i + k] = v + r[k]! + .001; });
+  });
+  const { tree, order } = boundsTree(n, lows, highs), flat = new Float64Array(8 * n);
+  order.forEach((from, i) => { const b = boxes[from]!; flat.set([b.x, b.y, b.z, b.w, b.h, b.d, b.c, b.s], 8 * i); });
+  return blocked(tree, (i, x, y, z, u, v, w, limit) => {
+    const t = 8 * i, c = flat[t + 6]!, s = flat[t + 7]!, px = x - flat[t]!, pz = z - flat[t + 2]!;
+    let near = 0, far = limit;
+    for (let k = 0; k < 3; k++) {
+      const o = k === 0 ? c * px - s * pz : k === 1 ? y - flat[t + 1]! : s * px + c * pz, d = k === 0 ? c * u - s * w : k === 1 ? v : s * u + c * w, half = flat[t + 3 + k]!;
+      if (d < 1e-8 && d > -1e-8) { if (o > half || o < -half) return false; continue; }
+      const m = -o / d, r = half / Math.abs(d);
+      if (m - r > near) near = m - r;
+      if (m + r < far) far = m + r;
+      if (far < near) return false;
+    }
+    return near > 0 && near < limit;
+  });
+}
+
+export function shapeTracer(tris: Float32Array): Blocked {
+  const n = tris.length / 9;
+  if (!n) return () => false;
+  const lows = new Float64Array(3 * n), highs = new Float64Array(3 * n);
+  for (let i = 0; i < 9 * n; i++) { const at = 3 * Math.floor(i / 9) + i % 3, v = tris[i]!; if (i % 9 < 3) lows[at] = highs[at] = v; else { if (v < lows[at]!) lows[at] = v; if (v > highs[at]!) highs[at] = v; } }
+  const { tree, order } = boundsTree(n, lows, highs), flat = new Float64Array(9 * n);
+  // Corner and two edges of each, in the order in which the leaves have them.
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+    const t = 9 * order[i]!;
+    flat[9 * i + k] = tris[t + k]!; flat[9 * i + 3 + k] = tris[t + 3 + k]! - tris[t + k]!; flat[9 * i + 6 + k] = tris[t + 6 + k]! - tris[t + k]!;
+  }
+  return blocked(tree, (i, x, y, z, u, v, w, limit) => {
+    const t = 9 * i, ex = flat[t + 3]!, ey = flat[t + 4]!, ez = flat[t + 5]!, fx = flat[t + 6]!, fy = flat[t + 7]!, fz = flat[t + 8]!;
+    const hx = v * fz - w * fy, hy = w * fx - u * fz, hz = u * fy - v * fx, det = ex * hx + ey * hy + ez * hz;
+    if (det < 1e-14 && det > -1e-14) return false;
+    const f = 1 / det, sx = x - flat[t]!, sy = y - flat[t + 1]!, sz = z - flat[t + 2]!, a = f * (sx * hx + sy * hy + sz * hz);
+    if (a < 0 || a > 1) return false;
+    const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, b = f * (u * qx + v * qy + w * qz);
+    if (b < 0 || a + b > 1) return false;
+    const s = f * (fx * qx + fy * qy + fz * qz);
+    return s > 0 && s < limit;
+  });
+}
+
+/** Only what can stand between a lamp and a room, with half a long bulb and the bulb's own size to spare. A smaller tree is a quicker one. */
+export function between(lamp: RoomLamp, min: readonly number[], max: readonly number[]) {
+  const lo = min.map((v, k) => Math.min(v, lamp[k]! - tubeMost / 2 - .1) - .05), hi = max.map((v, k) => Math.max(v, lamp[k]! + tubeMost / 2 + .1) + .05);
+  return {
+    boxes: <B extends { x: number; y: number; z: number; w: number; h: number; d: number; c: number; s: number }>(all: readonly B[]) => all.filter(b => {
+      const rx = Math.abs(b.c) * b.w + Math.abs(b.s) * b.d, rz = Math.abs(b.s) * b.w + Math.abs(b.c) * b.d;
+      return b.x + rx >= lo[0]! && b.x - rx <= hi[0]! && b.y + b.h >= lo[1]! && b.y - b.h <= hi[1]! && b.z + rz >= lo[2]! && b.z - rz <= hi[2]!;
+    }),
+    shapes(tris: Float32Array) {
+      const kept: number[] = [];
+      for (let t = 0; t < tris.length; t += 9) if ([0, 1, 2].every(k => Math.max(tris[t + k]!, tris[t + 3 + k]!, tris[t + 6 + k]!) >= lo[k]! && Math.min(tris[t + k]!, tris[t + 3 + k]!, tris[t + 6 + k]!) <= hi[k]!)) kept.push(t);
+      const out = new Float32Array(9 * kept.length);
+      kept.forEach((t, i) => out.set(tris.subarray(t, t + 9), 9 * i));
+      return out;
+    },
   };
 }
 
@@ -89,7 +177,7 @@ type Rect = [number, number, number, number];
 type Flat = { dir: number; faces: { offset: number; rect: Rect }[] };
 
 /** The faces of boxes that stand along the axes, by the plane they lie in and the way they look: +x -x +y -y +z -z. */
-function planes(boxes: Float32Array, min: RoomXYZ, max: RoomXYZ) {
+export function planes(boxes: Float32Array, min: RoomXYZ, max: RoomXYZ) {
   const faces: { offset: number; rect: Rect }[][] = [[], [], [], [], [], []], square: { lo: number[]; hi: number[] }[] = [];
   for (let i = 0; i < boxes.length; i += roomStride) {
     const c = Math.abs(boxes[i + 6]!), s = Math.abs(boxes[i + 7]!);
@@ -180,9 +268,9 @@ function shareOf(l: RoomLamp, boxed: Blocked, shaped: Blocked, half: RoomXYZ = [
  * `size`: the width and height of a slice, those of the air's cells. The first slice holds the tables that the vertex
  * shader reads: for each of six ways and each centimetre of offset the number of a sheet, then four texels for each sheet.
  */
-export function bakeShares(min: RoomXYZ, max: RoomXYZ, lamps: RoomLamp[], boxes: Float32Array, shapes: ShareShapes, boxed: Blocked, size: [number, number]): Shares & { keep: ShareKeep } {
-  const [W, H] = size, shaped = shapeTracer(shapes.triangles), slices: Uint8Array[] = [new Uint8Array(4 * W * H)], table = slices[0]!;
-  const tools = lamps.map(l => shareOf(l, boxed, shaped, tubeOf(l, shapes.tubes)));
+export function bakeShares(min: RoomXYZ, max: RoomXYZ, lamps: RoomLamp[], boxes: Float32Array, shapes: ShareShapes, building: Parameters<typeof boxTracer>[0], size: [number, number]): Shares & { keep: ShareKeep } {
+  const [W, H] = size, slices: Uint8Array[] = [new Uint8Array(4 * W * H)], table = slices[0]!;
+  const tools = lamps.map(l => { const here = between(l, min, max); return shareOf(l, boxTracer(here.boxes(building)), shapeTracer(here.shapes(shapes.triangles)), tubeOf(l, shapes.tubes)); });
   let texels = 0;
   const { flats, square } = planes(boxes, min, max), p = [0, 0, 0];
   const sheets: Sheet[] = [];

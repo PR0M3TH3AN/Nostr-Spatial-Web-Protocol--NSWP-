@@ -1534,7 +1534,10 @@ export class Blockout {
   // A new count changes the lighting shaders. On large maps keep the
   // four slots once a bulb arrives, even through an unlit page.
   get lampTotal(){return this.renderLamps.length;}
+  /** All its lamps are in a finished picture (place-light.ts), so none is left for the shaders to work out. Set before the place is built. */
+  placeLit=false;
   private lightCount(s:Studio,region:boolean){
+    if(this.placeLit)return 0;
     const count=lampCount(s);
     return this.halfExtent===320000 && (count || region && this.lights.length) ? MAX_LIGHTS : Math.min(count,MAX_LIGHTS);
   }

@@ -28,7 +28,7 @@ export async function newShadows(page, held, ms = 300_000) {
   await page.waitForFunction(() => {
     const f = window.__forge.theForge(), r = f.blockout.coatings.shade.rooms, e = f.group.userData.evening.effects;
     if (r.mask.failed) throw Error("The new shadows could not be baked");
-    return !!e?.baked && e.settled && r.near.ready;
+    return !!e?.baked && e.settled && (r.place?.ready || r.near.ready);
   }, null, { timeout: ms, polling: 500 });
 }
 

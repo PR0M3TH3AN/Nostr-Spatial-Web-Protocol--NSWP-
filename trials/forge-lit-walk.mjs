@@ -23,7 +23,7 @@ try {
   await serveForge(ctx,dist);
   const page=await ctx.newPage();
   page.on("pageerror",e=>console.error(e.message));
-  await page.goto(origin+"/?tour=guard");
+  await page.goto(origin+"/?tour=guard&light=old");
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"],null,{timeout:60000});
   await page.waitForFunction(()=>window.__forge.theForge().blockout.coatings.shade.rooms.ready,null,{timeout:15000});
   // SHADOWS=baked walks the same way with the lamp shadows baked (room-mask.ts), once the bake is in place.

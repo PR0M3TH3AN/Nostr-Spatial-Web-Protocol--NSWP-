@@ -1,5 +1,7 @@
 # The guard room in the evening: a test
 
+> 28 December 2026: on this branch the evening stands on [light finished ahead of time](forge-place-light.md), so there is no bake and no wait. The effects are the same.
+
 28 December 2026. Branch `claude/forge-atmosphere-demo-4kf7bd`, joined with `claude/project-thread-cfyxal` at `5b1251ca0`. Nothing here is
 merged or released. The question: which of these effects can a room on a Quest afford?
 

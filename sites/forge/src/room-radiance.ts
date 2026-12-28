@@ -1,11 +1,13 @@
 import { H, W } from "./probe-grid.js";
 import { roomOffset, roomStep } from "./room-support.js";
 import { roomPitch } from "./room-depth.js";
+import { roomPlace } from "./room-light.js";
+import { placeFill } from "./place-light.js";
 
 // Six cosine lobes followed by the six packed reach limits per site.
 // Fade individual probe weights at dividers, then normalize the
 // surviving weights. A corner never switches an entire cell on or off.
-export const roomRadiancePars = `
+export const roomRadiancePars = roomPlace ? placeFill : `
 uniform highp sampler3D fgRoomFlux;
 uniform vec3 fgRoomOrigin;
 #ifdef FG_TOUR_LIGHT
@@ -78,12 +80,14 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
   if(fgRoomIndirect){
     #ifdef FG_ROOM_MASK
     vec4 incoming=fgLitBack;
+    #ifndef FG_LIT_ONLY
     if(!fgLit){incoming=fgRoomBounce(p,n,fgRoomOrigin,0);incoming.rgb*=1.+(fgBlink.x-1.)*fgBlink.z;}
+    #endif
     #else
     vec4 incoming=fgRoomBounce(p,n,fgRoomOrigin,0);
     #endif
     vec3 indirect=incoming.rgb*incoming.a;
-    #ifdef FG_TOUR_LIGHT
+    #if defined(FG_TOUR_LIGHT) && !defined(FG_LIT_ONLY)
     // Keep the two grids in their own model coordinates. Test each
     // grid's reach before blending radiance, including at the border.
     if(fgRoomPrior.w>0.

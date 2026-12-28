@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { probeTracer } from "../src/probe-solve.js";
 import { roomBoxes } from "../src/room-bounce.js";
-import { bakeShares, lampHousing, shapeTracer, sharePitch, shareRows, type ShareShapes, tubeOf } from "../src/room-share-bake.js";
+import { bakeShares, boxTracer, lampHousing, shapeTracer, sharePitch, shareRows, type ShareShapes, tubeOf } from "../src/room-share-bake.js";
 import { composeLight, fieldAt, litLow, litSpan } from "../src/room-lit-bake.js";
 import { ballFaces } from "../src/room-near.js";
 import { flickerAt } from "../src/room-light.js";
@@ -23,8 +23,7 @@ const table = [...solid([-.4, .7, -.3], [.4, .74, .3]), ...[[-.4, -.3], [.36, -.
 const shapes: ShareShapes = { triangles: Float32Array.from(table), starts: [0], origins: [[0, 0, 0]] };
 const lamp: RoomLamp = [.9, 2.1, 0, 8], boxes = Float32Array.from(shell), trace = probeTracer(roomBoxes(boxes), true);
 const min: V = [-1.6, -.1, -1.6], max: V = [1.6, 2.5, 1.6], size: [number, number] = [143, 75];
-const boxed = (x: number, y: number, z: number, u: number, v: number, w: number, t: number) => !!trace(x, y, z, u, v, w, t).box;
-const baked = bakeShares(min, max, [lamp], boxes, shapes, boxed, size);
+const baked = bakeShares(min, max, [lamp], boxes, shapes, roomBoxes(boxes), size);
 
 /** What the vertex and the fragment shader do, in room-mask.ts. */
 function read(data: Uint8Array, shift: number, p: V, dir: number, channel = 0) {
@@ -43,6 +42,20 @@ function read(data: Uint8Array, shift: number, p: V, dir: number, channel = 0) {
   }
   return sum / 255;
 }
+
+it("finds the same boxes in the way as the live light does", () => {
+  const some = Array.from({ length: 60 }, (_, i) => ({ x: Math.sin(i * 7) * 3, y: Math.cos(i * 5) * 2, z: Math.sin(i * 3 + 1) * 3, w: .1 + i % 5 * .1, h: .1 + i % 3 * .2, d: .1 + i % 4 * .1, c: Math.cos(i), s: Math.sin(i), tint: [0, 0, 0] as V }));
+  const one = boxTracer(some), other = probeTracer(some, true);
+  let seed = 7, hits = 0;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 * 2 - 1;
+  for (let i = 0; i < 4000; i++) {
+    const o = [rnd() * 4, rnd() * 3, rnd() * 4], d = i % 50 ? [rnd(), rnd(), rnd()] : [0, 1, 0], l = Math.hypot(...d), t = 5 + rnd() * 4;
+    const seen = !!other(o[0]!, o[1]!, o[2]!, d[0]! / l, d[1]! / l, d[2]! / l, t).box;
+    hits += +seen;
+    expect(one(o[0]!, o[1]!, o[2]!, d[0]! / l, d[1]! / l, d[2]! / l, t)).toBe(seen);
+  }
+  expect(hits).toBeGreaterThan(400);
+});
 
 it("finds the same obstacles as a look at every triangle", () => {
   const tree = shapeTracer(shapes.triangles), one = (i: number) => shapeTracer(shapes.triangles.subarray(9 * i, 9 * i + 9)), all = Array.from({ length: table.length / 9 }, (_, i) => one(i));
@@ -101,7 +114,7 @@ it("lets a long bulb shine from its whole length, and leaves a longer one a poin
   expect(tubeOf(lamp, bulb)).toEqual([0, 0, .55]);
   expect(tubeOf(lamp, [[.9, 2.4, -1.2, .9, 2.4, 1.2]])).toBeUndefined();
   expect(tubeOf([-.9, 2.1, 0], bulb)).toBeUndefined();
-  const long = bakeShares(min, max, [lamp], boxes, { ...shapes, tubes: bulb }, boxed, size);
+  const long = bakeShares(min, max, [lamp], boxes, { ...shapes, tubes: bulb }, roomBoxes(boxes), size);
   // Under the table's end the edge of its shadow is wide along the bulb. Beside it, across the bulb, it stays narrow.
   const part = (b: typeof baked, p: V) => { const v = read(b.data, 0, p, 2)!; return v > .1 && v < .9; };
   const wide = (b: typeof baked, along: boolean) => { let n = 0; for (let t = -1.4; t < 1.4; t += .02) if (part(b, along ? [-.2, 0, t] : [t, 0, 0])) n++; return n; };

@@ -179,9 +179,9 @@ export class Shade {
        contactP=surfaceP+faceN*.32;
        ${roomShares ? `
        #ifdef USE_INSTANCING
-         fgSharePiece((fgRoomInverse*modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz);
+         fgSharePiece((fgRoomInverse*modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz,surfaceP,faceN);
        #else
-         fgSharePiece(vec3(1e9));
+         fgSharePiece(vec3(1e9),surfaceP,faceN);
        #endif` : ""}
         ` : `#include <begin_vertex>
      #ifdef USE_INSTANCING
@@ -195,9 +195,9 @@ export class Shade {
        vec3 faceN=forgeSurfaceNormal(mat3(fixtureMatrix),normal);
        roomP=surfaceP+faceN*.16;
        contactP=surfaceP+faceN*.32;
-       ${rooms && roomShares ? "fgSharePiece(vec3(1e9));" : ""}
+       ${rooms && roomShares ? "fgSharePiece(vec3(1e9),surfaceP,faceN);" : ""}
      #else
-       ${rooms && roomShares ? "fgSharePiece(vec3(1e9));" : ""}
+       ${rooms && roomShares ? "fgSharePiece(vec3(1e9),position,normal);" : ""}
        roomP=position;
        contactP=position+normal*.32;
      #endif

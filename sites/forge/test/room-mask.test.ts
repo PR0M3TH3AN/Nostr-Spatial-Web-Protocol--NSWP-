@@ -102,5 +102,6 @@ it("changes the shader only in the guard room's tour stop", async () => {
   };
   expect(await pars()).toBe(false);
   expect(await pars("?tour=cabin")).toBe(false);
-  expect(await pars("?tour=guard")).toBe(true);
+  expect(await pars("?tour=guard")).toBe(false);
+  expect(await pars("?tour=guard&light=old")).toBe(true);
 });

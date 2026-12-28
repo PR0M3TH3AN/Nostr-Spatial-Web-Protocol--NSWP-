@@ -77,6 +77,14 @@ export function roomSwitches(f) {
     noNear() { const fade = rooms.near.fade, sharp = fade.sharp; fade.sharp = [-2, -1]; undo.push(() => { fade.sharp = sharp; }); },
     /** The walls take each lamp and the bounced light for each pixel again, with the new shadows. */
     noLight() { rooms.mask.lighting = false; undo.push(() => { rooms.mask.lighting = true; }); },
+    /** The walls' program built without what works out a lamp or the bounced light, rather than stepping over it. Right only where the light is baked. */
+    litOnly() {
+      const all = [...new Set(b.captureObjects().flatMap((m) => m.material))];
+      for (const m of all) { m.defines = { ...m.defines, FG_LIT_ONLY: 1 }; m.needsUpdate = true; }
+      undo.push(() => { for (const m of all) { delete m.defines.FG_LIT_ONLY; m.needsUpdate = true; } });
+    },
+    /** The sharp shadow's cube is left as it is, and nobody looks for what has moved. */
+    still() { const frame = rooms.near.frame; rooms.near.frame = () => {}; undo.push(() => { rooms.near.frame = frame; }); },
     /** All six faces of the lamp's cube with every frame, as if something moved all around it. */
     redraw() { rooms.near.always = true; undo.push(() => { rooms.near.always = false; }); },
     /** Every other frame bright, so that the lamp is never as it was built. */
