@@ -187,14 +187,14 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
     preview?.coats.bind(this,shader);
-    if(fine)fine.close.lean(shader);
+    if(fine?.close.on)fine.close.lean(shader);
   };
   coat?.maps.use(mat);
   skins?.users.push(mat);
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
       + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "")
-      + (preview?.active(this) ? "-fine" : "") + (preview?.coats.key(this) ?? "");
+      + (preview?.active(this) ? preview.close.on ? "-fine-close" : "-fine" : "") + (preview?.coats.key(this) ?? "");
   };
   return mat;
 }

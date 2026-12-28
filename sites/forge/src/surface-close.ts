@@ -15,11 +15,15 @@ const f = (n: number) => n.toFixed(4);
 
 export type ClosePart = "micro" | "depth" | "lean";
 export class CloseUp {
+  /** Whether walls are built with any of it (FineWalls.closeUp). */
+  on = false;
   readonly uniforms = {
     /** How strong each part is: micro, depth, lean. */
     closeParts: { value: [1, 1, 1] },
     /** Metres from the eye: micro whole and gone, depth whole and gone. */
     closeRange: { value: [.7, 1.7, 1.5, 3.2] },
+    /** Cheaper: only the larger holes, two steps into a joint in place of five, and only the two nearest lamps lean on the relief. */
+    closeCheap: { value: false },
     /** Whether the sheets it needs are in the array. */
     closeSheets: { value: false },
   };
@@ -30,6 +34,7 @@ export class CloseUp {
   get reach() { return this.uniforms.closeRange.value[1]! / 1.7; }
 
   static readonly solids = `
+uniform bool closeCheap;
 // What the eye's ray meets below a flat surface. q: from the hole's middle to where the ray goes in. s: how far the ray moves
 // along the surface for each metre down. Gives where it ends, and how deep, or a depth below 0 if it goes in beside the hole.
 vec3 closeCone(vec2 q,vec2 s,float top,float narrow,float deep){
@@ -74,10 +79,12 @@ vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
   const float deep=.009;
   if(edge>0.){
     float was=edge;
-    for(int i=1;i<=5;i++){
-      float now=closeBrickEdge(p+s*deep*float(i)*.2,id);
-      if(now<=0.){h=deep*.2*(float(i)-now/(now-was));break;}
-      was=now;h=deep*.2*float(i);
+    float step1=closeCheap?.5:.2;
+    for(float i=1.;i*step1<1.01;i++){
+      float now=closeBrickEdge(p+s*deep*i*step1,id);
+      // Back to where between the two steps it went in.
+      if(now<=0.){h=deep*step1*(i-now/(now-was));break;}
+      was=now;h=deep*step1*i;
     }
   }else h=0.;
   p+=s*h;
@@ -94,6 +101,9 @@ uniform vec3 closeParts;
 uniform vec4 closeRange;
 uniform bool closeSheets;
 float closeLean=0.;
+// Laid on when the room's light has been bent to fit the screen, so that a bright wall keeps its relief: the grain's own tone, and how
+// much more or less than a flat wall it gets from the lamps.
+float closeTone=1.,closeGain=1.;
 // A hole that the ray went into: where it ends from the hole's middle, how deep, and the hole's radius at the top.
 vec4 closeHole=vec4(0.,0.,-1.,1.);
 // From a direction in view space to the wall's own metres.
@@ -140,7 +150,7 @@ ${CloseUp.solids}`;
           // Blown bubbles of two sizes, crowded in some places and rare in others.
           float crowd=closeHash(floor(plane*1.7)).x;
           vec4 pit=closePit(plane,s,.083,.16+.5*crowd,.0022,.0085);
-          if(pit.z<0. && closeDot<.0014)pit=closePit(plane+.37,s,.031,.10+.4*crowd,.0008,.0028);
+          if(pit.z<0. && !closeCheap && closeDot<.0014)pit=closePit(plane+.37,s,.031,.10+.4*crowd,.0008,.0028);
           if(pit.z>0.){
             float seen=deep*(1.-smoothstep(.35,.9,closeDot/pit.w));
             closeHole=vec4(pit.xy,pit.z*seen,pit.w);
@@ -166,7 +176,7 @@ ${CloseUp.solids}`;
         float slice=blocks ? ${closeSlice("brick")}. : kind+${closeSlice("wood")}.;
         vec4 grain=textureGrad(fineSheet,vec3(at,slice),turn*fineX*${f(1 / closeSpan)},turn*fineY*${f(1 / closeSpan)});
         grain=(grain-128./255.)*(255./127.)*near*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));
-        finePigment=max(.2,finePigment*(1.+grain.b*.8));
+        closeTone=max(.25,1.+grain.b*.62);
         fineSlope+=grain.rg*turn*1.05;
         micro.a+=grain.a*.6;
       }
@@ -189,7 +199,7 @@ ${CloseUp.solids}`;
       baked=fgLit;
       float nearest=length(fgNear.xyz-fgRoomP);
       #endif
-      if(baked || closeHole.z>0. || closeEdges)for(int i=0;i<NUM_POINT_LIGHTS;i++){
+      if(baked || closeHole.z>0. || closeEdges)for(int i=0;i<(closeCheap?min(2,NUM_POINT_LIGHTS):NUM_POINT_LIGHTS);i++){
         vec3 way=pointLights[i].position-geometryPosition;
         float away=length(way),facing=dot(way,closeFace)/away;
         if(facing<=.02 || away>=pointLights[i].distance)continue;
@@ -216,9 +226,17 @@ ${CloseUp.solids}`;
         flat0+=power*facing;
         bent+=power*relief;
       }
-      reflectedLight.directDiffuse*=mix(1.,clamp(bent/flat0,0.,2.2),closeLean);
+      closeGain=mix(1.,clamp(bent/flat0,0.,1.8),closeLean);
     }
     #endif
-    `);
+    `).replace("#include <opaque_fragment>", `
+    {
+      float beam=dot(reflectedLight.directDiffuse,vec3(.3,.5,.2)),rest=dot(reflectedLight.indirectDiffuse,vec3(.3,.5,.2));
+      outgoingLight*=closeTone*mix(1.,closeGain,beam/max(.0001,beam+rest));
+      #ifdef FG_DAMAGE
+      outgoingLight*=dmgPaint;
+      #endif
+    }
+    #include <opaque_fragment>`);
   }
 }

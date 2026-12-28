@@ -71,6 +71,7 @@ uniform highp sampler2DArray fineSheet;
 uniform float dmgJoints;
 vec2 dmgSlope=vec2(0.);
 float dmgGloss=0.;
+vec3 dmgPaint=vec3(1.);
 // How much of a lamp gets past the edges round about. way: to the lamp, in view space. facing: its height over the wall.
 float dmgSeen(vec3 way,float facing){
   float rim[8]=float[8](vDmgRimA.x,vDmgRimA.y,vDmgRimA.z,vDmgRimA.w,vDmgRimB.x,vDmgRimB.y,vDmgRimB.z,vDmgRimB.w);
@@ -107,13 +108,13 @@ const surface = `
     dmgAt=wall.xy;
     float joint=wall.z;
     vec4 id=closeHash(vec2(wall.w,floor(wall.w*.013)));
-    vec3 fired=mix(mix(vec3(.200,.076,.046),vec3(.265,.118,.072),id.x),vec3(.095,.050,.040),smoothstep(.72,1.,id.y));
+    vec3 fired=mix(mix(vec3(.175,.072,.047),vec3(.225,.112,.075),id.x),vec3(.085,.050,.042),smoothstep(.62,1.,id.y));
     // The side of a brick, down in the joint, has nothing but shade: the picture would run along it in streaks.
     float side=joint*(1.-joint)*4.;
-    diffuseColor.rgb*=mix(fired*(.82+.4*id.z),vec3(.27,.24,.195),joint)*(1.-.45*side);
+    diffuseColor.rgb*=mix(fired*(.82+.4*id.z),vec3(.150,.132,.106),joint)*(1.-.45*side);
     // Render that stayed behind on some bricks and in the joints.
     float left=texture(fineSheet,vec3(dmgAt*1.7+id.xy,1.)).b+texture(fineSheet,vec3(dmgAt*4.1,1.)).b*.5;
-    if(closeSheets)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.33,.28)*vDmgTone.a,smoothstep(.80,.92,left+.10*id.w)*.8);
+    if(closeSheets)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.26,.215)*vDmgTone.a,.10+.62*smoothstep(.70,.93,left+.10*id.w));
   }
   if(closeSheets){
     float layer=${sliceOf}[vDmgKind];
@@ -128,6 +129,9 @@ const surface = `
       diffuseColor.rgb*=max(.25,1.+m.b*(vDmgKind==${looks.broken}?1.05:.75));dmgSlope+=m.rg*(vDmgKind==${looks.broken}?1.5:1.);
     }
   }
+  // Lit as if it were the wall, and its own colour laid on afterwards. Else a strong lamp would bleach red brick to pink.
+  dmgPaint=diffuseColor.rgb/.36;
+  diffuseColor.rgb=vec3(.36);
 `;
 
 /** Three ways to see the same damage: with its depth, painted flat, or not at all. */

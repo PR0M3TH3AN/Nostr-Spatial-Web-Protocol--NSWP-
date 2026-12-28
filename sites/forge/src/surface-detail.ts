@@ -60,10 +60,16 @@ export class FineWalls {
       #include <opaque_fragment>`);
   }
   readonly base = fineBase;
-  readonly pars = finePars + CloseUp.pars;
+  get pars() { return this.close.on ? finePars + CloseUp.pars : finePars; }
   readonly vertex = fineVertex;
-  readonly coordinates = fineCoordinates.replace("/*close*/",CloseUp.relief);
-  readonly sample = fineSample.replace("/*close*/",CloseUp.sample);
+  get coordinates() { return fineCoordinates.replace("/*close*/",this.close.on ? CloseUp.relief : ""); }
+  get sample() { return fineSample.replace("/*close*/",this.close.on ? CloseUp.sample : ""); }
+  /** Another shader, so that a wall without it pays nothing at all. */
+  closeUp(on:boolean) {
+    if(on===this.close.on)return;
+    this.close.on=on;
+    if(this.enabled)for(const m of this.users)m.needsUpdate=true;
+  }
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
   private pending?: Worker;
