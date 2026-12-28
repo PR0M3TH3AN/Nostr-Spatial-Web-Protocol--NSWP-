@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Draft, lantern, limit, type Model } from "../src/studio-model.js";
-import { blank, choose, chosenKey, duplicate, erase, gather, nest, rename, rows } from "../src/studio-tree.js";
+import { also, blank, choose, chosenKey, duplicate, erase, gather, nest, rename, rows } from "../src/studio-tree.js";
 import { modelFileName, readModel, writeModel } from "../src/studio-file.js";
 import { replaceModel } from "../src/studio-place.js";
 import { assetId, putModel } from "../src/studio-assets.js";
@@ -115,4 +115,27 @@ it("saves over the copies in a world and leaves the other models alone", () => {
   expect(joined.effects![0].studioBody).toEqual({ hash: assetId(b), copy: 2 });
   expect(replaceModel(saved, assetId(next), next)).toBe(saved);
   expect(() => replaceModel(saved, hash, a)).toThrow("any more");
+});
+
+it("adds to what is selected, moves it together and takes one out again", () => {
+  const d = draft();
+  choose(d, find(d, "Box 1"));
+  also(d, find(d, "Box 3"));
+  expect(d.members.map(p => p.id)).toEqual([1, 3]);
+  expect(d.part.id).toBe(3);
+  d.transform({ ...d.part, y: 90 });
+  expect(d.model.parts.map(p => p.y)).toEqual([90, 50, 90]);
+  duplicate(d);
+  expect(d.members.map(p => p.id)).toEqual([4, 5]);
+  d.history();
+  expect(d.selection.extra).toEqual([]);
+  choose(d, find(d, "Box 1"));
+  also(d, find(d, "Box 3"));
+  also(d, find(d, "Box 3"));
+  expect(d.members.map(p => p.id)).toEqual([1]);
+  // What a model came from in the world goes back with it.
+  d.restore(JSON.stringify(blank()), "", "abc");
+  expect(d.source).toBe("abc");
+  d.history();
+  expect(d.source).toBe("");
 });

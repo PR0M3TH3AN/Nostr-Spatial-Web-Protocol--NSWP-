@@ -63,7 +63,24 @@ export function choose(d: Draft, row: Row) {
   const index = d.model.parts.findIndex(p => p.id === row.members[0]);
   if (index < 0) return;
   d.index = index;
+  d.selection.extra = [];
   d.selection.depth = row.kind === "model" ? 0 : row.kind === "group" ? row.path.length : deepest + 1;
+}
+
+/** Adds a row to what is selected, or takes it out again. The newest one is the active one. */
+export function also(d: Draft, row: Row) {
+  if (row.kind === "model") return choose(d, row);
+  const s = d.selection, now = s.depth ? d.members.map(p => p.id) : [];
+  if (row.members.every(id => now.includes(id))) {
+    const rest = now.filter(id => !row.members.includes(id));
+    if (!rest.length) return;
+    d.index = d.model.parts.findIndex(p => p.id === rest.at(-1));
+    s.depth = deepest + 1;
+    s.extra = rest;
+    return;
+  }
+  choose(d, row);
+  s.extra = now;
 }
 
 /** Moves a part or a whole group into another group, or out to the top with an empty path. */
@@ -111,11 +128,12 @@ export function gather(d: Draft, ids: readonly number[]) {
   });
   d.selection.depth = shared.length + 1;
   d.selection.marked = [];
+  d.selection.extra = [];
 }
 
 /** A copy of all that is selected beside it, with groups of its own. */
 export function duplicate(d: Draft) {
-  const members = d.members, depth = d.selection.depth;
+  const members = d.members, depth = d.selection.depth, one = depth > (d.part.path?.length ?? 0);
   if (d.model.parts.length + members.length > limit) throw Error("A model holds up to " + limit + " parts.");
   const ids = new Set(members.map(p => p.id));
   d.change(m => {
@@ -125,18 +143,20 @@ export function duplicate(d: Draft) {
       const copy = structuredClone(p);
       copy.id = m.next++;
       if (copy.recipe) copy.recipe[1].id = copy.id;
-      copy.path = copy.path?.map((id, i) => {
+      // A part copied by itself stays in its group. A group gets its own copy of every group inside.
+      if (!one) copy.path = copy.path?.map((id, i) => {
         if (i < depth - 1) return id;
         if (!groups.has(id)) groups.set(id, m.next++);
         return groups.get(id)!;
       });
-      if (members.length === 1) copy.path = p.path && [...p.path];
       if (!copy.path) delete copy.path;
       copy.x += copy.x > 360 ? -40 : 40;
       m.parts.push(copy);
     }
     return first;
   });
+  if (one && members.length > 1) d.selection.extra = d.model.parts.slice(-members.length).map(p => p.id);
+  else d.selection.extra = [];
 }
 
 /** Takes away all that is selected. One part always stays. */
@@ -151,6 +171,7 @@ export function erase(d: Draft) {
   });
   d.selection.depth = deepest + 1;
   d.selection.marked = [];
+  d.selection.extra = [];
 }
 
 export function rename(d: Draft, words: string) {

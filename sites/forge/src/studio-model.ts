@@ -176,12 +176,14 @@ export function readDraft(raw: string) {
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
   return { model: m as Model, meshes, needs35: version.needs35 };
 }
-type Snapshot = { model: Model; index: number; name: string };
+type Snapshot = { model: Model; index: number; name: string; source: string };
 export class Draft {
   model = lantern();
   index = 0;
   /** What the thing is called; "" until somebody names it. It is no part of the model (studio-names.ts). */
   name = "";
+  /** The version in the world this one is a change of, by its hash; "" for one of its own. Undo gives it back with the model. */
+  source = "";
   readonly selection = new Selection();
   get members() {
     return this.selection.members(this.model, this.part);
@@ -259,7 +261,7 @@ export class Draft {
     return this.model.parts[this.index];
   }
   private snapshot() {
-    return { model: this.model, index: this.index, name: this.name };
+    return { model: this.model, index: this.index, name: this.name, source: this.source };
   }
   history(redo = false) {
     const state = (redo ? this.future : this.past).pop();
@@ -267,6 +269,7 @@ export class Draft {
     (redo ? this.past : this.future).push(this.snapshot());
     Object.assign(this, state);
     this.selection.marked = [];
+    this.selection.extra = [];
   }
   change(edit: (model: Model, part: Part) => number | void) {
     const next = structuredClone(this.model);
@@ -322,7 +325,7 @@ export class Draft {
     });
   }
   /** `name`: what that one is called. Another thing's name never stays on it. */
-  restore(raw: string, name = "") {
+  restore(raw: string, name = "", source = "") {
     const next = decodeDraft(raw);
     this.change((m) => {
       delete m.grip;
@@ -332,7 +335,9 @@ export class Draft {
     });
     // One undo brings back the thing that was here and its name together.
     this.name = name;
+    this.source = source;
     this.selection.depth = 0;
     this.selection.marked = [];
+    this.selection.extra = [];
   }
 }
