@@ -141,6 +141,9 @@ test("the question: no press of Save is needed for it, and a no leaves a real Sa
   expect(say({ ask: "later" })).toMatchObject({ line: "Only on this device", more: "Your other devices can't open it yet.", presses: ["save", "by-itself"] });
   expect(say({ ask: "now", saved: all }).line).toBe("In your account");
 });
+test("a device with a key of its own is told that it can't save, and gets no question", () => {
+  expect(say({ account: false, ownKey: true, ask: "now" })).toMatchObject({ line: "Only on this device", more: "This device is signed in with a key of its own, and that can't save to your account. Sign in here with your account, and your worlds save.", presses: [] });
+});
 test("another device's strokes: they wait for a press in a headset, and putting both together can be taken back", () => {
   expect(say({ saved: part, arrived: true, inXR: true })).toMatchObject({ line: "Newer strokes from your other device are here", presses: ["show-newer", "later"], where: "look" });
   expect(say({ saved: part, joined: true })).toMatchObject({ line: "Put together from both devices", presses: ["undo-joined"], where: "look" });

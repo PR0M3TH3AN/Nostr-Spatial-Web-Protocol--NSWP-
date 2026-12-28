@@ -5,6 +5,8 @@ export interface Standing {
   name: string;
   /** Signed in to an account that saves. */
   account: boolean;
+  /** Paired with a key of this device's own, which can't. */
+  ownKey?: boolean;
   /** Anything built yet. */
   built: boolean;
   /**
@@ -134,6 +136,8 @@ export const ON_SHARED = "You're building on a shared world. Some tools need a c
 export const onlyHere = (name: string) => name + " is only in this browser, which may forget it. Make this your account to keep it.";
 /** In a headset whose browser can't show BitLogin's question. */
 export const ON_PHONE = "Say yes once on your phone or computer, and your worlds save by themselves here too.";
+/** Paired with a key that is this device's alone: it may sign no save and can't have the folder, so it is told and never asked. */
+export const OWN_KEY = "This device is signed in with a key of its own, and that can't save to your account. Sign in here with your account, and your worlds save.";
 export const NAMED_STAY = "Named versions stay until you delete them.";
 
 export function standing(s: Standing, now = Date.now(), locale?: string): Said {
@@ -155,6 +159,7 @@ function words(s: Standing, now: number, locale?: string): Said {
   }
   if (s.maker) return say("Made by " + s.maker, "Yours once you change it.");
   if (!s.built) return { ...say(""), name: "New world" };
+  if (!s.account && s.ownKey) return is("here", say(ONLY_THIS_DEVICE, OWN_KEY));
   if (!s.account) return is("here", say(ONLY_THIS_DEVICE, "This browser may forget it. Make this your account to keep it.", ["sign-in"]));
   if (s.two) return { ...say("Changed on two devices", s.name + " was changed on two devices. Both are kept.", s.two.looked ? ["go-on-this", "see-other", "keep-both"] : ["see-other", "go-on-this", "keep-both"]), two: [s.two.now, s.two.other] };
   if (s.arrived) return say(NEWER_HERE, "What you built stays, and theirs goes with it.", ["show-newer", "later"]);

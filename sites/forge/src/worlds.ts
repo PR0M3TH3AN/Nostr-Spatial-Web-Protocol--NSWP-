@@ -101,7 +101,7 @@ import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName, whole as wholeName } from "./day-names.js";
-import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, clock, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_THIS_DEVICE, OPEN_NOW, PRESSES, SAVING, standing, whereOf, type Said, type Where, onlyHere as onlyInBrowser, ON_PHONE, NAMED_STAY, JOINED, NEWER_HERE, stopWords, type Stop, type Press } from "./standing.js";
+import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, clock, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_THIS_DEVICE, OPEN_NOW, PRESSES, SAVING, standing, whereOf, type Said, type Where, onlyHere as onlyInBrowser, OWN_KEY, ON_PHONE, NAMED_STAY, JOINED, NEWER_HERE, stopWords, type Stop, type Press } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
 import { alsoWords, cameApart, deviceWords, editsWords, fromName, goingOnWords, madeFrom, otherWords, readPairs, refusedWords, sideWords, splitWords, TWO, twoWords, type Pair, type Which } from "./both.js";
 
@@ -741,7 +741,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       status = counted = howMany();
     } else
       status = signer.device
-        ? "Device-only pairing. Sign in fully for saves."
+        ? OWN_KEY
         : guestWords(living(rows, marks).length);
   }
   /** Which version BitRelay lacks is heard only while it is sent: this device remembers it for the line beside its name. */
@@ -865,7 +865,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return standing({
       ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: true } : {}), ...(joinedNow() ? { joined: true } : {}),
       ...(sending && who && !(sending.root === root && sending.world === active?.world) ? { also: { name: sending.name, part: sending.part } } : {}), part: sending?.part, slow: !!sending && Date.now() - sending.moved > 10_000, failed: active && !signs ? failed.get(active.world) : undefined,
-      name: nameNow() ?? (built ? unnamed() : ""), account: signed(), built,
+      name: nameNow() ?? (built ? unnamed() : ""), account: signed(), ...(signer.device ? { ownKey: true } : {}), built,
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
       saved: last && { at: last.date, all: !!it }, later, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
       ...(two ? { two: { looked: !!two.pair.looked,
@@ -1279,13 +1279,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (p === "by-itself") return saveItself();
       if (p === "not-now") return notThisWorld();
       if (p === "go-on") return void soon(() => save());
-      if (p === "show-newer") { if (arrived) arrived.show = true; return void c.add(); }
+      if (p === "show-newer") {
+        if (!arrived) return;
+        arrived.show = true;
+        if (f.playing) say(NEWER_HERE + ". They open when you are back in the editor.");
+        // They drew on since: what waits has to be looked up again.
+        if (arrived.root !== f.root) void lookAgain(arrived.world);
+        return void c.add();
+      }
       if (p === "later") { if (arrived) arrived.later = true; return void c.add(); }
       if (p === "undo-joined") return void soon(undoJoined);
       if (p === "make-room") return void window.open("https://bitlogin.network/connect/#files-largest", "_blank", "noopener");
       if (p === "ask-again") return void soon(refreshNow);
       if (p === "sign-in") {
-        if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
+        if (signer.device) return say(OWN_KEY);
         if (!c.run("signer")) return say("Open BitPortal to sign in.");
         // Signing in was asked for to keep this world: no second press for that.
         saveOnceIn = Date.now();
@@ -2044,17 +2051,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     rows = rows.filter((r) => r.world !== world || r.event || !goes.has(r.root));
   }
   /** What they said to "Let it save by itself?" on this device: a no to BitLogin's question, a yes where there is no folder, and the worlds with a "Not now". */
-  let saidRead: { of: string | null; at: string; no?: 1; yes?: 1; not: string[] } | undefined, drawingNot = false;
+  let saidRead: { of: string | null; at: string; looked: number; no?: 1; yes?: 1; not: string[] } | undefined, drawingNot = false;
   function saidOf() {
-    const at = localPrefix(who) + "self-said", of = near.getItem(at);
-    if (saidRead?.of === of && saidRead.at === at) return saidRead;
+    // Asked with every picture: the storage is read again after a while, for what another page heard.
+    const at = localPrefix(who) + "self-said", looked = Date.now();
+    if (saidRead?.at === at && looked - saidRead.looked < 2000) return saidRead;
+    const of = near.getItem(at);
+    if (saidRead?.of === of && saidRead.at === at) { saidRead.looked = looked; return saidRead; }
     let all: { no?: 1; yes?: 1; not?: unknown } = {};
     try { all = JSON.parse(of ?? "{}") ?? {}; } catch { /* Asked again, then. */ }
-    return (saidRead = { of, at, ...(all.no ? { no: 1 } : {}), ...(all.yes ? { yes: 1 } : {}), not: Array.isArray(all.not) ? all.not.filter((w): w is string => typeof w === "string") : [] });
+    return (saidRead = { of, at, looked, ...(all.no ? { no: 1 } : {}), ...(all.yes ? { yes: 1 } : {}), not: Array.isArray(all.not) ? all.not.filter((w): w is string => typeof w === "string") : [] });
   }
   function sayOf(change: { no?: 1; yes?: 1; not?: string[] }) {
     const { no, yes, not } = { ...saidOf(), ...change };
     try { near.setItem(localPrefix(who) + "self-said", JSON.stringify({ no, yes, not: not.slice(-256) })); } catch { /* Asked again, then. */ }
+    saidRead = undefined;
     c.add();
   }
   /** Whether this world could save by itself once they say so, and how they can. */
@@ -2094,7 +2105,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     c.say("As it was on this device. The one put together is in My Worlds, " + row.name + ", Earlier versions.");
   }
   /** Another device's newest waits for a press or for free hands. */
-  let arrived: { world: string; show?: boolean; later?: boolean } | undefined;
+  let arrived: { world: string; root?: string; show?: boolean; later?: boolean; told?: boolean } | undefined;
   /** Versions somebody wants to keep, and what they are called. */
   const naming = new Map<string, string>();
   /** "Name this version": it gets a name in their files, and never makes room for others. */
@@ -2607,7 +2618,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Changing devices begins with leaving this one. A page that is only hidden goes on, and one that closes has a moment.
   document.addEventListener?.("visibilitychange", () => { if (document.hidden) void saver.leave(); });
   addEventListener("pagehide", () => void saver.leave());
-  kit.editorXR?.()?.addEventListener?.("sessionend", () => void saver.leave());
+  kit.editorXR?.()?.addEventListener?.("sessionend", () => {
+    void saver.leave();
+    // Out of the headset, what waited there opens.
+    if (arrived && arrived.root !== f.root) void lookAgain(arrived.world);
+  });
   /** From four fifths of what a world can hold on, once, and once more at nine tenths: in strokes like those it has. */
   const sizeTold = new Map<string, number>();
   function tellSize({ world, count }: Pick<Entry, "world" | "count">, part: number) {
@@ -2974,9 +2989,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
     // Nobody in a headset has the world opened anew under them: there it waits for their press, or until they are out.
-    if (streamed.open && !got.shut && f.inXR) arrived = { world: row.world };
+    if (streamed.open && !got.shut && f.inXR) arrived = { ...(arrived?.world === row.world ? arrived : { world: row.world }), root };
     if (!got.shut && await whenFree(() => f.ready && !busy && !f.hydrating && !inHand() && (!arrived || !f.inXR || !!arrived.show), () => still() && f.root === root, () => {
-      const wait = inHand() || (!!arrived && f.inXR);
+      const wait = !arrived?.told && (inHand() || (!!arrived && f.inXR && !arrived.show));
+      if (wait && arrived) arrived.told = true;
       if (wait) say(streamed.open ? NEWER_HERE + "." + (f.inXR ? "" : " They open when you are back in the editor.") : "Newer changes from another device came in. They open when you are back in the editor.");
       return wait;
     })) return load(async () => ({ ...got, info: filed?.info ?? row }));
@@ -4737,7 +4753,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (next === who) {
       if (!who && !busy)
         status = signer.device
-          ? "Device-only pairing. Sign in fully for saves."
+          ? OWN_KEY
           : guestWords(living(rows, marks).length);
       return;
     }
