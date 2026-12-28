@@ -7,6 +7,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The bar's buttons stay still while you change rooms** (`packages/sdk/src/room-controls.ts`, `presence.ts`). Every button keeps its place and its number
   through any join, also one the page itself begins with `presence.join`. Mic and Chat are dimmed until the room is joined and say so when pressed; only where a
   join fails do they go. New to read: `presence.joining`. Nothing to do for a world.
+- **In a headset, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/menu-aim.ts`, `console.ts`). A menu that
+  came up while a trigger or a pinch was held, another page of it, a list a world put in its place, or a panel that has just come takes nothing from that
+  release. Nor does a question of BitLogin's that came in another's place. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first
+  frame, when it stands in its place. Nothing to do for a world on the kit's page. A page of its own that asks `menus.down` and `menus.up` has it too.
+  A menu or panel of its own with several pages can say which is up (`Aimable.onPage`), and hands over the same object each time.
 
 - **Forge tunnel sculpting.** Fast successive cuts reuse the existing ground while earlier edits finish. Workers reuse brush calculations across stacked blocks and skip unreachable heights when checking shores and plant roots. Interrupted preloads can resume while the brush rests. Preloading stays switched off.
 

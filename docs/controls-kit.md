@@ -64,7 +64,7 @@ const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick:
 menus.update(dt, camera, hands, { ray: (hand) => rayOf(hand), world: (hand) => whatOfMine(hand) });
 // on selectstart, before anything of your own: a key of the keyboard is typed as the trigger goes down
 if (menus.down(raycaster, hand)) return;
-// on select: that press was the keyboard's; else the menus', and then yours
+// on select: that press was the keyboard's, or nobody's (below); else the menus', and then yours
 if (menus.up(raycaster, hand)) return;
 const on = menus.pick(raycaster);
 if (on) return menus.press(on);
@@ -73,6 +73,11 @@ menus.drop(hand);
 // out of the headset
 menus.hide();
 ```
+
+**Letting go presses only what was there at the pull.** After `down`, `up` also answers true where the hand is now on a menu, a page of it,
+a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. A row whose words changed is the
+same row. The kit's console says which page is up by itself. A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page
+to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
 
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
 line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
