@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BrushInHand, drawnPitch, shownErosion } from "../src/brush-in-hand.js";
+import { BrushInHand, drawnPitch, firstAtTable, shownErosion } from "../src/brush-in-hand.js";
 
 const free = (_: string, v: number) => v;
 const within = (key: string, v: number) => key === "height" ? Math.min(320000, Math.max(10, v)) : Math.min(160, Math.max(.5, v));
@@ -31,11 +31,24 @@ describe("a brush that keeps its size in the hand", () => {
     const hand = new BrushInHand(), start = { add: 1.5, height: 400 };
     const walking = hand.down(.002, { add: 24, height: 9600 }, start);
     expect(walking).toEqual(start);
-    expect(hand.up(.004, { add: 1, height: 200 }, free)).toEqual({ add: 12, height: 4800 });
+    expect(hand.up(.004, { add: 1, height: 200 }, { add: 6, height: 1600 }, free)).toEqual({ add: 12, height: 4800 });
     expect(hand.down(.004, { add: 12, height: 4800 }, start)).toEqual({ add: 1, height: 200 });
   });
-  it("keeps a first brush from foot as it is at the table", () => {
-    expect(new BrushInHand().up(.002, { add: 1.5, height: 400 }, free)).toEqual({ add: 1.5, height: 400 });
+  it("starts at the table with one that suits it, on every map and at every zoom", () => {
+    const usual = { add: 1.5, erode: 2.5, height: 400 };
+    expect(firstAtTable(usual, .017, .017, within)).toEqual(usual);
+    const first = firstAtTable(usual, .017, .0034, within);
+    expect(first).toEqual({ add: 7.5, erode: 12.5, height: 2000 });
+    expect(firstAtTable(usual, .017, .068, within)).toEqual({ add: .5, erode: .75, height: 100 });
+    // Up from foot with the brush for one's own size: the table's. With a larger one: that stays.
+    expect(new BrushInHand().up(.0034, { add: 1.5, height: 400 }, first, within)).toEqual({ add: 7.5, height: 2000 });
+    expect(new BrushInHand().up(.0034, { add: 24, height: 400 }, first, within)).toEqual({ add: 24, height: 2000 });
+    // And from then on it is the hand's own.
+    const hand = new BrushInHand();
+    hand.up(.0034, { add: 1.5, height: 400 }, first, within);
+    expect(hand.zoom(.0034, .0068, { add: 7.5, height: 2000 }, within)).toEqual({ add: 3.75, height: 1000 });
+    expect(hand.down(.0068, { add: 3.75, height: 1000 }, usual)).toEqual({ add: 1.5, height: 400 });
+    expect(hand.up(.0034, { add: 1, height: 200 }, first, within)).toEqual({ add: 7.5, height: 2000 });
   });
 });
 

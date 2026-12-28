@@ -57,6 +57,18 @@ try {
   check("the world is ready", await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000)); await rest();
   if (!await ev(() => window.__forge.it().view.active)) { await ev(() => window.__forge.it().toggleView(true)); await rest(); }
 
+  // The very first brushes: chosen on foot and carried up, and chosen at the table. This map is ten times as wide as the one of 64 m.
+  await ev(() => window.__forge.it().toggleView(false)); await until(() => ev(() => !window.__forge.it().view.active), 5000); await rest();
+  await ev(() => window.__forge.it().useShape()); await rest();
+  const start = await brush(); check("on foot one starts with a brush of a step", start.radius === 1.5 && start.height === 400, start);
+  await ev(() => window.__forge.it().toggleView(true)); await until(() => ev(() => window.__forge.it().view.active), 5000); await page.mouse.move(900, 500); await rest();
+  const first = await brush(); await pic("0-first"); check("the first time at the table it is one that can be seen there", first.radius === 15 && first.height === 4000, first);
+  await ev(() => window.__forge.it().setMode("smooth")); await rest();
+  const other = await brush(); check("and so is one that wasn't used yet", other.radius === 25 && other.height === first.height, other);
+  await ev(() => window.__forge.it().toggleView(false)); await until(() => ev(() => !window.__forge.it().view.active), 5000); await ev(() => window.__forge.it().useShape()); await rest();
+  const below = await brush(); check("back on foot, the first one again", below.radius === 1.5 && below.height === 400, below);
+  await ev(() => window.__forge.it().toggleView(true)); await until(() => ev(() => window.__forge.it().view.active), 5000); await rest();
+
   await hold("erode", 32, 1500);
   await page.mouse.move(900, 500); await rest();
   const whole = await brush(), coarse = await would(); await pic("1-whole");

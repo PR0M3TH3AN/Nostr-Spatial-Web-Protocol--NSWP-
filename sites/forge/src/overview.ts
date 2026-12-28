@@ -89,10 +89,13 @@ export class Overview {
   private scale = 1;
 
   constructor(private model: THREE.Group) {}
+  /** The scale a flat map of 64 m is shown at here: what the first brush is measured by. */
+  small = .017;
   fit(camera: THREE.Camera, xr: boolean, head?: THREE.Vector3) {
     this.reset();
     this.active = true;
     const m = this.model;
+    this.small = xr ? .017 : 3.24 / (64 * Math.max(1.24*camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]));
     this.arrival = -1;
     cameraPose(camera, m.position, m.quaternion);
     this.pitch=0;

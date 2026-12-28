@@ -56,7 +56,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {featureSize,presets,type Landform} from "./voxel/forms.js";
-import { BrushInHand, drawnPitch, finest, shownErosion, type Sizes } from "./brush-in-hand.js";
+import { BrushInHand, firstAtTable, drawnPitch, finest, shownErosion, type Sizes } from "./brush-in-hand.js";
 import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
@@ -143,6 +143,8 @@ interface Snapshot {
   saveBytes?: number;
 }
 
+/** The brushes one starts with on foot (m), and the height they share (mm). */
+const usualBrushes = { add: sculpt.add.radiusMm / 1000, dig: sculpt.dig.radiusMm / 1000, erode: 2.5, smooth: 2.5, height: 400 };
 const BRUSH_MIN_M = 0.5,
   POINT_SPACING = 0.25;
 /** Faster than this along the ground (m/s) is walking: the ground under them is followed. Slower, it is kept. */
@@ -1272,6 +1274,8 @@ export class Forge {
     this.profile.height=height!;
     this.landforms?.followed();
   }
+  /** The first brushes at the table, as large in the hand on every map. */
+  private firstBrushes(){ return firstAtTable(usualBrushes,this.view.small,this.group.scale.x,this.brushFits); }
   /** The person has pinched, scrolled or fitted the world: the brush stays as large in the hand. */
   private zoomed(was:number) {
     const now=this.group.scale.x, sizes=was===now ? undefined : this.brushSizes();
@@ -4075,12 +4079,12 @@ export class Forge {
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
         if(was)this.zoomed(was);
-        else if(sizes)this.useSizes(this.inHand.up(this.group.scale.x,sizes,this.brushFits));
+        else if(sizes)this.useSizes(this.inHand.up(this.group.scale.x,sizes,this.firstBrushes(),this.brushFits));
         if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move the table · Spread grips to zoom · Walk to edit on foot");
       } else {
         this.blockout.cutaway(false);
         this.view.exit(level);
-        if(was && sizes)this.useSizes(this.inHand.down(was,sizes,{add:sculpt.add.radiusMm/1000,dig:sculpt.dig.radiusMm/1000,erode:2.5,smooth:2.5,height:400}));
+        if(was && sizes)this.useSizes(this.inHand.down(was,sizes,usualBrushes));
         this.lastFoot = null;
         this.groundOffset = level;
       }
@@ -4296,7 +4300,12 @@ export class Forge {
       this.radii[this.mode] = this.radiusM;
       this.lastBrush=this.captureBrush();
     }
-    if (mode !== "off") this.radiusM = this.radii[mode] ?? (mode === "erode" || mode==="smooth" ? 2.5 : sculpt[mode].radiusMm / 1000);
+    if (mode !== "off") {
+      const table = this.radii[mode]===undefined && this.view.active && !this.sizeHeld ? this.firstBrushes() : undefined;
+      // Nobody has chosen a height before the first brush of all.
+      if(table && !Object.keys(this.radii).length)this.profile.height=Math.max(this.profile.height,table.height!);
+      this.radiusM = this.radii[mode] ?? (table ?? usualBrushes)[mode]!;
+    }
     this.mode = mode;
     // While sculpting, the terrain means "fire": a headset's trigger on it is the Forge's, not a step to where it points.
     this.means?.done();

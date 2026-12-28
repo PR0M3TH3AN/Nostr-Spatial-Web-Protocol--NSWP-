@@ -25,6 +25,13 @@ const round = (key: string, v: number) => {
   return Math.round(v / step) * step;
 };
 
+/** The first brushes at the table: they cover as much of it as the usual ones do of a 64 m map, which is shown at `small`. */
+export function firstAtTable(usual: Sizes, small: number, scale: number, fits: (key: string, v: number) => number): Sizes {
+  const out: Sizes = {};
+  for (const [key, v] of Object.entries(usual)) out[key] = fits(key, round(key, v * (small > 0 && scale > 0 ? small / scale : 1)));
+  return out;
+}
+
 /**
  * Keeps the exact sizes behind the ones that are shown and used, so that pinching in and out again brings back the same
  * brush. Whoever changes a size by hand has changed the exact one too: it is seen by its being another than was given out.
@@ -65,14 +72,17 @@ export class BrushInHand {
     this.take(out);
     return out;
   }
-  /** And back up again: the table's own brush, for the scale it is shown at now. The first time it is the one from below. */
-  up(scale: number, sizes: Sizes, fits: (key: string, v: number) => number): Sizes {
+  /**
+   * And back up again: the table's own brush, for the scale it is shown at now. The first time it is one that suits the
+   * table (`first`), as the brush from below would be a grain of sand on a large map; a larger one from below stays.
+   */
+  up(scale: number, sizes: Sizes, first: Sizes, fits: (key: string, v: number) => number): Sizes {
     this.foot = { ...sizes };
     this.exact = {};
     this.shown = {};
     this.take(sizes);
-    if (!this.table) return sizes;
-    for (const [key, v] of Object.entries(this.table.exact)) if (key in sizes) this.exact[key] = v * this.table.scale / scale;
+    if (!this.table) for (const key of Object.keys(sizes)) this.exact[key] = Math.max(sizes[key]!, first[key] ?? 0);
+    else for (const [key, v] of Object.entries(this.table.exact)) if (key in sizes) this.exact[key] = v * this.table.scale / scale;
     return this.give(Object.keys(sizes), fits);
   }
 }
