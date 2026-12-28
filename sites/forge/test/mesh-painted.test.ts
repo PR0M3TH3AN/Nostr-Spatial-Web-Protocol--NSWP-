@@ -124,6 +124,109 @@ it("converts a grip to a two-hand lift without committing the pull or moving the
   expect(model.reshape).not.toHaveBeenCalled();
 });
 
+it("finishes a released pull before switching studies and discards a still-held preview", async () => {
+  const { HandDriver } = await import("../src/mesh-hands-driver.js");
+  const { BenchSession } = await import("../src/mesh-bench-session.js");
+  const worker = new BenchSession();
+  const replies: Array<() => void> = [];
+  const hands = new HandDriver({
+    send(id, job) { replies.push(() => hands.receive({ id, result: worker.request(job) })); },
+    show() {}, changed() {}, highlight() {},
+  });
+  const drain = () => { while (replies.length) replies.shift()!(); };
+  const bytes = () => Buffer.from(new Uint8Array(hands.committed!.skin.position.buffer));
+  const pull = () => {
+    hands.down({ origin: [0, 60, 260], direction: [0, 0, -1], radius: 6 });
+    hands.move({ origin: [8, 60, 260], direction: [0, 0, -1], radius: 6 });
+  };
+  hands.open("Mug");
+  drain();
+  const before = bytes();
+  pull();
+  hands.release();
+  hands.open("Chair");
+  hands.choose("cut"); // A change of tool must not reinterpret the pending pull.
+  hands.open("Hand");
+  drain();
+  expect(hands.name).toBe("Hand");
+  expect(hands.canUndo).toBe(false);
+  hands.open("Mug");
+  drain();
+  const edited = bytes();
+  expect(edited.equals(before)).toBe(false);
+  expect(hands.canUndo).toBe(true);
+  hands.history();
+  drain();
+  expect(bytes().equals(before)).toBe(true);
+  pull();
+  replies.shift()!(); // Pick has returned, preview is still in flight.
+  hands.open("Hand");
+  hands.release();
+  drain();
+  expect(hands.name).toBe("Hand");
+  hands.open("Mug");
+  drain();
+  expect(hands.canUndo).toBe(false);
+  expect(hands.canRedo).toBe(true);
+  hands.history(true);
+  drain();
+  expect(bytes().equals(edited)).toBe(true);
+});
+
+it.each([false, true])("discards a late release before the first frame after leaving XR=%s", xr => {
+  const { bench, model, ray, f, mesh, source } = stand(xr);
+  const id = xr ? -1 : 13;
+  bench.painting = xr;
+  bench.pick(ray(), id);
+  bench.dragPaint(ray(.04));
+  f.inXR = !xr;
+  bench.release(id);
+  bench.frame();
+  if (xr) expect(model.endStroke).toHaveBeenCalledExactlyOnceWith(true);
+  expect(mesh.geometry).toBe(source);
+  expect(model.reshape).not.toHaveBeenCalled();
+  expect(bench.gestureActive).toBe(false);
+});
+
+it("cancels a pull and retires the old history even if the next model has edits", () => {
+  const { bench, model, ray, mesh, source } = stand();
+  const next = stand().model;
+  const old = bench.importedHistory!;
+  bench.pick(ray(), 2);
+  bench.dragPaint(ray(.04));
+  expect(mesh.geometry).not.toBe(source);
+  next.canUndo = true;
+  bench.model = next;
+  bench.frame();
+  bench.release(2);
+  expect(mesh.geometry).toBe(source);
+  expect(model.reshape).not.toHaveBeenCalled();
+  expect(old.canUndo).toBe(false);
+  old.stepHistory(false);
+  expect(next.history).not.toHaveBeenCalled();
+  const undo = bench.importedHistory!.stepHistory;
+  undo(false);
+  expect(next.history).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it("ends a two-hand lift at a model switch and waits for fresh grips", () => {
+  const { bench, grip } = stand(true);
+  const left = new T.Vector3(-.2, 1, 0), right = new T.Vector3(.2, 1, 0);
+  grip(left, right);
+  expect(bench.gestureActive).toBe(true);
+  bench.model = stand(true).model;
+  bench.frame();
+  const at = bench.view!.root.position.clone();
+  grip(left.setY(1.2), right.setY(1.2));
+  grip(left);
+  expect(bench.gestureActive).toBe(false);
+  expect(bench.view!.root.position).toEqual(at);
+  grip(null);
+  grip(left, right);
+  expect(bench.gestureActive).toBe(true);
+  grip(null);
+});
+
 it("cancels over the wrist, ignores a competing trigger and recovers from a rejected point move", () => {
   const { bench, ray, hand, grip, mesh, source, model, kit, f } = stand(true);
   bench.pointMode = true;

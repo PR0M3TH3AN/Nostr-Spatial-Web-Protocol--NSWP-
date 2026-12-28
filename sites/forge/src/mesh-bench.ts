@@ -34,6 +34,7 @@ export class MeshBench implements BenchHistory {
   readonly view = new BenchView();
   readonly hands = new HandDriver({
     send: (id, job) => void this.send(id, job),
+    releaseInput: () => this.releaseInput(),
     guide: delta => this.view.guide(this.hands, delta),
     highlight: mark => this.view.highlight(this.hands, mark),
     show: picture => this.view.show(picture, this.hands.name),
@@ -153,9 +154,13 @@ export class MeshBench implements BenchHistory {
     this.view.dispose();
   }
 
-  cancel() {
+  private releaseInput() {
     this.pointer = this.held = this.lift = undefined;
     this.wait = true;
+  }
+
+  cancel() {
+    this.releaseInput();
     this.hands.cancel();
   }
 

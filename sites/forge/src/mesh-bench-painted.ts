@@ -8,6 +8,9 @@ import { Workbench } from "./studio-bench.js";
 
 const axes = ["x", "y", "z"] as const;
 type Stroke = { id: number; model: PaintedTarget; pull?: PaintedPull };
+const pendingHistory: BenchHistory = {
+  editHint: "Checking model…", canUndo: false, canRedo: false, stepHistory() {},
+};
 
 // Input base for PaintedBench. Forge already captures pointers and dispatches
 // its two triggers as -1 and -2. Squeezes and pinches use -3 and -4 here
@@ -23,7 +26,9 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
 
   private stroke?: Stroke;
   private lift?: Lift;
-  private wait = true;
+  private wait = false;
+  private displayed?: PaintedTarget;
+  private route?: BenchHistory;
   private tracked = false;
   private aim = new T.Raycaster();
 
@@ -38,15 +43,32 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
       this.view?.parts.group.visible === false;
   }
   override get safeToRefresh() { return !this.stroke && super.safeToRefresh; }
-  override get importedHistory(): BenchHistory | undefined { return this.model ? this : super.importedHistory; }
+  override get importedHistory(): BenchHistory | undefined {
+    if (!this.model) return super.importedHistory ?? (this.saving ? pendingHistory : undefined);
+    return this.model === this.displayed ? this.route : pendingHistory;
+  }
+  // A tool may keep a history reference past Close. Give each opening its
+  // own route without keeping the previous model's buffers alive.
+  private historyRoute(): BenchHistory {
+    const current = () => this.route === route && this.displayed === this.model;
+    const bench = this;
+    const route: BenchHistory = {
+      get editHint() { return current() ? bench.editHint : ""; },
+      get canUndo() { return current() && bench.canUndo; },
+      get canRedo() { return current() && bench.canRedo; },
+      stepHistory: redo => { if (current()) this.stepHistory(redo); },
+    };
+    return route;
+  }
   get editHint() {
     if (this.painting) return this.owner.inXR ? "Hold trigger or pinch to paint" : "Drag to paint · Release to finish";
     const target = this.pointMode ? "a point" : "a piece";
     return (this.owner.inXR ? "Grip " : "Drag ") + target + " along " +
       ["width", "height", "depth"][this.axis] + (this.owner.inXR ? " · Two grips to lift" : " · Drag background to turn");
   }
-  get canUndo() { return !this.saving && !this.gestureActive && !!this.model?.canUndo; }
-  get canRedo() { return !this.saving && !this.gestureActive && !!this.model?.canRedo; }
+  private get idle() { return this.displayed === this.model && !this.saving && !this.gestureActive; }
+  get canUndo() { return this.idle && !!this.model?.canUndo; }
+  get canRedo() { return this.idle && !!this.model?.canRedo; }
   stepHistory(redo: boolean) {
     if (!this.active || !(redo ? this.canRedo : this.canUndo)) return;
     this.model!.history(redo);
@@ -54,9 +76,12 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
   }
 
   override frame() {
-    const switched = this.stroke && this.stroke.model !== this.model;
-    if (switched || (this.model && (!this.active || !this.owner.editorCamera ||
-        this.surface.crossingActive?.() || this.view?.xr !== this.owner.inXR))) {
+    if (this.displayed !== this.model) {
+      this.cancelGesture();
+      this.displayed = this.model;
+      this.route = this.model && this.historyRoute();
+    } else if (this.model && (!this.active || !this.owner.editorCamera ||
+        this.surface.crossingActive?.() || this.view?.xr !== this.owner.inXR)) {
       this.cancelGesture();
     }
     super.frame();
@@ -74,7 +99,7 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
   }
 
   override down(e: PointerEvent, ray: T.Raycaster, pan = e.button === 1) {
-    if (this.saving || (this.model && (this.gestureActive || this.owner.inXR))) return;
+    if (this.displayed !== this.model || this.saving || (this.model && (this.gestureActive || this.owner.inXR))) return;
     super.down(e, ray, pan);
   }
   override wheel(delta: number) {
@@ -82,10 +107,10 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
     super.wheel(delta);
   }
   override pick(ray: T.Raycaster, id: number, extend = false, fine = false, enter = false) {
-    if (this.saving) return true;
+    if (this.displayed !== this.model || this.saving) return true;
     const model = this.model;
     if (!model) return super.pick(ray, id, extend, fine, enter);
-    if (!this.active || !this.view || this.gestureActive) return true;
+    if (!this.accepts(id) || this.gestureActive) return true;
     try {
       if (this.painting) {
         if (!model.beginStroke(ray, this.ink, this.radius)) return false;
@@ -102,11 +127,18 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
     return true;
   }
 
+  // Pointer and XR events can precede the first frame of a mode change.
+  private accepts(id: number) {
+    return this.active && !!this.owner.editorCamera && this.view?.xr === this.owner.inXR &&
+      (id < 0) === this.owner.inXR && !this.saving && !this.surface.crossingActive?.() &&
+      (id < 0 || !this.surface.editorCovered?.());
+  }
+
   // Preserve the existing Forge pointer/trigger route for both kinds of drag.
   dragPaint(ray: T.Raycaster) {
     const s = this.stroke;
     if (!s) return;
-    if (s.model !== this.model || !this.active || this.saving) return this.cancelGesture();
+    if (s.model !== this.model || !this.accepts(s.id)) return this.cancelGesture();
     try {
       if (s.pull) s.pull.move(ray.ray);
       else s.model.dragStroke(ray);
@@ -124,8 +156,7 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
     }
     if (s.id !== id) return;
     this.stroke = undefined;
-    const discard = cancel || !this.active || s.model !== this.model || this.saving ||
-      !!this.surface.crossingActive?.() || (id >= 0 && !!this.surface.editorCovered?.());
+    const discard = cancel || s.model !== this.model || !this.accepts(id);
     try {
       if (s.pull) s.pull.finish(discard);
       else s.model.endStroke(discard);
@@ -157,7 +188,12 @@ export abstract class PaintedWorkbench extends Workbench implements BenchHistory
   }
 
   override grab(a: T.Vector3 | null, b: T.Vector3 | null, fine: boolean, blocked: boolean) {
-    if (!this.model) return super.grab(a, b, fine, blocked || this.saving);
+    if (this.displayed !== this.model) return true;
+    if (!this.model) {
+      if (this.wait && (a || b)) return true;
+      this.wait = false;
+      return super.grab(a, b, fine, blocked || this.saving);
+    }
     const xr = this.surface.editorXR?.(), root = this.view?.root, held = !!(a || b);
     const session = xr?.getSession();
     if (blocked || !this.active || !xr || !session || !root?.parent || this.saving ||
