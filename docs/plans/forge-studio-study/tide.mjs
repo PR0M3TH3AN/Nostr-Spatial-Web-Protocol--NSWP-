@@ -1,6 +1,6 @@
 // Tidekeeper. Original prop and per-island paint exercise. Run with Node 22.15+.
-// Writes one self-contained GLB into the build output directory.
-import { writeFileSync as write } from 'node:fs'
+// Writes a local binary glTF, its base color atlas, UV guide and a rendered contact sheet.
+import { readFileSync as read, writeFileSync as write } from 'node:fs'
 import { deflateSync,crc32 } from 'node:zlib'
 import assert from 'node:assert/strict'
 const {PI,cos,sin,abs,sqrt,hypot,floor,ceil,min,max,atan2,pow}=Math,tau=2*PI
@@ -233,6 +233,8 @@ function png(w,h,rgb){
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',Buffer.concat([be(w),be(h),Buffer.from([8,2,0,0,0])])),chunk('IDAT',deflateSync(image)),chunk('IEND',Buffer.alloc(0))])
 }
 const atlas=png(W,W,pixels)
+const modelOnly=process.argv.includes('--model-only')
+if(!modelOnly)write('Tidekeeper-color.png',atlas)
 console.log({parts:parts.length,triangles:tris.length,islands:charts.length,scale,bytes:atlas.length})
 const area=([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(a-x)*(v-y)
 for(const t of tris){
@@ -285,3 +287,125 @@ const json=pack4(Buffer.from(JSON.stringify(gltf)),32)
 const le=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);return b}
 const glb=Buffer.concat([Buffer.from('glTF'),le(2),le(json.length+binary.length+28),le(json.length),Buffer.from('JSON'),json,le(binary.length),le(0x004e4942),binary])
 write('Tidekeeper.glb',glb)
+if(modelOnly)process.exit(0)
+console.log({vertices:lookup.size,glb:glb.length})
+const guide=Buffer.from(pixels.map(v=>v*.55))
+const mask=new Uint8Array(W*W),interior=new Uint8Array(W*W)
+function raster(q,size,height,visit){
+ const [[x,y],[a,b],[u,v]]=q
+ const d=area(...q)
+ if(abs(d)<1e-7)return
+ const right=min(size-1,floor(max(x,a,u))),left=max(0,floor(min(x,a,u)))
+ const top=max(0,floor(min(y,b,v))),bottom=min(height-1,floor(max(y,b,v)))
+ for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+  const s=i+.5-x,r=j+.5-y,B=(s*(v-y)-r*(u-x))/d,C=(r*(a-x)-s*(b-y))/d,A=1-B-C
+  if(A>=-1e-8&&B>=-1e-8&&C>=-1e-8)visit(j*size+i,A,B,C,i,j)
+ }
+}
+for(const t of tris){
+ raster(t.uv,W,W,(i,a,b,c)=>{
+   mask[i]=t.ch.k+1
+   if(min(a,b,c)>1e-6){assert(!interior[i],'UV overlap');interior[i]=1}
+ })
+ for(let j=0;j<3;j++){
+   const p=t.uv[j],q=t.uv[(j+1)%3],n=ceil(hypot(...sub(p,q))*2)
+   for(let l=0;l<=n;l++)guide.set([146,255,218],3*(floor(mix(p[0],q[0],l/n))+W*floor(mix(p[1],q[1],l/n))))
+ }
+}
+write('Tidekeeper-UV.png',png(W,W,guide))
+// A small orthographic software preview. Depth-test triangles and sample the same corner UVs as the GLB.
+const focus=[0,1.12,0]
+function camera(dir,size,scale,cx,cy){
+ const z=unit(dir),x=unit(cross([0,1,0],z)),y=unit(cross(z,x))
+ return p=>{const a=sub(p,focus);return [cx+scale*dot(a,x),cy-scale*dot(a,y),dot(a,z)]}
+}
+const light=unit([-.55,1,.52]),M=1024
+const sun=camera(light,M,320,M/2,M/2),depth=new Float32Array(M*M).fill(-4)
+for(const t of tris){
+ const q=t.p.map(sun)
+ raster(q,M,M,(i,a,b,c)=>{depth[i]=max(depth[i],a*q[0][2]+b*q[1][2]+c*q[2][2])})
+}
+const shadow=p=>{
+ const [x,y,z]=sun(p)
+ let dark=0
+ for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)if(depth[(floor(y)+v)*M+floor(x)+u]>z+.009)dark++
+ return dark/9
+}
+const aa=2,width=1280*aa,height=840*aa
+const pic=Buffer.alloc(width*height*3),buffer=new Float32Array(width*height).fill(-4)
+for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+ const x=i/width,y=j/height,d=min(hypot((x-.27)*1.5,(y-.47)),hypot((x-.752)*1.5,(y-.47)))
+ const shade=clamp(1-1.52*d)*19-5*y
+ const dist=min(hypot((x-.263)*4.6,(y-.918)*21),hypot((x-.752)*4.6,(y-.918)*21))
+ const cast=34*max(0,1-dist*dist)**2
+ const k=(j*width+i)*3
+ for(let l=0;l<3;l++)pic[k+l]=max(0,26+l*7+shade-cast)
+}
+const hit=new Uint8Array(width*height),address=new Uint32Array(1280*840)
+function view(angle,center){
+ const dir=unit([sin(angle),.22,cos(angle)]),cam=camera(dir,width,aa*306,aa*center,aa*420)
+ for(const t of tris){
+   if(dot(dir,t.normal)<=0)continue
+   const q=t.p.map(cam),lit=max(0,dot(light,t.normal))
+   raster(q,width,height,(i,a,b,c)=>{
+    const z=a*q[0][2]+b*q[1][2]+c*q[2][2]
+    if(z<buffer[i])return
+    buffer[i]=z;hit[i]=t.ch.k+1
+    const interp=(p,j)=>p[0][j]*a+p[1][j]*b+p[2][j]*c
+    const tx=interp(t.uv,0)-.5,ty=interp(t.uv,1)-.5
+    if(i%2&&floor(i/width)%2){
+      address[floor(i/width/2)*1280+floor((i%width)/2)]=floor(ty+.5)*W+floor(tx+.5)
+    }
+    const ox=floor(tx),oy=floor(ty),fx=tx-ox,fy=ty-oy
+    const dim=lit?shadow([interp(t.p,0),interp(t.p,1),interp(t.p,2)]):1
+    const rim=pow(1-dot(dir,t.normal),4)
+    for(let k=0;k<3;k++){
+     const m=3*(oy*W+ox)+k
+     const base=mix(mix(pixels[m],pixels[m+3],fx),mix(pixels[m+3*W],pixels[m+3*W+3],fx),fy)
+     const l=.68+.075*t.normal[1]+.035*k+(.59-.05*k)*lit*(1-dim)
+     pic[i*3+k]=clamp(base*l+rim*(12+6*k),0,255)
+    }
+   })
+ }
+}
+view(.36,328);view(PI+.72,955)
+const out=Buffer.alloc(width*height*3/4)
+for(let y=0;y<height;y+=2)for(let x=0;x<width;x+=2)for(let j=0;j<3;j++){
+ const i=3*(y*width+x)+j
+ out[3*(y*width/4+x/2)+j]=Math.round((pic[i]+pic[i+3]+pic[i+width*3]+pic[i+width*3+3])/4)
+}
+write('Tidekeeper-preview.png',png(width/2,height/2,out))
+// Two hit maps allow the same component to be picked on the mesh or the sheet.
+function encode(map){
+ const data=[]
+ for(let i=0;i<map.length;){
+   const v=map[i],start=i++
+   while(i<map.length&&map[i]===v&&i-start<255)i++
+   data.push(i-start,v)
+ }
+ return Buffer.from(data).toString('base64')
+}
+const bothViews=Uint8Array.from({length:1280*840},(_,i)=>hit[(floor(i/1280)*2+1)*width+(i%1280)*2+1])
+assert.equal(new Set(mask).size,1+charts.length)
+// Store the nearest paint texel at each visible sample. A click stays on its UV island.
+const projection=Buffer.alloc(bothViews.reduce((n,id)=>n+(id?3:0),0))
+let cursor=0
+bothViews.forEach((id,i)=>{
+ if(!id)return
+ const n=address[i],x=n%W,y=floor(n/W),c=charts[id-1]
+ assert(x>=c.x+P&&x<c.x+c.pw-P&&y>=c.y+P&&y<c.y+c.ph-P)
+ projection.writeUIntLE(n,cursor,3)
+ cursor+=3
+})
+const template=read(new URL('inspector.html.in',import.meta.url),'utf8')
+const data={
+ parts,charts:charts.map(({x,y,pw,ph,where,id})=>({x,y,pw,ph,where,id})),
+ model:encode(bothViews),sheet:encode(mask),projection:projection.toString('base64'),
+ gltf,geometry:binary.subarray(0,views[4].byteOffset).toString('base64'),padding:P
+}
+const html=template.replace('@DATA@',()=>JSON.stringify(data))
+ .replace('@EDIT@',()=>read(new URL('edit.js.in',import.meta.url),'utf8'))
+ .replace('@PREVIEW@',read('Tidekeeper-preview.png').toString('base64'))
+ .replace('@PAINT@',atlas.toString('base64'))
+ .replace('@GUIDE@',read('Tidekeeper-UV.png').toString('base64'))
+write('Tidekeeper.html',html)
