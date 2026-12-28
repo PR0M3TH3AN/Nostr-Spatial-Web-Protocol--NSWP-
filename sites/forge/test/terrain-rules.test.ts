@@ -79,7 +79,10 @@ it("gives every material a name, a colour and a place in the shader's block", ()
 
 it("reads no extra texture for a layer, however many there are", () => {
   // The grain up close and the painted areas are the two reads the four old rules made as well.
-  expect(landGLSL.match(/texture\w*\(/g)).toHaveLength(2);
+  // Seen from high above there are two more, for edges that don't show the noise's repeat.
+  const above = /if\(fromAbove>0\.\)\{[^}]*\}/;
+  expect(landGLSL.match(above)?.[0].match(/texture\w*\(/g)).toHaveLength(2);
+  expect(landGLSL.replace(above, "").match(/texture\w*\(/g)).toHaveLength(2);
 });
 
 it("sends a moved slider to the graphics chip alone, without a new program", () => {
