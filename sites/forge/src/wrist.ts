@@ -29,7 +29,7 @@ const pages: Page[] = [
   {panel:"studio",key:"mesh",label:"Edit mesh",rows:/^fg-studio-mesh-/},
   {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
   {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(name|held|handle|grip|try-left|try-right|public|public-name|review|cancel)$/},
-  {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
+  {panel:"studio",key:"drafts",label:"My account",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-(adjust-|grid|yaw-snap)/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},

@@ -484,7 +484,7 @@ async function studioTrial() {
       await dismissWelcome(laptop);
       await laptop.page.getByRole("button",{name:"Studio",exact:true}).click({timeout:5000});
       await laptop.frames(4);
-      await laptop.page.getByRole("button",{name:"Open private draft",exact:true}).click({timeout:5000});
+      await laptop.page.getByRole("button",{name:"Open from my account",exact:true}).click({timeout:5000});
       const opened=await laptop.until(async()=>(await status(laptop))?.startsWith("Opened ·"),12000);
       await laptop.page.getByRole("button",{name:"Keep in this browser",exact:true}).click({timeout:5000});
       const restored=await laptop.ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")));
@@ -621,7 +621,7 @@ async function studioTrial() {
       await click("Keep in this browser");
       check("part redo", (await draft()).parts.length === 25, null);
       await click("Remove");
-      await click("Reopen draft");
+      await click("Open what this browser keeps");
       await click("Keep in this browser");
       check("local draft reopens", (await draft()).parts.length === 25, null);
       await click("Remove");

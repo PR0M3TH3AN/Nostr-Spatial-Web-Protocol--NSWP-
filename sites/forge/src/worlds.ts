@@ -2971,7 +2971,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     name:()=>nameNow()??"the current world",
     pause:()=>f.pen.unsaved?"Finish your comment before changing worlds.":
       f.unfinished||f.placing?"Finish the current edit before changing worlds.":
-      f.bench&&!f.bench.safeToRefresh?"Save the model in Studio before changing worlds.":
+      f.bench&&!f.bench.safeToRefresh?"The model in Studio isn't kept outside this world. Open Studio and press Keep in this browser.":
       f.team?.active?"End co-op before changing worlds.":
       asksBack() && asksBack()!.world===active?.world?"Return to Your worlds to answer the question about this save.":"",
     unsaved:()=>f.stream ? !!f.stream.overlay.length :

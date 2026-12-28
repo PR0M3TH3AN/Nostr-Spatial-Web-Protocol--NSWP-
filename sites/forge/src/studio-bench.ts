@@ -597,7 +597,7 @@ export class Workbench {
     line(
       "title",
       () =>
-        (d.name || NEW_MODEL) + " · " +
+        (d.name || NEW_MODEL) + " · " + (this.f.inXR && this.kept ? this.kept + " · " : "") +
         d.model.parts.length +
         "/" +
         limit +
@@ -767,7 +767,7 @@ export class Workbench {
       button(direction < 0 ? "prev" : "next", direction < 0 ? "Previous" : "Next", () => {
         selection.depth=9;
         d.index = (d.index + direction + d.model.parts.length) % d.model.parts.length;
-      });
+      }, wrist); // In a headset one points at a part.
     const finish = (i: number) => d.change((_, p) => {
       selection.depth = 9;
       p.finish = finishes[i];
@@ -865,17 +865,17 @@ export class Workbench {
     line("private", () => status);
     button(
       "sync",
-      "Save private draft",
+      "Save to my account",
       () => void transfer(true),
       () => sync,
     );
     button(
       "open",
-      "Open private draft",
+      "Open from my account",
       () => void transfer(false),
       () => sync,
     );
-    button("load", "Reopen draft", () => {
+    button("load", "Open what this browser keeps", () => {
       const raw = localStorage.getItem(draftKey);
       if (!raw) throw Error("No model saved here yet.");
       const depth=d.selection.depth,id=d.part.id;

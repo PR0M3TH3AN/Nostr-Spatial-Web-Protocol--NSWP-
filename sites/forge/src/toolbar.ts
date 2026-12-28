@@ -195,7 +195,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
     @media not all and ${wide.media}{
-      .inspector{top:max(80px,calc(env(safe-area-inset-top) + 68px));left:50%;transform:translateX(-50%);width:280px}
+      .inspector{top:max(130px,calc(env(safe-area-inset-top) + 118px));left:50%;transform:translateX(-50%);width:280px}
       .inspector button{min-height:44px}
       .inspector .primary svg,.inspector>button svg{display:none}
       .inspector header button svg{display:block}

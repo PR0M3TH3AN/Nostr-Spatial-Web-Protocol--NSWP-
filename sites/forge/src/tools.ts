@@ -1238,10 +1238,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-spawn", icon:"step", label:"Player spawn", on:()=>!inactive(),
     act:()=>{f.panel="entities"; f.setMode("off",inactive()?"spawn":null);}});
   add({id:"fg-arrival-status",kind:"line",hidden:inactive,
-    label:()=> "Main entrance · "+entrance(b.state.entities).yaw+"° · "+(f.arrival?.message??"Checking…"), act(){}});
+    label:()=> "Main entrance · "+(f.arrival?.message??"Checking…"), act(){}});
   // Its ring is out of sight for whoever stands on the entrance, and the arrow keys walk there.
   add({id:"fg-spawn-yaw",kind:"field",fits:"number",hidden:inactive,holds:()=>String(entrance(b.state.entities).yaw),
-    label:()=>"Facing · "+entrance(b.state.entities).yaw+"°",
+    label:()=>"Visitors face · "+entrance(b.state.entities).yaw+"°",
     act:v=>change(s=>{
       if(!v?.trim()||!Number.isFinite(Number(v)))throw Error("Enter an angle in degrees.");
       s.entities=[{...entrance(s.entities),yaw:(Math.round(Number(v))%360+360)%360}];
