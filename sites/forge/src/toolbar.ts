@@ -9,6 +9,8 @@ import { topGroups, railGroups } from "./workspace.js";
 import { chosen } from "./delete-chosen.js";
 import { belowTools } from "./below-tools.js";
 import { compass } from "./compass.js";
+import { gripsNow, keyStep, toolKeys, transformStyle, transformToolbar } from "./transform-toolbar.js";
+import { screenRight } from "./overview.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { buildingBar } from "./building-bar.js";
@@ -30,7 +32,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
 
   const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
-  const axes = compass();
+  const axes = compass(), grips = transformToolbar(f);
   f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open(forTool,palette);
@@ -214,7 +216,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
     @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
-  ` + keptStyle(wide.media) + `
+  ` + transformStyle(wide.media) + keptStyle(wide.media) + `
     @media ${wide.media}{:host([data-agent]) .options,:host([data-agent]) .where{max-width:calc(100vw - var(--side) - 450px)}}
     @media(max-width:940px) and (max-height:440px){:host([data-agent]){max-height:124px}:host([data-agent][data-kept=warn]){max-height:172px}}
   `;
@@ -488,8 +490,6 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const entities = button("Entities",
     ()=>{f.panel="entities"; c.run("fg-spawn");sheet.open(true);},()=>f.blockout.tool==="spawn");
   entities.title="Spawn, effects, decals, glass and animation";
-  const left=button("Left",()=>c.run("fg-spawn-left"));
-  const right=button("Right",()=>c.run("fg-spawn-right"));
   const test=button("Test arrival",()=>c.run("fg-spawn-test"));
   const reset=button("Restore",()=>c.run("fg-spawn-reset"));
   reset.title="Restore default entrance";
@@ -504,13 +504,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   inspector.hidden=true;
   title.append("Main entrance",dismiss);
   actions.className="actions";
-  left.title="Turn left 15°";
-  right.title="Turn right 15°";
-  left.setAttribute("aria-label","Left");
-  right.setAttribute("aria-label","Right");
-  left.lastChild!.remove();
-  right.lastChild!.remove();
-  actions.append(left,test,right);
+  actions.append(test);
   inspector.append(title,status,actions,reset);
   const light = button("Light",
     () => tool("light"),
@@ -610,7 +604,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     sheet.open();
   });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
-  shadow.append(style, resume, nav, kept.box, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
+  shadow.append(style, resume, nav, kept.box, kept.card, meter, inspector, axes.canvas, grips.box, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
@@ -677,7 +671,17 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         if (button.getAttribute("aria-pressed") !== "true") button.click();
         else if (name !== "Clear") sheet.open(true);
       }
-    } else return;
+    } else {
+      // The chosen thing hears the arrow keys, and M, S and R choose its widgets.
+      const grip = e.shiftKey ? undefined : toolKeys[e.code], it = f.handles.source;
+      if (!gripsNow(f) || f.placing || f.store?.active) return;
+      if (grip) { if (!e.repeat) f.setTransformTool(grip); }
+      else {
+        const doing = f.handles.usable, change = !f.bench?.active && it && doing && f.editorCamera ? keyStep(e.code, e.shiftKey, doing, it, screenRight(f.editorCamera, f.group)) : undefined;
+        if (!change) return;
+        it!.commit(...change);
+      }
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
@@ -708,6 +712,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
+    const flat = showAxes && !f.inXR;
+    if (host.hasAttribute("data-axes") !== flat) host.toggleAttribute("data-axes", flat);
+    grips.update(!hidden && !expanded && !f.inXR && !f.playing && !f.exploring && !f.transitioning);
+    if (host.hasAttribute("data-grips") !== !grips.box.hidden) host.toggleAttribute("data-grips", !grips.box.hidden);
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
     // The Stop action belongs inside a full sheet and beside a slim one.
     const near = browsing ? worlds.header : inspecting && (expanded || !wide.matches) ? sheet.header : nav;
@@ -848,10 +856,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && !drawing && b.wallTarget && b.wallTarget.index === b.pick?.index && b.selectedBlock?.type === "room" ?
         b.selectedBlock.gone?.includes(b.wallTarget.wall) ? "This wall is gone · Undo restores it · Surfaces → Openings to rebuild" :
         b.wallTarget.cut < 0 ? "Delete takes only this wall · Press it again for the whole room" : "Surfaces → Openings to adjust this wall" :
-      tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint lifts · Violet rotates" : "Gold moves corners · Blue pulls edges · Mint lifts · Violet rotates") :
+      tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint sets the height" : "Gold moves corners · Blue pulls edges · Mint sets the height") :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
-        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :
-      tool === "select" ? (b.pick ? "Preview → Properties to edit the selection." : "Pick a brush or a light.") :
+        f.handles.usable==="scale" ? "Gold pulls a side · Mint sets the height · The cube scales it all" : f.handles.usable==="rotate" ? "Drag the ring to turn · Shift for single degrees" :
+        "Drag it, or an arrow · Shift for fine steps") :
+      tool === "select" ? (b.pick ? "Drag a widget · Shift for fine steps" : "Pick a brush or a light.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :

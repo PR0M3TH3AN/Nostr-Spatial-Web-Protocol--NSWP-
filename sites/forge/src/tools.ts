@@ -1,6 +1,6 @@
 import { landscapeWriter } from "./landscape-writer.js";
-import {transformBlock} from "./transform-selection.js";
-import {transformPad} from "./transform-pad.js";
+import {gripsFor,transformTools} from "./transform-handles.js";
+import {gripsNow,toolNames} from "./transform-toolbar.js";
 import {calm as baseWind} from "./wind-settings.js";
 import {stoneTypes} from "./voxel/studio.js";
 import {floorTools} from "./floor-tools.js";
@@ -100,7 +100,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
         ? b.tool === "select" && b.selectedBlock
-          ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint lifts · Violet rotates." : "Gold reshapes · Blue pulls an edge · Mint lifts · Violet rotates.") : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
+          ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint sets the height." : "Gold reshapes · Blue pulls an edge · Mint sets the height.") : "Drag the selection to move it, or choose Move, Scale or Rotate for its widgets."
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.lampTotal + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
@@ -132,6 +132,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
+  // Which widgets stand on the chosen thing. At a desk the small toolbar beside the axes has the same three (transform-toolbar.ts).
+  for(const tool of transformTools)actions.push({id:"fg-grip-"+tool,section:"forge",icon:tool==="move"?"pin":tool==="scale"?"size":"repeat",label:toolNames[tool],
+    hidden:()=>!f.inXR||f.playing||!gripsFor(gripsNow(f)??"",tool),on:()=>f.gripTool===tool,act:()=>f.setTransformTool(tool)});
   if(storeEnabled) actions.push({
     id:"fg-tab-store", section:"forge", label:"Store", icon:"bag",
     async act(){
@@ -208,35 +211,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   function transform(isLight: boolean) {
     const tab = section;
     const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
-    transformPad(add,tab,hidden,()=>c.add(),{
-      ...(!isLight?{rotate:(deg:number)=>change(s=>transformBlock(s,b.pick!.index,"turn",deg))}:{}),
-      scale:factor=>change(s=>{
-        const i=b.pick!.index;
-        if(isLight){s.lights[i].range=Math.round(s.lights[i].range*factor);return;}
-        transformBlock(s,i,"size",factor);
-      })
-    });
-    for (const [axis, name] of [
-      ["x", "X"],
-      ["z", "Z"],
-      ["y", "Y"],
-    ] as const) {
-      for (const d of [-1, 1]) {
-        add({
-          id: "fg-" + tab + axis + (d < 0 ? "-minus" : "-plus"),
-          hidden,
-          label: () => "Move " + name + (d < 0 ? " −" : " +") + metres(b.snap),
-          act: () =>
-            change((s) => {
-              const delta = d * b.snap, i=b.pick!.index;
-              if(!isLight)return transformBlock(s,i,axis,delta);
-              const light=s.lights[i];
-              if(axis==="y"&&light.aboveSoil!==undefined)light.aboveSoil+=delta;
-              light[axis]+=delta;
-            }),
-        });
-      }
-    }
     add({
       id: "fg-" + tab + "-delete",
       label: isLight ? "Delete light" : () => "Delete " + brushName(b.selectedBlock),
@@ -1203,11 +1177,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   };
   add({id:"fg-sign",icon:"note",label:"Signs & buttons",on:()=>!hiddenSign(),act:()=>{f.panel="entities";f.setMode("off",hiddenSign()?"sign":null);}});
   const control=(a:UiAction)=>add({...a,hidden:()=>hiddenSign()||!!a.hidden?.()});
-  transformPad(control,"sign",()=>!panels.selected,()=>c.add(),{
-    move:(axis,mm)=>update({[axis]:sign()[axis]+mm}),
-    rotate:deg=>update({yaw:(sign().yaw+deg+360)%360}),
-    scale:factor=>update({width:Math.round(sign().width*factor)})
-  });
   control({id:"fg-sign-info",kind:"line",label:()=>panels.selected?"Selected · Tap another sign to edit it":"New sign · Tap a surface to place",act(){}});
   control({id:"fg-sign-new",icon:"note",label:"Copy settings to a new sign",hidden:()=>!panels.selected,act(){
     panels.draft={...sign(),id:"",y:0};delete panels.draft.soil;panels.selected="";
@@ -1253,12 +1222,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   control({id:"fg-sign-color",label:()=>"Color · "+hex(sign().color),act:()=>update({color:cycle(tones,sign().color)})});
   control({id:"fg-sign-width",kind:"field",holds:()=>String(sign().width/1000),fits:"number",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
-  for(const dir of [-1,1]){
-    const suffix=dir>0?"-plus":"-minus";
-    control({id:"fg-sign-y"+suffix,hidden:()=>!panels.selected,label:()=>dir>0?"Lift 10 cm":"Lower 10 cm",act:()=>update({y:sign().y+dir*100})});
-  }
-  // Turn and tilt in the 15° steps their old buttons took.
-  for(const [key,label,min,max] of [["yaw","Turn",0,23],["tilt","Tilt",-6,6]] as const){
+  // Tilt has no widget. It keeps the 15° steps its old button took.
+  for(const [key,label,min,max] of [["tilt","Tilt",-6,6]] as const){
     sliderStep.set("fg-sign-"+key,1);
     environment.slider("fg-sign-"+key,label,()=>hiddenSign()||!panels.selected,()=>Math.round(sign()[key]/15),
       async n=>{await update({[key]:n*15});},max,min,n=>n*15+"°");
@@ -1270,14 +1235,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act:()=>{f.panel="entities"; f.setMode("off",inactive()?"spawn":null);}});
   add({id:"fg-arrival-status",kind:"line",hidden:inactive,
     label:()=> "Main entrance · "+entrance(b.state.entities).yaw+"° · "+(f.arrival?.message??"Checking…"), act(){}});
-  for(const turn of [1,-1])add({
-    id:turn>0?"fg-spawn-left":"fg-spawn-right",icon:"repeat",hidden:inactive,
-    label:turn>0?"Turn left 15°":"Turn right 15°",
-    act:()=>change(s=>{
-      const prior=entrance(s.entities);
-      s.entities=[{...prior,yaw:(prior.yaw+turn*15+360)%360}];
-    }),
-  });
   add({id:"fg-spawn-probe",icon:"look",hidden:inactive,label:"360° spawn preview & door…",
     act(){
       if(f.inXR)kit.editMenu?.("my-worlds");

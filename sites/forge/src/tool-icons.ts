@@ -54,6 +54,10 @@ export const toolPaths = {
   Inside: "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6",
   Turn: "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4",
   Pan: "M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4",
+  // A box growing out of its corner, and a ring with two arrow heads.
+  Scale: "M4 12v8h8v-8zM4 12V4h16v16h-8M10 14l6-6M12 8h4v4",
+  Rotate: "M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 2v5h-5M6 22v-5h5",
+  Particles: "M12 21c-4 0-6-2.6-6-5.5 0-4 4-5.5 4.5-9.5 3.5 2 7.5 5.5 7.5 9.5 0 3-2 5.5-6 5.5M4 6h.1M7 3h.1M18 3h.1M21 8h.1",
   Clear: "M5 5l14 14M19 5L5 19",
   XYZ: "M8 3a2 2 0 1 0 0 4 2 2 0 1 0 0-4M8 8v7l-3 6M8 15l3 6M3 13l5-4 5 4M18 4v13h5M18 17l-4 4",
   Fullscreen: "M3 3h6M3 3v6M3 3l7 7M21 21h-6M21 21v-6M21 21l-7-7M21 3h-6M21 3v6M21 3l-7 7M3 21h6M3 21v-6M3 21l7-7",
