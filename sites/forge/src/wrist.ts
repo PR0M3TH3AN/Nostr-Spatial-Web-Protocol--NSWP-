@@ -4,6 +4,7 @@ import { railGroups, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
+import { particlePages } from "./particle-tool.js";
 import type { Forge } from "./forge.js";
 
 // The inspector and wrist run the same registered actions. Assign rows to pages
@@ -56,6 +57,7 @@ const pages: Page[] = [
   { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
   { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting([xyz]-|-pad-)/ },
+  ...particlePages,
   { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw|pad-.+)$/ },
   { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
   { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(pad|yaw|tilt|y)-/ },
@@ -134,7 +136,9 @@ export class Wrist {
       }
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
       f.closeStudio();
+      f.particles?.close();
       this.open();
+      if (name === "Particles") return f.openParticles?.();
       if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Store" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
       if (name === "Heightmap") {

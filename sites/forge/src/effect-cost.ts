@@ -10,7 +10,7 @@ import { bulkOf } from "./particles.js";
 export const watched = 2; // metres from the effect, where a visitor stops to look at it
 /** Projection of one Quest 3 eye at its usual size: 1 / tan of half its view, across and up, multiplied. */
 const eye = 0.95 * 0.95;
-export type Cost = { alive: number; cover: number; level: Level };
+export type Cost = { alive: number; cover: number; /** Of all that Forge can show at once, 1 being everything. */ share: number; level: Level };
 export const levels = ["Light", "Fine", "Heavy", "Too heavy"] as const;
 export type Level = (typeof levels)[number];
 /** The share of the view each level ends at: six light ones, or two fine ones, still fit in one view together. */
@@ -42,7 +42,7 @@ export function costOf(style: FullEffect): Cost {
     cover += it.cover;
   });
   const share = Math.max(cover, alive / capacity);
-  return { alive: Math.round(alive), cover, level: share <= limits.Light ? "Light" : share <= limits.Fine ? "Fine" : share <= limits.Heavy ? "Heavy" : "Too heavy" };
+  return { alive: Math.round(alive), cover, share, level: share <= limits.Light ? "Light" : share <= limits.Fine ? "Fine" : share <= limits.Heavy ? "Heavy" : "Too heavy" };
 }
 /** The same in a few words for the maker. */
 export function costWords({ alive, cover, level }: Cost) {

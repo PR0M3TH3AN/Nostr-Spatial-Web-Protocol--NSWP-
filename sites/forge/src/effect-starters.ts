@@ -13,14 +13,14 @@ const { look, ...body } = flame;
 export const starters: Starter[] = [
   { name: "Candle", recipe: {
     ...layer({ ...body, look, title: "Flame", rate: 26, life: 520, speed: 260, spread: 8, drag: 15, wind: 40, start: 34, end: 6, tint: 0xffa040, fade: 0xd84a10, opacity: 95, lift: 12, area: 0, weave: 12, weavePace: 40, sway: 45, shape: "Point" }),
-    light: { tint: 0xffa35c, power: 16, reach: 30, height: 12, flicker: 70, pace: 60 }, burns: 1 } },
+    light: { tint: 0xffa35c, power: 7, reach: 30, height: 16, flicker: 70, pace: 60 }, burns: 1 } },
   { name: "Snow", recipe: {
     ...layer({ title: "Flakes", look: "Flake", shape: "Box", area: 6000, high: 400, lift: 3600, rate: 60, life: 9000, speed: 550, spread: 6, aim: 180, wind: 70, start: 45, end: 45, varySize: 80, opacity: 90, wander: 45, tumble: 1, spin: 40, fadeIn: 8, fadeOut: 20, floor: "Stop", edge: 30 }),
     also: [layer({ title: "Fine snow", shape: "Box", area: 6000, high: 400, lift: 3600, rate: 90, life: 9000, speed: 500, spread: 6, aim: 180, wind: 90, start: 16, end: 16, varySize: 70, opacity: 80, wander: 60, fadeIn: 8, fadeOut: 20, floor: "Vanish" })] } },
   { name: "Rain", recipe: {
-    ...layer({ title: "Drops", shape: "Box", area: 5000, high: 1200, lift: 3800, rate: 260, life: 900, speed: 7000, spread: 0, aim: 180, wind: 30, varySpeed: 25, start: 12, end: 12, tint: 0xb9d4e6, fade: 0xb9d4e6, opacity: 55, trail: 50, floor: "Vanish", glow: 20 }),
+    ...layer({ title: "Drops", shape: "Box", area: 5000, high: 1200, lift: 3800, rate: 260, life: 900, speed: 7000, spread: 0, aim: 180, wind: 30, varySpeed: 25, start: 16, end: 16, tint: 0xb9d4e6, fade: 0xb9d4e6, opacity: 80, trail: 50, floor: "Vanish", glow: 20 }),
     also: [layer({ title: "Splashes", shape: "Box", area: 5000, high: 0, rate: 110, life: 260, speed: 700, spread: 70, gravity: -7, start: 14, end: 8, tint: 0xd7e8f2, fade: 0xb9d4e6, opacity: 60, floor: "Vanish" })] } },
-  { name: "Fireflies", recipe: layer({ title: "Fireflies", shape: "Ball", area: 1800, lift: 900, rate: 7, life: 6500, speed: 60, wander: 55, start: 60, end: 60, varySize: 50, tint: 0xd9ff6a, fade: 0x9adf3a, opacity: 100, glow: 100, heart: 90, heartTint: 0xffffd0, twinkle: 90, fadeIn: 25, fadeOut: 30 }) },
+  { name: "Fireflies", recipe: layer({ title: "Fireflies", shape: "Ball", area: 1800, lift: 900, rate: 7, life: 6500, speed: 60, wander: 55, start: 60, end: 60, varySize: 50, tint: 0xd9ff6a, fade: 0x9adf3a, opacity: 100, glow: 100, heart: 45, heartTint: 0xa8d020, twinkle: 90, fadeIn: 25, fadeOut: 30 }) },
   { name: "Portal", recipe: {
     ...layer({ title: "Ring", look: "Cloud", shape: "Ring", area: 900, lift: 60, rate: 90, life: 1500, speed: 380, spread: 0, start: 210, end: 60, tint: 0x5ad1ff, mid: 0x7a5cff, midAt: 45, fade: 0x2a1080, opacity: 55, glow: 85, swirl: 150, fadeIn: 15 }),
     light: { tint: 0x6a8cff, power: 40, reach: 50, height: 60, flicker: 30, pace: 50 },

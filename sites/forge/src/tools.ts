@@ -53,6 +53,7 @@ import { resize } from "./voxel/joints.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import {largeLimits} from "./regional-budget.js";
+import { particleTools } from "./particle-tool.js";
 import { sliderStep, withStepRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
@@ -1173,6 +1174,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section = "entities";
   zoneTools(f,c,add,change);
   effectTools(f,c,add,change);
+  particleTools(f,kit,add,change);
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
   add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,

@@ -10,7 +10,7 @@ export const railGroups = [
   ["Build", ["Wall", "Room", "Floor", "Path"]],
   ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],
-  ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Studio", "Settings"]],
+  ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Studio", "Particles", "Settings"]],
 ] as const;
 export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "Sky" | "Settings";
 // Place active stream controls ahead of global sea and wave settings.

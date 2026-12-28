@@ -12,6 +12,7 @@ import { compass } from "./compass.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { buildingBar } from "./building-bar.js";
+import { particlePanel } from "./particle-panel.js";
 import { worldPanel } from "./world-panel.js";
 import { whole } from "./day-names.js";
 import { keptBar, keptStyle } from "./kept-bar.js";
@@ -39,6 +40,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   f.openWorlds=()=>{sheet.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   f.worldsShown = () => worlds.shown;
+  const particles = f.particles && particlePanel(f.particles,f);
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -254,6 +256,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         worlds.dismiss();
         if (text === "Worlds") { refresh(); return; }
       }
+      if (!["Undo","Redo","Fullscreen","Particles"].includes(text)) f.particles?.close();
       if (wide.matches && (text === "Entities" || text === "Worlds" || text === "Explore" || text === "Clear")) sheet.dismiss();
       act();
       if (wide.matches && adjustable.includes(text)) {
@@ -542,6 +545,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     c.run("fg-tab-kits");
     sheet.open();
   });
+  const particle = button("Particles", () => { sheet.dismiss(); f.openParticles?.(); }, () => !!f.particles?.shown);
+  particle.title = "Fire, smoke and other particle effects";
   let singleJoin = -1;
   const inside = button("Inside", () => {
     f.panel = "build";
@@ -615,7 +620,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
     if (!height) return;
-    for (const panel of [host,sheet.host,worlds.host]) panel.style.setProperty("--top-height",height+"px");
+    for (const panel of [host,sheet.host,worlds.host,...(particles?[particles.host]:[])]) panel.style.setProperty("--top-height",height+"px");
   });
   function layout() {
     topSize.disconnect();
@@ -696,13 +701,14 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
-    const hidden = covered || greeting || ((browsing || inspecting) && !wide.matches);
-    const expanded = wide.matches && (browsing || (inspecting && sheet.host.hasAttribute("data-expanded")));
+    const editing = !!particles?.update(covered || greeting || browsing || f.inXR);
+    const hidden = covered || greeting || ((browsing || inspecting || editing) && !wide.matches);
+    const expanded = wide.matches && (browsing || editing || (inspecting && sheet.host.hasAttribute("data-expanded")));
     if (host.hasAttribute("data-expanded") !== expanded) {
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;
     }
-    const panel = !wide.matches && (browsing || inspecting);
+    const panel = !wide.matches && (browsing || inspecting || editing);
     if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !expanded && !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);

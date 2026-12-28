@@ -7,6 +7,7 @@ import { cameraPose } from "./overview.js";
 import { Particles } from "./particles.js";
 
 export const backdrops = { Dark: 0x131417, Dusk: 0x4a4a5c, Day: 0x8fb0c8 } as const;
+const ahead = new T.Vector3(0, 0, -1);
 export type Backdrop = keyof typeof backdrops;
 /** Where the preview shows on a flat screen, as shares of the whole picture from its top left corner. */
 export type Hole = { x: number; y: number; w: number; h: number };
@@ -38,15 +39,16 @@ export class ParticleStage {
   private clock = { value: 0 };
   private gain = { value: 0 };
   private heat: ReturnType<typeof shimmer>;
-  private floor = new T.Mesh(new T.CylinderGeometry(1, 1, 0.02, 64), new T.MeshStandardMaterial({ color: 0x3a3c41, roughness: 0.92, fog: false }));
-  private grid = new T.PolarGridHelper(1, 8, 4, 64, 0x63666d, 0x53565c);
+  private floor = new T.Mesh(new T.CylinderGeometry(1, 1, 0.02, 64), new T.MeshStandardMaterial({ color: 0x56595f, roughness: 0.92, fog: false }));
+  private grid = new T.PolarGridHelper(1, 8, 4, 64, 0x8a8d95, 0x7c7f87);
   private sky = new T.Mesh(new T.SphereGeometry(60, 24, 12), new T.MeshBasicMaterial({ color: backdrops.Dark, side: T.BackSide, fog: false, toneMapped: false, depthWrite: false }));
-  private fill = new T.HemisphereLight(0xdfe6ff, 0x55504a, 0.5);
+  private fill = new T.HemisphereLight(0xe8ecff, 0x55504a, 1.6);
   private tall = 2;
+  private wide = 1;
   paused = false;
   wind = false;
   backdrop: Backdrop = "Dark";
-  yaw = 0.5; pitch = 0.2; zoom = 1;
+  yaw = 0.5; pitch = 0.14; zoom = 1;
 
   constructor(probe: LocalReflection) {
     this.root.name = "forge-particle-stage";
@@ -58,26 +60,39 @@ export class ParticleStage {
     this.sky.frustumCulled = false;
   }
   /** Shows this effect from now on. What is already in the air flies on as it was born. */
-  play(style: FullEffect, again = false) {
+  play(style: FullEffect, again = false, warm = false) {
     if (this.births?.style === style && !again) return;
     const next = new Births(style);
     if (again || !this.births) { this.batch.reset(); this.started = false; this.tall = heightOf(style); }
     else next.follow(this.births);
     this.births = next;
     // Wide enough for what falls on it.
-    const wide = Math.max(0.9, ...style.layers.map((l) => (l.area / 1000) * (l.shape === "Box" ? 0.6 : 1.2)));
+    const wide = this.wide = Math.max(0.42 * heightOf(style), ...style.layers.map((l) => (l.area / 1000) * (l.shape === "Box" ? 0.6 : 1.05)));
     this.floor.scale.set(wide, 1, wide);
     this.grid.scale.set(wide, 1, wide);
+    if (warm) this.warm(style);
   }
+  /** Snow takes a while to reach the ground. One who opens it sees it falling, not the first flakes. What comes in puffs starts with one. */
+  private warm(style: FullEffect) {
+    const longest = Math.max(...style.layers.map((l) => (l.puff ? 0 : l.life / 1000)));
+    this.batch.configureView(null);
+    for (let t = 0; t < Math.min(9, longest); t += 0.05) { this.bear(0.05); this.batch.tick(0.05, 0, 0); }
+  }
+  private bear(step: number) {
+    this.seq = this.births!.tick(this.batch, step, { loop: true, started: !this.started, amount: 1, lod: 1, scale: 1, fade: 1, seq: this.seq, point: this.foot, front: 0 });
+    this.started = true;
+  }
+  private foot = new T.Vector3();
   turn(dx: number, dy: number) {
     this.yaw += dx * 0.008;
     this.pitch = T.MathUtils.clamp(this.pitch + dy * 0.006, -0.05, 1.5);
   }
   nearer(by: number) { this.zoom = T.MathUtils.clamp(this.zoom * by, 0.35, 6); }
-  look() { this.yaw = 0.5; this.pitch = 0.2; this.zoom = 1; }
+  look() { this.yaw = 0.5; this.pitch = 0.14; this.zoom = 1; }
 
   private turned = new T.Quaternion();
   private way = new T.Vector3();
+  private offset = new T.Vector3();
   private stands = false;
   /** Forget where it stood in the headset, to stand in front of the visitor the next time. */
   lift() { this.stands = false; }
@@ -106,13 +121,14 @@ export class ParticleStage {
     this.sky.position.copy(m.position);
     // Fill the hole with it, whichever side of the hole is the short one.
     const wide = (2 * far * hole.w) / p[0], high = (2 * far * hole.h) / p[5];
-    const scale = (Math.min(high, wide * 1.15) / this.tall) * 0.82 * this.zoom;
+    const scale = Math.min((high * 0.76) / this.tall, (wide * 0.44) / this.wide) * this.zoom;
     this.way.set(((hole.x + hole.w / 2) * 2 - 1) * (far / p[0]), (1 - (hole.y + hole.h / 2) * 2) * (far / p[5]), -far);
-    m.position.add(this.way.applyQuaternion(m.quaternion));
-    m.quaternion.multiply(this.turned.setFromEuler(new T.Euler(this.pitch, this.yaw, 0)));
+    m.position.add(this.offset.copy(this.way).applyQuaternion(m.quaternion));
+    // Beside the middle of the view it would lean and show its side: turn it to be seen as if it were straight ahead.
+    m.quaternion.multiply(this.turned.setFromUnitVectors(ahead, this.way.normalize())).multiply(this.turned.setFromEuler(new T.Euler(this.pitch, this.yaw, 0)));
     m.scale.setScalar(scale);
     // Turn about its middle, not its foot.
-    m.position.sub(this.way.set(0, this.tall * 0.42 * scale, 0).applyQuaternion(m.quaternion));
+    m.position.sub(this.way.set(0, this.tall * 0.36 * scale, 0).applyQuaternion(m.quaternion));
   }
   show(scene: T.Scene) {
     if (this.root.parent !== scene) scene.add(this.sky, this.root);
@@ -130,10 +146,7 @@ export class ParticleStage {
     const { style } = births, step = this.paused ? 0 : Math.min(dt, 0.1);
     this.clock.value += step;
     batch.configureView(camera);
-    if (step) {
-      this.seq = births.tick(batch, step, { loop: true, started: !this.started, amount: 1, lod: 1, scale: 1, fade: 1, seq: this.seq, point: this.root.userData.foot ??= new T.Vector3(), front: 0 });
-      this.started = true;
-    }
+    if (step) this.bear(step);
     batch.tick(step, this.wind ? 1.6 : 0, this.wind ? 0.5 : 0);
     const { light, haze } = style, size = this.root.scale.x;
     if (light) {

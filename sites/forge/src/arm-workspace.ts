@@ -8,6 +8,7 @@ import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, 
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
+import { particlePages } from "./particle-tool.js";
 import type { Forge } from "./forge.js";
 
 export type ArmTool = keyof typeof toolPaths;
@@ -28,6 +29,7 @@ const pageNames: Record<string, string> = {
   materials: "Materials",
   paint: "Paint",
   plants: "Plant",
+  ...Object.fromEntries(particlePages.map(p => [p.key, p.label])),
 };
 const tools: Record<string, string> = { effect:"Effects",spawn: "Entities", zone: "Volumes", sign: "Signs", add: "Raise" };
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -204,7 +206,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const leftX = 57;
       panel(leftX, 69, 214, 680);
-      const pitch=storeEnabled?39:42;
+      const pitch=storeEnabled?37:40;
       let y = 73;
       for (const [group, keys] of railGroups) {
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");

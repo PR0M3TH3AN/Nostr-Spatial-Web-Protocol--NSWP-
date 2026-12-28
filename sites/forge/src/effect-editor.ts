@@ -39,8 +39,8 @@ export const parts: Part[] = [
     own("glow", "Glow", "%", 1, 0, { hint: "Adds light to what is behind it instead of covering it" }),
   ] },
   { id: "birth", title: "Birth", open: true, of: "layer", controls: [
-    number("rate", "How many a second", "", 1, 0, [1, maxRate], { curve }),
-    number("life", "How long each lives", "s", 1000, 2, [100, longestLife], { curve }),
+    number("rate", "Born per second", "", 1, 0, [1, maxRate], { curve }),
+    number("life", "Lifetime", "s", 1000, 2, [100, longestLife], { curve }),
     { id: "shape", label: "Starts from a", kind: "choice", options: shapes },
     own("area", "Size of the start", "m", 1000, 2, { curve }),
   ] },
@@ -79,7 +79,7 @@ export const parts: Part[] = [
     { id: "floor", label: "At the ground", kind: "choice", options: floors }, own("bounce", "Bounce"),
   ] },
   { id: "time", title: "Timing", open: false, of: "layer", controls: [
-    own("every", "One with every … of layer 1", "", 1, 0, { hint: "0 has a rate of its own. 8 is one with every eighth particle of the first layer" }),
+    own("every", "One with every", "", 1, 0, { hint: "0 has a rate of its own. 8 is one with every eighth particle of the first layer" }),
     own("delay", "Waits before it shows", "s", 1000, 2, { curve }), own("puff", "Comes in puffs every", "s", 1000, 2, { curve }),
   ] },
   { id: "light", title: "Light it throws", open: false, of: "effect", controls: [
