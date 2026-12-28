@@ -2,6 +2,14 @@
 
 ## Next
 
+- **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
+  - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
+  - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.
+  - The line beside the world's name says **All saved** only when nothing waits. Otherwise it says up to when it is saved, or what is needed to go on.
+  - What two devices built meanwhile is put together, and **Undo** takes that back. In a headset the newer strokes wait until you ask for them.
+  - **Name this version** gives a version a name in your files.
+- **Plainer words for where a world is.** What only this device has is **Kept on this device**, since a browser may clear its storage. **Version history** is called **Earlier versions**. Two versions of one world say which device each is from, and the day.
+- **Building without an account:** the Forge says once more on your next visit, and for each world, that only this browser has it. It does on a phone, too.
 - **Draw on a wall and pull.** Select a room, open **Draw and pull**, draw a shape on a wall, floor or ceiling, then drag: up makes a ledge, down makes a niche, and all the way makes a doorway or window you can walk or look through.
 - **Entities shows you your world.** Standing on an entrance, you no longer look out through its yellow figure.
 - **The entrance's number is called Visitors face,** so it says whose direction it is.

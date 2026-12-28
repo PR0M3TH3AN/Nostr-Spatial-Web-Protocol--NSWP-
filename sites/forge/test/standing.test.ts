@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { along, clock, PRESSES, quick, standing, whereOf, type Standing } from "../src/standing.js";
+import { along, clock, PRESSES, quick, standing, whereOf, type Standing, type Stop } from "../src/standing.js";
 
 const at = (h: number, m: number, day = 31) => new Date(2026, 11, day, h, m).getTime(), now = at(21, 30);
 const say = (s: Partial<Standing> = {}) => standing({ name: "Island", account: true, built: true, kept: true, ...s }, now, "en-GB");
@@ -107,4 +107,52 @@ test("a save shows how far it is, and is never full before it is done", () => {
 
 test("another world that is being saved is named beside the one that is open", () => {
   expect(say({ saved: all, also: { name: "Harbor", part: .3 } })).toMatchObject({ name: "Island", line: "In your account", also: { name: "Harbor", part: .3 } });
+});
+
+test("a world that saves itself: \"All saved\" only when nothing waits", () => {
+  const more = (s: Partial<Standing>) => { const { line, more, presses, where } = say(s); return [line, more, presses, where]; }, keep = true, named = " Named versions stay until you delete them.";
+  expect(more({ self: { waits: true } })).toEqual(["Only on this device", "It goes to your account by itself in a few minutes.", ["save"], "here"]);
+  expect(more({ saved: part, self: { waits: true, keep } })).toEqual(["Saved to 21:04 · newest strokes follow", "Your other devices have it as it was at 21:04." + named, ["keep-this"], "there"]);
+  // The record has the newest: that is the time that counts.
+  expect(more({ saved: part, self: { waits: false, at: at(21, 20), keep } })).toEqual(["All saved · 21:20", "Your other devices can open it." + named, ["keep-this"], "there"]);
+  expect(more({ saved: all, self: { waits: false, keep } })).toEqual(["All saved · 21:04", "Your other devices can open it." + named, ["keep-this"], "there"]);
+  // In a headset the line is short, and has no time.
+  expect([say({ inXR: true, saved: all, self: { waits: false } }).line, say({ inXR: true, saved: part, self: { waits: true } }).line]).toEqual(["All saved", "Newest strokes follow"]);
+  for (const line of ["All saved", "All saved · 21:04", "Saved to 21:04 · newest strokes follow", "Newest strokes follow"]) expect(whereOf(line)).toBe("there");
+});
+test("where it can't go on, it is kept on this device, and it says what is needed or when it goes on", () => {
+  const is = (stop: Stop, s: Partial<Standing> = {}) => { const { line, more, presses, where } = say({ saved: part, self: { waits: true, stop }, ...s }); return [line, more, presses, where]; };
+  expect(is({ is: "offline" })).toEqual(["Offline. Kept on this device", "Keep building, it saves when you're back online.", ["save"], "changed"]);
+  expect(is({ is: "sign-in" })).toEqual(["Kept on this device", "Sign in to go on saving.", ["go-on"], "changed"]);
+  expect(is({ is: "later", at: at(22, 0) })).toEqual(["Kept on this device", "Keep building. Saving goes on at 22:00, or when you next open the Forge.", ["save"], "changed"]);
+  expect(is({ is: "full" })).toEqual(["Kept on this device", "Your storage is full, so other devices don't have the newest.", ["make-room", "save"], "changed"]);
+  expect(is({ is: "full" }, { inXR: true })[1]).toContain("on your phone or outside VR");
+  expect(is({ is: "full" }, { inXR: true })[2]).toEqual(["save"]);
+  expect(is({ is: "silent" })[1]).toContain("Keep building");
+  expect(say({ saved: part, self: { waits: true, stop: { is: "silent" } } }).since).toBe("In your account: 21:04");
+  expect([quick(say({ self: { waits: true, stop: { is: "sign-in" } } })), quick(say({ self: { waits: true, stop: { is: "full" } } }))]).toEqual(["Sign in", "Make room"]);
+  // Nothing waits: then nothing is wrong either.
+  expect(say({ saved: all, self: { waits: false, stop: { is: "silent" } } }).line).toBe("All saved · 21:04");
+});
+test("the question: no press of Save is needed for it, and a no leaves a real Save", () => {
+  expect(say({ ask: "now" })).toMatchObject({ line: "Only on this device", more: "Island is only on this device. Let it save by itself?", presses: ["by-itself", "not-now"] });
+  expect(say({ ask: "now", saved: part })).toMatchObject({ line: "New changes only on this device", more: "The newest strokes of Island are only on this device. Let it save by itself?" });
+  expect(say({ ask: "phone", inXR: true })).toMatchObject({ more: "Say yes once on your phone or computer, and your worlds save by themselves here too.", presses: ["save"] });
+  expect(say({ ask: "later" })).toMatchObject({ line: "Only on this device", more: "Your other devices can't open it yet.", presses: ["save", "by-itself"] });
+  expect(say({ ask: "now", saved: all }).line).toBe("In your account");
+});
+test("a device with a key of its own is told that it can't save, and gets no question", () => {
+  expect(say({ account: false, ownKey: true, ask: "now" })).toMatchObject({ line: "Only on this device", more: "This device is signed in with a key of its own, and that can't save to your account. Sign in here with your account, and your worlds save.", presses: [] });
+});
+test("another device's strokes: they wait for a press in a headset, and putting both together can be taken back", () => {
+  expect(say({ saved: part, arrived: true, inXR: true })).toMatchObject({ line: "Newer strokes from your other device are here", presses: ["show-newer", "later"], where: "look" });
+  expect(say({ saved: part, joined: true })).toMatchObject({ line: "Put together from both devices", presses: ["undo-joined"], where: "look" });
+});
+test("saving by itself hides nothing that somebody has to know or choose", () => {
+  const self = { waits: true, stop: { is: "silent" } as const, keep: true };
+  expect(say({ kept: false, self }).warn).toBe(true);
+  expect(say({ account: false, self, ask: "now" }).presses).toEqual(["sign-in"]);
+  expect(say({ saved: part, newer: true, self }).line).toBe("Newer on another device");
+  expect(say({ saved: part, newer: true, two: { now: side, other: side, looked: false }, self }).line).toBe("Changed on two devices");
+  for (const doubt of ["gone", "torn", "silent"] as const) expect(say({ saved: all, doubt, self }).line).not.toMatch(/In your account|All saved/);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cameApart, fromName, otherWords, readPairs, sideWords } from "../src/both.js";
+import { cameApart, fromName, otherWords, readPairs, deviceWords, sideWords } from "../src/both.js";
 import type { Entry } from "../src/library.js";
 
 const at = new Date(2026, 11, 25, 20, 58).getTime(), id = (c: string) => c.repeat(64);
@@ -16,6 +16,8 @@ test("a name of its own has its day, and a long one gives way before the day doe
 
 test("which device, and when; the day once it isn't today", () => {
   expect(sideWords("here", at, at + 1000, "en-GB")).toBe("saved on this device, 20:58");
+  const day = 86_400_000;
+  expect([deviceWords("here", at, at + 1000, "en-GB"), deviceWords("there", at, at + day, "en-GB"), deviceWords("there", at, at + 2 * day, "en-GB")]).toEqual(["This device, today 20:58", "Your other device, yesterday 20:58", "Your other device, 20:58 on 25 December"]);
   expect(sideWords("there", at, at + 86_400_000, "en-GB")).toBe("saved on another device, 20:58 on 25 December");
   expect(otherWords("there", at, false, "en-GB")).toBe("The other one · another device, 25 December, 20:58");
 });

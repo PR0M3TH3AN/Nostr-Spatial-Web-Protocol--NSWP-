@@ -294,6 +294,11 @@ export class Library {
     if (rows.length === shelf.rows.length && rows.every((r, i) => r === shelf.rows[i])) return;
     await this.relist((now) => writeList(released(now.rows, events, roots), now.marks));
   }
+  /** These versions of a world saved themselves, a later one has all that is in them, and their own folder has them: they leave the list here. */
+  async letGo(world: string, roots: ReadonlySet<string>) {
+    const goes = (r: Entry) => r.world === world && !r.event && roots.has(r.root);
+    if (this.list().some(goes)) await this.relist((now) => writeList(now.rows.filter((r) => !goes(r)), now.marks));
+  }
   async mark(...marks: Mark[]) {
     const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks));
     if (text === writeList(shelf.rows, shelf.marks)) return;
