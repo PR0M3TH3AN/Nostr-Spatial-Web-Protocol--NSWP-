@@ -460,6 +460,8 @@ export interface UiView {
   level: Presence;
   /** A round is being played (`setPlaying`). */
   playing: boolean;
+  /** In a client's menu: the world below holds the mouse (core `MenuWorld.mouse`). A page's own menu asks the page itself. */
+  mouse?: boolean;
   /**
    * How the client's HUD is drawn now (protocol/11-the-visitors-console.md, "A world's skin"): the world's `ui.hud`,
    * but "restyled" while a HUD of its own means no action (core `uiHudNow`). At "own" the HUD is drawn as the quiet

@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The menu's button shows its key while the page holds the mouse** (`packages/sdk/src/ui/menu-key.ts`). At a desk, moving the intense way, there is no
+  pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
+  gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
+  the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
 - **The Tour and the Arcade keep daily counts,** so we can see where people stop: whether a visit starts, which stop or how many lanterns it reaches, whether it finishes and in what time, whether it goes on through a door, and in a headset how many pictures came in time. Only totals for a day, from fixed words: never who, where somebody stood, or that two counts belong together. A new visitor finds a small board by the arrival that says so, with **OK**, **Turn off** and **Read it all**, and nothing goes before it was shown. It makes no sound, stands in front of no door, not the Tour's guide and not its first ring, and goes by itself once it has been in view for a while; that is neither a yes nor a no. Whoever was told anywhere on bitblocks.network isn't told again. One switch covers all of bitblocks.network: **Daily counts** in the menu's View tab. With Do Not Track or Global Privacy Control on, nothing is counted unless the visitor turns that switch on. A door is counted when the page really goes (`onLeave` in `sites/shared/world.ts`). No other world counts, and a world made with the kit has nothing to do. Not yet tried on a Quest.
 
 ## 0.185.0

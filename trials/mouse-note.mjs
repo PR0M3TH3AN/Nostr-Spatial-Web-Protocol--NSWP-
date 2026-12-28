@@ -4,6 +4,8 @@
 //   - their first click takes the mouse, and the line is on the screen and read out;
 //   - M really brings the menu up, and so does Escape's letting go of the mouse;
 //   - it isn't said a second time, nor on the next visit;
+//   - while the mouse is held the menu's button has its key on its corner, whole and in the window, also in a narrow
+//     window, and not while the pointer is free or the menu is up;
 //   - no page errors.
 //
 // Every relay is closed, and nothing is fetched from anywhere but the Grove's own files.
@@ -83,6 +85,14 @@ try {
     await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 120000);
     await watch();
   };
+  // The key on the menu's button: its word, and whether it can be read there. "" while nothing is drawn.
+  const keySaid = () => ev(() => {
+    const find = (root) => { for (const el of root.querySelectorAll("*")) { if (el.matches("button.menu")) return el; const got = el.shadowRoot && find(el.shadowRoot); if (got) return got; } return null; };
+    const tag = find(document)?.querySelector("kbd.num");
+    const b = tag?.getBoundingClientRect();
+    if (!b?.width) return "";
+    return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight ? tag.textContent : `${tag.textContent} (cut off)`;
+  });
   const click = async () => {
     await page.mouse.down();
     await page.mouse.up();
@@ -95,13 +105,20 @@ try {
   await page.mouse.move(550, 350);
   await page.waitForTimeout(1500);
   check("someone who chose nothing moves the intense way, and nothing is said yet", !!intense && !(await locked()) && (await seen()) === 0, { intense, seen: await seen() });
+  check("the button names no key while the pointer is free", (await keySaid()) === "", await keySaid());
   const taken = await click();
   const told = await until(async () => (await seen()) === 1);
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "mouse-note.png") });
   check("the first click takes the mouse, and the line is on the screen", !!taken && !!told, { taken, seen: await seen() });
+  check("while the mouse is held, M stands on the menu's button", await until(async () => (await keySaid()) === "M"), await keySaid());
+  await page.setViewportSize({ width: 480, height: 600 });
+  check("in a narrow window too", await until(async () => (await locked()) && (await keySaid()) === "M"), { locked: await locked(), key: await keySaid() });
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "mouse-note-narrow.png") });
+  await page.setViewportSize({ width: 1100, height: 700 });
   check("the line is read out", await until(() => ev(() => window.__live)));
   await page.keyboard.press("m");
   check("M brings the menu up, and the mouse is free for it", !!(await until(async () => (await open()) && !(await locked()))), { open: await open(), locked: await locked() });
+  check("and with the menu up the button names no key", await until(async () => (await keySaid()) === ""), await keySaid());
   // Closing the menu asks for the mouse again. A browser may say no for a moment after giving it back: then a click asks.
   const back = async () => {
     await page.keyboard.press("m");
@@ -115,6 +132,7 @@ try {
   check("the browser's letting go, as at Escape, brings the menu up", again && !!(await until(open)), { again, open: await open() });
   const third = await back();
   await page.waitForTimeout(1000);
+  check("with the mouse held again the key is back, long after the line", third && (await keySaid()) === "M", { third, key: await keySaid() });
   check("it is not said a second time", third && (await seen()) === 1, { third, seen: await seen() });
   await arrive();
   await ev(() => window.__nswpTest.face(0, 60));

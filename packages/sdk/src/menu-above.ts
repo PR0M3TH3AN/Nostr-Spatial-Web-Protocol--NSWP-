@@ -27,6 +27,7 @@ import { OFFER_ROW } from "./offer.js";
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { isSummons } from "./ui/summon.js";
+import { pageHoldsMouse } from "./ui/menu-key.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
 import { createLentTab, LENT } from "./ui/lent-tab.js";
 
@@ -362,7 +363,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     waiting = null;
     if (!has) return;
     const view = controls.view();
-    const world: Record<string, unknown> = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+    const world: Record<string, unknown> = { ...describeWorld(view, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView(), ...(pageHoldsMouse() ? { mouse: true } : {}) };
     const text = JSON.stringify(world);
     if (text !== last) {
       last = text;
@@ -421,6 +422,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     reported = comfortNow();
   };
   const stopView = controls.subscribe(changed);
+  // The page above hears nothing of a mouse held here: its button names its key by this word (ui/menu-key.ts).
+  if (typeof document !== "undefined") document.addEventListener?.("pointerlockchange", changed);
   // Something in the world asks for the controls on one of their tabs (`show:<tab>`: a row of the world's own,
   // someone's picture pressed). In a world's own page its menu comes up there. Where the client has the menu, the
   // asking goes up as a word of its own, with the tab's id and nothing else. It is not the summons: the summons is
@@ -716,6 +719,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       turnStop();
       if (leaving) clearTimeout(leaving);
       stopView();
+      if (typeof document !== "undefined") document.removeEventListener?.("pointerlockchange", changed);
       stopAsking();
       stopSay();
       above.hear(null);

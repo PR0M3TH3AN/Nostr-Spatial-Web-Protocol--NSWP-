@@ -804,6 +804,11 @@ Plain data. Nothing in it is run, and every word is shown as text.
   is being played, when the row and the world's name step aside and the
   mark sits in `corner`; and `keys: false` while the world has taken every
   key.
+- `mouse: true` while the world's page holds the mouse (pointer lock), left
+  out otherwise. The client's page can't see that for itself, and there is
+  then no pointer to press its menu's button with, or to rest on it for a
+  hint: a client shows on the button which key brings its menu up, its own
+  key and never one the world names.
 - `state`: the things every place has and only the world can run.
   `room` (`has`, `joined`, `mic`, `count`), `headset` (`supported`,
   `presenting`), `named` (whether this world has the visitor's name),
