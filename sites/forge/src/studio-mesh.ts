@@ -6,7 +6,9 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bakeRows } from "./material-bake.js";
 import type { FinishLayer } from "./environment.js";
-import type { Model, Part } from "./studio-model.js";
+import { finishOf, type Model, type Part, type Shape } from "./studio-model.js";
+import { hiddenAtRest } from "./studio-frame.js";
+import { meshOf, type SavedMesh } from "./studio-mesh-data.js";
 
 // A small, shared tile for every enamel part. Use the same recipe evaluator as terrain.
 // The second noise reveals flecks of metal through the green glaze.
@@ -170,7 +172,61 @@ function surface(finish: Part["finish"],f?:FinishLayer) {
   }
   return m;
 }
-function geometry(shape: Part["shape"], detail: Detail = 2, miniature = false): T.BufferGeometry {
+/** One of the model's own materials. Its pictures are only named in the model, so they aren't drawn yet. */
+function ownSurface(o: NonNullable<Model["materials"]>[number]) {
+  const m = new T.MeshStandardMaterial({ name: o.name, color: o.color, roughness: o.rough / 1000, metalness: o.metal / 1000 });
+  if (o.glow) m.emissive.setHex(o.color).multiplyScalar(o.glow / 1000);
+  return m;
+}
+/** Stands a drawn part where the model has it. */
+export function standPart(m: T.Object3D, p: Pick<Part, "x" | "y" | "z" | "width" | "height" | "depth" | "yaw" | "tilt" | "nudge">) {
+  const [a, b, c] = p.tilt ?? [0, 0, 0], n = p.nudge ?? [0, 0, 0];
+  m.position.set(p.x + n[0] / 10, p.y + n[1] / 10, p.z + n[2] / 10).multiplyScalar(0.001);
+  m.scale.set(p.width, p.height, p.depth).multiplyScalar(0.001);
+  m.rotation.set(a / 100 * Math.PI / 180, (p.yaw + b / 100) * Math.PI / 180, c / 100 * Math.PI / 180, "YXZ");
+  m.updateMatrix();
+}
+const grained = (finish: string) => finish === "Oak" || finish === "Walnut" || finish === "Cloth" || finish === "Linen" || !!buildingLayer(finish as Part["finish"]);
+/**
+ * A full mesh in its part's own box, as every other shape is, with one group of triangles for each of its finishes
+ * in the order of `slotsOf`.
+ */
+function meshGeometry(p: Part, saved: SavedMesh) {
+  const { surface: s } = meshOf(saved, finishOf(p)), g = new T.BufferGeometry(), slots = slotsOf(p);
+  const position = s.position.slice(), normal = s.normal.slice();
+  for (let i = 0; i < position.length; i++) { position[i] *= 1000 / saved.size[i % 3]!; normal[i] *= saved.size[i % 3]!; }
+  g.setAttribute("position", new T.BufferAttribute(position, 3));
+  g.setAttribute("normal", new T.BufferAttribute(normal, 3));
+  g.setAttribute("uv", new T.BufferAttribute(s.uv ?? new Float32Array(position.length / 3 * 2), 2));
+  if (painted(saved)) g.setAttribute("color", new T.BufferAttribute(s.color, 3, true));
+  const lists = slots.map(() => [] as number[]), at = s.materials.map(name => lists[slots.indexOf(name)]!);
+  for (let i = 0; i < s.index.length; i += 3) at[s.material[s.index[i]!]!]!.push(s.index[i]!, s.index[i + 1]!, s.index[i + 2]!);
+  g.setIndex(lists.flat());
+  if (slots.length > 1) { let from = 0; lists.forEach((l, i) => { if (l.length) g.addGroup(from, l.length, i); from += l.length; }); }
+  if (!s.uv && slots.some(grained)) project(g, p);
+  return g;
+}
+const slotsOf = (p: Part) => [finishOf(p), ...(p.mesh?.slots ?? [])];
+const painted = (m: SavedMesh) => !!(m.colors || m.tint);
+/** The mesh as a copy further off draws it: smoothed fewer times. */
+function coarser(m: SavedMesh, levels: number): SavedMesh | undefined {
+  if (!m.modifiers?.some(x => x[0] === "smooth")) return;
+  return { ...m, modifiers: m.modifiers.flatMap(([kind, n]): NonNullable<SavedMesh["modifiers"]> => kind === "mirror" ? [[kind, n]] : n > levels ? [[kind, n - levels]] : []) };
+}
+/** One finish of a drawn part, with only its own corners. */
+function pieceOf(g: T.BufferGeometry, slot: number) {
+  const group = g.groups.find(x => x.materialIndex === slot);
+  if (!group) return;
+  const from = g.index!.array.slice(group.start, group.start + group.count), now = new Map<number, number>(), out = new T.BufferGeometry();
+  const index = Array.from(from, i => now.get(i) ?? (now.set(i, now.size), now.size - 1));
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const array = new (a.array.constructor as Float32ArrayConstructor)(now.size * a.itemSize);
+    for (const [was, i] of now) for (let k = 0; k < a.itemSize; k++) array[i * a.itemSize + k] = a.array[was * a.itemSize + k]!;
+    out.setAttribute(name, new T.BufferAttribute(array, a.itemSize, a.normalized));
+  }
+  return out.setIndex(index);
+}
+function geometry(shape: Exclude<Shape, "Mesh">, detail: Detail = 2, miniature = false): T.BufferGeometry {
   const sides = miniature ? 4 : [8, 12, 24][detail];
   switch (shape) {
     case "Box":
@@ -278,8 +334,9 @@ function parentQuads({points,faces}: Cage): Cage | undefined {
 
 export class Parts {
   readonly group = new T.Group();
-  readonly meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
-  private surfaces = new Map<Part["finish"], T.MeshStandardMaterial>();
+  /** One for each part, in the model's order. A full mesh with several finishes has a list of them. */
+  readonly meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial | T.MeshStandardMaterial[]>[] = [];
+  private surfaces = new Map<string, T.MeshStandardMaterial>();
   private reduced = new WeakMap<T.BufferGeometry,Cage>();
   private edited = new Map<string,T.BufferGeometry>();
   private shapes = new Map<Part["shape"], T.BufferGeometry>();
@@ -293,13 +350,30 @@ export class Parts {
       this.glazeKey=key;
     }
     while (this.meshes.length > model.parts.length) this.group.remove(this.meshes.pop()!);
-    const active = new Set<string>();
+    const active = new Set<string>(), own = new Set<string>();
+    const material = (finish: string, colored = false) => {
+      const o = finish[0] === "#" ? model.materials!.find(x => x.id === Number(finish.slice(1)))! : undefined;
+      const key = (o ? "#" + JSON.stringify(o) : finish) + (colored ? "*" : "");
+      if (o) own.add(key);
+      let m = this.surfaces.get(key);
+      if (!m) {
+        m = o ? ownSurface(o) : surface(finish as Part["finish"], model.glaze);
+        if (colored) m.vertexColors = true;
+        this.surfaces.set(key, m);
+      }
+      return m;
+    };
+    const fullMesh = (p: Part) => {
+      const key = "Mesh" + JSON.stringify([p.mesh, finishOf(p), slotsOf(p).some(grained) && [p.id, p.width, p.height, p.depth]]);
+      active.add(key);
+      if (!this.edited.has(key)) this.edited.set(key, meshGeometry(p, p.mesh!));
+      return this.edited.get(key)!;
+    };
     model.parts.forEach((p, i) => {
-      if (!this.shapes.has(p.shape)) this.shapes.set(p.shape, geometry(p.shape));
-      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish,model.glaze));
-      const mat = this.surfaces.get(p.finish)!;
-      let geo = this.shapes.get(p.shape)!;
-      const mapped = p.shape === "Box" && (p.finish === "Oak" || p.finish === "Walnut" || p.finish === "Cloth" || p.finish === "Linen" || !!buildingLayer(p.finish));
+      if (p.shape !== "Mesh" && !this.shapes.has(p.shape)) this.shapes.set(p.shape, geometry(p.shape));
+      const slots = slotsOf(p).map(f => material(f, p.mesh && painted(p.mesh))), mat = slots.length > 1 ? slots : slots[0]!;
+      let geo = p.mesh ? fullMesh(p) : this.shapes.get(p.shape)!;
+      const mapped = p.shape === "Box" && p.material === undefined && grained(p.finish);
       const curved = p.edits?.[0][0] === "Mesh" &&
         ["Glass","Old brass","Steel","Cloth","Linen","Porcelain","Enamel"].includes(p.finish);
       if (p.edits || mapped) {
@@ -327,18 +401,21 @@ export class Parts {
       m.material = mat;
       m.geometry = geo;
       m.userData.shape = p.shape;
+      m.userData.full = p.mesh && p;
+      m.userData.hidden = hiddenAtRest(model, p);
       m.userData.edited = !!p.edits || mapped;
       m.userData.chamfer = p.edits?.length === 1 && p.edits[0][0] === "Chamfer";
-      m.userData.subdivided = this.reduced.has(geo);
+      m.userData.subdivided = this.reduced.has(geo) || !!p.mesh?.modifiers?.some(x => x[0] === "smooth");
       m.userData.stock = mapped && (m.userData.chamfer || m.userData.subdivided) ? p : undefined;
       m.userData.smooth = curved && m.userData.subdivided;
       m.userData.part = p.id;
       m.name = p.name + " " + p.id;
-      m.position.set(p.x, p.y, p.z).multiplyScalar(0.001);
-      m.scale.set(p.width, p.height, p.depth).multiplyScalar(0.001);
-      m.rotation.y = (p.yaw * Math.PI) / 180;
-      m.updateMatrix();
+      standPart(m, p);
     });
+    for (const [key, m] of this.surfaces) if (key[0] === "#" && !own.has(key)) {
+      disposeSurface(m);
+      this.surfaces.delete(key);
+    }
     for (const [key,g] of this.edited) if (!active.has(key)){
       g.dispose();
       this.edited.delete(key);
@@ -348,9 +425,14 @@ export class Parts {
     return this.meshes.reduce((sum, m) => sum + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
   }
   private distant(m: Parts["meshes"][number], detail:Detail, tiny=false) {
+    const full = m.userData.full as Part | undefined;
+    if (full) {
+      const saved = coarser(full.mesh!, detail && !tiny ? 1 : 3);
+      return saved ? meshGeometry(full, saved) : m.geometry.clone();
+    }
     const parent=this.reduced.get(m.geometry);
     if (!parent && m.userData.edited && !m.userData.chamfer) return m.geometry.clone();
-    const g=parent ? editedGeometry(parent) : geometry(m.userData.shape,detail,tiny);
+    const g=parent ? editedGeometry(parent) : geometry(m.userData.shape as Exclude<Shape, "Mesh">,detail,tiny);
     if (!tiny && m.userData.stock) project(g,m.userData.stock);
     // The first corner of each child survives. Keep its near normal so
     // a round cushion retains its lighting across the distance change.
@@ -363,14 +445,19 @@ export class Parts {
   // When a whole asset is only a few pixels wide, bake the finish into
   // vertex colors. Retain hand edits, lighting and the glow of lit parts.
   miniature() {
-    const pieces = this.meshes.map(m => {
-      const g = this.distant(m,0,true);
-      const tint = m.material.map ? new T.Color(m.material.userData.enamelBase??enamel.color) : m.material.color;
+    const pieces = this.meshes.filter(m => !m.userData.hidden).map(m => {
+      const g = this.distant(m,0,true), over = g.attributes.color;
+      const list = [m.material].flat(), slot = new Uint8Array(g.attributes.position.count);
+      for (const { start, count, materialIndex } of g.groups) for (let i = start; i < start + count; i++) slot[g.index!.getX(i)] = materialIndex ?? 0;
+      const tints = list.map(material => material.map ? new T.Color(material.userData.enamelBase??enamel.color) : material.color);
       const colors = new Float32Array(g.attributes.position.count * 4);
       for (let i = 0; i < colors.length; i += 4) {
-        tint.toArray(colors, i);
-        colors[i + 3] = m.material.name === "Amber" ? 1 : 0;
+        const k = list.length > 1 ? slot[i / 4] : 0;
+        tints[k].toArray(colors, i);
+        if (over) for (let c = 0; c < 3; c++) colors[i + c] *= over.getComponent(i / 4, c);
+        colors[i + 3] = list[k].name === "Amber" ? 1 : 0;
       }
+      g.clearGroups();
       g.setAttribute("color", new T.BufferAttribute(colors, 4));
       g.deleteAttribute("uv");
       return g.applyMatrix4(m.matrix);
@@ -389,19 +476,25 @@ export class Parts {
     return { geometry: combined, material };
   }
   // Merge by finish for placement. Never include preview pose, helpers, lights or scene objects.
-  compact(detail: Detail = 2) {
-    const work = this.compactSteps(detail);
+  compact(detail: Detail = 2, only?: (part: number) => boolean) {
+    const work = this.compactSteps(detail, only);
     let next = work.next();
     while (!next.done) next = work.next();
     return next.value;
   }
-  *compactSteps(detail: Detail) {
+  /** `only`: parts by their number. Without it every part that shows at rest. */
+  *compactSteps(detail: Detail, only?: (part: number) => boolean) {
     const out = new T.Group();
     for (const material of this.surfaces.values()) {
       const pieces: T.BufferGeometry[] = [];
       for (const m of this.meshes) {
-        if (m.material !== material) continue;
-        const g = detail === 2 ? m.geometry.clone() : this.distant(m,detail);
+        if (only ? !only(m.userData.part) : m.userData.hidden) continue;
+        const several = Array.isArray(m.material), slot = several ? (m.material as T.Material[]).indexOf(material) : 0;
+        if (several ? slot < 0 : m.material !== material) continue;
+        const near = detail === 2 ? m.geometry : this.distant(m,detail);
+        const g = several ? pieceOf(near, slot) : detail === 2 ? near.clone() : near;
+        if (several && near !== m.geometry) near.dispose();
+        if (!g) continue;
         pieces.push(g.applyMatrix4(m.matrix));
         if (pieces.length % 3 === 0) yield;
       }

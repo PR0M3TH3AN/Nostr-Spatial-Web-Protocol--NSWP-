@@ -7,7 +7,9 @@ export function feet(parts: Parts) {
   const feet: T.Matrix4[] = [];
   const point = new T.Vector3();
   for (const mesh of parts.meshes) {
-    if (mesh.material.transparent) continue;
+    if (mesh.userData.hidden || [mesh.material].flat().every(m => m.transparent)) continue;
+    // A part turned freely has no flat side to rest on that is known here.
+    if (mesh.rotation.x || mesh.rotation.z) continue;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const bottom = mesh.geometry.boundingBox!.min.y * mesh.scale.y + mesh.position.y;
     if (Math.abs(bottom) > .0001) continue;
@@ -60,7 +62,7 @@ export class Contacts {
   update(parent: T.Group, objects: Support[], ground: Ground) {
     this.contacts.length = 0;
     const ray = new T.Raycaster(new T.Vector3(), down, 0, .006);
-    let probe: T.Mesh<T.BufferGeometry,T.Material> | undefined;
+    let probe: T.Mesh<T.BufferGeometry,T.Material | T.Material[]> | undefined;
     const hit: T.Intersection[] = [];
     const sample = new T.Vector3();
     for (const {copy,feet} of objects) for (const local of feet) {

@@ -115,7 +115,10 @@ function chrCheckBlock(r: ChrRig, b: ChrBlock) {
 function chrRead(model: Model) {
   if (!model || !Array.isArray(model.parts) || model.parts.length > chrPartLimit)
     throw Error("Choose a Studio model with 1 to " + chrPartLimit + " parts.");
-  return decodeDraft(JSON.stringify(model));
+  const read = decodeDraft(JSON.stringify(model));
+  // A character is drawn from the plain shapes, and is saved in a form that knows no others.
+  if (read.version === 2) throw Error("Characters take models of plain shapes for now, without full meshes, moving parts or own materials.");
+  return read;
 }
 export function chrDraft(model: Model, scale = 1): ChrDraft {
   chrNumber(scale, 0.25, 4);

@@ -5,7 +5,9 @@ import { Selection, type Pose } from "./studio-group.js";
 import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
 import { coatings, type FinishLayer } from "./environment.js";
 import { cage, type Cage, type Op } from "./studio-cage.js";
-import { furniture, maxDraft, maxSide } from "./studio-limits.js";
+import { furniture, maxDraft, maxFull, maxSide } from "./studio-limits.js";
+import { kitKeys, readKit, tidy, versionOf, type Kit } from "./studio-kit.js";
+import { meshLimits, meshOf, type SavedMesh } from "./studio-mesh-data.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
 const reach = furniture ? 2000 : 400;
 const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
@@ -23,7 +25,7 @@ export const dimensions = {
   yaw: [0, 359],
 } as const;
 export type Field = keyof typeof dimensions;
-type Shape = (typeof forms)[number];
+export type Shape = (typeof forms)[number] | "Mesh";
 export type Part = Record<Field, number> & {
   id: number;
   name: string;
@@ -33,8 +35,19 @@ export type Part = Record<Field, number> & {
   path?: number[];
   recipe?: Solid;
   stamp?: [Burst, number, number, number, number];
+  /** Version 2 from here on. The points and faces of a part whose shape is "Mesh". */
+  mesh?: SavedMesh;
+  /** Turns on top of `yaw`, round x, y and z, in hundredths of a degree: y first, then x, then z. */
+  tilt?: [number, number, number];
+  /** Tenths of a mm on top of x, y and z. */
+  nudge?: [number, number, number];
+  /** One of the model's own materials, in place of `finish`. */
+  material?: number;
 };
-export type Model = { version: 1; parts: Part[]; next: number; grip?: number; glaze?: FinishLayer };
+/** Version 2 is written only where a model holds something of it. Any other keeps version 1, its text and its hash. */
+export type Model = { version: 1 | 2; parts: Part[]; next: number; grip?: number; glaze?: FinishLayer } & Kit;
+/** The finish of a part by name, or "#" and the number of its own material. */
+export const finishOf = (p: Part) => p.material === undefined ? p.finish : "#" + p.material;
 export const limit = furniture ? 128 : 64;
 export const draftKey = "forge/studio/lantern/1";
 export function lantern(): Model {
@@ -88,21 +101,25 @@ export function readDraft(raw: string) {
   const bad = () => {
     throw Error("Invalid Studio draft.");
   };
-  if (raw.length > maxDraft) throw Error("Studio draft exceeds " + maxDraft + " characters. Simplify some parts or layer recipes.");
+  if (raw.length > maxFull) throw Error("Studio draft exceeds " + maxFull + " characters. Simplify some parts.");
   const m = JSON.parse(raw);
+  const full = m?.version === 2;
+  if (!full && raw.length > maxDraft) throw Error("Studio draft exceeds " + maxDraft + " characters. Simplify some parts or layer recipes.");
   if (
     !m ||
-    m.version !== 1 ||
+    (m.version !== 1 && !full) ||
     !Number.isSafeInteger(m.next) ||
     m.next < 2 ||
     m.next > 1e8 ||
     !Array.isArray(m.parts) ||
     !m.parts.length ||
     m.parts.length > limit ||
-    Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined)
+    Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined) +
+      (full ? kitKeys.reduce((n, k) => n + Number(m[k] !== undefined), 0) : 0)
   )
     bad();
-  const version = { needs35: raw.length > 12000 || m.parts.length > 64 };
+  const version = { needs35: full || raw.length > 12000 || m.parts.length > 64 };
+  let points = 0, triangles = 0;
   if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
   const seen = new Set<number>();
   for (const p of m.parts) {
@@ -114,14 +131,15 @@ export function readDraft(raw: string) {
       seen.has(p.id) ||
       typeof p.name !== "string" ||
       !/^[A-Za-z0-9 -]{1,28}$/.test(p.name) ||
-      !forms.includes(p.shape) ||
+      (p.shape === "Mesh" ? !full || !p.mesh || p.edits || p.recipe : !forms.includes(p.shape) || p.mesh !== undefined) ||
       !finishes.includes(p.finish) ||
       Object.keys(p).length !==
         11 +
           Number(p.edits !== undefined) +
           Number(p.path !== undefined) +
           Number(p.recipe !== undefined) +
-          Number(p.stamp !== undefined)
+          Number(p.stamp !== undefined) +
+          (full ? Number(p.mesh !== undefined) + Number(p.tilt !== undefined) + Number(p.nudge !== undefined) + Number(p.material !== undefined) : 0)
     )
       bad();
     for (const [key, [low, high]] of Object.entries(dimensions))
@@ -131,6 +149,23 @@ export function readDraft(raw: string) {
     if (p.edits !== undefined) {
       if (!p.edits?.length) bad();
       meshes.set(p, cage(p.shape, p.edits, version));
+    }
+    if (full) {
+      const three = (v: unknown, most: number[]) => {
+        if (v !== undefined && (!Array.isArray(v) || v.length !== 3 || v.every((n) => !n) ||
+            v.some((n, i) => !Number.isInteger(n) || Object.is(n, -0) || Math.abs(n) > most[i]!))) bad();
+      };
+      three(p.tilt, [9000, 99, 18000]);
+      three(p.nudge, [9, 9, 9]);
+      const known = (id: unknown) => m.materials?.some?.((o: { id?: unknown }) => o?.id === id);
+      if (p.material !== undefined && !known(p.material)) bad();
+      if (p.recipe && (p.tilt || p.nudge)) throw Error("Expand a live solid before turning it freely.");
+      if (p.mesh) {
+        const { mesh, triangles: n } = meshOf(p.mesh, finishOf(p));
+        if ((points += mesh.points.length) > meshLimits.points || (triangles += n) > meshLimits.triangles)
+          throw Error("Keep the meshes of a model to " + meshLimits.points.toLocaleString("en-US") + " points and " + meshLimits.triangles.toLocaleString("en-US") + " triangles.");
+        if (p.mesh.slots?.some((s: string) => !(/^#[1-9]\d{0,8}$/.test(s) ? known(Number(s.slice(1))) : finishes.includes(s as Finish)))) throw Error("A mesh wears a finish that isn't known here.");
+      }
     }
     if (
       p.stamp !== undefined &&
@@ -170,11 +205,15 @@ export function readDraft(raw: string) {
   }
   if (m.parts.filter((p: Part) => p.stamp).length > 8) throw Error("Use up to eight particle stamps per model.");
   if (m.grip !== undefined && !seen.has(m.grip)) bad();
+  if (full) {
+    readKit(m);
+    if (versionOf(m) !== 2) bad();
+  }
   // A rotated board or a moved face can reach beyond the part's nominal
   // dimensions. Leave legacy drafts on exactly their original read path.
-  if (furniture && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
+  if (full || furniture && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
-  return { model: m as Model, meshes, needs35: version.needs35 };
+  return { model: m as Model, meshes, needs35: version.needs35, needs39: full };
 }
 type Snapshot = { model: Model; index: number; name: string; source: string };
 export class Draft {
@@ -275,7 +314,7 @@ export class Draft {
   change(edit: (model: Model, part: Part) => number | void) {
     const next = structuredClone(this.model);
     const i = edit(next, next.parts[this.index]);
-    const raw = JSON.stringify(next);
+    const raw = JSON.stringify(tidy(next));
     if (raw === JSON.stringify(this.model)) return;
     const checked = decodeDraft(raw);
     this.step();
@@ -299,7 +338,7 @@ export class Draft {
     this.step();
     this.name = name;
   }
-  add(shape?: Shape) {
+  add(shape?: (typeof forms)[number]) {
     if (this.model.next >= 1e8) throw Error("No more part IDs available.");
     if (this.model.parts.length >= limit) throw Error("All " + limit + " parts in use.");
     this.change((m, p) => {
@@ -335,8 +374,7 @@ export class Draft {
   restore(raw: string, name = "", source = "") {
     const next = decodeDraft(raw);
     this.change((m) => {
-      delete m.grip;
-      delete m.glaze;
+      for (const k of Object.keys(m)) delete (m as Partial<Model>)[k as keyof Model];
       Object.assign(m, next);
       return 0;
     });

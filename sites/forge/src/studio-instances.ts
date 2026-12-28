@@ -48,7 +48,7 @@ class Batch {
     box.getBoundingSphere(this.bounds);
     box.getSize(this.half).multiplyScalar(.5);
     this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
-    const curved = this.bevels || this.parts.meshes.some(m => m.userData.subdivided) || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
+    const curved = this.bevels || this.parts.meshes.some(m => m.userData.subdivided) || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane" && p.shape !== "Mesh");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
       const merged = yield* this.parts.compactSteps(detail);
       for (const child of merged.children) {
@@ -62,7 +62,7 @@ class Batch {
         this.levels[detail].push(draw);
       }
     }
-    if (this.levels[2].length > 1 && !this.parts.meshes.some(m => m.material.transparent)) {
+    if (this.levels[2].length > 1 && !this.parts.meshes.some(m => [m.material].flat().some(x => x.transparent))) {
       const { geometry, material } = this.parts.miniature();
       const draw = new ViewInstances(geometry, material, 64);
       draw.name = "forge-object-" + asset.hash;

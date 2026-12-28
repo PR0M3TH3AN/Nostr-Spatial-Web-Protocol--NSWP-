@@ -4,7 +4,8 @@ import {checkRegions,largeLimits} from "./regional-budget.js";
 import { cage, type Cage } from "./studio-cage.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { readDraft, type Model, type Part } from "./studio-model.js";
+import { finishOf, readDraft, type Model, type Part, type Shape } from "./studio-model.js";
+import { meshOf } from "./studio-mesh-data.js";
 import { canonical } from "./voxel/canonical.js";
 
 import {site,type Site} from "./fx-data.js";
@@ -22,17 +23,19 @@ function integer(n: number, low: number, high: number) {
 const cost = { Box: 12, Cylinder: 96, Shade: 96, Cone: 48, Plane: 2, Sphere: 288, Capsule: 480, Ring: 432 };
 export function modelTriangles(model: Model, checked?: ReadonlyMap<Part, Cage>) {
   return model.parts.reduce((n, p) => {
-    if (!p.edits) return n + cost[p.shape];
+    if (p.mesh) return n + meshOf(p.mesh, finishOf(p)).triangles;
+    if (!p.edits) return n + cost[p.shape as Exclude<Shape, "Mesh">];
     const mesh = checked?.get(p) ?? cage(p.shape, p.edits);
     return mesh.faces.reduce((count, face) => count + face.length - 2, n);
   }, 0);
 }
 // Feature level of checked, immutable versions only. Never add it to a recipe
 // or its hash. A structured clone loses this hint and can derive it again.
-const levels = new WeakMap<Asset, boolean>();
-export function needsStudio35(asset: Asset) {
-  return levels.get(asset) ?? readDraft(JSON.stringify(asset.model)).needs35;
-}
+const levels = new WeakMap<Asset, { needs35: boolean; needs39: boolean }>();
+const level = (asset: Asset) => levels.get(asset) ?? readDraft(JSON.stringify(asset.model));
+export const needsStudio35 = (asset: Asset) => level(asset).needs35;
+/** Full meshes, moving parts, points where things attach (studio-kit.ts, studio-mesh-data.ts). */
+export const needsStudio39 = (asset: Asset) => level(asset).needs39;
 
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
@@ -46,7 +49,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
       throw Error("Use up to 64 Studio objects per version.");
     const limit=half===320000?largeLimits.objects:64;
     if((instances+=a.poses.length)>limit)throw Error("Use up to "+limit+" Studio objects.");
-    const { model, meshes, needs35 } = readDraft(JSON.stringify(a.model));
+    const { model, meshes, needs35, needs39 } = readDraft(JSON.stringify(a.model));
     const hash = assetId(model);
     if (hash !== a.hash || seen.has(hash)) throw Error("Studio version mismatch.");
     seen.add(hash);
@@ -63,7 +66,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
       scale: integer(p.scale, 25, 400),
     }));
     const asset = { hash, model, poses };
-    levels.set(asset, needs35);
+    levels.set(asset, { needs35, needs39 });
     return asset;
   });
   if(instances>64){

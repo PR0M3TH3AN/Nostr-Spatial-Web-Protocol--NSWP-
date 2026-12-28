@@ -44,7 +44,7 @@ function studioFinish(name: Metal): Finish {
   model.parts = [{...model.parts[0],finish:name}];
   try {
     parts.draw(model);
-    const m = parts.meshes[0].material;
+    const m = [parts.meshes[0].material].flat()[0];
     return { color:m.color.toArray(), metal:m.metalness, rough:m.roughness };
   } finally {
     parts.dispose();

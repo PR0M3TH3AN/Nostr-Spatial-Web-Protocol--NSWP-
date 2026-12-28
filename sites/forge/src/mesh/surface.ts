@@ -1,5 +1,6 @@
 import { add, edge, normal, topology, unit, type Mesh, type V } from "./core.js";
 import { triangles } from "./inspect.js";
+import { placesOf } from "./places.js";
 
 // Transfer buffers, with one corner per face vertex. Neighbouring faces can
 // carry different finishes without unwelding the editable point.
@@ -13,6 +14,8 @@ export function surface(m: Mesh) {
   const index = new Uint32Array(indices),
     pointIds = new Uint32Array(count),
     faceIds = new Uint32Array(indices / 3);
+  // Places on a picture, only where some face has them.
+  const uv = m.faces.some((f) => f && placesOf(f.v)) ? new Float32Array(count * 2) : undefined;
   const materials: string[] = [],
     names = new Map<string, number>();
   const normals = m.faces.map((f) => (f ? normal(m, f.v) : ([0, 0, 0] as V)));
@@ -50,6 +53,8 @@ export function surface(m: Mesh) {
   m.faces.forEach((f, id) => {
     if (!f) return;
     if (!names.has(f.material)) names.set(f.material, materials.push(f.material) - 1);
+    const places = placesOf(f.v);
+    if (places) uv!.set(places, slot * 2);
     for (const a of f.v) {
       local[a] = slot;
       const p = m.points[a]!,
@@ -68,5 +73,5 @@ export function surface(m: Mesh) {
       for (const a of tri) index[next++] = local[a];
     }
   });
-  return { position, normal: shading, color, material, materials, index, pointIds, faceIds };
+  return { position, normal: shading, color, material, materials, index, pointIds, faceIds, uv };
 }

@@ -1,7 +1,10 @@
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import { cage, elements, type Op } from "./studio-cage.js";
-import { decodeDraft, limit, type Draft, type Part } from "./studio-model.js";
+import { placesOf, setPlaces } from "./mesh/places.js";
+import { openMesh, saveMesh } from "./studio-mesh-data.js";
+import { standPart } from "./studio-mesh.js";
+import { decodeDraft, finishOf, limit, type Draft, type Part } from "./studio-model.js";
 import { sliderStep } from "./slider-steps.js";
 
 declare const __studioRepeat: boolean;
@@ -10,6 +13,19 @@ type Axis = "x" | "y" | "z";
 type Pattern =
   | { mode: "row"; axis: Axis; step: number; copies: number }
   | { mode: "mirror"; axis: "x" | "z" };
+
+/** The saved mesh the other way round in its own x, with every face still looking out. */
+function mirrored(p: Part) {
+  const own = finishOf(p), m = openMesh(p.mesh!, own);
+  m.points = m.points.map(v => v && [-v[0] || 0, v[1], v[2]]);
+  m.faces = m.faces.map(f => {
+    if (!f) return f;
+    const at = placesOf(f.v), v = [...f.v].reverse();
+    if (at) setPlaces(v, v.flatMap((_, i) => at.slice(2 * (v.length - 1 - i), 2 * (v.length - i))));
+    return { ...f, v };
+  });
+  return saveMesh(m, own, p.mesh!.size).mesh;
+}
 
 // Reflect in local X, then turn the stock to match the selected world axis.
 // Keep the actual edited shape, not just the location of the part's centre.
@@ -20,6 +36,10 @@ function reflect(p: Part, axis: "x" | "z") {
     p.stamp[1] *= -1;
     if (p.stamp[4] >= 0) p.stamp[4] = (3600-p.stamp[4])%3600;
   }
+  // The mirror image of a turn: the same round x, the other way round y and z.
+  if (p.tilt) p.tilt = [p.tilt[0], -p.tilt[1] || 0, -p.tilt[2] || 0];
+  if (p.nudge) p.nudge = p.nudge.map((n, i) => i === (axis === "x" ? 0 : 2) ? -n || 0 : n) as Part["nudge"];
+  if (p.mesh) p.mesh = mirrored(p);
   if (!p.edits) return;
   const base: Op[] = p.edits[0][0] === "Chamfer" ? [p.edits[0]] : [];
   const moves = p.edits.slice(base.length);
@@ -125,11 +145,8 @@ export class RepeatTool {
     this.pending.model.parts.slice(d.model.parts.length).forEach((p,i) => {
       const origin = source[i%source.length];
       const m = new T.Mesh(origin.geometry,this.material);
-      m.position.set(p.x,p.y,p.z).multiplyScalar(.001);
-      m.scale.copy(origin.scale);
-      if (pattern.mode === "mirror") m.scale.x *= -1;
-      m.rotation.y = p.yaw*Math.PI/180;
-      m.updateMatrix();
+      standPart(m, p);
+      if (pattern.mode === "mirror") { m.scale.x *= -1; m.updateMatrix(); }
       m.raycast = () => {};
       bounds.union(part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrix));
       this.preview.add(m);

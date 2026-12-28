@@ -16,7 +16,7 @@ import type { Forge } from "./forge.js";
 import type { WorldKit } from "../../shared/world.js";
 import { cameraPose } from "./overview.js";
 import { removeLastCopy } from "./fx-tools.js";
-import { Parts } from "./studio-mesh.js";
+import { Parts, standPart } from "./studio-mesh.js";
 import { operations } from "./studio-solid.js";
 import { StudioSurface } from "./studio-surface.js";
 import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
@@ -380,10 +380,7 @@ export class Workbench {
     if(!preview)return;
     for(const item of preview){
       const m=v.parts.meshes[d.model.parts.findIndex(q=>q.id===item.id)];
-      m.position.set(item.x,item.y,item.z).multiplyScalar(.001);
-      m.rotation.y=item.yaw*Math.PI/180;
-      m.scale.set(item.width,item.height,item.depth).multiplyScalar(.001);
-      m.updateMatrix();
+      standPart(m,item);
       if(item.id===d.model.grip)v.grip.visible=false;
     }
     this.outline(v);

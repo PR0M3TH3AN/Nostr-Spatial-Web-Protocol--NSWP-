@@ -19,6 +19,8 @@ import {
   type V,
 } from "./core.js";
 
+import { placesOf, setPlaces } from "./places.js";
+
 export function checkedModifier(mod: Modifier): Modifier {
   need(Array.isArray(mod) && mod.length === 2 && ["mirror", "smooth"].includes(mod[0]), "Unknown modifier");
   return [mod[0], integer(mod[1], mod[0] === "mirror" ? 2 : 3, mod[0] === "mirror" ? 0 : 1)];
@@ -37,7 +39,12 @@ function mirror(src: Mesh, axis: number) {
   src.faces.forEach((f, i) => {
     if (!f) return;
     if (f.v.every((a) => a === ids[a])) m.faces[i] = null;
-    else face(m, f.v.map((a) => ids[a]).reverse(), f);
+    else {
+      const v = f.v.map((a) => ids[a]).reverse(),
+        at = placesOf(f.v);
+      if (at) setPlaces(v, v.flatMap((_, j) => at.slice(2 * (v.length - 1 - j)).slice(0, 2)));
+      face(m, v, f);
+    }
   });
   for (const [i, tint] of src.tint) m.tint.set(ids[i], tint);
   for (const [k, w] of src.creases) {

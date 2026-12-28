@@ -4,7 +4,7 @@
 import { assetId } from "./studio-assets.js";
 import { decodeDraft, type Model } from "./studio-model.js";
 import { cleanName, fileName } from "./studio-names.js";
-import { maxDraft } from "./studio-limits.js";
+import { maxFull } from "./studio-limits.js";
 
 export const modelFormat = "forge-studio/1";
 export const modelEnding = ".forge-model.json";
@@ -17,7 +17,7 @@ export function writeModel(model: Model, name = "") {
 
 export function readModel(text: string): { model: Model; name: string } {
   // The words around a model are short. Anything much longer isn't one.
-  if (text.length > maxDraft + 1000) throw Error("That file is too large for a Studio model.");
+  if (text.length > maxFull + 1000) throw Error("That file is too large for a Studio model.");
   let data: { format?: unknown; hash?: unknown; model?: unknown; name?: unknown };
   try { data = JSON.parse(text); } catch { throw Error("That isn't a Studio model file."); }
   if (!data || typeof data !== "object" || data.format !== modelFormat) throw Error("That isn't a Studio model file.");

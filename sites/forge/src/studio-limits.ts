@@ -12,3 +12,5 @@ export const maxFaces = furniture ? 192 : 96;
 // Keep point indices below 256 for the edge pair encoding in solids and cages.
 export const maxPoints = furniture ? 240 : 128;
 export const maxDraft = furniture ? 48000 : 12000;
+/** The longest text of a model with full meshes, moving parts or points (version 2). A shape-only one keeps `maxDraft`. */
+export const maxFull = 400000;

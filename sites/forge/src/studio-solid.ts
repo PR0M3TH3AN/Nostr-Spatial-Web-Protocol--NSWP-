@@ -8,7 +8,7 @@ export type Operation = (typeof operations)[number];
 export type Solid = [Operation, Part, Part];
 
 function planes(p: Part) {
-  if (p.shape !== "Box" || p.yaw % 90) throw Error("Choose two closed box meshes with quarter turns.");
+  if (p.shape !== "Box" || p.yaw % 90 || p.tilt || p.nudge) throw Error("Choose two closed box meshes with quarter turns.");
   const { points, faces } = cage(p.shape, p.edits);
   const a = (p.yaw * Math.PI) / 180,
     c = Math.round(Math.cos(a)),

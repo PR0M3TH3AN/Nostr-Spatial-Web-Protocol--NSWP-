@@ -16,7 +16,7 @@ import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, lands
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
-import { needsStudio35 } from "../studio-assets.js";
+import { needsStudio35, needsStudio39 } from "../studio-assets.js";
 import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
@@ -63,11 +63,16 @@ export { SCHEMA } from "./strokes.js";
  *  33: room fittings and placed pieces, derived from openings and local wall spans.
  *  34: additional floors with interior stairs.
  *  35: Studio finishes, glass and lathes of the store's models.
+ *  39: Studio models with full meshes, own materials, moving parts, points, elements and clips (studio-kit.ts,
+ *      studio-mesh-data.ts), and parts turned freely, 2026-12-28.
  */
-// Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 35;
+// Levels of other branches, which this one can't read: 26 packed sizes, 36 terrain material layers, 37 characters,
+// 38 the particle editor. When one of them joins, take its number out of this list.
+const elsewhere = [26, 36, 37, 38];
+export const FORMAT = 39;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(studio?.models?.some(needsStudio39))return 39;
   if(studio?.models?.some(needsStudio35))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
@@ -152,7 +157,7 @@ export interface Stroke {
 }
 
 /** A world of a later format, which only a newer Forge reads. */
-export const needsNewer = (r: unknown) => (r as Recipe | null)?.format===26 || ((r as Recipe | null)?.format ?? 0) > FORMAT;
+export const needsNewer = (r: unknown) => elsewhere.includes((r as Recipe | null)?.format ?? 0) || ((r as Recipe | null)?.format ?? 0) > FORMAT;
 export const newerWords = (n: number) => n === 1
   ? "1 world was made with a newer Forge. Reload this page to open it."
   : n.toLocaleString("en-US") + " worlds were made with a newer Forge. Reload this page to open them.";
@@ -186,7 +191,7 @@ export function normalize(input: unknown): Recipe {
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {
     const format = int(r.format, "format", 1);
-    if (format === 26 || format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
+    if (elsewhere.includes(format) || format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
   }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
   const seed = int(r.seed, "seed", 0, 0xffffffff);

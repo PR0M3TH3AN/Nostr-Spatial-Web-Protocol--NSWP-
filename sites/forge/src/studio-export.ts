@@ -1,5 +1,6 @@
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
-import { studioGrip } from "./studio-grip.js";
+import { modelNodes } from "./studio-nodes.js";
+import { itemPoints, studioGrip } from "./studio-grip.js";
 import { makeItem, itemProblems, itemWithFiles, filesAt } from "@nswp/core";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import type { Mesh } from "three";
@@ -12,22 +13,25 @@ import { fileName } from "./studio-names.js";
 export async function prepareModel(model: Model, name: string) {
   const parts = new Parts();
   parts.draw(model);
-  const object = parts.compact();
+  const { object, clips } = modelNodes(parts, model);
+  const held = !!model.grip || !!model.points?.some(p => p.kind === "Main hand");
   try {
-    const binary = await new GLTFExporter().parseAsync(object, { binary: true });
+    const binary = await new GLTFExporter().parseAsync(object, { binary: true, animations: clips });
     if (!(binary instanceof ArrayBuffer)) throw Error("GLB export failed.");
     const hash = assetId(model);
     const made = makeItem(new Uint8Array(binary), {
       title: name,
       ...(furnitureTitle(hash) ? { summary: furnitureUse } : {}),
       // The address goes by the shape alone, so a thing published before is renamed, not doubled.
-      d: (model.grip ? "carry-" : "lantern-") + hash.slice(0, 32),
-      kind: model.grip ? "held" : "placed",
+      d: (held ? "carry-" : "lantern-") + hash.slice(0, 32),
+      kind: held ? "held" : "placed",
     });
     if (!made.ok) throw Error(made.words);
     const grip = studioGrip(model, object, made.size);
-    if (grip) {
-      made.item.grips = [grip];
+    const { grips = grip && [grip], aim } = itemPoints(model, object, made.size);
+    if (aim && held) made.item.aim = aim;
+    if (grips) {
+      made.item.grips = grips;
       made.item.carry = "side";
       // The initial maker note describes a guessed grip, now superseded.
       made.notes = [];
@@ -36,7 +40,7 @@ export async function prepareModel(model: Model, name: string) {
     }
     return made;
   } finally {
-    for (const m of object.children) (m as Mesh).geometry.dispose();
+    object.traverse(m => (m as Mesh).geometry?.dispose());
     parts.dispose();
   }
 }

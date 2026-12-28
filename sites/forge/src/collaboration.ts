@@ -56,7 +56,8 @@ function packModel(a: Asset, before: Studio) {
     poses: a.poses,
     ...(known
       ? {}
-      : {
+      // A model of version 2 goes whole: its meshes are packed already.
+      : a.model.version === 2 ? { model: a.model } : {
           next: a.model.next,
           ...(a.model.grip ? {grip:a.model.grip} : {}),
           parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits ? [p.edits] : [])]),
@@ -64,8 +65,8 @@ function packModel(a: Asset, before: Studio) {
   };
 }
 function unpackModel(raw: unknown, before: Studio): Asset {
-  const a = raw as ReturnType<typeof packModel>;
-  const model = a.parts
+  const a = raw as { hash: string; poses: Asset["poses"]; model?: Model; next?: number; grip?: number; parts?: unknown[] };
+  const model = a.model ? a.model : a.parts
     ? {
         version: 1 as const,
         next: a.next!,
