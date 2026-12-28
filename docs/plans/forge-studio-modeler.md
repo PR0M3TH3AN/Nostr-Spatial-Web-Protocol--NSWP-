@@ -66,7 +66,7 @@ Each engine tool marked below was run, not only read.
 1. **The mode, with what already works** (this branch). Done but for a look on a real screen and in a headset.
 2. **Selecting and seeing.** Box select, loop and ring select, grow, select all, invert. Wireframe, see-through, hide and
    lock. Extrude and inset several faces at once. No saved format changes.
-3. **The mesh engine inside Studio.** Needs the owner's yes to a new saved form, below. Then: any shape can be edited, not
+3. **The mesh engine inside Studio.** The saved form for it is there, below. Now: any shape can be edited, not
    only boxes and planes. Edge bevel (missing in the engine too), knife, bridge, fill, dissolve, booleans on any closed
    shape, mirror, smooth and crease as changes that stay adjustable, and the sculpting brushes.
 4. **Curves.** Draw and edit a curve, then lathe, sweep, loft and thicken. Kept as curves, so they can be changed later.
@@ -78,7 +78,10 @@ controller's ray. That was not tried in a headset yet.
 
 No library is needed for any of it so far. The engine already does booleans.
 
-## The saved form, for the owner to decide before step 3
+## The saved form: A, chosen by the owner on 28 December 2026 and built
+
+Names, and what the form keeps but nothing uses yet: [forge-studio-handover.md](forge-studio-handover.md). Points are kept packed. The steps
+that stay open are mirror and smooth; the others are worked in, as undo holds them only while Studio is open.
 
 Today a saved model is a list of simple shapes and short edits, with 128 points for a part. That can't hold an engine mesh.
 
