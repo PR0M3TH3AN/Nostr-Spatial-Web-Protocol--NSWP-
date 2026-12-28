@@ -13,7 +13,14 @@ export type MaterialEditor = { focus(slot: Slot, back?: MaterialBack, view?: "gr
 const plural = (n: number, one: string, many = one + "s") => n + " " + (n === 1 ? one : many);
 
 /** Every thing in the world that a person counts as one, a long path of several pieces too. */
-const things = (blocks: Block[]) => blocks.filter((b, i) => !isPath(b) || piecesOf(blocks, i)[0] === i);
+function things(blocks: Block[]) {
+  const seen = new Set<number>();
+  return blocks.filter((b, i) => {
+    if (seen.has(i)) return false;
+    if (isPath(b)) for (const k of piecesOf(blocks, i)) seen.add(k);
+    return true;
+  });
+}
 /** Whether a change of the shared material shows on this piece. One with its own surface and color keeps both. */
 const takes = (b: Block, slot: Slot) => (b.finish === slot && !(b.cladding && b.tint !== undefined)) || !!b.skins?.some((k) => k.finish === slot);
 type Sharing = Pick<Studio, "blocks" | "surface">;
