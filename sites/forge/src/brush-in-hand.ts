@@ -2,12 +2,20 @@
 // bank, at last a stair at one's own size. So the brushes that shape the ground stay as large in the hand while the world
 // is pinched, and none of them makes detail that the picture under it can't show.
 
+import { activeFocus } from "./voxel/residency.js";
 import { pitches } from "./voxel/strokes.js";
 
 /** The ground's points at one's own size (mm). */
 export const finest = 250;
 /** How far apart the points stand that the ground under the brush is drawn with (mm), from the piece size the picture asked for. */
 export const drawnPitch = (minSpan?: number) => Math.max(finest, ((minSpan ?? 8) * 1000) / 32);
+
+const middle = { x: 0, z: 0 };
+/**
+ * How far apart the ground's points stand under a brush of this radius (m) once the table is shown at `scale`. It asks the rule
+ * the picture goes by, not the picture: that one is drawn coarser while the pointer is over the menu, and still changes after a pinch.
+ */
+export const tablePitch = (scale: number, radius: number) => drawnPitch(activeFocus(middle, { ...middle, radius }, undefined, scale).minSpan);
 
 /**
  * The spacing (mm) of a stroke that changes only what the picture shows: as far apart as the ground's points are drawn. A narrow
@@ -22,8 +30,20 @@ export function shownPitch(drawnMm: number, radiusMm: number) {
 
 /** Said where the size control stops at what the picture can show. */
 export const ZOOM_FOR_SMALLER = "Zoom in for a smaller brush";
-/** The smallest radius (m) a brush may have from above: four of the ground's points as it is drawn there. Nothing where it is drawn at its finest. */
-export const smallestShown = (drawnMm: number) => (drawnMm <= finest ? 0 : (4 * drawnMm) / 1000);
+/**
+ * The scale of an Erode whose stroke has a spacing of its own: its channels are six points wide, the most the format has, and
+ * four under a narrow brush. The wider they are, the closer the ground between two points is to the one that is drawn.
+ */
+export const channelScale = (scale: number, pitchMm: number, radiusMm: number) =>
+  Math.max(scale, Math.round((Math.min(6, Math.max(4, radiusMm / 3 / pitchMm)) - 2) * 2000));
+
+/** Wide enough (m) that the zoom alone says how coarse the picture is: under a small brush it is drawn finer, and under a huge one coarser. */
+export const usualWidth = 32;
+/** The smallest radius (m) a brush may have at this zoom: four of the ground's points. Nothing where they are at their finest. */
+export const smallestShown = (scale: number) => {
+  const mm = tablePitch(scale, usualWidth);
+  return mm <= finest ? 0 : (4 * mm) / 1000;
+};
 
 /**
  * What an Erode may cut where the ground is drawn this coarsely: its channels are eight points wide, and the fine grain

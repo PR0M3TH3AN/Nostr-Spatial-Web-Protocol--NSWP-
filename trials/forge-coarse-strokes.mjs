@@ -1,5 +1,5 @@
 // A stroke changes only what the picture shows (world format 46): each brush at three zooms on a 640 m map with a stair and a tunnel cut
-// by hand. What changed on foot, every 25 cm, against what changed between the points that were drawn. Undo gives the same bytes.
+// by hand. What changed on foot, against what changed in the ground that is drawn. The stair and the tunnel lie aside: next to them strokes are of another kind. Undo gives the same bytes.
 // node --import tsx trials/forge-coarse-strokes.mjs      (after building Forge with --coarse-strokes; DIST=<folder>, SHOTS=<folder>)
 // FINE=1 for a build without the switch: the same strokes, only measured. About a minute and a half. Sealed.
 import { readFileSync, existsSync } from "node:fs";
@@ -14,8 +14,12 @@ setTimeout(() => { console.error("forge-coarse-strokes: over 4 minutes"); proces
 
 const { fieldReader } = await import(join(root, "sites/forge/src/voxel/field.ts"));
 const cut = { curve: "level", core: 85, height: 400, noise: 0, scale: 2000 };
-const byHand = [...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, op: "dig", radiusMm: 500, pointsMm: [[i * 700 - 2000, 5600 - i * 250, -1500], [i * 700 - 2000, 5600 - i * 250, 1500]], profile: cut })),
-  { id: 7, op: "dig", radiusMm: 1200, pointsMm: [[-9000, 3500, 6000], [-3000, 3000, 6000]] }];
+// An Erode's channels are a few points wide, and between two points the drawn ground is flat where the stroke is rounded: there the
+// points themselves have to agree, and 99 of 100 places within a tenth of the brush's height.
+const byHand = [...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, op: "dig", radiusMm: 500, pointsMm: [[60000 + i * 700, 5600 - i * 250, -1500], [60000 + i * 700, 5600 - i * 250, 1500]], profile: cut })),
+  { id: 7, op: "dig", radiusMm: 1200, pointsMm: [[60000, 3500, 6000], [66000, 3000, 6000]] }];
+// A hill far off: with it the map is of the taller kind from the start, and no stroke has to turn it into one.
+byHand.push({ id: 8, op: "add", radiusMm: 64000, pointsMm: [[-200000, 6000, 200000]], profile: { curve: "round", core: 25, height: 6000, noise: 0, scale: 2000, pitchMm: 2000 } });
 const base = recipes.newRecipe(4, 640), world = recipes.normalize({ ...base, terrain: { ...base.terrain, baseMm: 6000, heightMm: 3000 }, edits: byHand, studio: { ...studio(), surface: "natural" } });
 const FINE = !!process.env.FINE;
 
@@ -60,10 +64,18 @@ try {
     await page.waitForTimeout(900); await settled();
     for (const [name, op] of brushes) {
       const before = await text();
-      const made = await ev(async ([name, op]) => {
-        const f = window.__forge.it(), V = f.brush.position.constructor, hand = .06 / f.group.scale.x, tick = () => new Promise((r) => requestAnimationFrame(r));
+      await ev(([name, op]) => {
+        const f = window.__forge.it(), hand = .06 / f.group.scale.x;
         f.volume = false; f.lowering = op === "dig"; f.setMode(op); if (op === "erode") f.pattern = name; f.paintErosion = false; f.strength = 2;
         f.radiusM = Math.round(hand * 4) / 4; Object.assign(f.profile, { curve: "round", core: 30, height: Math.min(8000, Math.round(hand * 250)), noise: 0, scale: 2000 });
+      }, [name, op]);
+      // The hand is over the map: only then is the ground drawn as finely as under a brush.
+      await page.mouse.move(800 + table.length % 2, 500); await page.waitForTimeout(250); await settled();
+      const look = () => ev(() => { const f = window.__forge.it(), r = Math.round(f.radiusM * 1000), step = Math.max(250, Math.round(r / 40 / 250) * 250), half = Math.ceil(1.5 * r / step) * step, at = [];
+        for (let x = -half; x <= half; x += step) for (let z = -half; z <= half; z += step) at.push([x, z, f.blockout.soil(x, z)]); return at; });
+      const shown = await look();
+      const made = await ev(async ([name, op]) => {
+        const f = window.__forge.it(), V = f.brush.position.constructor, hand = .06 / f.group.scale.x, tick = () => new Promise((r) => requestAnimationFrame(r));
         const at = (i) => { const x = (i - 3) * hand / 3; return new V(x, f.reader(f.recipe()).top(Math.round(x * 1000), 0) / 1000, 0); };
         if (!f.begin(at(0), "mouse")) return { refused: f.refused?.text ?? true };
         for (let i = 1; i < 7; i++) { await tick(); await tick(); f.extend(at(i)); }
@@ -74,18 +86,17 @@ try {
       const after = await text(), last = JSON.parse(after).edits.at(-1);
       if (scale === .0071 && name === "gullies") await pic(FINE ? "fine" : "gullies");
       if (made.refused || after === before) { check(name + " made a stroke", false, made); continue; }
-      const a = fieldReader(JSON.parse(before)).top, b = fieldReader(JSON.parse(after)).top, p = made.drawn, seen = new Map();
-      const change = (x, z) => { const k = x + "," + z; let v = seen.get(k); if (v === undefined) seen.set(k, v = b(x, z) - a(x, z)); return v; };
-      let most = 0, moved = 0; const half = Math.ceil(1.2 * made.radiusMm / p) * p, step = Math.max(250, Math.round(made.radiusMm / 40 / 250) * 250), off = [];
-      for (let x = -half; x <= half; x += step) for (let z = -half; z <= half; z += step) {
-        const i = Math.floor(x / p) * p, j = Math.floor(z / p) * p, u = (x - i) / p, v = (z - j) / p, foot = change(x, z);
-        const drawn = (change(i, j) * (1 - u) + (u ? change(i + p, j) * u : 0)) * (1 - v) + (v ? (change(i, j + p) * (1 - u) + (u ? change(i + p, j + p) * u : 0)) * v : 0);
-        off.push(Math.abs(foot - drawn)); most = Math.max(most, Math.abs(foot - drawn)); moved = Math.max(moved, Math.abs(foot));
+      const a = fieldReader(JSON.parse(before)).top, b = fieldReader(JSON.parse(after)).top, p = made.drawn, off = [], points = [];
+      await page.waitForTimeout(150); await settled();
+      const now = await look(); let most = 0, moved = 0;
+      for (const [i, [x, z, y]] of shown.entries()) {
+        const foot = b(x, z) - a(x, z), drawn = now[i][2] - y;
+        off.push(Math.abs(foot - drawn)); if (x % p === 0 && z % p === 0) points.push(Math.abs(foot - drawn)); most = Math.max(most, Math.abs(foot - drawn)); moved = Math.max(moved, Math.abs(foot));
       }
       off.sort((m, n) => m - n);
-      const row = { zoom: +(await ev(() => window.__forge.it().group.scale.x)).toFixed(4), brush: name, radius: made.radiusMm / 1000, spacing: made.pitch ?? 250, drawn: p, height: made.height, moved: Math.round(moved), off: Math.round(most), of99: Math.round(off[Math.floor(off.length * .99)]), part: +(100 * most / made.height).toFixed(1), ms: made.ms, bytes: JSON.stringify(last).length };
+      const row = { zoom: +(await ev(() => window.__forge.it().group.scale.x)).toFixed(4), brush: name, radius: made.radiusMm / 1000, spacing: made.pitch ?? 250, drawn: p, height: made.height, moved: Math.round(moved), off: Math.round(most), atPoints: Math.max(...points), of99: Math.round(off[Math.floor(off.length * .99)]), part: +(100 * most / made.height).toFixed(1), ms: made.ms, bytes: JSON.stringify(last).length };
       table.push(row);
-      if (!FINE && op !== "smooth") check(name + " from " + (scale || "the whole map") + ": on foot what was drawn", row.part <= 5 && moved > 0, row);
+      if (!FINE && op !== "smooth") check(name + " from " + (scale || "the whole map") + ": on foot what was drawn", moved > 0 && (op === "erode" ? row.atPoints <= .01 * made.height && row.of99 <= .1 * made.height : row.part <= 5), row);
       await ev(async () => { const f = window.__forge.it(); await f.undo(); }); await settled();
       const undone = await text(); if (undone !== before) check(name + ": Undo gives the same bytes", false, [before.length, undone.length]);
     }
@@ -94,6 +105,7 @@ try {
   const least = [];
   if (!FINE) for (const scale of [.0035, .0071, .014]) {
     await ev((s) => { const f = window.__forge.it(); f.view.zoom(0, 5, 0, s); }, scale); await page.waitForTimeout(900); await settled();
+    await page.mouse.move(30, 700); // On the menu: the limit is the zoom's, not the picture's.
     least.push(await ev(async (scale) => {
       const f = window.__forge.it(), tick = () => new Promise((r) => requestAnimationFrame(r));
       f.volume = false; f.lowering = false; f.setMode("add"); f.profile.curve = "round"; f.profile.noise = 0; f.radiusM = .5;
@@ -108,8 +120,8 @@ try {
   }
   if (!FINE) {
     console.table(least);
-    for (const row of least) check("the smallest brush at " + row.scale, row.drawn > 250
-      ? row.radius === 4 * row.drawn / 1000 && row.shrunk === row.radius && row.held && row.pitch === row.drawn && row.level === .5 && row.back === row.radius
+    for (const row of least) check("the smallest brush at " + row.scale, row.radius > .5
+      ? row.shrunk === row.radius && row.held && row.pitch === 250 * row.radius && row.level === .5 && row.back === row.radius
       : row.radius === .5 && !row.held, row);
     // An agent has no zoom, so it says how fine; without a word it gets what it always got.
     // The command is only there on a page with the landforms tool.

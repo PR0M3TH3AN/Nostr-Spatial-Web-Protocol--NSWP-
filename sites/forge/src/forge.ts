@@ -57,7 +57,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {featureSize,presets,type Landform} from "./voxel/forms.js";
-import { BrushInHand, firstAtTable, drawnPitch, finest, shownErosion, shownPitch, smallestShown, ZOOM_FOR_SMALLER, type Sizes } from "./brush-in-hand.js";
+import { BrushInHand, channelScale, firstAtTable, drawnPitch, finest, shownErosion, shownPitch, smallestShown, tablePitch, usualWidth, ZOOM_FOR_SMALLER, type Sizes } from "./brush-in-hand.js";
 import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
@@ -1276,7 +1276,7 @@ export class Forge {
    */
   smallest(mode:string=this.mode) {
     if(!coarseWriter.open || this.sizeHeld || !this.view.active || this.mapSide<320 || ((mode==="add" || mode==="dig") && (this.volume || this.profile.curve==="level")))return BRUSH_MIN_M;
-    return Math.min(this.mapSide/2,Math.max(BRUSH_MIN_M,smallestShown(this.drawnPitch)));
+    return Math.min(this.mapSide/2,Math.max(BRUSH_MIN_M,smallestShown(this.group.scale.x)));
   }
   /** The brush stands at the smallest size this zoom has, and a closer look would give a smaller one. */
   get atSmallest(){ const least=this.smallest(); return this.mode!=="off" && least>BRUSH_MIN_M && this.radiusM<=least; }
@@ -1316,7 +1316,7 @@ export class Forge {
    * and a Smooth still move the finest ground, more in places than the picture shows, until they are kept as coarsely as drawn.
    */
   get detail(){
-    if(this.mode==="erode" && coarseWriter.open && !physical(this.pattern) && !this.paintErosion)return this.brushPitch ?? (this.drawnPitch===finest ? finest : undefined);
+    if(this.mode==="erode" && coarseWriter.open && !physical(this.pattern) && !this.paintErosion)return this.brushPitch ?? (this.pitchUnderBrush===finest ? finest : undefined);
     if((this.mode!=="add" && this.mode!=="dig") || this.spherical || this.curve==="level")return;
     return this.brushPitch ?? finest;
   }
@@ -1333,19 +1333,24 @@ export class Forge {
     if(wide && (this.landforms?.mountain || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01)))return Math.max(wide,shown??0);
     return shown;
   }
+  /** What this zoom shows, and never finer than what is drawn under the brush at this moment (mm). */
+  private get pitchUnderBrush(){
+    if(!this.view.active)return finest;
+    return Math.max(tablePitch(this.group.scale.x,Math.max(usualWidth,this.radiusM)),this.focus?.radius ? this.drawnPitch : 0);
+  }
   /** As coarse as the ground is drawn under the brush: for every brush that lifts or lowers it. Water at work brings a patch of its own, and worn color is drawn point by point. */
   private get shownPitch(){
     if(!coarseWriter.open || this.mapSide<320 || this.spherical || this.curve==="level")return;
     if(!this.shaping && (this.mode!=="erode" || physical(this.pattern) || this.paintErosion))return;
-    return shownPitch(this.drawnPitch,Math.round(this.radiusM*1000));
+    return shownPitch(this.pitchUnderBrush,Math.round(this.radiusM*1000));
   }
   /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
   private brushPull(at:THREE.Vector3){ return this.view.active ? 1 : pullAt(at.distanceTo(this.localEye)); }
   private get narrows(){ return this.spherical || this.curve==="level"; }
   softenPeaks=true;
   brushTexture(scale=this.profile.scale) {
-    // With a spacing of its own a channel is measured in points: four at least, six at most.
-    if(this.mode==="erode" && this.brushPitch)return {scale:Math.max(4000,scale),noise:0};
+    const pitch=this.mode==="erode" && this.brushPitch;
+    if(pitch)return {scale:channelScale(scale,pitch,this.radiusM*1000),noise:0};
     if(this.mode==="erode")return shownErosion(scale,this.profile.noise,this.drawnPitch,this.radiusM*1000);
     return landscapeTexture(this.brushHeight,scale,this.profile.noise,this.softenPeaks?this.brushPitch:undefined);
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BrushInHand, drawnPitch, firstAtTable, shownErosion, shownPitch, smallestShown } from "../src/brush-in-hand.js";
+import { BrushInHand, channelScale, drawnPitch, firstAtTable, shownErosion, shownPitch, smallestShown, tablePitch } from "../src/brush-in-hand.js";
 
 const free = (_: string, v: number) => v;
 const within = (key: string, v: number) => key === "height" ? Math.min(320000, Math.max(10, v)) : Math.min(160, Math.max(.5, v));
@@ -53,9 +53,13 @@ describe("a brush that keeps its size in the hand", () => {
 });
 
 describe("the smallest brush from above", () => {
-  it("is four of the ground's points as they are drawn, and has no limit where they are at their finest", () => {
-    expect([250, 500, 1000, 4000].map(smallestShown)).toEqual([0, 2, 4, 16]);
-    for (const drawn of [500, 1000, 2000, 4000]) expect(shownPitch(drawn, smallestShown(drawn) * 1000)).toBe(drawn);
+  it("is four of the ground's points at this zoom, and has no limit where they are at their finest", () => {
+    // A 640 m map whole in a headset and at the desk, half of it, and close by.
+    const zooms = [.0017, .0035, .0071, .014, 1];
+    expect(zooms.map(smallestShown)).toEqual([8, 4, 2, 0, 0]);
+    for (const zoom of zooms.slice(0, 3)) expect(shownPitch(tablePitch(zoom, 32), smallestShown(zoom) * 1000)).toBe(tablePitch(zoom, 32));
+    // Under a huge one the picture is coarser, and the smallest doesn't change with the brush in the hand.
+    expect(tablePitch(.0035, 64)).toBe(4000);
   });
   it("gives back the small one that was held at the limit, and leaves every other as it is", () => {
     const hand = new BrushInHand(), least = (m: number) => (key: string, v: number) => (key === "height" ? v : Math.max(m, v));
@@ -84,6 +88,12 @@ describe("a stroke as coarse as the picture", () => {
     expect(shownPitch(500, 160000)).toBe(2000);
     expect(shownPitch(2000, 160000)).toBe(2000);
   });
+});
+
+it("cuts channels six points wide, and four under a narrow brush", () => {
+  expect([4000, 12000, 15000, 18000, 32000].map((radius) => channelScale(2000, 1000, radius))).toEqual([4000, 4000, 6000, 8000, 8000]);
+  // Wider ones stay the person's own choice.
+  expect(channelScale(7000, 1000, 4000)).toBe(7000);
 });
 
 describe("an Erode that only cuts what is seen", () => {
