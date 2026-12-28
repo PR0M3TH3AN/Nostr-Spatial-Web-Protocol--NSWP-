@@ -427,7 +427,7 @@ export function menu(options?: string): string {
       backOffer({ open: true }, () => {
         const opened = open();
         if (opened.shown) backOffer({ back: true, waiting: opened.gone }, () => tell({ type: "vr", enter: true }));
-        else c.say("Your browser didn't let BitLogin open. Allow this site to open windows, and press again.");
+        else headsetOffer?.failed();
       }),
   });
   if (portal.airlockFor() !== null) {

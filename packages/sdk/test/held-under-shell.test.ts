@@ -5,7 +5,7 @@ import { resetSettings } from "../src/settings.js";
 import { barInOrder, createControls } from "../src/ui/model.js";
 import { portBelow, WORLDS } from "../src/ui/port-below.js";
 import { addViewCover, viewCovers } from "../src/view-covers.js";
-import { SAYS_LIFT_CARD, SAYS_LIFT_MOST, saysLift } from "../src/ui/says-place.js";
+import { SAYS_LIFT_CARD, SAYS_LIFT_MOST, saysLift, saysOverPage } from "../src/ui/says-place.js";
 
 /**
  * The dart blaster under a client's menu on an upright phone (docs/backlog/one-dart-gun-everywhere.md, "Not so under a
@@ -177,5 +177,21 @@ describe("a place's own Home leads the bar as the visitor's own does", () => {
     from({ nswp: "menu", world: describeWorld(w.view(), {}, "", true) });
     expect(below.port.view().hotbar.map((i) => i.id)).toEqual([`${WORLDS}go-home`, `${WORLDS}room-join`, `${WORLDS}jump`]);
     below.dispose();
+  });
+});
+
+describe("the lines said over a panel of the page's own", () => {
+  // The Forge's Dialogue editor on a phone, 390 wide, and its three lines as they stood over its foot.
+  const EDITOR = { x: 8, y: 8, w: 306, h: 650 };
+  const LINES = { x: 12, y: 618, w: 312, h: 154 };
+  it("are over it where they meet, and not where they only touch or stand beside it", () => {
+    expect(saysOverPage(LINES, [EDITOR])).toBe(true);
+    expect(saysOverPage({ ...LINES, y: 658 }, [EDITOR])).toBe(false);
+    expect(saysOverPage({ ...LINES, x: 314 }, [EDITOR])).toBe(false);
+    expect(saysOverPage(LINES, [{ x: 12, y: 12, w: 294, h: 238 }, EDITOR])).toBe(true);
+    expect(saysOverPage(LINES, [])).toBe(false);
+  });
+  it("not while the lines have no size, as in a hidden menu", () => {
+    expect(saysOverPage({ x: 0, y: 0, w: 0, h: 0 }, [{ x: 0, y: 0, w: 390, h: 844 }])).toBe(false);
   });
 });

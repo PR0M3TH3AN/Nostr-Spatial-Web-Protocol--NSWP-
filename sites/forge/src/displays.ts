@@ -1,5 +1,5 @@
 import { UseBadge, controllerHint, obstacle } from "./use-badge.js";
-import { DeviceInputs, desktopUse, defaults as bindings } from "./input-map.js";
+import { DeviceInputs, desktopUse, defaults as bindings, type ActionBinding } from "./input-map.js";
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { Circuits } from "./circuits.js";
@@ -86,6 +86,13 @@ export class Displays {
   private prompt?: HTMLButtonElement;
   private badge?: UseBadge;
   readonly device = new DeviceInputs();
+  /** Whether somebody here is being talked with. F then says the lit reply (the kit's `addTalk`), never the thing in front. */
+  talking: () => boolean = () => false;
+  /** The keys that use what is in front just now, as its hint names them. Empty: none, while F is the conversation's. */
+  private keysFor(action: ActionBinding | undefined): string {
+    const keys = action?.desktop ?? this.inputs.desktop ?? bindings.desktop;
+    return this.talking() ? keys.split(" / ").filter((k) => k !== "F").join(" / ") : keys;
+  }
   get inputs() {
     return this.device.resolve(this.b.state.inputs);
   }
@@ -429,10 +436,14 @@ export class Displays {
       this.prompt.style.transform = placement === "Center" ? "translateX(-50%)" : "none";
     }
     const action = this.binding(this.focus);
+    const touch = matchMedia("(pointer:coarse)").matches, keys = this.keysFor(action);
+    if (!touch && !keys) {
+      if (!this.prompt.hidden) this.prompt.hidden = true;
+      return;
+    }
     const hint = (this.held ? "Release " : this.panel(this.focus)?.hold ? "Hold " : "") +
-      (matchMedia("(pointer:coarse)").matches
-        ? (action?.name ?? input.touch ?? bindings.touch)
-        : (action?.desktop ?? input.desktop ?? bindings.desktop));
+      (touch
+        ? (action?.name ?? input.touch ?? bindings.touch) : keys);
     const state = this.travel(this.focus);
     const why = obstacle(state);
     const text = hint + "   ·   " + this.title(this.focus) + (state ? " · " + (why ?? state) : "");
@@ -450,7 +461,8 @@ export class Displays {
           // Taps come through the kit. Do not steal the held item's trigger.
           if (action || this.itemUse || !this.panel(target)?.hold) return false;
         } else if (name !== (action?.vr ?? this.inputs.vr)) return false;
-      } else if (action ? key !== "Key" + action.desktop : !desktopUse(this.inputs, key)) return false;
+      } else if (key === "KeyF" && this.talking()) return false;
+      else if (action ? key !== "Key" + action.desktop : !desktopUse(this.inputs, key)) return false;
     }
     this.use(target, key);
     return true;

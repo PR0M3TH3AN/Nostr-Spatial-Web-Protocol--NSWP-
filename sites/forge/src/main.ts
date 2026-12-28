@@ -28,10 +28,12 @@ import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
 import { toolbar } from "./toolbar.js";
 import { desktopWelcome, mobileWelcome } from "./welcome.js";
+import { shutRows } from "./alone.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { openForgePage, opening } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
+import { keepWorlds } from "./keep-it.js";
 import { mapLabel, ourMaps, startMap } from "./map-label.js";
 import { short } from "./test-readout.js";
 
@@ -249,9 +251,11 @@ void startWorld({
     let failed = false;
     let offeredRetry = false;
     let stage = "world data";
-    void load
+    // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
+    void load.finally(() => kit.stands)
       .then(async (o) => {
         stage = "scene";
+        shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
         forge.published = visiting;
         forge.stream=o.stream;
@@ -266,6 +270,17 @@ void startWorld({
           act() {
             trees.lowPoly = !trees.lowPoly;
             try { localStorage.setItem(preference, trees.lowPoly ? "1" : "0"); } catch { /* session only */ }
+          },
+        });
+        const middlePreference="forge.middlePlants";
+        try{trees.middleLOD=localStorage.getItem(middlePreference)!=="0";}catch{ /* session only */ }
+        kit.controls.add({
+          id:"fg-access-middle-plants",section:visiting?"travel":"world-settings",
+          label:"Mid-range plant detail · This device",on:()=>trees.middleLOD,
+          hidden:()=>trees.lowPoly || !trees.generated.active,
+          act(){
+            trees.middleLOD=!trees.middleLOD;
+            try{localStorage.setItem(middlePreference,trees.middleLOD?"1":"0");}catch{ /* session only */ }
           },
         });
         kit.controls.add({ ...forge.handButtons.row(), section: visiting ? "travel" : "world-settings" });
@@ -549,4 +564,5 @@ void startWorld({
 
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
-if (!visiting && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome();
+if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
+if (!visiting && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

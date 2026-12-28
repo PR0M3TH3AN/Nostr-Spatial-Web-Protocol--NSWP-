@@ -23,6 +23,7 @@
  */
 import { cleanChest, cleanEye, docentScreens, generatedLook, LOOK_PARTS, type Look, type PlayerSize } from "@nswp/core";
 import * as THREE from "three";
+import { NOT_SOLD_HERE } from "./selling.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, type DocentFigure } from "./docent.js";
 import { CHEST_DOTS, emojiDots, EYE_DOTS } from "./docent-screens.js";
 import { loadPictureDots } from "./picture.js";
@@ -56,14 +57,14 @@ export interface LookHats {
   /**
    * The hats in their bag that can be worn here, by coordinate and name (the Bag's `hats()`). A hat for sale that isn't
    * theirs has its `price` in words: it is tried on the preview, and bought before it is worn (`buy`). A paid hat that
-   * is theirs is `bought`.
+   * is theirs is `bought`. One for sale that this page can't sell is `elsewhere`: tried on the preview, and not worn.
    */
-  list: readonly { item: string; title: string; price?: string; bought?: boolean }[];
+  list: readonly { item: string; title: string; price?: string; bought?: boolean; elsewhere?: boolean }[];
   /**
    * Hats offered to everyone that aren't in their bag yet (the Bag's `hatsOffered(ours)`), listed after theirs (marked
    * `faint`, not theirs yet). One press puts one on and in their bag (`wear` does both).
    */
-  offered?: readonly { item: string; title: string; price?: string; bought?: boolean }[];
+  offered?: readonly { item: string; title: string; price?: string; bought?: boolean; elsewhere?: boolean }[];
   /** The one they wear now, by coordinate, or "". */
   wearing: string;
   /**
@@ -435,10 +436,10 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
   const wearHat = async (item: string) => {
     const h = opts.hats?.();
     if (!h) return;
-    const forSale = [...h.list, ...(h.offered ?? [])].find((x) => x.item === item && x.price);
+    const forSale = [...h.list, ...(h.offered ?? [])].find((x) => x.item === item && (x.price || x.elsewhere));
     if (forSale) {
       tryingHat = tryingHat === item ? "" : item;
-      controls.say(tryingHat ? `Trying ${forSale.title} on: only you see it. Buy it to wear it, ${forSale.price}.` : `${forSale.title} is off your preview.`);
+      controls.say(tryingHat ? `Trying ${forSale.title} on: only you see it. ${forSale.price ? `Buy it to wear it, ${forSale.price}.` : NOT_SOLD_HERE}` : `${forSale.title} is off your preview.`);
       refresh();
       return;
     }
@@ -454,7 +455,7 @@ export function addLookEditor(controls: Controls, opts: LookEditorOptions): { re
     const list = h?.list ?? [];
     const offered = (h?.offered ?? []).filter((x) => !list.some((y) => y.item === x.item));
     if (!list.length && !offered.length) return [{ id: "your-look-hat-empty", kind: "line", icon: "you", label: "No hat in your bag can be worn here.", act: () => {} }];
-    const named = (x: { title: string; price?: string; bought?: boolean }) => (x.price ? `${x.title} · ${x.price}` : unseen(h, x) ? `${x.title} · only you see it` : x.title);
+    const named = (x: { title: string; price?: string; bought?: boolean; elsewhere?: boolean }) => (x.elsewhere ? `${x.title} · not sold here yet` : x.price ? `${x.title} · ${x.price}` : unseen(h, x) ? `${x.title} · only you see it` : x.title);
     const isOn = (item: string) => tryingHat === item || (!tryingHat && opts.hats?.()?.wearing === item);
     const trying = [...list, ...offered].find((x) => x.item === tryingHat && x.price);
     return [

@@ -45,7 +45,8 @@ The price comes from the item's own note: the maker's note is the listing (the o
 names `37303:<maker>:<d>`). A thing is for sale only where its note carries, beside its own tags, BitUnlock's binding
 tags. These are a `price`, `["br:status", "active"]` (settled: BitUnlock's own word, so it never meets a world's own
 `status`), its other `br:` tags, and `nswp:platform` naming the platform. A note with any of these missing, or another
-`br:status`, is not for sale, and the kit shows it as free or not at all, never with a price it can't sell at.
+`br:status`, can't be sold here, and the kit shows no price for it. It is free only where none of them is there
+(`saysForSale`): with any of them it reads "This world can't sell this yet.", and only someone who has it holds it.
 "Yours" comes from `have`, asked once per item and kept for the visit, and from `buy`. The kit checks the receipt
 itself (`readReceipt`: BitUnlock's signature, this listing, this buyer, not run out). It never takes the signer's word
 alone, as the front room doesn't.

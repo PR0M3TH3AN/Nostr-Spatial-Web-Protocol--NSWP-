@@ -95,6 +95,14 @@ export function transport(r: Recipe, s: Stroke) {
       else rain[to] += rain[a]!;
     }
   }
+  return route(r,s,b,N,active,heights,water,grain,delta,max);
+}
+
+// Same sediment rules on a projection of the touched face. Columns that
+// belong to another sheet are absent from the routing graph.
+export function route(r:Recipe,s:Stroke,b:{dx:number;dz:number},N:number,active:number[],heights:Float64Array,
+  water:Float32Array,grain:Float32Array,delta:Int16Array,max:number) {
+  const p=s.profile!;
   const wind = [-N, 1 - N, 1, N + 1, N, N - 1, -1, -N - 1][Math.round((r.studio?.wind?.heading ?? 90) / 45) % 8]!;
   const real = (i: number, k: number) => Number.isFinite(heights[i]) && Math.abs((i % N) - (k % N)) <= 1;
   const intensity = (Math.min(max, p.height) * s.strength!) / 3;

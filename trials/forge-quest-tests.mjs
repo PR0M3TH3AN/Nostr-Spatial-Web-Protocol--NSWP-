@@ -60,12 +60,24 @@ try {
       const eyes = c.getWorldPosition(c.position.clone()), p = rig.worldToLocal(eyes.clone().set(eyes.x + .2, eyes.y - .2, eyes.z - .1));
       const d = rig.worldToLocal(eyes.clone().set(...spot)).sub(p).normalize(), w = 1 - d.z, n = Math.hypot(d.y, -d.x, 0, w) || 1, r = window.__xr.controllers.right;
       r.position.set(p.x, p.y, p.z); r.quaternion.set(d.y / n, -d.x / n, 0, w / n);
-      return true;
+      return spot;
     }, label), 6000);
+  // The menu glides after the hand, and its rows move as a line is added: aimed at again until the button stands still.
+  const aimStill = async (label) => {
+    let was = await aim(label), still = 0;
+    for (const end = Date.now() + 8000; was && still < 3; ) {
+      if (Date.now() > end) return null;
+      await page.waitForTimeout(120);
+      const now = await aim(label);
+      still = now && Math.hypot(...now.map((v, i) => v - was[i])) < .002 ? still + 1 : 0;
+      was = now;
+    }
+    return was;
+  };
   const ray = async (label) => {
-    const at = await aim(label);
+    const at = await aimStill(label);
     if (at) {
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(150);
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 1)); await page.waitForTimeout(300);
       await ev(() => window.__xr.controllers.right.updateButtonValue("trigger", 0)); await page.waitForTimeout(900);
     }
@@ -86,6 +98,14 @@ try {
   const shown = async (section) => { await ev((s) => window.__nswpTest.controls.signal("show:" + s), section); await wrist(); await page.waitForTimeout(1200); };
   // As a hand does it: the ray on the menu and the stick down, until this row stands there.
   const scroll = async (label, from) => {
+    if(from==="Save as"){
+      await ev(()=>{
+        const c=window.__nswpTest.controls;
+        const more=c.view().sections.find(s=>s.id==="my-worlds")?.items.find(i=>i.id==="fg-worlds-more");
+        if(more&&!more.on)c.run(more.id);
+      });
+      await page.waitForTimeout(400);
+    }
     await aim(from); const stick = (y) => ev((y) => window.__xr.controllers.right.updateAxes("thumbstick", 0, y), y);
     await stick(.6); const there = await until(() => ev((l) => !!window.__nswpTest.console.sheet.whereIs(l), label), 8000); await page.waitForTimeout(250); await stick(0);
     check("scrolled to: " + label, !!there);
@@ -224,7 +244,7 @@ try {
     const first = (await items()).map(([id, label]) => [id, label]), line = first.findIndex(([id]) => id === "fg-test-size-first");
     check("what to do first stands right above the test", first[line]?.[1].endsWith("Close BitBrowser completely and open it again first. Don't open Agents before the test.") && first[line + 1]?.[0] === "fg-test-size", JSON.stringify(first.slice(line, line + 2)));
     const three = first.filter(([id]) => /^fg-test-(?!goes|share|out|size-first|costs-first|shadows-first)/.test(id)).map(([, label]) => label);
-    check("in BitBrowser it is the first of six, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sun shadows · BitBrowser only,What costs what · BitBrowser only,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater", three.join());
+    check("in BitBrowser it is the first of seven, in the speed test's place", three.join() === "Smaller picture · BitBrowser only,Trees, land and sea · Palm Bay 640 m,Sun shadows · BitBrowser only,What costs what · BitBrowser only,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater,Fern Falls · Open for LOD comparison", three.join());
     // The station by the entrance still starts the speed test, though its row is gone.
     await ev(() => { window.__forge.it().displays.comparison(); return window.__nswpTest.controls.run("fg-open-comparison"); });
     check("the station still opens the speed test", await until(() => ev(() => location.search === "?example=stress640"), 30000) && await ready() && /^(Press VR\. )?The speed test /.test(await until(() => row("forge-route-waits"), 5000) ?? await row("forge-route") ?? ""), JSON.stringify([await row("forge-route-waits"), await row("forge-route")]));
@@ -279,7 +299,7 @@ try {
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
   check("what goes, and where, stands beside the tests", /^One press starts a test\. When a test ends, its result goes to BitPulse by itself: .+ The switch turns it off\.$/.test(words("fg-test-goes")) && words("fg-test-share") === "Share test results", words("fg-test-goes"));
   const tests = rows.filter(([id]) => /^fg-test-(?!goes|share|out)/.test(id)).map(([, label]) => label);
-  check("only the four tests that are asked for now", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater", tests.join());
+  check("only the five tests that are asked for now, and the new rooms", tests.join() === "Speed test · Bellwater 640 m,Trees, land and sea · Palm Bay 640 m,New rooms to try · House, bunker and models,Sculpting · Lantern Tarn and a crowded map,Watch a house go up · Bellwater,Fern Falls · Open for LOD comparison", tests.join());
   await shown("my-worlds"); await scroll("Sculpting · Lantern Tarn and a crowded map", "Save as"); await rest(); await wrist(); await page.waitForTimeout(700); await pic("2-my-worlds");
   // Sculpting: the map, Raise and the frame rates are set up, the steps stand in the menu, and the ground is free.
   await choose("Sculpting · Lantern Tarn and a crowded map");
@@ -290,12 +310,15 @@ try {
   check("the menu is closed, so the ground is free", !(await menu()).open); await rest(); await page.waitForTimeout(700);
   const map = () => ev(() => window.__nswpTest.state["forge-root"] ?? JSON.stringify(window.__forge.recipe()).length), before = await map();
   const trigger = (v) => ev((v) => window.__xr.controllers.right.updateButtonValue("trigger", v), v);
-  const sweep = async (n = 18, tip = -.42) => { for (let i = 0; i < n; i++) { await ev(([i, tip]) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(tip, 0, 0, Math.sqrt(1 - tip * tip)); }, [i, tip]); await page.waitForTimeout(80); } };
+  const point = (i, tip) => ev(([i, tip]) => { const r = window.__xr.controllers.right; r.position.set(.05 + i * .012, 1.35, -.35); r.quaternion.set(tip, 0, 0, Math.sqrt(1 - tip * tip)); }, [i, tip]);
+  // As a hand does it: it points at the map first and presses there. A press that a frame sees beside the map starts no line.
+  const press = async (tip = -.42) => { await point(0, tip); await page.waitForTimeout(150); await trigger(1); };
+  const sweep = async (n = 18, tip = -.42) => { for (let i = 0; i < n; i++) { await point(i, tip); await page.waitForTimeout(80); } };
   // The headset's own keyboard in front, in a browser that goes on saying what the controllers do.
   const front = (on) => ev((on) => { if (on) Object.defineProperty(window.__session, "visibilityState", { configurable: true, get: () => "visible-blurred" }); else delete window.__session.visibilityState; window.__session.dispatchEvent(new Event("visibilitychange")); }, on);
   await front(true); await page.waitForTimeout(200);
-  await trigger(1); await sweep(); await trigger(0); await page.waitForTimeout(200);
-  await trigger(1); await page.waitForTimeout(200); await front(false); await sweep(); await trigger(0); await page.waitForTimeout(3000);
+  await press(); await sweep(); await trigger(0); await page.waitForTimeout(200);
+  await press(); await page.waitForTimeout(200); await front(false); await sweep(); await trigger(0); await page.waitForTimeout(3000);
   check("typing on the headset's keyboard doesn't sculpt, nor does its last key as it closes", before === await map());
   // What they see: the same table before and after, with the hand out of the way.
   const table = async (y = 700) => { await rest(); await page.waitForTimeout(900); return (await page.screenshot({ clip: { x: 0, y, width: 960, height: 1200 - y } })).toString("base64"); };
@@ -308,7 +331,7 @@ try {
     all.sort((x, y) => x - y); return { dots: all.length, ratio: +(all[all.length >> 1] ?? 1).toFixed(2) };
   }, [a, b]);
   await page.waitForTimeout(5000); const flat = await table(), noise = await differs(flat, await table());
-  await trigger(1); await sweep(); await pic("3-drawing"); await trigger(0); await page.waitForTimeout(300); const nearLit = await standsOut(flat, await table()); await pic("3-lit"); await page.waitForTimeout(3000);
+  await press(); await sweep(); await pic("3-drawing"); await trigger(0); await page.waitForTimeout(300); const nearLit = await standsOut(flat, await table()); await pic("3-lit"); await page.waitForTimeout(3000);
   check("a fresh line stands out close up", nearLit.dots > 1500 && nearLit.ratio >= 1.5, JSON.stringify(nearLit));
   check("a stroke changes the ground", before !== await map());
   await page.waitForTimeout(5000); const drawnOn = await differs(flat, await table());
@@ -318,13 +341,13 @@ try {
   takes = true;
   check("the first line is counted", (await step("· 1 of 3")).endsWith("1 of 3"), await row("fg-sculpt-step"));
   // Each line beside the last, so that each has to show by itself.
-  const draw = async (tip) => { await trigger(1); await sweep(18, tip); await trigger(0); await page.waitForTimeout(4500); }; // Until the light on it is out.
+  const draw = async (tip) => { await press(tip); await sweep(18, tip); await trigger(0); await page.waitForTimeout(4500); }; // Until the light on it is out.
   const second = await table(); await draw(-.36); const beside = await differs(second, await table()); await pic("3-two-lines");
   check("and so can the second, beside it", beside > noise + 1500, `${beside} dots`);
   await draw(-.3);
   check("after three, the whole map and a wider brush", (await until(async () => (await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), 15000), await row("fg-sculpt-step"))?.startsWith("Step 2 of 2"), await row("fg-sculpt-step"));
   await page.waitForTimeout(5000); const far = await table(), farNoise = await differs(far, await table());
-  await trigger(1); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(300); const farLit = await standsOut(far, await table()); await pic("4-lit"); await page.waitForTimeout(7000);
+  await press(); await sweep(); await pic("4-wide"); await trigger(0); await page.waitForTimeout(300); const farLit = await standsOut(far, await table()); await pic("4-lit"); await page.waitForTimeout(7000);
   check("and on the whole map", farLit.dots > 1500 && farLit.ratio >= 1.5, JSON.stringify(farLit));
   const farDrawn = await differs(far, await table()); await pic("4-line");
   check("a line can be seen on the whole map too", farDrawn > farNoise + 1500, `${farDrawn} dots of the picture changed; with nothing drawn, ${farNoise}`);

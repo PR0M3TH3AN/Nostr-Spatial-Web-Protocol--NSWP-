@@ -23,6 +23,7 @@
 import { cleanSlot, DEFAULT_RELAYS, fitsInSave, publishEvent, queryRelays, RELAY_PICK, SAVE_KIND, SAVE_LIMITS, SAVE_SLOT, verifyEvent, type NostrEvent } from "@nswp/core";
 import { beforeLeaving } from "./leaving.js";
 import { askOwn, relaysOf, sendWell, surelyNone } from "./relay-book.js";
+import { publishWithRoom } from "./relay-room.js";
 import type { WorldSigner } from "./signer.js";
 
 export interface Saved {
@@ -156,7 +157,6 @@ interface Waiting {
 export function createSaves(opts: SavesOptions = {}): Saves {
   const now = opts.now ?? (() => Date.now());
   const query = opts.query ?? queryRelays;
-  const publish = opts.publish ?? publishEvent;
   const usual = () => opts.relays ?? DEFAULT_RELAYS;
   const signer = () => (typeof opts.signer === "function" ? opts.signer() : opts.signer) ?? null;
   const store = (() => {
@@ -167,6 +167,8 @@ export function createSaves(opts: SavesOptions = {}): Saves {
       return null;
     }
   })();
+  // On BitRelay a save counts towards the room of the account it is for, where they have claimed it.
+  const publish = publishWithRoom(signer, opts.publish ?? publishEvent, { ...(opts.query ? { query } : {}), usual, storage: store });
   /** A device's copy is kept apart for each person who has signed in on it, and for a guest. */
   const keyFor = (who: string | null, slot: string) => `nswp:save:${who ?? "guest"}:${slot}`;
   const time = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);

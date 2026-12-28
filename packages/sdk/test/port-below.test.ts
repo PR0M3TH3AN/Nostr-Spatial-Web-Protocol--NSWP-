@@ -1244,6 +1244,31 @@ describe("a page that says it is its client's own", () => {
     expect(rowsOf(c).sort()).toEqual(["bag/bag-lantern", "figure/figure-edit", "room/room-join", "travel/door-grove", "travel/home", "travel/list", "you/you-sign-out"]);
   });
 
+  it("has one BitAgents tab, the client's own and nothing of the room's in it, right after Travel; the room's only where the client has none", () => {
+    const room = () => {
+      const w = createControls({ title: "The room" });
+      w.add({ id: "door-grove", section: "travel", label: "To the Grove", act: () => {} });
+      w.addSection({ id: "agents", label: "BitAgents", note: "The room's words." });
+      w.add({ id: "room-agents", section: "agents", label: "Open the panel here", hotbar: true, act: () => {} });
+      return describeWorld(w.view(), {}, "", true);
+    };
+    const seen = (origin: string, clients: boolean) => {
+      const c = make({ origin });
+      if (clients) c.controls.add({ id: "my-agents", section: "agents", label: "This computer", act: () => {} });
+      c.here();
+      c.from({ nswp: "menu", world: room() });
+      const view = c.below.port.view();
+      expect(view.sections.filter((s) => s.label.includes("BitAgents")).length).toBeLessThan(2);
+      const tab = view.sections.find((s) => s.id === "agents");
+      return tab ? { at: view.sections.indexOf(tab), rows: tab.items.map((i) => i.id), said: tab.said?.note ?? "", bar: view.hotbar.some((i) => i.id === `${WORLDS}room-agents`) } : null;
+    };
+    expect(seen(CLIENT, true)).toEqual({ at: 1, rows: ["my-agents"], said: "", bar: false });
+    expect(seen(CLIENT, false)).toEqual({ at: 1, rows: [`${WORLDS}room-agents`], said: "The room's words.", bar: true });
+    // Any other page: nothing of its tab, whether the client has one or not.
+    expect(seen(WORLD, true)).toEqual({ at: 1, rows: ["my-agents"], said: "", bar: false });
+    expect(seen(WORLD, false)).toBeNull();
+  });
+
   it("gains a page of any other origin nothing: the visitor's tabs it says are left out, exactly as if it had not said them", async () => {
     const honest = make();
     honest.here();

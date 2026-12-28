@@ -30,7 +30,7 @@ orchestrator first. Where the owner prefers another one, the list changes and so
 | The public one | **Home** | |
 | Going in | **Go in** | Enter, Walk in, Play, Travel here |
 | One's own unfinished world | **Try it** | Playtest, Test arrival |
-| Going away | **Leave room**, **Leave VR**; never "Leave" alone | |
+| Going away | **Leave room** where others are, **Leave world** for somebody who is there alone, **Leave VR**; never "Leave" alone | |
 | Making a world with others | **Build together** | Team, Co-op |
 
 ## Making and sending

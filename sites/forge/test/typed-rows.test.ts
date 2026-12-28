@@ -10,7 +10,7 @@ const START_EMPTY = [
   "team-connect", "visit-ask", // an invite, a question
   "fg-comment-save", // flat only, and it has its own box
   "fg-hud-import", "fg-kit-import", "fg-mat-import", // a code pasted in
-  "fg-kit-create", "fg-mat-save", "fg-as", "fg-seed", // a new thing's name or number
+  "fg-kit-create", "fg-mat-save", "fg-as", // a new thing's name or number
   "fg-atlas-open", "fg-reference", // a link pasted in
   "-entry", // flat only
 ];
@@ -51,5 +51,5 @@ it("a typed row that asks for a number or a color opens on the keys for it", () 
       expect(row, `${file}: ${row.slice(0, 160)}`).toMatch(new RegExp(`fits: ?"${asks}"`));
     }
   }
-  expect(found).toEqual({ number: 7, color: 9 });
+  expect(found).toEqual({ number: 7, color: 10 });
 });

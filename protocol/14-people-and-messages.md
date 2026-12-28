@@ -270,7 +270,10 @@ Content is a file to save, never an executable part of the panel.
 
 A world shows a card about a person ([NSWP-10](10-identity.md), "Who
 someone is"). Beside muting and blocking it offers **Follow**, for someone
-who came by name, to a visitor who is signed in there.
+who came by name, to a visitor who is signed in there, or who can sign in
+from that press. Pressed signed out, `want` goes before the sign-in window
+opens, so that one page asks both, and the follow is made once they are
+signed in.
 
 1. **The first press in a world asks.** The world sends `want` with
    `follows` and opens the signer's window, where the visitor is asked

@@ -15,6 +15,9 @@
  */
 import { controlsOf, type Controls } from "./model.js";
 import { onClientSignIn } from "../client-frame.js";
+import { sayWhetherInVr, windowsShownInVr } from "../in-vr.js";
+export { windowsShownInVr } from "../in-vr.js";
+import { askWindow, watchWindowGone } from "../window-gone.js";
 
 /** Why a press goes out of VR: the few things only BitLogin's own screens can do. */
 /**
@@ -50,6 +53,7 @@ const hosts = new WeakMap<Controls, VrAsideHost>();
 /** Said by `addViewControls` for the controls of a page that can be in a headset. */
 export function hostVrAside(controls: Controls, host: VrAsideHost): void {
   hosts.set(controlsOf(controls), host);
+  sayWhetherInVr(() => host.presenting());
 }
 
 /**
@@ -78,11 +82,11 @@ export const VR_ASIDE_SAYS: Record<VrAsideWhy, string> = {
 export const VR_WINDOW_SAYS: Record<Exclude<VrAsideWhy, "file">, string> = {
   "sign-in": "BitLogin is open, here in VR. Sign in there, and you stay where you are.",
   phone: "BitLogin's page is open, here in VR. Finish on your phone, then press Back into VR on it.",
-  secure: "BitLogin's page is open, here in VR, to secure your account. Close it when you're done.",
+  secure: "BitLogin's page is open, here in VR, to secure your account.",
   wallet: "BitLogin's page for your account is open, here in VR. Close it when you're done.",
   files: "Your files on BitLogin's page are open, here in VR. Close it when you're done.",
-  buy: "BitLogin's page is open, here in VR, to say yes to paying. Close it when you're done.",
-  allow: "BitLogin's page is open, here in VR, to answer about this world. Close it when you're done.",
+  buy: "BitLogin's page is open, here in VR, to say yes to paying.",
+  allow: "BitLogin's page is open, here in VR, to answer about this world.",
 };
 
 /**
@@ -101,19 +105,6 @@ const toldBefore = (): boolean => {
   }
   return false;
 };
-/**
- * Whether the browser shows a window this page opens where the visitor is, a headset included (browser/spec.md,
- * section 4, `nswp.can("windows")`: BitBrowser draws it as a panel over the world). Found by asking, never by which
- * browser it is; a browser that doesn't say so is taken not to.
- */
-export function windowsShownInVr(): boolean {
-  try {
-    return (globalThis as { nswp?: { can?: (name: string) => unknown } }).nswp?.can?.("windows") === true;
-  } catch {
-    return false;
-  }
-}
-
 /** How often a window shown in VR checks that the session is still on, while the window is up. */
 export const OUTSIDE_END_LOOK_MS = 500;
 
@@ -208,7 +199,7 @@ export function whenWindowGone(win: Window | null): Promise<void> {
 
 /**
  * BitLogin's screen opened by the signer or the client, which could be the client's panel or a window: gone when
- * the client says its panel has closed, or, for a window, when this page has the focus back.
+ * the client says its panel has closed, or, for a window, when it is seen closed or this page has the focus back.
  */
 export function whenScreenGone(panel: boolean): Promise<void> {
   return new Promise((done) => {
@@ -227,7 +218,10 @@ export function whenScreenGone(panel: boolean): Promise<void> {
       const cap = setTimeout(finish, 600_000);
       return;
     }
+    const win = askWindow();
+    const stop = win && watchWindowGone(win, () => back());
     const back = () => {
+      stop?.();
       removeEventListener("focus", back);
       done();
     };

@@ -58,6 +58,20 @@ joining a room only for people who are signed in). So:
   to sign in is next to a press or is a press; one press of either opens the
   sign-in; nothing says "under You"; signed in, no Sign in row anywhere.
 
+## What they pressed is done after signing in (2026-12-25)
+
+- **Asked:** 2026-12-25, by the orchestrator, from the standard for BitLogin's windows
+  ([bitlogin-windows-one-standard](bitlogin-windows-one-standard.md)): the wish is carried out afterwards.
+- **Built, not released:** `signInFirst(controls, line, wish)` remembers the press and does it once they are signed in,
+  as `signer-ask.ts` does after an Allow. Follow, Write, a score, Show, Join, the post box and the way in to a paid
+  world use it, and it is in `nswp-sdk/ui` for a world's own rows. Follow and Write are beside a person for somebody
+  signed out too, where they can sign in.
+- **Its end:** five minutes, another account, another page; the sign-in closed without a yes; a plain "Sign in" pressed since;
+  the newest press only. A guest's is done once the account is their own.
+- **What the row named exactly is done,** what becomes public included (a score, what they have earned). What they would
+  still write or could still change is only opened (a post, a message). A payment or a deletion is never done by itself.
+- **The check:** `trials/sign-in-then-follow.mjs`, and `packages/sdk/test/sign-in-wish.test.ts`.
+
 ## A game's own save screen (the owner, 2026-12-14)
 
 - Asked whether a game's own save or progress screen may also carry a sign-in button, beside the You row (COMBATRIG's

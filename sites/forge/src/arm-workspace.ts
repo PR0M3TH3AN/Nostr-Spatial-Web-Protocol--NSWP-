@@ -67,6 +67,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       b.tracing,
       b.alignment.mode,
       deleting,
+      page==="plants"?b.plantPictureRevision:0,
     ]),
     draw(g, section, hot, offset, track) {
       const fixed: WorldButton[] = [],
@@ -285,10 +286,13 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(name,x+18,y,14,color);
         });
       }
-      const x = 671,
-        w = 391,
+      const planting=page==="plants";
+      const library=planting&&["search","custom","mix-add","scope"].some(k=>items.has("fg-plant-"+k))&&!f.treePen?.enabled();
+      const x = library?286:671,
+        w = library?776:391,
         top = 69,
-        start = top + 58,
+        guest = items.get("arm-guest"),
+        start = top + 58 + (guest ? 52 : 0),
         limit = height - start - 18;
       const groups = new Map<string, UiItemView[]>();
       const add = (group: string, i: UiItemView) => {
@@ -303,11 +307,21 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       for (const i of ordinary) {
         const k = i.id;
         if (skip.test(k) || isStepRow(k)) continue;
-        if (k === "fg-continue" || k === "fg-blank") {
-          add("Draft", i);
+        // It stands in the line under the title.
+        if (guest && (/^fg-(agent-stop|agent-stopped|stop-here)$/.test(k) || (k === "fg-agent-state" && i.label === guest.label + "."))) continue;
+        if (/^fg-(newer|continue.*|blank)$/.test(k)) {
+          if (!root) continue;
+          add("Last time", i);
+          continue;
+        }
+        // Where this world is kept: on the first page, and on every one while something has to be done.
+        if (k.startsWith("fg-kept")) {
+          if (root || items.get("fg-kept")?.tone === "warn") add("This world", i);
           continue;
         }
         if (root) {
+          // Whoever builds here comes before the tools.
+          if (k.startsWith("fg-agent-")) add(f.guest!.name, i);
           if (/^fg-tab-(build|terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
           continue;
         }
@@ -316,13 +330,16 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           if (page) add("", i);
           continue;
         }
+        if(planting&&k.startsWith("fg-plant-")){
+          add(library&&k==="fg-plant-select"?"Settings":"Plants",i);continue;
+        }
         if (focus && focus in palettes && !palettes[focus as Focus].test(k)) continue;
         if (basic.test(k) && !page) continue;
         if (!page && f.panel === "build" && /^(fg-wrist-(brush|guides))$/.test(k)) continue;
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-group-/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Wall material":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-(group-|garden|groves|wood-|fern-falls|ingredients|sow$|library-|pick|pose|pad-|ground)/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Wall material":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,
@@ -348,7 +365,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         add(group, i);
       }
       const order = [
-        "Draft",
+        "This world",
+        "Last time",
         ...skyGroups,
         riverGroup,
         pondGroup,
@@ -407,6 +425,23 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         const sorted = list.sort((a, b) => score(a) - score(b));
         for (let index = 0; index < sorted.length; index++) {
           const item = sorted[index];
+          if(library){
+            // Equal-sized hit boxes in a row. Keep each click in the SDK's
+            // scrollable viewport so occlusion and ray tests still agree.
+            const prefix=/^fg-plant-(nav-|family-|section-|result-|wood-|stored-|stage-|fern-falls)/.exec(item.id)?.[0];
+            if(prefix){
+              const plant=prefix.endsWith("result-"),mix=/wood-|stored-|fern-falls/.test(prefix);
+              const columns=plant?5:mix||prefix.endsWith("nav-")?3:4;
+              const cell=(w-24)/columns, h=plant||mix?160:43;
+              let col=0;
+              while(col<columns&&sorted[index+col]?.id.startsWith(prefix)){
+                const pick=sorted[index+col];
+                const box={id:"act:"+pick.id,label:pick.label,x:x+12+cell*col,y,w:cell-5,h};
+                labels.set(box,[pick.label]);rows.push(box);col++;
+              }
+              index+=col-1;y+=h+6;continue;
+            }
+          }
           if (riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
             const columns = item.id.startsWith("fg-day-preset-") ? 4 : 3;
@@ -428,7 +463,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const arrows = !!item.slider && items.has(item.id + STEP_DOWN) && items.has(item.id + STEP_UP);
           const side = arrows ? 46 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - 2 * side);
-          const h = item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
+          const h = library&&item.id==="fg-plant-preview"?240:item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
           const box = { id: "act:" + item.id, x: x + 12 + side, y, w: w - 28 - 2 * side, h };
           labels.set(box, lines);
           rows.push(box);
@@ -446,11 +481,21 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       const content = y - start + (more ? 46 : 0);
       const viewport = { y: start, h: Math.min(limit, content) };
       const scroll = Math.min(offset, Math.max(0, content - limit));
-      panel(x, top, w, viewport.h + 68);
+      panel(x, top, w, start - top + viewport.h + 10);
       header("Tool", x + 16, top + 28);
       text(title === "Sky" ? "Sky & lighting" : title, x + 76, top + 28, 17, ink, 680, w - 164);
       button("close", "Done", x + w - 76, top + 9, 66, 38, false, undefined, false, true);
       rect(x, top + 55, w, 1, 0, "#494949");
+      if (guest) {
+        const stops = items.has("arm-stop"), room = w - 112;
+        rect(x + 1, top + 56, w - 2, 51, 0, "#2b2b2b");
+        rect(x, top + 107, w, 1, 0, "#494949");
+        button("act:arm-guest", "", x + 8, top + 61, room, 42);
+        fixed.at(-1)!.label = guest.label;
+        text(guest.label, x + 17, top + 82, 15, ink, 600, room - 34);
+        text("›", x + room - 6, top + 81, 20, muted, 600, 20, true);
+        if (stops) button("act:arm-stop", "Stop", x + w - 96, top + 61, 86, 42, true);
+      }
       g.save();
       g.beginPath();
       g.rect(x, start, w, viewport.h);
@@ -478,6 +523,14 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             hover ? "white" : i.tone === "warn" ? "#aaa" : undefined,
           );
         const picture = i.picture?.();
+        if(library&&picture&&i.id.startsWith("fg-plant-")){
+          const preview=i.id==="fg-plant-preview";
+          const wide=/^fg-plant-(wood-|stored-|fern-falls)/.test(i.id)||(preview&&items.has("fg-plant-mix-add"));
+          const size=Math.min(h-36,(bw-8)/(wide?1.75:1)),pw=size*(wide?1.75:1);
+          g.drawImage(picture,bx+(bw-pw)/2,by+4,pw,size);
+          text(i.label,bx+bw/2,by+h-16,15,color,600,bw-10,true);
+          continue;
+        }
         if(i.id==="fg-elevation-graph" && picture){
           g.drawImage(picture,bx+5,by+4,bw-10,h-32);
           text("Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
@@ -504,7 +557,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             bx + dx,
             by + (h - (i.slider ? 19 : 0) - (i.detail ? 17 : 0) - (lines.length - 1) * 19) / 2 + 19 * j,
             15,
-            i.kind === "line" ? muted : color,
+            i.kind === "line" ? (i.tone === "warn" ? "#ff9d8f" : i.id === "fg-kept" ? ink : muted) : color,
             on ? 650 : 500,
             bw - dx - 10 - inset,
           ),

@@ -46,7 +46,7 @@ const PRESS_BESIDE = `
   how-intense fov fps jump turn turn-mode vr-performance look-motion look-own look-size look-speed look-wrist move-fade
   move-hand move-mode move-narrow move-style item-swap-hands item-thumbs seat-sit seat-stand your-look-back your-look-done
   your-look-part-hat panel-hide panel-library panel-note sound-all sound-delay sound-echo sound-effects sound-hear sound-hum
-  sound-music sound-nudge sound-piece sound-shared sound-voices sound-words juke-back juke-bar juke-forward juke-next
+  bag-check-again sound-music sound-nudge sound-piece sound-shared sound-voices sound-words juke-back juke-bar juke-forward juke-next
   juke-place juke-play juke-previous juke-repeat juke-shuffle wavlake-after wavlake-all wavlake-back wavlake-next
   wavlake-playing wavlake-release-# wavlake-search wavlake-track-#`;
 /**
@@ -55,7 +55,7 @@ const PRESS_BESIDE = `
  * "*" is anything filled in: a world's row that fits by accident only stays exact.
  */
 const PRESS_EXACT = `
-  bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
+  bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-asks-more bitlogin-asks-close bitlogin-asks-again bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
   wallet-receive wallet-send wallet-take following-let following-key following-toggle following-write person-follow person-write
   messages-let messages-setup scores-post-* achievements-show feed *-ask-* camera-picture camera-selfie camera-clip camera-save
   room-mic room-screen room-invite room-join sound-share juke-add juke-remove wavlake-whole panel-file

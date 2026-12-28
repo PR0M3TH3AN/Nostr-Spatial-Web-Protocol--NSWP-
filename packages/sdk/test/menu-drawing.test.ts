@@ -547,3 +547,95 @@ describe("what a hand points at", () => {
     expect(come.some((x) => x.endsWith(`, ${edge}) ${line}`))).toBe(true);
   });
 });
+
+describe("the strip of tabs as the menu comes up", () => {
+  /** A world with every tab the kit has, and two of its own: far more than the strip holds. */
+  const busy = () => {
+    const c = createControls({ title: "A world" });
+    for (const id of ["travel", "agents", "you", "room", "people", "bag", "camera", "panels", "view", "moving", "sound", "look", "help", "world-settings", "my-worlds"]) c.add({ id: `${id}-1`, section: id, label: "A row", act });
+    return c;
+  };
+  const drawing = (width: number) => {
+    const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 8 }) : /Gradient$/.test(String(key)) ? () => ({ addColorStop() {} }) : () => g), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+    vi.stubGlobal("Path2D", class {});
+    return createMenuDrawing(busy(), { width });
+  };
+  const inSight = (d: ReturnType<typeof createMenuDrawing>) => d.sheetLayout!.tabs.map((t) => t.id).filter((id) => boxAt(d.sheetLayout!, id, 0));
+
+  it("starts with Travel and BitAgents, wherever it was slid to before, on the wide sheet and the narrow one", () => {
+    try {
+      for (const width of [SHEET_LOOK.sheet.wide, SHEET_LOOK.sheet.narrow]) {
+        const d = drawing(width);
+        d.openOn("");
+        d.paint();
+        expect(inSight(d).slice(0, 2)).toEqual(["tab:travel", "tab:agents"]);
+        // Slid along with Travel still open, put away, and brought up again.
+        d.tabsScroll = 500;
+        d.paint();
+        expect(inSight(d)).not.toContain("tab:travel");
+        d.openOn("");
+        d.paint();
+        expect([d.section, ...inSight(d).slice(0, 2)]).toEqual(["travel", "tab:travel", "tab:agents"]);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the open tab in sight as the text grows and shrinks, and leaves a strip slid away from it alone", () => {
+    try {
+      let font = "";
+      const g: object = new Proxy({}, { get: (_t, key) => (key === "measureText" ? (s: string) => ({ width: String(s).length * 0.6 * Number(/([\d.]+)px/.exec(font)?.[1] ?? 13) }) : /Gradient$/.test(String(key)) ? () => ({ addColorStop() {} }) : () => g), set: (_t, key, v) => (key === "font" && (font = String(v)), true) });
+      vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) });
+      vi.stubGlobal("Path2D", class {});
+      const c = busy();
+      const d = createMenuDrawing(c, { width: SHEET_LOOK.sheet.wide });
+      const ids = c.view().sections.map((s) => s.id);
+      let slid = 0;
+      for (const id of ids) {
+        c.setTheme({ scale: 1 });
+        d.openOn(id);
+        d.paint();
+        for (const scale of [1.25, 1, 1.25]) {
+          const before = d.tabsScroll;
+          c.setTheme({ scale });
+          d.paint();
+          expect(inSight(d), `${id} at ${scale}`).toContain(`tab:${id}`);
+          if (d.tabsScroll !== before) slid++;
+        }
+      }
+      expect(slid).toBeGreaterThan(0);
+      d.openOn(ids[0]!);
+      d.paint();
+      d.tabsScroll = 400;
+      d.paint();
+      expect(inSight(d)).not.toContain(`tab:${ids[0]}`);
+      c.setTheme({ scale: 1 });
+      d.paint();
+      expect(d.tabsScroll).toBe(400);
+      // Slid and made larger between two drawings.
+      d.openOn(ids[0]!);
+      d.paint();
+      d.tabsScroll = 300;
+      c.setTheme({ scale: 1.25 });
+      d.paint();
+      expect(d.tabsScroll).toBe(300);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("brought up on a tab further along, that tab is in sight, the second time as the first", () => {
+    try {
+      const d = drawing(SHEET_LOOK.sheet.wide);
+      for (let i = 0; i < 2; i++) {
+        d.openOn("my-worlds");
+        d.paint();
+        expect(inSight(d)).toContain("tab:my-worlds");
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

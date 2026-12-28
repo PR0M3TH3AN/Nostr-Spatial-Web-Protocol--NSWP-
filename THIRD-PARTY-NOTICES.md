@@ -60,3 +60,7 @@ README lists every file and how it was made.
 ## Optional character speech
 
 [CHIMERA](https://github.com/jamesondh/chimera-vocal-synth/tree/60ae9f923081de6e465f4b25f93d50a475d6c09f) by Jameson Hodge supplies the compiled engine, gesture wire format, TypeScript types and the CreatureVisual type declaration. See the [MIT license](packages/sdk/assets/chimera/60ae9f9/CHIMERA-LICENSE.txt) and [source and digests](packages/sdk/assets/chimera/60ae9f9/provenance.json). The English pronunciation dictionary is from Carnegie Mellon University under the [CMUdict terms](packages/sdk/assets/chimera/60ae9f9/CMUDICT-LICENSE.txt). Forge includes both notices alongside its optional speech assets.
+
+## Forge plant generator
+
+[ProcThreeTree](https://github.com/SamG-Coder/ProcThreeTree) by SamG-Coder and contributors is included under its [MIT license](sites/forge/vendor/tree-gen/LICENSE). The optional English suggestion worker uses the upstream modified Google BERT-Tiny model. See its [modification notice](sites/forge/vendor/tree-gen/editor/tree-prompt/NOTICE.md) and [Apache 2.0 license](sites/forge/vendor/tree-gen/editor/tree-prompt/LICENSE-2.0.txt).

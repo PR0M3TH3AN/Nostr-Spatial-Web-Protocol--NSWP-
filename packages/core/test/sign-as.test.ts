@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { bitgateArgs, keyFileFor, keysPath, runBitgate, runTessera, runTesseraStack, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut, tesseraNamed, tesseraProven } from "../../../scripts/sign-as.mjs";
+import { bitgateArgs, keyFileFor, keysPath, listingToSign, profileToSign, runBitgate, runOwn, runTessera, runTesseraStack, signingArgs, stackArgs, tesseraArgs, tesseraKeepsKeyOut, tesseraNamed, tesseraProven } from "../../../scripts/sign-as.mjs";
 import * as core from "../src/index.js";
 
 const root = join(import.meta.dirname, "../../..");
@@ -89,7 +89,7 @@ describe("sign-as: which key file, checked", () => {
     expect(signingArgs(["publish", "e.json"]).refused).toMatch(/never publishes/);
     expect(signingArgs(["publish", "e.json"]).refused).toMatch(/bitgate-list, tessera-release and tessera-stack-publish/);
     expect(signingArgs(["keygen", "k"]).refused).toMatch(/never publishes/);
-    expect(signingArgs(["sign-world-list", "block", "w"]).refused).toMatch(/Only sign-world, sign-list, sign-item, sign-layout/);
+    expect(signingArgs(["sign-world-list", "block", "w"]).refused).toMatch(/Only sign-world, sign-list, sign-item, sign-layout, sign-profile, sign-listing/);
     expect(signingArgs(["sign-world", "w.json", "--key-file", "other.key"]).refused).toMatch(/the key file is the one keys.json names/);
     expect(signingArgs(["sign-list", "l.json", "--out-dir", "d"]).refused).toMatch(/only --out/);
     expect(signingArgs(["sign-list"]).refused).toMatch(/needs its input file/);
@@ -320,13 +320,14 @@ describe("sign-as tessera-release: Tessera's own release command, as the checked
     expect(tesseraArgs(["p", "--version", "0.116.0", "--changelog", "a\u200bb"]).refused).toMatch(/plain text/);
   });
 
-  it("takes --topics: one to eight topic words, lower-case, comma-separated, handed on as Tessera's own", () => {
+  it("takes --topics: one to eight topics, comma-separated, with spaces and capitals as Tessera shows them, handed on as Tessera's own", () => {
     expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", "nswp-skill"])).toMatchObject({ flags: ["--version", "0.1.0", "--topics", "nswp-skill"] });
     expect(tesseraArgs(["p", "--topics", "nswp-skill,agents,v2", "--version", "0.1.0", "--changelog", "First."])).toMatchObject({ flags: ["--version", "0.1.0", "--changelog", "First.", "--topics", "nswp-skill,agents,v2"] });
     const words = Array.from({ length: 8 }, (_, i) => `t${i}`).join(",");
     expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", words]).refused).toBeUndefined();
-    for (const bad of [`${words},t8`, "Nswp-skill", "nswp skill", "nswp-skill, agents", ",agents", "agents,", "-agents", "a".repeat(33), "nswp_skill", "agents,,x", "a\u200bb", "--sec"]) {
-      expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", bad]).refused, bad).toMatch(bad === "--sec" ? /--topics needs a value/ : /--topics is one to eight topic words/);
+    expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", "3D worlds,games,BitPortal"]).refused).toBeUndefined();
+    for (const bad of [`${words},t8`, "nswp-skill, agents", "nswp  skill", ",agents", "agents,", "-agents", "a".repeat(33), "nswp_skill", "agents,,x", "a\u200bb", "--sec"]) {
+      expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", bad]).refused, bad).toMatch(bad === "--sec" ? /--topics needs a value/ : /--topics is one to eight topics/);
     }
     expect(tesseraArgs(["p", "--version", "0.1.0", "--topics", "a", "--topics", "b"]).refused).toMatch(/given twice/);
   });
@@ -407,7 +408,7 @@ describe("sign-as tessera-stack-publish: Tessera's own stack publish, as the che
     expect(stackArgs(["first-skills", "--key-file", "k"]).refused).toMatch(/takes only the slug: the key is the one keys.json names/);
     expect(stackArgs(["first-skills", "--relays", "wss://x"]).refused).toMatch(/takes only the slug\.$/);
     expect(stackArgs(["first-skills", "other"]).refused).toMatch(/takes only the slug/);
-    expect(signingArgs(["tessera-stack-create", "x"]).refused).toMatch(/Only sign-world, sign-list, sign-item, sign-layout, bitgate-list, tessera-release and tessera-stack-publish/);
+    expect(signingArgs(["tessera-stack-create", "x"]).refused).toMatch(/Only sign-world, sign-list, sign-item, sign-layout, sign-profile, sign-listing, bitgate-list, tessera-release and tessera-stack-publish/);
   });
 
   it("runs the Tessera named's stack publish <slug> with the key in TESSERA_SEC alone, never said", () => {
@@ -482,5 +483,63 @@ describe("sign-as and Tessera: neither Tessera command runs a Tessera that puts 
     }
     expect(existsSync(join(dirname(bySource), "ran"))).toBe(false);
     expect(whenTried.ran()).toBeNull();
+  });
+});
+
+describe("sign-as: a public profile, and a listing's topics", () => {
+  const NOW = 1_800_000_000;
+  const profile = { name: "Lantern Works", about: "We make lanterns.", website: "https://lantern.example", picture: "https://lantern.example/logo.png" };
+  const listing = (key: Uint8Array, o: Partial<{ kind: number; created_at: number; tags: string[][] }> = {}) =>
+    core.finalizeEvent({ kind: 33600, created_at: NOW - 100, content: '{"name":"lanterns","version":"0.2.0"}', tags: [["d", "lanterns"], ["version", "0.2.0"], ["t", "old"], ["a", `33601:${core.getPublicKey(key)}:lanterns@0.2.0`, "wss://relay.example", "latest"], ["cap", "skills"]], ...o }, key);
+
+  it("takes an input, --out and, for a listing, --topics, and nothing else", () => {
+    expect(signingArgs(["sign-profile", "p.json", "--out", "e.json"])).toEqual({ command: "sign-profile", input: "p.json", out: "e.json" });
+    expect(signingArgs(["sign-listing", "l.json", "--topics", "sign in,3D worlds,Nostr", "--out", "e.json"])).toEqual({ command: "sign-listing", input: "l.json", out: "e.json", topics: ["sign in", "3D worlds", "Nostr"] });
+    expect(signingArgs(["sign-profile", "p.json"]).refused).toMatch(/needs --out/);
+    expect(signingArgs(["sign-profile", "p.json", "--topics", "a", "--out", "e"]).refused).toMatch(/takes only --out\.$/);
+    expect(signingArgs(["sign-profile", "p.json", "--key-file", "k", "--out", "e"]).refused).toMatch(/the key is the one keys.json names/);
+    expect(signingArgs(["sign-listing", "l.json", "--out", "e.json"]).refused).toMatch(/--topics is one to eight/);
+    for (const bad of [" games", "games ", "sign  in", "games, combat", "a,", ",a", "a".repeat(33), "a,b,c,d,e,f,g,h,i", "games\n", "ga_mes"]) expect(signingArgs(["sign-listing", "l.json", "--out", "e", "--topics", bad]).refused, JSON.stringify(bad)).toMatch(/--topics is one to eight/);
+  });
+
+  it("makes a profile of only its four fields, each checked", () => {
+    expect(profileToSign(profile, NOW)).toEqual({ template: { kind: 0, created_at: NOW, tags: [], content: JSON.stringify(profile) } });
+    for (const bad of [{ ...profile, lud16: "a@b.c" }, { about: "No name." }, { ...profile, website: "http://lantern.example" }, { ...profile, picture: "data:image/png;base64,AA" }, { ...profile, name: "" }, { ...profile, name: "a\u202eb" }, { ...profile, about: "x".repeat(501) }, { ...profile, name: 5 }, [], null]) expect(profileToSign(bad, NOW).refused, JSON.stringify(bad)).toBeTruthy();
+  });
+
+  it("changes only a listing's topics, and only of this key's own whole listing", () => {
+    const mine = secret();
+    const me = core.getPublicKey(mine);
+    const live = listing(mine);
+    const { template } = listingToSign(live, ["games", "sign in"], me, NOW, core) as { template: core.EventTemplate };
+    expect(template).toEqual({ kind: 33600, created_at: NOW, content: live.content, tags: [...live.tags.filter(([t]) => t !== "t"), ["t", "games"], ["t", "sign in"]] });
+    expect(listingToSign(listing(mine, { created_at: NOW }), ["a"], me, NOW, core).template?.created_at).toBe(NOW + 1);
+    expect(listingToSign({ ...live, content: "{}" }, ["a"], me, NOW, core).refused).toMatch(/whole signed event/);
+    expect(listingToSign(listing(mine, { kind: 1 }), ["a"], me, NOW, core).refused).toMatch(/kind 33600/);
+    expect(listingToSign(listing(secret()), ["a"], me, NOW, core).refused).toMatch(/another key's/);
+    expect(listingToSign(listing(mine, { created_at: NOW + 60 }), ["a"], me, NOW, core).refused).toMatch(/later than now/);
+  });
+
+  it("signs both as the key asked for, writes them to --out, and says neither the key nor that anything was published", () => {
+    const mine = secret();
+    const home = homeWith([{ secret: mine }]);
+    const key = keyFileFor(core.encodeNpub(core.getPublicKey(mine)), { home, core }) as { file: string; pubkey: string };
+    writeFileSync(join(home, "p.json"), JSON.stringify(profile));
+    writeFileSync(join(home, "l.json"), JSON.stringify(listing(mine)));
+    for (const [args, kind] of [[["sign-profile", join(home, "p.json")], 0], [["sign-listing", join(home, "l.json"), "--topics", "games"], 33600]] as const) {
+      const out = join(home, `${kind}.json`);
+      const ran = inProcess(() => runOwn(signingArgs([...args, "--out", out]), key, { core, now: NOW }));
+      expect(ran.status, ran.said).toBe(0);
+      const event = JSON.parse(readFileSync(out, "utf8"));
+      expect(core.verifyEvent(event)).toBe(true);
+      expect(event).toMatchObject({ kind, pubkey: key.pubkey });
+      expect(ran.said).toMatch(/Nothing was published/);
+      expect(ran.said.includes(bytesToHex(mine))).toBe(false);
+    }
+    writeFileSync(join(home, "l.json"), JSON.stringify(listing(secret())));
+    const refused = inProcess(() => runOwn(signingArgs(["sign-listing", join(home, "l.json"), "--topics", "games", "--out", join(home, "no.json")]), key, { core, now: NOW }));
+    expect(refused).toMatchObject({ status: 1 });
+    expect(refused.said).toMatch(/another key's\. Nothing was signed/);
+    expect(existsSync(join(home, "no.json"))).toBe(false);
   });
 });
