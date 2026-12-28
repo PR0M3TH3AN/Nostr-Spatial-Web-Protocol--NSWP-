@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Forge · From a mat to an island</title>
+<style>
+*{box-sizing:border-box}
+:root{--mint:#6ae5cc;--ink:#f5f5f5;--dim:#b9c2c1;--rim:#464949;--gold:#ffd18a;--sheet:#1e1e1e}
+body{margin:0;background:#141515;color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main,header{width:min(1152px,92%);margin:auto}
+header,footer,.bar,.buttons,.heading,.tabbar,.chips,.choice{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header,footer,.bar,.heading,.tabbar{justify-content:space-between}
+header{height:72px;border-bottom:1px solid var(--rim);font-weight:650}
+header strong{display:flex;align-items:center;gap:10px;font-size:19px}
+header span,footer,.dim,figcaption,p{color:var(--dim)}
+header span,.tag,footer,.bar,.chips,.detail{font-size:14px}
+header svg{width:32px;height:32px}
+section{padding:44px 0 50px;border-bottom:1px solid #3b3e3d}
+h1,h2,h3,p,figure{margin:0}
+h1,h2{letter-spacing:-.04em;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(34px,4.5vw,58px)}
+h2{font-size:clamp(28px,3vw,39px)}
+h3{font-size:20px;line-height:1.22;letter-spacing:-.02em}
+p{max-width:72ch}
+section>p{margin:12px 0 22px;font-size:17px}
+.tag{font-weight:650;color:var(--mint);margin-bottom:10px;letter-spacing:.04em}
+.tag i{color:#90a19d;font-style:normal;margin-right:8px;font-variant-numeric:tabular-nums}
+button{font:inherit;font-weight:550;border-radius:9px;background:#343434;border:1px solid #565858;color:var(--ink);
+ min-height:44px;padding:10px 15px;cursor:pointer;line-height:1.25}
+button:hover{border-color:#aebdbb;background-color:#434746}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+button:active{translate:0 1px}
+button.primary{background:#eee;color:#171717;border-color:#fff;font-weight:680}
+button.primary:hover{background:#c9f9ef}
+button[aria-pressed=true]{border-color:var(--mint);background:#292f30}
+button.plain{background:none;border-color:transparent;color:var(--dim);padding:8px}
+button.plain:hover{color:white;text-decoration:underline}
+[hidden]{display:none!important}
+.svg-lib{position:absolute;width:0;height:0;overflow:hidden}
+svg.art{display:block;width:100%;height:auto}
+.stage,.case,.wrist,.table,.beat,.question{border-radius:14px;overflow:hidden;border:1px solid var(--rim);background:var(--sheet)}
+.stage{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(310px,1fr);align-items:center;background:#202121}
+.stage>*,.catalog>*,.pair>*,.beats>*,.questions>*{min-width:0}
+.scene{position:relative;background:#152728;align-self:stretch;display:flex;align-items:center}
+.scene .scene-art{position:relative;width:100%}
+.bar,.tabbar{background:#202020;border-bottom:1px solid var(--rim);padding:12px 17px;color:#ddd}
+.bar b,.tabbar b{color:white}
+.bar span{font-variant-numeric:tabular-nums}
+.inspector{padding:18px;display:grid;gap:14px}
+.inspector .heading{min-height:44px}
+.inspector p{font-size:15px}
+.rule{border-radius:9px;background:#2b2b2b;border:1px solid #505454;overflow:hidden}
+.rule>div{padding:12px;display:grid;grid-template-columns:76px 1fr;gap:6px}
+.rule>div+div{border-top:1px solid #474949}
+.rule b,.answer,.success{color:var(--mint)}
+.answer{font-size:15px}
+.buttons>*{flex:auto}
+.hint{font-size:14px;color:var(--gold)}
+#mat{position:absolute;left:29%;width:42%;height:23%;bottom:4%;display:grid;place-items:center;background:none;border-color:transparent;padding:0}
+#mat span{background:#101b1bee;padding:8px 14px;border:1px solid var(--mint);border-radius:8px;box-shadow:0 3px 18px #050f12a8}
+#mat:hover span{color:#121414;background:var(--mint)}
+#panelDoor,#shutter{transition:transform .65s ease-in-out}
+.open #panelDoor,.answered #shutter{transform:translateY(-205px)}
+#thread,#stepLight,#fusePiece,#hallLight,.open #thread,.on #red,.fitted #gap,.answered #closed{display:none}
+.chosen #thread,.open #stepLight,.fitted #fusePiece,.on #hallLight{display:block}
+#thread{stroke-dasharray:6 6}
+#agentNote,.note{font-size:14px;border-left:2px solid var(--mint);padding-left:12px;color:var(--dim)}
+.catalog,.pair,.beats,.questions{display:grid;gap:14px}
+.catalog{grid-template-columns:repeat(5,minmax(0,1fr))}
+.case{padding:0;text-align:left;display:flex;flex-direction:column;align-items:stretch;font-weight:400;transition:border-color .15s}
+.case svg,.beat svg{background:#202927}
+.case strong,.case .summary,.case .chips{display:block;padding:0 13px}
+.case strong{font-size:18px;margin:15px 0 7px}
+.case .summary{font-size:15px;color:#ccd4d2;line-height:1.4;margin-bottom:15px}
+.case .chips{margin-top:auto;padding-bottom:12px;display:flex;gap:6px}
+.chips span{border-radius:5px;background:#333b39;color:#b7f5e5;padding:4px 7px;font-size:13px;font-weight:550}
+#pieceDetail{margin-top:18px;line-height:1.6;min-height:2.9em}
+.pair{grid-template-columns:1fr 1fr}
+.wrist{position:relative;background:#203a3e;isolation:isolate;min-height:350px;display:grid;place-items:center;padding:40px 12px}
+.wrist svg.art{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.watch{width:min(92%,300px);border:1px solid #7d8482;background:#1e1e1ef7;border-radius:15px;padding:15px;box-shadow:0 5px 28px #0007;transform:rotate(-4deg)}
+.watch .tabbar{padding:0 0 10px;margin-bottom:12px;background:transparent}
+.watch .buttons{margin-top:12px}
+.watch p{font-size:15px;margin-top:6px}
+.gauge{height:9px;margin:10px 0;background:#565653;border-radius:4px;overflow:hidden}
+.gauge i{display:block;height:100%;width:35%;background:var(--gold)}
+#racetime{transform:rotate(4deg);width:min(89%,236px)}
+#score{font-size:46px;font-weight:750;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+figcaption{font-size:15px;padding:12px 3px 0}
+.table{display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,1fr)}
+.map{position:relative;background:#152a2c;align-self:center}
+.map button{position:absolute;padding:7px 13px;border-color:#788c88;transform:translate(-50%,-50%);box-shadow:0 3px 10px #0007;background:#222a29}
+.map button[aria-pressed=true]{background:#d7f8ee;color:#111;border-color:var(--mint)}
+#isle{left:25%;top:69%}#lab{left:70%;top:45%}
+.beats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.beat{position:relative}
+.beat div,.question{padding:16px}
+.beat small{font-weight:660;color:var(--mint);font-variant-numeric:tabular-nums}
+.beat p,.question p{margin-top:9px;font-size:15px}
+.beat h3{margin-top:6px}
+.beat button{margin-top:14px}
+.questions{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:22px}
+.question{display:flex;flex-direction:column;gap:12px}
+.question p{margin:0}
+.question .choice{margin-top:auto}
+.question b{color:var(--ink)}
+.choice button{flex:1}
+footer{padding:24px 0 40px}
+a{color:var(--mint);text-underline-offset:4px}
+@media(max-width:940px){
+ .catalog{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .beats{grid-template-columns:repeat(2,1fr)}
+ .questions{grid-template-columns:1fr}
+ .scene{background:#152326}
+ .watch{transform:none}
+ .stage{grid-template-columns:minmax(0,1.35fr) minmax(296px,1fr)}
+}
+@media(max-width:740px){
+ header{height:60px}
+ section{padding:31px 0 34px}
+ section>p{font-size:16px}
+ .stage,.pair,.table{grid-template-columns:minmax(0,1fr)}
+ .catalog{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stage .inspector,.inspector{padding:14px;gap:10px}
+ .map button,#mat{font-size:14px}
+ .map button{padding:6px 9px}
+ .wrist{min-height:314px}
+ .watch,#racetime{transform:none}
+ .bar,.tabbar{font-size:13px}
+}
+@media(max-width:500px){
+ .catalog,.beats{grid-template-columns:1fr}
+ .case{display:grid;grid-template-columns:34% 1fr;grid-template-rows:auto 1fr auto}
+ .case svg.art{height:100%;width:100%;grid-row:1/4;align-self:stretch}
+ .case .summary{margin-bottom:10px}
+ .case strong{font-size:17px}
+ .case .summary,.case .chips,.case strong{padding-inline:11px}
+ .question h3,.beat h3{font-size:18px}
+ .beat .art{max-height:204px}
+ header span{font-size:12px}
+ .rule>div{grid-template-columns:66px 1fr}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<svg class="svg-lib" aria-hidden="true"><defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#468d9d"/><stop offset=".66" stop-color="#f3cd8c"/><stop offset="1" stop-color="#fff0b8"/></linearGradient>
+ <linearGradient id="concrete" x2=".3" y2="1"><stop stop-color="#637371"/><stop offset="1" stop-color="#2a393b"/></linearGradient>
+ <linearGradient id="tile" x2=".2" y2="1"><stop stop-color="#3a494a"/><stop offset="1" stop-color="#192a30"/></linearGradient>
+ <linearGradient id="forest" x2=".1" y2="1"><stop stop-color="#65877b"/><stop offset="1" stop-color="#102f30"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#fff9b7" stop-opacity=".99"/><stop offset="1" stop-color="#ffab26" stop-opacity="0"/></radialGradient>
+ <pattern id="hazard" width="25" height="18" patternUnits="userSpaceOnUse" patternTransform="skewX(-32)"><rect width="25" height="18" fill="#192425"/><path d="M0 0h12v18H0z" fill="#e4b059"/></pattern>
+ <pattern id="grill" width="6" height="7" patternUnits="userSpaceOnUse"><rect width="6" height="7" fill="#131e23"/><path d="M0 1H6" stroke="#687772" stroke-width="2"/></pattern>
+ <pattern id="mesh" width="23" height="23" patternUnits="userSpaceOnUse"><path d="M0 0 23 23M23 0 0 23" fill="none" stroke="#172b2d" opacity=".65" stroke-width="1.7"/></pattern>
+ <g id="palm"><path d="M-7 2Q8-61-15-101L-7-103Q19-54 5 2Z" fill="#433f30"/>
+  <path d="M-10-98Q-29-145-65-120Q-35-122-10-98Q-55-117-66-76L-42-95 -42-89Q-27-100-10-98Q-42-86-32-49L-23-75 -20-70 -10-98Q20-91 36-63Q33-99-10-98Q12-121 42-102Q25-136-10-98Q-12-124 2-141Q-27-128-10-98" fill="currentColor"/></g>
+ <g id="shore">
+  <rect width="320" height="220" fill="url(#sky)"/><circle cx="206" cy="83" r="31" fill="#fff3c8"/>
+  <path d="M0 105 36 62 56 77 76 71 114 96 156 109 224 105 261 89 284 92 320 54V154H0Z" fill="#577976"/>
+  <path d="M0 84 46 93 90 112 150 119 202 119 273 107 320 87V140H0Z" fill="#365858"/>
+  <path d="M0 125H320V220H0Z" fill="#408c90"/><path d="m208 126-32 4 51 1-40 4 28 2-24 3h37l-45 6 52 2-61 8h70" fill="#f4d395" opacity=".85"/>
+  <path d="M0 149Q57 138 89 156T216 178Q277 163 320 179V220H0Z" fill="#edd5a5"/>
+  <path d="M0 145Q57 134 89 152T216 174Q277 159 320 175" fill="none" stroke="#dbf2dd" stroke-width="4"/>
+  <use href="#palm" transform="translate(54 174) scale(1.28)" color="#214842"/>
+  <use href="#palm" transform="translate(285 183) scale(-.77 .77)" color="#27564b"/>
+  <path d="M0 169 21 179 8 138 34 174 75 186 67 173 103 206 210 216 286 178 320 163V220H0Z" fill="#244840"/>
+ </g>
+ <g id="crate"><path fill="#293b38" d="M0 10 64 0 92 14 92 78 27 91 0 76Z"/><path fill="#526054" d="m0 10 27 14 65-10-28-14Z"/><path fill="#364b46" d="M27 24 92 14V78L27 91Z"/><path d="M35 28 85 20V73L35 84ZM35 28 85 73M85 20 35 84" fill="none" stroke="#1b302e" stroke-width="5"/><path d="m0 10 27 14 65-10" fill="none" stroke="#9d9a72" stroke-width="2"/></g>
+ <g id="race">
+  <rect width="320" height="220" fill="url(#sky)"/><path d="M0 87 48 36 96 96 122 52 179 99 254 40 277 80 320 31V139H0Z" fill="#607e76"/>
+  <path d="M0 120 56 83 115 112 190 104 268 88 320 95V220H0Z" fill="#73864d"/>
+  <path d="M42 220 155 111 183 111 293 220Z" fill="#a96341"/><path d="m73 220 87-109m107 109-88-109" stroke="#f8e4af" stroke-width="3"/>
+  <path d="M102 160V34M228 160V34" stroke="#253736" stroke-width="7"/>
+  <path d="M102 36H228V66H102Z" fill="#f5e3c3"/><path d="M102 44H228M117 59H228" stroke="#222d30" stroke-width="15" stroke-dasharray="15 15"/>
+  <path d="M102 34 55 53 102 67M228 34 275 53 228 67" fill="#f4864d"/>
+ </g>
+ <g id="hand"><path d="M73 234 147 99 165 66Q169 56 176 65L173 86 188 31Q192 19 199 28L192 71 211 18Q220 11 222 23L207 75 229 35Q239 29 240 39L224 82 244 60Q251 58 251 69L231 112 201 144 178 232Z" fill="#bd805d"/>
+ <path d="M35 225 113 118 139 100 214 138 188 224Z" fill="#233435"/><path d="M106 124 131 93 216 132 200 169Z" fill="#111a1d"/><path d="m86 152 103 44" stroke="#6c7c71" stroke-width="5"/></g>
+ <g id="bunker"><use href="#shore"/><path d="M0 147 47 132 81 91 150 60 210 68 269 91 320 132V220H0Z" fill="url(#forest)"/>
+  <use href="#palm" transform="translate(260 136) scale(.86)" color="#133e34"/>
+  <path d="M69 176 90 100 222 92 246 165Z" fill="url(#concrete)"/><path d="M74 118 85 92 227 86 239 110Z" fill="#7a8574"/>
+  <path d="M118 176V120L185 117V171Z" fill="#111d22"/><path d="M121 176 126 125 180 122 185 171" fill="#0a1217"/>
+  <path d="M131 171 175 168 263 220H42Z" fill="#9a865e"/><path d="m44 220 87-49 24-1-47 19 34 4-46 9Z" fill="#d8b876"/>
+  <path d="M17 61V220M67 61V193M224 51V190M302 54V220" stroke="#192f2f" stroke-width="6"/>
+  <path d="M0 71H86L63 195 0 211ZM211 65H320V220L232 191Z" fill="url(#mesh)"/>
+  <path d="M0 220V160L31 183 12 141 61 200 86 186 64 220M320 220V131L285 187 269 149 277 184 230 176 264 220" fill="#0e302d"/>
+ </g>
+ <g id="radio"><rect x="69" y="58" width="182" height="134" rx="12" fill="#142225"/><rect x="74" y="54" width="172" height="128" rx="10" fill="#506059" stroke="#849181" stroke-width="3"/><rect x="84" y="65" width="152" height="41" rx="3" fill="#152826"/><rect x="89" y="70" width="142" height="30" fill="#a1dec2"/><path d="M95 85H123L129 73 134 95 141 76 152 91 159 80 164 85H226" stroke="#22564e" stroke-width="2.5" fill="none"/><rect x="87" y="117" width="92" height="54" rx="4" fill="url(#grill)"/><circle cx="209" cy="143" r="23" fill="#192628" stroke="#939883" stroke-width="3"/><path d="M209 127V138" stroke="#eee" stroke-width="4"/><path d="M93 54 61 4" stroke="#23383a" stroke-width="7"/></g>
+</defs></svg>
+<header id="top"><strong><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 2 33 10V26L18 34 3 26V10Z M3 10 18 18 33 10 M18 18V34" stroke="#6ae5cc" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="m18 6 8 4-8 4-8-4Z" fill="#6ae5cc"/></svg> Forge</strong><span>Design preview · Works offline</span></header>
+<main>
+<section>
+<div class="tag"><i>01</i> Workshop</div>
+<h1>Start with a mat and a door</h1>
+<p>Press the mat, then try the little game you’ve made. Until you pick something, the world has no game controls or wrist display.</p>
+<div class="stage" id="workshop">
+ <div class="scene"><div class="scene-art">
+ <svg class="art" viewBox="0 0 680 416" role="img" aria-label="A striped floor mat faces a sliding door in a seaside workshop">
+  <defs><clipPath id="doorframe"><path d="M249 79H431V276H249Z"/></clipPath></defs>
+  <rect width="680" height="416" fill="#233438"/>
+  <path d="M0 0H680L536 50H144Z" fill="#132226"/>
+  <path d="M103 0 201 63H219L178 0M577 0 479 63H461L502 0" fill="#314244"/>
+  <path d="M140 44H540V281H140Z" fill="url(#concrete)"/>
+  <path d="M0 8 144 44V277L0 373M680 8 536 44V277L680 373" fill="#34484b"/>
+  <path d="M144 274 536 274 680 352V416H0V352Z" fill="url(#tile)"/>
+  <g stroke="#101c21" stroke-width="2" opacity=".68" fill="none"><path d="M144 274H536M96 301H584M25 341H655M0 398H680M200 274 25 416M270 274 190 416M340 274V416M410 274 490 416M480 274 655 416"/>
+  <path d="M143 48V274M537 48V274M0 178 143 176H537L680 178M0 258 143 230H537L680 258"/></g>
+  <path d="M0 140 143 144H537L680 140V153L537 155H143L0 153Z" fill="#be883e" opacity=".7"/>
+  <path d="M17 50V249M56 61V252M104 74V218M576 63V256M616 54V242M657 36V234" stroke="#203335" stroke-width="9"/>
+  <g fill="none" stroke-linejoin="round"><path d="M0 32 130 72H173V242M680 29 541 67H485V171" stroke="#182527" stroke-width="16"/>
+  <path d="M0 29 130 69H173V239M680 26 541 64H485V168" stroke="#72817a" stroke-width="6"/>
+  <path d="M680 71 551 98H506V153H464" stroke="#b06337" stroke-width="5"/></g>
+  <use href="#crate" transform="translate(21 238) scale(1.21)"/><use href="#crate" transform="translate(90 208) scale(.9)"/>
+  <use href="#crate" transform="translate(539 235) scale(1.32)"/><use href="#crate" transform="translate(558 162) scale(.98)"/>
+  <path d="M219 277V69H461V277H432V89H248V277Z" fill="#162326"/>
+  <path d="M226 269V76H454V269" fill="none" stroke="#879087" stroke-width="9"/>
+  <g clip-path="url(#doorframe)">
+   <use href="#shore" transform="translate(174 70) scale(1.04)"/>
+   <g id="panelDoor">
+    <rect x="249" y="77" width="182" height="200" fill="#3c4b4e"/>
+    <path d="M252 104H428M252 128H428M252 152H428M252 176H428M252 200H428M252 224H428M252 248H428" stroke="#253538" stroke-width="5"/>
+    <path d="M268 84V266M413 84V266" stroke="#5e6d6a" stroke-width="9"/>
+    <rect x="248" y="260" width="184" height="16" fill="url(#hazard)"/>
+    <g fill="#a9b7a7"><path d="m313 161 27-20 27 20v9l-27-19-27 19ZM313 182l27-20 27 20v9l-27-19-27 19Z"/></g>
+   </g>
+  </g>
+  <rect x="286" y="48" width="108" height="15" rx="5" fill="#162023"/>
+  <path d="M295 56H385" stroke="#f7f8d6" stroke-width="6"/>
+  <rect x="473" y="140" width="31" height="51" rx="4" fill="#162528"/><circle cx="488" cy="156" r="7" fill="#fab159"/>
+  <path id="stepLight" d="M248 275H432L623 416H40Z" fill="#fff1b1" opacity=".27"/>
+  <path d="M239 310H441L504 402H176Z" fill="#0c1618"/>
+  <path d="M242 307H438L498 396H182Z" fill="#26534e" stroke="#80f1d9" stroke-width="3"/>
+  <path d="M245 314H435L444 325H236ZM204 377H476L487 390H193Z" fill="url(#hazard)"/>
+  <path id="thread" d="M453 354Q533 335 488 156H393" fill="none" stroke="#76f5d5" stroke-width="4"/>
+ </svg>
+ <button id="mat" aria-controls="matCard"><span>Floor mat</span></button>
+ </div></div>
+ <div class="inspector">
+  <div class="bar"><b>Forge</b><span>Edit · Workshop</span></div>
+  <div id="empty"><h3>Nothing selected</h3><p>Point at something in the room.</p></div>
+  <div id="matCard" hidden>
+   <div class="heading"><h3>Floor mat</h3><button class="plain" id="clear">Remove rule</button></div>
+   <div class="rule"><div><b>When</b> Somebody steps here…</div><div><b>Then</b> Open the door</div></div>
+  </div>
+  <div class="buttons" id="matButtons" hidden><button class="primary" id="tryMat">Try it</button><button id="ask" aria-expanded="false" aria-controls="agentNote">Ask an agent</button></div>
+  <p id="matResult" role="status" hidden></p>
+  <div id="agentNote" hidden><strong>Example · Claude or Codex</strong><p>“Make a puzzle room.”</p><p>I’d add a light that points to a hidden switch. Stepping on the mat would light it.</p><div class="hint">Preview only. Nothing is sent.</div></div>
+ </div>
+</div>
+</section>
+<section>
+<div class="tag"><i>02</i> Island · Maker’s view</div>
+<h2>What’s holding up the generator?</h2>
+<p>The same card can ask for a fuse. The Director follows the same steps whether you made them by hand or asked an agent.</p>
+<div class="stage" id="generator">
+ <div class="scene"><div class="scene-art">
+ <svg class="art" viewBox="0 0 680 416" role="img" aria-label="An industrial generator with a red start lamp, a fuse holder and a dark passage">
+  <rect width="680" height="416" fill="#1a2e32"/>
+  <path d="M0 0H680L601 66H93ZM0 316H680V416H0Z" fill="url(#tile)"/>
+  <rect x="426" y="56" width="220" height="270" fill="#0c191e"/>
+  <path d="M426 325V54H646V325M451 317V78H622V317M479 301V110H595V301" fill="none" stroke="#364749" stroke-width="11"/>
+  <path d="M445 320 514 245H567L626 320Z" fill="#263335"/>
+  <g id="hallLight">
+   <path d="M483 112H591V293H483Z" fill="#cab582"/><path d="M500 132H574V277H500Z" fill="#667369"/>
+   <path d="M461 87H610L579 125H497Z" fill="#ffe4a3"/>
+   <path d="M465 316 509 245H565L654 416H207Z" fill="#ffdf8d" opacity=".32"/>
+   <circle cx="542" cy="99" r="146" fill="url(#glow)" opacity=".75"/>
+  </g>
+  <path d="M0 45H356V194M0 78H322V194" fill="none" stroke="#111e23" stroke-width="24" stroke-linejoin="round"/>
+  <path d="M0 40H358V194M0 73H324V194" fill="none" stroke="#536260" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M0 116H164V200M0 130H142V200" stroke="#b16b40" fill="none" stroke-width="6"/>
+  <ellipse cx="265" cy="364" rx="240" ry="36" fill="#101d22"/>
+  <path d="M69 166 139 125H411L469 155V339L415 362H69Z" fill="#344145"/>
+  <path d="M69 166 139 125H411L469 155 415 175Z" fill="#a69256"/>
+  <rect x="69" y="166" width="346" height="193" rx="5" fill="#8b7745" stroke="#16282a" stroke-width="6"/>
+  <rect x="85" y="184" width="160" height="151" fill="url(#grill)" stroke="#37423c" stroke-width="8"/>
+  <circle cx="165" cy="259" r="57" fill="#172124" stroke="#636f5d" stroke-width="9"/>
+  <path d="M165 211Q122 220 164 259Q127 254 119 276Q149 308 165 259Q153 294 181 305Q213 288 165 259Q205 283 211 249Q184 224 165 259Z" fill="#59655a"/>
+  <circle cx="165" cy="259" r="14" fill="#a99868"/>
+  <rect x="260" y="181" width="138" height="157" rx="5" fill="#233234" stroke="#49564e" stroke-width="5"/>
+  <circle cx="296" cy="218" r="21" fill="#cbd1b7" stroke="#0d2024" stroke-width="5"/><path d="M296 218 287 207" stroke="#a64638" stroke-width="4"/>
+  <circle cx="357" cy="216" r="15" fill="#6ae5cc"/><circle id="red" cx="357" cy="216" r="15" fill="#f28a58"/>
+  <rect x="278" y="257" width="102" height="48" rx="6" fill="#0b181c" stroke="#92e6d2" stroke-width="3"/>
+  <path d="M293 264V298M365 264V298" stroke="#bf965f" stroke-width="9"/>
+  <path id="gap" d="M300 281H358" stroke="#c4dbcc" stroke-width="2" stroke-dasharray="4 5"/>
+  <g id="fusePiece"><rect x="292" y="273" width="74" height="16" rx="4" fill="#a2f2de"/><path d="M303 272V290M355 272V290" stroke="#c48b51" stroke-width="9"/></g>
+  <path d="M353 282Q483 272 526 354" fill="none" stroke="#6ae5cc" stroke-width="2.5" stroke-dasharray="5 5"/>
+  <path d="M80 350H402V369H80Z" fill="url(#hazard)"/>
+  <path d="M339 125V47H390V136" stroke="#1b2629" stroke-width="12" fill="none"/>
+ </svg>
+ </div></div>
+ <div class="inspector">
+  <div class="heading"><h3>Generator</h3><span class="hint" id="genStatus" role="status">Waiting</span></div>
+  <div class="rule"><div><b>When</b> Press Start</div><div><b>Only if</b> A fuse is fitted</div><div><b>Then</b> Light the hall</div></div>
+  <button id="why" aria-expanded="false" aria-controls="reason">Why is this waiting?</button>
+  <div class="answer" id="reason" hidden>The holder is empty. Fit a fuse, then press Start.</div>
+  <div class="buttons"><button id="fit">Fit a test fuse</button><button class="primary" id="start">Start</button></div>
+  <div class="note">Test pocket · Nothing you use here is taken from the game.</div>
+ </div>
+</div>
+</section>
+<section>
+<div class="tag"><i>03</i> Five games</div>
+<h2>Pick just the pieces you need</h2>
+<p>Use a piece once and it appears. Remove its last use and it leaves with its controls.</p>
+<div class="catalog" id="games">
+ <button class="case" aria-pressed="false" data-info="Choose a reply at the pier and hear a different ending. Nothing counts your choices.">
+  <svg class="art" aria-hidden="true" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice"><use href="#shore"/><path d="M68 220 140 119H166L222 220Z" fill="#754c38"/><path d="M82 204H208M96 182H192M110 161H180M126 139H171" stroke="#392f2d" stroke-width="4"/><path d="M100 214V143M204 214V143M128 159V103M177 159V103" stroke="#44362c" stroke-width="8"/><path d="M122 109H184V149H122Z" fill="#fff0c5"/><path d="M122 109 153 133 184 109" fill="none" stroke="#b5996b" stroke-width="3"/></svg>
+  <strong>Story walk</strong><span class="summary">A letter on the pier speaks.</span><span class="chips"><span>Triggers</span><span>Talking</span></span>
+ </button>
+ <button class="case" aria-pressed="true" data-info="Ask an agent for this room and it adds the mat, light and door. There are no character stats or crafting.">
+  <svg class="art" aria-hidden="true" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice"><rect width="320" height="220" fill="#506767"/><path d="M0 0 81 31V165L0 220M320 0 239 31V165L320 220" fill="#304549"/><path d="M0 220 81 165H239L320 220Z" fill="#1f3235"/><path d="M109 165V46H211V165Z" fill="#15272a" stroke="#bdad81" stroke-width="7"/><path d="M124 193 87 213H231L195 193Z" fill="#69c9bc"/><path d="M96 197 71 115 162 95" stroke="#6ae5cc" stroke-width="4" fill="none"/><circle cx="163" cy="95" r="38" fill="url(#glow)"/><circle cx="163" cy="95" r="10" fill="#ffe8a9"/></svg>
+  <strong>Puzzle room</strong><span class="summary">A mat lights a hidden switch.</span><span class="chips"><span>Triggers</span></span>
+ </button>
+ <button class="case" aria-pressed="false" data-info="Each flag counts once for the runner who passes it. A fresh race starts at zero.">
+  <svg class="art" aria-hidden="true" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice"><use href="#race"/></svg>
+  <strong>Race</strong><span class="summary">Pass each flag for a point.</span><span class="chips"><span>Triggers</span><span>Score</span></span>
+ </button>
+ <button class="case" aria-pressed="false" data-info="Either friend can hold the light on. It goes dark when the last hand lets go.">
+  <svg class="art" aria-hidden="true" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice"><rect width="320" height="220" fill="#1e3948"/><circle cx="223" cy="46" r="22" fill="#f7deba"/><path d="M0 117 63 49 139 120 224 82 320 124V220H0Z" fill="#132c30"/><path d="M0 177 165 135 320 182V220H0Z" fill="#3c5146"/><path d="M124 220 160 139 174 144 238 220Z" fill="#88704d"/><path d="M102 184V46H166V78M220 166V93H190V110" fill="none" stroke="#101d20" stroke-width="9"/><circle cx="166" cy="91" r="84" fill="url(#glow)"/><circle cx="190" cy="123" r="49" fill="url(#glow)"/><rect x="150" y="75" width="32" height="37" rx="8" fill="#fff0a1"/><rect x="181" y="111" width="18" height="24" rx="5" fill="#ffe299"/></svg>
+  <strong>Together</strong><span class="summary">Light the path for a friend.</span><span class="chips"><span>Triggers</span></span>
+ </button>
+ <button class="case" aria-pressed="false" data-info="Make a fuse from two wires and a casing. At 80% charge, return to the entrance camera to see what followed you.">
+  <svg class="art" aria-hidden="true" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice"><use href="#bunker"/></svg>
+  <strong>Island</strong><span class="summary">Restore power to a bunker.</span><span class="chips"><span>Triggers</span><span>Talking</span><span>Items</span><span>Crafting</span><span>Charge</span><span>Goal</span><span>Save</span></span>
+ </button>
+</div>
+<p id="pieceDetail" class="note" aria-live="polite">Ask an agent for this room and it adds the mat, light and door. There are no character stats or crafting.</p>
+</section>
+<section>
+<div class="tag"><i>04</i> Player’s view</div>
+<h2>Raise your wrist</h2>
+<p>Make a fuse at the bench or pass a flag on the track. The island pocket stays separate from your BitPortal Bag.</p>
+<div class="pair">
+ <figure><div class="wrist">
+  <svg class="art" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#bunker"/><rect width="320" height="220" fill="#09191a" opacity=".36"/><use href="#hand"/></svg>
+  <div class="watch">
+   <div class="tabbar"><b>Island · Workbench</b><span id="charge">35%</span></div>
+   <div class="gauge"><i id="level"></i></div>
+   <strong id="pocket">2 wires · 1 casing</strong>
+   <p id="objective" role="status">Make a fuse for the generator.</p>
+   <div class="buttons"><button class="primary" id="craft">Make fuse</button></div>
+  </div>
+ </div><figcaption>Island · Supplies, charge and the next thing to do.</figcaption></figure>
+ <figure><div class="wrist">
+  <svg class="art" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#race"/><use href="#hand" transform="translate(320 0) scale(-1 1)"/></svg>
+  <div class="watch" id="racetime">
+   <div class="tabbar"><b>Cliff run</b><span>Score</span></div>
+   <div class="heading"><span id="score" role="status">2 / 4</span><svg width="45" height="45" aria-hidden="true" viewBox="0 0 40 40"><path d="M6 38V3L37 13 6 23Z" fill="#ffae5e"/><path d="M6 3V38" stroke="#eee" stroke-width="3"/></svg></div>
+   <div class="buttons"><button id="flag">Pass a flag</button></div>
+  </div>
+ </div><figcaption>Race · Just your score for this run.</figcaption></figure>
+</div>
+</section>
+<section>
+<div class="tag"><i>05</i> Only if your game has several worlds</div>
+<h2>Put the places on a table</h2>
+<p>One world can hold the whole game. If you add another, each place is a website and a door joins the two.</p>
+<div class="table">
+ <div class="map">
+  <svg class="art" viewBox="0 0 720 360" role="img" aria-label="A tabletop with two miniature islands connected by a dotted route">
+   <defs><pattern id="grid" width="58" height="30" patternUnits="userSpaceOnUse"><path d="M0 15 29 0 58 15 29 30Z" stroke="#8dd6ca" opacity=".16" fill="none"/></pattern>
+   <g id="land"><path d="M-125 9-98-22-35-41 15-34 52-46 101-24 128 8 107 37 39 54-28 47-82 52-118 28Z" fill="#2a4236" stroke="#3c9290" stroke-width="5"/>
+    <path d="M-125-3-98-34-35-53 15-46 52-58 101-36 128-4 107 25 39 42-28 35-82 40-118 16Z" fill="#b9b57e"/>
+    <path d="M-118-4-97-31-39-51 15-41 52-55 99-31 117-4 102 19 36 29-24 27-80 33-111 11Z" fill="#527355"/>
+    <path d="M-104 3-59-44-39-42-30-65 7-48 33-55 50-45 67-64 107-1 12 14Z" fill="#294f43"/>
+    <path d="M-103 1-59-44-71-10-51-10-30-65-12-19 18 2Z" fill="#77936b"/>
+   </g></defs>
+   <rect width="720" height="360" fill="#102025"/>
+   <path d="M-40 302 344 54 765 152 765 208 374 418H258L-40 333Z" fill="#101719"/>
+   <path d="M-40 272 344 24 765 122 765 178 374 388H258L-40 303Z" fill="#374849" stroke="#637776" stroke-width="5"/>
+   <path d="M-38 270 346 32 755 124 326 390Z" fill="#1a3b40" stroke="#131e24" stroke-width="5"/>
+   <path d="M-38 270 346 32 755 124 326 390Z" fill="url(#grid)"/>
+   <g transform="translate(180 186)"><use href="#land"/>
+    <path d="M-42 9-41-29 8-52 67-37 67-2 24 20Z" fill="#27393a"/><path d="M-42 9-41-29 24-17V20Z" fill="#758179"/><path d="M-48-30 8-55 73-39 24-14Z" fill="#bac1a8"/>
+    <path d="M-22 13V-13L5-9V17Z" fill="#0c1c20"/><use href="#palm" transform="translate(-66 15) scale(.51)" color="#263e30"/>
+   </g>
+   <g transform="translate(509 104) scale(.81)"><use href="#land"/>
+    <path d="M-64-27-7-52 66-35 11-8V24L-64 7Z" fill="#b6cccb"/><path d="M11-8 66-35V-3L11 24Z" fill="#506768"/>
+    <path d="M-55-19 1-6V6L-55-6Z" fill="#254246"/><path d="M-34-36Q-34-98 22-88Q52-82 52-46L8-24Z" fill="#abcac7"/><path d="M9-24Q42-62 6-87Q49-90 52-46Z" fill="#678c8e"/>
+    <path d="M-86-7V-93M-100-74H-72M-95-90H-77" stroke="#c8dfd1" stroke-width="5"/>
+   </g>
+   <path d="M168 207C310 322 385 81 505 121" fill="none" stroke="#8df4d6" stroke-width="4" stroke-dasharray="8 9"/>
+   <circle id="here" cx="168" cy="207" r="10" fill="#fff" stroke="#6ae5cc" stroke-width="5"/>
+  </svg>
+  <button id="isle" aria-pressed="true">Bunker</button><button id="lab" aria-pressed="false">Lab</button>
+ </div>
+ <div class="inspector">
+  <div class="bar"><b>Places found</b><span id="found">1 of 2</span></div>
+  <h3 id="where">Bunker · You’re here</h3>
+  <p id="trip" role="status">Power is on. The lab can open its door.</p>
+  <div class="buttons"><button class="primary" id="travel">Go to the lab</button><button id="failed">Try a failed trip</button></div>
+  <div class="note">BitPortal checks what the game may carry. Nothing about your progress goes in the link.</div>
+ </div>
+</div>
+</section>
+<section>
+<div class="tag"><i>06</i> Island · First two minutes</div>
+<h2>“Can you hear me in there?”</h2>
+<p>Walk in and answer the mechanic. This first scene works with a trigger and a reply, before you have a pocket, a recipe or a meter.</p>
+<div class="beats" id="opening">
+ <article class="beat">
+  <svg class="art" viewBox="0 0 320 220" role="img" aria-label="A path through a broken fence leads to the bunker"><use href="#bunker"/></svg>
+  <div><small>0:00</small><h3>Leave the beach</h3><p>Follow the tracks to a gap in the fence.</p></div>
+ </article>
+ <article class="beat">
+  <svg class="art" viewBox="0 0 320 220" role="img" aria-label="Inside the bunker a radio lights up beyond the sill">
+   <rect width="320" height="220" fill="#112125"/><path d="M0 0H79V169L0 220ZM320 0H219V169L320 220" fill="#283a3d"/>
+   <path d="M0 220 79 169H219L320 220" fill="url(#concrete)"/><path d="M38 201H265L295 214H15Z" fill="url(#hazard)"/>
+   <path d="M39 195V18H255V187M47 21 83 54H218L253 21" stroke="#50605a" stroke-width="8" fill="none"/>
+   <path d="M59 195V34H238V187" stroke="#0b161b" stroke-width="10" fill="none"/>
+   <path d="M109 121H208V170H109Z" fill="#1f3133"/><use href="#radio" transform="translate(103 62) scale(.32)"/>
+   <circle cx="155" cy="92" r="46" fill="url(#glow)" opacity=".48"/>
+   <g stroke="#71f4cf" fill="none" stroke-width="2"><path d="M186 84Q198 94 186 104M192 79Q209 94 192 109"/><path d="M12 172H290" stroke-dasharray="5 5" opacity=".6"/></g>
+  </svg>
+  <div><small>0:35</small><h3>Cross the sill</h3><p>The radio crackles in the dark.</p></div>
+ </article>
+ <article class="beat">
+  <svg class="art" viewBox="0 0 320 220" role="img" aria-label="A hand reaches for the talk button on a field radio">
+   <rect width="320" height="220" fill="url(#tile)"/><path d="M0 40H320M0 196H320" stroke="#142429" stroke-width="8"/>
+   <use href="#radio" transform="translate(-14 -6) scale(1.07)"/>
+   <path d="M216 220 199 184 199 140Q203 127 215 138L224 165 242 160 266 180 291 220" fill="#cc9571"/><path d="M203 181 249 169 270 185 293 220H218Z" fill="#202d2e"/>
+  </svg>
+  <div><small>1:05</small><h3>Answer the mechanic</h3><button class="primary" id="reply">I’m inside</button></div>
+ </article>
+ <article class="beat">
+  <svg class="art" viewBox="0 0 320 220" role="img" aria-label="The shutter hides a broken fence and the last of the daylight">
+   <defs><clipPath id="slot"><rect x="51" y="36" width="218" height="152"/></clipPath></defs>
+   <rect width="320" height="220" fill="#15262a"/>
+   <path d="M36 207V21H284V207Z" fill="#445254" stroke="#2a3739" stroke-width="11"/>
+   <g clip-path="url(#slot)">
+    <use href="#shore"/><path d="M40 47H219L172 184H40" fill="url(#mesh)"/><path d="M60 194V31M175 193 220 34" stroke="#253338" stroke-width="7"/>
+    <g id="shutter"><rect x="48" y="34" width="224" height="156" fill="#364649"/><path d="M50 50H270M50 72H270M50 94H270M50 116H270M50 138H270M50 160H270" stroke="#202f32" stroke-width="7"/><path d="M51 176H269V188H51Z" fill="url(#hazard)"/></g>
+   </g>
+   <path d="M26 190H294V203H26Z" fill="#657771"/>
+  </svg>
+  <div><small>2:00</small><h3>The shutter lifts</h3><p id="spoken" role="status">The mechanic waits for your reply.</p></div>
+ </article>
+</div>
+</section>
+<section>
+<div class="tag">For Adam</div>
+<h2>Three choices before we build</h2>
+<p>Try either answer to see what changes. These choices stay on this page until you close it.</p>
+<div class="questions">
+ <article class="question">
+  <h3>Should the door close when you step off the mat?</h3>
+  <p><b>My pick · No.</b> Give a first-time maker time to walk through.</p>
+  <p data-yes><b>Yes</b> · The mat holds the door open only while someone stands on it.</p>
+  <p data-no><b>No</b> · It stays open until you add a step that closes it.</p>
+  <div class="choice"><button data-value="yes" aria-pressed="false">Yes</button><button data-value="no" aria-pressed="false">No</button></div>
+ </article>
+ <article class="question">
+  <h3>Should friends repair one generator together?</h3>
+  <p><b>My pick · Yes.</b> One player can fetch parts while the other stays at the bench.</p>
+  <p data-yes><b>Yes</b> · Only the first fuse is used. Both players get power.</p>
+  <p data-no><b>No</b> · Each player needs a fuse and sees their own hall light up.</p>
+  <div class="choice"><button data-value="yes" aria-pressed="false">Yes</button><button data-value="no" aria-pressed="false">No</button></div>
+ </article>
+ <article class="question">
+  <h3>Should we see the creature before the power comes back?</h3>
+  <p><b>My pick · No.</b> Let the sound of footsteps draw us back to the entrance camera.</p>
+  <p data-yes><b>Yes</b> · We see it pass the broken fence in daylight.</p>
+  <p data-no><b>No</b> · Tracks and sounds come first. The camera gives us our first look.</p>
+  <div class="choice"><button data-value="yes" aria-pressed="false">Yes</button><button data-value="no" aria-pressed="false">No</button></div>
+ </article>
+</div>
+</section>
+<footer><span>Forge · Local design study</span><a href="#top">Back to the workshop ↑</a></footer>
+</main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const click=(id,fn)=>el(id).addEventListener("click",fn);
+function toggle(id,button,open=el(id).hidden){
+  el(id).hidden=!open;
+  el(button).setAttribute("aria-expanded",String(open));
+}
+let selected=false, door=false, closes=false, shared=true, early=false;
+function matState(state){
+  selected=state;
+  door=false;
+  el("workshop").classList.toggle("chosen",state);
+  el("workshop").classList.remove("open");
+  el("mat").querySelector("span").textContent=state?"Step here":"Floor mat";
+  el("empty").hidden=state;
+  el("matCard").hidden=el("matButtons").hidden=!state;
+  el("tryMat").textContent="Try it";
+  el("matResult").hidden=true;
+  toggle("agentNote","ask",false);
+}
+function tryMat(){
+  door=!door;
+  el("workshop").classList.toggle("open",door);
+  el("matResult").hidden=false;
+  el("matResult").textContent=door?"You stepped on the mat. The door opened.":closes?"You stepped off. The door closed.":"Back to the start. The door is closed.";
+  el("tryMat").textContent=door?(closes?"Step off":"Reset"):"Try it";
+  el("mat").querySelector("span").textContent=door?el("tryMat").textContent:"Step here";
+}
+click("mat",()=>selected?tryMat():matState(true));
+click("clear",()=>{matState(false);el("mat").focus()});
+click("tryMat",tryMat);
+click("ask",()=>toggle("agentNote","ask"));
+let fuse=false,power=false;
+function machine(){
+  el("generator").classList.toggle("fitted",fuse);
+  el("generator").classList.toggle("on",power);
+  el("fit").textContent=fuse?"Remove fuse":"Fit a test fuse";
+  el("start").textContent=power?"Stop":"Start";
+  el("why").textContent=power?"Why did it start?":fuse?"What happens next?":"Why is this waiting?";
+  el("genStatus").textContent=power?"Hall lit":fuse?"Ready":"Waiting";
+  el("reason").textContent=power?(shared?"The first fuse lit the hall for everyone.":"The fuse lit your hall. Your friend needs another fuse."):fuse?"The fuse is in place. Press Start.":"The holder is empty. Fit a fuse, then press Start.";
+}
+click("why",()=>toggle("reason","why"));
+click("fit",()=>{fuse=!fuse;power=false;machine()});
+click("start",()=>{power=fuse&&!power;machine();toggle("reason","why",true)});
+const games=el("games").querySelectorAll("button");
+for(const game of games)game.addEventListener("click",()=>{
+  for(const item of games)item.setAttribute("aria-pressed",String(item===game));
+  el("pieceDetail").textContent=game.dataset.info;
+});
+let stage=0,score=2;
+const bench=[
+ ["2 wires · 1 casing","Make a fuse for the generator.","Make fuse",35],
+ ["1 fuse","The fuse is ready to fit.","Fit fuse",35],
+ ["Fuse fitted","Go back to the entrance camera.","Check camera",80],
+ ["Entrance camera","A dinosaur is following an army convoy.","Start over",100]
+];
+click("craft",()=>{
+  stage=(stage+1)%bench.length;
+  const [items,goal,verb,charge]=bench[stage];
+  el("pocket").textContent=items;
+  el("objective").textContent=goal;
+  el("craft").textContent=verb;
+  el("charge").textContent=el("level").style.width=charge+"%";
+});
+click("flag",()=>{
+  score=(score+1)%5;
+  el("score").textContent=score+" / 4";
+  el("flag").textContent=score===4?"Race again":"Pass a flag";
+});
+let place="isle",found=false,failed=false;
+function trip(next,fail=false){
+  if(!fail){place=next;found=found||place==="lab"}
+  failed=fail;
+  const home=place==="isle";
+  el("here").setAttribute("cx",home?168:505);
+  el("here").setAttribute("cy",home?207:121);
+  el("isle").setAttribute("aria-pressed",String(home));
+  el("lab").setAttribute("aria-pressed",String(!home));
+  el("found").textContent=found?"2 of 2":"1 of 2";
+  el("where").textContent=(home?"Bunker":"Lab")+" · You’re here";
+  el("trip").textContent=fail?"The door didn’t open. You’re still here with everything you had.":home?found?"The scanner lesson came back with you.":"Power is on. The lab can open its door.":"Power is on here too. You know how to use the scanner.";
+  el("travel").textContent=failed?"Try again":home?"Go to the lab":"Return to the bunker";
+}
+click("isle",()=>trip("isle"));
+click("lab",()=>trip("lab"));
+click("travel",()=>trip(place==="isle"?"lab":"isle"));
+click("failed",()=>trip(place,true));
+let answered=false;
+function opening(){
+  el("opening").classList.toggle("answered",answered);
+  el("reply").textContent=answered?"Play again":"I’m inside";
+  el("spoken").textContent=!answered?"The mechanic waits for your reply.":early?"A dinosaur passes the broken fence.":"You hear heavy steps beyond the fence.";
+}
+click("reply",()=>{answered=!answered;opening()});
+document.querySelectorAll(".question").forEach((box,index)=>{
+  const choices=box.querySelectorAll("button");
+  for(const b of choices)b.addEventListener("click",()=>{
+    const yes=b.dataset.value==="yes";
+    for(const btn of choices)btn.setAttribute("aria-pressed",String(btn===b));
+    box.querySelector("[data-yes]").hidden=!yes;
+    box.querySelector("[data-no]").hidden=yes;
+    if(index===0){closes=yes;matState(selected)}
+    if(index===1){shared=yes;machine()}
+    if(index===2){early=yes;opening()}
+  });
+});
+</script>
+</body>
+</html>
