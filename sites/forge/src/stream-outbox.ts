@@ -11,6 +11,7 @@ import { Late } from "./sending.js";
 import type { Files, Front } from "./stream-own.js";
 import { hashOf, type Written } from "./stream-pack.js";
 import { writeVersion, type About } from "./stream-parts.js";
+import { placeOf } from "./saving-test.js";
 import { NewerForm, streamed } from "./streamed.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { EditRecord } from "./workshop-records.js";
