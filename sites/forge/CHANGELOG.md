@@ -2,6 +2,13 @@
 
 ## Next
 
+- **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
+  - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock.
+  - Dragging the view keeps what you took under the pointer.
+  - **Fit**, or the F key, shows what you have chosen. Press it again for the whole map.
+  - A brush goes on getting smaller as you come closer.
+  - In a headset, spread your hands until the world is as large as life.
+- **Move and turn handles point where they move.** The arrows lie along the thing's own axes from every side, and the ring lies flat around it, its far half fainter. An arrow you would look along fades out until you turn the view a little. What you took stays under the pointer.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
   - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
   - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.

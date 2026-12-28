@@ -7,55 +7,118 @@ import {Handles} from "../src/handles.js";
 import {layout,studio,type Studio,type Plant} from "../src/voxel/studio.js";
 import type {Site} from "../src/fx-data.js";
 
-function harness(xr=false,axes="xyzrs"){
-  const h=new TransformHandles(),parent=new T.Group(),camera=new T.PerspectiveCamera(60,1,.01,100);
+type Look={eye?:T.Vector3;basis?:number;xr?:boolean;axes?:string;step?:number};
+function harness({eye=new T.Vector3(1.6,2.4,4.2),basis,xr=false,axes="xyzrs",step=50}:Look={}){
+  const h=new TransformHandles(),parent=new T.Group(),camera=new T.PerspectiveCamera(60,1.6,.01,100);
   if(xr){parent.scale.setScalar(.04);parent.rotation.y=.5;parent.position.set(1,.4,-.3);}
-  camera.position.copy(parent.localToWorld(new T.Vector3(0,0,5)));
-  camera.lookAt(parent.position);camera.updateMatrixWorld();
+  const center=new T.Vector3(.3,.2,-.4);
+  camera.position.copy(parent.localToWorld(eye.clone().add(center)));
+  if(Math.abs(eye.x)+Math.abs(eye.z)<.01*eye.length())camera.up.set(0,0,-1);
+  camera.lookAt(parent.localToWorld(center.clone()));camera.updateMatrixWorld();
   const changes:[Operation,number][]=[],preview:[Operation,number][]=[];
-  const s:Subject={parent,center:new T.Vector3(),extent:new T.Vector3(2,1,3),axes,step:50,angle:15,yaw:0,
+  const s:Subject={parent,center,extent:new T.Vector3(2,1,3),axes,step,angle:15,yaw:0,basis,
     commit:(op,v)=>changes.push([op,v]),preview:(op,v)=>preview.push([op,v])};
   h.show(s,camera,xr);
   const span=h.root.children[0].scale.x;
-  const ray=(x:number,y:number)=>new T.Ray(camera.position.clone(),parent.localToWorld(new T.Vector3(x*span,y*span,0)).sub(camera.position).normalize());
-  return {h,changes,preview,ray,camera,s,span};
+  const axis=(op:"x"|"y"|"z")=>{const v=new T.Vector3();v[op]=1;return v.applyAxisAngle(new T.Vector3(0,1,0),basis??0);};
+  /** A place `far` arrow lengths along a direction from the middle, in the parent's own metres. */
+  const at=(dir:T.Vector3,far:number)=>center.clone().addScaledVector(dir,far*span);
+  const ray=(p:T.Vector3)=>new T.Ray(camera.position.clone(),parent.localToWorld(p.clone()).sub(camera.position).normalize());
+  const screen=(p:T.Vector3)=>{const v=parent.localToWorld(p.clone()).project(camera);return new T.Vector2(v.x*800,v.y*500);};
+  const round=(degrees:number)=>new T.Vector3(Math.cos(degrees*Math.PI/180),0,-Math.sin(degrees*Math.PI/180));
+  const mesh=h.root.children[0] as T.Mesh,colors=mesh.geometry.attributes.color,places=mesh.geometry.attributes.position;
+  /** The corners of one grip as drawn, in the parent's metres, with how plainly each is drawn. */
+  const drawn=()=>Array.from({length:places.count},(_,i)=>({p:new T.Vector3().fromBufferAttribute(places,i).multiplyScalar(span).add(center),color:new T.Color(colors.getX(i),colors.getY(i),colors.getZ(i)).getHex(),clear:colors.getW(i)}));
+  return {h,changes,preview,ray,at,axis,round,screen,drawn,camera,s,span};
 }
+const tones={x:0xff6258,y:0x69eda5,z:0x56acff,turn:0xc69aff,size:0xffcc65};
 for(const xr of [false,true]){
   const id=xr?-2:13;
   it("keeps one grip mesh and commits one snapped edit on release "+(xr?"in a rotated miniature":"on desktop"),()=>{
-    const {h,ray,changes,preview,span,s,camera}=harness(xr);
+    const {h,ray,at,axis,changes,preview,span,s,camera}=harness({xr});
     expect(h.root.children.filter(c=>c.visible)).toHaveLength(1);
-    expect(h.point(ray(0,0),id,true)).toBe(false);
-    expect(h.point(ray(.82,0),id,true)).toBe(true);
+    expect(h.point(ray(s.center),id,true)).toBe(false);
+    expect(h.point(ray(at(axis("x"),.82)),id,true)).toBe(true);
     h.show(s,camera,xr);
-    h.move(ray(1,0),id);h.move(ray(.82+.314/span,0),id);
+    h.move(ray(at(axis("x"),1)),id);h.move(ray(at(axis("x"),.82+.314/span)),id);
     h.end(2);
     expect(changes).toEqual([]);
     expect(preview.at(-1)).toEqual(["x",300]);
     h.end(id);h.end(id);
     expect(changes).toEqual([["x",300]]);
     expect(h.root.children.filter(c=>c.visible)).toHaveLength(1);
-    for(const [x,y] of [[0,.8],[-.56,.56]]){
-      expect(h.point(ray(x,y),id,true)).toBe(true);
-      h.move(ray(x*2,y*2),id);h.end(id);
+    for(const op of ["y","z"] as const){
+      expect(h.point(ray(at(axis(op),.8)),id,true)).toBe(true);
+      h.move(ray(at(axis(op),1.6)),id);h.end(id);
     }
     expect(changes.map(c=>c[0])).toEqual(["x","y","z"]);
+    for(const [,v] of changes.slice(1))expect(Math.abs(v-800*span)).toBeLessThanOrEqual(25);
   });
   it("rotates, scales and cancels without committing a stale drag "+id,()=>{
-    const {h,ray,changes,camera}=harness(xr);
-    h.point(ray(1.22,0),id,true);h.move(ray(0,1.22),id);h.end(id);
-    h.point(ray(.59,.59),id,true);h.move(ray(.94,.94),id);h.end(id);
-    expect(changes).toEqual([["turn",90],["size",1.5]]);
-    h.point(ray(0,.8),id,true);h.move(ray(0,1.6),id);
+    const {h,ray,at,axis,round,drawn,changes,camera,s}=harness({xr});
+    h.point(ray(at(round(0),1.22)),id,true);h.move(ray(at(round(-50),1.22)),id);h.move(ray(at(round(-90),1.22)),id);h.end(id);
+    const cube=drawn().filter(v=>v.color===tones.size).reduce((n,v,_,all)=>n.addScaledVector(v.p,1/all.length),new T.Vector3());
+    const out=cube.clone().sub(s.center);
+    expect(h.point(ray(cube),id,true)).toBe(true);
+    h.move(ray(cube.clone().addScaledVector(out,.5/.84)),id);h.end(id);
+    expect(changes).toEqual([["turn",-90],["size",1.5]]);
+    h.point(ray(at(axis("y"),.8)),id,true);h.move(ray(at(axis("y"),1.6)),id);
     h.show(undefined,camera,xr);h.end(id);
     expect(h.visible).toBe(false);
     expect(changes).toHaveLength(2);
   });
 }
 it("suppresses unsupported controls, including Z for a size-only stamp",()=>{
-  const {h,ray}=harness(false,"s");
-  for(const [x,y] of [[1.22,0],[0,.8],[.8,0],[-.56,.56]])expect(h.point(ray(x,y),0)).toBe(false);
-  expect(h.point(ray(.59,.59),0)).toBe(true);
+  const {h,ray,at,axis,round,drawn}=harness({axes:"s"});
+  for(const p of [at(round(30),1.22),at(axis("x"),.8),at(axis("y"),.8),at(axis("z"),.8)])expect(h.point(ray(p),0)).toBe(false);
+  const cube=drawn().filter(v=>v.color===tones.size).reduce((n,v,_,all)=>n.addScaledVector(v.p,1/all.length),new T.Vector3());
+  expect(h.point(ray(cube),0)).toBe(true);
+});
+it("points every arrow along its true axis, keeps what was taken under the pointer and lays the ring flat, from 200 views",()=>{
+  let seed=7;
+  const roll=()=>(seed=seed*16807%2147483647)/2147483647;
+  let hidden=0,taken=0,widest=0,off=0;
+  for(let n=0;n<200;n++){
+    const up=2*roll()-1,turn=roll()*2*Math.PI,flat=Math.sqrt(1-up*up),far=2+roll()*30;
+    const v=harness({eye:new T.Vector3(flat*Math.cos(turn),up,flat*Math.sin(turn)).multiplyScalar(far),basis:[0,Math.PI/4,-1.1][n%3],step:1,xr:n%2===1});
+    const drawn=v.drawn();
+    for(const op of ["x","y","z"] as const){
+      const own=drawn.filter(d=>d.color===tones[op]),dir=v.axis(op);
+      const looks=dir.angleTo(v.camera.position.clone().sub(v.s.parent.localToWorld(v.s.center.clone())).applyQuaternion(v.s.parent.quaternion.clone().invert()));
+      if(own[0].clear<.5){hidden++;expect(Math.sin(looks)).toBeLessThan(.27);expect(v.h.point(v.ray(v.at(dir,.8)),1)&&v.h.hovering===op).toBe(false);continue;}
+      // The arrow's tip and its middle, as drawn, against the axis itself on the screen.
+      const long=Math.max(...own.map(d=>d.p.clone().sub(v.s.center).dot(dir))),tip=own.find(d=>Math.abs(d.p.clone().sub(v.s.center).dot(dir)-long)<1e-5*long)!;
+      const a=v.screen(tip.p).sub(v.screen(v.s.center)),b=v.screen(v.at(dir,long/v.span)).sub(v.screen(v.s.center));
+      widest=Math.max(widest,Math.abs(a.angleTo(b)));
+      const from=v.at(dir,.7);
+      if(!v.h.point(v.ray(from),1)||v.h.hovering!==op)continue;
+      v.h.point(v.ray(from),1,true);
+      const to=v.at(dir,1.9);
+      v.h.move(v.ray(to),1);
+      const moved=v.preview.at(-1)![1]/1000;
+      off=Math.max(off,v.screen(from.clone().addScaledVector(dir,moved)).distanceTo(v.screen(to)));
+      v.h.end(1,true);
+      taken++;
+    }
+    const ring=drawn.filter(d=>d.color===tones.turn);
+    expect(Math.max(...ring.map(d=>Math.abs(d.p.y-v.s.center.y)))/v.span).toBeLessThan(.032);
+    if(Math.abs(up)<.9)expect(Math.min(...ring.map(d=>d.clear))).toBeLessThan(.31);
+  }
+  expect(widest*180/Math.PI).toBeLessThan(1);
+  expect(off).toBeLessThan(2);
+  expect(hidden).toBeGreaterThan(5);
+  expect(taken).toBeGreaterThan(400);
+});
+it("turns the same way round from above, from below and seen from the side",()=>{
+  for(const eye of [new T.Vector3(.01,9,0),new T.Vector3(2,-6,3),new T.Vector3(0,.2,9)]){
+    const {h,ray,at,round,changes}=harness({eye,axes:"r"});
+    // The near side of the ring, where it is taken.
+    const start=Math.atan2(-eye.z,eye.x)*180/Math.PI;
+    expect(h.point(ray(at(round(start),1.22)),1,true)).toBe(true);
+    for(const d of [10,20,30])h.move(ray(at(round(start+d),1.22)),1);
+    h.end(1);
+    expect(changes).toEqual([["turn",30]]);
+  }
 });
 it("preserves a plant's specimen key and refuses collisions",()=>{
   const p:Plant={kind:"oak",x:300,z:0,form:{}},plants=[p,{...p,x:800}];

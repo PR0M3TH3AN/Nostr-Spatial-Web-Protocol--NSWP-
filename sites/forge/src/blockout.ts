@@ -1928,6 +1928,24 @@ export class Blockout {
     }
     return hit;
   }
+  /** The nearest building, path or rock on this ray, up to `ground`: for the view, which no tool has a say in. */
+  standing(ray:THREE.Ray,ground:THREE.Vector3|null){
+    const o=ray.origin,at=new THREE.Vector3();
+    let hit=ground,best=ground ? o.distanceToSquared(ground) : Infinity;
+    const take=(p:THREE.Vector3)=>{const d=o.distanceToSquared(p);if(d<best){best=d;hit=p.clone();}};
+    for(const group of this.ranges){
+      if(!ray.intersectsBox(group.bounds))continue;
+      const local=ray.clone().applyMatrix4(group.inverse);
+      for(let i=group.start;i<group.end;i++){
+        const {box,detail,ceiling,upper}=this.colliders[i];
+        if(!detail && !this.hiddenFloor(i) && !(this.groundCutaway&&upper) && !(ceiling&&this.roofs.cutaway) && !box.containsPoint(local.origin) && local.intersectBox(box,at))take(at.applyMatrix4(group.matrix));
+      }
+    }
+    if(this.sketches.aim(ray,best,at))take(at);
+    const rock=this.water.crags.hit(ray);
+    if(rock)take(rock);
+    return hit;
+  }
   /** Whether this ray, in the map's own metres, meets a dot of the chosen room. */
   onDot(ray: THREE.Ray) {
     return this.tool === "select" && this.handles.mesh.visible && this.handles.meets(ray);
