@@ -10,6 +10,8 @@ export { sayWhole } from "./ui/model.js";
 export { mountHud, mountMenu, type Hud } from "./ui/hud.js";
 // A "Sign in" row for a tab that says to sign in, doing what You's sign-in row does (ui/sign-in-here.ts).
 export { signInFirst, signInHere, type SignInWish } from "./ui/sign-in-here.js";
+export { rowHere } from "./ui/row-here.js";
+export type { RowHandle } from "./ui/row-now.js";
 // Whether an address someone else wrote may be fetched with nobody's press (a picture, a site): for a client's own page.
 export { mayFetchUnasked } from "./unasked.js";
 export { portHere, type WorldPort } from "./ui/port.js";

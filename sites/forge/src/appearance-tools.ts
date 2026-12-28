@@ -14,7 +14,7 @@ import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
-import { cliffAngle, original, waters, regionPaint, maxRegions, type GroundRegion, type Paint, type WaterStyle } from "./catalog.js";
+import { cliffAngle, original, waters, waterChoices, regionPaint, maxRegions, type GroundRegion, type Paint } from "./catalog.js";
 import {
   fronts,
   skyBodies,
@@ -955,7 +955,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       id: "fg-wave-look",
       hidden: () => !one(),
       label: () => "Look · " + (palette().water ?? "Lagoon"),
-      act: () => edit((p) => { p.water = cycle(Object.keys(waters) as WaterStyle[], p.water ?? "Lagoon"); }),
+      act: () => edit((p) => { p.water = cycle(waterChoices(), p.water ?? "Lagoon"); }),
     });
     add({
       id: "fg-wave-goes",

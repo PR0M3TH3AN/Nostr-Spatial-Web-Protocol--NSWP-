@@ -1,6 +1,6 @@
 /** A comment straight to a session (comment-to-session.ts): the words between a world and the signer, read strictly, and a comment that fits. */
 import { expect, it } from "vitest";
-import { COMMENT_BUILD, COMMENT_TO_SESSION, commentForSession, readCommentBuild, readCommentSessions, readCommentStanding, readSignerReply, readSignerRequest, signerMessage, writeSpatialComment, type SignerReply, type SpatialComment } from "../src/index.js";
+import { COMMENT_BUILD, COMMENT_TO_SESSION, COMMENT_WHYS, commentForSession, readCommentBuild, readCommentSessions, readCommentStanding, readSignerReply, readSignerRequest, signerMessage, writeSpatialComment, type SignerReply, type SpatialComment } from "../src/index.js";
 
 const handle = (n: number) => n.toString(16).padStart(32, "0");
 const id = "a1".repeat(12);
@@ -58,6 +58,35 @@ it("reads the new sessions a computer can start, each handle once, and only of a
   expect(readCommentStanding({ id, step: "given", why: "many" })).toEqual({ id, step: "given" });
 });
 
+it("reads both agents, which chats a new one can go on from, and why one can't be started", () => {
+  const read = (over: object) => readCommentSessions({ computers: [{ name: "Desk", sessions: [], ...over }] })!.computers[0]!;
+  const start = (n: number, kind: string, over = {}) => ({ id: handle(n), kind, ...over });
+  expect(read({ starts: [start(9, "claude", { after: ["claude", "other", "claude"] }), start(8, "codex", { after: true }), start(7, "codex", { after: [] })] }).starts).toEqual([
+    { id: handle(9), kind: "claude", after: ["claude"] }, { id: handle(8), kind: "codex" }, { id: handle(7), kind: "codex" },
+  ]);
+  // A reason it doesn't know is still a no; one that stands in the list needs none.
+  expect(read({ startsNot: { codex: "checking", other: "too-old" } }).startsNot).toEqual({ codex: "checking" });
+  expect(read({ startsNot: { codex: "on-holiday" } }).startsNot).toEqual({ codex: "unknown" });
+  expect(read({ starts: [start(8, "codex")], startsNot: { codex: "checking" } })).not.toHaveProperty("startsNot");
+  // 0 is an hour nobody knows, and not the same as nothing.
+  expect(read({ spent: { claude: 1_800_000_000.5, codex: 0 } }).spent).toEqual({ claude: 1_800_000_000, codex: 0 });
+  for (const spent of [{ claude: -1, codex: "0" }, { claude: null }, 0, [0], "soon"]) expect(read({ spent })).not.toHaveProperty("spent");
+  for (const startsNot of [{ codex: true }, "codex", null]) expect(read({ startsNot })).not.toHaveProperty("startsNot");
+});
+
+it("reads why a comment stands where it does only from that step's own reasons", () => {
+  const reads = (over: object) => { const { id: _id, ...rest } = readCommentStanding({ id, ...over })!; return rest; };
+  for (const [step, whys] of Object.entries(COMMENT_WHYS)) for (const why of whys) expect(reads({ step, why })).toEqual({ step, why });
+  expect(reads({ step: "waiting", why: "allowance", until: 5 })).toEqual({ step: "waiting" });
+  expect(reads({ step: "gone", why: "bored" })).toEqual({ step: "gone" });
+  // A step it doesn't know is unsure, and not for a reason of another's.
+  expect(reads({ step: "paused", why: "allowance", until: 5 })).toEqual({ step: "unsure" });
+  expect(reads({ step: "constructor", why: "allowance" })).toEqual({ step: "unsure" });
+  expect(reads({ step: "unsure", why: "allowance", until: 1_800_000_000, kept: true })).toEqual({ step: "unsure", why: "allowance", until: 1_800_000_000, kept: true });
+  expect(reads({ step: "unsure", why: "allowance", until: 0, kept: "yes" })).toEqual({ step: "unsure", why: "allowance" });
+  expect(reads({ step: "unsure", until: 1_800_000_000, kept: true })).toEqual({ step: "unsure" });
+});
+
 it("never reads a step it doesn't know as sent, nor as not sent", () => {
   expect(readCommentStanding({ id, step: "given", again: true, text: "x" })).toEqual({ id, step: "given", again: true });
   expect(readCommentStanding({ id, step: "delivered" })).toEqual({ id, step: "unsure" });
@@ -66,13 +95,16 @@ it("never reads a step it doesn't know as sent, nor as not sent", () => {
 
 it("goes there and back through the signer's own readers", () => {
   const c = comment();
-  for (const ask of [{ t: "agents", id: "g1" }, { t: "agentsAllow", id: "g2" }, { t: "agentsAllow", id: "g2", start: true }, { t: "agentsSend", id: "g3", to: handle(1), comment: c, points: 900 }, { t: "agentsComments", id: "g4", ids: [id] }] as const) expect(readSignerRequest(signerMessage(ask as never))).toEqual(ask);
+  for (const ask of [{ t: "agents", id: "g1" }, { t: "agents", id: "g1", check: "codex" }, { t: "agentsSend", id: "g3", to: handle(1), comment: c, after: handle(2) }, { t: "agentsAllow", id: "g2" }, { t: "agentsAllow", id: "g2", start: true }, { t: "agentsSend", id: "g3", to: handle(1), comment: c, points: 900 }, { t: "agentsComments", id: "g4", ids: [id] }] as const) expect(readSignerRequest(signerMessage(ask as never))).toEqual(ask);
   for (const start of [false, "yes", 1]) expect(readSignerRequest(signerMessage({ t: "agentsAllow", id: "g2", start } as never))).toEqual({ t: "agentsAllow", id: "g2" });
   expect(readSignerRequest(signerMessage({ t: "agentsSend", id: "g3", to: "me", comment: c }))).toBeNull();
+  // One that can't be read is never dropped alone: the comment would go without what was promised.
+  for (const after of ["me", "", null, 7]) expect(readSignerRequest(signerMessage({ t: "agentsSend", id: "g3", to: handle(1), comment: c, after } as never))).toBeNull();
+  expect(readSignerRequest(signerMessage({ t: "agents", id: "g1", check: "other" } as never))).toEqual({ t: "agents", id: "g1" });
   expect(readSignerRequest(signerMessage({ t: "agentsComments", id: "g4", ids: Array(21).fill(id) }))).toBeNull();
   const replies: SignerReply[] = [
     { t: "agents-changed" }, { t: "agents-allowed", id: "g2" }, { t: "agents-sent", id: "g3", comment: { id, step: "sent" } }, { t: "agents-comments", id: "g4", comments: [{ id, step: "waiting" }] },
-    { t: "agents", id: "g1", asOf: 4, computers: [] }, { t: "refused", id: "g1", why: "not-allowed" }, { t: "refused", id: "g1", why: "no-session" }, { t: "refused", id: "g1", why: "slow" },
+    { t: "agents", id: "g1", asOf: 4, computers: [] }, { t: "refused", id: "g1", why: "not-allowed" }, { t: "refused", id: "g1", why: "no-session" }, { t: "refused", id: "g1", why: "slow" }, { t: "refused", id: "g1", why: "after" },
   ];
   for (const r of replies) expect(readSignerReply(signerMessage(r))).toEqual(r);
   const pubkey = "b".repeat(64);

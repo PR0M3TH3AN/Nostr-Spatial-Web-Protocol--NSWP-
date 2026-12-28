@@ -173,8 +173,9 @@ try {
     check(n("the dart blaster's tile is in the Bag, offered here"), !!tile, await ev(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "bag")?.items.map((i) => i.id)));
     await page.waitForTimeout(1000);
 
-    // ---- The press: the blaster's tile, which needs `items`.
-    const before = heard.filter((h) => h.t === "allow" || h.t === "want").length;
+    // ---- The press: the blaster's tile, which needs `items`. (A world of ours says at the start that a sign-in is for all
+    // of them: a `want` with nothing more in it, which puts no question to anybody.)
+    const before = heard.filter((h) => h.t === "allow" || (h.t === "want" && h.more?.length)).length;
     check(n("nothing is asked of the frame for the Allow before the press"), before === 0, heard.map((h) => h.t));
     const pressedAt = Date.now();
     await ev((id) => window.__nswpTest.controls.run(id), TILE);
@@ -213,6 +214,9 @@ try {
       check(n("the session goes on, looked at every tenth of a second for three seconds"), looks.every(Boolean), { ended: looks.filter((x) => !x).length });
       check(n("no window opens"), popups.length === 0, popups.map((p) => p.url()));
       check(n("the card is asked for once"), heard.filter((h) => h.t === "allow").length === 1, heard.map((h) => h.t));
+      // With the menu away the question waits at the wrist until it is opened (ui/vr-way.ts).
+      await ev(() => window.__nswpTest.console?.setOpen(true));
+      await page.waitForTimeout(1200);
       const both = await ev(() => [window.__nswpTest.console?.sheet?.whereIs("Allow") ?? null, window.__nswpTest.console?.sheet?.whereIs("Not now") ?? null]);
       check(n("its Allow and Not now are in the headset's menu"), both.every(Array.isArray), both);
       check(n("nothing is in their bag before they answer"), !inRelayBag().includes(BLASTER), inRelayBag());

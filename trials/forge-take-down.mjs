@@ -115,7 +115,7 @@ async function visit(what, browser) {
   const island = async () => {
     if (xr) { await enter(); await ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:my-worlds"); }); }
     else { const b = page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }); await (mode === "phone" ? b.tap() : b.click()); }
-    await until(note, (s) => /account revisions/.test(s));
+    await until(note, (s) => /(?:versions?|Nothing) in your account/.test(s));
     await until(async () => await label("fg-details") || (await label("fg-tile-0")).startsWith("Island"));
     if (!await label("fg-details")) await press("fg-tile-0");
   };
@@ -123,6 +123,8 @@ async function visit(what, browser) {
   const answer = async (id) => {
     if (!kept.vr) return;
     await until(() => ev((id) => window.__nswpTest.controls.view().sections.some((s) => s.items.some((i) => i.id === id)), "bitlogin-asks-yes"));
+    // A yes isn't taken in the question's first 0.9 seconds, nor in the first of coming into sight.
+    await page.waitForTimeout(1200);
     await picture("bitlogin");
     await run(id);
   };

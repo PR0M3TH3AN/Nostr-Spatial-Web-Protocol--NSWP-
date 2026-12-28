@@ -12,6 +12,7 @@
  * Adding a button, a section, or a whole new kind of control later means
  * adding to this list. Nothing about either renderer has to change.
  */
+import { cleanProgress } from "./how-far.js";
 import { cleanMenuWorld, cleanSettings, cleanUi, PINS_MOST, UI_SKIN, uiHudNow, type MenuFileKind, type Meaning, type UiHud, type UiLook, type UiPiece, type UiSpec } from "@nswp/core";
 import { arrivedSettings, reportSettings } from "../settings.js";
 import { createMeansHub, type Means, type MeaningSaid, type MeantThing } from "../means.js";
@@ -22,6 +23,7 @@ import { createUiFeed, type FeedView, type UiFeed } from "./feed.js";
 import { createUiLetters, type LettersView, type UiLetters } from "./letters.js";
 import { ICONS, type IconName } from "./icons.js";
 import type { FieldFits } from "../keys.js";
+import { createRowsNow, type RowIs, type RowNowView, type RowsNow } from "./row-now.js";
 import { sayWorldLook } from "../client-frame.js";
 import { onOwnLookChange, ownLookOn, setOwnLook } from "./own-look.js";
 import { DEFAULT_THEME, resolveTheme, saveVisitorTheme, loadVisitorTheme, UI_PRESETS, type UiTheme } from "./theme.js";
@@ -75,6 +77,8 @@ export interface UiAction {
   mark?: IconName | (() => IconName | null);
   /** A tile drawn greyed: not the visitor's yet (offered here). Still pressable: grey is never "unavailable". */
   faint?: () => boolean;
+  /** Drawn faded while it takes no press yet: for the moment after it came up under a finger. */
+  waits?: () => boolean;
   /** Put it in the row of things always at hand. Keep that row to six. */
   hotbar?: boolean;
   /**
@@ -120,6 +124,12 @@ export interface UiAction {
    * known yet": the bar is drawn, and can't be moved.
    */
   slider?: UiSlider;
+  /**
+   * For a "line" row: how far something is, 0 to 1, or null while it goes on and nobody knows how far. A bar stands under the
+   * words then, only to be seen: no arrows, no knob, no press, no focus, and a screen reader hears it as progress. Read
+   * again as things change, like the label. The words say what is going on; a kit from before this shows them alone.
+   */
+  progress?: () => number | null;
   /** For a "copy" row: the text to copy. */
   copy?: Text;
   /**
@@ -194,6 +204,8 @@ export interface UiCard {
    * draws the menu may ignore this and list them as usual.
    */
   acts?: string[];
+  /** In place of a picture: the sign for how what it is about stands (ui/row-now.ts), and "ask" for a question. */
+  sign?: RowIs | "ask";
 }
 
 /** Optional local canvas layout for a world's own XR tools. Never sent over the menu bridge. */
@@ -315,9 +327,13 @@ export interface UiItemView {
   short: string;
   /** A few words under the label, smaller (`UiAction.detail`), where it has them. */
   detail?: string;
+  /** How it stands while it waits, or what came of it (ui/row-now.ts): drawn in place of the row's own words. */
+  now?: RowNowView;
   kind: "button" | "swatch" | "tile" | "line" | "copy" | "field" | "file" | "save" | "slider";
   /** For a "slider" row: asked for as it is drawn. Not part of what is written out as text. */
   slider?: UiSlider;
+  /** For a "line" row that says how far something is: 0 to 1 in whole hundredths, or null while nobody knows (`UiAction.progress`). */
+  progress?: number | null;
   /** For a "copy" row: the text to copy. */
   copy?: string;
   /** For a "field" row: what it holds now, where the row says. */
@@ -335,6 +351,8 @@ export interface UiItemView {
   mark: IconName | null;
   /** A tile drawn greyed, and still pressable. */
   faint: boolean;
+  /** It takes no press yet, and is drawn faded. */
+  waits?: true;
   /** A tile's picture, asked for as it is drawn. Not part of what is written out as text. */
   picture?: () => CanvasImageSource | null;
   /** A thing the visitor keeps on their bar themselves (`UiAction.kept`): drawn there as its picture. */
@@ -483,6 +501,8 @@ export interface UiView {
   feed: FeedView;
   /** A private conversation with one person (ui/letters.ts). */
   letters: LettersView;
+  /** The row that waits for their sign-in address now, for a menu that is away or on another tab (ui/row-now.ts). */
+  asks?: (RowNowView & { row: string }) | null;
 }
 
 /** How the visitor is playing (`Controls.moving`): the four ways of playing, a headset's first. */
@@ -544,6 +564,8 @@ export interface Controls {
   setLoading(state: { fraction?: number; words?: string } | null): void;
   /** Do an action by its id, as pressing it would. Returns false if it isn't there or isn't showing. */
   run(id: string, typed?: string, file?: Blob): boolean;
+  /** How each pressed row stands while it waits, and what came of it. The kit's own; not for a world to use. */
+  readonly rowsNow?: RowsNow;
   /** Change the look. `keep` also remembers it as this visitor's choice, for this site. */
   setTheme(patch: Partial<UiTheme>, keep?: boolean): void;
   /** How the controls are drawn now (see `Presence`): what the world chose, and whether a round is being played. */
@@ -1015,6 +1037,7 @@ export function createControls(opts: ControlsOptions): Controls {
   const changed = () => {
     for (const fn of listeners) fn();
   };
+  const rowsNow = createRowsNow(changed, (words) => controls.say(words));
   const chat = createUiChat(changed);
   const feed = createUiFeed(changed);
   const letters = createUiLetters(changed);
@@ -1176,15 +1199,20 @@ export function createControls(opts: ControlsOptions): Controls {
       changed();
     },
     say(text, more) {
+      if (!text) return;
       for (const fn of sayers) fn(text, more || undefined);
     },
+    rowsNow,
     run(id, typed, file) {
       const a = actions.find((x) => x.id === id);
       // A line is read, never pressed: nothing runs it, by a key, a click or a ray.
       if (!a || a.hidden?.() || a.kind === "line") return false;
       for (const fn of signals) fn("press");
+      // One that waits, or says what came of it, is that row's main button (ui/row-now.ts).
+      if (rowsNow.takes(id)) return true;
+      const by = rowsNow.pressing;
       void Promise.resolve()
-        .then(() => (a.kind === "file" ? a.act(undefined, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : undefined)))
+        .then(() => rowsNow.running(id, by, () => void controls.run(id, typed, file), () => read(a.label), () => (a.kind === "file" ? a.act(undefined, file) : a.act(a.kind === "field" || a.kind === "slider" ? typed : undefined))))
         .catch(() => {})
         .finally(changed);
       return true;
@@ -1221,7 +1249,9 @@ export function createControls(opts: ControlsOptions): Controls {
       const bar = [...barInOrder(own.filter((a) => a.hotbar)).slice(0, 6), ...pressable.filter((a) => a.kept).slice(0, 6)];
       const item = (a: UiAction): UiItemView => {
         const slot = bar.indexOf(a);
-        return { id: a.id, label: read(a.label), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "field" && a.holds !== undefined ? { holds: read(a.holds) } : {}), ...(a.kind === "field" && a.fits ? { fits: a.fits } : {}), ...(a.kind === "field" && a.does !== undefined ? { does: read(a.does) } : {}), ...(a.kind === "field" && a.about !== undefined ? { about: read(a.about) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
+        // How it stands, where it waits or says what came of it: whoever draws no more than a label shows those words, and what a press does.
+        const now = rowsNow.of(a.id);
+        return { id: a.id, label: now ? [now.words, now.small, now.buttons.find((b) => b.main)?.label ?? ""].filter(Boolean).reduce((all, next) => all + (/[.…]$/.test(all) ? " " : " · ") + next) : read(a.label), ...(now ? { now } : {}), icon: (typeof a.icon === "function" ? a.icon() : a.icon) ?? null, on: a.on ? a.on() : null, tone: (typeof a.tone === "function" ? a.tone() : a.tone) ?? "normal", key: slot === -1 ? "" : String(slot + 1), short: read(a.short) || read(a.label), ...(!now && a.detail && read(a.detail) ? { detail: read(a.detail) } : {}), kind: a.kind ?? "button", ...(a.kind === "copy" ? { copy: read(a.copy) } : {}), ...(a.kind === "field" && a.holds !== undefined ? { holds: read(a.holds) } : {}), ...(a.kind === "field" && a.fits ? { fits: a.fits } : {}), ...(a.kind === "field" && a.does !== undefined ? { does: read(a.does) } : {}), ...(a.kind === "field" && a.about !== undefined ? { about: read(a.about) } : {}), ...(a.kind === "file" ? { accept: a.accept ?? [] } : {}), ...(a.kind === "slider" && a.slider ? { slider: a.slider } : {}), ...(a.kind === "line" && a.progress ? { progress: cleanProgress(a.progress()) } : {}), color: read(a.color), ...(a.picture ? { picture: a.picture } : {}), mark: (typeof a.mark === "function" ? a.mark() : a.mark) ?? null, faint: a.faint?.() === true, ...(a.waits?.() ? { waits: true as const } : {}), ...(a.careful !== undefined ? { careful: a.careful } : {}), ...(a.kept ? { kept: true as const } : {}), ...(a.lead && a.hotbar && !a.kept ? { lead: true as const } : {}) };
       };
       const known = new Set(sections.map((s) => s.id));
       const extra = [...new Set(showing.filter((a) => !a.kept).map((a) => a.section ?? "travel").filter((id) => !known.has(id)))].map((id) => ({ id, label: id }) as UiSection);
@@ -1262,6 +1292,7 @@ export function createControls(opts: ControlsOptions): Controls {
         chat: chat.view(),
         feed: feed.view(),
         letters: letters.view(),
+        asks: rowsNow.asks(),
       };
     },
     subscribe(fn) {

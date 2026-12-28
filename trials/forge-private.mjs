@@ -105,6 +105,8 @@ export async function simulateAccount(ctx) {
       case "find":
         return { t: "found", d: saveAddress(conversationKey, origin, d.slot) };
       case "save":
+        // `kept.refuse(slot)`: BitLogin gives no signature for this one.
+        if (kept.refuse?.(d.slot)) return { t: "refused" };
         return {
           t: "signed",
           event: finalizeEvent(sealSave({ ...options, slot: d.slot, data: d.data, now: ++at }), user),

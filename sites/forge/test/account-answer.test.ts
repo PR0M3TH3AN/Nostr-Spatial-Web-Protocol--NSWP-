@@ -27,7 +27,7 @@ afterEach(async () => {
 });
 type Page = Awaited<ReturnType<typeof open>>;
 const line = (page: Page) => page.f.keeping.said().line as string;
-const listed = async (page: Page) => expect(await page.until(() => /account revisions/.test(page.line())), page.line()).toBe(true);
+const listed = async (page: Page) => expect(await page.until(() => /(?:versions?|Nothing) in your account/.test(page.line())), page.line()).toBe(true);
 /** Island is saved, the tab is closed, and `then` happens to the account. Island is opened again from this device. */
 async function later(then: () => void) {
   const first = await open(bare);

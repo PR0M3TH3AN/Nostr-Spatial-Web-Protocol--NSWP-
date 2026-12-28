@@ -8,6 +8,9 @@ import { removeBrush } from "./voxel/joints.js";
 import { chosenCut, hosts, readGone, type Host } from "./voxel/openings.js";
 import { dropSkins } from "./voxel/skins.js";
 import { contains, knots, nearest } from "./voxel/sketch.js";
+import {off} from "./sown.js";
+import { isSlot, title as treeName } from "./tree-design.js";
+import {specimenKey} from "./voxel/studio.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
 /** How far off a face a sign or a decal still hangs on it, in millimetres. */
@@ -65,7 +68,7 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   if (b.tool === "sign") return f.displays.selected ? { name: "sign", row: "fg-sign-delete" } : undefined;
   if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
   if (b.tool === "land") return b.pickedRock ? { name: "rock", row: "fg-water-remove" } : undefined;
-  if (b.tool === "plant") return b.selectedPlant ? { name: b.selectedPlant.kind } : undefined;
+  if (b.tool === "plant") return b.selectedPlant ? { name: isSlot(b.selectedPlant.kind) ? treeName(b.selectedPlant.kind, b.selectedPlant.form) : b.selectedPlant.kind } : undefined;
   if (b.selectedLight) return { name: "light", row: "fg-lighting-delete" };
   const piece = b.selectedBlock;
   if (!piece) return;
@@ -95,7 +98,18 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
       if (it.row) await rows.find((r) => r.id === it.row)?.act();
       else {
         const spot = b.specimen;
-        await change((s) => { s.plants = s.plants?.filter((p) => !p.form || p.x * 1048576 + p.z !== spot); });
+        await change((s) => {
+          const p=s.plants?.find(q=>q.form&&specimenKey(q)===spot);
+          if(!p)return;
+          if(p.detached){
+            const [x,z]=p.origin??[p.x,p.z];
+            for(const m of s.marks??[]){
+              if(!m.sow?.plants.some(([k])=>k===p.kind)||off(m,x,z)>m.radius*m.radius)continue;
+              if(!m.sow.without?.some(([a,b])=>a===x&&b===z))(m.sow.without??=[]).push([x,z]);
+            }
+          }
+          s.plants=s.plants!.filter(q=>q!==p);
+        });
       }
       if (b.state !== before) say(it.name[0].toUpperCase() + it.name.slice(1) + " deleted · Undo brings it back");
     },
