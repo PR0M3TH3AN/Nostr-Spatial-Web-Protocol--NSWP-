@@ -26,8 +26,7 @@ If the finished light is not taken, the relief falls back to live lamps by itsel
 evening's patches (`overDamage` in `damage.ts` rewrites their shader), and in `trials/forge-place-page.mjs` `tellPlaces` should look for `\n\s*void main`: the particles' program is indented, so the steadiness part
 builds a broken shader for it whenever particles are in view.
 
-**Seen from the side, not mended:** the broken edge of the plaster and the sides of the bricks show stripes, a picture drawn out over a steep face, and a thin line of brick color shows along
-the plaster's edge at a flat angle. A wall looked at exactly straight on lost its damage in the software drawing; that is mended (`nearer` in `damage.ts`).
+**Mended since:** stripes on steep edges and a thin line of brick color along the plaster. A wall looked at exactly straight on lost its damage in the software drawing; that is mended (`nearer` in `damage.ts`).
 
 **Not started:** ground, mud, snow and sand; a way for a builder to place damage; switching to the cheaper versions by itself.
 
@@ -59,7 +58,7 @@ Leave `shade.ts`, `lighting-probes.ts` and `light-programs.ts` as they are here.
 
 ## The pictures, and where to stand for each
 
-In `docs/plans/pictures/`: `close-up-depth-angles.jpg`, `close-up-hole-and-joint.jpg`, `close-up-walls-on-finished-light.jpg`, `close-up-depth-slide.mp4`. Drawn in software at `9f4d57c5`, before the join
+In `docs/plans/pictures/`: `close-up-depth-angles.jpg`, `close-up-hole-and-joint.jpg`, `close-up-walls-on-finished-light.jpg`, `close-up-depth-slide.mp4`. Drawn in software on the build joined
 with main. They are how it should look.
 
 **Settings.** `?tour=guard`. Close-up detail on as it comes: fine grain, holes and joints, relief shading, wall damage as real shapes, reflections off, full wall shading, seen from 100%.
@@ -83,3 +82,34 @@ with main. They are how it should look.
 | Video | 6.7, 1.6, z from 6.02 to 6.86 and back | looks at 7.2, 1.57, the same z | 60 |
 
 The hole and joint are nearer than a visitor's body gets, so they need the camera moved, not the visitor.
+
+## If it looks wrong on a graphics chip
+
+The join above showed all of it right on one laptop. If another shows something else, the first look is the browser's console: a program that isn't built says so there. In the page, `__forge` holds the Forge in a test
+build only; below, `rooms` is `blockout.coatings.shade.rooms` and `fine` is `blockout.coatings.fine`.
+
+| What one sees | What has to be true | How to tell |
+| --- | --- | --- |
+| No grain, holes or relief on any wall, but the damage is there | `fine.on`: the fine layer can be shed when pictures take too long, and all three go with it. `fine.close.on`, and `closeSheets` true: the ten sheets have come from `material-worker.js` | `fine.on` false: the frame budget. `closeSheets` false: the worker. Both true: the program |
+| Holes, but no grain in them or round them | `fineSheet.value.image.depth` is 10. With 4 the sheets for close by never came | The same worker |
+| All flat from three metres, right from one | Nothing is wrong. The depth goes between 1.5 and 3 m for holes and 1.8 and 3 m for damage | Walk up |
+| Damage missing, and its outline there as a thin line | The unseen lid isn't nearer than the wall in the depth picture. It is drawn before the wall (`renderOrder`), without color, and moved a two-thousandth of its distance towards the eye | Hide `forge-damage-lid`: no change means the lid lost |
+| Damage missing without a trace | `forge-damage` visible, `mode` "shapes", and `room-sight.ts` finds the room open to the eye | `drawn` is 0: it was left out, not refused |
+| Damage much darker or lighter than the wall beside it | Both carry `FG_ROOMS`, or neither | Compare `material.defines` |
+| Black or white walls after a switch | Each program gets what it asks for (`light-again.test.ts`) | Console: a draw that is refused |
+| Holes and edges there, but no shade in them | `fgPlaceLamp` holds a lamp for that room, and "Relief shading" is on | Look at its fourth number, the lamp's strength, for the room one stands in |
+| Shimmer along the damage's edge | Depth of 24 bits. With 16, two thousandths of the way to the wall are less than one step | `gl.getParameter(gl.DEPTH_BITS)` |
+| Nothing at all, one program refused | Textures: a wall asks for 12 in its fragment program and 4 in its vertex program, of the 16 each may have | `MAX_TEXTURE_IMAGE_UNITS`, `MAX_VERTEX_TEXTURE_IMAGE_UNITS` |
+
+Positions and the sheets are read as `highp`. A chip that turns that down to 16 bits would show the holes as steps.
+
+## The list above, done on this branch
+
+This branch goes on from `orchestrator/forge-bunker` at `10913f40`, without a change to `shade.ts`, `lighting-probes.ts` or `light-programs.ts`.
+
+1. **The same faults elsewhere: none found.** The wet floor, light patches, beams, bulbs and dust have programs of their own that never ask for the light in rooms, and keep one set of inputs for life. Glass,
+   gates, wood, samples and models go through `Shade.bind` and are registered. In a software drawing the room was the same to the last pixel after off and on, twice, and with the close-up walls off meanwhile.
+2. **Tests:** `light-again.test.ts` builds each material in the bunker with the light off, on, off and on, and looks for functions that aren't there and inputs nobody hands over. It fails without each of the three mends.
+3. **The switch** "Light that fills rooms" isn't shown in the bunker any more (`room-light-row.ts`). Changing to the old light would have meant loading the page again, for a light that was given up. It is where it was everywhere else.
+4. **Stripes and the line: gone.** Steep edges and the sides of bricks are folded up flat before a picture is laid on them. The thin line was brick seen through a gap of up to 1.6 mm between the under coat and the edge that stands on it.
+5. **Pictures:** the same views again, from this build. The places are in the table above.

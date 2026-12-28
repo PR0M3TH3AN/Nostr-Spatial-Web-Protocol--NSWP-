@@ -70,6 +70,16 @@ it("breaks a wall inside its outline, with a lid as large as the hole", () => {
   }
 });
 
+it("ends a torn edge where the under coat is, with nothing to see between them", () => {
+  for (const d of guardDamage.filter((x) => x.kind === "render")) {
+    const s = damageShape(d), at = new Map<string, number[]>();
+    s.lift.forEach((lift, i) => { if (lift < -.003 && lift > -.016) { const key = [s.flat[2 * i]!, s.flat[2 * i + 1]!].map((n) => Math.round(n * 1e6)).join(); at.set(key, [...(at.get(key) ?? []), lift]); } });
+    const shared = [...at.values()].filter((l) => l.length > 1);
+    expect(shared.length).toBeGreaterThan(50);
+    for (const l of shared) expect(Math.max(...l) - Math.min(...l)).toBeLessThan(1e-6);
+  }
+});
+
 it("keeps the guard room's damage small, and turns it out of its wall", () => {
   const all = damageLists(guardDamage), at = new T.Vector3(), n = new T.Vector3();
   expect((all.index.length + all.lidIndex.length + all.stainIndex.length) / 3).toBeLessThan(20000);
