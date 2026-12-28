@@ -33,8 +33,8 @@ function sheet() {
     return el;
   }});
   const rows = new Map<string,UiAction>();
-  const turn = vi.fn(), reshape = vi.fn();
   let version = 0;
+  const turn = vi.fn(), reshape = vi.fn(() => { version++; });
   paintedControls((id,a)=>rows.set(id,{...a,id:"fg-studio-import-"+id}),{
     inXR:()=>false,painting:()=>false,pointMode:()=>false,vertexSelected:()=>false,
     axis:()=>1,setAxis(){},editVersion:()=>version,yaw:()=>30,turn,
@@ -105,4 +105,18 @@ it("discards typed and dragged deltas if the selected piece changes before relea
   scale.onpointerup!(pointer);
   expect(scale.value).toBe("100");
   expect(reshape).not.toHaveBeenCalled();
+});
+
+it.each([false,true])("accepts Tab from Move by to Scale by only for the same pick (changed: %s)", changed => {
+  const {draw,reshape,pick} = sheet();
+  const [move] = draw("offset"), [scale] = draw("stretch");
+  move.value = "-12";
+  move.oninput!(new Event("input") as InputEvent);
+  move.onblur!({} as FocusEvent);
+  scale.onfocus!({} as FocusEvent);
+  if (changed) pick();
+  scale.value = "120";
+  scale.oninput!(new Event("input") as InputEvent);
+  scale.onkeydown!({key:"Enter",preventDefault(){}} as KeyboardEvent);
+  expect(reshape.mock.calls).toEqual(changed ? [["y",-12,1]] : [["y",-12,1],["y",0,1.2]]);
 });
