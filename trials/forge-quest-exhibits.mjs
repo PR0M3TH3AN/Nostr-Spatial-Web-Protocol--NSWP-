@@ -62,7 +62,9 @@ async function check(ctx, id) {
     await waitRow("fg-tour-return");
     await page.waitForTimeout(800);
     await shot("");
-    if (["cabin", "guard", "lantern"].includes(id)) {
+    // The bunker's light was finished ahead of time and is all there is, so nothing offers to switch it off.
+    if (id === "guard") assert.ok(!await page.evaluate(() => window.__nswpTest.controls.view().sections.some(s => s.items.some(row => row.id === "fg-access-room-light"))), "guard · offers to switch its only light off");
+    if (["cabin", "lantern"].includes(id)) {
       // Use the same actions and getters as the visitor. A preview override
       // can accept every press while silently pinning the value.
       const keys = ["fg-access-room-light"];

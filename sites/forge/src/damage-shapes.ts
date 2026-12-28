@@ -237,7 +237,9 @@ function render(d: Damage): Shape {
   // Above 0 where the top coat is gone, above `second` where the under coat is too.
   const gone = (u: number, v: number) => 1 - Math.hypot(u / w, v / h) ** 1.25 * .92 + .34 * noise(u * 5.2, v * 5.2, seed) + .17 * noise(u * 13, v * 13, seed + 1) + .075 * noise(u * 34, v * 34, seed + 2) - .1 - smooth(.95, 1.2, Math.max(Math.abs(u / w), Math.abs(v / h)));
   const inner = (u: number, v: number) => gone(u, v) - second - .16 * noise(u * 8 + 9, v * 8, seed + 4) - .05 * noise(u * 30, v * 30, seed + 6);
-  const height: Height = (u, v) => (gone(u, v) <= 0 ? 0 : inner(u, v) <= 0 ? -coat - .0016 * noise(u * 70, v * 70, seed + 7) : -brick);
+  /** The rough face of the under coat. What stands on it or ends at it asks here too, or a line of what is behind shows between them. */
+  const under1 = (u: number, v: number) => Math.min(-coat * .6, -coat - .0016 * noise(u * 70, v * 70, seed + 7));
+  const height: Height = (u, v) => (gone(u, v) <= 0 ? 0 : inner(u, v) <= 0 ? under1(u, v) : -brick);
   const b = new Builder(height, .07), step = .017, nu = Math.ceil(2.5 * w / step), nv = Math.ceil(2.5 * h / step);
   type P = { u: number; v: number; g: number; k: number };
   const at = (i: number, j: number): P => { const u = (i - nu / 2) * step + .3 * step * (hash(i, j, seed) - .5), v = (j - nv / 2) * step + .3 * step * (hash(j, i, seed) - .5); return { u, v, g: gone(u, v), k: inner(u, v) }; };
@@ -247,15 +249,15 @@ function render(d: Damage): Shape {
   const torn: [P, P][] = [], bared: [P, P][] = [];
   const rough = (u: number, v: number) => blend(under, fresh, .4 + .4 * noise(u * 40, v * 40, seed + 11));
   /** The torn face between two depths, along the line where `f` is 0. Its foot stands a little further in than its top. */
-  const cliff = (ring: P[], f: (p: P) => number, top: number, foot: (p: P) => number, field: Height, line: [P, P][]) => {
+  const cliff = (ring: P[], f: (p: P) => number, top: (p: P) => number, foot: (p: P, u: number, v: number) => number, field: Height, line: [P, P][]) => {
     const ends = ring.flatMap((p, i) => { const q = ring[(i + 1) % ring.length]!, a = f(p), c = f(q); return (a >= 0) !== (c >= 0) ? [{ p: between(p, q, a / (a - c)), out: a >= 0 }] : []; });
     if (ends.length !== 2) return;
     // Walk so that the open side is on the left.
     const [from, to] = ends[0]!.out ? [ends[0]!.p, ends[1]!.p] : [ends[1]!.p, ends[0]!.p];
     line.push([from, to]);
     const side = (p: P) => { const e = .011, x = field(p.u + e, p.v) - field(p.u - e, p.v), y = field(p.u, p.v + e) - field(p.u, p.v - e), n = Math.hypot(x, y) || 1; return [x / n, y / n] as const; };
-    const make = (p: P, lift: number, inwards: number, k: number) => { const [x, y] = side(p); return b.point(p.u + x * inwards, p.v + y * inwards, lift, shade(blend(fresh, dust, .5), k), looks.broken, 0, [.86 * x, .86 * y, .5]); };
-    b.quad(make(from, top, 0, 1.15), make(from, foot(from), .0028, .8), make(to, foot(to), .0028, .8), make(to, top, 0, 1.15));
+    const make = (p: P, down: boolean) => { const [x, y] = side(p), u = p.u + x * (down ? .0028 : 0), v = p.v + y * (down ? .0028 : 0), k = down ? .8 : 1.15; return b.point(u, v, down ? foot(p, u, v) : top(p), shade(blend(fresh, dust, .5), k), looks.broken, 0, [.86 * x, .86 * y, .5]); };
+    b.quad(make(from, false), make(from, true), make(to, true), make(to, false));
   };
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
     const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
@@ -265,10 +267,10 @@ function render(d: Damage): Shape {
       if (open.length < 3) continue;
       b.lid(open.map((p) => [p.u, p.v] as const));
       const upper = cut(open, (p) => -p.k), lower = cut(open, (p) => p.k);
-      if (upper.length > 2) b.fan(upper.map((p) => b.point(p.u, p.v, Math.min(-coat * .6, -coat - .0016 * noise(p.u * 70, p.v * 70, seed + 7)), rough(p.u, p.v), looks.mortar)));
+      if (upper.length > 2) b.fan(upper.map((p) => b.point(p.u, p.v, under1(p.u, p.v), rough(p.u, p.v), looks.mortar)));
       if (lower.length > 2) b.fan(lower.map((p) => b.point(p.u, p.v, -brick, [1, 1, 1], looks.brick, 0, [0, 0, 1])));
-      cliff(tri, (p) => p.g, 0, (p) => (p.k > 0 ? -brick : -coat), gone, torn);
-      if (open.length > 2) cliff(open, (p) => p.k, -coat, () => -brick, inner, bared);
+      cliff(tri, (p) => p.g, () => 0, (p, u, v) => (p.k > 0 ? -brick : under1(u, v) - .0006), gone, torn);
+      if (open.length > 2) cliff(open, (p) => p.k, (p) => under1(p.u, p.v), () => -brick, inner, bared);
     }
   }
   {
