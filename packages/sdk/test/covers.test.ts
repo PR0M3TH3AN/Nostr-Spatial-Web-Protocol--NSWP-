@@ -3,7 +3,7 @@ import { portAbove, type MenuAbove } from "../src/menu-above.js";
 import { keepMenu } from "../src/menu-keeper.js";
 import { resetSettings } from "../src/settings.js";
 import type { Hud } from "../src/ui/hud.js";
-import { coverMayHaveChanged, edgesCovered } from "../src/ui/bar-cover.js";
+import { coverMayHaveChanged, edgesCovered, onCoverChange, watchCover } from "../src/ui/bar-cover.js";
 import { createControls } from "../src/ui/model.js";
 import { portBelow } from "../src/ui/port-below.js";
 import { keepSheet } from "../src/ui/sheet-box.js";
@@ -228,6 +228,55 @@ describe("a bar that isn't laid out yet", () => {
     coverMayHaveChanged(own);
     await vi.advanceTimersByTimeAsync(100);
     expect(heard).toEqual([0, 74]);
+  });
+
+  it("is told once it is back, though it went and came between two drawn frames and was measured in between", () => {
+    // As a browser does it: at a drawn frame, whatever hasn't the size it was last reported with; at first, none.
+    const drawn: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      last = new Map<{ high: number }, number>();
+      constructor(fn: () => void) {
+        drawn.push(() => {
+          const changed = [...this.last].filter(([part, was]) => part.high !== was);
+          for (const [part] of changed) this.last.set(part, part.high);
+          if (changed.length) fn();
+        });
+      }
+      observe(part: { high: number }) { this.last.set(part, 0); }
+      unobserve(part: { high: number }) { this.last.delete(part); }
+      disconnect() { this.last.clear(); }
+    });
+    try {
+      const frame = () => drawn.forEach((fn) => fn());
+      const [menu, bar] = [{}, { high: 62 }];
+      let told = 0;
+      onCoverChange(menu, () => void told++);
+      const watch = watchCover(menu, [bar as unknown as Element]);
+      frame();
+      frame();
+      expect(told).toBe(1);
+      bar.high = 0;
+      watch.unsized(bar as unknown as Element);
+      bar.high = 62;
+      frame();
+      expect(told).toBe(2);
+      // Away for longer, and measured often: nothing is told until it is back, and then once.
+      bar.high = 0;
+      frame();
+      expect(told).toBe(3);
+      for (let i = 0; i < 5; i++) (watch.unsized(bar as unknown as Element), frame());
+      expect(told).toBe(3);
+      bar.high = 62;
+      frame();
+      frame();
+      expect(told).toBe(4);
+      watch.stop();
+      bar.high = 80;
+      frame();
+      expect(told).toBe(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("is passed on in a world as its client says it, with nothing else changing there", async () => {

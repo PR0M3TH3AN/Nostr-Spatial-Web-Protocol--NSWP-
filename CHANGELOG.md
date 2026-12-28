@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **What the bar covers is told also where it was gone for less than a drawn frame** (`packages/sdk/src/ui/bar-cover.ts`). A menu taken out of the page's
+  layout and put back at once, and measured just then, could go on covering nothing. Nothing to do.
 - **The bar's buttons stay still while you change rooms** (`packages/sdk/src/room-controls.ts`, `presence.ts`). Every button keeps its place and its number
   through any join, also one the page itself begins with `presence.join`. Mic and Chat are dimmed until the room is joined and say so when pressed; only where a
   join fails do they go. New to read: `presence.joining`. Nothing to do for a world.

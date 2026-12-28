@@ -52,7 +52,7 @@ import { escapeDoes, escapeHeld, fullPlace, type FullPlace, fullscreenButton, le
 import { rgb } from "./theme.js";
 import { PIECE_SELECTORS, skinCss, skinnable } from "./skin.js";
 import { addViewCover, viewCovers } from "../view-covers.js";
-import { coverMayHaveChanged, edgesCovered } from "./bar-cover.js";
+import { edgesCovered, watchCover } from "./bar-cover.js";
 import { asPlace, pressedOnPage } from "./as-place.js";
 import { SAYS_LIFT_CARD, saysLift, saysOverPage } from "./says-place.js";
 /** The most of the view's height the lines said over it may be lifted to clear the buttons (ui/says-place.ts). */
@@ -3152,7 +3152,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       // The controls, and not the words about what is pointed at: those come and go as the pointer moves, and a
       // page that moves its picture clear of what is covered would move it every time something was pointed at.
       // One that isn't laid out yet covers nothing, and `coverWatch` says so once it is.
-      return edgesCovered(id.getBoundingClientRect(), bar.getBoundingClientRect(), innerHeight);
+      const [markBox, barBox] = [id.getBoundingClientRect(), bar.getBoundingClientRect()];
+      if (!markBox.width || !markBox.height) coverWatch.unsized(id);
+      if (!barBox.width || !barBox.height) coverWatch.unsized(bar);
+      return edgesCovered(markBox, barBox, innerHeight);
     },
     pressKey,
     setHidden(hidden) {
@@ -3183,7 +3186,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       removeEventListener("focus", onPageFocus);
       removeEventListener("resize", onWindowSize);
       topWatch?.disconnect();
-      coverWatch?.disconnect();
+      coverWatch.stop();
       for (const type of INPUTS) removeEventListener(type, onInput, { capture: true });
       removeEventListener("blur", onBlurKeys);
       if (resized) clearTimeout(resized);
@@ -3215,8 +3218,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     },
   };
   // The bar or the mark laid out, grown or put away, with nothing else changing: whoever passes on what they cover asks again.
-  const coverWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => coverMayHaveChanged(hud));
-  for (const part of [bar, id]) coverWatch?.observe(part);
+  const coverWatch = watchCover(hud, [bar, id]);
   // What the bar covers of the view, at its foot: the kit's own, so what the visitor holds keeps clear of it with nothing
   // for the page to pass (view-covers.ts). What comes and goes over the view (a hint, the words about what is pointed
   // at) is let be.

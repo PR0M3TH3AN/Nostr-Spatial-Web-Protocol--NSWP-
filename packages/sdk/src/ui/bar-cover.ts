@@ -30,3 +30,21 @@ export function onCoverChange(menu: object | null, fn: () => void): () => void {
 export function coverMayHaveChanged(menu: object | null): void {
   for (const fn of [...((menu && coverHearers.get(menu)) || [])]) fn();
 }
+
+/**
+ * Watches the parts a menu's cover is measured from, and says so as one is laid out, grown or put away. A browser reports
+ * a size only at a drawn frame, and only where it isn't the one it reported last. So a part measured without a size, and
+ * back before the next frame, would never be reported, and "covers nothing" would stand: whoever measures one so says it
+ * (`unsized`), and it is watched afresh, which reports it whenever it next has a size.
+ */
+export function watchCover<P extends Element>(menu: object, parts: readonly P[]): { unsized(part: P): void; stop(): void } {
+  const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => coverMayHaveChanged(menu));
+  for (const part of parts) watch?.observe(part);
+  return {
+    unsized(part) {
+      watch?.unobserve(part);
+      watch?.observe(part);
+    },
+    stop: () => watch?.disconnect(),
+  };
+}

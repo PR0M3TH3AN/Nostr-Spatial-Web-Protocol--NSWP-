@@ -150,10 +150,18 @@ try {
     await until(() => controls.cover().bottom === 0);
     host.style.display = "";
     await until(() => controls.cover().bottom === before);
+    const after = controls.cover().bottom;
+    // Out and back between two drawn frames, and measured in between.
+    host.style.display = "none";
+    controls.setCover(hud.cover());
+    const between = controls.cover().bottom;
+    host.style.display = "";
+    await until(() => controls.cover().bottom === before);
     stop();
-    return { before, without, heard, after: controls.cover().bottom, high: innerHeight };
+    return { before, without, heard, after, between, back: controls.cover().bottom, high: innerHeight };
   });
   check("a bar with no size covers nothing, and the page is told what it covers once it has one", laid.before > 20 && laid.before < laid.high / 2 && laid.without === 0 && laid.after === laid.before && !laid.heard.some((n) => n > laid.high / 2), laid);
+  check("and so it is where the bar was gone for less than a drawn frame", laid.between === 0 && laid.back === laid.before, laid);
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();

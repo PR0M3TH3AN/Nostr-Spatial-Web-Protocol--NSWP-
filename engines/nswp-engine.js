@@ -71570,6 +71570,17 @@ void main() {
   function coverMayHaveChanged(menu2) {
     for (const fn of [...menu2 && coverHearers.get(menu2) || []]) fn();
   }
+  function watchCover(menu2, parts4) {
+    const watch2 = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => coverMayHaveChanged(menu2));
+    for (const part of parts4) watch2?.observe(part);
+    return {
+      unsized(part) {
+        watch2?.unobserve(part);
+        watch2?.observe(part);
+      },
+      stop: () => watch2?.disconnect()
+    };
+  }
 
   // packages/sdk/src/menu-keeper.ts
   function keepMenu(controls2, above2, mount) {
@@ -75098,7 +75109,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       cover() {
         if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return { top: 0, bottom: 0, left: 0, right: 0 };
-        return edgesCovered(id2.getBoundingClientRect(), bar.getBoundingClientRect(), innerHeight);
+        const [markBox, barBox] = [id2.getBoundingClientRect(), bar.getBoundingClientRect()];
+        if (!markBox.width || !markBox.height) coverWatch.unsized(id2);
+        if (!barBox.width || !barBox.height) coverWatch.unsized(bar);
+        return edgesCovered(markBox, barBox, innerHeight);
       },
       pressKey,
       setHidden(hidden2) {
@@ -75128,7 +75142,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
         topWatch?.disconnect();
-        coverWatch?.disconnect();
+        coverWatch.stop();
         for (const type of INPUTS2) removeEventListener(type, onInput, { capture: true });
         removeEventListener("blur", onBlurKeys);
         if (resized) clearTimeout(resized);
@@ -75159,8 +75173,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopCover();
       }
     };
-    const coverWatch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => coverMayHaveChanged(hud2));
-    for (const part of [bar, id2]) coverWatch?.observe(part);
+    const coverWatch = watchCover(hud2, [bar, id2]);
     stopCover = addViewCover(() => {
       if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return [];
       const r = bar.getBoundingClientRect();
