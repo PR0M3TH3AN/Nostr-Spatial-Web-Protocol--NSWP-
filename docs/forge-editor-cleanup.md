@@ -23,9 +23,11 @@ files. They were drawn from this code by a program that is not a browser, in a s
 
 - Run on this branch: every Forge test, the type check of the sites, and a build of the Forge.
 - **Not run: any real browser, any phone, any headset, and none of the browser trials.** This machine has no browser it may start.
-- These trials press things that moved or are gone, and are not updated. `trials/forge.mjs` (the `pad-` and `pose` picks, "Turn left 15°"),
-  `trials/forge-release.mjs` (`fg-spawn-left`), `trials/forge-kept-line.mjs` (where the name stands, and that its card opens by itself), and any
-  trial that clicks a tool at the left while its group is folded or a `.build-tabs` tab at a desk.
+- The browser trials that expected the old layout are rewritten for the new one, and **have not been run since**: expect to correct a few places on
+  the screen where they press. `trials/forge-tools.mjs` (new) opens a folded group of tools, a dropdown or a page of a room, and uses the move, scale
+  and rotate toolbar. Changed: `forge.mjs`, `forge-build.mjs`, `forge-hud.mjs`, `forge-kept-line.mjs`, `forge-new-world.mjs`, `forge-one-water.mjs`,
+  `forge-release.mjs`, `forge-draw-pond.mjs`, `forge-sky.mjs`, `forge-taken-down.mjs`, `forge-newer-worlds.mjs`, `forge-play.mjs` and
+  `sites/forge/landscape-trial.mjs`. What they check is the same, except where the owner asked for something else: the save card opens only at a press.
 
 ## What it needs from the other branches
 

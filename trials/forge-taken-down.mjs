@@ -9,6 +9,7 @@ import { eventRef, publicNote } from "../sites/forge/src/cloud.ts";
 import { checked, thumbnail } from "../sites/forge/src/library.ts";
 import { stateRoot, newRecipe } from "../sites/forge/src/voxel/recipe.ts";
 import { prepareParts } from "../sites/forge/src/release.ts";
+import { pressTool } from "./forge-tools.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"), rules = siteRules(dist), origin = "https://forge.bitblocks.network", files = "https://files.example.org";
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
@@ -120,7 +121,7 @@ try {
     await v.page.waitForFunction((n) => window.__nswpTest.state.forge.ready && window.__nswpTest.state.forge.strokes > n, strokes);
     await v.page.waitForTimeout(600);
   };
-  await v.page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click();
+  await pressTool(v.page.getByLabel("Forge workspace"), "Raise");
   await draw();
   const drawn = await v.forge();
   // Signed in while it is open, the next stroke goes to the account's place, and the post with it.
@@ -166,7 +167,7 @@ try {
     if (kind === "desk") {
       // Somebody who builds something here after all can save it.
       await v.page.keyboard.press("Escape");
-      await v.page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click();
+      await pressTool(v.page.getByLabel("Forge workspace"), "Raise");
       await v.page.mouse.move(640, 360);
       await v.page.mouse.down();
       await v.page.mouse.move(700, 380, { steps: 8 });
