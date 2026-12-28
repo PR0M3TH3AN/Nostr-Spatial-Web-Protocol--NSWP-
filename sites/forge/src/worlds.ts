@@ -721,7 +721,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       takeCare();
       void tryDowns();
       readWhole();
-      status = counted = countWords(remote.length, living(rows, marks).filter((r) => !shownThere(r)).length);
+      listedThere = remote.length;
+      status = counted = howMany();
     } else
       status = signer.device
         ? "Device-only pairing. Sign in fully for saves."
@@ -879,13 +880,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner = who, info: Entry = { ...filed.info, ...(over ? { date: Math.max(filed.info.date, over.date + 1), parent: over.event ? over.root : over.parent } : {}) };
     await library().put(info, filed.recipe, false, filed.made);
     check(owner);
+    noteFiled(filed);
+    rows = merge(rows, local());
+    return rows.find((r) => key(r) === key(info)) ?? info;
+  }
+  function noteFiled({ info, front }: Filed) {
     try {
-      near.setItem(localPrefix(owner) + "in-folder", JSON.stringify(withInFolder(inFolder().all, [info.world, info.root, filed.front.sha256, filed.front.at])));
+      near.setItem(localPrefix(who) + "in-folder", JSON.stringify(withInFolder(inFolder().all, [info.world, info.root, front.sha256, front.at])));
     } catch {
       /* Closed storage: it is looked up again. */
     }
-    rows = merge(rows, local());
-    return rows.find((r) => key(r) === key(info)) ?? info;
   }
   /** The worlds of the folder: when each was last saved there. One that no list has, on this device or in the account, comes to My Worlds. */
   async function lookInFiles() {
@@ -901,7 +905,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         try {
           const front = await its.newest(world), filed = front && await its.open(front);
           if (owner !== who) return;
-          if (filed && !rows.some((r) => r.world === world)) await takeIn(filed), c.add();
+          if (filed && !rows.some((r) => r.world === world)) {
+            await takeIn(filed);
+            if (status === counted) status = counted = howMany();
+            else counted = howMany();
+            display();
+          }
         } catch (e) {
           if (owner !== who) return;
           console.warn("Forge: a world in their own files couldn't be read.", e);
@@ -1000,7 +1009,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     heedSides();
     turned();
     // The account goes on from this one, too: its other devices open it from now on.
-    if (over) await save(); else void compare();
+    if (over) await save(); else {
+      // Their folder's is the one, and has no save of its own in the list: it is the first in it from here on.
+      const row = rows.find((r) => r.world === pair.world && r.root === mine);
+      if (row && !row.event && !isNewest(row) && (filedApart.has(pair.world) || inFolder().all.some(([world]) => world === pair.world))) {
+        const owner = who, lib = library(), doc = await lib.get(row).catch(() => undefined);
+        if (doc && owner === who) {
+          const first = { ...row, date: Date.now() };
+          await lib.put(first, doc.recipe, false, doc.made);
+          check(owner);
+          rows = merge(rows, local());
+          if (active && key(active) === key(first)) active = first;
+        }
+      }
+      void compare();
+    }
     say(goingOnWords(name, asideOnlyHere(pairOf(pair.world)), asideOnlyHere(pairOf(pair.world)) && !pair.edits));
   }
   /** This device's own version is the one put aside, and the account never had it. */
@@ -1063,6 +1086,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await lib.put(info, recipe, false, made);
       unsent(owner).draft(row.world, root);
       if (!still()) return;
+      if (theirs?.info.root === root) noteFiled(theirs);
       rows = merge(rows, local());
       sides.set(row.world, { there: row.root, names: got.names });
       if (had?.there !== row.root || had.here !== root) keepPair({ world: row.world, here: root, there: row.root, on: "there", edits: true });
@@ -1252,6 +1276,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   /** How many worlds there are, as last said. It isn't said over a question. */
   let counted = "";
+  /** How many versions there are in the account, in its list or in their own folder, and how many are here alone. */
+  const howMany = () => countWords(listedThere + rows.filter((r) => !r.event && isFiled(r)).length, living(rows, marks).filter((r) => !shownThere(r)).length);
+  let listedThere = 0;
   /** The rows whose file this device doesn't have any more, or not whole. */
   const lost = new Set<string>();
   /** What this device has of a version, at a glance: opening it checks the rest. "unread": its storage says nothing just now. */
@@ -2542,7 +2569,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (wait) say("Newer changes from another device came in. They open when you are back in the editor.");
       return wait;
     })) return load(async () => ({ ...got, info: filed?.info ?? row }));
-    if (!still()) return;
+    // Two sides, as the opening found: it is said already, and the choice is there or on its way.
+    if (!still() || (filed?.apart && shut.has(row.world))) return;
     shut.set(row.world, got.shut ?? "This world has newer changes from another device. Open it again to see them. Save As keeps yours as a world of its own.");
     say(shut.get(row.world)!);
     if (got.apart) void findOther(row, shown);
