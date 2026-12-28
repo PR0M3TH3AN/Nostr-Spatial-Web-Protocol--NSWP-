@@ -5,7 +5,7 @@ import {elevationControls} from "./elevation-controls.js";
 import {ElevationDraft} from "./elevation-draft.js";
 import {ElevationPreview} from "./elevation-preview.js";
 import {identityCurve} from "./voxel/elevation-curve.js";
-import {sliderStep} from "./slider-steps.js";
+import {sliderStep,sliderText} from "./slider-steps.js";
 
 type Add=(action:UiAction)=>void;
 export function seaControls(add:Add,prefix:string,hidden:()=>boolean,get:()=>number|undefined,set:(level?:number)=>void,scope:()=>unknown=()=>"") {
@@ -18,6 +18,7 @@ export function seaControls(add:Add,prefix:string,hidden:()=>boolean,get:()=>num
     }});
   const id=prefix+"-water";
   sliderStep.set(id,10);
+  sliderText.set(id,v=>(v-800)/100+" m");
   add({id,kind:"slider",label:"Sea level",hidden:()=>hidden()||get()===undefined,
     slider:{max:()=>3200,value:()=>800+Math.round((get()??0)/10),text:()=>(get()??0)/1000+" m"},
     act(v){if(v&&Number.isFinite(+v))set(10*(Math.min(3200,Math.max(0,Math.round(+v)))-800));}});

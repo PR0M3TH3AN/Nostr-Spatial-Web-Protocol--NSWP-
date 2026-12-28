@@ -13,6 +13,7 @@ show these kinds of tedious and pointless buttons in any menu that can be easily
 | World and Studio switch, quiet name, left column | The switch is in the top bar. The world's name and where it is kept stand beside it in small print. The card opens only when pressed, and a bright button appears only when something went wrong. The tools are one left-aligned column with folding groups. Particles is one of them. | `src/tool-rail.ts` (new), `toolbar.ts`, `kept-bar.ts`, `workspace.ts`, `tool-icons.ts`, `panel-layout.ts` | `test/build-panels.test.ts`, `kept-bar.test.ts` |
 | Build panels | Wall, Room, Floor and Path each show one or two values to drag or type. "Size and angle", "Material" and "Drawing aids" are closed dropdowns. A chosen room opens in the same place, with its doors, finishes and roof in dropdowns, instead of the wide panel along the bottom. | `src/piece-panel.ts` (new), `build-panel.ts`, `inspector.ts`, `tools.ts` | `test/build-panels.test.ts` |
 | Full-size panel | A frame that any editor can use: preview left, settings right, one at a time, Escape closes. `section()` makes a closed dropdown. The Build panels use `section()`. | `src/full-panel.ts` (new), `toolbar.ts` | `test/build-panels.test.ts` |
+| Numbers in place of slider arrows | Every slider in the Forge's menus has its number beside its name, to type in, and no arrows. In a headset one box after the track opens the number keys. The arrow keys still step a slider at a desk, with Shift by the smallest step. The river brush's Widen and Narrow buttons are gone too: the Radius slider does the same. `stepped()` and `withStepRows()` became `sliderRow()` and `withTypedRows()`. | `src/slider-steps.ts`, `inspector.ts`, `material-panel.ts`, `elevation-controls.ts`, `elevation-tools.ts`, `new-world.ts`, `new-world-panel.ts`, `world-panel.ts`, `build-panel.ts`, `plant-panel.ts`, `arm-workspace.ts`, `worlds-sheet.ts`, `press-beside.ts`, `tools.ts`, `appearance-tools.ts`, `wrist.ts` | `test/slider-steps.test.ts`, `press-beside.test.ts`, `studio-repeat.test.ts` |
 | Try it | `sh sites/forge/try-editor.sh` builds this folder and opens it at http://localhost:4390. | `try-editor.sh` (new) | run once here, page served |
 
 Pictures, today beside new: `forge-ui/1-editor-today-and-new.png`, `2-build-panels.png` and `3-left-panel-and-save-notice.png` in the project's
@@ -38,6 +39,7 @@ files. They were drawn from this code by a program that is not a browser, in a s
 
 ## Left as it is
 
-- The sliders of the other tools keep their small arrows at both ends. The Build panels have none.
+- Studio's own number fields and its "Model −10%" and "+10%" buttons are the Studio branch's to change. Sliders that a branch draws through
+  `inspector.ts` get the number by themselves.
 - Light, Plant, Water and the other tools keep their panels. Only their "Transform" and "Materials" parts became dropdowns.
 - On a phone a chosen room keeps its tabs.

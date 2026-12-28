@@ -8,7 +8,7 @@ import { foldHeadings } from "./full-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
 import { heldPress } from "./held-press.js";
 import { previewSky } from "./sky-controls.js";
-import { isStepRow, sliderStep, sliderText, stepped } from "./slider-steps.js";
+import { isExactRow, showing, sliderRow, sliderStep, sliderStyle } from "./slider-steps.js";
 import { materialStyles, organizeMaterial } from "./material-panel.js";
 import { palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { influence } from "./voxel/field.js";
@@ -102,7 +102,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    }
  }
  `;
-  style.textContent += materialStyles + commentLook + plantStyle + buildStyle + studioStyle + panelLayout + pieceStyle;
+  style.textContent += materialStyles + commentLook + plantStyle + buildStyle + studioStyle + panelLayout + sliderStyle + pieceStyle;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -212,29 +212,23 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     };
     draw(f.profile.core);
     function slider(key:"core"|"height"|"noise"|"scale", name:string, min:number,max:number,step:number) {
-      const input = document.createElement("input"), label=document.createElement("label"), out=document.createElement("output");
+      const input = document.createElement("input"), label=document.createElement("label");
       label.textContent=name;
-      label.htmlFor=input.id="brush-"+key;
+      label.htmlFor=input.id=input.dataset.id="brush-"+key;
       input.type="range";
       input.min=String(min); input.max=String(max); input.step=String(step);
       input.value=String(f.profile[key]);
       input.setAttribute("aria-label",name);
-      const preview = () => {
-        const v = input.valueAsNumber;
-        out.value = key==="scale" ? f.brushFeature(v)/1000+" m" : key==="height" ? v/1000+" m" : v+"%";
-        input.setAttribute("aria-valuetext",out.value);
-        if (key==="core") draw(v);
-      };
-      input.oninput=preview;
+      if (key==="core") input.addEventListener("input",()=>draw(input.valueAsNumber));
       input.onchange=()=>{
         f.profile[key]=input.valueAsNumber;
         f.note();
         c.add();
       };
-      input.onblur=()=>queueMicrotask(update);
-      preview();
-      label.append(out);
-      box.append(label,stepped(input,name));
+      const row=sliderRow({label,range:input,name,
+        show:v=>key==="scale" ? f.brushFeature(v)/1000+" m" : key==="height" ? v/1000+" m" : v+"%"});
+      row.el.addEventListener("focusout",()=>queueMicrotask(update));
+      box.append(row.el);
     }
     slider("core","Inner radius",0,85,5);
     if (f.mode!=="smooth" && f.curve!=="level") {
@@ -347,7 +341,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       // The brush profile editor under the curve row already has these four.
       if (compact && f.panel === "terrain" && /^fg-tune-(core|height|noise|scale)$/.test(id)) continue;
       if (!plants && browsing && /^fg-(?:plant-(?:climate|wind-|season-|group-|pick|studio)|range-plant|size-terrain)/.test(id)) continue;
-      if (isStepRow(id) || id.startsWith("fg-grip-")) continue;
+      if (isExactRow(id) || id.startsWith("fg-grip-")) continue;
       // Its own button stands beside Undo on every screen.
       if (id === "forge-delete" || /^fg-(build|lighting)-delete$/.test(id)) continue;
       if (wide.matches && /^(fg-explore|forge-(view|walk|reference|fit|undo|redo)|fg-newer|fg-continue.*|fg-blank)$/.test(id)) continue;
@@ -418,48 +412,36 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         }
         if (row.kind === "slider" && row.slider) {
           const label=document.createElement("label"), control=document.createElement("input");
-          label.textContent=row.label;
+          const sample=row.id==="fg-hud-preview", name=sample?"Sample":row.label;
+          label.textContent=name;
+          label.htmlFor=control.id=row.id;
           control.type="range";
           control.min="0";control.max=String(row.slider.max());control.value=String(row.slider.value());
-          control.dataset.id=row.id;control.setAttribute("aria-label","Preview value");control.style.width="100%";
+          control.dataset.id=row.id;control.setAttribute("aria-label",sample?"Preview value":name);
           control.style.accentColor="#eeeeee";control.style.cursor="ew-resize";
-          control.oninput=()=>{ c.run(row.id,control.value); label.textContent="Sample · "+control.value+"%" };
-          control.onchange=()=>{control.blur();update()};
-          const preview=sliderText.get(row.id);
-          if(preview||/^fg-(hud-rule|hud-talk|fx|studio|wave|day|tune|mat|slope|range|decal|size|water|plant|road)-/.test(row.id)){
-            const suffix=row.slider.text?.()??"";
-            const clock=suffix.includes(":");
-            const unit=row.id.startsWith("fg-road-")?.1:row.id==='fg-decal-size'?100:row.id.startsWith('fg-range-')?.25:1;
-            const delta=clock?0:parseFloat(suffix)-row.slider.value()*unit;
-            label.textContent=row.label+" · "+suffix;
-            control.setAttribute("aria-label",row.label);
-            control.oninput=()=>{
-              if(preview){label.textContent=row.label+" · "+preview(Number(control.value));return;}
-              const n=Number((Number(control.value)*unit+delta).toFixed(4));
-              label.textContent=row.label+" · "+(clock?String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0"):n+suffix.replace(/^-?\d+(\.\d+)?/,""));
-            };
-            const live=row.id.startsWith("fg-range-")||row.id==="fg-road-width"||row.id==="fg-fx-scrub";
-            if (row.id.startsWith("fg-day-")) {
-              control.setAttribute("aria-valuetext", suffix);
-              if (clock) {
-                const stops = clockStops.map(([at, color]) => color + " " + at * 100 + "%");
-                control.style.background = "linear-gradient(to right," + stops.join() + ") center / 100% 7px no-repeat";
-              }
-              control.addEventListener("input", () => {
-                control.setAttribute("aria-valuetext", label.textContent ?? "");
-                if (!f.view.active || !f.ready) return;
-                const b = f.blockout;
-                const preview = previewSky(b.state, row.id, Number(control.value));
-                if (!preview) return;
-                previewingSky = true;
-                b.atmosphere.apply(preview, b.water.sky, b.water.sunlight);
-              });
-              control.onblur = control.onpointercancel = restoreSky;
+          const show=showing(row.id,row.slider);
+          const box=sliderRow({label,range:control,name,show,step:sliderStep.get(row.id)});
+          const live=sample||row.id.startsWith("fg-range-")||row.id==="fg-road-width"||row.id==="fg-fx-scrub";
+          if (row.id.startsWith("fg-day-")) {
+            if (row.id==="fg-day-time") {
+              const stops = clockStops.map(([at, color]) => color + " " + at * 100 + "%");
+              control.style.background = "linear-gradient(to right," + stops.join() + ") center / 100% 7px no-repeat";
             }
-            control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
-            control.onchange=()=>{control.blur();if(!live)c.run(row.id,control.value);update()};
+            control.addEventListener("input", () => {
+              if (!f.view.active || !f.ready) return;
+              const b = f.blockout;
+              const preview = previewSky(b.state, row.id, Number(control.value));
+              if (!preview) return;
+              previewingSky = true;
+              b.atmosphere.apply(preview, b.water.sky, b.water.sunlight);
+            });
+            control.onblur = control.onpointercancel = restoreSky;
           }
-          main.append(label,stepped(control,row.label,sliderStep.get(row.id)));
+          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
+          control.onchange=()=>{if(!live)c.run(row.id,control.value);update()};
+          // While a number is being typed the panel stands still. It is drawn again once that is done.
+          box.el.addEventListener("focusout",()=>queueMicrotask(update));
+          main.append(box.el);
           continue;
         }
         if (row.kind === "field") {
@@ -668,7 +650,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       !(
         root.activeElement instanceof HTMLInputElement &&
         !root.activeElement.id.startsWith("fg-elevation-") &&
-        !(root.activeElement.type === "range" && root.activeElement.closest(".pp")) &&
+        !(root.activeElement.type === "range" && root.activeElement.closest(".pp,.slider-row")) &&
         !root.activeElement.closest(".studio-number") &&
         root.activeElement.value &&
         previous === panelKey()

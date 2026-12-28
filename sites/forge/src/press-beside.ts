@@ -4,7 +4,7 @@
 // Whatever isn't named takes only a press on itself: what saves, publishes, sends, shares, signs, deletes, imports,
 // opens another world in place of this one, starts a test, or leads away.
 import type { UiAction } from "nswp-sdk/ui";
-import { STEP_DOWN, STEP_UP } from "./slider-steps.js";
+import { EXACT_ROW } from "./slider-steps.js";
 
 /** Families of rows, by how their id begins. What of them takes something away or hands it over is in `EXACT`. */
 const BESIDE = new RegExp("^(?:" + [
@@ -43,8 +43,8 @@ const STILL = new Set(["arm-clear", "fg-form-reset", "fg-road-apply", "fg-room-w
 
 /** Whether a press just beside this row may count as a press on it. */
 export function pressBeside(id: string): boolean {
-  // A slider's step arrows go with nothing but their value, and the other arrow puts it back.
-  if (id.endsWith(STEP_DOWN) || id.endsWith(STEP_UP)) return true;
+  // The box beside a slider only opens the number keys.
+  if (id.endsWith(EXACT_ROW)) return true;
   return STILL.has(id) || (BESIDE.test(id) && !EXACT.test(id));
 }
 

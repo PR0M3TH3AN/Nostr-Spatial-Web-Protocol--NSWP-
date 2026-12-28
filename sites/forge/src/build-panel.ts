@@ -38,7 +38,6 @@ export const buildStyle = `
  .build-plan canvas{width:100%;height:auto;display:block;background:#141b20;cursor:pointer}
  .build-plan button{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;min-height:0;padding:0;opacity:0}
  .build-plan button:focus-visible,.build-plan button:hover{opacity:.45}
- :host([data-build]) .slider-steps input,:host([data-side]) .slider-steps input{padding:0}
  .folds .fold{display:flex;align-items:center;width:100%;min-height:34px;margin:0;padding:0 4px;border-top:1px solid #3a3a3a;border-radius:0;background:transparent;font-size:13px;font-weight:560;color:#e6e6e6;text-align:left}
  .folds .fold:hover{background:#2e2e2e}
  .folds .fold::after{content:"";flex:none;width:6px;height:6px;margin:0 4px 0 auto;border:solid #a9a9a9;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
@@ -236,8 +235,8 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
     grid(middle,named(/^fg-room-wall-existing-/),"build-three");
     for(const key of ["width","height"]){
-      const field=main.querySelector('[data-id="fg-room-wall-door-'+key+'"]')?.closest(".slider-steps");
-      if(field?.previousElementSibling)middle.append(field.previousElementSibling,field);
+      const field=main.querySelector('[data-id="fg-room-wall-door-'+key+'"]')?.closest(".slider-row");
+      if(field)middle.append(field);
     }
     middle.append(...named(/^fg-room-wall-door-reset$/));
     grid(middle,named(/^fg-skin-color-/));

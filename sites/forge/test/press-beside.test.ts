@@ -24,8 +24,8 @@ it("takes only a press on the row itself where something is saved, sent, taken a
     team-leave back-to-forge open-in-forge fg-open-comparison forge-something-new`)).toEqual([]);
 });
 
-it("gives both step arrows of any slider one", () => {
-  expect(beside("fg-anything-step-down fg-anything-step-up")).toEqual([]);
+it("gives the box that opens the number keys one, beside any slider", () => {
+  expect(beside("fg-anything-exact")).toEqual([]);
 });
 
 it("marks the row itself, keeps what a row says, and leaves a warning alone", () => {

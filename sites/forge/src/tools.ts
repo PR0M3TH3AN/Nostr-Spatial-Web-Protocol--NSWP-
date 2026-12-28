@@ -53,7 +53,7 @@ import { resize } from "./voxel/joints.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import {largeLimits} from "./regional-budget.js";
-import { sliderStep, withStepRows } from "./slider-steps.js";
+import { sliderStep, sliderText, withTypedRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
@@ -1002,8 +1002,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-water-remove",label:"Remove rock",tone:"warn",hidden:()=>!selectedRock(),act:()=>applyRiver("remove")});
   environment.slider("fg-water-depth","Bed depth",()=>b.tool!=="land"||!(b.layer==="pond"||b.layer==="river"&&b.riverMode==="channel"),
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
-  for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive||river()&&b.riverMode==="rock",
-    label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
   if(landscapeWriter.open)land("outcrop","Paint outcrops");
   const noStone=()=>!landscapeWriter.open||b.tool!=="land"||b.layer!=="outcrop";
   add({id:"fg-outcrop-style",label:()=>"Stone · "+b.formation.stone,hidden:noStone,
@@ -1156,6 +1154,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;
+    if(min)sliderText.set("fg-decal-"+key,v=>min+v*step+" mm");
     add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",
       slider:{value:()=>(stamp[key]-min)/step,max:()=>max,text:()=>stamp[key]+(min?" mm":"°")},
       act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
@@ -1292,7 +1291,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         ...row, section: "forge", hidden: () => f.panel !== "studio" || !!row.hidden?.(),
       }));
       f.bench = bench;
-      c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
+      c.add(...withTypedRows(f.wrist.rows(...controls), () => f.inXR));
     } catch {
       f.closeStudio();
       f.warning("Couldn’t open Studio. Try again.");
@@ -1313,6 +1312,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.
   c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));
-  c.add(...withStepRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
+  c.add(...withTypedRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
     ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }
