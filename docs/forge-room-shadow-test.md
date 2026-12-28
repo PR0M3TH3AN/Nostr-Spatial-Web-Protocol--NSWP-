@@ -1,5 +1,7 @@
 # Baked lamp shadows in the guard room: a test
 
+> 28 December 2026: overtaken by [light finished ahead of time](forge-place-light.md). What this page tells of is now at `?tour=guard&light=old`.
+
 The first try, below, bakes shadows from boxes. What came of it is **New shadows** right here. Compare it with
 
     sh trials/forge-new-shadows.sh
