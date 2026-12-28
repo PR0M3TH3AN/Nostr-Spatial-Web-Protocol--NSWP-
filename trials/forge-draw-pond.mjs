@@ -4,6 +4,7 @@
 // About a minute and a half. Sealed: every host but Forge is refused.
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
+import { pressTool } from "./forge-tools.mjs";
 const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
 const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network";
 const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
@@ -63,7 +64,7 @@ try {
   // Where a place on the ground is in the picture.
   const spot = ([x, z]) => ev(([x, z]) => { const f = window.__forge.it(), V = f.camera.position.constructor, y = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000, v = f.group.localToWorld(new V(x, y, z)).project(f.camera), c = document.querySelector("canvas").getBoundingClientRect(); return [c.left + (v.x + 1) / 2 * c.width, c.top + (1 - v.y) / 2 * c.height]; }, [x, z]);
   const draw = async (line, during) => { await page.mouse.move(...await spot(line[0])); await page.mouse.down(); for (const p of line.slice(1)) { await page.mouse.move(...await spot(p), { steps: 3 }); await page.waitForTimeout(40); } await during?.(); await page.mouse.up(); await page.waitForTimeout(400); await d.settled(); await page.waitForTimeout(1500); };
-  await page.getByLabel("Forge workspace").locator('[data-tool="Water"]').click(); await page.waitForTimeout(400);
+  await pressTool(page.getByLabel("Forge workspace"), "Water"); await page.waitForTimeout(400);
   await page.getByLabel("Forge inspector", { exact: true }).locator('[data-id="fg-land-pond"]').first().click({ timeout: 8000 }); await d.settled();
   const rows = await d.rows(), row = (id) => rows.find((r) => r.id === id);
   check("the outline comes first and is chosen, the brush second", row("fg-water-outline")?.label === "Draw the outline" && row("fg-water-outline").on === true && row("fg-water-brush")?.label === "Brush" && row("fg-water-brush").on === false && rows.indexOf(row("fg-water-outline")) < rows.indexOf(row("fg-water-brush")), rows.slice(0, 12));

@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+import { pressTool } from "./forge-tools.mjs";
 
 const [folder, output, device] = process.argv.slice(2);
 assert.ok(folder && output && ["desk", "headset"].includes(device), "Supply dist, out and desk or headset");
@@ -82,7 +83,7 @@ try {
     await page.evaluate(() => window.__forge.freezeBudget(true));
     await press("arm-sky");
   } else {
-    await page.getByLabel("Forge workspace", { exact: true }).locator('[data-tool="Sky"]').click();
+    await pressTool(page.getByLabel("Forge workspace", { exact: true }), "Sky");
   }
   // Exercise the actual row twice. A second press must still be available on the wrist.
   for (const on of [false, true]) {

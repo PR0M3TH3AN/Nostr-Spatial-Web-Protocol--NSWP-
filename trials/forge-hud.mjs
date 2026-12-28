@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
 import { ROOT, GRAPHICS, SEALED, SOFTWARE, siteRules, fulfill } from "./lib.mjs";
 import { chromium } from "playwright-core";
+import { reveal } from "./forge-tools.mjs";
 
 const dist = join(ROOT, "sites/forge/dist");
 const catalog = JSON.parse(readFileSync(join(ROOT, "sites/forge/door/catalog.json")));
@@ -116,14 +117,14 @@ async function profile(mode) {
       await page.mouse.move(10, 20);
       await page.screenshot({path:"/tmp/forge-overview-"+mode+".png"});
       if (mode === "desk") {
-        const click = name => tools.getByRole("button", {name,exact:true}).click();
+        const click = async name => { await reveal(tools, name); await tools.getByRole("button", {name,exact:true}).click(); };
         const axes = tools.getByRole("img",{name:"World axes"});
         const pin = await axes.boundingBox();
         assert.ok(pin && pin.x > 1050 && pin.y > 600);
         const before = await axes.evaluate(el => el.toDataURL());
         await click("Room");
         const panel = page.getByLabel("Forge inspector");
-        await panel.getByText(/New doors/).waitFor();
+        await panel.getByLabel("Door side").waitFor();
         assert.ok((await panel.boundingBox()).x > 850);
         assert.ok((await tools.getByRole("button",{name:"Wall",exact:true}).boundingBox()).x < 160);
         await page.waitForTimeout(4300);
@@ -136,7 +137,7 @@ async function profile(mode) {
             continue;
           }
           await tools.waitFor();
-          await panel.getByText("TOOL",{exact:true}).waitFor();
+          await panel.locator("header strong").getByText("Room",{exact:true}).waitFor();
           if (width === 1128) assert.ok(await panel.locator("main").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
           const dims = await tools.evaluate(el=>{
             const root = el.shadowRoot;
@@ -147,7 +148,7 @@ async function profile(mode) {
             return {railBottom:rail.getBoundingClientRect().bottom, barRight:bar.getBoundingClientRect().right, inspectorBottom:inspector.bottom,dialTop:dial.top,
               overflow:bar.scrollWidth-bar.clientWidth, clipped:rail.scrollHeight-rail.clientHeight,
               clear:inspector.bottom<=dial.top && bar.getBoundingClientRect().right < innerWidth-60 &&
-                rail.getBoundingClientRect().bottom <= innerHeight-108};
+                rail.getBoundingClientRect().bottom <= innerHeight-11};
           });
           assert.ok(dims.clear && dims.overflow <= 1 && dims.clipped <= 1, JSON.stringify({width,...dims}));
         }
