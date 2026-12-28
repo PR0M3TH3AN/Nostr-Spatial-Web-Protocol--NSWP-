@@ -239,8 +239,9 @@ export class Forge {
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
   studioShell=false;
-  /** Opens the particle editor, once there is one. */
-  openParticles?:()=>void;
+  /** The particle editor (particle-tool.ts), and what opens it, on one effect if that is given. Only in a build with --particles. */
+  particles?: import("./particle-tool.js").ParticleTool;
+  openParticles?:(effect?:import("./effect-editor.js").Key)=>void;
   /** The full-size panel over the view, if one is open (full-panel.ts). */
   fullPanel?:{close():void};
   bench?: import("./studio-bench.js").Workbench &
@@ -309,6 +310,7 @@ export class Forge {
   updateEffects(dt:number){
     this.builder?.update(dt);
     this.guest?.update();
+    if(this.particles?.frame(dt))return;
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     const rooms=this.blockout.coatings.shade.rooms;
     if(!rooms.reflections)this.fx.probe.endRoom();
@@ -446,7 +448,7 @@ export class Forge {
   readonly elevation:ElevationEditor;
   readonly wrist = new Wrist(this);
   readonly pen = new CommentPen(this, () => this.kit.controls.add(), text => this.kit.controls.say(text));
-  panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" = "terrain";
+  panel: "studio" | "comments" | "hud" | "team" | "visit" | "entities" | "build" | "lighting" | "terrain" | "nature" | "kits" | "particles" = "terrain";
   private covers?: GrassCovers;
   get coverPreview() {
     return this.covers ??= new GrassCovers(this,full=>{

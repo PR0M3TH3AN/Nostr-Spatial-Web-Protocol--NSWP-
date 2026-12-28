@@ -7,6 +7,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import {woodlandSounds,voices} from "./wind-settings.js";
 import {mineralColors,highland} from "./geology.js";
+import { withOwn } from "./effect-editor.js";
 import {cliffAngle, collections, decodeKit, encodeKit, original, type Collection } from "./catalog.js";
 import { connected } from "./voxel/frame.js";
 import type { Studio } from "./voxel/studio.js";
@@ -87,15 +88,16 @@ export function library(f: Forge, c: WorldKit["controls"], add: (row: UiAction) 
   add({
     id: "fg-kit-apply", label: () => "Paint world · " + chosen.name, icon: "panel", tone: "primary",
     act: () => change(s => {
-      if (chosen === collections[0]) delete s.paint;
-      else s.paint = structuredClone(chosen.paint);
+      const effects = withOwn(structuredClone(chosen.paint.effects), s.paint?.effects);
+      if (chosen === collections[0] && !effects) delete s.paint;
+      else s.paint = { ...structuredClone(chosen.paint), ...(effects ? { effects } : {}) };
       if(chosen.paint.geology||chosen.paint.finishes?.grass||chosen.paint.finishes?.soil||chosen.paint.finishes?.rock||
          (["sand","accent","shore","bed"] as const).some(k=>chosen.paint.finishes?.[k]?.layers))s.surface="natural";
       b.softness=undefined;
     }),
   });
   add({id:"fg-kit-effects",label:()=>"Use effects · "+chosen.name,
-    act:()=>change(s=>{const p=s.paint??original;s.paint={...p,effects:structuredClone(chosen.paint.effects)};})});
+    act:()=>change(s=>{const p=s.paint??original;s.paint={...p,effects:withOwn(structuredClone(chosen.paint.effects),p.effects)};})});
   add({id:"fg-kit-weather",hidden:()=>!chosen.climate,label:"Use weather",
     act:()=>change(s=>{s.climate=structuredClone(chosen.climate)})});
   add({

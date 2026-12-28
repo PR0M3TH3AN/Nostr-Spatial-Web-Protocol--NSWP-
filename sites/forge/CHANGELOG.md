@@ -2,6 +2,7 @@
 
 ## Next
 
+- **A particle editor, still switched off.** The Forge now opens, draws and keeps worlds with effects of their own (world format 48). The large panel to make them comes with a later release: the effect plays on the left, and everything it is made of stands on the right. Older worlds and their fires look and save as they did.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
   - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
   - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.

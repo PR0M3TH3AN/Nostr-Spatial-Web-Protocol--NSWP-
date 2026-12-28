@@ -17,6 +17,7 @@ export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeB
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { needsStudio35 } from "../studio-assets.js";
+import { editedEffects } from "../fx-data.js";
 import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
@@ -66,13 +67,17 @@ export { SCHEMA } from "./strokes.js";
  *  36: ground materials by slope and height (`layers` in the paint and in a painted area).
  *  46: strokes as coarse as the ground was drawn (strokes.ts `coarse`): a lift for narrower brushes and for Erode, 2026-12-28.
  *      Read, kept and drawn; no tool here makes one yet. A Smooth that coarse isn't among them: it gets a number of its own.
+ *  48: a world's own effects (`effects.own`, `own` on a placement), effects of more than one layer, and the settings that used
+ *      to be fixed in the fire (effect-fields.ts), 2026-12-28.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 47, so that saying 46 never hides one of them.
-export const FORMAT = 46;
-const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
+// of them holds something this editor doesn't know, and 47 is another branch's. New features go on from the highest here, so that
+// the number a world says never hides one of them.
+export const FORMAT = 48;
+const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 47 || format > FORMAT;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(editedEffects(studio?.paint?.effects)||studio?.effects?.some(e=>e.own!==undefined))return 48;
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
   if(studio?.models?.some(needsStudio35))return 35;

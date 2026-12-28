@@ -58,6 +58,8 @@ import { TerrainEditor } from "./terrain-editor.js";
 import { terrainRows } from "./terrain-rows.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, sliderText, withTypedRows } from "./slider-steps.js";
+import { particleTools } from "./particle-tool.js";
+import { particleEditor } from "./particle-switch.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
@@ -1170,6 +1172,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   section = "entities";
   zoneTools(f,c,add,change);
   effectTools(f,c,add,change);
+  if (particleEditor.open) particleTools(f,kit,add,change);
   const stamp=f.stickers, noDecal=()=>b.tool!=="decal";
   add({id:"fg-decal",label:"Surface decals",on:()=>!noDecal(),act:()=>f.setMode("off",noDecal()?"decal":null)});
   add({id:"fg-decal-kind",label:()=>"Design · "+stamp.kind,hidden:noDecal,

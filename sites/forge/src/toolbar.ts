@@ -17,6 +17,7 @@ import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { terrainPanel } from "./terrain-panel.js";
 import { buildingBar } from "./building-bar.js";
+import { particlePanel } from "./particle-panel.js";
 import { worldPanel } from "./world-panel.js";
 import { whole } from "./day-names.js";
 import { keptBar, keptStyle } from "./kept-bar.js";
@@ -59,6 +60,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   f.openWorlds=()=>{sheet.dismiss();terrain?.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   f.worldsShown = () => worlds.shown;
+  const particles = f.particles && particlePanel(f.particles,f);
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -545,13 +547,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (f.studioShell) sheet.dismiss(); else queueMicrotask(() => sheet.open());
   }, () => f.panel === "studio");
   studio.title = "Work on a model";
-  const particles = button("Particles", () => {
+  const effects = button("Particles", () => {
     if (f.openParticles) { sheet.dismiss(); return f.openParticles(); }
     f.panel = "entities";
     c.run("fg-fx");
     sheet.open(true);
-  }, () => f.blockout.tool === "effect");
-  particles.title = "Fire, smoke and other particle effects";
+  }, () => !!f.particles?.shown || f.blockout.tool === "effect");
+  effects.title = "Fire, smoke and other particle effects";
   const kits = button("Kits", () => {
     c.run("fg-tab-kits");
     sheet.open();
@@ -730,6 +732,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();
+    particles?.update();
     // Its place is the inspector's, so whichever was opened last has it.
     const layering = !!terrain?.update(covered || greeting || browsing || f.exploring || f.inXR || inspecting || !!f.bench?.active || !!f.fullPanel);
     const hidden = covered || greeting || ((browsing || inspecting || layering || !!f.fullPanel) && !wide.matches);
@@ -738,7 +741,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;
     }
-    const panel = !wide.matches && (browsing || inspecting || layering);
+    const panel = !wide.matches && (browsing || inspecting || layering || !!f.fullPanel);
     if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !expanded && !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
@@ -827,7 +830,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    world.hidden = studio.hidden = particles.hidden = !wide.matches;
+    world.hidden = studio.hidden = effects.hidden = !wide.matches;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
     direction.hidden = !f.shapingGround;

@@ -60,6 +60,8 @@ export function transformPlant(plants:Plant[],p:Plant,op:Operation,v:number){
 
 export function effectAxes(p:Site){
   if(p.kind==="Cable" && (p.pinA||p.pinB))return "";
+  // An effect of the world's own can blow to one side or fall in a long strip. The built-in ones are the same all round.
+  if(p.kind==="Emitter"&&p.own)return "xyzr";
   if(p.kind==="Emitter"||p.kind==="Sound")return "xyz";
   if(p.kind==="Paint"){
     if(p.studioFace)return "s";
