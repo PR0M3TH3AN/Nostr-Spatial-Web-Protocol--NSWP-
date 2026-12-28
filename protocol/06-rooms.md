@@ -39,7 +39,13 @@ instead, and it travels with them.
 - **A private room** is still entered only by its link, and asked about; a
   visitor holding an invitation isn't joined to the open room instead.
 - **Leaving** in a tab keeps them out of the room in that tab, a refresh
-  included, until they join again.
+  included, until they join again. Leaving a private room doesn't give the
+  invitation up: joining again leads back into it.
+- **"Join everyone here"** is the way from a private room, or an invitation to
+  one, to the open room. It takes the private room's name out of the page's
+  address and forgets it, so joining again and a refresh mean the open room
+  from then on, and turns their microphone off first: what was said among
+  friends isn't carried to everyone.
 - **A world may ask first** for a world that is one visitor's alone (a
   single-player game, a quiet library): nobody joins until they press Join
   (the reference kit: `addRoomControls(…, { arrive: "asked" })`).

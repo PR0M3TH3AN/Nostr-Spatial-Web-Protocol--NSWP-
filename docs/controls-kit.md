@@ -202,7 +202,11 @@ before deciding. A world that is one visitor's alone says
 `addRoomControls(controls, presence, { arrive: "asked" })`: then nobody joins
 until they press Join. A visitor holding an invitation to a private room is
 asked about it, as before, and one who pressed Leave in this tab stays out of
-the room there, a refresh included.
+the room there, a refresh included. In a private room, or with an invitation to
+one, the Room tab has "Join everyone here" (`room-everyone`) beside Join: the
+open room from then on, the private one out of the address, their microphone
+off. Leave alone keeps the invitation. A row of your own with that id takes its
+place.
 
 **Signing in or out while in the room** changes who the room sees, so the
 room is left and joined again as whoever signs for them now: the same room,
