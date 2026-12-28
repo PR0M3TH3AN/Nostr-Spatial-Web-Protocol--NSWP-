@@ -55,6 +55,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {featureSize,presets,type Landform} from "./voxel/forms.js";
+import { BrushInHand, drawnPitch, finest, shownErosion, type Sizes } from "./brush-in-hand.js";
 import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
@@ -928,6 +929,8 @@ export class Forge {
     }finally{this.switching=false;this.note();}
   }
   private updateAdaptive(eye:THREE.Vector3) {
+    // The menu says how fine the brush works, and that follows the ground's drawing.
+    if(this.detail!==this.saidDetail){this.saidDetail=this.detail;this.kit.controls.add();}
     if (this.elevation.active || !this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
     const stream=this.stream;
     if(this.refining){
@@ -1246,21 +1249,49 @@ export class Forge {
       curve:this.spherical?"volume":this.curve,...(this.shaping&&this.form&&!this.spherical&&this.curve!=="level"?{form:this.form}:{}),
       ...(!this.shaping?{strength:this.strength}:{}),...(this.mode==="erode"?{pattern:this.pattern}:{})};
   }
-  sculptScale: "Auto" | "Landscape" | "Detail" = "Auto";
+  private readonly inHand = new BrushInHand();
+  /** The sculpting test asks everybody for the same two brushes: they stay as they are while it runs. */
+  sizeHeld = false;
+  /** Every shaping brush used so far, and the height they share. Nothing where none was used yet: a first brush starts at its own size. */
+  private brushSizes():Sizes|undefined {
+    const radii:Sizes={...this.radii,...(this.mode!=="off"?{[this.mode]:this.radiusM}:{})};
+    return this.sizeHeld || !Object.keys(radii).length ? undefined : {...radii,height:this.profile.height};
+  }
+  private readonly brushFits=(key:string,v:number)=>key==="height" ? Math.max(10,Math.min(320000,v)) : Math.max(BRUSH_MIN_M,Math.min(LIMITS.radiusMm/1000,this.mapSide/2,v));
+  private useSizes({height,...radii}:Sizes) {
+    Object.assign(this.radii,radii);
+    if(this.mode!=="off")this.radiusM=radii[this.mode]!;
+    this.profile.height=height!;
+    this.landforms?.followed();
+  }
+  /** The person has pinched, scrolled or fitted the world: the brush stays as large in the hand. */
+  private zoomed(was:number) {
+    const now=this.group.scale.x, sizes=was===now ? undefined : this.brushSizes();
+    if(sizes)this.useSizes(this.inHand.zoom(was,now,sizes,this.brushFits));
+  }
+  /** How far apart the ground's points stand under the brush, as it is drawn now (mm). At one's own size always the finest. */
+  get drawnPitch(){ return this.view.active ? drawnPitch(this.focus?.minSpan) : finest; }
+  /** How fine the brush works here (mm), or nothing where that isn't a question: level, tunnels and Smooth. */
+  get detail(){
+    if(this.mode==="off" || this.mode==="smooth" || this.spherical || this.curve==="level")return;
+    return this.mode==="erode" ? this.drawnPitch : this.brushPitch ?? finest;
+  }
+  private saidDetail?:number;
   get availablePitch(){
     if(this.mapSide<320 || !this.shaping || this.spherical || this.curve==="level")return;
     return landscapePitch(Math.round(this.radiusM*1000));
   }
   get brushPitch(){
     const pitch=this.availablePitch;
-    if(!pitch || this.sculptScale==="Detail")return;
-    if(this.landforms?.mountain || this.sculptScale==="Landscape" || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
+    if(!pitch)return;
+    if(this.landforms?.mountain || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
   }
   /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
   private brushPull(at:THREE.Vector3){ return this.view.active ? 1 : pullAt(at.distanceTo(this.localEye)); }
   private get narrows(){ return this.spherical || this.curve==="level"; }
   softenPeaks=true;
   brushTexture(scale=this.profile.scale) {
+    if(this.mode==="erode")return shownErosion(scale,this.profile.noise,this.drawnPitch,this.radiusM*1000);
     return landscapeTexture(this.brushHeight,scale,this.profile.noise,this.softenPeaks?this.brushPitch:undefined);
   }
   brushFeature(scale:number){ return featureSize(scale,this.brushPitch); }
@@ -4029,12 +4060,16 @@ export class Forge {
     if (enter) this.exploring = false;
     const change = () => {
       this.resetMotion();
+      const sizes=this.brushSizes(), was=this.view.active ? this.group.scale.x : undefined;
       if (enter) {
         this.view.fit(this.camera!, !!this.renderer?.xr.isPresenting, this.kit.head);
+        if(was)this.zoomed(was);
+        else if(sizes)this.useSizes(this.inHand.up(this.group.scale.x,sizes,this.brushFits));
         if (this.renderer?.xr.isPresenting) this.kit.controls.say("Grip to move the table · Spread grips to zoom · Walk to edit on foot");
       } else {
         this.blockout.cutaway(false);
         this.view.exit(level);
+        if(was && sizes)this.useSizes(this.inHand.down(was,sizes,{add:sculpt.add.radiusMm/1000,dig:sculpt.dig.radiusMm/1000,erode:2.5,smooth:2.5,height:400}));
         this.lastFoot = null;
         this.groundOffset = level;
       }
@@ -4614,8 +4649,9 @@ export class Forge {
           const prev = gesture();
           p.set(e.clientX, e.clientY);
           if (panning) {
-            const next = gesture();
+            const next = gesture(), was = this.group.scale.x;
             this.view.drag(prev.center, next.center, next.span / prev.span, next.angle - prev.angle);
+            this.zoomed(was);
             return;
           }
         }
@@ -4690,8 +4726,9 @@ export class Forge {
         if (this.bench?.active) return this.bench.wheel(e.deltaY);
         if (this.building !== null) return;
         if (this.view.active && this.camera) {
-          const at = anchor(e);
+          const at = anchor(e), was = this.group.scale.x;
           this.view.drag(at, at, Math.exp(-e.deltaY * 0.0015), 0);
+          this.zoomed(was);
           if (this.brush.visible) this.showBrush(aim(e));
           this.note();
           return;
@@ -4899,7 +4936,9 @@ export class Forge {
     if (blocked) this.view.reset();
     const movingPart=!this.handles.dragging && this.bench?.active && this.bench.grab(this.grip(x,0),this.grip(x,1),
       !!this.pressing(this.hands[0])?.[0]?.pressed||!!this.pressing(this.hands[1])?.[0]?.pressed,!!blocked);
+    const scaleWas = this.group.scale.x;
     const grabbing = !this.handles.dragging && !blocked && !this.bench?.active && this.view.active && this.view.grab(this.grip(x, 0), this.grip(x, 1));
+    if (grabbing) this.zoomed(scaleWas);
     if (this.grabbing && !grabbing) this.note();
     this.grabbing = grabbing;
     if (blocked || grabbing || movingPart) {

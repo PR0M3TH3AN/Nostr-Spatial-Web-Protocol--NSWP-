@@ -739,16 +739,19 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   ] as const) environment.slider("fg-tune-"+key,name,
     () => f.spherical || f.mode==="off" || (key!=="core" && !texture()),
     () => key==="height" ? f.brushHeight : f.profile[key],
-    async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="scale"?v=>metres(f.brushFeature(v)):key==="height"?metres:undefined);
+    async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="scale"?v=>metres(f.brushFeature(f.mode==="erode" ? f.brushTexture(v).scale : v)):key==="height"?metres:undefined);
   environment.materials();
   add({id:"fg-smooth",label:"Smooth terrain",icon:"size",on:()=>f.mode==="smooth",
     act:()=>f.setMode(f.mode==="smooth"?"off":"smooth")});
   add({ id: "fg-erode", label: "Erode", icon: "dig",
     on: () => f.mode === "erode",
     act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
-  add({id:"fg-tune-resolution",hidden:()=>!f.availablePitch,
-    label:()=>f.sculptScale+" · "+(f.brushPitch ? f.brushPitch/1000+" m landscape" : "25 cm detail"),
-    act(){f.sculptScale=f.sculptScale==="Auto"?"Landscape":f.sculptScale==="Landscape"?"Detail":"Auto"; f.note(); c.add();}});
+  // Zoom is the detail setting: there is nothing to press here.
+  add({id:"fg-tune-detail",kind:"line",hidden:()=>!f.detail,act(){},
+    label:()=>{
+      const mm=f.detail!;
+      return "Detail "+(mm<1000 ? mm/10+" cm" : mm/1000+" m")+(mm<=250 ? "" : f.view.active ? " · Zoom in for finer" : " · A smaller brush is finer");
+    }});
   if(f.landforms) {
     const land=f.landforms;
     land.rocks.actions(add);

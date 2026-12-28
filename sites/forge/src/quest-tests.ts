@@ -38,12 +38,14 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   /** The brush of this step. The test holds it there: everyone's figures are of the same two brushes. */
   function brush(size: keyof typeof brushes) {
     own ??= { radiusM: f.radiusM, height: f.profile.height, board: !!kit.monitor?.active };
+    f.sizeHeld = true;
     f.profile.height = brushes[size].heightM * 1000;
     if (f.radiusM !== brushes[size].radiusM) f.resize(brushes[size].radiusM - f.radiusM);
   }
   function giveBack() {
     if (!own) return;
     f.lightLines = false;
+    f.sizeHeld = false;
     f.profile.height = own.height;
     f.resize(own.radiusM - f.radiusM);
     board(own.board);
