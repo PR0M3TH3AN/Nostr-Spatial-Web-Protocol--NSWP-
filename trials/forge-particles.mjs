@@ -10,10 +10,12 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+import { newRecipe, normalize, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 
 const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(process.argv[3] ?? ".shots/particles");
 const asked = process.argv.slice(4), modes = asked.length ? asked : ["desk", "phone", "headset"];
 mkdirSync(out, { recursive: true });
+const meadow = recipeText(normalize(newRecipe(7)));
 setTimeout(() => { console.error("forge-particles: over 6 minutes"); process.exit(2); }, 360000).unref();
 let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (got === undefined || ok ? "" : "  " + JSON.stringify(got))); };
@@ -27,23 +29,33 @@ async function open(browser, options, xr = false) {
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   if (xr) await headset(ctx);
   await serveForge(ctx, dist);
+  await ctx.route((u) => u.pathname === "/meadow.json", (r) => r.fulfill({ contentType: "application/json", body: meadow }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
   page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID|too many/i.test(m.text())) errors.push(m.text().slice(0, 600)); });
-  await page.goto(origin + "/");
+  await page.goto(origin + "/?recipe=/meadow.json");
   await ready(page);
-  await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click({ timeout: 2500 }).catch(() => {});
+  // The greeting comes a moment after the world, and its menus once it is gone.
+  if (!xr) await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click({ timeout: 3000 }).catch(() => {});
   return { ctx, page, errors, shot: (name) => page.screenshot({ path: join(out, name + ".png") }) };
 }
 const panelOf = (page) => page.locator('aside[aria-label="Particle editor"]');
 /** Types into the box beside a slider. */
 const type = async (panel, name, value) => { const box = panel.getByRole("textbox", { name, exact: true }); await box.fill(String(value)); await box.press("Enter"); };
 
+/** One of the three, from its first press to its last. Where it stops, a picture says why, and the next one goes on. */
+async function part(mode, browser, options, walk) {
+  if (!modes.includes(mode)) return;
+  const at = await open(browser, options, mode === "headset");
+  try { await walk(at); } catch (e) { check(mode + ": went to the end", false, e.message.slice(0, 700)); await at.shot(mode + "-stopped").catch(() => {}); }
+  check(mode + ": no errors", !at.errors.length, at.errors);
+  await at.ctx.close();
+}
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 try {
-  if (modes.includes("desk")) {
-    const { ctx, page, errors, shot } = await open(browser, { viewport: { width: 1504, height: 1003 } }), panel = panelOf(page);
+  await part("desk", browser, { viewport: { width: 1504, height: 1003 } }, async ({ page, shot }) => {
+    const panel = panelOf(page);
     const start = (await effects(page)).root;
     await page.getByRole("button", { name: "Particles", exact: true }).first().click();
     check("desk: Particles in the left menu opens the panel", await panel.isVisible());
@@ -133,14 +145,12 @@ try {
     const again = await effects(page), format = await forge(page, (f) => f.recipe().format);
     check("desk: still there after a reload", again.root === back.root && again.placed.length === 2 && again.kit?.own?.[0]?.name === "Marsh light", again);
     check("desk: the world says format 48", format === 48, format);
-    check("desk: no errors", !errors.length, errors);
     await page.waitForTimeout(2500);
     await shot("desk-8-reloaded");
-    await ctx.close();
-  }
+  });
 
-  if (modes.includes("phone")) {
-    const { ctx, page, errors, shot } = await open(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), panel = panelOf(page);
+  await part("phone", browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }, async ({ page, shot }) => {
+    const panel = panelOf(page);
     await shot("phone-0-start");
     await forge(page, (f) => f.openParticles());
     await page.waitForTimeout(1500);
@@ -159,12 +169,9 @@ try {
     check("phone: a tap places it", placed.placed[0]?.own === 1, placed.placed);
     await page.waitForTimeout(2000);
     await shot("phone-3-placed");
-    check("phone: no errors", !errors.length, errors);
-    await ctx.close();
-  }
+  });
 
-  if (modes.includes("headset")) {
-    const { ctx, page, errors, shot } = await open(browser, { viewport: { width: 1200, height: 800 } }, true);
+  await part("headset", browser, { viewport: { width: 1200, height: 800 } }, async ({ page, shot }) => {
     const run = (id, v) => page.evaluate(([id, v]) => window.__nswpTest.controls.run(id, v), [id, v]);
     const rows = () => page.evaluate(() => { const is = (v) => typeof v === "function" ? v() : v; return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => i.id.startsWith("fg-particle-") && !is(i.hidden)).map((i) => ({ id: i.id, label: is(i.label), on: is(i.on) })); });
     await page.evaluate(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
@@ -196,9 +203,7 @@ try {
     check("headset: the trigger places it", placed.placed[0]?.own === 1, placed.placed);
     await page.waitForTimeout(2000);
     await shot("headset-3-placed");
-    check("headset: no errors", !errors.length, errors);
-    await ctx.close();
-  }
+  });
   console.log(bad ? bad + " didn't pass" : "All passed");
 } finally { await browser.close(); }
 process.exit(bad ? 1 : 0);
