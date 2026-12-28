@@ -119,11 +119,16 @@ class Catchment {
         this.proxies.set(o,copy);
       }
       copy.geometry=o.geometry;
+      // A shape that changes form needs its own amounts here too, and three.js gives a mesh of many none. Without them it
+      // stops at the first one, and the rain on everything with it.
+      const forms=o.geometry.morphAttributes.position;
+      if(forms)copy.morphTargetInfluences=o.morphTargetInfluences??forms.map(()=>0);
       copy.matrixWorld.multiplyMatrices(this.inverse,o.matrixWorld);
       if(copy instanceof T.InstancedMesh && o instanceof T.InstancedMesh){
         if(!o.count)return;
         copy.instanceMatrix=o.instanceMatrix;
         copy.count=o.count;
+        copy.morphTexture=o.morphTexture;
         copy.boundingSphere=o.boundingSphere;
         copy.frustumCulled=!!o.boundingSphere;
       }

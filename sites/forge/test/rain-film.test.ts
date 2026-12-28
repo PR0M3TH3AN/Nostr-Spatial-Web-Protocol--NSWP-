@@ -262,3 +262,20 @@ it("refreshes shelter at the first resumed raindrop while the pane keeps the dry
   expect(scene.children.filter(o => o.name === "forge-weather")).toEqual([drops]);
   sky.rain.reset();
 });
+
+it("finds the cover of shapes that change form, single ones and many of a kind", () => {
+  const { r, spy } = renderer(), model = new T.Group(), film = new RainFilm(model);
+  const shape = () => { const g = new T.BoxGeometry(); g.morphAttributes.position = [g.getAttribute("position").clone()]; return g; };
+  const near = new T.Mesh(shape(), new T.MeshStandardMaterial()), many = new T.InstancedMesh(shape(), new T.MeshStandardMaterial(), 2), late = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial());
+  near.morphTargetInfluences![0] = .4;
+  // Its shape came later than the mesh did.
+  late.geometry = shape();
+  model.add(near, many, late);
+  const amounts: (readonly number[] | undefined)[] = [];
+  spy.render.mockImplementation((scene: T.Scene) => scene.traverse((o) => { if (o instanceof T.Mesh && o.geometry.morphAttributes.position) amounts.push(o.morphTargetInfluences); }));
+  film.update(r, .25, new T.Vector3(), 1, true, "one");
+  expect(amounts).toHaveLength(3);
+  expect(amounts.every((a) => a?.length === 1)).toBe(true);
+  expect(amounts[0]).toBe(near.morphTargetInfluences);
+  expect(film.enabled).toBe(true);
+});

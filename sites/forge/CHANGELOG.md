@@ -2,6 +2,8 @@
 
 ## Next
 
+- **Rain wets the ground in every world.** In worlds with walls close by it only got dark: no puddles, no water running down.
+
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
