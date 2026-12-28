@@ -31,7 +31,9 @@ export function studioKeys(kit: WorldKit, f: Forge) {
   fits();
   wide.addEventListener("change", fits);
   addEventListener("keydown", e => {
-    if (!f.studioShell || !f.bench?.active || f.inXR || f.playing || f.transitioning || kit.editorCovered?.() || e.defaultPrevented || e.isComposing) return;
+    if (!f.studioShell || !f.bench?.active || f.inXR || f.playing || f.transitioning || kit.editorCovered?.() || e.isComposing) return;
+    // The kit refuses the browser Ctrl with a game key, so that it can't close the page (keep-open.ts). Nobody has used it yet.
+    if (e.defaultPrevented && !e.ctrlKey && !e.metaKey) return;
     const at = e.composedPath()[0];
     if (at instanceof HTMLElement && (at.isContentEditable || at.matches("textarea,input,select"))) return;
     // An import or the clay trial has tools of its own.
