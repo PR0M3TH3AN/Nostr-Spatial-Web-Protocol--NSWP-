@@ -37,6 +37,32 @@ export function landscapePitch(radiusMm: number) {
   for (let i=pitches.length-1;i>=0;i--) if (radiusMm>=pitches[i]*32) return pitches[i];
 }
 
+/** The most numbers one Smooth from above may bring. */
+export const LIFT_NUMBERS = 16384;
+/**
+ * A stroke as coarse as the ground it was drawn on (format 46). Every lift moves what is older and finer along with it. Before 46
+ * only wide brushes that raise or dig were lifts, with sixteen points and more to their radius.
+ */
+export const coarse = ({ op, radiusMm, profile }: Pick<Stroke, "op" | "radiusMm" | "profile">) =>
+  !!profile?.pitchMm && (op === "erode" || op === "smooth" || radiusMm < Math.max(16000, 16 * profile.pitchMm));
+
+/** Each run in its order with a gap before the next, no zero at its ends: so the same lift is always written the same way. */
+function readLift(v: unknown, pitch: number, radius: number, points: Stroke["pointsMm"]): number[][] {
+  if (!Array.isArray(v)) throw Error("Invalid smooth lift.");
+  const low = [0, 2].map((k) => Math.ceil((Math.min(...points.map((p) => p[k]!)) - radius) / pitch));
+  const high = [0, 2].map((k) => Math.floor((Math.max(...points.map((p) => p[k]!)) + radius) / pitch));
+  let left = LIFT_NUMBERS, row = -Infinity, end = 0;
+  return v.map((run) => {
+    if (!Array.isArray(run) || run.length < 3 || (left -= run.length - 2) < 0) throw Error("Invalid smooth lift.");
+    const [i, j, ...values] = run.map((n) => int(n, "smooth lift", -320000, 320000) || 0) as [number, number, ...number[]];
+    const last = i + values.length - 1;
+    if (i < low[0]! || last > high[0]! || j < low[1]! || j > high[1]! || j < row || j === row && i <= end + 1 || !values[0] || !values.at(-1)) throw Error("Invalid smooth lift.");
+    row = j;
+    end = last;
+    return [i, j, ...values];
+  });
+}
+
 export function landscapeBounds(bounds: Recipe["boundsMm"], edits: unknown, generated=false): Recipe["boundsMm"] {
   const [x,y,z,X,Y,Z] = bounds;
   if ((X!==160000 && X!==320000) || x!==-X || z!==x || Z!==X ||
@@ -63,13 +89,13 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
   e.forEach((s, i) => {
     const o = s as Record<string, unknown>;
     if (typeof o !== "object" || o === null) throw new Error(`edits[${i}] is an object`);
-    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank", "joins", "skin"].includes(k) && !(o.op === "smooth" && (k==="strength" || k==="along")) && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
+    for (const k of Object.keys(o)) if (!["id", "op", "radiusMm", "pointsMm", "profile", "bank", "joins", "skin"].includes(k) && !(o.op === "smooth" && (k==="strength" || k==="along" || k==="lift")) && !(o.op === "erode" && (k === "shapeOnly" || k === "flow" || k === "pattern" || k === "strength"))) throw new Error(`edits[${i}]: unknown key "${k}"`);
     const id = int(o.id, `edits[${i}].id`, 1);
     if (id <= lastId) throw new Error(`edits[${i}].id: ids rise in order`);
     lastId = id;
     if (o.op !== "add" && o.op !== "dig" && o.op !== "erode" && o.op !== "smooth") throw new Error(`edits[${i}].op: add, dig, smooth or erode`);
     const radiusMm = int(o.radiusMm, `edits[${i}].radiusMm`, 0, LIMITS.radiusMm);
-    const weather: Pick<Stroke, "pattern" | "strength" | "profile" | "flow" | "shapeOnly"> = {};
+    const weather: Pick<Stroke, "pattern" | "strength" | "profile" | "flow" | "lift" | "shapeOnly"> = {};
     if (o.profile !== undefined) {
       const p = o.profile as Partial<BrushProfile>;
       if (!p || typeof p !== "object" || Array.isArray(p) ||
@@ -78,10 +104,10 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
             p.curve === "level" && (o.op === "add" || o.op === "dig"))) throw Error("Unknown brush profile.");
       if(p.form!==undefined && (!landforms.includes(p.form)||p.curve==="level"||!(o.op==="add"||o.op==="dig")))throw Error("Unsupported landform.");
       if(p.pitchMm!==undefined && (!pitches.includes(p.pitchMm) ||
-        !(o.op==="add" || o.op==="dig") || p.curve==="level" ||
+        p.curve==="level" ||
         boundsMm[1]!==-128000 || boundsMm[4]!==384000 ||
         ![160000,320000].includes(boundsMm[3]) ||
-        radiusMm<Math.max(16000,16*p.pitchMm) || radiusMm>128*p.pitchMm))
+        radiusMm<4*p.pitchMm || radiusMm>128*p.pitchMm))
         throw Error("Invalid landscape pitch or brush radius.");
       weather.profile = {
         ...(p.pitchMm ? {pitchMm:p.pitchMm} : {}),
@@ -100,6 +126,8 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
       }
       weather.pattern = o.pattern;
       weather.strength = int(o.strength, "erosion strength", 1, 3);
+      // The two that work the ground out bring a patch of their own. A lift paints nothing: that it does so is said, not implied.
+      if (weather.profile?.pitchMm && (physical(o.pattern) || !weather.shapeOnly)) throw Error("Invalid landscape erosion.");
     }
     const pts = o.pointsMm as unknown[];
     if (!Array.isArray(pts) || pts.length > LIMITS.points) throw new Error(`edits[${i}].pointsMm: at most ${LIMITS.points} points`);
@@ -133,6 +161,10 @@ export function normalizeEdits(input: unknown, boundsMm: Recipe["boundsMm"], dis
     });
     // A stroke that changes nothing is not part of the world.
     if (radiusMm === 0 || pointsMm.length === 0) return;
+    if (o.op === "smooth" && weather.profile?.pitchMm) {
+      weather.lift = readLift(o.lift, weather.profile.pitchMm, radiusMm, pointsMm);
+      if (!weather.lift.length) return;
+    } else if (o.lift !== undefined) throw Error("Unexpected smooth lift.");
     if (o.bank !== undefined && o.bank !== true) throw Error("Invalid bank setting.");
     if (o.joins !== undefined && o.joins !== true) throw Error("Invalid water setting.");
     const stroke:Stroke={ id, op: o.op, ...weather, ...(raw?{skin:{patches}}:{}), ...(o.bank ? {bank:true as const} : {}), ...(o.joins ? {joins:true as const} : {}), ...(o.along ? {along} : {}), radiusMm, pointsMm };
