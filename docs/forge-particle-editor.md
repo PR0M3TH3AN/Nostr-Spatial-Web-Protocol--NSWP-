@@ -33,6 +33,10 @@ Not checked: a real browser, a real graphics card, a Quest, a phone. The gate's 
 
 An effect with new settings needs a number, so that an older Forge refuses the world by name and doesn't lose them. 36 is written by `claude/forge-terrain-materials-ybmuoq`, 37 is kept for characters (`docs/backlog/forge-characters-move.md`) and 39 is named for Studio meshes in `API.md`. So this takes 38. `recipe.ts` lists 36 and 37 in `elsewhere`, and refuses them. When one of them joins, take its number out of that list and out of `face-cuts.test.ts`.
 
+## Decided by the owner, 28 December 2026
+
+Effects a maker builds are saved inside the world they were made in: "Keep them in the world". That is how this branch works, in `paint.effects.own`, so visitors always get an effect with its world. There is no library shared across worlds. A kit code carries effects to another world.
+
 ## Joining with the other branches
 
 - `claude/forge-editor-cleanup-ug5p8o` has the same Particles entry, icon and `openParticles` hook. Six files conflict: `workspace.ts`, `tool-icons.ts`, `forge.ts`, `toolbar.ts`, `wrist.ts`, `arm-workspace.ts`. Take theirs for the menu, icon and wrist layout, and keep from here the `particles` field, `particlePanel(...)`, its `update` in the toolbar's frame and `particlePages`. Drop the narrower wrist row pitch from here (their left menu is one shorter).
