@@ -33,18 +33,18 @@ function build(state:Studio,terrain:Ground,half:number,whole=false){
   return b;
 }
 const rows=(b:Blockout)=>Array.from(b.planting.batches,([id,m])=>[id,m.count,
-  m.instanceMatrix.array.slice(0,m.count*16),m.instanceColor?.array.slice(0,m.count*3),m.geometry.getAttribute("forgeFade").array.slice(0,m.count*3)] as const)
+  m.instanceMatrix.array.slice(0,m.count*16),m.instanceColor?.array.slice(0,m.count*3),m.geometry.getAttribute("forgeFade").array.slice(0,m.count*3),m.geometry.getAttribute("forgeLevel").array.slice(0,m.count*3)] as const)
   .filter(([,n])=>n).sort((a,b)=>a[0].localeCompare(b[0]));
 const equal=(a:ArrayLike<number>|undefined,b:ArrayLike<number>|undefined)=>{
   if(a?.length!==b?.length)return false;
   for(let i=0;i<(a?.length??0);i++)if(!Object.is(a![i],b![i]))return false;
   return true;
 };
-type Drawn={instances:{detail:number;hidden?:boolean;top:number;trunk:number}[];selectDetail():boolean;draw():void};
+type Drawn={instances:{detail:number;lower?:number;edge:number;hidden?:boolean;top:number;trunk:number}[];selectDetail():boolean;draw():void};
 /** Chooses every plant's detail as if nobody had looked before: how far off one changes depends on what it showed last. */
 const look=(b:Blockout)=>{
   const p=b.planting as unknown as Drawn;
-  for(const i of p.instances){i.detail=0;i.hidden=false;}
+  for(const i of p.instances){i.detail=i.edge=0;i.lower=undefined;i.hidden=false;}
   p.selectDetail();p.draw();
   return rows(b);
 };

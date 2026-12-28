@@ -243,16 +243,3 @@ it("keeps trunk collision independent of detail and lets players exit a newly pa
   batch.apply([],undefined,original,()=>true);
   expect(batch.clear(0,4,0,1.6)).toBe(true);
 });
-it("pairs both tree tiers for a short dissolve and releases the old tier even at rest",()=>{
-  const b=new Planting(new T.Group(),new Wind());
-  b.apply([{kind:"oak",x:0,z:0,form:{style:3,fixed:1}}],()=>0,original,()=>true);
-  const view=(z:number,dt:number)=>b.viewer(0,z,false,1.6,undefined,dt);
-  const fades=()=>[...b.batches.values()].filter(m=>m.visible).map(m=>m.geometry.getAttribute("forgeFade").getX(0));
-  view(11,.01);
-  view(13,.01);
-  view(15,.01);
-  expect(fades()).toHaveLength(2);
-  expect(fades()[0]).toBe(-fades()[1]);
-  view(15,.35);
-  expect(fades()).toEqual([0]);
-});

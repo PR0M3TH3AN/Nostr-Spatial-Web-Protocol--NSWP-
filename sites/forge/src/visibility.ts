@@ -1,5 +1,6 @@
 import { viewCentre } from "./editor-eye.js";
 import * as T from "three";
+import { onScreen } from "./level-blend.js";
 
 // Test both eyes once. The light's shadow pass and all gameplay still have
 // the complete batch. Only the colour draw uses the visible prefix.
@@ -88,7 +89,7 @@ export class ViewInstances extends T.InstancedMesh {
   /** Draw near ones before far ones. For small batches whose copies cover each other many times over, such as whole trees. */
   nearFirst=false;
   private readonly from=new T.Vector3();
-  private exchange(a:number,b:number,fade:T.InstancedBufferAttribute|undefined) {
+  private exchange(a:number,b:number,own:readonly T.InstancedBufferAttribute[]) {
     for (let j = 0; j < 4; j++) {
       const value = this.bounds[4 * a + j];
       this.bounds[4 * a + j] = this.bounds[4 * b + j];
@@ -101,20 +102,20 @@ export class ViewInstances extends T.InstancedMesh {
     }
     swap(this.instanceMatrix, a, b);
     if (this.instanceColor) swap(this.instanceColor, a, b);
-    if (fade) swap(fade, a, b);
+    for (const attr of own) swap(attr, a, b);
   }
   private range(i:number) {
     const b=this.bounds,p=this.from;
     return Math.hypot(b[4*i]-p.x,b[4*i+1]-p.y,b[4*i+2]-p.z);
   }
   /** Orders the first ones by their distance to the viewer, and answers the first slot that changed. */
-  private order(end:number,camera:T.Camera,fade:T.InstancedBufferAttribute|undefined) {
+  private order(end:number,camera:T.Camera,own:readonly T.InstancedBufferAttribute[]) {
     viewCentre(camera,this.from);
     this.from.applyMatrix4(this.local.copy(this.matrixWorld).invert());
     let first=this.count;
     // Half a metre of slack, so that two trees as far away as each other don't change places at every step.
     for(let i=1;i<end;i++)for(let j=i;j>0&&this.range(j)+.5<this.range(j-1);j--){
-      this.exchange(j,j-1,fade);
+      this.exchange(j,j-1,own);
       first=Math.min(first,j-1);
     }
     return first;
@@ -154,7 +155,7 @@ export class ViewInstances extends T.InstancedMesh {
     // or scaled tabletop. Keep a cell visible if either eye can see it.
     for(let i=0;i<this.cellCount;i++)
       this.visibleCells[i]=Number(this.seen(this.sphere.copy(this.cells[i]).applyMatrix4(this.matrixWorld),view));
-    const fade = g.getAttribute("forgeFade") as T.InstancedBufferAttribute | undefined;
+    const own = (["forgeFade", "forgeLevel"] as const).flatMap((name) => (g.getAttribute(name) as T.InstancedBufferAttribute | undefined) ?? []);
     let end = this.count, first = end;
     for (let i=0; i<end;) {
       if (this.inView(i, scale, view)) { i++; continue; }
@@ -162,19 +163,20 @@ export class ViewInstances extends T.InstancedMesh {
       while (--end > i && !this.inView(end, scale, view)) { /* skipped */ }
       if (end === i) break;
       first = Math.min(first, i);
-      this.exchange(i,end,fade);
+      this.exchange(i,end,own);
       i++;
     }
-    if(this.nearFirst && camera && end>1)first=Math.min(first,this.order(end,camera,fade));
+    if(this.nearFirst && camera && end>1)first=Math.min(first,this.order(end,camera,own));
     if (first < this.count) {
       upload(this.instanceMatrix, this.count);
       this.boundVersion = this.instanceMatrix.version;
       if (this.instanceColor) upload(this.instanceColor, this.count);
-      if (fade) upload(fade, this.count);
+      for (const attr of own) upload(attr, this.count);
     }
     return this.selected = end;
   }
-  override onBeforeRender() {
+  override onBeforeRender(renderer?: T.WebGLRenderer) {
+    onScreen(renderer);
     if (this.selected < 0) return;
     this.original = this.count;
     this.count = this.selected;

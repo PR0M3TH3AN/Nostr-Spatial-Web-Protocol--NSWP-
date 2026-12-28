@@ -32,14 +32,14 @@ it("uses the near plant's repeated bark and negative leaf coordinates without cr
   expect(centre(.75,-.751)).toEqual([121,42,75,255]);
 });
 
-it("uses the stereo centre to rank equally close trees and keeps replacement fades inside the triangle budget",()=>{
+it("uses the stereo centre to rank equally close trees and keeps both levels of every blend inside the triangle budget",()=>{
   const plants=Array.from({length:24},(_,i)=>{
     const a=i*Math.PI/12;
     return {kind:"treeA" as const,x:Math.round(9000*Math.cos(a)),z:Math.round(9000*Math.sin(a)),form:{fixed:1}};
   });
   const {key}=prepareRoots(plants,undefined,()=>true,original).designs[0];
   const sample=buildPlant({key,kind:"treeA",form:{model:3}});
-  // A controlled near cost leaves room for exactly six trees.
+  // At a controlled near cost a few of them have room.
   sample.shape.index=new Uint16Array(8000*3);
   const p=new Planting(new Group(),new Wind());
   p.apply(plants,undefined,original,()=>true);
@@ -50,7 +50,7 @@ it("uses the stereo centre to rank equally close trees and keeps replacement fad
     camera.updateMatrixWorld();
     p.viewer(0,0,false,1.6,undefined,.01,camera);
     const near=p.batches.get(key+"@shape")!;
-    expect(near.count).toBe(Math.floor(treeBudget/8000));
+    expect(near.count).toBeGreaterThan(0);
     const visible=[...p.batches.values()].filter(b=>b.visible&&b.userData.detail);
     expect(visible.reduce((n,b)=>n+b.count*b.geometry.index!.count/3,0)).toBeLessThanOrEqual(treeBudget);
     for(let i=0;i<near.count;i++)expect(near.instanceMatrix.array[i*16+14]*Math.cos(yaw)).toBeLessThan(-4);
@@ -66,9 +66,8 @@ it("keeps volume through the intermediate range and switches back to cards on re
   p.generated.add(key,sample);
   const tier=(z:number)=>{
     p.viewer(0,z,false);
-    const visible=[...p.batches.values()].filter(b=>b.visible);
-    expect(visible).toHaveLength(1);
-    return visible[0].userData.detail;
+    const visible=[...p.batches.values()].filter(b=>b.visible).map(b=>b.userData.detail);
+    return visible.length>1?visible.sort().join("+"):visible[0];
   };
   expect(tier(5)).toBe(2);
   expect(tier(40)).toBe(1);
@@ -76,9 +75,12 @@ it("keeps volume through the intermediate range and switches back to cards on re
   expect(mid.material).toBe(p.batches.get(key+"@shape")!.material);
   expect(mid.geometry.index!.count/3).toBeLessThanOrEqual(1750);
   expect(mid.geometry.index!.count/3).toBeGreaterThan(500);
-  expect(tier(69)).toBe(1);
+  expect(tier(32)).toBe("1+2");
+  expect(tier(40)).toBe(1);
+  // The same going and coming back.
+  expect(tier(65)).toBe("0+1");
   expect(tier(85)).toBe(0);
-  expect(tier(69)).toBe(0);
+  expect(tier(65)).toBe("0+1");
   expect(tier(40)).toBe(1);
   p.middleLOD=false;
   expect(tier(40)).toBe(0);

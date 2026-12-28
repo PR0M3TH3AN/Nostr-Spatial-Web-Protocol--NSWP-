@@ -90,9 +90,9 @@ it("caps near detail for a full forest, switches with table scale and reuses mes
   const tier = (d: number) => Array.from(batch.batches).filter(([key, m]) => key.endsWith("@" + d) && m.visible);
   const count = (d: number) => tier(d).reduce((n, [, m]) => n + m.count, 0);
   const close = tier(2).map(([, m]) => m);
-  // As many whole oaks as the triangles allow, and no simplified shape between them and the far ones.
+  // About as many whole oaks as the triangles allow, those that are giving way counted in, and no simplified shape between them and the far ones.
   const whole = Math.floor(treeBudget / Math.max(...close.map((m) => m.geometry.index!.count / 3)));
-  expect(count(2)).toBeGreaterThanOrEqual(whole); expect(whole).toBeGreaterThan(5); expect(count(2)).toBeLessThan(treeCount);
+  expect(count(2)).toBeGreaterThanOrEqual(whole - 1); expect(whole).toBeGreaterThan(5); expect(count(2)).toBeLessThan(treeCount);
   expect(close.reduce((n, m) => n + (m.count * m.geometry.index!.count) / 3, 0)).toBeLessThanOrEqual(treeBudget);
   expect(count(1)).toBe(0);
   expect(count(0)).toBe(MAX_TREES - count(2));
@@ -127,13 +127,15 @@ it("avoids repeated threshold swaps and preserves temporary terrain heights whil
   b.viewer(0, 35, false);
   expect(visible()[0]).toMatch(/@0$/);
   expect(visible()[1].instanceMatrix.array[13]).toBe(0);
-  // It comes back whole a little nearer than it left.
-  b.viewer(0, 13.2, false);
-  expect(visible()[0]).toMatch(/@0$/);
-  b.viewer(0, 11, false);
-  expect(visible()[0]).toMatch(/@2$/);
-  b.viewer(0, 13.2, false);
-  expect(visible()[0]).toMatch(/@2$/);
+  // At one place it looks the same, whichever way one came. Without its picture yet, it stays whole until that would be all there is.
+  for (const from of [35, 8]) {
+    b.viewer(0, from, false);
+    b.viewer(0, 13, false);
+    expect(visible()[0]).toMatch(/@2$/);
+    b.viewer(0, from, false);
+    b.viewer(0, 14.5, false);
+    expect(visible()[0]).toMatch(/@0$/);
+  }
 });
 it("keeps an evergreen whole further away than an oak", () => {
   const whole = (kind: "oak" | "pine", away: number) => {
@@ -141,5 +143,5 @@ it("keeps an evergreen whole further away than an oak", () => {
     b.viewer(0, 40, false); b.viewer(0, away, false);
     return [...b.batches].some(([key, m]) => m.visible && m.count > 0 && !/@(0|card)$/.test(key));
   };
-  expect([whole("oak", 11), whole("oak", 13), whole("pine", 11), whole("pine", 13), whole("pine", 25)]).toEqual([true, false, true, true, false]);
+  expect([whole("oak", 11), whole("oak", 15), whole("pine", 11), whole("pine", 15), whole("pine", 25)]).toEqual([true, false, true, true, false]);
 });

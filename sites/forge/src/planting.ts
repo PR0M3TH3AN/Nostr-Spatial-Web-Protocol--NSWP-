@@ -6,7 +6,8 @@ import { Grass, grassBlades, grassDetail, grassRange } from "./grass.js";
 import { leafLighting } from "./leaf-light.js";
 import { viewCentre } from "./editor-eye.js";
 import { ViewInstances } from "./visibility.js";
-import { detailAt, type Detail } from "./detail.js";
+import type { Detail } from "./detail.js";
+import { Allowance, blendFragment, blendFragmentPars, blendUniforms, blendVertexPars, border, Edge, edges, loneShadow, rankOf, share, type Border } from "./level-blend.js";
 import {oak} from "./oak.js";
 import type {Growth} from "./growth.js";
 import {prepareRoots,rootStride,type PreparedRoots} from "./prepared-roots.js";
@@ -48,18 +49,20 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 
 // Original templates remain unchanged for worlds saved before styled oaks.
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
-export const treeNear = 18, treeCount = 40, treeBudget = 50000;
-const groundBudget=18000,fadeLimit=4;
+export const treeNear = 20, treeCount = 40, treeBudget = 50000;
+/** How far one with a middle shape keeps that. Then the same two for a maker's own ground plants, in their own sizes, and for the low plants of ours. */
+const treeMiddle=42,coverNear=5.6,coverMiddle=14.5;
+const groundBudget=18000;
+/** Of the triangles for whole plants, the part that their middle shapes always leave them. */
+const wholePart=.7;
 /** How many trees a stroke lets come and go softly at a time. More change at once: a stroke turns a few, clearing a wood isn't a stroke's. */
 export const passLimit=12;
 /** How long a tree takes to come or go, in seconds: the same as one that changes its detail. */
 const passes=.32;
 /** The time of one that waits for the hand: it stays as it was seen until then. */
 const waits=1e9;
-// Continuous, stereo-shared importance avoids a hard cone at the edge of the view.
-const viewRank=(along:number,range:number)=>1-.34*along/Math.max(.01,range);
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
-export const oakNear = 12;
+export const oakNear = 13.3;
 export function template(kind: Plant["kind"],form?:Growth,detail:Detail=2):T.BufferGeometry {
   if(isSlot(kind))throw Error("Plant designs require their own mesh or picture.");
   if(kind==="oak"&&form?.style)return oak(form,detail);
@@ -233,22 +236,26 @@ interface Instance {
   tint: T.Color;
   size: number;
   grassTone: number;
-  distance: number;
-  near?:boolean;
+  /** The level that is drawn, and the coarser one it blends into: `share` in level-blend.ts says how much of each. */
   detail: Detail;
+  lower?: Detail;
+  edge: Edge;
+  /** Its size for the choice of its level, its height, and how far and how important it is now. */
+  span: number; tall: number;
+  range: number; rank: number;
   trunk: number;
   /** How much sky is open at its foot, and how tall the wood around it stands. */
   open: number; wood: number;
   top: number;
   hidden?:boolean;
-  previous?: Detail;
+  /** When it began to come or go with a stroke. */
   since: number;
   /** It came with a stroke, and isn't all there yet. */
   fresh?:boolean;
 }
 const blank=({key,kind}:{key:string;kind:Plant["kind"]}):Instance=>({
   kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,grassTone:1,
-  trunk:0,top:0,open:1,wood:0,since:0,distance:0,detail:0,
+  trunk:0,top:0,open:1,wood:0,since:0,detail:0,edge:Edge.None,span:1,tall:0,range:0,rank:0,
 });
 function* standing(trunks:Iterable<Instance>){
   for(const p of trunks){const m=p.matrix.elements;yield {x:m[12],y:m[13],z:m[14],height:p.top-m[13]};}
@@ -410,22 +417,25 @@ export class Planting {
     return true;
   }
   private fadeClock = {value:1};
-  private fading = new Set<Instance>();
-  private change(p:Instance,next:Detail,blend:boolean) {
-    if(p.detail===next)return;
-    // Limit overlap to four extra trees. Snap on teleports, table changes,
-    // bulk rebuilds and explicit quality switches.
-    if (blend && p.trunk && !p.fresh && (this.fading.size<fadeLimit || this.fading.has(p))) {
-      const now=this.fadeClock.value;
-      p.since=p.previous===next ? now-Math.max(0,.32-(now-p.since)) : now;
-      p.previous=p.detail;
-      this.fading.add(p);
-    } else {
-      this.fading.delete(p);
-      p.previous=undefined;
-    }
-    p.detail=next;
+  private readonly borders:Border[]=Array.from({length:edges},()=>border(1));
+  /** Draws these levels of it from now on. How much of each follows the distance, in the pixel program. */
+  private change(p:Instance,detail:Detail,lower?:Detail,edge=Edge.None) {
+    if(p.detail===detail && p.lower===lower && p.edge===edge)return;
+    p.detail=detail;
+    p.lower=lower;
+    p.edge=edge;
     this.changedKeys.add(p.key);
+  }
+  /**
+   * The levels on both sides of a border. Both are kept ready a little before and after the stretch in which they blend, for the way the
+   * head goes until the next look (`metres`), and longer than that once they are there: nobody sees it, and nothing is written twice.
+   */
+  private stand(p:Instance,edge:Edge,finer:Detail,coarser:Detail,metres=.05):-1|0|1 {
+    const b=this.borders[edge],kept=p.edge===edge?1.6:1,slack=kept*(.015*p.range+metres/p.span),wide=kept*(.015*Math.abs(p.rank)+metres/p.span);
+    if(share(b,p.range+slack,p.rank+wide)>=1){this.change(p,finer);return 1;}
+    if(share(b,p.range-slack,p.rank-wide)<=0){this.change(p,coarser);return -1;}
+    this.change(p,finer,coarser,edge);
+    return 0;
   }
   private viewed = false;
   private extended = true;
@@ -475,11 +485,14 @@ export class Planting {
       viewCentre(camera,undefined,this.forward);
       this.forward.transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
     }else this.forward.set(0,0,0);
-    const turned=this.forward.distanceToSquared(this.facing)>.025;
-    const movement=this.head.distanceToSquared(this.last);
-    if(!turned && this.viewed && movement<.04 && !this.fading.size && !arrived)return;
-    const moved=grown || turned || !this.viewed || movement>=.04;
-    const changed=this.selectDetail(!overview && dt>0 && movement<25 && this.viewed, moved);
+    const all=grown || !this.viewed || this.head.distanceToSquared(this.last)>=.04;
+    // Whoever is near gives way or comes at every few steps of the head, all others only when it has gone a little.
+    const some=all || this.gliding || this.head.distanceToSquared(this.looked)>=.0004 || this.forward.distanceToSquared(this.facing)>.0004;
+    if(!some && !arrived)return;
+    // A step onto the table or to another place shows everything as it is there at once.
+    const steady=!overview && dt>0 && this.viewed && this.head.distanceToSquared(this.looked)<1;
+    const changed=some && this.selectDetail(all,steady?1-Math.exp(-dt/.12):1);
+    if(!some)this.changedKeys.clear();
     for(const key of this.cards.arrived)this.changedKeys.add(key);
     this.cards.arrived.clear();
     for(const key of this.generated.arrived)this.changedKeys.add(key);
@@ -487,19 +500,91 @@ export class Planting {
     if(changed || arrived)this.draw(true);
     this.viewed=true;
   }
-  private selectDetail(blend=false,moved=true) {
-    this.changedKeys.clear();
-    for(const p of this.fading){
-      if(blend && this.fadeClock.value-p.since<.32) continue;
-      this.fading.delete(p);
-      p.previous=undefined;
-      this.changedKeys.add(p.key);
+  private readonly looked = new T.Vector3(Infinity, 0, 0);
+  private measure(p:Instance){
+    const m=p.matrix.elements,dx=m[12]-this.head.x,low=m[13]-this.head.y,dz=m[14]-this.head.z,f=this.forward;
+    // To its stem, not to its middle: whoever stands beside a tall tree is near it.
+    const dy=Math.max(low,0)+Math.min(low+p.tall,0);
+    p.range=Math.sqrt(dx*dx+dy*dy+dz*dz)/p.span;
+    p.rank=rankOf(p.range,(dx*f.x+dy*f.y+dz*f.z)/p.span);
+  }
+  /** What a design is drawn as: whole and as its picture (1), whole for longer (2), or with a middle shape between (3). Nothing for one that isn't grown yet. */
+  private steps(p:Instance,custom:boolean):0|1|2|3 {
+    if(!custom)return 1;
+    const design=this.generated.ready.get(p.key);
+    if(!design)return 0;
+    if(!this.extended)return 1;
+    return design.middle?3:design.solid.index!.count/3<=(p.trunk?1750:480)?2:1;
+  }
+  private readonly whole=new Allowance(1.3*treeNear);
+  private readonly middle=new Allowance(1.3*treeMiddle);
+  /**
+   * Shares the triangles among the near ones and moves the borders so that they last. Both levels of a blend are counted. So where many
+   * stand close together, the borders come nearer and every blend gets shorter by as much, and none is cut off.
+   */
+  private divide(list:Instance[],room:number,count:number,near:number,far:number,inner:Edge,outer:Edge){
+    if(!list.length){this.ends[inner]=this.ends[outer]=0;return;}
+    const {whole,middle}=this,first=near/treeNear,second=far/treeMiddle;
+    let layered=false;
+    if(this.extended)for(const [key,{middle,solid}] of this.generated.ready)
+      layered||=key.startsWith("tree")===(inner===Edge.Tree) && (!!middle || solid.index!.count<=5250);
+    const part=layered?wholePart*room:room;
+    whole.clear();middle.clear();
+    // What stands a little beyond a border counts already, more the nearer it comes.
+    const comes=(p:Instance,to:number)=>Math.min(1,Math.max(0,Math.min(1+(1-p.range/to)/.1,
+      // Dense cover is gone by 22 m, and not even looked at beyond.
+      p.trunk || !this.coverFade.value ? 1 : 23-p.range*p.span)));
+    for(const p of list){
+      this.measure(p);
+      // One that stays whole for longer takes its triangles from the middle shapes' share.
+      if(this.steps(p,isSlot(p.kind))!==2)whole.add(p.rank/first,Math.max(this.weight(p),part/count)*comes(p,near));
     }
-    if(!moved)return this.changedKeys.size>0;
-    this.last.copy(this.head);
+    const {rank,used}=whole.spend(part),last=rank*first;
+    for(const p of list){
+      const steps=this.steps(p,isSlot(p.kind));
+      if(steps<2)continue;
+      const need=steps===2?1:Math.min(1,Math.max(0,(Math.max(p.range/near,p.rank/last)-.5)/.28));
+      if(need)middle.add(p.rank/second,this.weight(p,steps===3?1:2)*need*comes(p,far));
+    }
+    const end=this.glide(outer,middle.spend(room-used).rank*second),to=this.glide(inner,layered?Math.min(last,.9*end):last);
+    border(near,to,this.borders[inner]);
+    const b=border(far,end,this.borders[outer]);
+    // Three levels never meet: the outer blend begins where the inner one is over.
+    b.z=Math.min(.95*end,Math.max(b.z,to));
+    for(const p of list){
+      const steps=this.steps(p,isSlot(p.kind));
+      if(steps===3){if(this.stand(p,inner,2,1)<0)this.stand(p,outer,1,0);}
+      else this.stand(p,steps===2?outer:inner,2,0);
+    }
+  }
+  /** Where the triangles last to now. It follows within a few frames when one more tree comes into view or leaves it, and comes to rest there. */
+  private readonly ends=new Float64Array(edges);
+  private follow=1;
+  private gliding=false;
+  private glide(edge:Edge,to:number){
+    const at=this.ends[edge],next=at+(to-at)*this.follow;
+    if(!at || Math.abs(to-next)<.002*to)return this.ends[edge]=to;
+    this.gliding=true;
+    return this.ends[edge]=next;
+  }
+  /** Chooses the levels anew for all, or only for the near ones that share the triangles. */
+  private selectDetail(all=true,follow=1) {
+    this.changedKeys.clear();
+    this.follow=follow;
+    this.gliding=false;
+    this.looked.copy(this.head);
     this.facing.copy(this.forward);
+    if(all){
+      this.last.copy(this.head);
+      this.scan();
+    }
+    this.divide(this.closeTrees,treeBudget,treeCount,treeNear,treeMiddle,Edge.Tree,Edge.TreeFar);
+    this.divide(this.closeCover,groundBudget,groundBudget,coverNear,coverMiddle,Edge.Cover,Edge.CoverFar);
+    return this.changedKeys.size>0;
+  }
+  private scan(){
     // A distant tree cannot win a detail slot. Keep it in the canopy
-    // and collision grid, without sorting the full forest after a turn.
+    // and collision grid, without looking at the full forest after a turn.
     this.closeTrees.length=0;
     this.closeCover.length=0;
     const waiting=this.generated.beginView();
@@ -508,55 +593,20 @@ export class Planting {
     let miniature=this.dense;
     const radius=this.miniature?140:180;
     for (const p of this.trunks) {
-      const tall=tallness(p.kind);
-      const m=p.matrix.elements;
-      // A wide, low crown must not move its LOD centre high into the sky.
-      // Actual trunk height and spread affect the ranking independently.
-      const custom=isSlot(p.kind);
-      const half=custom?2.5*tall*m[5]*(p.form?.height??100)/100:2.5*tall*p.size;
-      const dx=m[12]-this.head.x,dy=m[13]+half-this.head.y,dz=m[14]-this.head.z;
-      const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
-      if(range<radius*tall*p.size)miniature=false;
-      const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
-      // Let a crown straddling the camera plane keep its detail.
-      const away=along < -2.5*tall*p.size;
-      p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
-      const near=p.distance<(p.kind==="oak"?oakNear:treeNear);
-      const mid=custom && this.extended && p.distance<treeNear*(p.detail===1?2.45:2.15);
-      const close=!this.simple && (near || mid);
-      p.near=near;
-      // Keep the same radius and peripheral overlap. In a dense mixed
-      // grove favour the centre of view when the detail slots run out.
-      if(custom && (waiting || close))p.distance*=viewRank(along,range);
-      if(waiting && custom)this.generated.consider(p.key,p.distance);
-      if(close)this.closeTrees.push(p);
-      else this.change(p,0,blend);
+      const tall=tallness(p.kind),custom=isSlot(p.kind);
+      p.span=tall*p.size*(p.kind==="oak"?oakNear/treeNear:1);
+      p.tall=custom?5*tall*p.matrix.elements[5]*(p.form?.height??100)/100:5*tall*p.size;
+      this.measure(p);
+      if(p.range*p.span<radius*tall*p.size)miniature=false;
+      if(waiting && custom)this.generated.consider(p.key,p.rank);
+      const steps=this.simple?0:this.steps(p,custom);
+      // As far as one may come until the next look at all of them.
+      if(steps && p.range<(steps>1?treeMiddle:treeNear)*1.1+.5/p.span)this.closeTrees.push(p);
+      else this.change(p,0);
     }
     if(miniature!==this.miniature){
       this.miniature=miniature;
       for(const p of this.trunks)this.changedKeys.add(p.key);
-    }
-    let spent=0,full=0;
-    if(this.closeTrees.length){
-      this.closeTrees.sort((a,b)=>a.distance-b.distance);
-      // Prefer whole trees, then the same design with fewer supporting
-      // branches and sprays. Never exceed the shared geometry allowance.
-      for(const p of this.closeTrees){
-        const level=this.plantLevel(p,full<treeCount?treeBudget-spent:0);
-        if(level){full++;spent+=this.weight(p,level);}
-        this.change(p,level,blend);
-      }
-    }
-    // A few extra detailed Tree Gen trees can cost almost another
-    // forest. Retain dissolves only while the outgoing meshes fit.
-    if(this.generated.active)for(const p of this.fading)if(p.previous){
-      const cost=this.weight(p,p.previous);
-      if(spent+cost<=treeBudget)spent+=cost;
-      else{
-        p.previous=undefined;
-        this.fading.delete(p);
-        this.changedKeys.add(p.key);
-      }
     }
     const grass = this.grass.on && grassRange(this.grass.xr);
     const cover=this.localCover(), sample=this.grassTrial?.sample;
@@ -571,7 +621,7 @@ export class Planting {
         const d2 = dx*dx + dz*dz + (m[13]-this.head.y)**2;
         const hidden = d2 > (grass.end + (p.hidden ? 0 : .6)) ** 2;
         if (!!p.hidden !== hidden) { p.hidden = hidden; this.changedKeys.add(p.key); }
-        if (!hidden) this.change(p, grassDetail(d2,p.detail,grass),false);
+        if (!hidden) this.change(p, grassDetail(d2,p.detail,grass));
         continue;
       }
       // The first low plants are half a metre tall at scale 100. A taller kind keeps its detail for longer.
@@ -582,30 +632,21 @@ export class Planting {
         if(!!p.hidden!==hidden){p.hidden=hidden;this.changedKeys.add(p.key);}
         if(hidden)continue;
       }
-      const custom=isSlot(p.kind);
-      const next = custom || this.viewed || this.coverFade.value ? detailAt(squared, p.detail,
-        5 * reach * p.size, 13 * reach * p.size) : 2;
-      if(custom){
-        const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
-        const away=along < -reach*p.size,range=Math.sqrt(squared);
-        p.distance=(away?1000:0)+range/p.size*(p.detail===2?.86:1)*viewRank(along,range);
-        if(waiting)this.generated.consider(p.key,p.distance);
-        p.near=next===2;
-        if(!this.simple && !away && (p.near || (this.extended && next===1)))this.closeCover.push(p);
-        else this.change(p,0,false);
-      }else this.change(p,next,blend);
-    }
-    // Spend the separate ground-cover allowance on projected size, never
-    // recipe order. Only sort the short list of nearby, facing plants.
-    this.closeCover.sort((a,b)=>a.distance-b.distance);
-    let remaining=groundBudget;
-    for(const p of this.closeCover){
-      const level=this.plantLevel(p,remaining);
-      if(level)remaining-=this.weight(p,level);
-      this.change(p,level,false);
+      p.span=reach*p.size;
+      p.tall=.36*p.size;
+      if(isSlot(p.kind)){
+        this.measure(p);
+        if(waiting)this.generated.consider(p.key,p.rank);
+        const steps=this.simple?0:this.steps(p,true);
+        if(steps && p.range<(steps>1?coverMiddle:coverNear)*1.1+.5/p.span)this.closeCover.push(p);
+        else this.change(p,0);
+      }else if(!this.viewed && !this.coverFade.value)this.change(p,2);
+      else{
+        p.range=p.rank=Math.sqrt(squared)/p.span;
+        if(this.stand(p,Edge.Low,2,1,.25)<0)this.stand(p,Edge.LowFar,1,0,.25);
+      }
     }
     if(waiting)this.generated.dispatch();
-    return this.changedKeys.size > 0;
   }
   trees=0;
   brush=0;
@@ -736,7 +777,7 @@ export class Planting {
     const trunks=next.filter(p=>p.trunk),dense=trunks.length>160,cover=next.length-trunks.length>512;
     if(dense!==this.dense||cover!==!!this.coverFade.value)return false;
     this.restore();
-    for(const p of out){keys.add(p.key);this.fading.delete(p);p.previous=undefined;}
+    for(const p of out)keys.add(p.key);
     this.instances=next;this.pool=next.slice();this.trunks=trunks;
     this.trunkCells=new Map();this.coverCells=new Map();
     if(dense)for(const _ of this.indexTrunks(trunks,this.trunkCells));
@@ -773,7 +814,7 @@ export class Planting {
       p.fresh=false;
       if(g?.key===p.key){
         this.going=this.going.filter(q=>q!==g);
-        p.detail=g.detail;p.since=back(g);p.fresh=now-p.since<passes;
+        p.detail=g.detail;p.lower=g.lower;p.edge=g.edge;p.since=back(g);p.fresh=now-p.since<passes;
       }else if(this.going.length+this.coming.length<passLimit){p.since=waits;p.fresh=true;}
       if(p.fresh)this.coming.push(p);
     }
@@ -831,23 +872,29 @@ export class Planting {
     this.lifted.clear();
     this.sits.clear();
   }
+  private readonly eyes=[{value:this.head},{value:this.forward},{value:this.borders}] as const;
   constructor(private group: T.Group,wind:Wind, initialEye?:T.Vector3, private readonly shadeInWoods=new WoodShade()) {
     if(initialEye) {this.head.copy(initialEye); this.viewed=true;}
+    border(coverNear,Infinity,this.borders[Edge.Low]);
+    border(coverMiddle,Infinity,this.borders[Edge.LowFar]);
     const prepare = (shader:T.WebGLProgramParametersWithUniforms, blades=false) => {
-      shader.uniforms.forgeEye={value:this.head};
+      blendUniforms(shader.uniforms,...this.eyes);
       shader.uniforms.forgeCoverFade=this.coverFade;
       shader.uniforms.forgeFadeClock=this.fadeClock;
       shader.uniforms.forgeWind=wind.vector;
       shader.uniforms.woodPower=this.shadeInWoods.uniforms.woodPower;
       shader.uniforms.forgeWindClock=wind.clock;
-      shader.vertexShader=windGLSL+"uniform vec3 forgeEye; uniform float forgeCoverFade; attribute vec2 forgeFlex; attribute vec3 forgeFade; uniform float forgeFadeClock; varying float vForgeFade,vForgeOpen;\n"+woodVertex+shader.vertexShader.replace(
+      shader.vertexShader=windGLSL+blendVertexPars+"uniform float forgeCoverFade; attribute vec2 forgeFlex; attribute vec3 forgeFade; uniform float forgeFadeClock; varying float vForgeOpen;\n"+woodVertex+shader.vertexShader.replace(
         "#include <begin_vertex>",`#include <begin_vertex>
         if(instanceMatrix[3].y < -999.){gl_Position=vec4(2.,2.,2.,1.);return;}
-        vForgeFade=forgeFade.x==0.?0.:sign(forgeFade.x)*clamp(1.-(forgeFadeClock-abs(forgeFade.x))/.32,.00001,1.);
+        // One that comes or goes with a stroke, by the clock.
+        float left=forgeFade.x==0.?0.:clamp(1.-(forgeFadeClock-abs(forgeFade.x))/.32,0.,1.);
+        vec2 part=forgeFade.x<0.?vec2(0.,left):vec2(left,1.);
         // How open the sky is here: less at the foot of a plant in a wood, all of it at the top of the crowns.
         vForgeOpen=forgeOpen(forgeFade.y,forgeFade.z,transformed.y*length(instanceMatrix[1].xyz));
         if(forgeCoverFade>0. && forgeFlex.y<0.)
-          vForgeFade=max(vForgeFade,smoothstep(16.,22.,distance(instanceMatrix[3].xyz,forgeEye)));
+          part.x=max(part.x,smoothstep(16.,22.,distance(instanceMatrix[3].xyz,forgeEye)));
+        if(!forgePart(part,instanceMatrix[3].xyz)){gl_Position=vec4(2.,2.,2.,1.);return;}
         float radius=length(instanceMatrix[0].xyz);
         if(forgeWind.z>0. && forgeFlex.x>0.){
           vec2 root=instanceMatrix[3].xz;
@@ -863,12 +910,7 @@ export class Planting {
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
       shader.fragmentShader=woodPars+shader.fragmentShader.replace("#include <lights_fragment_begin>",leafLighting);
       if (blades) return;
-      shader.fragmentShader="varying float vForgeFade;\n"+shader.fragmentShader.replace(
-        "#include <clipping_planes_fragment>",`#include <clipping_planes_fragment>
-        if(vForgeFade!=0.){
-          float threshold=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-          if(vForgeFade>0. ? threshold<vForgeFade : threshold>=-vForgeFade) discard;
-        }`);
+      shader.fragmentShader=blendFragmentPars+shader.fragmentShader.replace("#include <clipping_planes_fragment>","#include <clipping_planes_fragment>\n"+blendFragment);
     };
     this.material.onBeforeCompile=shader=>prepare(shader);
     this.grass = new Grass(shader=>prepare(shader,true));
@@ -899,7 +941,6 @@ export class Planting {
     instance.form=form;
     instance.key=key;
     instance.size=rows[i+8];
-    instance.previous=undefined;
     instance.fresh=undefined;
     instance.hidden=false;
     instance.trunk=rows[i+9];
@@ -920,7 +961,10 @@ export class Planting {
       const slot=instances.length;
       if(slot && slot%192===0)yield;
       const instance=(pool[slot]??=blank(designs[rows[i]])), previous=this.pool[slot];
-      instance.detail=previous?.key===designs[rows[i]].key?previous.detail:0;
+      const same=previous?.key===designs[rows[i]].key;
+      instance.detail=same?previous.detail:0;
+      instance.lower=same?previous.lower:undefined;
+      instance.edge=same?previous.edge:Edge.None;
       this.place(instance,rows,i,designs,paint);
       if(instance.trunk)trunks.push(instance);
       instances.push(instance);
@@ -931,7 +975,6 @@ export class Planting {
     return ()=>{
       this.restore();
       this.shadeInWoods.set(roots.wood);
-      this.fading.clear();
       this.going=[];this.coming=[];
       for(const p of trunks)p.fresh=false;
       if(staged){this.spare=this.pool;this.pool=pool;}
@@ -985,16 +1028,6 @@ export class Planting {
     return material;
   }
   private readonly weights=new Map<string,number>();
-  private plantLevel(p:Instance,remaining:number):Detail {
-    if(remaining<=0 || (isSlot(p.kind) && !this.generated.ready.has(p.key)))return 0;
-    if(p.near && this.weight(p)<=remaining)return 2;
-    if(!this.extended || !isSlot(p.kind))return 0;
-    const design=this.generated.ready.get(p.key);
-    if(!design)return 0;
-    if(design.middle)return this.weight(p,1)<=remaining?1:0;
-    const cost=this.weight(p);
-    return cost<=remaining && cost<=(p.trunk?1750:480)?2:0;
-  }
   private weight(p:Instance,level:Detail=2){
     if(isSlot(p.kind)){
       const design=this.generated.ready.get(p.key);
@@ -1014,22 +1047,39 @@ export class Planting {
     for (const mesh of this.batches.values()) {
       if (!partial || this.changedKeys.has(mesh.userData.formKey)) mesh.count = 0;
     }
+    this.rooms.clear();
+    for(const p of this.closeTrees)this.countNear(p);
+    for(const p of this.closeCover)this.countNear(p);
     if(this.coverFade.value){
       if(this.dense)this.drawRows(this.trunks,partial);
       this.drawRows(this.activeCover,partial);
     }else this.drawRows(this.instances,partial);
     if(this.grassTrial?.sample && !this.grassTrial.bare)this.drawRows(this.grassTrial.sample,partial);
-    for(const p of this.going)if(!partial || this.changedKeys.has(p.key))this.submit(p,p.detail,-p.since);
+    for(const p of this.going)if(!partial || this.changedKeys.has(p.key))this.both(p,-p.since);
     this.flush(partial);
   }
   private drawRows(rows:Instance[],partial:boolean){
     for(const p of rows){
       if (p.hidden || partial && !this.changedKeys.has(p.key)) continue;
-      this.submit(p,p.detail,p.previous===undefined && !p.fresh?0:p.since);
-      if(p.previous!==undefined)this.submit(p,p.previous,-p.since);
+      this.both(p,p.fresh?p.since:0);
     }
   }
-  private submit(p:Instance,detail:Detail,fade:number){
+  /** How many of each design are drawn whole and as their middle shape: far fewer than stand, where a wood has thousands. */
+  private readonly rooms=new Map<string,[number,number,number]>();
+  private countNear(p:Instance){
+    if(!p.detail)return;
+    let n=this.rooms.get(p.key);
+    if(!n)this.rooms.set(p.key,n=[0,0,0]);
+    n[p.detail]++;
+    if(p.lower)n[p.lower]++;
+  }
+  private both(p:Instance,fade:number){
+    // While the coarser one is only on its way (a picture that is still being taken), the finer one stays whole.
+    const pair=p.lower!==undefined && (p.lower>0 || !p.trunk || isSlot(p.kind) || !!this.cards.get({key:p.key,kind:p.kind,form:p.form}));
+    this.submit(p,p.detail,fade,pair?p.edge:0);
+    if(pair)this.submit(p,p.lower!,fade,-p.edge);
+  }
+  private submit(p:Instance,detail:Detail,fade:number,edge=0){
     if(p.kind==="grass" && this.grassTrial?.bare)return;
     const blades = p.kind === "grass" && this.grass.on;
     const style = p.form?.style;
@@ -1039,7 +1089,7 @@ export class Planting {
     // Never substitute a generic plant, including after a worker error.
     const preview=custom && !made ? this.generated.previews.get(p.key) : undefined;
     if(custom && !made && (!preview || fade<0))return;
-    if(preview){detail=0;fade=0;}
+    if(preview){detail=0;fade=0;edge=0;}
     const far=custom?(detail===0?made?.far??preview:undefined):detail===0 && p.trunk>0 ? this.cards.get({key:p.key,kind:p.kind,form:p.form}) : undefined;
     const mid=detail===1 && made?.middle;
     const key = made ? (far?made.pictureKey:mid?made.midKey:made.shapeKey) : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
@@ -1047,7 +1097,7 @@ export class Planting {
     let needed=this.grassTrial?.sample && p.kind==="grass" ? this.grassTrial.sample.length : this.population.get(p.key)! + (p.trunk?this.going.length:0);
     // Whole meshes only need room for their detail slots and overlap.
     // A district can have thousands of trees sharing one card.
-    if(made && !far)needed=Math.min(needed,p.trunk?treeCount+fadeLimit+passLimit:Math.floor(groundBudget/this.weight(p,detail)));
+    if(made && !far)needed=Math.min(needed,(this.rooms.get(p.key)?.[detail]??0)+(p.trunk?this.going.length:0));
     // Allocate for the population of this design, not the world ceiling.
     // Grow geometrically so a painted stroke rarely reallocates a batch.
     if(mesh && (mesh.instanceMatrix.count<needed || (distant && !far && !isGrown(p.kind) && mesh.userData.miniature!==this.miniature) || (far && mesh.material!==far.material))){
@@ -1072,7 +1122,9 @@ export class Planting {
       // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
       batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
+      mesh.geometry.setAttribute("forgeLevel",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
       mesh.castShadow = !grass;
+      if(!detail && p.trunk>0)mesh.customDepthMaterial=loneShadow();
       if(far && !grass){
         // The sun still sees the solid shape. A card turned to the visitor would throw a shadow that turns with them.
         const solidCount=geometry.index!.count-6;
@@ -1099,6 +1151,7 @@ export class Planting {
       this.batches.set(key, mesh);
     }
     mesh.geometry.getAttribute("forgeFade").setXYZ(mesh.count,fade,p.open,p.wood);
+    mesh.geometry.getAttribute("forgeLevel").setXYZ(mesh.count,edge,p.span,p.tall);
     mesh.setMatrixAt(mesh.count, p.matrix);
     mesh.setColorAt(mesh.count++, blades ? this.grass.parameters(p,p.grassTone) : p.tint);
   }
@@ -1116,7 +1169,7 @@ export class Planting {
         }
         continue;
       }
-      for (const attr of [mesh.instanceMatrix, mesh.instanceColor!,mesh.geometry.getAttribute("forgeFade") as T.InstancedBufferAttribute]) {
+      for (const attr of [mesh.instanceMatrix, mesh.instanceColor!,...(["forgeFade","forgeLevel"] as const).map(name=>mesh.geometry.getAttribute(name) as T.InstancedBufferAttribute)]) {
         attr.clearUpdateRanges();
         attr.addUpdateRange(0, mesh.count * attr.itemSize);
         attr.needsUpdate = true;

@@ -70,7 +70,12 @@ it("holds one generated oak for 1000 instances and reuses it through near, far, 
   const show=(z:number)=>{
     p.viewer(0,z,false,1.6);
     const batches=[...p.batches.values()].filter(m=>m.visible);
-    expect(batches.reduce((n,m)=>n+m.count,0)).toBe(1000);
+    // One that blends into the next level is there twice, once with each sign.
+    expect(batches.reduce((n,m)=>{
+      const edge=m.geometry.getAttribute("forgeLevel");
+      for(let i=0;i<m.count;i++)if(edge.getX(i)>=0)n++;
+      return n;
+    },0)).toBe(1000);
     const card=batches.find(m=>!m.userData.detail)!;
     expect(card.geometry.drawRange.count).toBe(6);
     const near=batches.find(m=>m.userData.detail===2);
