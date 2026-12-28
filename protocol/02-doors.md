@@ -734,7 +734,8 @@ pages, and a world takes them only from the page directly above it.
   matters clear of it: a caption, a thing being looked at, an interface
   of its own. The four edges are how far the menu reaches in from each
   edge of the world's view, for what is always there (a bar, the marks);
-  all four are always said, 0 where nothing is covered. `sheet`, there
+  all four are always said, 0 where nothing is covered. A part not laid
+  out yet covers nothing, and is said once it has a size. `sheet`, there
   only while the sheet is up, is its box: `{ x, y, width, height }`, from
   the view's top left. The sheet is said as a box and never as an edge,
   so that a view moved clear of the edges stays still as the sheet comes
