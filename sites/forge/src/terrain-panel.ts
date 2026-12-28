@@ -137,6 +137,20 @@ export function terrainPanel(editor: TerrainEditor, wide: { matches: boolean; me
     handle.addEventListener("blur", save);
   }
 
+  /** A browser's own field that says each value it passes. It says nothing at the end when it came back to where it began, so letting go counts too. */
+  function follow(i: HTMLInputElement, go: () => void, save: () => void) {
+    let held = false;
+    const end = () => {
+      if (!held) return;
+      held = dragging = false;
+      save();
+      if (dirty) later();
+    };
+    i.oninput = () => { held = dragging = true; go(); };
+    i.onchange = i.onblur = end;
+    return end;
+  }
+
   // ---- Where a layer lies: two handles on one track, and the two values typed.
   function range(o: Range) {
     const at = (v: number) => Math.max(0, Math.min(1, (v - o.min) / (o.max - o.min))), snap = (v: number) => Math.max(o.min, Math.min(o.max, Math.round(v / o.step) * o.step));
@@ -223,8 +237,7 @@ export function terrainPanel(editor: TerrainEditor, wide: { matches: boolean; me
     i.max = String(max);
     i.dataset.id = name;
     i.setAttribute("aria-label", name);
-    i.oninput = () => { dragging = true; write(i.valueAsNumber); sync(); };
-    i.onchange = () => { dragging = false; save(); if (dirty) later(); };
+    i.onpointerup = i.onpointercancel = follow(i, () => { write(i.valueAsNumber); sync(); }, save);
     live.push(sync);
     sync();
     return el("label", "bar", el("span", "line", el("b", "", name), out), i);
@@ -381,8 +394,7 @@ export function terrainPanel(editor: TerrainEditor, wide: { matches: boolean; me
     colour.type = "color";
     colour.dataset.id = "colour";
     colour.value = "#" + (l.color ?? hue(editor.paint, l)).toString(16).padStart(6, "0");
-    colour.oninput = () => { dragging = true; moved(editor.patch({ color: parseInt(colour.value.slice(1), 16) })); };
-    colour.onchange = () => { dragging = false; editor.set({ color: parseInt(colour.value.slice(1), 16) }); if (dirty) later(); };
+    follow(colour, () => moved(editor.patch({ color: parseInt(colour.value.slice(1), 16) })), () => editor.commit());
     const tint = el("label", "colour", el("b", "", "Colour"), colour);
     if (l.color !== undefined) tint.append(press("plain", () => editor.set({ color: undefined }), "Use its own"));
     more.push(tint);
@@ -545,7 +557,8 @@ export function terrainPanel(editor: TerrainEditor, wide: { matches: boolean; me
     queued = true;
     queueMicrotask(() => (dragging ? (queued = false) : render()));
   }
-  editor.onchange = () => { if (!host.hidden) later(); };
+  // The page of materials stays as it is while the pointer tries them out on the land.
+  editor.onchange = () => { if (!host.hidden && !picking) later(); };
   function dismiss() {
     if (host.hidden) return;
     host.hidden = true;
@@ -556,6 +569,7 @@ export function terrainPanel(editor: TerrainEditor, wide: { matches: boolean; me
   }
   // Keys pressed in here are not the game's.
   host.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey) return;
     e.stopPropagation();
     if (e.key !== "Escape") return;
     e.preventDefault();
