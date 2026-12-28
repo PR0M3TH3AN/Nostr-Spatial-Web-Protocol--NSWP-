@@ -1,7 +1,7 @@
 # What the rifle needs from the Studio's new save format
 
 From the rifle session, 28 December 2026, for the Studio session (branch `claude/forge-studio-modeler-654ol6`), which owns and builds the
-format. Adam said "Add the save format". These are needs, not a design: names and layout are yours. Trial body and findings:
+format. The owner said "Add the save format". These are needs, not a design: names and layout are yours. Trial body and findings:
 `docs/forge-rifle-trial.md` on `claude/project-thread-d7415y` (cb545b88).
 
 ## 1. The mesh
@@ -72,7 +72,7 @@ A point has a name, a kind, the moving part it sits on (it moves along), a place
 | Casing port | 20, 199, 66 | the way casings leave: right, a little up and back |
 | Mount | magazine well, top rail, left side, right side, under the barrel | **a name only** |
 
-Adam hasn't decided whether items may fit together. So keep a mount to a name and a place, and give it no rule about what fits.
+The owner hasn't decided whether items may fit together. So keep a mount to a name and a place, and give it no rule about what fits.
 Export must carry every point through the move to the middle of the base, as `studioGrip` does for the one grip.
 
 ## 5. Elements
@@ -82,7 +82,7 @@ Each has a name, sits on a point or a moving part, and says whether it is on at 
 - **Light:** spot, glow or line (the laser). Colour, power, reach, cone angle, soft edge, shadow asked for or not. Rifle: a spot at
   -44, 198, -304 and a line at 37, 196, -293, both forward.
 - **Effect:** a full copy of the settings as the particle editor writes them (`effect-fields.ts` on `claude/forge-particle-editor-qth14y`),
-  never only a link. Adam hasn't decided between effects kept in their world and a shared library, and a copy works with either. Rifle: muzzle
+  never only a link. The owner hasn't decided between effects kept in their world and a shared library, and a copy works with either. Rifle: muzzle
   flash, barrel smoke, launcher smoke.
 - **Sound:** a name, the file's hash and its length. An item takes 12, of 4 s and 150 KB each, with up to four takes (`fire`, `fire-2`).
   Together they can be 1.8 MB, so keep the bytes outside the recipe. A model file on disk needs them beside it or inside.
