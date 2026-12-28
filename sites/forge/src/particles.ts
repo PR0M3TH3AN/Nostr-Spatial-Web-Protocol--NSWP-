@@ -468,7 +468,7 @@ export class Particles {
       const weight = band && s.priority > fraction * (1 - band) ?
         (fraction * (1 + band) - s.priority) / (2 * band * fraction) : 1;
       const t = s.age / s.ttl, f = s.style, { from, mid, to } = inkOf(f);
-      // How far along its colours it is, and how far into fading away.
+      // How far along its colors it is, and how far into fading away.
       const at = f.midAt / 100, first = mid && t < at ? from : mid ?? from, last = mid && t < at ? mid : to;
       const u = mid ? (t < at ? t / at : (t - at) / (1 - at)) : t;
       const out = f.fadeOut === 100 ? t : Math.max(0, (t - 1 + f.fadeOut / 100) / (f.fadeOut / 100));

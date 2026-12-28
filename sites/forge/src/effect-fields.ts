@@ -3,7 +3,7 @@
  * is a stack of layers. Whatever a layer doesn't say has the value it always had, so older worlds keep their bytes.
  */
 export const shapes = ["Point", "Disc", "Box", "Cone", "Ring", "Ball"] as const;
-/** The shapes an effect could start from before world format 38. */
+/** The shapes an effect could start from before world format 48. */
 export const oldShapes = shapes.slice(0, 4);
 export const looks = ["Soft", "Flame", "Cloud", "Bubble", "Star", "Flake", "Leaf", "Square", "Drop", "Heart"] as const;
 export const floors = ["None", "Stop", "Bounce", "Vanish"] as const;
