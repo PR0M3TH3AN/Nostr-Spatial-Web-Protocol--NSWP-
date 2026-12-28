@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Terrain materials by slope and height.** Open **Surfaces → Terrain material**. Choose which materials lie at which slopes and heights of the land, up to eight, and drag the edges in the chart while the land beside it follows. **+ Brush an area** gives a part of the land materials of its own. Start from Alpine, Red canyon, Coast or Volcano. In a headset the same settings are on the wrist, under **Terrain materials**. One Undo takes back each change. Older worlds look as they did, and worlds that use this require format 36.
 - **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
 - **Studio** has compact axis selectors, draggable numbers and sliders. Open Tidekeeper or import a supported painted GLB, select a part, adjust it, paint, undo and download your copy.
 
