@@ -26,15 +26,15 @@ class Answering {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-async function forge(drawing:unknown={ seed: 7, terrain: { heightMm: 0 } }, disposable=false) {
+async function forge(drawing:unknown={ seed: 7, terrain: { heightMm: 0 } }, mode: "normal" | "tour" | "saved-tour" = "normal") {
   const { raw, store } = memory();
   vi.stubGlobal("Worker", Answering);
   const pen: object = new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 10 }) : () => pen, set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
   vi.stubGlobal("localStorage", store);
   const f = new Forge({ audio: { context: { state: "suspended" } }, scene: new THREE.Scene(), head: new THREE.Vector3(), editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say() {}, add() {} }, sound() {}, note() {} } as unknown as WorldKit,
-    disposable ? drawing as ReturnType<typeof normalize> : normalize(drawing));
-  await f.build(!disposable);
+    mode === "normal" ? normalize(drawing) : drawing as ReturnType<typeof normalize>);
+  await f.build(mode !== "tour");
   const w = new AgentWorkshop(f.workshopPage()), tag = w.author({ name: "Claude", kind: "agent" });
   let id = 0;
   const build = (...steps: object[]) => w.run(tag, "build", { id: "b" + ++id, job: "a", steps }) as Promise<Answer & { pieces: string[] }>;
@@ -301,10 +301,12 @@ it.each(["campsite","tavern","chapel","cabin","skylight","hut","friendly"])("reh
   }
 });
 
-async function tourStop() {
+async function tourStop(holdReply?: (reply: () => void) => void) {
   const { builderTourDrawing, startBuilderTour } = await import("../src/agent-tour.js");
   const { land, wayAgain } = await import("../src/landing-job.js");
-  const drawing = builderTourDrawing(), { f, raw, store } = await forge(drawing, true);
+  const drawing = builderTourDrawing(), { f, raw, store } = await forge(drawing, "tour");
+  expect(raw.size).toBe(0);
+  raw.set("forge:last","a visitor's existing draft");
   const network = vi.fn(() => { throw Error("Offline tour"); });
   vi.stubGlobal("fetch", network);
   vi.stubGlobal("WebSocket", network);
@@ -317,7 +319,13 @@ async function tourStop() {
     onmessage!: (event: unknown) => void;
     postMessage({n,land:request,way}: {n:number; land: Parameters<typeof land>[0]; way: Parameters<typeof wayAgain>[0]}) {
       if (way) return queueMicrotask(() => this.onmessage({data:{n,value:wayAgain(way)}}));
-      void land(structuredClone(request)).then(value => this.onmessage({data:{n,value}}));
+      void land(structuredClone(request)).then(value => {
+        const send=()=>this.onmessage({data:{n,value}});
+        const hold=holdReply;
+        holdReply=undefined;
+        if(hold)hold(send);
+        else send();
+      });
     }
     terminate = stop;
   });
@@ -336,7 +344,7 @@ async function tourStop() {
       expect(unread).toHaveBeenCalledTimes(1);
       expect(stored).not.toHaveBeenCalled();
       expect(network).not.toHaveBeenCalled();
-      expect(raw.size).toBe(0);
+      expect([...raw]).toEqual([["forge:last","a visitor's existing draft"]]);
       await expect(startBuilderTour(f,kit)).rejects.toThrow(/unsaved/);
     } finally {
       clearInterval(clock);
@@ -427,12 +435,103 @@ it("cancels the local camp when leaving during the placement preview",async()=>{
   expect(f.root).toBe(root);
 });
 
-it("denies a tour on an ordinary saved or copied drawing",async()=>{
+it("denies a tour even on an issued drawing that was saved, edited or copied",async()=>{
   const {builderTourDrawing,startBuilderTour}=await import("../src/agent-tour.js");
   const kit={sign:()=>new THREE.Sprite()};
-  const {f}=await forge(builderTourDrawing());
+  const issued=builderTourDrawing();
+  const {f,raw}=await forge(issued,"saved-tour");
+  expect(f.recipe()).toBe(issued);
+  expect(f.workshopPage().kept()).toBe(true);
+  const saved=[...raw];
+  expect(raw.get("forge:last")).toBe(f.root);
   await expect(startBuilderTour(f,kit)).rejects.toThrow(/unsaved/);
-  const copy=await forge(structuredClone(builderTourDrawing()),true);
+  expect(f.builder).toBeUndefined();
+  expect([...raw]).toEqual(saved);
+  const changed=builderTourDrawing();
+  changed.studio!.fill=173;
+  const edited=await forge(changed,"tour");
+  await expect(startBuilderTour(edited.f,kit)).rejects.toThrow(/unsaved/);
+  const copy=await forge(structuredClone(builderTourDrawing()),"tour");
   await expect(startBuilderTour(copy.f,kit)).rejects.toThrow(/unsaved/);
   expect(copy.f.builder).toBeUndefined();
+});
+
+it("refuses a mixed edit and removal without committing the first step of the camp job",async()=>{
+  const {f,tour,finish,root}=await tourStop();
+  try {
+    const pip=f.builder!;
+    const look=await pip.run("look",{x:0,z:0,within:1});
+    const piece=(look.pieces as {piece:string}[])[0].piece;
+    const light={do:"use",asset:"light",set:{x:2,z:2}};
+    const mixed=[
+      {do:"remove",piece,set:{size:50}},
+      {do:"remove",piece,kind:"plant"},
+      {do:"change",piece,kind:"plant",set:{size:50}},
+      {do:"place",kind:"plant",piece,set:{x:2,z:2,species:"grass"}},
+      {...light,piece:""},
+    ];
+    for(const [i,step] of mixed.entries()){
+      const answer=await pip.run("build",{id:"mixed"+i,job:"camp",steps:[light,step]});
+      expect(answer).toMatchObject({ok:false,step:1,nothingChanged:true});
+    }
+    expect(f.root).toBe(root);
+    expect(pip.workshop.records()).toHaveLength(0);
+    expect(await pip.run("look",{x:0,z:0,within:1})).toEqual(look);
+    for(let i=0;i<4;i++)await tour.next();
+    expect(tour.view().phase).toBe("restored");
+    expect(f.root).toBe(root);
+  }finally{await finish();}
+});
+
+it("closes the camp without waiting for a delayed preview worker reply",async()=>{
+  let hold!:(reply:()=>void)=>void;
+  const delayed=new Promise<()=>void>(resolve=>{hold=resolve;});
+  const {f,tour,finish,root,stop}=await tourStop(hold);
+  try {
+    await tour.next();
+    const preview=tour.next();
+    const reply=await delayed;
+    const closing=tour.close();
+    try {
+      await new Promise(resolve=>setTimeout(resolve,0));
+      expect(stop).toHaveBeenCalledOnce();
+      expect(f.builder).toBeUndefined();
+      expect(tour.view()).toMatchObject({phase:"stopped",busy:false});
+    }finally{reply();}
+    await Promise.all([preview,closing,tour.next()]);
+    expect(f.root).toBe(root);
+    expect(tour.view()).toMatchObject({phase:"stopped",busy:false});
+    expect(stop).toHaveBeenCalledOnce();
+  }finally{await finish();}
+});
+
+it.each([false,true])("closes after the camp lands but before the command returns, intervening edit = %s",async(edit)=>{
+  const {f,tour,finish,root}=await tourStop();
+  const undo=vi.spyOn(f,"undoBuilt");
+  let expected=root;
+  try {
+    await tour.next();
+    await tour.next();
+    const pip=f.builder!, run=pip.run.bind(pip);
+    let closing:Promise<void>|undefined;
+    vi.spyOn(pip,"run").mockImplementation(async(command,input)=>{
+      const reply=await run(command,input);
+      if(command==="build" && reply.ok){
+        expect(f.root).not.toBe(root);
+        if(edit){
+          const camp=f.root;
+          await f.change({...f.blockout.state,fill:173});
+          expected=f.root;
+          expect(expected).not.toBe(camp);
+        }
+        closing=tour.close();
+      }
+      return reply;
+    });
+    await tour.next();
+    expect(closing).toBeDefined();
+    await closing;
+  }finally{await finish();}
+  expect(undo).toHaveBeenCalledTimes(edit ? 0 : 1);
+  expect(f.root).toBe(expected);
 });

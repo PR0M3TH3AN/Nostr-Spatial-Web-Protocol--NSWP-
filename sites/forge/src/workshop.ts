@@ -333,10 +333,14 @@ export class Draft {
   /** Carries out one step and answers with the piece's name. */
   apply(step: Step): string {
     if (step.do === "use") {
-      if (!this.scene || !step.asset || step.kind || step.piece) throw Error("Use an asset from search and its settings.");
+      if (!this.scene || !step.asset || step.kind !== undefined || step.piece !== undefined) throw Error("Use an asset from search and its settings.");
       return this.scene.use(this, step.asset, step.set ?? {});
     }
     if (step.asset !== undefined) throw Error("Choose do: use for an asset.");
+    // Never discard edit settings and carry out a deletion instead.
+    if (step.do === "remove" && step.set !== undefined) throw Error("Remove takes only a piece. To edit it, choose change.");
+    if (step.do !== "place" && step.kind !== undefined) throw Error("Only place takes a kind.");
+    if (step.do === "place" && step.piece !== undefined) throw Error("Place makes a new piece. Leave out piece.");
     const old = step.do === "place" ? undefined : this.find(step.piece ?? ""), set = step.set ?? {}, given = Object.keys(set);
     if (old?.what === "mark") throw Error("Use take_back for a clearing. Other landscape strokes stay as they are.");
     if (old?.what === "effect") {
@@ -786,6 +790,7 @@ export class AgentWorkshop {
     let trial: Draft, planned:string[];
     try { ({d:trial,pieces:planned}=stage(steps.length)); } catch (e) { return refused(words(e), at); }
     let error = await this.problem(trial);
+    if (error === STOPPED) return { ok: false, error };
     if (error) {
       // Which step it is: the shortest beginning found that can't stand.
       let good = 0, bad = steps.length;
