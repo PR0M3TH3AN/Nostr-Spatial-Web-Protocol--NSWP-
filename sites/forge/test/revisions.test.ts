@@ -571,3 +571,26 @@ it("undo and redo retain the exact surface sampled on a controller press",async(
   const redo=f.redo(); await prepareNext();flush();await redo;
   expect(f.root).toBe(after);
 });
+
+it("follows a slow downhill walk without turning stationary headset jitter into steps", async () => {
+  const { f } = await fixture(true);
+  f.published = true;
+  const dt = 1 / 72;
+  const head = new THREE.Vector3(0, 1.6, 0);
+  const start = f.groundOffset;
+  const floor = vi.spyOn(f, "footing").mockImplementation((_r, x) => start - x / 2);
+  const frame = (x: number) => f.follow(head.setX(x), dt);
+  frame(0);
+  for (let i = 0; i < 72; i++) frame(Math.sin(i * .1) * .003);
+  expect(floor).not.toHaveBeenCalled();
+  // A metre in four seconds, then stop. Only the terrain should move.
+  for (let i = 1; i <= 288; i++) frame(i / 288);
+  const samples = floor.mock.calls.length;
+  for (let i = 0; i < 72; i++) frame(1);
+  expect(f.groundOffset).toBeCloseTo(start - .5, 1);
+  expect(samples).toBeGreaterThan(0);
+  expect(samples).toBeLessThan(100);
+  expect(floor).toHaveBeenCalledTimes(samples);
+  expect(head.toArray()).toEqual([1, 1.6, 0]);
+  expect(f.respawns).toBe(0);
+});

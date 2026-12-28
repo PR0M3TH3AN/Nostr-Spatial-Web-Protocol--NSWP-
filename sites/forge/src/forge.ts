@@ -143,6 +143,8 @@ const BRUSH_MIN_M = 0.5,
   POINT_SPACING = 0.25;
 /** Faster than this along the ground (m/s) is walking: the ground under them is followed. Slower, it is kept. */
 const WALKING = 0.35;
+// In play, measure from the last ground sample so slow steps accumulate, but tracking jitter does not.
+const FOOT_SPACING = 0.012;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
 // Keep the terrain slope allowance separate from the thickest walkable construction step.
@@ -3675,13 +3677,14 @@ export class Forge {
       this.walkingTarget = this.settle = null;
     } else {
       const foot = (this.lastFoot ??= new THREE.Vector2(head.x, head.z));
-      const speed = dt > 0 ? hypot3(head.x - foot.x, head.z - foot.y, 0) / dt : 0;
+      const distance = hypot3(head.x - foot.x, head.z - foot.y, 0);
+      const moved = dt > 0 && (this.playing ? distance >= FOOT_SPACING : distance > WALKING * dt);
       const stair=this.blockout.stairHeight({x:foot.x,z:foot.y},this.groundOffset,head.x,head.z);
-      foot.set(head.x, head.z);
+      if (moved || !this.playing || this.stroke) foot.set(head.x, head.z);
       const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
       if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.bodyClear(head.x,deck,head.z,head.y,head)){
         this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
-      }else if (speed > WALKING && !this.stroke) {
+      }else if (moved && !this.stroke) {
         this.settle = null;
         const target=stair??this.groundOffset;
         this.walkingTarget = this.footing(r, head.x, head.z, target+head.y, target + SLAB_STEP);
@@ -3693,7 +3696,7 @@ export class Forge {
         if (Math.abs(delta) < 0.001) {
           this.groundOffset = this.walkingTarget;
           this.walkingTarget = null;
-        } else if(stair!==undefined&&speed*dt>.35)this.groundOffset=this.walkingTarget;
+        } else if(stair!==undefined&&distance>.35)this.groundOffset=this.walkingTarget;
         else this.groundOffset += delta * Math.min(1, dt * (stair===undefined?6:14));
       } else if (this.settle) {
         const st = this.settle;
