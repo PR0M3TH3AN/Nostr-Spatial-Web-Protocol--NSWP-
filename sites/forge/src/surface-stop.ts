@@ -1,6 +1,6 @@
 import * as T from "three";
 import { surfaceTile } from "./finishes.js";
-import { FineWalls } from "./surface-detail.js";
+import { FineWalls, panelDetail } from "./surface-detail.js";
 import { presets } from "./surface-coats.js";
 import { millerSkin } from "./surface-fabric.js";
 import { handGeometry } from "./surface-samples.js";
@@ -100,7 +100,7 @@ function panels(fine:FineWalls|null,range:Range){
     fragmentShader:varying+`
       uniform sampler2D tile;
       uniform float rough,bump;
-      ${fine ? `#define FG_OVERLAY\nuniform float plasterSlot[${fine.uniforms.plasterSlot.value.length}];\n`+fine.pars : ""}
+      ${fine ? `#define FG_OVERLAY\nuniform float plasterSlot[${fine.uniforms.plasterSlot.value.length}];\n`+panelDetail.pars : ""}
       void main(){
         int column=sampleId%3;
         bool stone=column==1, targetWall=sampleId<3;
@@ -116,10 +116,10 @@ function panels(fine:FineWalls|null,range:Range){
           vec3 vViewPosition=eye;
           float styleId=stone ? 4. : 3., surfaceKind=styleId;
           int coatSlot=0;
-          ${fine.base}
+          ${panelDetail.base}
           base=mix(base,fineBody,fineClose);
-          ${fine.coordinates}
-          ${fine.sample}
+          ${panelDetail.coordinates}
+          ${panelDetail.sample}
           if(face.z>.5)n=normalize(vec3(-fineSlope*(column==2 ? bump : 1.),1.));
         ` : ""}
         vec3 l=normalize(vec3(-.72,.53,.64));
@@ -192,6 +192,7 @@ export function createSurfaceStop(source:FineWalls|"standalone"|null="standalone
   group.name="Surfaces";
   const range={value:new T.Vector2()};
   const board=sign(), wall=panels(fine,range), hand=hands(range);
+  if(!owned && fine)wall.material.onBeforeRender=renderer=>fine.observe(renderer);
   // Establish culling bounds with both rows before lowering the instance counts.
   wall.computeBoundingSphere();
   hand.computeBoundingSphere();
@@ -212,9 +213,8 @@ export function createSurfaceStop(source:FineWalls|"standalone"|null="standalone
     const budget=fine?.uniforms.fineRange.value;
     const gain=Math.min(1-load,budget?.y??0);
     range.value.set(Math.min(2.6-load*1.6,budget?.x??2.6),gain);
-    // Match the wall governor's recovery threshold to keep the second
-    // row stable when load fluctuates just below the cutoff.
-    const show=gain>0 && (wall.count===6 || gain>.35);
+    // Admission follows pressure. The shared sheet can still be fading in.
+    const show=gain>0 && (wall.count===6 || load<.65);
     const sheet=show && fine?.on ? fine.uniforms.fineSheet.value : null;
     wall.material.uniforms.fineSheet.value=sheet;
     wall.count=sheet ? 6 : 3;
@@ -230,6 +230,7 @@ export function createSurfaceStop(source:FineWalls|"standalone"|null="standalone
       disposed=true;
       group.removeFromParent();
       group.clear();
+      wall.material.onBeforeRender=T.Material.prototype.onBeforeRender;
       wall.material.uniforms.fineSheet.value=null;
       if(owned && fine){
         fine.set(false);

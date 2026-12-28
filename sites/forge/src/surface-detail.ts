@@ -76,6 +76,7 @@ export class FineWalls {
   firstDrawMs=0;
   readonly gaps:number[]=[];
   private lastTime=0;
+  private restoring=false;
   private afterDraw=0;
   private readonly kinds = new Float32Array(slots.length).fill(1);
   private readonly budget = new T.Vector2(3, 1);
@@ -137,6 +138,12 @@ export class FineWalls {
     this.manual=this.failed=false;
   }
 
+  // A comparison panel can be the only visible consumer of the array.
+  // Share the main picture's clock without registering a wall for warmup.
+  observe(renderer:T.WebGLRenderer) {
+    if(this.ready && !this.manual)this.update(renderer);
+  }
+
   private update(renderer:T.WebGLRenderer) {
     const target=renderer.getRenderTarget() as {isXRRenderTarget?:boolean}|null;
     if(target && !target.isXRRenderTarget)return;
@@ -150,13 +157,23 @@ export class FineWalls {
       this.afterDraw--;
       if(!this.firstDrawMs && this.on)this.firstDrawMs=now-this.started;
     }
+    const gap=now-this.lastTime;
     this.lastTime=now;
     const play=xr ? this.pressure() : 0;
     if(play===undefined && !this.manual)this.editor.frame(now,renderer.xr.getSession()?.frameRate);
     else if(this.editor.pressure || this.editor.level)this.editor.reset();
     const pressure=this.manual ? 0 : play ?? this.editor.pressure;
     this.coats.budget(xr,pressure);
-    this.budget.set(xr ? 2.6 - pressure * 1.6 : 3, 1 - pressure);
+    let gain=1-pressure;
+    // Start the governor's fade from zero when the sheet is visible again.
+    if(!xr || this.manual || this.failed)this.restoring=false;
+    else if(pressure>=1 && (this.on || this.preparing))this.restoring=true;
+    if(this.restoring){
+      const limit=this.on ? this.budget.y+Math.max(0,Math.min(gap,40))/800 : 0;
+      if(this.on && limit>=gain && pressure<1)this.restoring=false;
+      gain=Math.min(gain,limit);
+    }
+    this.budget.set(xr ? 2.6 - pressure * 1.6 : 3,gain);
     if(this.manual || this.failed)return;
     if(pressure>=1){
       if(this.on || this.preparing)this.change(false);
@@ -398,3 +415,6 @@ const fineNormal = `
   grad += sign(det)*(dot(fineSlope,fineX)*rx + dot(fineSlope,fineY)*ry);
   if(coatOn || fgPack.x>=0. || dot(fineSlope,fineSlope)>0.)
 `;
+
+// Panels borrow the live texture, but have no wall varyings or lamp hooks.
+export const panelDetail={base:fineBase,pars:finePars,coordinates:fineCoordinates,sample:fineSample};
