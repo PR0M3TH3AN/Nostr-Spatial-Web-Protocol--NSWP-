@@ -139,5 +139,5 @@ it("draws a plain wall that is chosen with Move before any bead was ever shown",
 });
 it("a shut group says what is in it", () => {
   const of = (name: string) => contents(railGroups.find(([n]) => n === name)![1]);
-  expect([of("Scene"), of("Finish")]).toEqual(["Sky, Light …", "Surfaces …"]);
+  expect([of("Scene"), of("Finish"), of("Terrain")]).toEqual(["Sky, Light …", "Surfaces …", "Raise, Plant …"]);
 });

@@ -138,7 +138,20 @@ async function visit(mode, browser) {
     await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
     await page.waitForTimeout(900);
     check(name("Studio opens on the wrist"), await press("Studio") && !!(await until(() => row("title"))), await ev(() => window.__nswpTest.state.forge.panel));
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(700); await picture("studio");
+    // Finish and shape open all their choices at once. A finish leaves the page open, a shape goes back to "Add part".
+    const opens = (what) => ev((id) => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === id && !(typeof i.hidden === "function" ? i.hidden() : i.hidden)); return i && (typeof i.label === "function" ? i.label() : i.label); }, "fg-wrist-" + what);
+    const was = await opens("finish");
+    check(name("Finish opens all finishes"), await press(was) && !!await until(() => row("finish-3")), was);
+    await page.waitForTimeout(500); await picture("finishes");
+    check(name("one press on Iron, and the page stays"), await press("Iron") && !!await until(() => row("finish-0")) && !(await opens("finish")), await opens("finish"));
+    await ev(() => window.__nswpTest.controls.run("fg-wrist-back"));
+    check(name("the part is iron now"), await until(() => opens("finish"), (l) => l === "Finish · Iron ›") === "Finish · Iron ›", await opens("finish"));
+    await page.waitForTimeout(500);
+    check(name("Shape opens all shapes"), await press(await opens("shape")) && !!await until(() => row("shape-4")), await opens("shape"));
+    await page.waitForTimeout(500); await picture("shapes");
+    check(name("a press on Cone goes back to Add part"), await press("Cone") && await until(() => opens("shape"), (l) => l === "Shape · Cone ›") === "Shape · Cone ›" && !!await row("add"), await opens("shape"));
+    await ev(() => window.__nswpTest.controls.run("forge-undo")); await page.waitForTimeout(500);
     check(name("Hold & publish opens"), await press("Hold & publish ›") && !!await until(() => row("public-name")), await ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => i.id.startsWith("fg-")).map((i) => i.id)));
     check(name("the button that publishes says what it needs first"), (await row("public-name"))?.label === VR_FIRST && !(await row("public")), await row("public-name"));
     check(name("it takes the press"), await press(VR_FIRST));

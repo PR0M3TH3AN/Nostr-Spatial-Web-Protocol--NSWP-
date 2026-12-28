@@ -140,6 +140,7 @@ ${CloseUp.solids}`;
       if(deep>0. && fineKind[fineSlot]==1. && styleId<6. && !plaster && surfaceKind<8.){
         vec3 v=vViewPosition/closeFar;
         float up=dot(v,closeFace);
+        float dirt=deep;
         // The holes go flat with distance and when seen along the wall, and then they are what the coarse picture has.
         deep*=smoothstep(.08,.3,up);
         vec2 s=-vec2(dot(v,closeA),dot(v,closeB))/max(up,.08)*closeScale;
@@ -152,6 +153,8 @@ ${CloseUp.solids}`;
           diffuseColor.rgb*=mix(1.,.42,smoothstep(0.,.02,tie.z));
         }else{
           float ring=length(q);
+          // Damp and dirt that ran out of the hole: a soft shade round about, some 8 cm wide.
+          diffuseColor.rgb*=1.-.4*dirt*pow(1.-smoothstep(.004,.079,ring),1.6);
           closeSlope=q/max(ring,.001)*deep*.55*(1.-smoothstep(.0165,.0225,ring));
           // Blown bubbles of two sizes, crowded in some places and rare in others.
           float crowd=closeHash(floor(plane*1.7)).x;

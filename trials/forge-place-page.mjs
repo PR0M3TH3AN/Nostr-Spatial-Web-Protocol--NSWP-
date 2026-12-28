@@ -26,12 +26,12 @@ export function tellPlaces(context) {
       const made = source.includes("fgPlaceRead"), end = source.lastIndexOf("}");
       const light = made ? "fgPlaceLight*(1.+(fgPlaceLamp[max(fgPlaceRoom,0)].w-1.)*fgPlacePart)" : "(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.02))", what = made ? "(fgPlaceK<0?-1.:float(fgPlaceK))" : "1.";
       source = source.slice(0, end) + `if(uTell==1)gl_FragColor=vec4(fgRoomP,${what});else if(uTell==2)gl_FragColor=vec4(${light},1.);else if(uTell==3)gl_FragColor=vec4(fgRoomN,1.);\n}`;
-      source = source.replace(/\nvoid main\s*\(/, "\nuniform int uTell;$&");
+      source = source.replace(/(^|[\n;}])(\s*void main\s*\()/, "$1\nuniform int uTell;$2");
     } else if (source.includes("gl_FragColor")) {
       // Glass, dust and signs are left out: one looks at what is behind them.
       const end = source.lastIndexOf("}");
       source = source.slice(0, end) + "if(uTell>0)discard;\n}";
-      source = source.replace(/\nvoid main\s*\(/, "\nuniform int uTell;$&");
+      source = source.replace(/(^|[\n;}])(\s*void main\s*\()/, "$1\nuniform int uTell;$2");
     }
     return put.call(this, shader, source);
   };

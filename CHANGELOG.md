@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: saving by itself, switched off** (`sites/forge/src/stream-saver.ts`, `stream-pace.ts`, `stream-outbox.ts`). Edits go into one record of the account that is
+  written over, and versions into the person's own folder, one file each; at most six sends in ten minutes. `streamed.open` stays false, so
+  no page writes any of it yet. The saved form is the one the release before reads. The question, the words and
+  Undo for two devices are there behind the same switch. Already to be seen: "Kept on this device" for "Safe on this device", "Earlier versions"
+  for "Version history", and a guest hears once more on the next visit that only this browser has the world. Nothing to do for a world.
+
 - **In a headset, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/menu-aim.ts`, `console.ts`). A menu that
   came up while a trigger or a pinch was held, another page of it, a list a world put in its place, or a panel that has just come takes nothing from that
   release. Nor does a question of BitLogin's that came in another's place. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first
@@ -122,6 +128,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge
   only reads such edits; nothing writes them yet (`sites/forge/src/stream-open.ts`).
 - **Forge: always clear which world is open, which one is being saved, and where it is.** Beside the map stand the world's picture, its name and one of four lines: Only on this device, New changes only on this device, Saving to your account, In your account, each with its own sign. A bar shows how far a save is instead of a count, and a different world that is still being saved has a line and a bar of its own. My Worlds says the same at every world and marks the one that is open; opening and deleting name the world, and Undo stands there right after deleting.
+- **Forge: it reads worlds whose newest version is in the person's own folder** (`sites/forge/src/stream-own.ts`), through the kit's `worldSigner().own`.
+  Such a version opens with the edits of this device and of the account on top, two that came apart are the known choice between two sides, and no save goes
+  over one that has more. Without the person's yes for the folder nothing is asked and nothing changes. The Forge doesn't ask for that yes yet, and nothing
+  writes such versions: this release only has to be out before one does. It also reads worlds that are held to their packed size
+  (number 26 at the beginning of a private save). The form is in `sites/forge/storage.md`. Tried with a made-up folder, not with BitLogin's.
 - **Forge: finished and still shut: each change goes to this device as an edit, in one write with the drawing.** Strokes, walls, plants, Undo, Redo and
   what an agent builds, each under its own author. The first save of a changed world makes its names. Nothing of it is written yet
   (`sites/forge/src/stream-writer.ts`, `streamed.open`).

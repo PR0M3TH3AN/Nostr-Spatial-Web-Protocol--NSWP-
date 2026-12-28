@@ -59,6 +59,7 @@ Format 11 stores up to twelve fitted openings per room in `blocks[].openings`. E
 
 A recipe states `format` when it uses a feature that older editors can't read. Recipes without such features omit the field and keep their original root. This editor reads up to format 21 and refuses a newer world with a message that names both numbers.
 
+- **Format 36** adds `layers` to the paint and to a painted ground layer set (`paint.regions`): 1–8 materials from the bottom up, each with a `material` from [terrain-library.ts](src/terrain-library.ts) and, only where they differ from the usual, `slope` (two whole degrees, 0–90), `height` (two values in mm), `slopeFade`, `heightFade`, `breakup`, `coverage`, `worn`, `color` and `off`. The bottom one lies under everything. A set without layers keeps its older rules, and a world without any keeps its bytes. Never rename a material's `id`.
 - **Format 10** adds optional room fields `roofStyle` (flat, gable, hip or shed), `roofPitch` (5–60 cm of rise per metre of span, default 25, total rise limited to 3 m) and `openingProfile` (a kit profile for window dimensions). Omitting the roof override follows the kit. Flat roofs have no rise. This format also allows up to 24 lights per 128 m region, with 64 total on 640 m maps and 24 total on smaller maps. Existing 640 m maps with up to four lights per region keep their previous format unless they use a new feature. Rendering still uses at most four point lights.
 
 - **Format 9** adds optional `terrain.map.curve`, `terrain.map.regions` and generated water mark `followBank`. The [curve](src/voxel/elevation-curve.ts) has 2–16 ordered integer [input, output] points in thousandths of relief relative to `baseMm`, from −250 to 1000. Inputs increase strictly and include both extremes. Outputs never decrease. Monotone cubic interpolation, softened terraces (0 off, 1–32 per relief) and vertical scale (25–200 percent) run after erosion and before broad lifts. Omit a neutral global curve and empty regions. Each of up to eight regions has a curve and 1–128 [x, z, radius] dabs in millimetres relative to the original district. A dab covers its inner half then fades smoothly to zero. Use the strongest dab per region. In order, blend toward each region’s mapping of the original eroded input. Remove a region to recover the previous mapping. The sampled lattice and preview mesh are disposable. A regraded generated branch may carry its original bank clearance in millimetres so subsequent changes can follow its path without regenerating deleted channels. Unsupported portions are hidden only in the derived water field.
@@ -72,6 +73,43 @@ A recipe states `format` when it uses a feature that older editors can't read. R
 - **Format 1:** painted ground layer sets (`paint.regions`, up to three) and the `region` strokes that paint them. Each stroke stores the set (1–3, or 0 for the world's own rules), its radius and its edge fade.
 
 Builds from before the format field reject any recipe that states it.
+
+## Versions in the person's own folder
+
+Read by every Forge from the release before this one on, and written by none yet (`streamed.open`). Each version is one file that names the earlier files it needs, at most nine. [stream-pack.ts](src/stream-pack.ts) packs and checks it, [stream-parts.ts](src/stream-parts.ts) cuts a world into parts, [stream-own.ts](src/stream-own.ts) finds the newest one.
+
+| Bytes | Meaning |
+| --- | --- |
+| 0–3 | `FGPK` |
+| 4 | The file's form, 1. Any other number is refused as a newer Forge's. |
+| 5–8 | Length of the list, big-endian |
+| then | The list: JSON, raw deflate |
+| then | The new parts, each raw deflate, one after the other |
+
+| Field of the list | Meaning |
+| --- | --- |
+| `is` | The version's stamp: a hash of the recipe with its table of names |
+| `from` | Up to 40 stamps of versions that are in this one, the one before it first. A version without names stands here by its recipe's root. |
+| `holds` | For each author's tag, the number of the last edit that is in it |
+| `needs` | The world format a Forge must know to open it. A higher one than its own is refused before anything else is read. |
+| `files` | The other files, `[SHA-256, bytes]` |
+| `parts` | Sorted by name: `[name, SHA-256 of the plain part, file (0: this one, else the place in files), start, bytes, key?]` |
+
+| Part | Contents |
+| --- | --- |
+| `scene` | The settings, and what isn't cut by place |
+| `made` | The table of names |
+| `info` | Name, date, thumbnail and the version before, for My Worlds. Damaged or missing, the world opens all the same. |
+| `edits` | The edits that went into this version since the one before, with their authors |
+| `model/<hash>` | One model |
+| `at/strokes/<number>` | Strokes in the order they were made: ids 1–64, 65–128 and so on |
+| `at/<cell>/<layer>/<number>` | The other lists, cut by place |
+
+Finished ground is never in it: each device works it out from the strokes.
+
+Which of two versions is the later one is told by `is`, `from` and `holds`, never by a clock. A version that has something the open one lacks, and comes from it, opens. Where neither comes from the other, both are kept and the person chooses. No save to the account goes over a folder version whose `holds` it doesn't cover.
+
+**Held to the packed size.** A private save that begins with `"table":26` may be up to 8 MiB unpacked. Forges from before refuse that number by name. It stands only there: `recipe.format` still says which features a world uses, and can be higher.
 
 ## Versioned public game files
 

@@ -12,6 +12,8 @@ type Page = {
   panel: Forge["panel"];
   key: string;
   label: string;
+  /** What is chosen there now, for the row that opens the page. */
+  now?: (f: Forge) => string | undefined;
   rows: RegExp;
 };
 
@@ -23,14 +25,17 @@ const pages: Page[] = [
     {panel:"studio",key:"import-save",label:"Save & share",rows:/^fg-studio-import-(name|private|publish|review|cancel|download)/},
   ] as Page[] : []),
   {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
+  {panel:"studio",key:"shape",label:"Shape",now:f=>f.bench?.nextShape,rows:/^fg-studio-shape-\d+$/},
+  {panel:"studio",key:"finish",label:"Finish",now:f=>f.bench?.draft?.part.finish,rows:/^fg-studio-finish-\d+$/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
   {panel:"studio",key:"mesh",label:"Edit mesh",rows:/^fg-studio-mesh-/},
   {panel:"studio",key:"placements",label:"Place & reuse",rows:/^fg-studio-(physics|place|scale|turn|recall|version|remove-last)$/},
   {panel:"studio",key:"carry",label:"Hold & publish",rows:/^fg-studio-(name|held|handle|grip|try-left|try-right|public|public-name|review|cancel)$/},
-  {panel:"studio",key:"drafts",label:"Private draft",rows:/^fg-studio-(private|sync|open)$/},
+  {panel:"studio",key:"drafts",label:"My account",rows:/^fg-studio-(private|sync|open)$/},
   {panel:"studio",key:"part",label:"Move & resize",rows:/^fg-studio-(adjust-|grid|yaw-snap)/},
+  {panel:"terrain",key:"terrain-materials",label:"Terrain materials",rows:/^fg-ground-/},
   {panel:"terrain",key:"materials",label:"Materials",rows:/^fg-mat-/},
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
   { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
@@ -272,6 +277,7 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
+    if(this.page?.key==="draw")return this.f.blockout.penFace.hint?.replace("Esc cancels","Back cancels") ?? "Choose a shape, then drag with the trigger on an inside face.";
     if(this.f.blockout.floorName)return this.f.blockout.floorName+" · Room details to show all floors";
     if (this.f.blockout.fitOpening)return this.f.blockout.fitOpening.hint??"Point at a wall to fit the opening";
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
@@ -351,6 +357,7 @@ export class Wrist {
         hidden: () => !f.inXR || f.exploring || this.root || this.focused,
         act: () => {
           this.resetScroll?.();
+          if(this.page?.key==="draw")f.blockout.penFace.cancel();
           if (this.page) return this.open();
           this.home();
           if (f.panel === "comments") f.setMode("off");
@@ -375,7 +382,7 @@ export class Wrist {
       ...pages.map((p): UiAction => ({
         id: "fg-wrist-" + p.key,
         section: "forge",
-        label: p.label + " ›",
+        label: () => { const now = p.now?.(f); return p.label + (now ? " · " + now : "") + " ›"; },
         hidden: () =>
           !f.inXR ||
           f.exploring ||
@@ -445,6 +452,8 @@ export class Wrist {
     if (id === "fg-range-land")
       return this.direct==="Nature" || (!!this.page && this.page.rows.test("fg-land-" + f.blockout.layer));
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
+    // The model's name and its place on the account stand with the rest that says what is kept, not only on their own pages.
+    if (!this.page && f.panel==="studio" && /^fg-studio-(name|sync)$/.test(id)) return true;
     return page === this.page;
   }
 
@@ -474,12 +483,13 @@ export class Wrist {
         hidden: () => (this.f.inXR && !this.show(a.id, page)) || !!a.hidden?.(),
         act: (value, file) => {
           if (this.f.inXR) {
-            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
-            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-studio-surface-"))) {
+            if (/^fg-(hud-radio-messages|hud-message-|hud-talk-(back|open|node-|jump-|target|link-|edit-|new|try|play|answer-|finish|more|remove|prune|restart)|ground-(back|change|add|pick-)|hud-rules$|hud-rule-(open-|new|event-|when|remove|back)|fx-tab-|fx-new-|plant-(nav-|back|custom|change|family-|shape-|mix-|section-|result-|wood-|group-|library-|page-|filter-|catalog|result-|groves)|water-mode-|land-(river|pond)$|mat-(channel-|layers|library|slot|pick-|starter-|l-channel-))/.test(a.id)) this.resetScroll?.();
+            if (a.id.startsWith("fg-tab-") || a.id === "fg-hud-recall" || (a.kind === "tile"&&a.id!=="fg-day-cloud-shadows"&&!a.id.startsWith("fg-day-air-")&&!a.id.startsWith("fg-plant-")&&!a.id.startsWith("fg-fitting-")&&!a.id.startsWith("fg-room-wall-")&&!a.id.startsWith("fg-skin-")&&!a.id.startsWith("fg-elevation-")&&!a.id.startsWith("fg-mat-")&&!a.id.startsWith("fg-ground-")&&!a.id.startsWith("fg-studio-surface-"))) {
               this.open();
               this.resetScroll?.();
             }
             if (a.id === "fg-explore") this.home();
+            if (a.id.startsWith("fg-studio-shape-")) { this.open(); this.resetScroll?.(); }
           }
           const result = a.act(value, file);
           if (this.f.inXR && a.id === "fg-explore" && this.f.exploring) this.dismiss?.();

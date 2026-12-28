@@ -63,7 +63,7 @@ function makeHandles(){
   }
   const geometry=mergeGeometries(pieces)!;
   const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,depthTest:false,depthWrite:false,transparent:true,toneMapped:false}));
-  mesh.renderOrder=35;mesh.frustumCulled=false;mesh.name="forge-transform";
+  mesh.renderOrder=28;mesh.frustumCulled=false;mesh.name="forge-transform";
   mesh.raycast=()=>{};
   return {mesh,spans,base:geometry.attributes.position.clone()};
 }
@@ -140,7 +140,7 @@ export class TransformHandles {
       this.art=makeHandles();
       this.paint();
       this.guide=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:0xffedb6,depthTest:false,depthWrite:false,transparent:true,opacity:.86}));
-      this.guide.renderOrder=34;
+      this.guide.renderOrder=27;
       this.guide.visible=false;
       this.root.add(this.art.mesh,this.guide);
     }
@@ -289,7 +289,7 @@ export class TransformHandles {
       map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
       this.reading=new T.Sprite(new T.SpriteMaterial({map,depthTest:false,depthWrite:false,toneMapped:false}));
       this.reading.raycast=()=>{};
-      this.reading.renderOrder=36;
+      this.reading.renderOrder=29;
       this.root.add(this.reading);
     }
     const ctx=this.label,sprite=this.reading!;

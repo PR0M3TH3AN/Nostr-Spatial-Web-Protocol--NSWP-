@@ -40,7 +40,7 @@ it.each([false,true])("uses the Settings actions and restores the same Three obj
   vi.stubGlobal("Worker",LocalWorker);
   vi.stubGlobal("document",{baseURI:"file:///local/"});
   vi.stubGlobal("location",{search:tour?"?layers=1&groundTour=1":"?layers=1"});
-  const rows:UiAction[]=[],say=vi.fn(),plants=vi.fn();
+  const rows:UiAction[]=[],say=vi.fn(),plants=vi.fn(),again=vi.fn();
   const kit={controls:{add:(...a:UiAction[])=>rows.push(...a),say}};
   const f={ready:true,view:{active:false},recipe:()=>source,group,setMode:vi.fn(),
     transitioning:false,toggleView(){
@@ -48,7 +48,7 @@ it.each([false,true])("uses the Settings actions and restores the same Three obj
       setTimeout(()=>{this.view.active=true;this.transitioning=false;},140);
     },
     wrist:{} as {groundUndo?:(press:boolean)=>boolean},blockout:{
-      planting:{apply:plants},terrainMaterial:()=>new T.MeshBasicMaterial(),
+      planting:{apply:plants},refreshPlants:again,terrainMaterial:()=>new T.MeshBasicMaterial(),
     }};
   installLayers(kit as unknown as WorldKit,f as unknown as Forge);
   const row=(id:string)=>rows.find(r=>r.id==="fg-access-layers-"+id)!;
@@ -77,7 +77,9 @@ it.each([false,true])("uses the Settings actions and restores the same Three obj
   group.remove(late);
   expect(group.children).toEqual([ground,tree]);
   expect(ground.visible).toBe(true);
-  expect(plants).toHaveBeenCalledTimes(tour?0:3);
+  // Two comparisons place the plants themselves. Going back asks the editor for its own, on the ground as it is drawn.
+  expect(plants).toHaveBeenCalledTimes(tour?0:2);
+  expect(again).toHaveBeenCalledTimes(tour?0:1);
   await press("new");
   await press("take");
   if(tour){
@@ -109,6 +111,7 @@ it.each([false,true])("uses the Settings actions and restores the same Three obj
   await press("plants-eye");
   if(tour){
     expect(plants).not.toHaveBeenCalled();
+    expect(again).not.toHaveBeenCalled();
     expect(row("plants-lock").hidden!()).toBe(true);
   }else await press("ground-lock");
   await press("back");

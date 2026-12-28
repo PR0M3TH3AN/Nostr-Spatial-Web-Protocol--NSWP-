@@ -155,6 +155,25 @@ function same(was: Drawn | undefined, now: Drawn): Drawn {
   return { ...now, ...known(was) };
 }
 
+/** What the browser itself says of the picture, with its graphics figures. */
+function toldOf(said: NonNullable<Said>): Drawn {
+  const samples = oneOf([1, 2, 4] as const, said.samples), resolve = oneOf(["inPlace", "copy"] as const, said.resolve);
+  return {
+    route: oneOf(["base", "projection"] as const, said.route),
+    width: whole(said.width, 8192, 1),
+    height: whole(said.height, 8192, 1),
+    samples,
+    backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
+    // One sample leaves nothing to smooth.
+    ...(resolve && samples !== 1 && { resolve }),
+  };
+}
+/** The picture as it is drawn now, once: what the browser says over the next second goes before what the page can tell. */
+export async function pictureNow(xr?: XR, emulated = emulatedXR()): Promise<Drawn> {
+  const page = drawnNow(xr), said = page.route && !emulated ? await soon(ask(1)) : null;
+  return { ...page, ...(said && known(toldOf(said))) };
+}
+
 /** Gathers what drew a run, view by view. A picture that changes size or layer half way makes it two tests, so it stops. */
 export class DrawnRun {
   // What the page can tell and what the browser told, each compared only with itself: they needn't count alike.
@@ -200,18 +219,7 @@ export class DrawnRun {
     this.asked = undefined;
     this.paired = pairedOf(said);
     this.page = same(this.page, page);
-    if (said) {
-      const samples = oneOf([1, 2, 4] as const, said.samples), resolve = oneOf(["inPlace", "copy"] as const, said.resolve);
-      this.told = same(this.told, {
-        route: oneOf(["base", "projection"] as const, said.route),
-        width: whole(said.width, 8192, 1),
-        height: whole(said.height, 8192, 1),
-        samples,
-        backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
-        // One sample leaves nothing to smooth.
-        ...(resolve && samples !== 1 && { resolve }),
-      });
-    }
+    if (said) this.told = same(this.told, toldOf(said));
     this.chips.push(said && {
       // Hundredths of a millisecond, as it says them.
       gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000), seconds: whole(said.seconds, 60),
