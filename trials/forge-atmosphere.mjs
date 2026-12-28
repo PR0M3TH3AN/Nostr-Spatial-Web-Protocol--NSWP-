@@ -10,7 +10,7 @@
 // the room, and one from inside the window's light, looking into it, where it fills the picture.
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED, SOFTWARE } from "./lib.mjs";
-import { guardRoom, newShadows } from "./forge-atmosphere-page.mjs";
+import { guardRoom, newShadows, picture } from "./forge-atmosphere-page.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -20,7 +20,7 @@ const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(proce
 mkdirSync(out, { recursive: true });
 // CHECK=/path/to/chromium tries the script itself in a browser without a graphics chip. Its times mean nothing and say so.
 const check = process.env.CHECK, frames = +(process.env.FRAMES ?? (check ? 1 : 36)), before = check ? 3 : 16;
-const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", tube: "off", shafts: 25, spot: "off", mask: "leaves", window: "off", dust: "off" };
+const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", tube: "off", shafts: 25, spot: "off", mask: "leaves", window: "off", dust: "off", deskLamp: true };
 const list = [
   ["Flickering bulb", { flicker: "tube" }],
   ["Tube light over the desk", { tube: "full" }],
@@ -38,16 +38,14 @@ const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], mean = (a) =>
 const said = [], say = (line) => { said.push(line); console.log(line); writeFileSync(join(out, "summary.txt"), said.join("\n") + "\n"); };
 const git = (...args) => { try { return execFileSync("git", args, { encoding: "utf8" }).trim(); } catch { return "not known"; } };
 
-const open = async (...args) => {
-  const browser = await chromium.launch({ ...(check ? { executablePath: check } : { channel: "chrome" }), headless: true, args: [...SEALED(), ...(check ? [...SOFTWARE, "--no-sandbox"] : GRAPHICS), "--mute-audio", ...args] });
+const browser = await chromium.launch({ ...(check ? { executablePath: check } : { channel: "chrome" }), headless: true, args: [...SEALED(), ...(check ? [...SOFTWARE, "--no-sandbox"] : GRAPHICS), "--mute-audio",
+  // Without a graphics chip, drawing as fast as it can leaves nothing for the bake beside it.
+  ...(check ? [] : ["--disable-frame-rate-limit", "--disable-gpu-vsync"])] });
+try {
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: check ? { width: 240, height: 160 } : { width: 1128, height: 752 }, deviceScaleFactor: check ? 1 : 2 });
   // A bare Chromium has no speech to ask for, and closes a page that asks.
   if (check) await ctx.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
-  return { browser, ...await guardRoom(ctx, dist).catch(async (e) => { await browser.close(); throw e; }) };
-};
-const timed = await open("--disable-frame-rate-limit", "--disable-gpu-vsync");
-try {
-  const { page, errors } = timed;
+  const { page, errors } = await guardRoom(ctx, dist);
   const [chip, w, h] = await page.evaluate(() => {
     const gl = window.__forge.theForge().renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
     return [ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL), gl.drawingBufferWidth, gl.drawingBufferHeight];
@@ -102,19 +100,12 @@ try {
     });
   }
   writeFileSync(join(out, "times.json"), JSON.stringify(all));
-  assert.deepEqual(errors, []);
-} finally { await timed.browser.close(); }
-
-// The pictures come from a second browser that keeps the screen's own pace: one that draws as fast as it can may never stand still for them.
-const pictured = await open();
-try {
-  const { page, errors } = pictured;
-  const all = list.at(-2)[1], desk = [4.5, 6.9, 285, -18], bunk = [4.4, 7.2, 355, -12];
-  for (const [name, set, [x, z, yaw, pitch]] of [["desk", all, desk], ["bunk", all, bunk], ["desk-cheaper", list.at(-1)[1], desk], ["desk-as-built", { ...dim, lamps: "built" }, desk]]) {
+  const whole = list.at(-2)[1], desk = [4.5, 6.9, 285, -18], bunk = [4.4, 7.2, 355, -12];
+  for (const [name, set, [x, z, yaw, pitch]] of [["desk", whole, desk], ["bunk", whole, bunk], ["desk-cheaper", list.at(-1)[1], desk], ["desk-as-built", { ...dim, lamps: "built" }, desk]]) {
     await page.evaluate(([x, z, yaw, pitch]) => { const kit = window.__nswpTest; kit.teleport(x, z); kit.face(yaw, pitch); }, [x, z, yaw, pitch]);
     await newShadows(page, set);
     await page.waitForTimeout(1000);
-    await page.screenshot({ path: join(out, name + ".png") });
+    await picture(page, join(out, name + ".png"));
   }
   assert.deepEqual(errors, []);
-} finally { await pictured.browser.close(); }
+} finally { await browser.close(); }
