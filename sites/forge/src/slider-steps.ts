@@ -82,9 +82,8 @@ export function withTypedRows(rows: UiAction[], shown: () => boolean): UiAction[
     if (!s) return [row];
     const show = () => showing(row.id, s), words = () => s.text?.() ?? show()(s.value());
     return [row, {
-      id: row.id + EXACT_ROW, section: row.section, kind: "field", label: () => read(row.label), short: "123",
+      id: row.id + EXACT_ROW, section: row.section, kind: "field", holds: () => parts(words()).value, label: () => read(row.label), short: "123",
       hidden: () => !shown() || !!row.hidden?.() || !typable(show(), 0, s.max()),
-      holds: () => parts(words()).value,
       // The number keys have no colon.
       get fits() { return words().includes(":") ? "plain" as const : "number" as const; },
       act(typed) {
