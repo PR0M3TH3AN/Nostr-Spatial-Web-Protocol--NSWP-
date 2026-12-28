@@ -106,7 +106,7 @@ it("changes one effect at a time, one Undo for each, and never the world while s
   editor.pick(1);
   await editor.set("tint", 0x00ff00);
   expect(editor.style.layers.map((l) => l.tint)).toEqual([0xff8721, 0x00ff00, 0xbcb2a7]);
-  expect(formatNeeded(b.world)).toBe(36);
+  expect(formatNeeded(b.world)).toBe(38);
   b.undo(); b.undo();
   expect(b.world).toBe(start);
   expect(editor.style).toEqual(styleOf(undefined, "Fire"));
@@ -160,11 +160,11 @@ it("keeps what is placed playing when its effect is taken away", async () => {
   expect(editor.key).toBe("Fire");
 });
 
-it("saves an own effect in a world, as format 36, and refuses what isn't one", () => {
+it("saves an own effect in a world, as format 38, and refuses what isn't one", () => {
   const world: Studio = { ...studio(), effects: [{ ...site("Emitter"), own: 2 }], paint: { ...normalize(newRecipe(1)).studio?.paint, effects: { own: [{ id: 2, name: "Portal", ...starters[4].recipe }] } } as Studio["paint"] };
   const saved = normalize({ ...newRecipe(1), studio: { ...world, paint: undefined } as Studio });
-  expect(saved.format).toBe(36);
-  expect(FORMAT).toBeGreaterThanOrEqual(36);
+  expect(saved.format).toBe(38);
+  expect(FORMAT).toBeGreaterThanOrEqual(38);
   expect(JSON.parse(recipeText(saved)).studio.effects[0].own).toBe(2);
   const bad = (own: unknown) => () => readEffects({ own } as Effects);
   expect(bad([{ id: 1, name: "a", ...empty, look: "Script" }])).toThrow("Unknown effect option.");

@@ -42,7 +42,7 @@ it("keeps an older room's bytes and hash on reversing a shared edit",async()=>{
 it.each([27,28,29,30,31])("reads existing terrain format %i",format=>{
   expect(normalize({seed:9,format}).seed).toBe(9);
 });
-it.each([26,37])("does not claim another reader's format %i",format=>{
+it.each([26,36,37,39])("does not claim another reader's format %i",format=>{
   expect(()=>normalize({seed:9,format})).toThrow(/newer/);
 });
 it("rejects overlapping outlines",()=>expect(()=>state({cuts:[cut(),cut(200)]})).toThrow(/apart/));

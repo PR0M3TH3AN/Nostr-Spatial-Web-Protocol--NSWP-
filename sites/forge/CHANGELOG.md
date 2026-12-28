@@ -2,6 +2,7 @@
 
 ## Next
 
+- **A particle editor.** Press **Particles** in the left menu, or on the wrist. The effect plays on the left and everything it is made of stands on the right: its layers, look, birth, movement, light, heat, sound and what it does to the world. Fire is one of the default effects and nothing in it is hidden any more, so you can change it, copy it or rebuild it from an empty one. Ten more defaults come ready made, from a candle and snow to a portal. A bar shows what an effect costs a headset. Older worlds and their fires look as they did. A world with an effect of your own, or one of the new settings, requires format 38.
 - **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
 - **Studio** has compact axis selectors, draggable numbers and sliders. Open Tidekeeper or import a supported painted GLB, select a part, adjust it, paint, undo and download your copy.
 

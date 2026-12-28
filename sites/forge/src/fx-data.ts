@@ -250,7 +250,7 @@ export function packData(p: Pack) {
   };
 }
 type Emitter = typeof emitter;
-/** One layer of an effect: what every effect always had, and what the particle editor added (world format 36). */
+/** One layer of an effect: what every effect always had, and what the particle editor added (world format 38). */
 export type Layer = Omit<Emitter, "stain" | "sound" | "volume"> & LayerExtras;
 export type Recipe = Layer & Partial<Pick<Emitter, "stain" | "sound" | "volume">> & EffectExtras & {
   /** Layers that play with the first one. Absent on a built-in effect: the ones it always came with. */
@@ -403,7 +403,7 @@ function readLayer(p: Layer): Layer {
   return {
     shape: pick(shapes, p.shape),
     rate: n(p.rate, 1, maxRate),
-    // Before world format 36 a particle lived five seconds at most.
+    // Before world format 38 a particle lived five seconds at most.
     life: n(p.life, 100, longestLife),
     speed: n(p.speed, 0, 8000),
     spread: n(p.spread, 0, 100),
@@ -432,7 +432,7 @@ export function readRecipe(p: Recipe): Recipe {
   };
 }
 const added = (p: Layer) => !(oldShapes as readonly string[]).includes(p.shape) || p.life > 5000 || Object.keys(readExtras(p)).length > 0;
-/** Whether a kit holds anything that a Forge of before world format 36 would lose. */
+/** Whether a kit holds anything that a Forge of before world format 38 would lose. */
 export const editedEffects = (e?: Effects) => !!e?.own?.length || !!e?.stamp?.own ||
   Object.values(e?.recipes ?? {}).some((p) => added(p) || p.also !== undefined || Object.keys(readEffectExtras(p)).length > 0);
 export function readEffects(o: Effects) {

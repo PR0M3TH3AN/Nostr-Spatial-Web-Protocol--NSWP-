@@ -64,14 +64,16 @@ export { SCHEMA } from "./strokes.js";
  *  33: room fittings and placed pieces, derived from openings and local wall spans.
  *  34: additional floors with interior stairs.
  *  35: Studio finishes, glass and lathes of the store's models.
- *  36: effects of the particle editor: a world's own ones (`effects.own`, `own` on a placement), their layers, and the
+ *  38: effects of the particle editor: a world's own ones (`effects.own`, `own` on a placement), their layers, and the
  *      settings that used to be fixed in the fire (effect-fields.ts), 2026-12-28.
  */
-// Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 36;
+// Levels of other branches, which this one can't read: 26 packed sizes, 36 terrain material layers, 37 characters.
+// When one of them joins, take its number out of this list.
+const elsewhere = [26, 36, 37];
+export const FORMAT = 38;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
-  if(editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 36;
+  if(editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 38;
   if(studio?.models?.some(needsStudio35))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
@@ -156,7 +158,7 @@ export interface Stroke {
 }
 
 /** A world of a later format, which only a newer Forge reads. */
-export const needsNewer = (r: unknown) => (r as Recipe | null)?.format===26 || ((r as Recipe | null)?.format ?? 0) > FORMAT;
+export const needsNewer = (r: unknown) => elsewhere.includes((r as Recipe | null)?.format ?? 0) || ((r as Recipe | null)?.format ?? 0) > FORMAT;
 export const newerWords = (n: number) => n === 1
   ? "1 world was made with a newer Forge. Reload this page to open it."
   : n.toLocaleString("en-US") + " worlds were made with a newer Forge. Reload this page to open them.";
@@ -190,7 +192,7 @@ export function normalize(input: unknown): Recipe {
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {
     const format = int(r.format, "format", 1);
-    if (format === 26 || format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
+    if (elsewhere.includes(format) || format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
   }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
   const seed = int(r.seed, "seed", 0, 0xffffffff);
