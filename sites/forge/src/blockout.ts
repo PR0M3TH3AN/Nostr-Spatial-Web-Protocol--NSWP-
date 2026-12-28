@@ -1008,7 +1008,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;land?:(p:Paint)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
     // The ground was made before this building's shade was: from now on it changes with the walls.
@@ -1119,6 +1119,11 @@ export class Blockout {
     if(key===this.structureKey)return;
     const install=yield* this.buildStructures(s,palette,true);
     return {key,install};
+  }
+  /** Show the ground with these material layers until the next edit. Only the terrain editor's numbers go to the graphics chip. */
+  showLand(p: Paint){
+    this.natural.land?.(p);
+    this.wornGrid.land(p);
   }
   apply(s: Studio, region=false, prepared?:RegionCover, structures?:RegionMaps["structures"]) {
     if(this.state.paint?.season!==s.paint?.season||JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
