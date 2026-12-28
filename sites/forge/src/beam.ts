@@ -204,14 +204,14 @@ void main(){
   }
   #if STEPS == 1
   // One look in the middle sees the brightest part. The rest of the way is dimmer.
-  sum*=.62;
+  sum*=.5;
   #endif
   // Slow drifts of thicker air, three waves and no texture.
   vec3 m=eye+ray*(t0+.5*width);
   float drift=1.+.13*sin(m.x*2.3+m.y*1.1+clock*.21)+.11*sin(m.z*3.1-m.y*2.7-clock*.17)+.07*sin(m.x*5.3-m.z*4.1+clock*.31);
   // Dust throws light forwards: looking towards the lamp it is brighter.
   float facing=.5-.5*d.z/length(d);
-  float shine=.72+.75*facing*facing*facing;
+  float shine=.74+.5*facing*facing*facing;
   vec3 c=beamColor*(1.-exp(-airGain*beamGain*shine*drift*sum*part));
   // Half a step of the screen's own, so that a dark room shows no bands.
   float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;

@@ -1,0 +1,98 @@
+// What flicker, a spotlight's beam, light through a window and dust cost in the guard room, one by one, on one build.
+//
+//   sh trials/forge-atmosphere.sh          builds, runs this, prints what to send back, and opens the room
+//   LOCAL_HOST=127.0.0.1 sh scripts/heavy.sh node trials/forge-atmosphere.mjs [dist] [out]
+//
+// Each effect is held against the same dim room without any, right before and right after it, and the list is gone through
+// there and back. One pixel is read after every frame, so that the graphics chip has finished it. All of it speaks for this
+// machine and this many pixels. A see-through beam costs what it covers, so there are two views: one as a visitor sees
+// the room, and one from inside the window's light, looking into it, where it fills the picture.
+import { chromium } from "playwright-core";
+import { GRAPHICS, SEALED, SOFTWARE } from "./lib.mjs";
+import { guardRoom } from "./forge-atmosphere-page.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+
+const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(process.argv[3] ?? ".shots/atmosphere");
+mkdirSync(out, { recursive: true });
+// CHECK=/path/to/chromium tries the script itself in a browser without a graphics chip. Its times mean nothing and say so.
+const check = process.env.CHECK, frames = +(process.env.FRAMES ?? (check ? 2 : 36)), before = check ? 1 : 16;
+const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", spot: "off", mask: "leaves", window: "off", dust: "off" };
+const list = [
+  ["Flickering bulb", { flicker: "tube" }],
+  ["Spotlight beam behind leaves", { spot: "full" }],
+  ["  the cheaper one", { spot: "light" }],
+  ["Light through the window", { window: "full" }],
+  ["  the cheaper one", { window: "light" }],
+  ["Both beams with dust", { spot: "full", window: "full", dust: "full" }],
+  ["Everything", { flicker: "tube", spot: "full", window: "full", dust: "full" }],
+  ["Everything, cheaper", { flicker: "tube", spot: "light", window: "light", dust: "light" }],
+].map(([name, set]) => [name, { ...dim, ...set }]);
+const views = [["looking at the desk", 285, -6], ["looking into the window's light, which fills the view", 200, -4]];
+const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const said = [], say = (line) => { said.push(line); console.log(line); writeFileSync(join(out, "summary.txt"), said.join("\n") + "\n"); };
+const git = (...args) => { try { return execFileSync("git", args, { encoding: "utf8" }).trim(); } catch { return "not known"; } };
+
+const browser = await chromium.launch({ ...(check ? { executablePath: check } : { channel: "chrome" }), headless: true, args: [...SEALED(), ...(check ? [...SOFTWARE, "--no-sandbox"] : GRAPHICS), "--mute-audio", "--disable-frame-rate-limit", "--disable-gpu-vsync"] });
+try {
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: check ? { width: 240, height: 160 } : { width: 1128, height: 752 }, deviceScaleFactor: check ? 1 : 2 });
+  // A bare Chromium has no speech to ask for, and closes a page that asks.
+  if (check) await ctx.addInitScript(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; });
+  const { page, errors } = await guardRoom(ctx, dist);
+  const [chip, w, h] = await page.evaluate(() => {
+    const gl = window.__forge.theForge().renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
+    return [ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL), gl.drawingBufferWidth, gl.drawingBufferHeight];
+  });
+  say(`The guard room in the evening, build ${git("rev-parse", "--short", "HEAD")}`);
+  say(`${chip ?? "graphics chip not known"}, drawn ${w} x ${h}`);
+  if (check) say("CHECK ONLY: drawn without a graphics chip. These times mean nothing.");
+  else assert.ok(!/swiftshader|llvmpipe|software/i.test(chip ?? ""), "Chrome draws in software here, so nothing was timed");
+  const time = async (set, [, yaw, pitch], n = frames) => {
+    const gaps = await page.evaluate(async ({ set, yaw, pitch, n, before }) => {
+      const f = window.__forge.theForge(), kit = window.__nswpTest, gl = f.renderer.getContext(), pixel = new Uint8Array(4);
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve)), finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      f.group.userData.evening.held = set;
+      kit.face(yaw, pitch);
+      for (let i = 0; i < before; i++) { await frame(); finish(); }
+      const gaps = [];
+      let from = performance.now(), drawn = kit.framesDrawn();
+      for (let i = 0; i < n; i++) {
+        await frame(); finish();
+        const now = performance.now(), count = kit.framesDrawn();
+        if (count > drawn) { gaps.push((now - from) / (count - drawn)); from = now; drawn = count; }
+      }
+      return gaps;
+    }, { set, yaw, pitch, n, before });
+    assert.ok(gaps.length >= n / 2, "Too few frames were drawn to time");
+    return median(gaps);
+  };
+  // The dim room's bounced light, its materials and every shader once, before the clock.
+  await page.evaluate((set) => { window.__forge.theForge().group.userData.evening.held = set; }, dim);
+  await page.waitForTimeout(check ? 500 : 3000);
+  for (const [, set] of list) await time(set, views[0], 4);
+  const all = [];
+  for (const view of views) {
+    const runs = list.map(() => []), bare = [];
+    for (const order of [list, [...list].reverse()]) for (const row of order) {
+      const a = await time(dim, view), t = await time(row[1], view), b = await time(dim, view);
+      bare.push(a, b);
+      runs[list.indexOf(row)].push(t - (a + b) / 2);
+    }
+    say(`${view[0][0].toUpperCase() + view[0].slice(1)}: ${mean(bare).toFixed(1)} ms a frame without any of it`);
+    list.forEach(([name], i) => {
+      const apart = Math.abs(runs[i][0] - runs[i][1]);
+      say(`  ${name.trim() === name ? name : "  " + name.trim()}: ${mean(runs[i]) >= 0 ? "adds" : "saves"} ${Math.abs(mean(runs[i])).toFixed(1)} ms${apart > 1.5 ? ` (its two runs differ by ${apart.toFixed(1)})` : ""}`);
+      all.push({ view: view[0], name, runs: runs[i] });
+    });
+  }
+  writeFileSync(join(out, "times.json"), JSON.stringify(all));
+  await page.evaluate(() => { window.__nswpTest.face(285, -4); });
+  for (const [name, set] of [["evening", list[6][1]], ["cheaper", list[7][1]], ["as-built", { ...dim, lamps: "built" }]]) {
+    await page.evaluate((set) => { window.__forge.theForge().group.userData.evening.held = set; }, set);
+    await page.waitForTimeout(check ? 4000 : 1500);
+    await page.screenshot({ path: join(out, name + ".png") });
+  }
+  assert.deepEqual(errors, []);
+} finally { await browser.close(); }

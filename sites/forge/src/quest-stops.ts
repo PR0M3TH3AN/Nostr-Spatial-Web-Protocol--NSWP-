@@ -38,12 +38,16 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     if (!response.ok) throw Error("The room could not be opened.");
     const { checked } = await import("./library.js");
     let shadows: import("./room-shadow-test.js").RoomShadowTest | undefined;
+    let mood: import("./room-atmosphere-stop.js").AtmosphereStop | undefined;
     return {
       recipe: checked(await response.json()),
       ...(id === "guard" ? {
         // Live, baked or no lamp shadows, to compare in the headset too.
-        async enter(kit: WorldKit, forge: Forge) { shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge); },
-        frame() { shadows?.frame(); },
+        async enter(kit: WorldKit, forge: Forge) { shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
+          // And the evening light: flicker, beams and dust, off until somebody switches it on.
+          mood = (await import("./room-atmosphere-stop.js")).atmosphereRows(kit, forge);
+        },
+        frame() { shadows?.frame(); mood?.frame(); },
       } : {}),
       async beforeBuild(_, forge) {
         if (id === "cabin" && forge.fx.models) {

@@ -35,8 +35,8 @@ function letters(p: string, t: number, width: number) {
 }
 const wave = (t: number, turns: number, at = 0) => Math.sin((t * turns * 2 * Math.PI) / LOOP_S + at);
 
-/** A third of a second holds a whole swing at three a second. Averaged over it, whatever is faster all but goes. */
-const CALM_S = 1 / 3;
+/** A third of a second holds a whole swing at three a second. Averaged over it, whatever is faster all but goes. A pattern that flashes too fast is averaged over more. */
+const CALM_S = 1 / 3, SLOW_S = .5;
 const quick = new Map<string, boolean>();
 /** Whether a typed pattern swings by a fifth or more over three times in some second: then it is only ever shown smoothed. */
 export function tooFast(typed: string) {
@@ -53,7 +53,7 @@ export function tooFast(typed: string) {
     else { low = Math.min(low, v); high = Math.max(high, v); }
   }
   // A flash is there and back.
-  const fast = turns.some((at, i) => i + 6 < turns.length && turns[i + 6]! - at < LETTERS_A_SECOND);
+  const fast = turns.some((at, i) => i + 6 < turns.length && turns[i + 6]! - at <= LETTERS_A_SECOND);
   if (quick.size > 64) quick.clear();
   quick.set(p, fast);
   return fast;
@@ -70,7 +70,7 @@ export function flickerLevel(kind: Flicker, seconds: number, comfort: Comfort = 
     const p = kind === "tube" ? TUBE : cleanPattern(typed);
     // The clock is long. Only where it stands in the pattern counts.
     const at = t % (p.length / LETTERS_A_SECOND);
-    level = letters(p, at, gentle || tooFast(p) ? CALM_S : .06);
+    level = letters(p, at, tooFast(p) ? SLOW_S : gentle ? CALM_S : .06);
     // Typed letters can ask for a flash at the very pace that the mean lets through. It keeps a third.
     if (tooFast(p)) level = 1 + (level - 1) / 3;
   }
