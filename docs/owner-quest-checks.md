@@ -3164,4 +3164,9 @@ In BitBrowser. If the Forge is already open, save and reload it first.
 6. In **Travel**, press **Evening atmosphere**, step back until you see the desk and the window together, and press
    **Time each effect · about 2 minutes**. Keep still until **Done**, then take a picture of those lines too.
 
+**Everything at once (asked 2026-12-28; if there is time for one run only, this one):** in **Travel**, switch on both **Evening atmosphere** and
+**Close-up detail**. Stand about two steps back, with the broken wall, the desk and the window in view, and press **Time each effect · about 2 minutes**.
+The wall depth stays on the whole time. The line **All, with dust** is everything together, **None of them** is the dim room with only the wall depth.
+A new run replaces the lines of the last one, so take the picture first.
+
 **Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered.
