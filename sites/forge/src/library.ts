@@ -407,8 +407,19 @@ export function privateFile(doc: Document) {
   return new TextEncoder().encode(JSON.stringify({ format, table, info, recipe: { schema: recipe.schema, format: table, ...withoutFormat(recipe), made } }));
 }
 export const PRIVATE_BYTES = MAX_BYTES + MADE_BYTES;
+/**
+ * A world that is held to its packed size, and may be larger than `MAX_BYTES` unpacked. Its private file says so in the number
+ * at its beginning, where every Forge looks first: those from before refuse 26 by name. The recipe's own number is another
+ * matter, and says which of its features a Forge has to know. Read from this version on, and written by none yet.
+ */
+export const PACKED_FORMAT = 26;
+/** Unpacked, such a world is at most this long: what packs smaller than that isn't work anybody did. */
+export const PACKED_BYTES = 8 * MAX_BYTES;
+/** Whether the first piece of a save says that. */
+export const countsPacked = async (first: string) => saysPacked(await beginning(first, (s) => s.length > 200).catch(() => ""));
+const saysPacked = (start: string) => Number(/^\{"format":"[^"]*","table":(\d+),/.exec(start)?.[1]) === PACKED_FORMAT;
 export const fromFile = (bytes: Uint8Array) => read(bytes, MAX_BYTES, verify);
-export const fromPrivate = (bytes: Uint8Array) => read(bytes, PRIVATE_BYTES, verifyMade);
+export const fromPrivate = (bytes: Uint8Array) => read(bytes, saysPacked(new TextDecoder().decode(bytes.subarray(0, 200))) ? PACKED_BYTES : PRIVATE_BYTES, verifyMade);
 async function read(bytes: Uint8Array, most: number, verified: typeof verify) {
   if (bytes.length > most) throw Error("Too large for this Forge version.");
   const o = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));

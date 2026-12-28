@@ -89,12 +89,13 @@ import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.j
 import { madeOf, placedOf, type Draft } from "./drafts.js";
 import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
 import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought } from "./guest-worlds.js";
-import { holds as numbersIn, stampOf, type Made, type Table } from "./lasting-table.js";
-import { Lasting, Lost, otherSide, retrieve as retrieveOf, tableFor, tableFrom, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
+import { covers, holds as numbersIn, stampOf, type Made, type Table } from "./lasting-table.js";
+import { Lasting, Lost, otherSide, retrieve as retrieveOf, tableFor, tableFrom, whenFree, withFiled, withOurs, withTable, withTheirs, besideFiled, type Base, type Opened } from "./stream-open.js";
+import { Files, readInFolder, withInFolder, type Filed, type InFolder } from "./stream-own.js";
 import { deviceEdits, editedWorlds } from "./stream-device.js";
 import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
-import { isUnsure, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
+import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
 import { begunText, dayName } from "./day-names.js";
 import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_HERE_ONCE, ONLY_THIS_DEVICE, OPEN_NOW, SAVING, standing, whereOf, type Said, type Where } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
@@ -165,6 +166,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** Versions that have no table, as this page found out; and what the last look at the list said about edits beside the worlds. */
   const tableless = new Set<string>();
   let beside: Beside = { asked: new Set(), found: new Set() };
+  /** Their own folder, once they allow it one; when its worlds were last saved, as it said on this visit; and a version of it that came apart from the open one. */
+  let files = new Files(() => signer.own), filedAt = new Map<string, number>();
+  const filedApart = new Map<string, Filed>();
   const shut = new Map<string, string>(), isShut = () => !!active && shut.has(active.world);
   // One that never left this device has no limit.
   const inAccount = (m: Mark) => { const own = rows.filter((r) => r.world === m.world); return !own.length || own.some((r) => r.event); };
@@ -711,6 +715,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (offerDraft && f.startOffer && f.recipe() === initial) void offerLast(newestOffer());
       tellLate();
       void compare(cloud, remote);
+      void lookInFiles();
       void tellTwo();
       goOnSending(4);
       takeCare();
@@ -817,7 +822,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return elsewhere.row;
   }
   /** The version of a world that another device of theirs opens: the newest one the account has. */
-  const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && r.event) : undefined;
+  const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && (r.event || isFiled(r))) : undefined;
   function whereKept(): Said | undefined {
     if (shutIn) return;
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
@@ -827,7 +832,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (theirs) return theirs.maker ? standing({ ...theirs, account: signed(), built: true, kept: true }) : { name: theirs.name, line: "", more: "Yours once you change it.", presses: [], warn: false };
     const built = !!f.stream || !!active || !untouched(f.recipe());
     // Those of this world that went to the account, up to the one that is open.
-    const sent = active && signed() ? rows.filter((r) => r.world === active!.world && r.event) : [];
+    const sent = active && signed() ? rows.filter((r) => r.world === active!.world && (r.event || isFiled(r))) : [];
     const open = (of: Entry[]) => of.find((r) => r.root === root) ?? (root === together ? of.find((r) => r.root === active!.root) : undefined);
     // Remembered is not the same as there. Until it has answered, nothing is said against it.
     const inside = sent.filter(shownThere), once = open(sent), sure = open(inside);
@@ -861,8 +866,53 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     Object.assign(answer, { events: new Set(list.map((r) => r.event!)), at, silent: false });
     c.add();
   }
+  /** What this device knows to be in their own folder. */
+  let inFolderRead: { of: string | null; at: string; has: Set<string>; all: InFolder[] } | undefined;
+  function inFolder() {
+    const at = localPrefix(who) + "in-folder", of = near.getItem(at);
+    if (inFolderRead?.of !== of || inFolderRead.at !== at) { const all = readInFolder(of); inFolderRead = { of, at, all, has: new Set(all.map(([world, root]) => world + root)) }; }
+    return inFolderRead;
+  }
+  const isFiled = (r: Entry) => !!who && inFolder().has.has(key(r));
+  /** A version of the folder is on this device from here on, and My Worlds has it. `over`: the version it takes the place of here. */
+  async function takeIn(filed: Filed, over?: Entry): Promise<Entry> {
+    const owner = who, info: Entry = { ...filed.info, ...(over ? { date: Math.max(filed.info.date, over.date + 1), parent: over.event ? over.root : over.parent } : {}) };
+    await library().put(info, filed.recipe, false, filed.made);
+    check(owner);
+    try {
+      near.setItem(localPrefix(owner) + "in-folder", JSON.stringify(withInFolder(inFolder().all, [info.world, info.root, filed.front.sha256, filed.front.at])));
+    } catch {
+      /* Closed storage: it is looked up again. */
+    }
+    rows = merge(rows, local());
+    return rows.find((r) => key(r) === key(info)) ?? info;
+  }
+  /** The worlds of the folder: when each was last saved there. One that no list has, on this device or in the account, comes to My Worlds. */
+  async function lookInFiles() {
+    const owner = who, its = files;
+    if (!owner || !its.here) return;
+    try {
+      const all = await its.worlds();
+      if (owner !== who) return;
+      filedAt = new Map(all.map((w) => [w.world, w.at]));
+      for (const { world, at } of all.filter((w) => !rows.some((r) => r.world === w.world)).slice(0, 32)) {
+        // Deleted, and nothing was saved since.
+        if (marks.some((m) => m.world === world && m.name !== null && m.at >= at)) continue;
+        try {
+          const front = await its.newest(world), filed = front && await its.open(front);
+          if (owner !== who) return;
+          if (filed && !rows.some((r) => r.world === world)) await takeIn(filed), c.add();
+        } catch (e) {
+          if (owner !== who) return;
+          console.warn("Forge: a world in their own files couldn't be read.", e);
+        }
+      }
+    } catch {
+      /* No answer. Opening a world asks about that one, and a save does before it writes. */
+    }
+  }
   /** Whether the account has it, as far as anybody knows. */
-  const shownThere = (r: Entry) => !!r.event && (!answer.events || answer.events.has(r.event)) && !answer.torn.has(r.event);
+  const shownThere = (r: Entry) => isFiled(r) || !!r.event && (!answer.events || answer.events.has(r.event)) && !answer.torn.has(r.event);
   /** The list can name a version of which a piece is gone. The open one is read once in a visit, when nothing else is going on. */
   let reading: ReturnType<typeof setTimeout> | undefined;
   function readWhole() {
@@ -992,7 +1042,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           if (doc) yield doc;
         }
       };
-      const got = await otherSide(shown, ours, slot?.edits ?? [], versions());
+      const theirs = owner ? filedApart.get(row.world) : undefined;
+      const got = theirs ? await besideFiled(owner!, row.world, shown, theirs, slot?.edits) : await otherSide(shown, ours, slot?.edits ?? [], versions());
       if (!got || !still()) return;
       const { recipe, made } = got.side, root = await stateRoot(recipe), had = pairOf(row.world);
       const info: Entry = { world: row.world, root, name: row.name, date: Math.min(got.at, row.date - 1), thumb: thumbnail([], recipe), seed: recipe.seed, count: recipe.edits.length, parent: null };
@@ -1098,7 +1149,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (had) return !had.chose;
     if (!signed()) return false;
     const lib = library(), top = rows.find((r) => r.world === world && r.event), own = lib.list().find((r) => r.world === world);
-    return !!top && !!own && !lib.has(top) && !rows.some((r) => r.world === world && r.root === own.root && r.event) && own.parent !== top.root;
+    return !!top && !!own && !lib.has(top) && !rows.some((r) => r.world === world && r.root === own.root && (r.event || isFiled(r))) && own.parent !== top.root;
   }
   /**
    * Both versions as the same small map from above, which shows where they differ. The finer pictures of My Worlds look at a world
@@ -1267,7 +1318,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           // The card says it.
           throw new Aside();
         });
-        const all = { ...await Promise.race([stopped, complete(it, doc)]), info: doc.info };
+        const all = await Promise.race([stopped, complete(it, doc)]);
         if (theirs) openedAs = openedWords(it.name, it.date);
         return all;
       }));
@@ -1905,6 +1956,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       sendingNow = safeHere(root) + savingWords(doc.info.name) + (wait ? " Goes on in " + wait + " seconds." : "") + (round?.behind ? " " + round.behind : "");
       c.add();
     };
+    cloud.filed = (world) => files.newest(world).then((v) => v?.written.list.holds, (e) => { throw e instanceof Late || e instanceof NewerForm ? e : new Stuck("A part of its last version is missing in your account. Save As sends yours, as a world of its own."); });
     cloud.plain = async (r) => tableless.has(r.event) || library().plain(r);
     const save = (n = 0): Promise<Entry[]> => cloud.save(doc, living(rows, marks), over).catch(async (e) => {
       // A slow relay may show another version at the second look. After a few it waits, like any that is late.
@@ -2153,13 +2205,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function onlyHere(): Pick<NonNullable<typeof seen>, "rows" | "stayed"> {
     if (!who || !listed || isTestMap(f.performanceSample?.test)) return { rows: [], stayed: [] };
     // Asked for with every look at the menu: worked out only when something it is made of has changed.
-    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending"), near.getItem(lib.prefix + "stayed"), near.getItem(lib.prefix + "both")];
+    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending"), near.getItem(lib.prefix + "stayed"), near.getItem(lib.prefix + "both"), near.getItem(lib.prefix + "in-folder")];
     if (seen && of.every((v, i) => v === seen!.of[i])) return seen;
     const here = lib.list(), all = living(merge(rows, here), marks), kept = readStayed(near.getItem(lib.prefix + "stayed"));
     seen = {
       of,
       // One that stayed would be refused again.
-      rows: notSent(here, all, unsent(who).all()).filter((r) => !kept.some(([world, root]) => r.world === world && r.root === root) && !unread.has(r.root) && r.root !== waiting?.info.root && !testNames.some((n) => r.name.startsWith(n))),
+      rows: notSent(here, all, unsent(who).all()).filter((r) => !isFiled(r) && !kept.some(([world, root]) => r.world === world && r.root === root) && !unread.has(r.root) && r.root !== waiting?.info.root && !testNames.some((n) => r.name.startsWith(n))),
       stayed: stayedHere(kept, here, all).filter((r) => !unread.has(r.root) && !pairOf(r.world)),
     };
     return seen;
@@ -2422,13 +2474,31 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (openedAs !== "") say(why && !copy ? why : copy ? (active && library().has(active) ? (who ? "Opened a copy. It's only on this device so far: save it to your account." : "Opened a copy. It's only in this browser.") : "Opened a copy. This device couldn't keep it: save it to your account.") : openedAs ? openedAs + (more ? " " + more : "") : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
       // The account may have what is missing here. One without a table may have edits beside it too: the last look at the list
       // knows, and where it didn't ask about this world, it is asked now.
-      if (active && who && isNewest(active) && (made || (lacks === UNREAD && active.event && !tableless.has(active.event)) || beside.found.has(active.world) || !beside.asked.has(active.world))) void lookAfter(active, kept ?? { recipe, made }, { recipe, made }, lacks);
+      if (active && who && isNewest(active) && (made || (lacks === UNREAD && active.event && !tableless.has(active.event)) || beside.found.has(active.world) || !beside.asked.has(active.world) || files.here)) void lookAfter(active, kept ?? { recipe, made }, { recipe, made }, lacks);
       if (active && apart) void findOther(active, { recipe, made });
     });
   }
   const isNewest = (row: Entry) => rows.find((r) => r.world === row.world)?.root === row.root;
   /** A version with the edits this device has for it. An older one is shown as it was. */
-  const complete = async (row: Entry, doc: Base & Table): Promise<Opened & Table> => (isNewest(row) ? withOurs(who, row.world, doc) : doc);
+  const complete = async (row: Entry, doc: Base & Table): Promise<Opened & Table & { info: Entry }> => {
+    const newest = isNewest(row), ours: Opened & Table & { info: Entry } = { info: row, ...(newest ? await withOurs(who, row.world, doc) : doc) };
+    // The folder said that it has a later one: that one opens at once, instead of this one first and then the other.
+    const at = filedAt.get(row.world) ?? 0;
+    if (!newest || ours.shut || at <= Math.max(0, ...inFolder().all.filter(([world]) => world === row.world).map((f) => f[3]))) return ours;
+    return await Promise.race([filedNow(row, doc, ours).catch(() => undefined), new Promise<undefined>((done) => setTimeout(done, 8000))]) ?? ours;
+  };
+  /** What the folder has of this world that isn't in what is shown. Nothing where that is all there is. No answer: this throws. */
+  async function filedNow(row: Entry, base: Base, shown: Base, edits: readonly EditRecord[] = []): Promise<(Opened & { info: Entry }) | undefined> {
+    const owner = who!, front = await files.newest(row.world);
+    if (!front || (shown.made && covers(numbersIn(shown.made), front.written.list.holds))) return;
+    const filed = await files.open(front);
+    check(owner);
+    const got = await withFiled(owner, row.world, base, shown, filed, edits);
+    check(owner);
+    if (got?.apart && !got.kept) filedApart.set(row.world, filed); else filedApart.delete(row.world);
+    if (!got) return;
+    return { ...got, info: got.shut ? row : await takeIn(filed, row) };
+  }
   /** Whether the account has edits from another device, and first the table that may be `lack`ing here. The world is open already, and nobody waits for the answer. */
   async function lookAfter(row: Entry, base: Base, shown: Base, lacks?: string) {
     const owner = who!, root = f.root, still = () => owner === who && active?.world === row.world;
@@ -2451,10 +2521,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         base = shown = { recipe, made };
       } else {
         tableless.add(row.event);
-        if (beside.asked.has(row.world) && !beside.found.has(row.world)) return;
+        if (beside.asked.has(row.world) && !beside.found.has(row.world) && !files.here) return;
       }
     }
-    const got = await withTheirs(owner, row.world, base, shown, () => new Cloud(signer).edits(row.world)).catch(() => undefined);
+    const slot = new Cloud(signer).edits(row.world);
+    slot.catch(() => {});
+    // Their own folder first: a version there may have those edits in it.
+    const filed = await filedNow(row, base, shown, (await slot.catch(() => undefined))?.edits).catch((e) => {
+      if (e instanceof NewerForm) return { ...shown, shut: e.message, info: row } as Opened & { info: Entry };
+      // Read, and not whole: what is open stays, and can be saved here.
+      if (!(e instanceof Late) && still()) unsure.set(row.world, BROKEN), say(BROKEN);
+      return undefined;
+    });
+    const got = filed ?? await withTheirs(owner, row.world, base, shown, () => slot).catch(() => undefined);
     // No answer: a save asks again before it writes anything.
     if (!got || !still()) return;
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
@@ -2462,7 +2541,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const wait = inHand();
       if (wait) say("Newer changes from another device came in. They open when you are back in the editor.");
       return wait;
-    })) return load(async () => ({ ...got, info: row }));
+    })) return load(async () => ({ ...got, info: filed?.info ?? row }));
     if (!still()) return;
     shut.set(row.world, got.shut ?? "This world has newer changes from another device. Open it again to see them. Save As keeps yours as a world of its own.");
     say(shut.get(row.world)!);
@@ -2536,7 +2615,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   function open(copy = false) {
     const row = selected!;
-    return load(async () => { const doc = await retrieve(row); return { ...await complete(row, doc), info: doc.info }; }, copy || !isNewest(row));
+    return load(async () => complete(row, await retrieve(row)), copy || !isNewest(row));
   }
   let loadedRoot:string|null=null;
   async function stageNext(from:Visit,step:Address,signal:AbortSignal,focus:{x:number;z:number}){
@@ -2930,7 +3009,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           const doc = await row.read();
           const details=row.details??doc.details;
           if(mine && details)priorDoor={author:row.author,world:row.world,root:row.root,details};
-          return mine && latest ? { ...await complete(latest, await retrieve(latest, doc.recipe)), info: latest } : doc;
+          return mine && latest ? await complete(latest, await retrieve(latest, doc.recipe)) : doc;
         },
         play || !mine,
         play,
@@ -3764,7 +3843,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const info = root ? lastIn(root) : undefined;
     if (!root || (expected && expected !== root && expected !== info?.root)) throw Error("Draft changed. Refresh My Worlds.");
     // One that My Worlds has: from this device, or from the account where this device doesn't have all of it any more.
-    if (info) return { ...await complete(info, await retrieve(info)), info };
+    if (info) return complete(info, await retrieve(info));
     const text = await device.body(prefix + root).catch(() => null);
     let kept: unknown;
     try { kept = JSON.parse(text ?? "null"); } catch { /* Not whole. */ }
@@ -3779,7 +3858,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const lib = library(), root = f.root, row = !active && root && f.prefix === lib.prefix && root === device.getItem(lib.prefix + "last") ? lastIn(root, lib) : undefined;
     asWritten = false;
     const doc = row && await lib.get(row).catch(() => undefined), got = doc && await complete(row, doc);
-    if (got && (got.kept || got.shut)) await soon(() => (f.root === root && !active ? load(async () => ({ ...got, info: row })) : undefined));
+    if (got && (got.kept || got.shut)) await soon(() => (f.root === root && !active ? load(async () => got) : undefined));
   }
   function hasDraft() {
     try {
@@ -4252,6 +4331,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     held = false;
     pressed.clear();
     openedLists = new Map();
+    files = new Files(() => signer.own);
+    filedAt = new Map();
+    filedApart.clear();
     noRoom.clear();
     unnoted.clear();
     unread.clear();
