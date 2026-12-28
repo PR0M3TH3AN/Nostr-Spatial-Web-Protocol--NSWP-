@@ -219,6 +219,7 @@ export class Draft {
     });
     this.selection.depth = 9;
     this.selection.marked = [];
+    this.selection.extra = [];
   }
   recombine(kind: Operation) {
     this.change((m, p) => {

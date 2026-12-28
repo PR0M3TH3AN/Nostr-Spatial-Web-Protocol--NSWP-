@@ -20,11 +20,16 @@ import { Parts } from "./studio-mesh.js";
 import { operations } from "./studio-solid.js";
 import { StudioSurface } from "./studio-surface.js";
 import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
+import { also, blank, duplicate, erase, gather, rename, rows } from "./studio-tree.js";
+import { modelFileName, modelEnding, readModel, writeModel } from "./studio-file.js";
+import { replaceModel } from "./studio-place.js";
 import { cleanName, keepName, nameOf, NAME_FIRST } from "./studio-names.js";
 import type { UiAction } from "nswp-sdk/ui";
 
 class Turntable {
   root = new T.Group();
+  /** Tips the stand and what is on it towards the eye. Level in a headset, where a person walks round it. */
+  pivot = new T.Group();
   parts = new Parts();
   surface=new StudioSurface();
   grip = new T.Mesh(new T.SphereGeometry(0.012, 10, 6), new T.MeshBasicMaterial({ color: 0x5af3eb, depthTest: false }));
@@ -40,7 +45,8 @@ class Turntable {
     const rim = new T.DirectionalLight(0xc9eaff, 2.0);
     rim.position.set(1, 0.6, -0.9);
     key.target = rim.target = this.root;
-    this.root.add(this.parts.group, this.base, this.grid, key, rim, new T.HemisphereLight(0xfff8ef, 0xebcab7, 1.25));
+    this.pivot.add(this.parts.group, this.base, this.grid);
+    this.root.add(this.pivot, key, rim, new T.HemisphereLight(0xfff8ef, 0xebcab7, 1.25));
     this.grip.renderOrder = 10;
     this.grip.name = "forge-grip";
     this.parts.group.add(this.outline, this.grip);
@@ -57,6 +63,8 @@ class Turntable {
     this.parts.dispose();
   }
 }
+
+const lean = .2;
 
 export class Workbench {
   readonly draft = new Draft();
@@ -81,6 +89,7 @@ export class Workbench {
   private replace = false;
   private pending = "";
   yaw = 28;
+  pitch = 0;
   zoom = 1;
   private fit = 1;
   private gridStep = 50;
@@ -89,7 +98,7 @@ export class Workbench {
   saving = false;
   private review?:{model:Draft["model"];name:string;who:string;made:Awaited<ReturnType<typeof import("./studio-export.js").prepareModel>>};
   private previous = true;
-  protected drag?: { id: number; x: number; y:number; yaw: number; pan:boolean; offset:T.Vector2 };
+  protected drag?: { id: number; x: number; y:number; yaw: number; pitch: number; pan:boolean; offset:T.Vector2 };
   private offset=new T.Vector2();
   private dimensions="";
   get selectionSize() {
@@ -170,7 +179,10 @@ export class Workbench {
       throw error;
     }
   }
+  /** What stands round the view at a desk. It hears of every frame, also the one that closes the Studio. */
+  shell?: () => void;
   frame() {
+    this.shell?.();
     const camera = this.f.editorCamera;
     this.wrist.frame(this.f.inXR && this.active && camera && !this.kit.crossingActive?.() ? this.f.headset : undefined);
     if (!this.active || !camera || this.kit.crossingActive?.()) {
@@ -226,7 +238,7 @@ export class Workbench {
       const scale = 3.95 / Math.max(p[5], p[0] * 1.4);
       m.position.addScaledVector(forward, 2);
       m.translateX(-0.16 / p[0]);
-      m.rotateX(0.2);
+      m.rotateX(lean);
       m.translateY(-0.215 * scale);
       m.scale.setScalar(scale);
     }
@@ -241,9 +253,10 @@ export class Workbench {
     if (!v) return;
     v.parts.group.rotation.y = (this.yaw * Math.PI) / 180;
     v.parts.group.scale.setScalar(this.zoom * this.fit);
-    v.parts.group.position.x=this.offset.x;
-    v.grid.position.x=v.base.position.x=this.offset.x;
-    v.parts.group.position.y = (1 - this.zoom) * 0.22 + this.offset.y;
+    // Turn about the middle of the view, not about the floor.
+    v.pivot.position.set(this.offset.x, .22 + this.offset.y, 0);
+    v.pivot.rotation.x = v.xr ? 0 : this.pitch;
+    v.parts.group.position.y = -this.zoom * .22;
     const grid = this.zoom * this.fit * this.gridStep / 50;
     v.grid.scale.setScalar(grid);
     v.base.scale.set(grid,1,grid);
@@ -252,6 +265,15 @@ export class Workbench {
   }
   // Reset to the dimensions and anchor position at selection time. Draft
   // edits replace the part object, so the original remains immutable.
+  /** Looks at the model from one side. A drag goes on from there. */
+  look(from: "front" | "right" | "top" | "corner") {
+    this.yaw = from === "corner" ? 28 : from === "right" ? 270 : 0;
+    // The stand itself already leans towards the eye.
+    this.pitch = from === "corner" ? 0 : from === "top" ? Math.PI / 2 - lean : -lean;
+    this.offset.set(0, 0);
+    this.zoom = 1;
+    this.pose();
+  }
   private selectionStart = this.draft.part;
   private selectionDepth = -1;
   private draw() {
@@ -387,6 +409,7 @@ export class Workbench {
     const hit = ray.intersectObjects(parts, false)[0];
     if (!hit) return;
     const mesh = hit.object as (typeof parts)[number];
+    const was = this.draft.index;
     this.draft.index = parts.indexOf(mesh);
     const now=performance.now();
     const twice=this.lastPick?.id===this.draft.part.id&&now-this.lastPick.time<380;
@@ -404,6 +427,15 @@ export class Workbench {
       }catch(error){this.f.warning((error as Error).message);}
       return true;
     }
+    if(extend&&!this.edit.editing&&this.f.studioShell&&!this.f.inXR){
+      const id=this.draft.part.id;
+      this.draft.index=was;
+      const row=rows(this.draft.model).find(r=>r.part?.id===id)!;
+      also(this.draft,row);
+      this.update();
+      return true;
+    }
+    if(!extend&&this.draft.selection.extra.length&&!this.draft.selection.extra.includes(this.draft.part.id))this.draft.selection.extra=[];
     if(extend&&!this.edit.editing){
       this.draft.selection.depth=9;
       this.draft.selection.marked=[this.draft.part.id];
@@ -423,7 +455,7 @@ export class Workbench {
     if (this.mesh) return this.mesh.down(e, ray.ray, pan);
     if (!pan&&e.button === 0 && this.pick(ray,e.pointerId,e.ctrlKey||e.metaKey,e.shiftKey,e.detail===2)) return;
     if(this.edit.dragging)return;
-    this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pan,offset:this.offset.clone() };
+    this.drag = { id: e.pointerId, x: e.clientX, y:e.clientY,yaw: this.yaw,pitch:this.pitch,pan,offset:this.offset.clone() };
   }
   move(e: PointerEvent) {
     if (this.mesh) return this.mesh.move(e);
@@ -431,7 +463,10 @@ export class Workbench {
       if(this.drag.pan){
         const unit=1/(Math.max(1,Math.min(window.innerWidth,window.innerHeight))*1.9);
         this.offset.set(this.drag.offset.x+(e.clientX-this.drag.x)*unit,this.drag.offset.y-(e.clientY-this.drag.y)*unit);
-      }else this.yaw = (this.drag.yaw + (Math.round((e.clientX - this.drag.x) * 0.5) % 360) + 360) % 360;
+      }else {
+        this.yaw = (this.drag.yaw + (Math.round((e.clientX - this.drag.x) * 0.5) % 360) + 360) % 360;
+        this.pitch = T.MathUtils.clamp(this.drag.pitch + (e.clientY - this.drag.y) * .008, -Math.PI / 2 - lean, Math.PI / 2 - lean);
+      }
       this.pose();
     }
   }
@@ -547,10 +582,12 @@ export class Workbench {
     this.repeat?.actions(add,()=>this.edit.editing || !!this.preview || !!this.stamp || this.transform.active,
       ()=>{this.draw();c.add();},()=>this.update());
     button("group-mark",()=>"Mark "+scope(),()=>{selection.marked=d.members.map(p=>p.id);},()=>root()||this.edit.editing);
-    button("group-join",()=>"Group with marked ("+selection.marked.length+")",()=>d.group(),()=>!selection.marked.length||this.edit.editing);
+    button("group-join",()=>"Group with marked ("+selection.marked.length+")",()=>gather(d,[...selection.marked,...d.members.map(p=>p.id)]),()=>!selection.marked.length||this.edit.editing);
+    button("group-make","Group",()=>gather(d,d.members.map(p=>p.id)),()=>wrist()||root()||d.members.length<2||this.edit.editing);
     button("group-split","Ungroup",()=>d.change((m,p)=>selection.ungroup(m,p)),()=>root()||leaf()||this.edit.editing);
     button("group-clear","Clear mark",()=>{selection.marked=[];},()=>!selection.marked.length);
-    button("recenter","Center view",()=>{this.zoom=1;this.offset.set(0,0);this.yaw=28;});
+    button("recenter","Center view",()=>this.look("corner"));
+    for(const from of ["front","right","top"] as const)button("look-"+from,from==="right"?"Side view":from[0].toUpperCase()+from.slice(1)+" view",()=>this.look(from),wrist);
     add({id:"fg-studio-zoom",label:"View zoom",kind:"slider",
       slider:{max:()=>480,value:()=>Math.round(this.zoom*100)-20,text:()=>Math.round(this.zoom*100)+"%"},
       act:value=>{const n=Number(value);if(Number.isInteger(n)&&n>=0&&n<=480){this.zoom=(n+20)/100;this.pose();c.add();}}});
@@ -571,8 +608,10 @@ export class Workbench {
         preview:n=>this.previewNumber(n===null ? null : scaled(n/100)) }));
     line("solid-info",()=>d.part.recipe?"Live "+d.part.recipe[0]+" · Expand to edit faces":"Mark a cutter. Select another closed, axis-aligned box mesh.");
     button("solid-tool",()=>"Use #"+d.part.id+" as cutter",()=>{selection.depth=9;selection.marked=[d.part.id];},()=>d.part.shape!=="Box"||!!d.part.recipe||this.edit.editing);
-    for(const operation of operations)button("solid-"+operation,()=>operation+" with #"+selection.marked[0],()=>d.combine(operation,selection.marked[0]),
-      ()=>selection.marked.length!==1||d.part.shape!=="Box"||!!d.part.recipe||this.edit.editing||selection.marked[0]===d.part.id);
+    // The part picked last stays and is cut. The other one is the tool.
+    const tool=()=>selection.marked.length===1?selection.marked[0]:leaf()&&d.members.length===2?d.members.find(p=>p.id!==d.part.id)?.id:undefined;
+    for(const operation of operations)button("solid-"+operation,()=>operation+" with #"+tool(),()=>d.combine(operation,tool()!),
+      ()=>!tool()||d.part.shape!=="Box"||!!d.part.recipe||this.edit.editing||tool()===d.part.id);
     for(const kind of operations)button("solid-change-"+kind,()=>"Change to "+kind,()=>d.recombine(kind),
       ()=>!d.part.recipe||d.part.recipe[0]===kind);
     button("solid-bake","Expand to editable mesh",()=>d.change((_,p)=>{delete p.recipe;}),()=>!d.part.recipe);
@@ -593,7 +632,19 @@ export class Workbench {
     const stored = () => this.f.blockout.state.models ?? [];
     let loose = false;
     button("physics", () => loose ? "Placement · Loose prop" : "Placement · Fixed", () => { loose = !loose; });
-    button("place", "Place in world", () => { keepName(d.model, d.name); this.f.placeModel(d.model, yaw, scale, loose); });
+    button("place", "Place in world", () => { keepName(d.model, d.name); d.source = assetId(d.model); this.f.placeModel(d.model, yaw, scale, loose); if (this.f.studioShell) this.f.closeStudio(); });
+    // Saving into the world: every copy of the version this one was opened from takes the change.
+    const standing = () => stored().find(a => a.hash === d.source)?.poses.length ?? 0;
+    button("world-save", () => "Save over " + (standing() === 1 ? "the copy" : standing() + " copies") + " in the world", () => {
+      const model = d.model, next = replaceModel(this.f.blockout.state, d.source, model), was = d.source;
+      if (next === this.f.blockout.state) { c.say("The world already has this version."); return; }
+      keepName(model, d.name);
+      void this.f.change(next).then(() => {
+        if (d.model === model && d.source === was) d.source = assetId(model);
+        c.say("Saved into the world.");
+        c.add();
+      }).catch((e) => this.f.refuse(e.message));
+    }, () => !standing() || d.source === assetId(d.model));
     for (const [key,label,lo,hi] of [["scale","Size",25,400],["turn","Heading",0,359]] as const) {
       const current = () => key==="scale" ? scale : yaw;
       add({
@@ -620,7 +671,7 @@ export class Workbench {
     button(
       "recall",
       () => "Edit copy · " + (furnitureTitle(asset()?.hash) ?? asset()?.hash.slice(0, 8) ?? ""),
-      () => { d.restore(JSON.stringify(asset().model), nameOf(asset().model)); this.selectionDepth = -1; },
+      () => { d.restore(JSON.stringify(asset().model), nameOf(asset().model), asset().hash); this.selectionDepth = -1; },
       () => !asset(),
     );
     button(
@@ -632,6 +683,38 @@ export class Workbench {
       },
       () => !asset(),
     );
+    add(studioNumber({id:"fg-studio-pick-version",label:"Model",hidden:()=>wrist() || !stored().length},
+      0, 7, "", () => version % Math.max(1, stored().length), i => { version = i; c.add(); },
+      {choices:()=>stored().map((a,i)=>(nameOf(a.model)||"Model "+(i+1))+" · "+a.poses.length+(a.poses.length===1?" copy":" copies"))}));
+    // A model file of its own. The same saved form as the private draft on the account.
+    add({id:"fg-studio-file-save",label:"Save model file",hidden:wrist,act:()=>{
+      try {
+        const url=URL.createObjectURL(new Blob([writeModel(d.model,d.name)],{type:"application/json"})), a=document.createElement("a");
+        a.href=url;
+        a.download=modelFileName(d.name);
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+        keepName(d.model,d.name);
+        c.say("Saved as "+a.download);
+      } catch(e) { this.f.warning((e as Error).message); }
+    }});
+    add({id:"fg-studio-file-open",kind:"file",label:"Open model file",hidden:wrist,act:async(_,file)=>{
+      try {
+        if(!file)return;
+        const before=d.model;
+        if(/\.glb$/i.test((file as File).name??""))throw Error("That is a GLB. The Studio opens its own files, which end in "+modelEnding+".");
+        const {model,name}=readModel(await file.text());
+        if(!this.active||d.model!==before)throw Error("The model changed while the file was opening. Open it again.");
+        d.restore(JSON.stringify(model),name);
+        keepName(model,name);
+        this.selectionDepth=-1;
+        this.update();
+      } catch(e) { this.f.warning((e as Error).message); }
+    }});
+    button("new","New model",()=>{ d.restore(JSON.stringify(blank())); this.selectionDepth=-1; });
+    for(const form of forms)button("new-"+form,form,()=>d.add(form),()=>wrist()||d.model.parts.length>=limit);
+    add({id:"fg-studio-rename",kind:"field",holds:()=>d.part.name,does:"Rename it",label:()=>"Name of this part",hidden:()=>!leaf()||wrist(),
+      act:v=>{ try { rename(d,v??""); this.update(); } catch(e) { this.f.warning((e as Error).message); } }});
     line("selected", () => "Active part · "+d.part.name + " #" + d.part.id + " · " + d.part.shape);
     add(studioNumber({id:"fg-studio-pick-part",label:"Part",hidden:wrist},
       0,limit-1,"",()=>d.index,i=>{
@@ -672,14 +755,14 @@ export class Workbench {
     button(
       "copy",
       "Duplicate",
-      () => d.add(),
-      () => !leaf()||d.model.parts.length >= limit,
+      () => duplicate(d),
+      () => root()||d.model.parts.length + d.members.length > limit,
     );
     button(
       "delete",
       "Remove",
-      () => d.remove(),
-      () => !leaf()||d.model.parts.length === 1,
+      () => erase(d),
+      () => root()||d.model.parts.length === d.members.length,
     );
     button(
       "shape",

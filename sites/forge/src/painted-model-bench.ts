@@ -65,7 +65,7 @@ export class PaintedBench extends PaintedWorkbench {
     group.scale.setScalar(this.zoom);
     view.base.scale.set(this.zoom,1,this.zoom);
     view.grid.scale.setScalar(this.zoom);
-    if (m.root.parent!==view.root) view.root.add(m.root);
+    if (m.root.parent!==view.pivot) view.pivot.add(m.root);
     const pose=m.root;
     pose.matrixAutoUpdate=false;
     group.updateMatrix();
