@@ -12,8 +12,8 @@ import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 
 type Upto = Record<string, number>;
-/** `waits`: since when. `cut`: what was built up to then is in what is on its way. `upTo`: what the record holds, and `at`: since when. */
-type Kept = { waits?: number; record?: number; version?: number; length?: number; full?: 1; fails?: number; rest?: number; upTo?: Upto; at?: number; seen: number };
+/** `waits`: since when the account lacks something, and `since`: since when no version has all of it. `upTo`: what the record holds, and `at`: since when. */
+type Kept = { waits?: number; since?: number; record?: number; version?: number; length?: number; full?: 1; fails?: number; rest?: number; upTo?: Upto; at?: number; seen: number };
 /** How it is with the world on screen. `going`: a version is in line or on its way, which goes on by itself. */
 export type Here = Pick<Stand, "folder" | "large" | "based" | "unsaved" | "walked" | "today"> & { world: string; going: boolean };
 export type Doors = {
@@ -62,14 +62,14 @@ export class Saver {
   /** Something was built in this world, and is on this device. */
   changed(world: string) {
     this.last = Date.now();
-    if (this.of(world).waits === undefined) this.set(world, (k) => { k.waits = this.last; }), this.doors.told();
+    if (this.of(world).waits === undefined) this.set(world, (k) => { k.waits = this.last; k.since ??= this.last; }), this.doors.told();
     this.plan();
   }
   /** This world is on screen from now on. `edits`: those on this device that its version hasn't got. `there`: the account has that version. */
   opened(world: string, edits: readonly EditRecord[], there: boolean) {
     const k = this.of(world), lacks = !there || edits.some((e) => !covers(k.upTo ?? {}, { [e.by]: numberOf(e.n).n }));
     // What an earlier visit left is owed, also where nobody noted that down.
-    if (lacks && k.waits === undefined) this.set(world, (k) => { k.waits = Date.now(); });
+    if (lacks && k.waits === undefined) this.set(world, (k) => { k.waits = Date.now(); k.since ??= k.waits; });
     if (!lacks && k.waits !== undefined) this.set(world, (k) => { delete k.waits; });
     this.plan();
   }
@@ -77,10 +77,11 @@ export class Saver {
   named(world: string) {
     this.write(({ worlds }) => { const k = worlds[""]; if (k) worlds[world] ??= { ...k, seen: Date.now() }; delete worlds[""]; });
   }
-  /** A version is in the account, with all that was built up to `cut`. */
-  saved(world: string, cut: number) {
+  /** A version is in the account, with all that was built up to `cut`. Not known, as for one an earlier visit made: then what waits goes on waiting, and a look at the record settles it. */
+  saved(world: string, cut?: number) {
     this.set(world, (k) => {
-      if (this.last > cut) k.waits = Math.max(cut, k.waits ?? 0); else delete k.waits;
+      if (cut === undefined) { if (k.waits !== undefined) k.since = k.waits; else delete k.since; }
+      else if (this.last > cut) k.since = k.waits = Math.max(cut, k.waits ?? 0); else delete k.waits, delete k.since;
       for (const f of ["length", "full", "fails", "rest", "upTo", "at"] as const) delete k[f];
       k.version = Date.now();
     });
@@ -122,7 +123,7 @@ export class Saver {
     if (h.going || this.busy) return;
     const { worlds, sent } = this.read(), k = worlds[h.world];
     if (!k) return;
-    return due({ ...h, now, sent, waits: k.waits, after: !!k.upTo, length: k.length ?? 0, fits: !k.full, record: k.record, version: k.version, rest: k.rest });
+    return due({ ...h, now, sent, waits: k.waits, since: k.since, length: k.length ?? 0, fits: !k.full, record: k.record, version: k.version, rest: k.rest });
   }
   private async turn() {
     const h = this.doors.here(), now = Date.now();

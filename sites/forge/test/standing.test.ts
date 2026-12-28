@@ -108,3 +108,31 @@ test("a save shows how far it is, and is never full before it is done", () => {
 test("another world that is being saved is named beside the one that is open", () => {
   expect(say({ saved: all, also: { name: "Harbor", part: .3 } })).toMatchObject({ name: "Island", line: "In your account", also: { name: "Harbor", part: .3 } });
 });
+
+test("a world that saves itself says when it was saved, and that the rest follows", () => {
+  const more = (s: Partial<Standing>) => { const { line, more, presses, where } = say(s); return [line, more, presses, where]; }, keep = true;
+  expect(more({ self: { waits: true } })).toEqual(["Only on this device", "It goes to your account by itself in a few minutes.", ["save"], "here"]);
+  expect(more({ saved: part, self: { waits: true, keep } })).toEqual(["In your account", "Saved at 21:04. Newer changes follow by themselves.", ["keep-this"], "there"]);
+  // The record has the newest: that is the time that counts.
+  expect(more({ saved: part, self: { waits: false, at: at(21, 20), keep } })).toEqual(["In your account", "Saved at 21:20. Your other devices can open it.", ["keep-this"], "there"]);
+  expect(more({ saved: all, self: { waits: false, keep } })).toEqual(["In your account", "Saved at 21:04. Your other devices can open it.", ["keep-this"], "there"]);
+});
+test("where it can't go on, the work is safe on this device, and it says when it goes on", () => {
+  const why = "It goes on at 19:00.", full = "Your storage is full.";
+  expect(say({ saved: part, self: { waits: true, why } })).toMatchObject({ line: "Safe on this device", more: why, presses: ["save"], since: "In your account: 21:04", where: "changed", warn: false });
+  expect(say({ self: { waits: true, why } }).since).toBeUndefined();
+  expect(say({ saved: part, self: { waits: true, why: full, full: true } }).presses).toEqual(["make-room", "save"]);
+  expect(quick(say({ saved: part, self: { waits: true, why: full, full: true } }))).toBe("Make room");
+  // In a headset there is no window for that.
+  expect(say({ saved: part, inXR: true, self: { waits: true, why: full, full: true } }).presses).toEqual(["save"]);
+  // Nothing waits: then nothing is wrong either.
+  expect(say({ saved: all, self: { waits: false, why } }).line).toBe("In your account");
+});
+test("saving by itself hides nothing that somebody has to know or choose", () => {
+  const self = { waits: true, why: "It goes on at 19:00.", keep: true };
+  expect(say({ kept: false, self }).warn).toBe(true);
+  expect(say({ account: false, self }).presses).toEqual(["sign-in"]);
+  expect(say({ saved: part, newer: true, self }).line).toBe("Newer on another device");
+  expect(say({ saved: part, newer: true, two: { now: side, other: side, looked: false }, self }).line).toBe("Changed on two devices");
+  for (const doubt of ["gone", "torn", "silent"] as const) expect(say({ saved: all, doubt, self }).line).not.toContain("In your account");
+});

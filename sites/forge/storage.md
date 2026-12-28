@@ -75,7 +75,7 @@ Builds from before the format field reject any recipe that states it.
 
 ## Versions in the person's own folder
 
-Read from this Forge on, and written by none yet (`streamed.open`). Each version is one file that names the earlier files it needs, at most nine. [stream-pack.ts](src/stream-pack.ts) packs and checks it, [stream-parts.ts](src/stream-parts.ts) cuts a world into parts, [stream-own.ts](src/stream-own.ts) finds the newest one.
+Read by every Forge from the release before this one on, and written by none yet (`streamed.open`). Each version is one file that names the earlier files it needs, at most nine. [stream-pack.ts](src/stream-pack.ts) packs and checks it, [stream-parts.ts](src/stream-parts.ts) cuts a world into parts, [stream-own.ts](src/stream-own.ts) finds the newest one.
 
 | Bytes | Meaning |
 | --- | --- |

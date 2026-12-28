@@ -1,4 +1,5 @@
 // Versions of a world in the person's own folder (stream-own.ts), and how they go together with what this device has (stream-open.ts).
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { beforeEach, expect, test, vi } from "vitest";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
@@ -8,7 +9,7 @@ import { thumbnail } from "../src/library.js";
 import { Late } from "../src/sending.js";
 import { besideFiled, withFiled } from "../src/stream-open.js";
 import { Files, readInFolder, withInFolder, type InFolder } from "../src/stream-own.js";
-import { packVersion, type Written } from "../src/stream-pack.js";
+import { hashOf, packVersion, type Written } from "../src/stream-pack.js";
 import { piecesOf, readFront, writeVersion } from "../src/stream-parts.js";
 import { Lasting } from "../src/stream-state.js";
 import { NewerForm, streamed } from "../src/streamed.js";
@@ -104,6 +105,37 @@ test("a file that is gone, bent or another world's is said, and never opened as 
   const other = "c".repeat(24), v = await next(undefined, world(0));
   await folder.put(other, "Other", await write(v.recipe, v.made, []));
   await expect(its.open((await its.newest(other))!)).rejects.toThrow("another world's");
+});
+
+/** The same file with another list in front. Where a part begins is counted from the end of the list, so all of them are still found. */
+function listed(file: Uint8Array, change: (list: Record<string, unknown>) => void) {
+  const end = 9 + new DataView(file.buffer, file.byteOffset).getUint32(5), list = JSON.parse(inflateRawSync(file.subarray(9, end)).toString());
+  change(list);
+  const front = deflateRawSync(JSON.stringify(list)), out = new Uint8Array(9 + front.length + file.length - end);
+  out.set(file.subarray(0, 5));
+  new DataView(out.buffer).setUint32(5, front.length);
+  out.set(front, 9);
+  out.set(file.subarray(end), 9 + front.length);
+  return out;
+}
+test("a list with something more in it than this Forge knows opens all the same", async () => {
+  const { recipe, made, last } = await chain(3), file = listed(last.file, (list) => { list.later = { any: ["thing"] }; });
+  expect(last.list.files.length).toBeGreaterThan(0);
+  folder.files.set(folder.worlds.get(W)!.newest!, file);
+  folder.worlds.get(W)!.versions[0]!.sha256 = await hashOf(file);
+  const its = files(), got = await its.open((await its.newest(W))!);
+  expect([got.recipe, got.made]).toEqual([recipe, made]);
+});
+test("a list that needs a newer Forge is refused before any part is read, or any other file asked for", async () => {
+  const { last } = await chain(3), file = listed(last.file, (list) => { list.needs = 9999; }), newest = folder.worlds.get(W)!.newest!;
+  // Every part of it is bent: whoever looked into one would call it damaged.
+  file.fill(0, 9 + new DataView(file.buffer).getUint32(5));
+  folder.files.set(newest, file);
+  folder.worlds.get(W)!.versions[0]!.sha256 = await hashOf(file);
+  folder.asked.length = 0;
+  await expect(files().newest(W)).rejects.toBeInstanceOf(NewerForm);
+  await expect(readFront(file)).rejects.toBeInstanceOf(NewerForm);
+  expect(folder.asked).toEqual(["list:" + W, "get:" + newest]);
 });
 
 test("made by a newer Forge, or sealed for several people: said by name", async () => {

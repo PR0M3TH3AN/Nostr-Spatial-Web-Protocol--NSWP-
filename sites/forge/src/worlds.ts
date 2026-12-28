@@ -2376,7 +2376,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (active && key(active) === key(row)) active = row;
       if (streamed.open) {
         waitWords.delete(world);
-        saver.saved(world, cuts.get(versionOf(next.info)) ?? 0);
+        saver.saved(world, cuts.get(versionOf(next.info)));
         cuts.delete(versionOf(next.info));
       }
       if ("filed" in how) {

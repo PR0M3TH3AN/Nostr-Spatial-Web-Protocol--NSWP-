@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
+  - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
+  - The line beside the world's name says when it was saved, that newer changes follow, or when it goes on. It never opens a window.
+  - **Keep this version** gives a version a name in your files.
 - **Getting ready for worlds that save by themselves.** This Forge can open a world whose newest version is in a folder of its own in your files. Nothing is saved there yet, and nothing asks you about it. A page of the Forge that was opened before this one can't see such a version, so this comes first.
   - A world that is only there shows in My Worlds like any other, and says **In your account**.
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.

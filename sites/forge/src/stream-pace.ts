@@ -34,8 +34,8 @@ export type Stand = {
   large: boolean;
   /** Since when there is something the account hasn't got, neither in a version nor in the record. */
   waits?: number;
-  /** Something came after the last version in the account, in the record or not. */
-  after: boolean;
+  /** Since when there is something that no version has, in the record or not. */
+  since?: number;
   /** The version that edits stand on is in the account. Without it nobody could put them onto anything. */
   based: boolean;
   /** No version of this world was ever in the account. */
@@ -60,14 +60,14 @@ export type Due = { what: "record" | "version"; at: number };
 export const spent = (today: Stand["today"], now: number) => !!today && now < today.until && today.used >= Math.floor(today.of * PACE.share);
 /** What goes next by itself, and when. A press on Save never comes here: it waits for nothing. */
 export function due(s: Stand): Due | undefined {
-  if (s.waits === undefined && !s.after && s.based) return;
+  if (s.waits === undefined && s.since === undefined && s.based) return;
   // Without the folder a first save is theirs to press: it may be many records, and only they know whether they want it.
   if (s.unsaved && !s.folder) return;
-  const begun = s.waits ?? s.now, early = !s.based || !s.fits || s.length >= RECORD_FULL;
+  const begun = s.since ?? s.waits ?? s.now, early = !s.based || !s.fits || s.length >= RECORD_FULL;
   let version = Infinity;
   if (early) version = Math.max(begun + (s.unsaved || !s.folder ? PACE.first : PACE.gather), s.version === undefined ? 0 : s.version + PACE.version);
   // All of it is in the record or on its way there. A version now and then makes the next opening quick, and is one to go back to.
-  else if (s.folder && !s.walked) version = Math.max(begun, s.version ?? 0) + PACE.versionQuiet;
+  else if (s.folder && !s.walked) version = Math.max(begun + PACE.version, (s.version ?? 0) + PACE.versionQuiet);
   if (s.folder && spent(s.today, s.now)) version = Math.max(version, s.today!.until);
   const record = s.based && s.fits && s.waits !== undefined ? Math.max(s.waits + PACE.gather, s.record === undefined ? 0 : s.record + (s.large ? PACE.record : PACE.recordSmall)) : Infinity;
   const at = Math.min(version, record);
