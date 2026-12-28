@@ -1509,10 +1509,10 @@ export class Blockout {
         const b=this.bulbs[i], l=this.renderLamps[i];
         if(!b.visible || !l.power)continue;
         const d=eye?eye.distanceToSquared(b.position):0;
-        // Use a little hysteresis so approaching the midpoint of two
-        // lamp groups does not continually reassign the last slot.
+        // The place decides, not the way there: the same spot has the same lamps. Only a lamp as near as another, to a
+        // few centimeters, stays the one it was, or a head that sways between the two would swap them all the time.
         scores[i]=(overview && i===this.pick?.index && this.pick.light)?-1:
-          d/(l.range*l.range)*(this.ownersLight.includes(i)?.82:1);
+          d/(l.range*l.range)*(this.ownersLight.includes(i)?.94:1);
         let j=wanted.length;
         while(j && scores[wanted[j-1]]>scores[i])j--;
         if(j<count){
