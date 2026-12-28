@@ -23,6 +23,7 @@
 - **Walls you can walk right up to.** In Quest tour → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
 - **Type which way your entrance faces.** Under Entities, **Facing** takes a number of degrees, also where you stand on the entrance and can't see its ring.
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
+- **The measuring grid is for building.** Whoever plays or visits a world no longer sees its thin lines on walls and ground. While you build they are there as before, also in a headset. Exploring your own world, you keep them for as long as its ground is the plain gray it came with. Switchyard keeps them: it is a measured test course.
 - **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { Group, Scene, Vector3, Points, Mesh, LineSegments, PointLight } from "three";
+import {type Material, Group, Scene, Vector3, Points, Mesh, LineSegments, PointLight } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { validateClearance } from "../src/voxel/architecture.js";
 import { highlands } from "../src/highlands.js";
@@ -90,6 +90,28 @@ it("keeps light guides out of play while the lights themselves still illuminate 
   b.viewer(eye,false,false);
   expect(guides.visible).toBe(false);
   expect(model.children.some(o=>o instanceof PointLight && o.intensity>0)).toBe(true);
+});
+
+it("draws the measured lines while somebody builds, and for a visitor only where they belong to the world",()=>{
+  const {b}=editor();
+  // What each kind of surface is told: boxes, traced walls and bare ground.
+  const all=b as unknown as {ground:Mesh["material"];boxes:Mesh},told=[all.ground,all.boxes.material].map(m=>{
+    const shader={uniforms:{},vertexShader:"",fragmentShader:""} as unknown as Parameters<Material["onBeforeCompile"]>[0];
+    (m as Material).onBeforeCompile(shader,undefined as never);
+    return shader.uniforms.showGuides;
+  });
+  const shown=(building:boolean)=>{b.measure(building);return told.map(u=>u.value);};
+  const before=JSON.stringify(b.state);
+  expect(shown(true)).toEqual([1,1]);
+  expect(shown(false)).toEqual([0,0]);
+  b.measured=true;
+  expect(shown(false)).toEqual([1,1]);
+  // Whoever builds can still switch them off, and finds them as they were after a walk.
+  b.measured=false;b.guides.value=0;
+  expect(shown(true)).toEqual([0,0]);
+  b.guides.value=1;
+  expect([shown(false),shown(true)]).toEqual([[0,0],[1,1]]);
+  expect(JSON.stringify(b.state)).toBe(before);
 });
 
 it("allows precise hands to keep a subtle freehand bend without changing the saved geometry of prior paths",()=>{

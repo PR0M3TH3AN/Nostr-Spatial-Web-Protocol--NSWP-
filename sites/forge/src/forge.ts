@@ -49,6 +49,7 @@ import {FrameBudget} from "./frame-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
+import { showsLines } from "./still-gray.js";
 import { Wrist } from "./wrist.js";
 import { CommentPen } from "./comment-pen.js";
 import { hypot3 } from "@nswp/core";
@@ -371,6 +372,7 @@ export class Forge {
     if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
+    this.blockout.measure(showsLines(this,this.recipeNow));
     this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active,dt);
     if (this.terrainSample.moved(eye)) {
       const stats=this.terrainStats;
@@ -565,6 +567,7 @@ export class Forge {
   get tileSmoothing() { return !!this.renderer?.extensions.has("WEBGL_multisampled_render_to_texture"); }
   refreshActions() { this.kit.controls.add(); }
   get playing() { return this.published || this.exploring; }
+  private readonly recipeNow=()=>this.recipe();
   get cursorFree() { return !this.exploring || this.view.active || this.editing || this.switching; }
   private returnAbove=false;
   /** Before a measurement: the memory that only sculpting needs goes back. */

@@ -258,12 +258,18 @@ export class Blockout {
     this.settling=now;
   }
   captureObjects(){return [this.boxes,this.near.mesh,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
+  /** Whether whoever builds wants the measured lines. */
   readonly guides = { value:1 };
+  /** Whether they are drawn now: an aid for building, not part of a world (`measure`). */
+  private readonly lines = { value:1 };
+  /** The measured lines belong to this world's look, so visitors see them too. */
+  measured = false;
+  measure(building:boolean) { this.lines.value = this.guides.value && (building || this.measured) ? 1 : 0; }
   private cladding=new CoatingShader();
   /** Materials of single walls, floors and ceilings. */
   readonly skins=new SkinTable();
   get materialAtlas(){return this.cladding.atlas;}
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.guides,true,this.cladding,undefined,this.skins));
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.lines,true,this.cladding,undefined,this.skins));
   private readonly preview = new SketchLayer(true);
   readonly alignment=new Alignment();
   tracing=false;
@@ -961,11 +967,11 @@ export class Blockout {
   private start: number[] | null = null;
   private pending: Block | null = null;
   private target = new THREE.Vector3();
-  private readonly ground = gridMaterial(false,this.guides,false,undefined,this.cladding.shade);
-  private readonly wornGrid = weathered(gridMaterial(false,this.guides), true,this.cladding);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
+  private readonly ground = gridMaterial(false,this.lines,false,undefined,this.cladding.shade);
+  private readonly wornGrid = weathered(gridMaterial(false,this.lines), true,this.cladding);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.lines,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
   private readonly near=new NearShapes(this.boxes, this.cladding.fine ?
-    gridMaterial(true,this.guides,false,this.cladding,undefined,this.skins) : undefined);
+    gridMaterial(true,this.lines,false,this.cladding,undefined,this.skins) : undefined);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lightGuides = new LightGuides();
