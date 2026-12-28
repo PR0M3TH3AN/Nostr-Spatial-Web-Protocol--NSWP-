@@ -7,9 +7,9 @@
 //
 //   npm run -s build -w @nswp/core && node sites/forge/build.mjs
 //   BITLOGIN=<checkout> [ONLY=yes,no,out,phone,pages,closed] [SHOTS=<folder>] node --import tsx trials/forge-by-itself.mjs
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { answer, beforeFile, BITLOGIN, browser, byPhone, check, close, context, errors, failures, files, FORGE, goes, held, person, say, serveSite, sitesOf, strange, TYPES, until, watch, windowOf, windowsOf } from "./bitlogin-here.mjs";
+import { answer, beforeFile, BITLOGIN, browser, byPhone, check, close, context, errors, failures, files, FORGE, goes, held, person, say, serveSite, strange, TYPES, until, watch, windowOf, windowsOf } from "./bitlogin-here.mjs";
 import { ROOT, SHOTS as ALL_SHOTS, siteRules } from "./lib.mjs";
 
 const DIST = join(ROOT, "sites", "forge", "dist"), SHOTS = join(ALL_SHOTS, "forge-by-itself");
@@ -24,14 +24,17 @@ const change = (text, what, by) => {
 };
 const QUICK = { record: 2000, recordSmall: 4000, version: 20_000, versionQuiet: 60_000, gather: 1000, first: 3000, pause: 1500, within: 20_000 };
 const hooked = change(app, /groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
-let quick = change(hooked, /\{open:!1\}/, "{open:!0}");
-quick = change(quick, /\{record:[\de.*]+,recordSmall:[^{}]+?share:[^{}]+?\}/, (all) => Object.entries(QUICK).reduce((t, [k, v]) => change(t, new RegExp(`\\b${k}:[\\de.*]+`), `${k}:${v}`), all));
+const quick = change(hooked, /\{record:[\de.*]+,recordSmall:[^{}]+?share:[^{}]+?\}/, (all) => Object.entries(QUICK).reduce((t, [k, v]) => change(t, new RegExp(`\\b${k}:[\\de.*]+`), `${k}:${v}`), all));
+// The switch stands in a piece of its own, which the pages that load later share.
+const piece = readdirSync(DIST, { recursive: true }).filter((f) => f.endsWith(".js") && readFileSync(join(DIST, f), "utf8").includes("that this Forge can't read yet"));
+if (piece.length !== 1) { console.error(`forge-by-itself: the switch is in ${piece.length} files of this build`); process.exit(2); }
+const switched = change(readFileSync(join(DIST, piece[0]), "utf8"), /\{open:!1\}/, "{open:!0}");
 /** Whether this visit's Forge has the switch open. */
 let open = true;
 serveSite((path) => {
   const file = normalize(join(DIST, path.endsWith("/") ? path + "index.html" : path));
   if (!file.startsWith(DIST + "/") || !existsSync(file)) return { status: 404, headers: {} };
-  return { status: 200, headers: { ...rules(path), "content-type": TYPES[extname(file)] ?? "application/octet-stream" }, body: path === "/app.js" ? (open ? quick : hooked) : readFileSync(file) };
+  return { status: 200, headers: { ...rules(path), "content-type": TYPES[extname(file)] ?? "application/octet-stream" }, body: path === "/app.js" ? (open ? quick : hooked) : open && path === "/" + piece[0] ? switched : readFileSync(file) };
 });
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 
@@ -52,11 +55,11 @@ const build = async (p, n) => {
   await p.evaluate((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc }] }); }, n);
 };
 const upTo = (...n) => n.map((n) => n * 2).join();
-const signer = (p) => () => p.evaluate(() => void window.__nswpTest.controls.run("signer"));
+const row = (p, id) => () => p.evaluate((id) => void window.__nswpTest.controls.run(id), id);
 /** Signed in with an account: My Worlds counts what is in it. */
 const signedIn = (p) => p.evaluate(() => { const s = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds"); return /in your account/.test(String(typeof s.note === "function" ? s.note() : s.note)); });
 const signIn = async (ctx, p, atCard = async () => {}) => {
-  const win = await windowOf(ctx, p, signer(p)), allow = win.locator("#allow-family:visible, #allow:visible").first();
+  const win = await windowOf(ctx, p, row(p, "sign-in-other")), allow = win.locator("#allow-family:visible, #allow:visible").first();
   await allow.waitFor({ timeout: 60_000 });
   await atCard(win);
   await win.waitForTimeout(1200);
@@ -150,20 +153,25 @@ const parts = {
     await build(p, 1); await build(p, 2);
     await until(() => stuck, Boolean, 40_000);
     check("out: a file is on its way", stuck > 0, await said(p));
-    const sites = watch(await ctx.newPage(), "sites");
-    await sites.goto(`${BITLOGIN}/connect/`);
-    // The person's own way out, on BitLogin's page.
-    const way = sites.getByRole("button", { name: /^Sign out/ }).or(sites.getByRole("link", { name: /^Sign out/ })).first();
-    await way.click({ timeout: 30_000 });
-    const sure = sites.getByRole("button", { name: /^(Yes, sign out|Sign out)/ }).first();
-    if (await sure.isVisible({ timeout: 2000 }).catch(() => false)) await sure.click().catch(() => {});
+    await row(p, "signer")();
     const gone = await until(async () => !(await signedIn(p)), Boolean, 60_000);
     say("     after signing out the line is", JSON.stringify(await said(p)));
     check("out: the Forge knows", gone === true, await said(p));
+    check("out: everything built is still on the screen", (await lights(p)) === upTo(1, 2), await lights(p));
     go(); beforeFile();
     await p.waitForTimeout(3000);
     await p.screenshot({ path: join(SHOTS, "out-after.png") });
-    say("     lights on the screen:", await lights(p));
+    // Signed in once more, a little later.
+    await signIn(ctx, p);
+    const back = await until(() => lights(p), (l) => l === upTo(1, 2), 5000);
+    say("     signed in again:", back, JSON.stringify(await said(p)));
+    if (back !== upTo(1, 2)) {
+      const on = p.getByRole("button", { name: /^Go on with/ }).first();
+      if (await on.isVisible().catch(() => false)) await on.click(); else await openFirst(p);
+    }
+    const got = await saved(p, 90_000);
+    check("out: signed in again, it goes up by itself", /^Saved/.test(got?.line ?? ""), got);
+    await sees(ctx, "out: another device opens all of it", upTo(1, 2));
     await ctx.close();
   },
   /** A headset, signed in with the phone: its one Allow gives the folder, too. */
@@ -174,7 +182,7 @@ const parts = {
     await byPhone(phone, headset, p, async (pair) => {
       check("phone: its one Allow names the folder", await pair.locator("#ask-folder").isVisible());
       await pair.screenshot({ path: join(SHOTS, "phone.png"), fullPage: true });
-    }, signer(p), async () => check("phone: the headset is signed in", (await until(() => signedIn(p), Boolean, 60_000)) === true, await said(p)));
+    }, row(p, "signer"), async () => check("phone: the headset is signed in", (await until(() => signedIn(p), Boolean, 60_000)) === true, await said(p)));
     await p.evaluate(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
     await p.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30_000 });
     let opened = 0;

@@ -29,6 +29,8 @@ export const PACE = {
    * devices of theirs still leave room for a press on Save and for what they write elsewhere.
    */
   daily: 400, dailySmall: 80,
+  /** Without the folder each version is many records: from half the day's on they go this far apart, so that they last. */
+  versionRecords: 60 * MINUTE,
 } as const;
 /** Characters a record may have, and from where on a version is made early. */
 export const RECORD_MOST = 32_768, RECORD_FULL = 24_576;
@@ -79,7 +81,7 @@ export function due(s: Stand): Due | undefined {
   if (s.unsaved && !s.folder) return;
   const begun = s.since ?? s.waits ?? s.now, early = !s.based || !s.fits || s.length >= RECORD_FULL, out = dayFull(s);
   let version = Infinity;
-  if (early) version = Math.max(begun + (s.unsaved || !s.folder ? PACE.first : PACE.gather), s.version === undefined ? 0 : s.version + PACE.version);
+  if (early) version = Math.max(begun + (s.unsaved || !s.folder ? PACE.first : PACE.gather), s.version === undefined ? 0 : s.version + (!s.folder && dayFull(s, .5) ? PACE.versionRecords : PACE.version));
   // All of it is in the record or on its way there. A version now and then makes the next opening quick, and is one to go back to.
   // With no more records today, versions are all that goes: then whoever walks has them, too.
   else if (s.folder && (!s.walked || (out && s.waits !== undefined))) version = Math.max(begun + PACE.version, (s.version ?? 0) + PACE.versionQuiet);

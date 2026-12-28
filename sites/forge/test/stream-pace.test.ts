@@ -130,11 +130,11 @@ async function wholeDay(more: Partial<Here>, version: number) {
     if (a.held >= a.n - 1) since = Date.now();
     behind = Math.max(behind, Date.now() - since);
   }
-  const files = a.sends.filter(([w]) => w === "version").length, says = s.says(world);
+  const day = wrote, files = a.sends.filter(([w]) => w === "version").length, says = s.says(world);
   await vi.advanceTimersByTimeAsync(20 * MIN);
   const after = a.held;
   s.stop();
-  return { wrote, files, behind: behind / MIN, until: says.until, after, all: a.n };
+  return { wrote: day, files, last: Math.round((a.sends.filter(([, t]) => t < end).at(-1)![1] - dayEnds(now)) / MIN), behind: behind / MIN, until: says.until, after, all: a.n };
 }
 for (const [who, more, version, records, behind] of [["the larger storage", {}, 0, PACE.daily, 31], ["the folder alone", { large: false }, 0, PACE.dailySmall, 31], ["no folder", { folder: false, large: false }, 10, PACE.dailySmall + 10, Infinity]] as const)
   test("a whole day of building with " + who + " leaves most of the account's day to everything else", async () => {
@@ -144,6 +144,8 @@ for (const [who, more, version, records, behind] of [["the larger storage", {}, 
     expect(got.behind).toBeLessThanOrEqual(behind);
     // Files have a day of their own, 180 of them.
     if (!version) expect(got.files).toBeLessThanOrEqual(144);
+    // Without the folder a day of it lasts for hours, not for one.
+    expect(got.last).toBeGreaterThan(version ? 3 * 60 : 23 * 60);
     // Where nothing goes any more the line can say so, and the new day has it all.
     expect(got.until === undefined).toBe(!version);
     expect(got.after).toBe(got.all);
