@@ -12,6 +12,8 @@ type Page = {
   panel: Forge["panel"];
   key: string;
   label: string;
+  /** What is chosen there now, for the row that opens the page. */
+  now?: (f: Forge) => string | undefined;
   rows: RegExp;
 };
 
@@ -23,6 +25,8 @@ const pages: Page[] = [
     {panel:"studio",key:"import-save",label:"Save & share",rows:/^fg-studio-import-(name|private|publish|review|cancel|download)/},
   ] as Page[] : []),
   {panel:"terrain",key:"heightmap",label:"Heightmap",rows:/^fg-elevation-/},
+  {panel:"studio",key:"shape",label:"Shape",now:f=>f.bench?.nextShape,rows:/^fg-studio-shape-\d+$/},
+  {panel:"studio",key:"finish",label:"Finish",now:f=>f.bench?.draft?.part.finish,rows:/^fg-studio-finish-\d+$/},
   {panel:"studio",key:"groups",label:"Groups",rows:/^fg-studio-group-/},
   {panel:"studio",key:"solid",label:"Solids",rows:/^fg-studio-solid-/},
   {panel:"studio",key:"studio-surface",label:"Materials & FX",rows:/^fg-studio-surface-/},
@@ -375,7 +379,7 @@ export class Wrist {
       ...pages.map((p): UiAction => ({
         id: "fg-wrist-" + p.key,
         section: "forge",
-        label: p.label + " ›",
+        label: () => { const now = p.now?.(f); return p.label + (now ? " · " + now : "") + " ›"; },
         hidden: () =>
           !f.inXR ||
           f.exploring ||
@@ -445,6 +449,8 @@ export class Wrist {
     if (id === "fg-range-land")
       return this.direct==="Nature" || (!!this.page && this.page.rows.test("fg-land-" + f.blockout.layer));
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
+    // The model's name and its place on the account stand with the rest that says what is kept, not only on their own pages.
+    if (!this.page && f.panel==="studio" && /^fg-studio-(name|sync)$/.test(id)) return true;
     return page === this.page;
   }
 
@@ -480,6 +486,7 @@ export class Wrist {
               this.resetScroll?.();
             }
             if (a.id === "fg-explore") this.home();
+            if (a.id.startsWith("fg-studio-shape-")) { this.open(); this.resetScroll?.(); }
           }
           const result = a.act(value, file);
           if (this.f.inXR && a.id === "fg-explore" && this.f.exploring) this.dismiss?.();

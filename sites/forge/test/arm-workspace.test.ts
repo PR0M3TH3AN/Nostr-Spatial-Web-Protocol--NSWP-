@@ -193,3 +193,17 @@ it("fits both rows of placed piece pictures on the wrist with the four room fitt
     expect(rows.every(r=>r.y+r.h<=viewport.y+viewport.h)).toBe(true);
   }finally{vi.unstubAllGlobals();}
 });
+
+it("puts the model's name, what is kept and its saves first in the Studio, then finish, shape and Add part",()=>{
+  const f={panel:"studio",editing:true,blockout:{tool:null,alignment:{mode:"Magnet"}},view:{active:true},previewMode:{mode:"game"}} as unknown as Forge;
+  // As they are registered: the pages' own rows come before the Studio's.
+  const ids=["fg-wrist-shape","fg-wrist-finish","fg-wrist-groups","fg-studio-title","fg-studio-ruler","fg-studio-recenter","fg-studio-add","fg-studio-save","fg-studio-sync","fg-studio-load","fg-studio-name"];
+  const items=ids.map(id=>({id,label:id,kind:"button"}));
+  const g=new Proxy({measureText:()=>({width:10})},{get:(o,k)=>Reflect.get(o,k)??(()=>{})}) as unknown as CanvasRenderingContext2D;
+  vi.stubGlobal("Path2D",class {});
+  try{
+    const {rows}=armWorkspace(f,false).draw(g,{items} as unknown as UiSectionView,"",0,()=>({left:0,wide:1}));
+    const told=[...rows].sort((a,b)=>a.y-b.y).map(r=>r.id.replace("act:fg-",""));
+    expect(told).toEqual(["studio-title","studio-name","studio-save","studio-sync","wrist-finish","wrist-shape","studio-add","studio-ruler","studio-recenter","studio-load","wrist-groups"]);
+  }finally{vi.unstubAllGlobals();}
+});
