@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Wind } from "./wind.js";
+import type { ViewInstances } from "./visibility.js";
 import { stream } from "./plant-recipe.js";
 import { CoverDrawing, type Sprig } from "./grass-sprigs.js";
 
@@ -112,10 +113,26 @@ export function createGrassTour(wind:Wind,season=0) {
     const holder=new T.Group();
     group.add(holder);
     const drawing=new CoverDrawing(holder,wind,roots.length);
-    // Keep the lighter population spatially mixed, in the same places.
-    const fewer=roots.filter((_,i)=>i%2===0);
-    const draw=(light:boolean)=>drawing.apply(light?fewer:roots,true,season);
-    draw(false);
+    // Put every other patch first. Both densities now use the same buffers
+    // and the full stand's conservative bounds, even while the bank is bare.
+    const ordered=roots.filter((_,i)=>i%2===0);
+    const fewer=ordered.length;
+    for(let i=1;i<roots.length;i+=2)ordered.push(roots[i]);
+    drawing.apply(ordered,true,season);
+    const batch=holder.children[0] as ViewInstances;
+    const bounds=batch.boundingSphere!.clone();
+    let version=batch.instanceMatrix.version;
+    function draw(light:boolean) {
+      // The tour culls the whole stand. If a host has also culled individual
+      // instances, restore their order before taking the shorter prefix.
+      if(batch.instanceMatrix.version!==version){
+        drawing.apply(ordered,true,season);
+        version=batch.instanceMatrix.version;
+      }
+      batch.resetView();
+      batch.boundingSphere!.copy(bounds);
+      batch.count=light?fewer:ordered.length;
+    }
     return {holder,draw,drawing};
   }
   const roots=planting(), meadow=stand(roots.meadow), reeds=stand(roots.reeds);
