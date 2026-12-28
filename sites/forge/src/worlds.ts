@@ -840,6 +840,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** The version of a world that another device of theirs opens: the newest one the account has. */
   const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && (r.event || isFiled(r))) : undefined;
+  /** The world on screen whose automatic saves are used up for today, as the line last said it. */
+  let usedUp: string | undefined;
   function whereKept(): Said | undefined {
     if (shutIn) return;
     if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
@@ -861,6 +863,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const lacks = it && lacksOf(it), mine = byItself(), says = mine && saver.says(mine.world), here = active?.world ?? "";
     // Without the folder a first save is theirs to press, and the line asks for it.
     const signs = streamed.open && held && !!active, stop: Stop | undefined = signs ? { is: "sign-in" } : stops.get(here) ?? (says?.until && !says.all ? { is: "today", at: says.until } : undefined);
+    usedUp = stop?.is === "today" ? here : undefined;
     const self = signs ? { waits: true, stop } : mine && (mine.folder || !mine.unsaved) ? { waits: !says!.all, at: says!.at, keep: mine.folder && !!active, stop } : undefined, ask = self ? undefined : askable();
     return standing({
       ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: !arrived.show ? "waits" as const : f.playing ? "walking" as const : "opens" as const } : {}), ...(joinedNow() ? { joined: true } : {}),
@@ -1252,7 +1255,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const toTell = (): string | undefined => {
     if (!streamed.open || !who || !signed() || f.stream || busy) return;
     const world = active?.world ?? "", ask = f.begun && !sending && (!active || f.root !== active.root || !shownThere(active)) ? askable() : undefined;
-    const is = held && active ? "sign-in " + world : stops.get(world)?.is === "full" ? "full " + world : ask === "now" ? "ask " + world : ask === "phone" ? "phone" : undefined;
+    const is = held && active ? "sign-in " + world : stops.get(world)?.is === "full" ? "full " + world : usedUp === world ? "today " + world : ask === "now" ? "ask " + world : ask === "phone" ? "phone" : undefined;
     return is && !saidNow.has(is) ? is : undefined;
   };
   let heardHere: Record<string, number> | undefined, lookedAt: Recipe | undefined, bare = true;

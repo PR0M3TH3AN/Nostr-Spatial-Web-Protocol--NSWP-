@@ -239,6 +239,23 @@ test("the day's files are used up: it says when it goes on", async () => {
   expect(folder.asked.filter((a) => a.startsWith("put:")).length).toBe(n);
 }, 60_000);
 
+test("today's automatic saves are used up: said once by itself, with the time, and a press still saves", async () => {
+  const page = await visit(), { PACE } = await import("../src/stream-pace.js");
+  await draw(page, hills(1));
+  await all(page);
+  // Neither a record nor a file goes by itself any more today.
+  Object.assign(PACE, { daily: 0, dailySmall: 0 });
+  folder.today = { used: 179, of: 180 };
+  await page.f.keeping.press("save");
+  await draw(page, hills(1, 2));
+  expect(await page.until(() => /^Today's automatic saves are used up/.test(said(page).more)), JSON.stringify([said(page), folder.today])).toBe(true);
+  expect(said(page)).toMatchObject({ line: "Kept on this device", presses: ["save"] });
+  expect(rests(page)).toMatch(/^Kept on this device\. Today's automatic saves are used up\. They go on at .+\. Save still works\.$/);
+  expect(rests(page)).toBe("");
+  const n = folder.puts.length;
+  await page.f.keeping.press("save");
+  expect(await page.until(() => folder.puts.length > n), JSON.stringify(said(page))).toBe(true);
+}, 60_000);
 test("storage full: it says so, with the press that helps, and in a headset with words alone", async () => {
   folder.instead = (what) => (what.startsWith("put:") ? { is: "refused", why: "full", room: { used: 5e6, of: 5e6 } } : undefined);
   const page = await visit();
