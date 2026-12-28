@@ -95,6 +95,18 @@ it("changes at once where many go, where a design has no tree left, and where th
   expect(Object.keys(hole.drawn())).toEqual(["0","1"]);
 });
 
+it("asks for the ground at rest once for each plant, however long the line goes on",()=>{
+  const w=wood(5),asked:string[]=[],rest=(x:number,z:number)=>{asked.push(x+","+z);return 12;};
+  // The brush moves on from one piece of the map to the next and back, and the ground rises under it at every move.
+  for(let i=1;i<=40;i++)w.p.preview(new Set(i%2?[0]:[0,128]),()=>12+i*10,32000,rest);
+  expect(asked).toHaveLength(5);
+  expect(new Set(asked)).toEqual(new Set([0,1,2,3,4].map(i=>i*3000+",0")));
+  // Let go, the next line asks again: the ground has changed.
+  w.p.restore();asked.length=0;
+  for(let i=1;i<=40;i++)w.p.preview(new Set([0,128]),()=>12+i*10,32000,rest);
+  expect(asked).toHaveLength(5);
+});
+
 it("keeps each plant's own few millimetres to the drawn ground while it is lifted",()=>{
   const w=wood(2),at=()=>[...w.p.batches.values()].flatMap(m=>Array.from({length:m.count},(_,i)=>+m.instanceMatrix.array[i*16+13].toFixed(3)));
   // They stand on 0, and the triangles run 12 mm above: under a line that doesn't reach them nothing moves.

@@ -638,10 +638,11 @@ export class Planting {
    * few millimetres, on a steep slope some centimetres. Kept while it is lifted, so that it doesn't jump as the hand lets go.
    */
   private readonly sits = new Map<number,number>();
-  private sit(key:number,y:number,rest:number){
+  /** `rest` is asked once for each plant, not at every move of the hand. */
+  private sit(key:number,y:number,x:number,z:number,rest:(x:number,z:number)=>number){
     let by=this.sits.get(key);
     if(by===undefined){
-      by=y-rest/1000;
+      by=y-rest(x,z)/1000;
       // One that never stood on this ground goes to it.
       this.sits.set(key,by=Math.abs(by-(this.offsets?.get(key)??0))<.25?by:this.offsets?.get(key)??0);
     }
@@ -658,7 +659,7 @@ export class Planting {
         const y=support(x,z);
         // Unsupported roots are clipped by the vertex shader until soil returns.
         const key=x*1048576+z,stood=this.lifted.get(mesh)?.get(at)??data[at+13];
-        const next=Number.isFinite(y)?y/1000+(rest?this.sit(key,stood,rest(x,z)):this.offsets?.get(key)??0):-1000;
+        const next=Number.isFinite(y)?y/1000+(rest?this.sit(key,stood,x,z,rest):this.offsets?.get(key)??0):-1000;
         if(Math.abs(next-data[at+13])<.0001)continue;
         let saved=this.lifted.get(mesh);
         if(!saved)this.lifted.set(mesh,saved=new Map());
