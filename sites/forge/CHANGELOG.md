@@ -10,6 +10,7 @@
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
 - **Entities shows you your world.** Standing on an entrance, you no longer look out through its yellow figure.
 - **The Studio in a headset says whether your model is kept,** and its handles no longer cover the menu.
+- **Studio in a headset takes fewer presses.** Finish and Shape open all their choices at once. The model's name, whether it is kept and the rows that save it stand first.
 - **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 
 ## 28 December 2026
