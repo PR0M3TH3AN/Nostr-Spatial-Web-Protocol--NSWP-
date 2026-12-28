@@ -1,12 +1,13 @@
 # The guard room in the evening: a test
 
-28 December 2026. Branch `claude/forge-atmosphere-demo-4kf7bd`, on top of `claude/project-thread-cfyxal` at `593916123`. Nothing here is
+28 December 2026. Branch `claude/forge-atmosphere-demo-4kf7bd`, joined with `claude/project-thread-cfyxal` at `5b1251ca0`. Nothing here is
 merged or released. The question: which of these effects can a room on a Quest afford?
 
 ## What there is
 
 In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Evening atmosphere**. Off when one arrives. Everything is in modules of its own;
-no wall shader was changed.
+no wall shader was changed. Switching it on also switches on the [new lamp shadows](forge-room-shadow-test.md): half a minute to a minute of baking in the
+background the first time, with the simpler light until then.
 
 | Effect | What it does | Cheaper version |
 | --- | --- | --- |
@@ -29,11 +30,22 @@ no wall shader was changed.
 - Beams are laid over the picture so that a bright wall gets less of them: nothing burns out to white.
 - All of it is on a layer of its own (`LIGHT_LAYER`), so a shadow map that draws the whole scene in one material doesn't see it.
 
+## With the new shadows
+
+- **The tube over the desk** is the room's own lamp there, which the bake takes as a 1.1 m long bulb: soft shadows along it, and the desk, radio and
+  drawers stop it. Its extra patch (`light-pool.ts`) and the Forge's spotlight there are off. Only its shine in the air and its dust are drawn on top.
+- **The failing bulb** is the one lamp that may change with every frame. Its flicker reaches its share of the baked light, its sharp shadow and the light it
+  throws back (`RoomAtmosphere` puts its level in front of `RoomMask.blink`). `rooms.flicker` stays free. A small hook in `room-light.ts` for a level
+  instead of letters would be cleaner.
+- **Highlights** bend once, in the walls' own shader. The leaf spotlight's and the window's patches go on top of that and can't be bent there, so they are kept
+  low: 0.1% of the picture has a channel at its limit in the bunk, desk and room views.
+- **Memory:** pictures, dust and patches add about 0.3 MB (counted from their sizes) to the 64 MB that the baked light and shadows take. No wall has another texture: a beam and a patch read one each.
+- With live shadows it all works as before the join, with the simpler tube.
+
 ## Not done
 
-- **Shadows.** What a tube, spotlight or window throws on a surface goes through things: under the desk it is as bright as on it. The near shadow map of the
-  other branch can give one of them a shadow. The desk keeps the shadow of the Forge's own spotlight, which stands in the tube's middle while the tube is on.
-- **Flicker in the light thrown back from walls.** It stays steady. The new bake can carry it for each lamp.
+- **Shadows of the leaf spotlight and the window.** What they throw goes through things.
+- **The lamp that doesn't fail can't flicker in its bounced light.** The bake keeps that for one lamp a room.
 - **The window's light isn't the sun's.** Its direction and colour are set by hand.
 - **The budget rule** of [forge-lights](backlog/forge-lights.md): the cheaper versions exist, but nothing switches to them by itself yet.
 - A builder can't place any of it yet.
@@ -42,8 +54,8 @@ no wall shader was changed.
 
     sh trials/forge-atmosphere.sh
 
-Builds, times each effect against the same dim room without any (`forge-atmosphere.mjs`), writes `.shots/atmosphere/summary.txt` and three pictures, then
-opens the room in Chrome to walk round in. `WALK=only` opens the room alone.
+Builds, times each effect against the same dim room without any (`forge-atmosphere.mjs`), writes `.shots/atmosphere/summary.txt` and four pictures, then
+opens the room in Chrome to walk round in. `WALK=only` opens the room alone. All of it is with the new lamp shadows.
 
 ## On the Quest
 

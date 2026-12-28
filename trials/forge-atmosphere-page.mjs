@@ -1,5 +1,6 @@
 // The guard room's tour stop in a page of its own, as the timing and the walk both open it.
 import { origin, serveForge } from "./forge-seat-page.mjs";
+import { writeFileSync } from "node:fs";
 
 /** The room, ready, with its evening still off. `errors` fills with whatever goes wrong while it is open. */
 export async function guardRoom(ctx, dist) {
@@ -29,4 +30,22 @@ export async function newShadows(page, held, ms = 300_000) {
     if (r.mask.failed) throw Error("The new shadows could not be baked");
     return !!e?.baked && e.settled && r.near.ready;
   }, null, { timeout: ms, polling: 500 });
+}
+
+/**
+ * What the world draws, as a file, without the menus over it. Taken from the canvas inside a frame: Playwright's own screenshot can wait
+ * for ever for a browser that draws as fast as it can.
+ */
+export async function picture(page, file) {
+  const url = await page.evaluate(() => new Promise((done, fail) => {
+    const { renderer } = window.__forge.theForge(), own = renderer.render;
+    setTimeout(() => { renderer.render = own; fail(Error("No frame was drawn to take a picture of")); }, 60000);
+    renderer.render = function (scene, camera) {
+      own.call(renderer, scene, camera);
+      if (renderer.getRenderTarget()) return;
+      renderer.render = own;
+      done(renderer.domElement.toDataURL("image/png"));
+    };
+  }));
+  writeFileSync(file, Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
 }

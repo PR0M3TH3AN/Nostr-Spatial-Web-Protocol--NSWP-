@@ -10,8 +10,8 @@ import { flickerLevel, LampLevels, sharedClock, type Comfort, type Flicker } fro
 import { maskTexture, type Mask } from "./light-masks.js";
 import { bareBulb, spotCan } from "./small-lamps.js";
 
-export type Setup = { lamps: "evening" | "built"; flicker: Flicker; typed: string; comfort: Comfort; tube: Quality; spot: Quality; mask: Mask; window: Quality; dust: Quality; /** How much one sees of the shafts in the air, percent. What they light and their dust stay as they are. */ shafts: number };
-export const evening: Readonly<Setup> = { lamps: "evening", flicker: "tube", typed: "mmamammmmammamamaaamammma", comfort: "gentle", tube: "full", spot: "full", mask: "leaves", window: "full", dust: "full", shafts: 25 };
+export type Setup = { lamps: "evening" | "built"; flicker: Flicker; typed: string; comfort: Comfort; tube: Quality; spot: Quality; mask: Mask; window: Quality; dust: Quality; /** How much one sees of the shafts in the air, percent. What they light and their dust stay as they are. */ shafts: number; /** Keeps the desk's own lamp lit while the tube's shine is off. For timing: a lamp that is turned up or down takes a second to settle, and costs the same either way. */ deskLamp: boolean };
+export const evening: Readonly<Setup> = { lamps: "evening", flicker: "tube", typed: "mmamammmmammamamaaamammma", comfort: "gentle", tube: "full", spot: "full", mask: "leaves", window: "full", dust: "full", shafts: 25, deskLamp: false };
 /** The room as it is built, with none of this. */
 export const plain: Readonly<Setup> = { ...evening, lamps: "built", flicker: "steady", tube: "off", spot: "off", window: "off", dust: "off" };
 
@@ -119,8 +119,8 @@ export class RoomAtmosphere {
   /** Once a frame, after the Forge has set its lamps and before the picture. `still`: the visitor wants no motion. */
   frame(eye: T.Vector3, still = false, seconds = sharedClock()) {
     const s = this.setup, evening = s.lamps === "evening";
-    const baked = this.baked, tube = s.tube !== "off", lamps = `${evening} ${baked} ${tube}`;
-    if (this.dimmed !== lamps) { this.dimmed = lamps; this.dim(evening, baked, tube); }
+    const baked = this.baked, tube = s.tube !== "off", desk = tube || s.deskLamp, lamps = `${evening} ${baked} ${desk}`;
+    if (this.dimmed !== lamps) { this.dimmed = lamps; this.dim(evening, baked, desk); }
     this.widen(tube && !baked);
     // From another room there is nothing of this to see, and nothing to pay.
     this.root.visible = ROOM.distanceToPoint(eye) < 9;

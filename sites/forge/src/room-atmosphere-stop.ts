@@ -18,7 +18,7 @@ const shaftSteps = [0, 10, 25, 50, 100];
 const maskNames: Record<Mask, string> = { none: "None", leaves: "Leaves", bars: "Window bars", blinds: "Blinds", grille: "Lamp grille" };
 
 /** Each effect by itself, on the same dim room, there and back. The dim room comes first, in the middle and last. */
-const dim: Setup = { ...plain, lamps: "evening", flicker: "steady" };
+const dim: Setup = { ...plain, lamps: "evening", flicker: "steady", deskLamp: true };
 export const effectTurns: Readonly<Record<string, Setup>> = {
   "None of them": dim,
   "Flicker": { ...dim, flicker: "tube" },
@@ -28,8 +28,8 @@ export const effectTurns: Readonly<Record<string, Setup>> = {
   "Spotlight, cheaper": { ...dim, spot: "light" },
   "Window light": { ...dim, window: "full" },
   "Window light, cheaper": { ...dim, window: "light" },
-  "All, with dust": { ...evening },
-  "All, cheaper": { ...evening, tube: "light", spot: "light", window: "light", dust: "light" },
+  "All, with dust": { ...evening, deskLamp: true },
+  "All, cheaper": { ...evening, deskLamp: true, tube: "light", spot: "light", window: "light", dust: "light" },
 };
 const names = Object.keys(effectTurns), order = [...names, ...[...names].reverse()];
 export const settleS = 1, countS = 5;
@@ -70,7 +70,7 @@ export class AtmosphereStop {
     this.turns = []; this.lines = []; this.now = undefined; this.settled = this.waited = 0;
     this.last = performance.now();
     this.at = 0;
-    this.say("Timing each effect, about three minutes. Stand still and look at the desk with the window in view.");
+    this.say("Timing each effect, about two minutes once the new shadows are in. Stand still and look at the desk with the window in view.");
   }
   private stop(why: string) {
     void this.load?.end();
@@ -153,7 +153,7 @@ export function atmosphereRows(kit: WorldKit, forge: Forge) {
       { kind: "slider", slider: { value: () => s.shafts, max: () => 100, text: () => s.shafts + "%" } }),
     choice("dust", () => "Dust · " + qualityNames[s.dust], () => { s.dust = next(qualities, s.dust); }),
     choice("dim", () => "Room lamps · " + (s.lamps === "evening" ? "Turned down" : "As built"), () => { s.lamps = s.lamps === "evening" ? "built" : "evening"; }),
-    { id: "fg-evening-time", section, label: () => (stop.timing ? "Stop timing the effects" : "Time each effect · about 3 minutes"), hidden: () => !stop.on && !stop.timing, act: () => stop.time() },
+    { id: "fg-evening-time", section, label: () => (stop.timing ? "Stop timing the effects" : "Time each effect · about 2 minutes"), hidden: () => !stop.on && !stop.timing, act: () => stop.time() },
     ...names.map((_, i): UiAction => ({ id: "fg-evening-line-" + i, section, kind: "line", label: () => stop.lines[i] ?? "", hidden: () => !stop.lines.length, act() {} })),
   );
   // Where the trial finds it (trials/forge-atmosphere.mjs).
