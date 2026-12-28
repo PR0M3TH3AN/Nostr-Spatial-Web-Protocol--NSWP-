@@ -67,7 +67,8 @@ vec4 closePit(vec2 p,vec2 s,float grid,float often,float small,float large){
   return vec4(closeBall(p-grid*(cell+mix(vec2(.24),vec2(.76),r.yz)),s,size),size);
 }
 // A wall of bricks, 215 x 65 mm with 10 mm between, each row half a brick on. Gives where the ray ends on the face, 1 in a
-// joint, and the brick's number. Only a ray that goes in over a joint is followed, in five short steps down its 9 mm.
+// joint, and the brick's number. On the side of a brick it goes on outwards as deep as the ray went, as if that side were folded up: else
+// the picture there would be one line drawn out in streaks. Only a ray that goes in over a joint is followed, in five short steps down its 9 mm.
 float closeBrickEdge(vec2 p,out float id){
   const vec2 pitch=vec2(.225,.075);
   float row=floor(p.y/pitch.y);
@@ -78,7 +79,7 @@ float closeBrickEdge(vec2 p,out float id){
   return length(max(q,0.))+min(max(q.x,q.y),0.)-.007+.0011*sin(p.x*173.+id)*sin(p.y*211.+id*3.);
 }
 vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
-  float id,edge=closeBrickEdge(p,id),h=0.;
+  float id,edge=closeBrickEdge(p,id),h=0.,side=0.;
   const float deep=.009;
   // Seen flat, from further away, there is no way down to follow.
   if(edge>0. && dot(s,s)>0.){
@@ -87,7 +88,7 @@ vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
     for(float i=1.;i*step1<1.01;i++){
       float now=closeBrickEdge(p+s*deep*i*step1,id);
       // Back to where between the two steps it went in.
-      if(now<=0.){h=deep*step1*(i-now/(now-was));break;}
+      if(now<=0.){h=deep*step1*(i-now/(now-was));side=h;break;}
       was=now;h=deep*step1*i;
     }
   }else h=0.;
@@ -97,7 +98,7 @@ vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
   vec2 e=vec2(.0012,0.),way=vec2(closeBrickEdge(p+e.xy,other)-on,closeBrickEdge(p+e.yx,other)-on)/e.x;
   float joint=smoothstep(-.0004,.0012,on);
   slope=-way*(joint>.5?.15+.8*(1.-smoothstep(0.,.004,on)):.7*smoothstep(-.005,0.,on));
-  return vec4(p,joint,id);
+  return vec4(p+(side>0.?way/max(length(way),.01)*side:vec2(0.)),joint,id);
 }
 `;
   static readonly pars = `

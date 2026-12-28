@@ -43,6 +43,7 @@ import { doorAt, readLevel, visit } from "./doors.js";
 import { visitedCard } from "./comment-straight.js";
 import { testMapAt, testMaps } from "./test-maps.js";
 import { arrive } from "./carried-test.js";
+import { roomLightRow } from "./room-light-row.js";
 import { costPages, costsBefore } from "./costs.js";
 import { drawSmall, partsBefore } from "./size-test.js";
 import { entryPoint, defaultEntrance, entrance } from "./entities.js";
@@ -330,14 +331,7 @@ void startWorld({
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
-        const rooms = forge.blockout.coatings.shade.rooms;
-        // Reflections stay out of this: they draw the whole room again as somebody moves.
-        const lit = () => rooms.enabled && rooms.bounce;
-        kit.controls.add({
-          id: "fg-access-room-light", section: visiting ? "travel" : "world-settings",
-          label: "Light that fills rooms · This visit", on: lit,
-          act() { rooms.enabled = rooms.bounce = !lit(); if (rooms.running) rooms.warm(forge!.blockout); },
-        });
+        kit.controls.add(roomLightRow(forge.blockout, visiting ? "travel" : "world-settings"));
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!visiting) {

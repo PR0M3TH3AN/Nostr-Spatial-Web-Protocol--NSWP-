@@ -84,10 +84,10 @@ const sliceOf = `float[${Object.keys(looks).length}](${(Object.keys(looks) as (k
 const vertexPars = `
 attribute vec3 dmgWall;attribute float dmgLift,dmgItem;attribute vec4 dmgTone,dmgLook,dmgRimA,dmgRimB;
 uniform vec4 dmgDepth;uniform float dmgGone[PLACES];
-varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec3 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
+varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec4 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
 `;
 const fragmentPars = `
-varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec3 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
+varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec4 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
 uniform highp sampler2DArray fineSheet;
 uniform float dmgJoints;
 uniform vec4 dmgDepth;
@@ -136,12 +136,21 @@ const surface = `
     float joint=wall.z;
     vec4 id=closeHash(vec2(wall.w,floor(wall.w*.013)));
     vec3 fired=mix(mix(vec3(.175,.072,.047),vec3(.225,.112,.075),id.x),vec3(.085,.050,.042),smoothstep(.62,1.,id.y));
-    // The side of a brick, down in the joint, has nothing but shade: the picture would run along it in streaks.
+    // The side of a brick, down in the joint, lies in its own shade.
     float side=joint*(1.-joint)*4.;
     diffuseColor.rgb*=mix(fired*(.82+.4*id.z),vec3(.150,.132,.106),joint)*(1.-.45*side);
     // Render that stayed behind on some bricks and in the joints.
     float left=texture(fineSheet,vec3(dmgAt*1.7+id.xy,1.)).b+texture(fineSheet,vec3(dmgAt*4.1,1.)).b*.5;
     if(closeSheets)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.26,.215)*vDmgTone.a,.10+.62*smoothstep(.70,.93,left+.10*id.w));
+  }
+  // The torn face between two depths stands so steeply that its place on the wall hardly changes from top to bottom, and a picture laid on
+  // by that place would be drawn out in stripes. It is folded up flat instead, by how deep it is and which way it looks.
+  if(vDmgKind==${looks.broken}){
+    vec2 looksTo=vec2(dot(vNormal,closeA),dot(vNormal,closeB));
+    float steep=length(looksTo)/max(length(vNormal),1e-4);
+    dmgAt-=looksTo/max(length(looksTo),1e-4)*vDmgLook.w*smoothstep(.55,.8,steep);
+    dmgPx=dFdx(dmgAt);dmgPy=dFdy(dmgAt);
+    dmgDot=max(length(dmgPx),length(dmgPy));
   }
   if(closeSheets){
     float layer=${sliceOf}[vDmgKind];
@@ -298,7 +307,7 @@ export class RoomDamage {
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));
           transformed+=dmgWall*(dmgLift<0.?dmgLift*vDmgAmount:dmgLift);
-          vDmgTone=dmgTone;vDmgRimA=dmgRimA;vDmgRimB=dmgRimB;vDmgLook=dmgLook.xyw;vDmgKind=int(dmgLook.z+.5);vDmgFace=normalMatrix*dmgWall;vDmgGone=dmgGone[int(dmgItem+.5)];`);
+          vDmgTone=dmgTone;vDmgRimA=dmgRimA;vDmgRimB=dmgRimB;vDmgLook=vec4(dmgLook.xyw,dmgLift*vDmgAmount);vDmgKind=int(dmgLook.z+.5);vDmgFace=normalMatrix*dmgWall;vDmgGone=dmgGone[int(dmgItem+.5)];`);
       shader.fragmentShader = `#define FG_DAMAGE\n#define FAR ${far}\n` + CloseUp.pars + fragmentPars + (probe ? reflectionGLSL + "\nuniform float dmgShine;\n" : "") + shader.fragmentShader
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + surface)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal=normalize(normal-dmgSlope.x*closeA-dmgSlope.y*closeB);");
