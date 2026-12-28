@@ -2,6 +2,7 @@ import type {Studio} from "./voxel/studio.js";
 import {checkRegions,largeLimits} from "./regional-budget.js";
 import { track, lift, type Track } from "./timeline.js";
 import { designs, type Decal } from "./decal-data.js";
+import { cleanTitle, maxLayers, maxOwn, oldShapes, readEffectExtras, readExtras, shapes, type EffectExtras, type LayerExtras } from "./effect-fields.js";
 
 // Values are integer millimetres, degrees or percentages. Nothing in a kit runs code.
 export const surfaces = ["Concrete", "Plaster", "Metal", "Earth", "Water", "Timber", "Glass"] as const;
@@ -30,7 +31,7 @@ export const defaults: Record<Surface, Response> = {
   Timber: { burst: "Chips", mark: "Crack", tone: "Knock", size: 260 },
   Glass: { burst: "Shards", mark: "Crack", tone: "Ring", size: 380 },
 };
-export const shapes = ["Point", "Disc", "Box", "Cone"] as const;
+export { shapes };
 export const panes = ["Clear", "Smoked", "Frosted", "Ribbed", "Stained"] as const;
 export const sounds = ["Silent", "Fire", "Flow", "Valve", "Sizzle", "Snap", "Motor"] as const;
 export type Voice = (typeof sounds)[number];
@@ -109,6 +110,8 @@ export type Site = {
   d: number;
   channel: number;
   burst: Burst;
+  /** An effect of this world's own, by its number (`Effects.own`). `burst` then says which built-in one is nearest to it. */
+  own?: number;
   mode: (typeof behaviors)[number];
 };
 export function looseProp(hash: string, copy: number): Site {
@@ -159,6 +162,7 @@ export function site(kind: Site["kind"]): Site {
   };
 }
 export const maxRate = 576;
+export const longestLife = 20000;
 export const emitter = {
   stain: "None" as Decal["kind"] | "None",
   sound: "Silent" as Voice,
@@ -245,18 +249,23 @@ export function packData(p: Pack) {
     maps,
   };
 }
+type Emitter = typeof emitter;
+/** One layer of an effect: what every effect always had, and what the particle editor added (world format 36). */
+export type Layer = Omit<Emitter, "stain" | "sound" | "volume"> & LayerExtras;
+export type Recipe = Layer & Partial<Pick<Emitter, "stain" | "sound" | "volume">> & EffectExtras & {
+  /** Layers that play with the first one. Absent on a built-in effect: the ones it always came with. */
+  also?: Layer[];
+};
+/** An effect a maker built. Its number never changes, so what is placed keeps finding it. */
+export type OwnEffect = Recipe & { id: number; name: string };
 export type Effects = {
+  own?: OwnEffect[];
   marks?: Partial<Record<Decal["kind"], Decal["kind"]>>;
   stamp?: Site;
   pack?: Pack;
   assign?: Partial<Record<Slot, Surface>>;
   responses?: Partial<Record<Surface, Response>>;
-  recipes?: Partial<
-    Record<
-      Burst,
-      Omit<typeof emitter, "stain" | "sound" | "volume"> & Partial<Pick<typeof emitter, "stain" | "sound" | "volume">>
-    >
-  >;
+  recipes?: Partial<Record<Burst, Recipe>>;
   shade?: { indoor: number; trees: number; contact?: number; fire?: number };
   glass?: typeof glazing;
   light?: typeof lighting;
@@ -275,7 +284,9 @@ export function decorative(studio:Studio,site:Site) {
   if(site.kind!=="Emitter" || site.burst==="Fire" || site.mode!=="Loop" || site.damage ||
     site.track || site.channel || site.cue && site.cue!=="Silent" ||
     studio.rules?.length || studio.models?.some(a=>a.poses.some(p=>p.track)))return false;
-  const style=studio.paint?.effects?.recipes?.[site.burst], defaults=preset(site.burst);
+  const own=site.own===undefined ? undefined : studio.paint?.effects?.own?.find(e=>e.id===site.own);
+  const style=own??studio.paint?.effects?.recipes?.[site.burst], defaults=preset(site.burst);
+  if(style?.light || style?.haze || style?.burns)return false;
   return (style?.stain??defaults.stain)==="None" && (style?.sound??defaults.sound)==="Silent";
 }
 export function sites(list?: Site[], half = 160000, studio?:Studio) {
@@ -377,6 +388,7 @@ export function sites(list?: Site[], half = 160000, studio?:Studio) {
       d: n(p.d, 100, 32000),
       channel: n(p.channel, 0, 16),
       burst: pick(bursts, p.burst),
+      ...(p.own !== undefined && (p.kind === "Emitter" || p.kind === "Paint") ? { own: n(p.own, 1, 9999) } : {}),
       mode: pick(behaviors, p.mode),
     };
   });
@@ -387,6 +399,42 @@ export function sites(list?: Site[], half = 160000, studio?:Studio) {
   }
   return result;
 }
+function readLayer(p: Layer): Layer {
+  return {
+    shape: pick(shapes, p.shape),
+    rate: n(p.rate, 1, maxRate),
+    // Before world format 36 a particle lived five seconds at most.
+    life: n(p.life, 100, longestLife),
+    speed: n(p.speed, 0, 8000),
+    spread: n(p.spread, 0, 100),
+    gravity: n(p.gravity, -16, 16),
+    drag: n(p.drag, 0, 100),
+    wind: n(p.wind, 0, 100),
+    start: n(p.start, 5, 1200),
+    end: n(p.end, 0, 1200),
+    tint: n(p.tint, 0, 0xffffff),
+    fade: n(p.fade, 0, 0xffffff),
+    opacity: n(p.opacity, 0, 100),
+    seed: n(p.seed, 0, 255),
+    ...readExtras(p),
+  };
+}
+export function readRecipe(p: Recipe): Recipe {
+  if (p.also !== undefined && (!Array.isArray(p.also) || p.also.length >= maxLayers))
+    throw Error("Use up to " + maxLayers + " layers in an effect.");
+  return {
+    ...(p.stain !== undefined ? { stain: pick([...designs, "None"] as const, p.stain) } : {}),
+    ...(p.sound !== undefined ? { sound: pick(sounds, p.sound) } : {}),
+    ...(p.volume !== undefined ? { volume: n(p.volume, 0, 100) } : {}),
+    ...readLayer(p),
+    ...readEffectExtras(p),
+    ...(p.also !== undefined ? { also: p.also.map(readLayer) } : {}),
+  };
+}
+const added = (p: Layer) => !(oldShapes as readonly string[]).includes(p.shape) || p.life > 5000 || Object.keys(readExtras(p)).length > 0;
+/** Whether a kit holds anything that a Forge of before world format 36 would lose. */
+export const editedEffects = (e?: Effects) => !!e?.own?.length || !!e?.stamp?.own ||
+  Object.values(e?.recipes ?? {}).some((p) => added(p) || p.also !== undefined || Object.keys(readEffectExtras(p)).length > 0);
 export function readEffects(o: Effects) {
   if (!o || typeof o !== "object" || Array.isArray(o)) throw Error("Invalid effect kit.");
   const e: Effects = {};
@@ -423,26 +471,12 @@ export function readEffects(o: Effects) {
   }
   for (const key of bursts) {
     const p = o.recipes?.[key];
-    if (p)
-      (e.recipes ??= {})[key] = {
-        ...(p.stain !== undefined ? { stain: pick([...designs, "None"] as const, p.stain) } : {}),
-        ...(p.sound !== undefined ? { sound: pick(sounds, p.sound) } : {}),
-        ...(p.volume !== undefined ? { volume: n(p.volume, 0, 100) } : {}),
-        shape: pick(shapes, p.shape),
-        rate: n(p.rate, 1, maxRate),
-        life: n(p.life, 100, 5000),
-        speed: n(p.speed, 0, 8000),
-        spread: n(p.spread, 0, 100),
-        gravity: n(p.gravity, -16, 16),
-        drag: n(p.drag, 0, 100),
-        wind: n(p.wind, 0, 100),
-        start: n(p.start, 5, 1200),
-        end: n(p.end, 0, 1200),
-        tint: n(p.tint, 0, 0xffffff),
-        fade: n(p.fade, 0, 0xffffff),
-        opacity: n(p.opacity, 0, 100),
-        seed: n(p.seed, 0, 255),
-      };
+    if (p) (e.recipes ??= {})[key] = readRecipe(p);
+  }
+  if (o.own?.length) {
+    if (!Array.isArray(o.own) || o.own.length > maxOwn) throw Error("Use up to " + maxOwn + " effects of your own.");
+    e.own = o.own.map((p) => ({ id: n(p.id, 1, 9999), name: cleanTitle(p.name), ...readRecipe(p) }));
+    if (new Set(e.own.map((p) => p.id)).size !== e.own.length) throw Error("Two effects have one number.");
   }
   const g = o.glass,
     l = o.light;

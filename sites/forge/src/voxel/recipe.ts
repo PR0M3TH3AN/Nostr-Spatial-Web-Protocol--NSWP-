@@ -17,6 +17,7 @@ export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeB
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
 import { needsStudio35 } from "../studio-assets.js";
+import { editedEffects } from "../fx-data.js";
 import { isSlot } from "../tree-slots.js";
 import { isGrown, oldScale, type Species } from "../flora.js";
 import { since22 } from "../decal-data.js";
@@ -63,11 +64,14 @@ export { SCHEMA } from "./strokes.js";
  *  33: room fittings and placed pieces, derived from openings and local wall spans.
  *  34: additional floors with interior stairs.
  *  35: Studio finishes, glass and lathes of the store's models.
+ *  36: effects of the particle editor: a world's own ones (`effects.own`, `own` on a placement), their layers, and the
+ *      settings that used to be fixed in the fire (effect-fields.ts), 2026-12-28.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 35;
+export const FORMAT = 36;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 36;
   if(studio?.models?.some(needsStudio35))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
