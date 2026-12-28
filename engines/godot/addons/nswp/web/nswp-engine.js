@@ -69946,6 +69946,7 @@ void main() {
       d.rig.position.z += uz * (ARRIVAL_GAP - dist);
     };
     let joinVersion = 0;
+    let joinGoing = false;
     const disconnect = () => {
       const previous = session2;
       session2 = null;
@@ -69969,11 +69970,23 @@ void main() {
     };
     const leave = () => {
       joinVersion++;
+      joinGoing = false;
       arrived3();
       disconnect();
     };
     const join = async (name2, options = {}) => {
       const version = ++joinVersion;
+      joinGoing = true;
+      try {
+        await joinAs(version, name2, options);
+      } finally {
+        if (version === joinVersion) {
+          joinGoing = false;
+          if (!session2) changed();
+        }
+      }
+    };
+    const joinAs = async (version, name2, options) => {
       disconnect();
       if (version !== joinVersion) return;
       roomName = name2;
@@ -70154,6 +70167,9 @@ void main() {
     return {
       get session() {
         return session2;
+      },
+      get joining() {
+        return joinGoing && !session2;
       },
       get presenting() {
         return d.renderer.xr.isPresenting;
@@ -80474,7 +80490,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const offline = opts.arrive === "offline";
     let invited = offline ? null : roomNameFromHash(location.hash);
     let busy = false;
-    const joining = () => busy && !presence3.session;
+    const joining = () => !presence3.session && (busy || presence3.joining === true);
+    const notYet = (what = "") => controls2.say(`Still joining the room.${what}`);
     let leftHere = false;
     try {
       leftHere = sessionStorage.getItem(JOINED_KEY()) === "left";
@@ -80688,7 +80705,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
         else if (presence3.session) sessionStorage.setItem(JOINED_KEY(), presence3.micOn ? "mic" : "joined");
         else if (leftHere) sessionStorage.setItem(JOINED_KEY(), "left");
-        else if (!busy) sessionStorage.removeItem(JOINED_KEY());
+        else if (!busy && !joining()) sessionStorage.removeItem(JOINED_KEY());
       } catch {
       }
     };
@@ -81208,7 +81225,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         hidden: () => !(presence3.session || joining()) || !showsChat(),
         faint: () => !presence3.session,
         act: () => {
-          if (!presence3.session) return;
+          if (!presence3.session) return joining() ? notYet(" Chat opens once you're in.") : void 0;
           controls2.signal("toggle:chat");
         }
       },
@@ -81250,15 +81267,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         section: "room",
         hotbar: true,
         icon: () => presence3.session ? "leave" : "room",
-        // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press does nothing.
-        label: () => presence3.session ? "Leave the room" : busy ? "Joining the room\u2026" : "Join the room",
+        // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press only says so.
+        label: () => presence3.session ? "Leave the room" : joining() ? "Joining the room\u2026" : "Join the room",
         // "room" said on the bar too: inside a world, "Leave" alone read as leaving the world (BitPortal's stranger walk,
         // 2026-12-16: pressed to go home, the visitor stayed put and then saw "Join"). Home is the key ahead of it.
-        short: () => presence3.session ? "Leave room" : busy ? "Joining\u2026" : "Join room",
+        short: () => presence3.session ? "Leave room" : joining() ? "Joining\u2026" : "Join room",
         on: () => !!presence3.session,
-        faint: () => busy,
+        faint: () => busy || joining(),
         act: async () => {
-          if (offline || busy) return;
+          if (offline) return;
+          if (joining()) return notYet();
+          if (busy) return controls2.say("Just arriving. You can leave in a moment.");
           if (presence3.session) {
             for (const key of [...watching3.keys()]) stopWatching(key);
             presence3.leave();
@@ -81295,7 +81314,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         hidden: () => !(presence3.session || joining()),
         faint: () => !presence3.session,
         act: async () => {
-          if (!presence3.session) return;
+          if (!presence3.session) return joining() ? notYet(" Your microphone can go on once you're in.") : void 0;
           if (presence3.micOn) {
             await presence3.setMicrophone(null);
             controls2.signal("micOff");

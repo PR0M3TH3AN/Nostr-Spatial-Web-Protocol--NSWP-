@@ -215,6 +215,13 @@ copy the steps: they change with the room. Whoever they had chosen in People is
 chosen again once in sight, and who the room sees isn't said over what came of
 a press they signed in for (`signInFirst`).
 
+**Going from one room to another** is one call, `presence.join(name)`: it leaves
+the room they are in by itself. Don't call `presence.leave()` first: `leave`
+means they are in no room, so Mic and Chat go from the bar. While the join is on
+its way `presence.joining` is true, and the bar's keys keep their places and
+numbers; Mic and Chat are dimmed, and pressed they say the room is still being
+joined. Where the join fails, they go. Nothing for a page to do.
+
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
 a visitor who came joined is in the open room at once, and told so. Their

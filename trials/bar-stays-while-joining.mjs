@@ -10,6 +10,9 @@
 //   - the keys are the same keys, in the same places, all along (a key's words may change: Joining… to Leave);
 //   - while it joins, Joining…, Mic and Chat are clearly faint, and whole once the room is joined;
 //   - the visitor did arrive in the room (it is still joining as they arrive, not left out).
+// Then the page takes them to another room, the join held for 2.5 s by the stand-in for the room's connection service,
+// and once more: the same keys in the same places and with the same numbers, a real press on Mic on the way says that
+// the room is still being joined, and the room is joined.
 //
 //   npm run build && npm run trial -- trials/bar-stays-while-joining.mjs
 import { existsSync, readFileSync } from "node:fs";
@@ -54,6 +57,16 @@ try {
   });
   const page = await ctx.newPage();
   const errors = [];
+  let hold = 0;
+  let held = 0;
+  // The room's connection service: never reached. While "hold" is set it takes that long to say no.
+  await ctx.route("https://bitblocks-ice.bitunlock.workers.dev/**", async (route) => {
+    if (hold) {
+      held++;
+      await new Promise((done) => setTimeout(done, hold));
+    }
+    await route.abort().catch(() => {});
+  });
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   // The bar's keys as drawn: each key's id from the menu's own description, its words, and where it stands.
   const bar = () => page.evaluate(() => {
@@ -63,7 +76,7 @@ try {
     const ids = (window.__nswpTest?.controls?.view?.().hotbar ?? []).map((h) => h.id);
     // The keys rise into place as the bar first appears (hud.ts, `rise`, with motion on): seen once that is done.
     const still = keys.every((b) => b.getAnimations({ subtree: true }).every((a) => a.playState !== "running"));
-    return { ids, still, keys: keys.map((b) => { const r = b.getBoundingClientRect(); return { label: b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), opacity: Number(getComputedStyle(b).opacity) }; }) };
+    return { ids, still, keys: keys.map((b) => { const r = b.getBoundingClientRect(); return { label: b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "", n: b.querySelector(".num")?.textContent ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), opacity: Number(getComputedStyle(b).opacity) }; }) };
   }).catch(() => null);
 
   await page.goto(`${WORLD}/`, { timeout: 120000 });
@@ -99,6 +112,30 @@ try {
   const joined = await page.evaluate(() => !!window.__nswpTest?.state?.room).catch(() => false);
   const last = seen.at(-1);
   check("the visitor arrived in the room, and Leave says so on the bar, every key whole", joined && !!last?.keys.some((k) => /^Leave the room/.test(k.label)) && !!last?.keys.every((k) => k.opacity === 1), { joined, keys: last?.keys.map((k) => [k.label, k.opacity]) });
+  // From one room to another, begun by the page.
+  hold = 2500;
+  const before = await bar();
+  const between = [];
+  await page.evaluate(() => { window.__went = "going"; void window.__nswpTest.joinRoom("another-room", true).then(() => (window.__went = "there"), (e) => (window.__went = String(e))); });
+  let pressed = null;
+  const t1 = Date.now();
+  while (Date.now() - t1 < 20000) {
+    const went = await page.evaluate(() => window.__went);
+    const b = await bar();
+    if (b) between.push({ ms: Date.now() - t1, ...b });
+    const mic = b?.keys[b.ids.indexOf("room-mic")];
+    if (!pressed && went === "going" && mic) {
+      await page.mouse.click(mic.x + mic.w / 2, mic.y + 20);
+      pressed = await page.waitForFunction(() => { const hud = document.querySelector("nswp-hud"); const words = (hud?.shadowRoot ?? hud)?.querySelector(".says")?.textContent ?? ""; return /Still joining the room/.test(words) ? words : null; }, null, { timeout: 1500 }).then((h) => h.jsonValue()).catch(() => "nothing said");
+    }
+    if (went !== "going" && between.at(-1)?.keys.every((k) => k.opacity === 1)) break;
+    await page.waitForTimeout(50);
+  }
+  const went = await page.evaluate(() => window.__went);
+  check("the page took them to another room, and it took a while", went === "there" && held > 0 && between.some((s) => s.keys.some((k) => /^Joining the room/.test(k.label))), { went, held, seen: between.length });
+  const slid = between.filter((s) => s.keys.length !== before.keys.length || s.keys.some((k, i) => place(k) !== place(before.keys[i]) || k.n !== before.keys[i].n) || s.ids.join() !== before.ids.join());
+  check("the same keys, places and numbers all along, from one room to another", !!before && between.length > 5 && slid.length === 0, { before, changed: slid.slice(0, 3) });
+  check("a press on Mic on the way says the room is still being joined", /Still joining the room/.test(pressed ?? ""), pressed);
   check("no page errors", errors.length === 0, errors);
 } finally {
   await browser.close();
