@@ -12,6 +12,7 @@
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 - **"Window light" in the Quest tour has a real ceiling.** Pale boards, where the drawing grid was. The cabin an agent builds has a boarded ceiling too.
+- **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
 
 ## 28 December 2026
