@@ -13,19 +13,22 @@ const next = <V>(list: readonly V[], now: V) => list[(list.indexOf(now) + 1) % l
 const flickerNames: Record<Flicker, string> = { steady: "Steady", tube: "Failing", candle: "Candle", pulse: "Slow pulse", own: "Your pattern" };
 const comfortNames: Record<Comfort, string> = { gentle: "Gentle", full: "Full", off: "Off" };
 const qualityNames: Record<Quality, string> = { full: "Full", light: "Cheaper", off: "Off" };
-const maskNames: Record<Mask, string> = { none: "None", leaves: "Leaves", bars: "Window bars", blinds: "Blinds" };
+const shaftSteps = [0, 10, 25, 50, 100];
+const maskNames: Record<Mask, string> = { none: "None", leaves: "Leaves", bars: "Window bars", blinds: "Blinds", grille: "Lamp grille" };
 
 /** Each effect by itself, on the same dim room, there and back. The dim room comes first, in the middle and last. */
 const dim: Setup = { ...plain, lamps: "evening", flicker: "steady" };
 export const effectTurns: Readonly<Record<string, Setup>> = {
   "None of them": dim,
   "Flicker": { ...dim, flicker: "tube" },
-  "Spotlight beam and leaves": { ...dim, spot: "full" },
+  "Tube light": { ...dim, tube: "full" },
+  "Tube light, cheaper": { ...dim, tube: "light" },
+  "Spotlight and leaves": { ...dim, spot: "full" },
   "Spotlight, cheaper": { ...dim, spot: "light" },
   "Window light": { ...dim, window: "full" },
   "Window light, cheaper": { ...dim, window: "light" },
   "All, with dust": { ...evening },
-  "All, cheaper": { ...evening, spot: "light", window: "light", dust: "light" },
+  "All, cheaper": { ...evening, tube: "light", spot: "light", window: "light", dust: "light" },
 };
 const names = Object.keys(effectTurns), order = [...names, ...[...names].reverse()];
 export const settleS = 1, countS = 5;
@@ -124,9 +127,14 @@ export function atmosphereRows(kit: WorldKit, forge: Forge) {
       kit.controls.say(tooFast(s.typed) ? "That pattern flashes fast, so it is shown softened." : "Your pattern: " + s.typed);
     }, { kind: "field", detail: `Letters from a, dark, to z, twice as bright. Ten a second, ${MAX_LETTERS} at most.`, hidden: () => shown() || s.flicker !== "own" } as Partial<UiAction>),
     choice("comfort", () => "Flicker for you · " + (kit.controls.theme.motion ? comfortNames[s.comfort] : "Off with Motion"), () => { s.comfort = next(comforts, s.comfort); }),
-    choice("spot", () => "Spotlight beam · " + qualityNames[s.spot], () => { s.spot = next(qualities, s.spot); }),
-    choice("mask", () => "In front of it · " + maskNames[s.mask], () => { s.mask = next(masks, s.mask); }, { hidden: () => shown() || s.spot === "off" }),
+    choice("tube", () => "Tube light · " + qualityNames[s.tube], () => { s.tube = next(qualities, s.tube); }),
+    choice("spot", () => "Spotlight · " + qualityNames[s.spot], () => { s.spot = next(qualities, s.spot); }),
+    choice("mask", () => "In front of the spotlight · " + maskNames[s.mask], () => { s.mask = next(masks, s.mask); }, { hidden: () => shown() || s.spot === "off" }),
     choice("window", () => "Window light · " + qualityNames[s.window], () => { s.window = next(qualities, s.window); }),
+    // A headset's menu draws no bar to move, so the same thing is a button there.
+    choice("shafts", () => "Light shafts · " + s.shafts + "%", () => { s.shafts = shaftSteps.find((n) => n > s.shafts) ?? 0; }),
+    choice("shafts-bar", () => "Light shafts", (typed?: string) => { if (typed !== undefined && Number.isFinite(+typed)) s.shafts = Math.round(Math.min(100, Math.max(0, +typed))); },
+      { kind: "slider", slider: { value: () => s.shafts, max: () => 100, text: () => s.shafts + "%" } }),
     choice("dust", () => "Dust · " + qualityNames[s.dust], () => { s.dust = next(qualities, s.dust); }),
     choice("dim", () => "Room lamps · " + (s.lamps === "evening" ? "Turned down" : "As built"), () => { s.lamps = s.lamps === "evening" ? "built" : "evening"; }),
     { id: "fg-evening-time", section, label: () => (stop.timing ? "Stop timing the effects" : "Time each effect · about 2 minutes"), hidden: () => !stop.on && !stop.timing, act: () => stop.time() },

@@ -1,4 +1,5 @@
-// A beam one can see in the air: a spotlight's cone, or the light that falls through a window, with dust in it.
+// A beam one can see in the air, with dust in it. Three kinds: a spotlight's round cone, a tube light, which shines from its
+// whole length as a wedge, and a shaft, the light that falls through a window.
 //
 // It is one see-through volume, added to the picture. For each pixel the shader works out where the eye's ray enters and
 // leaves the volume and how much light lies between, so there is no shell to see, nothing pops when somebody walks in, and
@@ -20,6 +21,8 @@ export const DUST = { full: 900, light: 300 } as const;
 /** Metres, in the model's own space. `from`: where the light comes from (the lens, or the middle of the window). `along`: where it goes. */
 export type BeamShape =
   | { kind: "cone"; from: T.Vector3; along: T.Vector3; up?: T.Vector3; /** Radius of the lens. */ lens: number; /** Half the angle, radians. */ angle: number; length: number }
+  /** A tube light: a fluorescent tube, a strip, a slot. `half` runs from its middle to one end. `angle`: how far it opens to each side, and `ends`: past its ends. */
+  | { kind: "tube"; from: T.Vector3; along: T.Vector3; half: T.Vector3; /** Half its thickness. */ thick: number; angle: number; ends: number; length: number }
   | { kind: "shaft"; from: T.Vector3; along: T.Vector3; /** Half the window, across and up. */ across: T.Vector3; up: T.Vector3; length: number };
 export type BeamLook = {
   color: number;
@@ -39,6 +42,8 @@ export class BeamLight {
   readonly outOf = new T.Matrix4();
   /** Along the beam: where it starts and ends. A cone's spread for each metre, or 0 for a shaft. */
   readonly start: number; readonly end: number; readonly spread: number;
+  /** How wide a tube's or a window's light is: across at its start and for each metre, then up. */
+  readonly wide = new T.Vector4(1, 0, 1, 0);
   readonly uniforms: Record<string, T.IUniform>;
   constructor(readonly shape: BeamShape, readonly look: BeamLook, /** The inside of the room it shines in. */ readonly room: T.Box3) {
     const z = shape.along.clone().normalize();
@@ -48,6 +53,11 @@ export class BeamLight {
       this.end = this.start + shape.length;
       const x = new T.Vector3().crossVectors(shape.up ?? (Math.abs(z.y) > .95 ? new T.Vector3(0, 0, 1) : new T.Vector3(0, 1, 0)), z).normalize();
       this.outOf.makeBasis(x, new T.Vector3().crossVectors(z, x), z).setPosition(shape.from.clone().addScaledVector(z, -this.start));
+    } else if (shape.kind === "tube") {
+      this.spread = 0; this.start = 0; this.end = shape.length;
+      const x = shape.half.clone().normalize();
+      this.wide.set(shape.half.length(), Math.tan(shape.ends), shape.thick, Math.tan(shape.angle));
+      this.outOf.makeBasis(x, new T.Vector3().crossVectors(z, x).normalize(), z).setPosition(shape.from);
     } else {
       this.spread = 0; this.start = 0; this.end = shape.length;
       this.outOf.makeBasis(shape.across, shape.up, z).setPosition(shape.from);
@@ -56,6 +66,9 @@ export class BeamLight {
     this.uniforms = {
       beamInto: { value: this.into },
       beamSpan: { value: new T.Vector4(this.start, this.end, this.spread, look.soft) },
+      beamWide: { value: this.wide },
+      // A tube's light thins out on its way, but not as quickly as a spotlight's.
+      beamThin: { value: shape.kind === "tube" ? 1 : 0 },
       beamColor: { value: new T.Color(look.color).convertLinearToSRGB() },
       beamGain: { value: 1 },
       beamMask: { value: maskTexture(look.mask) },
@@ -68,6 +81,7 @@ export class BeamLight {
   at(p: T.Vector3, out = new T.Vector3()) {
     out.copy(p).applyMatrix4(this.into);
     if (this.spread) { const r = Math.max(1e-4, out.z * this.spread); out.x /= r; out.y /= r; }
+    else { const w = this.wide, z = Math.max(0, out.z); out.x /= w.x + z * w.y; out.y /= w.z + z * w.w; }
     return out;
   }
   /** Whether `p` is in the beam or within `margin` metres of it. */
@@ -75,8 +89,8 @@ export class BeamLight {
     const q = this.at(p, scratch);
     if (q.z < this.start - margin || q.z > this.end + margin) return false;
     if (this.spread) return Math.hypot(q.x, q.y) < 1 + margin / Math.max(.05, q.z * this.spread * Math.cos(Math.atan(this.spread)));
-    const e = this.outOf.elements;
-    return Math.abs(q.x) < 1 + margin / Math.hypot(e[0]!, e[1]!, e[2]!) && Math.abs(q.y) < 1 + margin / Math.hypot(e[4]!, e[5]!, e[6]!);
+    const e = this.outOf.elements, w = this.wide, z = Math.max(0, q.z), room = margin * 1.5;
+    return Math.abs(q.x) < 1 + room / (Math.hypot(e[0]!, e[1]!, e[2]!) * (w.x + z * w.y)) && Math.abs(q.y) < 1 + room / (Math.hypot(e[4]!, e[5]!, e[6]!) * (w.z + z * w.w));
   }
 }
 const scratch = new T.Vector3(), scratch2 = new T.Vector3();
@@ -84,26 +98,32 @@ const scratch = new T.Vector3(), scratch2 = new T.Vector3();
 /** How much light goes through a place in the beam. Shared by the air, the dust and the patch where it lands. */
 export const beamPars = `
 uniform mat4 beamInto;
-uniform vec4 beamSpan;
+uniform vec4 beamSpan,beamWide;
 uniform vec3 beamColor;
-uniform float beamGain;
+uniform float beamGain,beamThin;
 uniform sampler2D beamMask;
 uniform vec2 beamSway;
 uniform vec3 beamLow,beamHigh;
 // Across and up from -1 to 1, and metres along.
 vec3 beamPlace(vec3 q){
   if(beamSpan.z>0.)q.xy/=max(1e-4,q.z*beamSpan.z);
+  else q.xy/=beamWide.xz+beamWide.yw*max(0.,q.z);
   return q;
 }
 float beamEdge(vec3 q){
   if(beamSpan.z>0.)return 1.-smoothstep(1.-beamSpan.w,1.,length(q.xy));
+  // Brightest right under the tube and nothing at the sides, while its ends stay much as bright as its middle.
+  if(beamThin>0.){
+    float side=1.-min(1.,q.y*q.y);
+    return side*side*(1.-smoothstep(1.-beamSpan.w,1.,abs(q.x)));
+  }
   // A window's light blurs with every metre.
   vec2 e=1.-smoothstep(vec2(1.-min(.9,beamSpan.w*(.12+.5*q.z))),vec2(1.),abs(q.xy));
   return e.x*e.y;
 }
 // The same light on a circle that grows, and air that lets a little less of it through with every metre.
 float beamReach(float z){
-  float near=beamSpan.z>0. ? pow(beamSpan.x/max(z,beamSpan.x),.85) : exp(-.28*z);
+  float near=beamSpan.z>0. ? pow(beamSpan.x/max(z,beamSpan.x),.85) : beamThin>0. ? .5/(.5+z) : exp(-.28*z);
   return near*(1.-smoothstep(mix(beamSpan.x,beamSpan.y,.55),beamSpan.y,z));
 }
 float beamMasked(vec3 q,float blur){
@@ -121,14 +141,15 @@ function aside<M extends T.Mesh>(mesh: M, name: string, order: number) {
   mesh.userData.nswpNoHit = true;
   return mesh;
 }
-const added = { transparent: true, depthWrite: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, toneMapped: false, fog: false } as const;
+// Laid over the picture as light on a photograph: the brighter the wall behind, the less is added, so nothing burns out white.
+const added = { transparent: true, depthWrite: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneMinusDstColorFactor, blendDst: T.OneFactor, toneMapped: false, fog: false } as const;
 
 /** The volume's outside, with room for the straight sides of a round beam. */
 function hull(light: BeamLight) {
   const { start, end, spread } = light, n = spread ? 20 : 4, points: number[] = [], index: number[] = [];
   for (const z of [start, end]) for (let i = 0; i < n; i++) {
-    const a = ((i + .5) / n) * 2 * Math.PI, r = (spread ? z * spread : 1) / Math.cos(Math.PI / n);
-    points.push(...scratch2.set(r * Math.cos(a), r * Math.sin(a), z).applyMatrix4(light.outOf).toArray());
+    const a = ((i + .5) / n) * 2 * Math.PI, r = (spread ? z * spread : 1) / Math.cos(Math.PI / n), w = light.wide;
+    points.push(...scratch2.set(r * Math.cos(a) * (w.x + z * w.y), r * Math.sin(a) * (w.z + z * w.w), z).applyMatrix4(light.outOf).toArray());
   }
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; index.push(i, j, j + n, i, j + n, i + n); }
   for (let i = 1; i < n - 1; i++) index.push(0, i + 1, i, n, n + i, n + i + 1);
@@ -187,8 +208,12 @@ void main(){
       else t1=min(t1,first);
     }
   }else{
-    vec2 way=d.xy+vec2(1e-6),p=(-1.-o.xy)/way,q=(1.-o.xy)/way,first=min(p,q),last=max(p,q);
-    t0=max(t0,max(first.x,first.y));t1=min(t1,min(last.x,last.y));
+    // Four flat sides, which may open outwards.
+    vec4 slope=vec4(d.xy,-d.xy)-beamWide.ywyw*d.z,over=vec4(o.xy,-o.xy)-beamWide.xzxz-beamWide.ywyw*o.z;
+    for(int i=0;i<4;i++){
+      float s=abs(slope[i])<1e-6?1e-6:slope[i],t=-over[i]/s;
+      if(s>0.)t1=min(t1,t);else t0=max(t0,t);
+    }
   }
   float width=t1-t0;
   if(width<=0.){gl_FragColor=vec4(0.);return;}
@@ -296,8 +321,11 @@ void main(){
     this.air.material.defines.STEPS = STEPS[quality];
     this.air.material.needsUpdate = true;
   }
-  /** Once a frame. `eye` in the model's space, `gain` how bright its lamp is now, `seconds` a clock that stands still for a visitor who wants no motion. */
-  frame(eye: T.Vector3, gain: number, seconds: number) {
+  /** Once a frame. `eye` in the model's space, `gain` how bright its lamp is now, `seconds` a clock that stands still for a visitor who wants no motion, `haze` how thick the air is: how much of the shaft itself one sees. */
+  frame(eye: T.Vector3, gain: number, seconds: number, haze = 1) {
+    this.air.material.uniforms.airGain!.value = this.light.look.air * haze;
+    // With no haze there is nothing to see of the beam but its dust and where it lands.
+    if (haze <= 0) this.air.visible = false;
     this.light.uniforms.beamGain!.value = gain;
     this.time.value = seconds % 36000;
     // From inside, the far side is what there is to draw. Everything in the room then stands behind the beam's near side.

@@ -1,4 +1,4 @@
-// What flicker, a spotlight's beam, light through a window and dust cost in the guard room, one by one, on one build.
+// What flicker, a tube light, a spotlight, light through a window and dust cost in the guard room, one by one, on one build.
 //
 //   sh trials/forge-atmosphere.sh          builds, runs this, prints what to send back, and opens the room
 //   LOCAL_HOST=127.0.0.1 sh scripts/heavy.sh node trials/forge-atmosphere.mjs [dist] [out]
@@ -19,16 +19,18 @@ const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(proce
 mkdirSync(out, { recursive: true });
 // CHECK=/path/to/chromium tries the script itself in a browser without a graphics chip. Its times mean nothing and say so.
 const check = process.env.CHECK, frames = +(process.env.FRAMES ?? (check ? 2 : 36)), before = check ? 1 : 16;
-const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", spot: "off", mask: "leaves", window: "off", dust: "off" };
+const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", tube: "off", shafts: 25, spot: "off", mask: "leaves", window: "off", dust: "off" };
 const list = [
   ["Flickering bulb", { flicker: "tube" }],
-  ["Spotlight beam behind leaves", { spot: "full" }],
+  ["Tube light over the desk", { tube: "full" }],
+  ["  the cheaper one", { tube: "light" }],
+  ["Spotlight behind leaves", { spot: "full" }],
   ["  the cheaper one", { spot: "light" }],
   ["Light through the window", { window: "full" }],
   ["  the cheaper one", { window: "light" }],
-  ["Both beams with dust", { spot: "full", window: "full", dust: "full" }],
-  ["Everything", { flicker: "tube", spot: "full", window: "full", dust: "full" }],
-  ["Everything, cheaper", { flicker: "tube", spot: "light", window: "light", dust: "light" }],
+  ["All three lights with dust", { tube: "full", spot: "full", window: "full", dust: "full" }],
+  ["Everything", { flicker: "tube", tube: "full", spot: "full", window: "full", dust: "full" }],
+  ["Everything, cheaper", { flicker: "tube", tube: "light", spot: "light", window: "light", dust: "light" }],
 ].map(([name, set]) => [name, { ...dim, ...set }]);
 const views = [["looking at the desk", 285, -6], ["looking into the window's light, which fills the view", 200, -4]];
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -89,7 +91,7 @@ try {
   }
   writeFileSync(join(out, "times.json"), JSON.stringify(all));
   await page.evaluate(() => { window.__nswpTest.face(285, -4); });
-  for (const [name, set] of [["evening", list[6][1]], ["cheaper", list[7][1]], ["as-built", { ...dim, lamps: "built" }]]) {
+  for (const [name, set] of [["evening", list.at(-2)[1]], ["cheaper", list.at(-1)[1]], ["as-built", { ...dim, lamps: "built" }]]) {
     await page.evaluate((set) => { window.__forge.theForge().group.userData.evening.held = set; }, set);
     await page.waitForTimeout(check ? 4000 : 1500);
     await page.screenshot({ path: join(out, name + ".png") });

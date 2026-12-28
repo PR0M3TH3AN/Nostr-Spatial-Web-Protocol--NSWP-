@@ -20,12 +20,12 @@ export function lit(light: BeamLight, all: Triangles) {
     const size = n.length();
     if (size < 1e-9) return;
     n.divideScalar(size);
-    if (light.spread ? ab.subVectors(origin, a).dot(n) <= .001 : along.dot(n) >= -.001) return;
+    if (light.spread || light.shape.kind === "tube" ? ab.subVectors(origin, a).dot(n) <= .001 : along.dot(n) >= -.001) return;
     [a, b, c].forEach((p, i) => q[i]!.copy(p).applyMatrix4(light.into));
     // Outside of one side of the beam with all three corners. A cone counts as a pyramid here.
-    const reach = (p: T.Vector3) => (light.spread ? p.z * light.spread : 1);
+    const w = light.wide, reach = (p: T.Vector3, k: "x" | "y") => (light.spread ? p.z * light.spread : k === "x" ? w.x + p.z * w.y : w.z + p.z * w.w);
     if (q.every((p) => p.z < light.start) || q.every((p) => p.z > light.end)) return;
-    for (const k of ["x", "y"] as const) if (q.every((p) => p[k] > reach(p)) || q.every((p) => -p[k] > reach(p))) return;
+    for (const k of ["x", "y"] as const) if (q.every((p) => p[k] > reach(p, k)) || q.every((p) => -p[k] > reach(p, k))) return;
     for (const p of [a, b, c]) { out.push(p.x, p.y, p.z); normals.push(n.x, n.y, n.z); }
   });
   return { positions: out, normals };
@@ -37,12 +37,14 @@ export class LightPool {
     const { positions, normals } = lit(light, all), g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
     g.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
+    // One pass can make a wall twice as bright at most. A light that asks for more goes over it twice, half the way each time.
+    const twice = kind === "brighten" && power > 1;
     const m = new T.ShaderMaterial({
       transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: T.CustomBlending, blendEquation: T.AddEquation,
       // What is there, times (1 + this) or times this.
       blendSrc: T.DstColorFactor, blendDst: kind === "brighten" ? T.OneFactor : T.ZeroFactor,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
-      uniforms: { ...light.uniforms, poolPower: { value: power }, poolFrom: { value: light.spread ? new T.Vector4().setW(1).setFromMatrixPosition(light.outOf) : new T.Vector4(...new T.Vector3().setFromMatrixColumn(light.outOf, 2).negate().toArray(), 0) } },
+      uniforms: { ...light.uniforms, poolPower: { value: power }, poolFrom: { value: light.spread || light.shape.kind === "tube" ? new T.Vector4().setW(1).setFromMatrixPosition(light.outOf) : new T.Vector4(...new T.Vector3().setFromMatrixColumn(light.outOf, 2).negate().toArray(), 0) } },
       vertexShader: `varying vec3 place;varying float facing;uniform vec4 poolFrom;uniform mat4 beamInto;
 void main(){
   place=(beamInto*vec4(position,1.)).xyz;
@@ -56,16 +58,17 @@ uniform float poolPower;
 void main(){
   vec3 q=beamPlace(place);
   float on=beamEdge(q)*step(beamSpan.x,place.z);
-  float seen=beamMasked(q,0.);
+  // A long lamp blurs what hangs in front of it more with every metre.
+  float seen=beamMasked(q,beamThin>0.?1.5+1.4*place.z:0.);
   ${kind === "brighten" ? `
-  float reach=beamSpan.z>0.?pow(beamSpan.x/max(place.z,beamSpan.x),.6):1.;
-  gl_FragColor=vec4(min(vec3(1.),beamColor*(poolPower*beamGain*on*seen*reach*(facing<0.?1.:.35+.65*facing))),1.);` : `
+  float reach=beamSpan.z>0.?pow(beamSpan.x/max(place.z,beamSpan.x),.35):beamThin>0.?1.3/(1.+place.z*.5):1.;
+  vec3 more=beamColor*(poolPower*beamGain*on*seen*reach*(facing<0.?1.:.35+.65*facing));
+  gl_FragColor=vec4(min(vec3(1.),${twice ? "sqrt(1.+more)-1." : "more"}),1.);` : `
   gl_FragColor=vec4(vec3(1.-poolPower*on*(1.-seen)),1.);`}
 }`,
     });
     this.mesh = new T.Mesh(g, m);
-    // A dark wall needs more than twice its brightness to look lit, and one pass can't give more than that.
-    if (kind === "brighten") { g.addGroup(0, Infinity, 0); g.addGroup(0, Infinity, 1); (this.mesh as T.Mesh).material = [m, m] as unknown as T.ShaderMaterial; }
+    if (twice) { g.addGroup(0, Infinity, 0); g.addGroup(0, Infinity, 1); (this.mesh as T.Mesh).material = [m, m]; }
     this.mesh.name = "forge-light-pool";
     this.mesh.layers.set(LIGHT_LAYER);
     this.mesh.renderOrder = 4;

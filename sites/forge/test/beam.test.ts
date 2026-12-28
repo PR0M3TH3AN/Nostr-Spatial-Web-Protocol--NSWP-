@@ -10,6 +10,7 @@ afterEach(() => vi.unstubAllGlobals());
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z), room = new T.Box3(v(-2, 0, -2), v(2, 3, 2));
 const look = { color: 0xffffff, air: 1, dust: 1, soft: .5, mask: "none" } as const;
 const cone: BeamShape = { kind: "cone", from: v(0, 3, 0), along: v(0, -1, 0), lens: .1, angle: Math.PI / 6, length: 3 };
+const tube: BeamShape = { kind: "tube", from: v(0, 3, 0), along: v(0, -1, 0), half: v(0, 0, .6), thick: .05, angle: Math.PI / 4, ends: .1, length: 3 };
 const shaft: BeamShape = { kind: "shaft", from: v(0, 2, 2), along: v(0, -1, -1), across: v(.5, 0, 0), up: v(0, .25, 0), length: 3 };
 
 it("knows where a place is in a spotlight's cone, and in light through a window", () => {
@@ -25,6 +26,22 @@ it("knows where a place is in a spotlight's cone, and in light through a window"
   expect(window.near(v(0, 1, 1), 0)).toBe(true);
   expect(window.near(v(0, 2.8, 1), .1)).toBe(false);
 });
+it("lets a tube light shine from its whole length, and open to its sides", () => {
+  const light = new BeamLight(tube, look, room);
+  // Its end is its edge at the tube, and a little past it on the floor. To the sides it opens by a metre with every metre.
+  expect(Math.abs(light.at(v(0, 3, .6)).x)).toBeCloseTo(1);
+  expect(Math.abs(light.at(v(0, 0, .6)).x)).toBeLessThan(.7);
+  expect(Math.abs(light.at(v(2.05, 1, 0)).y)).toBeCloseTo(1);
+  expect(light.near(v(0, 2.9, .55), 0)).toBe(true);
+  expect(light.near(v(0, 2.9, .9), .1)).toBe(false);
+});
+it("shows its shafts as thick as the air is asked to be, and none without", () => {
+  const beam = new Beam(new BeamLight(tube, { ...look, air: 4 }, room));
+  beam.set("full"); beam.frame(v(1.9, 1.6, 1.9), 1, 0, .25);
+  expect(beam.air.material.uniforms.airGain!.value).toBe(1);
+  beam.frame(v(1.9, 1.6, 1.9), 1, 0, 0);
+  expect([beam.air.visible, beam.dust.visible]).toEqual([false, true]);
+});
 it("shows its far side to somebody inside it, and never to a shadow map", () => {
   const beam = new Beam(new BeamLight(cone, look, room));
   beam.frame(v(1.8, 1.6, 0), 1, 5);
@@ -36,7 +53,7 @@ it("shows its far side to somebody inside it, and never to a shadow map", () => 
   shadow.layers.enable(LIGHT_LAYER);
   expect(beam.air.layers.test(shadow.layers)).toBe(true);
   // Its outside faces outwards, or nothing of it would be drawn from there.
-  for (const shape of [cone, shaft]) {
+  for (const shape of [cone, tube, shaft]) {
     const light = new BeamLight(shape, look, room), g = new Beam(light).air.geometry, p = g.getAttribute("position") as T.BufferAttribute, i = g.index!.array, middle = g.boundingSphere!.center;
     for (let k = 0; k < i.length; k += 3) {
       const [a, b, c] = [0, 1, 2].map((n) => new T.Vector3().fromBufferAttribute(p, i[k + n]!)) as [T.Vector3, T.Vector3, T.Vector3];

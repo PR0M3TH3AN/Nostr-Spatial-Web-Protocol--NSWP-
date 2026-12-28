@@ -2,7 +2,7 @@
 // White lets light through. The edge is always dark, because a light reads its mask up to the edge and not beyond it.
 import * as T from "three";
 
-export const masks = ["none", "leaves", "bars", "blinds"] as const;
+export const masks = ["none", "leaves", "bars", "blinds", "grille"] as const;
 export type Mask = (typeof masks)[number];
 const SIDE = 128;
 
@@ -33,6 +33,8 @@ export function maskValue(kind: Mask, x: number, y: number, leaves: readonly Lea
     return bar(x, -.36, .045) * bar(x, .36, .045) * bar(y, 0, .06);
   }
   if (kind === "blinds") return smooth(.16, .3, Math.abs(((y * 4.5 + 40) % 1) - .5)) * smooth(.012, .03, Math.abs(Math.abs(x) - .55));
+  // The thin blades under an office tube, which part its light into rays.
+  if (kind === "grille") return smooth(0, .3, Math.abs(((x * 5.5 + 40) % 1) - .5) * 1.6);
   if (kind === "leaves") {
     let light = 1;
     for (const [lx, ly, long, wide, cos, sin] of leaves) {

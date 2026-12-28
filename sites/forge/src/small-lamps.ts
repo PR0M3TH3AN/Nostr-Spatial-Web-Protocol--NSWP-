@@ -1,4 +1,5 @@
-// A bare bulb on its cord, where a lamp shines from a point that shows nothing. Its glass and its glow follow the lamp.
+// Two small fittings for lights that show nothing where they shine from: a bare bulb on its cord, whose glass and glow
+// follow the lamp, and a spotlight's can under the ceiling.
 import * as T from "three";
 import { LIGHT_LAYER } from "./beam.js";
 
@@ -9,7 +10,7 @@ export function bareBulb(at: T.Vector3, ceiling: number, color: number): BareBul
   const group = new T.Group(), tint = new T.Color(color), dark = new T.MeshBasicMaterial({ color: 0x15130f });
   const glass = new T.MeshBasicMaterial({ color });
   const glow = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor,
+    transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneMinusDstColorFactor, blendDst: T.OneFactor,
     uniforms: { tint: { value: tint.clone().convertLinearToSRGB() }, level: { value: 1 } },
     vertexShader: `varying vec2 at;
 void main(){
@@ -50,3 +51,17 @@ void main(){
   };
 }
 const white = new T.Color(1, 1, 1);
+
+/** A spotlight's can: its lens at `from`, looking along `along`, held by a stem from the ceiling. */
+export function spotCan(from: T.Vector3, along: T.Vector3, ceiling: number, color: number) {
+  const group = new T.Group(), body = new T.MeshBasicMaterial({ color: 0x1b1a17 }), lens = new T.MeshBasicMaterial({ color });
+  const way = along.clone().normalize(), turn = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, -1, 0), way);
+  const can = new T.Mesh(new T.CylinderGeometry(.05, .062, .15, 14), body), glass = new T.Mesh(new T.CircleGeometry(.05, 14).rotateX(Math.PI / 2), lens);
+  can.position.copy(from).addScaledVector(way, -.078); can.quaternion.copy(turn);
+  glass.position.copy(from); glass.quaternion.copy(turn);
+  const stem = new T.Mesh(new T.CylinderGeometry(.01, .01, Math.max(.03, ceiling - can.position.y), 6), body);
+  stem.position.set(can.position.x, (ceiling + can.position.y) / 2, can.position.z);
+  for (const m of [can, glass, stem]) { m.layers.set(LIGHT_LAYER); m.raycast = () => {}; m.userData.nswpNoHit = true; group.add(m); }
+  group.name = "forge-spot-can";
+  return { group, dispose() { group.removeFromParent(); for (const m of [can, glass, stem]) m.geometry.dispose(); body.dispose(); lens.dispose(); } };
+}
