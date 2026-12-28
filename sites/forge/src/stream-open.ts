@@ -24,18 +24,19 @@ export type Opened = Base & { kept?: Base; edits?: EditRecord[]; shut?: string; 
 /**
  * The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it, nor
  * ones that were built on another that isn't here (`prev`, `knew`). Give it all there are: one place may have what another lacks.
+ * `comes`: versions that are in this one, beside those its table has room for.
  */
-export async function missing(edits: readonly EditRecord[], { recipe, made }: Base): Promise<{ edits: EditRecord[]; stamp: string }> {
+export async function missing(edits: readonly EditRecord[], { recipe, made, comes }: Base & { comes?: readonly string[] }): Promise<{ edits: EditRecord[]; stamp: string }> {
   const has = holds(made), left = edits.filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
   if (!left.length) return { edits: [], stamp: "" };
-  const stamp = await stampOf(recipe, made), known = new Set([stamp, ...(made?.from ?? [])]);
+  const stamp = await stampOf(recipe, made), known = new Set([stamp, ...(made?.from ?? []), ...(comes ?? [])]);
   if (!made || left.some((e) => !hash(e.on) || !known.has(e.on))) throw new Apart();
   const here = new Set(left.map((e) => e.n)), is = (by: string, n: number) => covers(has, { [by]: n }) || here.has(by + "-" + n);
   if (left.some((e) => !is(e.by, e.prev!) || Object.entries(e.knew ?? {}).some(([by, n]) => !is(by, n)))) throw new Gap();
   return { edits: left, stamp };
 }
 /** The version with every edit since, each once. Nothing where there is none. */
-export async function newest(base: Base, ...sets: readonly EditRecord[][]): Promise<(Required<Base> & { edits: EditRecord[] }) | undefined> {
+export async function newest(base: Base & { comes?: readonly string[] }, ...sets: readonly EditRecord[][]): Promise<(Required<Base> & { edits: EditRecord[] }) | undefined> {
   const { edits, stamp } = await missing(inOrder(...sets), base);
   if (!edits.length) return;
   try {
@@ -157,14 +158,15 @@ function knowing(made: Made, other: Made): Made {
  */
 export async function withFiled(who: string, world: string, base: Base, shown: Base, filed: Filed, slot: readonly EditRecord[] = []): Promise<Opened | undefined> {
   if (shown.made && covers(holds(shown.made), filed.front.written.list.holds)) return;
-  const { is, from, holds: all } = filed.front.written.list;
+  const { is, from, holds: all } = filed.front.written.list, before = await stampOf(base.recipe, base.made);
   // One without a table says nothing of whose work is in it.
-  const how = newer({ stamp: is, from, holds: all }, { stamp: await stampOf(base.recipe, base.made), from: base.made?.from ?? [], ...(base.made ? { holds: holds(base.made) } : {}) });
+  const how = newer({ stamp: is, from, holds: all }, { stamp: before, from: base.made?.from ?? [], ...(base.made ? { holds: holds(base.made) } : {}) });
   if (how === "b" || how === "same") return;
   if (how === "apart") return shut(shown, new Apart());
   const its = { recipe: filed.recipe, made: filed.made };
   try {
-    const got = await newest(its, await oursOf(who, world, filed.made), [...slot]);
+    // After many saves of the other device the version these edits stand on is no longer named there. That one is told to be in it.
+    const got = await newest({ ...its, comes: [...from, before] }, await oursOf(who, world, filed.made), [...slot]);
     return got ? { ...got, kept: its } : its;
   } catch (e) {
     if (e instanceof NewerForm) return shut(shown, e);

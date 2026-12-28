@@ -45,6 +45,10 @@ export class Stuck extends Unsure {}
 export class Unsigned extends Stuck {
   constructor() { super("Account save unavailable. Wait a minute and try again."); }
 }
+/** A version for their own folder waits. Its words say what for, and stand behind "Safe on this device." */
+export class Waits extends Late {
+  constructor(words: string, after: number, readonly full = false) { super(words, after); }
+}
 /** The version this one goes over may have a table that isn't in it: see `withTable` in stream-open.ts. Nothing was written. */
 export class Untabled extends Late {
   constructor(readonly event: string) { super("The last version has to be read first."); }
@@ -85,6 +89,8 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/** Another device's version is in their folder, and this one can go onto it: that one opens first, with what was built here on top. */
+export class Behind extends Newer {}
 /** Its world was deleted after this save was made (`at`): it never undoes that by itself. They are asked. */
 export class Since extends Newer {
   constructor(readonly at: number) { super("This world was deleted since."); }

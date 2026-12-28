@@ -40,6 +40,10 @@ export class Writer {
   }
   /** Another world is open, or none that edits may be written for. */
   rest() { this.at = undefined; this.waits = []; this.had = undefined; }
+  /** The version the edits of this world stand on. Nothing: none are written for it now. */
+  on(who: string | null, world: string) { return this.at?.who === who && this.at.world === world ? this.at.on : undefined; }
+  /** Those this device had no room for. */
+  get unkept(): readonly EditRecord[] { return this.waits; }
   /** For the line beside the drawing: up to where the edits of this world are in it. */
   knew(world: string) { return this.had?.world === world ? this.had.numbers : undefined; }
 

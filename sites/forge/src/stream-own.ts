@@ -1,6 +1,7 @@
 /**
  * A world's versions in the person's own folder, where each is one file and names the earlier files it needs (stream-parts.ts).
- * BitLogin keeps the folder and says which version is the newest: by where each came from, never by a clock. Here they are only read.
+ * BitLogin keeps the folder and says which version is the newest: by where each came from, never by a clock. Here they are only
+ * read; stream-outbox.ts writes them.
  *
  * Nobody there, no yes for the folder, or nothing in it: nothing. Nobody could say: `Late`, and then nothing may be told or
  * saved as if there were nothing. A form this Forge doesn't know: `NewerForm`.
@@ -9,6 +10,7 @@ import type { OwnFiles, OwnRefused, OwnUnknown } from "nswp-sdk/three";
 import { metadata, thumbnail, validId, type Entry } from "./library.js";
 import { hash as isHash, type Made } from "./lasting-table.js";
 import { Late } from "./sending.js";
+import { dayEnds } from "./stream-pace.js";
 import { hashOf, type Written } from "./stream-pack.js";
 import { readFront, readVersion } from "./stream-parts.js";
 import { NewerForm } from "./streamed.js";
@@ -20,6 +22,8 @@ export type Folder = Pick<OwnFiles, "allowed" | "list" | "get">;
 export type Front = { world: string; name: string; file: string; sha256: string; at: number; uses: readonly string[]; bytes: Uint8Array; written: Written };
 export type Filed = { info: Entry; recipe: Recipe; made: Made; edits: EditRecord[]; front: Front };
 
+/** The larger storage holds 25 MB of files, the first one 5. */
+const LARGE = 20_000_000;
 const SILENT = "Your files can't be read just now.";
 function said<T>(got: ({ is: "done" } & T) | OwnRefused | OwnUnknown): T | undefined {
   if (got.is === "done") return got;
@@ -33,6 +37,8 @@ const torn = () => Error("One part of the save is missing.");
 export class Files {
   /** The files read last, by their hash: a list is asked for with every opening and every save, and mostly names the same one. */
   private had = new Map<string, Uint8Array>();
+  /** BitLogin's id for each file this page knows of, by what is in it. */
+  private known = new Map<string, string>();
   constructor(private folder: () => Folder | null | undefined) {}
   private get own() { const own = this.folder(); return own?.allowed ? own : undefined; }
   /** Whether there is a folder to look in. */
@@ -56,9 +62,27 @@ export class Files {
     if (got.is === "refused" && got.why !== "not-found") throw new Late(SILENT);
     return said(got)?.bytes;
   }
+  /** How many files went into the folder today, and how many may, as the last list said; and until when that holds. */
+  today?: { used: number; of: number; until: number };
+  /** Whether they have the larger storage. Nobody said: no. */
+  large = false;
+  /** The ids of these files, for a version that needs them. One that nobody can name: nothing, and the version goes whole. */
+  async ids(front: Front, hashes: readonly string[]): Promise<string[] | undefined> {
+    if (hashes.some((hash) => !this.known.has(hash))) await this.learn(front);
+    const all = hashes.map((hash) => this.known.get(hash));
+    return all.every((id): id is string => !!id) ? all : undefined;
+  }
+  private async learn(front: Front) {
+    const all = new Map<string, Uint8Array>();
+    await Promise.all(front.uses.map(async (file) => { const bytes = await this.read(file); if (!bytes) return; const hash = await hashOf(bytes); this.known.set(hash, file); all.set(hash, bytes); }));
+    return all;
+  }
   async newest(world: string): Promise<Front | undefined> {
     const got = this.own && said(await this.own.list(world));
     if (!got?.versions.length) return;
+    if (got.today) this.today = { ...got.today, until: dayEnds(Date.now()) };
+    if (got.room) this.large = got.room.of >= LARGE;
+    for (const v of got.versions) this.known.set(v.sha256, v.file);
     const v = got.versions.find((v) => v.file === got.newest);
     // It has some, and nobody says which one counts. The latest by its time could be the older one.
     if (!v) throw new Late(SILENT);
@@ -73,7 +97,7 @@ export class Files {
   async open(front: Front): Promise<Filed> {
     const wants = new Set(front.written.list.files.map(([hash]) => hash));
     const lacks = [...wants].some((hash) => !this.had.has(hash)), got = new Map([...wants].flatMap((hash) => (this.had.has(hash) ? [[hash, this.had.get(hash)!] as const] : [])));
-    if (lacks) await Promise.all(front.uses.map(async (file) => { const bytes = await this.read(file); if (bytes) got.set(await hashOf(bytes), bytes); }));
+    if (lacks) for (const [hash, bytes] of await this.learn(front)) got.set(hash, bytes);
     const { recipe, made, edits, info } = await readVersion(front.bytes, async (hash) => { const bytes = got.get(hash); if (!bytes) throw torn(); return bytes; });
     for (const hash of wants) if (got.has(hash)) this.keep(hash, got.get(hash)!);
     if (made.world !== front.world) throw Error("Damaged version: it is another world's.");

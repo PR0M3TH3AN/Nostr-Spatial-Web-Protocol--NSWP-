@@ -1,0 +1,162 @@
+/**
+ * Saves the open world by itself: it knows since when something waits, asks stream-pace.ts what is next, and has it done.
+ * How a record is written and a version is made is the page's (`Doors`).
+ *
+ * What it remembers of each world stands on this device, for all pages of this browser: closing a page and opening it again
+ * neither forgets what waits, nor lets anything go out more often. It never holds work, only times and numbers.
+ */
+import { covers, numberOf } from "./lasting-table.js";
+import { Late } from "./sending.js";
+import { due, pause, spent, type Stand } from "./stream-pace.js";
+import type { EditRecord } from "./workshop-records.js";
+
+type Upto = Record<string, number>;
+/** `waits`: since when. `cut`: what was built up to then is in what is on its way. `upTo`: what the record holds, and `at`: since when. */
+type Kept = { waits?: number; record?: number; version?: number; length?: number; full?: 1; fails?: number; rest?: number; upTo?: Upto; at?: number; seen: number };
+/** How it is with the world on screen. `going`: a version is in line or on its way, which goes on by itself. */
+export type Here = Pick<Stand, "folder" | "large" | "based" | "unsaved" | "walked" | "today"> & { world: string; going: boolean };
+export type Doors = {
+  /** Nothing: what is on screen isn't saved by itself just now. */
+  here(): Here | undefined;
+  /** The edits since the version, into their place in the account. `fits` false: nothing was written. Nothing at all: not at this moment. */
+  record(world: string): Promise<{ length: number; fits: boolean; upTo: Upto } | undefined>;
+  /** Makes a version and puts it in line. False: not at this moment. */
+  version(world: string): Promise<boolean>;
+  /** Whether the account's record still holds this. Another device may have written at the same moment. */
+  holds(world: string, upTo: Upto): Promise<boolean>;
+  store: Pick<Storage, "getItem" | "setItem">;
+  key(): string;
+  /** Something changed that a person may see. */
+  told(): void;
+};
+/** Another look so long after a record, whether it is still there. */
+export const LOOK_AGAIN = 90_000;
+const SOON = 5000, MOST = 64;
+
+export class Saver {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private busy = false;
+  /** The last change on this page, for what was built while something was on its way. */
+  private last = 0;
+  private again: { world: string; upTo: Upto; at: number } | undefined;
+  constructor(private doors: Doors) {}
+  private read(): { worlds: Record<string, Kept>; sent: number[] } {
+    try {
+      const o = JSON.parse(this.doors.store.getItem(this.doors.key()) ?? "null");
+      if (o && typeof o.worlds === "object" && o.worlds && Array.isArray(o.sent)) return { worlds: o.worlds, sent: o.sent.filter(Number.isFinite) };
+    } catch { /* Begins anew: at worst something goes out once more than it had to. */ }
+    return { worlds: {}, sent: [] };
+  }
+  private write(change: (all: { worlds: Record<string, Kept>; sent: number[] }) => void) {
+    const all = this.read();
+    change(all);
+    const worlds = Object.entries(all.worlds).sort(([, a], [, b]) => b.seen - a.seen).slice(0, MOST);
+    try { this.doors.store.setItem(this.doors.key(), JSON.stringify({ worlds: Object.fromEntries(worlds), sent: all.sent.slice(-MOST) })); } catch { /* Full or closed: the work itself stands elsewhere. */ }
+  }
+  private set(world: string, change: (k: Kept) => void) {
+    this.write(({ worlds }) => change((worlds[world] = { ...worlds[world], seen: Date.now() })));
+  }
+  of(world: string): Readonly<Kept> { return this.read().worlds[world] ?? { seen: 0 }; }
+
+  /** Something was built in this world, and is on this device. */
+  changed(world: string) {
+    this.last = Date.now();
+    if (this.of(world).waits === undefined) this.set(world, (k) => { k.waits = this.last; }), this.doors.told();
+    this.plan();
+  }
+  /** This world is on screen from now on. `edits`: those on this device that its version hasn't got. `there`: the account has that version. */
+  opened(world: string, edits: readonly EditRecord[], there: boolean) {
+    const k = this.of(world), lacks = !there || edits.some((e) => !covers(k.upTo ?? {}, { [e.by]: numberOf(e.n).n }));
+    // What an earlier visit left is owed, also where nobody noted that down.
+    if (lacks && k.waits === undefined) this.set(world, (k) => { k.waits = Date.now(); });
+    if (!lacks && k.waits !== undefined) this.set(world, (k) => { delete k.waits; });
+    this.plan();
+  }
+  /** A drawing got its place among the worlds: what waited for it waits under that name. */
+  named(world: string) {
+    this.write(({ worlds }) => { const k = worlds[""]; if (k) worlds[world] ??= { ...k, seen: Date.now() }; delete worlds[""]; });
+  }
+  /** A version is in the account, with all that was built up to `cut`. */
+  saved(world: string, cut: number) {
+    this.set(world, (k) => {
+      if (this.last > cut) k.waits = Math.max(cut, k.waits ?? 0); else delete k.waits;
+      for (const f of ["length", "full", "fails", "rest", "upTo", "at"] as const) delete k[f];
+      k.version = Date.now();
+    });
+    this.again = undefined;
+    this.plan();
+  }
+  /** Something went out without `record` or `version` here: a version that was tried once more. */
+  sent() { this.write((all) => void all.sent.push(Date.now())); }
+  /** For the line beside the name. `at`: when the account last got something. `all`: nothing waits. `until`: the day's files are used up. */
+  says(world: string): { at?: number; all: boolean; until?: number } {
+    const k = this.of(world), h = this.doors.here(), full = h?.world === world && h.folder && (k.full || !h.based) && spent(h.today, Date.now());
+    return { all: k.waits === undefined, ...(k.at ? { at: k.at } : {}), ...(full ? { until: h.today!.until } : {}) };
+  }
+  stop() { clearTimeout(this.timer); this.again = undefined; }
+
+  /** When it looks next. Never more than a minute ahead: the clock of a computer that slept, or another page, may have gone on. */
+  plan(soon?: number) {
+    clearTimeout(this.timer);
+    const h = this.doors.here();
+    if (!h) return;
+    const now = Date.now(), next = this.next(h, now), at = Math.min(next?.at ?? Infinity, this.again?.world === h.world ? this.again.at : Infinity);
+    if (at === Infinity) return;
+    this.timer = setTimeout(() => void this.turn(), Math.min(60_000, Math.max(soon ?? 0, at - now, 0)));
+  }
+  private next(h: Here, now: number) {
+    if (h.going || this.busy) return;
+    const { worlds, sent } = this.read(), k = worlds[h.world];
+    if (!k) return;
+    return due({ ...h, now, sent, waits: k.waits, after: !!k.upTo, length: k.length ?? 0, fits: !k.full, record: k.record, version: k.version, rest: k.rest });
+  }
+  private async turn() {
+    const h = this.doors.here(), now = Date.now();
+    if (!h || this.busy) return;
+    const next = this.next(h, now), { world } = h;
+    let soon: number | undefined;
+    this.busy = true;
+    try {
+      if (next && next.at <= now) {
+        const done = next.what === "version" ? await this.doors.version(world) : await this.record(world, now);
+        if (!done) soon = SOON;
+        // One with records of its own notes that itself: only what really went out counts.
+        else if (next.what === "version") this.write((all) => { all.sent.push(now); all.worlds[world] = { ...all.worlds[world], version: now, seen: now }; });
+      } else if (this.again && this.again.at <= now) {
+        const { world: of, upTo } = this.again;
+        this.again = undefined;
+        // No answer says nothing: the next record looks before it writes.
+        if (of === world && !await this.doors.holds(world, upTo).catch(() => true)) this.set(world, (k) => { k.waits ??= now; delete k.upTo; });
+      }
+    } catch (e) {
+      const after = e instanceof Late ? e.after : undefined;
+      this.set(world, (k) => { k.fails = (k.fails ?? 0) + 1; k.rest = Math.max(after ?? 0, now + pause(k.fails)); });
+      if (!(e instanceof Late)) console.warn("Forge: saving by itself didn't work out this time.", e);
+    } finally {
+      this.busy = false;
+      this.doors.told();
+      this.plan(soon);
+    }
+  }
+  private async record(world: string, now: number): Promise<boolean> {
+    // Noted before it goes out: a page that is closed halfway counts, too.
+    const before = this.of(world).record;
+    this.write((all) => { all.sent.push(now); all.worlds[world] = { ...all.worlds[world], record: now, seen: now }; });
+    const got = await this.doors.record(world), took = got?.fits;
+    this.write((all) => {
+      const k = all.worlds[world]!;
+      if (!took) { all.sent = all.sent.filter((t) => t !== now); if (before === undefined) delete k.record; else k.record = before; }
+      if (!got) return;
+      k.length = got.length;
+      delete k.fails, delete k.rest;
+      // Nothing of it was written: a version is next, and has it all.
+      if (!took) { k.full = 1; return; }
+      delete k.full;
+      k.upTo = got.upTo;
+      k.at = Date.now();
+      if (this.last > now) k.waits = now; else delete k.waits;
+    });
+    if (took) this.again = { world, upTo: got!.upTo, at: Date.now() + LOOK_AGAIN };
+    return !!got;
+  }
+}
