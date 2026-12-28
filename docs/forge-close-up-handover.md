@@ -26,6 +26,9 @@ If the finished light is not taken, the relief falls back to live lamps by itsel
 evening's patches (`overDamage` in `damage.ts` rewrites their shader), and in `trials/forge-place-page.mjs` `tellPlaces` should look for `\n\s*void main`: the particles' program is indented, so the steadiness part
 builds a broken shader for it whenever particles are in view.
 
+**Seen from the side, not mended:** the broken edge of the plaster and the sides of the bricks show stripes, a picture drawn out over a steep face, and a thin line of brick color shows along
+the plaster's edge at a flat angle. A wall looked at exactly straight on lost its damage in the software drawing; that is mended (`nearer` in `damage.ts`).
+
 **Not started:** ground, mud, snow and sand; a way for a builder to place damage; switching to the cheaper versions by itself.
 
 **Left for the owner:** whether the look is right, and after the timings which parts stay on for a headset.

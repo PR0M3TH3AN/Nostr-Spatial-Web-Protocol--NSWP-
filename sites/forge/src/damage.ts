@@ -172,6 +172,18 @@ export function overDamage(m: T.ShaderMaterial) {
   m.needsUpdate = true;
 }
 
+/**
+ * Puts a vertex a hair nearer to the eye in depth alone, a share of its distance: a quarter of a millimetre at half a metre for .0005. An
+ * offset of the polygon by itself can come to nothing for somebody who looks at a wall exactly straight on, and the wall then won over the lid.
+ */
+const nearer = (view: string, share: number) => `{vec4 hair=projectionMatrix*vec4((${view}).xyz*${(1 - share).toFixed(5)},1.);if(hair.w>.01)gl_Position.z=hair.z/hair.w*gl_Position.w;}`;
+const lidMaterial = () => {
+  const m = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0005)); };
+  m.customProgramCacheKey = () => "forge-damage-lid";
+  return m;
+};
+
 /** The shapes, worked out beside the page: a third of a second of work that nobody should have to stand still for. */
 export function shapesBeside(list: readonly Damage[]) {
   return new Promise<Shape[]>((done, fail) => {
@@ -221,7 +233,7 @@ export class RoomDamage {
     this.triangles = { broken: all.index.length / 3, lid: all.lidIndex.length / 3, stain: all.stainIndex.length / 3, far: all.far.index.length / 3 };
     this.places = all.places;
     this.uniforms.dmgGone.value = all.places.map(() => 0);
-    const broken = new T.Mesh(g, this.material(coat, false)), far = new T.Mesh(shape(all.far, none, none), this.material(coat, true)), lid = new T.Mesh(lidShape, new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    const broken = new T.Mesh(g, this.material(coat, false)), far = new T.Mesh(shape(all.far, none, none), this.material(coat, true)), lid = new T.Mesh(lidShape, lidMaterial());
     const stain = new T.Mesh(film, this.film(coat));
     // What is broken first, then the lid over it, and only then the wall, which finds the place taken.
     broken.renderOrder = far.renderOrder = BEFORE_GROUND - .2; lid.renderOrder = BEFORE_GROUND - .1; stain.renderOrder = 1;
@@ -280,6 +292,7 @@ export class RoomDamage {
       const from = "roomP=position;\n       contactP=position+normal*.32;";
       if (!shader.vertexShader.includes(from)) throw Error("The shade's place on a surface has changed.");
       shader.vertexShader = vertexPars.replace("PLACES", String(this.places.length)) + shader.vertexShader
+        .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0007))
         .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares ? "fgSharePlane(position,dmgWall);" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));
@@ -330,7 +343,7 @@ export class RoomDamage {
       transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.SrcColorFactor,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6,
       uniforms: { fineSheet: fine.uniforms.fineSheet, closeSheets: fine.close.uniforms.closeSheets },
-      vertexShader: "attribute vec3 tone;varying vec3 vTone,vAt;void main(){vTone=tone;vAt=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      vertexShader: "attribute vec3 tone;varying vec3 vTone,vAt;void main(){vTone=tone;vAt=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);" + nearer("modelViewMatrix*vec4(position,1.)", .001) + "}",
       fragmentShader: `uniform highp sampler2DArray fineSheet;uniform bool closeSheets;varying vec3 vTone,vAt;
 void main(){
   vec3 tone=vTone-.5;
