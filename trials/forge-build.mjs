@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, SHOTS } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+import { reveal, roomPage } from "./forge-tools.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, ".shots", "forge-cuts"));
 mkdirSync(SHOTS, { recursive: true });
@@ -58,9 +59,11 @@ async function run(device) {
   const panel = page.getByLabel("Forge inspector", { exact: true });
   const action = id => panel.locator('[data-id="' + id + '"]');
   const press = async button => { if (phone) await button.tap(); else await button.click(); await settle(); };
-  const tool = name => press(page.getByLabel("Forge workspace", { exact: true }).locator('[data-tool="' + name + '"]'));
+  const dock = page.getByLabel("Forge workspace", { exact: true });
+  const tool = async name => { await reveal(dock, name); await press(dock.locator('[data-tool="' + name + '"]')); };
+  const pageOf = async name => { await roomPage(panel, name, phone); await settle(); };
   const choose = id => press(action("fg-skin-" + id));
-  const nudge = name => press(panel.getByRole("button", { name: "Increase " + name, exact: true }));
+  const nudge = async name => { await panel.getByRole("slider", { name, exact: true }).press("ArrowRight"); await settle(); };
   const faces = () => page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0].skins);
   const face = async (on, side) => (await faces()).find(k => k.on === on && k.side === side);
   const pixel = async (x,y,z) => {
@@ -95,8 +98,8 @@ async function run(device) {
   const levels=()=>page.evaluate(()=>window.__forge.theForge().blockout.state.blocks[0].floors);
   const digCount=()=>page.evaluate(()=>window.__forge.theForge().recipe().edits.length);
   const roomTab=async()=>{
-    if(!await panel.locator(".build-tabs").isVisible())await tool("Surfaces");
-    await press(panel.locator(".build-tabs").getByText("Room",{exact:true}));
+    if(!await panel.locator(".build-tabs, .folds").first().isVisible())await tool("Surfaces");
+    await pageOf("Room");
   };
   const floorButton=id=>press(action("fg-room-floor-"+id));
   const close=async()=>{if(await panel.isVisible())await press(panel.getByRole("button",{name:"Close",exact:true}));};
@@ -264,7 +267,7 @@ async function run(device) {
       await tool("Redo");
       assert.deepEqual(await faces(), lined);
       await tool("Surfaces");
-      await press(panel.locator(".build-tabs").getByText("Draw & pull",{exact:true}));
+      await pageOf("Draw & pull");
       await shot("03-pull-tools");
       await choose("draw-Rectangle");
       await press(panel.getByRole("button",{name:"Close",exact:true}));
@@ -291,7 +294,7 @@ async function run(device) {
       await stand(-1.5, -1.3, 42, -4);
       await shot("04-corner");
       await tool("Surfaces");
-      await press(panel.locator(".build-tabs").getByText("Materials",{exact:true}));
+      await pageOf("Materials");
       await choose("face-floor");
       await choose("look-bare-wood");
       assert.equal((await face("floor")).finish, "gray");
@@ -299,7 +302,7 @@ async function run(device) {
       await choose("look-tile");
       assert.equal((await face("ceiling")).cladding, "panels");
       await shot("05-ceiling");
-      await press(panel.locator(".build-tabs").getByText("Openings", { exact: true }));
+      await pageOf("Openings");
       await nudge("Entrance width");
       await nudge("Entrance height");
       const door = await page.evaluate(() => window.__forge.theForge().blockout.state.blocks[0]);
@@ -313,7 +316,7 @@ async function run(device) {
       await shot("06-window");
       await tool("Undo");
       await tool("Surfaces");
-      await press(panel.locator(".build-tabs").getByText("Pieces",{exact:true}));
+      await pageOf("Pieces");
       await shot("06-pieces");
       assert.equal(await page.evaluate(()=>!!window.__forge.theForge().blockout.wallTarget),false);
       await press(action("fg-fitting-place-shelf"));
@@ -324,7 +327,7 @@ async function run(device) {
       await tool("Undo");
       assert.deepEqual(await placed(),["shelf","shelf","lamp"]);
       await tool("Surfaces");
-      await press(panel.locator(".build-tabs").getByText("Pieces",{exact:true}));
+      await pageOf("Pieces");
       await press(action("fg-fitting-door"));
       await press(action("fg-fitting-frames"));
       assert.deepEqual(await fittings(),["skirting","frames"]);

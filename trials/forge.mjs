@@ -38,6 +38,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { GRAPHICS, SEALED, SOFTWARE, ROOT as NSWP, SHOTS, siteRules, fulfill } from "./lib.mjs";
+import { reveal, pressTool, openPart, roomPage, transform } from "./forge-tools.mjs";
 const pw = await import(`${NSWP}/node_modules/playwright-core/index.mjs`);
 
 const LARGE=process.argv.includes("--stress640");
@@ -292,7 +293,7 @@ async function open(ctx, query = "") {
     }, 30000);
   const press = async (name) => {
     if (name.test("Add ground") || name.test("Dig")) {
-      await page.getByLabel("Forge workspace").getByRole("button", { name: name.test("Dig") ? "Dig" : "Raise", exact: true }).click();
+      await pressTool(page.getByLabel("Forge workspace"), name.test("Dig") ? "Dig" : "Raise");
       return true;
     }
     const b = await page
@@ -852,7 +853,7 @@ async function splitTrial(){
     await desk.ev(()=>{window.__nswpTest.teleport(0,0);window.__nswpTest.face(0,6);});
     const dock=desk.page.getByLabel("Forge workspace"),prop=desk.page.getByLabel("Forge inspector",{exact:true});
     const click=id=>prop.locator('[data-id="'+id+'"]').first().click({timeout:5000});
-    await dock.locator('[data-tool="Water"]').click({timeout:4000});
+    await pressTool(dock,"Water",{timeout:4000});
     await desk.frames(4);
     await click("fg-land-river");
     await click("fg-water-mode-layer");
@@ -1643,7 +1644,7 @@ async function orbitTrial() {
     const { page, ev, frames, forge } = h;
     const dock = page.getByLabel("Forge workspace");
     const panel = page.getByLabel("Forge inspector", {exact:true});
-    const tool = name => dock.getByRole("button",{name,exact:true}).click({timeout:5000});
+    const tool = async name => { await reveal(dock,name); await dock.getByRole("button",{name,exact:true}).click({timeout:5000}); };
     const state = () => ev(() => window.__forge.recipe().studio);
     const sky = () => ev(() => window.__forge.sky());
     const edit = async (id, key) => {
@@ -1759,7 +1760,7 @@ async function skyTrial() {
     };
     await run("forge-view");
     if (!await h.until(async () => (await forge()).overview)) throw Error("Tabletop unavailable");
-    await page.getByLabel("Forge workspace").locator('[data-tool="Sky"]').click({timeout:5000});
+    await pressTool(page.getByLabel("Forge workspace"),"Sky",{timeout:5000});
     const noon = await preset("noon",720);
     const root = (await forge()).root;
     await h.shot("sky-overhead");
@@ -1927,7 +1928,7 @@ async function wideTrial() {
     check("wide undo",!!await settled(0),await forge());
     await run("forge-redo");
     check("wide redo",(await settled(1))?.root===first?.root,await forge());
-    await page.getByLabel("Forge workspace").getByRole("button",{name:"Sky",exact:true}).click();
+    await pressTool(page.getByLabel("Forge workspace"),"Sky");
     if(!(await recipe()).studio?.atmosphere)await run("fg-day-toggle");
     await h.until(async()=>(await recipe()).studio?.atmosphere,3000);
     await run("fg-day-weather-Rain");
@@ -1981,7 +1982,7 @@ async function editorErrorsTrial() {
     if(!await until(read,60000))throw Error("Missing error sharing for editable Bellwater");
     if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
     const dock=page.getByLabel("Forge workspace");
-    const path=()=>dock.locator('[data-tool="Path"]').click({timeout:6000});
+    const path=()=>pressTool(dock,"Path",{timeout:6000});
     await path();
     await frames(3);
     if(!await run("fg-path-width","99"))throw Error("Path width control unavailable");
@@ -2038,7 +2039,7 @@ async function editorLodTrial() {
     }
     if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
     const dock=page.getByLabel("Forge workspace");
-    const click=name=>dock.getByRole("button",{name,exact:true}).click({timeout:8000});
+    const click=async name=>{await reveal(dock,name);await dock.getByRole("button",{name,exact:true}).click({timeout:8000});};
     if(process.argv.includes("--seam")){
       const action=id=>ev(id=>window.__nswpTest.controls.run(id),id);
       async function waitFor(test,label){
@@ -2146,7 +2147,7 @@ async function editorLodTrial() {
       await page.mouse.up({button:"right"});
       await frames(6);
       await h.shot("heightmap");
-      await dock.locator('[data-tool="Raise"]').click();
+      await pressTool(dock,"Raise");
       await run("fg-range-sculpt-entry","32");
       await frames(4);
       await page.mouse.move(506,368);
@@ -2166,7 +2167,7 @@ async function editorLodTrial() {
         const read=()=>ev(()=>window.__forge.recipe());
         const status=()=>ev(()=>window.__nswpTest.state.forge);
         const saved=await read();
-        await dock.locator('[data-tool="Heightmap"]').click({timeout:5000});
+        await pressTool(dock,"Heightmap",{timeout:5000});
         await action("reset");await frames(10);await h.shot("curve-preview");
         check("curve · preview leaves draft and save intact",(await status()).root===raised.root);
         await action("discard");
@@ -2192,7 +2193,7 @@ async function editorLodTrial() {
     }
     if(process.argv.includes("--island")){
       const root=(await forge()).root;
-      await dock.locator('[data-tool="Raise"]').click();
+      await pressTool(dock,"Raise");
       await ev(()=>window.__nswpTest.controls.run("fg-range-sculpt-entry","320"));
       await frames(3);
       const inspector=page.getByLabel("Forge inspector",{exact:true});
@@ -2290,7 +2291,7 @@ async function waterOutlineTrial() {
     if(await page.locator("#forge-welcome[open]").isVisible())await dismissWelcome(h);
     const dock=page.getByLabel("Forge workspace"),prop=page.getByLabel("Forge inspector",{exact:true});
     const click=id=>prop.locator('[data-id="'+id+'"]').first().click({timeout:8000});
-    await dock.locator('[data-tool="Water"]').click();
+    await pressTool(dock,"Water");
     await click("fg-water-ocean");
     check("ocean enabled",await until(()=>ev(()=>window.__forge.recipe().studio?.ocean)));
     await frames(4);
@@ -2496,7 +2497,7 @@ async function usabilityTrial() {
     const dock=page.getByLabel("Forge workspace");
     const inspector=page.getByLabel("Forge inspector",{exact:true});
     const click=async name=>{
-      await dock.locator('[data-tool="'+name+'"]').click({timeout:6000});
+      await pressTool(dock,name,{timeout:6000});
       await frames(3);
     };
     await ev(()=>window.__nswpTest.controls.run("fg-bellwater"));
@@ -2525,7 +2526,7 @@ async function usabilityTrial() {
       const heading=open ? await inspector.locator("header strong").first().textContent() : null;
       const f=await forge();
       check("populated: "+name+" opens without a stray edit",f.root===before.root && !f.stroking &&
-        (name==="Clear" ? !open : !!heading && rows>0),{heading,rows,tool:f.tool,root:f.root});
+        (name==="Clear"||name==="Select" ? !open : !!heading && rows>0),{heading,rows,tool:f.tool,root:f.root});
       if(name==="Light"){
         const guides=await lights();
         check("populated: light icons in the editor",guides.shown && guides.icons===loaded && !guides.mesh,guides);
@@ -2538,11 +2539,11 @@ async function usabilityTrial() {
     }
     await click("Path");
     const steady=inspector.locator('[data-id="fg-path-steady"]');
-    check("populated: automatic path stabilization",await steady.getAttribute("aria-pressed",{timeout:5000})==="true");
+    check("populated: automatic path stabilization",await steady.getAttribute("aria-checked",{timeout:5000})==="true");
     for(const expected of ["false","true"]){
       await steady.click({timeout:5000});
       await frames(3);
-      check("populated: Steady hand "+expected,await steady.getAttribute("aria-pressed",{timeout:5000})===expected);
+      check("populated: Steady hand "+expected,await steady.getAttribute("aria-checked",{timeout:5000})===expected);
     }
     await drag(page,[385,426],[480,434],12);
     await frames(5);
@@ -2608,7 +2609,7 @@ async function loadedMapTrial(file) {
       const explore=process.argv.includes("--explore-start");
       if(explore)await page.getByLabel("Forge workspace").locator('[data-tool="Explore"]').click({timeout:10000});
       else {
-        await page.getByLabel("Forge workspace").getByRole("button",{name:"Entities",exact:true}).click({timeout:10000});
+        await pressTool(page.getByLabel("Forge workspace"),"Entities",{timeout:10000});
         await page.getByLabel("Forge inspector").getByRole("button",{name:"Test arrival",exact:true}).click({timeout:10000});
       }
       if(!await until(async()=>{const f=await forge();return f.ready && f.exploring && !f.overview;},45000))
@@ -2710,6 +2711,7 @@ async function worldTrials() {
     const until = (ask) => m.until(async () => ask(await m.forge()), 4000);
     const dock = m.page.getByLabel("Forge workspace");
     const click = async name => {
+      await reveal(dock,name);
       await dock.getByRole("button", { name, exact: true }).click({ timeout: 4000 });
       await m.frames(3);
     };
@@ -2808,12 +2810,16 @@ async function worldTrials() {
     await click("Properties");
     const sheet = m.page.getByLabel("Forge inspector");
     const row = async name => sheet.getByRole("button", { name }).first().click({ timeout: 4000 });
-    check("dock: select opens properties beside the accessible tool rail", await sheet.getByText(/Repaint gray/).first().isVisible() && await dock.isVisible() && await dock.getByRole("button", {name:"Room",exact:true}).isVisible(), await m.forge());
-    await row(/New brushes · Standard/);
-    check("build: Fine changes defaults without editing the selection", await sheet.getByText(/Snap · 0.25 m/).first().isVisible() &&
+    check("dock: select opens properties beside the accessible tool rail", await sheet.locator('details[data-section="Material"]').isVisible() && await dock.isVisible() && await dock.getByRole("button", {name:"Room",exact:true}).isVisible(), await m.forge());
+    await openPart(sheet, "Drawing aids");
+    const grid = sheet.locator('select[data-id="fg-snap"]');
+    await grid.selectOption("250", {timeout:4000});
+    await m.frames(3);
+    check("build: a finer grid is for the next piece and doesn't edit the chosen one", await grid.inputValue() === "250" &&
       (await m.forge()).root === room, await m.forge());
-    await row(/New brushes · Fine/);
-    await row(/Repaint gray/);
+    await grid.selectOption("500", {timeout:4000});
+    await openPart(sheet, "Material");
+    await sheet.locator('[data-id="fg-coat-gray"]').click({timeout:4000});
     check("build: repaint selected room", await until(f => f.ready && f.root !== room), await m.forge());
     await row(/^Close$/);
     await click("Undo");
@@ -2831,17 +2837,19 @@ async function worldTrials() {
     await m.page.mouse.click(520, 280);
     await click("Preview");
     await click("Properties");
-    const width = sheet.getByRole("textbox", {name: /^Width ·/});
+    await openPart(sheet, "Size and angle");
+    const width = sheet.locator('input[data-id="fg-size-w"]');
     await width.fill("12.5", {timeout: 4000});
     await width.press("Enter");
     const scene = () => m.ev(() => window.__forge.recipe().studio);
     check("build: numeric width commits in metres", await m.until(async () => (await scene()).blocks[0].w === 12500, 2500), await scene());
-    const roomX = (await scene()).blocks[0].x;
-    await row(/^Move X \+/);
-    check("build: selected brush moves by one snap", await m.until(async () => (await scene()).blocks[0].x === roomX+500, 2500), await scene());
-    await row(/^Delete room/);
+    const stood = (await scene()).blocks[0];
+    // The arrow key goes the way it points on the screen, so along x or along z.
+    await transform(m.page, dock, "move", "ArrowRight");
+    check("build: an arrow key moves the chosen room by one snap", await m.until(async () => { const b = (await scene()).blocks[0]; return Math.abs(b.x-stood.x)+Math.abs(b.z-stood.z) === 500; }, 2500), await scene());
+    await until(f => f.ready);
+    await run("fg-build-delete");
     check("build: remove and undo from history", await until(f => f.ready && f.blocks === 0), await m.forge());
-    await row(/^Close$/);
     for (let i = 0; i < 3; i++) await click("Undo");
     check("build: recover exact original room", await until(f => f.ready && f.root === room), await m.forge());
     await click("Pan");
@@ -2885,9 +2893,7 @@ async function worldTrials() {
     await next.shot("interior");
     await next.page.close();
     await m.page.bringToFront();
-    await click("Preview");
-    await click("Properties");
-    await row(/^Kits/);
+    await click("Kits");
     await row(/Orchard/);
     await m.shot("kits");
     check("kits: inspect before applying", (await m.forge()).root === a.root, await m.forge());
@@ -2923,9 +2929,7 @@ async function worldTrials() {
     check("kits: natural material renders", await m.until(async () => (await scene()).surface === "natural", 2500), await scene());
     await m.frames(6);
     await m.shot("natural");
-    await click("Preview");
-    await click("Properties");
-    await row(/^Kits/);
+    await click("Kits");
     await row(/^Raise · 3 m/);
     check("kits: explicit radius from selected sample", await until(f => f.radiusM === 3 && f.mode === "add"), await m.forge());
     await row(/^Close$/);
@@ -2964,7 +2968,7 @@ async function worldTrials() {
     const ctx=await context(),h=await open(ctx,"?recipe=/recipes/studio-fire.json"),{page,ev,frames,shot}=h;
     const run=(id,v)=>ev(([i,val])=>window.__nswpTest.controls.run(i,val),[id,v]);
     const dock=page.getByLabel("Forge workspace");
-    await dock.locator('[data-tool="Entities"]').click({timeout:4000});
+    await pressTool(dock,"Entities",{timeout:4000});
     await run("fg-fx");await run("fg-fx-new-Paint");await frames(8);
     if(!(await h.forge()).overview)await run("forge-view");
     await h.until(async()=>{const f=await h.forge();return f.overview&&f.ready},3500);
@@ -3105,7 +3109,7 @@ async function worldTrials() {
     check("no continuous capture",baked.faces===6&&baked.particles>0&&baked.particles<=256,baked);
     await shot("pump-overview");
     const dock=page.getByLabel("Forge workspace"),prop=page.getByLabel("Forge inspector",{exact:true});
-    await dock.locator('[data-tool="Entities"]').click({timeout:4000});await frames(4);
+    await pressTool(dock,"Entities",{timeout:4000});await frames(4);
     check("editor offers effects",await prop.locator('[data-id="fg-fx"]').isVisible(),await h.forge());
     await run("fg-fx");await frames(4);
     await run("fg-fx-new-Paint");await frames(4);
@@ -3487,6 +3491,8 @@ async function worldTrials() {
           await frames(12);
           await h.shot("handles-world-"+name);
         }
+        // A desk shows one kind of grip at a time: the small toolbar beside the axes chooses it.
+        if(!xr){await transform(page,page.getByLabel("Forge workspace"),{move:"move",turn:"rotate",scale:"scale",spawn:"move"}[op]);await frames(6);}
         // Locate the actual rendered grips. Feed only mouse / controller input.
         const points=await ev(([xr,op])=>{
           let top=window.__nswpTest.console.group,cam;
@@ -3553,7 +3559,7 @@ async function worldTrials() {
     const workspace=page.getByLabel("Forge workspace");
     const inspector=page.getByLabel("Forge inspector",{exact:true});
     const worlds=page.getByLabel("Forge worlds",{exact:true});
-    const tool=async key=>workspace.locator('[data-tool="'+key+'"]').click({timeout:5000});
+    const tool=key=>pressTool(workspace,key);
     const pick=async key=>inspector.locator('[data-id="fg-plant-'+key+'"]').click({timeout:5000});
     async function aligned(name,full=true){
       await frames(4);
@@ -3672,7 +3678,7 @@ async function worldTrials() {
       return scene.getObjectsByProperty("name","forge-treeA").filter(o=>o.visible&&o.count&&o.material.map)
         .map(o=>[o.userData.detail,o.count,o.geometry.drawRange.count===6?2:o.geometry.index.count/3]);
     });
-    await dock.locator('[data-tool="Plant"]').click({timeout:5000});
+    await pressTool(dock,"Plant",{timeout:5000});
 
     check("Opening shelf has a birch and 24 portraits",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas').count().then(n=>n===24),20000));
     check("First row of real plant pictures finishes",await h.until(()=>prop.locator('[data-id^="fg-plant-result-"] canvas[data-loaded=true]').count().then(n=>n>=6),25000));
@@ -3735,15 +3741,19 @@ async function worldTrials() {
     }
     const start=(await recipe()).studio.plants[0];
     await pick("done");
-    await pick("pose");
     if(landscapeOpen){
-      for(const key of ["x-plus","y-plus","z-minus","rotate-plus","scale-plus"])await pick("pad-"+key);
+      for(const [grip,key] of [["move","ArrowRight"],["move","PageUp"],["move","ArrowUp"],["rotate","ArrowLeft"],["scale","ArrowUp"]]){
+        const root=(await h.forge()).root;
+        await transform(page,dock,grip,key);
+        await h.until(async()=>{const f=await h.forge();return f.ready&&f.root!==root;},8000);
+      }
     }else{
-      check("Only legacy plant scale is available",!await prop.locator('[data-id="fg-plant-pad-x-plus"]').isVisible());
-      await pick("pad-scale-plus");
+      check("Only legacy plant scale is available",await dock.locator('[data-grip=move]').isDisabled());
+      await transform(page,dock,"scale","ArrowUp");
+      await frames(8);
     }
     const moved=(await recipe()).studio.plants[0];
-    if(landscapeOpen)check("Transform one tree without moving its design",moved.x===start.x+500 && moved.z===start.z-500 &&
+    if(landscapeOpen)check("Transform one tree without moving its design",Math.abs(moved.x-start.x)===500 && Math.abs(moved.z-start.z)===500 &&
       moved.lift===500 && moved.turn===15 && moved.scale>(start.scale??100) && moved.origin[0]===start.x,moved);
     else check("Scale does not promote the save format",moved.scale>(start.scale??100) && !moved.origin && (await recipe()).format===25,moved);
     await pick("remove");
@@ -3812,7 +3822,7 @@ async function worldTrials() {
     check("Browsing the library leaves the garden untouched",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
     await pick("family-in-this-world");await pick("result-1");
     check("Reusing a design spends no slots",JSON.stringify((await recipe()).studio.paint.garden)===JSON.stringify(oakwood.paint.garden));
-    await dock.locator('[data-tool="Paint"]').click({timeout:5000});
+    await pressTool(dock,"Paint",{timeout:5000});
     const choose=async id=>{await prop.locator('[data-id="fg-'+id+'"]').click({timeout:5000});await frames(4);};
     if(landscapeOpen){
       await choose("land-outcrop");
@@ -3822,7 +3832,7 @@ async function worldTrials() {
       check("Paint adds a shaped outcrop",!!(await recipe()).studio.marks.at(-1)?.formation);
       await shot("outcrop");
     }else check("Outcrops wait for the writer",!await prop.locator('[data-id="fg-land-outcrop"]').isVisible());
-    await dock.locator('[data-tool="Water"]').click({timeout:5000});
+    await pressTool(dock,"Water",{timeout:5000});
     await choose("land-river");
     if(landscapeOpen){
       await choose("water-rock-style");
@@ -3835,7 +3845,7 @@ async function worldTrials() {
   if (process.argv.includes("--finishes")) {
     const ctx=await context(), h=await open(ctx), {page,ev,frames,shot}=h;
     const dock=page.getByLabel("Forge workspace"), prop=page.getByLabel("Forge inspector",{exact:true});
-    const tool=async key=>{await dock.locator('[data-tool="'+key+'"]').click({timeout:4000});await frames(5)};
+    const tool=async key=>{await pressTool(dock,key,{timeout:4000});await frames(5)};
     const row=id=>prop.locator('[data-id="fg-'+id+'"]');
     const pick=async id=>{await row(id).click({timeout:4000});await frames(6)};
     const recipe=()=>ev(()=>window.__forge.recipe().studio);
@@ -3989,6 +3999,7 @@ async function worldTrials() {
     const ctx=await context(), m=await open(ctx);
     const dock=m.page.getByLabel("Forge workspace");
     const click=async name=>{
+      await reveal(dock,name);
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await m.frames(4);
     };
@@ -4041,7 +4052,8 @@ async function worldTrials() {
       await inspector.getByRole("button",{name,exact:true}).click({timeout:4000});
       await m.frames(4);
     };
-    await property("Turn left 15°");
+    await transform(m.page,dock,"rotate","ArrowLeft");
+    await m.settled(0);
     check("spawn: rotate one group",(await at())?.yaw===15,await at());
     await click("Undo");
     check("spawn: undo turn",(await m.forge()).root===original,await m.forge());
@@ -4063,7 +4075,7 @@ async function worldTrials() {
     const ctx=await context(),m=await open(ctx);
     const run=(id,v)=>m.ev(([id,v])=>window.__nswpTest.controls.run(id,v),[id,v]);
     const rows=()=>m.ev(()=>Object.fromEntries(window.__nswpTest.controls.view().sections.flatMap(s=>s.items).map(i=>[i.id,i.label])));
-    await m.page.getByLabel("Forge workspace").getByRole("button",{name:"Signs",exact:true}).click({timeout:4000});
+    await pressTool(m.page.getByLabel("Forge workspace"),"Signs",{timeout:4000});
     await m.frames(4);
     check("panels: toolbar opens sign properties",!!(await rows())["fg-sign-text"],Object.keys(await rows()));
     await run("fg-sign-text","Start");await run("fg-sign-next","Playing");await run("fg-sign-action");
@@ -4618,6 +4630,7 @@ async function worldTrials() {
     const {page,frames,forge,ev} = h;
     const dock = page.getByLabel("Forge workspace");
     const click = async name => {
+      await reveal(dock,name);
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(5);
     };
@@ -4636,6 +4649,8 @@ async function worldTrials() {
     await click("Select");
     await page.mouse.click(520,280);
     await frames(4);
+    await transform(page,dock,"scale");
+    await frames(3);
     await h.shot("handles");
     await drag(page,[598,298],[639,298],5);
     await frames(5);
@@ -4643,9 +4658,12 @@ async function worldTrials() {
       (await scene()).blocks[0].w > 18000, await scene());
     await click("Undo");
     check("handles: one undo restores the exact room", (await forge()).root === original.root, await forge());
+    await transform(page,dock,"move","PageUp");
+    await frames(5);
     await click("Preview");
     await click("Properties");
-    await row(/^Move Y \+/);
+    const sheet=page.getByLabel("Forge inspector",{exact:true});
+    await roomPage(sheet,"Room");
     await row(/^Support room/);
     await row(/^Reach entrance/);
     const raised = (await scene()).blocks[0];
@@ -4653,10 +4671,17 @@ async function worldTrials() {
     await row(/^Close$/);
     for (let i=0;i<3;i++) await click("Undo");
     check("architecture: remove elevation, steps and support", (await forge()).root === original.root,await forge());
-    await drag(page,[606,224],[649,289],5);
+    await transform(page,dock,"rotate","ArrowUp");
     await frames(5);
-    const angle = (await scene()).blocks[0].frame?.angle;
-    check("handles: violet corner rotates continuously", angle > 3000 && angle < 4500,await scene());
+    check("rotate: an arrow key turns the chosen room by one step", [1500,34500].includes((await scene()).blocks[0].frame?.angle),await scene());
+    await click("Undo");
+    await click("Preview");
+    await click("Properties");
+    await openPart(sheet,"Size and angle");
+    await sheet.locator('input[data-id="fg-angle"]').fill("35.5",{timeout:4000});
+    await sheet.locator('input[data-id="fg-angle"]').press("Enter");
+    await frames(5);
+    check("rotate: a typed angle is exact", (await scene()).blocks[0].frame?.angle === 3550,await scene());
     await click("Wall");
     await click("Snap");
     await drag(page,[364,398],[481,456],5);
@@ -4666,6 +4691,7 @@ async function worldTrials() {
     await h.shot("free");
     const fixed = (await forge()).root;
     await click("Select");
+    await transform(page,dock,"move");
     await drag(page,[390,411],[408,428],4);
     await frames(5);
     const movedWall = (await scene()).blocks[1];
@@ -4685,9 +4711,7 @@ async function worldTrials() {
     check("free: G restores grid snapping", await dock.getByRole("button",{name:"Snap",exact:true}).isVisible());
     for (let i=0; i<3; i++) await click("Undo");
     check("free: mode changes cost no undo steps", (await forge()).root === before.root,await forge());
-    await click("Preview");
-    await click("Properties");
-    await row(/^Kits/);
+    await click("Kits");
     await row(/^Orchard$/);
     await row(/^Paint world/);
     await row(/^Use building settings/);
@@ -4706,6 +4730,8 @@ async function worldTrials() {
     const joined = await forge();
     await click("Inside");
     check("architecture: roof cutaway is local", (await forge()).root === joined.root,await forge());
+    await transform(page,dock,"scale");
+    await frames(3);
     await drag(page,[550,292],[567,292],4);
     await frames(5);
     const moved = await scene();
@@ -4728,6 +4754,7 @@ async function worldTrials() {
     const {page,ev,forge,frames}=h;
     const dock=page.getByLabel("Forge workspace");
     const click=async name=>{
+      await reveal(dock,name);
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(4);
     };
@@ -4878,6 +4905,7 @@ async function worldTrials() {
     const {page,ev,forge,frames}=h;
     const dock=page.getByLabel("Forge workspace");
     const click=async name=>{
+      await reveal(dock,name);
       await dock.getByRole("button",{name,exact:true}).click({timeout:4000});
       await frames(4);
     };
@@ -4980,7 +5008,7 @@ async function worldTrials() {
     const auto = await consoleState();
     check("Forge palette opens automatically on the wrist",auto.open && auto.section==="forge" && auto.mount==="wrist",auto);
     await frames(8);
-    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Studio","Settings","Done"]);
+    const missing = await ev(keys => keys.filter(key => !window.__nswpTest.console.sheet.whereIs(key)), ["Worlds","Comments","Team","HUD","Preview","Explore","Select","Wall","Room","Floor","Path","Raise","Dig","Smooth","Erode","Water","Paint","Plant","Nature","Surfaces","Materials","Sky","Light","Entities","Signs","Volumes","Kits","Particles","World","Studio","Settings","Done"]);
     check("wrist workspace: all fixed targets visible", !missing.length, missing);
     async function ray(label,drag=0) {
       const ok = await ev(label => {
