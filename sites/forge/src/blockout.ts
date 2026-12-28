@@ -189,6 +189,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
     preview?.coats.bind(this,shader);
   };
   coat?.maps.use(mat);
+  coat?.shade.programs.own(mat,"rooms","probes");
+  shade?.programs.own(mat,"probes");
   skins?.users.push(mat);
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
@@ -1041,6 +1043,7 @@ export class Blockout {
       m.renderOrder=BEFORE_GROUND;
     }
     this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
+    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms");
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);

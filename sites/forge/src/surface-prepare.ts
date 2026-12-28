@@ -1,6 +1,6 @@
 import * as T from "three";
 
-type View = { renderer:T.WebGLRenderer; scene:T.Scene; camera:T.Camera };
+export type Drawn = { renderer:T.WebGLRenderer; scene:T.Scene; camera:T.Camera };
 type Linked = {
   program?:WebGLProgram;
   usedTimes?:number;
@@ -45,10 +45,18 @@ function* reflection(gl:WebGLRenderingContext, program:WebGLProgram) {
 
 // Detached copies keep each program alive until its first live frame.
 export class SurfacePreparation {
-  private view?: View;
+  protected view?: Drawn;
   private meshes = new Map<T.Material,T.Object3D>();
   private copies = new WeakMap<T.Material,T.Material>();
   readonly steps: {task:string;ms:number;frame:number}[]=[];
+  /** What is prepared, each material with something that draws it. */
+  protected drawn():Iterable<[T.Material,T.Object3D]> { return this.meshes; }
+  protected dress(copy:T.Material, live:T.Material) {
+    copy.customProgramCacheKey=live.customProgramCacheKey;
+    copy.onBeforeCompile=live.onBeforeCompile;
+    // Not every kind of material hands these on when it is copied.
+    if(live.defines)copy.defines={...live.defines};
+  }
   get available() { return !!this.view; }
   source(m:T.Material) { return this.copies.get(m) ?? m; }
   warming(m:T.Material) { return this.copies.has(m); }
@@ -88,15 +96,14 @@ export class SurfacePreparation {
       record("upload "+layer++,start);
     };
     try {
-      for(const [live,object] of this.meshes) {
+      for(const [live,object] of this.drawn()) {
         if(include && !include(live))continue;
         await frame(renderer);
         if(!valid())return;
         picture++;
         const start=performance.now();
         const copy=live.clone();
-        copy.customProgramCacheKey=live.customProgramCacheKey;
-        copy.onBeforeCompile=live.onBeforeCompile;
+        this.dress(copy,live);
         this.copies.set(copy,live);
         held.push(copy);
         const proxy=Object.create(object,{material:{value:copy},children:{value:[]}});

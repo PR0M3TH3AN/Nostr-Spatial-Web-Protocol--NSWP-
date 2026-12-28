@@ -89,6 +89,7 @@ export function wheelMaterial(probe: LocalReflection, shade: Shade, l: typeof li
     specular: new T.Color(l.brass).lerp(new T.Color(0xffffff), 0.24).multiplyScalar(0.47 * polish),
     shininess: 12 + 38 * polish,
   });
+  shade.programs.own(m, "rooms", "probes");
   m.onBeforeCompile = (shader) => {
     shade.bind(shader, fixture);
     Object.assign(shader.uniforms, probe.uniforms, { polish: { value: polish } });

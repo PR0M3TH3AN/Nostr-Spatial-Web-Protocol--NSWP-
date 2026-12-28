@@ -188,6 +188,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         }
       }`;
   const prepare = mat.onBeforeCompile.bind(mat);
+  coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v4" : "weather-natural-v4");
   mat.onBeforeCompile = (shader, renderer) => {
     prepare(shader, renderer);

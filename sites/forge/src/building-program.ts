@@ -1,4 +1,5 @@
 import * as T from "three";
+import { carries } from "./light-programs.js";
 import {surfaceTile} from "./finishes.js";
 import {weatherTile} from "./weathering.js";
 
@@ -31,14 +32,15 @@ export function buildingProgram(material:T.Material){
     compile.call(this,shader,renderer);
     if(shader.vertexShader.includes("attribute vec2 planCenter;")){
       const varying="varying float flightCeiling;\n";
-      shader.vertexShader=varying+shader.vertexShader.replace("surfaceKind=finishKind;",`
+      const rooms=carries(shader,"rooms");
+      shader.vertexShader=(rooms?varying:"")+shader.vertexShader.replace("surfaceKind=finishKind;",`
         float flight=step(${flightBit}.,finishKind);
-        flightCeiling=flight*step(normal.y,-.99);
+        ${rooms ? "flightCeiling=flight*step(normal.y,-.99);" : ""}
         surfaceKind=finishKind-${flightBit}.*flight;`);
       // Use the cap's downward normal and full indoor coverage in the
       // shared room receiver. The adjacent stair solids are not occluders
       // of their own underside. Keep real lamp and sunlight visibility.
-      shader.fragmentShader=varying+shader.fragmentShader.replace("vec3 fgRoomDye=",`
+      if(rooms)shader.fragmentShader=varying+shader.fragmentShader.replace("vec3 fgRoomDye=",`
         if(flightCeiling>.5 && (fgRoomOn||fgRoomIndirect)){
           fgRoomN=vec3(0.,-1.,0.);
           roomInside=1.;

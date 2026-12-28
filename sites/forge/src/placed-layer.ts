@@ -15,6 +15,7 @@ export class PlacedLayer {
   private nearby:number[]=[];
   constructor(roof?:Shade){
     const material=this.mesh.material;
+    roof?.programs.own(material,"rooms","probes");
     material.onBeforeCompile=shader=>{
       roof?.bind(shader);
       shader.vertexShader="attribute float diffuser, rounding; attribute vec3 flatPoint, flatNormal; varying float glassGlow;\n"+shader.vertexShader
