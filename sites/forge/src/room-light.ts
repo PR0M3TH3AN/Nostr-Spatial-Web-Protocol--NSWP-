@@ -342,7 +342,12 @@ export function roomLightChunk(lights:string) {
   if (!lights.includes(point)) throw Error("The lamp shader has changed.");
   if(roomTour)lights=lights.replace("if (any(notEqual(pointLight.color,vec3(0.))) &&",
     "if ("+(roomMask?"!fgLit && ":"")+"dot(deltaLight,geometryNormal)>0. && any(notEqual(pointLight.color,vec3(0.))) &&");
-  if(roomMask)lights="if(fgRoomOn)fgMaskRead(fgRoomP,fgRoomN);\n"+lights+litWalls;
+  if(roomMask){
+    // A trial's: the walls' program without any lamp or bounced light worked out for a pixel, as if all of it were baked.
+    const loop="#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )";
+    if(!lights.includes(loop))throw Error("The lamp shader has changed.");
+    lights="if(fgRoomOn)fgMaskRead(fgRoomP,fgRoomN);\n"+lights.replace(loop,loop+" && !defined( FG_LIT_ONLY )")+litWalls;
+  }
   return lights.replace(point,`{
     float visibility=1.;
     ${roomMask?`if(fgRoomOn){

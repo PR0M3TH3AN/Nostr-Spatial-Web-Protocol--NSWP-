@@ -5,11 +5,10 @@
 // channel. Colour, brightness and switching stay with the lamps, and whatever moves is left out (room-mask.ts tests it
 // in the shader). Cells of air rather than walls, because walls, trim, sculpted furniture and people then share one
 // read, and nothing needs texture coordinates of its own.
-import { probeTracer } from "./probe-solve.js";
 import type { Box } from "./probe-grid.js";
 import { backedCasing } from "./room-window.js";
 import { roomBoxes } from "./room-bounce.js";
-import { bakeShares, lampHousing, shapeTracer, type ShareKeep, type ShareShapes, type Shares } from "./room-share-bake.js";
+import { bakeShares, between, boxTracer, lampHousing, shapeTracer, type ShareKeep, type ShareShapes, type Shares } from "./room-share-bake.js";
 import { roomStride, type RoomLamp, type RoomXYZ } from "./room-depth.js";
 
 /** One room, or as much of it as stands along the axes: `min` in metres, `cells` along x, y and z. `rim`: how many of them at
@@ -85,24 +84,26 @@ export function bakeMask(job: MaskJob): MaskReply {
   // The same casings that the live lamp faces leave out.
   const omit = backedCasing(job.boxes, job.structureCount);
   const building = roomBoxes(job.boxes).filter((_, i) => !omit.has(i * roomStride));
-  const still = roomBoxes(job.still), shapes = job.shapes, trace = probeTracer(shapes ? building : building.concat(still), true);
-  const shaped = shapes && shapeTracer(shapes.triangles);
+  const still = roomBoxes(job.still), shapes = job.shapes, casters = shapes ? building : building.concat(still);
   let rays = 0, z = 0;
   for (const room of rooms) {
     const [w, h, d] = room.cells, [x0, y0, z0] = room.min, n = w * h * d, solid = solids(room, pitch, building);
     const edge = shapes ? [] : rims(room, pitch, still);
+    let trace = boxTracer([]), shaped: typeof trace | undefined;
     const seen = (l: RoomLamp, x: number, y: number, z: number) => {
       const dx = x - l[0], dy = y - l[1], dz = z - l[2], t = Math.hypot(dx, dy, dz);
       if (t >= l[3]) return 0;
       if (t < .02) return 1;
       rays++;
-      if (trace(l[0], l[1], l[2], dx / t, dy / t, dz / t, t).box) return 0;
+      if (trace(l[0], l[1], l[2], dx / t, dy / t, dz / t, t)) return 0;
       return shaped && t > lampHousing && shaped(x, y, z, -dx / t, -dy / t, -dz / t, t - lampHousing) ? 0 : 1;
     };
     const found: { lamp: number; reach: number; field: Uint8Array }[] = [];
     job.lamps.forEach((l, lamp) => {
       const away = [0, 1, 2].map(a => Math.max(room.min[a]! - l[a]!, 0, l[a]! - room.min[a]! - room.cells[a]! * pitch));
       if (Math.hypot(...away) >= l[3]) return;
+      const here = between(l, room.min, room.min.map((v, a) => v + room.cells[a]! * pitch));
+      trace = boxTracer(here.boxes(casters)); shaped = shapes && shapeTracer(here.shapes(shapes.triangles));
       const X = (i: number) => x0 + (i + .5) * pitch, Y = (j: number) => y0 + (j + .5) * pitch, Z = (k: number) => z0 + (k + .5) * pitch;
       // Most lamps with a long range stand behind walls. One cell in 27 settles those.
       let any = false;
@@ -172,6 +173,6 @@ export function bakeMask(job: MaskJob): MaskReply {
   // Four lamps to a sample. A room with more keeps to its cells of air.
   const first = rooms[0], lamps = pages[0]?.lamps ?? [];
   const shares = shapes && first && lamps.length && lamps.length <= 4 ? bakeShares(first.min, first.min.map((v, k) => v + first.cells[k]! * pitch) as RoomXYZ,
-    lamps.map(l => job.lamps[l]!), job.boxes, shapes, (x, y, z, u, v, w, limit) => !!trace(x, y, z, u, v, w, limit).box, [W, H]) : undefined;
+    lamps.map(l => job.lamps[l]!), job.boxes, shapes, building, [W, H]) : undefined;
   return { mask: job.mask, size: [W, H, z], data, pages, rays, shares: shares && { ...shares, keep: undefined } as Shares, keep: shares?.keep, ms: Math.round(performance.now() - began) };
 }
