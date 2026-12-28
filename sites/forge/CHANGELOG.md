@@ -2,6 +2,8 @@
 
 ## Next
 
+- **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
+
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
 - **Rain that knows about roofs.** In a world with rain the ground gets wet and shows rings where drops land. It stays dry under a roof, and from indoors you see the rain through the windows.
 - **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.

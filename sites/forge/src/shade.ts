@@ -113,9 +113,9 @@ export class Shade {
   // underside receives the interior fill. The outside keeps its own sky.
   ceiling(shader:T.WebGLProgramParametersWithUniforms) {
     this.programs.compiled();
+    this.hand(shader);
     if(!carries(shader,"rooms"))return;
     this.captureDepth(shader);
-    Object.assign(shader.uniforms,this.rooms.uniforms,{roomShade:{value:this.amount}});
     const vary = "varying vec3 fgRoomP,fgRoomN; varying float fgCeiling;\n";
     shader.vertexShader = vary + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
@@ -144,19 +144,16 @@ export class Shade {
       former.call(material,shader,renderer);
       this.programs.compiled();
       // Without the light in rooms such a model is drawn as it came.
-      if(carries(shader,"rooms"))this.bind(shader,undefined,"loose");
+      if(carries(shader,"rooms"))this.bind(shader,undefined,"loose"); else this.hand(shader);
     };
     this.programs.own(material,"rooms");
   }
 
-  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
-    this.programs.compiled();
-    const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
-    const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
-    if (rooms) {this.captureDepth(shader);Object.assign(shader.uniforms, this.rooms.uniforms);}
-    if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
-    if (probes) this.probes.bind(shader);
-    Object.assign(shader.uniforms, this.wood.uniforms);
+  // All a wall may ask for, also while its program carries neither light. Going back to a program it had before, a material keeps the
+  // uniforms of the last one three.js built, and a light without its textures breaks the picture. What a program doesn't use costs nothing.
+  private hand(shader: T.WebGLProgramParametersWithUniforms) {
+    Object.assign(shader.uniforms, this.rooms.uniforms, this.wood.uniforms);
+    this.probes.bind(shader);
     shader.uniforms.roomTall=this.tall;
     shader.uniforms.roomWidth=this.width;
     shader.uniforms.roomField = this.field;
@@ -166,6 +163,15 @@ export class Shade {
     shader.uniforms.contactOrigin = { value: this.contacts.origin };
     shader.uniforms.contactSize = { value: this.contacts.size };
     shader.uniforms.contactAmount = this.contacts.amount;
+  }
+
+  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
+    this.programs.compiled();
+    const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
+    const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
+    if (rooms) this.captureDepth(shader);
+    if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
+    this.hand(shader);
     shader.vertexShader =
       (fixture ? "#define FIXTURE\nuniform mat4 fixtureMatrix;\n" : "") +
       `varying vec3 roomP, contactP;
