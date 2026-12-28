@@ -52,7 +52,7 @@ const lights = (p) => p.evaluate(() => window.__forge.theForge().blockout.state.
 /** One more light, two metres further for each number. */
 const build = async (p, n) => {
   await until(() => p.evaluate(() => window.__forge.theForge().ready));
-  await p.evaluate((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc }] }); }, n);
+  await p.evaluate((n) => { const f = window.__forge.theForge(), s = f.blockout.state; return f.change({ ...s, lights: [...s.lights, { x: n * 2000, y: 2500, z: 0, color: 0xffeecc, range: 8000, power: 20 }] }); }, n);
 };
 const upTo = (...n) => n.map((n) => n * 2).join();
 const row = (p, id) => () => p.evaluate((id) => void window.__nswpTest.controls.run(id), id);
@@ -67,7 +67,8 @@ const signIn = async (ctx, p, atCard = async () => {}) => {
   check("signed in", (await until(() => signedIn(p), Boolean, 60_000)) === true, await said(p));
   await goes(win, "signed in");
 };
-const saved = (p, ms = 60_000) => until(() => said(p), (s) => /^(Saved|In your (files|account))/.test(s?.line ?? "") && !s.presses?.length, ms);
+const ALL = /^All saved/;
+const saved = (p, ms = 60_000) => until(() => said(p), (s) => ALL.test(s?.line ?? ""), ms);
 /** What went to the relays under the person's names for a save. */
 const records = () => [...held.values()].filter((e) => e.kind === 37304).length;
 /** Opens the world from My Worlds, as on another device. */
@@ -77,16 +78,10 @@ const openFirst = async (p) => {
   await p.waitForTimeout(500);
   await p.evaluate(() => window.__nswpTest.controls.run("fg-open"));
 };
-/** Another browser of the same person: signed in there with the same BitLogin, and nothing of the Forge on it. */
-const elsewhere = async (ctx) => {
-  const all = await ctx.storageState({ indexedDB: true });
-  const other = await browser.newContext({ viewport: { width: 1000, height: 800 }, serviceWorkers: "block", ignoreHTTPSErrors: true, storageState: { cookies: all.cookies, origins: all.origins.filter((o) => o.origin === BITLOGIN) } });
-  return other;
-};
 /** What another device of theirs opens. */
 const sees = async (ctx, words, want) => {
-  const other = await elsewhere(ctx), p = await visit(other, "another device");
-  if (!(await until(() => signedIn(p), Boolean, 15_000))) await signIn(other, p);
+  const other = await context(), p = await visit(other, "another device");
+  await byPhone(ctx, other, p, async () => {}, row(p, "signer"), () => until(() => signedIn(p), Boolean, 60_000));
   await openFirst(p);
   const got = await until(() => lights(p), (l) => l === want, 60_000);
   check(words, got === want, [got, await said(p)]);
@@ -111,10 +106,10 @@ const parts = {
     await p.screenshot({ path: join(SHOTS, "yes-asked.png") });
     await answer(await windowOf(ctx, p, () => press(p, "by-itself")), "yes", join(SHOTS, "yes-window.png"));
     const got = await saved(p);
-    check("yes: and that is all: the world goes up, as one file", /^Saved/.test(got?.line ?? "") && files.uploads === 1, [got, files.uploads]);
+    check("yes: and that is all: the world goes up, as one file", ALL.test(got?.line ?? "") && files.uploads === 1, [got, files.uploads]);
     await build(p, 2); await build(p, 3);
-    await until(() => said(p), (s) => !/^Saved .*\bup to\b/.test(s?.line ?? ""), 2000);
-    check("yes: what comes after goes by itself, with no press", /^Saved/.test((await saved(p))?.line ?? "") && (await until(records, (n) => n > 0, 20_000)) > 0, [await said(p), records()]);
+    await until(() => said(p), (s) => !ALL.test(s?.line ?? ""), 5000);
+    check("yes: what comes after goes by itself, with no press", ALL.test((await saved(p))?.line ?? "") && (await until(records, (n) => n > 0, 20_000)) > 0, [await said(p), records()]);
     check("yes: no window came for that", (await windowsOf(ctx, p)).length === 0);
     await p.screenshot({ path: join(SHOTS, "yes-saved.png") });
     await sees(ctx, "yes: another device opens all of it", upTo(1, 2, 3));
@@ -136,10 +131,10 @@ const parts = {
     await build(p, 2);
     await p.waitForTimeout(12_000);
     const now = await said(p);
-    check("no: nothing goes by itself, and it isn't asked again", files.uploads === 0 && records() === 0 && !now.presses?.includes("by-itself"), [now, files.uploads, records()]);
+    check("no: nothing goes by itself, and only a small button for it stays", files.uploads === 0 && records() === 0 && now.presses?.join() === "save,by-itself", [now, files.uploads, records()]);
     await press(p, "save");
-    const kept = await until(() => said(p), (s) => /^In your account|^Saved/.test(s?.line ?? ""), 60_000);
-    check("no: a press on Save saves to the account as ever", /^In your account|^Saved/.test(kept?.line ?? "") && files.uploads === 0, [kept, files.uploads]);
+    const kept = await until(() => said(p), (s) => /^In your account|^All saved/.test(s?.line ?? ""), 60_000);
+    check("no: a press on Save saves to the account as ever", /^In your account|^All saved/.test(kept?.line ?? "") && files.uploads === 0, [kept, files.uploads]);
     await sees(ctx, "no: another device opens it", upTo(1, 2));
     await ctx.close();
   },
@@ -170,7 +165,7 @@ const parts = {
       if (await on.isVisible().catch(() => false)) await on.click(); else await openFirst(p);
     }
     const got = await saved(p, 90_000);
-    check("out: signed in again, it goes up by itself", /^Saved/.test(got?.line ?? ""), got);
+    check("out: signed in again, it goes up by itself", ALL.test(got?.line ?? ""), got);
     await sees(ctx, "out: another device opens all of it", upTo(1, 2));
     await ctx.close();
   },
@@ -189,7 +184,7 @@ const parts = {
     headset.on("page", () => opened++);
     await build(p, 1); await build(p, 2);
     const got = await saved(p, 120_000);
-    check("phone: built in VR, and it saved by itself in the folder", /^Saved/.test(got?.line ?? "") && files.uploads > 0, [got, files.uploads]);
+    check("phone: built in VR, and it saved by itself in the folder", ALL.test(got?.line ?? "") && files.uploads > 0, [got, files.uploads]);
     check("phone: with no window over the world", opened === 0 && (await p.evaluate(() => window.__nswpTest.state.xr)) === "presenting", opened);
     const desk = await visit(phone, "desk");
     if (!(await until(() => signedIn(desk), Boolean, 15_000))) await signIn(phone, desk);
@@ -234,7 +229,7 @@ const parts = {
     else await openFirst(b);
     check("closed: the next visit has every stroke", (await until(() => lights(b), (l) => l === upTo(1, 2), 60_000)) === upTo(1, 2), await said(b));
     const got = await saved(b, 90_000);
-    check("closed: and it goes up by itself, once", /^Saved/.test(got?.line ?? "") && files.uploads === 1, [got, files.uploads]);
+    check("closed: and it goes up by itself, once", ALL.test(got?.line ?? "") && files.uploads === 1, [got, files.uploads]);
     // The next small change, and the page closed right after it was built.
     await build(b, 3);
     await b.waitForTimeout(300);
