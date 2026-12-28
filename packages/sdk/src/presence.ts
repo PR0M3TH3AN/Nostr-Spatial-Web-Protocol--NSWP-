@@ -362,6 +362,12 @@ export interface OwnHold {
 
 export interface Presence {
   readonly session: RoomSession | null;
+  /**
+   * Whether a join is on its way with nobody in the room yet, whoever asked for it: true from `join` until the room is
+   * joined, the join is refused, or `leave`. Going from one room to another counts: the room's keys keep their places on
+   * the bar meanwhile (room-controls.ts).
+   */
+  readonly joining: boolean;
   /** Whether the visitor is in a headset now. */
   readonly presenting: boolean;
   /** The room's name where it was joined by one (a private room, or an open room by name), or null in a world's open room. */
@@ -2148,6 +2154,8 @@ export function createPresence(d: PresenceOptions): Presence {
   };
 
   let joinVersion = 0;
+  /** A join is on its way (`joining`): set before the room they are in is let go, so nobody is told of a gap between. */
+  let joinGoing = false;
   const disconnect = () => {
     // Closing emits status and member changes synchronously. A room control may redirect
     // a default join from its change handler, so it must never see the closing session.
@@ -2177,6 +2185,7 @@ export function createPresence(d: PresenceOptions): Presence {
 
   const leave = () => {
     joinVersion++;
+    joinGoing = false;
     arrived();
     disconnect();
   };
@@ -2185,6 +2194,18 @@ export function createPresence(d: PresenceOptions): Presence {
     // Only the most recent request owns the room and its pose sender. Leave invalidates
     // a pending request even if it has not finished looking up its identity or TURN servers.
     const version = ++joinVersion;
+    joinGoing = true;
+    try {
+      await joinAs(version, name, options);
+    } finally {
+      // A later join, or Leave, has its own word on it. Refused, the page is told: nothing else would say so.
+      if (version === joinVersion) {
+        joinGoing = false;
+        if (!session) changed();
+      }
+    }
+  };
+  const joinAs = async (version: number, name: string | null, options: { open?: boolean }) => {
     disconnect();
     if (version !== joinVersion) return;
     roomName = name;
@@ -2399,6 +2420,9 @@ export function createPresence(d: PresenceOptions): Presence {
   return {
     get session() {
       return session;
+    },
+    get joining() {
+      return joinGoing && !session;
     },
     get presenting() {
       return d.renderer.xr.isPresenting;

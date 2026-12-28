@@ -26,6 +26,7 @@ import { clientLogRows, type ClientLog } from "./client-log.js";
 import { helpReadsLog } from "./help.js";
 import { createLending, type LendOptions } from "./lend-tab.js";
 import { addViewCover } from "../view-covers.js";
+import { onCoverChange } from "./bar-cover.js";
 import { soundNoteAbove } from "../sound-note.js";
 import { coloursFromLook, mixHex, type WorldColours } from "./theme.js";
 
@@ -608,6 +609,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       return x1 > x0 && y1 > y0 ? [{ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }] : [];
     });
   }, "buttons");
+  // The menu's bar laid out, grown or put away: said to the world with no other change to wait for.
+  let stopMenuCover = () => {};
   const onResize = () => coversMayHaveChanged();
   if (typeof addEventListener === "function") addEventListener("resize", onResize);
   const watchFrame = typeof ResizeObserver === "function" && typeof frame.getBoundingClientRect === "function" ? new ResizeObserver(onResize) : null;
@@ -1081,6 +1084,8 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     },
     attach(next) {
       menu = next;
+      stopMenuCover();
+      stopMenuCover = onCoverChange(next, coversMayHaveChanged);
       coversMayHaveChanged();
     },
     leave() {
@@ -1132,6 +1137,7 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
       if (coversTimer) clearTimeout(coversTimer);
       if (typeof removeEventListener === "function") removeEventListener("resize", onResize);
       watchFrame?.disconnect();
+      stopMenuCover();
       stopButtons();
       watchers.clear();
       viewers.clear();
