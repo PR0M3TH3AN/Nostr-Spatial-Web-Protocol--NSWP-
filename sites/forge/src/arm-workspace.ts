@@ -28,6 +28,7 @@ const pageNames: Record<string, string> = {
   draw:"Draw & pull",
   sky: "Sky",
   materials: "Materials",
+  "terrain-materials": "Terrain materials",
   paint: "Paint",
   plants: "Plant",
 };
@@ -524,7 +525,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const exact = !!item.slider && items.has(item.id + EXACT_ROW);
           const side = exact ? 50 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - side);
-          const h = library&&item.id==="fg-plant-preview"?240:item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
+          const h = library&&item.id==="fg-plant-preview"?240:item.id==="fg-elevation-graph" || item.id==="fg-ground-chart" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
           const box = { id: "act:" + item.id, x: x + 12, y, w: w - 28 - side, h };
           labels.set(box, lines);
           rows.push(box);
@@ -600,9 +601,9 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
           continue;
         }
-        if(i.id==="fg-elevation-graph" && picture){
+        if((i.id==="fg-elevation-graph"||i.id==="fg-ground-chart") && picture){
           g.drawImage(picture,bx+5,by+4,bw-10,h-32);
-          text("Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
+          text(i.id==="fg-ground-chart" ? "Next material" : "Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
           continue;
         }
         if (picture && by + (h - 26) / 2 >= start + scroll && by + (h + 26) / 2 <= start + scroll + viewport.h) {
