@@ -16,7 +16,7 @@ import {
   verifyEvent,
 } from "@nswp/core";
 import { GRAPHICS, SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
-import { pressTool, transform } from "./forge-tools.mjs";
+import { pressTool } from "./forge-tools.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"),
   rules = siteRules(dist);
@@ -517,7 +517,10 @@ async function release(){
   await writer.page.locator("#forge-welcome button").click({timeout:5000});
   const tools = writer.page.getByLabel("Forge workspace");
   await pressTool(tools,"Entities");
-  await transform(writer.page,tools,"rotate","ArrowLeft");
+  // They stand on it here, where the arrow keys walk and its ring is out of sight: a typed number turns it.
+  const facing = writer.page.getByLabel("Forge inspector", { exact: true }).locator('input[data-id="fg-spawn-yaw"]');
+  await facing.fill("-345", { timeout: 5000 });
+  await facing.press("Enter");
   await writer.page.waitForFunction(
     () => window.__forge.recipe().studio.entities?.[0]?.yaw === 15 && window.__nswpTest.state.forge.ready,
   );
