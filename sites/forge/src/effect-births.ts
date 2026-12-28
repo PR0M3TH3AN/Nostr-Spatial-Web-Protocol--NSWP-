@@ -28,6 +28,15 @@ export class Births {
   }
   /** Switched off: the next time it starts with a puff at once. */
   rest() { this.waited = this.style.layers.map(() => Infinity); }
+  /** Goes on where another left off, so an effect that is being changed neither stutters nor starts over. */
+  follow(old: Births) {
+    this.style.layers.forEach((_, i) => {
+      if (old.owed[i] === undefined) return;
+      this.owed[i] = old.owed[i];
+      this.waited[i] = old.waited[i];
+    });
+    return this;
+  }
   private due(at: number, dt: number, m: Moment) {
     const layer = this.style.layers[at];
     this.owed[at] += dt * layer.rate * m.amount;

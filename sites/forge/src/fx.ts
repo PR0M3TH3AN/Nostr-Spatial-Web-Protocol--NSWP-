@@ -13,7 +13,8 @@ import * as T from "three";
 import type { Blockout } from "./blockout.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Stickers } from "./decals.js";
-import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
+import { LocalReflection } from "./local-reflection.js";
+import { shimmer } from "./effect-haze.js";
 import { Particles, playTone, birthFraction, particleFade, particleScale, particleRangeSq } from "./particles.js";
 import { finish, wheel, wheelMaterial } from "./glazing.js";
 import { defaults, glazing, lighting, site, type Site, type Surface, type Effects } from "./fx-data.js";
@@ -595,33 +596,7 @@ export class Workshop {
   }
   // One narrow wisp refracts the room sample above the hottest flame. No framebuffer copy.
   private heat(point: T.Vector3) {
-    const m = new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      uniforms: { ...this.probe.uniforms, clock: this.time, shimmerGain: this.shimmerGain },
-      vertexShader: `varying vec3 eyeFX;varying vec2 st;
-    void main(){vec4 p=modelViewMatrix*vec4(0.,0.,0.,1.);
-    p.xy+=position.xy*length(modelViewMatrix[0].xyz);eyeFX=-p.xyz;st=uv;gl_Position=projectionMatrix*p;}`,
-      fragmentShader:
-        reflectionGLSL +
-        `
-    varying vec3 eyeFX;varying vec2 st;uniform float clock,shimmerGain;
-    void main(){
-     vec3 ray=-normalize(eyeFX);
-     ray.x+=.025*sin(32.*st.y-7.*clock+sin(st.x*12.));
-     vec3 c=vec3(.96,.69,.35);
-     vec3 bend=localReflection(-ray*length(eyeFX),vec3(0.),0.,c);
-     float mask=1.-smoothstep(.0,.25,dot(st-.5,st-.5));
-     gl_FragColor=vec4(bend,shimmerGain*mask*((roomReady||roomAuto)?.21:.03));
-     #include <tonemapping_fragment>
-     #include <colorspace_fragment>
-    }`,
-    });
-    m.forceSinglePass = true;
-    const plane = new T.Mesh(new T.PlaneGeometry(0.65, 1.25), m);
-    this.shimmer = plane;
-    plane.name = "forge-heat";
+    const plane = (this.shimmer = shimmer(this.probe, this.time, this.shimmerGain));
     plane.position.copy(point);
     plane.position.y += 1.02;
     this.root.add(plane);
