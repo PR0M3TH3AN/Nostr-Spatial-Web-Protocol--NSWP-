@@ -8,6 +8,8 @@ import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, 
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { isStepRow, STEP_DOWN, STEP_UP } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
+import { toolIcons, toolNames } from "./transform-toolbar.js";
+import { transformTools } from "./transform-handles.js";
 import type { Forge } from "./forge.js";
 
 export type ArmTool = keyof typeof toolPaths;
@@ -148,7 +150,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           icon(toolPaths[symbol], x + w / 2, y + 13, 20, color);
           text(label, x + w / 2, y + h - 10, 13.5, color, on ? 700 : 510, w - 4, true);
         } else if (symbol) {
-          const only = symbol === "Undo" || symbol === "Redo" || symbol === "Delete";
+          const only = symbol === "Undo" || symbol === "Redo" || symbol === "Delete" || symbol === "Worlds" || symbol === "Team";
           font(15, on ? 670 : 510);
           const tw = only ? 0 : Math.min(w - 40, g.measureText(label).width);
           // Reserve the full icon box, gap and both side insets before centering.
@@ -163,20 +165,22 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       icon(cube, 26, 29, 24, ink);
       let left = 46;
       const lengths: Partial<Record<ArmTool, number>> = {
-        Worlds: 98,
+        World: 76,
+        Studio: 76,
+        Worlds: 39,
         Undo: 39,
         Redo: 39,
         Delete: 39,
-        View: 110,
-        Tilt: 72,
-        Walk: 74,
-        Fit: 66,
-        XYZ: 72,
-        Comments: 120,
-        Team: 80,
-        HUD: 80,
-        Preview: 98,
-        Explore: 100,
+        View: 100,
+        Tilt: 66,
+        Walk: 68,
+        Fit: 60,
+        XYZ: 66,
+        Comments: 116,
+        Team: 39,
+        HUD: 66,
+        Preview: 94,
+        Explore: 92,
       };
       for (const [name, keys] of topGroups) {
         if (name === "Workspace") left = width - 19 - keys.reduce((n, key) => n + (lengths[key] ? lengths[key]! + 2 : 0), 0);
@@ -193,6 +197,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const on =
             key === "XYZ"
               ? f.showScale
+              : key === "World"
+                ? f.panel !== "studio"
               : key === "Tilt"
                 ? f.view.inclination > 0.5
                 : key === "Walk"
@@ -252,8 +258,15 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           optionX += w + 2;
         }
       }
-      if (deleting && !previewOpen) {
+      // Move, scale and rotate stand together, as beside the axes at a desk. None pressed: every widget shows.
+      const grips = previewOpen ? [] : transformTools.filter((t) => items.has("fg-grip-" + t));
+      if (grips.length) {
         const top = options.length ? 128 : 69;
+        panel(297, top, grips.length * 104 + 10, 51);
+        grips.forEach((t, i) => button("act:fg-grip-" + t, toolNames[t], 303 + i * 104, top + 6, 102, 39, !!items.get("fg-grip-" + t)!.on, toolIcons[t]));
+      }
+      if (deleting && !previewOpen) {
+        const top = (options.length ? 128 : 69) + (grips.length ? 59 : 0);
         font(16, 600);
         panel(297, top, Math.min(326, g.measureText(deleting).width + 58), 44);
         icon(toolPaths.Delete, 320, top + 22, 19, "#ff9d8f");
@@ -309,7 +322,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       };
       const ordinary = section.items.filter((i) => !i.id.startsWith("arm-"));
       const skip =
-        /^(forge-(undo|redo|delete|view|walk|fit|reference|bigger|smaller)|fg-(explore|release|free|align|trace|quick-.+|wrist-home))$/;
+        /^(forge-(undo|redo|delete|view|walk|fit|reference|bigger|smaller)|fg-(explore|release|free|align|trace|quick-.+|wrist-home|grip-.+|build-delete|lighting-delete))$/;
       const basic =
         /^(fg-(build-(wall|room|floor|path|select)|lighting-(light|select)|smooth|erode|sign|zones|spawn)|forge-(add|dig))$/;
       for (const i of ordinary) {
@@ -356,7 +369,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
-        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-(group-|garden|groves|wood-|fern-falls|ingredients|sow$|library-|pick|pose|pad-|ground)/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Surface":/^fg-(entrance|room-|join-|turn)/.test(k)
+        const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-(group-|garden|groves|wood-|fern-falls|ingredients|sow$|library-|pick|ground)/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Surface":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
                 k,

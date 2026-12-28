@@ -27,7 +27,7 @@ function menu() {
       row("fg-land-forest"),
       row("fg-land-river"),
       row("fg-width-up"),
-      row("fg-buildx-plus", () => !selected),
+      row("fg-size-w", () => !selected),
       row("fg-explore"),
     ),
   ];
@@ -72,7 +72,7 @@ it("an empty transform page stays hidden and an unrelated brush width stays out 
   expect(ids()).not.toContain("fg-wrist-position");
   select();
   press("fg-wrist-position");
-  expect(ids()).toContain("fg-buildx-plus");
+  expect(ids()).toContain("fg-size-w");
   editor.panel = "nature";
   press("fg-wrist-water");
   expect(ids()).toEqual(["fg-wrist-back", "fg-wrist-home", "fg-land-river", "fg-width-up"]);
