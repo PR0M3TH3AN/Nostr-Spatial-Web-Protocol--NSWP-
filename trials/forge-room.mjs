@@ -61,6 +61,8 @@ function propScene() {
   return Buffer.from(JSON.stringify(scene));
 }
 const item = physicsTrial && JSON.parse(readFileSync(join(NSWP, "sites/items/dart-blaster.event.json")));
+// Without its files the blaster is an empty frame that never fires, and the trial would only say so 25 seconds into its end.
+if (item && !existsSync(join(NSWP, "sites/grove/dist/items"))) throw new Error("Build the Grove too: the blaster's files are served from sites/grove/dist");
 if (item) relay.push(item);
 const browser = await pw.chromium.launch({
   channel: "chrome",
@@ -304,7 +306,10 @@ async function machineryTrial() {
     await need("Mouse steers the view again", () => b.ev(() => !!document.pointerLockElement));
     await aim(b, 3.8, 4.75, -8);
   }
-  await b.page.mouse.click(550, 350, { delay: 60 });
+  // Pressed where the mouse is: while it steers the view, a click somewhere else would turn the head first.
+  await b.page.mouse.down();
+  await b.page.waitForTimeout(60);
+  await b.page.mouse.up();
   await need("Guest shot breaks crate and raises lift on both screens", async () => {
     const [x, y] = await Promise.all([fx(a), fx(b)]);
     return !x.boxes[1] && !y.boxes[1] && x.lifts[0] > rest + 1 && y.lifts[0] > rest + 1;
