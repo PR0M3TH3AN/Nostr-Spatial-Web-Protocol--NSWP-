@@ -25,10 +25,11 @@ export const PACE = {
   share: .8,
   /**
    * So many records a day from this device, of whatever kind, and nothing by itself writes another: with the larger storage,
-   * and without. BitRelay takes 1,000 new records a day from an account, or 200, for all its apps and devices together. So two
-   * devices of theirs still leave room for a press on Save and for what they write elsewhere.
+   * and without. BitRelay takes 1,000 new records a day from an account, or 200, for all its apps and devices together. Of the
+   * 1,000 BitLogin itself keeps the last fifth free, by BitRelay's own count. Nobody does that for the 200: so three devices
+   * of theirs together stay below it.
    */
-  daily: 400, dailySmall: 80,
+  daily: 400, dailySmall: 60,
   /** Without the folder each version is many records: from half the day's on they go this far apart, so that they last. */
   versionRecords: 60 * MINUTE,
 } as const;

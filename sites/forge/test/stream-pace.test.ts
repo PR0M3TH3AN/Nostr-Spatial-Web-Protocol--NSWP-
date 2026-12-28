@@ -145,7 +145,7 @@ for (const [who, more, version, records, behind] of [["the larger storage", {}, 
     // Files have a day of their own, 180 of them.
     if (!version) expect(got.files).toBeLessThanOrEqual(144);
     // Without the folder a day of it lasts for hours, not for one.
-    expect(got.last).toBeGreaterThan(version ? 3 * 60 : 23 * 60);
+    expect(got.last).toBeGreaterThan(version ? 2 * 60 : 23 * 60);
     // Where nothing goes any more the line can say so, and the new day has it all.
     expect(got.until === undefined).toBe(!version);
     expect(got.after).toBe(got.all);

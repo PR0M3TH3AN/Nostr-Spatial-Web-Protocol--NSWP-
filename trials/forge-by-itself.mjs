@@ -6,10 +6,10 @@
 // there (`QUICK`). All else is the build as it is.
 //
 //   npm run -s build -w @nswp/core && node sites/forge/build.mjs
-//   BITLOGIN=<checkout> [ONLY=yes,no,out,phone,pages,closed] [SHOTS=<folder>] node --import tsx trials/forge-by-itself.mjs
+//   BITLOGIN=<checkout> [ONLY=yes,no,out,phone,bare,pages,closed] [SHOTS=<folder>] node --import tsx trials/forge-by-itself.mjs
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { answer, beforeFile, BITLOGIN, browser, byPhone, check, close, context, errors, failures, files, FORGE, goes, held, person, say, serveSite, strange, TYPES, until, watch, windowOf, windowsOf } from "./bitlogin-here.mjs";
+import { answer, beforeFile, BITLOGIN, browser, byPhone, check, close, context, ELSEWHERE, errors, failures, files, FORGE, goes, held, person, say, serveSite, strange, TYPES, until, watch, windowOf, windowsOf } from "./bitlogin-here.mjs";
 import { ROOT, SHOTS as ALL_SHOTS, siteRules } from "./lib.mjs";
 
 const DIST = join(ROOT, "sites", "forge", "dist"), SHOTS = join(ALL_SHOTS, "forge-by-itself");
@@ -25,6 +25,8 @@ const change = (text, what, by) => {
 const QUICK = { record: 2000, recordSmall: 4000, version: 20_000, versionQuiet: 60_000, gather: 1000, first: 3000, pause: 1500, within: 20_000 };
 const hooked = change(app, /groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
 const quick = change(hooked, /\{record:[\de.*]+,recordSmall:[^{}]+?share:[^{}]+?\}/, (all) => Object.entries(QUICK).reduce((t, [k, v]) => change(t, new RegExp(`\\b${k}:[\\de.*]+`), `${k}:${v}`), all));
+/** The same with a day of so few records. */
+const short = change(quick, /dailySmall:[\de.*]+/, "dailySmall:4");
 // The switch stands in a piece of its own, which the pages that load later share.
 const piece = readdirSync(DIST, { recursive: true }).filter((f) => f.endsWith(".js") && readFileSync(join(DIST, f), "utf8").includes("that this Forge can't read yet"));
 if (piece.length !== 1) { console.error(`forge-by-itself: the switch is in ${piece.length} files of this build`); process.exit(2); }
@@ -34,13 +36,13 @@ let open = true;
 serveSite((path) => {
   const file = normalize(join(DIST, path.endsWith("/") ? path + "index.html" : path));
   if (!file.startsWith(DIST + "/") || !existsSync(file)) return { status: 404, headers: {} };
-  return { status: 200, headers: { ...rules(path), "content-type": TYPES[extname(file)] ?? "application/octet-stream" }, body: path === "/app.js" ? (open ? quick : hooked) : open && path === "/" + piece[0] ? switched : readFileSync(file) };
+  return { status: 200, headers: { ...rules(path), "content-type": TYPES[extname(file)] ?? "application/octet-stream" }, body: path === "/app.js" ? (open === "short" ? short : open ? quick : hooked) : open && path === "/" + piece[0] ? switched : readFileSync(file) };
 });
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 
-const visit = async (ctx, who) => {
+const visit = async (ctx, who, at = FORGE) => {
   const p = watch(await ctx.newPage(), who);
-  await p.goto(FORGE + "/");
+  await p.goto(at + "/");
   await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
   const begin = p.getByRole("button", { name: /^(Start creating|Start new)$/ }).first();
   if (await begin.isVisible().catch(() => false)) await begin.click();
@@ -192,6 +194,36 @@ const parts = {
     const there = await until(() => lights(desk), (l) => l === upTo(1, 2), 60_000);
     check("phone: the other device opens it", there === upTo(1, 2), [there, await said(desk)]);
     await Promise.all([phone.close(), headset.close()]);
+  },
+  /** No folder to be had, and the day's records are used up: what the line says, on a desk and a phone. */
+  async bare() {
+    const ctx = await person();
+    open = "short";
+    const p = await visit(ctx, "bare", ELSEWHERE);
+    await signIn(ctx, p, async (win) => check("bare: no folder is spoken of", !(await win.locator("#own-folder").isVisible())));
+    await build(p, 1);
+    const ask = await until(() => said(p), (s) => s?.presses?.includes("by-itself"), 30_000);
+    say("     asked:", JSON.stringify(ask));
+    await press(p, "by-itself");
+    await until(() => said(p), (s) => ALL.test(s?.line ?? ""), 60_000);
+    say("     after the yes:", JSON.stringify(await said(p)), "· records", records());
+    for (let n = 2; n < 6; n++) { await build(p, n); await p.waitForTimeout(4000); }
+    const stood = records(), now = await said(p);
+    say("     the day is used up:", JSON.stringify(now), "· records", stood);
+    check("bare: the line says that it is kept here, and when it goes on", /kept on this device/i.test(now.line + " " + now.more) && /\d:\d\d/.test(now.line + now.more), now);
+    for (const [name, size] of [["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
+      await p.setViewportSize(size); await p.waitForTimeout(800);
+      const bar = p.getByLabel("Forge workspace").locator("button.kept");
+      if (await bar.isVisible()) await bar.click();
+      await p.waitForTimeout(500);
+      await p.screenshot({ path: join(SHOTS, `bare-${name}.png`) });
+    }
+    await build(p, 6); await p.waitForTimeout(8000);
+    check("bare: nothing more goes by itself", records() === stood, [stood, records()]);
+    await press(p, "save");
+    const got = await until(() => said(p), (s) => /^In your account|^All saved/.test(s?.line ?? ""), 60_000);
+    check("bare: a press on Save goes all the same", /^In your account|^All saved/.test(got?.line ?? "") && records() > stood, [got, records()]);
+    await ctx.close();
   },
   /** One browser, two pages with the same world, and both build. */
   async pages() {

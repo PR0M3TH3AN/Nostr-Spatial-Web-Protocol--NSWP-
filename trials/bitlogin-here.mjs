@@ -20,6 +20,8 @@ const BL = process.env.BITLOGIN ?? "";
 const PAGES = join(BL, "packages", "demo", "dist");
 export const FILES = "https://files.example";
 export const FORGE = "https://forge.bitblocks.network";
+/** The same site at an address that may have no folder of its own. */
+export const ELSEWHERE = "https://forge.example";
 /** What is missing of it, in words, or nothing. */
 export const missing = !BL || !existsSync(join(PAGES, "connect", "index.html")) ? "BITLOGIN: a BitLogin checkout with `npm run build:demo` done" : "";
 if (missing) {
@@ -107,7 +109,7 @@ export const serveSite = (f) => { site = f; };
 const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
   const host = (req.headers.host ?? "").split(":")[0], { pathname } = new URL(req.url, "https://x");
   const give = (status, headers, body) => res.writeHead(status, headers).end(req.method === "HEAD" ? undefined : body);
-  if (host === new URL(FORGE).hostname) {
+  if (host === new URL(FORGE).hostname || host === new URL(ELSEWHERE).hostname) {
     const { status, headers, body } = site(pathname);
     return give(status, headers, body);
   }
