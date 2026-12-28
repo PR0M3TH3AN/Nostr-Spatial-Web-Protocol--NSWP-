@@ -1,4 +1,5 @@
 import type * as T from "three";
+import { holdUntilWarm } from "nswp-sdk/three";
 
 type Program = { isReady?: () => boolean; getUniforms?: () => unknown };
 type Drawn = T.Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean; instanceColor?: unknown };
@@ -6,6 +7,25 @@ type Drawn = T.Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean; inst
 export const SHADERS_WITHIN = 3000;
 /** How long the page works on them before it lets a picture through. A single shader can take longer. */
 const SLICE = 8;
+
+/**
+ * What may have no corner at all in most worlds, and a large shader all the same: the pieces on the walls of rooms, the walls traced
+ * by hand. Its shader is left out while that is so. Such a thing calls `shaped` whenever it has been filled. Only for a thing that
+ * does: what else is empty on arrival has its shader made beforehand, as ever. The number drawn is no sign: that can be none for now.
+ */
+const mayStayEmpty = new WeakMap<T.Object3D, "ready" | "left out">();
+export function emptyAtFirst<M extends T.Mesh>(mesh: M): M { mayStayEmpty.set(mesh, "ready"); return mesh; }
+function leaveOut(mesh: T.Mesh) {
+  if (!mayStayEmpty.has(mesh) || mesh.geometry.getAttribute("position")?.count) return false;
+  mayStayEmpty.set(mesh, "left out");
+  return true;
+}
+/** It has its first corners: it shows as soon as its shader is made, between pictures. */
+export function shaped(mesh: T.Mesh, hold: (o: T.Object3D) => void = holdUntilWarm) {
+  if (mayStayEmpty.get(mesh) !== "left out" || !mesh.geometry.getAttribute("position")?.count) return;
+  mayStayEmpty.set(mesh, "ready");
+  hold(mesh);
+}
 
 /**
  * Make the shaders of a world that is in place but not on show yet, one after another with pictures between, so that its
@@ -19,7 +39,7 @@ export async function firstShaders(renderer: T.WebGLRenderer, world: T.Object3D,
   // three makes another shader for the same material on another kind of thing.
   world.traverse((o) => {
     const m = o as Drawn, material = m.material;
-    if (material && !Array.isArray(material))
+    if (material && !Array.isArray(material) && !leaveOut(m))
       kinds.set([material.uuid, o.type, !!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry?.attributes ?? {})].join(), m);
   });
   const programs = new Set<Program>();
@@ -76,7 +96,7 @@ export function* warmLights(renderer: T.WebGLRenderer, world: T.Object3D, camera
   const kinds = new Map<string, Drawn>();
   world.traverse((o) => {
     const m = o as Drawn, material = m.material;
-    if (material && !Array.isArray(material) && (material as T.Material & { lights?: boolean }).type !== "MeshBasicMaterial")
+    if (material && !Array.isArray(material) && (material as T.Material & { lights?: boolean }).type !== "MeshBasicMaterial" && !leaveOut(m))
       kinds.set([material.uuid, o.type, !!m.isInstancedMesh, !!m.instanceColor, !!m.isSkinnedMesh, m.receiveShadow, Object.keys(m.geometry?.attributes ?? {})].join(), m);
   });
   yield;
