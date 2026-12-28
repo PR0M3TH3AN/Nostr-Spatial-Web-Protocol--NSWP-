@@ -105,7 +105,7 @@ function made(more: Partial<Here> = {}) {
         a.sends.push(["version", cut]);
         a.goes?.("version");
         a.going = true;
-        setTimeout(() => { a.inVersion = Math.max(a.inVersion, n); a.held = Math.max(a.held, n); a.going = false; s.saved(world, cut); }, 4000);
+        setTimeout(() => { a.inVersion = Math.max(a.inVersion, n); a.held = Math.max(a.held, n); s.saved(world, cut); a.going = false; }, 4000);
         return true;
       },
       holds: async () => a.holds, store: a.store, key: () => "by-itself", told: () => {},
@@ -271,6 +271,18 @@ test("another device wrote over the record in the same moment: it is seen, and o
   expect(records(a.sends)).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(20 * MIN);
   expect(records(a.sends)).toHaveLength(2);
+  s.stop();
+});
+test("built while a version was on its way: it goes afterwards, with no other stroke needed", async () => {
+  const { a, page } = made(), s = page();
+  a.n = 1;
+  s.opened(world, [], false);
+  s.changed(world);
+  await vi.advanceTimersByTimeAsync(PACE.first + 1000);
+  expect([a.sends.length, a.going]).toEqual([1, true]);
+  a.n++, s.changed(world);
+  await vi.advanceTimersByTimeAsync(2 * MIN);
+  expect(a.held).toBe(2);
   s.stop();
 });
 test("leaving in the middle of it: the newest is there, and the pause after it sends nothing twice", async () => {

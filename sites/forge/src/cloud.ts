@@ -1658,7 +1658,8 @@ export class Cloud {
     const data = await packEdits(on, left), { upTo } = readSlotHead(data), mine = new Set(edits.map((e) => e.n)), said = { length: data.length, fits: fitsInSave(data), upTo, others: left.some((e) => !mine.has(e.n)) };
     // All of it is there already, as after an answer that got lost.
     const there = had?.on === on && covers(had.upTo, upTo) && covers(upTo, had.upTo) && had.edits.length === left.length;
-    if (said.fits && !there) await this.put(editsSlot(world), data);
+    // The version has them all: nothing has to be written for that.
+    if (said.fits && !there && left.length) await this.put(editsSlot(world), data);
     return said;
   }
   /**

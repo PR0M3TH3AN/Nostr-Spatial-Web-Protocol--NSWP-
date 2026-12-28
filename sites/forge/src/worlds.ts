@@ -860,7 +860,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
     const lacks = it && lacksOf(it), mine = byItself(), says = mine && saver.says(mine.world), here = active?.world ?? "";
     // Without the folder a first save is theirs to press, and the line asks for it.
-    const signs = streamed.open && held && !!active, stop: Stop | undefined = signs ? { is: "sign-in" } : stops.get(here) ?? (says?.until && !says.all ? { is: "later", at: says.until } : undefined);
+    const signs = streamed.open && held && !!active, stop: Stop | undefined = signs ? { is: "sign-in" } : stops.get(here) ?? (says?.until && !says.all ? { is: "today", at: says.until } : undefined);
     const self = signs ? { waits: true, stop } : mine && (mine.folder || !mine.unsaved) ? { waits: !says!.all, at: says!.at, keep: mine.folder && !!active, stop } : undefined, ask = self ? undefined : askable();
     return standing({
       ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: !arrived.show ? "waits" as const : f.playing ? "walking" as const : "opens" as const } : {}), ...(joinedNow() ? { joined: true } : {}),

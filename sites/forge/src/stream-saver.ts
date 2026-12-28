@@ -130,6 +130,8 @@ export class Saver {
     const h = this.doors.here();
     // Somebody has to press or choose first, or builds with others: it is looked at again.
     if (!h) { this.timer = setTimeout(() => this.plan(), 60_000); return; }
+    // A version is on its way: what was built meanwhile, or what it already has, is looked at once it has arrived.
+    if (h.going) { this.timer = setTimeout(() => this.plan(), SOON); return; }
     const now = Date.now(), next = this.next(h, now), at = Math.min(next?.at ?? Infinity, this.again?.world === h.world ? this.again.at : Infinity);
     if (at === Infinity) return;
     this.timer = setTimeout(() => void this.turn(), Math.min(60_000, Math.max(soon ?? 0, at - now, 0)));

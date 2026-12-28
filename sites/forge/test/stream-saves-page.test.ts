@@ -204,6 +204,30 @@ test("the folder doesn't answer: kept on this device, and the next visit sends i
   await shows(await elsewhere(), [1, 2], name);
 }, 90_000);
 
+test("closed while its file was on its way: the next visit sends it, and then says that all of it is saved", async () => {
+  // Opened before the file has arrived there, and after it.
+  for (const first of [true, false]) {
+    small.raw.clear(); large.raw.clear(); account.reset(); folder.reset(); folder.yes = true;
+    folder.instead = (what) => (what.startsWith("put:") ? { is: "unknown" } : undefined);
+    const page = await visit();
+    await draw(page, hills(1));
+    await draw(page, hills(1, 2));
+    expect(await page.until(() => said(page).line === "Kept on this device"), JSON.stringify([said(page), page.warned])).toBe(true);
+    const name = named();
+    await close();
+    if (!first) folder.instead = () => undefined;
+    const next = await visit();
+    if (!first) expect(await next.until(() => folder.puts.length === 1, 20_000), next.line()).toBe(true);
+    await shows(next, [1, 2], name);
+    folder.instead = () => undefined;
+    if (first) next.online();
+    expect(await next.until(() => folder.puts.length === 1, 20_000), next.line()).toBe(true);
+    expect(await next.until(() => /^All saved/.test(said(next).line), 5000), JSON.stringify([first, said(next), Object.fromEntries([...small.raw].filter(([k]) => String(k).endsWith("by-itself")))])).toBe(true);
+    expect(folder.puts.length).toBe(1);
+    await close();
+  }
+}, 120_000);
+
 test("the day's files are used up: it says when it goes on", async () => {
   folder.instead = (what) => (what.startsWith("put:") ? { is: "refused", why: "too-many-today", after: 7200 } : undefined);
   const page = await visit();

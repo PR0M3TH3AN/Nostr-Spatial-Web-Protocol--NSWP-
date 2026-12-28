@@ -45,7 +45,7 @@ const visit = async (ctx, who, at = FORGE) => {
   await p.goto(at + "/");
   await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
   const begin = p.getByRole("button", { name: /^(Start creating|Start new)$/ }).first();
-  if (await begin.isVisible().catch(() => false)) await begin.click();
+  await begin.click({ timeout: 2500 }).catch(() => {});
   return p;
 };
 const said = (p) => p.evaluate(() => { const s = window.__forge.theForge().keeping.said(); return s && { name: s.name, line: s.line, more: s.more, presses: s.presses }; });
@@ -71,6 +71,8 @@ const signIn = async (ctx, p, atCard = async () => {}) => {
 };
 const ALL = /^All saved/;
 const saved = (p, ms = 60_000) => until(() => said(p), (s) => ALL.test(s?.line ?? ""), ms);
+/** What the page keeps on this device about saving by itself. */
+const notes = (p) => p.evaluate(() => Date.now() + " " + Object.entries(localStorage).filter(([k]) => /by-itself|unsent|filed|made-itself|last$/.test(k)).map(([k, v]) => k.split(":").at(-1) + "=" + v.slice(0, 700)).join("\n"));
 /** What went to the relays under the person's names for a save. */
 const records = () => [...held.values()].filter((e) => e.kind === 37304).length;
 /** Opens the world from My Worlds, as on another device. */
@@ -154,7 +156,8 @@ const parts = {
     const gone = await until(async () => !(await signedIn(p)), Boolean, 60_000);
     say("     after signing out the line is", JSON.stringify(await said(p)));
     check("out: the Forge knows", gone === true, await said(p));
-    check("out: everything built is still on the screen", (await lights(p)) === upTo(1, 2), await lights(p));
+    await p.waitForTimeout(3000);
+    check("out: a guest is not shown the account's world", (await lights(p)) === "", await lights(p));
     go(); beforeFile();
     await p.waitForTimeout(3000);
     await p.screenshot({ path: join(SHOTS, "out-after.png") });
@@ -210,6 +213,7 @@ const parts = {
     for (let n = 2; n < 6; n++) { await build(p, n); await p.waitForTimeout(4000); }
     const stood = records(), now = await said(p);
     say("     the day is used up:", JSON.stringify(now), "· records", stood);
+    check("bare: in words of its own", now.line === "Kept on this device" && /^Today's automatic saves are used up\. They go on at .+\. Save still works\.$/.test(now.more), now);
     check("bare: the line says that it is kept here, and when it goes on", /kept on this device/i.test(now.line + " " + now.more) && /\d:\d\d/.test(now.line + now.more), now);
     for (const [name, size] of [["desk", { width: 1280, height: 800 }], ["phone", { width: 390, height: 844 }]]) {
       await p.setViewportSize(size); await p.waitForTimeout(800);
@@ -260,7 +264,8 @@ const parts = {
     if (await go.isVisible().catch(() => false)) await go.click();
     else await openFirst(b);
     check("closed: the next visit has every stroke", (await until(() => lights(b), (l) => l === upTo(1, 2), 60_000)) === upTo(1, 2), await said(b));
-    const got = await saved(b, 90_000);
+    const got = await saved(b, 40_000);
+    if (!ALL.test(got?.line ?? "")) say("     what the page notes:", await notes(b));
     check("closed: and it goes up by itself, once", ALL.test(got?.line ?? "") && files.uploads === 1, [got, files.uploads]);
     // The next small change, and the page closed right after it was built.
     await build(b, 3);
