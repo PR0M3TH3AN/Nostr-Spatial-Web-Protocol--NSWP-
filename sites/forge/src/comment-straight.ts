@@ -3,8 +3,8 @@
 // and the note on this device of what was sent, so that nothing is offered twice after a reload.
 //
 // Nothing here sends by itself: `press` and `leave` run from a press alone.
-import { COMMENT_NOT_GONE, isCommentSession, type CommentBuild, type CommentStanding } from "@nswp/core";
-import { COMMENT_CHOICE_SAYS as SAYS, createCommentChoice, type CommentChoice, type CommentResult } from "nswp-sdk/comments";
+import { COMMENT_NOT_GONE, isCommentSession, SESSION_KINDS, type CommentBuild, type CommentStanding } from "@nswp/core";
+import { COMMENT_CHOICE_SAYS as SAYS, commentWent, createCommentChoice, type CommentChoice, type CommentResult, type CommentWent } from "nswp-sdk/comments";
 import { outOfVr, worldSigner } from "nswp-sdk/three";
 import type { Controls, UiAction } from "nswp-sdk/ui";
 import { COMMENT_CHOICE, commentStandingSaid } from "../../../packages/sdk/src/comment-choice.js";
@@ -36,7 +36,11 @@ const BUSY_MS = 2000;
 const KEY = "comment-went";
 
 /** What is written down of one comment. `as`: the id it goes under, once the person chose to send it again. */
-interface Went { name?: string; off?: true; as?: string; given?: true; /** The session's handle. */ to?: string }
+interface Went extends Partial<CommentWent> { as?: string; given?: true; /** The session's handle. */ to?: string }
+/** Where one stands, and why: the kit's sentence needs both. */
+type Stands = Pick<CommentStanding, "step" | "why" | "until" | "kept">;
+const sentence = ({ step, ...about }: Stands, w: Went, quiet = false) =>
+  commentStandingSaid(step, { name: w.name!, ...(w.kind ? { kind: w.kind } : {}), ...(w.computer ? { computer: w.computer } : {}), ...(w.off ? { off: true as const } : {}) }, quiet, about);
 type Shelf = Pick<Storage, "getItem" | "setItem">;
 
 export interface StraightHost {
@@ -91,7 +95,7 @@ export class Straight {
   private phoneSaid = false;
   /** The last thing said of a comment that hasn't gone. */
   private note?: { of: string; line: string };
-  private readonly stands = new Map<string, CommentStanding["step"]>();
+  private readonly stands = new Map<string, Stands>();
   /** Comments whose computer still has a moment to answer. */
   private readonly early = new Map<string, ReturnType<typeof setTimeout>>();
   private named?: string;
@@ -154,8 +158,9 @@ export class Straight {
       const all: unknown = JSON.parse(this.host.store.getItem(this.host.prefix() + KEY) ?? "{}");
       return new Map(Object.entries(all && typeof all === "object" ? (all as Record<string, Went | null>) : {}).flatMap(([of, w]) => {
         if (!validId(of) || !w || typeof w !== "object") return [];
-        const name = typeof w.name === "string" ? w.name.slice(0, 40) : undefined;
-        return [[of, { ...(name ? { name } : {}), ...(w.off === true ? { off: true as const } : {}), ...(typeof w.as === "string" && validId(w.as) ? { as: w.as } : {}), ...(name && w.given === true ? { given: true as const } : {}), ...(name && isCommentSession(w.to) ? { to: w.to } : {}) }]];
+        const name = typeof w.name === "string" ? w.name.slice(0, 40) : undefined, kind = SESSION_KINDS.find((k) => k === w.kind);
+        const computer = typeof w.computer === "string" ? w.computer.slice(0, 80) : undefined;
+        return [[of, { ...(name ? { name } : {}), ...(name && kind ? { kind } : {}), ...(name && computer ? { computer } : {}), ...(w.off === true ? { off: true as const } : {}), ...(typeof w.as === "string" && validId(w.as) ? { as: w.as } : {}), ...(name && w.given === true ? { given: true as const } : {}), ...(name && isCommentSession(w.to) ? { to: w.to } : {}) }]];
       }));
     } catch { return new Map(); }
   }
@@ -181,15 +186,15 @@ export class Straight {
   arrived(of: string, name: string) {
     const { as, to } = this.went.get(of) ?? {};
     this.write(of, { ...(as ? { as } : {}), ...(to ? { to } : {}), name, given: true });
-    this.stands.set(of, "given");
+    this.stands.set(of, { step: "given" });
   }
   /** Nobody can say whether it arrived: the person looks at the chat, and may then send it anew. */
-  unsure(c?: Comment) { return this.has(c) && this.stands.get(c!.id) === "unsure"; }
+  unsure(c?: Comment) { return this.has(c) && this.stands.get(c!.id)?.step === "unsure"; }
   /** What became of it, or why it hasn't gone. */
   said(c?: Comment): string {
     if (!c) return "";
     const w = this.went.get(c.id);
-    if (w?.name) return commentStandingSaid(w.given ? "given" : this.stands.get(c.id) ?? "sent", { name: w.name, ...(w.off ? { off: true as const } : {}) }, !this.early.has(c.id));
+    if (w?.name) return sentence(w.given ? { step: "given" } : this.stands.get(c.id) ?? { step: "sent" }, w, !this.early.has(c.id));
     return this.note?.of === c.id ? this.note.line : "";
   }
   private tell(of: string, line: string) {
@@ -205,17 +210,20 @@ export class Straight {
     for (const one of (await this.choice.standing([...open.keys(), ...(invited ? [invited.as] : [])].slice(-20))) ?? []) {
       if (this.host.prefix() !== prefix) return;
       const asked = open.get(one.id);
-      if (asked) this.stood(asked.of, one.step, false, asked.w);
+      if (asked) this.stood(asked.of, one, false, asked.w);
       // Left out, it is a no: another BitLogin, or its computer couldn't use it.
       if (invited && invited === this.invited && one.id === invited.as) this.host.leave?.(invited.of, one.step, one.build === true);
     }
   }
   /** `was`: what it stood as when it was asked about. Another tab may have heard, and noted, the same already. */
-  private stood(of: string, step: CommentStanding["step"], pressed = false, was?: Went) {
+  private stood(of: string, { step, why, until, kept }: Stands, pressed = false, was?: Went) {
     const now = this.went.get(of), w = now?.name ? now : was;
     if (!w?.name) return;
-    const before = this.stands.get(of), line = commentStandingSaid(step, { name: w.name, ...(w.off ? { off: true as const } : {}) });
-    this.stands.set(of, step);
+    // It can wait on for another reason, and that is news as well.
+    const stands: Stands = { step, ...(why ? { why } : {}), ...(until ? { until } : {}), ...(kept ? { kept } : {}) };
+    const before = this.stands.get(of), line = sentence(stands, w);
+    const news = before?.step !== step || before.why !== why || before.until !== until || before.kept !== kept;
+    this.stands.set(of, stands);
     if (step !== "sent") this.settled(of);
     if (step === "given") this.write(of, { ...w, given: true });
     else if (COMMENT_NOT_GONE.includes(step)) {
@@ -227,7 +235,7 @@ export class Straight {
       void this.choice.look();
     }
     // Found so after a reload, only what is new to them is said: that it arrived, or that it didn't.
-    if (pressed || (before !== step && step !== "sent" && (before !== undefined || step === "given" || COMMENT_NOT_GONE.includes(step)))) this.host.say(line);
+    if (pressed || (news && step !== "sent" && (before !== undefined || step === "given" || COMMENT_NOT_GONE.includes(step)))) this.host.say(line);
     this.host.refresh();
     if (this.yes?.c.id === of) void this.tend();
   }
@@ -287,7 +295,7 @@ export class Straight {
     // The comment itself didn't arrive, and its card says why; or they aren't allowed any more.
     if (!w?.name || w.to !== yes.to) return this.drop();
     if (state === "ask") return this.drop(SAYS.notAllowed);
-    if ((!w.given && this.stands.get(yes.c.id) !== "unsure") || state !== "ready") {
+    if ((!w.given && this.stands.get(yes.c.id)?.step !== "unsure") || state !== "ready") {
       this.wait(ASK_MS);
       return ask ? this.follow() : undefined;
     }
@@ -363,16 +371,16 @@ export class Straight {
     this.turn();
     this.note = undefined;
     this.stands.delete(c.id);
-    this.write(c.id, { ...(as ? { as } : {}), name: to.name, ...(to.off ? { off: true as const } : {}), to: to.id });
+    this.write(c.id, { ...(as ? { as } : {}), ...commentWent(to), to: to.id });
     if (sent.step === "sent" && !to.off) {
       this.settled(c.id);
       this.early.set(c.id, setTimeout(() => {
         this.early.delete(c.id);
-        if (this.stands.get(c.id) === "sent" && this.host.prefix() === prefix) this.host.say(SAYS.quiet);
+        if (this.stands.get(c.id)?.step === "sent" && this.host.prefix() === prefix) this.host.say(SAYS.quiet);
         this.host.refresh();
       }, COMMENT_CHOICE.quietMs));
     }
-    this.stood(c.id, sent.step, true);
+    this.stood(c.id, { ...sent, step: sent.step }, true);
   }
   /** They looked at the chat and it isn't there: a new id, and they still press Send. */
   again(c?: Comment) {
