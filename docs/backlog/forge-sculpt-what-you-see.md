@@ -3,6 +3,8 @@
 - **Asked:** 2026-12-28, by the owner: "Can we make sure that if the user is in editor and the world is really small, that the terrain being edited is
   only the resolution that the player is seeing in editor. Like erode should only change at the scale that the user can see. Not super fine
   detail terrain being edited that the user would need to zoom allthe way in to player scale to see. This way there are no surprises while editing."
+  And right after: "As the designer refining the level they should need to zoom in and get closer and closer to player scale to get more
+  detail. This also should make terrain sculpture faster and easier for the designer to manage their details and efforts"
 - **State:** next for the Forge session. Step 1 needs no new format; step 2 is read one release before it is written (world format 46).
 - **Who:** the Forge session; the orchestrator joins and tests.
 - **Related:** [Sculpting from islands to footsteps](../plans/forge-terrain-scales.md), [forge-sculpting-at-a-real-pace](forge-sculpting-at-a-real-pace.md).
@@ -35,8 +37,19 @@ keeps that until the stroke is over, also if the view moves.
 | Bare earth and rock painted by Erode | Only where the picture shows wear |
 | Level, tunnels and caves | Exact, always. Flat has to be flat underfoot |
 
-- The menu row that says "Auto · 25 cm detail" reads **Detail · What you see (2 m)**. One press: **Detail · Finest (25 cm)**. It is there for Erode and
-  Smooth too, on every map.
+## Zoom is the detail setting
+
+A level is made from large to small: the ridges from above, then a slope, then a bank, at last a stair at one's own size. Each step closer gives finer
+detail, and nothing else does.
+
+- **No setting for detail.** The row "Auto · 25 cm detail" and its choices Landscape and Detail go. In their place stands a line that can't be pressed:
+  **Detail 2 m · Zoom in for finer**; at one's own size **Detail 25 cm**.
+- **The brush keeps its size in the hand.** Today it keeps its size in meters, so on zooming in it covers the whole table and has to be made smaller by hand
+  each time. While the world is pinched larger or smaller, the brush's width and height go with it, and its label shows the new meters. Only for the
+  brushes that shape the ground: a road, a river and a wood keep their width in meters.
+- **Coming back out loses nothing.** Raise a whole ridge from above, and the stair cut into it rises with it, unchanged. So one can go back
+  to the large shape at any time.
+- **A wide brush at one's own size** keeps the coarser spacing wide brushes have today, for speed.
 - The ring on the ground shows nothing new. Nothing asks and nothing warns.
 - Strokes that are saved already stay exactly as they are.
 - An agent says how fine it wants to work; without a word it gets what suits the brush's width.
@@ -53,4 +66,6 @@ keeps that until the stroke is over, also if the view moves.
 - For each brush and three zooms, the change drawn on letting go and the change found on foot differ by at most 5 % of the brush's height.
 - A stair cut by hand survives a Smooth from the overview.
 - Undo gives back the same bytes; two people in a room get the same ground.
-- A stroke is no slower than before, at a desk and in a headset.
+- A stroke from the overview is clearly faster than before, and none is slower, at a desk and in a headset.
+- Pinching in and out again brings the brush back to the size it had, without small losses.
+- Tried by a person in a Quest: a ridge, then a slope on it, then a ditch, then a stair, without opening the menu for the brush's size.
