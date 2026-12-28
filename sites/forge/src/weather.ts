@@ -132,7 +132,10 @@ export class Weather {
         kit.controls.theme.motion,b.terrainRevision+"/"+b.structureRevision);
     }
     const { x, y, z } = kit.head;
-    if (w && !hidden && (this.wait -= dt) <= 0) {
+    // The visitor can cross a doorway while the weather signal is off.
+    // Skip idle probes and sample the new location on the first active frame.
+    if (!w || hidden || (!w.amount && !w.fog)) this.wait = 0;
+    else if ((this.wait -= dt) <= 0) {
       this.wait = 0.19;
       const roof = b.soil?.(x * 1000, z * 1000) ?? NaN;
       this.sheltered = roof > (y + offset + 0.35) * 1000 || !b.clear(x, y + offset, z, 20);
