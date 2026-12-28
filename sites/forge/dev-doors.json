@@ -1,0 +1,57 @@
+{
+  "halls": [
+    { "id": "worlds", "name": "Our worlds", "color": "#8fe04c" },
+    { "id": "rooms", "name": "Rooms and models", "color": "#46e06a" },
+    { "id": "lands", "name": "Landscapes and weather", "color": "#2fe39a" },
+    { "id": "tests", "name": "Games and tests", "color": "#2bdcc4" },
+    { "id": "works", "name": "In the works", "color": "#3cc6e8" }
+  ],
+  "groups": { "Rooms": "rooms", "Models": "rooms", "Landscapes": "lands", "Weather": "lands", "Games": "tests", "Tests": "tests" },
+  "lines": {
+    "tidekeeper": "A painted harbor compass you can turn around",
+    "furniture": "42 pieces from the pub, cabin, bunker and village, to turn and compare",
+    "surfaces": "Wood, stone, lacquered oak and skin, made to be seen from close by",
+    "daylight": "One room in morning and afternoon light",
+    "grass": "Flowers, reeds and a bare bank, planted thin and thick",
+    "landforms": "A table of land you can lift and carve with your hands",
+    "layers": "New mountains around a forest, river and house that stay put",
+    "camp": "A small camp with a fire to light and seats to place",
+    "weather": "Rain, snow, fog and clouds, one after another",
+    "ferry": "A timber loft by the water and a mountain shelter",
+    "pump-house": "A machine house whose lights and switches work",
+    "pump-dusk": "The same machine house in the evening, lit by its lamps",
+    "split-falls": "Streams that fall over layers of rock",
+    "fern-falls": "A waterfall among ferns, to look at from close by",
+    "woodland-dive": "A dive under water, with air and depth to watch",
+    "lantern-tarn": "A mountain lake, 640 meters across",
+    "highlands": "A path along a lake and through a tunnel",
+    "bellwater": "Falls and village fires in the snow",
+    "bellwater640": "The whole valley, 640 meters across, with a road to the watchtower",
+    "palmbay640-2": "A warm coast with a river, a lake and rolling waves",
+    "crowded-1": "Trees, ridges and houses packed close, to see how much a headset can draw"
+  },
+  "doors": [
+    { "id": "gallery", "hall": "worlds", "world": "gallery", "name": "The Gallery", "line": "Sculptures made in code, turning on their plinths" },
+    { "id": "grove", "hall": "worlds", "world": "grove", "name": "The Grove", "line": "A place to sit and talk under lantern trees" },
+    { "id": "tour", "hall": "worlds", "world": "tour", "name": "The Tour", "line": "Five stops that teach looking, moving and doors" },
+    { "id": "arcade", "hall": "worlds", "world": "arcade", "name": "The Arcade", "line": "Catch twelve drifting lanterns before time runs out" },
+    { "id": "observatory", "hall": "worlds", "world": "observatory", "name": "The Observatory", "line": "A terrace under a ringed planet, for watching the sky" },
+    { "id": "workshop", "hall": "worlds", "world": "workshop", "name": "The Workshop", "line": "Every part our worlds are built from, with its name" },
+    { "id": "cathedral", "hall": "worlds", "world": "cathedral", "name": "The Cathedral", "line": "Black glass trees, falling snow and a choir" },
+    { "id": "library", "hall": "worlds", "world": "library", "name": "The Library", "line": "A world with eight short notes to read" },
+    { "id": "foundry", "hall": "worlds", "world": "foundry", "name": "The Foundry", "line": "A world made in Godot, with the same doors and menu" },
+    { "id": "starter", "hall": "worlds", "world": "starter", "name": "The Starter Home", "line": "What a new world looks like on its first day" },
+    { "id": "playground", "hall": "worlds", "url": "https://playground.bitblocks.network/", "name": "The Playground", "line": "Characters to talk to, a wave yard and a choir loft" },
+    { "id": "forge", "hall": "worlds", "path": "/?tour=return", "picture": "forge", "name": "The Forge", "line": "Shape land, build rooms and save your own worlds" },
+    { "id": "cyberspace", "hall": "worlds", "world": "main", "name": "Cyberspace", "line": "The hall of doors to worlds that anyone has made" },
+    { "id": "combatrig", "hall": "worlds", "url": "https://www.combatrig.net/", "name": "COMBATRIG", "line": "Pick a contract in the hangar and drive a battle rig" },
+
+    { "id": "empty-room", "hall": "tests", "path": "/empty-room/?tour=empty-room", "name": "Empty room", "line": "A two-minute graphics test with one small cube" },
+    { "id": "meter-check", "hall": "tests", "url": "https://workshop.bitblocks.network/meter-check/", "name": "Meter check", "line": "Can a headset report send itself? Starts only from the laptop's own link" },
+    { "id": "speed-bellwater", "hall": "tests", "path": "/?example=stress640", "picture": "bellwater640", "name": "Bellwater speed test", "line": "Nine views of falls, village and road, timed" },
+    { "id": "speed-palmbay", "hall": "tests", "path": "/?example=palmbay640", "picture": "palmbay640-2", "name": "Palm Bay speed test", "line": "Twelve views from the surf to the summit, timed" },
+
+    { "id": "preview-site", "hall": "works", "url": "https://nswp-forge-preview.vercel.app/", "name": "Next for the Forge", "line": "New rooms, models and ground materials to try early" },
+    { "id": "pump-together", "hall": "works", "path": "/?example=pump-dusk", "picture": "pump-dusk", "name": "Pump House for two", "line": "Open the gate and start the pump with a teammate" }
+  ]
+}

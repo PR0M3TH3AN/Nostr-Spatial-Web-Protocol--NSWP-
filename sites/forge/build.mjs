@@ -1,5 +1,6 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
 import { pageRules } from "./page-rules.mjs";
+import { devHeaders, devPage } from "./dev-page.mjs";
 import { encodeNaddr, ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { splitFalls } from "./split-falls.mjs";
@@ -320,6 +321,7 @@ headers.push({source:"/item-box\\.html", headers:[
   {key:"X-Content-Type-Options",value:"nosniff"}
 ]});
 headers.push({ source: "/empty-room/(.*)", headers: under(rules.emptyRoom) });
+headers.push(devHeaders(headers[0]));
 // Vercel rejects a noncapturing group at the start of a path segment.
 if (world.items === "allowed") {
   headers.push({ source: "/", headers: carried }, { source: "/index\\.html", headers: carried });
@@ -436,12 +438,13 @@ if (!process.argv.includes("--before-pictures")) {
   mkdirSync(join(out, ".well-known"));
   writeFileSync(join(out, ".well-known/nswp.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
+if (!shooting) await devPage({ dir, root, out, common, sites: config, world, tour });
 // Kept for good, by name: a missing file is under none of these (kept-for-good.mjs). After the rule for everything, which
 // says to ask each time: the later one of two holds.
-headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK));
+headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK), ...keepForGood(out, "dev/chunks", CHUNK));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
-writeFileSync(html, stampPage(readFileSync(html, "utf8"), KIT_VERSION, headers));
+for (const page of shooting ? [html] : [html, join(out, "dev/index.html")]) writeFileSync(page, stampPage(readFileSync(page, "utf8"), KIT_VERSION, headers));
 stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);
 }
