@@ -614,3 +614,20 @@ it.each(["tree", "grove"])("rejects a spawn inside a %s and recovers at a clear 
   expect(move).toHaveBeenCalledWith(expect.any(Function), [firstFree.x/1000, firstFree.z/1000], 0, expect.any(Object));
   expect(f.canStand(firstFree.x/1000, firstFree.z/1000)).toBe(true);
 });
+
+it.each([false, true])("holds artificial steps through initial shader preparation (streamed %s)", async streamed => {
+  const { f } = await fixture(true);
+  f.published = true;
+  const covered = vi.fn(() => true);
+  if (streamed) Object.assign(f, { stream: { covered } });
+  Object.assign(f, { built: false, opening: true });
+  expect(f.canStand(0, 4)).toBe(false);
+  Object.assign(f, { built: true });
+  expect(f.canStand(0, 4)).toBe(false);
+  Object.assign(f, { opening: false });
+  expect(f.canStand(0, 4)).toBe(true);
+  if (streamed) {
+    covered.mockReturnValue(false);
+    expect(f.canStand(0, 4)).toBe(false);
+  }
+});

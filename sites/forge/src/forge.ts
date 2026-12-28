@@ -3722,7 +3722,8 @@ export class Forge {
    * once they stand there.
    */
   canStand(x: number, z: number): boolean {
-    if (this.view.active || (this.stream && (!this.built || !this.stream.covered(x,z)))) return false;
+    // Only gate artificial steps. Head tracking, Travel and Retry remain live during the first build.
+    if (!this.built || this.opening || this.view.active || (this.stream && !this.stream.covered(x,z))) return false;
     const b = this.recipe().boundsMm;
     if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) {
       const e=this.districtExit;
