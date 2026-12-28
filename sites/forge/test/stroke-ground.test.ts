@@ -27,6 +27,14 @@ const snapshot=(b:Blockout)=>Array.from(b.planting.batches,([id,m])=>[
   id,m.count,m.instanceMatrix.array.slice(0,m.count*16),
 ]).filter(([,n])=>n).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
 
+/** The hand rests and .32 s go by: a tree the stroke took away has faded, one it brought is all there. Nobody looks from anywhere, which would choose other details. */
+const settle=(b:Blockout)=>{
+  const p=b.planting as unknown as {fadeClock:{value:number};pass():void;going:unknown[];coming:unknown[]};
+  p.pass(); p.fadeClock.value+=.33; p.pass();
+  expect([p.going.length,p.coming.length]).toEqual([0,0]);
+  return b;
+};
+
 it("keeps untouched roots cached and lifts trunks with their colliders across signed chunk borders",()=>{
   let height=4000;
   const terrain=vi.fn((x:number)=>x<24000?height:3500);
@@ -82,7 +90,7 @@ it("replays scatter on lost or restored root support and matches a fresh forest 
     gap=unsupported;
     b.refreshStroke(["0,0,0"],8000);
     const full=build(state,terrain);
-    expect(snapshot(b)).toEqual(snapshot(full));
+    expect(snapshot(settle(b))).toEqual(snapshot(full));
     expect(b.plan!.atlas.every((v,i)=>v===full.plan!.atlas[i])).toBe(true);
     expect(b.planting.clear(0,4,0,1.65)).toBe(gap);
   }
@@ -200,7 +208,7 @@ it("refreshes a recut across four pages without losing paint or retaining floode
     b.resolvedLand(state(level),true);
     b.refreshStroke(["0,0,0"],8000);
     const full=build(state(level),terrain);
-    expect(snapshot(b)).toEqual(snapshot(full));
+    expect(snapshot(settle(b))).toEqual(snapshot(full));
     expect(b.planting.clear(0,4,0,1.65)).toBe(level>4000);
     const expected=full.plan!.rgba;
     expect(b.plan!.rgba.every((v,i)=>v===expected[i])).toBe(true);
@@ -243,7 +251,8 @@ it("lets the water come a picture after the plants, and ends with the same groun
     expect(two.plan!.rgba).toEqual(one.plan!.rgba);
   }
   expect(left).toBeGreaterThan(0);
-});
+  // Two maps with their water, five times over: seconds of plain work, more on a busy machine.
+},30000);
 
 it("skips only empty air on broad, stacked brush passes and preserves the half-cell scan",()=>{
   const profile={curve:"round" as const,height:350,core:20,noise:65,scale:2000};
