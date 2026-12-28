@@ -1,0 +1,204 @@
+// The particle editor in a real browser, as a person uses it: the fire's color and height changed at a desk, an effect made
+// from nothing, placed, painted, edited, undone, saved and opened again; then a phone and a made-up headset.
+//
+//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --particles
+//   node --import tsx trials/forge-particles.mjs [dist] [out] [desk] [phone] [headset]
+//
+// Nothing is published. Every host but the page itself is refused.
+import { chromium } from "playwright-core";
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { GRAPHICS, SEALED } from "./lib.mjs";
+import { headset, origin, serveForge } from "./forge-seat-page.mjs";
+
+const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(process.argv[3] ?? ".shots/particles");
+const asked = process.argv.slice(4), modes = asked.length ? asked : ["desk", "phone", "headset"];
+mkdirSync(out, { recursive: true });
+setTimeout(() => { console.error("forge-particles: over 6 minutes"); process.exit(2); }, 360000).unref();
+let bad = 0;
+const check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (got === undefined || ok ? "" : "  " + JSON.stringify(got))); };
+const forge = (page, f, arg) => page.evaluate("(" + f + ")(window.__forge.theForge()," + JSON.stringify(arg ?? null) + ")");
+const effects = (page) => forge(page, (f) => ({ kit: f.blockout.state.paint?.effects ?? null, placed: f.blockout.state.effects ?? [], root: f.root }));
+const until = async (what, ok = Boolean, ms = 10000) => { const end = Date.now() + ms; for (;;) { const got = await what(); if (ok(got) || Date.now() > end) return got; await new Promise((r) => setTimeout(r, 60)); } };
+const ready = (page) => page.waitForFunction(() => { const f = window.__forge?.theForge?.(); return window.__nswpTest?.state?.["forge-ready"] && f?.ready && !f.refining && f.openParticles; }, undefined, { timeout: 60000 });
+
+async function open(browser, options, xr = false) {
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...options }), errors = [];
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+  if (xr) await headset(ctx);
+  await serveForge(ctx, dist);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
+  page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID|too many/i.test(m.text())) errors.push(m.text().slice(0, 600)); });
+  await page.goto(origin + "/");
+  await ready(page);
+  await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click({ timeout: 2500 }).catch(() => {});
+  return { ctx, page, errors, shot: (name) => page.screenshot({ path: join(out, name + ".png") }) };
+}
+const panelOf = (page) => page.locator('aside[aria-label="Particle editor"]');
+/** Types into the box beside a slider. */
+const type = async (panel, name, value) => { const box = panel.getByRole("textbox", { name, exact: true }); await box.fill(String(value)); await box.press("Enter"); };
+
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+try {
+  if (modes.includes("desk")) {
+    const { ctx, page, errors, shot } = await open(browser, { viewport: { width: 1504, height: 1003 } }), panel = panelOf(page);
+    const start = (await effects(page)).root;
+    await page.getByRole("button", { name: "Particles", exact: true }).first().click();
+    check("desk: Particles in the left menu opens the panel", await panel.isVisible());
+    check("desk: opening it changes nothing", (await effects(page)).root === start);
+    await page.waitForTimeout(1500);
+    await shot("desk-1-fire");
+    // The fire's color, typed as it is shown, and its height with the slider and a mouse.
+    await type(panel, "First color as a number", "#2f6bff");
+    const blue = await until(() => effects(page), (e) => e.kit?.recipes?.Fire?.tint === 0x2f6bff);
+    check("desk: the fire's color", blue.kit?.recipes?.Fire?.tint === 0x2f6bff, blue.kit);
+    const speed = panel.getByRole("slider", { name: "Speed", exact: true });
+    await speed.scrollIntoViewIfNeeded();
+    const box = await speed.boundingBox(), at = Number(await speed.inputValue()) / 1000, y = box.y + box.height / 2, x = box.x + 7 + (box.width - 14) * at;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(x + i * 5, y);
+    check("desk: a drag is seen before it is saved", (await effects(page)).root === blue.root);
+    await page.mouse.up();
+    const tall = await until(() => effects(page), (e) => e.root !== blue.root);
+    check("desk: letting go saves the taller fire", tall.kit?.recipes?.Fire?.speed > 1400, tall.kit?.recipes?.Fire?.speed);
+    await page.waitForTimeout(1500);
+    await shot("desk-2-blue-tall-fire");
+    await page.keyboard.press("Control+z");
+    check("desk: one Undo for the height", (await until(() => effects(page), (e) => e.root === blue.root)).root === blue.root);
+    await page.keyboard.press("Control+z");
+    check("desk: one more for the color", (await until(() => effects(page), (e) => e.root === start)).root === start);
+
+    // An effect from nothing.
+    await panel.getByRole("button", { name: "New, empty effect" }).click();
+    await until(() => effects(page), (e) => e.kit?.own?.length === 1);
+    const name = panel.getByRole("textbox", { name: "Name of the effect" });
+    await name.fill("Marsh light");
+    await name.press("Enter");
+    await panel.getByRole("button", { name: "Star", exact: true }).click();
+    for (const [setting, value] of [["Born per second", 40], ["Speed in m/s", 0.8]]) {
+      await type(panel, setting, value);
+    }
+    await type(panel, "First color as a number", "#7dff9a");
+    const made = await until(() => effects(page), (e) => e.kit?.own?.[0]?.tint === 0x7dff9a);
+    check("desk: a new effect with a name, a look and a color", made.kit?.own?.[0]?.name === "Marsh light" && made.kit.own[0].look === "Star" && made.kit.own[0].tint === 0x7dff9a, made.kit?.own?.[0]);
+    await page.waitForTimeout(1500);
+    await shot("desk-3-own-effect");
+
+    // Placed and painted.
+    await panel.getByRole("button", { name: "Place in the world" }).click();
+    check("desk: Place gives the world back", !(await panel.isVisible()));
+    await page.waitForTimeout(600);
+    await page.mouse.click(700, 640);
+    const one = await until(() => effects(page), (e) => e.placed.length === 1);
+    check("desk: one tap places it", one.placed[0]?.own === 1 && one.placed[0]?.kind === "Emitter", one.placed);
+    await page.waitForTimeout(2000);
+    await shot("desk-4-placed");
+    await page.getByRole("button", { name: "Particles", exact: true }).first().click();
+    await panel.getByRole("button", { name: "Paint a patch" }).click();
+    await page.waitForTimeout(400);
+    await page.mouse.move(420, 760);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) { await page.mouse.move(420 + i * 18, 760 + 20 * Math.sin(i / 3)); await page.waitForTimeout(16); }
+    await page.mouse.up();
+    const two = await until(() => effects(page), (e) => e.placed.length === 2);
+    check("desk: a stroke paints a patch of it", two.placed[1]?.own === 1 && two.placed[1]?.kind === "Paint" && two.placed[1]?.path?.length > 1, two.placed.length);
+    await page.waitForTimeout(2500);
+    await shot("desk-5-patch");
+
+    // A placed one: chosen, edited, and what it is made of changed.
+    await page.evaluate(() => window.__nswpTest.controls.run("fg-fx-item"));
+    await page.waitForTimeout(300);
+    const rows = await page.evaluate(() => { const is = (v) => typeof v === "function" ? v() : v; return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => i.id.startsWith("fg-fx-") && !is(i.hidden)).map((i) => [i.id, is(i.label)]); });
+    check("desk: a chosen one offers to edit its effect", rows.some(([id, l]) => id === "fg-fx-edit-effect" && l.includes("Marsh light")), rows);
+    await shot("desk-6-chosen");
+    await page.evaluate(() => window.__nswpTest.controls.run("fg-fx-edit-effect"));
+    check("desk: which opens it in the panel", await panel.isVisible() && await name.inputValue() === "Marsh light");
+    await type(panel, "First color as a number", "#ff7ddc");
+    const pink = await until(() => effects(page), (e) => e.kit?.own?.[0]?.tint === 0xff7ddc);
+    check("desk: the placed ones change with it", pink.kit?.own?.[0]?.tint === 0xff7ddc);
+    await panel.getByRole("button", { name: "Done" }).click();
+    await page.waitForTimeout(1500);
+    await shot("desk-7-edited");
+    await page.keyboard.press("Control+z");
+    const back = await until(() => effects(page), (e) => e.kit?.own?.[0]?.tint === 0x7dff9a);
+    check("desk: Undo in the world takes that back", back.kit?.own?.[0]?.tint === 0x7dff9a && back.placed.length === 2);
+
+    // Kept on this device, and opened again.
+    await until(() => page.evaluate(() => localStorage.getItem("forge:last")), (r) => r === back.root);
+    await page.goto(origin + "/?resume=1");
+    await ready(page);
+    const again = await effects(page), format = await forge(page, (f) => f.recipe().format);
+    check("desk: still there after a reload", again.root === back.root && again.placed.length === 2 && again.kit?.own?.[0]?.name === "Marsh light", again);
+    check("desk: the world says format 48", format === 48, format);
+    check("desk: no errors", !errors.length, errors);
+    await page.waitForTimeout(2500);
+    await shot("desk-8-reloaded");
+    await ctx.close();
+  }
+
+  if (modes.includes("phone")) {
+    const { ctx, page, errors, shot } = await open(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), panel = panelOf(page);
+    await shot("phone-0-start");
+    await forge(page, (f) => f.openParticles());
+    await page.waitForTimeout(1500);
+    await shot("phone-1-fire");
+    check("phone: nothing is wider than the screen", await panel.evaluate((h) => h.shadowRoot.querySelector(".side").scrollWidth <= 390));
+    await panel.getByRole("button", { name: "Candle", exact: true }).tap();
+    await type(panel, "First color as a number", "#40ff70");
+    const green = await until(() => effects(page), (e) => e.kit?.own?.[0]?.tint === 0x40ff70);
+    check("phone: a ready-made effect becomes one's own with its first change", green.kit?.own?.[0]?.name === "Candle", green.kit);
+    await page.waitForTimeout(1000);
+    await shot("phone-2-changed");
+    await panel.getByRole("button", { name: "Place in the world" }).tap();
+    await page.waitForTimeout(600);
+    await page.touchscreen.tap(195, 480);
+    const placed = await until(() => effects(page), (e) => e.placed.length === 1);
+    check("phone: a tap places it", placed.placed[0]?.own === 1, placed.placed);
+    await page.waitForTimeout(2000);
+    await shot("phone-3-placed");
+    check("phone: no errors", !errors.length, errors);
+    await ctx.close();
+  }
+
+  if (modes.includes("headset")) {
+    const { ctx, page, errors, shot } = await open(browser, { viewport: { width: 1200, height: 800 } }, true);
+    const run = (id, v) => page.evaluate(([id, v]) => window.__nswpTest.controls.run(id, v), [id, v]);
+    const rows = () => page.evaluate(() => { const is = (v) => typeof v === "function" ? v() : v; return window.__nswpTest.controls.view().sections.flatMap((s) => s.items).filter((i) => i.id.startsWith("fg-particle-") && !is(i.hidden)).map((i) => ({ id: i.id, label: is(i.label), on: is(i.on) })); });
+    await page.evaluate(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
+    await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
+    await forge(page, (f) => f.openParticles());
+    await page.waitForTimeout(2000);
+    const wrist = await rows();
+    check("headset: the wrist has the effects and their settings", wrist.some((r) => r.label === "Fire") && wrist.some((r) => r.id.startsWith("fg-particle-set-")), wrist.length);
+    await shot("headset-1-fire");
+    const color = wrist.find((r) => /-tint$/.test(r.id)).id;
+    await run(color);
+    await run(color + "-ink-0", "220");
+    const blue = await until(() => effects(page), (e) => e.kit?.recipes?.Fire?.tint !== undefined);
+    check("headset: the fire's hue from the wrist", (blue.kit?.recipes?.Fire?.tint & 255) > 200, blue.kit?.recipes?.Fire?.tint);
+    await page.waitForTimeout(1200);
+    await shot("headset-2-blue-fire");
+    await run("fg-particle-pick-new");
+    await until(() => effects(page), (e) => e.kit?.own?.length === 1);
+    await run("fg-particle-place");
+    await page.waitForTimeout(500);
+    check("headset: Place gives the world back with the effect in hand", await forge(page, (f) => !f.particles.shown && f.blockout.tool === "effect" && f.fx.draft.own === 1));
+    // One pull of the trigger, at the ground two steps ahead.
+    await page.evaluate(() => { const c = window.__xr.controllers.right; c.position.set(0.25, 1.3, -0.35); c.quaternion.set(-0.38, 0, 0, 0.925); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 1));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger", 0));
+    const placed = await until(() => effects(page), (e) => e.placed.length === 1);
+    check("headset: the trigger places it", placed.placed[0]?.own === 1, placed.placed);
+    await page.waitForTimeout(2000);
+    await shot("headset-3-placed");
+    check("headset: no errors", !errors.length, errors);
+    await ctx.close();
+  }
+  console.log(bad ? bad + " didn't pass" : "All passed");
+} finally { await browser.close(); }
+process.exit(bad ? 1 : 0);
