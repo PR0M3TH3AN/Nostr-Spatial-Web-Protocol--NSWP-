@@ -11,8 +11,9 @@ import { eveningMood } from "./place-moods.js";
 import { RoomSight } from "./room-sight.js";
 import { damageModes, overDamage, RoomDamage, shapesBeside, type DamageMode } from "./damage.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
-import type { RoomAtmosphere } from "./room-atmosphere.js";
+import { evening, type RoomAtmosphere } from "./room-atmosphere.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
+import { besideOf, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
@@ -125,7 +126,7 @@ export class CloseRoom {
 
 const names = Object.keys(closeTurns), order = [...names, ...[...names].reverse()];
 const settleS = 1, countS = 5, patienceS = 240;
-type Turn = { name: string; frames: number; seconds: number; longestMs: number; gpuMs: number | null };
+type Turn = TimedTurn;
 const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 export function closeLines(turns: readonly Turn[]) {
   return names.map((name) => {
@@ -154,7 +155,7 @@ export class CloseStop {
   private load?: HeadsetLoad;
   constructor(private readonly make: () => CloseRoom, private readonly say: (text: string) => void, private readonly mood: () => AtmosphereStop | undefined, private readonly eye: () => Vector3,
     /** A headset under strain gives up fine walls by itself. A part is timed as it is drawn in full, so that waits. */
-    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">) {}
+    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">, private readonly keeper?: Timekeeper) {}
   get timing() { return this.at >= 0; }
   time() {
     if (this.timing) return this.stop("Stopped.");
@@ -162,6 +163,7 @@ export class CloseStop {
     this.last = performance.now();
     this.at = 0;
     this.budget?.hold();
+    this.keeper?.begin();
     this.say("Timing each part, about two minutes. Stand an arm's length from the broken wall over the desk and look at it.");
   }
   private stop(why: string) {
@@ -195,7 +197,7 @@ export class CloseStop {
         return;
       }
       if ((this.settled += dt) < settleS) return;
-      this.now = { name: order[this.at]!, frames: 0, seconds: 0, longestMs: 0, gpuMs: null };
+      this.now = { name: order[this.at]!, frames: 0, seconds: 0, longestMs: 0, gpuMs: null, MHz: null };
       if (tellsLoad()) { this.load = new HeadsetLoad(); this.load.start(); }
       return;
     }
@@ -208,12 +210,13 @@ export class CloseStop {
     const said = await this.load?.end().catch(() => null);
     if (!this.timing) return;
     this.load = undefined;
-    if (said?.gpuMs) turn.gpuMs = said.gpuMs[0] / 100;
+    if (said?.gpuMs) { turn.gpuMs = said.gpuMs[0] / 100; turn.MHz = said.gpuMHz?.[1] ?? null; }
     this.turns.push(turn);
     this.now = undefined; this.settled = this.waited = 0; this.closing = false;
     if (++this.at < order.length) return;
     this.lines = closeLines(this.turns);
     this.stop("Done. The lines are in the Travel menu, under Close-up detail.");
+    this.keeper?.end(this.turns, this.lines);
   }
 }
 
@@ -222,12 +225,13 @@ const damageNames: Record<DamageMode, string> = { shapes: "Real shapes", flat: "
 const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "Lamps only", off: "Off" };
 
 export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined) {
-  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget);
-  const section = "travel", s = stop.setup, shown = () => !stop.on || stop.timing;
+  const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => { const m = mood(); return besideOf(!!m?.on, m?.setup ?? evening, evening); } });
+  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
+  const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? "On" : "Off"}`, () => { s[id] = !s[id]; });
   kit.controls.add(
-    { id: "fg-close", section, label: "Close-up detail", on: () => stop.on, hidden: () => stop.timing, act: () => {
+    { id: "fg-close", section, label: "Close-up detail", on: () => stop.on, hidden: busy, act: () => {
       stop.on = !stop.on;
     } },
     onOff("grain", "Fine grain"),
@@ -237,8 +241,10 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
     choice("mirror", () => "Wet floor and glaze · " + mirrorNames[s.mirror], () => { s.mirror = next(wetModes, s.mirror); }),
     choice("quality", () => "Wall shading · " + (s.cheaper ? "Cheaper" : "Full"), () => { s.cheaper = !s.cheaper; }),
     choice("distance", () => "Seen from · " + s.distance + "%", () => { s.distance = next(distances, s.distance as (typeof distances)[number]); }),
-    { id: "fg-close-time", section, label: () => (stop.timing ? "Stop timing the parts" : "Time each part · about 2 minutes"), hidden: () => !stop.on && !stop.timing, act: () => stop.time() },
-    ...names.map((_, i): UiAction => ({ id: "fg-close-line-" + i, section, kind: "line", label: () => stop.lines[i] ?? "", hidden: () => !stop.lines.length, act() {} })),
+    // With both on, where results go stands once, above.
+    ...kept.before("fg-close", section, () => shown() || !!mood()?.on),
+    { id: "fg-close-time", section, label: () => (stop.timing ? "Stop timing the parts" : "Time each part · about 2 minutes"), hidden: () => shown() && !stop.timing, act: () => stop.time() },
+    ...kept.after("fg-close", section, busy),
   );
   // Where the trial finds it (trials/forge-close-up.mjs).
   forge.group.userData.close = stop;

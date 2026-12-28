@@ -12,6 +12,7 @@
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 - **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
+- **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
