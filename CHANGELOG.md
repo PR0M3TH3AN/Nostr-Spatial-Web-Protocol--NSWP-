@@ -9,6 +9,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   release. Nor does a question of BitLogin's that came in another's place. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first
   frame, when it stands in its place. Nothing to do for a world on the kit's page. A page of its own that asks `menus.down` and `menus.up` has it too.
   A menu or panel of its own with several pages can say which is up (`Aimable.onPage`), and hands over the same object each time.
+- **The same on a door's card and in a conversation** (`packages/sdk/src/chamber.ts`, `crossing-card.ts`, `talk.ts`). Another door's card, another page of it,
+  other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
+  counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
+  `createMenuAim`.
 
 - **Forge tunnel sculpting.** Fast successive cuts reuse the existing ground while earlier edits finish. Workers reuse brush calculations across stacked blocks and skip unreachable heights when checking shores and plant roots. Interrupted preloads can resume while the brush rests. Preloading stays switched off.
 
