@@ -8,8 +8,8 @@ import { cleanPattern, comforts, flickers, MAX_LETTERS, tooFast, type Comfort, t
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { masks, type Mask } from "./light-masks.js";
 import { evening, plain, RoomAtmosphere, type Setup } from "./room-atmosphere.js";
-import { drawnShadows, setLampShadows } from "./room-shadow-test.js";
-import { besideOf, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
+import { drawnLight, drawnShadows, setLampShadows } from "./room-shadow-test.js";
+import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { closeFull, type CloseStop } from "./close-room-stop.js";
 
 const next = <V>(list: readonly V[], now: V) => list[(list.indexOf(now) + 1) % list.length]!;
@@ -83,6 +83,7 @@ export class AtmosphereStop {
     this.load = undefined;
     this.at = -1; this.closing = false;
     this.budget?.release();
+    this.keeper?.halt();
     this.say(why);
   }
   /** Once a frame, after the Forge has set its lamps. */
@@ -105,20 +106,22 @@ export class AtmosphereStop {
         return;
       }
       if ((this.settled += dt) < settleS) return;
-      this.now = { name: order[this.at]!, frames: 0, seconds: 0, longestMs: 0, gpuMs: null, MHz: null };
+      this.now = newTurn(order[this.at]!);
+      this.keeper?.look();
       if (tellsLoad()) { this.load = new HeadsetLoad(); this.load.start(); }
       return;
     }
     this.now.frames++; this.now.seconds += dt; this.now.longestMs = Math.max(this.now.longestMs, dt * 1000);
     if (this.now.seconds < countS) return;
     this.closing = true;
+    this.keeper?.look();
     void this.close(this.now);
   }
   private async close(turn: Turn) {
-    const said = await this.load?.end().catch(() => null);
+    const said = await this.load?.end().catch(() => null), vr = this.load?.vr;
     if (!this.timing) return;
     this.load = undefined;
-    if (said?.gpuMs) { turn.gpuMs = said.gpuMs[0] / 100; turn.MHz = said.gpuMHz?.[1] ?? null; }
+    loadOfTurn(turn, said, vr);
     this.turns.push(turn);
     this.now = undefined; this.settled = this.waited = 0; this.closing = false;
     if (++this.at < order.length) return;
@@ -129,7 +132,8 @@ export class AtmosphereStop {
 }
 
 export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseStop | undefined = () => undefined) {
-  const kept = new RoomTiming(kit, forge, "room-effects", { name: "Close-up detail", now: () => { const c = close(); return besideOf(!!c?.on, c?.setup ?? closeFull, closeFull); } });
+  const kept = new RoomTiming(kit, forge, "room-effects", { name: "Close-up detail", now: () => { const c = close(); return besideOf(!!c?.on, c?.setup ?? closeFull, closeFull); },
+    choices: () => { const c = close(); return c?.on ? JSON.stringify(c.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
   const stop = new AtmosphereStop(() => {
     const camera = kit.drawnWith?.camera;
     if (camera) RoomAtmosphere.show(camera);
