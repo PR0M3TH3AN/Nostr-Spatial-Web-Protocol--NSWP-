@@ -52,7 +52,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
         async enter(kit: WorldKit, forge: Forge) {
           if (!forge.blockout.placeLit) shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
           // And the evening light: flicker, beams and dust, off until somebody switches it on.
-          mood = (await import("./room-atmosphere-stop.js")).atmosphereRows(kit, forge);
+          mood = (await import("./room-atmosphere-stop.js")).atmosphereRows(kit, forge, () => close);
           // And what walls, tiles and a wet floor show from close by.
           close = (await import("./close-room-stop.js")).closeRows(kit, forge, () => mood);
         },
