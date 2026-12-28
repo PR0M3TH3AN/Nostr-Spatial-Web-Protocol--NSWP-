@@ -3001,6 +3001,10 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   touch pad stand above every bar at the foot (`barsAtFoot`), the client's
   included. `heldClearOf` and `heldHold` on `createPresence` are for a trial
   only.
+- **VR's place on the bar is held** while the browser is still finding out
+  whether a headset can be used: where it said yes on this device last time,
+  and in a headset's own browser. The key is dimmed meanwhile and says so when
+  pressed, and no key after it moves (`addViewControls`).
 - **The bar's one order:** the place's own keys first (the main place, Home,
   joining the room: `BAR_FIRST`), then what is in hand does (Fire, Reload),
   then the rest, then what the visitor keeps there. The same under a
