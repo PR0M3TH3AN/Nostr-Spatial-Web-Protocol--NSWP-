@@ -287,3 +287,50 @@ it("pairs verified Fern Falls runs and restores device preferences, including af
   expect(f.bakedGround).toBe(false);
   expect(post).not.toHaveBeenCalled();
 });
+
+it("measures grass and bare ground separately, stays local and restores the view on stop",async()=>{
+  const {f,entries,label}=setup(true);
+  const test=entries["fg-access-test-map-grass"], off=vi.fn(), release=vi.fn();
+  expect(test.hidden()).toBe(true);
+  Object.assign(f,{coverPreview:{size:0}});
+  Object.assign(f.blockout.planting,{grassCover:true,hasGrass:true,grass:{pending:false},measureGrass:()=>({off,release})});
+  expect(test.hidden()).toBe(false);
+  test.act();
+  await answered();
+  expect(test.hidden()).toBe(true);
+  for(let i=0;i<=3400;i++)f.sceneFrame?.(i*10,50,88000,3);
+  await answered();
+  expect(off).toHaveBeenCalledTimes(1);
+  expect(release).not.toHaveBeenCalled();
+  for(let i=3401;i<=6800;i++)f.sceneFrame?.(i*10,47,8000,2);
+  await answered();
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(label("-verdict")).toMatch(/^Grass on · 100 FPS/);
+  expect(label("-result")).toMatch(/^Grass off · 100 FPS/);
+  entries["fg-access-test-map-save"].act();
+  expect(vi.mocked(saveJSON).mock.lastCall![0]).toMatchObject({mapName:null,rows:[
+    {name:"Grass on",frames:3000,calls:50,triangles:88000},{name:"Grass off",frames:3000,calls:47,triangles:8000},
+  ]});
+  expect(post).not.toHaveBeenCalled();
+  test.act();
+  entries["fg-access-test-map"].act();
+  expect(release).toHaveBeenCalledTimes(2);
+  expect(f.frameBudget.holding).toBe(false);
+});
+
+it("prepares only temporary dry grass in unplanted Fern Falls and restores it on interruption",()=>{
+  const {f,entries}=setup();
+  const release=vi.fn(),measureGrass=vi.fn((_sample:unknown)=>({release,off:vi.fn()}));
+  Object.assign(f,{root:fernRoot,performanceSample:{test:"fern-falls"},coverPreview:{size:0}});
+  Object.assign(f.blockout,{state:{paint:{grass:[90,170,60]}},soil:(x:number)=>x<0?3900:4200,
+    water:{surfaceLevel:()=>4000},clear:()=>true});
+  Object.assign(f.blockout.planting,{hasGrass:false,grassCover:true,grass:{pending:false},measureGrass});
+  const row=entries["fg-access-test-map-grass"];
+  expect(row.hidden()).toBe(false);
+  row.act();
+  expect(measureGrass.mock.calls[0][0]).toMatchObject({roots:{designs:[{kind:"grass",count:288}]}});
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(f.sceneFrame).toBeUndefined();
+  expect(f.frameBudget.holding).toBe(false);
+});

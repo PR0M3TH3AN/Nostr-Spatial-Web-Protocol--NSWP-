@@ -1,14 +1,42 @@
+import {roomDisplay} from "./studio-limits.js";
 import {Shade} from "./shade.js";
-import {PackedMaps} from "./packed-maps.js";
-import {LocalReflection,reflectionGLSL} from "./local-reflection.js";
+import {applyNormal,PackedMaps} from "./packed-maps.js";
+import {LocalReflection,reflectionGLSL,roomGroundGLSL} from "./local-reflection.js";
 import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
+import { FineWalls } from "./surface-detail.js";
 import { MaterialAtlas } from "./material-atlas.js";
+
+// The preview is compiled into --fittings only. No world or URL can enable it.
+declare const __roomFittings: boolean;
 
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
+  readonly fine = roomDisplay || typeof __roomFittings !== "undefined" && __roomFittings ? new FineWalls() : undefined;
+  // At .24 repeats per metre the cabin's 128 px grain has a 32.55 mm
+  // pitch. Differentiating that bilinear height gives rectangular facets.
+  // Retire this coarse grain up close, keeping all authored layer normals.
+  get closeLayers() {
+    return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;");
+  }
+  wallNormal(fine:boolean,dressed:boolean) {
+    // Keep the unpolished response through the fade, including imported
+    // normals. The polished lobe takes only geometry, sheet and maps.
+    if(!fine && !dressed)return "if(coatOn||fgPack.x>=0.){"+normalGLSL;
+    const smooth=dressed ? `
+      if(dressMix>0.){
+        ${normalResult}
+        ${applyNormal}
+        coarseN=normal;
+        normal=originalN;
+        grad=vec3(0.);
+      }
+    ` : "";
+    return (fine ? "{" : "if(coatOn||fgPack.x>=0.){") + normalBasis + smooth
+      + (fine ? this.fine!.normal : "") + normalResult;
+  }
   shade=new Shade();
   readonly maps=new PackedMaps();
   reflection?:LocalReflection;
@@ -30,6 +58,8 @@ export class CoatingShader {
     this.tile.needsUpdate = true;
   }
   apply(p: Finishes, horizon?: T.Color) {
+    this.fine?.coats.clear();
+    this.fine?.apply(p);
     this.atlas.apply(p);
     this.sky.value = horizon ?? new T.Color(0xbbd7ef);
     this.active.value = false;
@@ -64,8 +94,24 @@ export class CoatingShader {
       }
     }
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture) {
-    this.shade.bind(shader);
+  // Gates use the orange paint slot. Respect its existing reflection
+  // and roughness settings without changing the fixture's base paint.
+  bindGate(shader:T.WebGLProgramParametersWithUniforms,fixture:T.Matrix4){
+    this.shade.bind(shader,fixture);
+    if(!this.reflection)return;
+    Object.assign(shader.uniforms,this.reflection.uniforms,{gateFinish:{value:this.light[slots.indexOf("orange")]}});
+    shader.fragmentShader=reflectionGLSL+"uniform vec4 gateFinish;\n"+shader.fragmentShader.replace(
+      "#include <opaque_fragment>", `
+        if(roomAuto && gateFinish.z>0.){
+          float rim=1.-abs(dot(normalize(vViewPosition),normal));
+          vec3 env=localReflection(vViewPosition,normal,gateFinish.x,outgoingLight);
+          float gain=gateFinish.z*openness*(.32+.56*rim*rim)*(1.-.78*gateFinish.x);
+          outgoingLight=mix(outgoingLight,env,gain);
+        }
+        #include <opaque_fragment>`);
+  }
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground") {
+    this.shade.bind(shader, undefined, receiver);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },
@@ -79,9 +125,11 @@ export class CoatingShader {
       coatFreq: { value: this.freq },
       coatSky: this.sky,
     });
+    // Only gridMaterial installs the preview uniforms before binding.
+    const preview=!!this.fine && shader.uniforms.fineRange===this.fine.uniforms.fineRange;
     shader.fragmentShader =
       `
-     ${this.reflection?reflectionGLSL:""}
+     ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
      uniform highp sampler2DArray fgMaps;
      uniform vec4 fgPack;
      uniform vec4 coatK[${slots.length}],coatL[${slots.length}];
@@ -100,7 +148,7 @@ export class CoatingShader {
        vec2 dx=dFdx(uv),dy=dFdy(uv);
        float footprint=length(abs(dx)+abs(dy));
        if(footprint>=.32)return 0.;
-       vec2 g=textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
+       vec2 g=${preview ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
        if(k.x>11.5)f=textureGrad(coatTile,uv,dx,dy).r;
        else if(k.x>10.5){
@@ -132,7 +180,7 @@ export class CoatingShader {
      if(finishLight.w>.5){
        vec3 v=normalize(vViewPosition);
        float rim=pow(clamp(1.-abs(dot(v,normal)),0.,1.),3.);
-       outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
+       ${preview ? "if(finishLight.z>0.)" : ""}outgoingLight=mix(outgoingLight,${this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky"},openness*finishLight.z*(.08+.75*rim)*(1.-.78*finishLight.x));
        #if NUM_DIR_LIGHTS > 0
        vec3 halfV=normalize(v+directionalLights[0].direction);
        float shine=pow(max(dot(halfV,normal),0.),mix(136.,6.,finishLight.x));
@@ -143,14 +191,14 @@ export class CoatingShader {
       );
   }
 }
-export const layerGLSL = `
+function layerSource(near="") { return `
   vec4 finishLight=vec4(0.);
   if(coatOn){
     vec4 k=coatK[coatSlot];
     finishLight=coatL[coatSlot];
     finishLight.yz*=coatWeight;
     float detail=(k.z>0.||k.w>0.)?coatDetail(coatUV,k,coatSlot)*coatWeight:0.;
-    vec4 tint=coatTint[coatSlot];
+    ${near}vec4 tint=coatTint[coatSlot];
     diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
     diffuseColor.rgb*=1.+detail*k.z;
     forgeHeight+=detail*k.w;
@@ -167,10 +215,14 @@ export const layerGLSL = `
     }
   }
 `;
-export const normalGLSL = `
+}
+export const layerGLSL=layerSource();
+const normalBasis = `
   vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
   vec3 rx=cross(sy,normal),ry=cross(normal,sx);
   float det=dot(sx,rx);
   vec3 grad=sign(det)*(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry);
-  normal=normalize(normal-grad/max(abs(det),1.e-10));
+`;
+const normalResult = "  normal=normalize(normal-grad/max(abs(det),1.e-10));";
+export const normalGLSL = normalBasis + normalResult + `
 `;

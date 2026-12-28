@@ -12,7 +12,7 @@ import type { Mark,StoneType } from "./voxel/studio.js";
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
 type Cluster = {box:T.Box3; far:boolean};
-type Piece = {stone:Stone;box:T.Box3;solid:boolean;visible:boolean;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
+type Piece = import("./rock-levels.js").Level & {stone:Stone;solid:boolean;visible:boolean;cluster:Cluster;base?:number};
 
 // Use the same positions, wetness and normals at both distances. Sample the
 // shoulder as well as the crown so the facets don't turn into pointed cones.
@@ -40,7 +40,7 @@ const SHINGLE=.3;
 const BODY=.23, STEP=.501;
 const rim=[[0,0],...Array.from({length:8},(_,i)=>[BODY*Math.cos(i*Math.PI/4),BODY*Math.sin(i*Math.PI/4)])];
 // Keep the original batch budget. Spend it mostly on large silhouettes.
-const triangleLimit=9792;
+export const triangleLimit=9792;
 const rockColors:Record<StoneType,number[]>={
   granite:[0x99908a,0x867c78,0x928987,0xaaa39b], slate:[0x495362,0x515866,0x53606c],
   basalt:[0x33373c,0x454143,0x383c41], sandstone:[0xb87852,0xcf966a,0xab7352],
@@ -350,7 +350,15 @@ export class Crags {
   private b=new T.Vector3();
   private c=new T.Vector3();
   private scratch=new T.Vector3();
-  constructor(private group:T.Group){}
+  chosen?:Crags;
+  get triangles(){return this.specimen ? (this.mesh?.visible?this.mesh.geometry.drawRange.count/3:0) : this.full.length/3;}
+  private order:Piece[]=[];
+  private room=triangleLimit;
+  constructor(private group:T.Group,private specimen?:{
+    finish:()=>T.MeshPhongMaterial;
+    levels:typeof import("./rock-levels.js").levels;
+    moveVertices:typeof import("./rock-levels.js").moveVertices;
+  }){}
   // Resolve contacts with the staged triangle surface while the prior scene is still live.
   *stage(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const batch=new Batch(plan?108:72);
@@ -409,7 +417,7 @@ export class Crags {
       if(this.mesh)this.mesh.visible=false;
       return;
     }
-    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),slate());
+    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),this.specimen?.finish()??slate());
     if(!mesh.parent){
       this.group.add(mesh);
       // Three supplies the union of the XR eyes before uploading the index.
@@ -434,11 +442,62 @@ export class Crags {
     });
     if(this.eye)this.viewer(this.eye);
   }
+  moveSpecimen(stone:Stone,xyz:Float32Array,ix:number[]){
+    const piece=this.find(-1,stone.id);
+    if(!this.specimen||!this.mesh||piece?.base===undefined)return false;
+    const g=this.mesh.geometry;
+    this.specimen.moveVertices(g,piece.base,xyz,ix);
+    this.last=undefined;
+    piece.stone=stone;
+    piece.box.setFromArray(xyz);
+    this.worldBox.makeEmpty();
+    for(const p of this.pieces)this.worldBox.union(p.box);
+    this.worldBox.getBoundingSphere(g.boundingSphere!);
+    return true;
+  }
+  // Chosen pieces share the outcrop contact and picking code. Keep
+  // terrain positions and stone-local texture coordinates separate.
+  specimens(parts: {stone:Stone; xyz:Float32Array; local:number[]; indices:number[]; middle:number[]; far:number[]; shade:number[]; tint:number; kind:number}[],room=triangleLimit) {
+    const batch=new Batch(parts.length), local:number[]=[];
+    this.room=room;
+    for(const {stone,xyz,local:source,indices,shade,tint,middle,far,kind} of parts) {
+      const base=batch.xyz.length/3,start=batch.indices.length;
+      const color=new T.Color(tint), box=new T.Box3().setFromArray(xyz);
+      for(const v of xyz)batch.xyz.push(v);
+      for(const v of source)local.push(v);
+      for(const w of shade){batch.color.push(w*color.r,w*color.g,w*color.b);batch.wet.push(kind);}
+      for(const i of indices)batch.indices.push(i+base);
+      const cluster={box,far:false};
+      batch.pieces.push({stone,base,box,solid:true,visible:true,start,end:batch.indices.length,cluster,tier:1,
+        middle:Uint16Array.from(middle,i=>i+base),coarse:Uint16Array.from(far,i=>i+base)});
+    }
+    const full=new Uint16Array(batch.indices);
+    let geometry:T.BufferGeometry|undefined;
+    if(full.length){
+      geometry=new T.BufferGeometry();
+      geometry.setAttribute("position",new T.Float32BufferAttribute(batch.xyz,3));
+      geometry.setAttribute("specimenPosition",new T.Float32BufferAttribute(local,3));
+      geometry.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
+      geometry.setAttribute("rockKind",new T.Float32BufferAttribute(batch.wet,1));
+      geometry.setIndex(new T.BufferAttribute(full.slice(),1).setUsage(T.DynamicDrawUsage));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+    }
+    this.rebuild([],undefined,()=>NaN,{geometry,contacts:[],pieces:batch.pieces,clusters:[],full});
+    if(this.mesh)this.mesh.name="forge-chosen-rocks";
+    if(geometry)this.repack(geometry);
+  }
   // One opaque draw, even for mixed distances. Only repack the index buffer
   // on a visibility change or after the 5 m hysteresis band.
-  viewer(eye:T.Vector3){
+  viewer(eye:T.Vector3,room=this.room){
+    if(this.chosen)this.chosen.viewer(eye,Math.max(0,triangleLimit-this.triangles));
     (this.eye??=new T.Vector3()).copy(eye);
     if(!this.mesh?.visible)return;
+    if(this.specimen){
+      this.room=room;
+      if(this.specimen.levels(this.pieces,eye,room,this.order))this.repack(this.mesh.geometry);
+      return;
+    }
     let changed=false;
     for(let i=0;i<this.clusters.length;i++){
       const cluster=this.clusters[i];
@@ -453,7 +512,10 @@ export class Crags {
     let n=0;
     for(const p of this.pieces){
       if(!p.visible)continue;
-      if(p.cluster.far){
+      if(p.tier===1){
+        index.array.set(p.middle!,n);
+        n+=p.middle!.length;
+      }else if(p.cluster.far||p.tier===2){
         index.array.set(p.coarse,n);
         n+=p.coarse.length;
       }else{
@@ -492,11 +554,12 @@ export class Crags {
     }
     return nearest<Infinity?Math.sqrt(nearest):undefined;
   }
-  support(x:number,z:number,ceiling:number){
-    const top=Number.isFinite(ceiling)?ceiling:32000;
+  support(x:number,z:number,ceiling:number):number{
+    const top=Number.isFinite(ceiling)?ceiling:this.specimen?500000:32000;
     this.vertical.origin.set(x*.001,top*.001,z*.001);
     const d=this.trace(this.vertical,false);
-    return d===undefined?-Infinity:top-d*1000;
+    const h=d===undefined?-Infinity:top-d*1000;
+    return this.chosen?Math.max(h,this.chosen.support(x,z,ceiling)):h;
   }
   // The drawn stone's own top over one point (m), or -Infinity beside it. The full
   // shape at every distance, so what stops a body never changes with the view.
@@ -520,8 +583,8 @@ export class Crags {
     return top;
   }
   /** The highest stone one can stand on over (x, z), no higher than `limit` (m), or -Infinity. */
-  floor(x:number,z:number,limit:number){
-    let floor=-Infinity;
+  floor(x:number,z:number,limit:number):number{
+    let floor=this.chosen?.floor(x,z,limit)??-Infinity;
     if(this.mesh?.visible)for(const p of this.pieces){
       if(!p.solid)continue;
       const top=this.top(p,x,z);
@@ -530,7 +593,8 @@ export class Crags {
     return floor;
   }
   /** Whether a body with its feet at (x, feet, z) is clear of every stone too high to step onto (m). */
-  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null){
+  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null):boolean{
+    if(this.chosen&&!this.chosen.clear(x,feet,z,height,from))return false;
     if(!this.mesh?.visible)return true;
     for(const p of this.pieces){
       const {min,max}=p.box;

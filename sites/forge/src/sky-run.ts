@@ -37,13 +37,14 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
   const manager=kit.editorXR?.(), session=manager?.getSession();
   const rate=()=>xr?validHz(session?.frameRate):null;
   const a=f.blockout.atmosphere;
-  if(!a.weatherAir && !a.reading().clouds){
-    c.say("Choose cloud cover or weather first.");
+  if(!a.weatherAir && !a.reading().clouds && !a.skyEffectOn("front") && !a.skyEffectOn("valley")){
+    c.say("Choose cloud cover, mist or a storm first.");
     return;
   }
   const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
   const sky=a.holdSkyTest(), gpu=f.testClock.gpu;
-  const label=[sky.weather && "One air",sky.shade && "Cloud shadows"].filter(Boolean).join(" + ");
+  const label=[sky.weather && "One air",sky.shade && "Cloud shadows",sky.banks && "Banks",sky.towers && "Towers",
+    sky.mist && "Mist",sky.storm && "Storm overhead"].filter(Boolean).join(" + ");
   const samples=[new Samples(),new Samples()];
   let phase=0, first:number|undefined, start:number|undefined, prev=0, hz:number|null|undefined, waiting=true;
   let waitFrom:number|undefined;
@@ -96,7 +97,9 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
         return;
       }
       const row=samples[+order[phase]];
-      row.add(now-prev,calls,triangles,work);
+      // Three resets the main render counters after the shared strip.
+      const strip=Number(!!a.skyPreview?.sliceDrawn);
+      row.add(now-prev,calls+strip,triangles+2*strip,work);
       prev=now;
       if(now-start<duration)return;
       row.end(gpu.take());

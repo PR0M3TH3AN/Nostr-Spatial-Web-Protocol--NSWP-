@@ -561,7 +561,15 @@ async function studioTrial() {
       await page.keyboard.down("Control");
       await page.mouse.click(...vertices[1]);await frames(3);
       await page.keyboard.up("Control");
-      await click("+ Y");
+      const moveY = async () => {
+        const panel = page.getByLabel("Forge inspector", {exact:true});
+        await panel.getByRole("group",{name:"Local axis"}).getByRole("button",{name:"Y",exact:true}).click();
+        const distance = panel.locator('input[data-id="fg-studio-mesh-offset"]');
+        await distance.fill("15");
+        await distance.press("Enter");
+        await frames(4);
+      };
+      await moveY();
       await h.shot("studio-select");
       await click("Merge at center");
       await click("Save on device");
@@ -580,7 +588,7 @@ async function studioTrial() {
       await click("Edge");
       await click("Loop cut");
       await click("Vertex");
-      await click("+ Y");
+      await moveY();
       await click("Save on device");
       const meshOps=(await draft()).parts.at(-1).edits;
       check("desktop records a cut and vertex move",meshOps?.[2]?.[0]==="Cut" && meshOps?.[3]?.[0]==="Vertex",meshOps);
@@ -3464,6 +3472,9 @@ async function worldTrials() {
         await frames(12);
         await run("fg-tab-studio");
       }else await page.getByRole("button",{name:"Studio",exact:true}).click();
+      // The workbench is loaded at the first opening. Until then the panel says "Opening Studio…".
+      if(!await h.until(()=>ev(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-studio-save")))))throw Error("Studio didn't open");
+      await frames(6);
       const save=async()=>{
         await run("fg-studio-save");
         return ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")).parts);

@@ -3,6 +3,7 @@
 export const toolStroke = 1.65;
 export const toolbarInk = "#f4f4f4";
 export const toolPaths = {
+  Store:"M3 10l2-6h14l2 6c0 4-6 4-6 0 0 4-6 4-6 0 0 4-6 4-6 0M5 13v7h14v-7M10 20v-5h4v5",
   Heightmap:"M3 3v18h18M5 17c4 0 6-3 7-6s3-6 9-6M10 11h4m-2-2v4",
   Sky:"M6 19a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8zM3 3l2 2m5-4v2M1 8h2",
   Settings:"M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z",

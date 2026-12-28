@@ -182,4 +182,4 @@ it("draws the mark on the floor as wide as the door", () => {
   expect([b.threshold.scale.x, b.threshold.scale.z, b.opening.scale.z, b.opening.scale.y]).toEqual([1.2, 1.5, 1.5, 2.2]);
 });
 
-it("offers no tool for it yet", () => expect(entranceSizes.open).toBe(false));
+it("opens the entrance controls after the reader release", () => expect(entranceSizes.open).toBe(true));

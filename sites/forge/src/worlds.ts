@@ -44,7 +44,9 @@ import { beforeLeaving } from "../../../packages/sdk/src/leaving.js";
 import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
 import { ASK_AGAIN, Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
-import { noteWorldLeft, worldLeft } from "./room-and-back.js";
+import { directory, tourAt, type TourPath } from "./quest-tour.js";
+import { departForTour } from "./quest-departure.js";
+import { noteTourLeft, noteWorldLeft, worldLeft } from "./room-and-back.js";
 import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
 import { aloneCard, aloneSays, shutRow, type Alone } from "./alone.js";
 import { type Lacking, Late, Newer, Since, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
@@ -121,6 +123,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const c = kit.controls,
     signer = worldSigner();
   const params = new URLSearchParams(location.search);
+  const route = tourAt(location);
+  let tourOpen = route === "worlds";
   const link = level ? null : params.get("open") || params.get("nevent") || params.get("naddr");
   let who = account(signer),
     busy = false,
@@ -1308,7 +1312,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     c.add();
   }
   /** Back from their own room, where the menu's BitAgents tab took them: the world they left opens by itself, unless they began something else. */
-  let leftHere = offerDraft && !link && !level ? worldLeft() : undefined;
+  let leftHere = offerDraft && !link && !level ? worldLeft(route === "return") : undefined;
   function goBack() {
     if (!leftHere || leftHere.prefix !== localPrefix(who)) return;
     if (!offerDraft || suggested || f.recipe() !== initial || f.exploring || f.editing || f.team?.active) return void (leftHere = undefined);
@@ -2301,14 +2305,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     return true;
   };
   // Both scene changes and benchmark navigation must leave the current edit recoverable.
-  async function preserveDraft(owner: string | null, root: string | null) {
+  async function preserveDraft(owner: string | null, root: string | null, tour = false) {
     check(owner);
     if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
-    if (!f.stream && (f.strokes || f.recipe().studio) && root !== active?.root && root !== together && !rows.some((r) => r.root === root)) {
+    if (!f.stream && (f.strokes || f.recipe().studio || (tour && !untouched(f.recipe()))) && root !== active?.root && root !== together && !rows.some((r) => r.root === root)) {
       const draft = snapshot();
       // A guest drawing must not be silently promoted to an account save.
       const lib = new Library(device, f.prefix === "forge:" ? null : owner);
       await lib.put(draft.info, draft.recipe, false, draft.made);
+      if (tour && (!lib.has(draft.info) || !await lib.get(draft.info)))
+        throw Error("The draft could not be verified. Save a copy before starting the tour.");
       if (lib.who) unsent(lib.who).draft(draft.info.world, draft.info.root);
       check(owner);
       if(!f.ready||root!==f.root)throw Error("Landscape changed. Open again when ready.");
@@ -2992,7 +2998,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   c.addSection({ id: "world-settings", label: "World Settings", icon: "look",
     note: () => "Visitor permissions apply in play mode. Save the world to keep changes." });
   c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save",
-    workspace:()=>f.inXR && !busy && !shutIn && !confirm && !removing && !taking && !reviewAfterLogin ? worldsSheet([maker.page,maker.revision,pictureVersion].join("-")) : undefined,
+    workspace:()=>f.inXR && !busy && !shutIn && !confirm && !removing && !taking && !reviewAfterLogin ? worldsSheet([tourOpen,maker.page,maker.revision,pictureVersion].join("-")) : undefined,
     // The sentence about a world that is gone is a row of its own, on top.
     // While a drawing waits for its account to come back, nothing of that account is told.
     note: () => shutIn || (maker.page!=="library" && !busy && !sendingNow && status===guestWords(0)) ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
@@ -4165,6 +4171,38 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const n = a.section === "my-worlds" ? first.indexOf(/^fg-(bring-yes$|(?:tile|gone|before|guest|bring|room|browse|test|behind|stayed|since|undone|taken|built)(?=-)|down(?=-(?:told|again|fine|more)$)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;
   };
+  // One directory for the desk and wrist. Never hide a decision about a
+  // save or a lost account behind the directory.
+  const available = () => !busy && !shutIn && !main() && !browse.active() && maker.page === "library";
+  const showingTour = () => tourOpen && available();
+  const visitStop = (path: TourPath, name: string) => {
+    if (!showingTour()) return;
+    const owner = who, session = accountSession;
+    void run("Opening " + name + "…", () => departForTour(
+      f, () => check(owner, session),
+      () => !!(sending || handing || tabHolds || shutIn || main() || (active && asksBack()?.world === active.world)),
+      key => device.getItem(key),
+      () => preserveDraft(owner, f.root, true),
+      () => {
+        noteTourLeft(f.prefix, f.stream || untouched(f.recipe()) ? null : onScreen());
+        openForgePage(path, f.inXR);
+      },
+    ));
+  };
+  for (const action of actions) {
+    if (action.section !== "my-worlds" || action.id === "fg-status") continue;
+    const hidden = action.hidden;
+    action.hidden = () => showingTour() || !!hidden?.();
+  }
+  actions.push(
+    { id: "fg-tour", section: "my-worlds", icon: "vr", label: "Quest tour",
+      hidden: () => tourOpen || !available(), act() { tourOpen = true; } },
+    { id: "fg-tour-back", section: "my-worlds", icon: "previous", label: "Back to My Worlds",
+      hidden: () => !showingTour(), act() { tourOpen = false; } },
+    { id: "fg-tour-guide", section: "my-worlds", kind: "line", hidden: () => !showingTour(),
+      label: "Read-only visits. Open Worlds at any stop to travel or return to Forge. Your drawing stays in My Worlds.", act() {} },
+    ...directory(visitStop).map(row => ({ ...row, hidden: () => !showingTour() || !!row.hidden?.() })),
+  );
   c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
   let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);
