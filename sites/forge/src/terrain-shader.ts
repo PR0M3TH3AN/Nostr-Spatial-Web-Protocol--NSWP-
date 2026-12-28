@@ -77,7 +77,17 @@ export const landGLSL = `
       float crest=abs(fract(ripplePhase)-.5);
       float wave=(.22*smoothstep(.04,.43,crest)-.11)*smoothstep(.17,.72,turf.r+.18*seam.r)*(1.-smoothstep(.12,.48,fwidth(ripplePhase)));
       vec4 noiseA=vec4(turf.r,turf.g,chip,grain),noiseB=vec4(ridges,beds,cracks,wave);
-      float patches=smoothstep(-.24,.05,fleck);
+      // The noise repeats every few metres, which shows as a pattern in the edges from high above. Seen from there the
+      // edges take the same noise much wider, from two directions.
+      float edgeNoise=fleck;
+      vec2 wideA=p.xz*.0173+.31,wideB=vec2(dot(p.xz,vec2(.0049,.0037)),dot(p.xz,vec2(-.0037,.0049)));
+      vec2 wideAX=dFdx(wideA),wideAY=dFdy(wideA),wideBX=dFdx(wideB),wideBY=dFdy(wideB);
+      float fromAbove=smoothstep(.0014,.0052,length(wideAX)+length(wideAY));
+      if(fromAbove>0.){
+        vec2 wide=textureGrad(coatNoise,wideA,wideAX,wideAY).rg*.6+textureGrad(coatNoise,wideB,wideBX,wideBY).rg*.6-.6;
+        edgeNoise=mix(fleck,wide.r+.4*wide.g,fromAbove);
+      }
+      float patches=smoothstep(-.24,.05,edgeNoise);
       oShade=(1.-.40*vLayers.z)*(1.+.34*grainHeight*closeUp);
       // A painted area takes over from the world by its weight. Where it holds alone, only its own layers are worked out.
       int landSet=0;
@@ -100,7 +110,7 @@ export const landGLSL = `
         for(int i=0;i<${maxGroundLayers};i++){
           if(i>=layers||left<.004)break;
           vec4 a=forgeLand[at],b=forgeLand[at+1],c=forgeLand[at+2];
-          float ragged=fleck*c.w;
+          float ragged=edgeNoise*c.w;
           float deg=forgeDegrees(clamp(vUp+ragged,-1.,1.));
           vec2 k=clamp(vec2(min(deg-a.x,a.y-deg)*a.z,min(p.y+ragged*(8.+2./b.z)-b.x,b.y-p.y-ragged*(8.+2./b.z))*b.z)+.5,0.,1.);
           k*=k*(3.-2.*k);

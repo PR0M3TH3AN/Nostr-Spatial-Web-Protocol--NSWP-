@@ -69,6 +69,7 @@ const hex = (c: number) => "#" + c.toString(16).padStart(6, "0").toUpperCase();
 const metres = (n: number) => n / 1000 + " m";
 
 declare const __forgeLayers:boolean;
+declare const __terrainMaterials:boolean;
 export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   if (typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"){
     const undo=basics.find(a=>a.id==="forge-undo"), prior=undo?.act;
@@ -609,15 +610,25 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({
     id: "fg-surface",
     icon: "look",
-    label: () => "Terrain material · " + (b.state.surface === "natural" ? "by slope and height" : b.state.surface) + " ›",
-    act: () => f.openTerrain?.(),
+    label: () => f.terrain ? "Terrain material · " + (b.state.surface === "natural" ? "by slope and height" : b.state.surface) + " ›" : "Terrain material · " + b.state.surface,
+    act: () => f.terrain ? f.openTerrain?.() :
+      change((s) => {
+        s.surface = cycle(["orange", "natural", "gray"], s.surface);
+      }),
   });
-  const terrain = (f.terrain = new TerrainEditor(f, () => c.add()));
-  terrain.openMaterial = (slot) => {
-    const area = terrain.area;
-    environment.openMaterial(slot, "Terrain materials", undefined, 0, undefined, () => f.openTerrain?.(area));
-  };
-  terrainRows(terrain, add, () => c.add());
+  // A build without --terrain-materials opens and draws worlds with materials by slope and height, and makes none.
+  if (typeof __terrainMaterials !== "undefined" && __terrainMaterials) {
+    const terrain = (f.terrain = new TerrainEditor(f, () => c.add()));
+    terrain.openMaterial = (slot) => {
+      const area = terrain.area;
+      environment.openMaterial(slot, "Terrain materials", undefined, 0, undefined, () => f.openTerrain?.(area));
+    };
+    // Their page on the wrist is one of the terrain tab, and the rows around here belong to building.
+    const here = section;
+    section = "terrain";
+    terrainRows(terrain, add, () => c.add());
+    section = here;
+  }
 
   add({
     id: "fg-size",
@@ -1083,7 +1094,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     })});
   environment.slider("fg-region-soft","Edge fade",regionBrush,()=>b.regionSoftness,async n=>{b.regionSoftness=n;c.add();},100,0);
   add({id:"fg-region-edit",hidden:()=>regionBrush()||!b.regionSet,label:()=>"Edit the materials of "+setName(b.regionSet)+" ›",
-    act:()=>f.openTerrain?.(b.regionSet)});
+    act:()=>environment.openGround(b.regionSet,"Paint tool")});
   add({id:"fg-region-help",kind:"line",hidden:regionBrush,act(){},
     label:()=>b.state.paint?.regions?.length?"Paint a set where its own slopes, stone and snow should hold. Edges break up with the ground's noise.":"Make a set first, then paint it onto the land."});
   add({id:"fg-accent",label:()=>"Accent · "+geo().accent,act:()=>terrainSetting({accent:cycle(deposits,geo().accent)})});

@@ -42,8 +42,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   };
   const worlds = worldPanel(kit, host, wide, () => f.keeping?.part());
   const terrain = f.terrain && terrainPanel(f.terrain, wide);
-  f.openTerrain = (area) => {
-    if (kit.editorCovered?.() || document.pointerLockElement) return kit.editMenu?.("forge");
+  if (f.terrain) f.openTerrain = (area) => {
+    // In a headset the menu it stands in counts as covering the editor, so that comes after.
+    if (!f.inXR && (kit.editorCovered?.() || document.pointerLockElement)) return kit.editMenu?.("forge");
     f.materialsOpen = false;
     if (f.inXR) {
       f.terrain?.open(area);

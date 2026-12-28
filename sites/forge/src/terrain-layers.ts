@@ -24,6 +24,8 @@ export type GroundLayer = {
   coverage?: number;
   /** Also on ground that was dug or eroded at least this much, in percent, whatever its slope and height. */
   worn?: number;
+  /** How deep its surface is up close, in percent: 0 is flat, 100 its own depth. Read here, drawn by a later Forge. */
+  depth?: number;
   /** Kept in the list and not drawn. */
   off?: true;
 };
@@ -43,7 +45,7 @@ export function groundLayers(list: GroundLayer[]): GroundLayer[] {
   };
   return list.map((l) => {
     if (!l || typeof l !== "object" || Array.isArray(l) || typeof l.material !== "string" || !groundMaterialOf(l.material) || (l.off !== undefined && l.off !== true) ||
-      Object.keys(l).some((k) => !["material", "color", "slope", "slopeFade", "height", "heightFade", "breakup", "coverage", "worn", "off"].includes(k))) return no();
+      Object.keys(l).some((k) => !["material", "color", "slope", "slopeFade", "height", "heightFade", "breakup", "coverage", "worn", "depth", "off"].includes(k))) return no();
     return {
       material: l.material,
       ...(l.color !== undefined ? { color: n(l.color, 0, 0xffffff) } : {}),
@@ -54,6 +56,7 @@ export function groundLayers(list: GroundLayer[]): GroundLayer[] {
       ...(l.breakup !== undefined ? { breakup: n(l.breakup, 0, 100) } : {}),
       ...(l.coverage !== undefined ? { coverage: n(l.coverage, 0, 100) } : {}),
       ...(l.worn !== undefined ? { worn: n(l.worn, 1, 100) } : {}),
+      ...(l.depth !== undefined ? { depth: n(l.depth, 0, 200) } : {}),
       ...(l.off ? { off: true as const } : {}),
     };
   });

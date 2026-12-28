@@ -135,6 +135,7 @@ export const starterSets: readonly StarterSet[] = [
   { name: "Red canyon", layers: [{ material: "desert" }, { material: "clay", slope: [16, 90], breakup: 25 }, { material: "sandstone", slope: [28, 90], breakup: 15 }] },
   { name: "Coast", layers: [{ material: "meadow" }, { material: "sand", height: [-128000, 5500], heightFade: 700, breakup: 30 }, { material: "limestone", slope: [32, 90] }] },
   { name: "Volcano", layers: [{ material: "lichen" }, { material: "volcanic", height: [8000, 384000], heightFade: 3000, breakup: 40 }, { material: "basalt", slope: [28, 90], breakup: 15 }] },
+  { name: "Winter valley", layers: [{ material: "straw" }, { material: "needles", slope: [14, 90] }, { material: "mossrock", slope: [30, 90] }] },
 ];
 
 /** Floats of one layer and of the whole block, as the shader lays them out (terrain-shader.ts). */

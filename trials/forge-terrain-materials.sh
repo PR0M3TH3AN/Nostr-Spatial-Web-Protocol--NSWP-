@@ -16,7 +16,7 @@ mkdir -p "$OUT"
 if [ "$TRY" != only ]; then
   echo "Building Forge, about a minute ..."
   npm run build -w @nswp/core > "$OUT/build.log" 2>&1 || { tail -20 "$OUT/build.log"; exit 1; }
-  FORGE_EDITOR_ERRORS=1 sh scripts/heavy.sh node --import tsx sites/forge/build.mjs --tree-gen --quest-tour >> "$OUT/build.log" 2>&1 || { tail -20 "$OUT/build.log"; exit 1; }
+  FORGE_EDITOR_ERRORS=1 sh scripts/heavy.sh node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --terrain-materials >> "$OUT/build.log" 2>&1 || { tail -20 "$OUT/build.log"; exit 1; }
   # A check that fails says so, and the editor opens all the same.
   sh scripts/heavy.sh node --import tsx trials/forge-terrain-materials.mjs sites/forge/dist "$OUT" || echo "Something didn't pass. It is in the file below."
   echo

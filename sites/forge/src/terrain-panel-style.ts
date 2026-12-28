@@ -119,7 +119,7 @@ export const terrainStyle = (wide: string) => `
  .material:hover{background:#3a3a3a}
  .picker h3:first-child{margin-top:4px}
  @media not all and ${wide}{button,summary{min-height:44px}.chip,.done{min-height:40px}.thumb{min-height:0;width:22px;height:22px;top:3px;margin-left:-11px}input,.value input{font-size:16px}.value{height:38px}.plot{height:150px}.swatch{min-height:0}.eye{width:44px}.grip{width:30px}.details{padding-left:6px}}
- @media not all and ${wide} and (max-height:500px){:host{left:auto;width:min(56vw,420px);top:0;height:auto;border-radius:0}}
+ @media (max-height:500px){@media not all and ${wide}{:host{left:auto;width:min(56vw,420px);top:0;height:auto;border-radius:0}}}
  @media ${wide}{
    ${frame.trim()}
    :host{left:auto;right:var(--edge);top:var(--below);bottom:120px;height:auto;width:400px;border:1px solid #424242;border-radius:12px;box-shadow:0 3px 10px #0003}

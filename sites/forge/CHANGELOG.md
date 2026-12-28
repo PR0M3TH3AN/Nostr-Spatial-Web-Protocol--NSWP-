@@ -13,7 +13,7 @@
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 - **"Window light" in the Quest tour has a real ceiling.** Pale boards, where the drawing grid was. The cabin an agent builds has a boarded ceiling too.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
-- **Terrain materials by slope and height.** Open **Surfaces → Terrain material**. Choose which materials lie at which slopes and heights of the land, up to eight, and drag the edges in the chart while the land beside it follows. **+ Brush an area** gives a part of the land materials of its own. Start from Alpine, Red canyon, Coast or Volcano. In a headset the same settings are on the wrist, under **Terrain materials**. One Undo takes back each change. Older worlds look as they did, and worlds that use this require format 36.
+- **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
 ## 28 December 2026
 

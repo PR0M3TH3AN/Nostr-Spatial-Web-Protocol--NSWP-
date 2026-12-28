@@ -28,7 +28,7 @@ async function open(browser, options, xr = false) {
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   if (xr) await headset(ctx);
   await serveForge(ctx, dist);
-  await ctx.route("**/hills.json", (r) => r.fulfill({ contentType: "application/json", body: hills }));
+  await ctx.route((u) => u.pathname === "/hills.json", (r) => r.fulfill({ contentType: "application/json", body: hills }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));

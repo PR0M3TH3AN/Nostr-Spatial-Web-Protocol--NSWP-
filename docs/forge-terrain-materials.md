@@ -55,3 +55,13 @@ The pictures (`docs/plans/pictures/forge-terrain-editor-1` to `-5`) were laid ou
 - **`claude/forge-particle-editor-qth14y`** also meets it in `toolbar.ts`, beside the format number above.
 - **`claude/forge-studio-modeler-654ol6`, `claude/forge-close-up-materials-xrwded` and `claude/project-thread-cfyxal`** join without conflicts by a trial merge. Nobody has looked at the result.
 - **Close-up ground, mud, snow and sand:** add an entry to `terrain-library.ts`. The shader knows which material covers a pixel most (`mostSlot` in `terrain-shader.ts`), and the terrain has almost no free texture units left.
+
+## Joined on 28 December 2026
+
+- **Behind a build switch:** `--terrain-materials`. Without it a build opens and draws worlds of format 36 and makes none, so that the
+  release that reads them comes before the one that writes them.
+- **Mended after the first run in a real browser:** the sheet on a phone stood at the side in every size, the wrist page couldn't be opened
+  in a headset and its rows belonged to another tab, and the edges showed the noise's repeat from high above.
+- **New:** Dry grass, Mossy rock, Cracked mud, Pine needles, Fallen leaves and Pebbles, the set Winter valley, and `depth` in a layer
+  (0 to 200 percent), which is saved and not drawn yet.
+- **Next:** [real depth in the ground near the player](backlog/forge-parallax-depth.md).

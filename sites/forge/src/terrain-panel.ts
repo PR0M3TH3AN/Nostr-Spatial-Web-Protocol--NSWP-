@@ -395,7 +395,7 @@ export function terrainPanel(editor: TerrainEditor, wide: { matches: boolean; me
     colour.dataset.id = "colour";
     colour.value = "#" + (l.color ?? hue(editor.paint, l)).toString(16).padStart(6, "0");
     follow(colour, () => moved(editor.patch({ color: parseInt(colour.value.slice(1), 16) })), () => editor.commit());
-    const tint = el("label", "colour", el("b", "", "Colour"), colour);
+    const tint = el("label", "colour", el("b", "", "Color"), colour);
     if (l.color !== undefined) tint.append(press("plain", () => editor.set({ color: undefined }), "Use its own"));
     more.push(tint);
     const slot = groundMaterialOf(l.material)?.slot;
