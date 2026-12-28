@@ -25,6 +25,8 @@ export function openGroups(wanted: readonly string[], sizes: Readonly<Record<str
 
 /** The first tools of a shut group: whole names, as many as fit beside its own. */
 export function contents(keys: readonly string[]) {
+  // Raise and Plant say more about what is inside than two ways of moving earth.
+  if (keys.includes("Raise") && keys.includes("Plant")) return "Raise, Plant …";
   let n = 1;
   while (n < keys.length && keys.slice(0, n + 1).join(", ").length <= 11) n++;
   return keys.slice(0, n).join(", ") + (n < keys.length ? " …" : "");

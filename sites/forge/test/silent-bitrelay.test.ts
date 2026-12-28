@@ -41,10 +41,11 @@ class Line {
   }
 }
 // Packing and hashing are done beside the page's own thread. However long a busy computer takes for them, the clock stands still.
+// One that is closed early is done, too: a look at how a world begins reads no further than it has to.
 let working = 0;
 const packer = (Real: typeof CompressionStream | typeof DecompressionStream) => class {
   readonly writable: WritableStream; readonly readable: ReadableStream;
-  constructor(kind: CompressionFormat) { working++; const real = new Real(kind); this.writable = real.writable; this.readable = real.readable.pipeThrough(new TransformStream({ flush() { working--; } })); }
+  constructor(kind: CompressionFormat) { working++; const real = new Real(kind); this.writable = real.writable; this.readable = real.readable.pipeThrough(new TransformStream({ flush() { working--; }, cancel() { working--; } })); }
 };
 beforeEach(() => {
   working = 0;

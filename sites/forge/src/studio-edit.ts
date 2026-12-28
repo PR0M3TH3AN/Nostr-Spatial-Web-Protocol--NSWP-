@@ -561,7 +561,7 @@ export class MeshEdit {
     for (const target of [0, 1] as const)
       button(
         target ? "last" : "merge",
-        target ? "Merge at last" : "Merge at center",
+        target ? "Merge at last" : "Merge",
         () => {
           const ids = this.group(this.data());
           const result = cage(d.part.shape, [...(d.part.edits ?? []), ["Merge", target, ...ids]]);

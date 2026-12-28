@@ -162,7 +162,7 @@ try{
     const before=await draft();
     assert.equal(await page.evaluate(()=>window.__previewTrial.editor.bench.draft.name),"Steel desk");
     await shot("03-studio");
-    await press("fg-studio-finish");
+    if(xr){await press("fg-wrist-finish");await press("fg-studio-finish-5");}else await press("fg-studio-finish");
     assert.notEqual(await draft(),before);
     await press("forge-undo");
     assert.equal(await draft(),before);

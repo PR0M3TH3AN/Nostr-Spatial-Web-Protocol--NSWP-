@@ -46,6 +46,7 @@ import {lines,pavements,streets,type Pavement} from "./road-data.js";
 import {materialLink,materialUsers,resetFinish,type MaterialBack,type MaterialEditor} from "./material-links.js";
 import {roadPatterns,roadPreview,roadRepeat,textureRepeat} from "./road-pattern.js";
 import {groundBands,groundChart} from "./ground-layers.js";
+import {hasLayers} from "./terrain-rules.js";
 export const names: Record<Slot, string> = {
   grass: "Grass & cover",
   rock: "Rock",
@@ -164,13 +165,14 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
   let dyed: ChosenWater | undefined;
   // Open the shared editor on one slot from a tool or a selection, with a
   // way back to it. The editor rows live in the terrain panel.
-  function openMaterial(slot: Slot, owner: string, view?: "ground", set = 0, own?: ChosenWater) {
+  function openMaterial(slot: Slot, owner: string, view?: "ground", set = 0, own?: ChosenWater, back?: () => void) {
     const panel = f.panel, page = f.inXR ? f.wrist.at : undefined,
       tool = !!f.blockout.tool;
     editor?.focus(slot, {
       label: owner,
       go() {
         f.materialsOpen = false;
+        if (back) return back();
         f.panel = panel;
         if (f.inXR) f.wrist.open(page);
         else f.openInspector?.(undefined, tool);
@@ -429,7 +431,11 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
         hidden:()=>closed()||(id==="road"&&!street())||(id==="ground"&&!ground())||
           (water()&&id!=="color"&&(!!ofOne()||slot==="deep"||!["bump","reflect"].includes(id))),
         on:()=>active(id),
-        act(){choosing=false;layers.close();library=false;channel=id;}
+        act(){
+          // The ground's materials by slope and height have an editor of their own.
+          if(id==="ground"&&f.openTerrain)return f.openTerrain();
+          choosing=false;layers.close();library=false;channel=id;
+        }
       });
     }
     for(const [i,m] of starterMaterials().entries()){
@@ -1268,7 +1274,8 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       slider(
         "fg-slope-" + key,
         label,
-        hide,
+        // A world with a list of materials has these in the list (terrain-panel.ts).
+        () => hide() || (key !== "bedding" && hasLayers(palette())),
         get,
         (n) =>
           edit((p) => {
@@ -1302,7 +1309,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => !active(),
       () => Math.round(mm() / 250),
       async (n) => set(n * 250),
-      () => Math.max(!land && f.shapingGround && f.sculptScale!=="Detail" ? f.mapSide*2 : 256, Math.ceil(mm() / 250)),
+      () => Math.max(!land && f.shapingGround ? f.mapSide*2 : 256, Math.ceil(mm() / 250)),
       () => (forest() ? 8 : land ? 1 : 2),
       (n) => n / 4 + " m",
     );
@@ -1320,7 +1327,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     materials: () => (editor = materials()),
     water, sky, slopes, radius, slider, link, openMaterial,
     /** Open Ground layers on one set (0 is the world's own rules). */
-    openGround: (set: number, owner: string) => openMaterial("rock", owner, "ground", set),
+    openGround: (set: number, owner: string) => (f.openTerrain ? f.openTerrain(set) : openMaterial("rock", owner, "ground", set)),
     reset: (slot: Slot, natural = false) => edit((p) => resetFinish(p, slot), natural),
   };
 }

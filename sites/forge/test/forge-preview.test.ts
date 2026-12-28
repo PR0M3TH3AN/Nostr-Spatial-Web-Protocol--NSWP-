@@ -1,3 +1,4 @@
+import { finishes } from "../src/studio-model.js";
 import * as T from "three";
 import {createControls} from "nswp-sdk/three";
 import {authoring} from "../src/tools.js";
@@ -25,7 +26,7 @@ import {assetId} from "../src/studio-assets.js";
 import {furnitureTitle} from "../src/furniture-labels.js";
 
 beforeEach(()=>{roomFittings.open=faceCuts.open=true;});
-afterEach(()=>{roomFittings.open=faceCuts.open=false;vi.unstubAllGlobals();vi.useRealTimers();});
+afterEach(()=>{roomFittings.open=false;vi.unstubAllGlobals();vi.useRealTimers();});
 it("refuses sign-in, remote actions, writes and relay connections before transport",async()=>{
   const fetch=vi.fn(),run=vi.fn(()=>true),add=vi.fn();
   const w={fetch,WebSocket:vi.fn(),XMLHttpRequest:vi.fn(),open:vi.fn()};
@@ -171,7 +172,9 @@ it.each([false,true])("uses the editor's real controls to open, edit and undo th
   expect(controls.has("fg-studio-public")).toBe(false);
   expect(controls.has("fg-studio-sync")).toBe(false);
   const before=JSON.stringify(f.bench!.draft.model);
-  expect(controls.run("fg-studio-finish")).toBe(true);
+  // In a headset the finishes stand on a page of their own. The desk's steel becomes oak in one press.
+  if(xr){expect(controls.run("fg-studio-finish")).toBe(false);expect(controls.run("fg-wrist-finish")).toBe(true);await Promise.resolve();}
+  expect(controls.run(xr?"fg-studio-finish-"+finishes.indexOf("Oak"):"fg-studio-finish")).toBe(true);
   await Promise.resolve();
   expect(JSON.stringify(f.bench!.draft.model)).not.toEqual(before);
   expect(controls.run("forge-undo")).toBe(true);

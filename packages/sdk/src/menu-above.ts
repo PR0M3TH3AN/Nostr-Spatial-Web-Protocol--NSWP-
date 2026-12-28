@@ -27,6 +27,7 @@ import { OFFER_ROW } from "./offer.js";
 export { helpWords } from "./ui/help.js";
 export { keepMenu, type KeptMenu } from "./menu-keeper.js";
 import { isSummons } from "./ui/summon.js";
+import { coverMayHaveChanged } from "./ui/bar-cover.js";
 import { addViewCover, viewCovers } from "./view-covers.js";
 import { createLentTab, LENT } from "./ui/lent-tab.js";
 
@@ -534,6 +535,8 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   const lent = createLentTab(controls, (word) => has && above.say(word));
   // What the client last said its menu covers of this page. Forgotten whenever who has the menu changes.
   let covers: MenuCovers | null = null;
+  /** The menu this makes, once it is made: whoever keeps it hears of each such word (`onCoverChange`). */
+  let coversOf: object | null = null;
   const viewSize = (): { w: number; h: number } => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
   above.hear((data) => {
     const word = readMenuWordDown(data);
@@ -552,7 +555,10 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
     if (word.what === "settings") return void takeSettings(word.settings);
     if (word.what === "playing") return void hearPlaying(word.playing);
     // What of this page the client's menu covers. Kept, and answered when the world asks (`menu.cover`, `menu.bounds`).
-    if (word.what === "covers") return void (covers = word.covers);
+    if (word.what === "covers") {
+      covers = word.covers;
+      return coverMayHaveChanged(coversOf);
+    }
     // The client's answer to this page's asking for the microphone (client-frame.ts, `askClientForMic`).
     if (word.what === "mic") return void heardClientMic(word.mic);
     // The fault log: the client's part of it, where this page asked, or that the visitor cleared it (world-log.ts).
@@ -737,5 +743,6 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   // kit's own, so what the visitor holds keeps clear of it with nothing for the page to pass (view-covers.ts). Read
   // afresh each time, so the bar growing (Fire and Reload joining it) is there at once.
   const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+  coversOf = made.menu;
   return made;
 }

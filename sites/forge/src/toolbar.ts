@@ -15,6 +15,7 @@ import { gripsNow, keyStep, toolKeys, transformStyle, transformToolbar } from ".
 import { screenRight } from "./overview.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
+import { terrainPanel } from "./terrain-panel.js";
 import { buildingBar } from "./building-bar.js";
 import { worldPanel } from "./world-panel.js";
 import { whole } from "./day-names.js";
@@ -40,7 +41,22 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     else sheet.open(forTool,palette);
   };
   const worlds = worldPanel(kit, host, wide, () => f.keeping?.part());
-  f.openWorlds=()=>{sheet.dismiss();worlds.open();};
+  const terrain = f.terrain && terrainPanel(f.terrain, wide);
+  if (f.terrain) f.openTerrain = (area) => {
+    // In a headset the menu it stands in counts as covering the editor, so that comes after.
+    if (!f.inXR && (kit.editorCovered?.() || document.pointerLockElement)) return kit.editMenu?.("forge");
+    f.materialsOpen = false;
+    if (f.inXR) {
+      f.terrain?.open(area);
+      f.panel = "terrain";
+      f.wrist.open("terrain-materials");
+      c.add();
+      return;
+    }
+    sheet.dismiss();
+    terrain?.show(area);
+  };
+  f.openWorlds=()=>{sheet.dismiss();terrain?.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   f.worldsShown = () => worlds.shown;
   const shadow = host.attachShadow({ mode: "open" });
@@ -195,7 +211,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
     @media not all and ${wide.media}{
-      .inspector{top:max(80px,calc(env(safe-area-inset-top) + 68px));left:50%;transform:translateX(-50%);width:280px}
+      .inspector{top:max(130px,calc(env(safe-area-inset-top) + 118px));left:50%;transform:translateX(-50%);width:280px}
       .inspector button{min-height:44px}
       .inspector .primary svg,.inspector>button svg{display:none}
       .inspector header button svg{display:block}
@@ -714,13 +730,15 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();
-    const hidden = covered || greeting || ((browsing || inspecting || !!f.fullPanel) && !wide.matches);
+    // Its place is the inspector's, so whichever was opened last has it.
+    const layering = !!terrain?.update(covered || greeting || browsing || f.exploring || f.inXR || inspecting || !!f.bench?.active || !!f.fullPanel);
+    const hidden = covered || greeting || ((browsing || inspecting || layering || !!f.fullPanel) && !wide.matches);
     const expanded = wide.matches && (browsing || !!f.fullPanel || (inspecting && sheet.host.hasAttribute("data-expanded")));
     if (host.hasAttribute("data-expanded") !== expanded) {
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;
     }
-    const panel = !wide.matches && (browsing || inspecting);
+    const panel = !wide.matches && (browsing || inspecting || layering);
     if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !expanded && !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
@@ -735,7 +753,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const near = browsing ? worlds.header : inspecting && (expanded || !wide.matches) ? sheet.header : nav;
     const atWork = building.update(f.inXR || covered || greeting ? undefined : { after: near, apart: near === nav && wide.matches });
     if (host.hasAttribute("data-agent") !== atWork) host.toggleAttribute("data-agent", atWork);
-    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden && !expanded && wide.matches && f.panel !== "studio", f.inXR);
+    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden && !expanded && f.panel !== "studio", f.inXR || (!wide.matches && panel && !covered && !greeting));
     if (hidden) return;
     if (dirty || root !== f.root || unwritten !== f.unwritten) {
       root = f.root;

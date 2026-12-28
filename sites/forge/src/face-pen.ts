@@ -116,7 +116,7 @@ export class FacePen {
   get hint(){
     if(!this.mode)return this.selection?"Drag the middle to move · Drag edge to resize · Surfaces to pull again":undefined;
     if(this.outside)return "Outside the face · Release to cancel";
-    return this.face&&this.drag!=="draw"?"Drag along the shape or up to pull out · Down to cut in · Esc cancels":
+    return this.face&&this.drag!=="draw"?"Drag up to pull out · Down to cut in · Keep going to cut through · Esc cancels":
       "Draw "+(this.mode==="Rectangle"?"a rectangle":"a stepped outline")+" on an inside face · Esc cancels";
   }
   get size(){
@@ -154,6 +154,17 @@ export class FacePen {
       if(!this.up.lengthSq())this.up.set(0,1,0);
       this.plane.setFromNormalAndCoplanarPoint(view,at);
     }else{
+      // Wall selection leaves the bottom 10 cm for the floor. A doorway
+      // can start in that strip. Accept only a hit on an inside wall plane,
+      // never a point on the floor, a missing wall or the outside surface.
+      const height=at.y*1000-b.y;
+      if(!on&&height>=1&&height<100){
+        on=(["-X","+X","-Z","+Z"] as const).find(side=>{
+          const p=localPoint(b,side,at);
+          return !b.gone?.includes(side)&&p[0]>=b.thickness&&p[0]<=limits(b,side).u-b.thickness&&
+            world(b,side,p).distanceToSquared(at)<1e-6;
+        });
+      }
       if(!on||world(b,on,localPoint(b,on,at)).distanceTo(at)>.015)return false;
       this.face={b,index,on,grid:Math.min(100,grid)};
       this.plane.setFromNormalAndCoplanarPoint(world(b,on,[0,0],1).sub(world(b,on,[0,0])).normalize(),world(b,on,[0,0]));

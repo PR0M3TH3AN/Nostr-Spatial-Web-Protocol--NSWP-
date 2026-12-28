@@ -16,7 +16,6 @@ import {stairPlan} from "../src/voxel/storeys.js";
 
 vi.hoisted(()=>{
   vi.stubGlobal("__roomFittings",true);
-  vi.stubGlobal("__faceCuts",true);
 });
 let r:Recipe;
 beforeAll(async()=>{
@@ -29,7 +28,7 @@ beforeAll(async()=>{
   r=await previewLevel("lantern");
   expect(recipeText(r)).toBe(bytes);
 });
-afterAll(()=>{roomFittings.open=faceCuts.open=false;vi.unstubAllGlobals();});
+afterAll(()=>{roomFittings.open=false;vi.unstubAllGlobals();});
 
 it("keeps the room reader requirement when a terrain patch is added",()=>{
   expect(r.format).toBeGreaterThanOrEqual(34);

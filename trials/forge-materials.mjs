@@ -69,6 +69,9 @@ try {
         if (window.__nswpTest.state.xr!=="presenting") window.__nswpTest.controls.run("vr");
       });
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
+      // The wall is what is compared. The materials menu this trial opens stays at work on the arm, but follows the hand a
+      // little: drawn, it would be a difference between two pictures.
+      await page.evaluate(() => Object.defineProperty(window.__nswpTest.console.group, "visible", { get: () => false, set() {} }));
       await page.waitForTimeout(500);
     }
     // Let real automatic preparation finish before holding a fixed budget

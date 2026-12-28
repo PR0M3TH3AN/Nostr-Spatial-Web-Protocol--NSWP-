@@ -3,7 +3,7 @@ import {Worker} from "node:worker_threads";
 import {build} from "esbuild";
 import {once} from "node:events";
 const {outputFiles}=await build({entryPoints:["sites/forge/src/vehicle-worker.ts"],write:false,bundle:true,
- format:"esm",minify:true,target:"es2022",define:{__forgePreview:"false",__roomFittings:"true",__faceCuts:"true"}});
+ format:"esm",minify:true,target:"es2022",define:{__forgePreview:"false",__roomFittings:"true"}});
 const source=`import {parentPort} from "node:worker_threads";
 globalThis.self=globalThis;
 self.postMessage=(data,options)=>parentPort.postMessage(data,options);

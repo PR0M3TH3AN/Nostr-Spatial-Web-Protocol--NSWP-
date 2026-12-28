@@ -1,7 +1,6 @@
 import {expect,it} from "vitest";
 import {Group,Scene,Vector3,MeshBasicMaterial} from "three";
 import {Blockout} from "../src/blockout.js";
-import {faceCuts} from "../src/new-kinds.js";
 import {rectangle,putCut} from "../src/face-pen.js";
 import {type FaceCut} from "../src/voxel/face-cuts.js";
 import {layout,studio,type Block} from "../src/voxel/studio.js";
@@ -17,9 +16,10 @@ function build(...cuts:FaceCut[]){
   b.apply(state({cuts}));return b;
 }
 
-it("reads 32 while the normal authoring switch stays closed",async()=>{
-  expect(faceCuts.open).toBe(false);
-  expect(()=>putCut(room(),cut())).toThrow();
+it("a drawn shape is saved as 32 and read back the same",async()=>{
+  const drawn=room();
+  putCut(drawn,cut());
+  expect(drawn.cuts).toEqual([cut()]);
   const r=normalize({seed:8,studio:state({cuts:[cut()]})});
   expect(r.format).toBe(32);
   const bytes=await pack(new TextEncoder().encode(recipeText(r)));
@@ -42,7 +42,7 @@ it("keeps an older room's bytes and hash on reversing a shared edit",async()=>{
 it.each([27,28,29,30,31])("reads existing terrain format %i",format=>{
   expect(normalize({seed:9,format}).seed).toBe(9);
 });
-it.each([26,36])("does not claim another reader's format %i",format=>{
+it.each([26,37])("does not claim another reader's format %i",format=>{
   expect(()=>normalize({seed:9,format})).toThrow(/newer/);
 });
 it("rejects overlapping outlines",()=>expect(()=>state({cuts:[cut(),cut(200)]})).toThrow(/apart/));
