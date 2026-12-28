@@ -46,3 +46,5 @@ An effect with new settings needs a number, so that an older Forge refuses the w
 - A drag in a headset saves as other wrist sliders do.
 
 Try it: `sh sites/forge/try-particles.sh`.
+
+The scripts behind the pictures and the pixel comparison are in [plans/forge-particle-study](plans/forge-particle-study/README.md).
