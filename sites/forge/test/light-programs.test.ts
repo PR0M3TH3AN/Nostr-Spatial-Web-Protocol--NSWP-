@@ -46,11 +46,19 @@ it("builds every wall, model and floor without either light while they are off",
   const { buildings, land } = everything();
   expect(Object.keys(buildings).length).toBeGreaterThan(9);
   for (const [who, m] of Object.entries({ ...buildings, ...land })) {
-    const { all, uniforms } = text(m);
+    const { all } = text(m);
     expect(all.match(room)?.[0], who).toBeUndefined();
     expect(all.match(probe)?.[0], who).toBeUndefined();
-    expect(uniforms.filter((u) => room.test(u) || probe.test(u)), who).toEqual([]);
   }
+});
+
+it("hands each what the light needs with either program, as three.js keeps the last ones when it goes back to an earlier program", () => {
+  const { shade, buildings, land } = everything(), all = Object.entries({ ...buildings, ...land });
+  const show = (rooms: boolean, probes: boolean) => (shade.programs as unknown as { show(p: object): void }).show({ rooms, probes });
+  show(false, false);
+  const off = all.map(([, m]) => text(m).uniforms);
+  show(true, true);
+  all.forEach(([who, m], i) => expect(text(m).uniforms.filter((u) => !off[i]!.includes(u)), who).toEqual([]));
 });
 
 it("gives each its light, and its own name, once it is on, and the old text back afterwards", () => {
