@@ -96,7 +96,7 @@ export class LightPrograms {
       for (const m of [mesh.material].flat()) {
         if (!this.parts.has(m) || !(renderer.properties.get(m) as { currentProgram?: object }).currentProgram) continue;
         // One material can need several programs, by what draws it.
-        const kind = [m.id, mesh.isInstancedMesh, !!mesh.instanceColor, mesh.isSkinnedMesh, mesh.receiveShadow, !!mesh.geometry.morphAttributes.position].join();
+        const kind = [m.id, mesh.isInstancedMesh, !!mesh.instanceColor, mesh.isSkinnedMesh, mesh.receiveShadow, Object.keys(mesh.geometry.attributes), Object.keys(mesh.geometry.morphAttributes)].join();
         if (seen.has(kind)) continue;
         seen.add(kind);
         list.push([m, mesh]);

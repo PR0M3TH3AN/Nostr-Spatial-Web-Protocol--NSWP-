@@ -332,11 +332,17 @@ export class RoomLight {
   private experiment?:boolean;
   private reflectTest=false;
   get testing(){ return this.experiment!==undefined; }
+  private coming=false;
+  /** A place that switches the light on as soon as it is in place says so before it is built: its walls are then made once. */
+  expect(){this.coming=true;this.switched();}
+  /** Whether the walls are to carry the light. A comparison keeps it through its dark side too, or it would measure the change. */
+  get needed(){return this.testing || this.coming || !!this.running;}
   // A temporary A/B override. Omit the argument to poll the current
   // side, or pass null to restore the visit controls.
   preview(b:Blockout,on?:boolean|null,reflection=false){
     if(on!==undefined && (this.experiment!==(on??undefined) || this.reflectTest!==reflection)){
       this.experiment=on??undefined;
+      this.coming=false;
       this.reflectTest=reflection;
       this.switched();
       if(!this.reflections)b.coatings.reflection?.endRoom();

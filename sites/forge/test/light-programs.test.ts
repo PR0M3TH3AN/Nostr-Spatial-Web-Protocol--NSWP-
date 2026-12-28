@@ -82,6 +82,17 @@ it("has the light from the first program where it is on before anything is drawn
   expect(text(boxes).all).toMatch(room);
 });
 
+it("makes the walls once for a place that lights up on arrival, and keeps them through a comparison", () => {
+  const { shade } = new Blockout(new T.Scene(), new T.Group(), groundMaterial()).coatings, b = { state: {}, coatings: { shade } } as never;
+  expect(shade.rooms.needed).toBe(false);
+  shade.rooms.expect();
+  expect([shade.rooms.needed, shade.programs.shown.rooms, !!shade.rooms.running]).toEqual([true, true, false]);
+  shade.rooms.preview(b, false);
+  expect(shade.rooms.needed).toBe(true);
+  shade.rooms.preview(b, null);
+  expect(shade.rooms.needed).toBe(false);
+});
+
 function stage() {
   const want = { rooms: false, probes: false }, programs = new LightPrograms(() => want), scene = new T.Scene(), compiled: T.Material[] = [];
   const frames: (() => void)[] = [], drawn = new WeakSet<T.Material>();

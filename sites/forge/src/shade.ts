@@ -20,7 +20,7 @@ const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 25
 export class Shade {
   readonly probes=new LightingProbes();
   readonly rooms = new RoomLight();
-  readonly programs = new LightPrograms(()=>({rooms:!!this.rooms.running,probes:this.probes.asked}));
+  readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked}));
   readonly contacts = new Contacts();
   readonly wood = new WoodShade();
   private side=256;
