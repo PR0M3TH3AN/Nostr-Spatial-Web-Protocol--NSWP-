@@ -6,7 +6,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **Forge: saving by itself, switched off** (`sites/forge/src/stream-saver.ts`, `stream-pace.ts`, `stream-outbox.ts`). Edits go into one record of the account that is
   written over, and versions into the person's own folder, one file each; at most six sends in ten minutes. `streamed.open` stays false, so
-  no page writes any of it yet. The saved form is the one the release before reads. Nothing to do for a world.
+  no page writes any of it yet. The saved form is the one the release before reads. The question, the words and
+  Undo for two devices are there behind the same switch. Already to be seen: "Kept on this device" for "Safe on this device", "Earlier versions"
+  for "Version history", and a guest hears once more on the next visit that only this browser has the world. Nothing to do for a world.
 
 - **Forge tunnel sculpting.** Fast successive cuts reuse the existing ground while earlier edits finish. Workers reuse brush calculations across stacked blocks and skip unreachable heights when checking shores and plant roots. Interrupted preloads can resume while the brush rests. Preloading stays switched off.
 

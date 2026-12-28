@@ -100,10 +100,10 @@ import { Saver, type Here } from "./stream-saver.js";
 import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
 import { BROKEN, isUnsure, NewerForm, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
-import { begunText, dayName } from "./day-names.js";
-import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, clock, NOT_COMPLETE, NOT_FOUND, NOT_HERE, NOT_SENT_YET, ON_SHARED, ONLY_HERE_ONCE, ONLY_THIS_DEVICE, OPEN_NOW, PRESSES, SAVING, standing, whereOf, type Said, type Where } from "./standing.js";
+import { begunText, dayName, whole as wholeName } from "./day-names.js";
+import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, clock, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_THIS_DEVICE, OPEN_NOW, PRESSES, SAVING, standing, whereOf, type Said, type Where, onlyHere as onlyInBrowser, ON_PHONE, NAMED_STAY, JOINED, NEWER_HERE, stopWords, type Stop, type Press } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
-import { alsoWords, cameApart, editsWords, fromName, goingOnWords, madeFrom, otherWords, readPairs, refusedWords, sideWords, splitWords, TWO, twoWords, type Pair, type Which } from "./both.js";
+import { alsoWords, cameApart, deviceWords, editsWords, fromName, goingOnWords, madeFrom, otherWords, readPairs, refusedWords, sideWords, splitWords, TWO, twoWords, type Pair, type Which } from "./both.js";
 
 import { browser } from "./browse.js";
 import { catalog, currentDoors, type Door } from "./doors.js";
@@ -165,7 +165,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const writer = new Writer(), YOU = { name: "You", kind: "person" } as const;
   /** Saves the open world by itself, once that is on (streamed.ts). What it says of a world that waits, and what each version on its way holds: up to when. */
   const saver = new Saver({ here: () => byItself(), record: sendRecord, version: makeVersion, holds: recordHolds, store: near, key: () => localPrefix(who) + "by-itself", told: () => c.add() });
-  const waitWords = new Map<string, { words: string; full: boolean }>(), cuts = new Map<string, number>();
+  const stops = new Map<string, Stop>(), cuts = new Map<string, number>();
   /** What was on screen when it was opened, before anybody changed it here. `plain`: that version is known to have no names. */
   let began: { recipe: Recipe; world?: string; plain: boolean } | undefined;
   /** Worlds that may have more than is shown, and what was said about it: these can be saved. */
@@ -282,7 +282,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** Copies these to the account's place on this device and notes them as brought along. What can't be read stays, and is named. */
   async function bring(these: Pick<Entry, "world" | "name">[], owner: string) {
-    if (!listed) throw Error("Your account's list couldn't be read just now. Your worlds are safe on this device. Try again.");
+    if (!listed) throw Error("Your account's list couldn't be read just now. Your worlds are kept on this device. Try again.");
     await handing;
     const from = guestLibrary(), to = new Library(device, owner), came: Entry[] = [], failed: string[] = [];
     let why = "";
@@ -542,7 +542,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function run(text: string, task: () => Promise<void>) {
     if (shutIn) return;
     // A version is being made by itself: that takes a moment, and nobody has to press twice for it.
-    if (quietly) await quietly;
+    if (versioning) await versioning;
     if (busy) {
       c.say("Please wait for My Worlds.");
       return;
@@ -858,18 +858,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // Only once the account itself has shown the newer one on this visit: what is remembered here says nothing about their other devices.
     const newest = answer.events && newestThere(active?.world), later = it && newest && newest.root !== it.root && shownThere(newest) ? newest.date : undefined;
     const two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
-    const lacks = it && lacksOf(it), mine = byItself(), says = mine && saver.says(mine.world), waits = mine && waitWords.get(mine.world);
+    const lacks = it && lacksOf(it), mine = byItself(), says = mine && saver.says(mine.world), here = active?.world ?? "";
     // Without the folder a first save is theirs to press, and the line asks for it.
-    const stopped = streamed.open && held && !!active, self = stopped ? { waits: true, why: "Press Save to go on." } : mine && (mine.folder || !mine.unsaved) ? { waits: !says!.all, at: says!.at, keep: mine.folder && !!active, full: waits?.full, why: waits?.words ?? (says!.until && !says!.all ? goesOnAt(says!.until) : undefined) } : undefined;
+    const signs = streamed.open && held && !!active, stop: Stop | undefined = signs ? { is: "sign-in" } : stops.get(here) ?? (says?.until && !says.all ? { is: "later", at: says.until } : undefined);
+    const self = signs ? { waits: true, stop } : mine && (mine.folder || !mine.unsaved) ? { waits: !says!.all, at: says!.at, keep: mine.folder && !!active, stop } : undefined, ask = self ? undefined : askable();
     return standing({
-      ...(self ? { self } : {}),
-      ...(sending && who && !(sending.root === root && sending.world === active?.world) ? { also: { name: sending.name, part: sending.part } } : {}), part: sending?.part, slow: !!sending && Date.now() - sending.moved > 10_000, failed: active && !stopped ? failed.get(active.world) : undefined,
+      ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: true } : {}), ...(joinedNow() ? { joined: true } : {}),
+      ...(sending && who && !(sending.root === root && sending.world === active?.world) ? { also: { name: sending.name, part: sending.part } } : {}), part: sending?.part, slow: !!sending && Date.now() - sending.moved > 10_000, failed: active && !signs ? failed.get(active.world) : undefined,
       name: nameNow() ?? (built ? unnamed() : ""), account: signed(), built,
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
       saved: last && { at: last.date, all: !!it }, later, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
       ...(two ? { two: { looked: !!two.pair.looked,
-        now: { label: "On screen now", small: two.pair.edits ? editsWords(two.pair.on) : sideWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => mapNow(active!.world, root ?? active!.root) },
-        other: { label: "The other one", small: two.pair.edits ? editsWords(theirSide) : sideWords(theirSide, two.other.date), picture: picturesOf(two.other) } } } : {}),
+        now: { label: "On screen now", small: two.pair.edits ? editsWords(two.pair.on) : deviceWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => mapNow(active!.world, root ?? active!.root) },
+        other: { label: "The other one", small: two.pair.edits ? editsWords(theirSide) : deviceWords(theirSide, two.other.date), picture: picturesOf(two.other) } } } : {}),
       ...(settled?.chose && lately?.world === active!.world && lately.until > Date.now() ? { chosen: goingOnWords(active!.name, asideOnlyHere(settled), asideOnlyHere(settled) && !settled.edits) } : {}),
       ...(lacks && (lacks !== "later" || stillOwed()) ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
     });
@@ -1236,11 +1237,25 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** What a copy is called, where the press has its own name for it. */
   let copyAs: string | undefined;
   // Asked with every picture until it was said: the storage is read once, and a drawing looked at once.
-  const toldAt = localPrefix(null) + "told-here", toldHere = () => { try { return !!near.getItem(toldAt); } catch { return true; } };
-  /** Signed in, built for a while, and nothing of it went to their account or will by itself. Said once for each world in a visit. */
-  let askedToSave: string | undefined;
-  const longUnsent = () => streamed.open && !!who && !!f.begun && Date.now() - f.begun > PACE.first && askedToSave !== (active?.world ?? "") && !sending && !f.stream && !files.here && !(active && shownThere(active));
-  let heardHere: boolean | undefined, lookedAt: Recipe | undefined, bare = true;
+  /** Which worlds a guest heard it of, and on how many visits: twice for each, since a first note is easily missed. */
+  const toldAt = localPrefix(null) + "told-here", toldHere = (): Record<string, number> => {
+    try {
+      const said = near.getItem(toldAt), all: unknown = said && said !== "1" ? JSON.parse(said) : {};
+      return all && typeof all === "object" && !Array.isArray(all) ? all as Record<string, number> : {};
+    } catch { return {}; }
+  };
+  /** What was said on this visit, by what it was and which world. */
+  const saidNow = new Set<string>();
+  /** A drawing without a name yet is told apart by when it was begun. */
+  const guestsWorld = () => active?.world ?? "begun " + (f.begun ?? "");
+  /** What needs the person now, or what they are asked: said once in a visit, in a pause. Asked with every picture, so it looks at nothing slow. */
+  const toTell = (): string | undefined => {
+    if (!streamed.open || !who || !signed() || f.stream || busy) return;
+    const world = active?.world ?? "", ask = f.begun && !sending && (!active || f.root !== active.root || !shownThere(active)) ? askable() : undefined;
+    const is = held && active ? "sign-in " + world : stops.get(world)?.is === "full" ? "full " + world : ask === "now" ? "ask " + world : ask === "phone" ? "phone" : undefined;
+    return is && !saidNow.has(is) ? is : undefined;
+  };
+  let heardHere: Record<string, number> | undefined, lookedAt: Recipe | undefined, bare = true;
   f.keeping = {
     said: whereKept,
     part: () => (sending && who ? sending.part : undefined),
@@ -1261,6 +1276,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (p === "download") return void c.run("fg-download");
       if (p === "files") return void c.run("fg-backup");
       if (p === "keep-this") return void soon(keepThis);
+      if (p === "by-itself") return saveItself();
+      if (p === "not-now") return notThisWorld();
+      if (p === "go-on") return void soon(() => save());
+      if (p === "show-newer") { if (arrived) arrived.show = true; return void c.add(); }
+      if (p === "later") { if (arrived) arrived.later = true; return void c.add(); }
+      if (p === "undo-joined") return void soon(undoJoined);
       if (p === "make-room") return void window.open("https://bitlogin.network/connect/#files-largest", "_blank", "noopener");
       if (p === "ask-again") return void soon(refreshNow);
       if (p === "sign-in") {
@@ -1282,27 +1303,34 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (newer) void soon(() => load(() => retrieve(newer)));
     },
     untold() {
-      if (longUnsent()) return true;
+      if (toTell()) return true;
       if (who || signer.device) return false;
+      const world = guestsWorld();
+      if (saidNow.has("guest " + world)) return false;
       heardHere ??= toldHere();
-      if (heardHere) return false;
+      if ((heardHere[world] ?? 0) >= 2) return false;
       const r = f.recipe();
       if (r !== lookedAt) bare = untouched(lookedAt = r);
       return !bare || !!active || !!f.stream;
     },
     tell() {
-      if (longUnsent()) {
-        askedToSave = active?.world ?? "";
+      const is = toTell();
+      if (is) {
+        saidNow.add(is);
         const said = whereKept();
-        return said?.where === "here" && said.presses.includes("save") ? NOT_SENT_YET : "";
+        return !said || said.warn || !said.more ? "" : is.startsWith("ask") || is === "phone" ? said.more : said.line + ". " + said.more;
       }
+      const world = guestsWorld();
+      if (who || signer.device || saidNow.has("guest " + world)) return "";
       // Another page may have said it meanwhile.
-      if (who || signer.device || (heardHere = toldHere())) return "";
+      heardHere = toldHere();
+      if ((heardHere[world] ?? 0) >= 2) return "";
       const said = whereKept();
       if (!said || said.warn || !said.presses.includes("sign-in")) return "";
-      heardHere = true;
-      try { near.setItem(toldAt, "1"); } catch { /* It is said again on the next visit. */ }
-      return ONLY_HERE_ONCE;
+      saidNow.add("guest " + world);
+      heardHere[world] = (heardHere[world] ?? 0) + 1;
+      try { near.setItem(toldAt, JSON.stringify(Object.fromEntries(Object.entries(heardHere).slice(-64)))); } catch { /* It is said again on the next visit. */ }
+      return onlyInBrowser(wholeName(said.name));
     },
   };
   /** How many worlds there are, as last said. It isn't said over a question. */
@@ -1827,7 +1855,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function save(name?: string, brought = false, byItself = false): Promise<void> | void {
     if(f.stream)return fullCopy(name);
     if (openGuest && who && name === undefined && !brought) return saveGuest();
-    if (!byItself && !brought) askFolder();
     return run("Saving on this device…", async () => {
       check(who);
       if (name === undefined && isShut()) throw Error(shut.get(active!.world));
@@ -1859,7 +1886,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       presses++;
       toldOf.delete(versionOf(info));
       if (streamed.open) {
-        waitWords.delete(info.world);
+        stops.delete(info.world);
         if (!byItself) madeItself(info, false);
         if (fresh) saver.named(info.world);
       }
@@ -1897,14 +1924,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   // Saving by itself. Nothing below does anything while `streamed.open` is false.
   /** A version that is being made, or a record on its way, without a press. */
-  let quietly: Promise<void> | undefined, recording: Promise<unknown> | undefined, asksFolder: Promise<unknown> | undefined;
+  let versioning: Promise<void> | undefined, recording: Promise<unknown> | undefined;
   /** Their own folder can take this account's worlds. */
   const intoFiles = () => streamed.open && files.here;
-  const goesOnAt = (at: number) => "It goes on at " + clock(at) + ".";
-  const OFFLINE = "It goes on when the connection is back.", FILES_FULL = "Your storage is full. Make room in Files, and it goes on by itself.", FILES_FULL_XR = "Your storage is full. Make room in BitLogin's Files, on your phone or outside VR.";
+  /** No answer. Without a connection the browser knows why. */
+  const unheard = (): Stop => ({ is: globalThis.navigator?.onLine === false ? "offline" : "silent" });
   /** How it is with the world on screen. Nothing: it isn't theirs to save, or somebody has to choose or press first. */
   function byItself(): Here | undefined {
     if (!streamed.open || !who || !signed() || held || shutIn || f.stream || openGuest || isTestMap(f.performanceSample?.test) || f.team?.active || isShut()) return;
+    // Without the folder only what they said yes to goes by itself.
+    if (!files.here && !saidOf().yes) return;
     const row = active, folder = files.here, now = { folder, large: folder && files.large, walked: f.playing || f.inXR, ...(files.today ? { today: files.today } : {}) };
     if (!row) return { ...now, world: "", based: false, unsaved: true, going: !!sending || !!waiting };
     // An older version, or one beside a newer one of another device: looking at it, or trying something, changes nothing for the
@@ -1936,7 +1965,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     try {
       await work;
       check(owner);
-      if (sent.is?.fits) waitWords.delete(world);
+      if (sent.is?.fits) stops.delete(world);
       if (sent.is?.others) void lookAgain(world);
       return sent.is;
     } catch (e) {
@@ -1944,11 +1973,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (e instanceof Unsigned) {
         // No answer, or a no: it isn't asked again until somebody presses.
         held = true;
-        failed.set(world, "Safe on this device. Press Save to go on.");
       } else if (e instanceof Newer || e instanceof NewerForm) {
         void lookAgain(world);
         throw new Late("Another device has something newer.", Date.now() + PACE.version);
-      } else if (e instanceof Late) waitWords.set(world, { words: e.after ? goesOnAt(e.after) : OFFLINE, full: false });
+      } else if (e instanceof Late) stops.set(world, e.after ? { is: "later", at: e.after } : unheard());
       throw e;
     } finally {
       recording = undefined;
@@ -1974,7 +2002,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner = who!, ready = () => !busy && !sending && !waiting && f.ready && !f.hydrating && !f.unfinished && !f.placing && !f.team?.blocked;
     if (!ready() || (active?.world ?? "") !== world) return false;
     let done!: () => void;
-    quietly = new Promise<void>((yes) => (done = yes));
+    versioning = new Promise<void>((yes) => (done = yes));
     busy = true;
     try {
       const doc = snapshot(), cut = Date.now(), over = takesPlaceOf(doc);
@@ -1992,7 +2020,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       waiting = next;
     } finally {
       busy = false;
-      quietly = undefined;
+      versioning = undefined;
       done();
       if (owner === who) display();
       if (pendingRefresh) { pendingRefresh = false; void refreshNow(); }
@@ -2015,20 +2043,66 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await library().letGo(world, goes);
     rows = rows.filter((r) => r.world !== world || r.event || !goes.has(r.root));
   }
-  /** At a press on Save, once: their yes for the folder. The question opens in the press itself, or not at all: in a headset it is saved as ever. */
-  function askFolder() {
-    const own = streamed.open && signed() ? signer.own : null, no = localPrefix(who) + "folder-no";
-    if (!own || own.allowed || !own.canAsk || near.getItem(no)) return;
-    asksFolder = own.ask().then((got) => { if (got.is === "refused" && got.why === "not-allowed") try { near.setItem(no, "1"); } catch { /* Asked again, then. */ } }, () => {}).finally(() => { asksFolder = undefined; });
+  /** What they said to "Let it save by itself?" on this device: a no to BitLogin's question, a yes where there is no folder, and the worlds with a "Not now". */
+  let saidRead: { of: string | null; at: string; no?: 1; yes?: 1; not: string[] } | undefined, drawingNot = false;
+  function saidOf() {
+    const at = localPrefix(who) + "self-said", of = near.getItem(at);
+    if (saidRead?.of === of && saidRead.at === at) return saidRead;
+    let all: { no?: 1; yes?: 1; not?: unknown } = {};
+    try { all = JSON.parse(of ?? "{}") ?? {}; } catch { /* Asked again, then. */ }
+    return (saidRead = { of, at, ...(all.no ? { no: 1 } : {}), ...(all.yes ? { yes: 1 } : {}), not: Array.isArray(all.not) ? all.not.filter((w): w is string => typeof w === "string") : [] });
   }
+  function sayOf(change: { no?: 1; yes?: 1; not?: string[] }) {
+    const { no, yes, not } = { ...saidOf(), ...change };
+    try { near.setItem(localPrefix(who) + "self-said", JSON.stringify({ no, yes, not: not.slice(-256) })); } catch { /* Asked again, then. */ }
+    c.add();
+  }
+  /** Whether this world could save by itself once they say so, and how they can. */
+  function askable(): "now" | "phone" | "later" | undefined {
+    if (!streamed.open || !who || !signed() || files.here || saidOf().yes || held || shutIn || f.stream || openGuest || isTestMap(f.performanceSample?.test) || f.team?.active || isShut() || (active && !isNewest(active))) return;
+    const own = signer.own;
+    return own && !own.canAsk ? "phone" : saidOf().no || (active ? saidOf().not.includes(active.world) : drawingNot) ? "later" : "now";
+  }
+  function notThisWorld() {
+    if (active) sayOf({ not: [...saidOf().not, active.world] }); else { drawingNot = true; c.add(); }
+  }
+  /** "Save by itself". BitLogin's question opens in the press itself, or a browser holds it back. After a yes this world goes up at once. */
+  function saveItself() {
+    const owner = who, own = signer.own;
+    if (!own) { sayOf({ yes: 1 }); return void soon(() => save()); }
+    void own.ask().then((got) => {
+      if (owner !== who) return;
+      if (got.is === "done") { c.add(); return void soon(() => save()); }
+      if (got.is === "refused" && got.why === "not-allowed") { sayOf({ no: 1 }); return c.say("Nothing goes by itself. Save works as before."); }
+      c.say((got.is === "refused" && got.words) || "Nobody answered BitLogin's question. Press Save by itself to be asked again.");
+    }, () => c.say("BitLogin's question couldn't be shown. Try again in a moment."));
+  }
+  /** What another device built, put together with what was built here: what was on screen before that, by world, until the opening. */
+  const joins = new Map<string, Recipe>();
+  let joined: { world: string; root: string; before: Recipe; until: number } | undefined;
+  const joinedNow = () => (joined && active?.world === joined.world && f.root === joined.root && Date.now() < joined.until ? joined : undefined);
+  /** Undo: this world is as it was here, as a change of its own that can be undone, too. The one put together stays among its earlier versions. */
+  async function undoJoined() {
+    const it = joinedNow(), row = active, names = lasting?.names;
+    if (!it || !row) return;
+    const owner = who, recipe = f.recipe(), { event: _, address: __, ...info } = row;
+    await library().put({ ...info, root: it.root, date: row.date - 1, parent: row.parent, count: recipe.edits.length }, recipe, false, names?.table(recipe));
+    check(owner);
+    rows = merge(rows, local());
+    if (joinedNow() !== it || !await f.exchange(it.before)) return;
+    joined = undefined;
+    c.say("As it was on this device. The one put together is in My Worlds, " + row.name + ", Earlier versions.");
+  }
+  /** Another device's newest waits for a press or for free hands. */
+  let arrived: { world: string; show?: boolean; later?: boolean } | undefined;
   /** Versions somebody wants to keep, and what they are called. */
   const naming = new Map<string, string>();
-  /** "Keep this version": it gets a name in their files, and never makes room for others. */
+  /** "Name this version": it gets a name in their files, and never makes room for others. */
   async function keepThis() {
     const row = active, root = f.root;
     if (!row || !intoFiles()) return save();
     const name = fromName(row.name, Date.now());
-    if (row.root === root && isFiled(row)) return run("Keeping this version…", async () => { await nameFile(row, name); });
+    if (row.root === root && isFiled(row)) return run("Naming this version…", async () => { await nameFile(row, name); });
     await save();
     if (active?.world === row.world && active.root === root) naming.set(versionOf(active), name);
   }
@@ -2038,12 +2112,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     check(owner);
     if (got?.is !== "done") throw Error("This version is saved, but it couldn't be given a name. Try again in a moment.");
     madeItself(row, false);
-    say("Kept as “" + name + "”");
+    say("Named “" + name + "”. " + NAMED_STAY);
   }
   /** A version into their own folder. Nothing: it goes the usual way. */
   async function intoFolder(cloud: Cloud, doc: Document, over: string[]): Promise<{ row: Entry; unkept: string; remote: Entry[]; filed: true } | undefined> {
-    await asksFolder;
-    const owner = who!, { info, recipe, made } = doc, { world, root } = info, wait = (words: string, after: number, full = false) => new Waits(words, after, full);
+    const owner = who!, { info, recipe, made } = doc, { world, root } = info, wait = (stop: Stop, after: number) => new Waits(stop, after, f.inXR);
     if (!intoFiles() || !made) return;
     check(owner);
     // The account's list says what was deleted elsewhere, and whether an older page saved this world its own way meanwhile.
@@ -2071,10 +2144,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       case "no": case "large": return;
       case "shut": throw new Stuck(new NewerForm().message);
       case "newer": throw new Behind("Another device saved a newer version.");
-      case "full": throw wait(f.inXR ? FILES_FULL_XR : FILES_FULL, Date.now() + 3600_000, true);
+      case "full": throw wait({ is: "full" }, Date.now() + 3600_000);
       case "wait": {
         const at = got.after ?? (got.why === "today" ? dayEnds(Date.now()) : Date.now() + gaps[Math.min(tries, gaps.length - 1)]! * 1000);
-        throw wait(got.why === "silent" ? OFFLINE : goesOnAt(at), at);
+        throw wait(got.why === "silent" ? unheard() : { is: "later", at }, at);
       }
     }
     // Read back from there, and it is this very version: only now anything here may go.
@@ -2118,7 +2191,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const LESS_ROOM = "Saved on your other relays, but not on BitRelay: your room there is smaller than before.";
   /** What helps when there is no room: letting older versions go, or some of those kept by hand. */
   const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.inVain ? " Letting older versions go hasn't made enough room there yet." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
-  const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : (near.lost || unnoted.has(root)) ? "Keep this page open until it's saved. " : "Safe on this device. ");
+  const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : (near.lost || unnoted.has(root)) ? "Keep this page open until it's saved. " : "Kept on this device. ");
   /** Always with the name: the world that is being saved needn't be the one on screen. */
   const savingWords = (name: string) => "Saving " + name + " to your account…";
   /** Where a world of theirs is, in the words of the bar. The one on screen may have changes no version has yet. */
@@ -2375,7 +2448,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const { row, unkept, remote, ...how } = await deliver(cloud, { ...doc, lacks: undefined, info: next.info }, next.over);
       if (active && key(active) === key(row)) active = row;
       if (streamed.open) {
-        waitWords.delete(world);
+        stops.delete(world);
         saver.saved(world, cuts.get(versionOf(next.info)));
         cuts.delete(versionOf(next.info));
       }
@@ -2459,7 +2532,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
             if (nextUp(list.all(), fullUntil).next) later = 1;
           }
         }
-        if (streamed.open) waitWords.set(world, { words: e instanceof Waits ? e.message : e instanceof Unsigned || e instanceof Stuck ? "Press Save to go on." : at ? goesOnAt(e.after!) : OFFLINE, full: e instanceof Waits && e.full }), saver.sent();
+        if (streamed.open) {
+          if (e instanceof Unsigned || e instanceof Stuck) stops.delete(world); else stops.set(world, e instanceof Waits ? e.stop : at ? { is: "later", at: e.after! } : unheard());
+          saver.sent();
+        }
         if (e instanceof Waits) {
           fullUntil.set(versionOf(next.info), e.after!);
           if (nextUp(list.all(), fullUntil).next) later = 1;
@@ -2528,13 +2604,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
   }
   addEventListener("online", () => { if (!sending) goOnSending(3); care?.again(); saver.online(); });
-  /** From four fifths of what a world can hold on, once, and once more at nine tenths. */
+  // Changing devices begins with leaving this one. A page that is only hidden goes on, and one that closes has a moment.
+  document.addEventListener?.("visibilitychange", () => { if (document.hidden) void saver.leave(); });
+  addEventListener("pagehide", () => void saver.leave());
+  kit.editorXR?.()?.addEventListener?.("sessionend", () => void saver.leave());
+  /** From four fifths of what a world can hold on, once, and once more at nine tenths: in strokes like those it has. */
   const sizeTold = new Map<string, number>();
-  function tellSize({ world, name }: Pick<Entry, "world" | "name">, part: number) {
+  function tellSize({ world, count }: Pick<Entry, "world" | "count">, part: number) {
     const step = part >= .9 ? 90 : part >= .8 ? 80 : 0;
     if (step <= (sizeTold.get(world) ?? 0)) return;
     sizeTold.set(world, step);
-    c.say(name + " is " + Math.min(100, Math.floor(part * 100)) + " % full. A new world has all its room.");
+    const more = count ? Math.floor((1 - Math.min(1, part)) * count / part / 10) * 10 : 0;
+    c.say(more ? "Nearly full: room for about " + more.toLocaleString("en-US") + " more strokes." : "Nearly full: " + Math.min(100, Math.floor(part * 100)) + " % of its room is used.");
   }
   /** Nothing is left to press: all of it is there, and no version waits to be kept. */
   const isThere = () => { const said = whereKept(); return said?.where === "there" && !said.presses.some((p) => p === "save" || p === "keep-this"); };
@@ -2760,6 +2841,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         writer.goOn(names!, owner, active.world, kept ? made!.from[0]! : names!.on, undefined, edits, new Set(has.map((e) => e.n)));
       }
       saver.left();
+      drawingNot = false;
+      arrived = undefined;
+      const before = active && !why ? joins.get(active.world) : undefined;
+      joins.clear();
+      joined = before && { world: active!.world, root: f.root!, before, until: Date.now() + 120_000 };
       if (streamed.open && active && owner && !why) saver.opened(active.world, (has ?? []).filter((e) => !covers(numbersIn((kept?.made ?? made)!), { [e.by]: numberOf(e.n).n })), shownThere(active));
       together = kept && !copy ? f.root : null;
       onTop = kept && made && active ? { root: active.root, knew: numbersIn(made) } : undefined;
@@ -2820,6 +2906,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       // knows, and where it didn't ask about this world, it is asked now.
       if (active && who && isNewest(active) && (made || (lacks === UNREAD && active.event && !tableless.has(active.event)) || beside.found.has(active.world) || !beside.asked.has(active.world) || files.here)) void lookAfter(active, kept ?? { recipe, made }, { recipe, made }, lacks);
       if (active && apart) void findOther(active, { recipe, made });
+      if (joinedNow()) c.say(JOINED + ".");
     });
   }
   const isNewest = (row: Entry) => rows.find((r) => r.world === row.world)?.root === row.root;
@@ -2841,6 +2928,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     check(owner);
     if (got?.apart && !got.kept) filedApart.set(row.world, filed); else filedApart.delete(row.world);
     if (!got) return;
+    if (!got.shut && shown.made && !covers({ ...front.written.list.holds, ...Object.fromEntries(edits.map((e) => [e.by, numberOf(e.n).n])) }, numbersIn(shown.made))) joins.set(row.world, shown.recipe);
     return { ...got, info: got.shut ? row : await takeIn(filed, row) };
   }
   /** Whether the account has edits from another device, and first the table that may be `lack`ing here. The world is open already, and nobody waits for the answer. */
@@ -2880,10 +2968,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const got = filed ?? await withTheirs(owner, row.world, base, shown, () => slot).catch(() => undefined);
     // No answer: a save asks again before it writes anything.
     if (!got || !still()) return;
+    if (!filed && !got.shut && shown.made && base.made) {
+      const theirs = { ...numbersIn(base.made), ...(await slot.catch(() => undefined))?.upTo };
+      if (!covers(theirs, numbersIn(shown.made))) joins.set(row.world, shown.recipe);
+    }
     const inHand = () => f.playing || !!f.placing || f.unfinished || !!f.team?.active || !!f.team?.blocked || f.pen.unsaved;
-    if (!got.shut && await whenFree(() => f.ready && !busy && !f.hydrating && !inHand(), () => still() && f.root === root, () => {
-      const wait = inHand();
-      if (wait) say("Newer changes from another device came in. They open when you are back in the editor.");
+    // Nobody in a headset has the world opened anew under them: there it waits for their press, or until they are out.
+    if (streamed.open && !got.shut && f.inXR) arrived = { world: row.world };
+    if (!got.shut && await whenFree(() => f.ready && !busy && !f.hydrating && !inHand() && (!arrived || !f.inXR || !!arrived.show), () => still() && f.root === root, () => {
+      const wait = inHand() || (!!arrived && f.inXR);
+      if (wait) say(streamed.open ? NEWER_HERE + "." + (f.inXR ? "" : " They open when you are back in the editor.") : "Newer changes from another device came in. They open when you are back in the editor.");
       return wait;
     })) return load(async () => ({ ...got, info: filed?.info ?? row }));
     // Two sides, as the opening found: it is said already, and the choice is there or on its way.
@@ -4006,7 +4100,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-history",
     icon: "rewind",
-    label: "Version history",
+    label: "Earlier versions",
     hidden: () => none() || !!history,
     act() {
       history = selected!.world;
@@ -4677,11 +4771,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     pressed.clear();
     openedLists = new Map();
     saver.stop();
-    waitWords.clear();
+    stops.clear();
     cuts.clear();
     naming.clear();
     sizeTold.clear();
-    askedToSave = undefined;
+    saidNow.clear();
+    joins.clear();
+    joined = arrived = undefined;
+    drawingNot = false;
     files = new Files(() => signer.own);
     filedAt = new Map();
     filedApart.clear();

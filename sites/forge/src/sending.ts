@@ -1,5 +1,6 @@
 import { isHex64 } from "@nswp/core";
 import { metadata, validId, type Entry, type Revision } from "./library.js";
+import { stopWords, type Stop } from "./standing.js";
 
 /**
  * A save into the account that has begun and isn't finished: which version, and which of its pieces are there. Kept on
@@ -45,9 +46,9 @@ export class Stuck extends Unsure {}
 export class Unsigned extends Stuck {
   constructor() { super("Account save unavailable. Wait a minute and try again."); }
 }
-/** A version for their own folder waits. Its words say what for, and stand behind "Safe on this device." */
+/** A version for their own folder waits. Its words say what for, and stand behind "Kept on this device." */
 export class Waits extends Late {
-  constructor(words: string, after: number, readonly full = false) { super(words, after); }
+  constructor(readonly stop: Stop, after: number, inXR = false) { super(stopWords(stop, inXR), after); }
 }
 /** The version this one goes over may have a table that isn't in it: see `withTable` in stream-open.ts. Nothing was written. */
 export class Untabled extends Late {

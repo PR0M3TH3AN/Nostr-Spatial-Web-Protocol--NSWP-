@@ -162,8 +162,13 @@ export async function withFiled(who: string, world: string, base: Base, shown: B
   // One without a table says nothing of whose work is in it.
   const how = newer({ stamp: is, from, holds: all }, { stamp: before, from: base.made?.from ?? [], ...(base.made ? { holds: holds(base.made) } : {}) });
   if (how === "b" || how === "same") return;
-  if (how === "apart") return shut(shown, new Apart());
   const its = { recipe: filed.recipe, made: filed.made };
+  if (how === "apart") {
+    // Both went on from one version, and what was drawn here since is still on this device, stroke by stroke: it goes onto theirs
+    // all the same. Only where nothing of what is open is missing afterwards. Otherwise a person chooses.
+    const got = shown.made && await newest({ ...its, comes: [...from, before] }, await oursOf(who, world, filed.made), [...slot]).catch((e) => { if (!(e instanceof NewerForm)) throw e; });
+    return got && covers(holds(got.made), holds(shown.made)) ? { ...got, kept: its } : shut(shown, new Apart());
+  }
   try {
     // After many saves of the other device the version these edits stand on is no longer named there. That one is told to be in it.
     const got = await newest({ ...its, comes: [...from, before] }, await oursOf(who, world, filed.made), [...slot]);

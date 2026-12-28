@@ -16,8 +16,8 @@ export function madeUpFolder() {
     /** What went into it from this page, and whether the record that names it reaches a relay. */
     puts: [] as (OwnFilePut & { bytes: Uint8Array })[], listed: true,
     /** What they say when the page asks, and what BitLogin tells of room and the day. */
-    says: "yes" as "yes" | "no" | "nothing", today: undefined as { used: number; of: number } | undefined, room: undefined as { used: number; of: number } | undefined,
-    reset() { f.yes = false; f.puts.length = 0; f.listed = true; f.says = "yes"; f.today = f.room = undefined; f.worlds.clear(); f.files.clear(); f.asked.length = 0; f.instead = () => undefined; f.wait = undefined; },
+    shows: true, says: "yes" as "yes" | "no" | "nothing", today: undefined as { used: number; of: number } | undefined, room: undefined as { used: number; of: number } | undefined,
+    reset() { f.yes = false; f.puts.length = 0; f.listed = true; f.says = "yes"; f.shows = true; f.today = f.room = undefined; f.worlds.clear(); f.files.clear(); f.asked.length = 0; f.instead = () => undefined; f.wait = undefined; },
     /** Another device saved this version. `uses`: the files it needs, by their hashes, as a page would name them by their ids. */
     async put(world: string, name: string, v: { file: Uint8Array } & Pick<Written, "list">, more: Partial<OwnVersion> = {}) {
       const file = "file" + ++n, had = f.worlds.get(world) ?? { name, versions: [] }, idOf = (hash: string) => had.versions.find((v) => v.sha256 === hash)?.file ?? "gone" + hash.slice(0, 8);
@@ -27,7 +27,7 @@ export function madeUpFolder() {
       return it;
     },
     own: {
-      get allowed() { return f.yes; }, canAsk: true,
+      get allowed() { return f.yes; }, get canAsk() { return f.shows; },
       async ask() {
         f.asked.push("ask");
         if (f.says === "yes") f.yes = true;

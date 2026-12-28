@@ -2,7 +2,7 @@
 // fast sculpting with every send counted. The clock is a made-up one, and so is the account.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Late } from "../src/sending.js";
-import { due, PACE, pause, RECORD_FULL, RECORD_MOST, spent, type Stand } from "../src/stream-pace.js";
+import { due, leaving, PACE, pause, RECORD_FULL, RECORD_MOST, spent, type Stand } from "../src/stream-pace.js";
 import { LOOK_AGAIN, Saver, type Here } from "../src/stream-saver.js";
 import { streamed } from "../src/streamed.js";
 import type { EditRecord } from "../src/workshop-records.js";
@@ -41,11 +41,30 @@ test("the last fifth of the day's files is for a press, and the rest waits until
   // Records are no files.
   expect(due(at({ waits: now, today }))!.what).toBe("record");
 });
-test("never more than six in ten minutes, and nothing before a time somebody named", () => {
+test("five in ten minutes go by the clock, and the sixth is kept for leaving; and nothing before a time somebody named", () => {
   const sent = [9, 8, 7, 6, 5, 4].map((m) => now - m * MIN);
-  expect(due(at({ waits: now - 5 * MIN, sent }))!.at).toBe(now + MIN);
+  expect(due(at({ waits: now - 5 * MIN, sent: sent.slice(1) }))!.at).toBe(now + 2 * MIN);
   expect(due(at({ waits: now - 5 * MIN, rest: now + 5 * MIN }))!.at).toBe(now + 5 * MIN);
   expect([1, 2, 3, 4, 5, 50].map(pause)).toEqual([30_000, MIN, 2 * MIN, 5 * MIN, 10 * MIN, 10 * MIN]);
+});
+
+test("a hand that rests ten seconds: the first few times it goes at once, and then by the clock", () => {
+  expect(due(at({ waits: now - 9000, last: now }))).toEqual({ what: "record", at: now + PACE.pause });
+  expect(due(at({ waits: now, last: now, record: now - 20_000, sent: [now - 20_000] }))!.at).toBe(now + PACE.pause);
+  const sent = [3, 2, 1].map((m) => now - m * MIN);
+  expect(due(at({ waits: now, last: now, record: now - MIN, sent }))!.at).toBe(now + MIN);
+  // Still drawing: each stroke moves the pause, and the clock's own time stands.
+  expect(due(at({ waits: now - 25_000, last: now }))!.at).toBe(now + 5000);
+});
+test("leaving: what waits goes at once, if anything may", () => {
+  const five = [5, 4, 3, 2, 1].map((m) => now - m * MIN);
+  expect(leaving(at({}))).toBeUndefined();
+  expect(leaving(at({ waits: now, sent: five }))).toBe("record");
+  expect(leaving(at({ waits: now, sent: [now - 6 * MIN, ...five] }))).toBeUndefined();
+  expect(leaving(at({ waits: now, rest: now + 1 }))).toBeUndefined();
+  expect(leaving(at({ waits: now, based: false, unsaved: true }))).toBe("version");
+  expect(leaving(at({ waits: now, based: false, version: now - 9 * MIN }))).toBeUndefined();
+  expect(leaving(at({ waits: now, based: false, unsaved: true, folder: false }))).toBeUndefined();
 });
 
 /** An account that takes what the saver gives it, and counts. A stroke takes 1.6 KB in the record. */
@@ -77,6 +96,7 @@ function made(more: Partial<Here> = {}) {
   };
   return { a, page };
 }
+const records = (sends: [string, number][]) => sends.filter(([w]) => w === "record");
 const most = (sends: number[], within: number) => Math.max(0, ...sends.map((t) => sends.filter((o) => o >= t && o < t + within).length));
 beforeEach(() => { vi.useFakeTimers({ now }); streamed.open = true; });
 afterEach(() => { vi.useRealTimers(); streamed.open = false; });
@@ -88,7 +108,9 @@ for (const [who, more] of [["with the folder and the larger storage", {}], ["wit
     s.opened(world, [], a.inVersion > 0);
     let behind = 0, since = Date.now();
     // A stroke every six seconds, as fast as anybody goes on for hours.
+    // Every so often they look at the other device, and come back.
     for (let n = 0; n < 1800; n++) {
+      if (n % 50 === 49) void s.leave();
       a.n++;
       s.changed(world);
       await vi.advanceTimersByTimeAsync(6000);
@@ -140,7 +162,7 @@ test("what an earlier visit left on the device goes out, also where nobody noted
   const n = a.sends.length, again = page();
   again.opened(world, [{ n: "me-3", by: "me" } as EditRecord], true);
   await vi.advanceTimersByTimeAsync(20 * MIN);
-  expect(a.sends.slice(n)).toEqual([]);
+  expect(records(a.sends.slice(n))).toEqual([]);
   s.stop(), again.stop();
 });
 test("a version an earlier visit left in line gets there: what was built after it still goes out", async () => {
@@ -176,14 +198,27 @@ test("another device wrote over the record in the same moment: it is seen, and o
   s.opened(world, [], true);
   s.changed(world);
   await vi.advanceTimersByTimeAsync(PACE.gather + 1000);
-  expect(a.sends).toHaveLength(1);
+  expect(records(a.sends)).toHaveLength(1);
   a.holds = false;
   await vi.advanceTimersByTimeAsync(LOOK_AGAIN + 1000);
   a.holds = true;
   await vi.advanceTimersByTimeAsync(PACE.record + PACE.gather);
-  expect(a.sends).toHaveLength(2);
+  expect(records(a.sends)).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(20 * MIN);
-  expect(a.sends).toHaveLength(2);
+  expect(records(a.sends)).toHaveLength(2);
+  s.stop();
+});
+test("leaving in the middle of it: the newest is there, and the pause after it sends nothing twice", async () => {
+  const { a, page } = made(), s = page();
+  a.inVersion = a.held = a.n = 1;
+  s.opened(world, [], true);
+  a.n++, s.changed(world);
+  await vi.advanceTimersByTimeAsync(2000);
+  await s.leave();
+  expect([a.held, a.sends.length]).toEqual([2, 1]);
+  await vi.advanceTimersByTimeAsync(MIN);
+  await s.leave();
+  expect(a.sends.length).toBe(1);
   s.stop();
 });
 test("shut, it does nothing at all", async () => {
@@ -193,6 +228,7 @@ test("shut, it does nothing at all", async () => {
   s.plan();
   s.online();
   s.left();
+  await s.leave();
   await vi.advanceTimersByTimeAsync(60 * MIN);
   expect(a.sends).toEqual([]);
   expect(a.store.getItem("by-itself")).toBeNull();

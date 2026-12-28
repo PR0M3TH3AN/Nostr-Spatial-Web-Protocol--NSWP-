@@ -87,7 +87,7 @@ export async function open(start: Recipe, guest = false, offer = false, search =
     all: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.()).map((a) => label(a.id)).filter(Boolean),
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
-    said, warned, f, label, online: () => heard.online!(), root: () => state.root,
+    said, warned, f, label, online: () => heard.online!(), /** The page is hidden, or closed. */ leaves: () => heard.pagehide!(), root: () => state.root,
     /** The bright one of the panel's buttons, or several. */
     bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),

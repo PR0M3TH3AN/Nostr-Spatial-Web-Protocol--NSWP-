@@ -15,7 +15,7 @@ const store = {
   full: false, body: async (k: string) => here.get(k) ?? null, drop: async (all: string[]) => { for (const k of all) here.delete(k); },
   async keep(all: [string, string][]) { if (store.full) throw Error("Full."); for (const [k, v] of all) here.set(k, v); },
 };
-const strokes = (n: number): Recipe => normalize({ ...newRecipe(7), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "add" as const, radiusMm: 3000, pointsMm: [[(i % 15) * 4000 - 28000, 4000, Math.floor(i / 15) * 4000 - 28000]] as [number, number, number][] })) });
+const strokes = (n: number): Recipe => normalize({ ...newRecipe(7), edits: Array.from({ length: n }, (_, i) => ({ id: i + 1, op: "add" as const, radiusMm: 3000, pointsMm: [[((i * 7919) % 59) * 1000 - 29000, 4000, ((i * 104729) % 57) * 1000 - 28000]] as [number, number, number][] })) });
 /** A page: it knows nothing of what another had read. */
 const page = () => new Outbox(() => folder.own, new Files(() => folder.own), store, who);
 /** Somebody builds on, stroke by stroke. */
@@ -41,16 +41,16 @@ afterEach(() => { streamed.open = false; vi.restoreAllMocks(); });
 
 test("each save is one small file made from the one before, and another device opens all of it", async () => {
   const b = await builder(), one = page();
-  for (const [i, n] of [150, 151, 152].entries()) {
+  for (const [i, n] of [400, 401, 402].entries()) {
     expect(isSaved(await one.send(await b.at(n)))).toBe(true);
     expect(await there()).toBe(n);
     const put = folder.puts[i]!;
     expect([put.key, put.name, put.base, put.open]).toEqual([world, "Hills", i ? folder.worlds.get(world)!.versions[1]!.file : undefined, put.base]);
   }
   expect(folder.puts).toHaveLength(3);
-  // Of 150 strokes only the part with the new one goes again.
-  expect(folder.puts[1]!.uses!.length).toBeGreaterThan(0);
-  expect(folder.puts[1]!.bytes.length).toBeLessThan(folder.puts[0]!.bytes.length);
+  // Half of the first file is the way there, which no later one needs: the second is whole again. From then on only the part with the new stroke goes.
+  expect([folder.puts[1]!.uses, folder.puts[2]!.uses]).toEqual([undefined, [folder.worlds.get(world)!.versions[1]!.file]]);
+  expect(folder.puts[2]!.bytes.length).toBeLessThan(folder.puts[1]!.bytes.length / 2);
   expect(here.size).toBe(0);
 });
 test("forty saves on: never more earlier files than a version may name, and it opens whole", async () => {
@@ -127,11 +127,11 @@ test("two devices at once: the second one is told, and nothing of either is gone
 });
 test("an earlier file is gone: it goes whole, and needs none", async () => {
   const b = await builder(), one = page();
-  await one.send(await b.at(150));
+  await one.send(await b.at(400));
   folder.instead = (w) => (w.startsWith("put:") && folder.asked.filter((a) => a.startsWith("put:")).length === 2 ? { is: "refused", why: "missing", files: ["x"] } : undefined);
-  expect(isSaved(await one.send(await b.at(151)))).toBe(true);
+  expect(isSaved(await one.send(await b.at(401)))).toBe(true);
   expect(folder.puts.at(-1)!.uses).toBeUndefined();
-  expect(await there()).toBe(151);
+  expect(await there()).toBe(401);
 });
 test("a version there that this Forge can't read: nothing goes over it", async () => {
   const b = await builder(), v = await b.at(2);

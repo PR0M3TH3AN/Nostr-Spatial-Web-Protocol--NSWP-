@@ -43,42 +43,63 @@ export interface Standing {
   thin?: number;
   /**
    * It saves itself. `waits`: something newer is on this device alone, and follows. `at`: when the account last got something,
-   * where that wasn't a version. `why`: it can't go on just now, in a sentence that says when it does. `full`: their files have
-   * no more room. `keep`: a version can be kept by a press.
+   * where that wasn't a version. `stop`: it can't go on just now. `keep`: a version can be given a name by a press.
    */
-  self?: { waits: boolean; at?: number; why?: string; full?: boolean; keep?: boolean };
+  self?: { waits: boolean; at?: number; stop?: Stop; keep?: boolean };
+  /** It could save by itself, once they say so. `phone`: nothing in this headset can show BitLogin's question. `later`: not now, or a no. */
+  ask?: "now" | "phone" | "later";
+  /** What another device built was just put together with what was built here, and that can be taken back. */
+  joined?: boolean;
+  /** Another device's newest is here, and waits for a press: nobody in a headset has their world opened anew under them. */
+  arrived?: boolean;
   /** Somebody else's world, as they made it. */
   maker?: string;
   /** In a headset nothing can be downloaded. */
   inXR?: boolean;
 }
+/** Why a world that saves itself can't go on: no connection, no answer, their signature, no room, or not before `at`. */
+export type Stop = { is: "offline" | "silent" | "sign-in" | "full" } | { is: "later"; at: number };
+/** Behind "Kept on this device." */
+export function stopWords(stop: Stop, inXR = false, now = Date.now(), locale?: string): string {
+  switch (stop.is) {
+    case "offline": return "Keep building, it saves when you're back online.";
+    case "silent": return "Your account can't be reached just now. Keep building, it saves by itself.";
+    case "sign-in": return "Sign in to go on saving.";
+    case "full": return "Your storage is full, so other devices don't have the newest." + (inXR ? " Make room in BitLogin's Files, on your phone or outside VR." : "");
+    case "later": return "Keep building. Saving goes on at " + clock(stop.at, now, locale) + ", or when you next open the Forge.";
+  }
+}
 export interface Also { name: string; part: number }
 /** Where the whole of it is: only on this device, only its newest changes there, on its way to the account, or in it. `look`: something to look at. */
 export type Where = "here" | "changed" | "going" | "there" | "look";
 export const ONLY_THIS_DEVICE = "Only on this device", CHANGES_HERE = "New changes only on this device", SAVING = "Saving to your account", IN_ACCOUNT = "In your account";
-/** It saves itself, and can't just now. Never said to somebody without an account: a browser may forget what it keeps. */
-export const SAFE_HERE = "Safe on this device";
+/** It saves itself, and can't just now. Never "safe": a browser may clear what it keeps, signed in or not. */
+export const KEPT_HERE = "Kept on this device", OFFLINE_HERE = "Offline. Kept on this device";
+/** It saves itself, and nothing waits; or something does. In a headset without the time: the line is short there. */
+export const ALL_SAVED = "All saved", STROKES_FOLLOW = "Newest strokes follow";
+export const NEWER_HERE = "Newer strokes from your other device are here", JOINED = "Put together from both devices";
 /** A save that waits for its turn. A bar that stands still looks broken. */
 export const STILL_SAVING = "Still saving. You can go on building.";
 export const NOT_FOUND = "Not found in your account", NOT_COMPLETE = "Not complete in your account", NOT_HERE = "No longer on this device";
 /** Above the list while the account doesn't answer. */
 export const ACCOUNT_SILENT = "Your account can't be reached. This is what this device remembers.";
 export const OPEN_NOW = "On screen now";
-const LOOK = [NOT_FOUND, NOT_COMPLETE, NOT_HERE, "Your account can't be reached", "Changed on two devices", "Newer on another device", "An older version is open", "Going on with this one", "Couldn't save to your account"] as const;
+const LOOK = [NOT_FOUND, NOT_COMPLETE, NOT_HERE, "Your account can't be reached", "Changed on two devices", "Newer on another device", "An older version is open", NEWER_HERE, JOINED, "Going on with this one", "Couldn't save to your account"] as const;
 /** The place a line speaks of, for its sign in a list. */
-export const whereOf = (line: string): Where | undefined => line === ONLY_THIS_DEVICE ? "here" : line === CHANGES_HERE || line === SAFE_HERE ? "changed" : line === SAVING || line === STILL_SAVING ? "going" : line.startsWith(IN_ACCOUNT) ? "there" : line.startsWith("Not kept") || (LOOK as readonly string[]).includes(line) ? "look" : undefined;
+export const whereOf = (line: string): Where | undefined => line === ONLY_THIS_DEVICE ? "here" : line === CHANGES_HERE || line === KEPT_HERE || line === OFFLINE_HERE ? "changed" : line === SAVING || line === STILL_SAVING ? "going" : line.startsWith(IN_ACCOUNT) || line.startsWith(ALL_SAVED) || line.startsWith("Saved to ") || line === STROKES_FOLLOW ? "there" : line.startsWith("Not kept") || (LOOK as readonly string[]).includes(line) ? "look" : undefined;
 /** The same bar where there are only words: ten dots. */
 export const dots = (part: number) => { const n = Math.max(0, Math.min(10, Math.round(part * 10))); return Array.from({ length: 10 }, (_, i) => (i < n ? "●" : "○")).join(" "); };
 /** How far a save is, for its bar: the list and the look whether it all arrived take their share, so it is never full before it is done. */
 export const along = (done: number, of: number) => (of > 0 ? .06 + .84 * Math.min(1, Math.max(0, done / of)) : .06);
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again" | "save-again" | "keep-this" | "make-room";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again" | "save-again" | "keep-this" | "make-room" | "by-itself" | "not-now" | "go-on" | "show-newer" | "later" | "undo-joined";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
   "see-other": "See the other one", "go-on-this": "Go on with the one on screen", "keep-both": "Keep both as two worlds", "undo-choice": "Undo",
-  "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Try again", "save-again": "Try again", "keep-this": "Keep this version", "make-room": "Make room in Files",
+  "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Try again", "save-again": "Try again", "keep-this": "Name this version", "make-room": "Make room in Files",
+  "by-itself": "Save by itself", "not-now": "Not now", "go-on": "Sign in", "show-newer": "Show them now", later: "Later", "undo-joined": "Undo",
 };
 /** The first press again, right beside the name, where there is little room. */
-const QUICK: Partial<Record<Press, string>> = { "sign-in": "Sign in to save", save: "Save", download: "Download", "open-newer": "Open the newer one", "see-other": "See the other one", "undo-choice": "Undo", "ask-again": "Try again", "save-again": "Try again", "make-room": "Make room" };
+const QUICK: Partial<Record<Press, string>> = { "sign-in": "Sign in to save", save: "Save", download: "Download", "open-newer": "Open the newer one", "see-other": "See the other one", "undo-choice": "Undo", "ask-again": "Try again", "save-again": "Try again", "make-room": "Make room", "by-itself": "Save by itself", "go-on": "Sign in", "show-newer": "Show them now", "undo-joined": "Undo" };
 export const quick = (s?: Said) => (s && s.where !== "going" && s.where !== "there" && s.presses[0] ? QUICK[s.presses[0]] : undefined);
 export interface Said {
   name: string;
@@ -109,10 +130,11 @@ export function clock(at: number, now = Date.now(), locale?: string): string {
 export const NOT_WRITTEN = "This device couldn't keep your last changes.";
 /** Somebody else's world, open in pieces, with the tools out. */
 export const ON_SHARED = "You're building on a shared world. Some tools need a copy of your own.";
-/** Signed in, and building for a while without a press on Save. Said once for a world, with the press beside it. */
-export const NOT_SENT_YET = "Only on this device so far. Press Save, and it's in your account too.";
-/** Told once, by itself: nothing stands above it that says where the world is. */
-export const ONLY_HERE_ONCE = "Only in this browser, which may forget it. Make this your account to keep it.";
+/** Told by itself: nothing stands above it that says where the world is. */
+export const onlyHere = (name: string) => name + " is only in this browser, which may forget it. Make this your account to keep it.";
+/** In a headset whose browser can't show BitLogin's question. */
+export const ON_PHONE = "Say yes once on your phone or computer, and your worlds save by themselves here too.";
+export const NAMED_STAY = "Named versions stay until you delete them.";
 
 export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   const said = words(s, now, locale);
@@ -135,16 +157,25 @@ function words(s: Standing, now: number, locale?: string): Said {
   if (!s.built) return { ...say(""), name: "New world" };
   if (!s.account) return is("here", say(ONLY_THIS_DEVICE, "This browser may forget it. Make this your account to keep it.", ["sign-in"]));
   if (s.two) return { ...say("Changed on two devices", s.name + " was changed on two devices. Both are kept.", s.two.looked ? ["go-on-this", "see-other", "keep-both"] : ["see-other", "go-on-this", "keep-both"]), two: [s.two.now, s.two.other] };
+  if (s.arrived) return say(NEWER_HERE, "What you built stays, and theirs goes with it.", ["show-newer", "later"]);
+  if (s.joined) return say(JOINED, "What you built here and what came from your other device are in one world now.", ["undo-joined"]);
   if (s.chosen) return say("Going on with this one", s.chosen, ["undo-choice"]);
   if (s.newer) return say("Newer on another device", "What you see here stays on this device, whichever you choose.", ["open-newer", "keep-own"]);
   if (s.going) return { ...is("going", say(SAVING, "It's kept on this device meanwhile.")), part: s.part ?? along(0, 0), ...(s.slow ? { line: STILL_SAVING } : {}) };
   if (s.failed && !s.saved?.all) return { ...say("Couldn't save to your account", s.failed, ["save-again"]), ...(s.saved ? { since: IN_ACCOUNT + ": " + at(s.saved.at) } : {}) };
   if (s.self && !s.doubt) {
-    const last = Math.max(s.self.at ?? 0, s.saved?.at ?? 0), since = last ? { since: IN_ACCOUNT + ": " + at(last) } : {}, keep: Press[] = s.self.keep ? ["keep-this"] : [];
-    if (s.self.why && (s.self.waits || !last)) return { ...is("changed", say(SAFE_HERE, s.self.why, s.self.full && !s.inXR ? ["make-room", "save"] : ["save"])), ...since };
+    const last = Math.max(s.self.at ?? 0, s.saved?.at ?? 0), since = last ? { since: IN_ACCOUNT + ": " + at(last) } : {}, keep: Press[] = s.self.keep ? ["keep-this"] : [], { stop } = s.self;
+    const named = keep.length ? " " + NAMED_STAY : "";
+    if (stop && (s.self.waits || !last)) return { ...is("changed", say(stop.is === "offline" ? OFFLINE_HERE : KEPT_HERE, stopWords(stop, s.inXR, now, locale), stop.is === "sign-in" ? ["go-on"] : stop.is === "full" && !s.inXR ? ["make-room", "save"] : ["save"])), ...since };
     if (!last) return is("here", say(ONLY_THIS_DEVICE, "It goes to your account by itself in a few minutes.", ["save"]));
-    if (s.self.waits) return is("there", say(IN_ACCOUNT, "Saved at " + at(last) + ". Newer changes follow by themselves.", keep.length ? keep : ["save"]));
-    if (s.self.at && !s.saved?.all) return is("there", say(IN_ACCOUNT, "Saved at " + at(last) + ". Your other devices can open it.", keep));
+    if (s.self.waits) return is("there", say(s.inXR ? STROKES_FOLLOW : "Saved to " + at(last) + " · newest strokes follow", "Your other devices have it as it was at " + at(last) + "." + named, keep.length ? keep : ["save"]));
+    if (s.self.at || s.saved?.all) return is("there", say(s.inXR ? ALL_SAVED : ALL_SAVED + " · " + at(last), "Your other devices can open it." + named, keep));
+  }
+  if (s.ask && !s.doubt && !s.saved?.all) {
+    const name = s.name, line = s.saved ? CHANGES_HERE : ONLY_THIS_DEVICE, where = s.saved ? "changed" : "here", since = s.saved ? { since: IN_ACCOUNT + ": " + at(s.saved.at) } : {}, only = (s.saved ? "The newest strokes of " + name + " are" : name + " is") + " only on this device.";
+    if (s.ask === "now") return { ...is(where, say(line, only + " Let it save by itself?", ["by-itself", "not-now"])), ...since };
+    if (s.ask === "phone") return { ...is(where, say(line, ON_PHONE, ["save"])), ...since };
+    return { ...is(where, say(line, s.saved ? "Your other devices open it as it was at " + at(s.saved.at) + "." : "Your other devices can't open it yet.", ["save", "by-itself"])), ...since };
   }
   if (!s.saved) return is("here", say(ONLY_THIS_DEVICE, "Your other devices can't open it yet.", ["save"]));
   if (s.doubt === "silent") return say("Your account can't be reached", (s.saved.all ? "This version was" : "This world was") + " saved there at " + at(s.saved.at) + ". Whether it's still there can't be told now. What you see is kept on this device.", s.saved.all ? ["ask-again"] : ["ask-again", "save"]);
@@ -155,5 +186,5 @@ function words(s: Standing, now: number, locale?: string): Said {
   if (s.thin !== undefined && now - s.thin > 86_400_000) return is("there", say("In your account, one copy only", "Only one relay has this version. Save to Files keeps a second copy.", ["files"]));
   if (s.thin !== undefined) return is("there", say("In your account, second copy on its way", "One relay has this version so far. The Forge keeps sending it, also at your next visit."));
   if (s.bitrelay) return is("there", say(IN_ACCOUNT, s.bitrelay.full ?? "Your other devices can open this version. BitRelay doesn't have it yet."));
-  return is("there", say(IN_ACCOUNT, "Saved at " + at(s.saved.at) + ". Your other devices can open it.", s.self?.keep ? ["keep-this"] : []));
+  return is("there", say(IN_ACCOUNT, "Saved at " + at(s.saved.at) + ". Your other devices can open it."));
 }

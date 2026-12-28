@@ -184,15 +184,15 @@ test("two devices write to one slot: each keeps what the other left, and an unkn
   // Four strokes and one: two were made as number 2, and both are there.
   expect((await withTheirs(pubkey, w, base, base, () => cloud().edits(w)))!.recipe.edits).toHaveLength(last.edits.length + 1);
   // A version made after the one they were made on takes along what it hasn't got; one made from another is refused; one that has them all begins anew.
-  expect(await cloud().keepEdits(w, "a".repeat(64), full, [])).toMatchObject({ fits: true, others: true });
+  expect(await cloud().keepEdits(w, "a".repeat(64), { ...full, from: [on] }, [])).toMatchObject({ fits: true, others: true });
   expect((await cloud().edits(w))!.edits.map((e) => e.n)).toEqual([more.n]);
   await expect(cloud().keepEdits(w, "b".repeat(64), { ...full, from: [] }, [])).rejects.toBeInstanceOf(Newer);
   // Nothing new: nothing is signed for it.
   const n = signed.length;
-  await cloud().keepEdits(w, "a".repeat(64), full, [more]);
+  await cloud().keepEdits(w, "a".repeat(64), { ...full, from: [on] }, [more]);
   expect(signed).toHaveLength(n);
   await put(editsSlot(w), await packEdits(on, edits));
-  await cloud().keepEdits(w, "a".repeat(64), full, edits);
+  await cloud().keepEdits(w, "a".repeat(64), { ...full, from: [on] }, edits);
   expect(await cloud().edits(w)).toEqual({ on: "a".repeat(64), upTo: {}, edits: [] });
   await put(editsSlot(w), JSON.stringify({ v: 9 }));
   signed.length = 0;

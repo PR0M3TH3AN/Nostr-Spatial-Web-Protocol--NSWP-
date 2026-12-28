@@ -184,6 +184,18 @@ test("a later version of what is open: it opens, with what was drawn here since 
   expect(xs((await withFiled(who, W, one, one, await filed(), slot.edits))!.recipe)).toContain(30);
 });
 
+test("saved here on the way there, and theirs came first: both are put together, as long as nothing here is missing then", async () => {
+  const one = await next(undefined, world(0)), theirs = await next(one, world(0, 10), "Ada"), ours = await next(one, world(0, 20), "Lee"), edit = ours.edits[0]!;
+  await folder.put(W, "Hills", await write(theirs.recipe, theirs.made, theirs.edits));
+  // A press on Save made a version of it. The stroke itself is still kept beside it.
+  large.raw.set("forge-edits:" + who + ":" + W + ":" + edit.by + ":" + edit.n.split("-")[1]!.padStart(9, "0"), JSON.stringify({ v: 1, edit }));
+  const both = (await withFiled(who, W, ours, ours, await filed()))!;
+  expect([xs(both.recipe).sort((a, b) => a - b), both.shut, both.apart]).toEqual([[0, 10, 20], undefined, undefined]);
+  // A later stroke that isn't there any more: a person chooses, and what is open stays.
+  const more = await next(ours, world(0, 20, -20), "Lee"), got = (await withFiled(who, W, more, more, await filed()))!;
+  expect([got.apart, xs(got.recipe)]).toEqual([true, [0, 20, -20]]);
+});
+
 test("older than what is open, or the same: nothing", async () => {
   const one = await next(undefined, world(0)), two = await next(one, world(0, 10));
   await folder.put(W, "Hills", await write(one.recipe, one.made, []));

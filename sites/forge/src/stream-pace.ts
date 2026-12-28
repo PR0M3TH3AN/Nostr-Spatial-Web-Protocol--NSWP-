@@ -17,7 +17,9 @@ export const PACE = {
   gather: 30_000,
   /** A world nobody has saved yet, once they allow the folder: not every scribble is one. */
   first: 5 * MINUTE,
-  /** At most so many by itself in so long, whatever else says that it is time. */
+  /** A hand that rests so long: the newest goes at once, for the first few in a while. Whoever changes devices does it in a pause. */
+  pause: 10_000, pauses: 3,
+  /** At most so many by itself in so long, whatever else says that it is time. The last one is kept for leaving. */
   most: 6, within: 10 * MINUTE,
   /** Of the day's files, so many go by themselves. The rest is for a press. */
   share: .8,
@@ -36,6 +38,8 @@ export type Stand = {
   waits?: number;
   /** Since when there is something that no version has, in the record or not. */
   since?: number;
+  /** The last stroke of this visit. */
+  last?: number;
   /** The version that edits stand on is in the account. Without it nobody could put them onto anything. */
   based: boolean;
   /** No version of this world was ever in the account. */
@@ -69,11 +73,18 @@ export function due(s: Stand): Due | undefined {
   // All of it is in the record or on its way there. A version now and then makes the next opening quick, and is one to go back to.
   else if (s.folder && !s.walked) version = Math.max(begun + PACE.version, (s.version ?? 0) + PACE.versionQuiet);
   if (s.folder && spent(s.today, s.now)) version = Math.max(version, s.today!.until);
-  const record = s.based && s.fits && s.waits !== undefined ? Math.max(s.waits + PACE.gather, s.record === undefined ? 0 : s.record + (s.large ? PACE.record : PACE.recordSmall)) : Infinity;
+  const lately = s.sent.filter((t) => s.now - t < PACE.within), most = PACE.most - 1, free = lately.length >= most ? lately[lately.length - most]! + PACE.within : 0;
+  const rests = s.last !== undefined && lately.length < PACE.pauses ? s.last + PACE.pause : Infinity;
+  const record = s.based && s.fits && s.waits !== undefined ? Math.min(rests, Math.max(s.waits + PACE.gather, s.record === undefined ? 0 : s.record + (s.large ? PACE.record : PACE.recordSmall))) : Infinity;
   const at = Math.min(version, record);
   if (at === Infinity) return;
-  const lately = s.sent.filter((t) => s.now - t < PACE.within), free = lately.length >= PACE.most ? lately[lately.length - PACE.most]! + PACE.within : 0;
   return { what: version <= record ? "version" : "record", at: Math.max(at, s.rest ?? 0, free) };
+}
+/** The page is hidden, or the headset comes off: what goes now, if anything may. It may be the last moment, and is under the same most. */
+export function leaving(s: Stand): Due["what"] | undefined {
+  if (s.waits === undefined || (s.rest ?? 0) > s.now || s.sent.filter((t) => s.now - t < PACE.within).length >= PACE.most) return;
+  if (s.based && s.fits) return "record";
+  if (s.folder && !spent(s.today, s.now) && (s.version === undefined || s.now - s.version >= PACE.version)) return "version";
 }
 /** After a try that failed, the next one: soon at first, and never more often than every ten minutes in the end. */
 export const pause = (fails: number) => [30_000, MINUTE, 2 * MINUTE, 5 * MINUTE, 10 * MINUTE][Math.min(Math.max(fails, 1), 5) - 1]!;

@@ -7,7 +7,7 @@
  */
 import { covers, numberOf } from "./lasting-table.js";
 import { Late } from "./sending.js";
-import { due, pause, spent, type Stand } from "./stream-pace.js";
+import { due, leaving, pause, spent, type Due, type Stand } from "./stream-pace.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 
@@ -101,6 +101,13 @@ export class Saver {
     clearTimeout(this.timer);
     if (streamed.open && this.read().worlds[""]) this.write(({ worlds }) => { delete worlds[""]; });
   }
+  /** The page is hidden, or the headset comes off: what waits goes now. */
+  leave(): Promise<void> | undefined {
+    const h = streamed.open ? this.doors.here() : undefined, now = Date.now(), stand = h && !h.going && !this.busy ? this.stand(h, now) : undefined, what = stand && leaving(stand);
+    if (!what) return;
+    clearTimeout(this.timer);
+    return this.turn({ what, at: now });
+  }
   /** The connection is back: what failed for want of it needn't wait any longer. */
   online() {
     const h = streamed.open ? this.doors.here() : undefined;
@@ -119,16 +126,18 @@ export class Saver {
     if (at === Infinity) return;
     this.timer = setTimeout(() => void this.turn(), Math.min(60_000, Math.max(soon ?? 0, at - now, 0)));
   }
-  private next(h: Here, now: number) {
-    if (h.going || this.busy) return;
+  private stand(h: Here, now: number): Stand | undefined {
     const { worlds, sent } = this.read(), k = worlds[h.world];
-    if (!k) return;
-    return due({ ...h, now, sent, waits: k.waits, since: k.since, length: k.length ?? 0, fits: !k.full, record: k.record, version: k.version, rest: k.rest });
+    return k && { ...h, now, sent, waits: k.waits, since: k.since, length: k.length ?? 0, fits: !k.full, record: k.record, version: k.version, rest: k.rest, ...(this.last ? { last: this.last } : {}) };
   }
-  private async turn() {
+  private next(h: Here, now: number) {
+    const stand = h.going || this.busy ? undefined : this.stand(h, now);
+    return stand && due(stand);
+  }
+  private async turn(last?: Due) {
     const h = this.doors.here(), now = Date.now();
     if (!h || this.busy) return this.busy ? undefined : this.plan();
-    const next = this.next(h, now), { world } = h;
+    const next = last ?? this.next(h, now), { world } = h;
     let soon: number | undefined;
     this.busy = true;
     try {

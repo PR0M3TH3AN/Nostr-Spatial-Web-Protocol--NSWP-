@@ -7,9 +7,9 @@ export interface Keeping {
   said(): Said | undefined;
   /** False: it came too soon after the presses had changed, or while the other version is still being opened, and does nothing. */
   press(p: Press): boolean | void;
-  /** Whether somebody without an account has built something and still has to hear where it is kept. Asked with every picture, so it costs next to nothing. */
+  /** Whether something still has to be said by itself: to a guest where it is kept, or that saving asks or needs them. Asked with every picture, so it costs next to nothing. */
   untold(): boolean;
-  /** It is said now, once in this browser: the words, or nothing where they don't fit. */
+  /** It is said now: the words, or nothing where they don't fit. */
   tell(): string;
   /** The small picture of the world on screen, where there is one already. */
   picture(): HTMLCanvasElement | null;
@@ -244,16 +244,16 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   };
   return {
     box, bar, card, draw,
-    /** With every picture. `busy`: a stroke is being drawn or made; `flat`: the bar is in sight, `inXR`: they are in a headset. */
-    pause(busy: boolean, flat: boolean, inXR: boolean, now = performance.now()) {
+    /** With every picture. `busy`: a stroke is being drawn or made; `flat`: the bar is in sight, `spoken`: they are in a headset, or on a phone with a panel over the bar, and it is said instead. */
+    pause(busy: boolean, flat: boolean, spoken: boolean, now = performance.now()) {
       const it = keeping();
-      if (busy || (!flat && !inXR) || !it?.untold()) { still = 0; return; }
+      if (busy || (!flat && !spoken) || !it?.untold()) { still = 0; return; }
       still ||= now;
       if (now - still < PAUSE_MS) return;
       still = 0;
       const words = it.tell();
       if (!words) return;
-      if (inXR) return say(words);
+      if (spoken) return say(words);
       draw();
       open(true);
     },

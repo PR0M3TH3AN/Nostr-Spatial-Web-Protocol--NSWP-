@@ -30,7 +30,7 @@ async function visit(quick = true) {
   const page = await open(empty);
   (await import("../src/streamed.js")).streamed.open = writes;
   const { PACE } = await import("../src/stream-pace.js");
-  if (quick) Object.assign(PACE, { record: 40, recordSmall: 60, version: 200, versionQuiet: 60_000, gather: 20, first: 60, most: 50 });
+  if (quick) Object.assign(PACE, { record: 40, recordSmall: 60, version: 200, versionQuiet: 60_000, gather: 20, first: 60, most: 50, pause: 15 });
   await page.until(() => !/…$/.test(page.line()));
   return page;
 }
@@ -51,7 +51,7 @@ async function shows(page: Page, want: number[], name?: string) {
   expect(await page.until(() => JSON.stringify(spots(page.f.recipe())) === JSON.stringify(want)), JSON.stringify([spots(page.f.recipe()), page.said, page.warned, page.line()])).toBe(true);
 }
 const named = () => rows()[0]!.name;
-const all = async (page: Page) => expect(await page.until(() => said(page).line === "In your account" && !/follow/.test(said(page).more)), JSON.stringify([said(page), page.warned, page.said])).toBe(true);
+const all = async (page: Page) => expect(await page.until(() => /^All saved/.test(said(page).line)), JSON.stringify([said(page), page.warned, page.said])).toBe(true);
 beforeEach(async () => {
   writes = true;
   large.refuse = () => false;
@@ -81,57 +81,102 @@ test("nobody presses anything: a new world is one file, then small records, and 
   expect(other.warned).toEqual([]);
 }, 60_000);
 
-test("while something newer waits, it says when it was saved and that the rest follows", async () => {
+test("while something newer waits, it says up to when it is saved and that the rest follows", async () => {
   const page = await visit();
   await draw(page, hills(1));
   await all(page);
-  Object.assign((await import("../src/stream-pace.js")).PACE, { gather: 60_000 });
+  Object.assign((await import("../src/stream-pace.js")).PACE, { gather: 60_000, pause: 60_000 });
   await draw(page, hills(1, 2));
-  expect(said(page).line).toBe("In your account");
-  expect(said(page).more).toMatch(/^Saved at .+\. Newer changes follow by themselves\.$/);
+  expect(said(page).line).toMatch(/^Saved to .+ · newest strokes follow$/);
   expect(said(page).presses).toEqual(["keep-this"]);
 }, 60_000);
 
-test("without the folder nothing goes before their first press, and after it the changes go by themselves", async () => {
-  folder.yes = false;
-  folder.says = "no";
-  const page = await visit();
-  await draw(page, hills(1));
-  await page.until(() => false, 600);
-  expect(account.signed).toEqual([]);
-  expect([said(page).line, said(page).presses]).toEqual(["Only on this device", ["save"]]);
-  await page.f.keeping.press("save");
-  expect(await page.until(() => /^In your account/.test(said(page).line)), JSON.stringify([said(page), page.warned])).toBe(true);
-  expect(folder.asked.filter((a) => a === "ask")).toHaveLength(1);
-  const name = named(), n = versions().length;
-  await draw(page, hills(1, 2));
-  expect(await page.until(() => records().length > 0), JSON.stringify([said(page), page.warned])).toBe(true);
-  expect([versions().length, folder.puts]).toEqual([n, []]);
-  // They said no: no press asks again.
-  await draw(page, hills(1, 2, 3));
-  await page.press("fg-save");
-  await page.until(() => false, 300);
-  expect(folder.asked.filter((a) => a === "ask")).toHaveLength(1);
-  await shows(await elsewhere(), [1, 2, 3], name);
-}, 60_000);
-
-test("a yes at the first press: that save is one file already", async () => {
+/** The pause after a stroke, as the bar looks for it (kept-bar.ts). */
+const rests = (page: Page) => { page.f.begun ??= Date.now(); return page.f.keeping.untold() ? page.f.keeping.tell() as string : ""; };
+test("the question comes in a pause, without a press of Save, and once; a yes sends this world up as one file", async () => {
   folder.yes = false;
   const page = await visit();
+  expect(page.f.keeping.untold()).toBe(false);
   await draw(page, hills(1, 2));
-  await page.press("fg-save");
+  expect(rests(page)).toMatch(/^.+ is only on this device\. Let it save by itself\?$/);
+  expect(rests(page)).toBe("");
+  expect([said(page).presses, account.signed, folder.asked.filter((a) => a === "ask")]).toEqual([["by-itself", "not-now"], [], []]);
+  await page.f.keeping.press("by-itself");
   await all(page);
   expect([folder.asked.filter((a) => a === "ask").length, folder.puts.length, versions()]).toEqual([1, 1, []]);
 }, 60_000);
 
-test("BitLogin gives no signature: it isn't asked again until Save is pressed, and all of it is on this device meanwhile", async () => {
+test("Not now: nothing goes by itself, a real Save stays, and that world isn't asked again; another one is", async () => {
+  folder.yes = false;
+  let page = await visit();
+  await draw(page, hills(1));
+  await page.f.keeping.press("save");
+  expect(await page.until(() => /^In your account/.test(said(page).line)), JSON.stringify([said(page), page.warned])).toBe(true);
+  await draw(page, hills(1, 2));
+  expect(rests(page)).toMatch(/^The newest strokes of .+ are only on this device\. Let it save by itself\?$/);
+  await page.f.keeping.press("not-now");
+  expect([said(page).line, said(page).presses]).toEqual(["New changes only on this device", ["save", "by-itself"]]);
+  const n = account.signed.length, name = named();
+  await page.until(() => false, 800);
+  expect([account.signed.length, folder.puts, folder.asked.includes("ask")]).toEqual([n, [], false]);
+  await close();
+  page = await visit();
+  await shows(page, [1, 2], name);
+  expect(rests(page)).toBe("");
+  expect(page.label("fg-save")).toMatch(/^Save/);
+}, 60_000);
+
+test("a no to BitLogin's question counts for all worlds, and Save by itself asks it again", async () => {
+  folder.yes = false;
+  folder.says = "no";
+  const page = await visit();
+  await draw(page, hills(1));
+  await page.f.keeping.press("by-itself");
+  expect(await page.until(() => said(page).presses.join() === "save,by-itself"), JSON.stringify(said(page))).toBe(true);
+  expect([rests(page), account.signed]).toEqual(["", []]);
+  folder.says = "yes";
+  await page.f.keeping.press("by-itself");
+  await all(page);
+}, 60_000);
+
+test("a headset that can't show the question says where the yes can be given, and never opens it", async () => {
+  folder.yes = false;
+  folder.shows = false;
+  const page = await visit();
+  page.f.inXR = true;
+  await draw(page, hills(1));
+  expect(rests(page)).toBe("Say yes once on your phone or computer, and your worlds save by themselves here too.");
+  expect([rests(page), said(page).presses, folder.asked.includes("ask")]).toEqual(["", ["save"], false]);
+  // Said on the phone meanwhile: it goes on here by itself.
+  folder.yes = true;
+  await draw(page, hills(1, 2));
+  expect(await page.until(() => said(page).line === "All saved"), JSON.stringify(said(page))).toBe(true);
+}, 60_000);
+
+test("the page is hidden before the pause is over: the newest goes at once", async () => {
+  const page = await visit();
+  await draw(page, hills(1));
+  await all(page);
+  const name = named();
+  Object.assign((await import("../src/stream-pace.js")).PACE, { gather: 60_000, pause: 60_000 });
+  await draw(page, hills(1, 2));
+  await page.until(() => false, 200);
+  expect(records()).toEqual([]);
+  page.leaves();
+  expect(await page.until(() => records().length === 1), JSON.stringify(said(page))).toBe(true);
+  await shows(await elsewhere(), [1, 2], name);
+}, 60_000);
+
+test("BitLogin gives no signature: it isn't asked again until they press, and all of it is on this device meanwhile", async () => {
   const page = await visit();
   await draw(page, hills(1));
   await all(page);
   account.refuse = (slot) => slot.startsWith("fg-e-");
   await draw(page, hills(1, 2));
-  expect(await page.until(() => said(page).line === "Safe on this device"), JSON.stringify(said(page))).toBe(true);
-  expect(said(page)).toMatchObject({ more: "Press Save to go on.", presses: ["save"] });
+  expect(await page.until(() => said(page).line === "Kept on this device"), JSON.stringify(said(page))).toBe(true);
+  expect(said(page)).toMatchObject({ more: "Sign in to go on saving.", presses: ["go-on"] });
+  // It needs them, so it speaks up, once.
+  expect([rests(page), rests(page)]).toEqual(["Kept on this device. Sign in to go on saving.", ""]);
   const asks = account.asks.length;
   await draw(page, hills(1, 2, 3));
   await page.until(() => false, 800);
@@ -139,17 +184,17 @@ test("BitLogin gives no signature: it isn't asked again until Save is pressed, a
   expect(kept().length).toBe(2);
   account.refuse = () => false;
   const name = named();
-  await page.f.keeping.press("save");
+  await page.f.keeping.press("go-on");
   await all(page);
   await shows(await elsewhere(), [1, 2, 3], name);
 }, 60_000);
 
-test("the folder doesn't answer: safe on this device, and the next visit sends it without a press", async () => {
+test("the folder doesn't answer: kept on this device, and the next visit sends it without a press", async () => {
   folder.instead = (what) => (what.startsWith("put:") ? { is: "unknown" } : undefined);
   const page = await visit();
   await draw(page, hills(1, 2));
-  expect(await page.until(() => said(page).line === "Safe on this device"), JSON.stringify([said(page), page.warned])).toBe(true);
-  expect(said(page).more).toBe("It goes on when the connection is back.");
+  expect(await page.until(() => said(page).line === "Kept on this device"), JSON.stringify([said(page), page.warned])).toBe(true);
+  expect(said(page).more).toBe("Your account can't be reached just now. Keep building, it saves by itself.");
   expect([folder.puts.length, page.warned]).toEqual([0, []]);
   const name = named();
   await close();
@@ -163,8 +208,8 @@ test("the day's files are used up: it says when it goes on", async () => {
   folder.instead = (what) => (what.startsWith("put:") ? { is: "refused", why: "too-many-today", after: 7200 } : undefined);
   const page = await visit();
   await draw(page, hills(1));
-  expect(await page.until(() => said(page).line === "Safe on this device"), JSON.stringify(said(page))).toBe(true);
-  expect(said(page).more).toMatch(/^It goes on at .+\.$/);
+  expect(await page.until(() => said(page).line === "Kept on this device"), JSON.stringify(said(page))).toBe(true);
+  expect(said(page).more).toMatch(/^Keep building\. Saving goes on at .+, or when you next open the Forge\.$/);
   const n = folder.asked.filter((a) => a.startsWith("put:")).length;
   await page.until(() => false, 800);
   expect(folder.asked.filter((a) => a.startsWith("put:")).length).toBe(n);
@@ -174,8 +219,8 @@ test("storage full: it says so, with the press that helps, and in a headset with
   folder.instead = (what) => (what.startsWith("put:") ? { is: "refused", why: "full", room: { used: 5e6, of: 5e6 } } : undefined);
   const page = await visit();
   await draw(page, hills(1));
-  expect(await page.until(() => said(page).line === "Safe on this device"), JSON.stringify(said(page))).toBe(true);
-  expect([said(page).more.startsWith("Your storage is full."), said(page).presses]).toEqual([true, ["make-room", "save"]]);
+  expect(await page.until(() => said(page).line === "Kept on this device"), JSON.stringify(said(page))).toBe(true);
+  expect([said(page).more.startsWith("Your storage is full, so other devices"), said(page).presses]).toEqual([true, ["make-room", "save"]]);
   page.f.inXR = true;
   expect(said(page).presses).toEqual(["save"]);
   expect(text(mine + "last")).toBe(await stateRoot(hills(1)));
@@ -186,14 +231,16 @@ test("closed halfway, with strokes that went nowhere yet: they open here at once
   await draw(page, hills(1));
   await all(page);
   const name = named();
-  Object.assign((await import("../src/stream-pace.js")).PACE, { gather: 60_000 });
+  Object.assign((await import("../src/stream-pace.js")).PACE, { gather: 60_000, pause: 60_000 });
   await draw(page, hills(1, 2));
   await draw(page, hills(1, 2, 3));
   expect(records()).toEqual([]);
   await close();
   const next = await visit();
   await shows(next, [1, 2, 3], name);
-  expect(await next.until(() => records().length > 0), JSON.stringify(said(next))).toBe(true);
+  // As a record or as a version, whichever is due first.
+  await all(next);
+  expect(records().length + folder.puts.length).toBeGreaterThan(1);
   await shows(await elsewhere(), [1, 2, 3], name);
 }, 60_000);
 
@@ -207,6 +254,14 @@ test("another device saved meanwhile: nothing goes over it, and both end up in o
   await draw(page, hills(1, 2));
   await page.f.keeping.press("save");
   await shows(page, [1, 2, 7]);
+  // It is said, and can be taken back.
+  expect([said(page).line, said(page).presses]).toEqual(["Put together from both devices", ["undo-joined"]]);
+  page.f.exchange = async (r: Recipe) => { await draw(page, r); return true; };
+  await page.f.keeping.press("undo-joined");
+  await shows(page, [1, 2]);
+  const both = rows().find((r) => r.count === 3)!;
+  expect(both).toBeTruthy();
+  await draw(page, hills(1, 2, 7));
   await all(page);
   await shows(await elsewhere(), [1, 2, 7], name);
 }, 60_000);
@@ -224,11 +279,11 @@ test("deleted on another device: no save by itself brings it back", async () => 
   expect(spots(page.f.recipe())).toEqual([1, 2]);
 }, 60_000);
 
-test("Keep this version gives it a name in their files", async () => {
+test("Name this version gives it a name in their files", async () => {
   const page = await visit();
   await draw(page, hills(1));
   await all(page);
-  expect(page.label("fg-save")).toBe("Keep this version");
+  expect(page.label("fg-save")).toBe("Name this version");
   await page.press("fg-save");
   const v = folder.worlds.get(rows()[0]!.world)!.versions;
   expect(await page.until(() => v[0]!.checkpoint)).toBeTruthy();
@@ -251,23 +306,14 @@ test("My Worlds doesn't fill with what saved itself", async () => {
   expect(folder.worlds.get(rows()[0]!.world)!.versions).toHaveLength(12);
 }, 90_000);
 
-test("signed in, and never pressed Save: once it is told, beside the world's name", async () => {
-  folder.yes = false;
-  const page = await visit();
-  await draw(page, hills(1));
-  expect(page.f.keeping.untold()).toBe(false);
-  page.f.begun = Date.now() - 10 * 60_000;
-  expect(page.f.keeping.untold()).toBe(true);
-  expect(page.f.keeping.tell()).toBe("Only on this device so far. Press Save, and it's in your account too.");
-  expect(page.f.keeping.untold()).toBe(false);
-}, 60_000);
-
 test("shut, as it is until it has been tried: nothing goes out without a press, and nothing new is said or asked", async () => {
   writes = false;
   const page = await visit();
   await draw(page, hills(1));
+  expect(rests(page)).toBe("");
+  page.leaves();
   await page.until(() => false, 600);
-  expect([account.signed, folder.puts]).toEqual([[], []]);
+  expect([account.signed, folder.puts, said(page).presses]).toEqual([[], [], ["save"]]);
   await page.press("fg-save");
   expect(await page.until(() => /^In your account/.test(said(page).line)), JSON.stringify(said(page))).toBe(true);
   await draw(page, hills(1, 2));
