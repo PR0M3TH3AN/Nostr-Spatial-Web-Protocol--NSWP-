@@ -77,6 +77,8 @@ export class RoomNear {
   strength = 0;
   drawn = 0;
   changes = 0;
+  /** The distances above. Change them here and the next frame has them. */
+  readonly fade = nearTune;
   /** A trial's switch: draw all six faces with every frame. */
   always = false;
   private target?: T.WebGLCubeRenderTarget;
@@ -104,7 +106,7 @@ export class RoomNear {
     this.movers.clear();
   }
 
-  /** The lamp that gives most light at the chest of whoever stands here. Another has to give a quarter more to take over. */
+  /** The lamp that gives most light at the chest of whoever stands here. Another has to give a quarter more to take over. A long bulb's shadows are soft along it, so it gets this only where no other lamp does much. */
   private choose(b: Blockout, mask: RoomMask, eye: T.Vector3) {
     let best = -1, most = 0;
     for (let i = 0; i < b.roomLamps.length; i++) {
@@ -113,7 +115,7 @@ export class RoomNear {
       const p = l.position, range = fixture.range / 1000, y = eye.y - .35, t = Math.hypot(p.x - eye.x, p.y - y, p.z - eye.z);
       if (t >= range) continue;
       const seen = mask.seenAt(owner, eye.x, y, eye.z);
-      const score = fixture.power * (1 - (t / range) ** 4) ** 2 / Math.max(.5, t * t) * (.05 + .95 * seen) * (owner === this.owner ? 1.25 : 1);
+      const score = fixture.power * (1 - (t / range) ** 4) ** 2 / Math.max(.5, t * t) * (.05 + .95 * seen) * (owner === this.owner ? 1.25 : 1) * (mask.tube(owner) ? .15 : 1);
       if (score > most) { most = score; best = owner; }
     }
     return best;
@@ -175,6 +177,7 @@ export class RoomNear {
 
   /** Before a frame is drawn and before anything is left out of it as out of view. */
   frame(renderer: T.WebGLRenderer, scene: T.Scene, model: T.Object3D, b: Blockout, fx: Workshop, mask: RoomMask, eye: T.Vector3, gates: readonly number[]) {
+    if (!this.widened) this.room(renderer);
     const u = this.uniforms, now = performance.now(), dt = Math.min(100, now - this.last);
     this.last = now;
     u.fgNearFade.value.set(...nearTune.sharp, ...nearTune.moving);
@@ -207,6 +210,15 @@ export class RoomNear {
     // Kept while the cube changes hands: what moves still shades softly.
     u.fgNearLane.value = lane;
   }
+
+  // A wall reads 17 pictures now, 15 of them in the fragment stage, where 16 is what every graphics chip has. three counts
+  // both stages against that 16 and would complain with every draw. Together there may be at least 32.
+  private room(renderer: T.WebGLRenderer) {
+    const gl = renderer.getContext(), all = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
+    (renderer.capabilities as { maxTextures: number }).maxTextures = Math.max(renderer.capabilities.maxTextures, Math.min(all, 32));
+    this.widened = true;
+  }
+  private widened = false;
 
   private draw(renderer: T.WebGLRenderer, scene: T.Scene, model: T.Object3D, far: number) {
     const { size } = nearTune, u = this.uniforms;

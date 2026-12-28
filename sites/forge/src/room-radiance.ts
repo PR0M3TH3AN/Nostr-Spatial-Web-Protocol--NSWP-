@@ -77,7 +77,8 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
   ambient=max(ambient,albedo*base);
   if(fgRoomIndirect){
     #ifdef FG_ROOM_MASK
-    vec4 incoming=fgLit?fgLitBack:fgRoomBounce(p,n,fgRoomOrigin,0);
+    vec4 incoming=fgLitBack;
+    if(!fgLit){incoming=fgRoomBounce(p,n,fgRoomOrigin,0);incoming.rgb*=1.+(fgBlink.x-1.)*fgBlink.z;}
     #else
     vec4 incoming=fgRoomBounce(p,n,fgRoomOrigin,0);
     #endif
@@ -106,6 +107,16 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
     direct*=mix(1.,scale,fgRoomFade);
     ambient*=scale;
   }
+  #ifdef FG_ROOM_MASK
+  // Where a lamp stands close, the reddest channel would be cut off at 1 and the others go on: warm paint turns white.
+  // One gain for all three keeps the paint's own colour and bends only what is brighter than fgSoft.
+  else if(fgSoft<1.){
+    vec3 seen=ambient+direct;
+    float peak=max(seen.r,max(seen.g,seen.b)),excess=max(0.,peak-fgSoft);
+    float scale=mix(1.,(fgSoft+excess/(1.+excess/(1.-fgSoft)))/max(fgSoft,peak),inside*fgRoomFade);
+    direct*=scale;ambient*=scale;
+  }
+  #endif
   ambient=mix(prior,ambient,fgRoomFade);
 }
 `;

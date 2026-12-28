@@ -1,28 +1,32 @@
-// "Lamp shadows" in the guard room's tour stop: live, baked or none, by hand or timed. Stand still while it runs: it
+// "Lamp shadows" in the guard room's tour stop: live, baked, new or none, by hand or timed. Stand still while it runs: it
 // switches there and back, so that a headset that warms up touches all three alike. Nothing is sent anywhere.
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 
-export const lampShadows = ["live", "baked", "none"] as const;
+/** `new`: baked from the furniture's real shapes together with the light, and one sharp shadow near by. */
+export const lampShadows = ["live", "baked", "new", "none"] as const;
 export type LampShadows = (typeof lampShadows)[number];
-export const shadowTurns: readonly LampShadows[] = ["live", "baked", "none", "none", "baked", "live"];
-const settleS = 1.5, countS = 10, patienceS = 90;
+export const shadowTurns: readonly LampShadows[] = ["live", "new", "none", "none", "new", "live"];
+const settleS = 1.5, countS = 10, patienceS = 180;
+/** A worn tube: ten letters a second, a dark, m as built. */
+export const flickering = "mmmmkmmmmmmmjmmmmmmaammmmammmmmmmmmlmmmmmmgmcmmmmmmm";
 
 type Rooms = Forge["blockout"]["coatings"]["shade"]["rooms"];
 export function setLampShadows(rooms: Rooms, how: LampShadows) {
   rooms.enabled = how !== "none";
-  rooms.baked = how === "baked";
+  rooms.baked = how === "baked" || how === "new";
+  rooms.sharp = how === "new";
 }
 /** What is drawn now, which is live until a bake is finished. */
-export const drawnShadows = (rooms: Rooms): LampShadows => (!rooms.enabled ? "none" : rooms.baked && rooms.mask.ready ? "baked" : "live");
+export const drawnShadows = (rooms: Rooms): LampShadows => (!rooms.enabled ? "none" : !rooms.baked || !rooms.mask.ready ? "live" : !rooms.sharp ? "baked" : rooms.mask.lighted ? "new" : "live");
 
 export type ShadowTurn = { how: LampShadows; frames: number; seconds: number; longestMs: number; gpuMs: number | null; MHz: number | null };
 const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 /** One line for each way, both of its turns together. Graphics time counts for more than frames: a headset holds those at its own rate. */
 export function shadowTurnLines(turns: readonly ShadowTurn[]) {
-  return lampShadows.map((how) => {
+  return [...new Set(shadowTurns)].map((how) => {
     const at = turns.filter((t) => t.how === how);
     if (!at.length) return how + ": not timed";
     const known = at.filter((t) => t.gpuMs !== null), clocks = at.filter((t) => t.MHz !== null);
@@ -48,10 +52,10 @@ export class RoomShadowTest {
     if (this.running) return this.stop("Stopped.");
     this.turns = []; this.lines = [];
     // The bake comes first, so that no turn has a worker busy beside it.
-    setLampShadows(this.rooms, "baked");
+    setLampShadows(this.rooms, "new");
     this.last = performance.now();
     this.at = 0; this.waited = 0; this.counting = false;
-    this.say("Baking first, then a minute of timing. Stand still and look at the bunk.");
+    this.say("Baking first, about a minute, then a minute of timing. Stand still and look at the bunk.");
   }
   private stop(why: string) {
     void this.load?.end();
@@ -69,7 +73,7 @@ export class RoomShadowTest {
     const how = shadowTurns[this.at]!;
     this.waited += dt;
     if (!this.counting) {
-      if (!this.turns.length && !this.rooms.mask.ready && this.rooms.baked) {
+      if (!this.turns.length && this.rooms.sharp && drawnShadows(this.rooms) !== "new") {
         if (this.rooms.mask.failed || this.waited > patienceS) this.stop("The shadows could not be baked: " + (this.rooms.mask.why || "it took too long") + ".");
         else this.settled = 0;
         return;
@@ -106,16 +110,17 @@ export class RoomShadowTest {
 
 export function roomShadowRows(kit: WorldKit, forge: Forge) {
   const rooms = forge.blockout.coatings.shade.rooms, test = new RoomShadowTest(rooms, (text) => kit.controls.say(text)), section = "travel";
-  const names = { live: "Live", baked: "Baked", none: "None" } as const;
+  const names = { live: "Live", baked: "Baked", new: "New", none: "None" } as const;
   const rows: UiAction[] = [
-    { id: "fg-lamp-shadows", section, kind: "line", label: () => "Lamp shadows · " + (rooms.baked && !rooms.mask.ready && rooms.enabled ? "Baked: " + (rooms.mask.why || "starting") : names[drawnShadows(rooms)]), act() {} },
+    { id: "fg-lamp-shadows", section, kind: "line", label: () => "Lamp shadows · " + (rooms.baked && drawnShadows(rooms) === "live" && rooms.enabled ? (rooms.sharp ? "New: " : "Baked: ") + (rooms.mask.why || "starting") : names[drawnShadows(rooms)]), act() {} },
     ...lampShadows.map((how): UiAction => ({
       id: "fg-lamp-shadows-" + how, section, label: "Lamp shadows: " + names[how].toLowerCase(), hidden: () => test.running,
-      on: () => (how === "baked" ? rooms.enabled && rooms.baked : how === drawnShadows(rooms) && !(rooms.enabled && rooms.baked)),
+      on: () => (how === "baked" || how === "new" ? rooms.enabled && rooms.baked && rooms.sharp === (how === "new") : how === drawnShadows(rooms) && !(rooms.enabled && rooms.baked)),
       act: () => setLampShadows(rooms, how),
     })),
-    { id: "fg-lamp-shadows-time", section, label: () => (test.running ? "Stop timing" : "Time lamp shadows · about 90 seconds"), act: () => test.start() },
-    ...lampShadows.map((_, i): UiAction => ({ id: "fg-lamp-shadows-line-" + i, section, kind: "line", label: () => test.lines[i] ?? "", hidden: () => !test.lines.length, act() {} })),
+    { id: "fg-lamp-flicker", section, label: "Flicker the ceiling lamp", hidden: () => drawnShadows(rooms) !== "new", on: () => !!rooms.flicker, act: () => { rooms.flicker = rooms.flicker ? "" : flickering; } },
+    { id: "fg-lamp-shadows-time", section, label: () => (test.running ? "Stop timing" : "Time lamp shadows · about 2 minutes"), act: () => test.start() },
+    ...[...new Set(shadowTurns)].map((_, i): UiAction => ({ id: "fg-lamp-shadows-line-" + i, section, kind: "line", label: () => test.lines[i] ?? "", hidden: () => !test.lines.length, act() {} })),
   ];
   kit.controls.add(...rows);
   return test;

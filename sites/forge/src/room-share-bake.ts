@@ -20,7 +20,18 @@ export type ShareShapes = {
   starts: number[];
   /** Where the page placed each piece: the shader knows a piece by it. */
   origins: RoomXYZ[];
+  /** The two ends of each long bulb. */
+  tubes?: number[][];
 };
+/** A bulb up to this long, in metres, shines from its whole length. Longer ones stay points. */
+export const tubeMost = 1.5;
+/** Half the length of the long bulb that hangs over a lamp's point, along it. The point itself hangs lower than the bulb, as authored. */
+export function tubeOf(l: readonly number[], tubes: number[][] | undefined): RoomXYZ | undefined {
+  for (const [ax, ay, az, bx, by, bz] of (tubes ?? []) as [number, number, number, number, number, number][]) {
+    const half: RoomXYZ = [(bx - ax) / 2, 0, (bz - az) / 2], up = (ay + by) / 2 - l[1]!;
+    if (Math.hypot((ax + bx) / 2 - l[0]!, (az + bz) / 2 - l[2]!) < .5 && up > -.1 && up < 1.3 && 2 * Math.hypot(...half) <= tubeMost) return half;
+  }
+}
 export type ShareModel = { origin: RoomXYZ; min: RoomXYZ; z: number; turned: boolean };
 export type Shares = { data: Uint8Array; slices: number; sheetSlices: number; models: ShareModel[]; planes: number; texels: number; rays: number };
 type Blocked = (x: number, y: number, z: number, u: number, v: number, w: number, limit: number) => boolean;
@@ -113,7 +124,7 @@ function planes(boxes: Float32Array, min: RoomXYZ, max: RoomXYZ) {
 type Sheet = { dir: number; offsets: number[]; open: Uint8Array; w: number; h: number; u0: number; v0: number; data: Uint8Array;
   x0: number; y0: number; slice: number; across: number };
 /** What the worker keeps of a bake, to work out the light on it whenever a lamp changes. */
-export type ShareKeep = { sheets: Sheet[]; size: [number, number]; slices: number };
+export type ShareKeep = { sheets: Sheet[]; size: [number, number]; slices: number; boxes: Float32Array };
 
 /** What a cover hides is read only by a blend at its edge. Give it the mean of what is open around it, three samples deep. */
 export function dilate(data: Uint8Array, open: Uint8Array, w: number, h: number) {
@@ -149,13 +160,14 @@ export function place(s: Sheet, data: Uint8Array, W: number, H: number, slices: 
 
 const samples = 32;
 /** Part of a bulb seen from a point. Four rays settle what is far from any edge. */
-function shareOf(l: RoomLamp, boxed: Blocked, shaped: Blocked) {
+function shareOf(l: RoomLamp, boxed: Blocked, shaped: Blocked, half: RoomXYZ = [0, 0, 0]) {
   let seed = 11, rays = 0;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const one = (x: number, y: number, z: number, m: number) => {
     // Even over the ball: by height in steps, round it by the golden angle, both shaken a little.
     const h = 1 - 2 * (m + rnd()) / samples, q = Math.sqrt(1 - h * h), a = 2.39996 * m + 6.2832 * rnd();
-    const u = l[0] + bulbRadius * q * Math.cos(a) - x, v = l[1] + bulbRadius * h - y, w = l[2] + bulbRadius * q * Math.sin(a) - z, t = Math.hypot(u, v, w);
+    // Along a long bulb the same steps go from end to end.
+    const u = l[0] + half[0] * h + bulbRadius * q * Math.cos(a) - x, v = l[1] + bulbRadius * h - y, w = l[2] + half[2] * h + bulbRadius * q * Math.sin(a) - z, t = Math.hypot(u, v, w);
     if (t >= l[3]) return 0;
     if (t < .02) return 1;
     rays++;
@@ -170,7 +182,7 @@ function shareOf(l: RoomLamp, boxed: Blocked, shaped: Blocked) {
  */
 export function bakeShares(min: RoomXYZ, max: RoomXYZ, lamps: RoomLamp[], boxes: Float32Array, shapes: ShareShapes, boxed: Blocked, size: [number, number]): Shares & { keep: ShareKeep } {
   const [W, H] = size, shaped = shapeTracer(shapes.triangles), slices: Uint8Array[] = [new Uint8Array(4 * W * H)], table = slices[0]!;
-  const tools = lamps.map(l => shareOf(l, boxed, shaped));
+  const tools = lamps.map(l => shareOf(l, boxed, shaped, tubeOf(l, shapes.tubes)));
   let texels = 0;
   const { flats, square } = planes(boxes, min, max), p = [0, 0, 0];
   const sheets: Sheet[] = [];
@@ -323,5 +335,5 @@ export function bakeShares(min: RoomXYZ, max: RoomXYZ, lamps: RoomLamp[], boxes:
   }
   const data = new Uint8Array(4 * W * H * slices.length);
   slices.forEach((s, i) => data.set(s, 4 * W * H * i));
-  return { keep: { sheets, size, slices: sheetSlices }, data, slices: slices.length, sheetSlices, models, planes: sheets.length, texels, rays: tools.reduce((n, t) => n + t.rays, 0) };
+  return { keep: { sheets, size, slices: sheetSlices, boxes }, data, slices: slices.length, sheetSlices, models, planes: sheets.length, texels, rays: tools.reduce((n, t) => n + t.rays, 0) };
 }

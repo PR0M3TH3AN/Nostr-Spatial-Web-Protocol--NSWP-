@@ -32,7 +32,13 @@ const all = [
   ["  drawn in one colour without light instead", ["none", "oneColour"], "none"],
   ["  drawn as a single pixel instead", ["none", "onePixel"], "none"],
   ["Added: every seen surface once more", ["none", "twice"], "none"],
-  ["Added: one real lamp shadow map, 1024", ["none", "nearPass"], "none"],
+  ["Added: the picture's depth first", ["none", "depthFirst"], "none"],
+  ["New lamp shadows and baked light", ["new"]],
+  ["  the sharp shadow near by", ["new", "noNear"], "new"],
+  ["  the baked light", ["new", "noLight"], "new"],
+  ["Added: all six faces of the sharp shadow anew", ["new", "redraw"], "new"],
+  ["Added: a flickering lamp", ["new", "flicker"], "new"],
+  ["Added: the picture's depth first", ["new", "depthFirst"], "new"],
   ["Baked lamp shadows", ["baked"]],
   ["  the sun through the window", ["baked", "noSun"], "baked"],
   ["  finding which light is which lamp", ["baked", "lanes"], "baked"],
@@ -40,12 +46,14 @@ const all = [
   ["  waiting for the baked picture", ["baked", "smallMask"], "baked"],
   ["Live lamp shadows", ["live"]],
 ];
-const few = all.filter(([, set]) => ["none", "none,noLamps,noBounce", "none,plainLit", "none,oneColour", "none,onePixel", "baked"].includes(set.join()));
+// NEW_ONLY=1: just the new lamp shadows and what they are made of.
+const only = all.filter(([, set]) => ["new", "none"].includes(set[0]) && (set[0] === "new" || set.length === 1));
+const few = all.filter(([, set]) => ["none", "none,noLamps,noBounce", "none,plainLit", "none,oneColour", "none,onePixel", "new"].includes(set.join()));
 const pages = [
   ["2256 x 1504, smooth edges as now", 2, true, all],
   ["2256 x 1504, no edge smoothing", 2, false, few],
   ["1128 x 752, a quarter of the pixels", 1, true, few],
-];
+].slice(0, process.env.NEW_ONLY ? 1 : 3).map((page) => (process.env.NEW_ONLY ? [...page.slice(0, 3), only] : page));
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const said = [], say = (line) => { said.push(line); console.log(line); writeFileSync(join(out, "summary.txt"), said.join("\n") + "\n"); };
 const git = (...args) => { try { return execFileSync("git", args, { encoding: "utf8" }).trim(); } catch { return "not known"; } };
@@ -116,9 +124,7 @@ try {
       whole[row[1].join()] = t;
       say(row[2] ? `${row[0]}: ${/^Added|^  drawn/.test(row[0]) ? "" : "without it "}${t.toFixed(1)} ms, ${less >= 0 ? "saves " + less.toFixed(1) : "adds " + (-less).toFixed(1)}${apart > 2 ? ` (the two runs differ by ${apart.toFixed(1)})` : ""}` : `${row[0]}: ${t.toFixed(1)} ms`);
     }
-    if (list === all) {
-      const near = await page.evaluate(() => { const n = window.__forge.theForge().blockout.coatings.shade.rooms.near; return [n.triangles, n.calls]; });
-      say(`The lamp's shadow map drew ${near[0]} triangles in ${near[1]} calls`);
+    if (list !== few) {
       const layers = await page.evaluate(() => { window.parts.set([]); const gl = window.__forge.theForge().renderer.getContext(); return window.parts.layers(gl, gl.drawingBufferWidth, gl.drawingBufferHeight); });
       say(`Surfaces worked out for each pixel seen: ${layers.toFixed(2)}`);
     }

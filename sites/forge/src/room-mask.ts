@@ -3,10 +3,10 @@
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
 import type { MaskJob, MaskReply, MaskRoom } from "./room-mask-bake.js";
-import { shareModels, sharePitch, shareRows, type ShareModel, type ShareShapes } from "./room-share-bake.js";
+import { shareModels, sharePitch, shareRows, tubeOf, type ShareModel, type ShareShapes } from "./room-share-bake.js";
 import { roomNearPars } from "./room-near.js";
-import { litLow, type LitJob, type LitReply } from "./room-lit-bake.js";
-import { roomSlots, roomStride, type RoomLamp, type RoomXYZ } from "./room-depth.js";
+import { litLow, litSpan, type LitJob, type LitReply } from "./room-lit-bake.js";
+import { roomSlots, roomStride, type RoomJob, type RoomLamp, type RoomXYZ } from "./room-depth.js";
 
 /** 4 cm: as close to exact shadows as the live lamp faces are (docs/forge-room-shadow-test.md). */
 export const maskPitch = .04;
@@ -79,6 +79,11 @@ ${roomNearPars}
 uniform bool fgLitOn;
 uniform vec2 fgLitZ;
 uniform vec4 fgLitLamp;
+// From how bright on strong light is bent instead of cut off. 1: not at all.
+uniform float fgSoft;
+// How bright the blinking lamp is now, its slot, and its part in the room's bounced light. Then its colour and range.
+uniform vec3 fgBlink;
+uniform vec4 fgBlinkLamp;
 bool fgLit=false;
 vec3 fgLitDirect=vec3(0.);
 vec4 fgLitBack=vec4(0.);
@@ -101,11 +106,12 @@ bool fgShareRead(vec3 p,vec3 n){
   fgMaskCode=fgMaskSlots[0];
   // On a wall the light of all lamps is there already. Their shares only count where one of them is drawn sharp.
   fgLit=fgLitOn && fgShareK<3;
-  if(!fgLit || fgNearW>0. || fgMaskBodies[0]>0)fgMaskSeen=textureLod(fgMaskMap,q/fgMaskSize,0.);
+  if(!fgLit || fgNearW>0. || fgMaskBodies[0]>0 || fgBlink.x!=1.)fgMaskSeen=textureLod(fgMaskMap,q/fgMaskSize,0.);
   if(fgLit){
-    fgLitDirect=(exp2(8.*textureLod(fgMaskMap,(q+vec3(0.,0.,fgLitZ.x))/fgMaskSize,0.).rgb)-1.)*${litLow.toFixed(8)};
+    vec4 all=textureLod(fgMaskMap,(q+vec3(0.,0.,fgLitZ.x))/fgMaskSize,0.);
+    fgLitDirect=(exp2(${litSpan.toFixed(1)}*all.rgb)-1.)*${litLow.toFixed(8)};
     fgLitBack=textureLod(fgMaskMap,(q+vec3(0.,0.,fgLitZ.y))/fgMaskSize,0.);
-    fgLitBack.rgb*=fgLitBack.rgb;
+    fgLitBack.rgb*=fgLitBack.rgb*(1.+(fgBlink.x-1.)*all.a);
   }
   return true;
 }
@@ -203,7 +209,7 @@ export function maskRoomsAt(b: Pick<Blockout, "state">, x: number, y: number, z:
 type Bake = {
   revision: number; worker?: Worker; job?: MaskJob; live?: MaskJob;
   /** The light on the walls: the lamps it is of, the job that is out, what came back and how much of that is on the graphics chip. */
-  light?: { key: string; asked: string; reply?: LitReply; sent: number; colours: ([number, number, number, number] | undefined)[]; ms: number };
+  light?: { key: string; asked: string; reply?: LitReply; sent: number; colours: ([number, number, number, number] | undefined)[]; ms: number; blink: number };
   map?: T.Data3DTexture;
   baked?: { rooms: MaskRoom[]; pages: MaskReply["pages"]; ms: number; rays: number; bytes: number;
     shares?: { z: number; slices: number; sheetSlices: number; bytes: number; models: ShareModel[]; planes: number; texels: number; rays: number } };
@@ -224,6 +230,9 @@ export class RoomMask {
     fgMaskHalf: { value: Array.from({ length: maskRooms * maskBodies }, () => new T.Vector4()) },
     fgShareOn: { value: false },
     fgShareZ: { value: 0 },
+    fgSoft: { value: 1 },
+    fgBlink: { value: new T.Vector3(1, -1, 0) },
+    fgBlinkLamp: { value: new T.Vector4(0, 0, 0, 1) },
     fgLitOn: { value: false },
     fgLitZ: { value: new T.Vector2() },
     /** The lamp of the sharp shadow as the light was baked with it: colour times power, and its range. */
@@ -359,40 +368,66 @@ export class RoomMask {
   private sequenceLit = 0;
   /**
    * The light on the walls, whenever a lamp of the room has changed: off at once, so that every lamp is worked out for each
-   * pixel again, and on when the new one is in place. `field`: the bounced light, once it has settled for these lamps.
+   * pixel again, and on when the new one is in place. `field`: the bounced light, once it has settled for these lamps, and
+   * a number that tells it from others. One changed by itself, as by a door, takes the old one's place while that is shown.
    */
-  relight(b: Blockout, renderer: T.WebGLRenderer, field: { flux: Uint8Array; origin: T.Vector3 } | undefined, chosen: number, glass: boolean) {
+  relight(b: Blockout, renderer: T.WebGLRenderer, field: { id: number; flux: Uint8Array; origin: T.Vector3; colors?: Uint32Array; request: RoomJob } | undefined, chosen: number, glass: boolean) {
     const u = this.uniforms, kind = this.now, { live, baked, worker, map } = kind, shares = baked?.shares;
     if (!this.lighting || !this.ready || !shares || !worker || glass) { u.fgLitOn.value = false; return; }
     const lamps = baked!.pages[0]!.lamps;
     let key = "";
     for (const l of lamps) { const f = b.roomFixtures[l]!; key += b.roomPoints[l]!.visible ? `${f.power},${f.color};` : ";"; }
-    const light = kind.light ??= { key: "", asked: "", sent: 0, colours: [], ms: 0 };
-    if (light.key !== key) {
-      u.fgLitOn.value = false;
-      if (light.asked !== key && field) {
-        light.asked = key; light.reply = undefined; light.key = "";
+    const light = kind.light ??= { key: "", asked: "", sent: 0, colours: [], ms: 0, blink: 0 };
+    if (light.key !== key) u.fgLitOn.value = false;
+    if (light.reply && !light.asked.startsWith(key + "|")) light.reply = undefined;
+    const ask = field && `${key}|${field.id}`;
+    if (light.key !== key || light.reply || (ask && light.asked !== ask)) {
+      if (field && ask && !light.reply && light.asked !== ask) {
+        light.asked = ask;
+        if (light.key !== key) light.key = "";
         const colour = new T.Color();
         light.colours = lamps.map(l => {
           const f = b.roomFixtures[l]!;
           return b.roomPoints[l]!.visible ? [...colour.setHex(f.color).multiplyScalar(f.power).toArray() as [number, number, number], f.range / 1000] : undefined;
         });
-        const job: LitJob = { lit: ++this.sequenceLit, flux: field.flux.slice(), origin: field.origin.toArray(),
-          lamps: lamps.map((l, i) => { const c = light.colours[i]; return c && { at: live!.lamps[l]!.slice(0, 3) as RoomXYZ, range: c[3], rgb: [c[0], c[1], c[2]] }; }) };
+        // The lamp that reaches most of the room is the one that can blink: its part of the bounced light by itself.
+        const at = this.blinks, only = lamps[at]!, c0 = light.colours[at], { request } = field;
+        const own = live!.lamps[only], from = !own ? -1 : request.lamps.findIndex(l => l[3] && Math.hypot(l[0] - own[0], l[1] - own[1], l[2] - own[2]) < .01);
+        const blink: LitJob["blink"] = c0 && request.bounce && from >= 0 ? { colors: field.colors, job: { ...request, boxes: undefined, colors: undefined, gates: request.gates.slice(),
+          lamps: request.lamps.map((l, i) => i === from ? [l[0], l[1], l[2], 0] : l) } } : undefined;
+        const job: LitJob = { blink, lit: ++this.sequenceLit, flux: field.flux.slice(), origin: field.origin.toArray(),
+          lamps: lamps.map((l, i) => { const c = light.colours[i]; return c && { at: live!.lamps[l]!.slice(0, 3) as RoomXYZ, range: c[3], rgb: [c[0], c[1], c[2]], half: tubeOf(live!.lamps[l]!, live!.shapes?.tubes) }; }) };
         worker.postMessage(job, [job.flux.buffer]);
       }
-      if (!light.reply || light.asked !== key) return;
+      const reply = light.reply;
+      if (!reply && light.key !== key) return;
+      if (reply) {
       // A few slices a frame.
-      const reply = light.reply, { width, height } = map!.image, n = Math.min(8, reply.slices - light.sent), one = 4 * width * height;
+      const { width, height } = map!.image, n = Math.min(8, reply.slices - light.sent), one = 4 * width * height;
       const part = new T.Data3DTexture(reply.data.subarray(one * light.sent, one * (light.sent + n)) as Uint8Array<ArrayBuffer>, width, height, n);
       renderer.copyTextureToTexture(part, map!, null, new T.Vector3(0, 0, shares.z + shares.slices + light.sent));
       light.sent += n;
-      if (light.sent < reply.slices) return;
-      light.key = key; light.ms = reply.ms; light.reply = undefined;
+      if (light.sent >= reply.slices) { light.key = key; light.ms = reply.ms; light.blink = reply.blink; light.reply = undefined; }
+      if (light.key !== key) return;
+      }
     }
     const c = light.colours[lamps.indexOf(chosen)];
     u.fgLitLamp.value.set(...(c ?? [0, 0, 0, 1]));
     u.fgLitOn.value = true;
+  }
+  /** The lamp that can blink, by its number, or -1. */
+  get blinker() { return this.lighted ? this.now.baked!.pages[0]!.lamps[this.blinks] ?? -1 : -1; }
+  /** The lamp that reaches most of the room, but not a long bulb: its light isn't had from one point. */
+  private get blinks() { return this.now.baked!.pages[0]!.lamps.findIndex(l => !this.tube(l)); }
+  /** Whether a lamp shines from a whole bulb's length. Its shadows are soft along it, so it is rarely the sharp one. */
+  tube(lamp: number) { const { live } = this.now; return !!live?.shapes && !!tubeOf(live.lamps[lamp]!, live.shapes.tubes); }
+  /** Its brightness for this frame. Nothing is baked again: its direct light is taken by its own share, and its part of the bounced light is kept beside the lamps' colour. */
+  blink(b: Blockout, bright: number) {
+    const u = this.uniforms, lamp = this.blinker, slot = lamp < 0 ? -1 : Array.prototype.indexOf.call(b.roomOwners, lamp), c = lamp < 0 ? undefined : this.now.light?.colours[this.blinks];
+    if (slot < 0 || !c) { u.fgBlink.value.set(1, -1, 0); return -1; }
+    u.fgBlink.value.set(bright, slot, this.now.light!.blink);
+    u.fgBlinkLamp.value.set(...c);
+    return slot;
   }
   private lit(kind: Bake, reply: LitReply) {
     if (kind.light && reply.lit === this.sequenceLit) { kind.light.reply = reply; kind.light.sent = 0; }

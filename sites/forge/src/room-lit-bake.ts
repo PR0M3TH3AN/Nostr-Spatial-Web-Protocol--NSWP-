@@ -3,13 +3,14 @@
 // light for each pixel. It takes the shares of room-share-bake.ts as they are, so a lamp that is switched or dimmed needs
 // no ray: the page goes back to working out each lamp for as long as this takes.
 import { H as high, W as wide } from "./probe-grid.js";
-import { roomPitch } from "./room-depth.js";
+import { roomPitch, type RoomJob } from "./room-depth.js";
+import { roomBounce, roomBoxes } from "./room-bounce.js";
 import { roomOffset, roomStep } from "./room-support.js";
 import { dilate, place, sharePitch, type ShareKeep } from "./room-share-bake.js";
 
-/** Light is kept as a power, a few parts in a hundred to a step from dim to glaring: `litLow` * (2 ** (8 * sample) - 1), up to 12. */
-export const litLow = 12 / 255;
-export type LitLamp = { at: [number, number, number]; range: number; rgb: [number, number, number] } | undefined;
+/** Light is kept as a power, a few parts in a hundred to a step from dim to a wall right beside its lamp: `litLow` * (2 ** (`litSpan` * sample) - 1), up to 96. */
+export const litSpan = 11, litLow = 96 / (2 ** litSpan - 1);
+export type LitLamp = { at: [number, number, number]; range: number; rgb: [number, number, number]; /** Half a long bulb, along it. */ half?: [number, number, number] } | undefined;
 export type LitJob = {
   lit: number;
   /** In the channels' order. None for a lamp that is off. */
@@ -17,8 +18,10 @@ export type LitJob = {
   /** The field of bounced light as the shader has it, and its middle. */
   flux: Uint8Array;
   origin: [number, number, number];
+  /** One lamp whose brightness may change with every frame. `job` is the room's bounced light with this lamp out: the field holds no more than 1, so near a strong lamp its own part can't be had by itself. */
+  blink?: { job: RoomJob; colors?: Uint32Array };
 };
-export type LitReply = { lit: number; data: Uint8Array; slices: number; ms: number };
+export type LitReply = { lit: number; data: Uint8Array; slices: number; ms: number; /** Of the bounced light on all walls, how much is the blinking lamp's. */ blink: number };
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -53,7 +56,10 @@ export function fieldAt(flux: Uint8Array, origin: readonly number[], p: readonly
 /** The lamps' light goes first, slice for slice as the sheets lie, then the bounced. */
 export function composeLight(keep: ShareKeep, job: LitJob): LitReply {
   const began = performance.now(), [W, H] = keep.size, slices = Array.from({ length: 2 * keep.slices }, () => new Uint8Array(4 * W * H));
-  const p = [0, 0, 0], back = [0, 0, 0, 0];
+  const p = [0, 0, 0], back = [0, 0, 0, 0], rest = [0, 0, 0, 0], without = job.blink && roomBounce(job.blink.job, roomBoxes(keep.boxes, job.blink.colors));
+  let all = 0, part = 0;
+  // The field holds roots of light.
+  const bright = (x: number[]) => .21 * x[0]! ** 2 + .72 * x[1]! ** 2 + .07 * x[2]! ** 2;
   let seed = 5;
   // Half a step of noise, so that a slow fade over a wall shows no bands.
   const shaken = (v: number) => { seed = seed * 16807 % 2147483647; return Math.max(0, Math.min(255, Math.floor(255 * v + seed / 2147483647))); };
@@ -67,13 +73,25 @@ export function composeLight(keep: ShareKeep, job: LitJob): LitReply {
       job.lamps.forEach((l, channel) => {
         const share = s.data[4 * k + channel]!;
         if (!l || !share) return;
-        const toward = (l.at[a]! - p[a]!) * sign, d = Math.hypot(l.at[0] - p[0]!, l.at[1] - p[1]!, l.at[2] - p[2]!);
-        if (toward <= 0 || d >= l.range) return;
-        const e = share / 255 * toward / d / Math.max(d * d, .01) * (1 - (d / l.range) ** 4) ** 2;
+        let e = 0;
+        const n = l.half ? 8 : 1;
+        for (let m = 0; m < n; m++) {
+          const at = l.half ? l.at.map((v, c) => v + l.half![c]! * ((2 * m + 1) / n - 1)) : l.at;
+          const toward = (at[a]! - p[a]!) * sign, d = Math.hypot(at[0]! - p[0]!, at[1]! - p[1]!, at[2]! - p[2]!);
+          if (toward > 0 && d < l.range) e += share / 255 / n * toward / d / Math.max(d * d, .01) * (1 - (d / l.range) ** 4) ** 2;
+        }
+        if (!e) return;
         r += e * l.rgb[0]; g += e * l.rgb[1]; b += e * l.rgb[2];
       });
-      direct[4 * k] = shaken(Math.log2(1 + r / litLow) / 8); direct[4 * k + 1] = shaken(Math.log2(1 + g / litLow) / 8); direct[4 * k + 2] = shaken(Math.log2(1 + b / litLow) / 8);
+      direct[4 * k] = shaken(Math.log2(1 + r / litLow) / litSpan); direct[4 * k + 1] = shaken(Math.log2(1 + g / litLow) / litSpan); direct[4 * k + 2] = shaken(Math.log2(1 + b / litLow) / litSpan);
       fieldAt(job.flux, job.origin, p, s.dir, back);
+      if (without) {
+        // The one number left beside the lamps' colour.
+        fieldAt(without, job.origin, p, s.dir, rest);
+        const total = bright(back), mine = Math.max(0, total - bright(rest));
+        all += total; part += mine;
+        direct[4 * k + 3] = total ? Math.round(255 * mine / total) : 0;
+      }
       bounced[4 * k] = shaken(back[0]!); bounced[4 * k + 1] = shaken(back[1]!); bounced[4 * k + 2] = shaken(back[2]!); bounced[4 * k + 3] = Math.round(255 * back[3]!);
     }
     dilate(direct, s.open, s.w, s.h); dilate(bounced, s.open, s.w, s.h);
@@ -81,5 +99,5 @@ export function composeLight(keep: ShareKeep, job: LitJob): LitReply {
   }
   const data = new Uint8Array(4 * W * H * slices.length);
   slices.forEach((x, i) => data.set(x, 4 * W * H * i));
-  return { lit: job.lit, data, slices: slices.length, ms: Math.round(performance.now() - began) };
+  return { lit: job.lit, data, slices: slices.length, blink: all ? part / all : 0, ms: Math.round(performance.now() - began) };
 }
