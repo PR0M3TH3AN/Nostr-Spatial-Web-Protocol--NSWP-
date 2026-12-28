@@ -19,6 +19,8 @@
   - A world that is only there shows in My Worlds like any other, and says **In your account**.
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
+- **Erode works coarser from far away.** Zoomed out it cuts wider channels without fine grain. Go closer and it works finer. For **Raise** and **Dig** the brush menu says how fine they are: **Detail 2 m · Zoom in for finer**. The choice between Auto, Landscape and Detail is gone.
+- **A sculpting brush keeps its size in your hand.** Zoom in and it covers a smaller piece of the world, its height with it; zoom out again and it's the same brush as before. On foot you have a brush of its own, and back at the table the table's. The first one at the table covers as much of a large map as of a small one. Roads, rivers and woods keep their width in meters.
 - **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
