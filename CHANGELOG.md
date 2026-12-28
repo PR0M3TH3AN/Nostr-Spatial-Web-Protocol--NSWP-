@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **VR has its place on the bar from the start** (`packages/sdk/src/vr-place.ts`, `three.ts`). A browser can take a second or more to say whether a headset
+  can be used. Where it said yes on this device last time, and in a headset's own browser, VR stands on the bar meanwhile, dimmed, and says so when pressed, so
+  the buttons after it keep their places and numbers. A computer without a headset is shown no place that then goes. Nothing to do for a world.
 - **A client's menu stays up when the page below only changes its address** (`packages/sdk/src/ui/port-below.ts`, NSWP-02 "The client has the menu"). A page
   that goes to another address of its own without loading says `here` with `again: true`, and its tabs and buttons stand until it describes others. Nothing to do
   for a world: the kit says `here` by itself, once for each page. A client's own page that says it by hand adds the word.
