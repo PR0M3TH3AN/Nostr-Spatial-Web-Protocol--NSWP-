@@ -59,6 +59,8 @@ it("separates light from structure and replaces a bare shell using a new measure
   expect(result.passes).toEqual([expect.arrayContaining(["single_room","frame","roof","door_leaf","sign","plaster","chimney","bench","daylight"]),[]]);
   expect(judgePixels(new Uint8Array([245,115,20])).tooOrange).toBe(true);
   expect(judgePixels(new Uint8Array([255,227,174])).tooOrange).toBe(false);
+  // Lamplight on wood, as the cabin and the tavern have it: warm, and meant to be.
+  expect(judgePixels(new Uint8Array([214,150,92])).tooOrange).toBe(false);
 });
 
 it("abandons a look if the page changes while drawing",async()=>{

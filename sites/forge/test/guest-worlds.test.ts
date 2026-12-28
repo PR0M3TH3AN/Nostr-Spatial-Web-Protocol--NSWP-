@@ -175,7 +175,7 @@ test("no copy that can be read again, or no list from the account: nothing count
   await page.until(() => page.label("fg-guest-look"), 25_000);
   await page.press("fg-guest-look");
   await page.press("fg-bring-yes");
-  expect(page.warned.at(-1)).toMatch(/^Your account's list couldn't be read just now\. Your worlds are safe on this device/);
+  expect(page.warned.at(-1)).toMatch(/^Your account's list couldn't be read just now\. Your worlds are kept on this device/);
   expect(brought()).toEqual([]);
   expect(small.raw.has(own + harbor.info.root)).toBe(false);
 }, 60_000);

@@ -184,7 +184,7 @@ test("the older Forge's version goes on: the next save knows of the edits, and t
   let page = await asked(w);
   await choose(page, "go-on-this");
   await page.until(() => page.said.some((s) => /^Going on/.test(s)));
-  expect(page.said.at(-1)).toBe("Going on with this one. The other is in My Worlds, Hills, Version history, on this device only.");
+  expect(page.said.at(-1)).toBe("Going on with this one. The other is in My Worlds, Hills, Earlier versions, on this device only.");
   // Nothing drawn yet, and the page opens again: it isn't asked a second time.
   page = await opened("Hills", false, 2);
   await page.until(() => false, 1500);

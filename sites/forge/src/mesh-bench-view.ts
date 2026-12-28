@@ -40,7 +40,7 @@ export class BenchView {
     this.fill.geometry.setIndex([0, 1, 2, 0, 2, 3]);
     for (const part of this.model.children) {
       part.visible = part.frustumCulled = false;
-      if (part !== this.skin && part !== this.lines) part.renderOrder = 30;
+      if (part !== this.skin && part !== this.lines) part.renderOrder = 26;
     }
   }
 

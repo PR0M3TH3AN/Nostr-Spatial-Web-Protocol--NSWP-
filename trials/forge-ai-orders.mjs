@@ -70,8 +70,8 @@ export async function order(sentence,run){
   y??=ground.highest+.08;
   const pos=(dx,dz,dy)=>({x:x+dx,z:z+dz,y:y+dy});
   const oak="#785138",brass="#d6a550",cream="#e7d5ae",blue="#376880";
-  function block(dx,dz,dy,w,d,h,color=oak){
-    steps.push({do:"place",kind:"floor",set:{...pos(dx,dz,dy),w,d,h,finish:"gray",color,cladding:"none"}});
+  function block(dx,dz,dy,w,d,h,color=oak,cladding="none"){
+    steps.push({do:"place",kind:"floor",set:{...pos(dx,dz,dy),w,d,h,finish:"gray",color,cladding}});
   }
   const use=(asset,dx,dz,dy,set={})=>steps.push({do:"use",asset,set:{...pos(dx,dz,dy),...set}});
   const glow=(dx,dz,power=16,color="#ffedce")=>use("light",dx,dz,2.12,{range:5,power,color});
@@ -127,8 +127,9 @@ export async function order(sentence,run){
   }
   if(key==="cabin"){
     set.roof="flat";set.color="#bf9266";
+    set.surfaces.push({on:"ceiling",finish:"gray",pattern:"boards",color:"#d8c19c"});
     set.openings=[-1.5,0,1.5].map(q=>opening("-Z",q,.74,.74,1.18));
-    for(const q of [-1.84,0,1.84])block(0,q,h-.17,w-.4,.18,.17);
+    for(const q of [-1.84,0,1.84])block(0,q,h-.17,w-.4,.18,.17,oak,"boards");
     if(!await put("bunk",-1.34,-1.43))block(-1.34,-1.43,0,2.06,1,.52,blue);
     if(!await put("trunk",-1.53,.68))block(-1.53,.68,0,1,.5,.57);
     const desk=await put("desk",1.39,-1.38);

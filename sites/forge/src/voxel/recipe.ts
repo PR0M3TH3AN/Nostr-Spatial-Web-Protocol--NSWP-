@@ -12,7 +12,7 @@ import { regions } from "./regions.js";
 import { landscapes, type LandformMap } from "./heightmap.js";
 import type { Process } from "./flow.js";
 import type { Landform } from "./forms.js";
-import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, landscapeBounds } from "./strokes.js";
+import { SCHEMA, DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, int, normalizeEdits, landscapeBounds, coarse } from "./strokes.js";
 export { DEFAULTS, WIDE_BOUNDS, LARGE_BOUNDS, LIMITS, normalizeEdits, landscapeBounds, landscapePitch } from "./strokes.js";
 import { regionIndex } from "../regional-budget.js";
 import { layout, type Studio } from "./studio.js";
@@ -63,11 +63,18 @@ export { SCHEMA } from "./strokes.js";
  *  33: room fittings and placed pieces, derived from openings and local wall spans.
  *  34: additional floors with interior stairs.
  *  35: Studio finishes, glass and lathes of the store's models.
+ *  36: ground materials by slope and height (`layers` in the paint and in a painted area).
+ *  46: strokes as coarse as the ground was drawn (strokes.ts `coarse`): a lift for narrower brushes and for Erode, 2026-12-28.
+ *      Read, kept and drawn; no tool here makes one yet. A Smooth that coarse isn't among them: it gets a number of its own.
  */
-// Local palette preview. Level 26 is reserved for packed sizes in another branch.
-export const FORMAT = 35;
+// Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
+// of them holds something this editor doesn't know. New features go on from 47, so that saying 46 never hides one of them.
+export const FORMAT = 46;
+const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
+  if(edits?.some(coarse))return 46;
+  if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
   if(studio?.models?.some(needsStudio35))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
@@ -152,7 +159,7 @@ export interface Stroke {
 }
 
 /** A world of a later format, which only a newer Forge reads. */
-export const needsNewer = (r: unknown) => (r as Recipe | null)?.format===26 || ((r as Recipe | null)?.format ?? 0) > FORMAT;
+export const needsNewer = (r: unknown) => unknown((r as Recipe | null)?.format ?? 0);
 export const newerWords = (n: number) => n === 1
   ? "1 world was made with a newer Forge. Reload this page to open it."
   : n.toLocaleString("en-US") + " worlds were made with a newer Forge. Reload this page to open them.";
@@ -186,7 +193,7 @@ export function normalize(input: unknown): Recipe {
   if (schema !== SCHEMA) throw new Error(`schema "${String(schema)}" is not ${SCHEMA}`);
   if (r.format !== undefined) {
     const format = int(r.format, "format", 1);
-    if (format === 26 || format > FORMAT) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
+    if (unknown(format)) throw new Error(`This world needs a newer Forge: world format ${format}, and this one reads up to ${FORMAT}. Reload to get the newest.`);
   }
   if ((r.units ?? "mm") !== "mm") throw new Error("units must be mm");
   const seed = int(r.seed, "seed", 0, 0xffffffff);

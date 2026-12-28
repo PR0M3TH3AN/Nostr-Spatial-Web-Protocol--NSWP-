@@ -67,11 +67,11 @@ async function room({ old = false, places = false, scale = 2 } = {}) {
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1128, height: 752 }, deviceScaleFactor: scale });
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await serveForge(ctx, dist);
-  // Its search for the start of a program misses one that is indented, as the particles' is.
-  if (places) await ctx.addInitScript(`(${String(tellPlaces).replaceAll("\\nvoid main", "\\n\\s*void main")})()`);
+  if (places) await ctx.addInitScript(`(${tellPlaces})()`);
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (/THREE\.WebGL|shader error|GL_INVALID|CONTEXT_LOST_WEBGL/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
+  // A browser without that extension only compiles one after the other: nothing is drawn wrongly.
+  page.on("console", (m) => { if (!/KHR_parallel_shader_compile/.test(m.text()) && /THREE\.WebGL|shader error|GL_INVALID|CONTEXT_LOST_WEBGL/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
   await page.goto(origin + "/?tour=guard" + (old ? "&light=old" : ""));
   await page.waitForFunction(() => window.__nswpTest?.state["forge-tour"] === "guard" && window.__forge.theForge().group.userData.close, null, { timeout: 90000 });
   await page.waitForFunction(() => { const c = window.__forge.theForge().blockout.coatings; return c.shade.rooms.ready && c.fine?.on !== false; }, null, { timeout: 60000 });

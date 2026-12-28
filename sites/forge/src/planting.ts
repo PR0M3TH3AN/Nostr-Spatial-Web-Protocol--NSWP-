@@ -50,6 +50,12 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
 export const treeNear = 18, treeCount = 40, treeBudget = 50000;
 const groundBudget=18000,fadeLimit=4;
+/** How many trees a stroke lets come and go softly at a time. More change at once: a stroke turns a few, clearing a wood isn't a stroke's. */
+export const passLimit=12;
+/** How long a tree takes to come or go, in seconds: the same as one that changes its detail. */
+const passes=.32;
+/** The time of one that waits for the hand: it stays as it was seen until then. */
+const waits=1e9;
 // Continuous, stereo-shared importance avoids a hard cone at the edge of the view.
 const viewRank=(along:number,range:number)=>1-.34*along/Math.max(.01,range);
 /** An oak's broad leaves cover each other many times over, and its picture is good from here on. So it is whole only this near. */
@@ -237,6 +243,8 @@ interface Instance {
   hidden?:boolean;
   previous?: Detail;
   since: number;
+  /** It came with a stroke, and isn't all there yet. */
+  fresh?:boolean;
 }
 const blank=({key,kind}:{key:string;kind:Plant["kind"]}):Instance=>({
   kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,grassTone:1,
@@ -407,7 +415,7 @@ export class Planting {
     if(p.detail===next)return;
     // Limit overlap to four extra trees. Snap on teleports, table changes,
     // bulk rebuilds and explicit quality switches.
-    if (blend && p.trunk && (this.fading.size<fadeLimit || this.fading.has(p))) {
+    if (blend && p.trunk && !p.fresh && (this.fading.size<fadeLimit || this.fading.has(p))) {
       const now=this.fadeClock.value;
       p.since=p.previous===next ? now-Math.max(0,.32-(now-p.since)) : now;
       p.previous=p.detail;
@@ -438,12 +446,13 @@ export class Planting {
   }
   viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0,camera?:T.Camera|null) {
     this.fadeClock.value+=dt;
-    if (!this.instances.length && !this.grassTrial?.sample) return;
+    if (!this.instances.length && !this.grassTrial?.sample && !this.going.length) return;
     // Both eyes use the same local head position. This also accounts for the
     // model's orientation and scale when grabbing the table or zooming in.
     if (local) this.head.copy(local);
     else this.group.worldToLocal(this.head.set(x, y, z));
     if (this.lifted.size) return;
+    this.pass();
     if (this.grass.on) {
       const xr = !!(camera as T.ArrayCamera | undefined)?.isArrayCamera;
       const ready = this.grass.advance();
@@ -624,7 +633,23 @@ export class Planting {
     if(plants)for(const p of plants)if(p.lift)(this.offsets??=new Map()).set(p.x*1048576+p.z,p.lift/1000);
   }
   private readonly lifted = new Map<T.InstancedMesh,Map<number,number>>();
-  preview(columns: Set<number>, support: (x:number,z:number)=>number,half=32000) {
+  /**
+   * How far each stands from the ground as it is drawn, in metres. It stands on the exact ground, and the ground is drawn in triangles: a
+   * few millimetres, on a steep slope some centimetres. Kept while it is lifted, so that it doesn't jump as the hand lets go.
+   */
+  private readonly sits = new Map<number,number>();
+  /** `rest` is asked once for each plant, not at every move of the hand. */
+  private sit(key:number,y:number,x:number,z:number,rest:(x:number,z:number)=>number){
+    let by=this.sits.get(key);
+    if(by===undefined){
+      by=y-rest(x,z)/1000;
+      // One that never stood on this ground goes to it.
+      this.sits.set(key,by=Math.abs(by-(this.offsets?.get(key)??0))<.25?by:this.offsets?.get(key)??0);
+    }
+    return by;
+  }
+  /** `rest`: the drawn ground without the line in the hand. */
+  preview(columns: Set<number>, support: (x:number,z:number)=>number,half=32000,rest?:(x:number,z:number)=>number) {
     for(const mesh of this.batches.values()){
       const data=mesh.instanceMatrix.array;
       let changed=false;
@@ -633,7 +658,8 @@ export class Planting {
         if(!columns.has(Math.min(half/8000-1,Math.floor(x/8000))*128+Math.min(half/8000-1,Math.floor(z/8000))))continue;
         const y=support(x,z);
         // Unsupported roots are clipped by the vertex shader until soil returns.
-        const next=Number.isFinite(y)?y/1000+(this.offsets?.get(x*1048576+z)??0):-1000;
+        const key=x*1048576+z,stood=this.lifted.get(mesh)?.get(at)??data[at+13];
+        const next=Number.isFinite(y)?y/1000+(rest?this.sit(key,stood,x,z,rest):this.offsets?.get(key)??0):-1000;
         if(Math.abs(next-data[at+13])<.0001)continue;
         let saved=this.lifted.get(mesh);
         if(!saved)this.lifted.set(mesh,saved=new Map());
@@ -664,7 +690,7 @@ export class Planting {
   /** Puts them on their new ground, and says whether a tree was among them. */
   private raise(heights:ReadonlyMap<number,number>,keys:Set<string>){
     let tree=false;
-    for(const p of this.instances){
+    for(const p of this.going.length?[...this.instances,...this.going]:this.instances){
       const m=p.matrix.elements;
       const key=Math.round(m[12]*1000)*1048576+Math.round(m[14]*1000), y=heights.get(key);
       if(y===undefined)continue;
@@ -710,7 +736,7 @@ export class Planting {
     const trunks=next.filter(p=>p.trunk),dense=trunks.length>160,cover=next.length-trunks.length>512;
     if(dense!==this.dense||cover!==!!this.coverFade.value)return false;
     this.restore();
-    for(const p of out){keys.add(p.key);this.fading.delete(p);}
+    for(const p of out){keys.add(p.key);this.fading.delete(p);p.previous=undefined;}
     this.instances=next;this.pool=next.slice();this.trunks=trunks;
     this.trunkCells=new Map();this.coverCells=new Map();
     if(dense)for(const _ of this.indexTrunks(trunks,this.trunkCells));
@@ -718,11 +744,62 @@ export class Planting {
     const kinds=new Map<string,{key:string;kind:Plant["kind"];form?:Growth;count:number}>();
     for(const {key,kind,form} of next){const d=kinds.get(key);if(d)d.count++;else kinds.set(key,{key,kind,form,count:1});}
     this.count([...kinds.values()]);
+    this.part(out,next,keys,heights);
     this.raise(heights,keys);
     if(widthM&&[...out,...next].some(p=>p.trunk))this.darken(widthM,keys);
     if (this.grass.on) this.refreshGrass();
     this.redraw(keys);
     return true;
+  }
+  /** Trees that went with a stroke, still drawn for a moment: nothing else knows them. And those that came, until they are all there. */
+  private going:Instance[]=[];
+  private coming:Instance[]=[];
+  /** A tree has gone from the picture: its shadow has to go too. */
+  gone?:()=>void;
+  /**
+   * Which of the trees that a stroke turned come and go softly. They wait until no line is in the hand (`pass`), so that one
+   * the next stroke turns back was never seen to change.
+   */
+  private part(out:readonly Instance[],next:readonly Instance[],keys:Set<string>,heights:ReadonlyMap<number,number>){
+    const now=this.fadeClock.value,place=(p:Instance)=>Math.round(p.matrix.elements[12]*1000)*1048576+Math.round(p.matrix.elements[14]*1000);
+    // One that turns round on its way goes on from where it was.
+    const back=(p:Instance)=>p.since===waits?now-passes:now-Math.max(0,passes-(now-p.since));
+    const left=new Set(out),old=this.going,was=new Map(old.map(p=>[place(p),p]));
+    this.coming=this.coming.filter(p=>!left.has(p));
+    this.going=old.filter(p=>this.population.has(p.key));
+    for(const p of old)keys.add(p.key);
+    for(const p of next)if(p.fresh===undefined&&p.trunk){
+      const g=was.get(place(p));
+      p.fresh=false;
+      if(g?.key===p.key){
+        this.going=this.going.filter(q=>q!==g);
+        p.detail=g.detail;p.since=back(g);p.fresh=now-p.since<passes;
+      }else if(this.going.length+this.coming.length<passLimit){p.since=waits;p.fresh=true;}
+      if(p.fresh)this.coming.push(p);
+    }
+    for(const p of out){
+      const y=heights.get(place(p)),seen=!p.fresh||p.since!==waits;
+      if(!p.trunk||!seen||!this.population.has(p.key)||y!==undefined&&!Number.isFinite(y)||this.going.length+this.coming.length>=passLimit)continue;
+      p.since=p.fresh?back(p):waits;p.fresh=false;
+      this.going.push(p);
+    }
+  }
+  /** Lets those that waited begin, and ends what has come or gone. */
+  private pass(){
+    if(!this.coming.length&&!this.going.length)return;
+    const at=this.fadeClock.value,done=(p:Instance)=>at-p.since>=passes,left=this.going.some(done);
+    this.changedKeys.clear();
+    for(const p of [...this.coming,...this.going]){
+      if(p.since===waits)p.since=at;
+      else if(!done(p))continue;
+      else p.fresh=false;
+      this.changedKeys.add(p.key);
+    }
+    if(!this.changedKeys.size)return;
+    this.coming=this.coming.filter(p=>p.fresh);
+    if(left)this.going=this.going.filter(p=>!done(p));
+    this.draw(true);
+    if(left)this.gone?.();
   }
   /** Chooses the detail anew and writes the batches of these plants again, with every design a worker has finished meanwhile. */
   private redraw(keys:Iterable<string>){
@@ -752,6 +829,7 @@ export class Planting {
       mesh.frustumCulled=true;
     }
     this.lifted.clear();
+    this.sits.clear();
   }
   constructor(private group: T.Group,wind:Wind, initialEye?:T.Vector3, private readonly shadeInWoods=new WoodShade()) {
     if(initialEye) {this.head.copy(initialEye); this.viewed=true;}
@@ -822,6 +900,7 @@ export class Planting {
     instance.key=key;
     instance.size=rows[i+8];
     instance.previous=undefined;
+    instance.fresh=undefined;
     instance.hidden=false;
     instance.trunk=rows[i+9];
     instance.top=rows[i+10];
@@ -853,6 +932,8 @@ export class Planting {
       this.restore();
       this.shadeInWoods.set(roots.wood);
       this.fading.clear();
+      this.going=[];this.coming=[];
+      for(const p of trunks)p.fresh=false;
       if(staged){this.spare=this.pool;this.pool=pool;}
       this.instances=instances;
       this.grassWidth = width;
@@ -938,12 +1019,13 @@ export class Planting {
       this.drawRows(this.activeCover,partial);
     }else this.drawRows(this.instances,partial);
     if(this.grassTrial?.sample && !this.grassTrial.bare)this.drawRows(this.grassTrial.sample,partial);
+    for(const p of this.going)if(!partial || this.changedKeys.has(p.key))this.submit(p,p.detail,-p.since);
     this.flush(partial);
   }
   private drawRows(rows:Instance[],partial:boolean){
     for(const p of rows){
       if (p.hidden || partial && !this.changedKeys.has(p.key)) continue;
-      this.submit(p,p.detail,p.previous===undefined?0:p.since);
+      this.submit(p,p.detail,p.previous===undefined && !p.fresh?0:p.since);
       if(p.previous!==undefined)this.submit(p,p.previous,-p.since);
     }
   }
@@ -962,10 +1044,10 @@ export class Planting {
     const mid=detail===1 && made?.middle;
     const key = made ? (far?made.pictureKey:mid?made.midKey:made.shapeKey) : far ? p.key+"@card" : distant ? p.key+"@canopy@0" : style || detail !== 2 ? p.key + "@" + detail : p.key;
     let mesh = this.batches.get(key);
-    let needed=this.grassTrial?.sample && p.kind==="grass" ? this.grassTrial.sample.length : this.population.get(p.key)!;
+    let needed=this.grassTrial?.sample && p.kind==="grass" ? this.grassTrial.sample.length : this.population.get(p.key)! + (p.trunk?this.going.length:0);
     // Whole meshes only need room for their detail slots and overlap.
     // A district can have thousands of trees sharing one card.
-    if(made && !far)needed=Math.min(needed,p.trunk?treeCount+fadeLimit:Math.floor(groundBudget/this.weight(p,detail)));
+    if(made && !far)needed=Math.min(needed,p.trunk?treeCount+fadeLimit+passLimit:Math.floor(groundBudget/this.weight(p,detail)));
     // Allocate for the population of this design, not the world ceiling.
     // Grow geometrically so a painted stroke rarely reallocates a batch.
     if(mesh && (mesh.instanceMatrix.count<needed || (distant && !far && !isGrown(p.kind) && mesh.userData.miniature!==this.miniature) || (far && mesh.material!==far.material))){

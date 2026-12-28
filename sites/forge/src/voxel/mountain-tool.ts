@@ -126,6 +126,11 @@ export class Landforms {
     this.setHeight = this.height = f.profile.height;
     this.radius = f.radiusM;
   }
+  /** The brush has followed the zoom, its height with it: that is nobody setting a height of their own. */
+  followed() {
+    if (this.setHeight !== undefined) this.setHeight = this.f.profile.height;
+    this.sync();
+  }
   toggle() {
     this.linked = !this.linked;
     this.ratio = .4;

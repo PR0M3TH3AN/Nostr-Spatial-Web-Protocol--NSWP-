@@ -4,6 +4,7 @@ import { isLow, tallness } from "./flora.js";
 import { resolveSky } from "./solar.js";
 import { original, waters } from "./catalog.js";
 import { pavements } from "./road-data.js";
+import { groundColor, hasLayers } from "./terrain-rules.js";
 import { adjustedStudio, fieldReader } from "./voxel/field.js";
 import { isStrip, knots, rail, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight } from "./voxel/studio.js";
@@ -259,6 +260,7 @@ export function worldPreview(r: Recipe) {
       const slope=Math.sqrt(dx*dx+dz*dz);
       const normal=(.92+.64*dx+.37*dz)/Math.sqrt(1+slope*slope);
       const color=roads[k+3]>80 ? rgb(roads,k) : wet[a] ? water : ground[k+3]>80 ? rgb(ground,k)
+        : hasLayers(paint) && s?.surface==="natural" ? groundColor(paint,Math.atan(slope)*180/Math.PI,h)
         : h>(paint.geology?.snow??25000) ? 0xe6eef0 : slope>.6 ? colors.rock
         : s?.surface==="gray"||s?.surface==="orange" ? paint[s.surface] : colors.grass;
       const drop=Math.max(0,h-heights[j<n-1?a+n:a])*scale;

@@ -28,6 +28,7 @@ const pageNames: Record<string, string> = {
   draw:"Draw & pull",
   sky: "Sky",
   materials: "Materials",
+  "terrain-materials": "Terrain materials",
   paint: "Paint",
   plants: "Plant",
 };
@@ -343,7 +344,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (root) {
           // Whoever builds here comes before the tools.
           if (k.startsWith("fg-agent-")) add(f.guest!.name, i);
-          if (/^fg-tab-(build|terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
+          // Not Build: its tools stand in the strip beside this, and its page would hold nothing.
+          if (/^fg-tab-(terrain|nature|lighting|entities|kits|studio)$/.test(k)) add("All editor settings", i);
           continue;
         }
         if (k.startsWith("fg-tab-")) continue;
@@ -369,6 +371,11 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         if (!page && f.panel === "build" && /^(fg-(preset|snap|finish))$/.test(k) && b.tool === "select") continue;
         if (!page && f.panel === "terrain" && k === "fg-wrist-sculpt" && items.has("fg-sculpt-curve")) continue;
         if (k === "fg-wrist-back" || k === "fg-wrist-home") continue;
+        // What the model is called and whether it is kept come first, then what one does with its parts.
+        if (f.panel === "studio" && !page && /^fg-(studio-(title|name|save|sync)|wrist-(shape|finish))$/.test(k)) {
+          add(k.startsWith("fg-wrist-") ? "" : "This model", i);
+          continue;
+        }
         const group = focus === "Sky" ? skyGroup(k) : riverSetting(k) ? riverGroup : pondSetting(k) ? pondGroup : /^fg-plant-(group-|garden|groves|wood-|fern-falls|ingredients|sow$|library-|pick|ground)/.test(k)?"Species":/^fg-road-/.test(k)?"Roads":/^fg-room-wall-/.test(k)?"Walls & openings":/^fg-skin-/.test(k)?"Surface":/^fg-(entrance|room-|join-|turn)/.test(k)
           ? "Architecture"
           : /^(fg-(preset|snap|finish|tune-(wall-height|width|path|core|noise|height|scale|resolution)|range-|size-(terrain|nature)|water-depth|sculpt-|path-|forms?$))/.test(
@@ -398,6 +405,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         "Floors","Stairs up along","Stairs down along",
         "Build","Surface","Walls & openings",
         "This world",
+        "This model",
         "Last time",
         ...skyGroups,
         riverGroup,
@@ -418,6 +426,13 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         "All editor settings",
       ];
       const rank = [
+        "fg-studio-title",
+        "fg-studio-name",
+        "fg-studio-save",
+        "fg-studio-sync",
+        "fg-wrist-finish",
+        "fg-wrist-shape",
+        "fg-studio-add",
         "fg-mat-back",
         "fg-preset",
         "fg-snap",
@@ -510,7 +525,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const exact = !!item.slider && items.has(item.id + EXACT_ROW);
           const side = exact ? 50 : 0;
           const lines = wrap(item.label, w - (item.picture ? 76 : 48) - side);
-          const h = library&&item.id==="fg-plant-preview"?240:item.id==="fg-elevation-graph" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
+          const h = library&&item.id==="fg-plant-preview"?240:item.id==="fg-elevation-graph" || item.id==="fg-ground-chart" ? 203 : (item.slider ? 56 : 41) + (lines.length - 1) * 19 + (item.detail ? 17 : 0);
           const box = { id: "act:" + item.id, x: x + 12, y, w: w - 28 - side, h };
           labels.set(box, lines);
           rows.push(box);
@@ -586,9 +601,9 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
           continue;
         }
-        if(i.id==="fg-elevation-graph" && picture){
+        if((i.id==="fg-elevation-graph"||i.id==="fg-ground-chart") && picture){
           g.drawImage(picture,bx+5,by+4,bw-10,h-32);
-          text("Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
+          text(i.id==="fg-ground-chart" ? "Next material" : "Select next point",bx+bw/2,by+h-15,15,color,600,bw-10,true);
           continue;
         }
         if (picture && by + (h - 26) / 2 >= start + scroll && by + (h + 26) / 2 <= start + scroll + viewport.h) {

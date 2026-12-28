@@ -42,6 +42,7 @@ import type { AskWords } from "./menu-press.js";
 import { createSheetMenu, type SheetMenu, type SliderGrab } from "./console-sheet.js";
 import { archSwaps, type Controls, type UiView } from "./ui/model.js";
 import { createSaidLine, SAID_MORE } from "./said-line.js";
+import { worldSigner } from "./ui/identity.js";
 import { VR_ASKS_TAB } from "./ui/row-now.js";
 import { hypot } from "@nswp/core";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
@@ -65,6 +66,8 @@ export interface XrConsole {
   readonly open: boolean;
   /** The section it shows while open (its id: "your-look", say), or "" while it is put away. */
   readonly section: string;
+  /** Which menu is up, BitPortal's or the world's, on which section, and which question of BitLogin's; "" while it is put away (menu-aim.ts). */
+  readonly onPage: string;
   setOpen(open: boolean): void;
   /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
@@ -382,7 +385,8 @@ export function createConsole(
     // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
     if (said.hit(raycaster)) return SAID_MORE;
     const tile = tileOn(raycaster);
-    if (open) {
+    // Just opened, it stands where the last frame left the group, at another size: no ray is on it before its own first frame.
+    if (open && placed) {
       const onSheet = sm.pick(raycaster);
       // On the arm the arch and the world's tile stand off the skin, a little nearer the eyes than the menu beside them:
       // a ray that meets one as it is drawn, before the menu, is on it. The unseen room round it is never the menu's.
@@ -607,6 +611,12 @@ export function createConsole(
     get section() {
       return open ? sm.section : "";
     },
+    get onPage() {
+      if (!open) return "";
+      // BitLogin's questions share one tab and its buttons: each question is a page of its own.
+      const asked = sm.section === VR_ASKS_TAB ? (worldSigner().confirming?.confirm ?? "") : "";
+      return `${controls.menuOf}:${sm.section}:${asked}`;
+    },
     get saying() {
       return said.showing;
     },
@@ -657,7 +667,7 @@ export function createConsole(
       return [
         ...(line ? [line] : []),
         ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
-        ...(open ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
+        ...(open && placed ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
       ];
     },
     press(hit) {

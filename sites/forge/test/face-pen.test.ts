@@ -1,4 +1,4 @@
-import {it,expect,beforeEach,afterEach} from "vitest";
+import {it,expect,beforeEach} from "vitest";
 import {Group,Scene,Vector3,MeshBasicMaterial} from "three";
 import {Blockout} from "../src/blockout.js";
 import {faceCuts} from "../src/new-kinds.js";
@@ -6,7 +6,7 @@ import {lakeside} from "../src/lakeside.js";
 import {furnished} from "../src/cut-examples.js";
 
 beforeEach(()=>{faceCuts.open=true;});
-afterEach(()=>{faceCuts.open=false;});
+
 
 function cabin(mode:"Rectangle"|"Outline"="Rectangle"){
   const b=new Blockout(new Scene(),new Group(),new MeshBasicMaterial());

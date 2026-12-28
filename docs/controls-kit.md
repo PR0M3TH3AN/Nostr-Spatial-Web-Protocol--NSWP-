@@ -64,7 +64,7 @@ const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick:
 menus.update(dt, camera, hands, { ray: (hand) => rayOf(hand), world: (hand) => whatOfMine(hand) });
 // on selectstart, before anything of your own: a key of the keyboard is typed as the trigger goes down
 if (menus.down(raycaster, hand)) return;
-// on select: that press was the keyboard's; else the menus', and then yours
+// on select: that press was the keyboard's, or nobody's (below); else the menus', and then yours
 if (menus.up(raycaster, hand)) return;
 const on = menus.pick(raycaster);
 if (on) return menus.press(on);
@@ -73,6 +73,11 @@ menus.drop(hand);
 // out of the headset
 menus.hide();
 ```
+
+**Letting go presses only what was there at the pull.** After `down`, `up` also answers true where the hand is now on a menu, a page of it,
+a row or a panel that came up while the trigger was held: that release presses nothing, and the next pull counts. A row whose words changed is the
+same row. The kit's console says which page is up by itself. A menu or a panel of your own with several pages says it with `onPage`, any text that differs from page
+to page. Hand over the same object for a panel each time: a new one counts as a panel that has just come. A menu just opened takes no ray before its first `update`.
 
 `world` is asked only for a hand that is on nothing of the kit's, or on the word **More** of a line the kit just said. That
 line hangs low in view, in front of the room, so More gives way to a door, a button or a thing behind it: say those with `what`,
@@ -214,6 +219,13 @@ microphone the browser doesn't give back is said, one press away. Don't
 copy the steps: they change with the room. Whoever they had chosen in People is
 chosen again once in sight, and who the room sees isn't said over what came of
 a press they signed in for (`signInFirst`).
+
+**Going from one room to another** is one call, `presence.join(name)`: it leaves
+the room they are in by itself. Don't call `presence.leave()` first: `leave`
+means they are in no room, so Mic and Chat go from the bar. While the join is on
+its way `presence.joining` is true, and the bar's keys keep their places and
+numbers; Mic and Chat are dimmed, and pressed they say the room is still being
+joined. Where the join fails, they go. Nothing for a page to do.
 
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
@@ -2921,6 +2933,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   answers what the kept menu's `cover()` does, whoever draws it, and zeros
   where no menu is drawn. `controls.onCover(fn)` (the `cover` event) is told
   when it changes, measured a moment after the bars change, never each frame.
+  A bar that isn't laid out yet covers nothing: you are told again once it is.
   And the same four are on the page's root as CSS variables, kept current:
   `--nswp-cover-top`, `--nswp-cover-bottom`, `--nswp-cover-left`,
   `--nswp-cover-right`, so your own words keep clear with no script:
