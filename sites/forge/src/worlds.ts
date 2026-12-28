@@ -2202,6 +2202,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const LESS_ROOM = "Saved on your other relays, but not on BitRelay: your room there is smaller than before.";
   /** What helps when there is no room: letting older versions go, or some of those kept by hand. */
   const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.inVain ? " Letting older versions go hasn't made enough room there yet." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
+  /** Only this page has it: closed, and it's gone. */
+  const needsPage = (root: string) => noRoom.has(root) || near.lost || unnoted.has(root);
   const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : (near.lost || unnoted.has(root)) ? "Keep this page open until it's saved. " : "Kept on this device. ");
   /** Always with the name: the world that is being saved needn't be the one on screen. */
   const savingWords = (name: string) => "Saving " + name + " to your account…";
@@ -2232,8 +2234,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** The bar beside the map or on the wrist shows a save, so no message says the same: in a headset one comes at its end. */
   function sayGoing(info: { root: string; name: string }) {
-    const safe = safeHere(info.root), words = safe + savingWords(info.name);
-    if (!safe.startsWith("Safe ")) return say(words);
+    const words = safeHere(info.root) + savingWords(info.name);
+    if (needsPage(info.root)) return say(words);
     status = words;
     c.add();
   }

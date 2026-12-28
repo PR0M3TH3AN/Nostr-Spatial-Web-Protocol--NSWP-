@@ -266,6 +266,28 @@ test("another device saved meanwhile: nothing goes over it, and both end up in o
   await shows(await elsewhere(), [1, 2, 7], name);
 }, 60_000);
 
+test("in a headset the other device's strokes wait for a press, also after drawing on, and then both are there", async () => {
+  const page = await visit();
+  await draw(page, hills(1));
+  await all(page);
+  const name = named(), { world } = rows()[0]!, { Files } = await import("../src/stream-own.js"), { Lasting } = await import("../src/stream-state.js"), { stampOf } = await import("../src/lasting-table.js"), { writeVersion } = await import("../src/stream-parts.js");
+  const its = new Files(() => folder.own), was = await its.open((await its.newest(world))!), names = await Lasting.open(was.recipe, was.made, { name: "Ada", kind: "person" }, true), theirs = hills(1, 7), edit = names.change(theirs, await stampOf(was.recipe, was.made))!;
+  await folder.put(world, name, await writeVersion(theirs, names.table(theirs), [edit], undefined, { info: { name, date: Date.now(), thumb: rows()[0]!.thumb, parent: rows()[0]!.root } }));
+  page.f.inXR = true;
+  await draw(page, hills(1, 2));
+  await page.f.keeping.press("save");
+  expect(await page.until(() => said(page).presses[0] === "show-newer"), JSON.stringify([said(page), page.said])).toBe(true);
+  expect(said(page)).toMatchObject({ line: "Newer strokes from your other device are here", presses: ["show-newer", "later"] });
+  // Nothing opens under them, and they build on.
+  await draw(page, hills(1, 2, 3));
+  await page.until(() => false, 1500);
+  expect([spots(page.f.recipe()), said(page).presses[0]]).toEqual([[1, 2, 3], "show-newer"]);
+  expect(page.said.filter((w) => w.startsWith("Newer strokes")).length).toBe(1);
+  await page.f.keeping.press("show-newer");
+  await shows(page, [1, 2, 3, 7]);
+  expect(said(page).presses[0]).not.toBe("show-newer");
+}, 60_000);
+
 test("deleted on another device: no save by itself brings it back", async () => {
   const page = await visit();
   await draw(page, hills(1));
