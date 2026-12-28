@@ -31,6 +31,7 @@ import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
 import {VerticalMotion} from "./motion.js";
+import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
 import { regionCover, regionTiles } from "./release.js";
@@ -388,6 +389,9 @@ export class Forge {
   }
   /** Open the desktop inspector, optionally on one palette or as the current tool's properties. */
   openInspector?:(palette?:Palette,forTool?:boolean)=>void;
+  /** Open the terrain material editor, on the whole world (0) or one of the painted areas. */
+  terrain?: TerrainEditor;
+  openTerrain?:(area?:number)=>void;
   reviewWorld: () => string | null = () => null;
   /** The versions on this device that led to the one that is open. */
   cameFrom: () => Promise<string[]> = async () => [];
@@ -669,6 +673,10 @@ export class Forge {
     b.step(this.renderer, this.group, eye.x, eye.z);
   }
   private readonly meshes = new Map<string, THREE.Mesh>();
+  /** The points the land is drawn with, in metres, for the terrain editor's picture of its slopes and heights. */
+  *groundPoints() {
+    for (const { geometry: g } of this.meshes.values()) yield { position: g.getAttribute("position"), normal: g.getAttribute("normal") };
+  }
   private readonly jobs: MeshJobs;
   private woods?:Planting[];
   populateGroves(groups:Plant[][]) {
