@@ -2,12 +2,12 @@
 // for them, and one thin film for dust and dirt round about. Three draws, however many there are.
 //
 // It takes the room's light just as the wall beside it does, so that no seam shows, and shades itself from each lamp by how
-// high its own edges stand in that direction. Past a few metres the depth is let go smoothly, when nobody can tell any more.
+// high its own edges stand in that direction. Within three metres the depth is let go smoothly, and past that it is flat paint in the wall's own light.
 import * as T from "three";
 import { BEFORE_GROUND } from "./before-ground.js";
 import type { CoatingShader } from "./coating-shader.js";
 import { closeSlice, closeSpan, type CloseSheet } from "./close-tiles.js";
-import { damageShape, looks, sectors, type Damage } from "./damage-shapes.js";
+import { damageShape, looks, sectors, type Damage, type Shape } from "./damage-shapes.js";
 import { reflectionGLSL } from "./local-reflection.js";
 import { roomShares } from "./room-light.js";
 import { CloseUp } from "./surface-close.js";
@@ -22,11 +22,11 @@ export function faceAxes(normal: readonly [number, number, number], turn = 0) {
 }
 
 type Lists = { position: number[]; normal: number[]; wall: number[]; lift: number[]; tone: number[]; look: number[]; rimA: number[]; rimB: number[]; index: number[]; lid: number[]; lidIndex: number[]; stain: number[]; stainTone: number[]; stainIndex: number[] };
-export function damageLists(list: readonly Damage[]): Lists {
+export function damageLists(list: readonly Damage[], shapes: readonly Shape[] = list.map(damageShape)): Lists {
   const out: Lists = { position: [], normal: [], wall: [], lift: [], tone: [], look: [], rimA: [], rimB: [], index: [], lid: [], lidIndex: [], stain: [], stainTone: [], stainIndex: [] };
   const p = new V(), a = new V(), b = new V(), c = new V(), n = new V();
-  for (const d of list) {
-    const s = damageShape(d), x = faceAxes(d.normal, d.turn), base = out.lift.length, lids = out.lid.length / 3, stains = out.stain.length / 3;
+  for (const [k, d] of list.entries()) {
+    const s = shapes[k]!, x = faceAxes(d.normal, d.turn), base = out.lift.length, lids = out.lid.length / 3, stains = out.stain.length / 3;
     const place = (u: number, v: number, off = 0) => p.set(...d.at).addScaledVector(x.right, u).addScaledVector(x.up, v).addScaledVector(x.out, off);
     for (let i = 0; i < s.lift.length; i++) {
       const u = s.flat[2 * i]!, v = s.flat[2 * i + 1]!, [e, f, g] = s.normal.slice(3 * i, 3 * i + 3) as [number, number, number];
@@ -69,6 +69,7 @@ const fragmentPars = `
 varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec3 vDmgLook;varying float vDmgAmount;flat varying int vDmgKind;flat varying vec3 vDmgFace;
 uniform highp sampler2DArray fineSheet;
 uniform float dmgJoints;
+uniform vec4 dmgDepth;
 vec2 dmgSlope=vec2(0.);
 float dmgGloss=0.;
 vec3 dmgPaint=vec3(1.);
@@ -96,7 +97,7 @@ const surface = `
     closeA-=closeFace*dot(closeA,closeFace);closeB-=closeFace*dot(closeB,closeFace);
     closeA/=max(length(closeA),1e-5);closeB/=max(length(closeB),1e-5);
   }
-  closeLean=1.;
+  closeLean=1.-smoothstep(dmgDepth.y,dmgDepth.z,dmgFar);
   diffuseColor.rgb=vDmgTone.rgb*vDmgTone.a;
   vec2 dmgAt=vDmgLook.xy;
   dmgGloss=vDmgLook.z;
@@ -118,7 +119,7 @@ const surface = `
   }
   if(closeSheets){
     float layer=${sliceOf}[vDmgKind];
-    float fine=1.-smoothstep(1.6,4.,dmgFar),near=1.-smoothstep(.0008,.0024,dmgDot);
+    float fine=1.-smoothstep(1.6,3.,dmgFar),near=1.-smoothstep(.0008,.0024,dmgDot);
     if(vDmgKind==${looks.tile})fine=near=0.;
     if(fine>0.){
       vec4 m=(textureGrad(fineSheet,vec3(dmgAt*2.,vDmgKind==${looks.steel}?2.:1.),dmgPx*2.,dmgPy*2.)-128./255.)*(255./127.);
@@ -134,6 +135,29 @@ const surface = `
   diffuseColor.rgb=vec3(.36);
 `;
 
+/**
+ * Light that is laid over a room's walls afterwards (light-pool.ts) lies exactly on them, where the lid is too, and under tiles. This
+ * puts it a centimetre nearer in depth alone: it then falls on both, and stays where it was in the picture.
+ */
+export function overDamage(m: T.ShaderMaterial) {
+  const end = "gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);";
+  if (!m.vertexShader.includes(end) || m.userData.overDamage) return;
+  m.userData.overDamage = true;
+  m.vertexShader = m.vertexShader.replace(end, end + "vec4 over=projectionMatrix*modelViewMatrix*vec4(position+normal*.01,1.);if(over.w>.05)gl_Position.z=over.z/over.w*gl_Position.w;");
+  m.needsUpdate = true;
+}
+
+/** The shapes, worked out beside the page: a third of a second of work that nobody should have to stand still for. */
+export function shapesBeside(list: readonly Damage[]) {
+  return new Promise<Shape[]>((done, fail) => {
+    const worker = new Worker(new URL("./material-worker.js", document.baseURI), { type: "module" });
+    const end = () => worker.terminate();
+    worker.onerror = (e) => { e.preventDefault(); end(); fail(Error("The damage could not be worked out.")); };
+    worker.onmessage = ({ data }: MessageEvent<Shape[]>) => { end(); done(data); };
+    worker.postMessage({ damage: list });
+  });
+}
+
 /** Three ways to see the same damage: with its depth, painted flat, or not at all. */
 export const damageModes = ["shapes", "flat", "off"] as const;
 export type DamageMode = (typeof damageModes)[number];
@@ -142,7 +166,7 @@ export class RoomDamage {
   readonly group = new T.Group();
   readonly uniforms = {
     /** How much depth, then the metres from the eye at which it starts to go and is gone. */
-    dmgDepth: { value: new T.Vector4(1, 4, 7, 0) },
+    dmgDepth: { value: new T.Vector4(1, 1.8, 3, 0) },
     /** Depth of the joints between the bricks, worked out for each pixel. */
     dmgJoints: { value: 1 },
     dmgShine: { value: 1 },
@@ -150,8 +174,8 @@ export class RoomDamage {
   readonly triangles: { broken: number; lid: number; stain: number };
   private how: DamageMode = "shapes";
   private readonly meshes: T.Mesh[];
-  constructor(readonly list: readonly Damage[], coat: CoatingShader) {
-    const all = damageLists(list), set = (g: T.BufferGeometry, name: string, values: number[], size: number) => g.setAttribute(name, new T.Float32BufferAttribute(values, size));
+  constructor(readonly list: readonly Damage[], coat: CoatingShader, shapes?: readonly Shape[]) {
+    const all = damageLists(list, shapes), set = (g: T.BufferGeometry, name: string, values: number[], size: number) => g.setAttribute(name, new T.Float32BufferAttribute(values, size));
     const g = new T.BufferGeometry();
     set(g, "position", all.position, 3); set(g, "normal", all.normal, 3); set(g, "dmgWall", all.wall, 3); set(g, "dmgLift", all.lift, 1);
     set(g, "dmgTone", all.tone, 4); set(g, "dmgLook", all.look, 4); set(g, "dmgRimA", all.rimA, 4); set(g, "dmgRimB", all.rimB, 4);
@@ -196,7 +220,7 @@ export class RoomDamage {
       if (probe) shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
         if(dmgGloss>0.){
           vec3 v=normalize(vViewPosition);
-          float edge=1.-clamp(dot(v,normal),0.,1.),mirror=dmgGloss*dmgShine*(.045+.955*edge*edge*edge*edge*edge);
+          float edge=1.-clamp(dot(v,normal),0.,1.),mirror=dmgGloss*dmgShine*(.10+.90*edge*edge*edge*edge);
           vec3 seen=localReflection(vViewPosition,normal,.06,outgoingLight,outgoingLight);
           outgoingLight=mix(outgoingLight,seen,mirror);
           #if NUM_POINT_LIGHTS > 0

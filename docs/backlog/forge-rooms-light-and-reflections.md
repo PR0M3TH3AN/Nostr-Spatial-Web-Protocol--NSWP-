@@ -4,7 +4,10 @@
   whats the statous of reflections? Are we going the cube map sphere sample route for simulated accurate reflections or is there a better
   and more performant route for our threejs engine?" Just before, about the first pictures of the building tools: "the interior ambient
   occlusion looks so bad. lol Like bad eye liner". The soft corners are built and wait for tests.
-- **State:** a plan. Nothing here is built.
+- **Moved up:** 2026-12-27, by the owner ("cubemap reflections"), for the guard room.
+- **State (2026-12-28):** the room's own cube picture exists (`room-capture.ts`). A wet floor and glazed tiles that use it are drafted on
+  `claude/forge-close-up-materials-xrwded` and switched off until the room's light is steady and fast enough
+  ([the close-up test](../forge-close-up-test.md)).
 - **Related:** [forge-lights](forge-lights.md) (its steps 3 and 4, for rooms first), [forge-building-designer](forge-building-designer.md),
   [the lighting plan](../plans/forge-lighting-probes.md).
 

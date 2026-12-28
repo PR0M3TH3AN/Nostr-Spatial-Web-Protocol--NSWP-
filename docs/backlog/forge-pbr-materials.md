@@ -8,6 +8,8 @@
   and the layer editor stays the main way to make either.
 - **Who:** the Forge session.
 - **State (2026-12-26):** building. The wall preview is saved on `codex/forge-features` at `0b0bd60ae`. Round three runs in a session of its own on `codex/forge-materials`. The general layer editor request remains open.
+- **Beside it (2026-12-28):** the close-up layer, moved up by the owner on 2026-12-27, works on today's materials and needs no PBR
+  ([the close-up test](../forge-close-up-test.md)).
 - **Related:** [forge-lights](forge-lights.md), [ground layer regions](../plans/forge-material-regions.md),
   [forge-engine-areas](forge-engine-areas.md), [forge-parallax-depth](forge-parallax-depth.md).
 

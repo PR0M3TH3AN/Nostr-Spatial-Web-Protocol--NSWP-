@@ -68,16 +68,16 @@ void main(){
   float damp=smoothstep(-.12,.16,lies),water=smoothstep(.16,.34,lies);
   if(damp<=0.)discard;
   vec3 v=normalize(vViewPosition),n=normalize(vUp);
-  float nv=max(0.,dot(n,v)),bent=1.-nv,mirror=.02+.98*bent*bent*bent*bent*bent;
+  float nv=max(0.,dot(n,v)),bent=1.-nv,mirror=.40+.60*bent*bent*bent; // Far more than water gives from above, which is a fiftieth: in a dim room nobody would see that.
   // Skin of the water: next to flat, higher where it meets the stone.
-  vec2 lean=(slow.rg-.5)*.010*water+(grain.rg-.5)*mix(.35,.004,water);
+  vec2 lean=(slow.rg-.5)*.022*water+(grain.rg-.5)*mix(.35,.004,water);
   vec3 eye=(roomInverse*vec4(cameraPosition,1.)).xyz,way=normalize(vAt-eye),up=normalize(vec3(-lean.x,1.,-lean.y));
   vec3 out1=reflect(way,up);
   out1.y=abs(out1.y);
-  vec3 seen=vec3(.03,.028,.025);
-  if(wetRoom)seen=localReflection(vViewPosition,n,mix(.55,.03,water),seen,seen);
+  vec3 seen=vec3(.10,.09,.075);
+  if(wetRoom)seen=localReflection(vViewPosition,normalize(n+(viewMatrix*vec4(-lean.x,0.,-lean.y,0.)).xyz),mix(.55,.02,water),seen,seen);
   vec3 lamps=vec3(0.);
-  float soft=mix(.16,.0,water);
+  float soft=mix(.16,.006,water);
   for(int i=0;i<${most};i++){
     if(i>=wetCount)break;
     // Where the ray and the bulb's axis come nearest to each other.
@@ -87,10 +87,10 @@ void main(){
     float gap=length(a+d*t-out1*s),wide=wetFrom[i].w+soft*s;
     lamps+=wetColor[i].rgb*(wetFrom[i].w/wide)*(smoothstep(wide*1.25,wide*.8,gap)+.10*exp(-gap/(wide*2.5)));
   }
-  float shine=mix(.35,1.,water)*damp;
+  float shine=mix(.22,1.,water)*damp;
   // The picture is blended in the numbers of the screen, so that is where the mirror's share is taken.
-  vec3 there=sRGBTransferOETF(vec4(min(seen,vec3(1.)),1.)).rgb*mirror+(1.-exp(-lamps*mirror*14.));
-  gl_FragColor=vec4(there*shine,damp*mix(.30,.40,water)+mirror*shine*.6);
+  vec3 there=sRGBTransferOETF(vec4(min(seen,vec3(1.)),1.)).rgb*mirror+(1.-exp(-lamps*mirror*.55));
+  gl_FragColor=vec4(there*shine,damp*mix(.30,.42,water)+mirror*shine*.62);
 }`,
     });
     this.mesh = new T.Mesh(g, m);

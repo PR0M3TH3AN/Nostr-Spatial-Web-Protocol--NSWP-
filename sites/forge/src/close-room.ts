@@ -1,4 +1,6 @@
+import { Color, Vector3 } from "three";
 import type { Damage } from "./damage-shapes.js";
+import type { Glow, Puddle } from "./wet-floor.js";
 /** What time and somebody with a gun did to the guard room. */
 export const guardDamage: readonly Damage[] = [
   // Over the desk, where the long lamp's light runs down the wall.
@@ -15,4 +17,13 @@ export const guardDamage: readonly Damage[] = [
   { kind: "tiles", at: [5.82, 1.32, 4.3], normal: [0, 0, 1], size: [.7, .8], seed: 6 },
   // Through the painted steel under the vent.
   ...([[5.62, 1.86, 41], [6.02, 1.80, 42]] as const).map(([x, y, seed]): Damage => ({ kind: "bullet", of: "steel", at: [x, y, 4.3], normal: [0, 0, 1], size: [.034, .03], seed })),
+];
+/** Where the roof lets water in. It lies where the long bulb hangs over it, as seen from the door. */
+export const guardPuddles: readonly Puddle[] = [
+  { at: [5.02, .0015, 6.62], size: [1.35, .85], turn: .35, seed: 3 },
+  { at: [4.2, .0015, 5.6], size: [.5, .32], turn: -.6, seed: 7 },
+];
+/** The long bulb under the ceiling, and the lamp over the bunk. */
+export const guardGlows: readonly Glow[] = [
+  { from: new Vector3(6.24, 2.735, 5.52), to: new Vector3(6.24, 2.735, 6.62), thick: .045, color: new Color(1, .84, .6), strength: 7 },
 ];

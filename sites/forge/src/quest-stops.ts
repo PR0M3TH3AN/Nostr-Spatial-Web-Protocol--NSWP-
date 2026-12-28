@@ -39,6 +39,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     const { checked } = await import("./library.js");
     let shadows: import("./room-shadow-test.js").RoomShadowTest | undefined;
     let mood: import("./room-atmosphere-stop.js").AtmosphereStop | undefined;
+    let close: import("./close-room-stop.js").CloseStop | undefined;
     return {
       recipe: checked(await response.json()),
       ...(id === "guard" ? {
@@ -46,8 +47,10 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
         async enter(kit: WorldKit, forge: Forge) { shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
           // And the evening light: flicker, beams and dust, off until somebody switches it on.
           mood = (await import("./room-atmosphere-stop.js")).atmosphereRows(kit, forge);
+          // And what walls, tiles and a wet floor show from close by.
+          close = (await import("./close-room-stop.js")).closeRows(kit, forge, () => mood);
         },
-        frame() { shadows?.frame(); mood?.frame(); },
+        frame() { shadows?.frame(); mood?.frame(); close?.frame(); },
       } : {}),
       async beforeBuild(_, forge) {
         if (id === "cabin" && forge.fx.models) {

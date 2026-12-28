@@ -21,8 +21,8 @@ export class CloseUp {
     /** How strong each part is: micro, depth, lean. */
     closeParts: { value: [1, 1, 1] },
     /** Metres from the eye: micro whole and gone, depth whole and gone. */
-    closeRange: { value: [.7, 1.7, 1.5, 3.2] },
-    /** Cheaper: only the larger holes, two steps into a joint in place of five, and only the two nearest lamps lean on the relief. */
+    closeRange: { value: [.7, 1.7, 1.5, 3] },
+    /** Cheaper: only the larger holes, two steps into a joint in place of five, and only two lamps are leant on. */
     closeCheap: { value: false },
     /** Whether the sheets it needs are in the array. */
     closeSheets: { value: false },
@@ -30,7 +30,7 @@ export class CloseUp {
   set(part: ClosePart, strength: number) { this.uniforms.closeParts.value[["micro", "depth", "lean"].indexOf(part)] = strength; }
   get(part: ClosePart) { return this.uniforms.closeParts.value[["micro", "depth", "lean"].indexOf(part)]!; }
   /** How far it reaches: 1 as made, 2 twice as far. */
-  set reach(n: number) { this.uniforms.closeRange.value = [.7 * n, 1.7 * n, 1.5 * n, 3.2 * n]; }
+  set reach(n: number) { this.uniforms.closeRange.value = [.7 * n, 1.7 * n, 1.5 * n, 3 * n]; }
   get reach() { return this.uniforms.closeRange.value[1]! / 1.7; }
 
   static readonly solids = `
@@ -77,7 +77,8 @@ float closeBrickEdge(vec2 p,out float id){
 vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
   float id,edge=closeBrickEdge(p,id),h=0.;
   const float deep=.009;
-  if(edge>0.){
+  // Seen flat, from further away, there is no way down to follow.
+  if(edge>0. && dot(s,s)>0.){
     float was=edge;
     float step1=closeCheap?.5:.2;
     for(float i=1.;i*step1<1.01;i++){
@@ -121,7 +122,7 @@ ${CloseUp.solids}`;
   #else
   float closeScale=1.;
   #endif
-  if(closeSheets && fineWeight>0.){
+  if(closeSheets && fineWeight>0. && closeFar<closeRange.w){
     closeLean=closeParts.z*(1.-smoothstep(closeRange.z,closeRange.w,closeFar));
     closeFace=normalize(vNormal);
     vec3 rx=cross(closeSy,closeFace),ry=cross(closeFace,closeSx);
@@ -230,6 +231,10 @@ ${CloseUp.solids}`;
     }
     #endif
     `).replace("#include <opaque_fragment>", `
+    #ifndef FG_DAMAGE
+    // From further off than any of it reaches, a wall is what it was.
+    if(closeLean>0. || closeTone!=1.)
+    #endif
     {
       float beam=dot(reflectedLight.directDiffuse,vec3(.3,.5,.2)),rest=dot(reflectedLight.indirectDiffuse,vec3(.3,.5,.2));
       outgoingLight*=closeTone*mix(1.,closeGain,beam/max(.0001,beam+rest));

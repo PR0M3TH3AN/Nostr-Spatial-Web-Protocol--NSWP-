@@ -63,8 +63,15 @@ class Builder {
     const e = .0025, x = (this.height(u - e, v) - this.height(u + e, v)) / (2 * e), y = (this.height(u, v - e) - this.height(u, v + e)) / (2 * e), n = Math.hypot(x, y, 1);
     return [x / n, y / n, 1 / n];
   }
+  private readonly known = new Map<string, number>();
   point(u: number, v: number, lift: number, colour: RGB, look: Look, gloss = 0, normal?: readonly [number, number, number], open = false) {
     const s = this.shape, i = s.lift.length;
+    // Neighbours share a corner: looking round from it is the slow part.
+    if (!normal || (!open && !normal[0] && !normal[1])) {
+      const key = [u, v, lift].map((n) => Math.round(n * 1e6)).join() + look, had = this.known.get(key);
+      if (had !== undefined) return had;
+      this.known.set(key, i);
+    }
     s.flat.push(u, v); s.lift.push(lift); s.normal.push(...(normal ?? this.slope(u, v)));
     const around = open ? new Array<number>(sectors).fill(0) : horizon(this.height, u, v, lift, this.reach);
     const shut = around.reduce((a, b) => a + b, 0) / sectors;

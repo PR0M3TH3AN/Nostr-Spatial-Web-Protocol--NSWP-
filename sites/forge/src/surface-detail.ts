@@ -68,7 +68,27 @@ export class FineWalls {
   closeUp(on:boolean) {
     if(on===this.close.on)return;
     this.close.on=on;
+    if(on)this.addClose();
     if(this.enabled)for(const m of this.users)m.needsUpdate=true;
+  }
+  private adding?: Worker;
+  /** Its sheets, for a wall that has the four fine ones already. Until they are here the walls show those. */
+  private addClose() {
+    if(this.adding || this.close.uniforms.closeSheets.value || !this.uniforms.fineSheet.value)return;
+    const done=()=>{this.adding?.terminate();this.adding=undefined;};
+    try {
+      const worker=this.adding=new Worker(new URL("./material-worker.js",document.baseURI),{type:"module"});
+      worker.onerror=e=>{e.preventDefault();done();};
+      worker.onmessageerror=done;
+      worker.onmessage=({data}:MessageEvent<Uint8Array>)=>{
+        done();
+        if(!(data instanceof Uint8Array) || data.length<=fineSheets*sheetBytes || data.length%sheetBytes)return;
+        this.uniforms.fineSheet.value?.dispose();
+        this.uniforms.fineSheet.value=sheetsOf(data);
+        this.close.uniforms.closeSheets.value=true;
+      };
+      worker.postMessage("close-walls");
+    } catch {done();}
   }
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
@@ -225,6 +245,8 @@ export class FineWalls {
         this.elapsedMs=performance.now()-this.started;
         this.afterDraw=4;
         this.show(true);
+        // Asked for while the fine ones were on their way.
+        if(this.close.on)this.addClose();
       };
       const stage=this.prepare.available;
       worker.onerror=e=>{e.preventDefault();if(valid())fail();};
@@ -233,19 +255,23 @@ export class FineWalls {
         if(!valid())return;
         if(!(data instanceof Uint8Array) || data.length<fineSheets*sheetBytes || data.length%sheetBytes)return fail();
         worker.terminate();
-        const sheet=this.staging=new T.DataArrayTexture(data as Uint8Array<ArrayBuffer>,256,256,data.length/sheetBytes);
-        // Without the sheets behind the fine ones there is nothing to show from close by.
+        this.staging=sheetsOf(data);
         this.close.uniforms.closeSheets.value=data.length>fineSheets*sheetBytes;
-        sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
-        sheet.magFilter=T.LinearFilter;
-        sheet.minFilter=T.LinearMipmapLinearFilter;
-        sheet.generateMipmaps=sheet.needsUpdate=true;
         if(!stage)publish();
       };
-      worker.postMessage("fine-walls");
+      worker.postMessage(this.close.on ? "close-walls" : "fine-walls");
       if(stage)this.prepare.stage(()=>this.staging,valid,publish).catch(()=>{if(valid())fail();});
     } catch {fail();}
   }
+}
+
+function sheetsOf(data:Uint8Array) {
+  const sheet=new T.DataArrayTexture(data as Uint8Array<ArrayBuffer>,256,256,data.length/sheetBytes);
+  sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
+  sheet.magFilter=T.LinearFilter;
+  sheet.minFilter=T.LinearMipmapLinearFilter;
+  sheet.generateMipmaps=sheet.needsUpdate=true;
+  return sheet;
 }
 
 // Skin rows map real metres to pattern metres. Remove their magnification
