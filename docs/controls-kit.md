@@ -224,6 +224,13 @@ copy the steps: they change with the room. Whoever they had chosen in People is
 chosen again once in sight, and who the room sees isn't said over what came of
 a press they signed in for (`signInFirst`).
 
+**Going from one room to another** is one call, `presence.join(name)`: it leaves
+the room they are in by itself. Don't call `presence.leave()` first: `leave`
+means they are in no room, so Mic and Chat go from the bar. While the join is on
+its way `presence.joining` is true, and the bar's keys keep their places and
+numbers; Mic and Chat are dimmed, and pressed they say the room is still being
+joined. Where the join fails, they go. Nothing for a page to do.
+
 **Arriving still in the room** (protocol/02-doors.md, "Staying joined"):
 given the arrival (`addRoomControls(controls, presence, { arrived: context })`),
 a visitor who came joined is in the open room at once, and told so. Their
@@ -2930,6 +2937,7 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   answers what the kept menu's `cover()` does, whoever draws it, and zeros
   where no menu is drawn. `controls.onCover(fn)` (the `cover` event) is told
   when it changes, measured a moment after the bars change, never each frame.
+  A bar that isn't laid out yet covers nothing: you are told again once it is.
   And the same four are on the page's root as CSS variables, kept current:
   `--nswp-cover-top`, `--nswp-cover-bottom`, `--nswp-cover-left`,
   `--nswp-cover-right`, so your own words keep clear with no script:
@@ -2997,6 +3005,10 @@ The menu's button is the mark in every form: a lit doorway in a glass tile, in t
   touch pad stand above every bar at the foot (`barsAtFoot`), the client's
   included. `heldClearOf` and `heldHold` on `createPresence` are for a trial
   only.
+- **VR's place on the bar is held** while the browser is still finding out
+  whether a headset can be used: where it said yes on this device last time,
+  and in a headset's own browser. The key is dimmed meanwhile and says so when
+  pressed, and no key after it moves (`addViewControls`).
 - **The bar's one order:** the place's own keys first (the main place, Home,
   joining the room: `BAR_FIRST`), then what is in hand does (Fire, Reload),
   then the rest, then what the visitor keeps there. The same under a

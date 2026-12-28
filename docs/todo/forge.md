@@ -6,7 +6,7 @@ The first end-to-end target remains the [two-district walk](../plans/forge-distr
 
 ## Where it stands, 26 December 2026, evening
 
-Sculpting and saving come first. Live: build 547a7d51 (main eb7c852a).
+Sculpting and saving come first. Live: build 7a6636e6 (main eac2da6a), since 28 December 2026.
 
 | Piece | Branch and head | Checked | Next |
 |---|---|---|---|
@@ -32,6 +32,8 @@ BitPortal Agents reads open checkboxes from this file through the NSWP backlog i
 - [x] Finish large and long strokes sooner, and keep the drawn ground when the hand lets go of a brush ([Forge #2600](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2600), [#2602](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2602), [#2604](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2604)). Live on 2026-12-26 as build 472e96f1 (main 528732a5). Seven live files matched the build and the front page opened without errors. The way back is build 31dfb14c. Not yet tried on a Quest.
 - [x] Show clearly which world is on screen, which one is being saved and where it is kept ([Forge #2608](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2608)). Live on 2026-12-26 as build 3fe25796 (main 121f0d82). The way back was build 472e96f1. Not yet tried on a Quest.
 - [x] After a stroke, read only the plants and the shore it reached ([Forge #2612](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2612)). Live on 2026-12-26 as build 547a7d51 (main eb7c852a). On the desktop a stroke in woods is finished 26 % sooner when short and 8 % when long, across a river 6 % and 17 %. No browser trial covers a stroke by somebody else that arrives beside one's own. The way back is build 3fe25796. Not yet tried on a Quest.
+- [x] Rooms with real light and depth, wet rain and calmer panels ([Forge #2660](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2660)). Live on 2026-12-28 as build ede28faf (main c53d9e8a). All 1,217 served files matched the build. The way back was build 73734592. Not yet tried on a Quest.
+- [x] A brush that keeps its size in the hand, drawing on walls, and plainer words for saving ([Forge #2672](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2672)). Live on 2026-12-28 as build 7a6636e6 (main eac2da6a). All 1,302 served files matched the build. It reads world formats 36 and 46 and makes neither. The way back is build ede28faf. Not yet tried on a Quest.
 - [x] Implement [surface sculpting](../backlog/forge-smooth-the-skin.md) for caves, walls, ceilings and overhangs on the review branch. Keep earlier strokes unchanged.
 - [ ] Verify the surface brushes in a live editor on desktop and Quest 3S, including long strokes, dense maps and shared saves. Coordinate the format 31 reader before release.
 - [x] On the tunnel review branch, share terrain history across requested solid layers, resume interrupted warmups and check heights against full replay.

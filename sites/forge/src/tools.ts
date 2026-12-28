@@ -53,6 +53,9 @@ import { connection, extendRoom, toggleConnection } from "./voxel/architecture.j
 import { resize } from "./voxel/joints.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
+import { hasLayers } from "./terrain-rules.js";
+import { TerrainEditor } from "./terrain-editor.js";
+import { terrainRows } from "./terrain-rows.js";
 import {largeLimits} from "./regional-budget.js";
 import { sliderStep, sliderText, withTypedRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
@@ -66,6 +69,7 @@ const hex = (c: number) => "#" + c.toString(16).padStart(6, "0").toUpperCase();
 const metres = (n: number) => n / 1000 + " m";
 
 declare const __forgeLayers:boolean;
+declare const __terrainMaterials:boolean;
 export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   if (typeof __forgeLayers!=="undefined" && __forgeLayers && new URLSearchParams(location.search).get("layers")==="1"){
     const undo=basics.find(a=>a.id==="forge-undo"), prior=undo?.act;
@@ -606,12 +610,25 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({
     id: "fg-surface",
     icon: "look",
-    label: () => "Terrain material · " + b.state.surface,
-    act: () =>
+    label: () => f.terrain ? "Terrain material · " + (b.state.surface === "natural" ? "by slope and height" : b.state.surface) + " ›" : "Terrain material · " + b.state.surface,
+    act: () => f.terrain ? f.openTerrain?.() :
       change((s) => {
         s.surface = cycle(["orange", "natural", "gray"], s.surface);
       }),
   });
+  // A build without --terrain-materials opens and draws worlds with materials by slope and height, and makes none.
+  if (typeof __terrainMaterials !== "undefined" && __terrainMaterials) {
+    const terrain = (f.terrain = new TerrainEditor(f, () => c.add()));
+    terrain.openMaterial = (slot) => {
+      const area = terrain.area;
+      environment.openMaterial(slot, "Terrain materials", undefined, 0, undefined, () => f.openTerrain?.(area));
+    };
+    // Their page on the wrist is one of the terrain tab, and the rows around here belong to building.
+    const here = section;
+    section = "terrain";
+    terrainRows(terrain, add, () => c.add());
+    section = here;
+  }
 
   add({
     id: "fg-size",
@@ -739,16 +756,19 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   ] as const) environment.slider("fg-tune-"+key,name,
     () => f.spherical || f.mode==="off" || (key!=="core" && !texture()),
     () => key==="height" ? f.brushHeight : f.profile[key],
-    async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="scale"?v=>metres(f.brushFeature(v)):key==="height"?metres:undefined);
+    async n=>{f.profile[key]=n; f.note(); c.add();},max,min,key==="scale"?v=>metres(f.brushFeature(f.mode==="erode" ? f.brushTexture(v).scale : v)):key==="height"?metres:undefined);
   environment.materials();
   add({id:"fg-smooth",label:"Smooth terrain",icon:"size",on:()=>f.mode==="smooth",
     act:()=>f.setMode(f.mode==="smooth"?"off":"smooth")});
   add({ id: "fg-erode", label: "Erode", icon: "dig",
     on: () => f.mode === "erode",
     act: () => f.setMode(f.mode === "erode" ? "off" : "erode") });
-  add({id:"fg-tune-resolution",hidden:()=>!f.availablePitch,
-    label:()=>f.sculptScale+" · "+(f.brushPitch ? f.brushPitch/1000+" m landscape" : "25 cm detail"),
-    act(){f.sculptScale=f.sculptScale==="Auto"?"Landscape":f.sculptScale==="Landscape"?"Detail":"Auto"; f.note(); c.add();}});
+  // Zoom is the detail setting: there is nothing to press here.
+  add({id:"fg-tune-detail",kind:"line",hidden:()=>!f.detail,act(){},
+    label:()=>{
+      const mm=f.detail!;
+      return "Detail "+(mm<1000 ? mm/10+" cm" : mm/1000+" m")+(mm<=250 ? "" : f.view.active ? " · Zoom in for finer" : " · A smaller brush is finer");
+    }});
   if(f.landforms) {
     const land=f.landforms;
     land.rocks.actions(add);
@@ -872,7 +892,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const classic=()=>!b.state.paint?.geology||hideGeo();
   add({id:"fg-soil-type",hidden:classic,label:()=>"Earth · "+geo().soil,act:()=>terrainSetting({soil:cycle(soils,geo().soil)})});
   add({id:"fg-cover-type",hidden:classic,label:()=>"Ground · "+geo().cover,act:()=>terrainSetting({cover:cycle(covers,geo().cover)})});
-  environment.slider("fg-snow","Snow line",classic,()=>Math.round(geo().snow/500),async n=>{await terrainSetting({snow:n*500});},50,10,
+  environment.slider("fg-snow","Snow line",()=>classic()||hasLayers(b.state.paint),()=>Math.round(geo().snow/500),async n=>{await terrainSetting({snow:n*500});},50,10,
     n=>n>=50?"Off":metres(n*500));
   environment.slider("fg-damp","Moisture",classic,()=>geo().damp,async n=>{await terrainSetting({damp:n});});
   add({id:"fg-natural",label:"Natural ground",icon:"look",
@@ -1062,7 +1082,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   land("grass","Paint turf");land("soil","Paint soil");land("rock","Paint stone");land("sand","Paint sand");land("mineral","Paint accent");land("restore","Erase texture");
   // Paint where a ground layer set holds instead of the world's own rules.
-  land("region","Paint ground layers");
+  land("region","Paint an area with its own materials");
   const regionBrush=()=>b.tool!=="land"||b.layer!=="region";
   const setName=(i:number)=>i?b.state.paint?.regions?.[i-1]?.name??"Set "+i:"World rules";
   for(const i of [0,1,2,3])add({id:"fg-region-set-"+i,hidden:()=>regionBrush()||(i>0&&!b.state.paint?.regions?.[i-1]),
@@ -1076,7 +1096,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       b.regionSet=list.length;
     })});
   environment.slider("fg-region-soft","Edge fade",regionBrush,()=>b.regionSoftness,async n=>{b.regionSoftness=n;c.add();},100,0);
-  add({id:"fg-region-edit",hidden:()=>regionBrush()||!b.regionSet,label:()=>"Edit "+setName(b.regionSet)+" in Ground layers ›",
+  add({id:"fg-region-edit",hidden:()=>regionBrush()||!b.regionSet,label:()=>"Edit the materials of "+setName(b.regionSet)+" ›",
     act:()=>environment.openGround(b.regionSet,"Paint tool")});
   add({id:"fg-region-help",kind:"line",hidden:regionBrush,act(){},
     label:()=>b.state.paint?.regions?.length?"Paint a set where its own slopes, stone and snow should hold. Edges break up with the ground's noise.":"Make a set first, then paint it onto the land."});
@@ -1238,10 +1258,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-spawn", icon:"step", label:"Player spawn", on:()=>!inactive(),
     act:()=>{f.panel="entities"; f.setMode("off",inactive()?"spawn":null);}});
   add({id:"fg-arrival-status",kind:"line",hidden:inactive,
-    label:()=> "Main entrance · "+entrance(b.state.entities).yaw+"° · "+(f.arrival?.message??"Checking…"), act(){}});
+    label:()=> "Main entrance · "+(f.arrival?.message??"Checking…"), act(){}});
   // Its ring is out of sight for whoever stands on the entrance, and the arrow keys walk there.
   add({id:"fg-spawn-yaw",kind:"field",fits:"number",hidden:inactive,holds:()=>String(entrance(b.state.entities).yaw),
-    label:()=>"Facing · "+entrance(b.state.entities).yaw+"°",
+    label:()=>"Visitors face · "+entrance(b.state.entities).yaw+"°",
     act:v=>change(s=>{
       if(!v?.trim()||!Number.isFinite(Number(v)))throw Error("Enter an angle in degrees.");
       s.entities=[{...entrance(s.entities),yaw:(Math.round(Number(v))%360+360)%360}];

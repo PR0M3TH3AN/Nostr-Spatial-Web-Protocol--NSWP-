@@ -7,6 +7,7 @@ import { damageLists, faceAxes, overDamage, RoomDamage } from "../src/damage.js"
 import { guardDamage } from "../src/close-room.js";
 import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
 import { FineWalls } from "../src/surface-detail.js";
+import { CloseUp } from "../src/surface-close.js";
 import { LocalReflection } from "../src/local-reflection.js";
 import { closeLamps } from "../src/close-lamps.js";
 import { roomOpenings, RoomSight } from "../src/room-sight.js";
@@ -178,6 +179,34 @@ it("costs a wall nothing until it is asked for, and then adds its sheets to the 
   other.closeUp(true); other.set(true);
   await Promise.resolve();
   expect(FakeWorker.asked).toEqual(["fine-walls", "close-walls", "close-walls"]);
+});
+
+it("shades the concrete round a tie hole with the holes' own switch and reach, and nothing but the concrete", () => {
+  const { relief } = CloseUp, shade = relief.match(/diffuseColor\.rgb\*=(1\.-\.4\*dirt\*.*);/)![1]!, from = relief.match(/float deep=(.*);/)![1]!;
+  const smoothstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // The shader's own two lines, worked out here. Only GLSL's bare decimals need a nought.
+  const js = (text: string) => text.replace(/(\d)\.(?!\d)/g, "$1.0").replace(/(?<!\d)\.(\d)/g, "0.$1");
+  const run = (text: string, names: Record<string, unknown>) => new Function(...Object.keys(names), "return " + js(text))(...Object.values(names)) as number;
+  const at = (ring: number, far: number, on = 1) => run(shade, { smoothstep, pow: Math.pow, ring, dirt: run(from.replace("closeParts.y", "on").replace("closeRange.z", "near").replace("closeRange.w", "gone"), { smoothstep, on, near: 1.5, gone: 3, closeFar: far }) });
+  // Darkest at the rim, softer outwards, and over within the panel.
+  const out = [.0165, .03, .05, .07, .08, .4].map((ring) => at(ring, .5));
+  expect(out[0]).toBeGreaterThan(.6); expect(out[0]).toBeLessThan(.75);
+  for (let i = 1; i < 5; i++) expect(out[i]).toBeGreaterThan(out[i - 1]!);
+  expect(out.slice(4)).toEqual([1, 1]);
+  // Goes with distance as the holes do, and with their switch.
+  expect(at(.0165, 2.2)).toBeGreaterThan(out[0]!); expect(at(.0165, 2.2)).toBeLessThan(1);
+  expect(at(.0165, 3)).toBe(1);
+  expect(at(.0165, .5, 0)).toBe(1);
+  // Inside the branch for bare concrete, after the plaster and the other materials are ruled out.
+  const inside = relief.indexOf("if(deep>0. && fineKind[fineSlot]==1. && styleId<6. && !plaster"), line = relief.indexOf(shade);
+  expect(inside).toBeGreaterThan(0); expect(line).toBeGreaterThan(inside);
+  // Bricks, broken render and tiles are drawn by another shader, which hasn't got it.
+  expect(CloseUp.pars).not.toContain("dirt");
+  const coat = { fine: new FineWalls(), reflection: new LocalReflection(), shade: { programs, bind(s: { vertexShader: string }) { s.vertexShader += "roomP=position;\n       contactP=position+normal*.32;"; } } };
+  const d = new RoomDamage([{ kind: "chip", at: [0, 1.5, 0], normal: [0, 0, 1], size: [.2, .2], seed: 5 }], coat as never), shader = { uniforms: {}, vertexShader: T.ShaderLib.lambert.vertexShader, fragmentShader: T.ShaderLib.lambert.fragmentShader };
+  ((d.group.getObjectByName("forge-damage") as T.Mesh).material as T.Material).onBeforeCompile(shader as never, {} as never);
+  expect(shader.fragmentShader).toContain("dmgPaint"); expect(shader.fragmentShader).not.toContain("dirt");
+  d.dispose();
 });
 
 it("is gone three metres away, or as far as the visitor wants", () => {

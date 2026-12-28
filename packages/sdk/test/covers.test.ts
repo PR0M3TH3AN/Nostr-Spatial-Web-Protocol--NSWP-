@@ -3,6 +3,7 @@ import { portAbove, type MenuAbove } from "../src/menu-above.js";
 import { keepMenu } from "../src/menu-keeper.js";
 import { resetSettings } from "../src/settings.js";
 import type { Hud } from "../src/ui/hud.js";
+import { coverMayHaveChanged, edgesCovered, onCoverChange, watchCover } from "../src/ui/bar-cover.js";
 import { createControls } from "../src/ui/model.js";
 import { portBelow } from "../src/ui/port-below.js";
 import { keepSheet } from "../src/ui/sheet-box.js";
@@ -192,6 +193,113 @@ describe("any world's own code reads what the menu covers from its controls (`co
   });
 });
 
+describe("a bar that isn't laid out yet", () => {
+  /** A part's box as `getBoundingClientRect` gives it: from the top left, all zeros for one that isn't laid out. */
+  const box = (top = 0, height = 0, width = height ? 300 : 0) => ({ top, bottom: top + height, width, height });
+
+  it("covers nothing, and neither does a mark; laid out, each covers what it did", () => {
+    // Read as a place, a bar with no size was at the view's top, and so covered all of a phone's 844.
+    expect(edgesCovered(box(), box(), 844)).toEqual(NONE);
+    expect(edgesCovered(box(12, 44), box(), 844)).toEqual({ ...NONE, top: 56 });
+    expect(edgesCovered(box(), box(770, 62), 844)).toEqual({ ...NONE, bottom: 74 });
+    expect(edgesCovered(box(12.4, 44), box(770.4, 62), 844)).toEqual({ top: 56, bottom: 74, left: 0, right: 0 });
+    // Slid out past the view's foot: nothing, never less than nothing.
+    expect(edgesCovered(box(12, 44), box(860, 62), 844).bottom).toBe(0);
+  });
+
+  it("is told to the world's own page as soon as it is laid out, with nothing else changing", async () => {
+    const controls = createControls({ title: "The Gallery" });
+    const above: MenuAbove = { ready: Promise.resolve(false), has: false, onChange: () => () => {}, menu: { open: false, setOpen: () => {}, cover: () => NONE, bounds: () => [] }, dispose: () => {} };
+    let bar = box();
+    const own = { open: false, setOpen: () => {}, setHidden: () => {}, remove: () => {}, cover: () => edgesCovered(box(12, 44), bar, 844), bounds: () => [] } as unknown as Hud;
+    const heard: number[] = [];
+    controls.onCover((c) => void heard.push(c.bottom));
+    const menu = keepMenu(controls, above, () => own);
+    await menu.ready;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(heard).toEqual([0]);
+    bar = box(770, 62);
+    coverMayHaveChanged(own);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(heard).toEqual([0, 74]);
+    // Put away: nothing more is told.
+    menu.remove();
+    bar = box(700, 132);
+    coverMayHaveChanged(own);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(heard).toEqual([0, 74]);
+  });
+
+  it("is told once it is back, though it went and came between two drawn frames and was measured in between", () => {
+    // As a browser does it: at a drawn frame, whatever hasn't the size it was last reported with; at first, none.
+    const drawn: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      last = new Map<{ high: number }, number>();
+      constructor(fn: () => void) {
+        drawn.push(() => {
+          const changed = [...this.last].filter(([part, was]) => part.high !== was);
+          for (const [part] of changed) this.last.set(part, part.high);
+          if (changed.length) fn();
+        });
+      }
+      observe(part: { high: number }) { this.last.set(part, 0); }
+      unobserve(part: { high: number }) { this.last.delete(part); }
+      disconnect() { this.last.clear(); }
+    });
+    try {
+      const frame = () => drawn.forEach((fn) => fn());
+      const [menu, bar] = [{}, { high: 62 }];
+      let told = 0;
+      onCoverChange(menu, () => void told++);
+      const watch = watchCover(menu, [bar as unknown as Element]);
+      frame();
+      frame();
+      expect(told).toBe(1);
+      bar.high = 0;
+      watch.unsized(bar as unknown as Element);
+      bar.high = 62;
+      frame();
+      expect(told).toBe(2);
+      // Away for longer, and measured often: nothing is told until it is back, and then once.
+      bar.high = 0;
+      frame();
+      expect(told).toBe(3);
+      for (let i = 0; i < 5; i++) (watch.unsized(bar as unknown as Element), frame());
+      expect(told).toBe(3);
+      bar.high = 62;
+      frame();
+      frame();
+      expect(told).toBe(4);
+      watch.stop();
+      bar.high = 80;
+      frame();
+      expect(told).toBe(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("is passed on in a world as its client says it, with nothing else changing there", async () => {
+    const controls = createControls({ title: "The Gallery" });
+    let hear: ((word: unknown) => void) | null = null;
+    const above = portAbove(controls, { view: () => ({ w: 390, h: 844 }), above: { framed: () => true, sinceHere: () => 0, say: () => {}, hear: (fn) => void (hear = fn) } });
+    const from = (word: unknown) => hear?.(word);
+    const heard: number[] = [];
+    controls.onCover((c) => void heard.push(c.bottom));
+    from(HAS);
+    const menu = keepMenu(controls, above, () => ({ remove: () => {} }) as unknown as Hud);
+    await menu.ready;
+    from({ nswp: "menu", covers: { top: 56, bottom: 0, left: 0, right: 0 } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(heard).toEqual([0]);
+    from({ nswp: "menu", covers: { top: 56, bottom: 74, left: 0, right: 0 } });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(heard).toEqual([0, 74]);
+    menu.remove();
+    above.dispose();
+  });
+});
+
 describe("a client says what its menu covers of the frame", () => {
   const WORLD = "https://gallery.example";
   /**
@@ -247,6 +355,24 @@ describe("a client says what its menu covers of the frame", () => {
     c.below.attach(c.menu);
     c.pass(60);
     expect(c.covers()).toEqual([{ top: 48, bottom: 64, left: 0, right: 0 }]);
+  });
+
+  it("says it again as its bar is laid out, with nothing else changing; and not for a menu it no longer has", () => {
+    const c = client();
+    c.covered.bottom = 0;
+    c.below.attach(c.menu);
+    c.here();
+    c.pass(1000);
+    expect(c.covers()).toEqual([{ top: 48, bottom: 0, left: 0, right: 0 }]);
+    c.covered.bottom = 64;
+    coverMayHaveChanged(c.menu);
+    c.pass(60);
+    expect(c.covers()).toEqual([{ top: 48, bottom: 0, left: 0, right: 0 }, { top: 48, bottom: 64, left: 0, right: 0 }]);
+    c.below.attach(null);
+    c.pass(200);
+    coverMayHaveChanged(c.menu);
+    c.pass(200);
+    expect(c.covers()).toHaveLength(2);
   });
 
   it("measures from the frame's own edges: a frame set in from the page's is covered by less", () => {

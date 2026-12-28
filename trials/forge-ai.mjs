@@ -244,9 +244,10 @@ try {
       window.__nswpTest.face(0,-7);
       if(window.__xr)window.__xr.quaternion.set(-.06,0,0,Math.sqrt(1-.06**2));
     });
+    // The rain outside stays, to be seen through the windows. In here it's dry: the roof is above the visitor.
     await page.waitForFunction(()=>{
       const f=window.__forge.theForge(), scene=f.kit.scene;
-      return window.__forge.effects().particles>0 && scene.getObjectByName("forge-station-figure")?.visible && !scene.getObjectByName("forge-weather").visible && f.displays.signals.rules!==undefined;
+      return window.__forge.effects().particles>0 && scene.getObjectByName("forge-station-figure")?.visible && f.blockout.weather.sheltered && f.displays.signals.rules!==undefined;
     });
     await page.waitForTimeout(500);
     inside=await sample();

@@ -23,10 +23,11 @@ instead, and it travels with them.
   Under a client, its first word is waited for first (up to 1.5 seconds),
   since it says how they are seen and whether they arrive unseen.
 - **While a join is on its way** (an arrival's, which can take a few seconds,
-  or Join pressed), the room's keys stand on the bar already: Join says
-  "Joining…", and it, Mic and Chat are faint and do nothing when pressed
-  until the room is joined. The bar keeps its size, so nothing on it moves
-  under a press.
+  Join pressed, or the page taking them from one room to another), the room's
+  keys stand on the bar already: Join says "Joining…", and it, Mic and Chat
+  are faint, and a press on them only says that the room is still being
+  joined. Every key keeps its place and its number until the room is joined
+  or the join has failed.
 - **"Arrive unseen"** is the visitor's setting (`unseen`,
   [NSWP-11](11-the-visitors-console.md)). On, they arrive out of the room,
   and Join is where it always is. Their own client says it both ways in its

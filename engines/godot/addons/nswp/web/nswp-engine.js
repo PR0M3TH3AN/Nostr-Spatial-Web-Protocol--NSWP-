@@ -113,7 +113,7 @@ var NSWP = (() => {
     notificationSounds: false
   });
   var WELL_KNOWN_PATH = "/.well-known/nswp.json";
-  var KIT_VERSION = "0.185.0";
+  var KIT_VERSION = "0.186.0";
   function parseKitVersion(v2) {
     const m = typeof v2 === "string" ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v2) : null;
     return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -69946,6 +69946,7 @@ void main() {
       d.rig.position.z += uz * (ARRIVAL_GAP - dist);
     };
     let joinVersion = 0;
+    let joinGoing = false;
     const disconnect = () => {
       const previous = session2;
       session2 = null;
@@ -69969,11 +69970,23 @@ void main() {
     };
     const leave = () => {
       joinVersion++;
+      joinGoing = false;
       arrived3();
       disconnect();
     };
     const join = async (name2, options = {}) => {
       const version = ++joinVersion;
+      joinGoing = true;
+      try {
+        await joinAs(version, name2, options);
+      } finally {
+        if (version === joinVersion) {
+          joinGoing = false;
+          if (!session2) changed();
+        }
+      }
+    };
+    const joinAs = async (version, name2, options) => {
       disconnect();
       if (version !== joinVersion) return;
       roomName = name2;
@@ -70154,6 +70167,9 @@ void main() {
     return {
       get session() {
         return session2;
+      },
+      get joining() {
+        return joinGoing && !session2;
       },
       get presenting() {
         return d.renderer.xr.isPresenting;
@@ -71538,6 +71554,34 @@ void main() {
     }
   });
 
+  // packages/sdk/src/ui/bar-cover.ts
+  function edgesCovered(mark, bar, high) {
+    const laidOut = (b) => b.width > 0 && b.height > 0;
+    return { top: laidOut(mark) ? Math.max(0, Math.round(mark.bottom)) : 0, bottom: laidOut(bar) ? Math.max(0, Math.round(high - bar.top)) : 0, left: 0, right: 0 };
+  }
+  var coverHearers = /* @__PURE__ */ new WeakMap();
+  function onCoverChange(menu2, fn) {
+    if (!menu2) return () => {
+    };
+    const fns = coverHearers.get(menu2) ?? /* @__PURE__ */ new Set();
+    coverHearers.set(menu2, fns.add(fn));
+    return () => void fns.delete(fn);
+  }
+  function coverMayHaveChanged(menu2) {
+    for (const fn of [...menu2 && coverHearers.get(menu2) || []]) fn();
+  }
+  function watchCover(menu2, parts4) {
+    const watch2 = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => coverMayHaveChanged(menu2));
+    for (const part of parts4) watch2?.observe(part);
+    return {
+      unsized(part) {
+        watch2?.unobserve(part);
+        watch2?.observe(part);
+      },
+      stop: () => watch2?.disconnect()
+    };
+  }
+
   // packages/sdk/src/menu-keeper.ts
   function keepMenu(controls2, above2, mount) {
     let own3 = null;
@@ -71577,6 +71621,7 @@ void main() {
           if (gone || above2.has || own3) menu2.remove();
           else {
             own3 = menu2;
+            onCoverChange(menu2, tellCover);
             if (hidden2) menu2.setHidden(true);
           }
           return settle();
@@ -71614,6 +71659,7 @@ void main() {
     const stopSignals = controls2.onSignal((name2) => {
       if ((name2 === "chatOpen" || name2 === "feedOpen") && above2.has && above2.menu.open) above2.menu.setOpen(false);
     });
+    const stopCovers = onCoverChange(above2.menu, tellCover);
     const stopChange = above2.onChange(() => {
       void settle().then(tellCover);
       tellCover();
@@ -71653,6 +71699,7 @@ void main() {
         stopView();
         stopSignals();
         stopChange();
+        stopCovers();
         own3?.remove();
         chatPane?.remove();
         own3 = null;
@@ -71975,6 +72022,7 @@ void main() {
     let open3 = false;
     const lent = createLentTab(controls2, (word) => has && above2.say(word));
     let covers = null;
+    let coversOf = null;
     const viewSize = () => opts.view?.() ?? { w: typeof innerWidth === "number" ? innerWidth : 0, h: typeof innerHeight === "number" ? innerHeight : 0 };
     above2.hear((data) => {
       const word = readMenuWordDown(data);
@@ -71989,7 +72037,10 @@ void main() {
       if (!has) return;
       if (word.what === "settings") return void takeSettings(word.settings);
       if (word.what === "playing") return void hearPlaying(word.playing);
-      if (word.what === "covers") return void (covers = word.covers);
+      if (word.what === "covers") {
+        covers = word.covers;
+        return coverMayHaveChanged(coversOf);
+      }
       if (word.what === "mic") return void heardClientMic(word.mic);
       if (word.what === "log") return void heardClientLog(word.log);
       if (word.what === "clientTab") return void lent.take(word.tab);
@@ -72147,6 +72198,7 @@ void main() {
       }
     };
     const stopCover = addViewCover(() => made.menu.bounds(), "bar");
+    coversOf = made.menu;
     return made;
   }
 
@@ -75057,9 +75109,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       },
       cover() {
         if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return { top: 0, bottom: 0, left: 0, right: 0 };
-        const low = bar.getBoundingClientRect();
-        const high = id2.getBoundingClientRect();
-        return { top: Math.round(high.bottom), bottom: Math.round(innerHeight - low.top), left: 0, right: 0 };
+        const [markBox, barBox] = [id2.getBoundingClientRect(), bar.getBoundingClientRect()];
+        if (!markBox.width || !markBox.height) coverWatch.unsized(id2);
+        if (!barBox.width || !barBox.height) coverWatch.unsized(bar);
+        return edgesCovered(markBox, barBox, innerHeight);
       },
       pressKey,
       setHidden(hidden2) {
@@ -75089,6 +75142,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("focus", onPageFocus);
         removeEventListener("resize", onWindowSize);
         topWatch?.disconnect();
+        coverWatch.stop();
         for (const type of INPUTS2) removeEventListener(type, onInput, { capture: true });
         removeEventListener("blur", onBlurKeys);
         if (resized) clearTimeout(resized);
@@ -75119,6 +75173,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         stopCover();
       }
     };
+    const coverWatch = watchCover(hud2, [bar, id2]);
     stopCover = addViewCover(() => {
       if (host.hidden || !barShown(controls2.presence, controls2.view().pad)) return [];
       const r = bar.getBoundingClientRect();
@@ -80479,7 +80534,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     let invited = offline ? null : roomNameFromHash(location.hash);
     let busy = false;
     let toEveryone = false;
-    const joining = () => busy && !presence3.session;
+    const joining = () => !presence3.session && (busy || presence3.joining === true);
+    const notYet = (what = "") => controls2.say(`Still joining the room.${what}`);
     let leftHere = false;
     try {
       leftHere = sessionStorage.getItem(JOINED_KEY()) === "left";
@@ -80693,7 +80749,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         if (reloadingForMic) sessionStorage.setItem(JOINED_KEY(), "mic");
         else if (presence3.session) sessionStorage.setItem(JOINED_KEY(), presence3.micOn ? "mic" : "joined");
         else if (leftHere) sessionStorage.setItem(JOINED_KEY(), "left");
-        else if (!busy) sessionStorage.removeItem(JOINED_KEY());
+        else if (!busy && !joining()) sessionStorage.removeItem(JOINED_KEY());
       } catch {
       }
     };
@@ -81213,7 +81269,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         hidden: () => !(presence3.session || joining()) || !showsChat(),
         faint: () => !presence3.session,
         act: () => {
-          if (!presence3.session) return;
+          if (!presence3.session) return joining() ? notYet(" Chat opens once you're in.") : void 0;
           controls2.signal("toggle:chat");
         }
       },
@@ -81255,15 +81311,17 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         section: "room",
         hotbar: true,
         icon: () => presence3.session ? "leave" : "room",
-        // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press does nothing.
-        label: () => presence3.session ? "Leave the room" : busy ? "Joining the room\u2026" : "Join the room",
+        // Shown while a join is on its way too, never hidden (`joining`): faint then, and a press only says so.
+        label: () => presence3.session ? "Leave the room" : joining() ? "Joining the room\u2026" : "Join the room",
         // "room" said on the bar too: inside a world, "Leave" alone read as leaving the world (BitPortal's stranger walk,
         // 2026-12-16: pressed to go home, the visitor stayed put and then saw "Join"). Home is the key ahead of it.
-        short: () => presence3.session ? "Leave room" : busy ? "Joining\u2026" : "Join room",
+        short: () => presence3.session ? "Leave room" : joining() ? "Joining\u2026" : "Join room",
         on: () => !!presence3.session,
-        faint: () => busy,
+        faint: () => busy || joining(),
         act: async () => {
-          if (offline || busy) return;
+          if (offline) return;
+          if (joining()) return notYet();
+          if (busy) return controls2.say("Just arriving. You can leave in a moment.");
           if (presence3.session) {
             for (const key of [...watching3.keys()]) stopWatching(key);
             presence3.leave();
@@ -81338,7 +81396,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         hidden: () => !(presence3.session || joining()),
         faint: () => !presence3.session,
         act: async () => {
-          if (!presence3.session) return;
+          if (!presence3.session) return joining() ? notYet(" Your microphone can go on once you're in.") : void 0;
           if (presence3.micOn) {
             await presence3.setMicrophone(null);
             controls2.signal("micOff");

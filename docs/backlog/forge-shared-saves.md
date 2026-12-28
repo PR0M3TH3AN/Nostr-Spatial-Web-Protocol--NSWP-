@@ -55,7 +55,7 @@ Forge aafc4117 (NSWP 2578).
 Forge db491a92 (NSWP 2582).
 
 - The line beside the name says "Changed on two devices". A press shows both, with a picture, the device and the time: look at the
-  other one at the same spot, go on with either, or keep both as two worlds. The one put aside stands in Version history.
+  other one at the same spot, go on with either, or keep both as two worlds. The one put aside stands in Earlier versions.
 - A save that waited on one device while the world was deleted on another asks before it brings the world back.
 - Saved again while a save is on its way: the newer one goes next, and "Saved" is said only once that one is there.
 - My Worlds says how many versions are in the account and how many only on this device.

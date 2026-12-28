@@ -50,6 +50,9 @@ import {
   fileOf,
   fromPrivate,
   PRIVATE_BYTES,
+  PACKED_BYTES,
+  PACKED_FORMAT,
+  countsPacked,
   privateFile,
   indexSlot,
   merge,
@@ -1371,6 +1374,8 @@ export class Cloud {
   }
   /** Whether this version is known to have no table. Asked for a save without one, which would drop it. */
   plain: (r: { world: string; root: string; event: string }) => Promise<boolean> = async () => true;
+  /** Up to where the newest version in the person's own folder goes, where there is one. */
+  filed: (world: string) => Promise<Record<string, number> | undefined> = async () => undefined;
   /** Whether this save may bring its world back, deleted at `at`. `during`: while the save was on its way. */
   undoes: (at: number, during: boolean) => boolean = () => true;
   private async write(doc: Document, known: Entry[], over: string[]): Promise<Entry[]> {
@@ -1416,6 +1421,8 @@ export class Cloud {
     };
     /** Whether these edits are all in what is saved here. Else nothing goes over them. */
     const allIn = async (e: NostrEvent) => { if (!covers(holds(doc.made), readSlotHead((await this.opened(e, editsSlot(world))).data).upTo)) throw new Newer("This world has newer changes in your account. Open it again, or Save As a copy."); };
+    /** The same for a version in their own folder: none of its work is left out by this save. */
+    const allFiled = async () => { const there = await this.filed(world); this.check(); if (there && !covers(holds(doc.made), there)) throw new Newer("This world has newer changes in your account. Open it again, or Save As a copy."); };
     let currentEvent: string | undefined, currentRoot: string | undefined, whole: string | undefined;
     // The list alone can say it, too: a slow relay may still give the world's own save of before.
     const mark = conflict ? undefined : this.marks.find((m) => m.world === world && m.name !== null);
@@ -1441,6 +1448,7 @@ export class Cloud {
     const under = currentEvent ? { root: currentRoot!, event: currentEvent } : all.find((r) => r.world === world && r.event);
     if (!doc.made && under?.event && !await this.plain({ world, root: under.root, event: under.event })) throw new Untabled(under.event);
     if (edits) await allIn(edits);
+    await allFiled();
     const prior = all.find((r) => r.world === world && r.root === root);
     // Nothing to do where all of it is there. A piece of it is gone: it is sent anew, which makes the world whole again.
     if (prior && conflict?.root === root && currentEvent === prior.event && !this.revived && await this.exact(prior.event!).then(() => true, (e) => { if (e instanceof Late) throw e; return false; })) {
@@ -1530,6 +1538,7 @@ export class Cloud {
       }
       // A slow relay may give the edits one time and not the other. Only ones that weren't looked at yet say anything.
       if (lastEdits && lastEdits.id !== edits?.id) await allIn(lastEdits);
+      await allFiled();
       all = merge(all, now.rows);
       this.marks = mergeMarks(this.marks, now.marks);
       if (now.older) this.older = now.older;
@@ -1593,7 +1602,7 @@ export class Cloud {
       packed += (await this.opened(part, name + "-" + (i + 1))).data;
     }
 
-    return fromPrivate(await unpack(packed, PRIVATE_BYTES));
+    return fromPrivate(await unpack(packed, await countsPacked(o.first) ? PACKED_BYTES : PRIVATE_BYTES));
   }
   /**
    * What can be said of a version that didn't come whole: it has a table (`there`), it is of a newer Forge (`newer`), or
@@ -1617,7 +1626,7 @@ export class Cloud {
     const start = await beginning(o.first, (s) => table.test(s) || recipe.test(s)).catch(() => ""), made = table.exec(start), at = made ?? recipe.exec(start);
     // Not to be made out: then it isn't said that there is none.
     if (!at) return "there";
-    return needsNewer({format:Number(at[1] ?? 0)}) ? "newer" : made ? "there" : "none";
+    return Number(at[1]) !== PACKED_FORMAT && needsNewer({format:Number(at[1] ?? 0)}) ? "newer" : made ? "there" : "none";
   }
   /** What stands at two of the account's addresses, with one question. */
   private async tops(a: string, b: string): Promise<(NostrEvent | undefined)[]> {
@@ -1633,14 +1642,29 @@ export class Cloud {
   /**
    * Writes the edits after a version (`on`, with its names `made`), together with those another device left there. Give it
    * all this device has: if two write at the same moment one is written over, and brings its own again the next time.
-   * What doesn't fit has to go into a version first. Off in this Forge: see streamed.ts.
+   * What doesn't fit has to go into a version first: then nothing is written, and `fits` says so. `others`: there are some
+   * from another device among them, which this one didn't give. Off in this Forge: see streamed.ts.
    */
-  async keepEdits(world: string, on: string, made: Made, edits: readonly EditRecord[]) {
+  async keepEdits(world: string, on: string, made: Made, edits: readonly EditRecord[]): Promise<{ length: number; fits: boolean; upTo: Record<string, number>; others: boolean }> {
     if (!streamed.open) throw Error("Edits aren't written by this Forge.");
     const had = await this.edits(world), has = holds(made);
-    if (had && had.on !== on && !covers(has, had.upTo)) throw new Newer("Another device saved a newer version. Open it first.");
-    const left = inOrder(had?.on === on ? had.edits : [], [...edits]).filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
-    await this.put(editsSlot(world), await packEdits(on, left));
+    // Those made on a version this one comes from go onto this one, too.
+    const goOn = !!had && (had.on === on || made.from.includes(had.on));
+    if (had && !goOn && !covers(has, had.upTo)) throw new Newer("Another device saved a newer version. Open it first.");
+    const left = inOrder(goOn ? had.edits : [], [...edits]).filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
+    const data = await packEdits(on, left), { upTo } = readSlotHead(data), mine = new Set(edits.map((e) => e.n)), said = { length: data.length, fits: fitsInSave(data), upTo, others: left.some((e) => !mine.has(e.n)) };
+    // All of it is there already, as after an answer that got lost.
+    const there = had?.on === on && covers(had.upTo, upTo) && covers(upTo, had.upTo) && had.edits.length === left.length;
+    if (said.fits && !there) await this.put(editsSlot(world), data);
+    return said;
+  }
+  /**
+   * A world that only their own folder has is deleted, or brought back, by its mark in the account's list alone: its files stay
+   * where they are, and no device shows it from here on. Every device reads that list.
+   */
+  async decide(mark: Mark) {
+    const rows = await this.index();
+    return this.list(rows, [mark]);
   }
   async latest(address: string) {
     if (!isHex64(address)) throw Error("Invalid address.");

@@ -252,7 +252,11 @@ export class EditorHandles extends TransformHandles {
             }
           }
           break;
-        case "select":case "light":if(!b.handles.clipping)key=b.pick;break;
+        case "select":
+          // A room grip in front of a face must not take either press of a cut.
+          if(!b.handles.clipping&&!b.penFace?.editing&&!b.penFace?.selected)key=b.pick;
+          break;
+        case "light":if(!b.handles.clipping)key=b.pick;break;
         case "spawn":key=f.arrival??b.state.entities??b;break;
         case "plant":if(treeGenWrite&&!b.pickPlant&&!f.treePen?.enabled()&&b.seed!=="erase")key=b.specimen;break;
         case "zone":key=b.zoneSelection||undefined;break;

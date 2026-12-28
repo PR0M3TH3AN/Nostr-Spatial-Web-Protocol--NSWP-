@@ -1,5 +1,5 @@
 // "Evening atmosphere" in the guard room's tour stop: the switches in Travel, and a timed run through the effects for a
-// headset. Off when one arrives, so that whoever times something else in this room gets it as it was. Nothing is sent anywhere.
+// headset. Off when one arrives, so that whoever times something else in this room gets it as it was.
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -8,7 +8,9 @@ import { cleanPattern, comforts, flickers, MAX_LETTERS, tooFast, type Comfort, t
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { masks, type Mask } from "./light-masks.js";
 import { evening, plain, RoomAtmosphere, type Setup } from "./room-atmosphere.js";
-import { drawnShadows, setLampShadows } from "./room-shadow-test.js";
+import { drawnLight, drawnShadows, setLampShadows } from "./room-shadow-test.js";
+import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
+import { closeFull, type CloseStop } from "./close-room-stop.js";
 
 const next = <V>(list: readonly V[], now: V) => list[(list.indexOf(now) + 1) % list.length]!;
 const flickerNames: Record<Flicker, string> = { steady: "Steady", tube: "Failing", candle: "Candle", pulse: "Slow pulse", own: "Your pattern" };
@@ -35,7 +37,7 @@ const names = Object.keys(effectTurns), order = [...names, ...[...names].reverse
 export const settleS = 1, countS = 5;
 /** How long a turn waits for the lamps' new shadows: the first bake takes up to a minute on a computer, and longer on a headset. */
 const patienceS = 240;
-type Turn = { name: string; frames: number; seconds: number; longestMs: number; gpuMs: number | null };
+type Turn = TimedTurn;
 const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 /** A line for each. Graphics time counts for more than frames, because a headset holds those at its own rate. */
 export function turnLines(turns: readonly Turn[]) {
@@ -65,7 +67,7 @@ export class AtmosphereStop {
   private load?: HeadsetLoad;
   constructor(private readonly make: () => RoomAtmosphere, private readonly say: (text: string) => void, private readonly eye: () => Parameters<RoomAtmosphere["frame"]>[0], private readonly still: () => boolean,
     /** What is timed is drawn in full, whatever a headset under strain would give up by itself. */
-    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">) {}
+    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">, private readonly keeper?: Timekeeper) {}
   get timing() { return this.at >= 0; }
   time() {
     if (this.timing) return this.stop("Stopped.");
@@ -73,6 +75,7 @@ export class AtmosphereStop {
     this.last = performance.now();
     this.at = 0;
     this.budget?.hold();
+    this.keeper?.begin();
     this.say("Timing each effect, about two minutes once the new shadows are in. Stand still and look at the desk with the window in view.");
   }
   private stop(why: string) {
@@ -80,6 +83,7 @@ export class AtmosphereStop {
     this.load = undefined;
     this.at = -1; this.closing = false;
     this.budget?.release();
+    this.keeper?.halt();
     this.say(why);
   }
   /** Once a frame, after the Forge has set its lamps. */
@@ -102,40 +106,45 @@ export class AtmosphereStop {
         return;
       }
       if ((this.settled += dt) < settleS) return;
-      this.now = { name: order[this.at]!, frames: 0, seconds: 0, longestMs: 0, gpuMs: null };
+      this.now = newTurn(order[this.at]!);
+      this.keeper?.look();
       if (tellsLoad()) { this.load = new HeadsetLoad(); this.load.start(); }
       return;
     }
     this.now.frames++; this.now.seconds += dt; this.now.longestMs = Math.max(this.now.longestMs, dt * 1000);
     if (this.now.seconds < countS) return;
     this.closing = true;
+    this.keeper?.look();
     void this.close(this.now);
   }
   private async close(turn: Turn) {
-    const said = await this.load?.end().catch(() => null);
+    const said = await this.load?.end().catch(() => null), vr = this.load?.vr;
     if (!this.timing) return;
     this.load = undefined;
-    if (said?.gpuMs) turn.gpuMs = said.gpuMs[0] / 100;
+    loadOfTurn(turn, said, vr);
     this.turns.push(turn);
     this.now = undefined; this.settled = this.waited = 0; this.closing = false;
     if (++this.at < order.length) return;
     this.lines = turnLines(this.turns);
     this.stop("Done. The lines are in the Travel menu, under Evening atmosphere.");
+    this.keeper?.end(this.turns, this.lines);
   }
 }
 
-export function atmosphereRows(kit: WorldKit, forge: Forge) {
+export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseStop | undefined = () => undefined) {
+  const kept = new RoomTiming(kit, forge, "room-effects", { name: "Close-up detail", now: () => { const c = close(); return besideOf(!!c?.on, c?.setup ?? closeFull, closeFull); },
+    choices: () => { const c = close(); return c?.on ? JSON.stringify(c.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
   const stop = new AtmosphereStop(() => {
     const camera = kit.drawnWith?.camera;
     if (camera) RoomAtmosphere.show(camera);
     return new RoomAtmosphere(forge.group, forge.blockout, forge.fx);
-  }, (text) => kit.controls.say(text), () => forge.localEye, () => !kit.controls.theme.motion, forge.frameBudget);
+  }, (text) => kit.controls.say(text), () => forge.localEye, () => !kit.controls.theme.motion, forge.frameBudget, kept);
   const rooms = forge.blockout.coatings.shade.rooms;
   let asked = false;
-  const section = "travel", s = stop.setup, shown = () => !stop.on || stop.timing;
+  const section = "travel", s = stop.setup, busy = () => stop.timing || !!close()?.timing, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void, more: Partial<UiAction> = {}): UiAction => ({ id: "fg-evening-" + id, section, label, hidden: shown, act, ...more });
   kit.controls.add(
-    { id: "fg-evening", section, label: "Evening atmosphere", on: () => stop.on, hidden: () => stop.timing, act: () => {
+    { id: "fg-evening", section, label: "Evening atmosphere", on: () => stop.on, hidden: busy, act: () => {
       stop.on = !stop.on;
       // It is made for the new lamp shadows. Whoever then chooses others in the rows above keeps them.
       if (stop.on && !asked && !rooms.place.ready) { asked = true; setLampShadows(rooms, "new"); if (drawnShadows(rooms) !== "new") kit.controls.say("The new shadows take up to a minute the first time. Until then the light is simpler."); }
@@ -157,8 +166,9 @@ export function atmosphereRows(kit: WorldKit, forge: Forge) {
       { kind: "slider", slider: { value: () => s.shafts, max: () => 100, text: () => s.shafts + "%" } }),
     choice("dust", () => "Dust · " + qualityNames[s.dust], () => { s.dust = next(qualities, s.dust); }),
     choice("dim", () => "Room lamps · " + (s.lamps === "evening" ? "Turned down" : "As built"), () => { s.lamps = s.lamps === "evening" ? "built" : "evening"; }),
-    { id: "fg-evening-time", section, label: () => (stop.timing ? "Stop timing the effects" : "Time each effect · about 2 minutes"), hidden: () => !stop.on && !stop.timing, act: () => stop.time() },
-    ...names.map((_, i): UiAction => ({ id: "fg-evening-line-" + i, section, kind: "line", label: () => stop.lines[i] ?? "", hidden: () => !stop.lines.length, act() {} })),
+    ...kept.before("fg-evening", section, shown),
+    { id: "fg-evening-time", section, label: () => (stop.timing ? "Stop timing the effects" : "Time each effect · about 2 minutes"), hidden: () => shown() && !stop.timing, act: () => stop.time() },
+    ...kept.after("fg-evening", section, busy),
   );
   // Where the trial finds it (trials/forge-atmosphere.mjs).
   forge.group.userData.evening = stop;

@@ -103,14 +103,10 @@ it("sends one wall adjustment as a small shared edit and can replay its inverse"
 import { faceCuts } from "../src/new-kinds.js";
 it.each([["cabin-cuts",3,912],["bunker-cuts",2,3624]] as const)("counts the finished shapes in %s",async(name,draws,triangles)=>{
   const url=new URL("https://forge.test/?example="+name);
-  expect((await opening(url)).recipe.format).toBe(22);
-  try{
-    faceCuts.open=true;
-    const {recipe}=await opening(url);
-    expect(recipe.format).toBe(32);
-    expect(build(recipe).cost).toEqual({draws,triangles});
-    validateClearance(recipe.studio!);
-  }finally{faceCuts.open=false;}
+  const {recipe}=await opening(url);
+  expect(recipe.format).toBe(32);
+  expect(build(recipe).cost).toEqual({draws,triangles});
+  validateClearance(recipe.studio!);
 });
 
 import {roomFittings} from "../src/new-kinds.js";
@@ -121,5 +117,5 @@ it.each([["cabin-cuts",4,1896],["bunker-cuts",3,7652],["cabin-floors",4,3000],["
     expect(recipe.format).toBe(name.endsWith("floors")?34:33);
     expect(build(recipe).cost).toEqual({draws,triangles});
     validateClearance(recipe.studio!);
-  }finally{roomFittings.open=faceCuts.open=false;}
+  }finally{roomFittings.open=false;}
 });

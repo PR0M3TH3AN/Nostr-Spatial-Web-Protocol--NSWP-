@@ -6,7 +6,7 @@ import { Wind } from "../src/wind.js";
 import { original } from "../src/catalog.js";
 import { sprigShape } from "../src/grass-sprigs.js";
 import { Planting } from "../src/planting.js";
-import { colourDifference, grassStrips } from "../../../trials/forge-grass-strips.mjs";
+import { colourDifference, grassStrips, strip } from "../../../trials/forge-grass-strips.mjs";
 
 function setup() {
   const group=new T.Group(), wind=new Wind(), planting=new Planting(group,wind);
@@ -209,7 +209,7 @@ it("keeps the preview bounded and makes a discarded stroke leave no drawing",()=
   expect(preview.busy).toBe(false);
 });
 
-it("detects a boundary in one eye even when the other eye is uniform",async()=>{
+it("compares one strip near and far: a shadow in both pictures counts for nothing, other grass in one eye does",async()=>{
   const localEye=new T.Vector3(0,5.6,0),group=new T.Group();
   group.position.y=-4;
   group.updateMatrixWorld();
@@ -221,21 +221,27 @@ it("detects a boundary in one eye even when the other eye is uniform",async()=>{
   });
   const f={group,localEye,inXR:true,blockout:{soil:()=>4000},renderer:{xr:{getCamera:()=>({cameras})}}};
   const width=1440,height=720;
-  const data=new Uint8Array(width*height*4).fill(100);
-  // Seven metres away at standing height projects to row 445 in this pose.
-  for(let y=0;y<445;y++)data.fill(140,4*(y*width+720),4*(y+1)*width);
+  // A strip 5.4 m away at standing height lies around row 470 in this pose. The hill's shadow ends right in it, in both pictures.
+  const near=new Uint8Array(width*height*4).fill(140), {near:at,back}=strip(7);
+  near.fill(70,4*470*width);
+  const far=near.slice();
+  for(let y=0;y<height;y++)for(let x=720*4;x<width*4;x++)far[4*y*width+x]*=1.08;
+  const pictures=[near,far];
+  expect(at+back).toBeGreaterThan(7);
   vi.stubGlobal("window",{__forge:{theForge:()=>f}});
   vi.stubGlobal("createImageBitmap",async()=>({width,height,close(){}}));
   vi.stubGlobal("OffscreenCanvas",class {
-    getContext(){return {drawImage(){},getImageData:()=>({data})};}
+    getContext(){return {drawImage(){},getImageData:()=>({data:pictures.shift()})};}
   });
   try {
-    const {bands}=await grassStrips({png:"",radius:7,arc:.2});
-    expect(bands).toHaveLength(2);
-    const [inside,outside]=bands[1].views;
-    expect(colourDifference(inside).pass).toBe(true);
-    expect(colourDifference(outside).pass).toBe(false);
-    expect(colourDifference(bands[0].views[1]).pass).toBe(true);
+    const {bands}=await grassStrips({pngs:["",""],radius:7,near:at,arc:.2});
+    expect(bands).toHaveLength(1);
+    const [left,right]=bands[0].views;
+    // Both the light and the shaded part of the strip are looked at.
+    expect(left[0].rgb[0]).toBeGreaterThan(75);
+    expect(left[0].rgb[0]).toBeLessThan(135);
+    expect(colourDifference(left).pass).toBe(true);
+    expect(colourDifference(right).pass).toBe(false);
   } finally {
     vi.unstubAllGlobals();
   }

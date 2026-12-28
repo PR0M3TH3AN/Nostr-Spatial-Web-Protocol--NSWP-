@@ -151,7 +151,8 @@ it("does not offer to widen the shared entrance of a wing", () => {
   expect(t.rows.get("fg-room-wall-door-width")!.hidden!()).toBe(true);
 });
 
-it("can close the two tools independently without touching a saved face", () => {
+it("can close the wall tools independently without touching a saved face", async () => {
+  const { faceCuts } = await import("../src/new-kinds.js");
   const t = tools(room({ skins: [{ on: "floor", finish: "rock" }] }));
   t.point([4, 2, 4], [0, -1, 0]);
   expect(wallMaterials.open && entranceSizes.open).toBe(true);
@@ -159,10 +160,10 @@ it("can close the two tools independently without touching a saved face", () => 
     wallMaterials.open = false;
     expect(t.row("use-rock").hidden!()).toBe(true);
     expect(t.rows.get("fg-room-wall-door-height")!.hidden!()).toBe(false);
-    entranceSizes.open = false;
+    entranceSizes.open = faceCuts.open = false;
     expect([...t.rows.values()].every(r => r.hidden?.())).toBe(true);
     expect(t.own()).toHaveLength(1);
-  } finally { wallMaterials.open = entranceSizes.open = true; }
+  } finally { wallMaterials.open = entranceSizes.open = faceCuts.open = true; }
 });
 
 it("a new selection made without a ray starts on its own entrance", () => {
@@ -216,7 +217,7 @@ it("routes Delete to the selected shape and leaves the room and its other cuts a
     expect(t.b.state.blocks[0].cuts).toEqual([ledge]);
     expect(t.changes).toHaveLength(1);
     expect(t.b.penFace.selected).toBeUndefined();
-  }finally{faceCuts.open=false;}
+  }finally{faceCuts.open=true;}
 });
 
 it("opens a separate wrist page for drawing from the room materials",async()=>{
@@ -236,7 +237,7 @@ it("opens a separate wrist page for drawing from the room materials",async()=>{
     expect(draw.hidden!()).toBe(false);
     draw.act();
     expect(t.b.penFace.mode).toBe("Rectangle");
-  }finally{faceCuts.open=false;}
+  }finally{faceCuts.open=true;}
 });
 
 import {roomFittings} from "../src/new-kinds.js";

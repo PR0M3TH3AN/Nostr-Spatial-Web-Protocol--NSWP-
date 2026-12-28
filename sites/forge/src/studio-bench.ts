@@ -93,6 +93,9 @@ export class Workbench {
    * Whether this very model is kept, and where. "" for the sample nobody has changed. Another device may have replaced the
    * account's copy since, so the words for it say what was done and not what is there now.
    */
+  /** What "Add part" adds, of `forms`. */
+  private shape = 0;
+  get nextShape() { return forms[this.shape]; }
   get kept(): string {
     if (this.mesh) return "";
     if (this.inAccount) return this.onAccount!.words;
@@ -529,7 +532,6 @@ export class Workbench {
     if (this.mesh) return this.mesh.actions(register);
     const d = this.draft,
       c = this.kit.controls;
-    let shape = 0;
     let sync = false,
       owner = "",
       head: string | null = null;
@@ -597,7 +599,7 @@ export class Workbench {
     line(
       "title",
       () =>
-        (d.name || NEW_MODEL) + " · " +
+        (d.name || NEW_MODEL) + " · " + (this.f.inXR && this.kept ? this.kept + " · " : "") +
         d.model.parts.length +
         "/" +
         limit +
@@ -767,17 +769,20 @@ export class Workbench {
       button(direction < 0 ? "prev" : "next", direction < 0 ? "Previous" : "Next", () => {
         selection.depth=9;
         d.index = (d.index + direction + d.model.parts.length) % d.model.parts.length;
-      });
+      }, wrist); // In a headset one points at a part.
     const finish = (i: number) => d.change((_, p) => {
       selection.depth = 9;
       p.finish = finishes[i];
     });
     button("finish", () => "Finish · " + d.part.finish,
-      () => finish((finishes.indexOf(d.part.finish) + 1) % finishes.length));
+      () => finish((finishes.indexOf(d.part.finish) + 1) % finishes.length), wrist);
+    // In a headset all of them at once, on a page of their own (wrist.ts). It stays open: one looks at the part and tries the next.
+    for (const [i, name] of finishes.entries()) add({ id: "fg-studio-finish-" + i, label: name, hidden: () => !wrist(),
+      on: () => d.part.finish === name, act: () => { finish(i); this.update(); } });
     add(studioChoice({id:"fg-studio-pick-finish", label:"Finish", hidden:wrist},
       finishes, () => finishes.indexOf(d.part.finish), i => { finish(i); this.update(); }));
     add(studioChoice({id:"fg-studio-pick-shape", label:"Shape", hidden:wrist},
-      forms, () => shape, i => { shape = i; c.add(); }));
+      forms, () => this.shape, i => { this.shape = i; c.add(); }));
     add({
       id: "fg-studio-orbit",
       kind: "slider",
@@ -806,15 +811,19 @@ export class Workbench {
     );
     button(
       "shape",
-      () => "Shape · " + forms[shape],
+      () => "Shape · " + this.nextShape,
       () => {
-        shape = (shape + 1) % forms.length;
+        this.shape = (this.shape + 1) % forms.length;
       },
+      wrist,
     );
+    // The shape of the next part. Chosen, it goes back to the page with "Add part".
+    for (const [i, name] of forms.entries()) add({ id: "fg-studio-shape-" + i, label: name, hidden: () => !wrist(),
+      on: () => this.shape === i, act: () => { this.shape = i; c.add(); } });
     button(
       "add",
       "Add part",
-      () => d.add(forms[shape]),
+      () => d.add(this.nextShape),
       () => d.model.parts.length >= limit,
     );
     // A step remains a millimetre even when the whole track spans four metres.
@@ -865,17 +874,17 @@ export class Workbench {
     line("private", () => status);
     button(
       "sync",
-      "Save private draft",
+      "Save to my account",
       () => void transfer(true),
       () => sync,
     );
     button(
       "open",
-      "Open private draft",
+      "Open from my account",
       () => void transfer(false),
       () => sync,
     );
-    button("load", "Reopen draft", () => {
+    button("load", "Open what this browser keeps", () => {
       const raw = localStorage.getItem(draftKey);
       if (!raw) throw Error("No model saved here yet.");
       const depth=d.selection.depth,id=d.part.id;
