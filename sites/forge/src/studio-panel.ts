@@ -225,7 +225,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     const range = !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
     let pointer: number | undefined, origin = 0;
     let scrub: ReturnType<typeof scrubNumber> | undefined;
-    let frame = 0, previewed = false, keyHeld = false;
+    let frame = 0, previewed = false;
+    let keyHeld: string | undefined, ignoreTrack = false;
     const show = () => {
       input.value = String(gesture.value);
       input.removeAttribute("aria-invalid");
@@ -236,7 +237,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     };
     const finish = (discard = false, keepFocus = false) => {
       pointer = scrub = undefined;
-      keyHeld = false;
+      keyHeld = undefined;
       box.removeAttribute("data-drag");
       if (cancel === abort) cancel = undefined;
       cancelAnimationFrame(frame);
@@ -251,7 +252,12 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       }
       queueMicrotask(refresh);
     };
-    const abort = () => finish(true);
+    const abort = () => {
+      // The native thumb may still emit input after Escape or window blur.
+      // Wait for a new interaction before accepting samples from the track.
+      if (pointer !== undefined && !scrub) ignoreTrack = true;
+      finish(true);
+    };
     const begin = () => {
       if (cancel !== abort) stop();
       cancel = abort;
@@ -340,18 +346,23 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       range.dataset.id = row.id+"-track";
       range.setAttribute("aria-label",title+" slider");
       show();
+      range.onfocus = () => { ignoreTrack = false; };
       range.onpointerdown = e => {
-        if (!e.isPrimary || e.button !== 0) return;
+        if (!e.isPrimary || e.button !== 0 || pointer !== undefined) return;
         if (cancel !== abort) leaveField();
+        ignoreTrack = false;
         pointer = e.pointerId;
         range.setPointerCapture(pointer);
         begin();
       };
       range.onkeydown = e => {
-        if (/^(Arrow|Home|End|Page)/.test(e.key)) { keyHeld = true; begin(); }
+        if (!/^(Arrow|Home|End|Page)/.test(e.key)) return;
+        ignoreTrack = false;
+        keyHeld = e.key;
+        begin();
       };
-      range.onkeyup = () => { if (keyHeld) finish(false, true); };
-      range.oninput = () => move(range.valueAsNumber);
+      range.onkeyup = e => { if (keyHeld === e.key) finish(false, true); };
+      range.oninput = () => ignoreTrack ? show() : move(range.valueAsNumber);
       range.onchange = () => { if (pointer === undefined && !keyHeld && gesture.active) finish(); };
       range.onpointerup = e => { if (pointer === e.pointerId) finish(); };
       range.onpointercancel = range.onlostpointercapture = e => { if (pointer === e.pointerId) abort(); };
