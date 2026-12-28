@@ -5,6 +5,7 @@
 import { MAX_KNOTS, distance, fitTrail, knots, lerp, nearest, rail, reshape, sides, smooth, trace, validateSketch, worldPoint, type Ground, type Point } from "./sketch.js";
 import { boxOfPath, isPath, piecesOf } from "./frame.js";
 export { boxOfPath, isPath, piecesOf };
+import { removeBrush } from "./joints.js";
 import type { Block, Finish, Studio } from "./studio.js";
 
 /** The most of a line that goes into one piece, in mm. What a piece may measure across is 64 m, its width included. */
@@ -27,13 +28,13 @@ export function whole(blocks: readonly Block[]): number[][] {
   return all;
 }
 /** The points of a whole path in the world, without the ones its joints brought, and how high each lies over `y`. */
-export function pathLine(blocks: readonly Block[], line: number[], heights: (b: Block) => number[]) {
+export function pathLine(blocks: readonly Block[], line: number[], heights: (b: Block) => number[], place = worldPoint) {
   const points: Point[] = [], up: number[] = [];
   line.forEach((i, k) => {
     const b = blocks[i], h = heights(b), pts = knots(b);
     pts.forEach((p, j) => {
       if ((k && j < 2) || (k < line.length - 1 && j >= pts.length - 2)) return;
-      points.push(worldPoint(b, p));
+      points.push(place(b, p));
       up.push(h[j]);
     });
   });
@@ -141,7 +142,7 @@ function rounded(points: Point[], width: number, held: Held, always = false): Po
     [line, other] = [other, line];
     // Beside a joint it always springs: there it can't turn at once.
     const limit = step / (width * tight), near = (2.5 * width) / step;
-    for (let bent = true; bent && n > 3 && rounds < 400; rounds++) {
+    for (let bent = true, most = Math.min(400, 100000 / n); bent && n > 3 && rounds < most; rounds++) {
       bent = false;
       if (rounds % 8 === 7) { n = even(line, n, other, step); [line, other] = [other, line]; }
       for (let k = 0; k < n; k++) {
@@ -273,7 +274,7 @@ export function layPath(points: Point[], rules: Rules, held: Held = {}): Laid {
       for (; !short && n >= (start ? 3 : 2); n--) short = piece(tidy(rest.slice(0, n), { start }, LEAST), rules);
       if (short && good(short)) blocks.push(short);
       else if (short) return stop(noGround);
-      rest = short ? [last(knots(short)), ...rest.slice(n + 1)] : [rest[0], ...rest.slice(start ? 2 : 1)];
+      rest = short ? [last(knots(short)), ...rest.slice(n + 1)] : [rest[0], ...rest.slice(2)];
       while (rest.length > 1 && distance(rest[0], rest[1]) < LEAST) rest.splice(1, 1);
       start = false;
       apart = true;
@@ -348,23 +349,53 @@ export function put(s: Studio, index: number, laid: Block[]) {
   s.blocks[index] = laid[0];
   s.blocks.push(...laid.slice(1));
 }
-/** A path of another width. Throws where a bend can't be made wide enough. */
-export function widen(s: Studio, index: number, width: number, rules: Omit<Rules, "like">) {
+/** Lays the whole path anew through these points, in the plane of its first piece. For a line that no longer goes piece by piece. */
+function anew(s: Studio, line: number[], like: Block, points: Point[], rules: Omit<Rules, "like">) {
+  const { blocks, why } = layPath(points, { ...rules, like });
+  if (why || !blocks.length) throw Error(why ?? noWay);
+  blocks.slice(0, line.length).forEach((b, k) => (s.blocks[line[k]] = b));
+  s.blocks.push(...blocks.slice(line.length));
+  // Wider bends are shorter, so it can take fewer pieces.
+  for (const i of line.slice(blocks.length).sort((a, b) => b - a)) removeBrush(s, i);
+  return s.blocks.indexOf(blocks[0]);
+}
+const wide = (width: number) => { if (!(width >= 400 && width <= 6000)) throw Error("Path width must be 0.4–6 m."); };
+/** A path of another width. A bend that is too tight for it gets rounder. Answers with where the path stands in the list now. */
+export function widen(s: Studio, index: number, width: number, rules: Omit<Rules, "like">): number {
+  wide(width);
   const line = piecesOf(s.blocks, index), graded = line.some((i) => s.blocks[i].sketch!.grades);
-  const made = line.map((i) => {
-    const b = s.blocks[i], like = reshape(b, knots(b), width);
-    const laid = relay(s.blocks, i, like, knots(b), { ...rules, ground: undefined });
-    if (laid.why || !laid.blocks.length) throw Error("A bend of this path is too tight for that width.");
-    return laid.blocks;
+  const made = line.map((i) => { const b = s.blocks[i]; return relay(s.blocks, i, reshape(b, knots(b), width), knots(b), { ...rules, ground: undefined }); });
+  if (made.some((laid) => laid.why || !laid.blocks.length)) {
+    const first = s.blocks[line[0]];
+    index = anew(s, line, reshape(first, knots(first), width), pathLine(s.blocks, line, () => [], (_, p) => p).points, rules);
+  } else made.forEach((laid, k) => put(s, line[k], laid.blocks));
+  if (rules.ground || graded) refit(s, piecesOf(s.blocks, index), rules.ground);
+  return index;
+}
+/** Heights along one line, taken over by the pieces that stand for it now: each cross section gets the height at its share of the way. */
+function carry(old: Block, grades: number[], laid: Block[]) {
+  const along = (line: Point[], from = 0) => line.map((p, i) => (from += i ? distance(line[i - 1], p) : 0));
+  const was = along(rail(old)), rails = laid.map(rail), same = laid.length === 1 && rails[0].length === was.length;
+  const total = rails.reduce((n, r) => n + last(along(r)), 0);
+  let from = 0;
+  laid.forEach((b, k) => {
+    const at = along(rails[k], from);
+    from = last(at);
+    b.sketch!.grades = same ? grades : at.map((d) => {
+      const to = (d / total) * last(was);
+      let i = 1;
+      while (i < was.length - 1 && was[i] < to) i++;
+      const t = Math.min(1, Math.max(0, (to - was[i - 1]) / (was[i] - was[i - 1])));
+      return Math.round(grades[i - 1] + (grades[i] - grades[i - 1]) * t) || 0;
+    });
   });
-  made.forEach((laid, k) => put(s, line[k], laid));
-  if (rules.ground || graded) refit(s, piecesOf(s.blocks, line[0]), rules.ground);
 }
 /** The path bigger or smaller round its middle. */
 export function scalePath(s: Studio, index: number, by: number, rules: Omit<Rules, "like">) {
   const line = piecesOf(s.blocks, index), old = line.map((i) => s.blocks[i]), box = boxOfPath(s.blocks, line), x = box.x + box.w / 2, z = box.z + box.d / 2;
   const at = ([a, b]: Point): Point => [Math.round(x + (a - x) * by), Math.round(z + (b - z) * by)];
   const width = Math.round(old[0].sketch!.width! * by);
+  wide(width);
   // Both sides of a joint take the same step from it.
   const steps = old.slice(1).map((b) => {
     const [a, c] = b.sketch!.points, d: Point = [(c[0] - a[0]) * by, (c[1] - a[1]) * by], long = Math.hypot(...d), k = Math.max(1, (LEAST + 1) / long);
@@ -382,12 +413,11 @@ export function scalePath(s: Studio, index: number, by: number, rules: Omit<Rule
     return laid.blocks;
   });
   made.forEach((laid, k) => {
-    // Nothing had to be made rounder or cut: the heights go along with the size, as they always did.
-    const grades = old[k].sketch!.grades;
-    if (laid.length === 1 && grades && rail(laid[0]).length === grades.length) laid[0].sketch!.grades = grades.map((h) => Math.round(h * by) || 0);
+    const { grades } = old[k].sketch!;
+    if (grades) carry(old[k], grades.map((h) => Math.round(h * by) || 0), laid);
     put(s, line[k], laid);
   });
-  if (old.some((b, k) => b.sketch!.grades && !made[k].every((p) => p.sketch!.grades)) && rules.ground) refit(s, piecesOf(s.blocks, line[0]), rules.ground);
+  if (old.some((b) => b.sketch!.grades) && rules.ground) refit(s, piecesOf(s.blocks, line[0]), rules.ground);
 }
 
 /** A path while it is drawn: what lies behind the hand stays as it is, and only the last piece is worked out again. */
@@ -401,7 +431,8 @@ export class PathPen {
   private at?: Point;
   reset() { this.at = undefined; this.done = []; this.tail = []; this.why = ""; this.joint = undefined; }
   get blocks() { return [...this.done, ...this.tail]; }
-  get started() { return !!this.joint; }
+  /** How long the line is so far, in mm. */
+  get long() { return this.blocks.reduce((n, b) => knots(b).reduce((m, p, i, all) => m + (i ? distance(all[i - 1], p) : 0), n), 0); }
   /**
    * `points`: the line since the last joint, rounded and thinned. Answers with the place the hand's own points before it are
    * no longer needed from, when a piece was finished. `done`: the hand let go here.
