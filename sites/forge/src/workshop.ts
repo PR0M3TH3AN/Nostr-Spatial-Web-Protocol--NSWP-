@@ -6,6 +6,8 @@ import { setFittings,setPlaced } from "./room-pieces.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import { changeCut, putCut } from "./face-pen.js";
 import { faceCuts } from "./new-kinds.js";
+import { effectCommands, type EffectStep } from "./effect-list.js";
+import { particleEditor } from "./particle-switch.js";
 import type { FaceCut } from "./voxel/face-cuts.js";
 /**
  * The workshop: what the open Forge page can carry out for somebody who isn't at its buttons, an agent for one. Only the
@@ -43,7 +45,8 @@ export interface Page {
   startPreview?(preview: Scene): void;
   capture?(): import("./agent-pictures.js").Capture | undefined;
   sayBudget?(line:string): void;
-  selectedEffect?(): number;
+  /** The effect in the person's hand, by its place in the list. `at`: where that one is now. */
+  selectedEffect?(at?: number): number;
   standing?(): { x: number; z: number } | undefined;
   recipe(): Recipe;
   /** The top of the bare ground, in metres. Not a number where there is none. */
@@ -164,6 +167,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
       do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove." },
       set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
+  ...(particleEditor.open ? effectCommands : []),
 ];
 
 /** Words when `v` isn't what the schema says, else nothing. */
@@ -491,11 +495,15 @@ export class AgentWorkshop {
     for (const { piece } of items(this.shown, ["effect", "mark"])) this.names.call(piece, this.names.next(this.before));
     this.now = read(this.shown, this.names);
   }
+  /** Names of the placed effects, for the commands of the particle editor. */
+  private readonly spots = new Names();
   constructor(private page: Page, readonly names = new Names(), person = "The person at this page", from?: Memory) {
     this.before = names.author({ name: "Here before this visit", kind: "person" });
     this.person = names.author({ name: person, kind: "person" });
     this.shown = page.recipe().studio ?? blank;
     names.start(this.shown, this.before);
+    this.spots.active = ["effect"];
+    this.spots.start(this.shown, this.before);
     if (from) this.goOn(from);
     this.now = read(this.shown, names);
     page.watch((s = blank, other) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
@@ -576,6 +584,7 @@ export class AgentWorkshop {
     if (command === "kinds") return this.kinds();
     if (command === "look") return this.look(i);
     if (command === "ground") return this.ground(i);
+    if (command === "effects") return this.effects(i);
     const busy = i.try ? undefined : this.page.busy();
     if (busy) return { ok: false, busy: true, error: busy + " Nothing was done. Send it again later." };
     if (command === "fit") {
@@ -583,6 +592,7 @@ export class AgentWorkshop {
       const {steps,at}=this.scene.budget.changes(this.shown,tag,String(i.job),String(i.from));
       return this.build(tag,{...i,steps},at);
     }
+    if (command === "effect") return this.effect(tag, i);
     return command === "build" ? this.build(tag, i) : this.takeBack(tag, i);
   }
   private settle() {
@@ -595,7 +605,8 @@ export class AgentWorkshop {
         this.log = [];
         this.worn.clear();
         this.names.start(s, this.before);
-      } else this.names.follow(this.shown, s, this.person);
+        this.spots.start(s, this.before);
+      } else { this.names.follow(this.shown, s, this.person); this.spots.follow(this.shown, s, this.person); }
       this.shown = s;
     }
     if (waiting.length) this.now = read(this.shown, this.names, this.now.done);
@@ -838,6 +849,46 @@ export class AgentWorkshop {
     const result=actual && budget ? {budget:{...actual.report,...budget.remember(this.shown,where,tag,job,from,actual.changes)}} : {};
     return { ok: true, job: i.job, pieces, ...more, ...result,
       ...(this.scene && steps.some(s=>s.asset==="bartender")?{standIn:"Mara uses the station robot until the villager arrives."}:{}), holds: counted(this.now), kept: this.page.kept() };
+  }
+
+  private readonly spotOf = (e: object) => this.spots.of(e) ?? "";
+  private async effects(i: Content): Promise<Answer> {
+    const { describe } = await import("./effect-commands.js");
+    this.settle();
+    try {
+      const { placed, ...rest } = describe(this.shown, i.effect as string | undefined, this.spotOf);
+      return { ok: true, ...rest, ...(Array.isArray(placed) ? fit("placed", placed) : { placed }) };
+    } catch (e) { return { ok: false, error: words(e) }; }
+  }
+  /** The particle editor's work, for somebody who isn't at its panel (effect-commands.ts). One step of Undo. */
+  private async effect(tag: string, i: Content): Promise<Answer> {
+    if (this.scene) return { ok: false, error: "Effects can't be made in a rehearsal." };
+    const { apply, StepError } = await import("./effect-commands.js"), from = this.shown, held = from.effects?.[this.page.selectedEffect?.() ?? -1];
+    let made: Awaited<ReturnType<typeof apply>>;
+    try { made = await apply(from, i.steps as EffectStep[], this.page.ground, this.spotOf, held && this.spotOf(held)); }
+    catch (e) { return { ok: false, error: words(e), ...(e instanceof StepError ? { step: e.step } : {}), nothingChanged: true }; }
+    const why = await this.stands(made.studio);
+    if (why) return { ok: false, error: why, nothingChanged: true };
+    const { effects } = made;
+    if (i.try) return { ok: true, try: true, effects, places: made.placed.length };
+    if ((this.page.recipe().studio ?? blank) !== from) return { ok: false, error: CHANGED };
+    this.landing = true;
+    let no: string | undefined;
+    try { no = await this.page.take(made.studio, this.names.authors.get(tag)); } catch (e) { no = words(e); } finally { this.landing = false; }
+    if (no) return { ok: false, error: no, nothingChanged: true };
+    this.changes++;
+    if (held) this.page.selectedEffect?.(made.held);
+    this.settle();
+    return { ok: true, effects, placed: made.placed.map(({ step, at }) => ({ step, placed: this.spotOf(this.shown.effects?.[at] ?? {}) })), kept: this.page.kept() };
+  }
+  /** The editor's own checks of a whole layout. Words when it can't stand. */
+  private async stands(s: Studio): Promise<string | undefined> {
+    const r = this.page.recipe();
+    try {
+      const asked = this.page.check?.(s);
+      if (asked) return await asked;
+      if (bytes(canonical(checked({ ...r, studio: layout(s, r.boundsMm[3], r.boundsMm[4] > 24000) }))) > MAX_BYTES - 4096) throw Error("The world is full: it has to stay below 1 MiB.");
+    } catch (e) { return words(e); }
   }
 
   private async takeBack(tag: string, i: Content): Promise<Answer> {

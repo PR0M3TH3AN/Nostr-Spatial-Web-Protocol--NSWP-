@@ -2967,7 +2967,7 @@ export class Forge {
       },
       standing:()=>this.standing,
       sayBudget:line=>this.kit.controls.say(line),
-      selectedEffect:()=>this.fx.selected,
+      selectedEffect:at=>at===undefined?this.fx.selected:(this.fx.selected=at),
       ground:(x,z)=>b.terrain!(Math.round(x*1000),Math.round(z*1000))/1000,
       water:(x,z)=>b.water.waterLevel(x*1000,z*1000)/1000,
       busy:()=>this.stream ? "This world loads in pieces. It needs a full copy first." : this.team?.active || this.team?.blocked ? "People are building together here." :
