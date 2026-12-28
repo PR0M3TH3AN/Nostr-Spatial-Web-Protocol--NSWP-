@@ -209,7 +209,7 @@ try {
       const t = window.__nswpTest;
       return t.state["forge-ready"] && t.state.forge?.overview && t.state.xr === "presenting" &&
         t.console.describe().section === "forge" && t.console.describe().open &&
-        t.controls.view().sections.some(s => s.items.some(i => i.id === "fg-test-stress640"));
+        t.controls.view().sections.some(s => s.id === "forge" && s.items.length > 5);
     });
     const urls = terrain.requests;
     check("one versioned recovery worker, persistent=" + persistent, opened.opened &&
@@ -229,7 +229,11 @@ try {
         v.ev(() => window.__nswpTest.controls.run("forge-retry"))]);
     }
     check("immersive table and wrist after " + (persistent ? "manual" : "automatic") + " retry",
-      !!await v.until(ready, 15000), v.errors);
+      !!await v.until(ready, 15000), await v.ev(() => {
+        const t = window.__nswpTest, m = t.console.describe();
+        return { ready: t.state["forge-ready"], overview: t.state.forge?.overview, xr: t.state.xr, section: m.section, open: m.open,
+          rows: t.controls.view().sections.find(s => s.id === "forge")?.items.length, error: t.state["forge-error"] };
+      }));
     check("no page errors during recovery, persistent=" + persistent, !v.errors.length, v.errors);
     await v.ctx.close();
   }

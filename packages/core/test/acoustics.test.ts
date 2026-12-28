@@ -1,7 +1,7 @@
 // A world's acoustics (core acoustics.ts): what world.json may say, held to its bounds, and the room's made answer to
 // a clap measured as a room's echo is measured (Schroeder's backward integration), so its decay is the one it says.
 import { describe, expect, it } from "vitest";
-import { acousticsProblems, cleanAcoustics, IMPULSE_MOST_SECONDS, measuredDecay, REVERB_LIMITS, roomImpulse } from "../src/index.js";
+import { acousticsProblems, cleanAcoustics, IMPULSE_MOST_SECONDS, measuredDecay, REVERB_LIMITS, roomImpulse, roomImpulseFor } from "../src/index.js";
 
 const RATE = 48_000;
 
@@ -49,6 +49,9 @@ describe("the room's made answer to a clap", () => {
     for (let i = pre; i < pre + 1000; i++) if (left[i] === right[i]) same++;
     expect(same).toBeLessThan(10);
     const [again] = roomImpulse(RATE, { decay: 2, predelay: 0.05, tone: 5000 });
+    // One ear at a time, for a start made in pieces: the same two.
+    expect(roomImpulseFor(0, RATE, { decay: 2, predelay: 0.05, tone: 5000 })).toEqual(left);
+    expect(roomImpulseFor(1, RATE, { decay: 2, predelay: 0.05, tone: 5000 })).toEqual(right);
     expect(again).toEqual(left);
   });
 

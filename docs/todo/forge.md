@@ -4,6 +4,19 @@
 
 The first end-to-end target remains the [two-district walk](../plans/forge-districts-and-buildings.md#first-playable-test). The checks below distinguish local milestones from the longer integration goals.
 
+## Where it stands, 26 December 2026, evening
+
+Sculpting and saving come first. Live: build 547a7d51 (main eb7c852a).
+
+| Piece | Branch and head | Checked | Next |
+|---|---|---|---|
+| Ground made ready under a resting brush | `claude/forge-ahead-join` 312c225f | Reviewed. In woods on the desktop, together with the plants piece, the first ground comes after 137 ms instead of 203 and a stroke is finished 9 % sooner. Alone it finishes 11 % later. | Goes live only together with the plants piece, once the comparison below holds |
+| Plain hills on low maps | `claude/forge-low-hills` 662679d7 | Reviewed. Pictures and speed open: the first map had hardly any plain hills. | Stays if strokes finish sooner on a map that has them |
+| All of it together | `claude/forge-all-together` 9ec1300c | Types pass | Comparison with the live build |
+| Saving each change by itself, writing half | `claude/forge-streamed-writer`, switched off | a58bf7a0: strokes in the order they were made. Written, not run | Its tests, then the writer on the device |
+
+Open: the picture stands still for about 0.1 s after a long line on maps with plants and water. The cause isn't found yet.
+
 ## Release and headset checks
 
 BitPortal Agents reads open checkboxes from this file through the NSWP backlog importer. Update the checklist alongside each change. Record the release separately from hardware verification. An import produces proposals and does not close existing relay items.
@@ -16,6 +29,12 @@ BitPortal Agents reads open checkboxes from this file through the NSWP backlog i
 - [x] Deploy the Forge water and menu guide fix after release approval. Verify the build stamp and asset readback. Live on 2026-12-21 as build f464c5e7 (main 358ab1c3). The build stamp, app, workers, maps and manifest matched the build, and the eight door events and seven posts read back.
 - [x] Deploy the Quest tests menu. Live on 2026-12-22 as build 997c48bb (main 741f856b). All 234 served files matched the build, three presses start the speed test, and the world list, Woodland and Bellwater 640 m open. The way back is build 0801d858. Not yet tried on a Quest.
 - [x] Deploy the faster ground under the brush ([Forge #2093](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2093)). Live on 2026-12-22 as build 94c78a67 (main 1c3f471d). All 234 served files matched the build, and the front page, world list, Woodland, Bellwater 640 m and Lantern Tarn open. The way back is build 997c48bb. Not yet tried on a Quest.
+- [x] Finish large and long strokes sooner, and keep the drawn ground when the hand lets go of a brush ([Forge #2600](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2600), [#2602](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2602), [#2604](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2604)). Live on 2026-12-26 as build 472e96f1 (main 528732a5). Seven live files matched the build and the front page opened without errors. The way back is build 31dfb14c. Not yet tried on a Quest.
+- [x] Show clearly which world is on screen, which one is being saved and where it is kept ([Forge #2608](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2608)). Live on 2026-12-26 as build 3fe25796 (main 121f0d82). The way back was build 472e96f1. Not yet tried on a Quest.
+- [x] After a stroke, read only the plants and the shore it reached ([Forge #2612](https://github.com/PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-/pull/2612)). Live on 2026-12-26 as build 547a7d51 (main eb7c852a). On the desktop a stroke in woods is finished 26 % sooner when short and 8 % when long, across a river 6 % and 17 %. No browser trial covers a stroke by somebody else that arrives beside one's own. The way back is build 3fe25796. Not yet tried on a Quest.
+- [x] Implement [surface sculpting](../backlog/forge-smooth-the-skin.md) for caves, walls, ceilings and overhangs on the review branch. Keep earlier strokes unchanged.
+- [ ] Verify the surface brushes in a live editor on desktop and Quest 3S, including long strokes, dense maps and shared saves. Coordinate the format 31 reader before release.
+- [ ] Reach the sculpting goal: the ground follows within 50 ms while the brush moves and is finished within 300 ms after letting go, for every tool and size, on the laptop and on a Quest. Next pieces: ground made ready under a resting brush, and plain hills on low maps.
 - [ ] Stop planting the whole of Lantern Tarn again after each stroke, which holds the picture for about half a second on letting go. Built and measured on `claude/forge-plants-stay`: 661 ms became 158 ms on the laptop. To be merged and deployed on kit 0.173.1.
 - [ ] Give a published world that loads in pieces the same quick path after a stroke. Built and measured on `claude/forge-pieces-plant`: the longest frame on letting go went from 785 to 64 ms on Lantern Tarn in pieces, on the laptop. The first stroke after new land arrives still plants everything.
 - [ ] Check Forge editing on a physical Quest 3S over ocean, pond and waterfall surfaces. Aim at a menu edge, through the empty centre, at the keyboard and back at the ground. Verify hand visibility, brush clipping, both wrists, menu closure and Explore mode. Steps for the owner: [Quest check 111](../owner-quest-checks.md#111-the-forge-over-water-brush-hands-and-the-menus-guide-lines-five-minutes-live-since-2026-12-21-forge-build-f464c5e7).
@@ -86,6 +105,15 @@ Moved forward by the owner and being finished first, before the light kit and th
 
 ## Plants, scatter and models
 
+- [x] [Plant library preview](../../sites/forge/tree-gen.md) with reusable designs, individual plants, woodland mixes and worker-built mesh and card LOD.
+- [x] [Unified Plant menu](../backlog/forge-plant-library.md) in the authoring preview. Browse pictures, save mixed forests, edit one or many plants and control season and wind on desktop and wrist.
+- [ ] Check cold and warm panel interactions, hand targeting, Fern Falls at 72 Hz on Quest 3S, and matched sculpt strokes on the integration build.
+- [x] [Fern Falls](../../sites/forge/examples/fern-falls.json) and [reusable mix](../../sites/forge/examples/fern-falls.wood.json), local design suggestions, branch sketches, surface paint, PNG and GLB exports, view priority, close plant detail and the device-local [mid-range detail setting](../../sites/forge/tree-gen.md#compare-the-middle-tier) in the preview build.
+- [x] Fern Falls startup pictures and [desktop comparison](../../sites/forge/tree-gen.md#compare-the-middle-tier) with mid-range vegetation on and off. Verify a delayed worker without drawing generic canopies.
+- [ ] [One large plant menu](../backlog/forge-plants-one-menu.md) for all plants and forests, without a second tree system beside it.
+- [ ] [Handles, rocks, water and grass](../backlog/forge-landscape-wishes.md): review the handles, then measure the preview on a Quest 3S.
+- [ ] [Plant library release checks](../backlog/forge-tree-gen-studio.md) with shared format 25 review, reader rollout, desktop stroke comparison, Quest 3S and BitBrowser measurements, then authoring rollout.
+
 Beside the numbered order, by the owner's word of 22 December 2026. The steps are in [plants, scatter and models](../backlog/forge-vegetation-and-models.md).
 
 - [x] One table of plants that everything reads. Saved worlds look exactly the same.
@@ -104,7 +132,7 @@ Beside the numbered order, by the owner's word of 22 December 2026. The steps ar
 Beside the numbered order, asked by the owner on 22 December 2026. The steps are in [agents build in the Forge](../backlog/forge-agents-build-too.md) and [mesh modelling](../backlog/forge-mesh-modelling.md).
 
 - [ ] One list of commands that buttons, shared editing and agents all use, with pictures and costs to look at, and a local MCP over it.
-- [ ] Bring in a mesh: GLB first, then 3MF and STL. Try one Blender script and one of Claude's 3D Builds. A newer version keeps materials and edits.
+- [ ] Bring in a mesh (moved up by the owner on 26 December: next after world saves, Claude building and faster sculpting): GLB first, then 3MF and STL. Try one Blender script and one of Claude's 3D Builds. A newer version keeps materials and edits.
 - [ ] Studio views: a cut through the mesh, see-through and wireframe, at a desk and in VR.
 - [ ] Lighter versions of studio and imported meshes made by the engine, with no work for the maker.
 - [ ] An agent as a builder in a shared map, then in an open studio model.
@@ -118,6 +146,10 @@ The owner's order of 22 December 2026 is in the [delivery map](../plans/forge-st
 - [ ] Light kit: spotlights, projected and masked light, lights pinned to objects and characters, and light groups. Show the light budget while building, and preview the cheaper version a Quest takes.
 - [ ] During the light kit: measure one PBR wall under several lights on Quest 3S against today's material. Then add [PBR to the layer editor](../backlog/forge-pbr-materials.md), beside today's materials. No node is ever needed.
 - [ ] After the [water](../backlog/forge-water.md): shadow types (none, soft blob, still, moving) and window rays.
+- [ ] Rooms with depth, then true reflections for each room: [the plan](../backlog/forge-rooms-light-and-reflections.md).
+- [ ] More detail close to the player, in materials, shadows and shapes: [the plan](../backlog/forge-close-up-detail.md).
+- [ ] The community store, and the first models made in the Studio for our test rooms: [the plan](../backlog/forge-asset-store.md).
+- [ ] Materials, sky, and agents that build and script, each in a session of its own: [who builds what, and what comes later](../backlog/forge-engine-features.md).
 - [ ] Global illumination in normal play, with moving shadows changing the bounced light.
 - [ ] Real fog volumes lit by global illumination. Try one small room on Quest 3S first.
 - [x] Add [probe inspection](../plans/forge-lighting-probes.md#preview--lighting), spacing and validity overlays, direct and bounce previews and a bounded worker solve for one diffuse bounce.

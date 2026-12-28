@@ -6,7 +6,9 @@ import { Parts } from "./studio-mesh.js";
 import type { Model } from "./studio-model.js";
 
 import { assetId } from "./studio-assets.js";
-export async function prepareModel(model: Model) {
+import { fileName } from "./studio-names.js";
+
+export async function prepareModel(model: Model, name: string) {
   const parts = new Parts();
   parts.draw(model);
   const object = parts.compact();
@@ -14,7 +16,8 @@ export async function prepareModel(model: Model) {
     const binary = await new GLTFExporter().parseAsync(object, { binary: true });
     if (!(binary instanceof ArrayBuffer)) throw Error("GLB export failed.");
     const made = makeItem(new Uint8Array(binary), {
-      title: "Woodland lantern",
+      title: name,
+      // The address goes by the shape alone, so a thing published before is renamed, not doubled.
       d: (model.grip ? "carry-" : "lantern-") + assetId(model).slice(0, 32),
       kind: model.grip ? "held" : "placed",
     });
@@ -34,14 +37,14 @@ export async function prepareModel(model: Model) {
     parts.dispose();
   }
 }
-export async function exportModel(model: Model) {
-  const made = await prepareModel(model);
+export async function exportModel(model: Model, name: string) {
+  const made = await prepareModel(model, name || "Studio model");
   const binary = made.files.model.bytes;
   // Local download only. No account, publication, or room changes.
   const url = URL.createObjectURL(new Blob([binary.slice()], { type: "model/gltf-binary" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "woodland-lantern.glb";
+  a.download = fileName(name);
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return made.count.triangles + " triangles · " + made.count.meshes + " meshes · " + binary.byteLength + " bytes";

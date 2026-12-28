@@ -135,13 +135,14 @@ world's address.
 ## In code
 
 ```ts
-import { createScores, addScoreControls, worldSigner } from "nswp-sdk/three";
+import { createScores, addScoreControls, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const scores = createScores({
   world: "37300:<publisher>:arcade",
   worldUrl: location.origin,
   boards: [{ id: "lantern-run", title: "Lantern Run", order: "low", format: "time" }],
   hand: { pubkey: () => worldSigner().pubkey, sign: (w, b, s) => worldSigner().score(w, b, s) },
+  publish: worldPublish(),
 });
 scores.record("lantern-run", 42_500);                  // a run ended: kept if it is their best
 addScoreControls(controls, { scores, signedIn: () => worldSigner().state === "unlocked" });

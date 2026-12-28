@@ -20,6 +20,8 @@ export const NEAR_WAIT_MS = 5000, NEAR_LOOK_MS = 500;
 export const AWAY_MS = 30 * 60_000;
 /** Something else changed the layout in the meantime: work it out again. */
 export const CHANGED = "The world changed meanwhile.";
+/** The person pressed Stop before it stood. */
+export const STOPPED = "The person pressed Stop. Nothing of this was changed. Send it again once it goes on.";
 export const STEP_BACK = "Step back a little, please.";
 /** The lists a builder's commands change. Another change goes the usual way, at once. */
 const lists = new Set(["blocks", "joints", "lights", "plants", "signs", "models", "decals"]);
@@ -66,8 +68,16 @@ export class Landing<M = unknown> {
   private ended = false;
   /** Off for a test: nothing of what it builds goes to the device. */
   keeps = true;
+  /** The person's own press takes something back: it is their own step, wherever they stand and whatever they hold. */
+  firm = false;
   private line: Promise<unknown> = Promise.resolve();
   private stops = 0;
+  /** The person has pressed Stop: what doesn't stand yet is dropped, and nothing begins until they let it go on. */
+  private halted = false;
+  halt(on: boolean) {
+    this.halted = on;
+    if (on) this.stops++;
+  }
   constructor(private site: Site<M>, private make = () => new Worker(new URL("./release-worker.js", document.baseURI), { type: "module" })) {}
   /** The worker ends, and what is still being prepared is dropped. */
   end() {
@@ -125,7 +135,7 @@ export class Landing<M = unknown> {
   /** Puts a layout in place. Words when it can't be; `false` when it has to go the usual way. `branch`: a new step of Undo. */
   land(next: Studio, branch: boolean): Promise<string | false | undefined> {
     // It was made from the world as it is at this moment, also when it has to wait.
-    const stops = this.stops, was = this.site.recipe().studio, one = this.line.then(() => (stops === this.stops ? this.place(next, branch, was) : CHANGED));
+    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops || firm ? this.place(next, branch, was, firm) : this.halted ? STOPPED : CHANGED));
     this.line = one.catch(() => {});
     return one;
   }
@@ -148,8 +158,9 @@ export class Landing<M = unknown> {
       while (!site.hold(true)) { await stage.flush(); if (this.ended) return "The builder has left."; }
       for (let again = 0; again < 5; again++) {
         const from = site.recipe();
+        if (!firm && this.halted) return STOPPED;
         if (from.studio !== was || (!firm && stops !== this.stops)) return CHANGED;
-        const valid = () => !this.ended && (firm || stops === this.stops) && site.recipe() === from && stage.idle < AWAY_MS;
+        const valid = () => !this.ended && (firm || (!this.halted && stops === this.stops)) && site.recipe() === from && stage.idle < AWAY_MS;
         const a = await this.ask<Landed>(next);
         if (a.why) return a.why;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
@@ -199,7 +210,7 @@ export class Landing<M = unknown> {
         made = undefined;
         if (this.ended || stage.idle >= AWAY_MS) break;
       }
-      return this.ended ? "The builder has left." : stage.idle >= AWAY_MS ? "The person was away for too long. Nothing was changed." : "The person is busy just there. Send it again later.";
+      return this.ended ? "The builder has left." : !firm && this.halted ? STOPPED : stage.idle >= AWAY_MS ? "The person was away for too long. Nothing was changed." : "The person is busy just there. Send it again later.";
     } finally {
       if (made) site.drop(made);
       this.show?.clear();

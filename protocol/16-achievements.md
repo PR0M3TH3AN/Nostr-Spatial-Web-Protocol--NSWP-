@@ -116,13 +116,14 @@ knows, counted only where the mark is that world's address.
 ## In code
 
 ```ts
-import { createAchievements, addAchievementControls, worldSigner } from "nswp-sdk/three";
+import { createAchievements, addAchievementControls, worldPublish, worldSigner } from "nswp-sdk/three";
 
 const achievements = createAchievements({
   world: "37300:<publisher>:arcade",
   worldUrl: location.origin,
   list: [{ id: "all-twelve", title: "All twelve", about: "Catch every lantern in one run" }],
   hand: { pubkey: () => worldSigner().pubkey, sign: (w, id, title) => worldSigner().achieve(w, id, title) },
+  publish: worldPublish(),
 });
 achievements.earn("all-twelve");                       // they just did it: kept on the device
 addAchievementControls(controls, { achievements, signedIn: () => worldSigner().state === "unlocked" });

@@ -3,6 +3,7 @@ import { Group, Quaternion, Vector3 } from "three";
 import { expect, it, vi } from "vitest";
 import { Forge } from "../src/forge.js";
 import { HandButtons } from "../src/hand-buttons.js";
+import { LatePress } from "../src/late-press.js";
 
 /** Forge's own headset frame with one right controller, on a map being sculpted. */
 function headset(handedness = "right", more: object = {}) {
@@ -18,7 +19,7 @@ function headset(handedness = "right", more: object = {}) {
     kit: { head: new Vector3(), controls: { theme: { motion: 1 } } }, view: { active: false, reset() {}, stopArrival() {} }, wrist: {}, blockout: {}, pen: { enabled: false }, elevation: {}, spherical: true, canUndo: true,
     displays: { offer: () => undefined, inputs: {} }, handButtons: new HandButtons({} as never),
     aimOrigin: new Vector3(), aimRotation: new Quaternion(), aimDirection: new Vector3(), grips: [new Vector3(), new Vector3()], thumb: new Vector3(),
-    repeatSize: [0, 0], triggerWas: [false, false], upper: [false, false], hit: () => new Vector3(), ...more,
+    repeatSize: [0, 0], triggerWas: [false, false], late: new LatePress(), upper: [false, false], hit: () => new Vector3(), ...more,
   };
   const forge = Object.create(Forge.prototype) as Forge;
   for (const [k, value] of Object.entries(own)) Object.defineProperty(forge, k, { value, writable: true, configurable: true });
@@ -91,4 +92,53 @@ it("does on a press what the name beside the button says", () => {
 
 it("reads no controller past the kit's rule", () => {
   expect(readFileSync(new URL("../src/forge.ts", import.meta.url), "utf8")).not.toMatch(/gamepad/);
+});
+
+/** The map on the table, a hand that points where `on` says, and what stands in the way. */
+function besideTheMap(more: object = {}) {
+  const now = { on: undefined as Vector3 | undefined, menu: false, grab: false }, refuse = vi.fn();
+  const h = headset("right", { refuse, brush: {}, hit: () => now.on ?? null, view: { active: true, landing: false, reset() {}, stopArrival() {}, settle() {}, grab: () => now.grab }, grip: () => null, note() {},
+    kit: { head: new Vector3(), controls: { theme: { motion: 1 } }, editorRayBlocked: () => now.menu }, ...more });
+  h.frame(); h.press(0, true); h.frame();
+  return { ...h, now, refuse, begun: () => h.f.begin.mock.calls.map(([at]) => at) };
+}
+
+it("begins the line where the ray first lands on the map, not where the press was", () => {
+  const h = besideTheMap(), first = new Vector3(4, 0, -20);
+  expect([h.begun().length, h.refuse.mock.calls.length]).toEqual([0, 0]);
+  h.now.on = first; h.frame();
+  h.now.on = new Vector3(5, 0, -18); h.frame();
+  expect(h.begun()).toEqual([first]);
+  expect([h.f.extend.mock.calls.length, h.refuse.mock.calls.length]).toEqual([1, 0]);
+});
+
+it("doesn't try again by itself when that start is refused", () => {
+  const h = besideTheMap();
+  h.f.begin.mockImplementation(() => {});
+  h.now.on = new Vector3(); h.frame(); h.frame(); h.frame();
+  expect([h.begun().length, h.refuse.mock.calls.length]).toEqual([1, 0]);
+});
+
+it("says once that it missed the map when it is let go there", () => {
+  const h = besideTheMap();
+  h.press(0, false); h.frame(); h.frame();
+  expect([h.begun().length, h.refuse.mock.calls.length]).toEqual([0, 1]);
+});
+
+it("is no line once it crossed a menu, or the map was grabbed", () => {
+  for (const way of ["menu", "grab"] as const) {
+    const h = besideTheMap();
+    h.now[way] = true; h.frame(); h.now[way] = false;
+    h.now.on = new Vector3(); h.frame(); h.frame();
+    expect([way, h.begun().length, h.refuse.mock.calls.length]).toEqual([way, 0, 0]);
+  }
+});
+
+it("refuses at once on foot, and with what one press puts down", () => {
+  for (const more of [{ view: { active: false, reset() {}, stopArrival() {} } }, { blockout: { tool: "sign" } }]) {
+    const h = besideTheMap(more);
+    expect(h.refuse.mock.calls.length).toBe(1);
+    h.now.on = new Vector3(); h.frame();
+    expect(h.begun().length).toBe(0);
+  }
 });

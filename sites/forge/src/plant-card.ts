@@ -7,7 +7,7 @@ export const heights = [6, 36, 68, 90] as const;
 export const turnsAt = (row: number) => (heights[row] === 90 ? 1 : sides);
 /** A grown plant as plain lists, so a worker can take its pictures. */
 export type Shape = { position: ArrayLike<number>; color: ArrayLike<number>; uv?: ArrayLike<number>; index: ArrayLike<number> };
-export type Leaf = { data: ArrayLike<number>; width: number; height: number; cut: number };
+export type Leaf = { data: ArrayLike<number>; width: number; height: number; cut: number; treeAtlas?: boolean };
 export type Card = { data: Uint8Array; tile: number; above: number; width: number; height: number; centre: [number, number, number]; radius: number;
   /** For each height, the part of the plant's ball any of its sides fills: left, bottom, right and top, from -1 to 1. */
   boxes: [number, number, number, number][];
@@ -19,7 +19,15 @@ export type Card = { data: Uint8Array; tile: number; above: number; width: numbe
 /** How bright the underside of a leaf is beside its top, how fast it darkens on the way there, and how light the whole plant is. */
 export type Shade = { under: number; fall: number; light?: number };
 const srgb = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055);
-// Bark repeats up a trunk.
+// Tree Gen albedo is sRGB. Keep dark values in float linear space until
+// encoding the final texture, just as the near material does in WebGL.
+const linear = Float32Array.from({length:256},(_,i)=>{
+  const c=i/255;
+  return c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+});
+// A thin branch may cover only one of four subpixels. Give those edges
+// enough opacity to survive bilinear filtering and the first mip levels.
+const cutoutCoverage=[0,144,188,226,255];
 const along = (v: number) => (v > 1 ? v % 1 : v);
 /** Someone on foot sees the lowest row, and from close by. So a sharp picture is sharp there, and the two rows from above are plainer. */
 export const tileAt = (tile: number, row: number, above = 128) => (row ? Math.min(tile, above) : tile);
@@ -54,14 +62,14 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
       }
       depth.fill(-Infinity);
       for (let t = 0; t < index.length; t += 3) {
-        const i = index[t], j = index[t + 1], k = index[t + 2], wood = color[i * 3] > color[i * 3 + 1];
+        const i = index[t], j = index[t + 1], k = index[t + 2], wood = leaf?.treeAtlas && uv ? uv[i * 2 + 1] >= 0 : color[i * 3] > color[i * 3 + 1];
         if (crown && wood) continue;
         const area = (x[j] - x[i]) * (y[k] - y[i]) - (x[k] - x[i]) * (y[j] - y[i]);
         if (Math.abs(area) < 1e-6) continue;
         const u0 = Math.max(0, Math.ceil(Math.min(x[i], x[j], x[k]) - 0.5)), u1 = Math.min(fine - 1, Math.floor(Math.max(x[i], x[j], x[k]) - 0.5));
         const v0 = Math.max(0, Math.ceil(Math.min(y[i], y[j], y[k]) - 0.5)), v1 = Math.min(fine - 1, Math.floor(Math.max(y[i], y[j], y[k]) - 0.5));
         // The side of a leaf that is seen from here. Undersides are dark on the near plant, so they are dark here too.
-        // Wood is redder than it is green, and it stands: its sides are as light as the near trunk's.
+        // A painted trunk or autumn leaf can be any colour. Tree Gen uses the UV sign instead.
         const ax = p[j * 3] - p[i * 3], ay = p[j * 3 + 1] - p[i * 3 + 1], az = p[j * 3 + 2] - p[i * 3 + 2], bx = p[k * 3] - p[i * 3], by = p[k * 3 + 1] - p[i * 3 + 1], bz = p[k * 3 + 2] - p[i * 3 + 2];
         const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, long = Math.hypot(nx, ny, nz) || 1;
         const lift = ((nx * out[0] + ny * out[1] + nz * out[2] < 0 ? -ny : ny) / long) * 0.5 + 0.5, shade = wood ? 0.8 + 0.2 * lift : under + (1 - under) * lift ** fall;
@@ -77,11 +85,19 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
             if (d <= depth[at]) continue;
             let light = shade * gain;
             if (leaf && uv) {
-              const s = Math.min(leaf.width - 1, Math.max(0, Math.floor((a * uv[i * 2] + b * uv[j * 2] + c * uv[k * 2]) * leaf.width)));
-              const r = Math.min(leaf.height - 1, Math.max(0, Math.floor(along(a * uv[i * 2 + 1] + b * uv[j * 2 + 1] + c * uv[k * 2 + 1]) * leaf.height)));
+              let tu=a*uv[i*2]+b*uv[j*2]+c*uv[k*2];
+              let tv=a*uv[i*2+1]+b*uv[j*2+1]+c*uv[k*2+1];
+              if(leaf.treeAtlas){
+                // Interpolate before repeating bark in both directions.
+                // Leaves stay in the second half even at a zero coordinate.
+                if(wood){tu-=Math.floor(tu);tv=(tv-Math.floor(tv))*.5;}
+                else tv=.5+.5*Math.max(0,Math.min(1,-.001-tv));
+              }else tv=along(tv);
+              const s = Math.min(leaf.width - 1, Math.max(0, Math.floor(tu*leaf.width)));
+              const r = Math.min(leaf.height - 1, Math.max(0, Math.floor(tv*leaf.height)));
               const q = (s + r * leaf.width) * 4;
               if (leaf.data[q + 3] < cut) continue;
-              for (let n = 0; n < 3; n++) tint[n] = leaf.data[q + n] / 255;
+              for (let n = 0; n < 3; n++) tint[n] = leaf.treeAtlas ? linear[leaf.data[q+n]] : leaf.data[q+n]/255;
             }
             depth[at] = d;
             for (let n = 0; n < 3; n++) rgb[at * 3 + n] = light * tint[n] * (a * color[i * 3 + n] + b * color[j * 3 + n] + c * color[k * 3 + n]);
@@ -111,7 +127,7 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
       for (let v = 0; v < tile; v++) for (let u = 0; u < tile; u++) {
         const q = u + v * tile, to4 = (side * tile + u + v * width) * 4;
         for (let n = 0; n < 3; n++) data[to4 + n] = Math.round(srgb(shades[q * 3 + n]));
-        data[to4 + 3] = Math.round(sum[q * 4 + 3] * 63.75);
+        data[to4 + 3] = leaf?.treeAtlas ? cutoutCoverage[sum[q*4+3]] : Math.round(sum[q * 4 + 3] * 63.75);
       }
     }
     // Empty points cost a headset as much as full ones, in drawing and in memory. So only the part the plant fills is kept.

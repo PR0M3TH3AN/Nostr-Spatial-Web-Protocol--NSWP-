@@ -12,6 +12,8 @@
   chat like this one."
 - **Asked:** 2026-12-24, by the owner, about a comment sent from the Forge: "where did this comment go in bitportal agents? Should i not be able
   to select the session i want to send it to?"
+- **Asked:** 2026-12-26, by the owner: "And we make sure that building and sending comments to and from Codex will also work in Forge and
+  Bitportal, as well as it does in Claude." See "Codex as well as Claude" below.
 - **State (2026-12-24):** live in the kit's worlds (kit 0.181.0) and in BitAgents. See "What works today" below.
 - **Related:** [all-my-agents-in-bitportal](all-my-agents-in-bitportal.md),
   [agents-in-world-workspace](agents-in-world-workspace.md),
@@ -85,3 +87,17 @@ Quest. Later: the agent's answer at the spot, and sending one comment to a secon
 Found live in the Forge: in a browser whose store for the site is full, a comment can't be saved, and the person learned it
 only after they had said it. The Forge clears its own old copies. In the kit, for every world: the sheet says it as soon as
 the pen is out, "Save for later" leaves the words on the sheet with the reason, and "Send to an agent" needs no saving.
+
+## Codex as well as Claude (asked 2026-12-26)
+
+The person sees the same, whoever answers.
+
+- **Comments:** a Codex chat can be chosen today and gets the comment as any message. That is read in the code, not yet tried with a real
+  Codex. To try, from the Forge and from a world in BitPortal: while it is idle, in the middle of its work, open in ChatGPT, and out of
+  allowance. Each time the person sees that it was sent, what it waits for, that it was heard, and the answer.
+- **Building:** only Claude can be started for it today. A Codex for it may have the two tools of the world and nothing else: no files, no
+  programs, no web, none of its owner's settings, and the same hour and the same Stop. Whether Codex can be started that closed is to be
+  proven first. If it can't, it isn't offered, and the owner hears why.
+- **Choosing:** where both are on a computer, the person chooses who builds, and the last choice is remembered. The words name the one
+  that was chosen. Half a page first.
+- **Order:** Claude's building opens first, Codex follows. The BitAgents session leads, with the Forge and the kit.

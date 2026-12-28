@@ -101,7 +101,8 @@ void startWorld({
   welcome: [-3.6, 2.6, 20.5],
   // The hall built with the kit cut in two there too (HALL_CUT).
   cutAcross: HALL_CUT,
-  build(kit) {
+  // In pieces, with a frame of the stars between, where someone waits behind them in a headset (`kit.pause`).
+  async build(kit) {
     const hall = kit.builder;
     // Everything that glows in a colour of its own (glass, tubes, stars, marks): one mesh, lit by nothing, and drawn
     // a second time upside down under the floor as its reflection.
@@ -196,6 +197,7 @@ void startWorld({
     for (const z of [HALL.z, -HALL.z]) hall.tri([-HALL.x, HALL.wall, z], [HALL.x, HALL.wall, z], [0, HALL.ridge, z], { shade: 0.45 }, [0, 0, -Math.sign(z)]);
     for (const side of [-1, 1]) hall.quad([side * HALL.x, HALL.wall, HALL.z], [side * HALL.x, HALL.wall, -HALL.z], [0, HALL.ridge, -HALL.z], [0, HALL.ridge, HALL.z], { shade: 0.3 }, [-side, -1, 0]);
 
+    await kit.pause();
     // ---- The trees: a trunk with four tubes of light, a boss where it splits, and four branches turned by the
     // golden angle from the tree before. One level of branching here; the rule takes more.
     const trees: [number, number][] = [];
@@ -253,6 +255,7 @@ void startWorld({
         }
       }
     });
+    await kit.pause();
     // ---- The vault's ribs: a line of light along the ridge, an arch over every column and every window, and
     // between them a net of crossing ribs, as a leaf's veins cross between its midrib and its edge.
     const under = (x: number, z: number): V3 => [x, vault(x) - 0.07, z];
@@ -285,6 +288,7 @@ void startWorld({
       }
     }
 
+    await kit.pause();
     // ---- The floor is the kit's own lit ground. Down the nave, two lines of light to the stage.
     // Down the nave, a carpet of circuit inlaid in it: two rails and a spine, and from the spine traces that leave by
     // turns to one side and the other, each running out at a slant, along, and out again to a pad, and each bearing a
@@ -309,6 +313,7 @@ void startWorld({
       trace(p2, p4, 0.02, 0.55);
       pad(p4, 0.045);
     }
+    await kit.pause();
     // From them a vein runs to each tree's foot, and smaller veins leave each of those, as in a leaf.
     for (const [x, z] of trees) {
       const s2 = Math.sign(x);
@@ -327,6 +332,7 @@ void startWorld({
       hall.quad([px - c, 0.012, pz], [px, 0.012, pz - c], [px + c, 0.012, pz], [px, 0.012, pz + c], { glow: 0.35 + 0.6 * (1 - k) }, [0, 1, 0]);
     }
 
+    await kit.pause();
     // ---- The front: four risers for a choir, an orchestra's ground before them, a conductor's stand, places marked.
     // Laid out to the agents session's stage format (rows with how far back and how high, +z toward the audience);
     // no performers stand here yet.
@@ -437,6 +443,7 @@ void startWorld({
 
     // ---- The pews: eleven rows either side of a middle aisle, facing the stage.
     const seats: [number, number][] = [];
+    await kit.pause();
     for (let r = 0; r < PEWS.rows; r++) {
       const z = PEWS.first - r * PEWS.apart;
       for (const side of [-1, 1]) {
@@ -463,6 +470,7 @@ void startWorld({
     const field = new THREE.Color(0x1b2436);
     for (const [x0, x1, z0, z1] of [[-140, -HALL.x - 0.3, -140, 140], [HALL.x + 0.3, 140, -140, 140], [-HALL.x - 0.3, HALL.x + 0.3, -140, -HALL.z - 0.3], [-HALL.x - 0.3, HALL.x + 0.3, HALL.z + 0.3, 140]] as const)
       unmirrored.quad([x0, 0.01, z0], [x0, 0.01, z1], [x1, 0.01, z1], [x1, 0.01, z0], { color: field }, [0, 1, 0]);
+    await kit.pause();
     // A tall fir close beyond each clear bay, a smaller one further off beyond the others: [x, z, how tall].
     const firs: [number, number, number][] = BAYS.flatMap((z, bay) => ([-1, 1] as const).map((s2) => (GLASS[bay] === "clear" ? [s2 * 20, z, 1.5] : [s2 * (22 + (bay % 2) * 1.5), z + (bay % 2 ? 1.2 : -1.2), 0.9]) as [number, number, number]));
     const bulbs = [0xff3b3b, 0xffd166, CYAN, 0xffffff];
@@ -478,6 +486,7 @@ void startWorld({
       }
       unmirrored.lathe([[0.0005, -0.3], [0.27, 0], [0.0005, 0.3]], [x, 7.25 * tall, z], 4, () => ({ color: 0xffe08a }));
     });
+    await kit.pause();
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     // The lights and what is not mirrored share a material, so they are one mesh and one draw: the lights first, then
     // the rest. The mirror draws the same buffers only as far as the lights go (shared, so held once).
@@ -494,6 +503,7 @@ void startWorld({
     // Cut in two across the hall, each piece still the lights first: the near one, and the one beyond the line, drawn
     // only while some of it is in view. No triangle is cut; each goes whole to one piece, in its order.
     const lightTriangles = glow.getAttribute("position").count / 3;
+    await kit.pause();
     const { near, beyond, nearFirst, beyondFirst } = cutAcross(allLit, HALL_CUT, lightTriangles);
     allLit.dispose();
     glow.dispose();
@@ -535,6 +545,7 @@ void startWorld({
     kit.cullByBox(lightsBeyond!, beyond.boundingBox!);
     kit.cullByBox(mirrorBeyond!, beyond.boundingBox!);
 
+    await kit.pause();
     // ---- Light lying on things, and haze. No pass is made over the picture (a headset's frame has no room for one),
     // so the spread of each light is drawn: added light that falls away to nothing at its edge. A pool on the floor
     // under each window, a faint wash on the wall beside it, a glow behind the choir. Kept low: the hall is dark, and
@@ -587,6 +598,7 @@ void startWorld({
     const haze = drawn({ at: [...spread.at, ...veils.at], tint: [...spread.tint, ...veils.tint] }, "cathedral-spread-haze");
     pools.visible = false;
 
+    await kit.pause();
     // Snow: one cloud of points round the hall, each falling at its own pace and drifting a little, wrapped from the
     // ground back to the top. Its fall is worked out where it is drawn, so it costs the same on every device.
     const flakes = 5200;

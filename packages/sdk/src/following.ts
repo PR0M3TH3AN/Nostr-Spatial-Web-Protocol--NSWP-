@@ -16,6 +16,8 @@ import type { PersonLines } from "./person-lines.js";
 import { showsPictures } from "./picture.js";
 import { createProfiles, type Profiles } from "./profiles.js";
 import type { Controls, UiAction } from "./ui/model.js";
+import { rowHere } from "./ui/row-here.js";
+import type { RowHandle } from "./ui/row-now.js";
 import { guestHere, signInFirst, signInHere } from "./ui/sign-in-here.js";
 
 /** What follows and unfollows someone for the visitor (three.ts gives a world's; a visitor's own client gives its own). */
@@ -50,10 +52,13 @@ export interface Following {
   refresh(): void;
   /** Put someone at the head of the tab, as choosing them in the list does. */
   choose(pubkey: string): void;
-  /** Follow or unfollow someone, asking the visitor first where this place hasn't been let. Says what happened. */
-  press(pubkey: string, name: string, adding: boolean): void;
+  /** Follow or unfollow someone, asking the visitor first where this place hasn't been let. The row they pressed says how it stands and what happened, as long as it is `still` about that person. */
+  press(pubkey: string, name: string, adding: boolean, still?: () => boolean): void;
   profiles: Profiles;
 }
+
+/** They signed in, and said no to this part there. */
+const FOLLOW_NOT_LET = "This place may not change who you follow, so nothing was changed. Follow asks you again.";
 
 /** How many people are listed before "Show more". */
 const PAGE = 24;
@@ -79,28 +84,42 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
   let wasMe: string | null = null;
   /** Their list has been looked for once for this person: it isn't looked for again on every drawing. */
   let looked = false;
+  /** The look that is under way, if one is: only its own answer ends it. */
+  let looking: object | null = null;
   const nameOf = (pubkey: string) => profiles.get(pubkey)?.name || shortNpub(pubkey);
   const say = (text: string) => controls.say(text);
 
-  const press = (pubkey: string, name: string, adding: boolean) => {
-    const now = async () => {
+  const press = (pubkey: string, name: string, adding: boolean, still?: () => boolean, row: RowHandle = rowHere(controls, undefined, still)) => {
+    /** Returns what happened, whole. `tell` hears only what the row in sight doesn't say itself. */
+    const now = async (tell?: (left: string) => void): Promise<string> => {
+      row.working(adding ? `Following ${name}…` : `Unfollowing ${name}…`);
       const done = await (adding ? f.people.follow(pubkey, name) : f.people.unfollow(pubkey, name));
-      say(done.said);
       if (done.ok && adding) void profiles.fetch([pubkey], { fresh: true });
       refresh();
+      let left = done.said;
+      if (done.ok) left = row.done(adding ? `You follow ${name}.` : `You no longer follow ${name}.`, done.said);
+      else if (done.why === "unreachable" || done.why === "failed") left = row.failed("Nothing was changed.", () => void now(say), done.said);
+      // Signed, and it may have got there after all: looked for anew, and then the row is as it is.
+      else if (done.why === "not-sent") left = row.unknown("Look before you try again.", () => void f.people.load(true).then(refresh), done.said);
+      // They said no, or closed it, or their sign-in address didn't: which of these isn't told, so none is said of it.
+      else row.clear();
+      tell?.(left);
+      return done.said;
     };
-    if (!f.pubkey() || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.");
-    if (f.allowed()) return void now();
-    say(f.ask(() => void now()));
+    const go = (tell?: (left: string) => void): string | Promise<string> => (f.allowed() ? now(tell) : f.ask(() => void now(say)));
+    if (!f.pubkey() || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.", { more: "follows", then: (asked) => (asked && !f.allowed() ? FOLLOW_NOT_LET : go()) });
+    const said = go(say);
+    if (typeof said === "string") say(said);
   };
 
   /**
    * Follow whoever's key they typed or pasted into the row (`typed`), or, where the menu has no box to type in (a
    * headset's console), typed on the headset's keyboard or copied.
    */
-  const byKey = async (typed?: string) => {
+  const byKey = async (typed?: string): Promise<void> => {
     const me = f.pubkey();
-    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.");
+    if (!me || guestHere(controls)) return signInFirst(controls, "Sign in to follow people.", { more: "follows", then: (asked) => (asked && !f.allowed() ? FOLLOW_NOT_LET : byKey(typed)) });
+    const row = rowHere(controls, undefined, () => true);
     let text = typed ?? "";
     const keyboard = opts.presenting?.() ? (opts.keyboard?.() ?? null) : null;
     if (typed !== undefined) {
@@ -118,7 +137,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     if (key === me) return say("That is your own key.");
     chosen = key;
     await profiles.fetch([key], { fresh: true });
-    press(key, nameOf(key), true);
+    press(key, nameOf(key), true, undefined, row);
   };
 
   const refresh = () => {
@@ -130,6 +149,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
       chosen = null;
       pages = 1;
       looked = false;
+      looking = null;
     }
     const allowed = !!me && f.allowed();
     const follows = allowed ? f.people.follows() : null;
@@ -149,9 +169,9 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
           : !allowed
             ? "Who you follow is yours, and the same in every Nostr app. This place hasn't been let see to it: say so below, and your sign-in address asks you once."
             : follows === null
-              ? looked
-                ? "Who you follow couldn't be looked for just now."
-                : "Looking for who you follow."
+              ? looking
+                ? "" // its row says so
+                : "Your list couldn't be read just now."
               : follows.length === 0
                 ? "You follow nobody yet. Follow someone from their card in People, or by their key. Who you follow is public."
                 : `You follow ${follows.length === 1 ? "1 person" : `${follows.length} people`}. Select one to see who they are. It is your own Nostr follow list, and it is public.`,
@@ -182,15 +202,30 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
         icon: "check",
         tone: "primary",
         label: "Show who I follow, and let me change it here",
-        act: () => say(f.ask(() => void f.people.load().then(refresh))),
+        act: () =>
+          say(
+            f.ask(() => {
+              looked = false;
+              refresh();
+            }),
+          ),
       });
       return;
     }
     if (follows === null) {
       if (!looked) {
         looked = true;
-        void f.people.load().then(refresh);
-      } else {
+        const mine = (looking = {});
+        const over = () => {
+          if (looking === mine) looking = null;
+          refresh();
+        };
+        void f.people.load().then(over, over);
+      }
+      // A row, and not the note alone: the menu of the visitor's client shows no tab of a world's that has no row
+      // (menu-above.ts), and so left this one for another while the list was on its way.
+      if (looking) add({ id: "following-looking", kind: "line", icon: "list", label: "Getting your list…", act: () => {} });
+      else {
         add({
           id: "following-again",
           icon: "turn",
@@ -209,7 +244,7 @@ export function addFollowingControls(controls: Controls, opts: FollowingOptions)
     if (chosen) {
       const them = chosen;
       const following = follows.includes(them);
-      add({ id: "following-toggle", icon: "check", on: () => following, label: following ? `Unfollow ${nameOf(them)}` : `Follow ${nameOf(them)}`, act: () => press(them, nameOf(them), !following) });
+      add({ id: "following-toggle", icon: "check", on: () => following, label: following ? `Unfollow ${nameOf(them)}` : `Follow ${nameOf(them)}`, act: () => press(them, nameOf(them), !following, () => chosen === them) });
       add(...(opts.more?.({ pubkey: them, name: nameOf(them) }) ?? []));
     }
     // Named people first, by name; then the rest, as their list has them.

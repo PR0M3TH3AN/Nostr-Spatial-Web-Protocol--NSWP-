@@ -79,6 +79,12 @@ it("syncs an encrypted lantern across devices and refuses a stale writer",async(
   expect(next.hash).not.toBe(first.hash);
   await expect(quest.studioSave(lantern(),first.id)).rejects.toThrow(/Another draft/);
   expect(await quest.studioRead()).toEqual(next);
+  // A name alone is saved too, sealed like the rest, and the same draft again is not.
+  const named=await laptop.studioSave(model,next.id,"Reading lamp");
+  expect([named.hash,named.name,named.id===next.id]).toEqual([next.hash,"Reading lamp",false]);
+  expect(await quest.studioRead()).toEqual(named);
+  expect([...net.db.values()].every(e=>!e.content.includes("Reading lamp"))).toBe(true);
+  expect((await quest.studioSave(model,named.id,"Reading lamp")).id).toBe(named.id);
 });
 async function doc(seed = 1, previous?: Document): Promise<Document> {
   const recipe = newRecipe(seed);
@@ -317,10 +323,10 @@ it("asks the owner's own relays first, and the usual ones when some are silent o
   expect(asked.size).toBeGreaterThan(own.length);
 });
 it("says before a deletion what becomes of the door and the copies", () => {
-  expect(deleteQuestion("Mill", 3, true, "Old mill")).toBe("Delete Mill and its 3 versions? It leaves My Worlds on all your devices. You can bring it back from Deleted worlds for 30 days. Its public door “Old mill” stays open to visitors. Copies stay on your relays, and anything you published stays public.");
-  expect(deleteQuestion("Mill", 1, true, null)).not.toMatch(/door/);
-  expect(deleteQuestion("Mill", 1, true)).toMatch(/If it has a public door, that stays open/);
-  expect(deleteQuestion("Mill", 1, false)).toBe("Delete Mill? It leaves My Worlds on this device. You can bring it back from Deleted worlds.");
+  expect(deleteQuestion("Mill", true, "Old mill")).toBe("Delete Mill? It leaves My Worlds on all your devices. You can bring it back for 30 days. Its public door “Old mill” stays open to visitors.");
+  expect(deleteQuestion("Mill", true, null)).toBe("Delete Mill? It leaves My Worlds on all your devices. You can bring it back for 30 days.");
+  expect(deleteQuestion("Mill", true)).toMatch(/If it has a public door, that stays open/);
+  expect(deleteQuestion("Mill", false)).toBe("Delete Mill? It's only on this device. You can bring it back from Deleted worlds, as long as this browser keeps its data.");
 });
 it("keeps deletions beside the device's list, for older Forges too", async () => {
   const mine = device(crypto.getRandomValues(new Uint8Array(32))).library, one = await doc(1), two = await doc(2);
@@ -343,6 +349,22 @@ it("keeps deletions beside the device's list, for older Forges too", async () =>
   expect(mine.list()).toHaveLength(512);
   expect(mine.list().some((r) => r.world === one.info.world)).toBe(false);
   expect(() => mine.put({ ...two.info, root: "e".repeat(64) })).toThrow(/full/);
+});
+it("never clears a version that is nowhere else to make room, and those of a deleted world last", async () => {
+  const mine = device(crypto.getRandomValues(new Uint8Array(32))).library, aside = await doc(1), gone = await doc(2), hash = (n: number) => n.toString(16).padStart(64, "0");
+  // The oldest of all, and never sent.
+  await mine.put({ ...aside.info, date: 1 }, aside.recipe);
+  await mine.put({ ...gone.info, date: 2 }, gone.recipe);
+  for (let n = 0; n < 505; n++) await mine.put({ ...aside.info, root: hash(n), event: hash(n + 1000), date: 1000 + n });
+  for (let n = 0; n < 5; n++) await mine.put({ ...gone.info, root: hash(n + 2000), event: hash(n + 3000), date: 2000 + n });
+  await mine.mark({ world: gone.info.world, at: 9000, name: "Dunes" });
+  const has = (root: string) => mine.list().some((r) => r.root === root);
+  for (let n = 0; n < 5; n++) await mine.put({ ...aside.info, root: hash(n + 4000), date: 9000 + n });
+  expect([mine.list().length, has(aside.info.root), has(gone.info.root)]).toEqual([512, true, true]);
+  await mine.put({ ...aside.info, root: hash(5000), date: 9500 });
+  expect([mine.list().length, has(aside.info.root), has(gone.info.root)]).toEqual([512, true, false]);
+  expect(() => mine.put({ ...aside.info, root: hash(5001), date: 9600 })).toThrow(/full/);
+  expect((await mine.get({ ...aside.info, date: 1 }))?.recipe).toEqual(aside.recipe);
 });
 it("refuses readback loss, locked devices, altered files and oversized layouts", async () => {
   const { signer } = device(crypto.getRandomValues(new Uint8Array(32)));

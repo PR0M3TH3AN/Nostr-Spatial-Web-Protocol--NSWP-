@@ -14,9 +14,11 @@ const FIRST = "Finish the payment that's open first.";
 const me = getPublicKey(sha256(utf8ToBytes("nswp payment first test key")));
 const someone = getPublicKey(sha256(utf8ToBytes("nswp payment first someone else")));
 const LISTING = `30402:${"a".repeat(64)}:lantern`;
+const LISTING_SOLD = `30078:${"a".repeat(64)}:lantern`;
 const INVOICE = bech32.encode("lnbc400n", new Array<number>(170).fill(3), 2000);
 
 type Signer = import("../src/signer.js").WorldSigner;
+type PayAnswer = import("../src/pay-answer.js").PayAnswer;
 type Sent = { t: string; id: string };
 let heard: ((e: { source: unknown; origin: string; data: unknown }) => void)[] = [];
 let frameWindow: { postMessage: ReturnType<typeof vi.fn> };
@@ -222,6 +224,158 @@ describe("a payment being answered is kept open", () => {
     tipping();
     signer.lock();
     expect(sent("lock")).toHaveLength(1);
+  });
+});
+
+describe("\"Not now\" on the row that waits", () => {
+  const rows = async () => {
+    const { createRowsNow, rowsAsked } = await import("../src/ui/row-now.js");
+    const made = createRowsNow(() => {});
+    rowsAsked(made);
+    return made;
+  };
+  const labels = (r: Awaited<ReturnType<typeof rows>>) => r.of("tip")?.buttons.map((b) => b.label);
+  const press = async (r: Awaited<ReturnType<typeof rows>>, n: number) => {
+    await vi.advanceTimersByTimeAsync(1000);
+    r.press("tip", n);
+  };
+  it("asks the sign-in address, and never closes its window: the answer comes under the question's own id", async () => {
+    const r = await rows();
+    const tip = r.running("tip", null, () => {}, () => "Tip", tipping);
+    expect(labels(r)).toEqual(["Don't pay", "Show it"]);
+    await press(r, 0);
+    expect([sent("notNow").length, labels(r)]).toEqual([1, []]);
+    say({ t: "refused", id: tip.id, why: "declined" });
+    say({ t: "putAway", id: last("notNow").id, how: "closed" });
+    expect(await tip.answer).toEqual({ is: "declined" });
+    await vi.advanceTimersByTimeAsync(700);
+    expect([r.of("tip"), win.focus.mock.calls.length]).toEqual([null, 0]);
+  });
+  it("once a payment may have begun, it stays and is waited for", async () => {
+    const r = await rows();
+    const tip = r.running("tip", null, () => {}, () => "Tip", tipping);
+    await press(r, 0);
+    say({ t: "putAway", id: last("notNow").id, how: "paying" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([r.of("tip")?.words, labels(r)]).toEqual(["Still being checked.", ["Show it"]]);
+    say({ t: "paid", id: tip.id });
+    expect(await tip.answer).toMatchObject({ is: "paid" });
+  });
+  it("where nothing was put away, or nothing is heard, its window comes forward to be answered there", async () => {
+    for (const how of ["none", null]) {
+      const r = await rows();
+      const tip = r.running("tip", null, () => {}, () => "Tip", tipping);
+      await press(r, 0);
+      if (how) say({ t: "putAway", id: last("notNow").id, how });
+      await vi.advanceTimersByTimeAsync(2500);
+      expect([win.focus.mock.calls.length, labels(r)]).toEqual([1, ["Show it"]]);
+      say({ t: "refused", id: tip.id, why: "declined" });
+      await tip.answer;
+    }
+  });
+  it("isn't there while they sign in: nothing is asked that could be put away", async () => {
+    say({ t: "state", unlocked: false });
+    const r = await rows();
+    r.running("tip", null, () => {}, () => "Sign in", () => signer.unlock());
+    expect(labels(r)).toEqual(["Show it"]);
+  });
+  it("a payment is never said to have come to nothing: that isn't known", async () => {
+    const tip = tipping();
+    say({ t: "refused", id: tip.id, why: "failed" });
+    expect(await tip.answer).toEqual({ is: "unanswered" });
+  });
+});
+
+describe("a window closed with nothing said", () => {
+  it("a tip: known within a second, as not known; and what is heard after all still counts", async () => {
+    const tip = tipping();
+    let answer: PayAnswer | null = null;
+    void tip.answer.then((a) => (answer = a));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(answer).toBeNull();
+    win.closed = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(answer).toMatchObject({ is: "unanswered" });
+    const { later } = answer as unknown as { later: Promise<PayAnswer> };
+    let after: PayAnswer | null = null;
+    void later.then((a) => (after = a));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(after).toBeNull();
+    say({ t: "paid", id: tip.id });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(after).toMatchObject({ is: "paid" });
+  });
+  it("a tip nothing more is heard of is never called unpaid", async () => {
+    const tip = tipping();
+    await vi.advanceTimersByTimeAsync(1200);
+    win.closed = true;
+    const { later } = (await Promise.all([tip.answer, vi.advanceTimersByTimeAsync(1000)]))[0] as { later: Promise<PayAnswer> };
+    const [after] = await Promise.all([later, vi.advanceTimersByTimeAsync(5 * 60_000)]);
+    expect(after).toEqual({ is: "unanswered" });
+  });
+  it("an answer on its way as the window closes is the answer", async () => {
+    const tip = tipping();
+    await vi.advanceTimersByTimeAsync(2000);
+    win.closed = true;
+    await vi.advanceTimersByTimeAsync(500);
+    say({ t: "refused", id: tip.id, why: "declined" });
+    expect(await tip.answer).toEqual({ is: "declined" });
+  });
+  it("a purchase: the same, with the money that went said by what comes later", async () => {
+    const answer = signer.buyAnswer(LISTING_SOLD);
+    const { id } = last("buy");
+    say({ t: "asking", id });
+    await vi.advanceTimersByTimeAsync(3000);
+    win.closed = true;
+    const [now] = await Promise.all([answer, vi.advanceTimersByTimeAsync(1000)]);
+    expect(now).toMatchObject({ is: "unanswered" });
+    say({ t: "unconfirmed", id, order: "order_test_0000000001" });
+    expect(await (now as { later: Promise<unknown> }).later).toMatchObject({ is: "unconfirmed" });
+  });
+  it("a window that reads closed from the start is taken to be up, some other way", async () => {
+    opened.mockImplementationOnce(() => (win = { closed: true, focus: vi.fn() }));
+    const tip = tipping();
+    let over = false;
+    void tip.answer.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(over).toBe(false);
+    say({ t: "paid", id: tip.id });
+    expect((await tip.answer).is).toBe("paid");
+  });
+  it("is not believed in the first second", async () => {
+    const tip = tipping();
+    let over = false;
+    void tip.answer.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(500);
+    win.closed = true;
+    await vi.advanceTimersByTimeAsync(450);
+    win.closed = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(over).toBe(false);
+  });
+  it("anything else asked of them is over at once, with nothing done", async () => {
+    const wallet = signer.wallet();
+    say({ t: "asking", id: last("wallet").id });
+    await vi.advanceTimersByTimeAsync(2000);
+    win.closed = true;
+    expect((await Promise.all([wallet, vi.advanceTimersByTimeAsync(1000)]))[0]).toBeNull();
+
+    const note = signer.sign({ kind: 1, content: "Hello." });
+    say({ t: "asking", id: last("sign").id });
+    await vi.advanceTimersByTimeAsync(2000);
+    win.closed = true;
+    expect((await Promise.all([note, vi.advanceTimersByTimeAsync(1000)]))[0]).toBeNull();
+  });
+  it("the client's panel closed is the same", async () => {
+    const client = { postMessage: vi.fn() };
+    await start(client);
+    const panel = (open: boolean) => from(client, "https://client.example", { nswp: "sign-in", open });
+    const tip = tipping();
+    panel(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    panel(false);
+    expect((await Promise.all([tip.answer, vi.advanceTimersByTimeAsync(1000)]))[0]).toMatchObject({ is: "unanswered", later: expect.any(Promise) });
+    expect(opened).not.toHaveBeenCalled();
   });
 });
 

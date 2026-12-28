@@ -25,6 +25,7 @@ import { engineParts, onSession, tellEngine } from "./engine-menu.js";
 import type { Controls } from "./ui/model.js";
 import { boxAt, createMenuDrawing, type MenuBox, type MenuDrawing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
+import { VR_ASKS_TAB } from "./ui/row-now.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { ARM_TILE_PX, paintArchTile, paintWorldTile } from "./arm-tiles.js";
 
@@ -127,7 +128,10 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
   const stopView = controls.subscribe(() => d.again());
   // Something asks for the controls on one of their sections ("show:<section>": the kit's first-time question,
   // someone's picture pressed): in a headset the menu opens there, and the engine is told to show it.
+  let cameBy: { open: boolean; section: string; at: number } | null = null;
   const stopSignals = controls.onSignal((name) => {
+    // Closed on it by a press: nothing to go back to.
+    if (name === `closed:${VR_ASKS_TAB}`) cameBy = null;
     // Put away again by what brought it up ("hide:<section>": the first-time note, gone by itself), if still there.
     if (name.startsWith("hide:")) {
       if (open && d.section === name.slice(5)) {
@@ -136,8 +140,19 @@ function sheetFor(controls: Controls): NonNullable<typeof sheetMade> {
       }
       return;
     }
+    // The question they were shown is over: back to where they were, unless they have gone to another tab since.
+    if (name === `away:${VR_ASKS_TAB}`) {
+      const by = cameBy;
+      cameBy = null;
+      if (!by || !open || d.section !== VR_ASKS_TAB) return;
+      [d.section, d.rowsScroll] = [by.section, by.at];
+      if (by.open) return void d.again();
+      setOpen(false);
+      return void tellEngine({ type: "console", open: false });
+    }
     if (!name.startsWith("show:") || !engineParts()?.presenting) return;
-    d.section = name.slice(5);
+    if (name === `show:${VR_ASKS_TAB}` && !(open && d.section === VR_ASKS_TAB)) cameBy = { open, section: d.section, at: d.rowsScroll };
+    d.openOn(name.slice(5));
     setOpen(true);
     tellEngine({ type: "console", open: true });
   });
@@ -224,14 +239,20 @@ function sheetConsole(controls: Controls, presenting: boolean, input?: string): 
   const k = SHEET_IN_ENGINES.scale;
   if (typeof ask.open === "boolean") setOpen(ask.open);
   if (open && typeof ask.scroll === "number" && Number.isFinite(ask.scroll) && d.sheetLayout?.rowsAt) {
+    if (ask.scroll) controls.signal("menuUsed");
     const L = d.sheetLayout;
     d.rowsScroll = Math.max(0, Math.min(L.rowsContent - (L.rowsAt?.h ?? 0), d.rowsScroll + Math.max(-400, Math.min(400, ask.scroll))));
   }
   // Only for something on the menu as it was last handed over: a press is by id, and nothing else can be pressed.
   if (open && typeof ask.press === "string" && m.rows.some((r) => r.id === ask.press)) {
     const where = Array.isArray(ask.at) && ask.at.length === 2 && ask.at.every((n) => typeof n === "number") ? { x: (ask.at[0] as number) / k, y: (ask.at[1] as number) / k } : undefined;
+    controls.signal("menuUsed");
     const said = pressMenu(controls, d, ask.press, { ...(where ? { at: where } : {}), measure: m.measure, section: () => d.section, setSection: (id) => { d.section = id; d.rowsScroll = 0; } });
-    if (said === "close") setOpen(false);
+    if (said === "close") {
+      // On a question that is a no (ui/vr-way.ts).
+      if (d.section === VR_ASKS_TAB) controls.signal(`closed:${VR_ASKS_TAB}`);
+      setOpen(false);
+    }
   }
   if (presenting && !asked) {
     asked = true;
@@ -294,8 +315,7 @@ export function armTiles(input?: string): string {
       // Pressed again on what is open: put away. Else open there.
       if (open && (ask.press === "open" ? !onWorldTab(m) : onWorldTab(m))) setOpen(false);
       else {
-        m.d.section = section;
-        m.d.rowsScroll = 0;
+        m.d.openOn(section);
         if (open) m.d.again();
         else setOpen(true);
       }

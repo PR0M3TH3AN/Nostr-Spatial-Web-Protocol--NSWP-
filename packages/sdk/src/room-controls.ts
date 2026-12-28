@@ -12,10 +12,12 @@ import { askOwn, relaysOf, sendWell } from "./relay-book.js";
 import { type Member, type RoomSession } from "./room.js";
 
 import { sayWhole, type Controls } from "./ui/model.js";
+import { rowHere } from "./ui/row-here.js";
+import { askedName } from "./ui/row-now.js";
 import { outOfVr, whenScreenGone } from "./ui/vr-aside.js";
 import { askWorldSigner } from "./signer-ask.js";
 import { vrOrAside } from "./ui/vr-way.js";
-import { signInFirst } from "./ui/sign-in-here.js";
+import { justCarriedOut, SIGN_IN_WISH_MS, signInFirst, signInStarts, wishOnceSignedIn } from "./ui/sign-in-here.js";
 import { fileFaultLine, ownHostsOnly, setOwnHostsOnly } from "./file-hosts.js";
 import { arrivesUnseen, chatSwitch, modelsSwitch, picturesSwitch, unseenSwitch } from "./visitor-switches.js";
 import { sizeSwitch } from "./own-size.js";
@@ -38,7 +40,7 @@ import { LEVEL_WORDS, levelStep, nextLevel } from "./sound-store.js";
 import type { Presence } from "./presence.js";
 import { wasRefreshed } from "./stay.js";
 import { refusedForNow, refusedWords } from "./refused.js";
-import { tipEnded, type PayAnswer } from "./pay-answer.js";
+import { CHECKING_PAID, closedWord, NOT_PAID, paymentClosed, tipEnded, type PayAnswer } from "./pay-answer.js";
 
 /**
  * Which lobby of an open room this is, past the first (the world's "lobby-2", or an open room by name's "cyberspace-2"),
@@ -274,19 +276,69 @@ export function addRoomControls(
   const tipper = opts.tip === null ? null : (opts.tip ?? ((o: { to?: string; sats: number }) => worldSigner().tipAnswer(o)));
   /** Whose amounts are showing: a person's key, "world", or nobody's. */
   let tipping: string | null = null;
-  const sendTip = (to: string | null, name: string, sats: number): void => {
+  /**
+   * Tips whose page was closed with nothing said, by whom they were for. First their sign-in address may still say how it
+   * ended (`checking`); after that nobody knows whether they went, and only their wallet shows it. Until they have been to
+   * look, no amount is offered for that person again.
+   */
+  const unsureTips = new Map<string, { sats: number; checking: boolean }>();
+  const lookAtTip = (to: string | null): void => {
+    unsureTips.delete(to ?? "world");
+    // Their wallet, where this page can show it: You's own row for it.
+    if (!controls.run("wallet")) tell(`Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
+    refresh();
+  };
+  /** `key`: whose rows these are. The amounts go as one is pressed, so the row over them says how it stands. */
+  const sendTip = (key: string, to: string | null, name: string, sats: number): void => {
     if (paymentIsOpen(worldSigner())) return;
+    const row = rowHere(controls, `${key}-tip`, () => !to || presence.people().find((m) => m.pubkey === chosen)?.identity === to);
+    const tipped = `${sats} sats to ${name}`;
+    const notKnown = (said: string) => tell(row.unknown(`Your ${sats} sats may have gone.`, () => lookAtTip(to), said));
+    /** How it ended, once that is known. */
+    const ended = (answer: PayAnswer | boolean): void => {
+      const said = tipEnded(answer, sats, name);
+      const is = typeof answer === "object" ? answer.is : answer ? "paid" : "refused";
+      if (is === "paid") return tell(row.done(said));
+      if (is === "declined") return tell(row.no(NOT_PAID, tipped));
+      // Their sign-in address's own words, whole: more than a row has room for.
+      row.clear();
+      tell(said);
+    };
     const host = notes.host?.() ?? worldSigner().host ?? "your sign-in address";
     tipping = null;
-    tell(`${host} is asking: ${sats} sats to ${name}. Say yes there, and it goes.`);
     if (!tipper) return;
+    tell(row.working(`Asking ${askedName(host)}…`, tipped));
     // Money is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts).
     outOfVr(
       controls,
       () => {
         const going = tipper({ sats, ...(to ? { to } : {}) })
           .catch((): PayAnswer => ({ is: "unanswered" }))
-          .then((answer) => tell(tipEnded(answer, sats, name)));
+          .then((answer) => {
+            if (typeof answer !== "object" || answer.is !== "unanswered") return ended(answer);
+            const who = to ?? "world";
+            const mine = { sats, checking: !!answer.later };
+            unsureTips.set(who, mine);
+            if (!answer.later) {
+              notKnown(tipEnded(answer, sats, name));
+              return refresh();
+            }
+            tell(row.working(CHECKING_PAID));
+            refresh();
+            void closedWord(answer.later).then((word) => {
+              if (word || unsureTips.get(who) !== mine) return;
+              mine.checking = false;
+              notKnown(paymentClosed(sats));
+              refresh();
+            });
+            // Whenever it is heard of: said, and nothing is left to look for.
+            void answer.later.then((after) => {
+              if (after.is === "unanswered" || (after.is === "refused" && !after.words)) return;
+              if (unsureTips.get(who) === mine) unsureTips.delete(who);
+              ended(after);
+              refresh();
+            });
+          });
         return { shown: true, gone: going };
       },
       "buy",
@@ -296,6 +348,18 @@ export function addRoomControls(
   /** The rows for tipping someone: one to say so, and under it the amounts, shown only once it is pressed. */
   const tipRows = (key: string, section: string, to: string | null, name: string, ask: string): { id: string }[] => {
     const rows: { id: string }[] = [{ id: `${key}-tip` }];
+    const unsure = unsureTips.get(to ?? "world");
+    if (unsure !== undefined) {
+      controls.add({
+        id: `${key}-tip`,
+        section,
+        icon: "key",
+        label: unsure.checking ? CHECKING_PAID : `We don't know yet whether your ${unsure.sats} sats went to ${name}. Look again`,
+        short: unsure.checking ? "Checking…" : "Look again",
+        act: () => (unsure.checking ? tell(CHECKING_PAID) : lookAtTip(to)),
+      });
+      return rows;
+    }
     controls.add({
       id: `${key}-tip`,
       section,
@@ -311,7 +375,7 @@ export function addRoomControls(
     if (tipping === (to ?? "world")) {
       for (const sats of TIP_AMOUNTS) {
         rows.push({ id: `${key}-tip-${sats}` });
-        controls.add({ id: `${key}-tip-${sats}`, section, icon: "check", label: `${sats} sats to ${name}`, act: () => sendTip(to, name, sats) });
+        controls.add({ id: `${key}-tip-${sats}`, section, icon: "check", label: `${sats} sats to ${name}`, act: () => sendTip(key, to, name, sats) });
       }
     }
     return rows;
@@ -378,7 +442,7 @@ export function addRoomControls(
       sessionsTab?.refresh();
     });
   }
-  const followPress = (key: string, name: string, adding: boolean) => following.press(key, name, adding);
+  const followPress = (key: string, name: string, adding: boolean) => following.press(key, name, adding, () => presence.people().find((m) => m.pubkey === chosen)?.identity === key);
 
   const refresh = () => {
     const s = presence.session;
@@ -480,6 +544,11 @@ export function addRoomControls(
   /** What is offered about the person last selected, and the way back for anyone blocked. */
   let extras: string[] = [];
   let chosen: string | null = null;
+  /**
+   * The room is being joined again as whoever signs for them now, or was a moment ago: until then whoever they had
+   * chosen is waited for, since the others come into sight one after another. 0 where nobody is.
+   */
+  let backBy = 0;
   let headcount = 0;
   let toldOfMusic = false;
   // Who is blocked is always in sight here, in a room or out of one, with the way to undo it beside each name.
@@ -542,7 +611,8 @@ export function addRoomControls(
     for (const id of [...listed, ...extras]) controls.remove(id);
     extras = [];
     listed = here.map((m) => `person-${m.pubkey.slice(0, 12)}`);
-    if (!here.some((m) => m.pubkey === chosen)) chosen = null;
+    if (here.some((m) => m.pubkey === chosen)) backBy = 0;
+    else if (Date.now() >= backBy) chosen = null;
     controls.addSection({
       id: "people",
       label: "People",
@@ -627,11 +697,13 @@ export function addRoomControls(
         },
       });
     }
-    // Following them (protocol/14-people-and-messages.md): only someone who came by name can be followed, and
-    // only by a visitor who is signed in here. It is their own Nostr follow list that changes, the same one every
-    // other Nostr client reads. The first time in a world, their sign-in address asks whether this world may.
+    // Following them (protocol/14-people-and-messages.md): only someone who came by name can be followed, by a
+    // visitor who is signed in here, or who can sign in from the press: it is done as soon as they have
+    // (`signInFirst`). It is their own Nostr follow list that changes, the same one every other Nostr client reads.
+    // The first time in a world, their sign-in address asks whether this world may.
     const me = follows().pubkey();
-    if (who?.identity && me && who.identity !== me) {
+    const mayFollow = !!me || signInStarts(controls);
+    if (who?.identity && mayFollow && who.identity !== me) {
       const them = who.identity;
       const people = follows().people;
       // Who they follow is looked for only where they have let this place change it: until then nothing is asked
@@ -647,13 +719,13 @@ export function addRoomControls(
         act: () => followPress(them, who.name, !people.isFollowing(them)),
       });
     }
-    // Writing to them privately: to someone who came by name, from a visitor who is signed in.
-    if (who?.identity && me && who.identity !== me) {
+    // Writing to them privately: to someone who came by name, as with following them.
+    if (who?.identity && mayFollow && who.identity !== me) {
       const them = who.identity;
       extras.push("person-write");
       controls.add({ id: "person-write", section: "people", icon: "chat", label: `Write to ${who.name}, privately`, act: () => messaging.write(them) });
       // A tip to them: to someone who came by name (their key is what their sign-in address is asked about).
-      if (tipper) for (const row of tipRows("person", "people", them, who.name, `Send ${who.name} a tip`)) extras.push(row.id);
+      if (tipper && me) for (const row of tipRows("person", "people", them, who.name, `Send ${who.name} a tip`)) extras.push(row.id);
     }
     if (who) {
       extras.push("person-mute", "person-music", "person-block");
@@ -888,8 +960,8 @@ export function addRoomControls(
    * it is their own key's, asked of a relay only then.
    */
   const ownRelays = (key: string | null | undefined): Promise<string[]> => (key ? relaysOf(key, { usual: usualRelays(), mine: true }) : Promise.resolve([]));
-  /** They pressed the row while signed out: once they are signed in, their feed is what they asked for. */
-  let wantsFeed = false;
+  /** They pressed the row while signed out, and when: once they are signed in, their feed is what they asked for. */
+  let wantsFeed = 0;
   const postNote = async (words: string): Promise<{ ok: boolean; said: string; id?: string; again?: boolean }> => {
     const signed = await notes.sign({ kind: 1, content: words, tags: [] }).catch(() => null);
     // Whatever signed it, what is sent on is checked first: a real signature, on a note, saying what was written.
@@ -967,8 +1039,8 @@ export function addRoomControls(
   notes.onChange?.(() => {
     tendFeed();
     if (notes.ready() && wantsFeed) {
-      wantsFeed = false;
-      openFeed();
+      if (Date.now() - wantsFeed < SIGN_IN_WISH_MS) openFeed();
+      wantsFeed = 0;
     }
     refresh();
   });
@@ -982,10 +1054,13 @@ export function addRoomControls(
     if (!s || busy || turning) return false;
     if (!asked && !!hereAs() === !s.self.guest) return false;
     turning = busy = true;
+    // The card they pressed Follow on, say, is there again after it.
+    backBy = chosen ? Infinity : 0;
     try {
-      return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell });
+      return await joinAgain(presence, { stopWatching: () => [...watching.keys()].forEach((key) => stopWatching(key)), microphone, tell, quiet: () => justCarriedOut(controls) });
     } finally {
       turning = busy = false;
+      if (backBy) backBy = Date.now() + BACK_WITHIN_MS;
       refresh();
     }
   };
@@ -997,6 +1072,24 @@ export function addRoomControls(
       refresh();
     });
   }
+
+  /** A room only for people who are signed in: joined once they are, as they had pressed Join, or arrived for it. */
+  const joinSignedIn = async (): Promise<string> => {
+    if (presence.session || busy) return "";
+    busy = true;
+    try {
+      await presence.join(invited);
+      leftHere = false;
+      if (VISITOR_DEFAULTS.notificationSounds) controls.signal("join");
+      last = "You are in the room: others here can see you.";
+    } catch (err) {
+      last = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      busy = false;
+      refresh();
+    }
+    return last;
+  };
 
   controls.add(
     {
@@ -1041,15 +1134,19 @@ export function addRoomControls(
         if (paymentIsOpen(worldSigner())) return;
         const host = notes.host?.() ?? "your sign-in address";
         // In a headset, signing in is the sign-in row's own: from their phone, out of VR for a moment (ui/vr-aside.ts).
-        if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.");
+        if (presence.presenting) return signInFirst(controls, "Sign in first to send out a post.", { then: () => void openFeed() });
         const here = !!notes.panel?.();
-        wantsFeed = !!notes.unlock?.();
+        // A world's own signer: as any press made signed out. A client signing in its own room tells no such thing.
+        const wish = !opts.notes && signInStarts(controls);
+        const unlocking = !!notes.unlock?.();
+        wantsFeed = unlocking && !wish ? Date.now() : 0;
+        if (unlocking && wish) wishOnceSignedIn(controls, { then: () => void openFeed() });
         tell(
-          wantsFeed
+          unlocking
             ? here
               ? `${host} is asking, here. Sign in there if it asks, and say yes. Then your public feed opens.`
               : `A window from ${host} has opened. Sign in there if it asks, and say yes. Then your public feed opens here.`
-            : `Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`,
+            : `Your browser held the window of ${host} back. Allow windows for this site. Nothing is typed in this world: ${host} asks.`,
         );
       },
     },
@@ -1089,7 +1186,7 @@ export function addRoomControls(
           // A room only for people who are signed in: signing in starts there and then, as from You.
           if (/Sign in, then join\.$/.test(why)) {
             last = why;
-            signInFirst(controls, why);
+            signInFirst(controls, why, { then: joinSignedIn });
           } else tell(why);
         } finally {
           busy = false;
@@ -1291,7 +1388,7 @@ export function addRoomControls(
         // A world whose rooms are for people who are signed in: signing in starts there, as from Join.
         if (/Sign in, then join\.$/.test(why)) {
           last = why;
-          signInFirst(controls, why);
+          signInFirst(controls, why, { then: joinSignedIn });
         } else tell(why);
       } finally {
         busy = false;
@@ -1319,16 +1416,20 @@ export function addRoomControls(
   };
 }
 
+/** How long after joining again whoever they had chosen is waited for, in milliseconds. */
+const BACK_WITHIN_MS = 20_000;
+
 /** What `joinAgain` needs of the room: the visitor's place in it, and leaving and joining. */
 export type RoomToJoinAgain = Pick<Presence, "session" | "micOn" | "roomName" | "roomPrivate" | "leave" | "join">;
 
 /**
  * Leave the room the visitor is in and join it again, as whoever signs for them now: the same room, open or private,
  * the screens they were watching let go first, and their microphone turned on again if it was on. Says who the room
- * sees now, or that the microphone couldn't come back, or that joining again didn't work. False where they are in no
+ * sees now, or that the microphone couldn't come back, or that joining again didn't work. Who the room sees isn't said
+ * where that would cover what came of the press they signed in for (`quiet`). False where they are in no
  * room, or joining again failed.
  */
-export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: () => void; microphone: () => Promise<boolean>; tell: (words: string) => void }): Promise<boolean> {
+export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: () => void; microphone: () => Promise<boolean>; tell: (words: string) => void; quiet?: () => boolean }): Promise<boolean> {
   if (!room.session) return false;
   const mic = room.micOn;
   const name = room.roomName;
@@ -1343,7 +1444,7 @@ export async function joinAgain(room: RoomToJoinAgain, steps: { stopWatching: ()
   }
   const heard = mic ? await steps.microphone().catch(() => false) : true;
   const seen = room.session?.self.guest ? "The room sees a guest now." : `The room sees you as ${room.session?.self.name} now.`;
-  steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
+  if (!heard || !steps.quiet?.()) steps.tell(heard ? seen : `${seen} Your microphone is off now: the browser didn't allow it. Mic, beside Leave, turns it on.`);
   return true;
 }
 

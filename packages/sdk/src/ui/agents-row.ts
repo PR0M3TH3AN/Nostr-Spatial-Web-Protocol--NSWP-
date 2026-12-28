@@ -1,11 +1,12 @@
 /**
- * The menu's BitAgents row, in every world (docs/plans/agents-panel-in-every-worlds-vr.md). The visitor's agents are
- * their own client's to show, and never a world's to see or press. The row takes the first way that works where they are:
+ * The menu's BitAgents tab, right after Travel in every world (docs/backlog/bitagents-tab-in-every-world.md), and the one
+ * button in it. The visitor's agents are their own client's to show, and never a world's to see or press. The button takes
+ * the first way that works where they are, and says which before the press:
  *
  * 1. **A window over this world**, in a browser that shows a page's window in the headset (`windowsShownInVr`,
  *    BitBrowser): their client's own BitAgents page, opened from the press. They stay in VR and in the world. It is
  *    opened with `noopener`, so this page gets no handle on it, and can't tell whether it opened.
- * 2. **The tab their client lent this world** (ui/lent-tab.ts): it is in this menu already, so the row steps aside.
+ * 2. **The tab their client lent this world** (ui/lent-tab.ts): it is in this menu already, so this one steps aside.
  * 3. **Their client's room and back**: `who=agents` on the door back here, as the sign-in row leaves to say who they are.
  *    Their client offers the way back, through its Airlock, and they arrive where they stood: the row marks this tab
  *    before it goes (`markComingBack`), and the page puts them back (stay.ts, `cameBack`).
@@ -14,34 +15,46 @@
  * go back to (opened by itself, with no Airlock named) has nobody's agents to open. The address is always that client's.
  */
 import { portal, type GoOptions, type StayedWhy } from "../index.js";
-import { markComingBack } from "../stay.js";
+import { markComingBack, stayedAfterAll } from "../stay.js";
 import { identityHost, type Leaving } from "./identity.js";
 import { tabLent } from "./lent-tab.js";
 import type { Controls, UiAction } from "./model.js";
 import { windowsShownInVr } from "./vr-aside.js";
 
 /**
- * What the row says: where pressing it leads, in the words the owner chose (2026-12-15; the product's one name,
- * 2026-12-23). `short` alone where it opens over the world, and `opening` is said at that press: true of
- * a window over the world in a headset, and of a tab outside VR.
+ * What the button says, and under it where pressing it leads (the orchestrator, 2026-12-25): `open` and `here` where it
+ * opens over the world, `go` and `room` where it leaves for their room. `short` is the product's one name, for the bar.
+ * `opening` is said at a press that opens a window: true in a headset, and of a tab outside VR.
+ *
+ * A button, and not the tab itself: tabs are also gone through with the keys and the sticks, and a browser that refuses a
+ * window tells this page nothing, which would leave an empty tab.
  */
-export const AGENTS_ROW = { label: "BitAgents · opens in your room", short: "BitAgents", opening: "BitAgents is opening." } as const;
+export const AGENTS_ROW = {
+  open: "Open BitAgents",
+  here: "Opens here. You stay in this world.",
+  go: "Go to your agents",
+  room: "They open in your room. Its way back brings you here, where you stand.",
+  short: "BitAgents",
+  opening: "BitAgents is opening.",
+} as const;
 
 /** Their client's BitAgents page, or null towards a client this page doesn't name. Never an address a world gives. */
 const agentsPage = (): string | null => (identityHost() === null ? null : new URL("/agents/", portal.airlockFor()!).href);
 
 /**
- * The row's own words and place, for a page's menu and an engine's alike. `leave` is the way to the room (3): the press
+ * The button's own words and place, for a page's menu and an engine's alike. `leave` is the way to the room (3): the press
  * opens the window instead wherever the browser shows one.
  */
 export function agentsRowOf(controls: Controls, leave: () => void | Promise<void>): UiAction {
   return {
     id: "agents",
-    section: "travel",
+    section: "agents",
     icon: "chat",
-    label: () => (windowsShownInVr() ? AGENTS_ROW.short : AGENTS_ROW.label),
+    tone: "primary",
+    label: () => (windowsShownInVr() ? AGENTS_ROW.open : AGENTS_ROW.go),
+    detail: () => (windowsShownInVr() ? AGENTS_ROW.here : AGENTS_ROW.room),
     short: AGENTS_ROW.short,
-    hidden: () => identityHost() === null || (!windowsShownInVr() && tabLent(controls, "agents")),
+    hidden: () => identityHost() === null || tabLent(controls, "agents"),
     act: () => {
       const page = windowsShownInVr() ? agentsPage() : null;
       if (!page) return leave();
@@ -54,7 +67,7 @@ export function agentsRowOf(controls: Controls, leave: () => void | Promise<void
 
 let going = false;
 
-/** The row. `leaving` is the visitor's state as they go (in a room, moving the intense way, in a headset), so they come back as they left. */
+/** The button. `leaving` is the visitor's state as they go (in a room, moving the intense way, in a headset), so they come back as they left. */
 export function agentsAction(controls: Controls, leaving: Leaving = () => ({})): UiAction {
   return agentsRowOf(controls, async () => {
     if (going) return;
@@ -65,6 +78,7 @@ export function agentsAction(controls: Controls, leaving: Leaving = () => ({})):
     let to: GoOptions = {};
     const stayed = (why: StayedWhy) => {
       going = false;
+      stayedAfterAll(why);
       to.stayed?.(why);
     };
     try {

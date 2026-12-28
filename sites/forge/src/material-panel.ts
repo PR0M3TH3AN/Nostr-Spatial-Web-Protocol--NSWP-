@@ -2,8 +2,7 @@ import { stepped } from "./slider-steps.js";
 // The left rail stays put while the selected channel scrolls. Actions and
 // current values still come from the same controls as the wrist.
 export const materialStyles = `
- :host([data-workbench]){width:min(505px,calc(100vw - 110px));height:min(645px,calc(100dvh - 190px));max-height:calc(100dvh - 190px);bottom:auto;border-radius:10px}
- :host([data-workbench]) main{display:grid;grid-template-columns:132px minmax(0,1fr);padding:0;min-height:0;flex:1;overflow:hidden}
+ :host([data-workbench]) main{display:grid;grid-template-columns:clamp(160px,18vw,260px) minmax(0,1fr);padding:0;min-height:0;flex:1;overflow:hidden}
  .channels,.properties{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#555 transparent;overscroll-behavior:contain;min-width:0}
  .channels{padding:8px;background:#181818;border-right:1px solid #414141}
  .channels button,.properties button{display:block;width:100%;margin:2px 0;min-height:31px;padding:5px 9px;font-size:12px;border-radius:5px}
@@ -21,7 +20,7 @@ export const materialStyles = `
    .channels button{min-height:27px;margin:1px 0;padding:3px 8px}
    .channels button[data-id=fg-mat-preview]{padding:0 0 5px}
  }
- .properties{background:#262626;padding:10px 13px 18px;font-variant-numeric:tabular-nums}
+ .properties{background:#262626;padding:10px max(14px,calc((100% - 820px)/2)) 18px;font-variant-numeric:tabular-nums}
  .properties button[data-id=fg-mat-slot]{background:#171717;font-weight:600;padding:9px 10px;margin-bottom:12px}
  .properties label{font-size:12px;color:#ddd;margin:8px 0 3px}
  .properties input[type=range]{height:20px;min-height:0;margin:0;padding:0;accent-color:#ededed}
