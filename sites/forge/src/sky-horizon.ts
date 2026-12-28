@@ -178,7 +178,8 @@ export class OneAir {
       Object.assign(s.uniforms,this.rain.uniforms);
       const rough=name==="forge-glazing" ? "optics.z" : f.includes("vec4 finishLight") ? "(finishLight.w>.5?finishLight.x:.65)" :
         f.includes("#include <roughnessmap_fragment>") ? "roughnessFactor" : ".65";
-      finish="gl_FragColor.rgb=wetSurface(gl_FragColor.rgb,vForgePath.xyz,"+rough+","+(soil?"1.":"0.")+");\n";
+      const pane=name==="forge-glazing" ? "pattern.x>=0." : "false";
+      finish="gl_FragColor.rgb=wetSurface(gl_FragColor.rgb,vForgePath.xyz,"+rough+","+(soil?"1.":"0.")+","+pane+");\n";
     }else s.uniforms.rainPatch=this.rain.uniforms.rainPatch;
     s.fragmentShader=surfaceGLSL+(receiver?wetGLSL:"")+f.replace(tone,finish+"gl_FragColor.rgb=forgeSurfaceAir(gl_FragColor.rgb);\n"+tone);
   }

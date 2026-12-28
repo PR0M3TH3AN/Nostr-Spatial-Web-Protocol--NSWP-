@@ -150,7 +150,7 @@ it("layers wetness before fog on natural and worn land, roofs, walls, glass and 
   };
   const land = new T.Mesh(new T.BufferGeometry(), ground);
   model.add(land);
-  expect(check(land, ground)).toContain(":.65),1.);");
+  expect(check(land, ground)).toContain(":.65),1.,false);");
   expect(check(land, b.terrainMaterial(true))).toContain("#if 0");
   check(b.roofs.cap, b.roofs.cap.material);
   const wall = model.children.find(o => o instanceof T.InstancedMesh && o.receiveShadow && o.geometry.hasAttribute("planCenter")) as T.Mesh;
@@ -158,10 +158,14 @@ it("layers wetness before fog on natural and worn land, roofs, walls, glass and 
   const glass = finish(new LocalReflection(), b.water.sky, glazing, lighting);
   const pane = new T.Mesh(new T.PlaneGeometry(), glass);
   model.add(pane);
-  expect(check(pane, glass, glass)).toContain("vForgePath.xyz,optics.z,0.");
+  const paneShader = check(pane, glass, glass);
+  // The same finish also draws the opaque probe ball (negative pattern).
+  expect(paneShader).toContain("vForgePath.xyz,optics.z,0.,pattern.x>=0.");
+  expect(paneShader).toContain("if(pane && upright && roof>p.y+.052)");
+  expect(paneShader).toContain("delta-offset");
   const child = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial());
   model.add(new T.Group().add(child));
-  expect(check(child, child.material, T.ShaderLib.standard)).toContain("roughnessFactor,0.");
+  expect(check(child, child.material, T.ShaderLib.standard)).toContain("roughnessFactor,0.,false");
 });
 
 it("distinguishes an opening from a covered floor in the same sculpted terrain mesh", () => {
