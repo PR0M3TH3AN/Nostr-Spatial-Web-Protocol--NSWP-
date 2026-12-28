@@ -25,7 +25,7 @@ function made(got: CommentSessions | { refused: string } = TWO) {
     answer: "sent" as CommentStanding["step"] | { refused: string }, allows: 0,
     /** What went along with each: leave to build, or nothing. `leave`: what its computer says of it. */
     builds: [] as (CommentBuild | undefined)[], leave: true,
-    sent: [] as [string, SpatialComment][], stands: new Map<string, CommentStanding["step"]>(), asked: [] as string[][],
+    sent: [] as [string, SpatialComment][], stands: new Map<string, CommentStanding["step"]>(), whys: new Map<string, Partial<CommentStanding>>(), asked: [] as string[][],
     change() { for (const f of [...hears]) f(); },
     signer() { for (const f of [...signs]) f(); },
   };
@@ -41,7 +41,7 @@ function made(got: CommentSessions | { refused: string } = TWO) {
       l.stands.set(c.id, l.answer);
       return { id: c.id, step: l.answer, ...(build ? { build: l.leave } : {}) };
     },
-    standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)!, ...(l.builds[l.sent.findIndex(([, c]) => c.id === id)] ? { build: l.leave } : {}) }] : [])); },
+    standing: async (ids: readonly string[]) => { l.asked.push([...ids]); return ids.flatMap((id) => (l.stands.has(id) ? [{ id, step: l.stands.get(id)!, ...l.whys.get(id), ...(l.builds[l.sent.findIndex(([, c]) => c.id === id)] ? { build: l.leave } : {}) }] : [])); },
     onChange: (f: () => void) => { hears.add(f); return () => void hears.delete(f); },
   };
   const way: StraightWay = {
@@ -248,6 +248,33 @@ it("a session that is gone, too many at once, and no answer: nothing went, the w
     await t.press("to-agent");
     expect([l.sent.length, new Set(l.sent.map(([, c]) => c.id)).size, t.row("sent")?.label]).toEqual([2, 1, words === SAYS.gone ? "Sent to Worlds." : "Sent to Forge."]);
   }
+});
+
+it("taken for on its way and then refused: the reason is said, and it may be sent again", async () => {
+  // "Too many" can be helped by waiting. Without a reason, the computer can't take it.
+  for (const [about, words] of [[{ why: "many" }, SAYS.limited], [undefined, SAYS.cantTake]] as const) {
+    const l = made(), t = await panel(l);
+    await t.write("Make the porch wider."); await t.press("step-send");
+    const { id } = l.sent[0]![1];
+    l.stands.set(id, "limited"); if (about) l.whys.set(id, about); l.change(); await settled();
+    expect([t.row("sent")?.label, t.said.at(-1), t.row("to-agent")?.label]).toEqual([words, words, "Send to: Forge"]);
+  }
+});
+
+it("one that waits says why, with the hour, and says it again when the reason changes; a reload keeps whose chat it is", async () => {
+  const l = made(), store = memory(), t = await panel(l, { store });
+  await t.write("Make the porch wider."); await t.press("step-send");
+  const { id } = l.sent[0]![1], tell = async (about: Partial<CommentStanding>) => { l.whys.set(id, about); l.change(); await settled(); };
+  l.stands.set(id, "waiting"); await tell({});
+  expect(t.row("sent")?.label).toBe(SAYS.waiting("Forge"));
+  await tell({ why: "chatgpt" });
+  expect([t.row("sent")?.label, t.said.at(-1)]).toEqual([SAYS.inChatGpt("Claude", "Desktop"), SAYS.inChatGpt("Claude", "Desktop")]);
+  const often = t.said.length;
+  await tell({ why: "chatgpt" });
+  expect(t.said).toHaveLength(often);
+  l.stands.set(id, "unsure"); await tell({ why: "allowance", kept: true });
+  expect(t.row("sent")?.label).toBe(`${SAYS.spent("Claude", "")} ${SAYS.kept}`);
+  expect(JSON.parse(store.store.getItem("forge:comment-went")!)).toMatchObject({ [Object.keys(JSON.parse(store.store.getItem("forge:comment-went")!))[0]!]: { kind: "claude", computer: "Desktop" } });
 });
 
 it("unsure: a new id only after Send again, and even then only at Send", async () => {
