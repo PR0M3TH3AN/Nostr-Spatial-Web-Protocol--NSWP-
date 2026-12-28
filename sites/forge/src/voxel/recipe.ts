@@ -64,8 +64,8 @@ export { SCHEMA } from "./strokes.js";
  *  34: additional floors with interior stairs.
  *  35: Studio finishes, glass and lathes of the store's models.
  *  36: ground materials by slope and height (`layers` in the paint and in a painted area).
- *  46: strokes as coarse as the ground was drawn (strokes.ts `coarse`): a lift for narrower brushes, for Erode and for Smooth,
- *      2026-12-28. Read, kept and drawn; no tool here makes one yet.
+ *  46: strokes as coarse as the ground was drawn (strokes.ts `coarse`): a lift for narrower brushes and for Erode, 2026-12-28.
+ *      Read, kept and drawn; no tool here makes one yet. A Smooth that coarse isn't among them: it gets a number of its own.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
 // of them holds something this editor doesn't know. New features go on from 47, so that saying 46 never hides one of them.
@@ -135,11 +135,6 @@ export interface Stroke {
   profile?: BrushProfile;
   pattern?: "runoff" | "strata" | "gullies" | "scree" | Process;
   flow?:number[];
-  /**
-   * Smooth from above (format 46): what it adds at the points of its lattice (`profile.pitchMm`), in mm, as worked out when the
-   * stroke was made. Runs of neighbours along x, each `[i, j, ...values]` with the first point's place counted in pitches.
-   */
-  lift?:number[][];
   // Absent on legacy strokes, which also exposed material.
   shapeOnly?:true;
   /** Sculpt after water in saves created before marks recorded their stroke order. */

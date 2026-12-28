@@ -90,7 +90,6 @@ function letGo(spare:number) {
 export function mostAdded(s:Stroke):number {
   const p=s.profile!;
   if(s.flow || p.form)return Infinity;
-  if(s.lift){let most=0;for(const [,,...values] of s.lift)for(const v of values)most=Math.max(most,Math.abs(v));return most;}
   if(s.op==="smooth" || p.curve==="level")return 1;
   return Math.ceil(p.height*(1+p.noise/100)*(s.op==="erode" ? s.strength!/2 : 1))+1;
 }
@@ -117,12 +116,9 @@ function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke
     }
     return ids;
   }
-  const given=s.lift && new Map<number,number>();
-  if(s.lift)for(const [i,j,...values] of s.lift)values.forEach((v,k)=>given!.set((i!+k<<16)|(j!&65535),v));
   function node(i:number,j:number) {
     // Within a stroke box both indices fit comfortably in 16 signed bits.
     const key=(i<<16)|(j&65535);
-    if(given)return given.get(key)??0;
     const at=(Math.imul(i,73856093)^Math.imul(j,19349663)^Math.imul(tag,83492791))&(slots-1);
     if(tags[at]===tag && keys[at]===key)return values[at];
     const c=profileColumn(context,s,i*step,j*step,near(i,j));

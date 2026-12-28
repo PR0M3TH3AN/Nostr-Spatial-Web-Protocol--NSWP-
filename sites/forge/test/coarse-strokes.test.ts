@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { needsNewer, newRecipe, normalize, recipeText, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { BrushCache, chunkField, fieldAt, fieldReader, hillsHeight, liftedBox } from "../src/voxel/field.js";
-import { LIFT_NUMBERS } from "../src/voxel/strokes.js";
 import { profileHeight } from "../src/voxel/profile-height.js";
 import { checkBudget } from "../src/voxel/sculpt-budget.js";
 
@@ -12,11 +11,9 @@ const profile = { curve: "round" as const, core: 20, height: 1500, noise: 0, sca
 const at: Stroke["pointsMm"] = [[0, 4000, 0], [9000, 4000, 3000]];
 const raise = (more: Partial<Stroke> = {}): Stroke => ({ id: 1, op: "add", radiusMm: 8000, pointsMm: at, profile, ...more });
 const erode = (pattern: Stroke["pattern"], id = 1): Stroke => ({ id, op: "erode", pattern, strength: 2, shapeOnly: true, radiusMm: 12000, pointsMm: at, profile });
-/** Rows of -300 mm in the middle, 120 mm around: a hilltop that was rounded. */
-const lift = Array.from({ length: 13 }, (_, j) => [-6, j - 6, ...Array.from({ length: 13 }, (_, i) => Math.max(Math.abs(i - 6), Math.abs(j - 6)) < 3 ? -300 : 120)]);
-const smooth = (id = 1, more: Partial<Stroke> = {}): Stroke => ({ id, op: "smooth", strength: 2, radiusMm: 12000, pointsMm: [[0, 4000, 0]], profile, lift, ...more });
+const smooth = (pitchMm?: number): Stroke => ({ id: 1, op: "smooth", strength: 2, radiusMm: 12000, pointsMm: at, profile: { ...profile, pitchMm } });
 const every: Record<string, Stroke> = { raise: raise(), dig: raise({ op: "dig" }), landform: raise({ profile: { ...profile, form: "mountain" } }),
-  runoff: erode("runoff"), strata: erode("strata"), gullies: erode("gullies"), scree: erode("scree"), smooth: smooth() };
+  runoff: erode("runoff"), strata: erode("strata"), gullies: erode("gullies"), scree: erode("scree") };
 
 describe("strokes as coarse as the ground was drawn", () => {
   it("are read, say format 46, and are written the same way again", () => {
@@ -82,23 +79,16 @@ describe("strokes as coarse as the ground was drawn", () => {
       "a level": raise({ profile: { ...profile, curve: "level" } }),
       "worn color": { ...erode("runoff"), shapeOnly: undefined },
       "water at work": erode("hydraulic"),
-      "a smooth without its lift": smooth(1, { lift: undefined }),
-      "a lift on a raise": raise({ lift }),
-      "a lift on a fine smooth": smooth(1, { profile: { ...profile, pitchMm: undefined } }),
-      "beside its brush": smooth(1, { lift: [[13, 0, 5]] }),
-      "out of order": smooth(1, { lift: [[0, 1, 5], [0, 0, 5]] }),
-      "runs that are one": smooth(1, { lift: [[0, 0, 5], [1, 0, 5]] }),
-      "a zero at the end": smooth(1, { lift: [[0, 0, 5, 0]] }),
-      "half a millimetre": smooth(1, { lift: [[0, 0, .5]] }),
-      "higher than any brush": smooth(1, { lift: [[0, 0, 320001]] }),
-      "no numbers": smooth(1, { lift: [[0, 0]] }),
-      "too many": smooth(1, { radiusMm: 100000, lift: Array.from({ length: 129 }, (_, j) => [-64, j - 64, ...Array(LIFT_NUMBERS / 128).fill(1)]) }),
+      // A Smooth that coarse gets a number of its own.
+      "a coarse smooth": smooth(1000),
+      "a coarse smooth with its numbers": { ...smooth(1000), lift: [[0, 0, 5]] } as Stroke,
+      "numbers on a fine smooth": { ...smooth(), lift: [[0, 0, 5]] } as Stroke,
+      "numbers on a raise": { ...raise(), lift: [[0, 0, 5]] } as Stroke,
     };
     for (const [what, s] of Object.entries(wrong)) expect(() => world(s), what).toThrow();
     // A small map has no room for lifts.
     expect(() => normalize({ ...newRecipe(7), edits: [raise()] })).toThrow();
-    // One that changes nothing isn't part of the world.
-    expect(world(smooth(1, { lift: [] })).edits).toEqual([]);
+    expect(world(smooth()).format).toBeUndefined();
   });
 });
 

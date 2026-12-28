@@ -91,7 +91,7 @@ it("bounds height, rejects tiny pitches on broad strokes, level tools and pitch 
   for (const patch of [{height:320001},{pitchMm:1},{pitchMm:500},{pitchMm:4000.5},{curve:"level"}])
     expect(()=>normalize({...blank,edits:[{...rise,profile:{...rise.profile,...patch}}]})).toThrow();
   expect(()=>normalize({seed:0,edits:[rise]})).toThrow(/pitch/);
-  expect(()=>normalize({...blank,edits:[{...rise,op:"smooth",strength:1}]})).toThrow(/lift/);
+  expect(()=>normalize({...blank,edits:[{...rise,op:"smooth",strength:1}]})).toThrow(/pitch/);
 });
 
 it("shares a whole island without treating overlapping detail at another height as independent",async()=>{
