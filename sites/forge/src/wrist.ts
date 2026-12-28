@@ -133,7 +133,13 @@ export class Wrist {
       }
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
       f.closeStudio();
+      if (name === "World") return this.home();
       this.open();
+      if (name === "Particles") {
+        if (f.openParticles) return f.openParticles();
+        f.panel = "entities";
+        return invoke("fg-fx");
+      }
       if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Store" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
       if (name === "Heightmap") {

@@ -150,7 +150,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           icon(toolPaths[symbol], x + w / 2, y + 13, 20, color);
           text(label, x + w / 2, y + h - 10, 13.5, color, on ? 700 : 510, w - 4, true);
         } else if (symbol) {
-          const only = symbol === "Undo" || symbol === "Redo" || symbol === "Delete";
+          const only = symbol === "Undo" || symbol === "Redo" || symbol === "Delete" || symbol === "Worlds" || symbol === "Team";
           font(15, on ? 670 : 510);
           const tw = only ? 0 : Math.min(w - 40, g.measureText(label).width);
           // Reserve the full icon box, gap and both side insets before centering.
@@ -165,20 +165,22 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       icon(cube, 26, 29, 24, ink);
       let left = 46;
       const lengths: Partial<Record<ArmTool, number>> = {
-        Worlds: 98,
+        World: 76,
+        Studio: 76,
+        Worlds: 39,
         Undo: 39,
         Redo: 39,
         Delete: 39,
-        View: 110,
-        Tilt: 72,
-        Walk: 74,
-        Fit: 66,
-        XYZ: 72,
-        Comments: 120,
-        Team: 80,
-        HUD: 80,
-        Preview: 98,
-        Explore: 100,
+        View: 100,
+        Tilt: 66,
+        Walk: 68,
+        Fit: 60,
+        XYZ: 66,
+        Comments: 116,
+        Team: 39,
+        HUD: 66,
+        Preview: 94,
+        Explore: 92,
       };
       for (const [name, keys] of topGroups) {
         if (name === "Workspace") left = width - 19 - keys.reduce((n, key) => n + (lengths[key] ? lengths[key]! + 2 : 0), 0);
@@ -195,6 +197,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           const on =
             key === "XYZ"
               ? f.showScale
+              : key === "World"
+                ? f.panel !== "studio"
               : key === "Tilt"
                 ? f.view.inclination > 0.5
                 : key === "Walk"

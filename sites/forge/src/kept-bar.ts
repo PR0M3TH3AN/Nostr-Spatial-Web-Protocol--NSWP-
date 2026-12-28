@@ -73,13 +73,20 @@ export const keptStyle = (wide: string) => `${placeColors}
     .said div:not(.two) button:first-child{background:#eee;color:#181818;font-weight:650}
     :host([data-explore]) .where:not([data-warn]){display:none}
     :host([data-drawing]) .where,:host([data-drawing]) .said{pointer-events:none}
+    /* It says where the world is, and no more: no color and no button until something has to be done. */
+    .kept .place{color:var(--muted)}
     @media ${wide}{
-      .where,.said{position:fixed;left:var(--beside);pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
-      .where{top:var(--below);width:max-content;min-width:180px;border-radius:10px;max-width:min(360px,calc(100vw - var(--side) - 180px))}
-      .kept{min-height:50px;padding:6px 11px 6px 7px}
-      .said{top:calc(var(--below) + 8px + var(--kept,52px));width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
-      :host([data-kept]) .options{top:calc(var(--below) + 8px + var(--kept,52px))}
-      :host([data-kept]) .resume:not([hidden])~nav .options{top:max(146px,calc(var(--below) + 8px + var(--kept,52px)))}
+      .where{flex:0 1 auto;min-width:0;max-width:230px;margin-right:4px}
+      .kept{min-height:36px;padding:2px 9px 2px 7px;gap:0;border-radius:7px}
+      .kept canvas,.kept small{display:none}
+      .kept b{font-size:12.5px;line-height:16px;font-weight:600}
+      .kept span.place{font-size:11px;line-height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a9a9a9}
+      .kept .place svg{width:13px;height:11px;vertical-align:-1px;margin-right:4px}
+      .where .now{min-height:28px;font-size:12px;padding:0 10px;margin:0}
+      .where>.part{height:2px;margin:0 9px 1px 7px}
+      .where .also{display:none}
+      .said{position:fixed;left:var(--name-left,var(--beside));top:calc(var(--below) - 4px);width:300px;padding:12px;border-radius:10px;z-index:3;
+        pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 5px 20px #0005}
     }
     @media not all and ${wide}{
       .where,.said{width:0;min-width:100%;box-sizing:border-box;border-radius:0;border-top:1px solid var(--line)}
@@ -150,9 +157,11 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     });
   };
   /** The card has the same press, with what it is for. Never two of them. */
-  const besides = () => { now.textContent = quick(said) ?? ""; now.hidden = !card.hidden || !now.textContent; };
+  // Only where work is lost or another version waits. Not having an account is no reason to be asked at every glance: the card has that press.
+  const besides = () => { now.textContent = said && (said.warn || said.where === "look") ? quick(said) ?? "" : ""; now.hidden = !card.hidden || !now.textContent; };
   const open = (on: boolean) => {
     card.hidden = !on || !said?.more;
+    if (!card.hidden && box.getBoundingClientRect) host.style.setProperty("--name-left", Math.round(box.getBoundingClientRect().left) + "px");
     bar.setAttribute("aria-expanded", String(!card.hidden));
     besides();
     painted = 0;
@@ -244,18 +253,17 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   };
   return {
     box, bar, card, draw,
-    /** With every picture. `busy`: a stroke is being drawn or made; `flat`: the bar is in sight, `inXR`: they are in a headset. */
-    pause(busy: boolean, flat: boolean, inXR: boolean, now = performance.now()) {
+    /** With every picture. `busy`: a stroke is being drawn or made; `_flat`: the bar is in sight, `inXR`: they are in a headset. */
+    pause(busy: boolean, _flat: boolean, inXR: boolean, now = performance.now()) {
       const it = keeping();
-      if (busy || (!flat && !inXR) || !it?.untold()) { still = 0; return; }
+      // The card never opens by itself: the name in the bar says where the world is. A headset has no bar, and is told once.
+      if (busy || !inXR || !it?.untold()) { still = 0; return; }
       still ||= now;
       if (now - still < PAUSE_MS) return;
       still = 0;
       const words = it.tell();
       if (!words) return;
-      if (inXR) return say(words);
-      draw();
-      open(true);
+      say(words);
     },
   };
 }

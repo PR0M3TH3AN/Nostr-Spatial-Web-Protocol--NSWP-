@@ -5,7 +5,8 @@ import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
 import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { topGroups, railGroups } from "./workspace.js";
+import { topGroups } from "./workspace.js";
+import { railStyle, toolRail } from "./tool-rail.js";
 import { chosen } from "./delete-chosen.js";
 import { belowTools } from "./below-tools.js";
 import { compass } from "./compass.js";
@@ -113,7 +114,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       :host{inset:0;width:auto;max-height:none;overflow:visible;background:transparent;pointer-events:none;
         box-shadow:none;border:none;border-radius:0;--panel:#202020;--muted:#cacaca;--line:#484848;--active:#f4f4f4;--ink:#f4f4f4}
       ${frame}
-      :host([data-expanded]) :is(.where,.said,.resume,.options,.inspector,.lod-key,.compass,output){display:none}
+      :host([data-expanded]) :is(.said,.resume,.options,.inspector,.lod-key,.compass,output){display:none}
       nav{display:contents}
       nav hr{display:none}
       .top,.rail,.options,.inspector,.resume{position:fixed;pointer-events:auto;
@@ -131,16 +132,14 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       button:focus-visible{outline-color:white}
       button[aria-pressed=true],.top button[data-tool=Explore]{background:#eee;color:#181818}
       .top button[data-tool=Explore]{padding:0 13px;font-weight:650;margin-left:5px}
-      .top [data-tool=Undo],.top [data-tool=Redo]{width:33px;justify-content:center;font-size:0;gap:0}
-      .rail{left:var(--edge);top:var(--below);width:var(--rail);max-height:calc(100dvh - var(--below) - var(--edge));padding:0 7px 7px;
-        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
-      .rail section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
-      .rail section+section{margin-top:6px;border-top:1px solid #414141}
-      .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
-      .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
-      .rail button[aria-pressed=true]:disabled{opacity:1}
-      .rail button:is([data-tool=Heightmap],[data-tool=Store]){grid-column:1/-1;flex-direction:row}
-      .rail button svg{height:21px;width:21px}
+      .top :is([data-tool=Worlds],[data-tool=Undo],[data-tool=Redo],[data-tool=Delete]){width:34px;flex:none;justify-content:center;font-size:0;gap:0}
+      .top section:first-of-type{min-width:0;flex:0 1 auto}
+      .mode{display:flex;flex:none;gap:2px;padding:2px;margin-right:6px;border-radius:8px;background:#121212}
+      .mode button{min-height:30px;padding:0 11px;border-radius:6px;font-size:12.5px;color:#cfcfcf}
+      .mode button[aria-pressed=true]{color:#181818}
+      :host([data-studio]) :is(.rail,.options,.inspector){display:none}
+      :host([data-explore]) :is(.mode,[data-tool=Worlds]){display:none}
+      ${railStyle}
       .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
         padding:4px;top:var(--below);left:var(--beside);scrollbar-width:thin}
       .options:not(:has(button:not([hidden]))){display:none}
@@ -157,29 +156,6 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       :host([data-explore]) nav{display:contents}
       :host([data-explore]) .rail,:host([data-explore]) .options,:host([data-explore]) .top section:nth-of-type(2){display:none}
       :host([data-drawing]) .top,:host([data-drawing]) .rail,:host([data-drawing]) .options{pointer-events:none;opacity:.6}
-      @media(max-height:940px){
-        .rail button{min-height:42px;padding:3px 0;gap:2px}
-        .rail button svg{height:18px;width:18px}
-        .rail h2{margin:7px 5px 2px}
-      }
-      @media(max-height:820px){
-        .rail button{min-height:37px;padding:2px 0;gap:1px}
-        .rail button svg{height:16px;width:16px}
-        .rail h2{margin:5px 5px 1px}
-        .rail section+section{margin-top:4px}
-      }
-      @media(max-height:760px){
-        .rail section{row-gap:1px}
-        .rail section+section{margin-top:2px}
-        .rail button{min-height:clamp(31px,calc(8dvh - 21px),37px);padding:0}
-        .rail h2{margin:3px 5px 1px}
-        .rail{padding-bottom:3px}
-      }
-      @media(max-height:685px){
-        .rail button{flex-direction:row;gap:3px;font-size:10px;min-height:clamp(24px,calc(8dvh - 22px),29px)}
-        .rail h2{margin:1px 5px 0;line-height:12px}
-        .rail button svg{width:12px;height:12px}
-      }
       @media(max-width:1380px){
         .top button[data-tool=Fullscreen]{font-size:0;gap:0;width:34px;justify-content:center}
       }
@@ -191,11 +167,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         .top button[data-tool=Explore]{padding:0 7px}
       }
       @media(max-width:1160px){
-        .top button[data-tool=Team],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
+        .top button:is([data-tool=Comments],[data-tool=HUD],[data-tool=Preview],[data-tool=Team],[data-tool=Tilt]){font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1080px){
-        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Preview],
-        .top button[data-tool=Team],.top button[data-tool=XYZ],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
+        .mode button svg{display:none}
+        .top button:is([data-tool=XYZ],[data-tool=Walk],[data-tool=Fit]){font-size:0;gap:0;width:34px;justify-content:center}
       }
     }
     @media not all and ${wide.media}{
@@ -528,10 +504,22 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     f.panel = "build";
     if (singleJoin >= 0) c.run("fg-join-" + singleJoin);
   });
+  // One switch: a level or a model, not both.
+  const world = button("World", () => { if (f.panel === "studio") { sheet.dismiss(); f.closeStudio(); } }, () => f.panel !== "studio");
+  world.title = "Work in the world";
   const studio = button("Studio", () => {
+    if (f.panel === "studio") return;
     c.run("fg-tab-studio");
-    queueMicrotask(() => sheet.open());
+    if (f.studioShell) sheet.dismiss(); else queueMicrotask(() => sheet.open());
   }, () => f.panel === "studio");
+  studio.title = "Work on a model";
+  const particles = button("Particles", () => {
+    if (f.openParticles) { sheet.dismiss(); return f.openParticles(); }
+    f.panel = "entities";
+    c.run("fg-fx");
+    sheet.open(true);
+  }, () => f.blockout.tool === "effect");
+  particles.title = "Fire, smoke and other particle effects";
   const kits = button("Kits", () => {
     c.run("fg-tab-kits");
     sheet.open();
@@ -611,10 +599,14 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (!height) return;
     for (const panel of [host,sheet.host,worlds.host]) panel.style.setProperty("--top-height",height+"px");
   });
+  let column: ReturnType<typeof toolRail> | undefined;
+  addEventListener("resize", () => column?.draw());
   function layout() {
     topSize.disconnect();
+    column = undefined;
     if (!wide.matches) {
       nav.replaceChildren(...strip);
+      nav.after(kept.box);
       return;
     }
     const dock = (name: string) => {
@@ -630,17 +622,21 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const group = (parent: HTMLElement, name: string, keys: readonly Shortcut[]) => {
       const section = document.createElement("section");
       section.setAttribute("aria-label", name);
-      if (parent === rail) {
-        const heading = document.createElement("h2");
-        heading.textContent = name;
-        section.append(heading);
+      const mode = document.createElement("div");
+      mode.className = "mode";
+      mode.setAttribute("role", "group");
+      mode.setAttribute("aria-label", "Work in the world or in Studio");
+      for (const key of keys) {
+        const el = buttons.get(key)!;
+        if (key === "World" || key === "Studio") { mode.append(el); section.append(mode); } else section.append(el);
+        // The world's name and where it is kept stand beside My Worlds.
+        if (key === "Worlds") section.append(kept.box);
       }
-      for (const key of keys) section.append(buttons.get(key)!);
       parent.append(section);
     };
     // Both actions belong only to the flat editor. Keep the wrist layout unchanged.
     for (const [name, keys] of topGroups) group(top, name, name === "View" ? [...keys, "Fullscreen", "VR"] : keys);
-    for (const [name, keys] of railGroups) group(rail, name, keys);
+    column = toolRail(rail, (key) => buttons.get(key)!, () => innerHeight - (parseFloat(getComputedStyle(host).getPropertyValue("--top-height")) || 46) - 36);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
     topSize.observe(top,{box:"border-box"});
@@ -795,7 +791,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    studio.hidden = !wide.matches;
+    world.hidden = studio.hidden = particles.hidden = !wide.matches;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
     direction.hidden = !f.shapingGround;
@@ -827,6 +823,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     remove.hidden = !wide.matches && !it;
     remove.title = it ? "Delete the " + it.name + " (Delete key)" : "Choose something with Select first, then delete it";
     refresh();
+    column?.follow();
+    host.toggleAttribute("data-studio", f.panel === "studio" && wide.matches);
     const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
     const path = release.querySelector("path")!;
     if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
