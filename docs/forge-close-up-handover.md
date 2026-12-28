@@ -113,3 +113,16 @@ This branch goes on from `orchestrator/forge-bunker` at `10913f40`, without a ch
 3. **The switch** "Light that fills rooms" isn't shown in the bunker any more (`room-light-row.ts`). Changing to the old light would have meant loading the page again, for a light that was given up. It is where it was everywhere else.
 4. **Stripes and the line: gone.** Steep edges and the sides of bricks are folded up flat before a picture is laid on them. The thin line was brick seen through a gap of up to 1.6 mm between the under coat and the edge that stands on it.
 5. **Pictures:** the same views again, from this build. The places are in the table above.
+
+## The shade round the round hole
+
+The first pictures showed a soft dark blot round each hole of a formwork tie, with the detail on and off. A laptop's graphics chip didn't. **The laptop was right: the drawing was at fault.**
+
+- **What it was:** the paint tile `tieHole` in `bunker-materials.ts`, 16 by 16 points on each square metre, with one dark point in the middle. It is the bottom of the concrete.
+- **What Forge does:** the concrete's own layers (`coatStack`, made by `material-atlas.ts`) lie over it and cover 60 to 82% of it. What is left of the blot is next to nothing.
+- **What went wrong:** the software OpenGL used for the drawings reads a part of an array from the array's start. three.js sends those layers as parts, so they arrived empty, and the bare tile showed.
+- **Proved:** with that upload mended and nothing else changed the blot is gone from the drawing, with the detail on and off. The concrete was too blotchy in the old pictures for the same reason. So was the
+  green paint too clean: its rust is in those layers too. A real chip should show rust on the green wall and the ceiling, which is a quick way to check this there.
+
+The pictures and the video in `docs/plans/pictures/` are drawn again. Nothing in Forge was changed for this. To see it the other way round in a test build, in the page's console: `atlas = __forge.theForge().blockout.coatings.atlas; keep = atlas.ready.slice(); atlas.ready.fill(0)`
+should bring the blot out, and `atlas.ready.set(keep)` should take it away again. That was not run in a browser.
