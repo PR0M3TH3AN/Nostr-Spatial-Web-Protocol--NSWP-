@@ -11,7 +11,8 @@ const SLICE = 8;
 /**
  * What may have no corner at all in most worlds, and a large shader all the same: the pieces on the walls of rooms, the walls traced
  * by hand. Its shader is left out while that is so. Such a thing calls `shaped` whenever it has been filled. Only for a thing that
- * does: what else is empty on arrival has its shader made beforehand, as ever. The number drawn is no sign: that can be none for now.
+ * does: what else is empty on arrival has its shader made beforehand, as ever. Made while it has no normals either, the shader was
+ * three's flat one, which the filled thing never took. The number drawn is no sign: that can be none for now.
  */
 const mayStayEmpty = new WeakMap<T.Object3D, "ready" | "left out">();
 export function emptyAtFirst<M extends T.Mesh>(mesh: M): M { mayStayEmpty.set(mesh, "ready"); return mesh; }
@@ -26,6 +27,8 @@ export function shaped(mesh: T.Mesh, hold: (o: T.Object3D) => void = holdUntilWa
   mayStayEmpty.set(mesh, "ready");
   hold(mesh);
 }
+/** Whether it has its corners and waits for its shader: until then it is in no picture, no shadow and no reflection. */
+export const waiting = (mesh: T.Mesh) => !!Object.getOwnPropertyDescriptor(mesh, "visible")?.get;
 
 /**
  * Make the shaders of a world that is in place but not on show yet, one after another with pictures between, so that its
