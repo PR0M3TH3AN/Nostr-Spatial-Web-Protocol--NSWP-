@@ -1,7 +1,7 @@
 import { touchedGround } from "../src/voxel/touched.js";
 import {readFileSync} from "node:fs";
 import {expect,it,vi} from "vitest";
-import {Group,Scene} from "three";
+import {Group,Scene,Vector3,type Mesh} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {studio,type Studio} from "../src/voxel/studio.js";
 import {paint} from "../src/leaf-pictures.js";
@@ -207,6 +207,42 @@ it("refreshes a recut across four pages without losing paint or retaining floode
     expect(b.plan!.level(0,0)).toBe(full.plan!.level(0,0));
   }
   expect(compile).not.toHaveBeenCalled();
+});
+
+it("lets the water come a picture after the plants, and ends with the same ground, plants and water",()=>{
+  const state=(level:number):Studio=>({...studio(),plants:[{kind:"pine",x:0,z:0}],
+    marks:[{kind:"forest",radius:6000,points:[[0,0,4000]]},{kind:"rock",radius:1500,points:[[-3000,0,4000],[3000,0,4000]]},
+      {kind:"river",radius:1400,points:[[-5000,-5000,level+250],[5000,5000,level]]}]});
+  let height=4000;
+  const terrain=()=>height, one=build(state(3000),terrain), two=build(state(3000),terrain);
+  const water=(b:Blockout)=>b.water.group.children.flatMap(c=>"geometry" in c&&!("isInstancedMesh" in c)?[Array.from((c as unknown as Mesh).geometry.getAttribute("position")?.array??[])]:[]);
+  expect(water(one).flat().length).toBeGreaterThan(100);
+  // Without a change to the water nothing is left for later.
+  height=4100;
+  one.refreshStroke(["0,0,0"],8000);
+  expect(two.refreshStroke(["0,0,0"],8000,undefined,undefined,true)).toBeUndefined();
+  expect(snapshot(two)).toEqual(snapshot(one));
+  let left=0;
+  for(const level of [3200,4600,3000,3100]){
+    for(const b of [one,two])b.resolvedLand(state(level),true);
+    const was=water(two),rebuild=vi.spyOn(two.water,"rebuild");
+    one.refreshStroke(["0,0,0"],8000);
+    const rest=two.refreshStroke(["0,0,0"],8000,undefined,undefined,true);
+    if(rest){
+      left++;
+      expect(rebuild).not.toHaveBeenCalled();
+      expect(water(two)).toEqual(was);
+      expect(snapshot(two)).toEqual(snapshot(one));
+      two.viewer(new Vector3(1,2,3),true,false);
+      rest();
+      expect(rebuild).toHaveBeenCalledOnce();
+    }
+    rebuild.mockRestore();
+    expect(water(two)).toEqual(water(one));
+    expect(snapshot(two)).toEqual(snapshot(one));
+    expect(two.plan!.rgba).toEqual(one.plan!.rgba);
+  }
+  expect(left).toBeGreaterThan(0);
 });
 
 it("skips only empty air on broad, stacked brush passes and preserves the half-cell scan",()=>{

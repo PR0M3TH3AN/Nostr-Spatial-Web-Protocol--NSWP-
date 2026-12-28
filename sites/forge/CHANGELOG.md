@@ -26,6 +26,7 @@
 - **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.
 - **Sculpt the face you point at.** Smooth follows a cave wall around to the ceiling. Raise builds out from the face, Lower cuts into it and Level starts from the first contact. Use Dig to cut through rock. Worlds that use these surface patches require format 31.
 
+- **A finished stroke holds the picture up less.** The ground comes in first, then the plants on it, then the water, each with a picture of its own. The trees stay where your hand put them until then. Where the next stroke is already waiting, all comes in at once as before.
 - **Comments to an agent say why they wait.** When a comment was refused because many came at once, the Forge says to try again in a minute, instead of saying that your computer can't take it. When Claude has used up its allowance, or gets the comment only once you open the chat, it says that too.
 
 - **New rooms to try.** Under **My Worlds → Performance tests** a row opens our next rooms, furniture and Studio models on a page of their own. Nothing you try there touches your worlds.
