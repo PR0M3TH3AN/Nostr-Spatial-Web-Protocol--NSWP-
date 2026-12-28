@@ -125,6 +125,13 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
   function closeMenu() { menu.hidden = true; for (const b of bar.querySelectorAll("[aria-expanded]")) b.setAttribute("aria-expanded", "false"); }
   addEventListener("pointerdown", e => { if (!menu.hidden && !e.composedPath().some(n => n === menu || n === bar)) closeMenu(); }, true);
 
+  // A button stays while it is held. Leaving a field for it takes the field's value, and drawing all of it anew then would lose the press.
+  let held = false;
+  root.addEventListener("pointerdown", e => { held = !!(e.target as Element).closest?.("button"); }, true);
+  for (const over of ["pointerup", "pointercancel"]) addEventListener(over, () => { held = false; }, true);
+  // The window's own only: a field left for a button says the same, and in Safari it is heard this far out.
+  addEventListener("blur", e => { if (e.target === window) held = false; });
+
   /** A row that takes a file opens the computer's own chooser. */
   function press(item: UiItemView) {
     if (item.id === "fg-studio-save") {
@@ -348,7 +355,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     update(active: boolean) {
       const on = active && wide.matches && !f.inXR && !kit.editorCovered?.() && !document.pointerLockElement;
       if (host.hidden === on) { host.hidden = !on; dirty = true; closeMenu(); if (!on) fields.stop(); }
-      if (!on || !dirty || fields.busy() || renaming && root.activeElement?.matches("input[type=text]") && tree.contains(root.activeElement)) return;
+      if (!on || !dirty || held || fields.busy() || renaming && root.activeElement?.matches("input[type=text]") && tree.contains(root.activeElement)) return;
       dirty = false;
       const items = c.view().sections.find(s => s.id === "forge")?.items.filter(i => i.id.startsWith("fg-studio-")) ?? [];
       const l = shown = layout(items, bench.draft, bench.selectionSize);
