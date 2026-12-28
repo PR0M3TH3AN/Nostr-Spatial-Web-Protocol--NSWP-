@@ -81,7 +81,6 @@ try {
 
   await page.goto(origin + "/?tour=worlds");
   await ready();
-  await button(panel, "fg-tour-back").click();
   const first = await page.evaluate(() => window.__nswpTest.state.forge.root);
   await run("fg-tab-lighting");
   await wait(() => window.__nswpTest.controls.run("fg-sky", "#102030"));
@@ -91,7 +90,7 @@ try {
     await run("vr");
     await wrist();
   }
-  await press("fg-tour");
+  // Its own list, open by its address; My Worlds' one row is the dev world's (trials/forge-dev-world.mjs).
   assert.ok(!reads.some(p => ["/pump-house.json", "/pump-dusk.json", "/woodland.json"].includes(p)));
   await press("fg-filter-rooms");
   await wait(() => {

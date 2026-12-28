@@ -9,11 +9,8 @@ import { ranLine, whatRan } from "./ran.js";
 import { countMs, large, nextStep, rateOf, read, rest, settleMs, stepWords, type Done, type Part, type Step } from "./room-steps.js";
 
 const onTour = location.search === "?tour=empty-room";
-const back = onTour ? "/?tour=return" : "/";
-if (onTour) {
-  const link = document.querySelector<HTMLAnchorElement>('a[href="/"]')!;
-  link.href = back;
-}
+const back = onTour ? "/?tour=return" : "/", dev = "/dev/";
+if (onTour) document.querySelector<HTMLAnchorElement>('a[href="/"]')!.href = back;
 const el = (id: string) => document.getElementById(id)!;
 const enter = el("enter") as HTMLButtonElement, status = el("status"), shown = el("result"), all = el("steps");
 
@@ -243,10 +240,10 @@ function flat(big: string[], small: string[], steps: string[] = []) {
   shown.replaceChildren(...big.map((t) => Object.assign(document.createElement("h2"), { textContent: t })), ...small.map((t) => Object.assign(document.createElement("p"), { textContent: t })));
   all.replaceChildren(...steps.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
 }
-const buttons: Button[] = [{ label: "Again", act: begin }, {
-  label: "Back to Forge", quiet: true,
-  act: () => location.assign(buildArrivalUrl(new URL(back, location.origin).href, { immersive: true })),
-}];
+const leave = (label: string, to: string): Button => ({
+  label, quiet: true, act: () => location.assign(buildArrivalUrl(new URL(to, location.origin).href, { immersive: true })),
+});
+const buttons: Button[] = [{ label: "Again", act: begin }, leave("Dev world", dev), leave("Back to Forge", back)];
 function end(big: string[], small: string[], steps: string[] = []) {
   phase = "over";
   run++;
@@ -376,7 +373,7 @@ function ask() {
     if (onTour) {
       phase = "over";
       panel.say(["Empty room"], ["A two-minute graphics test. Stand still and look straight ahead. Nothing is sent."],
-        [{ label: "Start test", act: begin }, buttons[1]]);
+        [{ label: "Start test", act: begin }, ...buttons.slice(1)]);
       place = 5;
       for (const line of hands) line.visible = true;
     } else begin();

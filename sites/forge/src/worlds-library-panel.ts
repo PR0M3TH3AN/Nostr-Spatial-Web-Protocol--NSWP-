@@ -1,8 +1,8 @@
 import {moreOrder} from "./worlds-library.js";
 
 export const libraryStyle=`
-.library [data-id=fg-tour]{background:#203439;color:#9defde;border-color:#486469}
-.library [data-id=fg-tour]:hover{background:#304d4c}
+.library [data-id=fg-dev]{background:#203439;color:#9defde;border-color:#486469}
+.library [data-id=fg-dev]:hover{background:#304d4c}
 main.tour{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;align-content:start}
 main.tour nav{position:sticky;top:-10px;grid-column:1/-1;background:#202020;padding:8px 0;border-bottom:1px solid #415254}
 main.tour nav button{min-height:40px;font-size:14px}
@@ -99,7 +99,7 @@ export function arrangeLibrary(main:HTMLElement,expanded:boolean,landscape?:()=>
   children.sort((a,b)=>moreOrder(idOf(a))-moreOrder(idOf(b)));
   for(const el of children){
     const id=idOf(el);
-    if(/^fg-(flat|sort|tour)$/.test(id))top.append(el);
+    if(/^fg-(flat|sort|dev)$/.test(id))top.append(el);
     else if(id==="fg-count")shelf.append(el);
     else if(id.startsWith("fg-tile-"))tiles.append(el);
     else if(/^fg-(prev|next)$/.test(id))shelf.append(el);

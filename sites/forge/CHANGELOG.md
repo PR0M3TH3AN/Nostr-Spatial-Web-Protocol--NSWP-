@@ -2,6 +2,10 @@
 
 ## Next
 
+- **A dev world, with a door to everything we have made.** **My Worlds → Dev world** opens a round room with five green halls: our worlds, rooms and models, landscapes and weather, games and tests, and what is in the works. Walk through a door, or find one by name in **Travel**. It works in VR without leaving it.
+  - Every place it leads to in the Forge has **Back to the dev world**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
+  - That now holds for a large streamed level too. Before, you came back to an empty map.
+  - The list called Quest tour is gone from My Worlds: all its places have doors. Links to them work as before.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
   - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
   - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.

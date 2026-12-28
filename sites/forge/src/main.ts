@@ -43,6 +43,8 @@ import { doorAt, readLevel, visit } from "./doors.js";
 import { visitedCard } from "./comment-straight.js";
 import { testMapAt, testMaps } from "./test-maps.js";
 import { arrive } from "./carried-test.js";
+import { DEV_WORLD } from "./dev-way.js";
+import { backToForge } from "./room-and-back.js";
 import { roomLightRow } from "./room-light-row.js";
 import { costPages, costsBefore } from "./costs.js";
 import { drawSmall, partsBefore } from "./size-test.js";
@@ -86,7 +88,7 @@ void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
-  title: stop ? stop.name + " · Quest tour" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  title: stop ? stop.name + " · Dev world" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: stop ? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
   ...(stop ? { comments: false as const } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
@@ -135,6 +137,7 @@ void startWorld({
       const go = (path: Parameters<typeof openForgePage>[0]) => openForgePage(path, !!xr?.isPresenting);
       kit.controls.addSection({ id: "my-worlds", label: "Worlds", icon: "list", note: stop.detail });
       kit.controls.add(...travelRows(stop, go),
+        { id: "back-to-dev", section: "travel", icon: "door", label: "Back to the dev world", act: () => go(DEV_WORLD) },
         { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", act: () => go("/?tour=return") });
       kit.controls.worldMenu({ name: "Worlds", icon: "list", tabs: ["my-worlds"] });
     }
@@ -378,7 +381,8 @@ void startWorld({
           }else if (highlands) forge.populateGroves((await import("./highlands.js")).highlandGroves());
           if (palmBay) forge.arrivePublished(true);
           kit.controls.setPlaying(true);
-          kit.controls.add({id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>openForgePage("/", forge!.inXR)});
+          kit.controls.add({id:"back-to-dev",section:"travel",icon:"door",label:"Back to the dev world",act:()=>openForgePage(DEV_WORLD, forge!.inXR)},
+            {id:"back-to-forge",section:"travel",icon:"raise",label:"Back to Forge",act:()=>openForgePage(backToForge(), forge!.inXR)});
         } else if (level) {
           if (level.spawn) forge.arrivePublished(true);
           // The kit places this gate before the asynchronous recipe is ready.

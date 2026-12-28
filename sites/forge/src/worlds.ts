@@ -46,7 +46,8 @@ import { ASK_AGAIN, Caretaker } from "./copies.js";
 import { Handing } from "./handing.js";
 import { directory, tourAt, type TourPath } from "./quest-tour.js";
 import { departForTour } from "./quest-departure.js";
-import { noteTourLeft, noteWorldLeft, worldLeft } from "./room-and-back.js";
+import { noteTourLeft, noteWorldLeft, worldLeft, type Left } from "./room-and-back.js";
+import { DEV_WORLD, noteDevDoor } from "./dev-way.js";
 import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
 import { aloneCard, aloneSays, shutRow, type Alone } from "./alone.js";
 import { Behind, type Lacking, Late, Newer, Since, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today, Waits } from "./sending.js";
@@ -1460,6 +1461,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function goBack() {
     if (!leftHere || leftHere.prefix !== localPrefix(who)) return;
     if (!offerDraft || suggested || f.recipe() !== initial || f.exploring || f.editing || f.team?.active) return void (leftHere = undefined);
+    // A streamed level was only looked at, or it couldn't have been left: it opens again the way it did.
+    if (!("root" in leftHere)) {
+      const left = leftHere;
+      leftHere = undefined;
+      return void soon(() => (f.recipe() !== initial ? undefined : "map" in left
+        ? load(() => BlossomTiles.example(left.map), false, false, left.map)
+        : load(() => fromPost(left.post), true)));
+    }
     const { root } = leftHere, row = living(rows, marks).find((r) => r.root === root);
     // Only in the account, whose list comes later.
     if (!row) return;
@@ -3216,12 +3225,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       quietly = false;
     }
   }
+  async function fromPost(post: NostrEvent, lost = "The files of this world can't be loaded right now.") {
+    const { tiles } = await inspectPost(post);
+    if (!tiles) throw Error("This world can't be opened here.");
+    const doc = await BlossomTiles.start(tiles).catch(() => { throw Error(lost); });
+    doc.stream.post = post;
+    return doc;
+  }
   async function openQuietly(from: From) {
     await load(async () => {
-      const { tiles } = await inspectPost(from.post);
-      if (!tiles) throw Error("This world can't be opened here.");
-      const doc = await BlossomTiles.start(tiles).catch(() => { throw Error("The files of this world can't be loaded right now. What you built is still in this browser."); });
-      doc.stream.post = from.post;
+      const doc = await fromPost(from.post, "The files of this world can't be loaded right now. What you built is still in this browser.");
       doc.stream.postKept = doc.stream.draftKey(localPrefix(who));
       return doc;
     }, true);
@@ -4723,8 +4736,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // save or a lost account behind the directory.
   const available = () => !busy && !shutIn && !main() && !browse.active() && maker.page === "library";
   const showingTour = () => tourOpen && available();
-  const visitStop = (path: TourPath, name: string) => {
-    if (!showingTour()) return;
+  /** What "Back to Forge" opens again. Leaving a level with strokes that aren't in a full copy is refused before this. */
+  const whatIsOpen = (): Left | null => {
+    const { stream } = f, root = onScreen();
+    if (stream) return stream.post ? { post: stream.post } : stream.bundled && f.performanceSample?.test === "bellwater640" ? { map: "bellwater640" } : null;
+    return !root || untouched(f.recipe()) ? null : { root };
+  };
+  const visitStop = (path: TourPath | typeof DEV_WORLD, name: string) => {
+    if (path === DEV_WORLD ? !available() : !showingTour()) return;
     const owner = who, session = accountSession;
     void run("Opening " + name + "…", () => departForTour(
       f, () => check(owner, session),
@@ -4732,7 +4751,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       key => device.getItem(key),
       () => preserveDraft(owner, f.root, true),
       () => {
-        noteTourLeft(f.prefix, f.stream || untouched(f.recipe()) ? null : onScreen());
+        noteTourLeft(f.prefix, whatIsOpen());
         openForgePage(path, f.inXR);
       },
     ));
@@ -4743,8 +4762,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     action.hidden = () => showingTour() || !!hidden?.();
   }
   actions.push(
-    { id: "fg-tour", section: "my-worlds", icon: "vr", label: "Quest tour",
-      hidden: () => tourOpen || !available(), act() { tourOpen = true; } },
+    // One way to everything we have made (dev-world.ts). From here they begin at its entrance.
+    { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev world",
+      hidden: () => tourOpen || !available() || (typeof __forgePreview !== "undefined" && __forgePreview),
+      act() { noteDevDoor(null); visitStop(DEV_WORLD, "Dev world"); } },
     { id: "fg-tour-back", section: "my-worlds", icon: "previous", label: "Back to My Worlds",
       hidden: () => !showingTour(), act() { tourOpen = false; } },
     { id: "fg-tour-guide", section: "my-worlds", kind: "line", hidden: () => !showingTour(),

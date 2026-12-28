@@ -49,6 +49,8 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
     }
     travel.find(row => row.id === "fg-tour-return")!.act();
     expect(go.mock.lastCall![0]).toBe("/?tour=return");
+    travel.find(row => row.id === "fg-tour-dev")!.act();
+    expect(go.mock.lastCall![0]).toBe("/dev/");
   }
   expect(load).not.toHaveBeenCalled();
 
@@ -57,13 +59,19 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   vi.stubGlobal("sessionStorage", tab.store);
   vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
   vi.stubGlobal("indexedDB", large.indexedDB);
-  const page = await open(flat, true);
-  expect(await page.until(() => page.label("fg-tour"))).toBe(true);
+  // My Worlds has one row for all of it: the dev world. The tour's own list opens at its address, as ever.
+  const plain = await open(flat, true);
+  expect(await plain.until(() => plain.label("fg-dev"))).toBe(true);
+  expect(plain.label("fg-dev")).toBe("Dev world");
+  expect(plain.label("fg-tour")).toBe("");
+  expect(plain.label("fg-visit-orchard")).toBe("");
+  const page = await open(flat, true, false, "?tour=worlds");
+  expect(await page.until(() => page.label("fg-tour-back"))).toBe(true);
+  expect(page.label("fg-dev")).toBe("");
   await page.draw(drawing);
   const assign = vi.fn();
   Object.assign(location, { assign });
   page.f.inXR = true;
-  await page.press("fg-tour");
   expect(page.label("fg-visit-orchard")).toBe("Orchard");
   await page.press("fg-filter-landscapes");
   expect(page.label("fg-visit-orchard")).toBe("");
@@ -87,6 +95,15 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   expect(await back.until(() => back.root() === page.root(), 2000), back.line()).toBe(true);
   expect(back.f.recipe()).toEqual(drawing);
   expect(tab.raw.has("forge:tour-back-to")).toBe(false);
+  // The row itself: the same drawing is remembered on the way to the dev world.
+  Object.assign(location, { assign });
+  back.f.inXR = true;
+  tab.store.setItem("forge:dev-door", "ravine");
+  await back.press("fg-dev");
+  expect(await back.until(() => assign.mock.calls.length === 2, 2000), back.line()).toBe(true);
+  expect(assign).toHaveBeenLastCalledWith(buildArrivalUrl(origin + "/dev/", { immersive: true }));
+  expect(tab.raw.has("forge:tour-back-to")).toBe(true);
+  expect(tab.raw.has("forge:dev-door")).toBe(false);
 }, 15000);
 
 it("arrives on the crowded map's open ground, with the test map itself unchanged", async () => {

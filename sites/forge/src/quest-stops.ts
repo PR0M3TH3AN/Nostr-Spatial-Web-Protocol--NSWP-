@@ -90,7 +90,7 @@ export const joinedStops: readonly QuestStop[] = displays ? [
     async load(){return (await import("./quest-models.js")).van();} },
   { id:"cast", name:"Meet the cast", detail:"Nine figures including Bracken the dog and the kiln spider", group:"Models",
     async load(){return (await import("./quest-models.js")).cast();} },
-  { id:"tidekeeper", name:"Tidekeeper", detail:"Turn the painted harbour compass", group:"Models",
+  { id:"tidekeeper", name:"Tidekeeper", detail:"Turn the painted harbor compass", group:"Models",
     async load(){return (await import("./quest-tidekeeper.js")).tidekeeperScene();} },
   ...collections,
   ...terrainStops,

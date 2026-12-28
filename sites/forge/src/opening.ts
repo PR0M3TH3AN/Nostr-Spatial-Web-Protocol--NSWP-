@@ -3,6 +3,7 @@ import { buildArrivalUrl } from "@nswp/core";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
 import {woodlandDive} from "./dive.js";
 import type { TourPath } from "./quest-tour.js";
+import { sameVisit, type DEV_WORLD } from "./dev-way.js";
 import { device } from "./device.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { needsNewer, newerWords, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
@@ -15,9 +16,9 @@ export const newRooms = "https://nswp-forge-preview.vercel.app/";
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
 // Whoever presses this meant to leave, so the browser isn't to ask "Leave site?": in a headset that question may never be
 // seen. What was drawn is kept on the device before this is called.
-export function openForgePage(path: TourPath | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms, immersive: boolean) {
+export function openForgePage(path: TourPath | typeof DEV_WORLD | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms, immersive: boolean) {
   const target = new URL(path, location.origin).href;
-  const to = immersive ? buildArrivalUrl(target, { immersive: true }) : target;
+  const to = immersive ? buildArrivalUrl(target, { ...sameVisit(), immersive: true }) : target;
   leavingOnPurpose();
   // Where this page's own address is asked for, only the fragment would change, and the browser would load nothing.
   if (location.pathname + location.search !== path) return location.assign(to);

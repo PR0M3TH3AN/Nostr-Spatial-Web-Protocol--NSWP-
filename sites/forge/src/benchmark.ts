@@ -13,6 +13,8 @@ import { runningBuild } from "nswp-sdk/three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { openForgePage } from "./opening.js";
+import { DEV_WORLD } from "./dev-way.js";
+import { backToForge } from "./room-and-back.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
 import { isTestMap, testMaps } from "./test-maps.js";
@@ -734,8 +736,12 @@ export function installBenchmark(
       },
     },
     {
+      id: "forge-route-dev", section: compare, icon: "door", label: "Back to the dev world", hidden: () => running || !map(),
+      act: () => openForgePage(DEV_WORLD, forge.inXR),
+    },
+    {
       id: "forge-route-back", section: compare, icon: "raise", label: "Back to Forge", hidden: () => running || !map(),
-      act: () => openForgePage("/", forge.inXR),
+      act: () => openForgePage(backToForge(), forge.inXR),
     },
     ...testMaps["palmbay640-2"].stops.map((_, i) => row("view-" + i, () => lines?.views[i] ?? "")),
     ...Array.from({ length: 11 }, (_, i) => row("order-" + i, () => lines?.orders?.[i] ?? "")),

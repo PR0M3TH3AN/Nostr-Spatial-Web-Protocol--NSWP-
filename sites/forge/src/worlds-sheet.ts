@@ -60,7 +60,7 @@ export function worldsSheet(key:string):WorldSheet {
       }else button(box,i.label+(i.holds?" · "+i.holds:""),false,i.tone==="primary");
     }
     const library=items.has("fg-flat");
-    pinned("fg-tour",661,13,195);
+    pinned("fg-dev",661,13,195);
     pinned("fg-tour-back",828,13,230);
     if(tour){
       // Keep the category controls reachable while scrolling through the maps.

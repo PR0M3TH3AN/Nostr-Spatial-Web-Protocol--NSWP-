@@ -5,6 +5,7 @@ import { joinedStops } from "./quest-stops.js";
 import { defaultEntrance, type Spawn } from "./entities.js";
 import { fernRoot } from "./fern.js";
 import { testMaps } from "./test-maps.js";
+import { DEV_WORLD } from "./dev-way.js";
 
 // These addresses come from the build, never from the address bar. opening()
 // checks recipe limits, disallows redirects and reports a failed read as a
@@ -81,7 +82,7 @@ export function tourAt({ pathname, search }: Pick<Location, "pathname" | "search
   return stops.find(stop => search.replace(/&light=old$/, "") === "?tour=" + stop.id);
 }
 
-type Travel = (path: TourPath, name: string) => void;
+type Travel = (path: TourPath | typeof DEV_WORLD, name: string) => void;
 const section = "my-worlds";
 export function directory(go: Travel, current?: QuestStop, stops = tour): UiAction[] {
   // The route follows the curated order. The directory collects each kind
@@ -127,6 +128,7 @@ export function travelRows(current: QuestStop, go: Travel, stops = tour): UiActi
   return [
     { id: "fg-tour-position", section, kind: "line", label: `${count} · ${current.name}`, act() {} },
     { id: "fg-tour-all", section, icon: "list", label: () => all ? "Close tour list" : "All tour stops", act() { all = !all; } },
+    { id: "fg-tour-dev", section, icon: "door", label: "Back to the dev world", act: () => go(DEV_WORLD, "Dev world") },
     { id: "fg-tour-return", section, icon: "raise", label: "Back to Forge", act: () => go("/?tour=return", "Forge") },
     { id: "fg-tour-next", section, icon: "forward", label: "Next · " + next.name, act: () => go(tourPath(next), next.name) },
     { id: "fg-tour-previous", section, icon: "previous", label: "Previous · " + previous.name, act: () => go(tourPath(previous), previous.name) },
@@ -153,8 +155,8 @@ export function deskTravel(kit: WorldKit, stop: QuestStop) {
     [data-id=fg-tour-worlds]{overflow:hidden;text-overflow:ellipsis;background:#aceedd;color:#152024}
     small{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis}
     [data-id=fg-tour-worlds]{min-width:84px}
-    [data-id=fg-tour-return]{flex:none}
-    @media(max-width:420px){button{padding:0 6px}[data-id=fg-tour-return]{white-space:normal;max-width:72px}}
+    [data-id=fg-tour-dev],[data-id=fg-tour-return]{flex:none}
+    @media(max-width:420px){button{padding:0 6px}[data-id=fg-tour-dev],[data-id=fg-tour-return]{white-space:normal;max-width:72px}}
     @media(max-width:300px){:host{flex-wrap:wrap;justify-content:center}}
   `;
   root.append(style);
@@ -177,6 +179,7 @@ export function deskTravel(kit: WorldKit, stop: QuestStop) {
   const worlds = button("fg-tour-worlds", "Worlds · " + stop.name + " · " + count, "Worlds · " + count);
   worlds.append(Object.assign(document.createElement("small"), { textContent: stop.name }));
   button("fg-tour-next", "Next stop · " + next.name, "→");
+  button("fg-tour-dev", "Back to the dev world", "Dev world");
   button("fg-tour-return", "Back to Forge");
   document.body.append(host);
   return () => {
