@@ -638,7 +638,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden: noBlock,
     label: () => {
       const p = b.selectedBlock;
-      return p ? p.type + " · " + [p.w, p.d, p.h].map(metres).join(" × ") + " · " + (p.cladding??p.finish) : "";
+      return p ? p.type + " · " + [p.w, p.d, p.h].map(metres).join(" × ") + " · " + (p.look?.pattern??p.cladding??p.finish) : "";
     },
     act() {},
   });
@@ -677,9 +677,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }
   for(const finish of ["gray","orange","boards","stone","panels"] as const)add({
     id:"fg-coat-"+finish,label:finish[0].toUpperCase()+finish.slice(1),hidden:noBlock,
-    on:()=>!!b.selectedBlock&&(b.selectedBlock.cladding??b.selectedBlock.finish)===finish,
+    on:()=>!!b.selectedBlock&&!b.selectedBlock.look&&(b.selectedBlock.cladding??b.selectedBlock.finish)===finish,
     act:()=>change(s=>each(s,b.pick!.index,block=>{
       delete block.tint;
+      delete block.look;
       if(finish==="gray"||finish==="orange"){block.finish=finish;delete block.cladding}
       else {
         block.cladding=finish;
@@ -693,7 +694,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     label:()=>"Surface · "+(b.selectedBlock?.cladding ?? "Inherit"),
     act:()=>change(s=>{
       const next=cycle(["boards","stone","panels",undefined] as const,s.blocks[b.pick!.index].cladding);
-      each(s,b.pick!.index,p=>{if(next)p.cladding=next;else delete p.cladding;});
+      each(s,b.pick!.index,p=>{delete p.look;if(next)p.cladding=next;else delete p.cladding;});
     }),
   });
   add({
@@ -715,10 +716,10 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     owner: () => "selected " + (b.selectedBlock?.sketch?.width ? "path" : b.selectedBlock?.type ?? "brush"),
     words: (slot) => sharedWords(b.state, slot),
     remove: {
-      label: () => "Remove own " + [b.selectedBlock?.tint !== undefined && "color", b.selectedBlock?.cladding && b.selectedBlock.cladding].filter(Boolean).join(" and "),
-      hidden: () => b.selectedBlock?.tint === undefined && !b.selectedBlock?.cladding,
+      label: () => "Remove own " + [b.selectedBlock?.tint !== undefined && "color", b.selectedBlock?.look?.pattern ?? b.selectedBlock?.cladding].filter(Boolean).join(" and "),
+      hidden: () => b.selectedBlock?.tint === undefined && !b.selectedBlock?.cladding && !b.selectedBlock?.look,
       act: () => change(s => {
-        each(s, b.pick!.index, p => { delete p.tint; delete p.cladding; });
+        each(s, b.pick!.index, p => { delete p.tint; delete p.cladding; delete p.look; });
       }),
     },
   });

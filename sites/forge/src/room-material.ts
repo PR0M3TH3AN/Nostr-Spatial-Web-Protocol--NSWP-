@@ -62,6 +62,7 @@ export function finishFace(s: Studio, index: number, target: Target, edit: Finis
       k = { ...look, ...placing({ x, y, turn, scale, ...edit }) };
       if (edit.finish) { k.finish = edit.finish; delete k.tint; }
       if (edit.tint !== undefined) k.tint = edit.tint;
+      if (edit.pattern) { delete k.pattern; delete k.joint; }
       if (edit.pattern === "plain") delete k.cladding;
       else if (edit.pattern) k.cladding = edit.pattern;
     }

@@ -1,4 +1,4 @@
-import { slots, type Slot } from "../environment.js";
+import { slots, textures, type Slot } from "../environment.js";
 import { radians, toPlan } from "./frame.js";
 import { hosts, type Host } from "./openings.js";
 import { distance, knots, sides, winding, worldPoint, type Point } from "./sketch.js";
@@ -20,7 +20,21 @@ export const wallSlots = slots.filter((s) => s !== "water" && s !== "deep") as W
 
 /** Where a pattern lies: its own origin on the face in mm, then turned to the left in degrees, then made larger in percent. */
 export type Placing = { x?: number; y?: number; turn?: number; scale?: number };
-export type Skin = Placing & {
+/** The patterns a piece can have for itself: all of the material page's but a pasted picture, which stays with the shared material. */
+export type Pattern = Exclude<(typeof textures)[number], "image">;
+export const patterns = textures.filter((t) => t !== "image") as Pattern[];
+/**
+ * A pattern of its own (world format 47), for a whole piece or for one face of a room. Its color is the piece's or the face's `tint`,
+ * as it always was, so nothing is said twice. How a pattern lies along a path, and an edge, can join it as fields of their own.
+ */
+export type Own = { pattern: Pattern; /** The color between the bricks, or what the pattern shows through. Without it a darker shade of the color. */ joint?: number };
+/**
+ * On a whole piece. The pattern lies in the piece's own plan, measured from the middle of the world: `u` to the right as somebody
+ * facing it sees it, `v` up, on top away from somebody who faces -Z. So it runs on over the pieces of one path and from a wall into the
+ * next one in line. On a traced wall it follows the wall.
+ */
+export type Look = Placing & Own;
+export type Skin = Placing & Partial<Own> & {
   on: Host | Flat;
   /** Walls only: which of the two faces. */
   side?: Side;
@@ -32,7 +46,7 @@ export type Skin = Placing & {
 export const placingLimits = { x: [-1_000_000, 1_000_000], y: [-1_000_000, 1_000_000], turn: [0, 359], scale: [10, 1000] } as const;
 export const isFlat = (on: unknown): on is Flat => on === "floor" || on === "ceiling";
 
-const known = ["on", "side", "finish", "cladding", "tint", "x", "y", "turn", "scale"];
+const known = ["on", "side", "finish", "cladding", "tint", "pattern", "joint", "x", "y", "turn", "scale"];
 const whole = (n: unknown, min: number, max: number) => {
   if (!Number.isSafeInteger(n) || (n as number) < min || (n as number) > max) throw Error("Wall material outside the editor limits.");
   return (n as number) || 0;
@@ -42,6 +56,23 @@ export function placing(p: Placing): Placing {
   const x = whole(p.x ?? 0, ...placingLimits.x), y = whole(p.y ?? 0, ...placingLimits.y);
   const turn = whole(p.turn ?? 0, ...placingLimits.turn), scale = whole(p.scale ?? 100, ...placingLimits.scale);
   return { ...(x ? { x } : {}), ...(y ? { y } : {}), ...(turn ? { turn } : {}), ...(scale !== 100 ? { scale } : {}) };
+}
+
+function own(k: Partial<Own>, cladding?: string): Partial<Own> {
+  if (k.pattern === undefined) {
+    if (k.joint !== undefined) throw Error("A joint color needs a pattern.");
+    return {};
+  }
+  if (!patterns.includes(k.pattern)) throw Error("Unknown pattern.");
+  if (cladding !== undefined) throw Error("Choose a cladding or a pattern, not both.");
+  return { pattern: k.pattern, ...(k.joint !== undefined ? { joint: whole(k.joint, 0, 0xffffff) } : {}) };
+}
+/** Checks the pattern of a whole piece. */
+export function readLook(b: Block): Look | undefined {
+  const k = b.look;
+  if (k === undefined) return;
+  if (!k || typeof k !== "object" || Array.isArray(k) || k.pattern === undefined || Object.keys(k).some((key) => !["pattern", "joint", "x", "y", "turn", "scale"].includes(key))) throw Error("Invalid pattern of a piece.");
+  return { ...own(k, b.cladding), ...placing(k) } as Look;
 }
 
 /** Checks the list and puts it in one order: the walls as they stand around the room, outside before inside, floor, ceiling. */
@@ -62,7 +93,7 @@ export function readSkins(b: Block): Skin[] | undefined {
     seen.add(at);
     out[at] = {
       on: k.on, ...(k.side ? { side: k.side } : {}), finish: k.finish, ...(k.cladding ? { cladding: k.cladding } : {}),
-      ...(k.tint !== undefined ? { tint: whole(k.tint, 0, 0xffffff) } : {}), ...placing(k),
+      ...(k.tint !== undefined ? { tint: whole(k.tint, 0, 0xffffff) } : {}), ...own(k, k.cladding), ...placing(k),
     };
   }
   return out.filter(Boolean);
@@ -97,6 +128,9 @@ export function worldBasis(b: Block, on: Host | Flat, side?: Side): Basis {
   const up = turn([k.up[0], k.up[2]]);
   return { origin: [x, k.origin[1], z], right: turn(k.right), up: [up[0], k.up[1], up[1]], out: turn(k.out) };
 }
+/** How a whole piece's pattern lies on a face that looks this way (`Look`), in the piece's plan. */
+export const pieceBasis = ([x, y, z]: Vec3): Basis =>
+  y ? { origin: [0, 0, 0], right: [1, 0], up: [0, 0, -Math.sign(y)], out: [0, 0] } : { origin: [0, 0, 0], right: [z || 0, -x || 0], up: [0, 1, 0], out: [x, z] };
 /** Millimetres to the right and up on the face. */
 export function onFace(k: Basis, [x, y, z]: Vec3): Point {
   const dx = x - k.origin[0], dy = y - k.origin[1], dz = z - k.origin[2];
@@ -216,6 +250,15 @@ export function ownSkin(b: Block, on: Host | Flat, side?: Side): Skin {
   const now = skinOf(b, on, side);
   if (now) return now;
   const ceiling = on === "ceiling", kit = b.profile && ({ timber: "boards", civic: "stone" } as Record<string, Skin["cladding"]>)[b.profile];
+  const look = ceiling ? undefined : b.look;
+  if (look) {
+    // The same place in the pattern, measured from the corner of the room.
+    const at = basis(b, on, side), [u, v] = onFace(pieceBasis(on === "floor" ? [0, 1, 0] : side === "in" ? [-at.out[0], 0, -at.out[1]] : [at.out[0], 0, at.out[1]]), at.origin);
+    return {
+      on, ...(isFlat(on) ? {} : { side: side ?? "out" }), finish: b.finish, ...(b.tint !== undefined ? { tint: b.tint } : {}), pattern: look.pattern,
+      ...(look.joint !== undefined ? { joint: look.joint } : {}), ...placing({ ...look, x: round((look.x ?? 0) - u), y: round((look.y ?? 0) - v) }),
+    };
+  }
   const cladding = ceiling ? undefined : (b.cladding ?? (b.profile ? (kit ?? "panels") : undefined));
   return {
     on, ...(isFlat(on) ? {} : { side: side ?? "out" }), finish: ceiling ? (b.finish === "gray" ? "orange" : "gray") : b.finish,

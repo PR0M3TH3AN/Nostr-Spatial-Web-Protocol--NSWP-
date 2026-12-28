@@ -222,8 +222,8 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"], pat
       ...(c.placed?{placed:c.placed.map(({kind,on,u,y,length})=>({kind,on,u:stair(kind)?u:m(u),y:m(y),...(length?{length:m(length)}:{})}))}:{}),
       ...(c.fittings?{fittings:c.fittings}:{}),
       ...(c.cuts?{cuts:c.cuts.map(({on,depth,points})=>({on,depth:m(depth),points:points.map(([x,y])=>[m(x),m(y)])}))}:{}),
-      ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, x, y, turn, scale, tint }) => ({
-        on, ...(side ? { side } : {}), ...(tint!==undefined?{color:hex(tint)}:{}), finish, pattern: cladding ?? "plain", x: m(x ?? 0), y: m(y ?? 0), turn: turn ?? 0, scale: scale ?? 100,
+      ...(c.look ? { pattern: { ...c.look, ...(c.look.joint === undefined ? {} : { joint: hex(c.look.joint) }), x: m(c.look.x ?? 0), y: m(c.look.y ?? 0) } } : {}), ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, pattern, joint, x, y, turn, scale, tint }) => ({
+        on, ...(side ? { side } : {}), ...(tint!==undefined?{color:hex(tint)}:{}), finish, pattern: pattern ?? cladding ?? "plain", ...(joint!==undefined?{joint:hex(joint)}:{}), x: m(x ?? 0), y: m(y ?? 0), turn: turn ?? 0, scale: scale ?? 100,
       })) } : {}),
       ...(c.openings ? { openings: c.openings.map((o) => ({ wall: o.wall, offset: m(o.offset), w: m(o.width), h: m(o.height), sill: m(o.sill) })) } : {}), ...(c.loft ? { upperFloor: true } : {}), ...Object.fromEntries((["steps", "base", "blend"] as const).flatMap((k) => (c[k] ? [[k, m(c[k]!)]] : []))) }) };
 }
@@ -346,6 +346,7 @@ export class Draft {
     s.blocks = olds.map((v) => {
       const b: Block = { ...shifted(v as unknown as Block, dx, dz), y: next.y, h: next.h, finish: next.finish };
       for (const k of ["tint", "cladding"] as const) if (next[k] === undefined) delete b[k]; else Object.assign(b, { [k]: next[k] });
+      if (next.look) b.look = next.look; else delete b.look;
       return b;
     });
     if (turn !== undefined) rotate(s, names.indexOf(name), Math.round((turn as number) * 100));

@@ -3,8 +3,9 @@ import { baseColor } from "./appearance-tools.js";
 import { original, type Paint } from "./catalog.js";
 import type { Part } from "./voxel/architecture.js";
 import { walls, type Host } from "./voxel/openings.js";
-import { basis, isFlat, patternAt, skinOf, wallSlots, worldBasis, type Basis, type Flat, type Side, type Skin } from "./voxel/skins.js";
-import { knots, type Solid } from "./voxel/sketch.js";
+import { basis, isFlat, onFace, patternAt, patterns, pieceBasis, skinOf, wallSlots, worldBasis, type Basis, type Flat, type Side, type Skin } from "./voxel/skins.js";
+import { toPlan } from "./voxel/frame.js";
+import { distance, knots, rail, type Point, type Solid } from "./voxel/sketch.js";
 import type { Block, Studio } from "./voxel/studio.js";
 
 // How a material on one wall reaches the screen: every face that has one names a row of a small table. The vertex shader
@@ -16,14 +17,15 @@ const rowsInLine = 64, width = rowsInLine * 3;
 /** Kinds are 8 a material, counted from the gray brush on: an old world's 0–15 stay what they were. */
 const gray = wallSlots.indexOf("gray"), many = wallSlots.length;
 export const kindOf = (k: Skin) =>
-  8 * ((wallSlots.indexOf(k.finish) - gray + many) % many) + (k.cladding ? { boards: 3, stone: 4, panels: 5 }[k.cladding] : k.finish === "gray" || k.finish === "orange" ? 0 : 1);
+  8 * ((wallSlots.indexOf(k.finish) - gray + many) % many) + (k.cladding ? { boards: 3, stone: 4, panels: 5 }[k.cladding] : !k.pattern && (k.finish === "gray" || k.finish === "orange") ? 0 : 1);
 export const slotGLSL = `int coatSlot=int(surfaceKind*.125+.0625)+${gray};
         if(coatSlot>${many - 1})coatSlot-=${many};`;
 /** After `coord`, `axis` and `surfaceKind` are set as ever. `row` is the face's own number, 0 for the room's material. */
 export const skinPars = (boxes: boolean) => `uniform highp sampler2D skinRows;
   ${boxes ? "attribute vec3 skinUp,skinDown;" : "attribute float skinRow;"}
 `;
-export const skinVertex = (boxes: boolean) => `
+export const skinVertex = (boxes: boolean, own = false) => `
+        ${own ? "ownLook=vec4(0.);" : ""}
         float skin=${boxes ? "dot(normal.x+normal.y+normal.z>0.?skinUp:skinDown,abs(normal))" : "skinRow"};
         if(skin>.5){
           int row=int(skin+.5);
@@ -32,6 +34,8 @@ export const skinVertex = (boxes: boolean) => `
           coord=vec3(dot(texelFetch(skinRows,at,0),here),dot(texelFetch(skinRows,at+ivec2(1,0),0),here),0.);
           axis=vec3(0.,0.,1.);
           surfaceKind=look.a;
+          ${own ? `// A pattern of its own: the next row says which, and the color of its joints.
+          if(look.a<0.){surfaceKind=-look.a;row++;ownLook=texelFetch(skinRows,ivec2((row%${rowsInLine})*3,row/${rowsInLine}),0);}` : ""}
           #if defined(USE_COLOR)||defined(USE_COLOR_ALPHA)||defined(USE_INSTANCING_COLOR)
           vColor.rgb=look.rgb;
           #endif
@@ -42,14 +46,17 @@ export class SkinTable {
   readonly uniforms = { skinRows: { value: this.sheet(1) } };
   /** Whether this world has such a wall. The materials that ask get another program with it (see gridMaterial). */
   on = false;
+  /** Whether one of them has a pattern of its own (format 47). That is a third program, so a world without one keeps its own. */
+  own = false;
   readonly users: T.Material[] = [];
   private sheet(lines: number) {
     return new T.DataTexture(new Float32Array(width * lines * 4), width, lines, T.RGBAFormat, T.FloatType);
   }
   install(rows?: SkinRows) {
-    const { skinRows } = this.uniforms, on = !!rows && rows.count > 1;
-    if (on !== this.on) {
+    const { skinRows } = this.uniforms, on = !!rows && rows.count > 1, own = on && rows!.own;
+    if (on !== this.on || own !== this.own) {
       this.on = on;
+      this.own = own;
       for (const m of this.users) m.needsUpdate = true;
     }
     if (!on) return;
@@ -67,18 +74,24 @@ export class SkinTable {
 /** The rows of one build. Row 0 stays empty: it means the room's own material. */
 export class SkinRows {
   readonly data: number[] = new Array(12).fill(0);
+  /** Whether one of them has a pattern of its own. */
+  own = false;
   get count() { return this.data.length / 12; }
   private readonly color = new T.Color();
   constructor(private readonly paint: Paint = original) {}
   /** `u` and `v` are the face's own millimetres, each as a sum of X, Y, Z in metres and 1. */
   add(k: Skin, u: Sum, v: Sum) {
-    if (this.count > 65535) return 0;
+    if (this.count > 65534) return 0;
     // The placing is a straight sum itself, so three points say all of it.
     const o = patternAt(k, [0, 0]), a = patternAt(k, [1, 0]), b = patternAt(k, [0, 1]);
     for (const i of [0, 1] as const) for (let j = 0; j < 4; j++) this.data.push((a[i] - o[i]) * u[j]! + (b[i] - o[i]) * v[j]! + (j === 3 ? o[i] : 0));
     this.color.setHex(k.tint ?? baseColor(this.paint, k.finish));
-    this.data.push(this.color.r, this.color.g, this.color.b, kindOf(k));
-    return this.count - 1;
+    this.data.push(this.color.r, this.color.g, this.color.b, k.pattern ? -kindOf(k) : kindOf(k));
+    if (!k.pattern) return this.count - 1;
+    this.own = true;
+    if (k.joint === undefined) this.color.multiplyScalar(0.4); else this.color.setHex(k.joint);
+    this.data.push(this.color.r, this.color.g, this.color.b, patterns.indexOf(k.pattern) + 1, 0, 0, 0, 0, 0, 0, 0, 0);
+    return this.count - 2;
   }
 }
 type Sum = readonly [number, number, number, number];
@@ -94,6 +107,11 @@ export function skinColors(s: Studio) {
 const opposite: Record<string, Host> = { "+X": "-X", "-X": "+X", "+Z": "-Z", "-Z": "+Z" };
 /** How far the panel of a ceiling with a material hangs below the roof slab, in mm. */
 const panel = 10;
+
+/** The six ways a box faces, in the order of `box`. */
+const sixWays = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]] as const;
+/** Trim and roofs of a traced piece, and the stone under a finished house, stay as they are. */
+const ownPart = (b: Block, { role }: Solid) => role !== "trim" && role !== "band" && role !== "roof" && !(b.profile && (role === "foundation" || role === "step"));
 
 /** One room's faces. Boxes are measured in the building's own plan, traced walls in the world, as each is drawn. */
 export class RoomSkins {
@@ -129,6 +147,51 @@ export class RoomSkins {
   }
   /** The six faces of one box of a rectangular room, +X +Y +Z and then -X -Y -Z. */
   box(p: Part, out: number[]) {
+    this.faces(p, out);
+    // Trim, doors and the finished steps of a stair keep what they are made of.
+    return this.b.look && !p.detail && !p.accent && !p.glow && p.slide === undefined && !p.fitting && !p.banister && !p.nosing ? this.rest(out) : out;
+  }
+  private rest(out: number[]) {
+    for (let i = 0; i < 6; i++) out[i] ||= this.whole(sixWays[i]!);
+    return out;
+  }
+  /** The row of the whole piece's own pattern on a face that looks this way. */
+  whole(way: readonly [number, number, number], line?: { from: Point; at: number; stretch: number }) {
+    const { b } = this;
+    if (!b.look) return 0;
+    const { tint, finish, look } = b, k: Skin = { on: "floor", finish, ...look, ...(tint !== undefined ? { tint } : {}) };
+    const f = pieceBasis([...way]);
+    let u = sum(f, f.right[0], 0, f.right[1]);
+    if (line) u = [u[0] * line.stretch, 0, u[2] * line.stretch, line.at - onFace(f, [line.from[0], 0, line.from[1]])[0] * line.stretch];
+    return this.once("whole" + way.map((v) => v.toFixed(4)) + (line ? line.from + "/" + line.at : ""), () => this.rows.add(k, this.drawn(u), this.drawn(sum(f, ...f.up))));
+  }
+  /** Traced pieces are drawn in the world, so what is measured in the piece's plan is turned with it. */
+  private drawn(s: Sum): Sum {
+    if (!this.b.sketch || !this.b.frame) return s;
+    const at = (x: number, z: number) => { const p = toPlan(this.b.frame, x, z, true); return s[0] * p.x / 1000 + s[2] * p.z / 1000 + s[3]; }, o = at(0, 0);
+    return [at(1000, 0) - o, s[1], at(0, 1000) - o, o];
+  }
+  private along?: { points: Point[]; far: number[] };
+  /** Along a traced wall the pattern goes on round every bend: what it measures is how far along the wall a place lies. */
+  private farOn(p: Point) {
+    const { b } = this;
+    this.along ??= (() => {
+      const points = b.type === "room" ? knots(b) : rail(b);
+      if (b.type === "room") points.push(points[0]!);
+      const far = [0];
+      points.slice(1).forEach((q, i) => far.push(far[i]! + distance(points[i]!, q)));
+      return { points, far };
+    })();
+    const { points, far } = this.along;
+    let best = Infinity, at = 0;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!, c = points[i]!, long = far[i]! - far[i - 1]! || 1;
+      const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * (c[0] - a[0]) + (p[1] - a[1]) * (c[1] - a[1])) / long ** 2)), off = Math.hypot(a[0] + t * (c[0] - a[0]) - p[0], a[1] + t * (c[1] - a[1]) - p[1]);
+      if (off < best - 0.5) { best = off; at = far[i - 1]! + t * long; }
+    }
+    return { at, end: far[far.length - 1]! };
+  }
+  private faces(p: Part, out: number[]) {
     const b = this.b, t = b.thickness;
     out.fill(0);
     if (p.detail) return out;
@@ -157,15 +220,36 @@ export class RoomSkins {
   shell(out: number[]) {
     out.fill(0);
     walls.forEach((w) => { out[(w.endsWith("X") ? 0 : 2) + (w[0] === "+" ? 0 : 3)] = this.face(w, "out"); });
-    return out;
+    return this.b.look ? this.rest(out) : out;
   }
-  /** One side of a part of a traced room, by the way it faces. */
-  side(solid: Solid, nx: number, nz: number) {
+  /** One side of a part of a traced piece, by the way it faces, between two corners of its plan. */
+  side(solid: Solid, nx: number, nz: number, p: Point, q: Point) {
+    return this.faceOf(solid, nx, nz) || (this.b.look && ownPart(this.b, solid) ? this.sideOf(p, q, nx, nz) : 0);
+  }
+  private sideOf(p: Point, q: Point, nx: number, nz: number) {
+    const { b } = this;
+    const turned = toPlan(b.frame, nx * 1000 + (b.frame?.x ?? 0), nz * 1000 + (b.frame?.z ?? 0), true);
+    const n: [number, number, number] = [(turned.x - (b.frame?.x ?? 0)) / 1000, 0, (turned.z - (b.frame?.z ?? 0)) / 1000];
+    // The low edge of a floor or a path: straight on from one side to the next.
+    if (b.type === "floor") return this.whole(Math.abs(n[0]) > Math.abs(n[2]) ? [Math.sign(n[0]), 0, 0] : [0, 0, Math.sign(n[2])]);
+    const f = pieceBasis(n), long = onFace(f, [q[0] - p[0], 0, q[1] - p[1]])[0], a = this.farOn(p), c = this.farOn(q);
+    let by = c.at - a.at;
+    // Across the place where a room's outline begins.
+    if (b.type === "room" && Math.abs(by) > a.end / 2) by -= Math.sign(by) * a.end;
+    const stretch = by / long, back = Math.sign(stretch);
+    // A wall's end, and a corner so sharp that its outside is much longer than its middle.
+    if (!(Math.abs(stretch) > 0.75 && Math.abs(stretch) < 1.3)) return this.whole(n);
+    return this.whole(n, { from: p, at: a.at * back, stretch: Math.abs(stretch) });
+  }
+  private faceOf(solid: Solid, nx: number, nz: number) {
     if (solid.wall === undefined) return 0;
     const { out, right } = this.basis(solid.wall, "out"), facing = nx * out[0] + nz * out[1], along = nx * right[0] + nz * right[1];
     return facing > 0.9 ? this.face(solid.wall, "out") : facing < -0.9 ? this.face(solid.wall, "in") : Math.abs(along) > 0.9 ? this.reveal(solid.wall, Math.sign(along)) : 0;
   }
   cap(solid: Solid, top: boolean) {
+    return this.capOf(solid, top) || (this.b.look && ownPart(this.b, solid) ? this.whole([0, top ? 1 : -1, 0]) : 0);
+  }
+  private capOf(solid: Solid, top: boolean) {
     if (solid.wall !== undefined) return this.reveal(solid.wall, 0, top ? 1 : -1);
     return top ? (solid.role === "foundation" ? this.face("floor") : 0) : solid.role === "roof" ? this.face("ceiling") : 0;
   }
