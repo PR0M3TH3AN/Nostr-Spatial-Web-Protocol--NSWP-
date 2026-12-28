@@ -137,9 +137,12 @@ export class TerrainEditor {
   }
   choose(area: number) {
     if (area !== this.area) { this.commit(); this.chosen = Infinity; }
+    const brush = this.brushing;
     this.area = area;
-    if (area && this.brushing) this.f.blockout.regionSet = area;
     this.settle();
+    // The brush goes along to another area, and is put down for the whole world, which has none.
+    if (brush && this.area) { if (brush === "paint") this.f.blockout.regionSet = this.area; }
+    else if (brush) this.brush();
     this.changed();
   }
   pick(i: number) { this.chosen = i; this.settle(); this.changed(); }
