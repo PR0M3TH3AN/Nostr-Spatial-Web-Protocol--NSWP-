@@ -89,6 +89,14 @@ try {
   const keySaid = () => ev(() => {
     const find = (root) => { for (const el of root.querySelectorAll("*")) { if (el.matches("button.menu")) return el; const got = el.shadowRoot && find(el.shadowRoot); if (got) return got; } return null; };
     const tag = find(document)?.querySelector("kbd.num");
+    // A browser with no mouse of its own (headless, on some machines) says nothing can hover, and the kit then draws no
+    // keys at all: what a desk draws is asked for here.
+    if (tag && matchMedia("(hover: none)").matches && !window.__deskKeys) {
+      window.__deskKeys = true;
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync("kbd.num:not(:empty) { display: block; }");
+      tag.getRootNode().adoptedStyleSheets.push(sheet);
+    }
     const b = tag?.getBoundingClientRect();
     if (!b?.width) return "";
     return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight ? tag.textContent : `${tag.textContent} (cut off)`;

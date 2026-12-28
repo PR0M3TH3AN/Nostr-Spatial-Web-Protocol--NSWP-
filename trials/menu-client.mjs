@@ -1076,6 +1076,11 @@ VISITS.question = async () => {
   {
     const NEXT = "https://grove.test";
     const ctx4 = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+    // A desk, also where the browser finds no mouse of its own (trials/mouse-note.mjs).
+    await ctx4.addInitScript(() => {
+      const media = window.matchMedia.bind(window);
+      window.matchMedia = (q) => (/pointer:\s*fine/.test(q) ? media("all") : media(q));
+    });
     const refused4 = new Set();
     await ctx4.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((m) => { let msg; try { msg = JSON.parse(String(m)); } catch { return; } if (msg[0] === "REQ") ws.send(JSON.stringify(["EOSE", msg[1]])); }));
     await ctx4.route("**/*", (route) => {
@@ -1136,6 +1141,32 @@ VISITS.question = async () => {
     const next = await clientAsking();
     check("question/nor in the next world, by the client or by that world", next.open === false && next.rows.length === 0 && (await worldAsking(NEXT)) === false, next);
     check("question/and the next world moves them the intense way from the start", await until4(async () => (await worldsWay4(NEXT)) === "Desk controls: intense", 15000), await worldsWay4(NEXT));
+    // ---- The mouse taken by the world in the frame: the client's page hears nothing of it from the browser, and its
+    // own button names its own key by the world's word (ui/menu-key.ts).
+    const keySaid4 = () => page4.evaluate(() => {
+      const root = document.querySelector("nswp-hud").shadowRoot;
+      const tag = root.querySelector("button.menu kbd.num");
+      if (matchMedia("(hover: none)").matches && !window.__deskKeys) {
+        window.__deskKeys = true;
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync("kbd.num:not(:empty) { display: block; }");
+        root.adoptedStyleSheets.push(sheet);
+      }
+      return tag.getBoundingClientRect().width ? tag.textContent : "";
+    });
+    const held4 = () => frameAt(NEXT).evaluate(() => !!document.pointerLockElement);
+    check("mouse/the client's button names no key while the pointer is free", (await held4()) === false && (await keySaid4()) === "", await keySaid4());
+    // Looking up at the air, so the click presses nothing.
+    await frameAt(NEXT).evaluate(() => window.__nswpTest.face?.(0, 60));
+    const view4 = await page4.locator("#view").boundingBox();
+    await page4.mouse.move(view4.x + view4.width / 2, view4.y + view4.height / 2);
+    await page4.mouse.down();
+    await page4.mouse.up();
+    const taken4 = await until4(held4, 10000);
+    check("mouse/a click in the world takes the mouse, and the client's button names its key", !!taken4 && !!(await until4(async () => (await keySaid4()) === "M", 5000)), { taken: taken4, key: await keySaid4() });
+    await page4.screenshot({ path: join(SHOTS, "menu-client-10-mouse-held.png") });
+    await page4.keyboard.press("m");
+    check("mouse/that key brings the client's menu up, the mouse is free and the button names no key", !!(await until4(async () => (await clientAsking()).open && !(await held4()) && (await keySaid4()) === "", 10000)), { open: (await clientAsking()).open, held: await held4(), key: await keySaid4() });
     results["question/refused, as everything but these sites is"] = [...refused4];
     await ctx4.close();
   }
