@@ -42,7 +42,7 @@ Each part supports 48 operations, 96 faces (triangles or quads) and 128 vertices
 ### Move and combine selections
 
 - Ctrl-click or Command-click to add or remove an element. In VR, hold A or X and use the trigger. For hidden elements use **Select more**, step through the numbered elements and choose **Finish selecting**. Drag or nudge the group to move each shared corner once. **Keep last** drops the rest of the selection.
-- In Vertex mode, **Merge at center** welds the selected points at their average position. **Merge at last** keeps the white point in place. Try welding two adjacent corners of a box. The neighboring faces become triangles. A merge that pinches separate surfaces together is rejected.
+- In Vertex mode, **Merge** welds the selected points at their average position. **Merge at last** keeps the white point in place. Try welding two adjacent corners of a box. The neighboring faces become triangles. A merge that pinches separate surfaces together is rejected.
 - Switch to **Object** to move one whole part. On desktop enable **Drag part** and drag the part in the view plane. Hold Shift for fine motion. In VR use one grip to move, then add the other to turn around the vertical axis and scale proportionally. The midpoint between the hands controls position. Squeeze the trigger for one-tenth motion. Let go of both grips to finish one undo step.
 - Under **Move & resize**, choose a 1, 5 or 10 mm step and 15° or 1° turns. Fine motion uses 1 mm and 1° steps. These gestures affect the selected part only. They leave the world and other parts in place.
 

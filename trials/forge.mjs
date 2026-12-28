@@ -572,7 +572,7 @@ async function studioTrial() {
       };
       await moveY();
       await h.shot("studio-select");
-      await click("Merge at center");
+      await click("Merge");
       await click("Keep in this browser");
       const weld=(await draft()).parts.at(-1).edits;
       check("two projected pointer picks move then weld in one step each",JSON.stringify(weld)===JSON.stringify([["Move",0,250,0,3,2],["Merge",0,3,2]]),weld);

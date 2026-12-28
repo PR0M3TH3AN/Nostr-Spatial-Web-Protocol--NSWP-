@@ -36,7 +36,7 @@ const combine: Plan[] = [
 const face = "Pick one face first.", edge = "Pick one edge first.", points = "Pick two or more points with Ctrl.";
 const mesh: Plan[] = [
   ["mesh-Extrude", "Extrude", "extrude", face, "E"], ["mesh-Inset", "Inset", "inset", face, "I"], ["mesh-Bevel", "Bevel", "bevel", face, "B"],
-  ["mesh-cut", "Loop cut", "cut", edge, "K"], ["mesh-merge", "Merge at center", "merge", points, "Shift M"], ["mesh-last", "Merge at last", "mergelast", points],
+  ["mesh-cut", "Loop cut", "cut", edge, "K"], ["mesh-merge", "Merge", "merge", points, "Shift M"], ["mesh-last", "Merge at last", "mergelast", points],
   ["mesh-chamfer", "Bevel all edges", "bevelall", "Only a box without other changes."],
   ["mesh-flip", "Flip", "flip", face, "N"], ["mesh-delete", "Delete face", "delete", face, "X"],
   ["mesh-reset", "Reset mesh", "reset", "Nothing was changed yet."],
