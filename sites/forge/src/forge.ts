@@ -1279,10 +1279,13 @@ export class Forge {
   }
   /** How far apart the ground's points stand under the brush, as it is drawn now (mm). At one's own size always the finest. */
   get drawnPitch(){ return this.view.active ? drawnPitch(this.focus?.minSpan) : finest; }
-  /** How fine the brush works here (mm), or nothing where that isn't a question: level, tunnels and Smooth. */
+  /**
+   * How fine the brush works here (mm), or nothing where that isn't a question (level, tunnels) or can't be promised: an Erode
+   * and a Smooth still move the finest ground, more in places than the picture shows, until they are kept as coarsely as drawn.
+   */
   get detail(){
-    if(this.mode==="off" || this.mode==="smooth" || this.spherical || this.curve==="level")return;
-    return this.mode==="erode" ? this.drawnPitch : this.brushPitch ?? finest;
+    if((this.mode!=="add" && this.mode!=="dig") || this.spherical || this.curve==="level")return;
+    return this.brushPitch ?? finest;
   }
   private saidDetail?:number;
   get availablePitch(){

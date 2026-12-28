@@ -60,7 +60,7 @@ try {
   await hold("erode", 32, 1500);
   await page.mouse.move(900, 500); await rest();
   const whole = await brush(), coarse = await would(); await pic("1-whole");
-  check("from above the line says how coarse, and what makes it finer", whole.line === `Detail ${whole.pitch / 1000} m \u00b7 Zoom in for finer` && whole.pitch >= 1000, whole);
+  check("from above the ground is drawn coarsely, and Erode claims nothing yet", whole.line === null && whole.pitch >= 1000, whole);
   check("and an Erode cuts wide channels without fine grain", coarse?.scale === 8000 && coarse.noise === 0, coarse);
   const wheel = async (dy, times) => { for (let i = 0; i < times; i++) { await page.mouse.wheel(0, dy); await page.waitForTimeout(40); } await rest(); };
   await wheel(-240, 6);
@@ -74,11 +74,13 @@ try {
 
   await ev(() => window.__forge.it().toggleView(false)); await until(() => ev(() => !window.__forge.it().view.active), 5000); await rest();
   const foot = await brush(), fine = await would(); await pic("3-foot");
-  check("on foot one gets a brush for one's own size, at the finest detail", foot.radius === 2.5 && foot.line === "Detail 25 cm" && fine?.scale === 2000 && fine.noise === 40, [foot, fine]);
+  check("on foot one gets a brush for one's own size, at the finest detail", foot.radius === 2.5 && foot.line === null && fine?.scale === 2000 && fine.noise === 40, [foot, fine]);
   await ev(() => window.__forge.it().toggleView(true)); await until(() => ev(() => window.__forge.it().view.active), 5000); await rest();
   const again = await brush();
   check("back at the table, the table's brush", near(again.hand, whole.hand), again);
   await hold("smooth", 32, 1500); check("Smooth claims nothing yet", (await brush()).line === null);
+  await hold("add", 32, 1500); await ev(() => window.__forge.it().useShape()); await rest();
+  const raising = await brush(); check("Raise says how coarse, and what makes it finer", raising.line === "Detail 1 m \u00b7 Zoom in for finer", raising); await pic("4-raise");
 
   // A headset: both grips, and the hands go apart and together again.
   await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
