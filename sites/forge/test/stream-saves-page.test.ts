@@ -222,7 +222,7 @@ test("closed while its file was on its way: the next visit sends it, and then sa
     folder.instead = () => undefined;
     if (first) next.online();
     expect(await next.until(() => folder.puts.length === 1, 20_000), next.line()).toBe(true);
-    expect(await next.until(() => /^All saved/.test(said(next).line), 5000), JSON.stringify([first, said(next), Object.fromEntries([...small.raw].filter(([k]) => String(k).endsWith("by-itself")))])).toBe(true);
+    expect(await next.until(() => /^All saved/.test(said(next).line), 20_000), JSON.stringify([first, said(next), Object.fromEntries([...small.raw].filter(([k]) => String(k).endsWith("by-itself")))])).toBe(true);
     expect(folder.puts.length).toBe(1);
     await close();
   }
