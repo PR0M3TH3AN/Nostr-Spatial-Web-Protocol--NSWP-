@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BrushInHand, drawnPitch, firstAtTable, shownErosion } from "../src/brush-in-hand.js";
+import { BrushInHand, drawnPitch, firstAtTable, shownErosion, shownPitch, smallestShown } from "../src/brush-in-hand.js";
 
 const free = (_: string, v: number) => v;
 const within = (key: string, v: number) => key === "height" ? Math.min(320000, Math.max(10, v)) : Math.min(160, Math.max(.5, v));
@@ -49,6 +49,40 @@ describe("a brush that keeps its size in the hand", () => {
     expect(hand.zoom(.0034, .0068, { add: 7.5, height: 2000 }, within)).toEqual({ add: 3.75, height: 1000 });
     expect(hand.down(.0068, { add: 3.75, height: 1000 }, usual)).toEqual({ add: 1.5, height: 400 });
     expect(hand.up(.0034, { add: 1, height: 200 }, first, within)).toEqual({ add: 7.5, height: 2000 });
+  });
+});
+
+describe("the smallest brush from above", () => {
+  it("is four of the ground's points as they are drawn, and has no limit where they are at their finest", () => {
+    expect([250, 500, 1000, 4000].map(smallestShown)).toEqual([0, 2, 4, 16]);
+    for (const drawn of [500, 1000, 2000, 4000]) expect(shownPitch(drawn, smallestShown(drawn) * 1000)).toBe(drawn);
+  });
+  it("gives back the small one that was held at the limit, and leaves every other as it is", () => {
+    const hand = new BrushInHand(), least = (m: number) => (key: string, v: number) => (key === "height" ? v : Math.max(m, v));
+    const small = { add: 1, erode: 14.25, height: 1234 };
+    const held = hand.refit(small, least(4));
+    expect(held).toEqual({ add: 4, erode: 14.25, height: 1234 });
+    expect(hand.refit(held, least(2))).toEqual({ add: 2, erode: 14.25, height: 1234 });
+    expect(hand.refit({ add: 2, erode: 14.25, height: 1234 }, least(.5))).toEqual(small);
+    // Made larger by hand meanwhile: that is the brush now.
+    hand.refit(small, least(4));
+    expect(hand.refit({ add: 5, erode: 14.25, height: 1234 }, least(.5)).add).toBe(5);
+  });
+  it("comes back through a pinch out and in again", () => {
+    const hand = new BrushInHand(), least = (key: string, v: number) => (key === "height" ? v : Math.max(4, v));
+    const out = hand.zoom(.028, .014, { add: 1, height: 400 }, least);
+    expect(out).toEqual({ add: 4, height: 800 });
+    expect(hand.zoom(.014, .028, out, free)).toEqual({ add: 1, height: 400 });
+  });
+});
+
+describe("a stroke as coarse as the picture", () => {
+  it("has the spacing of the ground's points, and four of them to its radius", () => {
+    expect([250, 500, 1000, 2000, 4000].map((drawn) => shownPitch(drawn, 32000))).toEqual([undefined, 500, 1000, 2000, 4000]);
+    expect([1500, 2000, 7500, 15000].map((radius) => shownPitch(4000, radius))).toEqual([undefined, 500, 1000, 2000]);
+    // Too wide for the spacing that is drawn: the closest one that it may have.
+    expect(shownPitch(500, 160000)).toBe(2000);
+    expect(shownPitch(2000, 160000)).toBe(2000);
   });
 });
 

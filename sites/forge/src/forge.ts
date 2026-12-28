@@ -1,5 +1,6 @@
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
+import { coarseWriter } from "./coarse-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
 /**
  * The Forge, in the world: its terrain drawn from the recipe (src/voxel), sculpted at a desk with the mouse and in a
@@ -56,7 +57,7 @@ import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
 import { sha256Hex, canonical } from "./voxel/canonical.js";
 import {featureSize,presets,type Landform} from "./voxel/forms.js";
-import { BrushInHand, firstAtTable, drawnPitch, finest, shownErosion, type Sizes } from "./brush-in-hand.js";
+import { BrushInHand, firstAtTable, drawnPitch, finest, shownErosion, shownPitch, smallestShown, ZOOM_FOR_SMALLER, type Sizes } from "./brush-in-hand.js";
 import {Mechanics} from "./mechanics.js";
 import {Workshop} from "./fx.js";
 import {Stickers} from "./decals.js";
@@ -940,6 +941,7 @@ export class Forge {
   }
   private updateAdaptive(eye:THREE.Vector3) {
     // The menu says how fine the brush works, and that follows the ground's drawing.
+    this.refit();
     if(this.detail!==this.saidDetail){this.saidDetail=this.detail;this.kit.controls.add();}
     if (this.elevation.active || !this.ready || this.hydrating || this.detailError || performance.now()<this.retryAt) return;
     const stream=this.stream;
@@ -1267,7 +1269,33 @@ export class Forge {
     const radii:Sizes={...this.radii,...(this.mode!=="off"?{[this.mode]:this.radiusM}:{})};
     return this.sizeHeld || !Object.keys(radii).length ? undefined : {...radii,height:this.profile.height};
   }
-  private readonly brushFits=(key:string,v:number)=>key==="height" ? Math.max(10,Math.min(320000,v)) : Math.max(BRUSH_MIN_M,Math.min(LIMITS.radiusMm/1000,this.mapSide/2,v));
+  private readonly brushFits=(key:string,v:number)=>key==="height" ? Math.max(10,Math.min(320000,v)) : Math.max(this.smallest(key),Math.min(LIMITS.radiusMm/1000,this.mapSide/2,v));
+  /**
+   * The smallest radius (m) of a brush here. From above no brush that shapes the ground is smaller than the picture can show. A
+   * level and a tunnel are exact, so they go as small as on foot.
+   */
+  smallest(mode:string=this.mode) {
+    if(!coarseWriter.open || this.sizeHeld || !this.view.active || this.mapSide<320 || ((mode==="add" || mode==="dig") && (this.volume || this.profile.curve==="level")))return BRUSH_MIN_M;
+    return Math.min(this.mapSide/2,Math.max(BRUSH_MIN_M,smallestShown(this.drawnPitch)));
+  }
+  /** The brush stands at the smallest size this zoom has, and a closer look would give a smaller one. */
+  get atSmallest(){ const least=this.smallest(); return this.mode!=="off" && least>BRUSH_MIN_M && this.radiusM<=least; }
+  sayZoomIn(){ this.kit.controls.say(ZOOM_FOR_SMALLER); }
+  private fitted="";
+  /** The ground under the brush is drawn finer or coarser now, or the brush has become one with another limit. */
+  private refit() {
+    if(!coarseWriter.open || this.stroke || this.mode==="off" || !this.ready)return;
+    const now=[this.smallest("add"),this.smallest("smooth")].join();
+    if(now===this.fitted && this.radiusM>=this.smallest())return;
+    this.fitted=now;
+    const sizes=this.brushSizes();
+    if(!sizes)return;
+    const fit=this.inHand.refit(sizes,this.brushFits);
+    if(Object.keys(sizes).every(key=>fit[key]===sizes[key]))return;
+    this.useSizes(fit);
+    this.note();
+    this.kit.controls.add();
+  }
   private useSizes({height,...radii}:Sizes) {
     Object.assign(this.radii,radii);
     if(this.mode!=="off")this.radiusM=radii[this.mode]!;
@@ -1288,6 +1316,7 @@ export class Forge {
    * and a Smooth still move the finest ground, more in places than the picture shows, until they are kept as coarsely as drawn.
    */
   get detail(){
+    if(this.mode==="erode" && coarseWriter.open && !physical(this.pattern) && !this.paintErosion)return this.brushPitch ?? (this.drawnPitch===finest ? finest : undefined);
     if((this.mode!=="add" && this.mode!=="dig") || this.spherical || this.curve==="level")return;
     return this.brushPitch ?? finest;
   }
@@ -1296,16 +1325,27 @@ export class Forge {
     if(this.mapSide<320 || !this.shaping || this.spherical || this.curve==="level")return;
     return landscapePitch(Math.round(this.radiusM*1000));
   }
+  /** While an agent's command draws: the spacing it asked for (mm), or null where it said nothing and gets what it always got. */
+  askedPitch?:number|null;
   get brushPitch(){
-    const pitch=this.availablePitch;
-    if(!pitch)return;
-    if(this.landforms?.mountain || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01))return pitch;
+    if(this.askedPitch)return this.askedPitch;
+    const wide=this.availablePitch, shown=this.askedPitch===null ? undefined : this.shownPitch;
+    if(wide && (this.landforms?.mountain || this.radiusM>=64 || (this.view.active && this.group.scale.x<.01)))return Math.max(wide,shown??0);
+    return shown;
+  }
+  /** As coarse as the ground is drawn under the brush: for every brush that lifts or lowers it. Water at work brings a patch of its own, and worn color is drawn point by point. */
+  private get shownPitch(){
+    if(!coarseWriter.open || this.mapSide<320 || this.spherical || this.curve==="level")return;
+    if(!this.shaping && (this.mode!=="erode" || physical(this.pattern) || this.paintErosion))return;
+    return shownPitch(this.drawnPitch,Math.round(this.radiusM*1000));
   }
   /** How much of its strength the brush has at a place: all of it from above, less the further one stands from it on foot. */
   private brushPull(at:THREE.Vector3){ return this.view.active ? 1 : pullAt(at.distanceTo(this.localEye)); }
   private get narrows(){ return this.spherical || this.curve==="level"; }
   softenPeaks=true;
   brushTexture(scale=this.profile.scale) {
+    // With a spacing of its own a channel is measured in points: four at least, six at most.
+    if(this.mode==="erode" && this.brushPitch)return {scale:Math.max(4000,scale),noise:0};
     if(this.mode==="erode")return shownErosion(scale,this.profile.noise,this.drawnPitch,this.radiusM*1000);
     return landscapeTexture(this.brushHeight,scale,this.profile.noise,this.softenPeaks?this.brushPitch:undefined);
   }
@@ -4343,7 +4383,10 @@ export class Forge {
       else if(b.layer==="river" && b.riverMode==="layer") b.ribbonRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.ribbonRadius+by*1000));
       else b.landRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.landRadius+by*1000));
     }else if(b.tool==="plant")b.plantRadius=Math.max(250,Math.min(LIMITS.radiusMm,b.plantRadius+by*1000));
-    else this.radiusM = Math.max(BRUSH_MIN_M, Math.min(LIMITS.radiusMm/1000, Math.round((this.radiusM + by) * 4) / 4));
+    else {
+      if(by<0 && this.atSmallest)this.sayZoomIn();
+      this.radiusM = Math.max(this.smallest(), Math.min(LIMITS.radiusMm/1000, Math.round((this.radiusM + by) * 4) / 4));
+    }
     // Reuse the last terrain contact while a stationary pointer operates the inspector.
     if (this.resizable() && !this.busyDrawing) {
       const at=this.brush.visible ? this.brush.position : this.previewPoint();

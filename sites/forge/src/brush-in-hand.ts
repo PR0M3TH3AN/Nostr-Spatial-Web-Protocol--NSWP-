@@ -2,10 +2,28 @@
 // bank, at last a stair at one's own size. So the brushes that shape the ground stay as large in the hand while the world
 // is pinched, and none of them makes detail that the picture under it can't show.
 
+import { pitches } from "./voxel/strokes.js";
+
 /** The ground's points at one's own size (mm). */
 export const finest = 250;
 /** How far apart the points stand that the ground under the brush is drawn with (mm), from the piece size the picture asked for. */
 export const drawnPitch = (minSpan?: number) => Math.max(finest, ((minSpan ?? 8) * 1000) / 32);
+
+/**
+ * The spacing (mm) of a stroke that changes only what the picture shows: as far apart as the ground's points are drawn. A narrow
+ * brush keeps four points to its radius, so it has a shape at all; a very wide one is held to 128. Nothing where the ground is
+ * drawn at its finest, or the brush is narrower than four of the closest.
+ */
+export function shownPitch(drawnMm: number, radiusMm: number) {
+  if (drawnMm <= finest) return;
+  const fits = pitches.filter((p) => 4 * p <= radiusMm && radiusMm <= 128 * p);
+  return fits.filter((p) => p <= drawnMm).at(-1) ?? fits[0];
+}
+
+/** Said where the size control stops at what the picture can show. */
+export const ZOOM_FOR_SMALLER = "Zoom in for a smaller brush";
+/** The smallest radius (m) a brush may have from above: four of the ground's points as it is drawn there. Nothing where it is drawn at its finest. */
+export const smallestShown = (drawnMm: number) => (drawnMm <= finest ? 0 : (4 * drawnMm) / 1000);
 
 /**
  * What an Erode may cut where the ground is drawn this coarsely: its channels are eight points wide, and the fine grain
@@ -57,6 +75,19 @@ export class BrushInHand {
     this.take(sizes);
     for (const key of Object.keys(sizes)) this.exact[key]! *= was / now;
     return this.give(Object.keys(sizes), fits);
+  }
+  /**
+   * What fits has changed under the brush, as the ground is drawn finer or coarser now. A size that was held at a limit comes
+   * back as far as it may; one that fits as it is stays to the millimetre.
+   */
+  refit(sizes: Sizes, fits: (key: string, v: number) => number): Sizes {
+    this.take(sizes);
+    const out: Sizes = {};
+    for (const [key, v] of Object.entries(sizes)) {
+      const free = round(key, this.exact[key]!), held = v !== free && v !== this.exact[key];
+      out[key] = this.shown[key] = fits(key, held ? free : v);
+    }
+    return out;
   }
   /**
    * From the table down to one's own size. What is a hand's breadth on the table is far too small to work with on foot, and

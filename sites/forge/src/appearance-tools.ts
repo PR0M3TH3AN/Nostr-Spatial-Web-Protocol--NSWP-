@@ -13,6 +13,7 @@ import { layerTools } from "./layer-tools.js";
 import { sampleBall } from "./sample-ball.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
+import { ZOOM_FOR_SMALLER } from "./brush-in-hand.js";
 import type { Studio } from "./voxel/studio.js";
 import { cliffAngle, original, waters, waterChoices, regionPaint, maxRegions, type GroundRegion, type Paint } from "./catalog.js";
 import {
@@ -1293,6 +1294,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
     const active = () => (land ? b.tool === "land" && !b.roadActive && !(b.layer === "river" && b.riverMode === "rock") : f.mode !== "off");
     const set = (v: number) => {
       const n = Math.round(v / 250) * 250;
+      if (!land && Number.isFinite(n) && n >= 500 && n < 1000 * f.smallest()) return f.sayZoomIn();
       if (!Number.isFinite(n) || n < (forest() ? 2000 : land ? 250 : 500) || n > 1000000)
         return f.refuse("Use a positive radius up to the recipe precision limit of 1 km.");
       if (land) {
@@ -1310,9 +1312,10 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       () => Math.round(mm() / 250),
       async (n) => set(n * 250),
       () => Math.max(!land && f.shapingGround ? f.mapSide*2 : 256, Math.ceil(mm() / 250)),
-      () => (forest() ? 8 : land ? 1 : 2),
+      () => (forest() ? 8 : land ? 1 : Math.ceil(f.smallest() * 4)),
       (n) => n / 4 + " m",
     );
+    if (!land) add({ id: id + "-zoom", kind: "line", hidden: () => !active() || !f.atSmallest, label: ZOOM_FOR_SMALLER, act() {} });
     add({
       id: id + "-entry",
       kind: "field",

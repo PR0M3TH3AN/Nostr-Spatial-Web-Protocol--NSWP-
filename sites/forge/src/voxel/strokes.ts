@@ -32,7 +32,8 @@ export const LARGE_BOUNDS: Recipe["boundsMm"] = [-320000,-8000,-320000,320000,24
 
 // Persist a world-aligned sampling pitch with each broad additive stroke.
 // All levels divide both the district stride and the 128 m region stride.
-const pitches = [500,1000,2000,4000,8000,16000];
+/** The spacings a stroke may have (mm). */
+export const pitches = [500,1000,2000,4000,8000,16000];
 export function landscapePitch(radiusMm: number) {
   for (let i=pitches.length-1;i>=0;i--) if (radiusMm>=pitches[i]*32) return pitches[i];
 }

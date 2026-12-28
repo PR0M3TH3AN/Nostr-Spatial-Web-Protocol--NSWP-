@@ -1,6 +1,8 @@
 import type { Forge } from "../forge.js";
 import type { MeshJobs } from "../jobs.js";
 import type { Recipe, Stroke } from "./recipe.js";
+import { pitches } from "./strokes.js";
+import { coarseWriter } from "../coarse-writer.js";
 import type { Tile } from "./residency.js";
 import { Vector3, type Mesh } from "three";
 import { kinds, type Kind } from "../rock-shape.js";
@@ -13,6 +15,11 @@ export type Pass = { pull: number; stroke: Stroke; base: Recipe; peak?: Peak; ra
 export type LandformCommand = {
   pathMm: [number,number][];
   radiusMm: number;
+  /**
+   * How far apart the ground's points stand that the stroke moves: .5, 1, 2, 4, 8 or 16 m. Choose a coarse one for ridges and
+   * slopes, and leave it out only where people walk. The radius is at least four and at most 128 of them.
+   */
+  detailM?: number;
 } & ({ tool:"mountain"; heightMm?:number } | { tool:"wear" } |
      { tool:"rock"; kind:Kind; seed:number; yaw:number; group?:boolean });
 type Storm = { pass: Pass; stroke: Stroke };
@@ -74,6 +81,15 @@ export class Landforms {
     if(!Array.isArray(pathMm)||!pathMm.length||pathMm.length>(tool==="wear"?32:64) ||
        !Number.isSafeInteger(radiusMm)||radiusMm<250||radiusMm>(tool==="rock"?12000:1000000))
       throw Error("Check the path and brush size.");
+    const pitch=command.detailM===undefined ? null : command.detailM*1000;
+    if(pitch!==null) {
+      if(!coarseWriter.open)throw Error("This Forge can't choose the detail of a stroke yet. Leave out detailM.");
+      if(tool!=="mountain")throw Error("Only a mountain takes detailM. Leave it out here.");
+      if(f.mapSide<320)throw Error("Coarse detail needs a map of 320 m or more. Leave out detailM.");
+      if(!pitches.includes(pitch))throw Error("Choose a detailM of "+pitches.map(p=>p/1000).join(", ")+".");
+      if(radiusMm<4*pitch)throw Error("This brush is too small for that detail. Use a radius of "+4*pitch/1000+" m or more, or a finer detailM.");
+      if(radiusMm>128*pitch)throw Error("This brush is too wide for that detail. Use a radius of "+128*pitch/1000+" m or less, or a coarser detailM.");
+    }
     const points=pathMm.map(([x,z])=>{
       if(!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||Math.max(Math.abs(x),Math.abs(z))>f.blockout.halfExtent)
         throw Error("Choose a place on the map.");
@@ -81,32 +97,36 @@ export class Landforms {
       if(y===undefined||!Number.isFinite(y))throw Error("Choose a place on the ground.");
       return new Vector3(x,y,z).multiplyScalar(.001);
     });
-    if(tool==="rock") {
-      const {seed,kind,yaw,group}=command;
-      if(!kinds.includes(kind)||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff ||
-          !Number.isInteger(yaw)||yaw<0||yaw>=360||(!group&&points.length>1))
-        throw Error("Check the rock and its turn.");
-      this.rocks.open();
-      this.rocks.hold({kind,seed,yaw,radius:radiusMm,x:0,z:0},group);
-    } else {
-      if(tool==="wear")this.wear();
-      else if(tool==="mountain")f.useForm("mountain");
-      else throw Error("Choose a brush.");
-      f.radiusM=radiusMm/1000;
-      if(tool==="mountain" && command.heightMm!==undefined) {
-        if(!Number.isSafeInteger(command.heightMm)||command.heightMm<10||command.heightMm>f.heightLimit)
-          throw Error("Choose a height within the brush range.");
-        f.profile.height=command.heightMm;
-        this.linked=false;
-      }
-      f.note();
-    }
-    const n=tool==="rock"?this.rocks.state.list.length:f.strokes;
-    if(!f.begin(points[0],"mouse"))throw Error("Could not start here.");
+    f.askedPitch=pitch;
+    let n=0;
     try {
-      for(const point of points.slice(1))f.extend(point);
-      await f.end();
-    } catch(e) { f.cancel();throw e; }
+      if(tool==="rock") {
+        const {seed,kind,yaw,group}=command;
+        if(!kinds.includes(kind)||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff ||
+            !Number.isInteger(yaw)||yaw<0||yaw>=360||(!group&&points.length>1))
+          throw Error("Check the rock and its turn.");
+        this.rocks.open();
+        this.rocks.hold({kind,seed,yaw,radius:radiusMm,x:0,z:0},group);
+      } else {
+        if(tool==="wear")this.wear();
+        else if(tool==="mountain")f.useForm("mountain");
+        else throw Error("Choose a brush.");
+        f.radiusM=radiusMm/1000;
+        if(tool==="mountain" && command.heightMm!==undefined) {
+          if(!Number.isSafeInteger(command.heightMm)||command.heightMm<10||command.heightMm>f.heightLimit)
+            throw Error("Choose a height within the brush range.");
+          f.profile.height=command.heightMm;
+          this.linked=false;
+        }
+        f.note();
+      }
+      n=tool==="rock"?this.rocks.state.list.length:f.strokes;
+      if(!f.begin(points[0],"mouse"))throw Error("Could not start here.");
+      try {
+        for(const point of points.slice(1))f.extend(point);
+        await f.end();
+      } catch(e) { f.cancel();throw e; }
+    } finally { f.askedPitch=undefined; }
     if((tool==="rock"?this.rocks.state.list.length:f.strokes)<=n)throw Error("Nothing changed.");
   }
 
