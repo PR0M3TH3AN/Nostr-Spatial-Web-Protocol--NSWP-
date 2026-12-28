@@ -1,5 +1,5 @@
 import { beforeAll, expect, it, vi } from "vitest";
-import { Group, Matrix4, Vector3 } from "three";
+import { Group, InstancedMesh, Matrix4, Vector3 } from "three";
 import { chrMovementQuest } from "../src/character-quest.js";
 import { ChrActor, ChrMeasures, chrStep } from "../src/character-course.js";
 import { entrance } from "../src/entities.js";
@@ -29,11 +29,13 @@ beforeAll(async () => {
   }
 }, 30000);
 
-function chrWorker(fail?: string) {
+function chrWorker(fail?: string, figures = chrFigures) {
   const worker = {
+    onerror: null,
+    onmessageerror: null,
     onmessage: (_event: { data: { result?: ChrFigure; error?: string } }) => {},
     postMessage: vi.fn((id: string) =>
-      worker.onmessage({ data: id === fail ? { error: "Missing " + id } : { result: chrFigures.get(id) } }),
+      worker.onmessage({ data: id === fail ? { error: "Missing " + id } : { result: figures.get(id) } }),
     ),
     terminate: vi.fn(),
   };
@@ -105,7 +107,8 @@ it("releases a worker that stops responding and lets the hub recover", async () 
 });
 
 // Evaluate a sole vertex through the same joint palette as the skin shader.
-// Track only a stationary, flat contact, excluding the shoe's heel/toe roll.
+// Track slip on a stationary flat contact. During roll the lowest point
+// changes, so measure clearance across all fully foot-weighted vertices.
 function chrSole(skin: ChrSkin, actor: ChrActor, leg: number, tier: number) {
   const f = actor.pose.walk.feet[leg],
     level = skin.figure.levels[tier];
@@ -115,9 +118,11 @@ function chrSole(skin: ChrSkin, actor: ChrActor, leg: number, tier: number) {
     pos = new Vector3(),
     m = new Matrix4();
   let offset = -1;
+  const points: number[] = [];
   for (let i = 0; i < level.joint.length; i++) {
     if (level.joint[i] !== joint || level.weight[i] !== 255) continue;
     const n = 3 * (i >> 2);
+    points.push(n);
     if (offset < 0 || level.position[n + 1] < level.position[offset + 1]) offset = n;
   }
   expect(offset, skin.figure.id + " " + bone.name).toBeGreaterThanOrEqual(0);
@@ -126,6 +131,8 @@ function chrSole(skin: ChrSkin, actor: ChrActor, leg: number, tier: number) {
     count: 0,
     slip: 0,
     height: 0,
+    rollHeight: 0,
+    rolls: 0,
     lift: 0,
     sample() {
       if (!skin.meshes[tier].visible) {
@@ -133,8 +140,16 @@ function chrSole(skin: ChrSkin, actor: ChrActor, leg: number, tier: number) {
         return;
       }
       pos.fromArray(level.position, offset).applyMatrix4(m.fromArray(skin.data, 16 * joint));
-      if (!f.contact) this.lift = Math.max(this.lift, 1000 * pos.y);
-      if (!f.contact || Math.abs(f.pitch) > 1e-6) {
+      if (!f.contact) {
+        this.lift = Math.max(this.lift, 1000 * pos.y);
+        held = false;
+        return;
+      }
+      if (Math.abs(f.pitch) > 1e-6) {
+        let lowest = Infinity;
+        for (const index of points) lowest = Math.min(lowest, pos.fromArray(level.position, index).applyMatrix4(m).y);
+        this.rollHeight = Math.max(this.rollHeight, Math.abs(lowest) * 1000);
+        this.rolls++;
         held = false;
         return;
       }
@@ -174,14 +189,17 @@ it("steps every leg, including through turns, with planted contacts on the movem
   const vertexSlip = Math.max(...soles.map((s) => s.slip));
   const height = Math.max(...soles.map((s) => s.height));
   const minLift = Math.min(...soles.map((s) => s.lift));
+  const rollHeight = Math.max(...soles.map((s) => s.rollHeight));
   console.log("Green", {
     minLift,
+    rollHeight,
     slip,
     vertexSlip,
     height,
     p95ms: samples.sort((a, b) => a - b)[Math.floor(samples.length * 0.95)],
   });
   expect(minLift).toBeGreaterThan(10);
+  expect(rollHeight).toBeLessThan(1);
   expect(soles.every((s) => s.count > 10)).toBe(true);
   expect(slip).toBeLessThan(0.001);
   expect(vertexSlip).toBeLessThan(0.01);
@@ -254,4 +272,98 @@ it("stops short of a visitor in Forge coordinates and resumes without moving the
   for (let i = 0; i < 72; i++) scene.frame(chrStep);
   expect(Math.hypot(r.x - hold.x, r.z - hold.z)).toBeGreaterThan(0.9);
   scene.dispose();
+});
+
+function chrWatchDisposal({ batch }: Awaited<ReturnType<typeof chrVisit>>["cast"]) {
+  const contacts = batch.group.children.find((m): m is InstancedMesh => m instanceof InstancedMesh)!;
+  const resources = batch.skins.flatMap((skin) => [
+    skin.palette,
+    skin.meshes[0].material,
+    skin.meshes[0].customDepthMaterial!,
+    ...skin.meshes.map((mesh) => mesh.geometry),
+  ]);
+  // Each skin shares its colour and depth materials across three geometries.
+  const releases = [...resources, contacts, contacts.geometry, ...[contacts.material].flat()].map((resource) =>
+    vi.spyOn(resource, "dispose"),
+  );
+  return () => {
+    for (const released of releases) {
+      expect(released).toHaveBeenCalledOnce();
+      released.mockRestore();
+    }
+  };
+}
+
+it("reopens on the same Forge parent with fresh strides and releases each visit's drawing resources once", async () => {
+  const group = new Group(),
+    scenery = new Group(),
+    head = new Vector3(0, 1.6, 4);
+  group.add(scenery);
+  let previous: Awaited<ReturnType<typeof chrVisit>> | undefined;
+  let first: Float32Array[] | undefined;
+  let slip = 0,
+    height = 0,
+    rollHeight = 0;
+  for (let visit = 0; visit < 4; visit++) {
+    const { worker, start } = chrWorker(undefined, structuredClone(chrFigures));
+    const scene = await chrMovementQuest(start);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect([worker.onmessage, worker.onerror, worker.onmessageerror]).toEqual([null, null, null]);
+    const { actors, batch } = scene.cast;
+    scene.enter({ head }, { group });
+    previous?.enter({ head }, { group });
+    previous?.frame(chrStep);
+    previous?.dispose();
+    expect(group.children).toEqual([scenery, batch.group]);
+    const checkDisposal = chrWatchDisposal(scene.cast);
+
+    const trio = actors.slice(0, 3);
+    expect(trio.map((a) => a.figureData?.id)).toEqual(["dog", "spider", "villager"]);
+    const measures = trio.map((a) => new ChrMeasures(a.pose));
+    const soles = trio.flatMap((a, i) =>
+      a.pose.rig.legs.map((_, leg) => [0, 1].map((tier) => chrSole(batch.skins[i], a, leg, tier))),
+    );
+    const advance = (steps: number) => {
+      for (let tick = 0; tick < steps; tick++) {
+        scene.frame(chrStep);
+        trio.forEach((a, i) => measures[i].sample(a.pose));
+        for (const foot of soles) for (const sole of foot) sole.sample();
+      }
+    };
+    advance(144);
+    for (const { root } of trio) {
+      head.set(root.x + Math.sin(root.yaw), 1.6, root.z + Math.cos(root.yaw));
+      advance(1);
+      const pause = { ...root };
+      advance(72);
+      expect(root).toEqual(pause);
+      head.set(0, 1.6, 4);
+      advance(72);
+      expect(Math.hypot(root.x - pause.x, root.z - pause.z)).toBeGreaterThan(0.45);
+    }
+    for (const foot of soles) {
+      expect(foot.some((s) => s.count > 10 && s.lift > 10)).toBe(true);
+      for (const s of foot) {
+        slip = Math.max(slip, s.slip);
+        height = Math.max(height, s.height);
+        rollHeight = Math.max(rollHeight, s.rollHeight);
+      }
+    }
+    expect(soles.slice(-2).every((foot) => foot.some((s) => s.rolls > 0))).toBe(true);
+    for (const measure of measures) slip = Math.max(slip, measure.slipMm);
+    first ??= batch.skins.map((skin) => skin.data.slice());
+    expect(batch.skins.map((skin) => skin.data)).toEqual(first);
+    const versions = batch.skins.map((skin) => skin.palette.version);
+    scene.dispose();
+    scene.frame(chrStep);
+    scene.dispose();
+    expect(batch.skins.map((skin) => skin.palette.version)).toEqual(versions);
+    expect(group.children).toEqual([scenery]);
+    checkDisposal();
+    previous = scene;
+  }
+  console.log("Four visits, mm", { slip, height, rollHeight });
+  expect(slip).toBeLessThan(0.001);
+  expect(height).toBeLessThan(1);
+  expect(rollHeight).toBeLessThan(1);
 });
