@@ -243,6 +243,8 @@ interface Instance {
   /** Its size for the choice of its level, its height, and how far and how important it is now. */
   span: number; tall: number;
   range: number; rank: number;
+  /** What it is drawn as (`steps`), and the triangles of its whole shape and of the one that follows. */
+  steps: 0|1|2|3; whole: number; middle: number;
   trunk: number;
   /** How much sky is open at its foot, and how tall the wood around it stands. */
   open: number; wood: number;
@@ -255,7 +257,7 @@ interface Instance {
 }
 const blank=({key,kind}:{key:string;kind:Plant["kind"]}):Instance=>({
   kind,key,matrix:new T.Matrix4(),tint:new T.Color(),size:1,grassTone:1,
-  trunk:0,top:0,open:1,wood:0,since:0,detail:0,edge:Edge.None,span:1,tall:0,range:0,rank:0,
+  trunk:0,top:0,open:1,wood:0,since:0,detail:0,edge:Edge.None,span:1,tall:0,range:0,rank:0,steps:0,whole:0,middle:0,
 });
 function* standing(trunks:Iterable<Instance>){
   for(const p of trunks){const m=p.matrix.elements;yield {x:m[12],y:m[13],z:m[14],height:p.top-m[13]};}
@@ -429,13 +431,14 @@ export class Planting {
   /**
    * The levels on both sides of a border. Both are kept ready a little before and after the stretch in which they blend, for the way the
    * head goes until the next look (`metres`), and longer than that once they are there: nobody sees it, and nothing is written twice.
+   * Beyond the border it answers false and leaves the choice to the next one.
    */
-  private stand(p:Instance,edge:Edge,finer:Detail,coarser:Detail,metres=.05):-1|0|1 {
+  private stand(p:Instance,edge:Edge,finer:Detail,coarser:Detail,metres=.05) {
     const b=this.borders[edge],kept=p.edge===edge?1.6:1,slack=kept*(.015*p.range+metres/p.span),wide=kept*(.015*Math.abs(p.rank)+metres/p.span);
-    if(share(b,p.range+slack,p.rank+wide)>=1){this.change(p,finer);return 1;}
-    if(share(b,p.range-slack,p.rank-wide)<=0){this.change(p,coarser);return -1;}
-    this.change(p,finer,coarser,edge);
-    return 0;
+    if(share(b,p.range-slack,p.rank-wide)<=0)return false;
+    if(share(b,p.range+slack,p.rank+wide)>=1)this.change(p,finer);
+    else this.change(p,finer,coarser,edge);
+    return true;
   }
   private viewed = false;
   private extended = true;
@@ -508,14 +511,26 @@ export class Planting {
     p.range=Math.sqrt(dx*dx+dy*dy+dz*dz)/p.span;
     p.rank=rankOf(p.range,(dx*f.x+dy*f.y+dz*f.z)/p.span);
   }
-  /** What a design is drawn as: whole and as its picture (1), whole for longer (2), or with a middle shape between (3). Nothing for one that isn't grown yet. */
-  private steps(p:Instance,custom:boolean):0|1|2|3 {
-    if(!custom)return 1;
-    const design=this.generated.ready.get(p.key);
-    if(!design)return 0;
-    if(!this.extended)return 1;
-    return design.middle?3:design.solid.index!.count/3<=(p.trunk?1750:480)?2:1;
+  /**
+   * Takes it into the list of the near ones, if it has more than a picture and is near enough. It is drawn whole and as its picture (1),
+   * whole for longer (2), or with a middle shape between (3).
+   */
+  private near(p:Instance,custom:boolean,list:Instance[],near:number,far:number,outer:Edge){
+    p.steps=0;
+    if(!this.simple){
+      if(!custom)p.steps=1;
+      else{
+        const design=this.generated.ready.get(p.key);
+        if(design)p.steps=!this.extended?1:design.middle?3:design.solid.index!.count/3<=(p.trunk?1750:480)?2:1;
+      }
+    }
+    // As far as one may come until the next look at all of them, and no farther than the triangles can last.
+    if(!p.steps || p.range>Math.min((p.steps>1?far:near)*1.1+.5/p.span,this.within[outer])){this.change(p,0);return;}
+    p.whole=this.weight(p);
+    p.middle=p.steps===3?this.weight(p,1):p.whole;
+    list.push(p);
   }
+  private readonly within=new Float64Array(edges).fill(Infinity);
   private readonly whole=new Allowance(1.3*treeNear);
   private readonly middle=new Allowance(1.3*treeMiddle);
   /**
@@ -523,7 +538,7 @@ export class Planting {
    * stand close together, the borders come nearer and every blend gets shorter by as much, and none is cut off.
    */
   private divide(list:Instance[],room:number,count:number,near:number,far:number,inner:Edge,outer:Edge){
-    if(!list.length){this.ends[inner]=this.ends[outer]=0;return;}
+    if(!list.length){this.ends[inner]=this.ends[outer]=0;this.within[outer]=Infinity;return;}
     const {whole,middle}=this,first=near/treeNear,second=far/treeMiddle;
     let layered=false;
     if(this.extended)for(const [key,{middle,solid}] of this.generated.ready)
@@ -537,14 +552,13 @@ export class Planting {
     for(const p of list){
       this.measure(p);
       // One that stays whole for longer takes its triangles from the middle shapes' share.
-      if(this.steps(p,isSlot(p.kind))!==2)whole.add(p.rank/first,Math.max(this.weight(p),part/count)*comes(p,near));
+      if(p.steps!==2)whole.add(p.rank/first,Math.max(p.whole,part/count)*comes(p,near));
     }
     const {rank,used}=whole.spend(part),last=rank*first;
     for(const p of list){
-      const steps=this.steps(p,isSlot(p.kind));
-      if(steps<2)continue;
-      const need=steps===2?1:Math.min(1,Math.max(0,(Math.max(p.range/near,p.rank/last)-.5)/.28));
-      if(need)middle.add(p.rank/second,this.weight(p,steps===3?1:2)*need*comes(p,far));
+      if(p.steps<2)continue;
+      const need=p.steps===2?1:Math.min(1,Math.max(0,(Math.max(p.range/near,p.rank/last)-.5)/.28));
+      if(need)middle.add(p.rank/second,p.middle*need*comes(p,far));
     }
     const end=this.glide(outer,middle.spend(room-used).rank*second),to=this.glide(inner,layered?Math.min(last,.9*end):last);
     border(near,to,this.borders[inner]);
@@ -552,10 +566,12 @@ export class Planting {
     // Three levels never meet: the outer blend begins where the inner one is over.
     b.z=Math.min(.95*end,Math.max(b.z,to));
     for(const p of list){
-      const steps=this.steps(p,isSlot(p.kind));
-      if(steps===3){if(this.stand(p,inner,2,1)<0)this.stand(p,outer,1,0);}
-      else this.stand(p,steps===2?outer:inner,2,0);
+      if(p.steps===3 ? !this.stand(p,inner,2,1) && !this.stand(p,outer,1,0) : !this.stand(p,p.steps===2?outer:inner,2,0))this.change(p,0);
     }
+    // Those farther off than this can't share in the triangles, however one turns. If they last longer all at once, everyone is asked again.
+    const most=Math.max(to,end);
+    if(most*1.6+.5>this.within[outer]){this.within[outer]=Infinity;this.last.x=Infinity;}
+    else this.within[outer]=most*2+2;
   }
   /** Where the triangles last to now. It follows within a few frames when one more tree comes into view or leaves it, and comes to rest there. */
   private readonly ends=new Float64Array(edges);
@@ -571,6 +587,7 @@ export class Planting {
   private selectDetail(all=true,follow=1) {
     this.changedKeys.clear();
     this.follow=follow;
+    if(follow===1)this.within.fill(Infinity);
     this.gliding=false;
     this.looked.copy(this.head);
     this.facing.copy(this.forward);
@@ -599,10 +616,7 @@ export class Planting {
       this.measure(p);
       if(p.range*p.span<radius*tall*p.size)miniature=false;
       if(waiting && custom)this.generated.consider(p.key,p.rank);
-      const steps=this.simple?0:this.steps(p,custom);
-      // As far as one may come until the next look at all of them.
-      if(steps && p.range<(steps>1?treeMiddle:treeNear)*1.1+.5/p.span)this.closeTrees.push(p);
-      else this.change(p,0);
+      this.near(p,custom,this.closeTrees,treeNear,treeMiddle,Edge.TreeFar);
     }
     if(miniature!==this.miniature){
       this.miniature=miniature;
@@ -637,13 +651,11 @@ export class Planting {
       if(isSlot(p.kind)){
         this.measure(p);
         if(waiting)this.generated.consider(p.key,p.rank);
-        const steps=this.simple?0:this.steps(p,true);
-        if(steps && p.range<(steps>1?coverMiddle:coverNear)*1.1+.5/p.span)this.closeCover.push(p);
-        else this.change(p,0);
+        this.near(p,true,this.closeCover,coverNear,coverMiddle,Edge.CoverFar);
       }else if(!this.viewed && !this.coverFade.value)this.change(p,2);
       else{
         p.range=p.rank=Math.sqrt(squared)/p.span;
-        if(this.stand(p,Edge.Low,2,1,.25)<0)this.stand(p,Edge.LowFar,1,0,.25);
+        if(!this.stand(p,Edge.Low,2,1,.25) && !this.stand(p,Edge.LowFar,1,0,.25))this.change(p,0);
       }
     }
     if(waiting)this.generated.dispatch();
