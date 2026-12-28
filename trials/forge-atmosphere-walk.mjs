@@ -12,6 +12,6 @@ try {
   const { page } = await guardRoom(ctx, resolve(process.argv[2] ?? "sites/forge/dist"));
   await page.evaluate(() => { window.__forge.theForge().group.userData.evening.on = true; });
   console.log("The room is open. W, A, S and D or the arrows walk, the mouse looks round.");
-  console.log("Open the menu and choose Travel for the switches. Close the window when you're done.");
+  console.log("For the switches press Menu, then BitPortal, then Travel. Close the window when you're done.");
   await page.waitForEvent("close", { timeout: 0 });
 } finally { await browser.close(); }

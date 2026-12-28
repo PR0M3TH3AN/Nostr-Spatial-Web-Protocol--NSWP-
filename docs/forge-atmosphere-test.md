@@ -5,7 +5,7 @@ merged or released. The question: which of these effects can a room on a Quest a
 
 ## What there is
 
-In the tour's guard room only (`?tour=guard`), under **Travel → Evening atmosphere**. Off when one arrives. Everything is in modules of its own;
+In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Evening atmosphere**. Off when one arrives. Everything is in modules of its own;
 no wall shader was changed.
 
 | Effect | What it does | Cheaper version |
