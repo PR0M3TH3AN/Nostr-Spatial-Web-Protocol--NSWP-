@@ -134,7 +134,7 @@ function drawing(f:Forge,source:Recipe) {
     f.view.zoom(p.x/1000,(p.y??4000)/1000,p.z/1000,Math.max(scale.x,f.inXR ? .065 : .11),[0,4,0]);
     mark(source,p);
   }
-  function layout(view:LayerView|undefined,first?:LayerView){
+  function layout(view:LayerView|undefined){
     const draw=view?drawingRecipe(view):source, s=draw.studio;
     const lift=!!s && s.blocks.some((part,i)=>part.y!==source.studio?.blocks[i]?.y);
     const water=!!s && s.marks?.some((m,i)=>(m.kind==="river"||m.kind==="pond") &&
@@ -153,8 +153,10 @@ function drawing(f:Forge,source:Recipe) {
     if(zones||zonesMoved)f.volumes.apply(s?.zones);
     zonesMoved=zones;
     moved=lift;recut=water;
-    const roots=(view??first)?.roots;
-    if(roots)b.planting.apply(undefined,undefined,s?.paint??original,()=>true,undefined,roots);
+    // The comparison stands the plants on heights it worked out itself, the editor on the ground as it is drawn. Those can be a
+    // centimetre apart, so going back asks the editor for its own again.
+    if(!view)b.refreshPlants();
+    else if(view.roots)b.planting.apply(undefined,undefined,s?.paint??original,()=>true,undefined,view.roots);
   }
   let bare:T.Group|undefined,revision=0;
   function show(view:LayerView|undefined,hidden:ReadonlySet<LayerName>,first:LayerView|undefined,baseOnly:boolean) {
@@ -165,7 +167,7 @@ function drawing(f:Forge,source:Recipe) {
       const next=view&&models.get(view);
       // On the tour even vertical contact is held. Leave the original
       // plant batches, rooms, water and doors in the scene throughout.
-      if(!baseOnly)layout(view,first);
+      if(!baseOnly)layout(view);
       remove(shown);
       installed=view;shown=next;
       if(shown)table.add(shown);
