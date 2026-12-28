@@ -13,6 +13,7 @@
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 - **"Window light" in the Quest tour has a real ceiling.** Pale boards, where the drawing grid was. The cabin an agent builds has a boarded ceiling too.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
+- **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
 ## 28 December 2026
 
