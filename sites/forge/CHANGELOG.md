@@ -2,6 +2,10 @@
 
 ## Next
 
+- **Getting ready for worlds that save by themselves.** This Forge can open a world whose newest version is in a folder of its own in your files. Nothing is saved there yet, and nothing asks you about it. A page of the Forge that was opened before this one can't see such a version, so this comes first.
+  - A world that is only there shows in My Worlds like any other, and says **In your account**.
+  - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
+  - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
