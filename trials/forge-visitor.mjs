@@ -71,7 +71,9 @@ async function profile(mode) {
       // Start audio with a controller gesture, without touching a desktop or editor control.
       await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",1));
       await page.waitForTimeout(400);
-      await page.evaluate(() => window.__xr.controllers.right.updateButtonValue("trigger",0));
+      const drawn = await page.evaluate(() => { window.__xr.controllers.right.updateButtonValue("trigger",0); return window.__nswpTest.framesDrawn(); });
+      // The page hears of the release with its next frame. A menu opened by script before that would come up under this hand.
+      await page.waitForFunction(n => window.__nswpTest.framesDrawn() >= n + 2, drawn);
       for (const label of ["Game", "Field journal", "Save progress · Device", "Resume saved progress", "Talk to Mira"]) {
         await page.waitForFunction(name => window.__nswpTest.console.describe().buttons.includes(name), label);
         assert.ok(await page.evaluate(name => window.__nswpTest.console.pressLabelled(name), label),label);
