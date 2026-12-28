@@ -1,5 +1,6 @@
-import type * as T from "three";
+import * as T from "three";
 import { closeSlice, closeSpan } from "./close-tiles.js";
+import { placeRooms } from "./place-bake.js";
 
 // A wall from within arm's reach, on top of the fine sheets (surface-detail.ts):
 //
@@ -26,6 +27,8 @@ export class CloseUp {
     closeCheap: { value: false },
     /** Whether the sheets it needs are in the array. */
     closeSheets: { value: false },
+    /** With a light that was finished ahead of time (place-light.ts): each room's strongest lamp beside its main one, where it is and what it gives a metre away. */
+    closeLamps: { value: Array.from({ length: placeRooms }, () => new T.Vector4()) },
   };
   set(part: ClosePart, strength: number) { this.uniforms.closeParts.value[["micro", "depth", "lean"].indexOf(part)] = strength; }
   get(part: ClosePart) { return this.uniforms.closeParts.value[["micro", "depth", "lean"].indexOf(part)]!; }
@@ -101,6 +104,7 @@ vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
 uniform vec3 closeParts;
 uniform vec4 closeRange;
 uniform bool closeSheets;
+uniform vec4 closeLamps[${placeRooms}];
 float closeLean=0.;
 // Laid on when the room's light has been bent to fit the screen, so that a bright wall keeps its relief: the grain's own tone, and how
 // much more or less than a flat wall it gets from the lamps.
@@ -189,7 +193,35 @@ ${CloseUp.solids}`;
   lean(shader: T.WebGLProgramParametersWithUniforms) {
     shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", `
     #include <lights_fragment_end>
-    #if NUM_POINT_LIGHTS > 0
+    #if defined( FG_PLACE )
+    // The light was finished ahead of time, for a flat wall. It says how much of it is the room's main lamp, and the lamp beside that one is
+    // near enough to be worked out. The rest comes from everywhere. Both lamps hang still, so this is the same from wherever one looks.
+    if(closeLean>0. && fgPlaceHit && fgPlaceRoom>=0){
+      float part=fgPlacePart*fgPlaceLamp[fgPlaceRoom].w,rest=1.-fgPlacePart,had=0.,now=0.;
+      mat3 toEye=mat3(viewMatrix)*transpose(mat3(fgRoomInverse));
+      for(int i=0;i<(closeCheap?1:2);i++){
+        vec4 lamp=i==0?fgPlaceLamp[fgPlaceRoom]:closeLamps[fgPlaceRoom];
+        if(i==1 && lamp.w<=0.)break;
+        vec3 gap=lamp.xyz-fgRoomP,way=normalize(toEye*gap);
+        float facing=dot(way,closeFace),relief=1.+(dot(way,geometryNormal)-facing)/max(facing,.35),seen=1.;
+        #ifdef FG_DAMAGE
+        seen=dmgSeen(way,facing);
+        #endif
+        // The way back up to this lamp leaves the hole through its side: in the shade of the rim.
+        if(closeHole.z>0. && facing>.02)seen*=1.-smoothstep(.86,1.1,length(closeHole.xy+vec2(dot(way,closeA),dot(way,closeB))/facing*closeHole.z)/closeHole.w);
+        if(i==0){
+          // What the wall's own shader has done with this lamp already (placeWalls).
+          float bent=clamp(relief,.35,1.7);
+          had=part*bent+rest*(.5+.5*bent);
+          now=part*bent*seen+rest;
+        }else if(facing>.02){
+          float share=min(.9,lamp.w*facing/(dot(gap,gap)*max(dot(fgPlaceLight,vec3(.3,.5,.2))*rest,.0001)));
+          now+=rest*share*(clamp(relief,.2,1.8)*seen-1.);
+        }
+      }
+      closeGain=mix(1.,clamp(now/max(had,.0001),0.,1.8),closeLean);
+    }
+    #elif NUM_POINT_LIGHTS > 0
     if(closeLean>0.){
       float flat0=.0001,bent=.0001;
       bool baked=false,closeEdges=false;

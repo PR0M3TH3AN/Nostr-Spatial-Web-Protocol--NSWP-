@@ -6,12 +6,13 @@ import type { Forge } from "./forge.js";
 import type { Blockout } from "./blockout.js";
 import { Box3, Vector3, type ShaderMaterial } from "three";
 import { guardDamage, guardGlows, guardPuddles } from "./close-room.js";
+import { closeLamps } from "./close-lamps.js";
+import { eveningMood } from "./place-moods.js";
 import { RoomSight } from "./room-sight.js";
 import { damageModes, overDamage, RoomDamage, shapesBeside, type DamageMode } from "./damage.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
-import { evening, type RoomAtmosphere } from "./room-atmosphere.js";
+import type { RoomAtmosphere } from "./room-atmosphere.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
-import { setLampShadows } from "./room-shadow-test.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
@@ -51,6 +52,8 @@ export class CloseRoom {
   why = "";
   private had?: boolean;
   private asking = false;
+  private lampsOf = "";
+  private pictureOf = "";
   constructor(private readonly group: Forge["group"], private readonly b: Blockout, private readonly shapes = shapesBeside) {
     this.wet = new WetFloor(guardPuddles, b.coatings);
     this.wet.glows(guardGlows);
@@ -78,6 +81,10 @@ export class CloseRoom {
     this.b.coatings.fine!.closeUp(s.grain || s.depth || s.relief);
     close.set("micro", +s.grain); close.set("depth", +s.depth); close.set("lean", +s.relief);
     close.uniforms.closeCheap.value = s.cheaper;
+    if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
+      this.lampsOf = rooms.place.mood;
+      closeLamps(close.uniforms.closeLamps.value, rooms.place.uniforms, this.b, this.lampsOf === eveningMood.name ? eveningMood : undefined);
+    }
     if (close.reach !== far) close.reach = far;
     if (s.damage !== "off" && !this.damage) this.make();
     if (this.damage) {
@@ -85,6 +92,13 @@ export class CloseRoom {
       const u = this.damage.uniforms;
       u.dmgDepth.value.y = 1.8 * far; u.dmgDepth.value.z = 3 * far; this.damage.range = [3 * far, 3.6 * far];
       u.dmgJoints.value = +s.depth; u.dmgShine.value = +(s.mirror !== "off");
+    }
+    if (s.mirror === "full" && rooms.place?.ready && this.pictureOf !== rooms.place.mood) {
+      this.pictureOf = rooms.place.mood;
+      const centre = INSIDE.getCenter(new Vector3()), half = INSIDE.getSize(new Vector3()).multiplyScalar(.5);
+      // With that light nothing is worked out on the page that a picture of the room could follow, so it is told of the room here. Another mood is another picture.
+      const job = { room: 0, gates: [], lamps: [], interior: { centre: centre.toArray(), half: half.toArray(), cos: 1, sin: 0 } };
+      Object.defineProperty(rooms, "reflectionJob", { configurable: true, get: () => job });
     }
     if (this.wet.mode === s.mirror) return;
     // The room takes its picture of itself once, and again when a lamp or a door has changed. The visitor's own choice comes back after.
@@ -168,10 +182,10 @@ export class CloseStop {
     const dt = Math.min(5, Math.max(0, now - this.last) / 1000), mood = this.mood();
     this.last = now;
     if (this.closing) return;
-    // A bulb that fails would be timed too, now and then.
-    if (mood && !mood.timing) mood.held = { ...(mood.on ? mood.setup : evening), flicker: "steady" };
+    // A bulb that fails would be timed too, now and then. With the evening off it stays off: the finished light is what is timed then.
+    if (mood && !mood.timing) mood.held = mood.on ? { ...mood.setup, flicker: "steady" } : undefined;
     if (!this.now) {
-      if (!this.room?.ready(this.wanted) || (mood && !mood.effects?.settled)) {
+      if (!this.room?.ready(this.wanted) || (mood?.on && !mood.effects?.settled)) {
         this.settled = 0;
         if ((this.waited += dt) > patienceS) this.stop("The room wasn't ready in time, so nothing was timed.");
         return;
@@ -205,15 +219,12 @@ const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "L
 
 export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined) {
   const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye);
-  let asked = false;
   const section = "travel", s = stop.setup, shown = () => !stop.on || stop.timing;
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? "On" : "Off"}`, () => { s[id] = !s[id]; });
   kit.controls.add(
     { id: "fg-close", section, label: "Close-up detail", on: () => stop.on, hidden: () => stop.timing, act: () => {
       stop.on = !stop.on;
-      // It was made to be seen in the evening's light. Whoever then switches that off keeps it off.
-      if (stop.on && !asked) { asked = true; const m = mood(); if (m && !m.on) { m.on = true; setLampShadows(forge.blockout.coatings.shade.rooms, "new"); } }
     } },
     onOff("grain", "Fine grain"),
     onOff("depth", "Holes and brick joints"),

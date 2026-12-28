@@ -295,7 +295,15 @@ export class RoomDamage {
           float edge=1.-clamp(dot(v,normal),0.,1.),mirror=dmgGloss*dmgShine*(.10+.90*edge*edge*edge*edge);
           vec3 seen=localReflection(vViewPosition,normal,.06,outgoingLight,outgoingLight);
           outgoingLight=mix(outgoingLight,seen,mirror);
-          #if NUM_POINT_LIGHTS > 0
+          #ifdef FG_PLACE
+          // With the light finished ahead of time: the room's main lamp, where it reaches the wall.
+          if(fgPlaceHit){
+            vec4 lamp=fgPlaceLamp[fgPlaceRoom];
+            vec3 way=normalize(mat3(viewMatrix)*transpose(mat3(fgRoomInverse))*(lamp.xyz-fgRoomP));
+            float shine=pow(max(0.,dot(normal,normalize(way+v))),2600.)*smoothstep(.05,.3,fgPlacePart);
+            outgoingLight+=(1.-min(outgoingLight,vec3(1.)))*(1.-exp(-shine*lamp.w*2.))*dmgGloss*dmgShine;
+          }
+          #elif NUM_POINT_LIGHTS > 0
           // Only where the wall itself gets light: a lamp round the corner makes no glint.
           vec3 glint=vec3(0.);
           float lit=smoothstep(.01,.09,dot(reflectedLight.directDiffuse,vec3(.333)));

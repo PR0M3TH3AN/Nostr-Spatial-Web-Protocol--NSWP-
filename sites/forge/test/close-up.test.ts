@@ -8,6 +8,7 @@ import { guardDamage } from "../src/close-room.js";
 import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { LocalReflection } from "../src/local-reflection.js";
+import { closeLamps } from "../src/close-lamps.js";
 import { roomOpenings, RoomSight } from "../src/room-sight.js";
 import { BeamLight } from "../src/beam.js";
 import { LightPool } from "../src/light-pool.js";
@@ -210,6 +211,21 @@ it("starts without reflections, and times each part against none", () => {
   const lines = closeLines([turn("Fine grain", 8), turn("Fine grain", 9), turn("All of it", null)]);
   expect(lines[1]).toBe("Fine grain: 50.0 frames a second, longest 31 ms, graphics 8.5 ms");
   expect(lines.at(-2)).toBe("All of it: 50.0 frames a second, longest 31 ms");
+});
+
+it("finds the strongest lamp of a room beside its main one, as a mood dims it", () => {
+  const room = (min: [number, number, number], max: [number, number, number], lamp: [number, number, number]) => ({ min: new T.Vector4(...min), max: new T.Vector4(...max), lamp: new T.Vector4(...lamp, 1) });
+  const rooms = [room([0, 0, 0], [4, 3, 4], [2, 2.5, 2]), room([4, 0, 0], [8, 3, 4], [6, 2.5, 2]), room([1e9, 1e9, 1e9], [-1e9, -1e9, -1e9], [0, 0, 0])];
+  const u = { fgPlaceMin: { value: rooms.map((r) => r.min) }, fgPlaceMax: { value: rooms.map((r) => r.max) }, fgPlaceLamp: { value: rooms.map((r) => r.lamp) } };
+  const lamps = [[2, 2.5, 2, 90], [1, 2, 1, 10], [3, 2, 3, 20], [6, 2.5, 2, 50]] as const, out = rooms.map(() => new T.Vector4(9, 9, 9, 9));
+  const b = { roomFixtures: lamps.map((l) => ({ color: 0xffffff, power: l[3] })), roomPoints: lamps.map(([x, y, z]) => ({ position: new T.Vector3(x, y, z), visible: true })) } as never;
+  closeLamps(out, u, b);
+  expect(out[0]!.toArray().slice(0, 3)).toEqual([3, 2, 3]);
+  expect(out[0]!.w).toBeCloseTo(20 / Math.PI);
+  // One lamp only, and no room at all.
+  expect(out[1]!.w).toBe(0); expect(out[2]!.w).toBe(0);
+  closeLamps(out, u, b, { name: "evening", dim: ([x]) => (x === 3 ? .1 : 1) });
+  expect(out[0]!.toArray().slice(0, 3)).toEqual([1, 2, 1]);
 });
 
 it("finds the place in a light's patch where it puts that over the damage", () => {

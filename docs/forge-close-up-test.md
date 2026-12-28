@@ -1,13 +1,13 @@
 # The guard room's walls from close by: a test
 
-28 December 2026. Branch `claude/forge-close-up-materials-xrwded`, on top of `claude/forge-atmosphere-demo-4kf7bd` at `45444af5b`. Nothing here is
-merged or released, and **nothing here is timed**: it was drawn in software, which says nothing about speed. The room's own light is to be made
-steady and faster first. This goes on top of that.
+28 December 2026. Branch `claude/forge-close-up-materials-xrwded`, on the finished light of `claude/project-thread-cfyxal` at `f33bb3a62` and the
+evening of `claude/forge-atmosphere-demo-4kf7bd` at `45444af5b`. Nothing here is merged or released, and **nothing here is timed**: it was drawn in software, which
+says nothing about speed. For whoever takes it over: [the handover](forge-close-up-handover.md).
 
 ## What there is
 
-In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Close-up detail**. Off when one arrives. Switching it on
-switches on **Evening atmosphere** too the first time, because it was made for that light.
+In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Close-up detail**. Off when one arrives. It lies on the
+finished light as it was built, and on the evening when **Evening atmosphere** is on; it switches neither.
 
 | Row | What it does | Less of it |
 | --- | --- | --- |
@@ -16,11 +16,11 @@ switches on **Evening atmosphere** too the first time, because it was made for t
 | **Relief shading** | Shades that relief by where each lamp is, with the shade of a hole's rim | Off |
 | **Wall damage** | Render off a brick wall, chips, bullet holes, cracks, tiles | Painted flat, off |
 | **Wet floor and glaze** | **Off for now.** The room and its lamps in a puddle and on the tiles | Lamps only, off |
-| **Wall shading** | Full | Cheaper: two lamps, larger holes only, two steps into a joint instead of five |
+| **Wall shading** | Full | Cheaper: one lamp instead of two, larger holes only, two steps into a joint instead of five |
 | **Seen from** | 100% | 50% to 200% of those distances |
 
-**Time each part** goes through them there and back, for a headset. `trials/forge-close-up.sh` does it on a computer and writes each line down as
-it comes, so that a picture that fails stops nothing. Neither has been run on a graphics chip.
+**Time each part** goes through them there and back, for a headset. `trials/forge-close-up.sh` does it on a computer: first the finished light by itself, then each part
+on top of it, and then it opens the room to walk in. Stopped, it goes on where it was. Neither has been run on a graphics chip, or in a real browser.
 
 ## How it is drawn
 
@@ -33,8 +33,9 @@ it comes, so that a picture that fails stops nothing. Neither has been run on a 
 - **Damage is shapes** (`damage-shapes.ts`, `damage.ts`). What is broken out lies behind the wall. An unseen lid of the same outline is put into the
   depth picture first, so the wall leaves the place out. A hole has a true edge, and both eyes see true depth. Between 1.8 and 3 m the
   shapes sink flat into the wall, smoothly.
-- **Relief under baked light.** A baked wall doesn't know its own relief. The lamps' directions say how much more or less than a flat wall a point
-  gets, and that is laid on after the light has been bent to fit the screen, or a bright wall would lose it.
+- **Relief under baked light.** A baked wall doesn't know its own relief. Where the lamps are says how much more or less than a flat wall a point
+  gets, and that is laid on after the light has been bent to fit the screen, or a bright wall would lose it. The finished light keeps each room's main lamp and its share.
+  `close-lamps.ts` adds the room's next strongest one. **What is lost:** light from any third lamp counts as coming from everywhere, and tiles glint in the main lamp only.
 
 ## What it adds, counted from the code
 
@@ -44,10 +45,10 @@ Nearer than three metres, for each pixel of a wall:
 | --- | --- | --- |
 | Fine grain, within 1.7 m | 1 | little |
 | Holes | 0 | one cone, two half balls, four small random numbers |
-| Relief shading | 0 | a loop over the room's lamps, with one direction, one distance and one fade for each. Probably the dearest part |
+| Relief shading | 0 | two lamps, one when cheaper, with one direction and one distance for each. Under the old live light a loop over all of the room's |
 
 For each pixel of damage, in place of the wall that would be there: the same light and shadow as the wall, 1 or 2 reads, 2 more on brick, brick's
-joints (3 to 8 looks at the pattern) and the same loop over the lamps. The dust round about: 1 read, blended.
+joints (3 to 8 looks at the pattern) and the same two lamps. The dust round about: 1 read, blended.
 
 Beyond three metres:
 
@@ -56,6 +57,14 @@ Beyond three metres:
   in place of 12,900, and the unseen lids (4,600) go as soon as a place is flat. The dust round about has 1,040. Each place goes by its own distance.
 - **From another room:** a place is drawn only where a door or a window shows it (`room-sight.ts`). Where those are is read from the walls once. A door
   counts as open. Out of sight, nothing is drawn at all.
+
+## The light stays steady
+
+The walking test of the finished light, drawn in software through this room and its neighbours, with the close-up detail off and with all of it on: 51 fixed places seen 11,457 times,
+different by 0.03% usually and 1.04% at most, none unsteady, the same both ways. With a lamp broken on purpose it finds 3 places, up to 111% off. It looks at the baked light
+only. The detail itself comes and goes with distance on purpose, and isn't in that number.
+
+Textures, vertex and fragment shader: walls 4 + 13, damage 4 + 13, with 16 allowed in each.
 
 ## Shapes or parallax, for a headset
 
