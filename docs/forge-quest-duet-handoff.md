@@ -34,3 +34,11 @@ Four branch prefixes from Adam's Duet notes had no matching advertised head at t
 ## Local reporting
 
 See `~/Documents/agent-docs/forge-quest-2026-12-27/NIGHT-SHIFT.md`, `night-receipts.jsonl`, `LATE-WIP.md` and `SAVING.md`. The 19 restarted sessions include the 14 area owners, hub, Studio, weather, the original Forge reviewer and the snapshot coordinator. The 14-area snapshot timer resumed at 22:45 after the reboot. Check the other reports directly. This is the local comparison brief for later pickup. A previous afternoon handoff predates the Duet findings.
+
+## Night evidence to bring to the decision
+
+The room-light owner reproduced path-dependent fixture selection on the Codex layout. Hold the camera at (1.2, 1.6, 5.96) for 72 ticks after approaching from the desk, then repeat from the corridor. The reported active sets were 22/23/1/2 and 1/22/6/2. Fixture 23 has an unobstructed line to the writing surface. Fixture 6 is behind two walls. The ranking discounts the previous owner's distance score by a factor of 0.82. The first-turn hitch in the recorded walk occurred with both job IDs unchanged and every lamp gain at one. Treat the two problems separately.
+
+For the Duet comparison test fixed light on furniture as well as wall sheets. Switch positions, hold still, reverse direction and check both approaches again after all saved lighting is ready. Include a moved crate and changed door. Record actual light owners, bake readiness and hashes or comparable regions of the writing surface. The above evidence does not establish a GPU result for a new Duet build.
+
+See `~/Documents/agent-docs/forge-quest-2026-12-27/NIGHT-NOTES.md` for the latest pickup and `NIGHT-CHANGES.md` for per-area file comparisons. Look for a separate local candidate in `codex/forge-quest-arrival` for slow movement on slopes and safe entry near trees. Keep it separate from lighting measurements.
