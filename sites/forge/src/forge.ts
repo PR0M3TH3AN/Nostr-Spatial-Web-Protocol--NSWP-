@@ -177,6 +177,9 @@ class Timings {
   }
 }
 
+/** The ground as it has just come in. `plants`: they keep the height they were shown at, and are planted a picture later. */
+interface Past { edits: readonly Stroke[]; tiles?: ReadonlyMap<string, Tile>; plants?: boolean }
+
 /** A world being opened, ready to be put in. */
 type Prepared = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover?: WorkerCover };
 type Opened = { meshes: (THREE.Mesh | null)[]; maps: RegionMaps; cover: WorkerCover };
@@ -1510,7 +1513,7 @@ export class Forge {
   }
 
   /** `past`: these strokes are finished ground now, and what was drawn on top of them in the meantime stays. */
-  private clearPreviews(past?: { edits: readonly Stroke[]; tiles?: ReadonlyMap<string, Tile> }): void {
+  private clearPreviews(past?: Past): void {
     this.lost = false;
     const n = past?.edits.length ?? 0, stay = new Map<string, THREE.Mesh | null>();
     for (const [key, mesh] of this.previews) {
@@ -1539,7 +1542,7 @@ export class Forge {
       if (original) original.visible = true;
     }
     const previewed=this.previews.size>0;
-    this.blockout.planting.restore();
+    if (!past?.plants) this.blockout.planting.restore();
     this.previews.clear();
     for (const [key, mesh] of stay) this.previews.set(key, mesh);
     for (const key of this.made.keys()) if (!stay.has(key)) this.made.delete(key);
@@ -1593,7 +1596,7 @@ export class Forge {
   }
 
   /** Stage the entire batch before touching the scene. A preview never disposes committed geometry. */
-  private draw(answers: MeshAnswer[], preview: boolean, refining=false,prepared?:(THREE.Mesh|null)[],of?:Drawn,past?:{edits:readonly Stroke[];tiles?:ReadonlyMap<string,Tile>}): void {
+  private draw(answers: MeshAnswer[], preview: boolean, refining=false,prepared?:(THREE.Mesh|null)[],of?:Drawn,past?:Past): void {
     const start = performance.now();
     if(!preview){
       if(!refining&&(answers.length||this.finished.size))this.blockout.atmosphere.invalidate();
@@ -2828,6 +2831,17 @@ export class Forge {
     return this.pending;
   }
 
+  /** Nobody waits for the end of this change: no further stroke, Undo or Redo stands behind it. */
+  private get mayWait() { return !!this.renderer && !this.stream && !this.playing && !this.commitQueued && this.requested === this.strokes; }
+  /** Lets one picture be drawn, so that a finished stroke doesn't hold it up with all it changes at once. */
+  private async betweenPictures(): Promise<void> {
+    if (!this.mayWait) return;
+    await new Promise<void>((go) => {
+      // No picture comes while the page is out of sight.
+      const late = setTimeout(go, 100);
+      this.breathing.push(() => { clearTimeout(late); setTimeout(go); });
+    });
+  }
   private async drain(): Promise<void> {
     while (this.requested !== this.strokes ||
       (this.commitQueued && this.drainHistory[this.requested-1] !== this.recipe().edits.at(-1))) {
@@ -2973,6 +2987,8 @@ export class Forge {
       const g=this.meshes.get(key)!.geometry;
       return {positions:g.getAttribute("position").array as Float32Array,normals:g.getAttribute("normal").array as Float32Array};
     }:undefined;
+    // Plants and water after the ground, each with a picture of its own (betweenPictures).
+    const inTurn=!!prepared && wide && ground;
     let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined, touched: ReturnType<Blockout["touchedBy"]>, still: Set<number> | undefined;
     try {
       if (prepared) text = prepared.text;
@@ -3048,7 +3064,7 @@ export class Forge {
         }
       }else if(!interfaceOnly){
         if(crossing)for(const m of crossing.meshes)if(m)m.castShadow=true;
-        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes,undefined,kind==="commit"?{edits:r.edits,tiles:plan?.tiles}:undefined);
+        this.draw(answers,false,!!crossing,crossing?.meshes ?? opened?.meshes,undefined,kind==="commit"?{edits:r.edits,tiles:plan?.tiles,plants:inTurn}:undefined);
         if(opened)opened.meshes=[];
         if(crossing){
           this.stream?.cancel();
@@ -3213,6 +3229,8 @@ export class Forge {
       else this.note();
       return true;
     }
+    // The new ground is seen first, with the plants where the hand put them. An Undo showed none of it beforehand, so there they come along.
+    if(inTurn && kind==="commit")await this.betweenPictures();
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     this.volumes.apply(r.studio?.zones);
     if(kind==="load")this.blockout.zoneSelection="";
@@ -3227,10 +3245,17 @@ export class Forge {
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
-    if(prepared && wide && ground)
+    if(inTurn){
+      this.blockout.planting.restore();
       // Asked once more: land that arrived meanwhile makes it unsure again.
-      this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched&&this.blockout.touchedBy(r));
-    else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
+      const water=this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched&&this.blockout.touchedBy(r),this.mayWait);
+      if(water){
+        // The plants under a stroke that is being drawn meanwhile stand on what it shows, in this picture too.
+        if(this.stroke && this.previews.size && !this.lost)this.liftPreviewed();
+        await this.betweenPictures();
+        water();
+      }
+    }else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
     this.blockout.planted=r;
     opened?.maps.dispose();
     if(kind!=="layout"||recut)this.blockout.terrainRevision++;
