@@ -56,3 +56,30 @@ and main meet:
 5. The same angles drawn again, with their camera places, in `docs/plans/pictures/`.
 
 Leave `shade.ts`, `lighting-probes.ts` and `light-programs.ts` as they are here.
+
+## The pictures, and where to stand for each
+
+In `docs/plans/pictures/`: `close-up-depth-angles.jpg`, `close-up-hole-and-joint.jpg`, `close-up-walls-on-finished-light.jpg`, `close-up-depth-slide.mp4`. Drawn in software at `9f4d57c5`, before the join
+with main. They are how it should look.
+
+**Settings.** `?tour=guard`. Close-up detail on as it comes: fine grain, holes and joints, relief shading, wall damage as real shapes, reflections off, full wall shading, seen from 100%.
+**Evening atmosphere** on as it comes, but its flicker steady (`flicker: "steady"`). On `close-up-walls-on-finished-light.jpg` the upper four are without the evening. No tone mapping. Fine grain needs the tour's fine walls on.
+
+**Places** are metres in the tour's world, the eye's height among them. The wall is the plane x = 7.2, seen from the room; left in the picture is smaller z. `turn` and `tilt` are what `__nswpTest.face` takes, after
+`__nswpTest.teleport(x, z)`. The camera's height and its angle of view (top to bottom) have to be set by hand to get the same frame.
+
+| Picture | Eye x, y, z | Turn, tilt | Angle of view |
+| --- | --- | --- | --- |
+| Angles, far left | 6.98, 1.56, 5.94 | 204, 0 | 52 |
+| Angles, left | 6.76, 1.56, 6.12 | 234, 0 | 52 |
+| Angles, straight on | 6.65, 1.56, 6.44 | 270, 0 | 52 |
+| Angles, right | 6.76, 1.56, 6.76 | 306, 0 | 52 |
+| Angles, far right | 6.98, 1.56, 6.94 | 336, 0 | 52 |
+| Angles, from below | 6.85, 1.14, 6.44 | 270, 50 | 52 |
+| Hole: far left, left, straight on, right | 7.13, 1.53, 6.38; 7.06, 1.53, 6.44; 7.03, 1.53, 6.54; 7.06, 1.53, 6.64 | 204; 234; 270; 306, all 0 | 34 |
+| Brick joint: the same four | 7.12, 1.75, 5.97; 7.04, 1.75, 6.03; 7.00, 1.75, 6.15; 7.04, 1.75, 6.27 | 204; 234; 270; 306, all 0 | 40 |
+| Finished light, whole wall | 3.25, 1.62, 6.55 | looks at 7.2, 1.45, 6.1 | 52 |
+| Finished light, arm's length | 6.72, 1.62, 6.38 | looks at 7.2, 1.6, 6.36 | 62 |
+| Video | 6.7, 1.6, z from 6.02 to 6.86 and back | looks at 7.2, 1.57, the same z | 60 |
+
+The hole and joint are nearer than a visitor's body gets, so they need the camera moved, not the visitor.
