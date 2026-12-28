@@ -16,6 +16,7 @@
 - **A sculpting brush keeps its size in your hand.** Zoom in and it covers a smaller piece of the world, its height with it; zoom out again and it's the same brush as before. On foot you have a brush of its own, and back at the table the table's. Roads, rivers and woods keep their width in meters.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
+- **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
 ## 28 December 2026
 
