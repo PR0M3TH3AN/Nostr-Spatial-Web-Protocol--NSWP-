@@ -146,6 +146,9 @@ it("layers wetness before fog on natural and worn land, roofs, walls, glass and 
     expect(f).not.toContain("}#define");
     expect(f.split("gl_FragColor.rgb=wetSurface")).toHaveLength(2);
     expect(f.indexOf("gl_FragColor.rgb=wetSurface")).toBeLessThan(f.indexOf("gl_FragColor.rgb=forgeSurfaceAir"));
+    // Wet ground mirrors the lamps where the material knows them, and compiles where it doesn't.
+    expect(f.split("vec3 wetLamps(vec3 ray,vec3 reflected,float still)")).toHaveLength(3);
+    expect(f.includes("pointLights[i]")).toBe(source.fragmentShader.includes("#include <lights_pars_begin>"));
     return f;
   };
   const land = new T.Mesh(new T.BufferGeometry(), ground);

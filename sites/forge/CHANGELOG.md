@@ -2,7 +2,7 @@
 
 ## Next
 
-- **Rain wets the ground in every world.** In worlds with walls close by it only got dark: no puddles, no water running down.
+- **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 
