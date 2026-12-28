@@ -187,6 +187,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
     preview?.coats.bind(this,shader);
+    if(fine)fine.close.lean(shader);
   };
   coat?.maps.use(mat);
   skins?.users.push(mat);

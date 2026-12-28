@@ -1,6 +1,8 @@
 import * as T from "three";
 import { figureDetail } from "./surface-figure.js";
 import { plasterGLSL } from "./surface-plaster.js";
+import { CloseUp } from "./surface-close.js";
+import { fineSheets, sheetBytes } from "./close-tiles.js";
 import { SurfaceCoats } from "./surface-coats.js";
 import { SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
@@ -30,13 +32,15 @@ export function fineKind(f?: FinishLayer, assigned?: Surface) {
 export class FineWalls {
   readonly prepare = new SurfacePreparation();
   readonly coats = new SurfaceCoats();
+  /** What shows only within a step or two of a wall (surface-close.ts). */
+  readonly close = new CloseUp();
   readonly thinSample=thinSample;
   readonly figureSample=figureSample;
   figure(shader:T.WebGLProgramParametersWithUniforms) { figureDetail(shader,this.uniforms.fineRange); }
   // Bend the peak of bright reflected light while retaining the pigment
   // and lamp colour ratios. Keep the same response at every distance.
   lighting(shader:T.WebGLProgramParametersWithUniforms, fine:boolean) {
-    Object.assign(shader.uniforms,this.uniforms);
+    Object.assign(shader.uniforms,this.uniforms,this.close.uniforms);
     shader.fragmentShader=`
       uniform bool protectPlaster;
       uniform float plasterSlot[${slots.length}];
@@ -56,10 +60,10 @@ export class FineWalls {
       #include <opaque_fragment>`);
   }
   readonly base = fineBase;
-  readonly pars = finePars;
+  readonly pars = finePars + CloseUp.pars;
   readonly vertex = fineVertex;
-  readonly coordinates = fineCoordinates;
-  readonly sample = fineSample;
+  readonly coordinates = fineCoordinates.replace("/*close*/",CloseUp.relief);
+  readonly sample = fineSample.replace("/*close*/",CloseUp.sample);
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
   private pending?: Worker;
@@ -221,9 +225,11 @@ export class FineWalls {
       worker.onmessageerror=()=>{if(valid())fail();};
       worker.onmessage=({data}:MessageEvent<Uint8Array>)=>{
         if(!valid())return;
-        if(!(data instanceof Uint8Array) || data.length!==256*256*4*4)return fail();
+        if(!(data instanceof Uint8Array) || data.length<fineSheets*sheetBytes || data.length%sheetBytes)return fail();
         worker.terminate();
-        const sheet=this.staging=new T.DataArrayTexture(data,256,256,4);
+        const sheet=this.staging=new T.DataArrayTexture(data as Uint8Array<ArrayBuffer>,256,256,data.length/sheetBytes);
+        // Without the sheets behind the fine ones there is nothing to show from close by.
+        this.close.uniforms.closeSheets.value=data.length>fineSheets*sheetBytes;
         sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
         sheet.magFilter=T.LinearFilter;
         sheet.minFilter=T.LinearMipmapLinearFilter;
@@ -363,6 +369,7 @@ const fineCoordinates = `
   vec2 sheetX=dFdx(sheetUV),sheetY=dFdy(sheetUV);
   float scaleToMetres=plaster ? 1./plasterScale : .5;
   vec2 fineX=sheetX*scaleToMetres,fineY=sheetY*scaleToMetres;
+  /*close*/
 `;
 const fineSample = `
   float finePigment=1.;
@@ -386,6 +393,7 @@ const fineSample = `
     finePigment=max(.22,1.+micro.b*.62);
     diffuseColor.rgb*=finePigment;
     fineSlope = micro.rg*.65+(fineEdge+knotSlope*fineWeight)*gain;
+    /*close*/
     if(finishLight.w<.5)finishLight=vec4(.68,0.,0.,1.);
     finishLight.x=clamp(finishLight.x-micro.a*.31,0.,1.);
     finishLight.y=clamp(finishLight.y*(1.+micro.a*.85)+max(0.,micro.a)*.22,0.,1.);
