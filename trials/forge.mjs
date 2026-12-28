@@ -4056,8 +4056,8 @@ async function worldTrials() {
       await m.frames(4);
     };
     await transform(m.page,dock,"rotate","ArrowLeft");
-    await m.settled(0);
-    check("spawn: rotate one group",(await at())?.yaw===15,await at());
+    // No stroke is waited for here, and the world takes the turn a picture later.
+    check("spawn: rotate one group",await m.until(async()=>(await at())?.yaw===15,3000),await at());
     await click("Undo");
     check("spawn: undo turn",(await m.forge()).root===original,await m.forge());
     await click("Redo");
@@ -4587,9 +4587,30 @@ async function worldTrials() {
     await m.page.touchscreen.tap(197,402);
     await m.frames(5);
     await m.shot("mobile-entrance");
-    await tap("Left");
-    await m.frames(4);
-    check("mobile: place and turn the entrance",await m.ev(()=>window.__forge.recipe().studio?.entities?.[0]?.yaw===15),await m.forge());
+    // A finger turns it by its ring, which stops at every 15 degrees.
+    await tap("Rotate");
+    await m.frames(6);
+    const [from,to]=await m.ev(()=>{
+      let top=window.__nswpTest.console.group,cam;
+      while(top.parent)top=top.parent;
+      top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top&&!o.parent.isCubeCamera)cam=o;});
+      const grips=top.getObjectByName("forge-transform"),a=grips.geometry.attributes,v=new cam.position.constructor(),dir=v.clone();
+      for(let i=0;i<a.position.count;i++)if(a.color.getZ(i)>.9&&a.color.getX(i)>.4&&a.color.getY(i)<.5){dir.fromBufferAttribute(a.position,i);break;}
+      const normal=grips.worldToLocal(cam.getWorldPosition(v)).normalize();
+      dir.addScaledVector(normal,-normal.dot(dir)).normalize();
+      return [0,.55].map(angle=>{
+        const p=grips.localToWorld(dir.clone().applyAxisAngle(normal,angle).multiplyScalar(1.22)).project(cam);
+        return [(1+p.x)*innerWidth/2,(1-p.y)*innerHeight/2];
+      });
+    });
+    const finger=(type,at)=>touch.send("Input.dispatchTouchEvent",{type,touchPoints:at?[{id:0,x:at[0],y:at[1]}]:[]});
+    await finger("touchStart",from);await m.frames(3);
+    for(const k of [.3,.6,1]){await finger("touchMove",from.map((c,i)=>c+(to[i]-c)*k));await m.frames(3);}
+    await finger("touchEnd");
+    await m.frames(6);
+    await m.shot("mobile-entrance-turned");
+    const yaw=()=>m.ev(()=>window.__forge.recipe().studio?.entities?.[0]?.yaw);
+    check("mobile: place and turn the entrance",(await yaw())%15===0&&(await yaw())>0,[await yaw(),from,to]);
     await tap("Restore");
     await m.frames(4);
     await tap("Close inspector");
