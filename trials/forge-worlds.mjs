@@ -127,7 +127,7 @@ try {
   kept.lose = (slot) => slot === "forge-library-v1" && ++lost > 0;
   await a.panel.getByLabel("Save as", { exact: true }).fill("Lighthouse");
   await a.panel.getByRole("button", { name: "Apply Save as", exact: true }).click();
-  await a.panel.getByText("Safe on this device. Still sending Lighthouse to your account.").first().waitFor({ timeout: 60000 });
+  await a.panel.getByText("Kept on this device. Still sending Lighthouse to your account.").first().waitFor({ timeout: 60000 });
   await a.shot("unfinished");
   assert.ok(lost > 1, "it was sent once only");
   const pieces = () => [...kept.db.values()].filter((e) => e.kind === 37304).length, before = pieces();
@@ -144,7 +144,7 @@ try {
   kept.slow = 1200;
   await d.panel.getByLabel("Save as", { exact: true }).fill("Meadow");
   await d.panel.getByRole("button", { name: "Apply Save as", exact: true }).click();
-  await d.says(/^Safe on this device\. Saving Meadow to your account…/);
+  await d.says(/^Kept on this device\. Saving Meadow to your account…/);
   await d.shot("large-going");
   const root = () => d.page.evaluate(() => window.__nswpTest.state.forge.root), first = await root();
   const note = (words) => d.page.waitForFunction((w) => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.note?.includes(w), words, { polling: 50 });
@@ -165,7 +165,7 @@ try {
       clearInterval(look);
     }, 50);
   });
-  await note("Safe on this device");
+  await note("Kept on this device");
   const versions = () => unpackShelf(kept.read("forge-library-v1").data).then((l) => l.rows.filter((r) => r.name === "Meadow").map((r) => r.root));
   for (const end = Date.now() + 60000; (await versions()).length < 2; await d.page.waitForTimeout(250)) assert.ok(Date.now() < end, "the save made meanwhile didn't follow: " + (await versions()).length);
   kept.slow = 0;
