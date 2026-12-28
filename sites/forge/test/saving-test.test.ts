@@ -12,7 +12,11 @@ vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 vi.stubGlobal("indexedDB", large.indexedDB);
 let may = true;
 const went: string[] = [];
-vi.mock("../src/saving-test.js", async (real) => ({ ...(await real<object>()), mayTest: async () => may }));
+// The made-up account has the hash of one that may. The module itself is the real one, read anew by every page.
+vi.mock("../src/voxel/canonical.js", async (real) => {
+  const it = await real<typeof import("../src/voxel/canonical.js")>();
+  return { ...it, sha256Hex: async (b: Uint8Array | string) => (may && b === "forge:saving-test:" + pubkey ? "c1bf33f5b66fbfa416332f4d579805aeaf208a33e1b240009a8c24fea1a32aeb" : it.sha256Hex(b)) };
+});
 vi.mock("../src/opening.js", async (real) => ({ ...(await real<object>()), openForgePage: (path: string) => void went.push(path) }));
 const { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js");
 type Recipe = ReturnType<typeof newRecipe>;
@@ -41,7 +45,9 @@ const switched = async () => (await import("../src/streamed.js")).streamed.open;
 async function start(page: Page) {
   expect(await page.until(() => page.label("fg-saving") === row)).toBe(true);
   await page.press("fg-saving");
+  const n = went.length;
   await page.press("fg-saving-go");
+  expect(await page.until(() => went.length > n), JSON.stringify([page.line(), page.warned])).toBe(true);
 }
 beforeEach(async () => {
   await close();
@@ -67,7 +73,8 @@ test("the row is there for who may try it, and for nobody else", async () => {
 }, 60_000);
 
 test("only the accounts named in the Forge may: no other key's hash is among them", async () => {
-  const { mayTest } = await vi.importActual<typeof import("../src/saving-test.js")>("../src/saving-test.js");
+  may = false;
+  const { mayTest } = await import("../src/saving-test.js");
   expect([await mayTest(pubkey), await mayTest("0".repeat(64)), await mayTest("")]).toEqual([false, false, false]);
 });
 
@@ -90,7 +97,7 @@ test("the visit it opens begins empty, saves a new world by itself, and leaves e
   await page.draw(hills(1, 2));
   await start(page);
   expect(went).toEqual(["/"]);
-  await close();
+  await page.until(() => false, 400);
   const before = own(), signed = account.signed.length;
   expect(before.length).toBeGreaterThan(200);
 
