@@ -216,7 +216,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
     at: (focus?: Focus) => pieceShown(f, focus),
     title: (at: Shown) => (at.piece ? at.piece[0]!.toUpperCase() + at.piece.slice(1) : "Select"),
     top: (at: Shown) => wrap(main(at)),
-    foot: (at: Shown) => wrap(at.piece ? [...(at.chosen ? [exact(b.selectedBlock!)] : []), material(at), aids(at)] : []),
+    foot: (at: Shown) => wrap([...(at.chosen ? [exact(b.selectedBlock!)] : []), ...(at.piece ? [material(at)] : []), aids(at)]),
     /** `at` undefined: another panel is drawn. */
     mark(at: Shown | undefined, wide: boolean) {
       host.toggleAttribute("data-piece", !!at);
