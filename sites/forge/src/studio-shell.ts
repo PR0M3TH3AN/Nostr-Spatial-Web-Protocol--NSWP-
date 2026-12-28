@@ -311,7 +311,6 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     host,
     /** Once a frame. Nothing is read or drawn while nothing changed. */
     update(active: boolean) {
-      f.studioShell = wide.matches;
       const on = active && wide.matches && !f.inXR && !kit.editorCovered?.() && !document.pointerLockElement;
       if (host.hidden === on) { host.hidden = !on; dirty = true; closeMenu(); if (!on) fields.stop(); }
       if (!on || !dirty || fields.busy() || renaming && root.activeElement?.matches("input[type=text]") && tree.contains(root.activeElement)) return;

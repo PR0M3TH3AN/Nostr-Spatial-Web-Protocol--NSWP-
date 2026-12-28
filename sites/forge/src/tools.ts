@@ -41,7 +41,6 @@ import type { Forge } from "./forge.js";
 import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
 import { storeEnabled } from "./store-switch.js";
 import { studioKeys } from "./studio-keys.js";
-import { studioStandin } from "./studio-standin.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
@@ -1293,8 +1292,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       }));
       f.bench = bench;
       // The Studio's own panels at a desk, before its first frame.
-      const shell = (await import("./studio-shell.js")).studioShell(kit, f, bench), standin = studioStandin(kit, f);
-      bench.shell = () => { shell.update(bench.active); standin(); };
+      const shell = (await import("./studio-shell.js")).studioShell(kit, f, bench);
+      bench.shell = () => shell.update(bench.active);
       c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
     } catch {
       f.closeStudio();

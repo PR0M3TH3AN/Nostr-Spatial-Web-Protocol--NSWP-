@@ -60,6 +60,9 @@ const folds: [key: string, title: string, rows: RegExp][] = [
   ["share", "Notes on saving", /^(private|review|cost|glb-note|terms)$/],
 ];
 
+/** A row nobody gave a place still shows, so a new tool can't get lost. */
+const other = { test: (k: string) => !folds.some(([, , match]) => match.test(k)) };
+
 export type Layout = {
   modes: Mode[]; shelf: Group[]; menus: Menu[]; tree: Row[]; chosen: string; picked: Set<number>;
   title: string; size: string; folds: Fold[];
@@ -99,7 +102,7 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
     ],
     tree: list, chosen, picked: new Set(members.map(p => p.id)),
     title: many ? members.length + " parts" : row?.kind === "part" ? row.part!.name : row?.label ?? "", size,
-    folds: folds.flatMap(([key, title, match]) => {
+    folds: [...folds, ["more", "More", other] as const].flatMap(([key, title, match]) => {
       const inside = items.filter(i => {
         const k = i.id.slice(10);
         if (!i.id.startsWith("fg-studio-") || !match.test(k) || /-step-(down|up)$/.test(k)) return false;

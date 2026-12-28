@@ -3,9 +3,11 @@
 // extrudes a face here and never digs a hole in the ground behind it.
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import { desktop } from "./panel-layout.js";
 import { modes, pressed } from "./studio-layout.js";
 
 const views: Record<string, string> = { Numpad1: "look-front", Numpad3: "look-right", Numpad7: "look-top", KeyF: "recenter", Home: "recenter" };
+// G as in Blender. M, S and R are the letters of the small toolbar beside the axes.
 const widgets = { KeyG: "move", KeyR: "rotate", KeyS: "scale" } as const;
 
 /** What a key does now: the rows to try in order, or a widget to choose. */
@@ -23,7 +25,11 @@ export function studioKey(e: Pick<KeyboardEvent, "code" | "shiftKey" | "ctrlKey"
 }
 
 export function studioKeys(kit: WorldKit, f: Forge) {
-  if (typeof addEventListener === "undefined") return;
+  if (typeof addEventListener === "undefined" || typeof matchMedia === "undefined") return;
+  // The Studio has its own panels on a wide screen (studio-shell.ts), so the world's sheet stays shut there from the first press on.
+  const wide = matchMedia(desktop), fits = () => { f.studioShell = wide.matches; };
+  fits();
+  wide.addEventListener("change", fits);
   addEventListener("keydown", e => {
     if (!f.studioShell || !f.bench?.active || f.inXR || f.playing || f.transitioning || kit.editorCovered?.() || e.defaultPrevented || e.isComposing) return;
     const at = e.composedPath()[0];
@@ -40,9 +46,9 @@ export function studioKeys(kit: WorldKit, f: Forge) {
     e.stopImmediatePropagation();
     if (e.repeat) return;
     if ("widget" in does) {
-      (f as Forge & { setTransformTool?: (t: string) => void }).setTransformTool?.(does.widget);
+      f.setTransformTool(does.widget);
       return;
     }
-    does.rows.some(id => kit.controls.run(id));
+    if (!does.rows.some(id => kit.controls.run(id)) && e.code === "KeyM" && !e.ctrlKey && !e.metaKey && !e.shiftKey) f.setTransformTool("move");
   }, true);
 }

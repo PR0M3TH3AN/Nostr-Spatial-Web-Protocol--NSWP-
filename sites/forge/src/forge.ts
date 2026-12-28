@@ -233,8 +233,6 @@ export class Forge {
   fullPanel?:{close():void};
   bench?: import("./studio-bench.js").Workbench &
     Partial<Pick<import("./painted-model-bench.js").PaintedBench, "importedHistory" | "brushPointer" | "dragPaint" | "openModel">>;
-  /** The Studio has its own tools round the view, so the world's panels stay away (studio-shell.ts). */
-  studioShell = false;
   closeStudio() {
     if (this.panel !== "studio") return;
     this.panel = "terrain";
