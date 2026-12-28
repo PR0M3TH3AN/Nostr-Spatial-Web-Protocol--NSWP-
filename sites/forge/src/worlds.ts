@@ -863,7 +863,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const signs = streamed.open && held && !!active, stop: Stop | undefined = signs ? { is: "sign-in" } : stops.get(here) ?? (says?.until && !says.all ? { is: "later", at: says.until } : undefined);
     const self = signs ? { waits: true, stop } : mine && (mine.folder || !mine.unsaved) ? { waits: !says!.all, at: says!.at, keep: mine.folder && !!active, stop } : undefined, ask = self ? undefined : askable();
     return standing({
-      ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: true } : {}), ...(joinedNow() ? { joined: true } : {}),
+      ...(self ? { self } : {}), ...(ask ? { ask } : {}), ...(arrived?.world === here && f.inXR && !arrived.later ? { arrived: !arrived.show ? "waits" as const : f.playing ? "walking" as const : "opens" as const } : {}), ...(joinedNow() ? { joined: true } : {}),
       ...(sending && who && !(sending.root === root && sending.world === active?.world) ? { also: { name: sending.name, part: sending.part } } : {}), part: sending?.part, slow: !!sending && Date.now() - sending.moved > 10_000, failed: active && !signs ? failed.get(active.world) : undefined,
       name: nameNow() ?? (built ? unnamed() : ""), account: signed(), ...(signer.device ? { ownKey: true } : {}), built,
       kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
@@ -1281,10 +1281,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (p === "go-on") return void soon(() => save());
       if (p === "show-newer") {
         if (!arrived) return;
+        const { world, root } = arrived;
         arrived.show = true;
-        if (f.playing) say(NEWER_HERE + ". They open when you are back in the editor.");
-        // They drew on since: what waits has to be looked up again.
-        if (arrived.root !== f.root) void lookAgain(arrived.world);
+        // They drew on since, or it couldn't be opened: what waits has to be looked up again.
+        if (root !== f.root) void lookAgain(world).catch(() => {}).then(() => offerAgain(world));
         return void c.add();
       }
       if (p === "later") { if (arrived) arrived.later = true; return void c.add(); }
@@ -2103,6 +2103,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (joinedNow() !== it || !await f.exchange(it.before)) return;
     joined = undefined;
     c.say("As it was on this device. The one put together is in My Worlds, " + row.name + ", Earlier versions.");
+  }
+  /** They asked for it, and it isn't open: it is offered again, and looked up anew at the next press. */
+  function offerAgain(world: string) {
+    if (arrived?.world !== world || !arrived.show) return;
+    arrived.show = false;
+    arrived.root = undefined;
+    c.add();
   }
   /** Another device's newest waits for a press or for free hands. */
   let arrived: { world: string; root?: string | null; show?: boolean; later?: boolean; told?: boolean } | undefined;
@@ -2997,7 +3004,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (wait && arrived) arrived.told = true;
       if (wait) say(streamed.open ? NEWER_HERE + "." + (f.inXR ? "" : " They open when you are back in the editor.") : "Newer changes from another device came in. They open when you are back in the editor.");
       return wait;
-    })) return load(async () => ({ ...got, info: filed?.info ?? row }));
+    })) {
+      await load(async () => ({ ...got, info: filed?.info ?? row }));
+      return offerAgain(row.world);
+    }
+    // They drew on meanwhile. Nothing is lost by that: the next send finds the same, and so does the press.
+    if (streamed.open && !got.shut) return offerAgain(row.world);
     // Two sides, as the opening found: it is said already, and the choice is there or on its way.
     if (!still() || (filed?.apart && shut.has(row.world))) return;
     shut.set(row.world, got.shut ?? "This world has newer changes from another device. Open it again to see them. Save As keeps yours as a world of its own.");

@@ -266,26 +266,56 @@ test("another device saved meanwhile: nothing goes over it, and both end up in o
   await shows(await elsewhere(), [1, 2, 7], name);
 }, 60_000);
 
-test("in a headset the other device's strokes wait for a press, also after drawing on, and then both are there", async () => {
-  const page = await visit();
-  await draw(page, hills(1));
-  await all(page);
+/** Another device of theirs saves the open world with a stroke of its own. */
+async function theirsToo() {
   const name = named(), { world } = rows()[0]!, { Files } = await import("../src/stream-own.js"), { Lasting } = await import("../src/stream-state.js"), { stampOf } = await import("../src/lasting-table.js"), { writeVersion } = await import("../src/stream-parts.js");
   const its = new Files(() => folder.own), was = await its.open((await its.newest(world))!), names = await Lasting.open(was.recipe, was.made, { name: "Ada", kind: "person" }, true), theirs = hills(1, 7), edit = names.change(theirs, await stampOf(was.recipe, was.made))!;
   await folder.put(world, name, await writeVersion(theirs, names.table(theirs), [edit], undefined, { info: { name, date: Date.now(), thumb: rows()[0]!.thumb, parent: rows()[0]!.root } }));
+}
+/** In a headset, with a stroke from here, and theirs waiting for a press. */
+async function waits() {
+  const page = await visit();
+  await draw(page, hills(1));
+  await all(page);
+  await theirsToo();
   page.f.inXR = true;
   await draw(page, hills(1, 2));
   await page.f.keeping.press("save");
   expect(await page.until(() => said(page).presses[0] === "show-newer"), JSON.stringify([said(page), page.said])).toBe(true);
+  return page;
+}
+test("in a headset the other device's strokes wait for a press, also after drawing on, and then both are there", async () => {
+  const page = await waits();
   expect(said(page)).toMatchObject({ line: "Newer strokes from your other device are here", presses: ["show-newer", "later"] });
   // Nothing opens under them, and they build on.
   await draw(page, hills(1, 2, 3));
   await page.until(() => false, 1500);
   expect([spots(page.f.recipe()), said(page).presses[0]]).toEqual([[1, 2, 3], "show-newer"]);
   expect(page.said.filter((w) => w.startsWith("Newer strokes")).length).toBe(1);
+  expect(page.said.join()).not.toContain("Open it again");
   await page.f.keeping.press("show-newer");
   await shows(page, [1, 2, 3, 7]);
-  expect(said(page).presses[0]).not.toBe("show-newer");
+  expect(await page.until(() => said(page).line === "Put together from both devices"), JSON.stringify(said(page))).toBe(true);
+}, 60_000);
+
+test("Show them now: a slow opening offers nothing twice, a failed one offers it again, and who walks is told when", async () => {
+  const page = await waits(), load = page.f.load, offers: string[] = [];
+  // It can't be opened: the offer comes back, and nothing here has changed.
+  page.f.load = async () => { throw Error("No room for it."); };
+  await page.f.keeping.press("show-newer");
+  expect(said(page)).toMatchObject({ line: "Opening the newer strokes", presses: [] });
+  expect(await page.until(() => said(page).presses[0] === "show-newer"), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
+  expect(spots(page.f.recipe())).toEqual([1, 2]);
+  // They walk: it stays put until they are back.
+  page.f.load = async (...a: unknown[]) => { await new Promise((r) => setTimeout(r, 300)); return load(...a); };
+  page.f.playing = true;
+  await page.f.keeping.press("show-newer");
+  expect(said(page)).toMatchObject({ more: "They open when you are back in the editor.", presses: [] });
+  await page.until(() => false, 1500);
+  expect(spots(page.f.recipe())).toEqual([1, 2]);
+  page.f.playing = false;
+  await page.until(() => (offers.push(...said(page).presses), said(page).line === "Put together from both devices"));
+  expect([said(page).line, offers.includes("show-newer"), spots(page.f.recipe())]).toEqual(["Put together from both devices", false, [1, 2, 7]]);
 }, 60_000);
 
 test("deleted on another device: no save by itself brings it back", async () => {
