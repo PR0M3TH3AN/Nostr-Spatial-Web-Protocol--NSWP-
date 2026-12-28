@@ -88,3 +88,22 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   expect(back.f.recipe()).toEqual(drawing);
   expect(tab.raw.has("forge:tour-back-to")).toBe(false);
 }, 15000);
+
+it("arrives on the crowded map's open ground, with the test map itself unchanged", async () => {
+  const { crowded } = await import("../src/crowded.js");
+  const { entities } = await import("../src/entities.js");
+  const bundled = crowded(), stop = tour.find(({ id }) => id === "crowded-1")!;
+  const address = new URL("http://localhost/crowded-1.json");
+  vi.stubGlobal("location", new URL("http://localhost/?tour=crowded-1"));
+  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    expect(new URL(String(input instanceof Request ? input.url : input), "http://localhost").pathname).toBe(address.pathname);
+    return Response.json(bundled);
+  });
+  try {
+    const { recipe } = await stop.load();
+    // The page checks an entrance strictly: an angle outside 0 to 359 leaves the visitor without ground.
+    expect(entities(recipe.studio!.entities)).toEqual([stop.spawn]);
+    expect({ ...recipe, studio: { ...recipe.studio, entities: undefined } }).toEqual({ ...bundled, studio: { ...bundled.studio, entities: undefined } });
+    expect(bundled.studio!.entities).toBeUndefined();
+  } finally { read.mockRestore(); vi.unstubAllGlobals(); }
+});

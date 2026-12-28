@@ -2,7 +2,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { QuestStop } from "./quest-stops.js";
 import { joinedStops } from "./quest-stops.js";
-import { defaultEntrance } from "./entities.js";
+import { defaultEntrance, type Spawn } from "./entities.js";
 import { fernRoot } from "./fern.js";
 import { testMaps } from "./test-maps.js";
 
@@ -17,6 +17,15 @@ const bundled = (query: string, root?: string): QuestStop["load"] => async () =>
     throw Error("The tour stop could not be verified.");
   return { recipe: result.recipe };
 };
+
+/** A map without an entrance of its own gets one for this visit. The bundled map stays as it is. */
+const entered = (query: string, spawn: Spawn): QuestStop["load"] => async () => {
+  const { recipe } = await bundled(query)();
+  return { recipe: { ...recipe, studio: { ...recipe.studio!, entities: [spawn] } } };
+};
+
+// Beside the river wood. The middle of this map is a gap between cliffs.
+const crowdedEntrance: Spawn = { ...defaultEntrance, x: 56000, z: -40000, yaw: 313 };
 
 const builtIn: QuestStop[] = [
   { id: "ferry", name: "Ferry Inn", group: "Rooms", detail: "Timber loft and mountain shelter · 640 m",
@@ -46,7 +55,7 @@ const builtIn: QuestStop[] = [
     spawn: testMaps["palmbay640-2"].entrance,
     async load() { return (await import("./blossom-tiles.js")).BlossomTiles.example("palmbay640-2"); } },
   { id: "woodland-dive", name: "Woodland Dive", group: "Games", detail: "Underwater expedition and game HUD", load: bundled("example=woodland-dive") },
-  { id: "crowded-1", name: "Crowded map", group: "Tests", detail: "Overlapping ridges and river wood · 320 m", load: bundled("recipe=/crowded-1.json") },
+  { id: "crowded-1", name: "Crowded map", group: "Tests", detail: "Overlapping ridges and river wood · 320 m", spawn: crowdedEntrance, load: entered("recipe=/crowded-1.json", crowdedEntrance) },
 ];
 
 export function catalogue(extra: readonly QuestStop[]) {
