@@ -385,7 +385,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   }, true);
   button("Select",
     () => tool("select"),
-    () => f.blockout.tool === "select",
+    // Surfaces chooses with it, and is the one that is lit then.
+    () => f.blockout.tool === "select" && !sheet.focus(),
   );
   divide();
   const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.shapingGround);
@@ -835,12 +836,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(preview, mode === "wire" ? "LOD" : mode === "neutral" ? "Neutral" : "Preview");
     preview.title = "Preview · " + (probeView==="off"?previewModes[mode]:lightViews[probeView]);
     legend.hidden = mode !== "wire" || !!f.bench?.active;
-    release.setAttribute("aria-pressed",String(idle));
+    release.setAttribute("aria-pressed",String(idle && !sheet.focus()));
     release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
     const tool = b.tool ?? f.mode, touch = currentForm() === "touch";
     const help = f.handles.hint ? f.handles.hint+" · Release to apply · Escape cancels" :
       f.handles.hovering ? (f.handles.hovering==="turn"?"Turn":f.handles.hovering==="size"?"Scale":"Move "+f.handles.hovering.toUpperCase())+" · Drag, then hold Shift for precision" :
-      (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":undefined) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press a wall or a shape · Surfaces opens Build":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
+      (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":undefined) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press one of its walls for doors, windows and finishes":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :

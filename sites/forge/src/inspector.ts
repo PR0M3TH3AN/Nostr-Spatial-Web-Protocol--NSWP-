@@ -74,7 +74,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
  @media(max-width:620px){:host{left:8px;right:auto;top:8px;bottom:clamp(12px,22vh,172px);width:calc(100vw - 86px)}button{min-height:44px}input{font-size:16px}}
  @media ${wide.media}{
    :host{bottom:120px;height:fit-content;border-radius:10px;font-size:13px;background:#202020;box-shadow:0 3px 10px #0002}
-   header{padding:9px 12px;gap:8px}header b{font-size:10px;color:#aaa}header button{min-height:28px}
+   header{padding:6px 8px 6px 14px;gap:8px}header b{display:none}header strong{font-size:14px;font-weight:620}header button{min-height:28px}
    main{padding:6px 10px 10px}
    nav{gap:4px}nav button{min-height:28px;font-size:11px;padding:4px 7px}
    main>button,form{margin:3px 0}
