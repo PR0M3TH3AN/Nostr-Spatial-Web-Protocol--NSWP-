@@ -41,7 +41,7 @@ export const check = (name, ok, got) => {
 export const until = async (what, ok = Boolean, ms = 30_000) => {
   const end = Date.now() + ms;
   for (;;) {
-    const got = await what().catch((e) => String(e));
+    const got = await Promise.resolve().then(what).catch((e) => String(e));
     if (ok(got) || Date.now() > end) return got;
     await new Promise((r) => setTimeout(r, 200));
   }
