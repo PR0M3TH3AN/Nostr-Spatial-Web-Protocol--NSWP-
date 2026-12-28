@@ -2,6 +2,8 @@ import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import * as THREE from "three";
 import { checkArrival, defaultEntrance } from "../src/entities.js";
 import { Forge } from "../src/forge.js";
+import { original } from "../src/catalog.js";
+import { Planting } from "../src/planting.js";
 import { landscapeWriter } from "../src/landscape-writer.js";
 import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { prepareStroke } from "../src/voxel/stroke-job.js";
@@ -593,4 +595,22 @@ it("follows a slow downhill walk without turning stationary headset jitter into 
   expect(floor).toHaveBeenCalledTimes(samples);
   expect(head.toArray()).toEqual([1, 1.6, 0]);
   expect(f.respawns).toBe(0);
+});
+
+it.each(["tree", "grove"])("rejects a spawn inside a %s and recovers at a clear spot", async kind => {
+  const { f, move } = await fixture(true);
+  const ground = () => f.recipe().terrain.baseMm;
+  f.blockout.soil = ground;
+  expect(f.checkEntrance().ok).toBe(true);
+  const trees = kind === "tree" ? f.blockout.planting : new Planting(f.group, f.blockout.wind);
+  if (kind === "grove") Object.assign(f, { woods: [trees] });
+  trees.apply([{kind:"pine", x:0, z:4200}], ground, original, () => true);
+  expect(f.canStand(0, 4)).toBe(false);
+  const status = f.checkEntrance();
+  expect(status.spots[0].issue).toBeTruthy();
+  expect(status.count).toBeGreaterThan(0);
+  f.arrivePublished(true);
+  const firstFree = status.spots.find(p => !p.issue)!;
+  expect(move).toHaveBeenCalledWith(expect.any(Function), [firstFree.x/1000, firstFree.z/1000], 0, expect.any(Object));
+  expect(f.canStand(firstFree.x/1000, firstFree.z/1000)).toBe(true);
 });

@@ -3735,8 +3735,13 @@ export class Forge {
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
     return (
-      ground !== null && (!this.woods || this.woods.every(g=>g.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead))) && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.bodyClear(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && this.clearOfTrees(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.bodyClear(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
+  }
+
+  private clearOfTrees(x: number, y: number, z: number, height: number, from?: THREE.Vector3 | null) {
+    if (this.woods) for (const trees of this.woods) if (!trees.clear(x, y, z, height, from)) return false;
+    return this.blockout.planting.clear(x, y, z, height, from);
   }
 
   /** Air at (x, y, z) (the recipe's frame, m) and EYE_CLEAR from it each way along each axis. */
@@ -3922,8 +3927,7 @@ export class Forge {
       if (this.stream && !this.stream.covered(x, z)) return { y: 0, good: 0 as const };
       // Where they stood before, also under a roof or in a cave; else from above.
       const same = !built && x === h.x && z === h.z ? this.footing(r, x, z, this.groundOffset + 0.4) : null;
-      const clear = (y: number) => y > r.boundsMm[1] / 1000 && (!this.woods || this.woods.every((g) => g.clear(x, y, z, head))) &&
-        this.blockout.planting.clear(x, y, z, head) && this.fx.clear(x, y, z, head) && this.volumes.clear(x, y, z, head) &&
+      const clear = (y: number) => y > r.boundsMm[1] / 1000 && this.clearOfTrees(x, y, z, head) && this.fx.clear(x, y, z, head) && this.volumes.clear(x, y, z, head) &&
         this.displays.clear(x, y, z, head) && this.blockout.bodyClear(x, y, z, head) && this.eyeClear(r, x, y + head, z);
       if (same !== null && Math.abs(same - this.groundOffset) < 0.05 && clear(same)) return { y: same, good: 2 as const };
       const y = this.footing(r, x, z, high);
@@ -4032,6 +4036,7 @@ export class Forge {
       },
       water:(x,z)=>waterHeight(b.plan,x,z),
       clear:(x,y,z)=>{
+        if (!this.clearOfTrees(x / 1000, y / 1000, z / 1000, h)) return false;
         if(!this.fx.clear(x/1000,y/1000,z/1000,h)||!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.bodyClear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
         const feet=this.groundBelow(r,x/1000,z/1000,y/1000+STEP_UP,y/1000+SLAB_STEP);
         if(feet===null ? r.studio?.motion?.ground !== false || r.studio.motion.gravity !== 0 : Math.abs(feet-y/1000)>.15)return false;
