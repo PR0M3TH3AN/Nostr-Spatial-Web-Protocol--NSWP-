@@ -4,7 +4,8 @@
 //
 // DIST is a finished build with --quest-tour. LOOK is what is switched on: live (as one arrives), none (no lamp shadows), new (light and
 // shadows made beforehand), evening (new, with flicker held steady) or close (evening, with the walls' close-up detail). A build that
-// doesn't have it says so and stops. PARTS=still,route,same,pace. SIZE=laptop (2256 x 1504) or quest (as many pixels as both eyes of a Quest 3S).
+// doesn't have it says so and stops. Where the room arrives with finished light (place-light.ts), live is that light, and there is no none and no new.
+// PARTS=still,route,same,pace. SIZE=laptop (2256 x 1504) or quest (as many pixels as both eyes of a Quest 3S).
 //
 // still: a picture's time at four places. route: through both doorways and back in steps of 10 cm, one picture a step, so that a slow
 // version draws the very same pictures as a quick one: first on a page just opened, then again. same: the light at places on the way,
@@ -76,22 +77,25 @@ const light = async (look) => {
   const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", tube: "full", shafts: 25, spot: "full", mask: "leaves", window: "full", dust: "full", deskLamp: true };
   const full = { grain: true, depth: true, relief: true, damage: "shapes", mirror: "off", cheaper: false, distance: 100 };
   const made = ["new", "evening", "close"].includes(look);
-  if (made && !rooms.mask) return { lacks: "light made beforehand" };
+  // Light that was finished with the build: nothing is worked out on the page, and nothing switches it off.
+  const placed = !!rooms.place?.ready;
+  if (placed && (look === "none" || look === "new")) return { lacks: "other light than the finished one" };
+  if (made && !placed && !rooms.mask) return { lacks: "light made beforehand" };
   if (look === "none") rooms.enabled = false;
-  if (made) { rooms.enabled = true; rooms.baked = true; rooms.sharp = true; }
+  if (made && !placed) { rooms.enabled = true; rooms.baked = true; rooms.sharp = true; }
   if (look === "evening" || look === "close") { if (!data.evening) return { lacks: "the evening" }; data.evening.held = dim; }
   if (look === "close") { if (!data.close) return { lacks: "close-up detail" }; data.close.held = full; }
-  const there = () => (look === "none" || rooms.ready) && (!made || rooms.mask.ready && rooms.mask.lighted && rooms.near.ready) &&
+  const there = () => (look === "none" || rooms.ready) && (!made || placed || rooms.mask.ready && rooms.mask.lighted && rooms.near.ready) &&
     (look !== "evening" && look !== "close" || data.evening.effects?.baked && data.evening.effects.settled) && (look !== "close" || data.close.room.ready(full));
   let good = 0;
   while (good < 30) {
     await Y.frame();
     good = there() ? good + 1 : 0;
-    if (made && rooms.mask.failed) return { lacks: "a finished bake: " + rooms.mask.why };
+    if (made && !placed && rooms.mask.failed) return { lacks: "a finished bake: " + rooms.mask.why };
     if (performance.now() - since > 240000) return { lacks: "light that is ready within four minutes" };
   }
   const { memory } = f.renderer.info;
-  return { readyMs: Math.round(performance.now() - since), textures: memory.textures, shapes: memory.geometries, fine: !!f.blockout.coatings.fine?.on };
+  return { placed, readyMs: Math.round(performance.now() - since), textures: memory.textures, shapes: memory.geometries, fine: !!f.blockout.coatings.fine?.on };
 };
 
 async function open(browser, errors) {
