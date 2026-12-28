@@ -50,4 +50,13 @@ The [Duet comparison](docs/forge-quest-duet-handoff.md) records earlier research
 
 ## Verification
 
-The first combined run passed 184 tests across the 19 changed Forge test files. The tunnel port then passed 87 tests in six files, including overlapping startup and landscape checks. Type checking, vector checks and the Quest tour build passed. These are development checks. Device acceptance and the release gate remain open.
+| Check | Result on the review worktree |
+|---|---|
+| Repository suite, `npm test -- --maxWorkers=2` | 5,025 passed and one skipped across 453 files. The repository suite excludes Forge’s own tests. |
+| Forge, first combined pass | 184 tests passed across 19 changed files before the tunnel port. |
+| Forge, after the tunnel port | 87 tests passed across six files, including overlapping startup and landscape checks. The full Forge suite was not rerun on this revision. |
+| `npm run typecheck`, `npm run vectors:check`, `npm run build` | Passed. |
+| Quest tour build with the flags above | Passed. |
+| Tidekeeper study | The generated GLB matched the earlier tour file byte for byte. The UV, paint, Undo, GLB round trip and SDK import checks passed. |
+
+Device acceptance and the release gate remain open. Local reports, screenshots, backup copies, build outputs and dependencies stay outside the branch.
