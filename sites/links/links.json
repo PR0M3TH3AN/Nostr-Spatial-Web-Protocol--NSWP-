@@ -2,12 +2,12 @@
   "grove": {
     "title": "The Grove: sit and talk by the fire",
     "line": "A clearing under lantern trees. Take a seat, and talk with whoever is there. It opens in your browser, on a phone too.",
-    "picture": "Benches round a fire of crystals, with lantern trees and a ringed world behind",
+    "picture": "Benches around a fire of crystals, with lantern trees and a ringed world behind",
     "looks": [[-2.6, 0.2, -50, 2], [0, 0.6, 0, 6], [1.2, 0.8, 32, 8], [1.9, -4.9, 145, 3]]
   },
   "gallery": {
-    "title": "The Gallery: walk round six turning sculptures",
-    "line": "Shapes made in code, whose colours move as you pass. It opens in your browser, on a phone too.",
+    "title": "The Gallery: walk around six turning sculptures",
+    "line": "Shapes made in code, whose colors move as you pass. It opens in your browser, on a phone too.",
     "picture": "Sculptures turning on their plinths in a blue hall, beside a door to the Grove",
     "looks": [[-1.4, -0.9, 45, 5], [0, -0.2, 0, 4], [1.2, -0.6, -44, 3], [-1.5, 2.2, 45, 3]]
   },
