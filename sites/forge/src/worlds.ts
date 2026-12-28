@@ -22,6 +22,7 @@ import { worldPictures } from "./world-pictures.js";
 import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
 import { fernRoot } from "./fern.js";
 import { isTestMap, testMaps } from "./test-maps.js";
+import { mayTest, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
@@ -61,7 +62,7 @@ import {
   fromFile,
   id,
   localPrefix,
-  merge,
+  merge as mergeAll,
   title,
   deleted,
   BACK_DAYS,
@@ -124,6 +125,9 @@ const RELOADED = "forge:reloaded";
 class Aside extends Error {}
 /** So long the empty map waits for the account before it offers this device's own last world, in ms. */
 const OFFER_MS = 1500;
+/** In the test of worlds that save by themselves nothing of the account's own list is a row here: only what stands in the new folder. */
+const merge = (...sets: Entry[][]) => mergeAll(...(savingTest.who ? sets.map((rows) => rows.filter((r) => !r.event)) : sets));
+
 export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = false) {
   const c = kit.controls,
     signer = worldSigner();
@@ -810,7 +814,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
   }
   /** A test world's page measures: nothing goes on behind it. */
-  const takeCare = (saved = false) => { if (!isTestMap(f.performanceSample?.test)) caring()?.start(saved), handsOn()?.start(); };
+  const takeCare = (saved = false) => { if (!savingTest.who && !isTestMap(f.performanceSample?.test)) caring()?.start(saved), handsOn()?.start(); };
   const makers = new Map<string, string>();
   /** Somebody else's world on screen, as they made it: who that is, by their own profile. */
   function theirWorld(): { name: string; maker?: string } | undefined {
@@ -1940,7 +1944,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function byItself(): Here | undefined {
     if (!streamed.open || !who || !signed() || held || shutIn || f.stream || openGuest || isTestMap(f.performanceSample?.test) || f.team?.active || isShut()) return;
     // Without the folder only what they said yes to goes by itself.
-    if (!files.here && !saidOf().yes) return;
+    if (!files.here && (savingTest.who || !saidOf().yes)) return;
     const row = active, folder = files.here, now = { folder, large: folder && files.large, walked: f.playing || f.inXR, ...(files.today ? { today: files.today } : {}) };
     if (!row) return { ...now, world: "", based: false, unsaved: true, going: !!sending || !!waiting };
     // An older version, or one beside a newer one of another device: looking at it, or trying something, changes nothing for the
@@ -2323,6 +2327,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner = who!, root = doc.info.root, filed = await intoFolder(cloud, doc, over);
     if (filed) return filed;
     check(owner);
+    if (savingTest.who) throw new Stuck(ONLY_FOLDER);
     cloud.undoes = (at, during) => mayUndo(doc.info as Entry, at, during);
     cloud.unsent = unsent(owner);
     cloud.asksOnce = true;
@@ -3667,7 +3672,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // A test's page, or back from one. Whatever is being drawn is kept on this device before the page changes.
   /** Why the last press didn't open a test. It stands where the press was, until the next one: the headline is out of sight. */
   let unopened = "", opened: ReturnType<typeof setTimeout> | undefined;
-  const leaveFor = async (path: Parameters<typeof openForgePage>[0], text: string, doing: string, test?: Test) => {
+  const leaveFor = async (path: Parameters<typeof openForgePage>[0], text: string, doing: string, test?: Test | (() => void)) => {
     clearTimeout(opened);
     unopened = "";
     if (busy) {
@@ -3692,14 +3697,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       c.add();
     }, 10_000);
   };
-  const leave = async (path: Parameters<typeof openForgePage>[0], doing: string, test?: Test) => {
+  const leave = async (path: Parameters<typeof openForgePage>[0], doing: string, test?: Test | (() => void)) => {
     if (f.team?.active) throw Error("Leave co-op before " + doing + ".");
     if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
     const stream = f.stream;
     if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
       throw Error("Your last stroke here isn't kept yet. Save a full copy before leaving.");
     await preserveDraft(who, f.root);
-    if (test) carry(test);
+    if (typeof test === "function") test(); else if (test) carry(test);
     openForgePage(path, f.inXR);
   };
   // The station in the world starts it too, also where its row has stepped back.
@@ -3711,6 +3716,23 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Only BitBrowser times graphics well enough for the smaller picture. There it takes the speed test's place for now: it
   // draws three of the same nine views at full size, twice.
   const sizeTest = () => main() || !(all || inBitBrowser()), speedTest = () => main() || !all && inBitBrowser();
+  // Worlds that save by themselves, for those who may try it (saving-test.ts). It says what it does before it does anything.
+  let tester: string | undefined, explains = false;
+  const mayTry = () => {
+    const at = signed() ? who : null;
+    if (at && tester !== at && tester !== "asking " + at) {
+      tester = "asking " + at;
+      void mayTest(at).then((yes) => { if (tester === "asking " + at) tester = yes ? at : "no " + at, c.add(); }, () => {});
+    }
+    return !savingTest.who && !!at && tester === at;
+  };
+  add({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => main() || !mayTry() || explains, act() { explains = true; c.add(); } });
+  add({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => main() || !mayTry() || !explains, act() {} });
+  add({ id: "fg-saving-safe", kind: "line", label: SAYS.safe, hidden: () => main() || !mayTry() || !explains, act() {} });
+  add({ id: "fg-saving-go", icon: "play", tone: "primary", label: SAYS.go, hidden: () => main() || !mayTry() || !explains, act: () => void leaveFor("/", "Opening the test…", "starting the test", () => startTest(who!)) });
+  add({ id: "fg-saving-no", icon: "close", label: SAYS.no, hidden: () => main() || !mayTry() || !explains, act() { explains = false; c.add(); } });
+  add({ id: "fg-saving-on", kind: "line", label: SAYS.on, hidden: () => main() || !savingTest.who, act() {} });
+  add({ id: "fg-saving-end", icon: "close", label: SAYS.end, hidden: () => main() || !savingTest.who, act: () => void leaveFor("/", "Opening Forge…", "ending the test") });
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
   add({ id: "fg-test-goes", kind: "line", label: "One press starts a test. " + goesWhere, hidden: main, act() {} });
   add({ id: "fg-test-why", kind: "line", label: () => unopened, hidden: () => main() || !unopened, act() {} });
@@ -4823,6 +4845,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     heads=undefined;
     hadWorlds = !previous && living(rows, marks).length > 0;
     who = only ? null : next;
+    // The test is for the account that pressed. Anybody else gets the Forge as it is for everybody.
+    if (savingTest.who && who && who !== savingTest.who) { leavingOnPurpose(); location.reload(); return; }
     if (!only) f.pen.reviews.restore(signer);
     // Another account's offer begins anew, with all its time to be asked.
     halt?.();

@@ -36,7 +36,7 @@ type Store = { body(key: string): Promise<string | null>; keep(entries: [string,
 /** What a file may weigh. */
 export const FILE_MOST = 2_000_000;
 const TYPE = "application/octet-stream";
-const place = (who: string, world: string) => "forge-file:" + who + ":" + world;
+const place = (who: string, world: string) => "forge-file:" + placeOf(who) + ":" + world;
 const text = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
 const bytesOf = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 

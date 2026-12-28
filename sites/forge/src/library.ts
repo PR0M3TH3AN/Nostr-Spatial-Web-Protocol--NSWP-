@@ -1,5 +1,6 @@
 import { begunAt, dayName, drawnFrom, type From } from "./day-names.js";
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
+import { placeOf } from "./saving-test.js";
 import { UNREACHED, UNREAD } from "./streamed.js";
 import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
 import { DEFAULTS, newerWords, normalize, stateRoot, type Recipe } from "./voxel/recipe.js";
@@ -32,7 +33,10 @@ export type Mark = { world: string; at: number; name: string | null };
 const MOST_MARKS = 256;
 export const slot = (world: string) => "fg-h-" + world;
 export const validId = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{24}$/.test(s);
-export const localPrefix = (who: string | null) => (who ? "forge:user:" + who + ":" : "forge:");
+export function localPrefix(who: string | null) {
+  const at = placeOf(who);
+  return at ? "forge:user:" + at + ":" : "forge:";
+}
 
 export function metadata(o: Entry): Entry {
   if (

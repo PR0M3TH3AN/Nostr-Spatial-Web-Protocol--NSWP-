@@ -33,6 +33,7 @@ import { sha256Hex } from "./voxel/canonical.js";
 import { covers, holds, numberOf, type Made } from "./lasting-table.js";
 import { needsNewer } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
+import { maySign, ONLY_FOLDER } from "./saving-test.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Since, Unsigned, UNREACHED, Untabled } from "./sending.js";
@@ -1304,6 +1305,7 @@ export class Cloud {
    * in the minute or the hour it is the limit, and nobody was asked. Else nothing: the signature wasn't given.
    */
   private async signed(name: string, data: string) {
+    if (!maySign(name)) throw new Stuck(ONLY_FOLDER);
     if (this.asksOnce && this.unsigned) return null;
     for (let again = false; ; again = true) {
       const e = await this.signer.save(name, data), slow = !e && this.slow();
