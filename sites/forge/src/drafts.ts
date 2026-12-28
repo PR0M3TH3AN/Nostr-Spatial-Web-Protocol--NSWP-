@@ -32,7 +32,7 @@ function hash(text: string, seed = 0) {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return 4294967296 * (2097151 & b) + (a >>> 0);
 }
-const placedIn = ["blocks", "plants", "entities", "effects", "signs", "marks", "models", "zones"];
+const placedIn = ["blocks", "plants", "entities", "effects", "signs", "marks", "models", "zones", "lights"];
 
 /** Read without checking it: a world from a newer Forge must be found too. Nothing drawn yet gives null. */
 export function stateOf(root: string, text: string, reads: number): State | null {
@@ -62,6 +62,13 @@ export function stateOf(root: string, text: string, reads: number): State | null
   return { root, lists, settings: hash(JSON.stringify(settings)), ground: hash(JSON.stringify([r.terrain, r.boundsMm])), base: JSON.stringify([r.seed, r.boundsMm[0], r.boundsMm[3], r.district ?? null]),
     strokes: r.edits.length, placed, seed: Number(r.seed) || 0, side: Math.round((r.boundsMm[3] - r.boundsMm[0]) / 1000) || 0, newer: r.format > reads };
 }
+/** What a version holds, wherever it is described. Of one made of placed things alone nobody hears "0 strokes". */
+export function madeOf(strokes: number, placed: number): string[] {
+  const some = (n: number, what: string) => n + " " + what + (n === 1 ? "" : "s");
+  return [strokes ? some(strokes, "stroke") : "", placed ? some(placed, "thing") + " placed" : ""].filter(Boolean);
+}
+/** How many things stand in a drawing, besides its ground. */
+export const placedOf = (r: unknown) => placedIn.reduce((n, k) => { const list = (r as { studio?: Record<string, unknown> } | null)?.studio?.[k]; return n + (Array.isArray(list) ? list.length : 0); }, 0);
 /** Lets the states given to it one by one share their lists where one is the beginning of another. */
 export function sharing() {
   const held = new Map<string, List["all"][]>();

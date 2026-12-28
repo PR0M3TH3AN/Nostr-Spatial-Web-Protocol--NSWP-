@@ -5,22 +5,32 @@ import { strokeBox } from "./field.js";
 
 export const MAX_BYTES = 1024 * 1024;
 // Old signed scenes reserve path × volume. Keep that calculation exact.
-type Accounting = "volume" | "columns" | "surface";
+type Accounting = "volume" | "columns" | "surface" | "strip";
 // Live editing and unsigned recipes use the same model on every device.
 // Keep the old defaults for verifying signed reservations byte for byte.
 export const sculptBudget = (r:Recipe) => checkBudget(r,"surface");
+/**
+ * What a world may hold to be opened: every stroke counted by the strip it brushed, and ten times as much of it. Reading goes
+ * ahead of writing: a new stroke is still held to `SCULPT_BUDGET` until every open page can read what it makes (forge.ts `begin`).
+ */
+export const READ_BUDGET=6_000_000_000;
+export const readBudget = (r:Recipe) => checkBudget(r,"strip",READ_BUDGET);
+/** The same sum, for whoever only wants to know it: nothing is refused. */
+export const countWork = (r:Recipe,model:Accounting="surface") => checkBudget(r,model,Infinity);
 export const sculptWork = (r:Recipe,s:Recipe["edits"][number]) => strokeWork(r,s,"surface");
 // A streaming overlay can contain only local strokes while its pitched
 // parent remains in the base recipe. Validate both exact vertical bands.
 const grids=[DEFAULTS.boundsMm,WIDE_BOUNDS,LARGE_BOUNDS,
   ...[WIDE_BOUNDS,LARGE_BOUNDS].map(([x,,z,X,,Z])=>[x,-128000,z,X,384000,Z])].map(String);
-export function checkBudget(r: Recipe, model: Accounting = "columns") {
+export function checkBudget(r: Recipe, model: Accounting = "columns", most = SCULPT_BUDGET) {
   if (!grids.includes(String(r.boundsMm)) || r.grid.cellMm !== 250 || r.grid.chunkCells !== 32)
     throw Error("This world needs a different terrain grid.");
   let work = 0;
   for (const s of r.edits) {
-    work += strokeWork(r,s,model);
-    if (work > SCULPT_BUDGET) throw Error(SCULPT_LIMIT);
+    const one = strokeWork(r,s,model);
+    work += one;
+    // However much a world may hold, one stroke is never more than it was.
+    if (work > most || (most !== Infinity && one > SCULPT_BUDGET)) throw Error(SCULPT_LIMIT);
   }
   return work;
 }
@@ -29,7 +39,16 @@ export const SCULPT_BUDGET=600_000_000;
 export const SCULPT_LIMIT="This stroke exceeds the sculpting budget. Try a smaller radius or a shorter stroke, or undo earlier sculpting.";
 export function strokeWork(r:Recipe,s:Recipe["edits"][number],model: Accounting = "columns") {
   const b = strokeBox(s);
-  if(model==="surface" && s.profile){
+  if(model==="strip" && !s.profile && s.pointsMm.length>1){
+    // The ground its brush came near, and the few parts of it that each block of samples asks (field.ts `nearestParts`).
+    const span=(i:number)=>1+Math.ceil(Math.max(0,Math.min(r.boundsMm[i+3],b[i+3])-Math.max(r.boundsMm[i],b[i]))/250);
+    const side=3+Math.ceil(2*strokeReach(s)/250);
+    let travel=0;
+    for(let i=1;i<s.pointsMm.length;i++)travel+=Math.abs(s.pointsMm[i][0]-s.pointsMm[i-1][0])+Math.abs(s.pointsMm[i][2]-s.pointsMm[i-1][2]);
+    const columns=Math.min(span(0)*span(2),side*(side+Math.ceil(travel/250)));
+    return Math.min(legacyWork(r,s,b,"columns"),columns*span(1)*(s.op==="smooth"?2:4));
+  }
+  if((model==="surface" || model==="strip") && s.profile){
     const legacy=legacyWork(r,s,b,"columns");
     const p=s.profile;
     const n=s.pointsMm.length;

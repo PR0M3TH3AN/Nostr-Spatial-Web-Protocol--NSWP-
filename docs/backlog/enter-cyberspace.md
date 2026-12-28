@@ -29,7 +29,8 @@
   among others, reachable by a door in Cyberspace.
 - **Cyberspace is the default entry and the search area,** for now.
 - **Later, a tutorial world for a first visit:** a first-time visitor
-  enters the tutorial instead, and its last door leads into Cyberspace.
+  enters the tutorial instead, and its last door leads into Cyberspace. Now its own plan:
+  [tour-as-the-first-visit](tour-as-the-first-visit.md) (2026-12-26).
   How "first time" is known stays on their device. A design when asked.
 
 ## It must not

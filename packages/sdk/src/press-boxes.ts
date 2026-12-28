@@ -55,7 +55,7 @@ const PRESS_BESIDE = `
  * "*" is anything filled in: a world's row that fits by accident only stays exact.
  */
 const PRESS_EXACT = `
-  bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
+  bitlogin-asks-* bitlogin-asks-yes bitlogin-asks-no bitlogin-asks-more bitlogin-asks-close bitlogin-asks-again bitlogin-own-page vr-way *-tip *-tip-* gate-buy gate-buy-* bag-buy your-look-hat-buy
   wallet-receive wallet-send wallet-take following-let following-key following-toggle following-write person-follow person-write
   messages-let messages-setup scores-post-* achievements-show feed *-ask-* camera-picture camera-selfie camera-clip camera-save
   room-mic room-screen room-invite room-join sound-share juke-add juke-remove wavlake-whole panel-file

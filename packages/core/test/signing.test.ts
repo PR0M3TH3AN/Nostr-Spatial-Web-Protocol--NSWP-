@@ -138,6 +138,13 @@ describe("what a world and the signer say to each other", () => {
     expect(readSignerRequest(signerMessage(ask))).toEqual(ask);
     expect(readSignerReply(signerMessage({ t: "ready" }))).toEqual({ t: "ready" });
     expect(readSignerReply(signerMessage({ t: "refused", id: "a2" }))).toEqual({ t: "refused", id: "a2" });
+    // A yes that came to nothing is told apart from a no; a word nobody knows is none.
+    expect(readSignerReply(signerMessage({ t: "refused", id: "a2", why: "failed" }))).toEqual({ t: "refused", id: "a2", why: "failed" });
+    expect(readSignerReply({ nswp: "nswp-signer", v: 1, t: "refused", id: "a2", why: "exploded" })).toEqual({ t: "refused", id: "a2" });
+    // "Not now" from the world's own menu, and what became of it.
+    expect(readSignerRequest(signerMessage({ t: "notNow", id: "a3" }))).toEqual({ t: "notNow", id: "a3" });
+    for (const how of ["closed", "paying", "none"] as const) expect(readSignerReply(signerMessage({ t: "putAway", id: "a3", how }))).toEqual({ t: "putAway", id: "a3", how });
+    for (const odd of [{ id: "a3", how: "paid" }, { how: "closed" }]) expect(readSignerReply({ nswp: "nswp-signer", v: 1, t: "putAway", ...odd })).toBeNull();
     const pubkey = "ab".repeat(32);
     expect(readSignerReply(signerMessage({ t: "state", id: "a1", unlocked: true, pubkey, name: "  Alice\n", until: 99 }))).toEqual({ t: "state", id: "a1", unlocked: true, pubkey, name: "Alice", until: 99 });
   });

@@ -7,7 +7,7 @@ import { DRY, type Landscape } from "./landscape.js";
 import { weatherTile } from "./weathering.js";
 import { resolveMouths } from "./voxel/hydrology.js";
 import { widening } from "./voxel/mouths.js";
-import type { Mark } from "./voxel/studio.js";
+import type { Mark,StoneType } from "./voxel/studio.js";
 
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
@@ -41,6 +41,14 @@ const BODY=.23, STEP=.501;
 const rim=[[0,0],...Array.from({length:8},(_,i)=>[BODY*Math.cos(i*Math.PI/4),BODY*Math.sin(i*Math.PI/4)])];
 // Keep the original batch budget. Spend it mostly on large silhouettes.
 const triangleLimit=9792;
+const rockColors:Record<StoneType,number[]>={
+  granite:[0x99908a,0x867c78,0x928987,0xaaa39b], slate:[0x495362,0x515866,0x53606c],
+  basalt:[0x33373c,0x454143,0x383c41], sandstone:[0xb87852,0xcf966a,0xab7352],
+  rounded:[0x777e75,0x87817b,0x726f66,0x807974]
+};
+function profile(type:StoneType|undefined,draw:number){
+  return !type?draw:type==="rounded"?.1:type==="slate"||type==="sandstone"?.9:.55;
+}
 const palette=[0x787269,0x6d7176,0x666256,0x706c6a,0x50565b,0x666c69];
 
 // Weather whole outcrops in the same coordinate system as the landscape.
@@ -82,6 +90,37 @@ function slate(){
 // Each silhouette is a tilted set of correlated cross-sections. A single
 // underlying profile also produces rounded shingle, tilted plates and
 // broken ledges. All distances outside this builder are millimetres.
+// A stroke owns its seed and polyline. Sample by distance to keep density
+// independent of pointer event rate. Always try the centre of a single dab.
+function* scatter(batch:Batch,m:Mark,mark:number,bed:Bed,quota:number,half:number){
+  const a=m.formation!;
+  const line=m.points,dist=[0];
+  for(let j=1;j<line.length;j++)dist.push(dist[j-1]+Math.hypot(line[j][0]-line[j-1][0],line[j][1]-line[j-1][1]));
+  const length=dist.at(-1)!;
+  const count=Math.min(quota,Math.ceil((1+length/m.radius)*a.density/14));
+  let segment=0;
+  for(let i=0;i<count&&!batch.full;i++){
+    if(i%4===0)yield;
+    batch.probes++;
+    let seed=Math.imul(a.seed+1,31717)^Math.imul(line[0][0],7193)^line[0][1]^Math.imul(i,1987);
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const d=count===1?length/2:length*i/(count-1);
+    while(segment+1<line.length && dist[segment+1]<d)segment++;
+    const from=line[segment],to=line[segment+1]??from;
+    const t=(d-dist[segment])/((dist[segment+1]-dist[segment])||1);
+    const theta=2*Math.PI*random(),r=i===0?0:m.radius*.8*Math.sqrt(random());
+    const x=Math.round(from[0]+(to[0]-from[0])*t+r*Math.cos(theta));
+    const z=Math.round(from[1]+(to[1]-from[1])*t+r*Math.sin(theta));
+    if(Math.max(Math.abs(x),Math.abs(z))>half)continue;
+    const width=Math.min(3600,m.radius*(i%4===0?.34:.09+.19*random()));
+    const h=bed(x,z,Math.round(from[2]+(to[2]-from[2])*t)+Math.max(2000,m.radius));
+    if(!Number.isFinite(h))continue;
+    const yaw=Math.atan2(to[1]-from[1],to[0]-from[0])+Math.PI/2+(random()-.5)*.55;
+    batch.add({mark,id:i,x,z,scale:100},h,h,h-1200,width,width*a.rise/100,yaw,random,
+      (u,v)=>bed(u,v,h+width),a.stone);
+  }
+}
+
 class Batch {
   probes=0;
   constructor(readonly limit:number){}
@@ -92,7 +131,7 @@ class Batch {
   indices:number[]=[];
   pieces:Piece[]=[];
   clusters=new Map<number,Cluster>();
-  add(stone:Stone,bed:number,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number,ground?:(x:number,z:number)=>number){
+  add(stone:Stone,bed:number,height:number,level:number,radius:number,rise:number,yaw:number,random:()=>number,ground?:(x:number,z:number)=>number,type?:StoneType){
     const base=this.xyz.length/3,start=this.indices.length;
     const box=new T.Box3(),point=new T.Vector3();
     // Reserve enough for every remaining small stone. Vary tessellation
@@ -101,17 +140,18 @@ class Batch {
     const detail=radius>=640 && spare>=220 ? 2 : radius>=300 && spare>=128 ? 1 : 0;
     const count=[7,11,14][detail],rings=[4,6,8][detail];
     const cs=Math.cos(yaw),sn=Math.sin(yaw),skew=random()*.44-.22;
-    const style=random(), rounded=style<.32, slab=style>.72;
+    const style=profile(type,random()), rounded=style<.32, slab=style>.72;
     const length=radius*(slab?1.28+random()*.48:.75+random()*.51);
-    const tint=new T.Color(palette[Math.floor(random()*palette.length)]).multiplyScalar(.8+random()*.46);
+    const tones=type?rockColors[type]:palette;
+    const tint=new T.Color(tones[Math.floor(random()*tones.length)]).multiplyScalar(.8+random()*.46);
     const cleft=rounded?0:.08+random()*.19;
-    const taper=rounded?.28:slab?.78:.42+random()*.32;
+    const taper=type==="basalt"?.91:rounded?.28:slab?.78:.42+random()*.32;
     const pitch=(random()-.52)*(slab?.45:.32);
     const tilt=(random()-.5)*.37;
     const phase=random()*Math.PI*2;
     const cut=random()*Math.PI*2;
     const fold=.24+random()*.33;
-    const elevation=rise*(slab?.78:rounded?.91:1.08);
+    const elevation=rise*relief(type)*(slab?.78:rounded?.91:1.08);
     // The rings capture a notch and an uneven bevel on the larger rocks.
     const ys=detail===2?[-1.22,-.15,.07,fold-.09,fold,fold+.09,.82,1]:
       detail===1?[-1.22,-.16,.16,.49,.78,1]:[-1.22,-.11,.57,1];
@@ -145,7 +185,8 @@ class Batch {
         box.expandByPoint(point);
         this.xyz.push(point.x,point.y,point.z);
         const ao=(.88+.23*t-.8*groove-.14*fracture)*(.94+.12*random());
-        this.color.push(ao*tint.r,ao*tint.g,ao*tint.b);
+        const strata=type==="sandstone"?1+.09*Math.sin(15*t+phase):type==="slate"?1-.12*(k%2):1;
+        this.color.push(strata*ao*tint.r,strata*ao*tint.g,strata*ao*tint.b);
         this.wet.push(Math.max(0,Math.min(1,1-(h-level-135)/840)));
         const i=base+j*rings+k,next=base+((j+1)%count)*rings+k;
         if(k>0)this.indices.push(i-1,i,next,next,next-1,i-1);
@@ -165,11 +206,12 @@ class Batch {
 
 // How far a stone's foot reaches along its length, and how deep under its seat, as `add` will build it from this draw.
 const hangs=250;
-function foot(radius:number,state:number){
+const relief=(type?:StoneType)=>type==="basalt"?1.65:type==="slate"?.58:type==="rounded"?.84:1;
+function foot(radius:number,state:number,type?:StoneType){
   const draw=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
   draw();
-  const style=draw(),slab=style>.72;
-  return {half:.65*radius*(slab?1.28+draw()*.48:.75+draw()*.51),deep:1.1*(slab?.78:style<.32?.91:1.08)};
+  const style=profile(type,draw()),slab=style>.72;
+  return {half:.65*radius*(slab?1.28+draw()*.48:.75+draw()*.51),deep:1.1*relief(type)*(slab?.78:style<.32?.91:1.08)};
 }
 
 // Distances along the path, independent of how often the pointer sampled it.
@@ -253,7 +295,7 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     const wide=size*scale/100, tall=ledge*scale/100;
     let seated=h;
     if(plan){
-      const radius=wide*.62, shape=foot(wide,state);
+      const radius=wide*.62, shape=foot(wide,state,f.stone);
       const rim=(angle:number,out:number)=>{
         const sample=bed(x+Math.cos(angle)*out,z+Math.sin(angle)*out,h+wide);
         return Number.isFinite(sample) ? Math.min(h,sample) : h;
@@ -282,7 +324,7 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     if(!edit && m.joins && p.slope<=.6 && batch.pieces.some(({box:{min,max}})=>max.x-min.x>.002*wide &&
       ((x*.001-(min.x+max.x)/2)/(max.x-min.x))**2+((z*.001-(min.z+max.z)/2)/(max.z-min.z))**2<.125))continue;
     // Along a calm river nothing stands on less than its own width. At a waterfall the ledges are to jut out, as ever.
-    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random,plan&&p.slope<=.6?(a,b)=>bed(a,b,h+wide):undefined);
+    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random,plan&&p.slope<=.6?(a,b)=>bed(a,b,h+wide):undefined,f.stone);
   }
 }
 
@@ -321,8 +363,18 @@ export class Crags {
     // Only where a river opens: its own points and heights stay as the rest of the rocks know them.
     const open=marks.some(m=>m.kind==="river"&&m.joins&&m.falls?.rocks)?resolveMouths(marks,plan?.sea):marks;
     const rivers=marks.map((m,i)=>open[i].flare?{...m,flare:open[i].flare}:m);
-    for(const pass of ["edits","banks","toe"] as const)
+    const strokes=marks.flatMap((m,i)=>m.formation?[i]:[]);
+    for(const pass of ["edits","banks","toe"] as const){
+      if(pass==="banks" && strokes.length){
+        const capacity=batch.limit-batch.pieces.length;
+        const share=rivers.some(m=>m.falls?.rocks)?Math.ceil(capacity/2):capacity;
+        for(let j=0;j<strokes.length&&!batch.full;j++){
+          const index=strokes[j];
+          yield* scatter(batch,marks[index],index,probe,Math.floor(share/strokes.length)+Number(j<share%strokes.length),plan?.half??320000);
+        }
+      }
       for(let i=0;i<rivers.length && !batch.full;i++)yield* grow(batch,rivers[i],i,plan,probe,pass);
+    }
     const pieces=batch.pieces,clusters=[...batch.clusters.values()],full=new Uint16Array(batch.indices);
     if(!pieces.length)return {contacts,pieces,clusters,full,geometry:undefined};
     // Only the compact buffers survive preparation. No live mesh, picking

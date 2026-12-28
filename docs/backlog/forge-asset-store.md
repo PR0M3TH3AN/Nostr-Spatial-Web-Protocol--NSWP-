@@ -11,7 +11,32 @@
   - BitRoad and BitUnlock: the shop and its terms
     ([bitroad-and-bitportal-one-shop.md](bitroad-and-bitportal-one-shop.md)).
   - BitRelay: Blossom room for the files.
-- **State:** asked, not started. Briefed to Astra on 2026-12-16.
+- **State:** begun 2026-12-26, in a session of its own (see below).
+
+## Begun on 26 December 2026, with models for our own rooms
+
+The owner: "we need to start building meshes in our mesh studio that are bitportal compatible so any world can use them. So as we add
+meshes and models to our levels any developer should be able to find and use them. We need  that community store. Can you setup a new
+codex session for a forge/bitportal/bitroad community store for meshes, skills, and other items we will want searchable? Custom PBR or
+Standered material textures maybe? IDK. And have that same session start building in-Forge Studio, mesh models to start filling in our
+indoor test rooms with models and details."
+
+**State:** a session of its own started the same evening. Nothing is built yet. In this order:
+
+1. **The Studio takes furniture.** Today a part is at most 60 cm, inside a space 80 cm across and 80 cm high, in five finishes, so a
+   table can't be made. Then twelve pieces for the cabin and the bunker, made with the Studio's own tools.
+2. **The store's plan on one page,** read as three people: a builder in the Forge, a maker, and a developer who never opened the Forge.
+3. **The Store panel in the Forge:** search, categories, pictures, a look at full size in the room, place, and Share from the Studio.
+4. **The same list on BitRoad and in BitPortal,** and one line of text for a developer to copy.
+5. **Materials, then skills,** in the same search.
+
+Decided:
+
+- A model is an item as today (NSWP-17). No second kind of thing.
+- **A material is shared as its recipe,** not as pictures: small, sharp at any size, and whoever takes it can change it.
+- **Skills stay on Tessera.** The store finds and shows them.
+- Free first. A placed thing keeps the exact version it was placed with.
+- Our own pieces may be used and changed by anybody, in any world. They are shared only after the owner has seen them and said yes.
 
 ## What exists to build on
 

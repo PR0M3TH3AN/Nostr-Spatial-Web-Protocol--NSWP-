@@ -367,6 +367,8 @@ describe("the one control", () => {
   });
 
   it("its page closed with nothing said: not known, the next press only looks for it, and what comes after all opens the way", async () => {
+    // The row's buttons count their 0.9 s by the page's own clock.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     const UNKNOWN = "We don't know yet. If you pressed Pay, your 500 sats may have gone. If you didn't, nothing was paid. Press \"Look again\".";
     for (const how of ["nothing", "held", "heard", "not paid"] as const) {
       let hear: (a: unknown) => void = () => {};
@@ -395,10 +397,15 @@ describe("the one control", () => {
       await pass(3000);
       await pass(0);
       expect([c.said.at(-1), gate.closedBuy, gate.open]).toEqual([UNKNOWN, "unknown", false]);
-      expect([row()!.label, row()!.short]).toEqual(["We don't know yet whether An hour here is paid. Look again", "Look again"]);
+      expect([row()!.label, row()!.short]).toEqual(["We don't know yet. Your 500 sats may have gone. Look again", "Look again"]);
       if (how === "heard") hear({ is: "bought", event: receipt(), delivery: null, proof: null });
       else {
         if (how === "held") signer.holds[HOUR] = receipt();
+        // Its button has only just come up under the finger: a press in its first 0.9 s does nothing.
+        c.controls.run("gate-buy");
+        await pass(0);
+        expect(gate.closedBuy).toBe("unknown");
+        await pass(900);
         c.controls.run("gate-buy");
       }
       await pass(0);
@@ -469,6 +476,9 @@ describe("the one control", () => {
     };
     await press();
     expect([c.said.at(-1), gate.refusal, gate.buying]).toEqual([words, words, false]);
+    // The row says it for its four seconds, and is Buy again.
+    expect(c.labels()).toEqual(["Go home", words]);
+    await pass(4000);
     expect(c.labels()).toEqual(["Go home", "Buy An hour here: 500 sats, for 1 hour"]);
     await press();
     expect(c.said.at(-1)).toMatch(/^That didn't finish, and the way is still shut\. If you did pay/);
