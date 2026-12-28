@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A client's menu stays up when the page below only changes its address** (`packages/sdk/src/ui/port-below.ts`, NSWP-02 "The client has the menu"). A page
+  that goes to another address of its own without loading says `here` with `again: true`, and its tabs and buttons stand until it describes others. Nothing to do
+  for a world: the kit says `here` by itself, once for each page. A client's own page that says it by hand adds the word.
 - **What the bar covers is told also where it was gone for less than a drawn frame** (`packages/sdk/src/ui/bar-cover.ts`). A menu taken out of the page's
   layout and put back at once, and measured just then, could go on covering nothing. Nothing to do.
 - **The bar's buttons stay still while you change rooms** (`packages/sdk/src/room-controls.ts`, `presence.ts`). Every button keeps its place and its number
