@@ -28,9 +28,9 @@ joined here at `269f8afb8`. Take that branch first.
 
 ## Tests
 
-`studio-modeller`, `studio-layout` and `studio-element-widgets` are new. All of `npm run test:forge` passed in parts on
-28 December 2026 (three slow tests only when run with fewer at a time). The typecheck and the build pass. After the
-second join of the panels branch only the Studio, widget, wrist, slider and panel tests were run again (155).
+`studio-modeller`, `studio-layout` and `studio-element-widgets` are new. All 3,217 tests of Forge ran on
+28 December 2026 with everything joined: one fails. `typed-rows.test.ts` reads the source of `slider-steps.ts` and wants
+`holds` nearer to `kind: "field"`. It comes from the panels branch and is left to it. The typecheck and the build pass.
 
 ## Not done, and not known
 
