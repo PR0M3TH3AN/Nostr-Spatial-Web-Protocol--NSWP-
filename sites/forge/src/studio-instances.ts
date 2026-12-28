@@ -270,6 +270,29 @@ export class PlacedModels {
       }
     }
   }
+  /** Each piece that has a track or a body, where it is now. */
+  roomMovers(add: (key: object, matrix: T.Matrix4, centre: T.Vector3, radius: number) => void) {
+    for (const batch of this.groups.values()) for (const copy of batch.copies)
+      if ((copy.motion || copy.body) && !copy.hidden) add(copy, copy.matrix, copy.center, copy.radius);
+  }
+  /** The same furniture at rest as in `roomCasters`' `still`, by its triangles, each piece with the place that the shader knows it by. */
+  roomShapes() {
+    const out: number[] = [], starts: number[] = [], origins: [number, number, number][] = [], v = new T.Vector3();
+    for (const batch of this.groups.values()) for (const copy of batch.copies) {
+      if (copy.hidden || copy.motion || copy.body) continue;
+      starts.push(out.length / 9);
+      origins.push([copy.matrix.elements[12]!, copy.matrix.elements[13]!, copy.matrix.elements[14]!]);
+      for (const mesh of batch.fullGeometry) {
+        if (Array.isArray(mesh.material) ? mesh.material.every(m => m.transparent) : mesh.material.transparent) continue;
+        const at = mesh.geometry.attributes.position!, ix = mesh.geometry.index;
+        for (let i = 0; i < (ix?.count ?? at.count); i++) {
+          v.fromBufferAttribute(at, ix ? ix.getX(i) : i).applyMatrix4(copy.matrix);
+          out.push(v.x, v.y, v.z);
+        }
+      }
+    }
+    return { triangles: Float32Array.from(out), starts, origins };
+  }
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     for (const batch of this.groups.values()) batch.facets(add, physics, area);

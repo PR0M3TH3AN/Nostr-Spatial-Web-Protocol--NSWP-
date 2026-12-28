@@ -76,12 +76,20 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
   vec3 base=vec3(.097,.088,.078)*gain*(1.+.23*n.y);
   ambient=max(ambient,albedo*base);
   if(fgRoomIndirect){
+    #ifdef FG_ROOM_MASK
+    vec4 incoming=fgLit?fgLitBack:fgRoomBounce(p,n,fgRoomOrigin,0);
+    #else
     vec4 incoming=fgRoomBounce(p,n,fgRoomOrigin,0);
+    #endif
     vec3 indirect=incoming.rgb*incoming.a;
     #ifdef FG_TOUR_LIGHT
     // Keep the two grids in their own model coordinates. Test each
     // grid's reach before blending radiance, including at the border.
-    if(fgRoomPrior.w>0.){
+    if(fgRoomPrior.w>0.
+      #ifdef FG_ROOM_MASK
+      && !fgLit
+      #endif
+      ){
       vec4 priorField=fgRoomBounce(p,n,fgRoomPrior.xyz,1);
       indirect=mix(indirect,priorField.rgb*priorField.a,fgRoomPrior.w);
       incoming.a=mix(incoming.a,priorField.a,fgRoomPrior.w);

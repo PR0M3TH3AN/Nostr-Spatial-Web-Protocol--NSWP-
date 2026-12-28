@@ -3,8 +3,8 @@ import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
 import {radians,toPlan} from "./voxel/frame.js";
-import {RoomMask,roomMaskPars,maskDark,maskLive} from "./room-mask.js";
-import {NearPass} from "./room-near-pass.js";
+import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
+import {RoomNear} from "./room-near.js";
 import {original} from "./catalog.js";
 import { H, W, SITES } from "./probe-grid.js";
 import type { Blockout } from "./blockout.js";
@@ -297,12 +297,42 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
 }
 `;
 
+// The baked light of all lamps, less what the chosen one gave, and with what gets through from it now. That one is worked
+// out along the wall's own relief too, so grooves near by keep their shade.
+const litWalls=`
+#if defined(LAMBERT) && NUM_POINT_LIGHTS > 0
+if(fgLit){
+  vec3 lit=fgLitDirect;
+  if(fgNearLane>=0){
+    vec3 toLamp=fgNear.xyz-fgRoomP;
+    float away=length(toLamp),facing=dot(toLamp,fgRoomN)/max(away,.001);
+    int code=fgMaskCode[fgNearLane];
+    if(code>=0 && facing>0. && away<fgLitLamp.w && (fgNearW>0. || (fgNearBody>0. && fgMaskBodies[0]>0))){
+      float then=fgMaskChannel(code);
+      if(then>.004){
+        float moving=1.;
+        if(fgNearBody>0. && fgMaskBodies[0]>0)moving=mix(1.,fgMaskMoving(fgNear.xyz,fgRoomP),fgNearBody);
+        float now=then*moving;
+        if(fgNearW>0. && min(then,moving)<.996)now=mix(now,fgNearSeen(fgRoomP,fgRoomN),fgNearW);
+        vec3 full=fgLitLamp.rgb*getDistanceAttenuation(away,fgLitLamp.w,2.);
+        vec3 view=(viewMatrix*vec4(transpose(mat3(fgRoomInverse))*toLamp,0.)).xyz;
+        float relief=mix(facing,max(0.,dot(geometryNormal,view)/away),fgNearW);
+        lit+=full*(relief*now-facing*then);
+      }
+    }
+  }
+  reflectedLight.directDiffuse+=max(lit,vec3(0.))*BRDF_Lambert(material.diffuseColor);
+}
+#endif
+`;
+/** For the vertex shader of whatever the lamps' shares were baked for. */
+export const roomShares=roomMask?roomShareVertex:"";
 export function roomLightChunk(lights:string) {
   const point="getPointLightInfo( pointLight, geometryPosition, directLight );";
   if (!lights.includes(point)) throw Error("The lamp shader has changed.");
   if(roomTour)lights=lights.replace("if (any(notEqual(pointLight.color,vec3(0.))) &&",
-    "if (dot(deltaLight,geometryNormal)>0. && any(notEqual(pointLight.color,vec3(0.))) &&");
-  if(roomMask)lights="if(fgRoomOn)fgMaskRead(fgRoomP,fgRoomN);\n"+lights;
+    "if ("+(roomMask?"!fgLit && ":"")+"dot(deltaLight,geometryNormal)>0. && any(notEqual(pointLight.color,vec3(0.))) &&");
+  if(roomMask)lights="if(fgRoomOn)fgMaskRead(fgRoomP,fgRoomN);\n"+lights+litWalls;
   return lights.replace(point,`{
     float visibility=1.;
     ${roomMask?`if(fgRoomOn){
@@ -310,7 +340,14 @@ export function roomLightChunk(lights:string) {
       if(baked==${maskDark})visibility=0.;
       else if(baked>=0){
         visibility=fgMaskChannel(baked);
-        if(visibility>0. && fgMaskBodies[fgMaskRoom]>0)visibility*=fgMaskMoving(fgRoomBulbs[lane].xyz,fgRoomP);
+        if(visibility<=.004)visibility=0.;
+        else{
+          float moving=1.;
+          if(fgNearBody>0. && fgMaskBodies[fgMaskRoom]>0)moving=mix(1.,fgMaskMoving(fgRoomBulbs[lane].xyz,fgRoomP),fgNearBody);
+          // Nothing fixed and nothing moving is near the line to this lamp: a sharp shadow says the same.
+          if(lane==fgNearLane && fgNearW>0. && min(visibility,moving)<.996)visibility=mix(visibility*moving,fgNearSeen(fgRoomP,fgRoomN),fgNearW);
+          else visibility*=moving;
+        }
       }else visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);
     }`:"if(fgRoomOn)visibility=fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN);"}
     ${point}
@@ -400,8 +437,10 @@ export class RoomLight {
   }
   failed=false;
   readonly mask=new RoomMask(()=>this.newWorker());
-  /** A trial times it. Nothing in a world draws it. */
-  readonly near=roomMask?new NearPass():undefined;
+  readonly near=new RoomNear();
+  /** The shadows baked from real shapes, with a sharp one near by. It stands on `baked`. */
+  get sharp(){return this.baked && this.mask.shaped;}
+  set sharp(on:boolean){this.mask.shaped=this.near.wanted=roomMask && on;if(on)this.baked=true;}
   /** Baked lamp shadows instead of live ones. Only in the guard room's tour stop. */
   get baked(){return roomMask && this.mask.wanted;}
   set baked(on:boolean){this.mask.wanted=roomMask && on;}
@@ -413,6 +452,7 @@ export class RoomLight {
   private sorted?:number[];
   readonly uniforms={
     ...this.mask.uniforms,
+    ...this.near.uniforms,
     fgPaneCount:{value:0},fgPaneStyle:{value:new T.Vector4()},fgPaneTint:{value:new T.Vector3()},
     fgPaneOrigin:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
     fgPaneAxes:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
@@ -838,6 +878,15 @@ export class RoomLight {
     return true;
   }
 
+  /** Before anything is left out of the frame as out of view. */
+  sharpen(renderer:T.WebGLRenderer,scene:T.Scene,b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group){
+    if(!roomMask)return;
+    this.near.frame(renderer,scene,model,b,fx,this.mask,eye,this.gates);
+    const flux=this.uniforms.fgRoomFlux.value, still=this.bounce && this.ready && flux && this.uniforms.fgRoomPrior.value.w===0;
+    this.mask.relight(b,renderer,still?{flux:(flux.image.data as Uint8Array).subarray(0,fieldBytes),origin:this.uniforms.fgRoomOrigin.value}:undefined,
+      this.near.owner,this.uniforms.fgPaneCount.value>0 || this.uniforms.fgRoomFade.value<1);
+  }
+
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
@@ -853,7 +902,7 @@ export class RoomLight {
         for(let i=0;i<this.gates.length;i+=roomStride)
           (this.stillAt.includes(i)?this.still:this.astir).push(...this.gates.slice(i,i+roomStride));
       }
-      this.mask.update(b,eye,this.live && this.enabled?this.fixed:undefined,b.coatings.shade.contacts.sources.length,this.still,this.astir);
+      this.mask.update(b,eye,this.live && this.enabled?this.fixed:undefined,b.coatings.shade.contacts.sources.length,this.still,this.astir,()=>fx.models?.roomShapes()??{triangles:new Float32Array(),starts:[],origins:[]});
       this.mask.slots(b.roomOwners,this.lamps);
       this.mask.order(model.parent??model,b.roomLamps);
     }

@@ -4330,6 +4330,9 @@ export class Forge {
       if(this.sceneFrame ? (renderer.xr.isPresenting ? renderer.xr.enabled && camera===renderer.xr.getCamera() : !renderer.getRenderTarget()) :
         this.benchmarkFrame && renderer.xr.enabled && camera===renderer.xr.getCamera())
         this.testClock.gpu.begin(renderer.getContext(),performance.now());
+      // Ahead of the choice of what is in view: a shadow's cause can stand behind the viewer.
+      if(this.ready && this.group.visible && (renderer.xr.isPresenting ? camera===renderer.xr.getCamera() : !renderer.getRenderTarget()))
+        this.blockout.coatings.shade.rooms.sharpen(renderer,this.kit.scene,this.blockout,this.fx,this.localEye,this.group);
       const preview = this.previewMode.mode !== "game" && this.group.visible && !this.playing &&
         !this.bench?.active && (renderer.xr.isPresenting || !renderer.getRenderTarget());
       this.blockout.atmosphere.before(renderer,this.view.active || preview);
