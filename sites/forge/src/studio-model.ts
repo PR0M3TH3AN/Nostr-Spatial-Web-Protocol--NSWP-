@@ -282,6 +282,12 @@ export class Draft {
     this.model = checked;
     this.index = i ?? this.index;
   }
+  /** A change to the change just made: one undo takes back both. */
+  amend(edit: (model: Model, part: Part) => number | void) {
+    const past = this.past;
+    this.past = [];
+    try { this.change(edit); } finally { this.past = past; }
+  }
   private step() {
     this.past.push(this.snapshot());
     if (this.past.length > 32) this.past.shift();

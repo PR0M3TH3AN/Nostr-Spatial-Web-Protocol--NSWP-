@@ -1292,8 +1292,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       }));
       f.bench = bench;
       // The Studio's own panels at a desk, before its first frame.
-      const shell = (await import("./studio-shell.js")).studioShell(kit, f, bench);
-      bench.shell = () => shell.update(bench.active);
+      // Without them the sheet still has every row.
+      try {
+        const shell = (await import("./studio-shell.js")).studioShell(kit, f, bench);
+        bench.shell = () => shell.update(bench.active);
+      } catch { f.studioShell = false; }
       c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
     } catch {
       f.closeStudio();

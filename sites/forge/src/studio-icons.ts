@@ -18,6 +18,8 @@ export const studioIcons: Record<string, string> = {
   extrude: "M4 13l8-3 8 3-8 4zM4 13v4l8 4 8-4v-4M12 9V2m-3 3l3-3 3 3",
   inset: "M3 3h18v18H3zM8 8h8v8H8zM3 3l5 5m13-5l-5 5M3 21l5-5m13 5l-5-5",
   bevel: "M3 21V11c0-5 3-8 8-8h10M3 21h18V3M9 21c0-7 5-12 12-12",
+  bevelall: "M8 3h8l5 5v8l-5 5H8l-5-5V8zM8 8h8v8H8z",
+  reset: "M4 11a8 8 0 1 1 3 8M4 4v7h7",
   cut: "M3 5h18v14H3zM12 2v3m0 2v3m0 2v3m0 2v4",
   merge: "M4 4l6 6m10-6l-6 6M4 20l6-6m10 6l-6-6M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   mergelast: "M4 4l9 9M4 20l9-5M20 5l-5 7M18 15a3 3 0 1 1-6 0 3 3 0 1 1 6 0",

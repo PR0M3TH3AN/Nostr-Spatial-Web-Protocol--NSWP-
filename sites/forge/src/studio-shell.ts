@@ -65,6 +65,10 @@ summary:hover{background:#2b2b2b}
 .rows>button:hover{background:#404040}
 .rows>button[aria-pressed=true]{background:#62fff2;color:#112626;font-weight:600}
 .rows p{margin:6px 0;color:#c4c4c4;font-size:12px;overflow-wrap:anywhere}
+.rows .studio-number{flex-wrap:nowrap;margin:4px 0}
+.rows .studio-number button,.rows .studio-number input[type=range]{display:none}
+.rows .studio-number input[type=number]{width:9ch;min-height:30px;background:#171717;color:inherit;border:1px solid #555;border-radius:5px}
+.rows .studio-number small{width:auto;min-width:2em}
 input[type=text]{font:inherit;color:inherit;background:#171717;border:1px solid #555;border-radius:5px;padding:5px 8px;box-sizing:border-box}
 .rows>input[type=text]{width:100%;min-height:32px;user-select:text}
 .rows>label{display:block;margin:6px 0 3px;color:#c4c4c4;font-size:12px}
@@ -287,7 +291,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
       box.append(el("summary", fold.title), inside);
       for (const row of fold.items) {
         if (fields.draw(row, same, inside)) continue;
-        if (row.kind === "line") { inside.append(el("p", row.label)); continue; }
+        if (row.kind === "line") { inside.append(el("p", row.id === "fg-studio-mesh-tool" ? row.label.split(" · ")[1] : row.label)); continue; }
         if (row.id === "fg-studio-surface-l-color" || row.kind === "field") {
           const input = el("input"), label = el("label", row.label);
           label.htmlFor = input.id = row.id;

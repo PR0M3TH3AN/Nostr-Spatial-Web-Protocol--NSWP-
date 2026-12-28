@@ -84,6 +84,7 @@ export class Workbench {
   private waitForRelease=false;
   readonly edit = new MeshEdit(this.draft,()=>this.update(),text=>this.f.warning(text));
   view?: Turntable;
+  private looked = false;
   private screen: string | number = "";
   private saved = "";
   private replace = false;
@@ -220,6 +221,8 @@ export class Workbench {
       this.kit.scene.add(this.view.root);
       this.previous = this.f.group.visible;
       this.f.group.visible = false;
+      if (!this.looked && this.f.studioShell && !this.f.inXR) this.look("corner");
+      this.looked = true;
     }
     const v = this.view,
       m = v.root;
@@ -267,9 +270,11 @@ export class Workbench {
   // edits replace the part object, so the original remains immutable.
   /** Looks at the model from one side. A drag goes on from there. */
   look(from: "front" | "right" | "top" | "corner") {
-    this.yaw = from === "corner" ? 28 : from === "right" ? 270 : 0;
+    // At a desk X comes forward on the right and Z on the left, so that all three arrows stand apart.
+    const desk = this.f.studioShell && !this.f.inXR;
+    this.yaw = from === "corner" ? desk ? 318 : 28 : from === "right" ? 270 : 0;
     // The stand itself already leans towards the eye.
-    this.pitch = from === "corner" ? 0 : from === "top" ? Math.PI / 2 - lean : -lean;
+    this.pitch = from === "corner" ? desk ? .3 : 0 : from === "top" ? Math.PI / 2 - lean : -lean;
     this.offset.set(0, 0);
     this.zoom = 1;
     this.pose();
@@ -336,8 +341,13 @@ export class Workbench {
   get canTransform(){
     return !!this.view && !this.saving && !this.preview && !this.edit.editing && !this.stamp && !this.drag && !this.transform.active;
   }
+  /** The arrows stand on a face, an edge or a point as they do on a part. */
+  get canHandle(){
+    return this.canTransform || !!this.view && !this.mesh && this.edit.editing && !this.edit.dragging && !this.saving && !this.preview && !this.drag;
+  }
   handleSubject():import("./transform-handles.js").Subject|undefined{
-    if(!this.view||!this.canTransform)return;
+    if(!this.view||!this.canHandle)return;
+    if (!this.mesh && this.edit.editing) return this.edit.subject(this.view.parts.group,this.view.parts.meshes[this.draft.index]);
     if (this.mesh) return this.mesh.handleSubject();
     const d=this.draft,p=d.part,v=this.view;
     const pose=(op:import("./transform-handles.js").Operation,value:number)=>{

@@ -42,7 +42,9 @@ it("shows mesh tools in the face, edge and point modes and says what a waiting t
   expect(tool(look(), "Group")).toMatchObject({ why: expect.stringContaining("Ctrl") });
   run("mesh-Face");
   expect(look().shelf.map(g => g.title)).toEqual(["Mesh"]);
-  expect(look().folds[0]).toMatchObject({ key: "tool", open: true });
+  expect(look().folds.map(f => f.key)).toEqual(["transform", "finish"]);
+  run("mesh-Extrude");
+  expect(look().folds[0]).toMatchObject({ key: "tool", title: "Extrude", open: true });
   run("mesh-Edge");
   expect(tool(look(), "Loop cut")).toBeDefined();
   // A round shape has no faces to open yet, so only the object mode is there.

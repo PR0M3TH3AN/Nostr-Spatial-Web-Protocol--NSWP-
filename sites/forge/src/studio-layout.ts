@@ -35,7 +35,9 @@ const face = "Pick one face first.", edge = "Pick one edge first.", points = "Pi
 const mesh: Plan[] = [
   ["mesh-Extrude", "Extrude", "extrude", face, "E"], ["mesh-Inset", "Inset", "inset", face, "I"], ["mesh-Bevel", "Bevel", "bevel", face, "B"],
   ["mesh-cut", "Loop cut", "cut", edge, "K"], ["mesh-merge", "Merge at center", "merge", points, "M"], ["mesh-last", "Merge at last", "mergelast", points],
+  ["mesh-chamfer", "Bevel all edges", "bevelall", "Only a box without other changes."],
   ["mesh-flip", "Flip", "flip", face, "N"], ["mesh-delete", "Delete face", "delete", face, "X"],
+  ["mesh-reset", "Reset mesh", "reset", "Nothing was changed yet."],
 ];
 /** The keys that run a shelf tool, for the page (studio-keys.ts) and for the words beside the tool. */
 export const pressed: [press: string, ids: string[]][] = [...objects, ...mesh].reduce<[string, string[]][]>((list, [key, , , , press]) => {
@@ -48,12 +50,13 @@ export const pressed: [press: string, ids: string[]][] = [...objects, ...mesh].r
 
 // Everything a menu, the shelf or the list already does, and every row that
 // steps a move, a turn or a size. The wrist keeps them.
-const elsewhere = /^(new|new-.+|copy|delete|add|shape|finish|grid|version|prev|next|selected|pick-part|pick-shape|title|ruler|zoom|orbit|recenter|look-.+|adjust-uniform|file-.+|world-save|place|save|load|sync|open|export|public|cancel|yaw-snap|move|group-.+|solid-(tool|info|Union|Subtract|Intersect)|mesh-(box|plane|Object|Face|Edge|Vertex|next|multi|single|merge|last|axis|plus|minus|snap|Extrude|Inset|Bevel|cut|flip|delete))$/;
+const elsewhere = /^(new|new-.+|copy|delete|add|shape|finish|grid|version|prev|next|selected|pick-part|pick-shape|title|ruler|zoom|orbit|recenter|look-.+|adjust-uniform|file-.+|world-save|place|save|load|sync|open|export|public|cancel|yaw-snap|move|group-.+|solid-(tool|info|Union|Subtract|Intersect)|mesh-(box|plane|Object|Face|Edge|Vertex|next|multi|single|merge|last|axis|plus|minus|snap|direction|offset|chamfer|reset|Extrude|Inset|Bevel|cut|flip|delete))$/;
 const folds: [key: string, title: string, rows: RegExp][] = [
-  ["tool", "Tool", /^mesh-/],
+  // Only while a tool's distance can still be changed. Moving, turning and scaling have their widgets on the model.
+  ["tool", "Tool", /^mesh-(tool|step)$/],
   ["solid", "Combined shape", /^solid-/],
   ["name", "Name", /^(name|rename)$/],
-  ["transform", "Transform", /^(adjust-|pick-grid$)/],
+  ["transform", "Transform", /^(adjust-|pick-grid$|mesh-(at-|grid$))/],
   ["finish", "Finish", /^(pick-finish|surface-)/],
   ["repeat", "Repeat", /^group-repeat-/],
   ["grip", "Hold in the hand", /^(held|handle|grip)$/],
@@ -102,13 +105,16 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
       { title: "View", parts: [[item("look-front"), item("look-right"), item("look-top"), item("recenter", "", "Fit the model")]].map(p => p.filter(has)) },
     ],
     tree: list, chosen, picked: new Set(members.map(p => p.id)),
-    title: many ? members.length + " parts" : row?.kind === "part" ? row.part!.name : row?.label ?? "", size,
+    title: editing ? modes.find(([m]) => state(m)?.on)![1] + " of " + (row?.label ?? "") : many ? members.length + " parts" : row?.kind === "part" ? row.part!.name : row?.label ?? "", size,
     folds: [...folds, ["more", "More", other] as const].flatMap(([key, title, match]) => {
       const inside = items.filter(i => {
         const k = i.id.slice(10);
         if (!i.id.startsWith("fg-studio-") || !match.test(k) || /-step-(down|up)$/.test(k)) return false;
         // Faces and points have their own few settings, and a place in the world belongs to the whole model.
-        if (editing && key !== "tool" && key !== "finish" && key !== "more") return false;
+        if (editing && !["tool", "transform", "finish", "more"].includes(key)) return false;
+        // The place and size of the whole part wait in the object mode.
+        if (editing && k.startsWith("adjust-")) return false;
+        if (key === "tool" && !now.has(id("mesh-tool"))) return false;
         if (key === "world" || key === "share") { if (row?.kind !== "model") return false; }
         // The name of the model belongs to the model, the name of a part to the part.
         if (key === "name") return k === (row?.kind === "model" ? "name" : "rename") && !many;
@@ -116,7 +122,7 @@ export function layout(items: readonly UiItemView[], d: Draft, size: string): La
         return !elsewhere.test(k);
       });
       if (!inside.length) return [];
-      return [{ key, title: key === "tool" ? modes.find(([m]) => state(m)?.on)?.[1] + " settings" : title, items: inside, ...(key === "tool" ? { open: true } : {}) }];
+      return [{ key, title: key === "tool" ? now.get(id("mesh-tool"))!.label.split(" · ")[0] : title, items: inside, ...(key === "tool" ? { open: true } : {}) }];
     }),
   };
 }
