@@ -256,15 +256,18 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id:"fg-path-refit",label:"Fit path to terrain",hidden:()=>!b.selectedBlock?.sketch?.width,
     act:()=>change(s=>{ if (b.terrain) fitTrail(s.blocks[b.pick!.index],b.terrain); }),
   });
+  // A path that is chosen, also one just drawn with the path tool still in hand. Without one: the next path.
+  const chosenPath=()=>b.tool==="select"||b.tool==="path"&&!b.drawing?b.selectedBlock?.sketch?.width:undefined;
   add({
     id:"fg-path-width",kind:"field",
-    holds:()=>String((b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth)/1000), fits:"number",
-    hidden:()=>b.tool==="path"?f.inXR:!(b.tool==="select" && b.selectedBlock?.sketch?.width),
-    label:()=>"Path width · "+metres(b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth),
+    holds:()=>String((chosenPath() ?? b.pathWidth)/1000), fits:"number",
+    hidden:()=>b.tool==="path"?f.inXR:!chosenPath(),
+    label:()=>"Path width · "+metres(chosenPath() ?? b.pathWidth),
     act(value) {
       const width=Math.round(Number(value)*1000);
       if (!Number.isSafeInteger(width) || width<400 || width>6000) return f.refuse("Enter a width of 0.4–6 m.");
-      if (b.tool!=="select") { b.pathWidth=width; return; }
+      if (b.tool!=="select") b.pathWidth=width;
+      if (!chosenPath()) return;
       return change(s=>{
         const i=b.pick!.index, p=s.blocks[i];
         s.blocks[i]=reshape(p,knots(p),width);

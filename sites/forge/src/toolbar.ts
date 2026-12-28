@@ -167,11 +167,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         .top button[data-tool=Explore]{padding:0 7px}
       }
       @media(max-width:1160px){
-        .top button:is([data-tool=Comments],[data-tool=HUD],[data-tool=Preview],[data-tool=Team],[data-tool=Tilt]){font-size:0;gap:0;width:34px;justify-content:center}
+        .top button:is([data-tool=Comments],[data-tool=HUD],[data-tool=Preview],[data-tool=Team],[data-tool=Tilt],[data-tool=XYZ],[data-tool=Walk],[data-tool=Fit]){font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1080px){
         .mode button svg{display:none}
-        .top button:is([data-tool=XYZ],[data-tool=Walk],[data-tool=Fit]){font-size:0;gap:0;width:34px;justify-content:center}
       }
     }
     @media not all and ${wide.media}{
@@ -232,6 +231,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         worlds.dismiss();
         if (text === "Worlds") { refresh(); return; }
       }
+      // One big panel at a time: whatever is pressed next takes its place.
+      if (!["Undo", "Redo", "Fullscreen"].includes(text)) f.fullPanel?.close();
       if (wide.matches && (text === "Entities" || text === "Worlds" || text === "Explore" || text === "Clear")) sheet.dismiss();
       act();
       if (wide.matches && adjustable.includes(text)) {
@@ -597,7 +598,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
     if (!height) return;
-    for (const panel of [host,sheet.host,worlds.host]) panel.style.setProperty("--top-height",height+"px");
+    // Where the panels start, for those of other files too (full-panel.ts).
+    document.documentElement.style.setProperty("--top-height",height+"px");
   });
   let column: ReturnType<typeof toolRail> | undefined;
   addEventListener("resize", () => column?.draw());
@@ -696,8 +698,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
-    const hidden = covered || greeting || ((browsing || inspecting) && !wide.matches);
-    const expanded = wide.matches && (browsing || (inspecting && sheet.host.hasAttribute("data-expanded")));
+    if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();
+    const hidden = covered || greeting || ((browsing || inspecting || !!f.fullPanel) && !wide.matches);
+    const expanded = wide.matches && (browsing || !!f.fullPanel || (inspecting && sheet.host.hasAttribute("data-expanded")));
     if (host.hasAttribute("data-expanded") !== expanded) {
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;

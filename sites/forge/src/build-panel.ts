@@ -38,7 +38,22 @@ export const buildStyle = `
  .build-plan canvas{width:100%;height:auto;display:block;background:#141b20;cursor:pointer}
  .build-plan button{position:absolute;transform:translate(-50%,-50%);width:34px;height:34px;min-height:0;padding:0;opacity:0}
  .build-plan button:focus-visible,.build-plan button:hover{opacity:.45}
- :host([data-build]) .slider-steps input{padding:0}
+ :host([data-build]) .slider-steps input,:host([data-side]) .slider-steps input{padding:0}
+ .folds .fold{display:flex;align-items:center;width:100%;min-height:34px;margin:0;padding:0 4px;border-top:1px solid #3a3a3a;border-radius:0;background:transparent;font-size:13px;font-weight:560;color:#e6e6e6;text-align:left}
+ .folds .fold:hover{background:#2e2e2e}
+ .folds .fold::after{content:"";flex:none;width:6px;height:6px;margin:0 4px 0 auto;border:solid #a9a9a9;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+ .folds .fold[aria-expanded=true]::after{transform:rotate(45deg) translate(-1px,-1px)}
+ .fold-in{padding:2px 2px 10px}
+ .fold-in button{font-size:12.5px;min-height:32px}
+ .fold-in>button{display:block;width:100%;margin:3px 0}
+ .fold-in h3{display:none}
+ :host([data-side]) .build-columns{display:block}
+ :host([data-side]) .build-columns section{margin-bottom:8px}
+ :host([data-side]) .build-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ :host([data-side]) .build-grid.build-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+ :host([data-side]) .build-grid canvas{height:46px}
+ :host([data-side]) .build-guide{grid-template-columns:1fr}
+ :host([data-side]) button[data-id="fg-room-wall-delete"]{color:#ff9d8f}
  @media(max-width:940px){
    :host([data-build]){left:6px;right:6px;width:auto;bottom:8px;max-height:48dvh}
    :host([data-build][data-storey]){top:auto;bottom:8px;left:6px;right:6px;width:auto;max-height:36dvh}
@@ -56,24 +71,33 @@ export const buildStyle = `
  }
 `;
 
-export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, heading: HTMLElement, render: () => void) {
+export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, heading: HTMLElement, render: () => void, atDesk: () => boolean = () => false) {
   const pages = ["Room", "Openings", "Materials", "Draw & pull", "Pieces"] as const;
-  let page: typeof pages[number] = "Room", active = false;
+  // At a desk the pages are dropdowns in the panel at the side, all closed at first. On a phone they are tabs over the lower edge.
+  const words = { Room: "Shape and roof", Openings: "Doors and windows", Materials: "Wall finishes", "Draw & pull": "Draw and pull", Pieces: "Trim and pieces" } as const;
+  let page: typeof pages[number] | undefined = "Room", active = false, side = false;
+  let at = -1;
+  let folds: HTMLButtonElement[] = [];
   let hit: typeof f.blockout.materialTarget, resetScroll = false;
-  const b = f.blockout;
+  const b = f.blockout, main = outer;
   function begin(focus: Focus | undefined, same: boolean) {
     resetScroll = false;
     active = f.panel === "build" && (!focus || focus === "Surfaces") && b.tool === "select" && b.selectedBlock?.type === "room";
-    host.toggleAttribute("data-build", active);
-    host.toggleAttribute("data-storey",!!b.floorName);
-    if (!active) { hit = undefined; return; }
+    side = active && atDesk();
+    host.toggleAttribute("data-side", side);
+    host.toggleAttribute("data-build", active && !side);
+    host.toggleAttribute("data-storey",!!b.floorName && !side);
+    if (!active) { hit = undefined; at = -1; return; }
+    // Another room at a desk: its dropdowns start closed, unless a wall of it was pressed.
+    if (side && at !== b.pick!.index) { same = false; at = b.pick!.index; }
     if (!same || hit !== b.materialTarget) {
       resetScroll = true;
       if(b.penFace.selected)page="Draw & pull";
-      else if(!same || page!=="Openings")page = wallMaterials.open && (focus === "Surfaces" || b.materialTarget || b.wallTarget) ? "Materials" : "Room";
+      else if(!same || page!=="Openings")page = wallMaterials.open && (focus === "Surfaces" || b.materialTarget || b.wallTarget) ? "Materials" : side ? undefined : "Room";
       hit = b.materialTarget;
     }
-    heading.textContent = "Build";
+    if (!side) { heading.textContent = "Build"; page ??= "Room"; }
+    folds = [];
     const tabs = document.createElement("div");
     tabs.className = "build-tabs";
     for (const name of pages) {
@@ -81,11 +105,18 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
       if(name==="Pieces" && (!roomFittings.open||b.selectedBlock?.sketch||b.selectedBlock?.loft))continue;
       if (name === "Materials" && !wallMaterials.open) continue;
       const button = document.createElement("button");
-      button.textContent = name;
-      button.setAttribute("aria-pressed", String(page === name));
-      button.onclick = () => { b.fitOpening=undefined; if(name==="Pieces")b.clearRoomFocus();else if(name!=="Draw & pull")b.penFace.cancel(); page = name; main.scrollTop = 0; render(); f.refreshActions(); };
+      button.textContent = side ? words[name] : name;
+      if (side) {
+        button.type = "button";
+        button.className = "fold";
+        button.dataset.page = name;
+        button.setAttribute("aria-expanded", String(page === name));
+        folds.push(button);
+      } else button.setAttribute("aria-pressed", String(page === name));
+      button.onclick = () => { b.fitOpening=undefined; if(side&&page===name){b.penFace.cancel();page=undefined;render();f.refreshActions();return;} if(name==="Pieces")b.clearRoomFocus();else if(name!=="Draw & pull")b.penFace.cancel(); page = name; if(!side)main.scrollTop = 0; render(); f.refreshActions(); };
       tabs.append(button);
     }
+    if (side) return;
     main.append(tabs);
     const activeTab=tabs.querySelector<HTMLElement>('[aria-pressed="true"]');
     if(activeTab)tabs.scrollLeft=activeTab.offsetLeft-tabs.offsetLeft+(activeTab.clientWidth-tabs.clientWidth)/2;
@@ -94,8 +125,25 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
     const tab = id.startsWith("fg-skin-draw-")?"Draw & pull":id.startsWith("fg-fitting-")?"Pieces":id.startsWith("fg-skin-") ? "Materials" : id.startsWith("fg-room-wall-") ? "Openings" : "Room";
     return active ? page === tab : tab === "Room" || tab==="Openings" && !id.startsWith("fg-room-wall-plan-");
   }
+  /** The dropdowns of a room at a desk, with what belongs to the open one inside it. `start`: the first node that is the page's. */
+  function sides(start: number): HTMLElement {
+    const box = document.createElement("div"), rest = [...main.childNodes].slice(start), title = heading.textContent;
+    const holder = document.createElement("div");
+    holder.append(...rest);
+    if (page) { inner = holder; arrange(); }
+    heading.textContent = title;
+    box.className = "folds";
+    for (const fold of folds) {
+      box.append(fold);
+      if (fold.dataset.page === page) { holder.className = "fold-in"; box.append(holder); }
+    }
+    return box;
+  }
+  let inner: HTMLElement | undefined;
   function arrange() {
     if (!active)return;
+    const main = inner ?? outer;
+    inner = undefined;
     if(page==="Room"){
       const list=main.querySelectorAll<HTMLButtonElement>('button[data-id^="fg-room-floor-"]');
       if(list.length){
@@ -112,7 +160,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
           }
           box.append(...group);
         }
-        main.querySelector(".build-tabs")?.after(box);
+        if (side) main.prepend(box); else main.querySelector(".build-tabs")?.after(box);
       }
       return;
     }
@@ -199,7 +247,7 @@ export function buildPanel(f: Forge, host: HTMLElement, main: HTMLElement, headi
     for(const el of [...main.children])if(!el.matches("nav,.build-tabs"))right.append(el);
     main.append(columns);
   }
-  return { begin, show, arrange, get active() { return active; },get hint(){
+  return { begin, show, arrange, sides, get side() { return side; }, get page() { return page; }, get active() { return active; },get hint(){
     if(b.floorName)return b.floorName+" · Room → Show all floors";
     if(host.hidden||!active)return;
     if(page==="Pieces")return "Press a picture to fit the room or place one piece";

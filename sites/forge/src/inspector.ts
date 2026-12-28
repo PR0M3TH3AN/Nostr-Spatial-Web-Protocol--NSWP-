@@ -3,6 +3,8 @@ import { panelLayout } from "./panel-layout.js";
 import {plantStyle,layoutPlants} from "./plant-panel.js";
 import { studioPanel, studioGroups, studioButton, studioStyle, studioJump } from "./studio-panel.js";
 import { buildPanel, buildStyle } from "./build-panel.js";
+import { piecePanel, pieceStyle } from "./piece-panel.js";
+import { foldHeadings } from "./full-panel.js";
 import { draggingElevation, elevationRow } from "./elevation-controls.js";
 import { heldPress } from "./held-press.js";
 import { previewSky } from "./sky-controls.js";
@@ -100,7 +102,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
    }
  }
  `;
-  style.textContent += materialStyles + commentLook + plantStyle + buildStyle + studioStyle + panelLayout;
+  style.textContent += materialStyles + commentLook + plantStyle + buildStyle + studioStyle + panelLayout + pieceStyle;
   const header = document.createElement("header"),
     brand = document.createElement("b"),
     heading = document.createElement("strong"),
@@ -252,7 +254,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   const panelKey=()=>(focus??"")+talkPage+f.panel+":"+f.mode+":"+f.blockout.tool+
     (f.panel==="studio" && f.bench?.importedHistory ? ":import" : "")+
     (f.blockout.tool==="land"&&f.blockout.layer==="river"?":"+f.blockout.riverMode:"")+(f.panel==="comments"?":"+f.pen.reviews.page+":"+f.pen.book?.draft?.id+(f.pen.choosing?":who":""):"");
-  const build = buildPanel(f, host, main, heading, render);
+  const build = buildPanel(f, host, main, heading, render, () => wide.matches), piece = piecePanel(kit, f, host);
   function render() {
     fields.stop();
     restoreSky();
@@ -307,12 +309,21 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if(topic)heading.textContent=topic.id==="fg-hud-message-back"?"Station responses":"Dialogue";
     main.replaceChildren(tabs);
     build.begin(focus, samePanel);
+    // The Build tools have a panel of their own (piece-panel.ts). A room's pages keep their tabs on a phone.
+    const made = composing || build.active && !build.side ? undefined : piece.at(focus);
+    piece.mark(made, wide.matches);
+    if (made) {
+      heading.textContent = made.piece === "room" && f.blockout.floorName || piece.title(made);
+      if (wide.matches) { tabs.hidden = true; tabs.style.display = "none"; }
+      main.append(piece.top(made));
+    }
+    const pageStart = main.childNodes.length;
     document.querySelector("nswp-hud")?.toggleAttribute("data-forge-building",build.active && !host.hidden);
-    close.textContent=focus==="Heightmap"?"Close":"Done";
+    close.textContent=focus==="Heightmap"?"Close":made?"×":"Done";
     footer.replaceChildren();
     if(focus==="Settings"){heading.textContent="World Settings";text(section.note);}
     if(focus==="Surfaces"&&!f.blockout.selectedBlock)text("Select a wall, floor, room or path to change its finish.");
-    if (!build.active && !composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
+    if (!made && !build.active && !composing && !focus && !compact && f.panel!=="studio" && !(f.panel === "visit" && f.exploring)) text(section.note);
     const studio = f.panel === "studio" && !focus;
     host.toggleAttribute("data-studio", studio);
     const draft = studio ? f.bench?.draft : undefined;
@@ -321,6 +332,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const buckets = new Map<string, typeof section.items>();
     if (!studio) for (const item of section.items) {
       const id = item.id;
+      if (made && !(id.startsWith("fg-tab-") || build.side && (build.page !== "Room" || /^fg-(room-|join-|turn$|cutaway$)/.test(id)))) continue;
       if(id==="fg-plant-open"||plants&&!/^fg-(plant-|range-plant|size-terrain)/.test(id))continue;
       if(current==="effect"&&f.panel==="entities"&&!id.startsWith("fg-fx"))continue;
       if(!build.show(id) || (!build.active && focus && !palettes[focus].test(id)))continue;
@@ -628,8 +640,11 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     }
     jump(studio);
     if(plants)layoutPlants(main,page);
-    build.arrange();
-    if (compact && !plants && !build.compactPage) {
+    if (build.side) main.append(build.sides(pageStart));
+    else build.arrange();
+    if (made) main.append(piece.foot(made));
+    else if (!studio && !focus && !plants) foldHeadings(main, ["Transform", "Materials"]);
+    if (compact && !made && !plants && !build.compactPage) {
       const more = document.createElement("button");
       more.textContent = "All editor settings ›";
       more.onclick = () => { contextual = false; previous = ""; render(); };
@@ -653,6 +668,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       !(
         root.activeElement instanceof HTMLInputElement &&
         !root.activeElement.id.startsWith("fg-elevation-") &&
+        !(root.activeElement.type === "range" && root.activeElement.closest(".pp")) &&
         !root.activeElement.closest(".studio-number") &&
         root.activeElement.value &&
         previous === panelKey()
