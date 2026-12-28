@@ -87,7 +87,7 @@ export const collections: QuestStop[] = [
       const { checked } = await import("./library.js");
       const { RoomDaylightStop } = await import("./room-daylight-stop.js");
       // Same one-window comparison as roomDaylight(12, true) in the lighting
-      // trial. Neutral plaster and a closed rear doorway isolate the bounce.
+      // trial. Pale walls and a closed rear doorway isolate the bounce.
       const wall = { y: 100, h: 3000, thickness: 200, finish: "gray", tint: 0xf6f4eb };
       const recipe = checked({
         seed: 17, terrain: { baseMm: 0, heightMm: 0 }, edits: [],
@@ -98,9 +98,14 @@ export const collections: QuestStop[] = [
           blocks: [
             { ...wall, type: "room", x: -3000, z: -3000, w: 6000, d: 6000, roof: true, roofStyle: "flat",
               openings: [{ wall: "-Z", offset: 0, width: 2700, sill: 700, height: 1750 }],
-              // Plaster like the walls. Without a material of its own the roof's underside shows.
-              skins: [{ on: "ceiling", finish: "gray", cladding: "boards", tint: 0xf6f4eb }] },
-            { ...wall, type: "wall", x: -1100, z: 2800, w: 2200, d: 200 },
+              // Plain gray faces show the measuring grid, and a ceiling without a material the roof's underside.
+              skins: [
+                ...(["-X", "+X", "-Z", "+Z"] as const).map((on) => ({ on, side: "in" as const, finish: "sidewalk" as const, scale: 145, tint: 0xf6f4eb })),
+                { on: "floor", finish: "gray", cladding: "boards", tint: 0xb99a78 },
+                { on: "ceiling", finish: "gray", cladding: "boards", tint: 0xf6f4eb },
+              ] },
+            // Planks in the doorway, set back so that no two faces lie in one plane.
+            { ...wall, type: "wall", x: -1100, z: 2850, w: 2200, d: 100, cladding: "boards", tint: 0xb99a78 },
           ],
         },
       });
