@@ -10,7 +10,7 @@ import type { Workbench } from "./studio-bench.js";
 import { shapeIcon, studioIcons } from "./studio-icons.js";
 import { layout, type Layout, type Tool } from "./studio-layout.js";
 import { studioPanel, studioStyle } from "./studio-panel.js";
-import { also, choose, nest, rename, type Row } from "./studio-tree.js";
+import { also, choose, nest, rename, rows, type Row } from "./studio-tree.js";
 import { toolStroke } from "./tool-icons.js";
 
 const style = `
@@ -125,6 +125,12 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
 
   /** A row that takes a file opens the computer's own chooser. */
   function press(item: UiItemView) {
+    // A thing goes out under a name: the press opens the field for it, and says why.
+    if (item.id === "fg-studio-public" && bench.unnamed) {
+      choose(bench.draft, rows(bench.draft.model, "")[0]);
+      open.add("name");
+      asksName = true;
+    }
     if (item.kind !== "file") return run(item.id);
     const input = el("input");
     input.type = "file";
@@ -270,7 +276,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     tree.scrollTop = old;
     if (refocus) { tree.querySelector<HTMLElement>('[data-key="' + refocus + '"]')?.focus({ preventScroll: true }); refocus = ""; }
   }
-  let refocus = "", lastChosen = "";
+  let refocus = "", lastChosen = "", asksName = false;
 
   function drawProps(l: Layout) {
     const old = props.scrollTop;
@@ -313,6 +319,8 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     }
     if (typed !== undefined) { const next = props.querySelector<HTMLInputElement>("input[type=text]"); if (next) { next.value = typed; next.focus({ preventScroll: true }); } }
     props.scrollTop = old;
+    const name = asksName ? props.querySelector<HTMLInputElement>('[id="fg-studio-name"]') : null;
+    if (name) { asksName = false; name.focus(); name.scrollIntoView({ block: "nearest" }); }
   }
 
   return {
