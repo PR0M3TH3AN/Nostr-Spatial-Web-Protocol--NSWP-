@@ -1,6 +1,8 @@
 # Forge indoor light: the plan to try in one room
 
-A proposal, not built. It answers the laptop run of `forge-room-shadow-test.md` and what was wrong with the look of both kinds of shadow. Base: `codex/forge-quest-join` at 9eaec9d5e.
+**Built for the guard room on 28 December, see New shadows in `forge-room-shadow-test.md`, with these changes:** the real map is a cube, redrawn a face at a time, and not one wide view, because the ceiling lamp lights things all round it. The shaders use 15 fragment textures and 17 in all, not 16. Memory is 15 MB for the room's surfaces, not 3.8 MB a picture, since four lamps' shares, furniture volumes and two pictures of light add up.
+
+The plan as it was. It answers the laptop run of `forge-room-shadow-test.md` and what was wrong with the look of both kinds of shadow. Base: `codex/forge-quest-join` at 9eaec9d5e.
 
 ## Why the shadows look wrong
 

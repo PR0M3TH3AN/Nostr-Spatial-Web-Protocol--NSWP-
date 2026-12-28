@@ -1,5 +1,39 @@
 # Baked lamp shadows in the guard room: a test
 
+The first try, below, bakes shadows from boxes. What came of it is **New shadows** right here. Compare it with
+
+    sh trials/forge-new-shadows.sh
+
+## New shadows (28 December 2026)
+
+Only in the guard room's tour stop, in the Travel menu under Lamp shadows, "new". Nothing is merged or released.
+
+- **Baked from real shapes.** The rays meet the furniture's own triangles. Each wall, floor and trim keeps, every 2 cm, how much of each of four
+  lamps gets there, the light of all of them together, and the bounced light (`room-share-bake.ts`, `room-lit-bake.ts`). Furniture keeps the
+  lamps' shares only, and still works out each lamp and the bounce for each pixel. Everything is in one 3D texture.
+- **One sharp shadow near by** (`room-near.ts`): a depth cube, 768 a face, of the lamp that gives most light where one stands. A face is drawn again only
+  when something moves in it. `nearTune` holds the distances: sharp to 3 m and gone by 5 m, moving things softly from 5 to 8 m. A change of
+  lamp goes through strength 0, and the light is always *all baked, minus this lamp as baked, plus this lamp now*, so nothing is dark twice.
+- **Long bulbs** up to 1.5 m shine from their whole length onto walls and floors, and their shadows are soft along it (`tubeOf`). It costs nothing in the picture. Furniture
+  still takes their brightness from the middle. Such a lamp is the sharp one only where no other does much.
+- **Bright spots keep their colour.** The page has no tone mapping, so the reddest channel was cut off at 1 beside a lamp and warm paint went white: 7.6% of
+  the view at the desk. Above .62 (`lampSoft`) all three channels now bend by one gain, peak = .62 + e / (1 + e / .38) with e = peak - .62. That leaves .4%. Lamps
+  and colours are as authored. Live, baked and none stay as they were.
+- **Switching and dimming.** The walls go back to each lamp for each pixel at once, the light is put together again in the worker (about a second, no rays), and
+  is switched on again. One lamp a room, the one that reaches most of it and isn't a long bulb, can change with every frame, bounced light included
+  (`rooms.flicker`, ten letters a second). The direct light of the others could too. Their bounced light would need one more number each.
+- **Memory:** 64 MB for the texture, against 35 MB before. The guard room's own surfaces are 15 MB of it, and the rest is mostly air cells of three rooms.
+- **Texture units:** 15 of 16 in the fragment stage of the heaviest wall, 17 with the vertex stage. three checks the sum against 16, so `RoomNear` raises that check
+  to what the chip has for both. One fragment unit is left.
+- **Not covered:** hands and other people cast nothing into the sharp shadow. A room further on is baked only as cells of air. A door that opens changes the walls' bounced light about
+  a second after it has come to rest. The bake takes 36 to 45 s on one cloud core.
+
+Checked in software only: the shaders link and draw without errors, the light picture and the lamps for each pixel are 1.3 of 255 apart, a handover between
+lamps shows no darker frame, and a flickering lamp when dark is 2.5 of 255 from a room without it. **No time is known yet**, on a graphics chip or on a Quest. Hoped for on
+the laptop: 18 ms or less for the frame that was 40 with live shadows, and at most 2 ms of it for all shadows. If the sharp part costs more than 2 ms on a Quest, it goes.
+
+# The first try: boxes
+
 27 December 2026. Branch `claude/project-thread-cfyxal`, on top of `codex/forge-quest-join` at `9eaec9d5e`. Nothing here is
 merged or released, and the join branch is untouched. The question: in a lit room, do lamp shadows read from a texture cost
 less than the live ones, and look the same?

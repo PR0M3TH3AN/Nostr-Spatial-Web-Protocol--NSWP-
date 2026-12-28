@@ -21,9 +21,9 @@ export function roomSwitches(f) {
   };
   const Lit = b.roofs.cap.material.constructor, Flat = b.ghost.material.constructor;
   const parts = {
-    live() { rooms.enabled = true; rooms.baked = false; },
-    baked() { rooms.enabled = true; rooms.baked = true; },
-    none() { rooms.enabled = false; rooms.baked = false; },
+    live() { rooms.enabled = true; rooms.sharp = rooms.baked = false; },
+    baked() { rooms.enabled = true; rooms.sharp = false; rooms.baked = true; },
+    none() { rooms.enabled = false; rooms.sharp = rooms.baked = false; },
     /** The patch of sun through a window is worked out live in both, and not at all without lamp shadows. */
     noSun() { hold(u.fgRoomDay, false); },
     /** One texel for all, so nothing waits for memory. Every lamp is lit everywhere. */
@@ -71,19 +71,26 @@ export function roomSwitches(f) {
       };
       undo.push(() => { r.render = draw; });
     },
-    /** One 1024 shadow map of the strongest lamp, from the real shapes, drawn again with every frame and read by nothing: what the pass alone costs, at most. */
-    nearPass() {
-      const r = f.renderer, draw = r.render, at = f.camera.position.clone(), eye = f.camera.position.clone();
+    /** Baked from real shapes with the light, and one sharp shadow near by. */
+    new() { rooms.enabled = true; rooms.sharp = true; },
+    /** Everything as if it were far away: the baked picture alone. What moves shades softly. */
+    noNear() { const fade = rooms.near.fade, sharp = fade.sharp; fade.sharp = [-2, -1]; undo.push(() => { fade.sharp = sharp; }); },
+    /** The walls take each lamp and the bounced light for each pixel again, with the new shadows. */
+    noLight() { rooms.mask.lighting = false; undo.push(() => { rooms.mask.lighting = true; }); },
+    /** All six faces of the lamp's cube with every frame, as if something moved all around it. */
+    redraw() { rooms.near.always = true; undo.push(() => { rooms.near.always = false; }); },
+    /** Every other frame bright, so that the lamp is never as it was built. */
+    flicker() { rooms.flicker = "ln"; undo.push(() => { rooms.flicker = ""; }); },
+    /** The picture's depth alone first, so that a surface behind another isn't worked out. */
+    depthFirst() {
+      const r = f.renderer, draw = r.render, clear = r.clear, colour = r.state.buffers.color;
       r.render = function (scene, camera) {
-        if (scene === root && !r.getRenderTarget()) {
-          camera.getWorldPosition(eye);
-          const strength = (l) => (l.visible ? l.intensity / Math.max(.25, l.getWorldPosition(at).distanceToSquared(eye)) : 0);
-          r.render = draw;
-          try { rooms.near.draw(r, root, b.roomLamps.reduce((x, y) => (strength(y) > strength(x) ? y : x)), eye); } finally { r.render = wrapped; }
-        }
-        draw.call(r, scene, camera);
+        if (scene !== root || r.getRenderTarget()) return draw.call(r, scene, camera);
+        colour.setMask(false); colour.setLocked(true);
+        try { draw.call(r, scene, camera); } finally { colour.setLocked(false); colour.setMask(true); }
+        r.clear = (...args) => { if (r.getRenderTarget()) clear.apply(r, args); else clear.call(r, true, false, false); };
+        try { draw.call(r, scene, camera); } finally { r.clear = clear; }
       };
-      const wrapped = r.render;
       undo.push(() => { r.render = draw; });
     },
   };
@@ -93,7 +100,11 @@ export function roomSwitches(f) {
       while (undo.length) undo.pop()();
       for (const name of names) { if (!parts[name]) throw Error("No such part: " + name); parts[name](); }
     },
-    ready(names) { return names.includes("none") || (rooms.ready && (!names.includes("baked") || rooms.mask.ready)); },
+    ready(names) {
+      if (names.includes("none")) return true;
+      if (names.includes("new")) return rooms.mask.ready && rooms.near.ready && (names.includes("noLight") || rooms.mask.lighted);
+      return rooms.ready && (!names.includes("baked") || rooms.mask.ready);
+    },
     /** How often a pixel's colour is worked out in one picture: every surface adds one step where it passes the depth test. */
     layers(gl, width, height) {
       const r = f.renderer, camera = f.camera;
