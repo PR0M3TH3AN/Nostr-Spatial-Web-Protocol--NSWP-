@@ -272,6 +272,7 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
+    if(this.page?.key==="draw")return this.f.blockout.penFace.hint?.replace("Esc cancels","Back cancels") ?? "Choose a shape, then drag with the trigger on an inside face.";
     if(this.f.blockout.floorName)return this.f.blockout.floorName+" · Room details to show all floors";
     if (this.f.blockout.fitOpening)return this.f.blockout.fitOpening.hint??"Point at a wall to fit the opening";
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
@@ -351,6 +352,7 @@ export class Wrist {
         hidden: () => !f.inXR || f.exploring || this.root || this.focused,
         act: () => {
           this.resetScroll?.();
+          if(this.page?.key==="draw")f.blockout.penFace.cancel();
           if (this.page) return this.open();
           this.home();
           if (f.panel === "comments") f.setMode("off");
