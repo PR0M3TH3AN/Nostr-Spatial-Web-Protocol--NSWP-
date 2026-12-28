@@ -9,7 +9,7 @@ import { removeBrush } from "./joints.js";
 import type { Block, Finish, Studio } from "./studio.js";
 
 /** The most of a line that goes into one piece, in mm. What a piece may measure across is 64 m, its width included. */
-export const STRETCH = 56000;
+export const STRETCH = 62000;
 const ACROSS = 64000;
 /** Half the straight stretch over a joint. */
 const LEAST = 100, MOST = 1000;
@@ -420,6 +420,40 @@ export function scalePath(s: Studio, index: number, by: number, rules: Omit<Rule
   if (old.some((b) => b.sketch!.grades) && rules.ground) refit(s, piecesOf(s.blocks, line[0]), rules.ground);
 }
 
+/** An end of a path that stands already, where a new drawing can go on: `on` lies straight beyond it, as a joint needs it. */
+export type End = { /** The piece there, as it is once the drawing goes on from it. */ block: Block; index: number; at: Point; on: Point; /** Where its line begins, not where it ends. */ first: boolean; /** Its height over the piece's own. */ height: number; line: number[] };
+/** The end nearest to this place, if one lies within `reach` and about as high as `top`. Turned paths have a plane of their own and are left out. */
+export function endNear(blocks: readonly Block[], place: Point, top: number, reach: number, fits: (b: Block) => boolean = () => true): End | undefined {
+  let best: End | undefined;
+  for (const line of whole(blocks)) for (const first of [true, false]) {
+    const index = first ? line[0] : last(line), block = blocks[index];
+    if (!isPath(block) || block.frame || !fits(block)) continue;
+    const pts = knots(block), at = first ? pts[0] : last(pts), far = distance(at, place), { grades } = block.sketch!, height = grades ? (first ? grades[0] : last(grades)) : 0;
+    if (far > reach || Math.abs(block.y + block.h + height - top) > reach + 1000 || (best && far >= distance(best.at, place))) continue;
+    best = { block, index, at, on: at, first, height, line };
+  }
+  return best && readied(best);
+}
+/** A joint is as long on both sides. After a long straight stretch the drawing couldn't turn for as long, so the piece gets a point close to its end. */
+function readied(end: End): End {
+  const { block, first } = end, pts = knots(block), n = pts.length, i = first ? 1 : n - 2, long = distance(end.at, pts[i]);
+  const step = Math.max(Math.min(MOST, long / 4), block.sketch!.width! * 0.25), mirror = (p: Point): Point => [2 * end.at[0] - p[0], 2 * end.at[1] - p[1]];
+  if (n < MAX_KNOTS && long > step * 2 && step >= LEAST) {
+    const close = lerp(end.at, pts[i], step / long).map(Math.round) as Point, next = plain(block, first ? [end.at, close, ...pts.slice(1)] : [...pts.slice(0, -1), close, end.at]);
+    if (!folds(block.sketch!.width!, knots(next))) {
+      if (block.sketch!.grades) carry(block, block.sketch!.grades, [next]);
+      return { ...end, block: next, on: mirror(close) };
+    }
+  }
+  return { ...end, on: mirror(pts[i]) };
+}
+/** The same pieces, each drawn from its other end. */
+const turnedRound = (blocks: Block[]) => blocks.map((b) => {
+  const next = plain(b, knots(b).reverse()), { grades } = b.sketch!;
+  if (grades) next.sketch!.grades = [...grades].reverse();
+  return next;
+});
+
 /** A path while it is drawn: what lies behind the hand stays as it is, and only the last piece is worked out again. */
 export class PathPen {
   done: Block[] = [];
@@ -429,7 +463,56 @@ export class PathPen {
   private joint?: { at: Point; on: Point };
   /** Where the hand was when the path last reached it. */
   private at?: Point;
-  reset() { this.at = undefined; this.done = []; this.tail = []; this.why = ""; this.joint = undefined; }
+  /** The end of another path that this drawing goes on from. */
+  from?: End;
+  reset(from?: End) { this.at = undefined; this.done = []; this.tail = []; this.why = ""; this.from = from; this.to = undefined; this.joint = from && { at: from.at, on: from.on }; }
+  /** Gives up the end it began at once the hand clearly goes the other way, back over that path: it's a path of its own then. */
+  turns(hand: Point, width: number) {
+    const { from } = this;
+    if (!from || this.done.length || distance(hand, from.at) < width) return;
+    const [x, z] = [from.on[0] - from.at[0], from.on[1] - from.at[1]], u = hand[0] - from.at[0], v = hand[1] - from.at[1];
+    if (distance(hand, from.at) < 3 * width && x * u + z * v < -0.35 * Math.hypot(x, z) * Math.hypot(u, v)) this.reset();
+  }
+  /** What goes into the world: every line in the direction of the path it goes on from. */
+  get finished() { return this.from?.first || this.to?.first === false ? turnedRound(this.blocks) : this.blocks; }
+  /** The end of another path that it was let go at. */
+  to?: End;
+  /** The hand let go at another path's end: the drawing meets it there, if the path can go that way. */
+  meet(to: End, points: Point[], rules: Rules) {
+    const { from, joint } = this, width = rules.like.sketch!.width!;
+    // Both ends would need a line in the other direction.
+    if (from && from.first === to.first) return false;
+    if (from && from.line.includes(to.line[0])) return false;
+    const pts = joint ? [joint.at, joint.on, ...points.slice(1).filter((p) => distance(p, joint.at) > distance(joint.at, joint.on) + width / 4)] : points;
+    // `on` lies straight beyond the other end, which is where this line comes from.
+    const near = distance(to.at, to.on) * 1.8 + width / 4, laid = layPath([...clearing(pts, joint ? 2 : 1, to.at, near), to.on, to.at], { ...rules, strict: true, room: rules.room - this.done.length }, { start: !!joint, end: true });
+    if (laid.why || !laid.blocks.length || laid.apart) return false;
+    this.tail = laid.blocks;
+    // Heights are kept over the piece's own, and the pieces of one path have that in common.
+    for (const b of this.blocks) if (b.y !== to.block.y) {
+      const up = b.y - to.block.y, grades = (b.sketch!.grades ?? rail(b).map(() => 0)).map((v) => v + up);
+      b.y = to.block.y;
+      if (grades.some((v) => v)) b.sketch!.grades = grades; else delete b.sketch!.grades;
+    }
+    this.why = "";
+    this.to = to;
+    this.ends(rules);
+    return true;
+  }
+  /** Both edges at the height of what the path goes on from. */
+  private ends({ ground }: Rules) {
+    const all = this.blocks, set = (b: Block, i: number, h: number) => {
+      if (!b.sketch!.grades && !h) return;
+      const grades = (b.sketch!.grades ??= rail(b).map(() => 0));
+      grades[i < 0 ? grades.length - 1 : i] = h;
+      if (grades.every((v) => !v)) delete b.sketch!.grades;
+    };
+    if (!all.length) return;
+    // A level path goes on at the height of the one before it.
+    if (!ground && this.from?.height) for (const b of this.tail) b.sketch!.grades = rail(b).map(() => this.from!.height);
+    if (this.from) set(all[0], 0, this.from.height);
+    if (this.to) set(last(all), -1, this.to.height);
+  }
   get blocks() { return [...this.done, ...this.tail]; }
   /** How long the line is so far, in mm. */
   get long() { return this.blocks.reduce((n, b) => knots(b).reduce((m, p, i, all) => m + (i ? distance(all[i - 1], p) : 0), n), 0); }
@@ -458,8 +541,11 @@ export class PathPen {
     // What was drawn is never taken back because the hand went where the path can't follow.
     if (laid.blocks.length) this.tail = laid.blocks;
     if (joint && this.tail[0] && this.done.length) level([last(this.done), this.tail[0]]);
+    this.ends(rules);
     this.at = hand;
     if (this.tail.length < 2 || laid.why) return;
+    // With some way behind the joint the piece before it gets as long as it can be.
+    if (this.tail.length === 2 && !laid.apart && rail(this.tail[1]).reduce((n, p, i, all) => n + (i ? distance(all[i - 1], p) : 0), 0) < 7 * width) return;
     this.done.push(...this.tail.slice(0, -1));
     this.tail = this.tail.slice(-1);
     const [at, on] = knots(this.tail[0]);

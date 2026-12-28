@@ -58,7 +58,7 @@ import { corners } from "./voxel/face-edit.js";
 import { chosenCut, entrance as entranceSize, hosts, type Host } from "./voxel/openings.js";
 import { nearest } from "./voxel/sketch.js";
 import { distance, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
-import { boxOfPath, isPath, layPath, likePath, noRoom, PathPen, pathLine, piecesOf, put, refit, relay, type Rules } from "./voxel/long-path.js";
+import { boxOfPath, endNear, isPath, layPath, likePath, noRoom, PathPen, pathLine, piecesOf, put, refit, relay, type Rules } from "./voxel/long-path.js";
 import { SketchLayer } from "./sketch-layer.js";
 import { BEFORE_GROUND } from "./before-ground.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
@@ -72,6 +72,7 @@ import * as THREE from "three";
 import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
 
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
+import { isReal } from "./environment.js";
 
 export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
@@ -105,7 +106,7 @@ const boxOf = (p: Part) =>
   );
 
 /** Recipe-space grid. Box faces and the terrain share a metre. Fade subpixel lines by footprint in each eye. */
-function gridMaterial(instanced: boolean, guides: { value: number }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
+function gridMaterial(instanced: boolean, guides: { value: number }, plain: { value: number | THREE.Vector2 }, traced=false,coat?:CoatingShader,shade?:CoatingShader["shade"],skins?:SkinTable) {
   const building=instanced || traced;
   const mat = new THREE.MeshLambertMaterial({ color: instanced ? 0xffffff : colors.gray });
   const preview = building ? coat?.fine : undefined;
@@ -123,6 +124,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
     coat?.bind(shader,weatherTile(),traced ? "traced" : "building");
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
+    shader.uniforms.plainLook = plain;
     if(building) shader.uniforms.forgeTile={value:surfaceTile()};
     // Handed over with either program: three.js keeps the uniforms of the last one it built.
     if(skins) Object.assign(shader.uniforms,skins.uniforms);
@@ -142,6 +144,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
       `
       uniform float showGuides;
+      uniform ${building ? "vec2" : "float"} plainLook;
       varying vec3 coord;
       varying vec3 axis;
       float ruled(vec2 uv,float width){
@@ -158,11 +161,13 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
       #include <color_fragment>
       vec2 plane=axis.y>=max(axis.x,axis.z)?coord.xz:(axis.x>axis.z?coord.zy:coord.xy);
       ${building ? "float styleId=mod(surfaceKind,8.); " + (fine?.base ?? "") + "if(styleId<0.5){" : ""}
+      // A material of its own shows no planning lines. Neither does a wall in one of the ground's.
+      float lines=showGuides*${building ? "(surfaceKind<7.5?plainLook.x:surfaceKind<15.5?plainLook.y:0.)" : "plainLook"};
       float minor=ruled(plane*4.,.82);
       float major=ruled(plane,1.3);
       float section=ruled(plane*.25,1.65);
-      diffuseColor.rgb*=1.-showGuides*(.16*minor+.32*major);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*showGuides);
+      diffuseColor.rgb*=1.-lines*(.16*minor+.32*major);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.89,.97),section*.55*lines);
       ${building ? `} else if(styleId>6.5){
         // A door leaf has its own finish. Vertical boards on a timber room.
         if(surfaceKind>14.5)diffuseColor.rgb*=${fine ? "mix(texture2D(forgeTile,plane.yx*.65).r*1.12,fineBody*.96,fineClose)" : "texture2D(forgeTile,plane.yx*.65).r*1.12"};
@@ -265,12 +270,20 @@ export class Blockout {
   private readonly lines = { value:1 };
   /** The measured lines belong to this world's look, so visitors see them too. */
   measured = false;
-  measure(building:boolean) { this.lines.value = this.guides.value && (building || this.measured) ? 1 : 0; }
+  measure(building:boolean) {
+    this.lines.value = this.guides.value && (building || this.measured) ? 1 : 0;
+    const {finishes}=this.state.paint ?? original,plain=(slot:Finish)=>+(!!this.measured || !isReal(finishes?.[slot]));
+    this.plain.value.set(plain("gray"),plain("orange"));
+    this.plainGround.value=this.state.surface==="orange" ? this.plain.value.y : this.plain.value.x;
+  }
+  /** Which of the two shared materials, gray and orange, still has its plain planning look, and whether the ground's has. */
+  private readonly plain = { value:new THREE.Vector2(1,1) };
+  private readonly plainGround = { value:1 };
   private cladding=new CoatingShader();
   /** Materials of single walls, floors and ceilings. */
   readonly skins=new SkinTable();
   get materialAtlas(){return this.cladding.atlas;}
-  readonly sketches = new SketchLayer(false,gridMaterial(false,this.lines,true,this.cladding,undefined,this.skins));
+  readonly sketches = new SketchLayer(false,gridMaterial(false,this.lines,this.plain,true,this.cladding,undefined,this.skins));
   private readonly preview = new SketchLayer(true);
   /** The pieces of a path being drawn that stay as they are. Only the last one follows the hand, in `preview`. */
   private readonly laid = new SketchLayer(true);
@@ -976,11 +989,11 @@ export class Blockout {
   private start: number[] | null = null;
   private pending: Block | null = null;
   private target = new THREE.Vector3();
-  private readonly ground = gridMaterial(false,this.lines,false,undefined,this.cladding.shade);
-  private readonly wornGrid = weathered(gridMaterial(false,this.lines), true,this.cladding);
-  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.lines,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
+  private readonly ground = gridMaterial(false,this.lines,this.plainGround,false,undefined,this.cladding.shade);
+  private readonly wornGrid = weathered(gridMaterial(false,this.lines,this.plainGround), true,this.cladding);
+  private readonly boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), gridMaterial(true,this.lines,this.plain,false,this.cladding,undefined,this.skins), MAX_BLOCKS * MAX_PARTS);
   private readonly near=new NearShapes(this.boxes, this.cladding.fine ?
-    gridMaterial(true,this.lines,false,this.cladding,undefined,this.skins) : undefined);
+    gridMaterial(true,this.lines,this.plain,false,this.cladding,undefined,this.skins) : undefined);
   private readonly planCenter = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BLOCKS * MAX_PARTS * 2),2);
   private readonly finishKind = new THREE.InstancedBufferAttribute(new Uint8Array(MAX_BLOCKS * MAX_PARTS),1);
   private readonly lightGuides = new LightGuides();
@@ -2061,6 +2074,10 @@ export class Blockout {
         this.start[1]=hovered.y/1000;
       }
       if (hovered && this.tool==="path" && hovered.sketch?.width) this.start[1]=(hovered.y+160)/1000;
+      if (this.tool==="path") {
+        const from=endNear(this.state.blocks,[at.x*1000,at.z*1000],at.y*1000,this.endReach,b=>b.sketch!.width===this.pathWidth);
+        if (from) { this.pathPen.reset(from); this.start[1]=(from.block.y+160)/1000; }
+      }
       this.outline.visible=false;
       this.sample(at);
       return true;
@@ -2188,8 +2205,19 @@ export class Blockout {
     const {y}=pull(selected,"up",delta,this.halfExtent,this.maxHeightM>24);
     return all(b=>({...b,y}));
   }
+  /** What the drawing is like. One that goes on from a path's end is that path, so it looks like it. */
+  private penRules(y=this.start![1]):Rules{
+    const {from}=this.pathPen;
+    return {...this.pathRules,like:from?.block ?? likePath(this.pathWidth,Math.round(y*1000),this.finish)};
+  }
+  /** How high the ground or the path is where the hand is now, in mm. */
+  private pathTop=0;
+  /** How near to a path's end counts as meant: most of its width, and never less than a hand can aim at on a small map. */
+  private get endReach(){return Math.max(this.pathWidth*.75,12/this.model.scale.x);}
   private samplePath(pts:Point[],y:number){
-    const pen=this.pathPen,at=pen.lay(this.pathHand=pts,{...this.pathRules,like:likePath(this.pathWidth,Math.round(y*1000),this.finish)});
+    const pen=this.pathPen;
+    pen.turns(pts[pts.length-1],this.pathWidth);
+    const at=pen.lay(this.pathHand=pts,this.penRules(y));
     if(at){
       // What lies before the joint is done. The hand's own points go on from there.
       const line=this.samples;
@@ -2223,6 +2251,7 @@ export class Blockout {
     // Quantise only the finished corners and endpoints. Rounding every raw
     // sample turns a diagonal into a staircase and can fold a wide path.
     let p=this.align(at,first,-1,1);
+    this.pathTop=at.y*1000;
     if (points.length && distance(points[points.length-1],p)<tol*0.6) return;
     if (points.length===MAX_SAMPLES) {
       this.samples=points.filter((_,i)=>i%2===0);
@@ -2695,8 +2724,12 @@ export class Blockout {
     const spawn=this.draftSpawn,zone=this.draftZone;
     const pen=this.pathPen,hand=this.pathHand,edit=this.pathEdit;
     // The hand let go where the path had not followed it yet.
-    if(this.tool==="path" && hand)pen.lay(hand,{...this.pathRules,like:likePath(this.pathWidth,Math.round(this.start![1]*1000),this.finish)},true);
-    const path=this.tool==="path"?pen.blocks:[],why=pen.why;
+    if(this.tool==="path" && hand){
+      const rules=this.penRules(),{like}=rules,own=(b:Block)=>b.finish+"/"+b.cladding+"/"+b.tint,place=hand[hand.length-1];
+      const to=endNear(this.state.blocks,place,this.pathTop,this.endReach,b=>b.sketch!.width===like.sketch!.width && b.h===like.h && own(b)===own(like) && (b.y===like.y || !!rules.ground && !pen.from));
+      if(!to || !pen.meet(to,hand,rules))pen.lay(hand,rules,true);
+    }
+    const path=this.tool==="path"?pen.finished:[],ends=[pen.from,pen.to],why=pen.why;
     const error=this.traceError, plants=this.draftPlants, mark=this.draftMark, heights=this.heights;
     this.aside=undefined;
     this.cancel();
@@ -2743,7 +2776,10 @@ export class Blockout {
       s.plants=plants;
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }
-    if (path.length) return this.keepPath(s,path,why);
+    if (path.length) {
+      for(const end of ends)if(end)s.blocks[end.index]=end.block;
+      return this.keepPath(s,path,why);
+    }
     if (this.tool==="path" && why) throw Error(why);
     if (!b && this.tool==="path") throw Error(this.free ? "Drag at least 10 cm to draw a path." : "Drag past the next grid point or turn off Snap.");
     if (!b && this.sketching) throw Error("Trace a longer shape.");

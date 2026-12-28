@@ -9,7 +9,7 @@ const width = 3000, m = 1000;
 const rules = (more: Partial<Rules> = {}): Rules => ({ like: likePath(width, 4000, "orange"), half: 320000, tall: true, room: 256, ...more });
 const straight: Point[] = [[-250 * m, 10 * m], [250 * m, 10 * m]];
 /** 5 m to each side, every 20 m. */
-const winding = (long = 300) => Array.from({ length: long * 2 + 1 }, (_, i): Point => [Math.round((i / 2 - long / 2) * m), Math.round(5000 * Math.sin((i / 2 / 20) * 2 * Math.PI))]);
+const winding = (long = 300) => Array.from({ length: long * 2 + 1 }, (_, i): Point => [Math.round((i / 2 - long / 2) * m), Math.round(5000 * Math.sin((i / 2 / 20) * 2 * Math.PI)) || 0]);
 const hill = (x: number, z: number) => 4000 + 30000 * Math.exp(-(x * x + z * z) / 6e9), hollow = (x: number, z: number) => 8000 - hill(x, z);
 const world = (blocks: Block[]) => layout({ ...studio(), blocks }, 320000, true);
 const ends = (b: Block) => { const s = sides(rail(b), b.sketch!.width!, false); return [s[0], s[s.length - 1]].map((e) => e.map((p) => worldPoint(b, p))); };

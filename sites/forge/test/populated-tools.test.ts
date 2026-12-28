@@ -6,6 +6,9 @@ import { highlands } from "../src/highlands.js";
 import { knots, rail } from "../src/voxel/sketch.js";
 import { fieldReader } from "../src/voxel/field.js";
 import { normalize } from "../src/voxel/recipe.js";
+import type { Studio } from "../src/voxel/studio.js";
+import { original } from "../src/catalog.js";
+import type { FinishLayer } from "../src/environment.js";
 
 function editor(){
   const model=new Group(), b=new Blockout(new Scene(),model,groundMaterial());
@@ -112,6 +115,27 @@ it("draws the measured lines while somebody builds, and for a visitor only where
   b.guides.value=1;
   expect([shown(false),shown(true)]).toEqual([[0,0],[1,1]]);
   expect(JSON.stringify(b.state)).toBe(before);
+});
+
+it("draws the measured lines only on what is still plain, and leaves Switchyard its own",()=>{
+  const {b}=editor(),of=b as unknown as {ground:Mesh["material"];boxes:Mesh;state:Studio},told=[of.boxes.material,of.ground].map(m=>{
+    const shader={uniforms:{},vertexShader:"",fragmentShader:""} as unknown as Parameters<Material["onBeforeCompile"]>[0];
+    (m as Material).onBeforeCompile(shader,undefined as never);
+    return shader.uniforms.plainLook;
+  });
+  const shown=(orange:FinishLayer,surface="gray")=>{
+    of.state={...b.state,surface:surface as Studio["surface"],paint:{...original,finishes:{orange}}};
+    b.measure(true);
+    const {x,y}=told[0].value;
+    return [x,y,told[1].value];
+  };
+  expect(shown({color:0x885522,rough:20})).toEqual([1,1,1]);
+  expect(shown({pattern:"brick",mix:60},"orange")).toEqual([1,0,0]);
+  expect(shown({pattern:"brick",mix:60})).toEqual([1,0,1]);
+  // A pattern turned all the way down shows nothing, so the piece is as plain as before.
+  expect(shown({pattern:"brick",mix:0,bump:0})).toEqual([1,1,1]);
+  b.measured=true;
+  expect(shown({pattern:"brick",mix:60},"orange")).toEqual([1,1,1]);
 });
 
 it("allows precise hands to keep a subtle freehand bend without changing the saved geometry of prior paths",()=>{

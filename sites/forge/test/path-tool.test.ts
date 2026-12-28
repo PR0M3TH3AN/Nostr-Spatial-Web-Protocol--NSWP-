@@ -28,7 +28,7 @@ function draw(b: Blockout, line: Point[]) {
   return { s };
 }
 const straight = Array.from({ length: 1001 }, (_, i): Point => [(i / 2 - 250) * m, 10 * m]);
-const winding = Array.from({ length: 601 }, (_, i): Point => [Math.round((i / 2 - 150) * m), Math.round(5000 * Math.sin((i / 40) * 2 * Math.PI))]);
+const winding = Array.from({ length: 601 }, (_, i): Point => [Math.round((i / 2 - 150) * m), Math.round(5000 * Math.sin((i / 40) * 2 * Math.PI)) || 0]);
 const edges = (b: Block) => { const s = sides(rail(b), b.sketch!.width!, false); return [s[0], s[s.length - 1]].map((e) => e.map((p) => worldPoint(b, p))); };
 function onePath(s: Studio, at = 0) {
   const line = piecesOf(s.blocks, at);
@@ -121,4 +121,48 @@ it("counts a long path once and says how many pieces a shared material changes",
   materialLink((a) => rows.set(a.id, a), { id: "x", hidden: () => false, slot: () => "orange", owner: () => "path", name: () => "Orange", color: () => "#fff", open, words: (slot) => sharedWords(s, slot) });
   expect(rows.get("x")!.hidden!()).toBe(true);
   expect((rows.get("x-edit")!.label as () => string)()).toBe("Change all 5 orange pieces ›");
+});
+
+it("goes on from a path's end as the same path, from either end and up to another one, without a gap or a step", () => {
+  for (const ground of [undefined, hill]) for (const end of [250, -250]) {
+    const b = model(0.004, ground), top = (x: number, z: number) => (ground?.(x, z) ?? 4000) / m;
+    draw(b, straight);
+    b.finish = "orange";
+    b.state.blocks.forEach((p) => (p.cladding = "stone"));
+    const n = b.state.blocks.length, away = Math.sign(end);
+    // The hand begins a meter beside the end, on the path, and draws a bend.
+    const at = (i: number) => [end + away * (i / 2 - 0.4), 10.8 + 12 * Math.sin(i / 30)] as const;
+    b.begin(new Vector3(at(0)[0], top(at(0)[0] * m, 10 * m), at(0)[1]));
+    for (let i = 1; i < 110; i++) b.move(new Vector3(at(i)[0], top(at(i)[0] * m, at(i)[1] * m), at(i)[1]));
+    const s = b.finishDrag();
+    expect(s.blocks.length).toBeGreaterThan(n);
+    expect(whole(s.blocks)).toHaveLength(1);
+    onePath(s, n);
+    // It looks like the path it goes on from.
+    expect(s.blocks.every((p) => p.cladding === "stone")).toBe(true);
+  }
+  // Two paths apart, and a third that closes the gap between them.
+  const b = model(0.004, hill), stretch = (from: number, to: number) => Array.from({ length: 61 }, (_, i): Point => [Math.round((from + ((to - from) * i) / 60) * m), 0]);
+  draw(b, stretch(-100, -40)); draw(b, stretch(100, 40));
+  expect(whole(b.state.blocks)).toHaveLength(2);
+  const gap = stretch(-40.5, 40.6);
+  b.begin(new Vector3(gap[0][0] / m, hill(...gap[0]) / m, 0));
+  for (const [x, z] of gap.slice(1)) b.move(new Vector3(x / m, hill(x, z) / m, z / m));
+  const s = b.finishDrag();
+  // The second one was drawn towards the first: one of them would have to be turned round, so the drawing just ends there.
+  expect(whole(s.blocks)).toHaveLength(2);
+  const c = model(0.004, hill);
+  draw(c, stretch(-100, -40)); draw(c, stretch(40, 100));
+  c.begin(new Vector3(gap[0][0] / m, hill(...gap[0]) / m, 0));
+  for (const [x, z] of gap.slice(1)) c.move(new Vector3(x / m, hill(x, z) / m, z / m));
+  const joined = c.finishDrag();
+  expect(whole(joined.blocks)).toHaveLength(1);
+  onePath(joined);
+});
+
+it("draws back over a path as a path of its own", () => {
+  const b = model(1);
+  draw(b, straight);
+  const { s } = draw(b, Array.from({ length: 60 }, (_, i): Point => [(249.8 - i / 2) * m, (10 + i / 4) * m]));
+  expect(whole(s.blocks)).toHaveLength(2);
 });

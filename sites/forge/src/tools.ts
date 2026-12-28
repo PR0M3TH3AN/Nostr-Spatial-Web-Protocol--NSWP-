@@ -45,7 +45,7 @@ import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
 import type { Tool } from "./blockout.js";
-import { distance } from "./voxel/sketch.js";
+import { distance, knots } from "./voxel/sketch.js";
 import { rotate } from "./voxel/frame.js";
 import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";

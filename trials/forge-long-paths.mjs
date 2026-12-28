@@ -1,6 +1,6 @@
 // The Path tool on a large map: 500 m straight and 300 m winding at 3 m width, on flat land, over a hill and across a hollow, drawn
 // with the mouse from above and on foot. Each is one path: one Undo, one material, one delete. Another orange path and an orange wall stay as they are.
-// node --import tsx trials/forge-long-paths.mjs [draw] [paint] [headset]     (after building Forge; without a word all three)
+// node --import tsx trials/forge-long-paths.mjs [draw] [paint] [lines] [headset]     (after building Forge; without a word all of them)
 // DIST=<folder> another build, LIVE=<folder> an older build that has to open the same drawing, SHOTS=<folder> pictures. About two minutes. Sealed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -10,6 +10,7 @@ import { newRecipe, normalize as checked, recipeText } from "../sites/forge/src/
 import { rail, sides, worldPoint } from "../sites/forge/src/voxel/sketch.ts";
 import { footprint, studio } from "../sites/forge/src/voxel/studio.ts";
 import { openPart, pressTool } from "./forge-tools.mjs";
+import { original } from "../sites/forge/src/catalog.ts";
 import { GRAPHICS, ROOT, SEALED, SHOTS, siteRules } from "./lib.mjs";
 
 const DIST = process.env.DIST ?? join(ROOT, "sites/forge/dist"), LIVE = process.env.LIVE, site = "https://forge.bitblocks.network";
@@ -153,6 +154,37 @@ try {
       check("opened again, every piece is the same" + (dist === DIST ? "" : " in the older Forge"), JSON.stringify(await o.blocks()) === JSON.stringify(JSON.parse(worlds["/kept.json"]).studio.blocks));
       await o.above(-20, 22, 60); await o.pic(dist === DIST ? "10-opened-again" : "11-in-the-older-forge"); await o.ctx.close();
     }
+  }
+  if (wants("lines")) {
+    // Brick on the shared orange: no planning lines on the path, in the editor or on a walk. The plain gray wall and ground keep theirs.
+    const wall = { ...footprint("wall", [-4, 4, 14], [8, 4, 14], 500, 3000, 200, "gray") };
+    const bricks = checked({ ...land, edits: [{ ...land.edits[0], pointsMm: [[60000, 4000, -30000], [100000, 4000, -30000]], profile: { ...land.edits[0].profile, height: 9000 } }], studio: { ...land.studio, surface: "gray", blocks: [wall], paint: { ...original, finishes: { orange: { pattern: "brick", mix: 70, color: 0x8a4b32, tint: 0x2f2a26, bump: 30 } } } } });
+    worlds["/bricks.json"] = recipeText(bricks);
+    const d = await open("/bricks.json"), { page } = d;
+    await d.above(20, 8, 90); await d.tool("Path"); await d.run("fg-path-width", "3"); await d.run("fg-coat-orange"); await d.panel.getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
+    // Two drawings, the second from the end of the first and up the slope: Adam's own case.
+    const first = Array.from({ length: 41 }, (_, i) => [i - 20, 8]), second = Array.from({ length: 41 }, (_, i) => [20.6 + i * .8, 8.3 - (i / 9) ** 2]);
+    await d.draw(first); const one = (await d.blocks()).length; await d.draw(second); const b = await d.blocks();
+    const j = joints(b, 1), old = !!process.env.OLD; console.log("     pieces", one, b.length, JSON.stringify(j));
+    if (!old) check("a second drawing from the end of the first goes on as the same path", j.pieces === b.length - 1 && j.gap <= 1 && j.step === 0, j);
+    const under = await d.ev(() => { const f = window.__forge.it(); return [f.blockout.soil(21000, 8000) / 1000, f.blockout.soil(14000, 8000) / 1000]; });
+    /** How many of a thousand points of this part of the picture change when "Measurements" is switched off. */
+    const lines = async (name, box) => {
+      const shots = []; for (const on of [1, 0]) { await d.ev((on) => { window.__forge.it().blockout.guides.value = on; }, on); await page.waitForTimeout(300); shots.push((await page.screenshot({ clip: box })).toString("base64")); }
+      await d.ev(() => { window.__forge.it().blockout.guides.value = 1; });
+      const n = await page.evaluate(async (two) => { const [p, q] = await Promise.all(two.map(async (s) => { const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode(); const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; })); let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(p[i + k] - q[i + k]))) > 8) n++; return n / (p.length / 4) * 1000; }, shots);
+      console.log("     lines on " + name + ":", n.toFixed(1), "of 1000"); return n;
+    };
+    const at = async (x, y, z) => { const [u, v] = await d.ev(([x, y, z]) => { const f = window.__forge.it(), V = f.camera.position.constructor; f.group.updateMatrixWorld(true); const v = f.group.localToWorld(new V(x, y, z)).project(f.camera), c = document.querySelector("canvas").getBoundingClientRect(); return [c.left + (v.x + 1) / 2 * c.width, c.top + (1 - v.y) / 2 * c.height]; }, [x, y, z]); return { x: Math.round(u) - 50, y: Math.round(v) - 25, width: 100, height: 50 }; };
+    await d.tool("Select"); await d.ev(() => { const b = window.__forge.it().blockout; b.pick = null; b.highlight(); });
+    await d.above(8, 9, 30); await d.pic("15-brick-from-above"); check("no lines on the brick from above", old || await lines("the path, from above", await at(4, 4.04, 8)) < 2);
+    await d.stand(4, 3, 180, -14); await d.pic("16-brick-on-foot-editor");
+    check("no lines on the brick in the editor on foot", old || await lines("the path, on foot", await at(4, 4.04, 7.6)) < 2);
+    check("the plain wall keeps them", await lines("the plain wall", await at(4, 5.6, 14)) > 10);
+    await d.stand(17, 9, -80, -20); await d.pic("17-seam-in-the-editor"); await d.stand(24.5, 4, 180, -40); await d.pic("18-seam-from-the-side");
+    await d.run("fg-explore"); await page.waitForTimeout(800); await d.ev(() => { window.__nswpTest.teleport(17, 9); window.__nswpTest.face(-80, -20); }); await page.waitForTimeout(900); await d.pic("19-walking");
+    await d.ev(() => { window.__nswpTest.teleport(4, 3); window.__nswpTest.face(180, -14); }); await page.waitForTimeout(900); await d.pic("20-walking-beside-the-wall"); console.log("     ground", under.join(" "));
+    await d.ctx.close();
   }
   if (wants("headset")) {
     if (!worlds["/kept.json"]) {
