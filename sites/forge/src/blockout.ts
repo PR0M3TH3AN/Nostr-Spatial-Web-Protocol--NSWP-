@@ -1,3 +1,4 @@
+import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
 import {specimenKey} from "./voxel/studio.js";
@@ -249,6 +250,13 @@ export class Blockout {
   get roomFill(){ return this.fill; }
   get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
   primeRoomDepth(){this.near.primeRoomDepth();}
+  /** A traced wall is about to show: what is made only once, its shadow and the reflections, waits for it. */
+  settling=false;
+  private settle(){
+    const now=waiting(this.sketches.mesh);
+    if(this.settling&&!now)this.atmosphere.invalidate();
+    this.settling=now;
+  }
   captureObjects(){return [this.boxes,this.near.mesh,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
@@ -1256,6 +1264,7 @@ export class Blockout {
     }
   }
   viewer(eye:THREE.Vector3, overview = false, editor = overview,dt=1/60) {
+    this.settle();
     if(this.slice&&(!overview||this.pick?.index!==this.slice.index||this.pick.light))this.showLevel();
     if(this.doors.length&&!overview)this.slideDoors(eye,dt);
     this.lightGuides.group.visible=editor;

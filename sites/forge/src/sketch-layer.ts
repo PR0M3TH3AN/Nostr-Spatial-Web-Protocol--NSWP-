@@ -1,4 +1,5 @@
 import { registerWireTiers } from "./editor-preview.js";
+import { emptyAtFirst, shaped } from "./first-shaders.js";
 import * as T from "three";
 import { toPlan } from "./voxel/frame.js";
 import { contains, isStrip, solids, worldPoint, type Point } from "./voxel/sketch.js";
@@ -107,6 +108,7 @@ export class SketchLayer {
     });
     this.mesh.visible = false;
     if (preview) this.mesh.renderOrder = 4;
+    else emptyAtFirst(this.mesh);
   }
   reset() {
     this.hidden = undefined;
@@ -371,6 +373,7 @@ export class SketchLayer {
       if (this.inside) this.repack();
     }
     this.mesh.visible = true;
+    shaped(this.mesh);
   }
   mask(index?: number) {
     if (this.hidden === index) return;

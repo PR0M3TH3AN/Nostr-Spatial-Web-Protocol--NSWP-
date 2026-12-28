@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import * as T from "three";
-import { firstShaders } from "../src/first-shaders.js";
+import { emptyAtFirst, firstShaders, shaped, waiting } from "../src/first-shaders.js";
 
 /** A renderer that only writes down what it is asked. `busy`: how often the graphics side says that it isn't done. */
 function made(busy = 0) {
@@ -65,4 +65,31 @@ test("a shader that can't be made holds nothing up, and the world shows whatever
   const worse = made();
   expect(await worse.run(undefined, () => { throw Error("lost"); })).toBe(0);
   expect(worse.world.visible).toBe(true);
+});
+
+test("what may stay empty has its shader made when it gets its first corners, and only what says so is left out", async () => {
+  const { world, log, run } = made(), held: T.Object3D[] = [], hold = (o: T.Object3D) => void held.push(o);
+  const shelf = emptyAtFirst(new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ name: "shelf" })));
+  const quiet = emptyAtFirst(new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial({ name: "quiet" })));
+  // None drawn for now is not the same as no corners.
+  quiet.geometry.setDrawRange(0, 0);
+  world.add(shelf, quiet, new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ name: "smoke" })));
+  expect(await run()).toBe(5);
+  expect(log).toContain("quiet");
+  expect(log).toContain("smoke");
+  expect(log).not.toContain("shelf");
+  shaped(shelf, hold);
+  shaped(quiet, hold);
+  expect(held).toEqual([]);
+  shelf.geometry = new T.BoxGeometry();
+  shaped(shelf, hold);
+  shaped(shelf, hold);
+  expect(held).toEqual([shelf]);
+});
+
+test("a thing whose shader is being made says so until it shows", () => {
+  const shelf = new T.Mesh();
+  expect(waiting(shelf)).toBe(false);
+  Object.defineProperty(shelf, "visible", { configurable: true, get: () => false, set() {} });
+  expect(waiting(shelf)).toBe(true);
 });
