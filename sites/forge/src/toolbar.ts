@@ -753,7 +753,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const near = browsing ? worlds.header : inspecting && (expanded || !wide.matches) ? sheet.header : nav;
     const atWork = building.update(f.inXR || covered || greeting ? undefined : { after: near, apart: near === nav && wide.matches });
     if (host.hasAttribute("data-agent") !== atWork) host.toggleAttribute("data-agent", atWork);
-    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden && !expanded && wide.matches && f.panel !== "studio", f.inXR);
+    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden && !expanded && f.panel !== "studio", f.inXR || (!wide.matches && panel && !covered && !greeting));
     if (hidden) return;
     if (dirty || root !== f.root || unwritten !== f.unwritten) {
       root = f.root;

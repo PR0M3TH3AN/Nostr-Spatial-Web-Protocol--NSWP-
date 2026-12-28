@@ -1,4 +1,5 @@
 // Versions of a world in the person's own folder (stream-own.ts), and how they go together with what this device has (stream-open.ts).
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { beforeEach, expect, test, vi } from "vitest";
 import { memory } from "./device-memory.js";
 import { largeStore } from "./device-large.js";
@@ -8,7 +9,7 @@ import { thumbnail } from "../src/library.js";
 import { Late } from "../src/sending.js";
 import { besideFiled, withFiled } from "../src/stream-open.js";
 import { Files, readInFolder, withInFolder, type InFolder } from "../src/stream-own.js";
-import { packVersion, type Written } from "../src/stream-pack.js";
+import { hashOf, packVersion, type Written } from "../src/stream-pack.js";
 import { piecesOf, readFront, writeVersion } from "../src/stream-parts.js";
 import { Lasting } from "../src/stream-state.js";
 import { NewerForm, streamed } from "../src/streamed.js";
@@ -106,6 +107,37 @@ test("a file that is gone, bent or another world's is said, and never opened as 
   await expect(its.open((await its.newest(other))!)).rejects.toThrow("another world's");
 });
 
+/** The same file with another list in front. Where a part begins is counted from the end of the list, so all of them are still found. */
+function listed(file: Uint8Array, change: (list: Record<string, unknown>) => void) {
+  const end = 9 + new DataView(file.buffer, file.byteOffset).getUint32(5), list = JSON.parse(inflateRawSync(file.subarray(9, end)).toString());
+  change(list);
+  const front = deflateRawSync(JSON.stringify(list)), out = new Uint8Array(9 + front.length + file.length - end);
+  out.set(file.subarray(0, 5));
+  new DataView(out.buffer).setUint32(5, front.length);
+  out.set(front, 9);
+  out.set(file.subarray(end), 9 + front.length);
+  return out;
+}
+test("a list with something more in it than this Forge knows opens all the same", async () => {
+  const { recipe, made, last } = await chain(3), file = listed(last.file, (list) => { list.later = { any: ["thing"] }; });
+  expect(last.list.files.length).toBeGreaterThan(0);
+  folder.files.set(folder.worlds.get(W)!.newest!, file);
+  folder.worlds.get(W)!.versions[0]!.sha256 = await hashOf(file);
+  const its = files(), got = await its.open((await its.newest(W))!);
+  expect([got.recipe, got.made]).toEqual([recipe, made]);
+});
+test("a list that needs a newer Forge is refused before any part is read, or any other file asked for", async () => {
+  const { last } = await chain(3), file = listed(last.file, (list) => { list.needs = 9999; }), newest = folder.worlds.get(W)!.newest!;
+  // Every part of it is bent: whoever looked into one would call it damaged.
+  file.fill(0, 9 + new DataView(file.buffer).getUint32(5));
+  folder.files.set(newest, file);
+  folder.worlds.get(W)!.versions[0]!.sha256 = await hashOf(file);
+  folder.asked.length = 0;
+  await expect(files().newest(W)).rejects.toBeInstanceOf(NewerForm);
+  await expect(readFront(file)).rejects.toBeInstanceOf(NewerForm);
+  expect(folder.asked).toEqual(["list:" + W, "get:" + newest]);
+});
+
 test("made by a newer Forge, or sealed for several people: said by name", async () => {
   const v = await next(undefined, world(0)), about = { is: await stampOf(v.recipe, v.made), from: [], holds: holds(v.made) };
   const now = await write(v.recipe, v.made, []);
@@ -150,6 +182,18 @@ test("a later version of what is open: it opens, with what was drawn here since 
   // And one that lies in the account's slot.
   const slot = await next(theirs, world(0, 10, 30), "Sam");
   expect(xs((await withFiled(who, W, one, one, await filed(), slot.edits))!.recipe)).toContain(30);
+});
+
+test("saved here on the way there, and theirs came first: both are put together, as long as nothing here is missing then", async () => {
+  const one = await next(undefined, world(0)), theirs = await next(one, world(0, 10), "Ada"), ours = await next(one, world(0, 20), "Lee"), edit = ours.edits[0]!;
+  await folder.put(W, "Hills", await write(theirs.recipe, theirs.made, theirs.edits));
+  // A press on Save made a version of it. The stroke itself is still kept beside it.
+  large.raw.set("forge-edits:" + who + ":" + W + ":" + edit.by + ":" + edit.n.split("-")[1]!.padStart(9, "0"), JSON.stringify({ v: 1, edit }));
+  const both = (await withFiled(who, W, ours, ours, await filed()))!;
+  expect([xs(both.recipe).sort((a, b) => a - b), both.shut, both.apart]).toEqual([[0, 10, 20], undefined, undefined]);
+  // A later stroke that isn't there any more: a person chooses, and what is open stays.
+  const more = await next(ours, world(0, 20, -20), "Lee"), got = (await withFiled(who, W, more, more, await filed()))!;
+  expect([got.apart, xs(got.recipe)]).toEqual([true, [0, 20, -20]]);
 });
 
 test("older than what is open, or the same: nothing", async () => {

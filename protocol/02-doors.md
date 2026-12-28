@@ -663,6 +663,14 @@ pages, and a world takes them only from the page directly above it.
   version of these words it speaks. A world that leaves it out draws its
   own console, as before. The lower of the two sides' versions is the one
   spoken, and each side ignores what it doesn't know.
+- a page that goes to another address of its own **without loading** (a
+  client's own room, whose places share a page) says `here` once more with
+  `again: true`: `{ nswp: "here", at, menu: 1, again: true }`. The client
+  answers as to any `here`, and keeps the console it draws as it is until
+  the page describes another, so no key goes or moves. It is taken only
+  from the page the console is drawn for, on the same origin, with no load
+  of the frame since; otherwise, and by a client that doesn't know the
+  word, it is taken as a new page's `here`.
 - the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`,
   and, in this first word only, `room: { joined: true, mic: true }` where
   its own record says the visitor came with their microphone on ("Staying
@@ -734,7 +742,8 @@ pages, and a world takes them only from the page directly above it.
   matters clear of it: a caption, a thing being looked at, an interface
   of its own. The four edges are how far the menu reaches in from each
   edge of the world's view, for what is always there (a bar, the marks);
-  all four are always said, 0 where nothing is covered. `sheet`, there
+  all four are always said, 0 where nothing is covered. A part not laid
+  out yet covers nothing, and is said once it has a size. `sheet`, there
   only while the sheet is up, is its box: `{ x, y, width, height }`, from
   the view's top left. The sheet is said as a box and never as an edge,
   so that a view moved clear of the edges stays still as the sheet comes

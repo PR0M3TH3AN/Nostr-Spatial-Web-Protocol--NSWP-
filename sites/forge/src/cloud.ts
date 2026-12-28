@@ -1642,14 +1642,29 @@ export class Cloud {
   /**
    * Writes the edits after a version (`on`, with its names `made`), together with those another device left there. Give it
    * all this device has: if two write at the same moment one is written over, and brings its own again the next time.
-   * What doesn't fit has to go into a version first. Off in this Forge: see streamed.ts.
+   * What doesn't fit has to go into a version first: then nothing is written, and `fits` says so. `others`: there are some
+   * from another device among them, which this one didn't give. Off in this Forge: see streamed.ts.
    */
-  async keepEdits(world: string, on: string, made: Made, edits: readonly EditRecord[]) {
+  async keepEdits(world: string, on: string, made: Made, edits: readonly EditRecord[]): Promise<{ length: number; fits: boolean; upTo: Record<string, number>; others: boolean }> {
     if (!streamed.open) throw Error("Edits aren't written by this Forge.");
     const had = await this.edits(world), has = holds(made);
-    if (had && had.on !== on && !covers(has, had.upTo)) throw new Newer("Another device saved a newer version. Open it first.");
-    const left = inOrder(had?.on === on ? had.edits : [], [...edits]).filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
-    await this.put(editsSlot(world), await packEdits(on, left));
+    // Those made on a version this one comes from go onto this one, too.
+    const goOn = !!had && (had.on === on || made.from.includes(had.on));
+    if (had && !goOn && !covers(has, had.upTo)) throw new Newer("Another device saved a newer version. Open it first.");
+    const left = inOrder(goOn ? had.edits : [], [...edits]).filter((e) => !covers(has, { [e.by]: numberOf(e.n).n }));
+    const data = await packEdits(on, left), { upTo } = readSlotHead(data), mine = new Set(edits.map((e) => e.n)), said = { length: data.length, fits: fitsInSave(data), upTo, others: left.some((e) => !mine.has(e.n)) };
+    // All of it is there already, as after an answer that got lost.
+    const there = had?.on === on && covers(had.upTo, upTo) && covers(upTo, had.upTo) && had.edits.length === left.length;
+    if (said.fits && !there) await this.put(editsSlot(world), data);
+    return said;
+  }
+  /**
+   * A world that only their own folder has is deleted, or brought back, by its mark in the account's list alone: its files stay
+   * where they are, and no device shows it from here on. Every device reads that list.
+   */
+  async decide(mark: Mark) {
+    const rows = await this.index();
+    return this.list(rows, [mark]);
   }
   async latest(address: string) {
     if (!isHex64(address)) throw Error("Invalid address.");

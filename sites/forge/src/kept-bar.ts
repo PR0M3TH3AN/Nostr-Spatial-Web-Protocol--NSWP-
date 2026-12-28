@@ -1,5 +1,5 @@
 import { whole } from "./day-names.js";
-import { ONLY_HERE, PRESSES, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
+import { MAKE_YOURS, PRESSES, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
 
 /** What My Worlds knows of the world on screen, for the bar, a phone and the wrist (standing.ts has the words). */
 export interface Keeping {
@@ -7,9 +7,9 @@ export interface Keeping {
   said(): Said | undefined;
   /** False: it came too soon after the presses had changed, or while the other version is still being opened, and does nothing. */
   press(p: Press): boolean | void;
-  /** Whether somebody without an account has built something and still has to hear where it is kept. Asked with every picture, so it costs next to nothing. */
+  /** Whether something still has to be said by itself: to a guest where it is kept, or that saving asks or needs them. Asked with every picture, so it costs next to nothing. */
   untold(): boolean;
-  /** It is said now, once in this browser: the words, or nothing where they don't fit. The desk's line has a button for their second half. */
+  /** It is said now: the words, or nothing where they don't fit. The line on a flat screen has the presses beside it. */
   tell(): string;
   /** The small picture of the world on screen, where there is one already. */
   picture(): HTMLCanvasElement | null;
@@ -42,7 +42,7 @@ export function partBar(says: string) {
   return { el, set(part: number) { const now = Math.round(part * 100); fill.style.width = now + "%"; el.setAttribute("aria-valuenow", String(now)); } };
 }
 
-/** So long without a stroke is a pause, in ms. And so long the line at a desk stays there. */
+/** So long without a stroke is a pause, in ms. And so long the line that is told once stays there. */
 export const PAUSE_MS = 2500, TOLD_MS = 20_000;
 
 export const keptStyle = (wide: string) => `${placeColors}
@@ -73,16 +73,16 @@ export const keptStyle = (wide: string) => `${placeColors}
     .said div:not(.two) button:first-child{background:#eee;color:#181818;font-weight:650}
     :host([data-explore]) .where:not([data-warn]){display:none}
     :host([data-drawing]) .where,:host([data-drawing]) .said{pointer-events:none}
-    .told{display:none}
+    /* Told once: over the hint at the bottom, where no tool stands. */
+    .told{position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:8px;pointer-events:auto;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);
+      padding:6px 6px 6px 13px;font-size:13px;line-height:1.35;color:var(--ink);border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 3px 10px #0003}
+    .told[hidden],:host([data-studio]) .told,:host([data-explore]) .told{display:none}
+    .told span{margin-right:4px}
+    .told button{flex:none;white-space:nowrap;background:#343434;padding:0 12px;border-radius:7px;font-size:13px}
     /* It says where the world is, and no more: no color and no button until something has to be done. */
     .kept .place{color:var(--muted)}
     @media ${wide}{
       .where{flex:0 1 auto;min-width:170px;max-width:420px;margin-right:4px}
-      /* Told once: over the hint at the bottom, where no tool stands. */
-      .told:not([hidden]){position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:12px;pointer-events:auto;white-space:nowrap;
-        padding:6px 6px 6px 13px;font-size:13px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 3px 10px #0003}
-      .told button{background:#343434}
-      :host([data-studio]) .told,:host([data-explore]) .told{display:none}
       .kept{min-height:36px;padding:2px 9px 2px 7px;gap:0;border-radius:7px}
       .kept canvas,.kept small{display:none}
       .kept b{font-size:12.5px;line-height:16px;font-weight:600}
@@ -101,6 +101,9 @@ export const keptStyle = (wide: string) => `${placeColors}
       .said{padding:8px 10px 10px}
       .said div:not(.two){flex-direction:column}
       .said button{min-height:44px;font-size:14px}
+      .told{bottom:88px;flex-wrap:wrap;padding:10px}
+      .told span{flex:1 0 100%}
+      .told button{flex:1;min-height:44px;font-size:14px}
     }
     @media(max-width:940px) and (max-height:440px){.where:not([data-warn]),.said{display:none}.kept{min-height:0;padding:3px 10px}.kept canvas{display:none}:host([data-kept=warn]){max-height:112px}}
 `;
@@ -140,16 +143,11 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   card.id = "kept-card";
   card.setAttribute("aria-label", "Where this world is kept");
   two.className = "two";
-  const told = document.createElement("div"), toldWords = document.createElement("span"), toldPress = document.createElement("button");
+  const told = document.createElement("div"), toldWords = document.createElement("span");
   told.className = "told";
   told.setAttribute("role", "status");
   told.hidden = true;
-  toldWords.textContent = ONLY_HERE;
-  toldPress.type = "button";
-  toldPress.textContent = PRESSES["sign-in"];
-  toldPress.onclick = () => { toldPress.blur(); if (keeping()?.press("sign-in") !== false) told.hidden = true; };
-  told.append(toldWords, toldPress);
-  let toldAt = 0;
+  let toldAt = 0, toldFor = "";
   card.append(more, two, presses);
   bar.setAttribute("aria-controls", card.id);
   let said: Said | undefined, drawn = "", still = 0, painted = 0;
@@ -235,7 +233,7 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     line.append(said.line);
     since.textContent = said.since ?? "";
     since.hidden = !said.since;
-    if (!said.presses.includes("sign-in")) told.hidden = true;
+    if (said.presses.slice(0, 2).join() !== toldFor) told.hidden = true;
     if (said.where) box.dataset.where = said.where; else delete box.dataset.where;
     besides();
     more.textContent = said.more;
@@ -271,18 +269,32 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   };
   return {
     box, bar, card, told, draw,
-    /** With every picture. `busy`: a stroke is being drawn or made; `desk`: a wide screen's bar is in sight, `inXR`: they are in a headset. */
-    pause(busy: boolean, desk: boolean, inXR: boolean, now = performance.now()) {
+    /**
+     * With every picture. `busy`: a stroke is being drawn or made; `flat`: the bar is in sight; `spoken`: they are in a headset,
+     * or on a phone with a panel over the bar, and it is said instead.
+     */
+    pause(busy: boolean, flat: boolean, spoken: boolean, now = performance.now()) {
       const it = keeping();
       if (!told.hidden && now - toldAt > TOLD_MS) told.hidden = true;
-      // The card never opens by itself: the name in the bar says where the world is. That the browser may forget it is told once.
-      if (busy || !inXR && !desk || !it?.untold()) { still = 0; return; }
+      // The card never opens by itself: the name in the bar says where the world is. What has to be said or asked is told once.
+      if (busy || (!flat && !spoken) || !it?.untold()) { still = 0; return; }
       still ||= now;
       if (now - still < PAUSE_MS) return;
       still = 0;
       const words = it.tell();
       if (!words) return;
-      if (inXR) return say(words);
+      if (spoken) return say(words);
+      const offers = it.said()?.presses.slice(0, 2) ?? [];
+      toldFor = offers.join();
+      // What a button says needn't stand before it as well.
+      toldWords.textContent = offers.includes("sign-in") ? words.replace(" " + MAKE_YOURS, "") : words;
+      told.replaceChildren(toldWords, ...offers.map((p) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = PRESSES[p];
+        b.onclick = () => { b.blur(); if (keeping()?.press(p) !== false) told.hidden = true; };
+        return b;
+      }));
       told.hidden = false;
       toldAt = now;
     },

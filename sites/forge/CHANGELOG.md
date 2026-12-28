@@ -2,6 +2,14 @@
 
 ## Next
 
+- **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
+  - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
+  - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.
+  - The line beside the world's name says **All saved** only when nothing waits. Otherwise it says up to when it is saved, or what is needed to go on.
+  - What two devices built meanwhile is put together, and **Undo** takes that back. In a headset the newer strokes wait until you ask for them.
+  - **Name this version** gives a version a name in your files.
+- **Plainer words for where a world is.** What only this device has is **Kept on this device**, since a browser may clear its storage. **Version history** is called **Earlier versions**. Two versions of one world say which device each is from, and the day.
+- **Building without an account:** the Forge says once more on your next visit, and for each world, that only this browser has it. It does on a phone, too.
 - **Draw on a wall and pull.** Select a room, open **Draw and pull**, draw a shape on a wall, floor or ceiling, then drag: up makes a ledge, down makes a niche, and all the way makes a doorway or window you can walk or look through.
 - **Entities shows you your world.** Standing on an entrance, you no longer look out through its yellow figure.
 - **The entrance's number is called Visitors face,** so it says whose direction it is.
@@ -11,9 +19,9 @@
   - A world that is only there shows in My Worlds like any other, and says **In your account**.
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
-- **"Window light" in the Quest tour has a real ceiling.** Pale boards, where the drawing grid was. The cabin an agent builds has a boarded ceiling too.
 - **Erode works coarser from far away.** Zoomed out it cuts wider channels without fine grain. Go closer and it works finer. For **Raise** and **Dig** the brush menu says how fine they are: **Detail 2 m · Zoom in for finer**. The choice between Auto, Landscape and Detail is gone.
 - **A sculpting brush keeps its size in your hand.** Zoom in and it covers a smaller piece of the world, its height with it; zoom out again and it's the same brush as before. On foot you have a brush of its own, and back at the table the table's. The first one at the table covers as much of a large map as of a small one. Roads, rivers and woods keep their width in meters.
+- **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
@@ -26,6 +34,8 @@
 - **Walls you can walk right up to.** In Quest tour → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
 - **Type which way your entrance faces.** Under Entities, **Facing** takes a number of degrees, also where you stand on the entrance and can't see its ring.
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
+- **The measuring grid is for building.** Whoever plays or visits a world no longer sees its thin lines on walls and ground. While you build they are there as before, also in a headset. Exploring your own world, you keep them for as long as its ground is the plain gray it came with. Switchyard keeps them: it is a measured test course.
+- **Trees no longer pop when you let go of the brush.** Where a slope becomes too steep for a tree, or flat enough for one, it goes or comes softly in about a third of a second. The other plants stand where you saw them while drawing.
 - **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
@@ -38,6 +48,7 @@
 - **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.
 - **Sculpt the face you point at.** Smooth follows a cave wall around to the ceiling. Raise builds out from the face, Lower cuts into it and Level starts from the first contact. Use Dig to cut through rock. Worlds that use these surface patches require format 31.
 
+- **A finished stroke holds the picture up less.** The ground comes in first, then the plants on it, then the water, each with a picture of its own. The trees stay where your hand put them until then. Where the next stroke is already waiting, all comes in at once as before.
 - **Comments to an agent say why they wait.** When a comment was refused because many came at once, the Forge says to try again in a minute, instead of saying that your computer can't take it. When Claude has used up its allowance, or gets the comment only once you open the chat, it says that too.
 
 - **New rooms to try.** Under **My Worlds → Performance tests** a row opens our next rooms, furniture and Studio models on a page of their own. Nothing you try there touches your worlds.

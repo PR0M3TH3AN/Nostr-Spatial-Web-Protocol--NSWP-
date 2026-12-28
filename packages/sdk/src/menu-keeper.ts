@@ -19,6 +19,7 @@
  * world that fetches its menu when needed is where the fetching is.
  */
 import type { MenuAbove } from "./menu-above.js";
+import { onCoverChange } from "./ui/bar-cover.js";
 import type { Hud } from "./ui/hud.js";
 import type { Controls } from "./ui/model.js";
 
@@ -96,6 +97,8 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
         if (gone || above.has || own) menu.remove();
         else {
           own = menu;
+          // Its bar is laid out a moment after it is mounted, with nothing else to say that it now covers something.
+          onCoverChange(menu, tellCover);
           if (hidden) menu.setHidden(true);
         }
         return settle();
@@ -106,8 +109,9 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
   };
 
   // What the menu covers, said to the controls (`Controls.cover`, the `cover` event and the CSS variables) once the
-  // bars may have changed: a change to the controls, the answer from above, the window's size. Measured a moment
-  // after, once, however many changes came together: never each frame.
+  // bars may have changed: a change to the controls, the answer from above, the window's size, the bar laid out, a
+  // client's word of what its own covers. Measured a moment after, once, however many changes came together: never each
+  // frame.
   let coverSoon: ReturnType<typeof setTimeout> | null = null;
   const coverNow = (): { top: number; bottom: number; left: number; right: number } => {
     const none = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -141,6 +145,7 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
   const stopSignals = controls.onSignal((name) => {
     if ((name === "chatOpen" || name === "feedOpen") && above.has && above.menu.open) above.menu.setOpen(false);
   });
+  const stopCovers = onCoverChange(above.menu, tellCover);
   const stopChange = above.onChange(() => {
     void settle().then(tellCover);
     tellCover();
@@ -182,6 +187,7 @@ export function keepMenu(controls: Controls, above: MenuAbove, mount: (only?: "c
       stopView();
       stopSignals();
       stopChange();
+      stopCovers();
       own?.remove();
       chatPane?.remove();
       own = null;

@@ -48,8 +48,16 @@ const look=(b:Blockout)=>{
   p.selectDetail();p.draw();
   return rows(b);
 };
+/** Time enough for the trees that a stroke turned to come and go. */
+const over=(b:Blockout)=>{
+  const p=b.planting as unknown as {fadeClock:{value:number};pass():void;going:unknown[];coming:unknown[]};
+  for(let i=0;i<2;i++){p.pass();p.fadeClock.value+=1;}
+  p.pass();
+  if(p.going.length||p.coming.length)throw Error("Trees still on their way.");
+};
 /** What differs, in words: a failing seed says where to look instead of printing a forest. */
 function differs(a:Blockout,b:Blockout,all=true):string[]{
+  over(a);over(b);
   const out:string[]=[],p=inside(a),q=inside(b),name=(v:Plant)=>`${v.kind} ${v.x},${v.z} ${v.scale}`;
   const list=(what:string,s:string[],t:string[])=>{
     if(s.join("|")===t.join("|"))return;

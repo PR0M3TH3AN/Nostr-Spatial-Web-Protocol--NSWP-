@@ -124,7 +124,7 @@ You never type an address on the Quest: each step names the menu or button.
   3. The words can be switched off, or left on all the time: **Settings → Button names · This device**.
 - [ ] **5k. The Forge: your island in your account, and one wall out of a room** (Quest check 142, five minutes; live since 2026-12-23,
   Forge f8704bec).
-  1. Reload the Forge once. Open your island in VR, then **My Worlds → Save to account**. It counts the pieces: "Safe on this device. Saving to
+  1. Reload the Forge once. Open your island in VR, then **My Worlds → Save to account**. It counts the pieces: "Kept on this device. Saving to
      your account: 2 of 7." Keep building meanwhile. At the end it says "Saved to your account".
   2. Do it again and leave VR in the middle. Open the island again: the rest goes on by itself.
   3. Choose **Select**, point at a room and pull the trigger, then point at one of its walls and pull again. That wall turns mint. On your
@@ -195,6 +195,8 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **8. BitLogin: press "Test this mint" once** (one minute). A mint is the service that holds your small ecash balance. The test shows
   whether your sats there could be restored from your key if this browser's data were lost. It should say "Passed: nothing
   spent. …". If it says anything else, send the whole sentence.
+- [ ] **BitPulse: one setting at Cloudflare** (about three minutes, before 10 January). It lets BitPulse count busy days to the
+  end. Ask the orchestrator for the steps when you sit down for it; they are written out press by press.
 
 ## Questions only you can answer
 

@@ -291,6 +291,8 @@ void startWorld({
           forge.landforms = new Landforms(forge,()=>kit.controls.add());
         }
         forge.published = visiting;
+        // Switchyard is a measured test course, and says so. Its lines are part of how it looks.
+        forge.blockout.measured = level?.slug === "switchyard";
         forge.stream=o.stream;
         if (stop) {
           forge.prefix = "forge:tour:" + stop.id + ":";

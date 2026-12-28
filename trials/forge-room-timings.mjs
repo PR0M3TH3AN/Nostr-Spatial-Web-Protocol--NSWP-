@@ -88,6 +88,10 @@ try {
   const body = JSON.parse(sent[0].body);
   console.log(sent[0].to, sent[0].body.length, "bytes", JSON.stringify(body).slice(0, 700));
   assert.deepEqual([body.v, body.test, body.map, body.beside, body.synthetic, body.session, body.turns.length], [15, "room-parts", "guard", "whole", true, "xr-emulated", 20]);
+  // This room comes with its light finished ahead of time; a made-up headset has no graphics chip to read.
+  assert.equal(body.lamps, "finished");
+  assert.ok(body.picture.length === 6 && body.picture[0] > 0 && body.picture[1] > 0, "The picture's size: " + body.picture);
+  assert.ok(body.turns.every((t) => t.length === 6 && t[3] === null && t[4] === null && t[5] === 0));
   const stood = (all) => all.slice(all.findIndex((l) => l.startsWith("Timed at ")));
   assert.equal(stood(after).length, 12, "When, ten lines, and what became of them");
   assert.match(stood(after)[0], /^Timed at .+ \u00b7 Evening atmosphere on$/);
