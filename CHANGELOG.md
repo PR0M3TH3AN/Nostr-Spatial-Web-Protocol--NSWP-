@@ -4,7 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
-- **The same on a door's card and in a conversation** (`packages/sdk/src/chamber.ts`, `crossing-card.ts`, `talk.ts`). Another door's card, another page of it,
+- **On a door's card and in a conversation too, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/chamber.ts`, `crossing-card.ts`, `talk.ts`). Another door's card, another page of it,
   other buttons, or the next step of a talk that came while the trigger was held takes nothing from its release, however long it was held. The next pull
   counts. A line, a switch or the countdown that changes meanwhile is the same card. Nothing to do for a world, nor for a client that hands its crossing to
   `createMenuAim`.
