@@ -51,7 +51,7 @@ import { bay, canClip } from "./voxel/face-edit.js";
 import { setLoft, flightRun, readLoft } from "./voxel/inn.js";
 import { connection, extendRoom, toggleConnection } from "./voxel/architecture.js";
 import { resize } from "./voxel/joints.js";
-import { each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
+import { boxOfPath, each, isPath, piecesOf, refit, widen } from "./voxel/long-path.js";
 import { sharedWords } from "./material-links.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
@@ -638,7 +638,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     hidden: noBlock,
     label: () => {
       const p = b.selectedBlock;
-      return p ? p.type + " · " + [p.w, p.d, p.h].map(metres).join(" × ") + " · " + (p.cladding??p.finish) : "";
+      if (!p) return "";
+      const long = isPath(p), {w, d} = long ? boxOfPath(b.state.blocks, piecesOf(b.state.blocks, b.pick!.index)) : p;
+      return (long ? "path" : p.type) + " · " + [w, d, p.h].map(metres).join(" × ") + " · " + (p.cladding??p.finish);
     },
     act() {},
   });

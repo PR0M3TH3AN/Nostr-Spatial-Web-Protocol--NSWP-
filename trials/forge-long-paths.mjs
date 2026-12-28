@@ -203,8 +203,8 @@ try {
     await v.ev(() => { const l = window.__xr.controllers.left; l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); }); await v.page.waitForTimeout(1200);
     const say = () => v.ev(() => window.__nswpTest.console.describe()), press = async (l) => { const ok = await v.ev((l) => window.__nswpTest.console.pressLabelled(l), l); await v.page.waitForTimeout(600); await v.settled(); return ok; };
     for (let i = 0; i < 3 && !(await say()).open; i++) await press("Forge");
-    await press("Build"); await v.pic("12-wrist"); console.log("     wrist:", JSON.stringify(await say()).slice(0, 900));
-    check("its page for the chosen thing's material opens", await press("Selected material") || await press("Material")); await v.pic("13-wrist-material");
+    await press("Build"); await v.pic("12-wrist"); { const said = JSON.stringify((await say()).lines); check("the wrist measures the whole path", /path · [235]\d\d/.test(said), said); } console.log("     wrist:", JSON.stringify(await say()).slice(0, 900));
+    check("its page for the chosen thing's material opens", await press("Selected material ›")); await v.pic("13-wrist-material");
     const shown = JSON.stringify(await say()); check("the wrist says how many the shared one changes", /Change all \d+ orange pieces/.test(shown), shown.slice(0, 900));
     check("Stone on the wrist", await press("Stone")); const now = await v.blocks(), mine = piecesOf(all, orange);
     check("it goes on this path only", mine.every((i) => now[i].cladding === "stone") && now.every((p, i) => mine.includes(i) || JSON.stringify(p) === JSON.stringify(all[i])), mine.length); await v.pic("14-wrist-stone");
