@@ -22,6 +22,8 @@ export type Sending = {
   drafts?: string[];
 };
 export type Wanted = { info: Revision; over: string[] };
+/** No relay of the account answered. */
+export const UNREACHED = "Your account can't be reached right now. Try again.";
 /** Not finished, and worth another try by itself: a relay was slow or silent, or BitLogin takes no more this minute. */
 export class Late extends Error {
   /** `after`: when it can go on, in ms, where that is known. */
@@ -70,6 +72,11 @@ export const saysFull = (answer: string) =>
 
 /** The account is full there, not the relay: "restricted: your 2 MB on BitRelay is full…" Only then does it help that an older version goes. */
 export const saysMine = (answer: string) => saysFull(answer) && /\byour\b/i.test(words(answer));
+/** How many bytes the account has there, where the answer says so: "your 2 MB on BitRelay is full…" */
+export function saysRoom(answer: string): number | undefined {
+  const mb = saysMine(answer) ? /\byour ([\d,]+(?:\.\d+)?) MB\b/i.exec(words(answer))?.[1] : undefined;
+  return mb ? Math.round(Number(mb.replaceAll(",", "")) * 1_000_000) || undefined : undefined;
+}
 /**
  * "auth-required: sign in as the author to use your BitLogin allowance": the free room that needs no signing in is used
  * up. It says the same when the day's saves are.
@@ -78,6 +85,10 @@ export const saysAllowance = (answer: string) => /^auth-required: .*\ballowance\
 
 /** Another device saved this world meanwhile, from the same version before it: this save never takes its place. */
 export class Newer extends Error {}
+/** Its world was deleted after this save was made (`at`): it never undoes that by itself. They are asked. */
+export class Since extends Newer {
+  constructor(readonly at: number) { super("This world was deleted since."); }
+}
 /**
  * Why a save that failed waits. It leaves the list only when it is in the account, was deleted, or was read and is damaged;
  * where another device's save is newer (nothing here) it is noted as one that stayed. Whatever else went wrong, it waits.
@@ -220,6 +231,8 @@ export class Round {
     else this.inside++, how === "public" && this.public.push(name);
     return true;
   }
+  /** While one is being saved: how many wait behind it. Nothing for the last one. */
+  get behind() { const n = this.open.size - 1; return n > 0 ? n + (n === 1 ? " more world" : " more worlds") + " after it." : ""; }
   /** Every world had its turn. One without room is tried again later. */
   get over() { return !this.open.size; }
   get done() { return this.over && !this.noRoom.size; }
@@ -252,6 +265,16 @@ export function readStayed(text: string | null): Stayed[] {
   try {
     const all: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+  } catch {
+    return [];
+  }
+}
+/** Versions in the account that BitRelay didn't take, the newest first, and why: heard while each was sent, and nowhere later. */
+export type Lacking = [world: string, root: string, why: "full" | "relay" | "today" | "later"];
+export function readLacking(text: string | null): Lacking[] {
+  try {
+    const all: unknown = JSON.parse(text ?? "[]");
+    return Array.isArray(all) ? all.filter((l): l is Lacking => Array.isArray(l) && l.length === 3 && validId(l[0]) && isHex64(l[1]) && ["full", "relay", "today", "later"].includes(l[2])).slice(0, MOST) : [];
   } catch {
     return [];
   }

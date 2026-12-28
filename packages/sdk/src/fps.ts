@@ -29,6 +29,7 @@ import { plainPress } from "./means.js";
 import { startingForm } from "./form.js";
 import { headsetBrowser } from "./headset-browser.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
+import { repliesUp } from "./replies-up.js";
 import { clientFreesMouse, onClientFreesMouse } from "./mouse-free.js";
 import { flatTilt, tiltKept } from "./stroll.js";
 import { arrivedSettings, reportSettings } from "./settings.js";
@@ -323,7 +324,8 @@ export function createFps(o: FpsOptions): Fps {
   const free = (e: MouseEvent) => !looking() && !o.hud?.open && !panelUp() && e.target === o.dom && e.buttons === 0;
   const onMove = (e: MouseEvent) => {
     // With the panel up the mouse turns nothing, whoever has the pointer (see `onLock`).
-    if (!active() || panelUp() || !(looking() || free(e))) return;
+    // A character's replies are up and the mouse is still free: it points at them, and the view stays.
+    if (!active() || panelUp() || !(looking() || (free(e) && !repliesUp()))) return;
     const next = lookAfter(o.rig.rotation.y, pitch, e.movementX, e.movementY, LOOK_SPEED * lookScale() * aimScale());
     o.rig.rotation.y = next.yaw;
     pitch = next.pitch;
@@ -332,7 +334,8 @@ export function createFps(o: FpsOptions): Fps {
   const onDown = (e: MouseEvent) => {
     // With the client's panel up, a press on what shows of the view beside it is not a press in the world.
     if (!active() || e.button !== 0 || panelUp()) return;
-    if (looking()) return o.onUse();
+    // Under a character's replies a click uses nothing: it is theirs (talk.ts), or takes the mouse.
+    if (looking()) return repliesUp() ? undefined : o.onUse();
     // The first click takes the pointer, and uses what is in the middle of the view as every click after it does: the
     // dot was on it, and a press that only took the mouse was a press lost (BitPortal's search lectern, 2026-12-21).
     // A game with its own pause screen keeps its first click for that. Over the menu a click is the menu's.
@@ -340,7 +343,7 @@ export function createFps(o: FpsOptions): Fps {
       mouseClick = !clicked;
       clicked = true;
       try {
-        o.onUse();
+        if (!repliesUp()) o.onUse();
       } finally {
         mouseClick = false;
       }
@@ -558,7 +561,8 @@ export function createFps(o: FpsOptions): Fps {
       }
       // The middle of the view is what they point with, whether or not the browser has given the pointer over
       // yet: the dot is there and the pointer's own picture is not, except while the menu needs it.
-      const aiming = !o.hud?.open;
+      // And except while a character's replies are up with the mouse still free: then the pointer is what presses them.
+      const aiming = !o.hud?.open && (looking() || !repliesUp());
       if (aiming !== shown) {
         shown = aiming;
         dot.style.display = aiming ? "block" : "none";

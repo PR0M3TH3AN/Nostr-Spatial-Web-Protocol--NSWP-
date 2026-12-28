@@ -26,3 +26,13 @@
    settings, and as a warning before a save that would go over.
 3. **Settings as a large centre panel.** The whole settings panel opens as a large window in the centre of the screen,
    not a narrow editor panel on the right. In VR it is a large panel in front of you, under the kit's menu rules.
+
+## The last screen (25 December 2026, from the walk between the apps)
+
+Shown only once the door was read back from outside, as a visitor would find it:
+
+- **Your world is open.**
+- **Go in** (first), **Copy the link**, **Tell your followers**. The last one shows the text first, and it goes only by a press of its own.
+- The link shows a picture of the world, its name and one line where somebody pastes it.
+
+The words are those of [one word for each thing](../plans/our-words.md): world, "Go in", "Try it" for one's own unfinished world, "maker".

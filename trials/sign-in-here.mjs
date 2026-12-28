@@ -94,7 +94,7 @@ try {
   /** Every tab shown, what it says, and its rows in order. */
   const tabs = () =>
     page.evaluate(() =>
-      window.__nswpTest.controls.view().sections.map((s) => ({ id: s.id, note: s.note, items: s.items.map((i) => ({ id: i.id, label: i.label })) })),
+      window.__nswpTest.controls.view().sections.map((s) => ({ id: s.id, note: s.note, card: s.card && { title: s.card.title, tag: s.card.tag }, items: s.items.map((i) => ({ id: i.id, label: i.label })) })),
     );
   /**
    * A tab shown that tells the visitor to sign in, in its words or a row's: not You, whose own row is the sign-in. A
@@ -111,7 +111,8 @@ try {
     asking.map((t) => ({ id: t.id, first: t.items[0]?.id })),
   );
   check("signed out: the row says whose sign-in it is, as You's does", asking.every((t) => t.items[0]?.label === "Sign in, at bitlogin.network"), asking.map((t) => t.items[0]?.label));
-  check("no tab that doesn't say to sign in has the row", out.filter((t) => !says(t)).every((t) => !t.items.some((i) => i.id.startsWith("sign-in-"))), out.filter((t) => !says(t) && t.items.some((i) => i.id.startsWith("sign-in-"))).map((t) => t.id));
+  // You has a row of its own for the other ways, `sign-in-other`.
+  check("no tab but You that doesn't say to sign in has the row", out.filter((t) => t.id !== "you" && !says(t)).every((t) => !t.items.some((i) => i.id.startsWith("sign-in-"))), out.filter((t) => t.id !== "you" && !says(t) && t.items.some((i) => i.id.startsWith("sign-in-"))).map((t) => t.id));
 
   // One real press, in the Achievements tab: the sign-in window opens, as from You's row.
   await page.evaluate(() => window.__nswpTest.hud.setOpen(true, "achievements"));
@@ -131,11 +132,15 @@ try {
     await page.waitForTimeout(1500);
   }
   check("one press opens the sign-in window", popups.length === 1 && windows.length === 1, { popups: popups.length, windows });
-  check("and says so, as You's row does", said.includes("A window from bitlogin.network has opened. Say yes there, and you are signed in here."), said);
+  // The row they pressed says it (ui/row-now.ts), so no line says it over again.
+  const waits = await page.evaluate(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "sign-in-achievements")?.now?.words ?? null);
+  check("and the row they pressed says who is asking", waits === "BitLogin is asking" && !said.some((t) => t.startsWith("A window from")), { waits, said });
 
   // The row whose own words say to sign in (Show, in Achievements) is a press that does it too.
   for (const p of popups) await p.close().catch(() => {});
   await page.bringToFront();
+  // Seen to be closed: the list stands still again before the next press.
+  await page.waitForTimeout(2000);
   const before = popups.length;
   const showAt = await page.evaluate(() => {
     const row = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".rows button")].find((b) => /Sign in to show the 1 you have earned/.test(b.textContent));
@@ -159,7 +164,8 @@ try {
   await page.waitForTimeout(500);
   const after = await tabs();
   check("signed in: no Sign in row in any tab", after.every((t) => !t.items.some((i) => i.id.startsWith("sign-in-"))), after.filter((t) => t.items.some((i) => i.id.startsWith("sign-in-"))).map((t) => t.id));
-  check("signed in: You's row says so", after.find((t) => t.id === "you")?.items.some((i) => /^Signed in as /.test(i.label)), after.find((t) => t.id === "you")?.items.map((i) => i.label));
+  const you = after.find((t) => t.id === "you");
+  check("signed in: You's card says who, and its row signs out", you?.card?.title === "Trial visitor" && you.card.tag === "Signed in" && you.items.some((i) => i.label === "Sign out"), { card: you?.card, rows: you?.items.map((i) => i.label) });
 } finally {
   await browser.close();
 }

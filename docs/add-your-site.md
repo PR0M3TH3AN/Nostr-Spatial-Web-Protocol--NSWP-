@@ -91,7 +91,7 @@ It prints the public key: 64 letters and digits. You need it below.
       "airlock": "https://portal.bitblocks.network/go/"
     }
   },
-  "relays": ["wss://nos.lol", "wss://relay.primal.net"]
+  "relays": ["wss://relay.bitblocks.network", "wss://nos.lol", "wss://relay.primal.net"]
 }
 ```
 
@@ -104,8 +104,15 @@ list you at all.
 ```bash
 nswp sign-world world.json --key-file ~/.config/nswp/my-site.key --out announcement.json
 nswp validate announcement.json
-nswp publish announcement.json --relays wss://nos.lol,wss://relay.primal.net
+nswp publish announcement.json
 ```
+
+`sign-world` stops at a name written slightly wrong, such as `acces` for
+`access`, and says which was meant. It passes over names it doesn't know at
+all, since `world.json` may hold your site's own.
+
+It sends to the usual relays, BitRelay (`wss://relay.bitblocks.network`) first, or to those you name with `--relays`.
+At the end it says how many took it and which didn't. On one relay alone your place is hard to find: publish it again.
 
 Publishing is public and can't be taken back, so deploy the manifest first and
 publish last.

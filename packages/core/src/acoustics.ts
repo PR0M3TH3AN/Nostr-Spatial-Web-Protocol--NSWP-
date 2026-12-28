@@ -111,33 +111,35 @@ function rng(seed: number): () => number {
  * before `wet` is applied.
  */
 export function roomImpulse(sampleRate: number, reverb: Pick<Reverb, "decay" | "predelay" | "tone">): [Float32Array, Float32Array] {
+  return [roomImpulseFor(0, sampleRate, reverb), roomImpulseFor(1, sampleRate, reverb)];
+}
+
+/** One ear's half of `roomImpulse` (0 left, 1 right), for a page that makes the two with a pause between. */
+export function roomImpulseFor(ear: 0 | 1, sampleRate: number, reverb: Pick<Reverb, "decay" | "predelay" | "tone">): Float32Array {
   const decay = Math.min(REVERB_LIMITS.decay.most, Math.max(REVERB_LIMITS.decay.least, reverb.decay));
   const pre = Math.round(Math.min(REVERB_LIMITS.predelay.most, Math.max(0, reverb.predelay)) * sampleRate);
   const tail = Math.round(Math.min(IMPULSE_MOST_SECONDS, decay * 1.2) * sampleRate);
   const length = pre + tail;
   // -60 dB over `decay` seconds: an amplitude falling by e^(-6.91 t / decay).
   const fall = 6.907755 / (decay * sampleRate);
-  const ears: [Float32Array, Float32Array] = [new Float32Array(length), new Float32Array(length)];
-  for (let ear = 0; ear < 2; ear++) {
-    const next = rng(0x9e3779b9 ^ (ear * 0x85ebca6b) ^ Math.round(decay * 1000));
-    const out = ears[ear]!;
-    let dull = 0;
-    let energy = 0;
-    const k0 = 1 - Math.exp((-2 * Math.PI * reverb.tone) / sampleRate);
-    for (let i = 0; i < tail; i++) {
-      // A one-pole low pass whose corner slides from `tone` down to a quarter of it across the tail. A lower corner
-      // lets less of the noise through, so it is brought up by as much: only `decay` says how fast the echo dies.
-      const corner = reverb.tone * (1 - 0.75 * (i / tail));
-      const k = 1 - Math.exp((-2 * Math.PI * corner) / sampleRate);
-      dull += k * (next() * 2 - 1 - dull);
-      const v = dull * Math.sqrt((k0 * (2 - k)) / (k * (2 - k0))) * Math.exp(-fall * i);
-      out[pre + i] = v;
-      energy += v * v;
-    }
-    const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
-    for (let i = pre; i < length; i++) out[i]! *= scale;
+  const out = new Float32Array(length);
+  const next = rng(0x9e3779b9 ^ (ear * 0x85ebca6b) ^ Math.round(decay * 1000));
+  let dull = 0;
+  let energy = 0;
+  const k0 = 1 - Math.exp((-2 * Math.PI * reverb.tone) / sampleRate);
+  for (let i = 0; i < tail; i++) {
+    // A one-pole low pass whose corner slides from `tone` down to a quarter of it across the tail. A lower corner
+    // lets less of the noise through, so it is brought up by as much: only `decay` says how fast the echo dies.
+    const corner = reverb.tone * (1 - 0.75 * (i / tail));
+    const k = 1 - Math.exp((-2 * Math.PI * corner) / sampleRate);
+    dull += k * (next() * 2 - 1 - dull);
+    const v = dull * Math.sqrt((k0 * (2 - k)) / (k * (2 - k0))) * Math.exp(-fall * i);
+    out[pre + i] = v;
+    energy += v * v;
   }
-  return ears;
+  const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+  for (let i = pre; i < length; i++) out[i]! *= scale;
+  return out;
 }
 
 /**

@@ -35,6 +35,7 @@ import { plainPress } from "./means.js";
 import type { Controls } from "./ui/model.js";
 import { meaningBindings, PRESS } from "@nswp/core";
 import { currentForm } from "./form.js";
+import { repliesUp } from "./replies-up.js";
 import { createThumbPresses, setThumbSide, thumbSide } from "./thumb-presses.js";
 import { addViewCover } from "./view-covers.js";
 
@@ -171,6 +172,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   const desk = meaningBindings("intense");
   const onDown = (e: MouseEvent) => {
     if (!document.pointerLockElement || !does()) return;
+    // A character's replies are up: the click is theirs (talk.ts).
+    if (e.button === desk.fire?.mouse && repliesUp()) return;
     if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
     // The other button brings the sight up and leaves it up, and the next press of it puts it down: nothing has
     // to be held while they aim (the owner, 2026-11-20).

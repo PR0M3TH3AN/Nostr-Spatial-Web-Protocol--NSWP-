@@ -3,7 +3,7 @@
 //   - You says "Use BitLogin inside VR: on";
 //   - a careful ask (saving a file) comes back as BitLogin's question, and the flat menu comes up on its own tab,
 //     "BitLogin asks", in BitLogin's words and amounts, with no window opened;
-//   - the press that says yes isn't there for the first 0.9 s; a real mouse press on it afterwards answers, and the
+//   - a yes pressed in the first 0.9 s isn't taken, and neither answer moves; a real mouse press afterwards answers, and the
 //     signer hears `confirmed` no sooner than 0.9 s after it put the question; what it then says is what was asked for;
 //   - BitLogin's words where it says no are said, and "Open BitLogin's own page" is offered;
 //   - in a made-up Quest 3 (iwer), the same ask doesn't end the session: the question is in the headset's menu, and
@@ -153,7 +153,9 @@ try {
     const look = () => {
       const c = signer.confirming;
       const s = window.__nswpTest.controls.view().sections.find((x) => x.id === "bl-asks");
-      if (c && s) window.__seen.push({ after: Date.now() - c.shown, yes: s.items.some((i) => i.label === "Save it") });
+      if (!c || !s) return;
+      window.__seen.push({ after: Date.now() - c.shown, rows: s.items.map((i) => i.id).join() });
+      if (Date.now() - c.shown < 600) window.__nswpTest.controls.run("bitlogin-asks-yes");
     };
     window.__seenTimer = setInterval(look, 25);
     window.__saved = signer.saveFile({ name: "notes.txt", type: "text/plain", bytes: new Uint8Array([1, 2, 3]), private: true });
@@ -161,13 +163,13 @@ try {
   const shown = await until(asksTab, 5000);
   check("the question comes up on its own tab, BitLogin asks", shown?.card?.tag === "BitLogin asks" && shown.card.title === "Save notes.txt to your files", shown);
   check("with BitLogin's amounts as it read them", shown?.card?.sub === "3 bytes · kept private", shown?.card);
-  await until(() => page.evaluate(() => window.__seen.some((x) => x.yes)), 5000);
+  await until(() => page.evaluate(() => window.__seen.some((x) => x.after >= 1000)), 5000);
   const seen = await page.evaluate(() => (clearInterval(window.__seenTimer), window.__seen));
-  check("the press that says yes isn't there at first: offered no sooner than 0.9 s after the question was shown", seen.some((x) => x.yes) && seen.every((x) => !x.yes || x.after >= 900), { soonest: seen.find((x) => x.yes), before: seen.filter((x) => x.after < 900).length });
+  check("a yes pressed sooner than 0.9 s isn't taken, and neither answer comes in later or moves", seen.some((x) => x.after < 600) && seen.some((x) => x.after >= 1000) && new Set(seen.map((x) => x.rows)).size === 1, { rows: [...new Set(seen.map((x) => x.rows))], soonest: seen[0]?.after });
   const yes = hud.getByRole("button", { name: "Save it" }).first();
   check("the flat menu is open on it", await until(() => page.evaluate(() => !!window.__nswpTest.hud && document.querySelector("nswp-hud") !== null), 3000), null);
   const visible = await until(() => yes.isVisible(), 5000);
-  check("after a moment it is, in the flat menu", !!visible, await asksTab());
+  check("it is there, in the flat menu", !!visible, await asksTab());
   const box = await yes.boundingBox();
   if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   const press = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
@@ -175,7 +177,7 @@ try {
   check("no sooner than 0.9 s after it put the question", typeof press?.after === "number" && press.after >= 900, press);
   const saved = await until(() => page.evaluate(() => window.__saved), 5000);
   check("and what it then says is what was asked for", saved?.name === "notes.txt" && saved.size === 3, saved);
-  check("the tab goes once it is answered", (await asksTab()) === null, await asksTab());
+  check("it says that it is done, and the tab goes by itself", !!(await until(async () => (await asksTab()) === null, 5000)), await asksTab());
   check("no window was opened for any of it", popups.length === 0, popups.map((p) => p.url()));
 
   // ---- 1b. BitLogin's Allow, on a flat screen: its headings and lines, the account's picture, another account chosen.
@@ -183,8 +185,8 @@ try {
   await page.evaluate(() => { window.__allowed = window.__nswpTest.signer().saveFile({ name: "allow.txt", type: "text/plain", bytes: new Uint8Array([1]), private: true }); });
   const allowing = await until(async () => { const t = await asksTab(); return t?.card?.title === "Allow The Museum?" ? t : null; }, 5000);
   check("an Allow comes up in the same tab, BitLogin's heading and site", allowing?.card?.sub === "https://museum.example · for 30 days", allowing ?? (await asksTab()));
-  const want = ["Read", "Read your profile", "Read who you follow", "Private", "Sensitive: Read your private messages", "Paying is allowed only on BitLogin's own page."];
-  check("with BitLogin's headings where they change, and the sensitive line marked and last", want.every((w, i) => allowing?.items.indexOf(w) >= 0 && (i === 0 || allowing.items.indexOf(w) > allowing.items.indexOf(want[i - 1]))), allowing?.items);
+  const want = ["Private", "Sensitive: Read your private messages", "Read", "Read your profile", "Read who you follow", "Paying is allowed only on BitLogin's own page."];
+  check("with BitLogin's headings where they change, and the sensitive line marked and first", want.every((w, i) => allowing?.items.indexOf(w) >= 0 && (i === 0 || allowing.items.indexOf(w) > allowing.items.indexOf(want[i - 1]))), allowing?.items);
   check("Allow and Not now, with a row for each account", ["Not now", "As Ada · npub1ada…", "As Ada at work · npub1wrk…"].every((w) => allowing?.items.includes(w)), allowing?.items);
   const face = await until(() => hud.evaluate((h) => { const c = h.shadowRoot?.querySelector(".person .face canvas"); return c ? { w: c.width, h: c.height } : null; }), 5000);
   check("the account's picture as BitLogin sent it is on the card", !!face, face);
@@ -201,7 +203,7 @@ try {
   if (ab) await page.mouse.click(ab.x + ab.width / 2, ab.y + ab.height / 2);
   const allowed = await until(() => asked.find((a) => a.t === "confirmed"), 5000);
   check("Allow, pressed after the guard, answers as that account by number", allowed?.yes === true && allowed.answer === "allow" && allowed.account === 2 && allowed.after >= 900, allowed ?? asked);
-  check("the tab goes once it is answered", !!(await until(async () => (await asksTab()) === null, 3000)), await asksTab());
+  check("the tab goes by itself once it is answered", !!(await until(async () => (await asksTab()) === null, 5000)), await asksTab());
 
   // ---- 2. BitLogin says no, and why: said, and its own page offered.
   said.length = 0;
@@ -218,12 +220,18 @@ try {
   const eb = await enter.boundingBox();
   if (eb) await page.mouse.click(eb.x + eb.width / 2, eb.y + eb.height / 2);
   check("a real press starts a session in the made-up headset", await until(presenting, 30000), await page.evaluate(() => window.__nswpTest.state.xr));
+  // Its hands are there a moment after the session: until they are, there is no wrist to wait at, and the menu stands in front.
+  await page.waitForTimeout(2000);
   asked.length = 0;
   await page.evaluate(() => { window.__saved2 = window.__nswpTest.signer().saveFile({ name: "photo.png", type: "image/png", bytes: new Uint8Array(2048), private: false }); });
   const inVr = await until(asksTab, 5000);
   check("in the headset, the question is in the menu", inVr?.card?.title === "Save photo.png to your files" && inVr.card.sub === "2 KB · public: anyone with its address can fetch it", inVr);
   await page.waitForTimeout(1200);
   check("and the session goes on: nothing left VR", await presenting(), await page.evaluate(() => window.__nswpTest.state.xr));
+  // The menu was away: the question waits at the wrist until it is opened (ui/vr-way.ts), and doesn't come up by itself.
+  check("the menu isn't put before their face for it", (await page.evaluate(() => window.__nswpTest.console.open)) === false);
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.waitForTimeout(1200);
   const placed = await page.evaluate(() => window.__nswpTest.console?.sheet?.whereIs("Save it") ?? null);
   check("the press that says yes is drawn in the headset's menu", Array.isArray(placed), placed);
   await page.evaluate(() => window.__nswpTest.controls.run("bitlogin-asks-no"));
@@ -234,6 +242,7 @@ try {
   asked.length = 0;
   await page.evaluate(() => { window.__allowed2 = window.__nswpTest.signer().saveFile({ name: "allow.txt", type: "text/plain", bytes: new Uint8Array([1]), private: true }); });
   await until(async () => (await asksTab())?.card?.title === "Allow The Museum?", 5000);
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
   await page.waitForTimeout(1200);
   const both = await page.evaluate(() => [window.__nswpTest.console?.sheet?.whereIs("Allow") ?? null, window.__nswpTest.console?.sheet?.whereIs("Not now") ?? null]);
   check("in the headset, an Allow's Allow and Not now are in the menu", both.every(Array.isArray), both);

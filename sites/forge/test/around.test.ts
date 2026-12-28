@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import * as T from "three";
+import { boardRead, byBoard } from "../../../packages/sdk/src/board-read.js";
 import { HELD, handsOff, tooNear } from "../src/around.js";
 import { Figure } from "../src/builder.js";
 import { checkArrival } from "../src/entities.js";
@@ -12,6 +13,44 @@ import { stressWorld640 } from "../src/stress640.js";
 import { newRecipe, normalize, recipeText, stateRoot } from "../src/voxel/recipe.js";
 import { studio, type Block, type Studio } from "../src/voxel/studio.js";
 import { made } from "./workshop-page.js";
+
+/** Where the kit's line would hang, and where it goes instead (console.ts): over the words it says so, and how far off them. */
+function lineBy(read: T.Object3D, head: T.Vector3, facing: T.Vector3) {
+  const board = boardRead([read], head, facing), at = new T.Vector3();
+  return board && { up: byBoard(board, head, at), at };
+}
+it("a short line of the kit's keeps clear of what somebody says, on the map in a headset", () => {
+  const named: T.Object3D[] = [], scene = new T.Scene(), map = new T.Group(), sign = () => { const s = new T.Sprite(); s.scale.set(1.1, 0.4, 1); return s; };
+  const f = new Figure({ sign, readable: (o: T.Object3D) => { named.push(o); return () => void named.splice(named.indexOf(o), 1); } } as never, "Claude", 0xff8ad8);
+  scene.add(map);
+  // As the made-up headset stood in the trial: the world is small in front of them, and a little under their eyes.
+  map.scale.setScalar(0.017);
+  map.position.set(0, 1, -1);
+  map.add(f.group);
+  const head = new T.Vector3(0, 1.6, 0), eye = head.clone().sub(map.position).divideScalar(0.017);
+  f.place(0, 6, 0);
+  f.say("The hut stands. Shall the door be wider?");
+  for (let i = 0; i < 60; i++) f.update(1 / 72, eye, true);
+  scene.updateMatrixWorld(true);
+  const card = f.group.children[2]!.children.at(-1) as T.Sprite, camera = new T.PerspectiveCamera(70, 1, 0.01, 100);
+  camera.position.copy(head);
+  // What the sprite covers of the picture, as it is drawn: about its own middle, by its `center`.
+  const at = card.getWorldPosition(new T.Vector3()), size = card.getWorldScale(new T.Vector3());
+  camera.lookAt(at);
+  camera.updateMatrixWorld(true);
+  const up = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), high = (v: T.Vector3) => v.clone().project(camera).y;
+  const top = high(at.clone().addScaledVector(up, (1 - card.center.y) * size.y)), bottom = high(at.clone().addScaledVector(up, -card.center.y * size.y));
+  expect(top).toBeGreaterThan(bottom);
+  expect(named).toHaveLength(1);
+  const read = named[0]!, middle = high(read.getWorldPosition(new T.Vector3()));
+  expect(middle).toBeGreaterThan(bottom);
+  expect(middle).toBeLessThan(top);
+  const by = lineBy(read, head, at.clone().sub(head).normalize())!;
+  // Its lower edge over their upper one, or its upper edge under their lower one.
+  if (by.up) expect(high(by.at)).toBeGreaterThanOrEqual(top); else expect(high(by.at)).toBeLessThanOrEqual(bottom);
+  f.dispose();
+  expect(named).toHaveLength(0);
+});
 
 const box = (x: number, y: number, z: number, w: number, h: number, d: number, kind = SOLID, yaw = 0) => Float32Array.from([x, y, z, w, h, d, yaw, kind]);
 const me = { x: 0, y: 0, z: 0, head: 1.6 };
@@ -104,7 +143,7 @@ it("shows one shape after the other, and never comes nearer than a metre and a h
   expect(seen.at(-1)).toBe(2);
   f.clear();
   expect(shapes.visible).toBe(false);
-  const drawn = f.group.children.filter((o) => o.visible), triangles = (ball as T.Mesh).geometry.getAttribute("position").count / 3;
+  const drawn = f.group.children.filter((o) => o.visible && o.name !== "nswp-reading-place"), triangles = (ball as T.Mesh).geometry.getAttribute("position").count / 3;
   expect(drawn).toHaveLength(2);
   expect(triangles).toBeLessThanOrEqual(500);
 });
@@ -183,3 +222,39 @@ it("in Bellwater the house has a free, flat place, and they stand 14 m in front 
   }
   for (const steps of house(x, z, Math.round((g.highest as number) * 100 + 6) / 100)) expect(await w.build("h", steps)).toMatchObject({ ok: true });
 }, 60_000);
+
+it("on the map the figure stays over its work, as a pin whose words can be read from any height", () => {
+  const f = new Figure(kit as never, "Claude", 0xff8ad8), ball = f.group.children[0]!, board = f.group.children[2]!;
+  f.ground = () => 12;
+  f.place(0, 1.6, 0);
+  for (const high of [60, 200]) {
+    const eye = new T.Vector3(0, high, high / 2);
+    f.speak("The hut stands.", { x: 20, z: 5 });
+    for (let i = 0; i < 400; i++) f.update(1 / 72, eye, true);
+    const away = ball.position.distanceTo(eye);
+    expect([ball.position.x, ball.position.z].map((v) => Math.round(v * 10) / 10)).toEqual([20.7, 5]);
+    expect(ball.position.y).toBeGreaterThan(12);
+    expect(ball.position.y).toBeLessThan(16);
+    expect((board.scale.x * 1.1) / away).toBeCloseTo(0.28, 2);
+    f.say("");
+    f.update(1 / 72, eye, true);
+    expect((board.scale.x * 1.1) / away).toBeCloseTo(0.11, 2);
+  }
+  // Straight above, its words stand up the picture from the piece and not on it.
+  const card = board.children.find((o) => o.visible) as T.Sprite;
+  f.rows(Float32Array.from(box(20, 13, 5, 5, 3, 4)));
+  f.update(1 / 72, new T.Vector3(20, 80, 5), true);
+  expect(-card.center.y * card.scale.y * board.scale.y).toBeGreaterThan(2);
+  // Down in the world it has its own size again, and stands on its light.
+  f.update(1 / 72, new T.Vector3(0, 13.6, 0));
+  expect([ball.scale.x, board.scale.x, card.center.y]).toEqual([1, 1, 0]);
+  // Its words can be read from across a clearing there too, and are no larger than they are when somebody stands beside it.
+  f.speak("Shall the door be wider?");
+  for (const metres of [2, 9, 30]) {
+    const eye = ball.position.clone();
+    eye.x -= metres;
+    f.place(ball.position.x, ball.position.y, ball.position.z);
+    f.update(1 / 72, eye);
+    expect(board.scale.x * 1.1).toBeCloseTo(Math.max(1.1, 0.32 * ball.position.distanceTo(eye)), 2);
+  }
+});

@@ -1,8 +1,13 @@
+import { landscapeWriter } from "./landscape-writer.js";
+import {isSlot} from "./tree-slots.js";
+import {specimenKey} from "./voxel/studio.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import {parseKey} from "./voxel/field.js";
+import type { Recipe } from "./voxel/recipe.js";
+import { touchedGround } from "./voxel/touched.js";
 import { drawnPond, untangle } from "./voxel/pond.js";
 import { fillPond, pondLevel } from "./pond-water.js";
 import type { RegionMaps } from "./region-stage.js";
@@ -16,7 +21,7 @@ import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
-import { Landscape, N, small, waterHeight } from "./landscape.js";
+import { Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
 import { waysKey } from "./own-bodies.js";
@@ -210,7 +215,11 @@ export class Blockout {
   /** In percent of a real plant. */
   plantScale=100;
   plantRadius=250;
+  plantDensity=150;
+  plantPictureRevision=0;
+  copyPlant?:import("./growth.js").Growth;
   forestFringe=25;
+  forestSow?: import("./sown.js").Sow;
   forestMix?: import("./voxel/studio.js").ForestMix;
   get plantBrush(){return this.tool==="plant"&&!this.pickPlant&&!this.selectedPlant;}
   private lastDab?: [number, number];
@@ -226,6 +235,8 @@ export class Blockout {
   riverMode:"channel"|"layer"|"rock"="channel";
   ribbonRadius=500;
   fallsStyle:"silk"|"torrent"|"braid"="braid";
+  formation:import("./voxel/studio.js").Formation={stone:"granite",rise:110,density:50,seed:1};
+  fallsStone?:import("./voxel/studio.js").StoneType;
   fallsRocks=65;
   fallsRate=100;
   fallsSeed=1;
@@ -241,6 +252,7 @@ export class Blockout {
     const mark=this.state.marks?.[this.lastRiver];
     if(!mark?.falls || this.riverMode==="rock")return;
     const f=mark.falls;
+    this.fallsStone=f.stone;
     this.fallsStyle=f.style??"braid";
     this.fallsRate=f.rate??100;
     this.fallsRocks=f.rocks??0;
@@ -249,7 +261,7 @@ export class Blockout {
   }
   private flowOptions(){
     return {...(this.riverMode==="layer"?{layer:true as const}:{}),style:this.fallsStyle,
-      rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
+      ...(landscapeWriter.open && this.fallsStone?{stone:this.fallsStone}:{}),rocks:this.fallsRocks,seed:this.fallsSeed,rate:this.fallsRate};
   }
   removeLayer(){
     const index=this.lastRiver;
@@ -262,6 +274,7 @@ export class Blockout {
     const s=structuredClone(this.state), mark=s.marks?.[this.lastRiver];
     if(!mark)return this.state;
     if(this.riverMode==="layer")mark.radius=this.ribbonRadius;
+    if(landscapeWriter.open && mark.falls)delete mark.falls.stone;
     mark.falls={...mark.falls,...this.flowOptions()};
     this.pickedRock=undefined;
     return layout(s,this.halfExtent,this.maxHeightM>24);
@@ -312,7 +325,7 @@ export class Blockout {
     if(found){this.chosenWater=found;this.oneWater=true;}
     return found;
   }
-  private get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
+  get rockMode(){return this.tool==="land"&&this.layer==="river"&&this.riverMode==="rock";}
   road:Road={surface:"asphalt",line:"Dashed",walk:0};
   /** The ground layer set the region brush paints, 1–3, or 0 to restore the world's own rules. */
   regionSet=1;
@@ -330,6 +343,12 @@ export class Blockout {
     this.road = {...mark.road};
     this.roadRadius = mark.radius;
     return true;
+  }
+  resumeRoad(index:number) {
+    const road=this.state.marks?.[index];
+    if(road?.kind!=="road")return;
+    this.pickedRoad=road;
+    this.roadRadius=road.radius;
   }
   clearRoad() {
     this.pickingRoad = false;
@@ -369,7 +388,7 @@ export class Blockout {
     const x=Math.round(at.x*1000)||0,z=Math.round(at.z*1000)||0;
     const prev=pts.at(-1);
     if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
-    const tall=m.facing && this.maxHeightM>24;
+    const tall=(m.facing||m.kind==="outcrop") && this.maxHeightM>24;
     const y=Math.max(tall?-128000:-8000,Math.min(tall?384000:24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96&&(this.roadActive||m.enclosed)){
@@ -381,7 +400,7 @@ export class Blockout {
       pts.splice(0,pts.length,...reduced);
     }
     if(pts.length>=96){this.traceError="Use a shorter stroke.";return;}
-    let h=0;
+    let h=m.kind==="outcrop"?y:0;
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
     if(m.kind==="pond"||m.kind==="river"){
       // A ribbon sits over the visible water or stone. It never excavates.
@@ -436,10 +455,10 @@ export class Blockout {
     this.surfacePaint=!!s.marks?.some(m=>m.facing);
     // A dragged boulder or a decorative stream doesn't change planting,
     // the coastal distance field or the mesh for the underlying lake.
-    const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"?m:null)??[]);
+    const detailsKey=JSON.stringify(s.marks?.map(m=>m.kind==="river"||m.kind==="outcrop"?m:null)??[]);
     this.detailsDirty ||= this.detailsKey!==detailsKey;
     this.detailsKey=detailsKey;
-    const marks=s.marks?.filter(m=>!m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
+    const marks=s.marks?.filter(m=>m.kind!=="outcrop" && !m.facing && !m.falls?.layer && m.kind!=="region").map(m=>m.falls?
       {...m,falls:{rate:m.falls.rate,style:m.falls.style}}:m);
     const key=JSON.stringify([this.halfExtent,s.ocean,s.sea,marks?.length?marks:null,s.plants,s.paint?.waterFX?.scatter,s.paint?.waterFX?.debris,s.paint?.water,...waysKey(s)]);
     if(this.marksKey===key)return;
@@ -501,11 +520,12 @@ export class Blockout {
   onSpawnPreview?: (spawn?:Spawn)=>void;
   private draftPlants?:Plant[];
   private plantGrid?:PlantGrid;
+  singlePlant=false;
   pickPlant=false;
   specimen?:number;
   get selectedPlant(){
     if (this.specimen === undefined) return;
-    return this.state.plants?.find(p=>p.form&&p.x*1048576+p.z===this.specimen);
+    return this.state.plants?.find(p=>p.form&&specimenKey(p)===this.specimen);
   }
   private plantChanged=false;
   private visiblePlants:Plant[]=[];
@@ -513,25 +533,21 @@ export class Blockout {
   private plantHeights=new Map<number,number>();
   private completeProbes=false;
   private supportsAllRoots=false;
-  private decisions:{p:Plant;accepted:boolean}[]=[];
-  private canLift(changed:Map<number,number>){
+  private decisions:Tried[]=[];
+  /**
+   * The places in `decisions` where the new ground answers differently: none, and all plants only move with it. Undefined where
+   * that alone doesn't say what stands, and everything has to be planted again.
+   */
+  private turned(changed:ReadonlyMap<number,number>):number[]|undefined{
     // A foundation can change density before a candidate reaches the
     // filter. Repeat scatter whenever its altitude gate could have changed.
-    if(!this.plan || !this.supportsAllRoots)return false;
+    if(!this.plan || !this.supportsAllRoots)return;
     for(const pad of padsFor(this.state.blocks))for(const key of changed.keys()){
       const x=Math.round(key/1048576);
-      if(padWeight(pad,x,key-x*1048576))return false;
+      if(padWeight(pad,x,key-x*1048576))return;
     }
-    const allow=plantFilter(this.plan,this.state,(x,z)=>{
-      const key=x*1048576+z;
-      const y=this.plantHeights.get(key);
-      if(y!==undefined)return y;
-      const value=this.terrain!(x,z);
-      if(this.plantHeights.size<probeLimit)this.plantHeights.set(key,value);
-      else this.completeProbes=false;
-      return value;
-    },(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
-    for(const {p,accepted} of this.decisions){
+    const allow=plantFilter(this.plan,this.state,this.rootGround,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM),turned:number[]=[];
+    for(const [i,{p,accepted}] of this.decisions.entries()){
       const key=p.x*1048576+p.z;
       if(!this.waterDirty && !changed.has(key)){
         if(small(p))continue;
@@ -541,25 +557,67 @@ export class Blockout {
       }
       // Re-evaluating a previously rejected root may read new probes.
       // The filter caches those too before the next edit.
-      if(accepted!==allow(p))return false;
+      if(accepted!==allow(p)){turned.push(i);continue;}
       if(!accepted)continue;
-      if(changed.has(key)&&!this.clear(p.x/1000,changed.get(key)!/1000,p.z/1000,small(p)?.25:2))return false;
+      if(changed.has(key)&&!this.clear(p.x/1000,changed.get(key)!/1000,p.z/1000,small(p)?.25:2))return;
     }
+    return turned;
+  }
+  /** The ground at a root, remembered for the next stroke. */
+  private readonly rootGround:Ground=(x,z)=>{
+    const key=x*1048576+z,y=this.plantHeights.get(key);
+    if(y!==undefined)return y;
+    const value=this.terrain!(x,z);
+    if(this.plantHeights.size<probeLimit)this.plantHeights.set(key,value);
+    else this.completeProbes=false;
+    return value;
+  };
+  private get handPlaced(){return this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];}
+  /** Takes out and puts in only the plants that the new ground turned, with their neighbours, and moves the others. False: plant all again. */
+  private swapPlants(turned:number[],changed:ReadonlyMap<number,number>){
+    const plan=this.plan!,clear=(x:number,y:number,z:number,h:number)=>this.clear(x,y,z,h);
+    const next=plan.replant(this.land??this.state,this.handPlaced,this.decisions,turned,plantFilter(plan,this.state,this.rootGround,clear,this.maxHeightM),this.rootGround);
+    if(!next)return false;
+    const old=this.visiblePlants,now=next.tried.filter(e=>e.accepted).map(e=>e.p),{gone,came}=next;
+    if(!this.planting.swap(old,now,gone,came,changed,this.rootGround,this.state.paint??original,clear,this.maxHeightM,2*this.halfExtent/1000))return false;
+    this.decisions=next.tried;
+    this.visiblePlants=now;
+    const crown=(p:Plant):[number,number,number]=>[p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55],trees=now.filter(p=>!small(p));
+    this.cladding.shade.recanopy([...gone,...came].filter(p=>!small(p)).map(crown),trees.map(crown));
+    if(plan.mulch([...gone,...came],trees,this.waterDirty)&&!this.waterDirty)this.bindLandscape();
     return true;
   }
   /** The next stroke plants everything afresh. */
   forgetPlants(){this.completeProbes=false;this.plantingDirty=true;}
-  refreshStroke(keys:string[],span:number){
-    if(!this.completeProbes || !this.terrain || this.plantingDirty || this.detailsDirty ||
-       this.halfExtent<=32000)return this.refreshPlants(true,false,keys);
+  private get knowsPlants(){return this.completeProbes && !!this.terrain && !this.plantingDirty && !this.detailsDirty && this.halfExtent>32000;}
+  /**
+   * The places near these chunks whose height the plants know, x and z in turn (mm): what a stroke there has to read again.
+   * `touched`: where the ground can have changed at all (voxel/touched.ts). The others keep the height they have.
+   */
+  plantPlaces(keys:string[],span:number,touched?:Touched):number[]{
+    return this.knowsPlants && this.state.motion?.ground!==false ? [...probesNear(this.plantHeights,keys,span,touched)].flatMap(([key,x,z])=>[x,z]) : [];
+  }
+  /**
+   * The world whose ground the plants stand on. Whoever has just refreshed them says so. Everything that refreshes them
+   * forgets it first, so that a landing or arriving land never leaves an older one standing here.
+   */
+  planted?:Recipe;
+  /** Where the ground can differ from the one the plants stand on. Undefined where nobody knows, and then all are read again. */
+  touchedBy(r:Recipe):Touched|undefined{return this.planted&&touchedGround(this.planted,r);}
+  /** `read`: heights somebody read beforehand in the new ground. What is missing there is read here. */
+  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched){
+    if(!this.knowsPlants)return this.refreshPlants(true,false,keys);
     const pack=this.waterDirty?this.plan?.refreshChannels(this.land??this.state):undefined;
     if(this.waterDirty && !pack)return this.refreshPlants(true,false,keys);
     // A surface edit cannot change a placement decision unless one of
     // its inputs changed. Include rejected candidates, pad and root probes.
-    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain);
-    const keep=(!this.waterDirty && !changed.size) || this.canLift(changed);
-    if(keep)pack?.();
-    if(keep && changed.size)this.planting.lift(changed);
+    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
+    const turned=!this.waterDirty && !changed.size ? [] : this.turned(changed), swapped=!!turned?.length && this.swapPlants(turned,changed);
+    const keep=swapped || turned?.length===0;
+    if(keep && !swapped){
+      pack?.();
+      if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
+    }
     this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
   }
   resettlePlants(bounds: readonly number[][]) {
@@ -608,6 +666,7 @@ export class Blockout {
     };
   }
   refreshPlants(terrainChanged=false,layoutOnly=false,keys?:string[],resettle=false,prepared?:RegionCover,maps?:RegionMaps,stroke?:"resettle"|"retain"){
+    this.planted=undefined;
     const detailsOnly=layoutOnly && !this.plantingDirty && !terrainChanged && !this.waterDirty;
     if(detailsOnly && !this.detailsDirty)return;
     this.plantingDirty=false;
@@ -653,7 +712,7 @@ export class Blockout {
       this.waterDirty=false;
     };
     if(stroke==="retain")return finishLandscape();
-    const manual=this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];
+    const manual=this.handPlaced;
     if(prepared){
       this.plan=prepared.plan;
       this.water.usePlan(this.plan);
@@ -666,10 +725,10 @@ export class Blockout {
     this.decisions=[];
     this.supportsAllRoots=false;
     const filter=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
-    const allow=(p:Plant)=>{
+    const allow=(p:Plant,at?:number)=>{
       const accepted=filter(p);
       if(this.decisions.length>=probeLimit)this.completeProbes=false;
-      if(this.completeProbes)this.decisions.push({p,accepted});
+      if(this.completeProbes)this.decisions.push({p,accepted,at});
       return accepted;
     };
     const land=this.land??this.state;
@@ -713,16 +772,20 @@ export class Blockout {
         if(d<=Math.max(350,(small(p)?6:17)*(p.scale??100))&&d<score){score=d;match=p;}
       }
       if(!match){this.traceError="Tap a plant at its base.";return;}
-      if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight unique plants already. Rejoin one to its species first.";return;}
+      if(!match.form&&list.filter(p=>p.form).length>=specimenLimit){this.traceError="Eight plants have individual shapes. Choose one and use the group shape to free space.";return;}
       const i=list.findIndex(p=>p.x===match!.x&&p.z===match!.z);
-      this.specimen=match.x*1048576+match.z;
+      this.specimen=specimenKey(match);
       list[i<0?list.length:i]={...match,...(i<0?{detached:true as const}:{}),form:{...design(match,this.state.paint?.garden)}};
       this.seed=match.kind;
       this.plantChanged=true;
       return;
     }
-    if(this.selectedPlant)return;
-    const r=this.plantRadius;
+    if(this.selectedPlant || this.singlePlant&&this.plantChanged)return;
+    if(this.singlePlant && list.filter(p=>p.form).length>=specimenLimit){
+      this.traceError="Eight plants have individual shapes. Choose one and use the group shape to free space.";
+      return;
+    }
+    const r=this.singlePlant?0:this.plantRadius;
     if (this.lastDab && (x-this.lastDab[0])**2+(z-this.lastDab[1])**2 < Math.min(r*.3,350)**2) return;
     this.lastDab=[x,z];
     if(kind==="erase"){
@@ -731,7 +794,7 @@ export class Blockout {
       this.draftPlants=kept;
     } else {
       const grass=isLow(kind);
-      const scale=realScale(kind,this.plantScale), gap=10*flora[kind].spacing*scale, regional=grass?MAX_GRASS:MAX_TREES;
+      const scale=realScale(kind,this.plantScale), gap=10*flora[kind].spacing*scale*(250-this.plantDensity)/100, regional=grass?MAX_GRASS:MAX_TREES;
       const limit=this.halfExtent===320000?(grass?largeLimits.grass:largeLimits.trees):regional;
       if (this.plantGrid?.plants !== list || this.plantGrid.gap !== gap || this.plantGrid.grass !== grass)
         this.plantGrid = new PlantGrid(list,gap,grass);
@@ -756,6 +819,10 @@ export class Blockout {
         if(!Number.isFinite(ground)||ground<waterHeight(this.plan,u,v)-30||
           ground/1000+h>ceiling(scale,this.maxHeightM)||!this.clear(u/1000,ground/1000,v/1000,h))continue;
         const plant = {kind,x:u,z:v,...(scale!==100?{scale}:{})};
+        if(this.singlePlant){
+          this.specimen=u*1048576+v;
+          Object.assign(plant,{form:{...(this.copyPlant??this.state.paint?.garden?.[kind]),...(kind==="oak"||isSlot(kind)?{fixed:1}:{})}});
+        }
         grid.add(plant);
         list.push(plant);
         left--;
@@ -972,9 +1039,12 @@ export class Blockout {
     return {key,install};
   }
   apply(s: Studio, region=false, prepared?:RegionCover, structures?:RegionMaps["structures"]) {
-    if(JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
+    if(this.state.paint?.season!==s.paint?.season||JSON.stringify(this.state.paint?.garden)!==JSON.stringify(s.paint?.garden))this.plantingDirty=true;
     if(JSON.stringify(this.state.paint?.grass)!==JSON.stringify(s.paint?.grass))this.plantingDirty=true;
-    if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants))this.atmosphere.invalidate();
+    if(this.state.plants!==s.plants&&JSON.stringify(this.state.plants)!==JSON.stringify(s.plants)){
+      this.planting.setOffsets(s.plants);
+      this.atmosphere.invalidate();
+    }
     this.land = undefined;
     this.state = s;
     if(!region){
@@ -1587,9 +1657,15 @@ export class Blockout {
     }
     return hit;
   }
+  /** Whether this ray, in the map's own metres, meets a dot of the chosen room. */
+  onDot(ray: THREE.Ray) {
+    return this.tool === "select" && this.handles.mesh.visible && this.handles.meets(ray);
+  }
   begin(at: THREE.Vector3) {
     if(this.rockMode){
-      const rock=this.pickedRock=this.water.crags.pick(at);
+      const hit=this.water.crags.pick(at);
+      // Painted outcrops share the river mesh, but edits address river recipes only.
+      const rock=this.pickedRock=hit && this.waterMarks[hit.mark]?.falls ? hit : undefined;
       this.pick=null;
       this.highlight();
       if(!rock)return false;
@@ -1636,8 +1712,9 @@ export class Blockout {
     }
     if(this.tool==="land"){
       this.samples=[];this.heights=[];
-      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
+      this.draftMark={kind:this.layer,...(this.layer==="road"?{road:{...this.road}}:{}),radius:this.radius,points:[],...(["pond","river"].includes(this.layer)?{natural:true as const,depth:this.waterDepth}:{}),...(this.layer==="forest"?{fringe:this.forestFringe,scale:this.plantScale,...(this.forestSow?{sow:structuredClone(this.forestSow)}:{real:true as const,...(this.forestMix?{mix:[...this.forestMix]}:{})})}:{}),...(this.layer==="region"?{set:this.regionSet,softness:this.regionSoftness}:{})};
       if(this.layer==="pond"&&this.enclosePond)this.draftMark.enclosed=true;
+      if(this.layer==="outcrop")this.draftMark.formation={...this.formation};
       if(this.layer==="river")this.draftMark.falls=this.flowOptions();
       if(this.facingAt && surfaces3D.some(k=>k===this.layer)){
         this.draftMark.facing=[];
@@ -2197,6 +2274,7 @@ export class Blockout {
     if(plants){
       if(!this.plantChanged)return this.state;
       if(this.pickPlant)this.pickPlant=false;
+      this.singlePlant=false;this.copyPlant=undefined;
       s.plants=plants;
       return layout(s,this.halfExtent,this.maxHeightM>24);
     }
@@ -2231,17 +2309,22 @@ export const probeLimit=2*(5*largeLimits.trees+largeLimits.grass);
 
 // Dirty voxel keys use signed chunk coordinates. Check neighbouring
 // columns too for boundary interpolation and probes at the outer edge.
-function refreshGroundProbes(heights:Map<number,number>,keys:string[],span:number,sample:Ground){
+type Touched=(x:number,z:number)=>boolean;
+function* probesNear(heights:ReadonlyMap<number,number>,keys:string[],span:number,touched?:Touched):Generator<[key:number,x:number,z:number,height:number]>{
   const columns=new Set<number>();
   for(const key of keys){
     const {cx,cz}=parseKey(key);
     for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++)columns.add(i*1048576+j);
   }
-  const changed=new Map<number,number>();
   for(const [key,height] of heights){
     const x=Math.round(key/1048576),z=key-x*1048576;
-    if(!columns.has(Math.floor(x/span)*1048576+Math.floor(z/span)))continue;
-    const next=sample(x,z)??0;
+    if(columns.has(Math.floor(x/span)*1048576+Math.floor(z/span)) && (!touched || touched(x,z)))yield [key,x,z,height];
+  }
+}
+function refreshGroundProbes(heights:Map<number,number>,keys:string[],span:number,sample:Ground,read?:ReadonlyMap<number,number>,touched?:Touched){
+  const changed=new Map<number,number>();
+  for(const [key,x,z,height] of probesNear(heights,keys,span,touched)){
+    const next=read?.get(key)??sample(x,z)??0;
     if(!Object.is(next,height)){changed.set(key,next);heights.set(key,next);}
   }
   return changed;

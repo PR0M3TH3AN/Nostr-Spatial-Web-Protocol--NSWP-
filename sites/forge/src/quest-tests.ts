@@ -26,7 +26,7 @@ export const answerMs = 60_000;
 
 export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arrive()) {
   const c = kit.controls;
-  let waiting: Walk | undefined, whole: number | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
+  let waiting: Walk | undefined, whole: number | undefined, over: number | undefined, since = 0, still = 0, held = 0, told = 0, last = 0;
   let phase: "" | "opening" | "wait" | "fit" | "near" | "on" | "asked" | "done" = "", figures = new StrokeFigures(f.strokeClock), guide = new SculptGuide(figures, (text) => c.say(text)), answer: { felt: Felt | null } = { felt: null }, lines: string[] = [], menuLine = "", load: HeadsetLoad | undefined;
   /** Lantern Tarn, then the crowded map. `first`: what the small brush came to on Lantern Tarn. */
   let stage = tarn, placed = false, first: Group | undefined;
@@ -296,7 +296,13 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       // Not `settled()`: the editor is not ready while a line is drawn, nor while its ground is finished.
       // An open menu stops the clock of the hints, not the test.
       if (kit.editingBlocked?.()) return guide.rest(now);
-      if (guide.update({ now, drawing: f.busyDrawing, radiusM: f.radiusM })) return done();
+      if (guide.update({ now, drawing: f.busyDrawing, radiusM: f.radiusM })) {
+        // The last line can be seen before it is written down, and until then no other map opens.
+        over ??= now;
+        if (f.ready || now - over > 10000) return done();
+        return;
+      }
+      over = undefined;
       if (guide.step === "between") {
         // First the finished ground of the last line, then the next view, and a second for it to stand still.
         if (whole === undefined) { if (f.ready && guide.landed(now)) { whole = now; placed = false; f.toggleView(true); } }

@@ -1,11 +1,12 @@
+import { begunAt, dayName, drawnFrom, type From } from "./day-names.js";
 import { cleanFileName, fitsInSave, isHex64 } from "@nswp/core";
 import { UNREACHED, UNREAD } from "./streamed.js";
 import { keepsNames, MADE_BYTES, MADE_FORMAT, madeOf, worldText, type Made, type Table } from "./lasting-table.js";
 import { DEFAULTS, newerWords, normalize, stateRoot, type Recipe } from "./voxel/recipe.js";
 import { contains, isStrip, knots, rail, worldPoint } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
-import { sculptBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
-export { checkBudget, MAX_BYTES, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, sculptBudget, sculptWork } from "./voxel/sculpt-budget.js";
+import { readBudget, MAX_BYTES } from "./voxel/sculpt-budget.js";
+export { checkBudget, countWork, MAX_BYTES, READ_BUDGET, SCULPT_BUDGET, SCULPT_LIMIT, strokeWork, sculptBudget, sculptWork } from "./voxel/sculpt-budget.js";
 
 export const indexSlot = "forge-library-v1";
 export const id = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
@@ -74,9 +75,9 @@ export function checked(input: unknown): Recipe {
   const r = normalize(input);
   if (r.studio?.backdrop) {
     if (r.studio.backdrop.source.boundsMm[3]>32000) throw Error("Choose a 64 m world for the miniature skybox.");
-    sculptBudget(r.studio.backdrop.source);
+    readBudget(r.studio.backdrop.source);
   }
-  sculptBudget(r);
+  readBudget(r);
   return r;
 }
 export async function verify(info: Revision, input: unknown): Promise<Document> {
@@ -210,13 +211,29 @@ export const behindWords = (n: number) => n === 1 ? "1 world isn't in your accou
   : n + " worlds aren't in your account yet. Only in this browser. Clearing its site data deletes them.";
 /** So many days a world deleted from the account can be brought back. */
 export const BACK_DAYS = 30;
+/** Asked once more, because versions came in that the first question didn't name. */
+export const deleteAgain = (name: string) => name + " was changed on another device since you asked. Delete it anyway?";
+/** A deletion that didn't hold. `saving`: it was another device's, and this one saved. */
+export const undoneWords = (name: string, how: "during" | "after" | "saving") =>
+  how === "during" ? name + " was changed on another device while it was being deleted, so it's still here."
+    : how === "after" ? name + " was changed on another device after you deleted it, so it's back."
+      : name + " was deleted on another device while you were saving it here, so it's still here.";
+/** What stands under My Worlds: how much the account has, and what this device has besides. */
+export const countWords = (there: number, here: number) =>
+  (there ? there + (there === 1 ? " version" : " versions") + " in your account" : "Nothing in your account yet") + (here ? " · " + here + " only on this device" : "");
+/** A save that waited, and its world was deleted meanwhile. */
+export const sinceWords = (name: string, elsewhere = false) => (elsewhere ? name + " was deleted on another device." : "You've deleted " + name + " since.") + " Bring it back?";
+/** A save brought a deleted world back, with `versions` older ones. */
+export const backWords = (name: string, versions: number) =>
+  "You deleted " + name + " on another device. This save brought it back" + (versions ? ", with " + versions + " earlier version" + (versions === 1 ? "" : "s") : "") + ".";
 /** What the owner is asked. `door`: the name of its public door, null for none, undefined when that isn't known. */
-export function deleteQuestion(name: string, versions: number, inAccount: boolean, door?: string | null) {
-  const what = "Delete " + name + (versions > 1 ? " and its " + versions + " versions" : "") + "? It leaves My Worlds";
-  if (!inAccount) return what + " on this device. You can bring it back from Deleted worlds.";
-  return what + " on all your devices. You can bring it back from Deleted worlds for " + BACK_DAYS + " days." +
+export function deleteQuestion(name: string, inAccount: boolean, door?: string | null, open = false) {
+  const what = "Delete " + name + "?";
+  // Never in the account: nothing but this browser has it.
+  if (!inAccount) return what + " It's only on this device. You can bring it back from Deleted worlds, as long as this browser keeps its data." + (open ? " " + name + " is still public. Take it down too?" : "");
+  return what + " It leaves My Worlds on all your devices. You can bring it back for " + BACK_DAYS + " days." +
     (door ? " Its public door “" + door + "” stays open to visitors." : door === null ? "" : " If it has a public door, that stays open.") +
-    " Copies stay on your relays, and anything you published stays public.";
+    (open ? " " + name + " is still public. Take it down too?" : "");
 }
 export function living(rows: Entry[], marks: Mark[]): Entry[] {
   const gone = new Set(deleted(rows, marks).map((m) => m.world));
@@ -240,6 +257,10 @@ export function merge(...sets: Entry[][]): Entry[] {
   return [...seen.values()].sort((a, b) => b.date - a.date || a.root.localeCompare(b.root));
 }
 
+/** The flat ground the Forge begins with, and nothing done to it. */
+export const untouched = (r: Recipe) => !r.studio && !r.edits.length && r.terrain.heightMm === 0 && r.seed === 1;
+/** The day of a drawing that is opened again, if one was written down for just this state of it: strokes, a heightmap or a sky. The empty map is a new beginning. */
+export const begunBefore = (store: { getItem(key: string): string | null }, prefix: string, root: string | null, r: Recipe) => root && !untouched(r) ? begunAt(store.getItem(prefix + "begun"), root) : undefined;
 export class Library {
   constructor(
     private store: Pick<Storage, "getItem" | "setItem"> | typeof import("./device.js").device,
@@ -281,15 +302,17 @@ export class Library {
   put(info: Entry, recipe?: Recipe, last=false, made?: Made) {
     const row = metadata(info), withIt = (now: Shelf) => {
       let rows = merge(now.rows, [row]);
-      // Full: the oldest versions of deleted worlds make room.
+      // Full: the oldest versions of deleted worlds make room, those that are nowhere else last of all. Nothing of a world that lives does.
       if (rows.length > 512) {
-        const kept = living(rows, now.marks), gone = rows.filter((r) => !kept.includes(r));
+        const kept = living(rows, now.marks), gone = rows.filter((r) => !kept.includes(r)).sort((a, b) => Number(!!a.event) - Number(!!b.event));
         rows = merge(kept, gone.slice(0, Math.max(0, 512 - kept.length)));
       }
       if (rows.length > 512) throw Error("Library full. Existing saves preserved.");
       return writeList(rows, now.marks);
     };
     const key = this.prefix + "library", list = withIt(this.shelf()), own = made?.world === info.world ? made : undefined, text = recipe && worldText(recipe, own), at = own ? this.own(info) : this.prefix + info.root, stands = (now: string | null) => (own ? keepsNames(now, text!) : text!), end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
+    // It has an entry with a name from now on.
+    if (begunAt(this.store.getItem(this.prefix + "begun"), info.root)) end.push([this.prefix + "begun", ""]);
     // As it stands on the device at that moment: see `relist`.
     if ("write" in this.store) return this.store.write(this.prefix, [...(text ? [[at, stands] as [string, (now: string | null) => string]] : []), [key, (now) => withIt(readShelf(now))], ...end]);
     for (const [k, v] of [...(text ? [[at, stands(this.store.getItem(at))]] : []), [key, list], ...end]) this.store.setItem(k!, v!);
@@ -308,23 +331,54 @@ export class Library {
     return "body" in this.store?this.store.body(key):this.store.getItem(key);
   }
   // Keep an unnamed autosave reachable before the next drawing moves the last pointer.
-  async recoverDraft(current?:string|null) {
+  /**
+   * A drawing that nobody saved gets its place in the list. Bare ground doesn't, as an address or a sample makes it: nobody built it.
+   * One that goes on from a saved world on this list comes back under that world's name, as a version that was never sent: that one
+   * is returned. Where that world or its version is gone, or can't be read, the drawing is a world of its own. `table`: the names
+   * for one that goes on from a version with names (`tableFrom` in stream-open.ts). Without them it is a world of its own, too.
+   */
+  async recoverDraft(current?:string|null, table?:(before:Document,drawing:Recipe,knew?:From["knew"])=>Promise<Made|undefined>): Promise<Entry | undefined> {
     const root=this.store.getItem(this.prefix+"last");
-    if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root))return;
+    if(!root || root===current || !isHex64(root) || this.list().some(r=>r.root===root) || this.openedLast())return;
     const text=await this.body(this.prefix+root);
     if(!text)return;
     const recipe=checked(JSON.parse(text));
     if(await stateRoot(recipe)!==root) throw Error("Draft does not match its hash.");
-    if(!recipe.studio && !recipe.edits.length && recipe.terrain.heightMm===0 && recipe.seed===1)return;
-    if(!this.list().some(r=>r.root===root))await this.put({world:id(),root,name:"Recovered draft",date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
+    if(untouched(recipe) || (!recipe.edits.length && !recipe.studio && !begunAt(this.store.getItem(this.prefix+"begun"),root)))return;
+    const day=this.store.getItem(this.prefix+"begun"),from=drawnFrom(day,root),before=from&&living(this.list(),this.marks()).find(r=>r.world===from.world&&r.root===from.root);
+    // Read whole. The drawing itself was written down without a table of names, and would drop the one there is.
+    const kept=before&&await this.get(before).then(d=>d&&!d.lacks?d:undefined,()=>undefined),made=kept?.made&&await table?.(kept,recipe,from!.knew).catch(()=>undefined);
+    const whole=!!kept&&(made?made.world===before!.world:!kept.made&&!from!.knew);
+    if(this.list().some(r=>r.root===root))return;
+    if(from&&before&&whole){
+      const row:Entry={world:before.world,root,name:before.name,date:Math.max(from.at,before.date+1),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:from.parent};
+      await (made ? this.put(row,recipe,false,made) : this.put(row));
+      return row;
+    }
+    await this.put({world:id(),root,name:dayName(begunAt(day,root)??Date.now(),(name)=>this.list().some(r=>r.name===name)),date:Date.now(),thumb:thumbnail([],recipe),seed:recipe.seed,count:recipe.edits.length,parent:null});
   }
-  async get(info: Entry) {
+  /** The version that was open last with edits beside it, where nobody drew on it since: what is kept as the last drawing is both together, and in no list. */
+  openedLast(): Entry | undefined {
+    const root = this.store.getItem(this.prefix + "last"), from = root ? drawnFrom(this.store.getItem(this.prefix + "begun"), root) : undefined;
+    return from?.opened ? this.list().find((r) => r.world === from.world && r.root === from.root) : undefined;
+  }
+  private async found(info: Pick<Entry, "world" | "root">) {
     let closed: unknown;
     // Its own place first. That may fail while the content is here all the same, under its hash.
     const at = async (key: string) => { try { return await this.body(key); } catch (e) { closed ??= e; } };
     const own = await at(this.own(info)), text = own ?? (await at(this.prefix + info.root));
     // Nothing is only said where everything was read.
-    if (!text) { if (closed) throw closed; return null; }
+    if (!text && closed) throw closed;
+    return { own, text };
+  }
+  /** What stands here for a version, read but not checked against its hash: that takes twenty times as long. Null: nothing, or not whole. */
+  async peek(info: Pick<Entry, "world" | "root">): Promise<unknown> {
+    const { text } = await this.found(info);
+    try { return JSON.parse(text ?? "null"); } catch { return null; }
+  }
+  async get(info: Entry) {
+    const { own, text } = await this.found(info);
+    if (!text) return null;
     const doc = await verifyMade(info, JSON.parse(text));
     if (own === undefined && !doc.made && !doc.lacks) return { ...doc, lacks: UNREAD };
     // The table here is damaged. The account's may not be.

@@ -21,6 +21,8 @@ export interface Environment {
   group: THREE.Group;
   /** Call each frame with seconds since the start. Pass 0 always to keep it still. */
   update(t: number): void;
+  /** With `horizonLater`: makes the skyline now, in steps, awaiting `turn` between them. Nothing otherwise, or again. */
+  raiseHorizon(turn: () => Promise<void>): Promise<void>;
 }
 
 export interface EnvironmentOptions {
@@ -38,6 +40,8 @@ export interface EnvironmentOptions {
    * world growing) can take an eye past it, or a tower's back would show as a hole.
    */
   seenFrom?: { radius: number; low?: number; high: number };
+  /** The skyline stands empty until `raiseHorizon` makes it: for a world built behind the stars of an arrival. */
+  horizonLater?: boolean;
   /** Draw dust drifting in the air near the middle. Default true. */
   dust?: boolean;
   /** Draw the constellations that come and go among the stars. Default true. */
@@ -500,6 +504,21 @@ function skylineShapes(): SkylineShapes {
  * InstancedMesh of it did), and everything else copied. Every shape has the same attributes, and none is indexed.
  */
 export function bakePlaced(parts: { geometry: THREE.BufferGeometry; at: THREE.Matrix4[] }[]): THREE.BufferGeometry {
+  return whole(placing(parts));
+}
+
+/** A piece of work with places to stop at: done whole here, or with a pause at each (`raiseHorizon`). */
+type Steps<T> = Generator<undefined, T, undefined>;
+const whole = <T>(steps: Steps<T>): T => {
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+};
+/** How many copies of a shape are placed between two such stops. */
+const PLACED_A_STEP = 12;
+
+function* placing(parts: { geometry: THREE.BufferGeometry; at: THREE.Matrix4[] }[]): Steps<THREE.BufferGeometry> {
   const names = Object.keys(parts[0]!.geometry.attributes);
   let count = 0;
   for (const { geometry, at } of parts) count += geometry.attributes.position!.count * at.length;
@@ -513,6 +532,7 @@ export function bakePlaced(parts: { geometry: THREE.BufferGeometry; at: THREE.Ma
   const v = new THREE.Vector3();
   const turn = new THREE.Matrix3();
   let base = 0;
+  let placed = 0;
   for (const { geometry, at } of parts) {
     const n = geometry.attributes.position!.count;
     for (const m of at) {
@@ -531,6 +551,7 @@ export function bakePlaced(parts: { geometry: THREE.BufferGeometry; at: THREE.Ma
         } else to.set(from.array as Float32Array, base * size);
       }
       base += n;
+      if (++placed % PLACED_A_STEP === 0) yield;
     }
   }
   out.computeBoundingSphere();
@@ -582,8 +603,13 @@ export function withoutUnseen(geometry: THREE.BufferGeometry, radius: number, lo
  * `createEnvironment` leaves out what nobody sees (`withoutUnseen`). Exported for tests.
  */
 export function bakeSkyline(clear: number, seed: number): THREE.BufferGeometry {
+  return whole(skylineSteps(clear, seed));
+}
+
+function* skylineSteps(clear: number, seed: number): Steps<THREE.BufferGeometry> {
   const rand = seeded(20261117 + seed);
   const shapes = skylineShapes();
+  yield;
   const each = shapes.towers.map(() => [] as THREE.Matrix4[]);
   const snap = (n: number) => Math.round(n / 2) * 2;
   const up = new THREE.Vector3(0, 1, 0);
@@ -612,8 +638,7 @@ export function bakeSkyline(clear: number, seed: number): THREE.BufferGeometry {
   }
   // Every tower and arch in one shape, one draw: they share the alloy and never move, so five draws an eye were
   // four more than the skyline needs (docs/backlog/quest-performance-kit.md, item 3).
-  const baked = bakePlaced([...shapes.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k]! })), { geometry: shapes.arch.geometry(), at: archAt }]);
-  return baked;
+  return yield* placing([...shapes.towers.map((shape, k) => ({ geometry: shape.geometry(), at: each[k]! })), { geometry: shapes.arch.geometry(), at: archAt }]);
 }
 
 export function createEnvironment(accent: THREE.ColorRepresentation, opts: EnvironmentOptions = {}): Environment {
@@ -639,14 +664,23 @@ export function createEnvironment(accent: THREE.ColorRepresentation, opts: Envir
   // The skyline: low buildings well back from the middle, tall ones far off,
   // and a few great arches beyond them. A skyline to stand in front of, not
   // walls to stand between.
+  let horizon: Steps<void> | null = null;
   if (opts.skyline !== false) {
     const alloy = createAlloy(glow, { ground, gloss: 0.6, speed: 0.25, reach: 5 });
     ticking.push(alloy);
-    const baked = bakeSkyline(clear, seed);
+    const skyline = new THREE.Mesh(new THREE.BufferGeometry(), alloy);
     // Only what a visitor could ever see, where the world says where that is: each tower's back, far sides and
     // underneath were drawn into nothing by the graphics card on every frame (the Grove, 2026-12-16).
-    if (opts.seenFrom) withoutUnseen(baked, opts.seenFrom.radius, opts.seenFrom.low ?? 0, opts.seenFrom.high);
-    const skyline = new THREE.Mesh(baked, alloy);
+    const seenFrom = opts.seenFrom;
+    horizon = (function* () {
+      const baked = yield* skylineSteps(clear, seed);
+      if (seenFrom) {
+        yield;
+        withoutUnseen(baked, seenFrom.radius, seenFrom.low ?? 0, seenFrom.high);
+      }
+      skyline.geometry = baked;
+    })();
+    if (!opts.horizonLater) whole(horizon);
     skyline.name = "skyline";
     skyline.frustumCulled = false; // it rings the whole horizon
     // 85 to 300 m out, never in reach: not a thing to point at or stand on. As one shape round the whole place, a ray
@@ -711,6 +745,9 @@ export function createEnvironment(accent: THREE.ColorRepresentation, opts: Envir
     group,
     update(t) {
       for (const m of ticking) m.uniforms.uTime!.value = t;
+    },
+    async raiseHorizon(turn) {
+      while (horizon && !horizon.next().done) await turn();
     },
   };
 }

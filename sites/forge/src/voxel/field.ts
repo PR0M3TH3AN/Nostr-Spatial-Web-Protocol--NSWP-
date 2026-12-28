@@ -1,3 +1,4 @@
+import {skinDelta} from "./skin.js";
 import { footprint } from "./pond.js";
 import { overPool } from "./mouths.js";
 /**
@@ -57,10 +58,43 @@ function nodeTable(){
 }
 let nodeCache:ReturnType<typeof nodeTable>|undefined;
 
+// Every stroke sends the helpers a new copy of the whole world. A large stroke with the same text is the same layer, and what
+// that layer alone adds at a place never changes, whatever comes before or after it. So it is remembered by layer and place;
+// what all of them do together is still added up from the list of the very world that is asked about.
+const byText=new Map<string,Layer>(), placesOf=new Map<number,Map<string,readonly [number,number]>>();
+/** So many places at most, all layers together, and so many layers beside those of the world at hand, for Undo and the stroke in hand. */
+const PLACES=65536, SPARE=8;
+/** `worked`: how often it was worked out what one layer adds at one place. `places`, `layers`: what is remembered now. */
+export const lifting={worked:0, places:0, get layers(){return byText.size;}};
+export function forgetLifts() { byText.clear();placesOf.clear();lifting.places=0; }
+/** These layers are the world at hand. The least recently used of the others go, with their places. */
+function handy(data:Layer[]) {
+  for(const l of data){byText.delete(l.text);byText.set(l.text,l);}
+  atHand=data.length;
+  letGo(SPARE);
+  return data;
+}
+let atHand=0;
+function letGo(spare:number) {
+  for(const [text,l] of byText){
+    if(byText.size<=atHand+spare)break;
+    byText.delete(text);
+    lifting.places-=placesOf.get(l.tag)?.size??0;
+    placesOf.delete(l.tag);
+  }
+}
+
+/** No column of this stroke adds or takes more than this (mm). `columnFrom` says how much it is; its noise never passes 1. */
+export function mostAdded(s:Stroke):number {
+  const p=s.profile!;
+  if(s.flow || p.form)return Infinity;
+  if(s.op==="smooth" || p.curve==="level")return 1;
+  return Math.ceil(p.height*(1+p.noise/100)*(s.op==="erode" ? s.strength!/2 : 1))+1;
+}
 // All pitches divide the district stride, preserving nodes at a four-way
 // corner. Fine meshes, picking and distant shading share the reconstruction.
 // Only the procedural seed and district are needed to project a stroke.
-function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke) {
+function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke,text:string) {
   const step=s.profile!.pitchMm!, b=strokeBox(s);
   if(++nextLayer>0xffffffff){nodeCache=undefined;nextLayer=1;}
   const tag=nextLayer;
@@ -98,9 +132,12 @@ function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke
     const d=node(i,j+1)*(step-u)+node(i+1,j+1)*u;
     return Math.round((a*(step-v)+d*v)/(step*step));
   }
-  function range(x:number,z:number,X:number,Z:number) {
+  function range(x:number,z:number,X:number,Z:number):readonly [number,number] {
     if (x>X || z>Z || x>b[3] || X<b[0] || z>b[5] || Z<b[2]) return [0,0];
     x=Math.max(x,b[0]);z=Math.max(z,b[2]);X=Math.min(X,b[3]);Z=Math.min(Z,b[5]);
+    const place=x+","+z+","+X+","+Z, known=placesOf.get(tag)?.get(place);
+    if(known)return known;
+    lifting.worked++;
     let min=Infinity,max=-Infinity;
     // A bilinear patch attains its extrema on the clipped corners.
     for(let j=z;;j=Math.min(Z,(Math.floor(j/step)+1)*step)){
@@ -111,9 +148,14 @@ function latticeLayer(context:Pick<Recipe,"seed"|"district"|"boundsMm">,s:Stroke
       }
       if(j>=Z)break;
     }
-    return [min,max];
+    if(lifting.places>=PLACES){placesOf.clear();lifting.places=0;}
+    let mine=placesOf.get(tag);
+    if(!mine)placesOf.set(tag,mine=new Map());
+    const answer=[min,max] as const;
+    mine.set(place,answer);lifting.places++;
+    return answer;
   }
-  return {s,b,sample,range};
+  return {s,b,tag,text,sample,range,most:mostAdded(s)};
 }
 type Layer = ReturnType<typeof latticeLayer>;
 const lattices=new WeakMap<Stroke,{seed:number;dx:number;dz:number;half:number;layer:Layer}>();
@@ -121,7 +163,11 @@ function layer(r:Recipe,s:Stroke) {
   const seed=r.seed,dx=r.district?.[0]??0,dz=r.district?.[1]??0,half=r.boundsMm[3];
   const saved=lattices.get(s);
   if(saved && saved.seed===seed && saved.dx===dx && saved.dz===dz && saved.half===half) return saved.layer;
-  const next=latticeLayer({seed,district:r.district,boundsMm:r.boundsMm},s);
+  const text=JSON.stringify([seed,dx,dz,r.boundsMm,s]);
+  let next=byText.get(text);
+  // A copy of the stroke: the one in hand may still grow.
+  if(!next)byText.set(text,next=latticeLayer({seed,district:r.district,boundsMm:r.boundsMm},JSON.parse(text)[4] as Stroke,text));
+  letGo(8*SPARE);
   lattices.set(s,{seed,dx,dz,half,layer:next});
   return next;
 }
@@ -154,10 +200,20 @@ function columnIndex<T extends {b:number[]}>(entries:T[],initial:number) {
 }
 
 const layers=new WeakMap<Recipe,{length:number;last?:Stroke;data:Layer[]}>();
+// A stroke in hand makes a new recipe for each of its pictures. With the same broad strokes over the same ground the list
+// stays the same one, and with it everything that was worked out for it.
+let latest:{terrain:Recipe["terrain"];seed:number;district:Recipe["district"];bounds:string;data:Layer[]}|undefined;
+function sameLayers(r:Recipe,data:Layer[]) {
+  const bounds=String(r.boundsMm);
+  if(latest && latest.terrain===r.terrain && latest.seed===r.seed && latest.district===r.district && latest.bounds===bounds &&
+     latest.data.length===data.length && data.every((l,i)=>l===latest!.data[i]))return latest.data;
+  latest={terrain:r.terrain,seed:r.seed,district:r.district,bounds,data};
+  return data;
+}
 function landscape(r:Recipe) {
   const saved=layers.get(r),length=r.edits.length,last=r.edits[length-1];
   if(saved && saved.length===length && saved.last===last)return saved.data;
-  const data=r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s));
+  const data=handy(sameLayers(r,r.edits.filter(s=>s.profile?.pitchMm).map(s=>layer(r,s))));
   layers.set(r,{length,last,data});
   return data;
 }
@@ -178,17 +234,28 @@ function baseReach(r:Recipe) {
 function clipHeight(r:Recipe,height:number) {
   return Math.max(r.boundsMm[1]+250,Math.min(r.boundsMm[4]-250,height));
 }
+// What the broad strokes add at the column asked for last. Every older stroke over it asks for the same column, and one
+// list of layers belongs to one recipe, so the list itself says whether the answer still holds.
+const risen:{all?:Layer[];x:number;z:number;rises:number[];lifts:number[]}={x:0,z:0,rises:[],lifts:[]};
 // Fine operations retain their original frame. Moving the ground a second
 // time moves the previous detail (including caves) by the same local amount.
 export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
   if (r.boundsMm[1]!==-128000) return 0;
-  const all=layersAt(r,x,z);
-  if(!all.length || all[all.length-1].s.id<=s.id)return 0;
-  let before=0,after=0;
-  for(const l of all) {
-    if(l.s.id>s.id)after+=l.sample(x,z);
-    else before+=l.sample(x,z);
+  const all=layersAt(r,x,z),n=all.length;
+  if(!n || all[n-1]!.s.id<=s.id)return 0;
+  if(risen.all!==all || risen.x!==x || risen.z!==z){
+    risen.all=all;risen.x=x;risen.z=z;risen.lifts.length=0;
+    for(let i=0;i<n;i++)risen.rises[i]=all[i]!.sample(x,z);
   }
+  // The first layer that is newer than this stroke. All strokes between the same two layers rise alike.
+  let first=n-1;
+  while(first && all[first-1]!.s.id>s.id)first--;
+  return risen.lifts[first]??=liftFrom(r,first,n,x,z);
+}
+function liftFrom(r:Recipe,first:number,n:number,x:number,z:number) {
+  let before=0,after=0;
+  for(let i=0;i<first;i++)before+=risen.rises[i]!;
+  for(let i=first;i<n;i++)after+=risen.rises[i]!;
   if (!after) return 0;
   // Only pay for extra noise at the ceiling or floor. A saturated lift
   // moves fine detail by the actual rise, never the unclipped brush height.
@@ -198,25 +265,31 @@ export function laterLift(r:Recipe,s:Stroke,x:number,z:number) {
   const initial=baseHeight(r,x,z)+before;
   return clipHeight(r,initial+after)-clipHeight(r,initial);
 }
-const liftedBoxes=new WeakMap<Recipe,WeakMap<Stroke,ReturnType<typeof strokeBox>>>();
+const liftedBoxes=new WeakMap<Layer[],WeakMap<Stroke,ReturnType<typeof strokeBox>>>();
 export function liftedBox(r:Recipe,s:Stroke):ReturnType<typeof strokeBox> {
   if(r.boundsMm[1]!==-128000 || s.profile?.pitchMm)return strokeBox(s);
-  let cache=liftedBoxes.get(r);
-  if(!cache) liftedBoxes.set(r,cache=new WeakMap());
+  const all=landscape(r);
+  let cache=liftedBoxes.get(all);
+  if(!cache) liftedBoxes.set(all,cache=new WeakMap());
   const prior=cache.get(s);
   if(prior)return prior;
   const b=strokeBox(s);
-  const all=landscape(r);
   if(all.length && all[all.length-1].s.id>s.id){
-    const reach=baseReach(r);
-    let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0;
+    const reach=baseReach(r), under=(l:Layer)=>l.range(Math.max(b[0],r.boundsMm[0]-16000),Math.max(b[2],r.boundsMm[2]-16000),
+      Math.min(b[3],r.boundsMm[3]+16000),Math.min(b[5],r.boundsMm[5]+16000));
+    let low=r.terrain.baseMm-reach, high=r.terrain.baseMm+reach, min=0,max=0, most=0;
     for(const l of all) {
-      const [a,d]=l.range(Math.max(b[0],r.boundsMm[0]-16000),Math.max(b[2],r.boundsMm[2]-16000),
-        Math.min(b[3],r.boundsMm[3]+16000),Math.min(b[5],r.boundsMm[5]+16000));
-      if(l.s.id>s.id){min+=a;max+=d;}
-      else {low+=a;high+=d;}
+      if(l.s.id>s.id){const [a,d]=under(l);min+=a;max+=d;}
+      else if(l.b[0]<=b[3] && l.b[3]>=b[0] && l.b[2]<=b[5] && l.b[5]>=b[2])most+=l.most;
     }
-    if(low+Math.min(0,min)<r.boundsMm[1]+250 || high+Math.max(0,max)>r.boundsMm[4]-250){
+    const clips=()=>low+Math.min(0,min)<r.boundsMm[1]+250 || high+Math.max(0,max)>r.boundsMm[4]-250;
+    // What lies below only matters for the clipping. Where the most it can add stays far from the ends, nobody has to look.
+    low-=most;high+=most;
+    if(clips()){
+      low=r.terrain.baseMm-reach;high=r.terrain.baseMm+reach;
+      for(const l of all)if(l.s.id<=s.id){const [a,d]=under(l);low+=a;high+=d;}
+    }
+    if(clips()){
       // Clipping can only shrink a shift towards zero. Intersect with
       // the envelope of all differences of clipped endpoint heights.
       min=Math.max(Math.min(0,min),clipHeight(r,low+min)-clipHeight(r,high));
@@ -280,16 +353,18 @@ export function strokeBox(s: Stroke): [number, number, number, number, number, n
 }
 
 /** How far (mm, rounded to whole) a point is from a stroke's surface: below 0 inside its brush. */
-export function strokeDistance(s: Stroke, x: number, y: number, z: number): number {
+export function strokeDistance(s: Stroke, x: number, y: number, z: number, near?: readonly number[]): number {
   const pts = s.pointsMm;
   let best = Infinity;
   if (pts.length === 1) {
     const [ax, ay, az] = pts[0]!;
     best = (x - ax) * (x - ax) + (y - ay) * (y - ay) + (z - az) * (z - az);
   }
-  for (let n = 0; n + 1 < pts.length; n++) {
-    const [ax, ay, az] = pts[n]!;
-    const [bx, by, bz] = pts[n + 1]!;
+  for (let q = near ? 0 : 1, count = near?.length ?? pts.length; q < count; q++) {
+    const n = near ? near[q]! : q;
+    if (!n) continue;
+    const [ax, ay, az] = pts[n - 1]!;
+    const [bx, by, bz] = pts[n]!;
     const ux = bx - ax, uy = by - ay, uz = bz - az;
     const px = x - ax, py = y - ay, pz = z - az;
     const len2 = ux * ux + uy * uy + uz * uz;
@@ -427,9 +502,10 @@ export function applyProfile(s: Stroke, col: Column, f: number, y: number, wear?
 }
 
 /** The ball on a wall or a ceiling: as on a floor, with the way its surface faces in place of up. */
-function smoothAlong(s: Stroke, along: NonNullable<Stroke["along"]>, f: number, x: number, y: number, z: number): number {
+function smoothAlong(s: Stroke, along: NonNullable<Stroke["along"]>, f: number, x: number, y: number, z: number, near?: readonly number[]): number {
   let best = s.radiusMm**2, i = -1, part = 0;
-  for (let n = 0; n < s.pointsMm.length; n++) {
+  for (let q = 0, count = near?.length ?? s.pointsMm.length; q < count; q++) {
+    const n = near ? near[q]! : q;
     const [a,b,c] = s.pointsMm[Math.max(0,n-1)]!, [u,v,w] = s.pointsMm[n]!, dx = u-a, dy = v-b, dz = w-c;
     const t = Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy+(z-c)*dz)/(dx*dx+dy*dy+dz*dz||1)));
     const dist = (x-a-t*dx)**2+(y-b-t*dy)**2+(z-c-t*dz)**2;
@@ -443,10 +519,58 @@ function smoothAlong(s: Stroke, along: NonNullable<Stroke["along"]>, f: number, 
   return clamp16(Math.round(f+(out-f)*t*t*(3-2*t)*s.strength!/3));
 }
 
+/** So many samples along each side of a block that is asked at once which parts of a stroke matter to it. */
+const BLOCK = 8;
+/**
+ * The parts of a stroke that can be the nearest one somewhere in this box (mm), by their original numbers: whoever asks only
+ * these gets, to the bit, what the whole stroke gives. A part whose own box is farther away than another part is at most is
+ * never the nearest. `of`: only these are looked at. Smoothing measures how far beside its path a spot is by the ground alone,
+ * so its most is worked out that way, which is never less. Where a brush ends at its radius, nothing beyond that is given.
+ */
+function nearestParts(s: Stroke, lo: readonly number[], hi: readonly number[], of?: readonly number[]): number[] {
+  const pts = s.pointsMm, count = of?.length ?? pts.length;
+  // Surface stamps blend all overlapping contacts. Cull only disjoint
+  // footprints, retaining their exact order at chunk and block seams.
+  if(s.skin){
+    const ids:number[]=[], r=s.radiusMm;
+    for(let q=0;q<count;q++){
+      const i=of?of[q]:q, p=pts[i];
+      if(p[0]+r>=lo[0] && p[0]-r<=hi[0] && p[1]+r>=lo[1] && p[1]-r<=hi[1] &&
+          p[2]+r>=lo[2] && p[2]-r<=hi[2])ids.push(i);
+    }
+    return ids;
+  }
+  const away = new Float64Array(count);
+  let most = s.op === "smooth" || s.op === "erode" ? s.radiusMm : Infinity;
+  for (let q = 0; q < count; q++) {
+    const n = of ? of[q]! : q, a = pts[Math.max(0, n - 1)]!, b = pts[n]!;
+    let gap = 0, farA = 0, farB = 0, up = 0;
+    for (let k = 0; k < 3; k++) {
+      const p = a[k]!, u = b[k]!, l = lo[k]!, h = hi[k]!, d = Math.max(0, l - Math.max(p, u), Math.min(p, u) - h);
+      gap += d * d;
+      const e = Math.max(Math.abs(p - l), Math.abs(p - h)), g = Math.max(Math.abs(u - l), Math.abs(u - h));
+      if (k === 1) up = Math.max(e, g);
+      else { farA += e * e; farB += g * g; }
+    }
+    away[q] = Math.sqrt(gap);
+    // The first point is a part of its own only in a stroke of one.
+    if (n || pts.length === 1) most = Math.min(most, Math.sqrt(Math.min(farA, farB) + up * up));
+  }
+  const ids: number[] = [];
+  // A millimetre more than sums of this size can be off by.
+  for (let q = 0; q < count; q++) if (away[q]! <= most + 1) ids.push(of ? of[q]! : q);
+  return ids;
+}
+
 // A pass is evaluated once over the swept brush, independent of how long a
 // hand lingered. Anchor channels and bedding in recipe space across passes.
 // Legacy erosion only cuts. Baked transport can also deposit on the working layer.
-function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0): number {
+function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number, wear?: Uint8Array, at = 0, near?: readonly number[]): number {
+  if(s.skin){
+    const delta=skinDelta(s,f,x,y,z,near);
+    if(wear && delta && !s.shapeOnly)wear[at]=s.op==="erode"?Math.min(255,wear[at]+Math.abs(delta)):0;
+    return clamp16(f-delta);
+  }
   if (s.profile) {
     const col = profileColumn(r,s,x,z);
     return col ? applyProfile(s,col,f,y,wear,at) : f;
@@ -454,10 +578,11 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
   // Each target is a local average of the original surface sampled by the author.
   // Pin those targets into the gesture. Replaying overlapping passes never
   // recursively resamples the previous fields or reads outside a chunk halo.
-  if(s.along)return smoothAlong(s,s.along,f,x,y,z);
+  if(s.along)return smoothAlong(s,s.along,f,x,y,z,near);
   if(s.op==="smooth"){
     let best=s.radiusMm**2,target=0;
-    for(let i=0;i<s.pointsMm.length;i++){
+    for(let q=0,count=near?.length??s.pointsMm.length;q<count;q++){
+      const i=near?near[q]!:q;
       const [a,b,c]=s.pointsMm[Math.max(0,i-1)], [u,v,w]=s.pointsMm[i];
       const dx=u-a,dy=v-b,dz=w-c;
       const t=Math.max(0,Math.min(1,((x-a)*dx+(z-c)*dz)/(dx*dx+dz*dz||1)));
@@ -468,7 +593,7 @@ function sculpt(r: Recipe, s: Stroke, f: number, x: number, y: number, z: number
     const t=1-Math.sqrt(best)/s.radiusMm;
     return clamp16(Math.round(f+(y-target-f)*t*t*(3-2*t)*s.strength!/3));
   }
-  const d = strokeDistance(s, x, y, z);
+  const d = strokeDistance(s, x, y, z, near);
   if (s.op !== "erode") {
     const next = clamp16(s.op === "add" ? Math.min(f, d) : Math.max(f, -d));
     if (wear && next !== f) wear[at] = 0;
@@ -655,11 +780,25 @@ export function sculptedBasin(r:Recipe, cache?: BasinCache) {
     return bed;
   }
   const marks = channels(adjusted), edits=bankEdits(r,marks).map(s=>({s,b:strokeBox(s)}));
-  const result=!edits.length ? bed : bed.pages ?
-    pageIndex(new Map([...bed.pages].map(([key,page])=>[key,sculptPage(r,page,marks,edits)]))) :
-    sculptPage(r,bed,marks,edits);
+  const result=!edits.length ? bed : bed.pages ? pageIndex(sculptPages(r,bed.pages,marks,edits,cache)) : sculptPage(r,bed,marks,edits);
   bedCache.set(r,result);
   return result;
+}
+
+// Every page with the strokes over it. A page that lies on the same bed under the same strokes as in the world before is
+// that page: a stroke reaches a few, and Undo, somebody else's stroke or one taken out below others is told by the text.
+function sculptPages(r:Recipe,beds:Map<number,Plan>,marks:Mark[],edits:{s:Stroke;b:ReturnType<typeof strokeBox>}[],cache?:BasinCache) {
+  if(!cache)return new Map([...beds].map(([key,bed])=>[key,sculptPage(r,bed,marks,edits)]));
+  const world=JSON.stringify([r.seed,r.district,r.grid,r.boundsMm,r.terrain,marks.map(m=>m.after??-1)]);
+  const all=edits.map(e=>({...e,text:JSON.stringify(e.s)})), was=cache.sculpted, now:NonNullable<BasinCache["sculpted"]>=new Map();
+  for(const [key,bed] of beds) {
+    const [x0,z0,x1,z1]=pageBox(key), over=all.filter(({b})=>b[0]<=x1 && b[3]>=x0 && b[2]<=z1 && b[5]>=z0);
+    const text=world+over.map(e=>e.text).join(), old=was?.get(key);
+    now.set(key,{bed,text,page:old?.bed===bed && old.text===text ? old.page : sculptPage(r,bed,marks,over)});
+  }
+  // The world that is open holds these pages itself: kept beside a bed that is, they cost no memory of their own.
+  cache.sculpted=cache.keeps ? now : undefined;
+  return new Map([...now].map(([key,{page}])=>[key,page]));
 }
 
 /**
@@ -726,27 +865,42 @@ function sculptPage(r:Recipe,bed:Plan,marks:Mark[],edits:{s:Stroke;b:ReturnType<
   let cut=bed.cut,fill=bed.fill,dug:Float32Array|undefined;
   const lo = (v:number)=>Math.max(0,Math.ceil(v/250));
   const hi = (v:number)=>Math.min(bed.size-1,Math.floor(v/250));
-  for (const {s,b} of edits) {
-    const x1=hi(b[3]-bed.minX), z1=hi(b[5]-bed.minZ);
-    for (let j=lo(b[2]-bed.minZ); j<=z1; j++) for (let i=lo(b[0]-bed.minX); i<=x1; i++) {
+  // Point by point, each with all its strokes in order: the strokes at a point then share the noise they have in common.
+  const waves:Waves={size:-1,x:0,z:0,warp:0,wide:0,grain:0};
+  const over=edits.map(({s,b})=>({s,low:b[1],high:b[4],x0:lo(b[0]-bed.minX),x1:hi(b[3]-bed.minX),z0:lo(b[2]-bed.minZ),z1:hi(b[5]-bed.minZ)})).filter(e=>e.x0<=e.x1 && e.z0<=e.z1);
+  const right=Math.max(-1,...over.map(e=>e.x1)), last=Math.max(-1,...over.map(e=>e.z1));
+  for (let j=Math.min(bed.size,...over.map(e=>e.z0)); j<=last; j++) {
+    const row=over.filter(e=>j>=e.z0 && j<=e.z1);
+    if(row.length)for (let i=Math.min(...row.map(e=>e.x0)); i<=right; i++) {
       const id=i+j*bed.size, owner=bed.banks[id];
-      if (!owner || !follows(marks[(owner>>6)-1],s)) continue;
+      if (!owner) continue;
+      const mark=marks[(owner>>6)-1], x=i*250+bed.minX, z=j*250+bed.minZ;
       // The channel already follows a fifth of a direct stroke. Keep its
       // centre supported, gradually returning full control toward dry land.
       const width=(owner&63)/63;
       const weight=.2+.8*ease(saturate((width-.25)/.7));
-      const moved=(y:number)=>y<b[1] || y>b[4] ? 0 : shift(r,s,i*250+bed.minX,j*250+bed.minZ,y);
-      // Out on the shoulder the support lies near the ground and the ceiling far above it. Each follows the brush at its
-      // own height: judged by the ceiling, a brush would dig the land around and leave the shoulder standing as a ridge.
-      const y=cut[id], low=fill && fill[id]!==32767 ? fill[id] : y;
-      const delta=moved(y), under=low===y || !s.joins ? delta : moved(low);
-      if(!delta && !under)continue;
-      if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
-      if(s.joins && bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
-      cut[id]=Math.max(-7750,Math.min(24000, y+Math.round(weight*delta)));
-      if(fill && fill[id]!==32767){
-        fill[id]=Math.max(-8000,Math.min(24000,low+Math.round(weight*under)));
-        if(s.joins)cut[id]=Math.max(cut[id],fill[id]);
+      for (const {s,low:bottom,high,x0,x1} of row) {
+        if (i<x0 || i>x1 || !follows(mark,s)) continue;
+        // How the brush lies over this point is the same at every height: asked once for the bed and its support.
+        let col:Column|undefined|null=null;
+        const moved=(y:number)=>{
+          if(y<bottom || y>high)return 0;
+          if(!s.profile || s.profile.pitchMm)return shift(r,s,x,z,y);
+          if(col===null){const hit=contact(s,x,z);col=hit && columnFrom(r,s,hit,x,z,waves);}
+          return col ? -applyProfile(s,col,0,y) : 0;
+        };
+        // Out on the shoulder the support lies near the ground and the ceiling far above it. Each follows the brush at its
+        // own height: judged by the ceiling, a brush would dig the land around and leave the shoulder standing as a ridge.
+        const y=cut[id], low=fill && fill[id]!==32767 ? fill[id] : y;
+        const delta=moved(y), under=low===y || !s.joins ? delta : moved(low);
+        if(!delta && !under)continue;
+        if(cut===bed.cut){cut=cut.slice();fill=fill?.slice();}
+        if(s.joins && bed.rim && (dug || under<0)){dug??=new Float32Array(cut.length);dug[id]=Math.max(0,dug[id]-under);}
+        cut[id]=Math.max(-7750,Math.min(24000, y+Math.round(weight*delta)));
+        if(fill && fill[id]!==32767){
+          fill[id]=Math.max(-8000,Math.min(24000,low+Math.round(weight*under)));
+          if(s.joins)cut[id]=Math.max(cut[id],fill[id]);
+        }
       }
     }
   }
@@ -815,9 +969,52 @@ export function chunksTouched(r: Recipe, s: Stroke, streamed=false): ChunkKey[] 
   if(streamed && s.profile && s.radiusMm>=span){
     const box=strokeBox(s);
     box[1]=box[4]=span/2;
-    return boxChunks(r,box,span);
+    return alongPath(r,s,boxChunks(r,box,span),span);
   }
-  return boxChunks(r,dirtyBox(r,s),span);
+  return alongPath(r,s,boxChunks(r,dirtyBox(r,s),span),span);
+}
+
+/**
+ * How many the whole rectangle around a stroke holds. In a shared session every page counts a stroke, and all must come to the
+ * same answer: this is how pages from before `alongPath` count.
+ */
+export const chunksAround = (r: Recipe, s: Stroke): number => boxChunks(r,dirtyBox(r,s),r.grid.chunkCells*r.grid.cellMm).length;
+
+/** Without those that only the rectangle around the stroke holds: seen from above, its brush never came near them. */
+function alongPath(r:Recipe,s:Stroke,all:ChunkKey[],span:number):ChunkKey[] {
+  if(all.length<3 || s.pointsMm.length<2 || s.profile?.pitchMm)return all;
+  // A tunnel writes how far away it is into the samples around it. On a steep slope one of those can still be beside the ground,
+  // and tilt its light: a metre more, and what is left out is the same surface.
+  const beyond=s.profile || s.op==="smooth" || s.op==="erode" ? 0 : 1000;
+  const reach=strokeReach(s)+HALO*r.grid.cellMm+1+beyond, columns=new Map<number,boolean>();
+  return all.filter(({cx,cz})=>{
+    const key=cx*4096+cz;
+    let near=columns.get(key);
+    if(near===undefined)columns.set(key,near=pathMeets(s.pointsMm,cx*span,cz*span,(cx+1)*span,(cz+1)*span,reach));
+    return near;
+  });
+}
+
+/** Whether a path, seen from above, comes as near as `reach` to this rectangle (mm). */
+export function pathMeets(pts:Stroke["pointsMm"],x0:number,z0:number,x1:number,z1:number,reach:number):boolean {
+  const most=reach*reach;
+  const outside=(x:number,z:number)=>Math.max(x0-x,0,x-x1)**2+Math.max(z0-z,0,z-z1)**2;
+  for(let i=pts.length>1?1:0;i<pts.length;i++){
+    const a=pts[Math.max(0,i-1)]!,b=pts[i]!;
+    if(Math.max(a[0],b[0])<x0-reach || Math.min(a[0],b[0])>x1+reach || Math.max(a[2],b[2])<z0-reach || Math.min(a[2],b[2])>z1+reach)continue;
+    if(outside(a[0],a[2])<=most || outside(b[0],b[2])<=most)return true;
+    const dx=b[0]-a[0],dz=b[2]-a[2],len=dx*dx+dz*dz;
+    if(!len)continue;
+    // Two shapes without a corner inside each other: one of the rectangle's corners is the nearest, or they cross.
+    let side=0;
+    for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]] as const){
+      const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len));
+      if((x-a[0]-t*dx)**2+(z-a[2]-t*dz)**2<=most)return true;
+      side|=dx*(z-a[2])-dz*(x-a[0])>0?1:2;
+    }
+    if(side===3 && Math.max(a[0],b[0])>=x0 && Math.min(a[0],b[0])<=x1 && Math.max(a[2],b[2])>=z0 && Math.min(a[2],b[2])<=z1)return true;
+  }
+  return false;
 }
 
 export function foundationChunks(r:Recipe,pads=foundations(r)){
@@ -887,7 +1084,7 @@ export class HillCache {
 
 /** One chunk's field, from the recipe alone: the hills, then every stroke that reaches it, in the recipe's order. */
 export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: ChunkField,
-  start = prefix ? r.edits.length - 1 : 0, indexed = false, cell = r.grid.cellMm): ChunkField {
+  start = prefix ? r.edits.length - 1 : 0, indexed = false, cell = r.grid.cellMm, end = r.edits.length): ChunkField {
   const { origin, size } = chunkSpan(r, c);
   const values = prefix ? prefix.values.slice() : new Int16Array(size * size * size);
   let wear = prefix?.wear?.slice();
@@ -897,7 +1094,7 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       values[i + size * (j + size * k)] = clamp16((origin[1] + j) * cell - heights[i + k * size]!);
   }
   // A cached prefix already contains all edits except the current gesture.
-  for (let e = start; e < r.edits.length; e++) {
+  for (let e = start; e < end; e++) {
     const s = r.edits[e]!;
     if(s.profile?.pitchMm) continue;
     const b = liftedBox(r,s);
@@ -926,13 +1123,49 @@ export function chunkField(r: Recipe, c: ChunkKey, cache?: HillCache, prefix?: C
       continue;
     }
     const localBox=r.boundsMm[1]===-128000 ? strokeBox(s) : b;
-    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-      const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,lift=laterLift(r,s,x,z);
-      const lo=Math.max(j0,Math.ceil((localBox[1]+lift)/cell)-origin[1]);
-      const hi=Math.min(j1,Math.floor((localBox[4]+lift)/cell)-origin[1]);
-      for(let j=lo;j<=hi;j++){
-        const at = i + size * (j + size * k);
-        values[at] = sculpt(r, s, values[at]!, x,(origin[1]+j)*cell-lift,z, wear, at);
+    if (i1 < i0 || j1 < j0 || k1 < k0) continue;
+    if (s.pointsMm.length < 4) {
+      for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+        const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,lift=laterLift(r,s,x,z);
+        const lo=Math.max(j0,Math.ceil((localBox[1]+lift)/cell)-origin[1]);
+        const hi=Math.min(j1,Math.floor((localBox[4]+lift)/cell)-origin[1]);
+        for(let j=lo;j<=hi;j++){
+          const at = i + size * (j + size * k);
+          values[at] = sculpt(r, s, values[at]!, x,(origin[1]+j)*cell-lift,z, wear, at);
+        }
+      }
+      continue;
+    }
+    // Every sample would ask every part of the stroke. Block by block, only those that can be the nearest are asked.
+    const beyond = s.skin || s.op === "smooth" || s.op === "erode";
+    let whole: number[] | undefined;
+    for (let kk = k0; kk <= k1; kk += BLOCK) for (let ii = i0; ii <= i1; ii += BLOCK) {
+      const kEnd = Math.min(k1, kk + BLOCK - 1), iEnd = Math.min(i1, ii + BLOCK - 1), lifts: number[] = [];
+      let least = Infinity, most = -Infinity;
+      for (let k = kk; k <= kEnd; k++) for (let i = ii; i <= iEnd; i++) {
+        const lift = laterLift(r,s,(origin[0]+i)*cell,(origin[2]+k)*cell);
+        lifts.push(lift);
+        least = Math.min(least, lift);
+        most = Math.max(most, lift);
+      }
+      for (let jj = j0; jj <= j1; jj += BLOCK) {
+        const jEnd = Math.min(j1, jj + BLOCK - 1);
+        const lo = [(origin[0]+ii)*cell, Math.max(localBox[1], (origin[1]+jj)*cell-most), (origin[2]+kk)*cell];
+        const hi = [(origin[0]+iEnd)*cell, Math.min(localBox[4], (origin[1]+jEnd)*cell-least), (origin[2]+kEnd)*cell];
+        if (lo[1]! > hi[1]!) continue;
+        whole ??= nearestParts(s, [(origin[0]+i0)*cell, localBox[1], (origin[2]+k0)*cell], [(origin[0]+i1)*cell, localBox[4], (origin[2]+k1)*cell]);
+        const near = nearestParts(s, lo, hi, whole);
+        // Out of the brush's reach, it leaves everything as it is.
+        if (beyond && !near.length) continue;
+        for (let k = kk, n = 0; k <= kEnd; k++) for (let i = ii; i <= iEnd; i++) {
+          const x=(origin[0]+i)*cell,z=(origin[2]+k)*cell,lift=lifts[n++]!;
+          const from=Math.max(jj,Math.ceil((localBox[1]+lift)/cell)-origin[1]);
+          const to=Math.min(jEnd,Math.floor((localBox[4]+lift)/cell)-origin[1]);
+          for (let j = from; j <= to; j++) {
+            const at = i + size * (j + size * k);
+            values[at] = sculpt(r, s, values[at]!, x,(origin[1]+j)*cell-lift,z, wear, at, near);
+          }
+        }
       }
     }
   }
@@ -1087,7 +1320,7 @@ export function fieldReader(r: Recipe, base?: Sample) {
       const nearby = column(x, z);
       // Sideways smoothing (`along`) adds ground anywhere in its ball, also above its points.
       if (nearby) for (const { s, b } of nearby) {
-        if ((s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.along ? 0 : s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
+        if ((s.skin || s.flow || s.op === "add" || s.op === "smooth" || s.profile?.curve === "level") && x >= b[0] && x <= b[3] && z >= b[2] && z <= b[5]) top = Math.max(top, b[4]+laterLift(r,s,x,z) - (s.skin || s.along ? 0 : s.op==="smooth" ? verticalReach(s) : s.profile ? 0 : STROKE_MARGIN_MM));
       }
       const grades:{y:number;weight:number}[]=[];
       for(const pad of pads){
@@ -1181,9 +1414,9 @@ export function profileSegments(s: Stroke, x:number, z:number, span:number) {
 }
 
 /** How much ground of older strokes one worker keeps, and how many strokes lower it stays while one takes strokes back. */
-const KEEP_BYTES = 12 * 1024 * 1024, BACK = 8;
+const KEEP_BYTES = 12 * 1024 * 1024, KEEP_LETTERS = 4_000_000, BACK = 8;
 /** A piece of ground before water and floors. `of` names the strokes in it, in order; `asked` is how many the last question had. */
-type Kept = { field: ChunkField; of: number[]; asked: number; run: number };
+type Kept = { field: ChunkField; of: number[]; asked: number; run: number; /** Made ahead, and nobody has drawn here yet. */ guess?: boolean };
 const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length && kept.of.every((n, i) => n === of[i]);
 
 /**
@@ -1191,80 +1424,153 @@ const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length
  * without options stays an independent, complete replay for comparisons and recovery. Undo and other people's strokes
  * can use a number again, so strokes are told apart by their whole text, piece by piece: a change leaves alone what it
  * doesn't reach, and a reader of an older world can't be given ground of a newer one.
+ *
+ * On high ground a broad stroke is part of the hills, and lifts everything sculpted before it. So ground is kept there only
+ * with every broad stroke that reaches the piece in it, and is good only while no other one does.
  */
 export class BrushCache {
   private readonly fields = new Map<string, Kept>();
   /** One number for each different stroke text. The texts are kept, not the strokes, which would hold on to whole old worlds. */
   private readonly names = new Map<string, number>();
+  /** The same number by the stroke itself, so that its text is written out once and not for every picture. */
+  private known = new WeakMap<Stroke, number>();
   private named = 0;
+  /** Letters in `names`. Undo and rivers bring ever new texts, and nothing else would let the old ones go. */
+  private letters = 0;
   private ground = "";
   private bytes = 0;
   private run = 0;
   private resting = false;
+  /** How often everything was let go: a piece begun before that must not come back. */
+  private gone = 0;
   private readonly hills = new HillCache();
   get hits() { return this.hills.hits; }
   get kept() { return this.bytes; }
+  get lettersKept() { return this.letters; }
   checkpointHits = 0;
-  constructor(private readonly limit = KEEP_BYTES) {}
-  private clear() { this.fields.clear(); this.names.clear(); this.bytes = 0; }
+  constructor(private readonly limit = KEEP_BYTES, private readonly texts = KEEP_LETTERS) {}
+  private clear() { this.gone++; this.fields.clear(); this.names.clear(); this.known = new WeakMap(); this.bytes = this.letters = 0; }
   /** Gives the memory back. Nothing is kept again before the next change to the ground. */
   forget() { this.clear(); this.resting = true; }
+  /** The number of a stroke that is under the piece. Without `add`, 0 for one nobody has asked about: the one in hand changes all the time. */
+  private name(s: Stroke, add = true) {
+    let n = this.known.get(s);
+    if (n !== undefined) return n;
+    const text = JSON.stringify(s);
+    n = this.names.get(text);
+    if (n === undefined) {
+      if (!add) return 0;
+      this.names.set(text, (n = ++this.named));
+      this.letters += text.length;
+    }
+    this.known.set(s, n);
+    return n;
+  }
   /** With `keep` false nothing is kept, and what there was goes: for a visit, where nobody sculpts. */
   prepare(r: Recipe, keep = true) {
     if (!keep) this.forget();
-    // Broad lifts move earlier detail. A cached prefix at fixed Y would
-    // point into the wrong band, so rebuild only the requested surface tiles.
-    if (r.boundsMm[1]===-128000) return (c:ChunkKey)=>chunkField(r,c,undefined,undefined,0,true);
     if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
-    const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
-    if (ground !== this.ground) this.clear();
-    this.ground = ground;
-    this.resting = false;
+    this.land(r);
     const run = ++this.run, start = r.edits.length - 1, base = { ...r, studio: undefined, edits: r.edits.slice(0, -1) };
-    const all = r.edits.map((s) => ({ s, b: strokeBox(s), text: JSON.stringify(s) }));
+    const all = this.reaches(r), ground = this.ground;
     return (c: ChunkKey) => {
+      // Finished ground is made piece by piece, and the hand may be on another map by now: a late piece is made whole and not kept.
+      if (this.ground !== ground) return chunkField(r, c, this.hills, undefined, 0, true);
       const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
       if ([c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return chunkField(r, c, this.hills);
       const over = all.filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
-      const newest = over.at(-1)?.s === r.edits[start] ? over.pop() : undefined, edits = over.map(({ s }) => s);
-      if (!edits.length) return chunkField(r, c, this.hills, undefined, start, true);
-      const of = over.map(({ text }) => {
-        let n = this.names.get(text);
-        if (n === undefined) this.names.set(text, (n = ++this.named));
-        return n;
-      });
+      const newest = over.at(-1)?.at === start ? over.pop() : undefined;
+      // A broad stroke moves all of it, and reaches far more pieces than there is room for.
+      if (newest?.broad) return chunkField(r, c, this.hills, undefined, 0, true);
+      if (!over.length) return chunkField(r, c, this.hills, undefined, start, true);
+      const of = over.map(({ s }) => this.name(s));
       const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);
-      const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; this.checkpointHits++; };
+      const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; kept.guess = false; this.checkpointHits++; };
       // One stroke was taken back: what is kept is this very ground.
-      if (prior && newest && prior.of.length === asked && holds(prior, [...of, this.names.get(newest.text) ?? 0])) {
+      if (prior && newest && prior.of.length === asked && holds(prior, [...of, this.name(newest.s, false)])) {
         again(prior);
         return chunkField(r, c, this.hills, prior.field, start + 1, true);
       }
       const back = !!prior && asked < prior.asked;
-      let kept = prior && holds(prior, of) ? prior : undefined;
+      // Everything up to the last broad stroke stands or falls with it.
+      let least = over.length;
+      while (least && !over[least - 1]!.broad) least--;
+      let kept = prior && prior.of.length >= least && holds(prior, of) ? prior : undefined;
+      const upTo = (from: Kept | undefined, n: number) =>
+        chunkField(base, c, this.hills, from?.field, from ? over[from.of.length - 1]!.at + 1 : 0, true, cell, over[n - 1]!.at + 1);
       if (kept) again(kept);
       // Going back stroke by stroke, a piece is kept a little below, so that the next step back needs a few strokes and not all.
-      const count = back ? Math.max(kept?.of.length ?? 0, of.length - BACK) : of.length;
+      const count = back ? Math.max(kept?.of.length ?? 0, of.length - BACK, least, 1) : of.length;
       if (!kept || (kept.of.length < count && !back)) {
-        const field = chunkField({ ...base, edits: edits.slice(0, count) }, c, this.hills, kept?.field, kept?.of.length ?? 0, true);
         const from = kept;
-        kept = { field, of: of.slice(0, count), asked, run };
+        kept = { field: upTo(from, count), of: of.slice(0, count), asked, run };
         this.keep(key, kept, from ?? prior);
       }
-      const field = kept.of.length === of.length ? kept.field : chunkField({ ...base, edits }, c, this.hills, kept.field, kept.of.length, true);
+      const field = kept.of.length === of.length ? kept.field : upTo(kept, of.length);
       return chunkField(r, c, this.hills, field, start, true);
     };
+  }
+  private land(r: Recipe) {
+    const ground = JSON.stringify([r.seed, r.district, r.grid, r.boundsMm, r.terrain]);
+    if (ground !== this.ground) forgetLifts();
+    if (ground !== this.ground || this.letters > this.texts) this.clear();
+    this.ground = ground;
+    this.resting = false;
+  }
+  private reaches(r: Recipe) {
+    return r.edits.map((s, at) => {
+      const broad = !!s.profile?.pitchMm, b = broad ? strokeBox(s) : liftedBox(r, s);
+      return { s, at, broad, b: broad ? [b[0], -Infinity, b[2], b[3], Infinity, b[5]] : b };
+    });
+  }
+  /** Makes a piece of the strokes that are there, a few at a time, so that the next stroke finds it. Between two parts anything else may be asked. */
+  *ahead(r: Recipe, c: ChunkKey): Generator<undefined, void> {
+    const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
+    if (!r.edits.length || [c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return;
+    this.land(r);
+    const over = this.reaches(r).filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
+    const of = over.map(({ s }) => this.name(s)), key = keyOf(c), prior = this.fields.get(key), gone = this.gone, run = ++this.run;
+    const from = prior && holds(prior, of) && !over.slice(prior.of.length).some((o) => o.broad) ? prior : undefined;
+    // One stroke short is as good: every question works out the newest by itself.
+    if (from && from.of.length >= of.length - 1) return;
+    const base = { ...r, studio: undefined };
+    // So it stops there: taking the newest back would throw all of it away. A broad one is always in it.
+    let least = over.length;
+    while (least && !over[least - 1]!.broad) least--;
+    const count = Math.max(1, least, of.length - 1);
+    let last = prior, have = from;
+    for (let n = have?.of.length ?? 0; n < count;) {
+      const next = Math.min(count, n + 4);
+      const field = chunkField(base, c, this.hills, have?.field, n ? over[n - 1]!.at + 1 : 0, true, cell, over[next - 1]!.at + 1);
+      have = { field, of: of.slice(0, next), asked: of.length, run, guess: !last || last.guess };
+      // Somebody who can't wait goes on from here. Not before the last broad stroke is named: it has lifted this ground already.
+      if (next >= least) {
+        this.keep(key, have, last);
+        last = have;
+      }
+      n = next;
+      if (n < count) yield;
+      // Let go meanwhile, no room for it, or taken over by somebody.
+      if (this.gone !== gone || this.fields.get(key) !== last) return;
+    }
   }
   private keep(key: string, kept: Kept, prior?: Kept) {
     if (prior && this.fields.delete(key)) this.bytes -= fieldBytes(prior.field);
     const size = fieldBytes(kept.field);
     if (this.resting || size > this.limit) return;
-    // The longest unused goes first, but never for another piece of the same stroke: one piece too many would cost all of them.
+    // The longest unused goes first, but never one drawn on by the same stroke: one piece too many would cost all of them.
+    // What is made ahead gets a third of the room at most, so ground somebody drew on always keeps the rest.
+    const most = this.limit / 3;
+    let guesses = size;
+    if (kept.guess) for (const old of this.fields.values()) if (old.guess) guesses += fieldBytes(old.field);
+    if (kept.guess && size > most) return;
     for (const [k, old] of this.fields) {
-      if (this.bytes + size <= this.limit) break;
-      if (old.run === kept.run) return;
+      const over = !!kept.guess && guesses > most;
+      if (this.bytes + size <= this.limit && !over) break;
+      if (!old.guess && (over || old.run === kept.run)) continue;
       this.fields.delete(k);
       this.bytes -= fieldBytes(old.field);
+      if (old.guess) guesses -= fieldBytes(old.field);
     }
     if (this.bytes + size > this.limit) return;
     this.fields.set(key, kept);

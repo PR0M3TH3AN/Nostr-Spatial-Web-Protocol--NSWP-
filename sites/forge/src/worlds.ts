@@ -1,3 +1,5 @@
+import {worldsSheet} from "./worlds-sheet.js";
+import { lateWords, offerWords, openedWords, SLOW_MS, type OfferWords, type Step } from "./offer.js";
 import { comingNext, tooNew } from "./new-kinds.js";
 import { ourMaps } from "./map-label.js";
 import {DistrictStage} from "./district-stage.js";
@@ -17,27 +19,39 @@ import {defaultMotion, type Motion} from "./motion.js";
 import { BlossomTiles } from "./blossom-tiles.js";
 import {inputRows} from "./input-tools.js";
 import { worldPictures } from "./world-pictures.js";
-import { Closed, device, moveOld, near } from "./device.js";
+import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
+import { fernRoot } from "./fern.js";
 import { isTestMap, testMaps } from "./test-maps.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
 import { type Pending, type Pin } from "./release-codec.js";
-import { openForgePage, opening } from "./opening.js";
+import { openForgePage, opening, newRooms } from "./opening.js";
 import { leavingOnPurpose } from "nswp-sdk/keep-open";
+import { asideName } from "./agent-guest.js";
 import { costsSomething, writes } from "./leaving.js";
 import { carry, type Test } from "./carried-test.js";
 import { goesWhere, shareSwitch } from "./share-tests.js";
 import { outboxRows } from "./outbox.js";
 import { inBitBrowser } from "./ran.js";
-import { refusedForNow, worldSigner } from "nswp-sdk/three";
+import { outOfVr, refusedForNow, worldSigner, type Opened as Asking } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { type Beside, type Look, Cloud, account, eventRef, headRef, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
-import { Newer, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
-import { allThatMayGo, daysLeft, goneFrom, keptName, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
-import { isHex64 } from "@nswp/core";
+import { type Beside, type Crossed, type Lists, type Look, Changed, Cloud, account, eventRef, headRef, inspectPost, openPost, resolveWorld, share, storageSize, POST_CHARS } from "./cloud.js";
+import { SavedHere } from "./saved-here.js";
+import { beforeLeaving } from "../../../packages/sdk/src/leaving.js";
+import { handOverSaves, savesOwed } from "../../../packages/sdk/src/relay-room.js";
+import { ASK_AGAIN, Caretaker } from "./copies.js";
+import { Handing } from "./handing.js";
+import { noteWorldLeft, worldLeft } from "./room-and-back.js";
+import { anyInTab, heldInTab, holdInTab, letGoInTab } from "./tab-shelf.js";
+import { aloneCard, aloneSays, shutRow, type Alone } from "./alone.js";
+import { type Lacking, Late, Newer, Since, Stuck, Unsigned, Unsure, Untabled, waitsFor, nextUp, notSent, overtaken, readLacking, readStayed, Round, Signings, stayedHere, unconfirmed, Unsent, versionOf, type Stayed, type Wanted, Full, Today } from "./sending.js";
+import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
+import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
+import { allGone, deletionOf, downQuestion, downWords, earlierPublic, HEADSET_MOST, isDeletionOf, lookOut, nobodyReached, readDowns, sendDown, stillTold, stillTried, withDown, type Down, type Out } from "./take-down.js";
+import { type From, makerName, Missing, readFrom, STILL_YOURS, stillThere, TakenDown, takenWords } from "./taken-down.js";
 import {
   checked,
   Library,
@@ -52,38 +66,57 @@ import {
   ONLY_HERE,
   behindWords,
   guestWords,
-  deleteQuestion,
+  backWords, countWords, sinceWords, deleteAgain, deleteQuestion, undoneWords,
   lookedWords,
+  picture,
   plural,
   living,
   mergeMarks,
   released,
   type Document,
   type Entry,
+  thumbnail,
+  untouched,
   type Mark,
+  validId,
 } from "./library.js";
 import { asBackdrop } from "./scenery.js";
-import { regions } from "./voxel/regions.js";
-import type { GenerationOptions } from "./landscape-generation.js";
-import { elevationControls } from "./elevation-controls.js";
-import { identityCurve } from "./voxel/elevation-curve.js";
-import { seaControls } from "./elevation-tools.js";
-import { initialSea, landscapeWorld, terrainChoices, type TerrainChoice } from "./landscape-world.js";
+import { libraryNames, exampleRow } from "./worlds-library.js";
+import { newWorld } from "./new-world.js";
 import { needsNewer, newerWords, stateRoot, type Recipe } from "./voxel/recipe.js";
-import type { Draft } from "./drafts.js";
-import { stampOf, type Made, type Table } from "./lasting-table.js";
-import { Lasting, retrieve as retrieveOf, tableFor, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
-import { isUnsure, UNREACHED, UNREAD } from "./streamed.js";
+import { madeOf, placedOf, type Draft } from "./drafts.js";
+import { COMMENT_TOOL } from "../../../packages/sdk/src/comment-tool.js";
+import { BROUGHT, type Brought, bringOver, guestsLeft, readBrought, withBrought } from "./guest-worlds.js";
+import { holds as numbersIn, stampOf, type Made, type Table } from "./lasting-table.js";
+import { Lasting, Lost, otherSide, retrieve as retrieveOf, tableFor, tableFrom, whenFree, withOurs, withTable, withTheirs, type Base, type Opened } from "./stream-open.js";
+import { deviceEdits, editedWorlds } from "./stream-device.js";
+import { Writer } from "./stream-writer.js";
+import type { EditRecord } from "./workshop-records.js";
+import { isUnsure, streamed, TWO_SIDES, UNASKED, UNREACHED, UNREAD } from "./streamed.js";
+import { begunText, dayName } from "./day-names.js";
+import { along, CHANGES_HERE, IN_ACCOUNT, ACCOUNT_SILENT, NOT_COMPLETE, NOT_FOUND, NOT_HERE, ON_SHARED, ONLY_HERE_ONCE, ONLY_THIS_DEVICE, OPEN_NOW, SAVING, standing, whereOf, type Said, type Where } from "./standing.js";
 import { draftSearch } from "./draft-search.js";
+import { alsoWords, cameApart, editsWords, fromName, goingOnWords, madeFrom, otherWords, readPairs, refusedWords, sideWords, splitWords, TWO, twoWords, type Pair, type Which } from "./both.js";
 
 import { browser } from "./browse.js";
 import { catalog, currentDoors, type Door } from "./doors.js";
 import { defaults, visitorPolicy, type Policy } from "./policy.js";
 const pageSize = 4;
+/** A world of its own that keeps how another stood before an agent built there. `of`: that other's id. */
+type KeptAside = { world: string; of: string; at: number };
+/** So many of them stay in the list for each world. */
+const BESIDES = 3;
 const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 const dated = (r: Entry) => when(r.date);
 const key = (r: Entry) => r.world + r.root;
 
+const CHECKING = "Checking My Worlds…";
+/** Which version this page was loaded again for, because only a newer Forge opens it. */
+const RELOADED = "forge:reloaded";
+/** Something else was asked for meanwhile, or it is said in another place: nothing went wrong. */
+class Aside extends Error {}
+/** So long the empty map waits for the account before it offers this device's own last world, in ms. */
+const OFFER_MS = 1500;
 export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = false) {
   const c = kit.controls,
     signer = worldSigner();
@@ -93,11 +126,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     busy = false,
     job = "",
     status = "",
-    terrain:TerrainChoice = "flat",
-    choosingTerrain = false,
-    relief = 100,
-    roughness = 60,
-    side:64|320|640 = 64,
     page = 0;
   let rows: Entry[] = [],
     selected: Entry | undefined,
@@ -114,10 +142,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // being asked, and whether they said not now.
   let older: Older | undefined, going: Entry[] = [], earlier = 0, makingRoom = false, notNow = false;
   const binned = () => deleted(rows, marks);
+  // The worlds from before signing in: those not brought along yet, whether they are on show, the ones left out, and whether
+  // deleting them is being asked. `openGuest`: the one on screen since then. `handing`: it is being kept with the others.
+  let guests: Entry[] = [], choosing = false, droppingGuests = false, openGuest: Pick<Entry, "world" | "name"> | undefined, handing: Promise<unknown> | undefined;
+  const leftOut = new Set<string>();
   /** The names of the pieces in the open world, where it came with any; and worlds with newer changes that can't be shown here, and why. */
   let lasting: { world: string; names: Lasting } | undefined;
   /** What was shown on opening, where edits were put onto the version: they are kept already, and need no draft. */
   let together: string | null = null;
+  /** The version they were put onto, and up to which numbers: what is drawn from here on goes on from both. */
+  let onTop: { root: string; knew: Record<string, number> } | undefined;
+  /** Each finished change of the open world goes to this device through it, once edits are written (streamed.ts). */
+  const writer = new Writer(), YOU = { name: "You", kind: "person" } as const;
+  /** What was on screen when it was opened, before anybody changed it here. `plain`: that version is known to have no names. */
+  let began: { recipe: Recipe; world?: string; plain: boolean } | undefined;
   /** Worlds that may have more than is shown, and what was said about it: these can be saved. */
   const unsure = new Map<string, string>();
   /** Versions that have no table, as this page found out; and what the last look at the list said about edits beside the worlds. */
@@ -156,7 +194,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     try {
       // What another page of this browser saved meanwhile is on the list too.
       await device.prepare(prefix);
-      const found = await search(prefix, () => new Set([f.root ?? "", ...[...rows, ...library().list()].map((r) => r.root)]));
+      const beside = await withEditsHere(owner), found = await search.unsaved(prefix, () => new Set([f.root ?? "", ...beside, ...[...rows, ...library().list()].map((r) => r.root)]));
       if (!current()) return;
       drafts = found;
       sure = listed;
@@ -166,8 +204,144 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       /* Storage is closed to this page: there is nothing to show. */
     }
   }
+  /** Worlds with edits beside them, as they were opened: such a state is on no list, and nobody drew it without saving. */
+  async function withEditsHere(owner: string | null): Promise<string[]> {
+    const lib = new Library(device, owner), last = device.getItem(lib.prefix + "last"), all = lib.openedLast() && last ? [last] : [];
+    for (const world of await editedWorlds(owner).catch(() => new Set<string>())) {
+      const row = lib.list().find((r) => r.world === world), doc = row && await lib.get(row).catch(() => undefined), got = doc && await withOurs(owner, world, doc);
+      if (got?.kept) all.push(await stateRoot(got.recipe));
+    }
+    return all;
+  }
+  /** Brought along, but this browser doesn't keep the note of it: it holds for this visit. */
+  let broughtNow: Brought[] = [];
+  const guestLibrary = () => new Library(device, null);
+  const noted = () => broughtNow.reduceRight((all, [world, root]) => withBrought(all, { world, root }), readBrought(near.getItem(BROUGHT)));
+  const noteBrought = (it: Entry) => {
+    const all = withBrought(noted(), it);
+    try {
+      near.setItem(BROUGHT, JSON.stringify(all));
+      broughtNow = [];
+    } catch {
+      broughtNow = withBrought(broughtNow, it);
+    }
+  };
+  async function findGuests(owner: string | null) {
+    if (!owner || isTestMap(f.performanceSample?.test)) return;
+    try {
+      await handing;
+      await device.prepare(localPrefix(null));
+      const lib = guestLibrary();
+      // A drawing nobody saved is one of them.
+      await lib.recoverDraft(null, (...a) => tableFrom(null, ...a)).catch(() => { /* From a newer Forge, or damaged. */ });
+      if (owner !== who) return;
+      guests = guestsLeft(lib.list(), lib.marks(), noted());
+      c.add();
+    } catch {
+      /* Storage is closed to this page: there is nothing to show. */
+    }
+  }
+  /** Asked about already, with "Not now": a quiet row tells of them. One that is made later asks again. */
+  const laterAt = () => localPrefix(who) + "guests-later";
+  const later = () => { try { const all: unknown = JSON.parse(near.getItem(laterAt()) ?? "[]"); return new Set(Array.isArray(all) ? all : []); } catch { return new Set(); } };
+  const quietGuests = () => { const said = later(); return guests.every((g) => said.has(g.world)); };
+  const chosenGuests = () => guests.filter((g) => !leftOut.has(g.world)), asideGuests = () => guests.filter((g) => leftOut.has(g.world));
+  /** What a guest has on screen as they sign in stands with their worlds first, as the newest version of its world. */
+  function handOver() {
+    openGuest = active;
+    const root = f.root, session = f.recipe();
+    if (!f.ready || f.stream || !f.canUndo || !root || root === active?.root || root === together || root === level?.root) return;
+    let doc: Document;
+    try {
+      doc = snapshot();
+    } catch {
+      return;
+    }
+    openGuest = doc.info;
+    handing = (async () => {
+      await device.prepare(localPrefix(null));
+      const lib = guestLibrary(), there = lib.list().find((r) => r.root === root);
+      if (there) { if (f.recipe() === session) openGuest = there; }
+      else await lib.put(doc.info, doc.recipe, true, doc.made);
+    })().catch(() => { /* No room on this device: it is on screen, and Save still takes it. */ }).finally(() => { handing = undefined; });
+  }
+  /** Copies these to the account's place on this device and notes them as brought along. What can't be read stays, and is named. */
+  async function bring(these: Pick<Entry, "world" | "name">[], owner: string) {
+    if (!listed) throw Error("Your account's list couldn't be read just now. Your worlds are safe on this device. Try again.");
+    await handing;
+    const from = guestLibrary(), to = new Library(device, owner), came: Entry[] = [], failed: string[] = [];
+    let why = "";
+    for (const { world, name } of these) {
+      const it = guestsLeft(from.list().filter((r) => r.world === world), [], [])[0];
+      try {
+        if (!it) throw Error(name + " isn't on this device any more.");
+        const info = await bringOver(from, to, it, merge(rows, to.list()), marks);
+        check(owner);
+        noteBrought(it);
+        rows = merge(rows, to.list());
+        const row = rows.find((r) => key(r) === key(info))!;
+        came.push(row);
+        if (openGuest?.world === world) {
+          active = row;
+          if (lasting?.world === world) lasting = { ...lasting, world: row.world };
+          openGuest = undefined;
+        }
+      } catch (e) {
+        check(owner);
+        failed.push(name);
+        why = e instanceof Error ? e.message : "";
+      }
+    }
+    guests = guestsLeft(from.list(), from.marks(), noted());
+    return { came, failed, why };
+  }
+  function bringChosen() {
+    const owner = who!, these = chosenGuests();
+    let came: Entry[] = [];
+    return run("Saving on this device…", async () => {
+      const got = await bring(these, owner);
+      came = got.came;
+      reset();
+      say((came.length ? plural(came.length, "world") + " from before you signed in " + (came.length === 1 ? "is" : "are") + " in My Worlds now." : "") +
+        (got.failed.length ? (came.length ? " " : "") + "Not brought along: " + got.failed.join(", ") + ". " + got.why : ""));
+    }).then(async () => {
+      if (!came.length || owner !== who) return;
+      const going = came.filter((r) => !r.event);
+      if (going.length) sendBehind(going);
+      // Somebody went on building since signing in: that is the newest of this world.
+      if (active && came.some((r) => r.world === active!.world) && f.root !== active.root && !f.stream) await save();
+    });
+  }
+  /** Save, on a world that was open when its owner signed in: it goes on as that world, with its name and versions. */
+  async function saveGuest() {
+    if (busy) return c.say("Please wait for My Worlds.");
+    const owner = who!, it = openGuest!;
+    await run("Saving on this device…", async () => { if (listed) await bring([it], owner); });
+    if (owner !== who) return;
+    // It couldn't be brought along just now: what is on screen is saved under its name all the same.
+    const alone = !!openGuest;
+    await save(undefined, true);
+    if (!alone || owner !== who || active?.root !== f.root) return;
+    openGuest = undefined;
+    const kept = guestsLeft(guestLibrary().list().filter((r) => r.world === it.world), [], [])[0];
+    if (kept) noteBrought(kept);
+    await findGuests(owner);
+  }
+  /** Only those that were left out. The others still stand there, ready to be saved. */
+  function dropGuests() {
+    return run("Deleting…", async () => {
+      const owner = who, these = asideGuests(), lib = guestLibrary();
+      await lib.mark(...these.map((g) => ({ world: g.world, at: Math.max(Date.now(), g.date + 1), name: g.name })));
+      check(owner);
+      if (these.some((g) => g.world === openGuest?.world)) openGuest = undefined;
+      guests = guestsLeft(lib.list(), lib.marks(), noted());
+      reset();
+      choosing = guests.length > 0;
+      say("Deleted " + plural(these.length, "world") + " from this device · Signed out, Deleted worlds can bring " + (these.length === 1 ? "it" : "them") + " back");
+    });
+  }
   const whole = () => drafts.filter((d) => !d.small).length;
-  const draftWords = (d: Draft) => [d.strokes ? plural(d.strokes, "stroke") : "", d.placed ? plural(d.placed, "thing") + " placed" : "", d.side + " m"].filter(Boolean).join(" · ");
+  const draftWords = (d: Draft) => [...madeOf(d.strokes, d.placed), d.side + " m"].join(" · ");
   const goOn = (d: Draft) => load(async () => {
     const kept = JSON.parse(await device.body(localPrefix(who) + d.root) ?? "null");
     if (needsNewer(kept)) throw Error(newerWords(1));
@@ -199,6 +373,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     say("Deleted the drawing from this device");
   });
   f.reviewWorld = () => active?.world ?? level?.world ?? null;
+  f.cameFrom = async () => {
+    const prefix = f.prefix, root = f.root;
+    if (!root || f.stream) return [];
+    await device.prepare(prefix);
+    return search.before(prefix, root, () => f.recipe());
+  };
   f.reviewAbout = () => {
     const world = f.reviewWorld();
     return { name: active?.name ?? level?.name ?? null, versions: world ? rows.filter((r) => r.world === world) : [] };
@@ -224,16 +404,75 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     shared = "";
   if (who) f.prefix = localPrefix(who);
   const initial = f.recipe();
-  let suggested: string | null = null;
+  /** The world last built in here. */
+  let suggested: Entry | null = null, seeking = {}, seekingFrom = 0;
+  /** How it goes since it was pressed, and what ends that. */
+  let step: Step | undefined, halt: (() => void) | undefined;
+  /** It is from a newer Forge, as this device's own copy says. */
+  let fromNewer = false;
+  /** What this device has of the offered world, where that is another version. */
+  const ownOf = (row: Entry) => {
+    const lib = library(), last = lastHere();
+    if (lib.has(row)) return;
+    return last?.world === row.world && last.root !== row.root ? last : living(rows, marks).find((r) => r.world === row.world && lib.has(r));
+  };
   if (offerDraft && !link && !level) {
+    /** The version a press opens: as it is in the account, where that has a later one than this device. */
+    const target = (row: Entry) => {
+      const newest = row.event && signed() ? rows.find((r) => r.world === row.world) : undefined;
+      return newest?.event && !library().has(newest) ? newest : row;
+    };
+    let reading: unknown[] = [], words: OfferWords | undefined;
     f.startOffer = {
-      visible: () => !!suggested && !busy && !f.exploring && !f.editing && !f.team?.active && f.recipe() === initial,
-      resume() {
-        if (suggested && this.visible()) void resume(suggested);
+      // It doesn't wait for the account's list: that may take as long as the slowest relay.
+      visible: () => !!suggested && (step === "opening" || step === "slow" || !busy || job === CHECKING) && !f.exploring && !f.editing && !f.team?.active && f.recipe() === initial,
+      name: () => suggested?.name ?? "",
+      picture: () => suggested && image(suggested),
+      now() {
+        // Asked with every picture: worked out again only when something changed.
+        const of = [suggested, step, rows, f.inXR, Math.floor(Date.now() / 60_000)];
+        if (!words || of.some((v, i) => v !== reading[i])) {
+          reading = of;
+          const row = suggested!, own = step ? ownOf(target(row)) : undefined;
+          words = offerWords({ name: row?.name ?? "", at: row?.date ?? 0, elsewhere: !!row?.event && !library().has(row), inAccount: !!row?.event, here: own?.date, two: !!row && twoIn(row.world), step, inXR: f.inXR });
+        }
+        return words;
       },
-      dismiss() { offerDraft = false; suggested = null; c.add(); },
+      go() {
+        if (!suggested || step === "opening" || step === "slow" || !this.visible()) return;
+        if (step === "newer" || step === "still-older") {
+          try { sessionStorage.setItem(RELOADED, target(suggested).root); } catch { /* It says the same again. */ }
+          leavingOnPurpose();
+          return location.reload();
+        }
+        if (fromNewer) { step = tooOld(suggested); return c.add(); }
+        void goOnWith(suggested, target(suggested));
+      },
+      other() {
+        const row = suggested && ownOf(target(suggested));
+        if (!row || !this.visible()) return;
+        halt?.();
+        void goOnWith(row, row);
+      },
+      dismiss() { offerDraft = false; suggested = null; halt?.(); c.add(); },
     };
   }
+  /** Opening says nothing of its own: whoever asked for it has a sentence for the end. */
+  let quietly = false;
+  /** What is said once the world being opened is there, where the press has its own words. Empty: nothing, because more follows with the same press. */
+  let openedAs: string | undefined;
+  /**
+   * The name of what is being opened. A copy is on screen before this device has kept it, and nobody reads another world's
+   * name meanwhile. `after`: the drawing it takes the place of, which keeps its own name until then.
+   */
+  let coming: { name: string; after?: string | null } | undefined;
+  const nameNow = () => active?.name ?? openGuest?.name ?? f.stream?.index.info.name ?? (coming && coming.after !== f.root ? coming.name : undefined);
+  /** A shared world that isn't there any more, as somebody asked for it: what is said, and what they still have of it. */
+  let taken: { words: string; down: boolean; mine?: From; copy?: Entry } | undefined;
+  /** It is gone, and nothing of theirs is on screen: there is nothing to save, only somewhere else to go. */
+  const nothingHere = () => !!taken && !taken.mine && !active && !openGuest && !f.stream && untouched(f.recipe());
+  /** Shared worlds with strokes of theirs in this browser. */
+  let built: From[] = [];
   const library = () => new Library(device, who);
   const local = () => library().list();
   const say = (text: string) => {
@@ -244,7 +483,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const signed = () => !!who && who === account(signer);
   const reset = () => {
     selected = undefined;
-    removing = bin = loose = false;
+    removing = bin = loose = choosing = droppingGuests = false;
+    leftOut.clear();
     dropping = undefined;
     history = "";
     page = 0;
@@ -252,10 +492,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     door = undefined;
     confirm = undefined;
   };
-  const images = worldPictures(root=>device.body(localPrefix(who)+root),()=>c.add());
+  let pictureVersion=0;
+  const images = worldPictures(async root=>await device.body(localPrefix(who)+root) ?? (who ? device.body(localPrefix(null)+root) : null),()=>{pictureVersion++;c.add();});
   const image = images.image;
+  const labels=libraryNames(()=>who);
+  let alphabetical=false;
   let shown: Entry[] = [];
-  const count = () => bin ? binned().length : loose ? drafts.length : shown.length;
+  const count = () => bin ? binned().length : loose ? drafts.length : choosing ? guests.length : shown.length;
   function display() {
     const seen = new Set<string>();
     shown = living(rows, marks).filter((r) => {
@@ -264,16 +507,25 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       seen.add(r.world);
       return true;
     });
+    if(!history && alphabetical)shown.sort((a,b)=>labels.name(a).localeCompare(labels.name(b)));
+    const aside = putAside();
+    if (aside) shown.sort((a, b) => Number(b.root === aside.root) - Number(a.root === aside.root));
     page = Math.max(0, Math.min(page, Math.ceil(count() / pageSize) - 1));
     c.add();
   }
+  // What a guest had made before signing in counts as theirs (the welcome card asks).
+  let hadWorlds = false;
+  f.hasWorlds = () => hadWorlds || living(rows, marks).length > 0 || (who === account(signer) && (listed || !who) ? false : undefined);
   let pendingRefresh = false;
+  /** Lets go of the account's list while it is read. */
+  let aside: (() => void) | undefined;
   // Returning to the same public key never revives a previous public review.
   let accountSession = Symbol();
   const check = (owner: string | null, session = accountSession) => {
     if (session !== accountSession || owner !== who || who !== account(signer)) throw Error("Account changed. Try again.");
   };
   async function run(text: string, task: () => Promise<void>) {
+    if (shutIn) return;
     if (busy) {
       c.say("Please wait for My Worlds.");
       return;
@@ -285,9 +537,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       await task();
     } catch (e) {
       status=(e instanceof Error ? e.message : "World unavailable.").slice(0, 180);
-      f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
+      const unread = text === CHECKING && answer.silent && !answer.events;
+      // Nothing is wrong when a maker takes a world down.
+      // Above the list stands that the account doesn't answer, and beside the name of a world that it touches.
+      if (e instanceof Aside || unread) status = "";
+      else if (!(e instanceof TakenDown)) f.warning(status,{tool:"world",operation:text.startsWith("Saving")?"save":text.startsWith("Opening")?"load":"other"});
     } finally {
       busy = false;
+      coming = undefined;
       display();
       if (pendingRefresh) {
         pendingRefresh = false;
@@ -295,14 +552,111 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     }
   }
+  /** The last drawing nobody saved, back in the list. A save of its world that is still on its way doesn't take it along. */
+  async function comeBack(lib: Library, current?: string | null) {
+    const row = await lib.recoverDraft(current, (...a) => tableFrom(lib.who, ...a));
+    if (row && lib.who) unsent(lib.who).draft(row.world, row.root);
+  }
+  /** Drawings that had no room anywhere when their account went (tab-shelf.ts), as long as this device still has none for them. */
+  let inTab: Document[] = [], waitsInTab = false, tabHolds = false;
+  /** One of another account's, for whoever is here now: signed out, or signed in as somebody else. */
+  async function othersInTab(owner: string | null) {
+    // A page that opens for its own account knows that only once BitLogin has answered. Until then nothing is said.
+    if (!owner && anyInTab()) await signer.whenAnswered(4000);
+    if (owner !== who || owner !== account(signer)) return;
+    const told = waitsInTab;
+    if ((waitsInTab = anyInTab(owner ? localPrefix(owner) : undefined)) && !told) c.say("A drawing here isn't saved anywhere yet. Its account gets it back by signing in.");
+    if (waitsInTab !== told) c.add();
+  }
+  async function fromTab(owner: string | null) {
+    // Closing the tab asks from the first moment on: the question says nothing of whose it is.
+    tabHolds = anyInTab();
+    void othersInTab(owner);
+    if (!owner) return;
+    const prefix = localPrefix(owner), all = await heldInTab(prefix), lib = library(), left: Document[] = [], back: string[] = [];
+    check(owner);
+    for (const doc of all)
+      try {
+        if (!lib.has(doc.info)) await lib.put(doc.info, doc.recipe, false, doc.made);
+        // It goes to the account when they press Save, as before.
+        unsent(owner).draft(doc.info.world, doc.info.root);
+        letGoInTab(prefix, doc.info.root);
+        back.push(doc.info.name);
+      } catch {
+        left.push(doc);
+      }
+    check(owner);
+    inTab = left;
+    tabHolds = anyInTab();
+    if (back[0]) c.say(back[0] + " is back. It's on this device now.");
+  }
+  /** Still no room for it: it is opened, so that it can be saved to the account or downloaded. */
+  async function openFromTab(doc: Document) {
+    leftHere = undefined;
+    await soon(() => (f.recipe() === initial && inTab.includes(doc) ? load(async () => doc) : undefined));
+  }
+  /** The tab had no room for it either: it is in this page only, and stays closed until its account is back (alone.ts). */
+  let shutIn: (Alone & { owner: string; active?: Entry; doc?: Document }) | undefined, card: ReturnType<typeof aloneCard> | undefined;
+  function shutAway(owner: string, open: Entry | undefined, doc: Document | undefined) {
+    const redraw = () => { card?.draw(); c.add(); };
+    shutIn = {
+      owner, active: open, doc, sure: false,
+      signIn() { if (!c.run("signer")) c.say("Open BitPortal to sign in."); },
+      keep() { shutIn!.sure = false; redraw(); },
+      leave() {
+        if (!shutIn!.sure) { shutIn!.sure = true; return redraw(); }
+        shutIn = undefined;
+        leavingOnPurpose();
+        location.reload();
+      },
+    };
+    f.team?.close?.();
+    f.hide(true);
+    card = aloneCard(shutIn);
+    c.add();
+    if (f.inXR) { kit.editMenu?.("my-worlds"); c.signal("show:my-worlds"); }
+  }
+  function comesOut() {
+    const { owner, active: open, doc } = shutIn!;
+    shutIn = undefined;
+    card?.close();
+    card = undefined;
+    who = owner;
+    active = open;
+    if (doc) inHand.set(doc.info.root, doc);
+    accountSession = Symbol();
+    f.hide(false);
+    f.pen.reviews.restore(signer);
+    c.say("Your drawing is back. It still isn't saved anywhere.");
+    if (busy) pendingRefresh = true;
+    else void refreshNow();
+  }
+  /** The account has it, or a version made from it. */
+  function outOfTab() {
+    inTab = inTab.filter((d) => {
+      if (!rows.some((r) => r.event && r.world === d.info.world && (r.root === d.info.root || r.parent === d.info.root))) return true;
+      letGoInTab(localPrefix(who), d.info.root);
+      return false;
+    });
+    tabHolds = anyInTab();
+  }
+  // Only a world of one's own that is saved here. A drawing on anybody else's, or on one that nothing may be saved over, is a world of its own.
+  f.goesOnFrom = () => {
+    if (!active || isShut() || f.stream || f.prefix !== localPrefix(who) || (f.team?.active && !f.team.hosting)) return;
+    const { world, root, event, parent } = active, knew = writer.knew(world) ?? (onTop?.root === root ? onTop.knew : undefined);
+    return { world, root, parent: event ? root : parent, at: Date.now(), ...(knew ? { knew } : {}) };
+  };
+  // The same worlds, and no others: what goes on from nothing that is kept has nothing for an edit to stand on.
+  f.beside = (r, by) => (active && f.goesOnFrom?.() ? writer.change(r, who, active.world, by) : undefined);
   async function refresh() {
     const owner = who;
     await device.prepare(localPrefix(owner));
     await near.ready;
     check(owner);
+    await fromTab(owner);
     if (!level && !active) {
       try {
-        await library().recoverDraft(f.root);
+        await comeBack(library(), f.root);
       } catch {
         /* From a newer Forge, or damaged: it stands under "Not saved yet". */
       }
@@ -310,23 +664,33 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     rows = local();
     marks = library().marks();
+    readPublic();
+    void findBuilt().then(() => c.add());
+    if (asWritten && !owner) void resumed();
+    if (inTab.length && offerDraft && f.recipe() === initial && !f.exploring && !f.editing && !f.team?.active) void openFromTab(inTab[0]!);
+    goBack();
     if (offerDraft && f.startOffer && f.recipe() === initial) {
-      const last = device.getItem(localPrefix(owner) + "last");
-      suggested = last && last !== f.root && living(rows, marks).some(r => r.root === last) ? last : null;
+      seekingFrom ||= Date.now();
+      void offerLast(lastHere());
     }
     reset();
     display();
     // Another account's drawings, or none, until this one's are read.
     drafts = [];
     if (!owner) void findDrafts(owner);
+    else void findGuests(owner);
     if (owner) {
-      const cloud = connect(), remote = await cloud.index([...new Set(living(rows, marks).filter((r) => r.event).map((r) => r.world))]).catch((e) => {
-        if (owner === who) void findDrafts(owner, false);
+      const cloud = connect(), remote = await Promise.race([new Promise<never>((_, no) => (aside = () => no(new Aside()))), cloud.index([...new Set(living(rows, marks).filter((r) => r.event).map((r) => r.world))])]).finally(() => (aside = undefined)).catch((e) => {
+        if (owner === who && !(e instanceof Aside)) {
+          answer.silent = true;
+          void findDrafts(owner, false);
+        }
         throw e;
       });
       check(owner);
       beside = cloud.beside;
       rows = merge(rows, remote);
+      outOfTab();
       await heed(cloud.marks);
       check(owner);
       await settle(cloud);
@@ -339,19 +703,691 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       if (active) active = rows.find((r) => key(r) === key(active!)) ?? active;
       listed = true;
+      goBack();
+      if (offerDraft && f.startOffer && f.recipe() === initial) void offerLast(newestOffer());
+      tellLate();
+      void compare(cloud, remote);
+      void tellTwo();
       goOnSending(4);
-      status = remote.length + " account revisions · " + living(rows, marks).filter((r) => !r.event).length + " local only";
+      takeCare();
+      void tryDowns();
+      readWhole();
+      status = counted = countWords(remote.length, living(rows, marks).filter((r) => !shownThere(r)).length);
     } else
       status = signer.device
         ? "Device-only pairing. Sign in fully for saves."
         : guestWords(living(rows, marks).length);
   }
+  /** Which version BitRelay lacks is heard only while it is sent: this device remembers it for the line beside its name. */
+  const lackingAt = () => localPrefix(who) + "lacking";
+  const lacksOf = (r: Pick<Entry, "world" | "root">) => readLacking(near.getItem(lackingAt())).find(([world, root]) => world === r.world && root === r.root)?.[2];
+  function heardLacking(row: Entry, why?: Lacking[2]) {
+    const all = readLacking(near.getItem(lackingAt())), rest = all.filter(([world]) => world !== row.world);
+    if (!why && rest.length === all.length) return;
+    try {
+      near.setItem(lackingAt(), JSON.stringify([...(why ? [[row.world, row.root, why]] : []), ...rest].slice(0, 64)));
+    } catch {
+      /* The line says "In your account", as it does with it. */
+    }
+  }
+  /** BitRelay is still taking it in: what it comes to is said beside the name by itself. */
+  function hearLater(row: Entry, cloud: Cloud, times = 60) {
+    const owner = who;
+    setTimeout(() => {
+      // A newer save of this world has its own word by now: this one says nothing any more.
+      if (owner !== who || !times || !lacksOf(row)) return;
+      if (cloud.bitrelay === "later") return hearLater(row, cloud, times - 1);
+      heardLacking(row, cloud.bitrelay);
+      c.add();
+    }, 5000);
+  }
+  /** BitLogin gave no answer for it. The same records are handed over again on this visit, however long it lasts. */
+  function askLater(row: Entry, cloud: Cloud, n = 0, seconds = ASK_AGAIN.gaps[Math.min(n, ASK_AGAIN.gaps.length - 1)]!) {
+    const owner = who;
+    if (isTestMap(f.performanceSample?.test)) return;
+    setTimeout(async () => {
+      const mine = () => owner === who && lacksOf(row) === "later" && cloud.bitrelay === "later";
+      if (!mine()) return;
+      if (busy || sending || !signed()) return askLater(row, cloud, n, ASK_AGAIN.busy);
+      await cloud.askAgain(row).catch(() => {});
+      if (mine()) return askLater(row, cloud, n + 1);
+      if (owner !== who || lacksOf(row) !== "later") return;
+      heardLacking(row, cloud.bitrelay);
+      heardFull(cloud);
+      c.add();
+    }, seconds * 1000);
+  }
+  /** Of an earlier visit: once the kit has handed over all this device owed, BitRelay has it. Looked up a few times a minute at most. */
+  let owing: { of: string; at: number; any: boolean } | undefined;
+  function stillOwed() {
+    if (!who) return false;
+    if (owing?.of !== who || Date.now() - owing.at > 10_000) owing = { of: who, at: Date.now(), any: savesOwed(who).size > 0 };
+    return owing.any;
+  }
+  /** Looks after versions in the account that aren't in two places yet, by itself: see copies.ts. One for each account. */
+  let care: Caretaker | undefined;
+  function caring(): Caretaker | undefined {
+    if (!who) return;
+    return care ??= new Caretaker(near, localPrefix(who), {
+      rows: () => living(rows, marks).filter((r) => r.event && r.address), older: () => older, cloud: connect, changed: () => c.add(),
+      free: () => signed() && !busy && !sending, quiet: () => listed && quiet(), slow: () => f.inXR,
+    });
+  }
+  /** Hands saves from before to the person's own room at BitRelay, by itself: see handing.ts. One for each account. */
+  let hands: Handing | undefined;
+  function handsOn(): Handing | undefined {
+    if (!who) return;
+    return hands ??= new Handing(near, localPrefix(who), {
+      rows: () => living(rows, marks).filter((r) => r.event && r.address), older: () => older, records: (r, newest) => connect().records(r, newest),
+      account: async () => { const cloud = connect(); return living(await cloud.index(), cloud.marks); }, hand: (ids, o) => handOverSaves(signer, ids, o),
+      quiet: () => signed() && !busy && !sending && listed && quiet(), can: () => !!signer.canRelayPublish && !isFull(),
+    });
+  }
+  /** A test world's page measures: nothing goes on behind it. */
+  const takeCare = (saved = false) => { if (!isTestMap(f.performanceSample?.test)) caring()?.start(saved), handsOn()?.start(); };
+  const makers = new Map<string, string>();
+  /** Somebody else's world on screen, as they made it: who that is, by their own profile. */
+  function theirWorld(): { name: string; maker?: string } | undefined {
+    const stream = f.stream && !f.stream.editing ? f.stream : undefined, author = level && level.root === f.root ? level.author : stream?.post?.pubkey;
+    if (!stream && !(author && level) || (author && author === who)) return;
+    if (author && !makers.has(author)) {
+      makers.set(author, "");
+      void makerName(author).then((name) => { makers.set(author, name || "somebody without a name yet"); c.add(); });
+    }
+    return { name: stream?.index.info.name ?? level!.name, maker: (author && makers.get(author)) || undefined };
+  }
+  /**
+   * The account's newest version of the open world, where another device made it: this one never had it, and what is open
+   * doesn't come from it. The dates alone don't say so: work here may be later and still know nothing of the other's.
+   */
+  let elsewhere: { of: unknown[]; row?: Entry } | undefined;
+  /** Versions made on this page that the device had no room for. */
+  const madeHere = new Set<string>();
+  function newerElsewhere(): Entry | undefined {
+    if (!active || !signed()) return;
+    const lib = library(), of = [rows, active, device.getItem(lib.prefix + "library")];
+    if (!elsewhere || of.some((v, i) => v !== elsewhere!.of[i])) {
+      const row = rows.find((r) => r.world === active!.world && r.event), here = row && lib.list().some((r) => key(r) === key(row));
+      elsewhere = { of, row: row && !here && !madeHere.has(row.root) && ![active.root, active.parent].includes(row.root) ? row : undefined };
+    }
+    return elsewhere.row;
+  }
+  /** The version of a world that another device of theirs opens: the newest one the account has. */
+  const newestThere = (world?: string) => world ? rows.find((r) => r.world === world && r.event) : undefined;
+  function whereKept(): Said | undefined {
+    if (shutIn) return;
+    if (isTestMap(f.performanceSample?.test) || (f.team?.active && !f.team.hosting)) return;
+    const theirs = theirWorld(), root = f.root, author = f.stream?.post?.pubkey;
+    // The tools are out, and nothing is built yet. It stands here and not in a message: that would still be up once the copy is open.
+    if (f.stream?.editing && !f.stream.overlay.length) return { name: f.stream.index.info.name, line: author && makers.get(author) ? "Made by " + makers.get(author) : "A shared world", more: ON_SHARED, presses: ["full-copy"], warn: false };
+    if (theirs) return theirs.maker ? standing({ ...theirs, account: signed(), built: true, kept: true }) : { name: theirs.name, line: "", more: "Yours once you change it.", presses: [], warn: false };
+    const built = !!f.stream || !!active || !untouched(f.recipe());
+    // Those of this world that went to the account, up to the one that is open.
+    const sent = active && signed() ? rows.filter((r) => r.world === active!.world && r.event) : [];
+    const open = (of: Entry[]) => of.find((r) => r.root === root) ?? (root === together ? of.find((r) => r.root === active!.root) : undefined);
+    // Remembered is not the same as there. Until it has answered, nothing is said against it.
+    const inside = sent.filter(shownThere), once = open(sent), sure = open(inside);
+    const doubt = once && !sure ? (answer.torn.has(once.event!) ? "torn" : "gone") : !answer.events && answer.silent ? "silent" : undefined;
+    const it = sure ?? once, last = it ?? inside.find((r) => r.date <= active!.date);
+    // Only once the account itself has shown the newer one on this visit: what is remembered here says nothing about their other devices.
+    const newest = answer.events && newestThere(active?.world), later = it && newest && newest.root !== it.root && shownThere(newest) ? newest.date : undefined;
+    const two = twoNow(), theirSide: Which = two?.pair.on === "here" ? "there" : "here", settled = pairOf(active?.world);
+    const lacks = it && lacksOf(it);
+    return standing({
+      ...(sending && who && !(sending.root === root && sending.world === active?.world) ? { also: { name: sending.name, part: sending.part } } : {}), part: sending?.part, slow: !!sending && Date.now() - sending.moved > 10_000, failed: active && failed.get(active.world),
+      name: nameNow() ?? (built ? unnamed() : ""), account: signed(), built,
+      kept: !f.unwritten || !!sure, doubt, keptAt: Math.max(f.keptAt ?? active?.date ?? 0, last?.date ?? 0) || undefined, inXR: f.inXR,
+      saved: last && { at: last.date, all: !!it }, later, going: !!sending && sending.root === root && sending.world === active?.world, newer: !!newerElsewhere() && !(settled?.chose && newerElsewhere()!.root === settled.there), thin: sure && caring()?.since(sure),
+      ...(two ? { two: { looked: !!two.pair.looked,
+        now: { label: "On screen now", small: two.pair.edits ? editsWords(two.pair.on) : sideWords(two.pair.on, two.pair.on === "here" ? f.keptAt ?? active!.date : active!.date), picture: () => mapNow(active!.world, root ?? active!.root) },
+        other: { label: "The other one", small: two.pair.edits ? editsWords(theirSide) : sideWords(theirSide, two.other.date), picture: picturesOf(two.other) } } } : {}),
+      ...(settled?.chose && lately?.world === active!.world && lately.until > Date.now() ? { chosen: goingOnWords(active!.name, asideOnlyHere(settled), asideOnlyHere(settled) && !settled.edits) } : {}),
+      ...(lacks && (lacks !== "later" || stillOwed()) ? { bitrelay: lacks === "full" ? { full: smaller() ? LESS_ROOM : "Your BitRelay storage is full. Only public relays have this version." } : {} } : {}),
+    });
+  }
+  /**
+   * What the account itself has shown on this visit: the versions its list names, and those of them that couldn't be read
+   * whole. `silent`: it was asked and didn't answer.
+   */
+  const unasked = () => ({ events: undefined as Set<string> | undefined, at: 0, torn: new Set<string>(), whole: new Set<string>(), silent: false });
+  let answer = unasked();
+  function heardList(list: Entry[], at: number) {
+    // Relays differ: one that is behind takes nothing back of what another has shown.
+    if (at < answer.at) return;
+    Object.assign(answer, { events: new Set(list.map((r) => r.event!)), at, silent: false });
+    c.add();
+  }
+  /** Whether the account has it, as far as anybody knows. */
+  const shownThere = (r: Entry) => !!r.event && (!answer.events || answer.events.has(r.event)) && !answer.torn.has(r.event);
+  /** The list can name a version of which a piece is gone. The open one is read once in a visit, when nothing else is going on. */
+  let reading: ReturnType<typeof setTimeout> | undefined;
+  function readWhole() {
+    clearTimeout(reading);
+    reading = setTimeout(async () => {
+      const row = active && rows.find((r) => r.event && key(r) === key(active!)), owner = who, mine = answer;
+      if (!row || !signed() || !answer.events?.has(row.event!) || answer.whole.has(row.event!) || answer.torn.has(row.event!)) return;
+      if (busy || sending || !f.ready) return readWhole();
+      const how = await new Cloud(signer).exact(row.event!).then((d) => d.info.root === row.root ? "whole" : "torn", (e) => /missing/i.test(String(e)) ? "torn" : undefined);
+      if (owner !== who || mine !== answer || !how) return;
+      answer[how].add(row.event!);
+      if (how === "torn") c.add();
+    }, 4000);
+  }
+  /** Pressed while the list is read, or a stroke is still made: it goes ahead right after, instead of not at all. */
+  async function soon(act: () => unknown) {
+    const owner = who, world = active?.world, until = Date.now() + 15_000;
+    if (await whenFree(() => !busy && f.ready, () => owner === who && active?.world === world && Date.now() < until, () => false, 200)) return act();
+    c.say("Please wait for My Worlds.");
+  }
+  /** Worlds changed on two devices: what this browser remembers of them (both.ts). */
+  let pairsRead: { of: string | null; at: string; all: Pair[] } | undefined;
+  function pairs(): Pair[] {
+    const at = localPrefix(who) + "both", of = near.getItem(at);
+    if (pairsRead?.of !== of || pairsRead.at !== at) pairsRead = { of, at, all: readPairs(of) };
+    return pairsRead.all;
+  }
+  const pairOf = (world?: string) => (who && world ? pairs().find((p) => p.world === world) : undefined);
+  function keepPair(it: Pair | string) {
+    const world = typeof it === "string" ? it : it.world, rest = pairs().filter((p) => p.world !== world), all = typeof it === "string" ? rest : [it, ...rest].slice(0, 64);
+    try {
+      if (all.length) near.setItem(localPrefix(who) + "both", JSON.stringify(all)); else near.removeItem(localPrefix(who) + "both");
+    } catch {
+      /* Closed storage: both versions are kept all the same, and it is asked again. */
+    }
+    c.add();
+  }
+  /** What is on screen, by the version it is: one with edits beside it is called by the version below them. */
+  const onScreen = () => (f.root === together && active ? active.root : f.root);
+  const listedHere = () => living(merge(rows, library().list()), marks);
+  type Two = { pair: Pair; other: Entry };
+  let twoSeen: { of: unknown[]; two?: Two } | undefined;
+  /** The open world, where it was changed here and on another device, and nobody has chosen yet. */
+  function twoNow(): Two | undefined {
+    if (!active || !signed()) return;
+    const lib = library(), of = [rows, marks, active, onScreen(), device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "both")];
+    if (!twoSeen || of.some((v, i) => v !== twoSeen!.of[i])) twoSeen = { of, two: findTwo() };
+    return twoSeen.two;
+  }
+  function findTwo(): Two | undefined {
+    const { world } = active!, theirs = newerElsewhere(), had = pairOf(world), mine = onScreen(), all = listedHere().filter((r) => r.world === world);
+    // A later save of the other device makes it two again. One made from what is open is only newer.
+    if (theirs && mine && theirs.root !== had?.there && cameApart(all, theirs, mine, rows.some((r) => r.world === world && r.root === mine && r.event)))
+      return { pair: { world, there: theirs.root, on: "here" }, other: theirs };
+    if (!had || had.chose) return;
+    const at = (root?: string) => !!root && (mine === root || active!.root === root), on: Which = at(had.there) ? "there" : at(had.here) ? "here" : had.on;
+    const other = on === "here" ? all.find((r) => r.root === had.there) : all.find((r) => r.root === had.here) ?? all.find((r) => !r.event && r.root !== had.there && r.root !== mine);
+    return other && { pair: { ...had, on }, other };
+  }
+  /** The other one is being opened. */
+  let seeing = false;
+  /** The other one stands there to be looked at, at the same spot. Pressed again, the first one is back. */
+  function seeOther() {
+    const two = twoNow(), mine = onScreen();
+    if (!two || !mine) return;
+    const { pair, other } = two, on: Which = pair.on === "here" ? "there" : "here";
+    openedAs = "";
+    return load(() => retrieve(other)).finally(() => {
+      openedAs = undefined;
+      if (active?.world !== pair.world || onScreen() !== other.root) return;
+      keepPair({ ...pair, here: pair.on === "here" ? mine : other.root, on, looked: true, said: true });
+      const words = pair.edits ? editsWords(on) : sideWords(on, other.date);
+      say(words[0]!.toUpperCase() + words.slice(1) + ".");
+    });
+  }
+  /** Until when "Undo" stands beside the choice, and for which world. */
+  let lately: { world: string; until: number } | undefined;
+  /** They go on with what is on screen. The other one stays among the world's versions. Nothing is lost by it, and it can be taken back. */
+  async function goOnWithThis(pair = twoNow()?.pair) {
+    const mine = onScreen(), name = active?.name;
+    if (!pair || !mine || !name) return;
+    const top = rows.find((r) => r.world === pair.world && r.event), over = top && !madeFrom(listedHere(), pair.world, mine).has(top.root) ? top.root : undefined;
+    keepPair({ ...pair, ...(pair.on === "here" ? { here: mine } : {}), chose: pair.on, over, named: false, looked: true, said: true });
+    lately = { world: pair.world, until: Date.now() + 120_000 };
+    heedSides();
+    turned();
+    // The account goes on from this one, too: its other devices open it from now on.
+    if (over) await save(); else void compare();
+    say(goingOnWords(name, asideOnlyHere(pairOf(pair.world)), asideOnlyHere(pairOf(pair.world)) && !pair.edits));
+  }
+  /** This device's own version is the one put aside, and the account never had it. */
+  const asideOnlyHere = (pair?: Pair) => pair?.chose === "there" && !rows.some((r) => r.world === pair.world && r.root === pair.here && r.event);
+  function undoChoice() {
+    const pair = pairOf(active?.world);
+    lately = undefined;
+    if (pair) keepPair({ ...pair, chose: undefined, over: undefined });
+    heedSides();
+  }
+  /** The edits that didn't go onto the open version, put onto theirs: what `otherSide` found, by world. `names`: for going on without them. */
+  const sides = new Map<string, { there: string; names: Lasting }>(), piecing = new Set<string>();
+  /** Chosen: the next save has the numbers of all those edits, and nothing is shut for them any more. Taken back: it is shut again. */
+  function heedSides() {
+    const it = active && sides.get(active.world), pair = pairOf(active?.world);
+    if (!it || !active || active.root !== it.there || pair?.there !== it.there) return;
+    if (pair.chose === "there") {
+      shut.delete(active.world);
+      lasting = { world: active.world, names: it.names };
+    } else if (!pair.chose) shut.set(active.world, TWO_SIDES);
+  }
+  /**
+   * The open version is shut for edits that don't go onto it. What they do go onto is looked for among the world's versions, and
+   * with them it stands beside this one: the same choice as between two devices. Until somebody has chosen, nothing is saved over
+   * either. Without an account there is no such choice: the other side becomes a world of its own, once.
+   */
+  async function findOther(row: Entry, shown: Base) {
+    const owner = who, still = () => owner === who && active?.world === row.world && active.root === row.root, lib = library();
+    if (!still() || piecing.has(row.world)) return;
+    piecing.add(row.world);
+    try {
+      const ours = await deviceEdits(owner, row.world), slot = owner && signed() ? await new Cloud(signer).edits(row.world) : undefined;
+      const versions = async function* () {
+        for (const r of listedHere().filter((r) => r.world === row.world).slice(0, 48)) {
+          // One without names can't have edits, and its first piece says so.
+          if (r.event && !lib.has(r) && await new Cloud(signer).tableOf(r.event).catch(() => undefined) === "none") continue;
+          const doc = await retrieve(r).catch(() => undefined);
+          if (!still()) return;
+          if (doc) yield doc;
+        }
+      };
+      const got = await otherSide(shown, ours, slot?.edits ?? [], versions());
+      if (!got || !still()) return;
+      const { recipe, made } = got.side, root = await stateRoot(recipe), had = pairOf(row.world);
+      const info: Entry = { world: row.world, root, name: row.name, date: Math.min(got.at, row.date - 1), thumb: thumbnail([], recipe), seed: recipe.seed, count: recipe.edits.length, parent: null };
+      if (!owner) {
+        if (!lib.list().some((r) => r.root === root && r.world !== row.world)) {
+          const world = id(), name = fromName(row.name, got.at);
+          await lib.put({ ...info, world, name }, recipe, false, (await Lasting.open(recipe, made, { name: "You", kind: "person" })).table(recipe, world));
+          rows = merge(rows, local());
+          if (still()) say(splitWords(row.name, name));
+        }
+        if (!still()) return;
+        shut.delete(row.world);
+        lasting = { world: row.world, names: got.names };
+        return;
+      }
+      // On this device before anything is said of it.
+      await lib.put(info, recipe, false, made);
+      unsent(owner).draft(row.world, root);
+      if (!still()) return;
+      rows = merge(rows, local());
+      sides.set(row.world, { there: row.root, names: got.names });
+      if (had?.there !== row.root || had.here !== root) keepPair({ world: row.world, here: root, there: row.root, on: "there", edits: true });
+      heedSides();
+      c.add();
+      void tellTwo();
+    } catch (e) {
+      // Nobody answered, or no room: it stays shut, and the next opening looks again.
+      console.warn("Forge: the version these changes belong to couldn't be put together.", e);
+    } finally {
+      piecing.delete(row.world);
+    }
+  }
+  /** The one made on this device becomes a world of its own, named by its day. The other keeps the name. What is on screen stays there. */
+  async function keepBoth() {
+    const two = twoNow(), name = active?.name, mine = onScreen();
+    if (!two || !name || !mine) return;
+    const { pair, other } = two;
+    // Edits stay where they are until a save has their numbers: this browser remembers that both are worlds now.
+    const settled = () => keepPair(pair.edits ? { ...pair, chose: "there", over: undefined, looked: true, said: true, apart: true } : pair.world);
+    if (pair.on === "here") {
+      const called = fromName(name, f.keptAt ?? listedHere().find((r) => r.root === mine)?.date ?? Date.now());
+      await save(called);
+      if (active?.world === pair.world) return;
+      settled();
+      return say(splitWords(name, called));
+    }
+    const called = fromName(name, other.date);
+    let done = false;
+    await run("Keeping both…", async () => {
+      const owner = who, { recipe, made } = await retrieve(other), world = id(), { event: _, address: __, ...was } = other;
+      const info: Entry = { ...was, world, name: called, parent: other.root, date: Date.now() };
+      const table = made && (await Lasting.open(recipe, made, { name: "You", kind: "person" })).table(recipe, world);
+      check(owner);
+      await library().put(info, recipe, false, table);
+      check(owner);
+      rows = merge(rows, local());
+      pressedNow(info);
+      const next = { info, over: [] };
+      note(next);
+      tries = 0;
+      held = false;
+      presses++;
+      waiting = next;
+      done = true;
+    });
+    if (!done) return;
+    settled();
+    heedSides();
+    say(splitWords(name, called));
+    if (!sending && waiting) void sendNext(who!);
+  }
+  /** The one they didn't go on with is kept like a version named by hand, once the account has the chosen one. */
+  async function nameOthers(cloud: Cloud) {
+    for (const pair of pairs().filter((p) => p.chose && !p.named && !p.apart)) {
+      const owner = who, top = rows.find((r) => r.world === pair.world && r.event), root = pair.chose === "here" ? pair.there : pair.here;
+      const other = rows.find((r) => r.world === pair.world && r.root === root && r.event);
+      if (!other?.event || top === other || top?.root === pair.over) continue;
+      if (!keptName(older, other.event)) {
+        await cloud.keep(other.event, fromName(other.name, other.date));
+        check(owner);
+        await settle(cloud);
+      }
+      const now = pairOf(pair.world);
+      if (now && now.chose === pair.chose) keepPair({ ...now, named: true });
+    }
+  }
+  /** Worlds whose save was just refused for it: that sentence said it already. */
+  const saidRefused = new Set<string>();
+  /** Learned while the world is open: said once, and never while a hand is drawing. */
+  async function tellTwo() {
+    const two = twoNow(), owner = who;
+    if (!two || two.pair.said) return;
+    const { world, there } = two.pair, still = () => owner === who && active?.world === world && twoNow()?.pair.there === there && !twoNow()!.pair.said;
+    if (!saidRefused.delete(world)) {
+      if (!await whenFree(() => f.ready && !busy && !f.unfinished && !f.busyDrawing, still, () => false, 500)) return;
+      c.say(alsoWords(active!.name));
+    }
+    if (still()) keepPair({ ...twoNow()!.pair, said: true });
+  }
+  /** Before it is open: whether this device has something of it that the account's newest version doesn't come from. */
+  function twoIn(world: string): boolean {
+    const had = pairOf(world);
+    if (had) return !had.chose;
+    if (!signed()) return false;
+    const lib = library(), top = rows.find((r) => r.world === world && r.event), own = lib.list().find((r) => r.world === world);
+    return !!top && !!own && !lib.has(top) && !rows.some((r) => r.world === world && r.root === own.root && r.event) && own.parent !== top.root;
+  }
+  /**
+   * Both versions as the same small map from above, which shows where they differ. The finer pictures of My Worlds look at a world
+   * from one side, and leave out its lamps.
+   */
+  const maps = new Map<string, HTMLCanvasElement>();
+  const picturesOf = (row: Entry) => () => {
+    const had = maps.get(row.root) ?? picture(row);
+    if (maps.size > 8) maps.clear();
+    maps.set(row.root, had);
+    return had;
+  };
+  /** What is on screen: not a new one with every stroke, as each is made in the background. */
+  let shot: { world: string; root: string; at: number; map?: HTMLCanvasElement } = { world: "", root: "", at: 0 };
+  function mapNow(world: string, root: string) {
+    if (shot.world !== world || !shot.map || (shot.root !== root && performance.now() - shot.at > 5000))
+      shot = { world, root, at: performance.now(), map: picture({ ...active!, thumb: f.ready && root !== active!.root ? f.fromAbove() : active!.thumb }) };
+    return shot.map!;
+  }
+  /** The world's other version, first among its versions, once they went on with the first. */
+  const putAside = () => {
+    const pair = history ? pairOf(history) : undefined, root = pair?.chose && !pair.apart ? (pair.chose === "here" ? pair.there : pair.here) : undefined;
+    return root ? { pair: pair!, root } : undefined;
+  };
+  const isOther = (row?: Entry) => !!row && putAside()?.root === row.root;
+  /** From the world's versions: the choice the other way round. */
+  async function goOnInstead(row: Entry) {
+    const { pair } = putAside()!, on: Which = pair.chose === "here" ? "there" : "here";
+    openedAs = "";
+    await load(() => retrieve(row)).finally(() => { openedAs = undefined; });
+    if (active?.world !== pair.world || onScreen() !== row.root) return;
+    await goOnWithThis({ ...pair, on, chose: undefined, over: undefined });
+  }
+  async function madeItsOwn(row: Entry) {
+    const { pair } = putAside()!;
+    copyAs = fromName(row.name, row.date);
+    await load(() => retrieve(row), true).finally(() => { copyAs = undefined; });
+    if (active && active.world !== pair.world && onScreen() === row.root) keepPair({ ...pair, apart: true });
+  }
+  /** What a copy is called, where the press has its own name for it. */
+  let copyAs: string | undefined;
+  // Asked with every picture until it was said: the storage is read once, and a drawing looked at once.
+  const toldAt = localPrefix(null) + "told-here", toldHere = () => { try { return !!near.getItem(toldAt); } catch { return true; } };
+  let heardHere: boolean | undefined, lookedAt: Recipe | undefined, bare = true;
+  f.keeping = {
+    said: whereKept,
+    part: () => (sending && who ? sending.part : undefined),
+    picture: () => (active ? image(active) : null),
+    press(p) {
+      // These take each other's place, too, and what they mean depends on which version is on screen.
+      if (p === "see-other" || p === "go-on-this" || p === "keep-both" || p === "undo-choice") {
+        if (seeing || !still()) return false;
+        turned();
+      }
+      if (p === "save" || p === "save-again") return void soon(async () => {
+        // A shared world open in pieces becomes one of theirs first, and goes to the account with the same press.
+        if (f.stream) { openedAs = ""; await fullCopy().finally(() => { openedAs = undefined; }); }
+        if (!f.stream) await save();
+      });
+      // On this device alone: whether it goes to the account is another press.
+      if (p === "full-copy") return void soon(() => fullCopy());
+      if (p === "download") return void c.run("fg-download");
+      if (p === "files") return void c.run("fg-backup");
+      if (p === "ask-again") return void soon(refreshNow);
+      if (p === "sign-in") {
+        if (signer.device) return say("Device-only pairing. Sign in fully for saves.");
+        if (!c.run("signer")) return say("Open BitPortal to sign in.");
+        // Signing in was asked for to keep this world: no second press for that.
+        saveOnceIn = Date.now();
+        return;
+      }
+      if (p === "see-other") {
+        seeing = true;
+        return void soon(seeOther).finally(() => { seeing = false; turned(); });
+      }
+      if (p === "go-on-this") return void soon(() => goOnWithThis());
+      if (p === "keep-both") return void soon(keepBoth);
+      if (p === "undo-choice") return undoChoice();
+      const newer = newerElsewhere();
+      if (p === "keep-own") return void soon(() => save(title(Array.from(active!.name).slice(0, 29).join("") + " copy")!));
+      if (newer) void soon(() => load(() => retrieve(newer)));
+    },
+    untold() {
+      if (who || signer.device) return false;
+      heardHere ??= toldHere();
+      if (heardHere) return false;
+      const r = f.recipe();
+      if (r !== lookedAt) bare = untouched(lookedAt = r);
+      return !bare || !!active || !!f.stream;
+    },
+    tell() {
+      // Another page may have said it meanwhile.
+      if (who || signer.device || (heardHere = toldHere())) return "";
+      const said = whereKept();
+      if (!said || said.warn || !said.presses.includes("sign-in")) return "";
+      heardHere = true;
+      try { near.setItem(toldAt, "1"); } catch { /* It is said again on the next visit. */ }
+      return ONLY_HERE_ONCE;
+    },
+  };
+  /** How many worlds there are, as last said. It isn't said over a question. */
+  let counted = "";
+  /** The rows whose file this device doesn't have any more, or not whole. */
+  const lost = new Set<string>();
+  /** What this device has of a version, at a glance: opening it checks the rest. "unread": its storage says nothing just now. */
+  /** How many things stand in the versions somebody has looked at, by root. */
+  const holds = new Map<string, number>();
+  async function hereOf(row: Entry): Promise<"whole" | "newer" | "lost" | "unread"> {
+    const lib = library();
+    const got = await lib.peek(row).then((kept) => (kept && holds.set(row.root, placedOf((kept as { recipe?: unknown }).recipe ?? kept)), !kept) ? "lost" as const : needsNewer(kept) ? "newer" as const : "whole" as const, () => "unread" as const);
+    if (lib.who === who && got === "lost") lost.add(row.root);
+    return got;
+  }
+  /** The version the last drawing here is, or shows with the edits beside it. */
+  function lastIn(last: string, lib = library()) {
+    const all = living(rows, marks), opened = all.some((r) => r.root === last) ? undefined : lib.openedLast();
+    return all.find((r) => r.root === last || (opened && key(r) === key(opened)));
+  }
+  /** The world last open on this device. */
+  function lastHere(): Entry | null {
+    const last = device.getItem(localPrefix(who) + "last");
+    return (last && last !== f.root && lastIn(last)) || null;
+  }
+  /** The account's newest world that another device saved. */
+  const newestTheirs = () => { const lib = library(); return living(rows, marks).find((r) => r.event && !lib.has(r) && isNewest(r)); };
+  /** That one, or the account's newest where another device saved it later. */
+  function newestOffer(): Entry | null {
+    const own = lastHere(), theirs = newestTheirs();
+    if (!own || !theirs) return own ?? theirs ?? null;
+    // An agent was building in this one when the page closed: they come back to it, and a later one elsewhere is told.
+    if (f.guest?.waitsIn(own.root, own.world)) return own;
+    // What this device has of the same world and never sent comes first: it is nowhere else.
+    return theirs.date > own.date && (theirs.world !== own.world || own.event) ? theirs : own;
+  }
+  /** This device's own world stands there, or was opened, before the account named a later one: nothing moves, but it is said once. */
+  let toldLate = false;
+  function tellLate() {
+    const theirs = newestTheirs(), first = living(rows, marks)[0];
+    if (toldLate || !suggested || !theirs || first !== theirs || theirs.world === suggested.world || (f.recipe() !== initial && active?.world !== suggested.world)) return;
+    toldLate = true;
+    c.say(lateWords(theirs.name));
+  }
+  /** The page was loaded again for this version, and still can't read it: nobody is sent round in circles. */
+  function tooOld(row: Entry): Step {
+    try { return sessionStorage.getItem(RELOADED) === row.root ? "still-older" : "newer"; } catch { return "newer"; }
+  }
+  /** Opens the offered world, or `it`, the version of it that was asked for. "Start new" ends it at any moment before it is here. */
+  async function goOnWith(row: Entry, it: Entry) {
+    let stop!: (e: Error) => void, over = false;
+    const stopped = new Promise<never>((_, no) => (stop = no)), slow = setTimeout(() => { if (!over && step === "opening") { step = "slow"; c.add(); } }, SLOW_MS);
+    stopped.catch(() => {});
+    const end = halt = () => { over = true; stop(new Aside()); };
+    step = "opening";
+    c.add();
+    const theirs = !library().has(it) && !!it.event, owner = who, mine = lastHere() === it;
+    try {
+      // The list is read on afterwards: a world that is on this device needn't wait for it.
+      if (job === CHECKING) aside?.();
+      await soon(() => load(async () => {
+        if (over) throw new Aside();
+        if (!theirs && mine) return await Promise.race([stopped, draftOf(it.root)]);
+        const doc = await Promise.race([stopped, retrieve(it)]).catch((e) => {
+          check(owner);
+          if (e instanceof Aside || !theirs) throw e;
+          step = /newer Forge/.test(String(e)) ? tooOld(it) : e instanceof Late ? "unreached" : "failed";
+          // The card says it.
+          throw new Aside();
+        });
+        const all = { ...await Promise.race([stopped, complete(it, doc)]), info: doc.info };
+        if (theirs) openedAs = openedWords(it.name, it.date);
+        return all;
+      }));
+    } finally {
+      clearTimeout(slow);
+      over = true;
+      if (halt === end) {
+        halt = undefined;
+        if (step === "opening" || step === "slow") step = undefined;
+      }
+      // Damaged so that only opening it shows it: it has said so, and isn't offered again.
+      if (suggested === row && !row.event && lost.has(row.root)) suggested = null;
+      openedAs = undefined;
+      c.add();
+      if (who && !listed && !busy) void refreshNow();
+    }
+  }
+  /**
+   * Offers this world once it's known to open. Read when the page has nothing else to do: nobody waits for it. What stands
+   * there once stays: nothing changes under a finger.
+   */
+  async function offerLast(row: Entry | null) {
+    if (suggested || !row) return;
+    const owner = who, last = (seeking = {});
+    // Signed in, the account may know of a later one.
+    await new Promise<void>((done) => {
+      setTimeout(done, owner && !listed ? Math.max(0, seekingFrom + OFFER_MS - Date.now()) : OFFER_MS);
+      if (!owner || listed) globalThis.requestIdleCallback?.(() => done());
+    });
+    const still = () => owner === who && last === seeking && offerDraft && f.recipe() === initial;
+    if (!still()) return;
+    const got = await hereOf(row);
+    if (!still() || (got !== "whole" && got !== "newer" && !row.event)) return;
+    // An agent was building in it when the page closed: they come back to its work, not to an empty map.
+    if (got === "whole" && f.guest?.waitsIn(row.root, row.world)) {
+      // The account's list may still be on its way, and nothing opens beside that. If it can't be opened, it is offered.
+      if (await whenFree(free, still, () => false, 100)) await resume(row.root);
+      if (!still()) return;
+    }
+    suggested = row;
+    fromNewer = got === "newer";
+    c.add();
+  }
+  /** Back from their own room, where the menu's BitAgents tab took them: the world they left opens by itself, unless they began something else. */
+  let leftHere = offerDraft && !link && !level ? worldLeft() : undefined;
+  function goBack() {
+    if (!leftHere || leftHere.prefix !== localPrefix(who)) return;
+    if (!offerDraft || suggested || f.recipe() !== initial || f.exploring || f.editing || f.team?.active) return void (leftHere = undefined);
+    const { root } = leftHere, row = living(rows, marks).find((r) => r.root === root);
+    // Only in the account, whose list comes later.
+    if (!row) return;
+    leftHere = undefined;
+    suggested = row;
+    void goOnWith(row, row);
+  }
+  /** Any of the kit's ways out, which wait up to a second: what is drawn here is kept as a world of its own first, as with the Forge's own ways out. */
+  if (!level) beforeLeaving(async () => {
+    const free = () => f.ready && !f.busyDrawing && !f.hydrating;
+    for (let n = 0; n < 16 && !free(); n++) await new Promise((r) => setTimeout(r, 50));
+    if (f.stream || f.team?.active || f.recipe() === initial || !f.root) return;
+    // First the note: it takes no time. A stroke not finished by now stays out, the ones before it are kept already.
+    noteWorldLeft(f.prefix, onScreen()!);
+    await preserveDraft(who, f.root);
+  });
   /** The account's saves, with what this device knows of older versions. */
+  /** What this device saved and deleted in the account: one for the visit, so that each is put back once. */
+  let ownNote: { owner: string | null; of: SavedHere } | undefined;
+  const savedHere = (owner: string | null) => (ownNote?.owner === owner ? ownNote : (ownNote = { owner, of: new SavedHere(near, localPrefix(owner) + "saved-here") })).of;
+  /** Deletions that didn't hold, until somebody has said what is to become of the world. */
+  let undone: (Crossed | { world: string; how: "back"; versions: number })[] = [];
+  const undoneLine = () => { const u = undoneNow(), name = u && undoneRow()!.name; return !u ? "" : u.how === "back" ? backWords(name!, u.versions) : undoneWords(name!, u.how); };
+  const undoneNow = () => (who && !main() && !selected ? undone.find((u) => living(rows, marks).some((r) => r.world === u.world)) : undefined);
+  const undoneRow = () => living(rows, marks).filter((r) => r.world === undoneNow()?.world).sort((a, b) => b.date - a.date)[0];
+  function tellCrossed(cloud: Cloud) {
+    for (const c of cloud.crossed.splice(0)) {
+      undone = [...undone.filter((u) => u.world !== c.world), c];
+      turned();
+      const row = living(rows, marks).find((r) => r.world === c.world);
+      if (row) say(undoneWords(row.name, c.how));
+    }
+  }
+  /** What another device's list left out goes back in (`Cloud.mend`). `read`: the account's list, as this cloud just had it. */
+  async function putBack(cloud: Cloud, read: Entry[]) {
+    const owner = who, put = await cloud.mend(read);
+    check(owner);
+    if (put === read && !cloud.crossed.length) return;
+    rows = merge(rows, put);
+    await heed(cloud.marks);
+    await settle(cloud);
+    check(owner);
+    tellCrossed(cloud);
+    c.add();
+  }
+  let comparedAt = 0;
+  /** Beside everything else, and never in the way of a save. It isn't said when it doesn't work out: the next visit does it. */
+  async function compare(cloud = connect(), read?: Entry[]) {
+    const owner = who;
+    if (!owner || !signed()) return;
+    comparedAt = Date.now();
+    // A save that somebody has just pressed waits for nothing that can be looked at later.
+    const wanted = (cloud.yields = () => !!asking || !!waiting);
+    await alone(owner, async () => {
+      check(owner);
+      if (sending || wanted()) return;
+      await putBack(cloud, read ?? await cloud.index());
+      if (!wanted()) await nameOthers(cloud);
+    }, 0).catch(() => {});
+  }
+  // Back in this tab: another device may have saved meanwhile.
+  document.addEventListener?.("visibilitychange", () => { if (!document.hidden && listed && !busy && !sending && Date.now() - comparedAt > 60_000) void compare(); });
+  /** The account's lists this page has opened. Another account begins with none. */
+  let openedLists: Lists = new Map();
   function connect() {
     const cloud = new Cloud(signer), name = localPrefix(who) + "kept";
     cloud.device = thisDevice(localStorage, localPrefix(who));
     cloud.signings = new Signings(near, localPrefix(who) + "signed");
     cloud.slow = refusedForNow;
+    cloud.lists = openedLists;
+    const owner = who;
+    cloud.here = savedHere(owner);
+    cloud.heard = (list, at) => { if (owner === who) heardList(list, at); };
+    cloud.refusals = caring()?.refusals;
+    // As the last save heard it: a page just opened knows it, too, and lets nothing go in a smaller room.
+    if (isFull() > 1) cloud.roomSize = isFull();
     cloud.open = () => new Set([active?.root, f.root, level?.root].filter((r): r is string => !!r));
     try {
       const all: unknown = JSON.parse(near.getItem(name) ?? "[]");
@@ -384,15 +1420,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function offer(cloud: Cloud) {
     const all = living(rows, marks), may = older && cloud.device;
     going = may && !older!.agreed ? allThatMayGo(all, older!, cloud.open()) : [];
-    earlier = may && !older!.earlier && isFull() ? allThatMayGo(all, older!, cloud.open(), 0).length : 0;
+    earlier = may && isFull() && !smaller() && !earlierMayGo(older, isFull()) ? allThatMayGo(all, older!, cloud.open(), 0).length : 0;
     if (!offered()) makingRoom = false;
   }
   const offered = () => going.length > 0 || earlier > 0;
-  /** Whether BitRelay said at the last save that the account is full there. This device remembers it. */
-  const isFull = () => { try { return !!near.getItem(localPrefix(who) + "full"); } catch { return false; } };
+  /** BitRelay said at the last save that the account is full there, at so many bytes (1: it didn't say how many). 0: it isn't. This device remembers it. */
+  const isFull = () => { try { return Number(near.getItem(localPrefix(who) + "full")) || 0; } catch { return 0; } };
+  /** It has less room there than when older versions were allowed to go. One that goes doesn't bring it under its limit then: nobody is asked for one. */
+  const smaller = () => lessRoom(older, isFull());
   function heardFull(cloud: Cloud) {
     try {
-      if (cloud.bitrelay === "full") near.setItem(localPrefix(who) + "full", "1");
+      if (cloud.bitrelay === "full") near.setItem(localPrefix(who) + "full", String(cloud.roomSize ?? (isFull() || 1)));
       // In the place of an older one there is room in a full account, too: that says nothing.
       else if (!cloud.bitrelay && !cloud.inPlace) near.removeItem(localPrefix(who) + "full");
     } catch {
@@ -440,6 +1478,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     marks = mergeMarks(marks, news);
     await library().mark(...news).catch(() => {});
   }
+  /** The versions the question before a deletion was about. `again`: others came in, and it was asked once more. */
+  let about = { rows: [] as Entry[], again: false };
+  const askAbout = (world: string, again = false) => { about = { rows: rows.filter((r) => r.world === world), again }; };
   function remove() {
     const row = selected!;
     return run("Deleting " + row.name + "…", async () => {
@@ -451,12 +1492,28 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
       if (begun || rows.some((r) => r.world === row.world && r.event)) {
         if (!signed()) throw Error("Sign in first. This world is in your account too.");
-        const cloud = connect(), remote = await cloud.remove(row.world, rows);
+        const cloud = connect();
+        let remote: Entry[];
+        try {
+          remote = await cloud.remove(row.world, about.rows);
+        } catch (e) {
+          if (!(e instanceof Changed)) throw e;
+          check(owner);
+          rows = merge(rows, e.rows);
+          askAbout(row.world, true);
+          removing = true;
+          return say(deleteAgain(row.name));
+        }
         check(owner);
         own = true;
         older = cloud.older ?? older;
         rows = merge(rows, remote);
         await heed(cloud.marks);
+        if (cloud.crossed.length) {
+          check(owner);
+          reset();
+          return tellCrossed(cloud);
+        }
       } else {
         const mark = { world: row.world, at, name: row.name };
         await library().mark(mark);
@@ -464,12 +1521,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
       check(owner);
       if (owner) unsent(owner).drop(row.world, true);
+      undone = undone.filter((u) => u.world !== row.world);
       // What is on screen stays, and is a new world from here on.
-      if (active?.world === row.world) active = undefined;
+      wasOpen = active?.world === row.world ? active : undefined;
+      if (wasOpen) active = undefined;
       reset();
-      say("Deleted " + row.name + " · Deleted worlds can bring it back" + (own ? " for " + BACK_DAYS + " days" : ""));
+      justGone = row.world;
+      say(row.name + " was deleted." + (own ? " You can bring it back for " + BACK_DAYS + " days." : " You can bring it back."));
     });
   }
+  /** Deleted a moment ago on this page: the way back stands right there, not only among the deleted worlds. */
+  let justGone = "";
+  /** The one of them that was on screen. It is still there, and Undo makes it that world again. */
+  let wasOpen: Entry | undefined;
+  const goneNow = () => (justGone ? binned().find((m) => m.world === justGone) : undefined);
   function bringBack(mark: Mark) {
     return run("Bringing back " + mark.name + "…", async () => {
       await hold();
@@ -489,6 +1554,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       } else if (inAccount) throw Error("Sign in first. This world is in your account.");
       if (!inAccount) await heed([{ world: mark.world, at: Math.max(Date.now(), mark.at + 1), name: null }]);
       check(owner);
+      if (wasOpen?.world === mark.world && !active) active = rows.find((r) => key(r) === key(wasOpen!)) ?? wasOpen;
+      wasOpen = undefined;
       reset();
       say(mark.name + " is back in My Worlds");
     });
@@ -519,8 +1586,15 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       looking = "";
     }
   });
+  /** When they pressed to sign in so that the world on screen is kept. Whoever signs in much later meant something else. */
+  let saveOnceIn = 0;
   const refreshNow = async () => {
-    await run("Checking My Worlds…", refresh);
+    await run(CHECKING, refresh);
+    if (saveOnceIn && signed() && !busy) {
+      const meant = Date.now() - saveOnceIn < 10 * 60_000;
+      saveOnceIn = 0;
+      if (meant && whereKept()?.presses.includes("save") && !f.stream) await save();
+    }
     if (!reviewAfterLogin || !signed() || busy) return;
     const root = reviewAfterLogin;
     reviewAfterLogin = undefined;
@@ -528,7 +1602,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     reset();
     c.run("fg-share");
   };
-  function snapshot(name?: string): Document {
+  /** For what nobody has named yet. */
+  const unnamed = () => dayName(f.begun ?? Date.now(), (name) => rows.some((r) => r.name === name));
+  /** `into`: the world a copy goes to, instead of one of its own. */
+  function snapshot(name?: string, into?: string): Document {
     if (f.team?.blocked) throw Error("Wait for the host to confirm changes.");
     const { root, recipe, thumb } = f.snapshot();
     const copy = name !== undefined;
@@ -536,9 +1613,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const apart = isShut() && root !== active!.root;
     const label = copy
       ? title(name)
-      : apart ? title(Array.from(active!.name).slice(0, 29).join("") + " copy") : active?.name || (level && level.root === root ? level.name + " copy" : "Landscape " + recipe.seed);
+      : apart ? title(Array.from(active!.name).slice(0, 29).join("") + " copy") : active?.name || openGuest?.name || (level && level.root === root ? level.name + " copy" : unnamed());
     if (!label) throw Error("Enter a name for your copy.");
-    const world = (!copy && !apart && active?.world) || id(), made = namesOf(recipe, world);
+    const world = into ?? ((!copy && !apart && active?.world) || id()), made = namesOf(recipe, world);
     return {
       recipe,
       ...(made ? { made } : {}),
@@ -559,43 +1636,89 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
    * a world of its own: its table has its name and comes from no version, and its pieces keep their numbers.
    */
   function namesOf(recipe: Recipe, world: string) {
+    if (streamed.open) return tableNow(recipe, world);
     try {
       return lasting && (active?.world ?? lasting.world) === lasting.world ? lasting.names.table(recipe, world) : undefined;
     } catch (e) {
       console.warn("Forge: this world is saved without its names.", e);
     }
   }
+  /**
+   * The same once edits are written. A world without names gets them here, if it was changed on this visit: all of that is one
+   * edit, so the first table says that there are some. Whether it has none is known, or nothing is said: before it goes to
+   * the account it is looked up there (`withTable`). A table that can't be made stops the save: without it the edits beside
+   * this world would belong to no version. They stay on this device, with the drawing.
+   */
+  function tableNow(recipe: Recipe, world: string): Made | undefined {
+    const known = lasting && (active?.world ?? lasting.world) === lasting.world ? lasting : undefined;
+    if (!known && active && !(began?.plain && began.world === active.world)) return;
+    try {
+      const names = known?.names ?? Lasting.begin(began?.recipe ?? initial, YOU, active?.world), made = writer.table(names, recipe, world);
+      if (made) lasting = known ?? { world: active?.world ?? world, names };
+      return made;
+    } catch (e) {
+      console.warn("Forge: this world's names couldn't be told, so it isn't saved.", e);
+      throw Error("Device save failed. Download a world copy.");
+    }
+  }
   async function keep(doc: Document) {
-    const lib = library();
+    const lib = library(), names = doc.made && lasting?.names, on = names && await stampOf(doc.recipe, doc.made);
     // Before the device has it: without room there the version still goes to the account.
-    if (doc.made && lasting) lasting.names.saved(await stampOf(doc.recipe, doc.made), doc.recipe, doc.made);
+    if (names) names.saved(on!, doc.recipe, doc.made!);
     await lib.put(doc.info, doc.recipe,true,doc.made);
     if (doc.made && lasting) lasting.world = doc.info.world;
     check(lib.who);
+    // The next edits stand on this one. Until it was kept they stood on the one before.
+    if (names) writer.goOn(names, lib.who, doc.info.world, on!, doc.made);
+    else if (!active || (began?.plain && began.world === active.world)) began = { recipe: doc.recipe, world: doc.info.world, plain: true };
     images.forget(doc.info.root);
     f.prefix = lib.prefix;
     rows = merge(rows, lib.list());
     active = rows.find((r) => key(r) === key(doc.info))!;
+    f.begun = undefined;
   }
-  function save(name?: string) {
+  /** This device had no room for it. It is what is on screen all the same: the next save goes on from it, instead of beginning another world. */
+  function unkeptHere(doc: Document) {
+    if (doc.made && lasting) lasting.world = doc.info.world;
+    active = doc.info;
+    madeHere.add(doc.info.root);
+    f.begun = undefined;
+  }
+  /** `byItself`: nobody pressed Save for it, so it never brings back what was deleted meanwhile without asking. */
+  function save(name?: string, brought = false, byItself = false): Promise<void> | void {
     if(f.stream)return fullCopy(name);
+    if (openGuest && who && name === undefined && !brought) return saveGuest();
     return run("Saving on this device…", async () => {
       check(who);
       if (name === undefined && isShut()) throw Error(shut.get(active!.world));
       const doc = snapshot(name ?? (f.team?.active && !f.team.hosting ? "Co-op copy" : undefined));
       const owner = who;
       const over = doc.info.world === active?.world ? unconfirmed(living(rows, marks), active) : [];
+      // They chose this one, and it goes over the other device's: from here on that one is in its past.
+      const pair = pairOf(doc.info.world);
+      if (pair?.over && doc.info.world === active?.world && rows.find((r) => r.world === pair.world && r.event)?.root === pair.over) {
+        over.push(pair.over);
+        if (doc.info.root !== pair.over) doc.info.parent = pair.over;
+      }
+      // The one before had no room on this device either, so it stands on no list.
+      if (doc.info.world === active?.world && !active.event && !over.includes(active.root)) over.unshift(active.root);
       let localSaved=true;
       try{await keep(doc)}catch(e){
         check(owner);
         if(!owner)throw Error("Device save failed. Download a world copy or sign in for account saves.");
         localSaved=false;
+        unkeptHere(doc);
       }
+      // Saved although it was deleted elsewhere: this press undoes that, also where the other device's clock is ahead of this one's.
+      const gone = !byItself && marks.find((m) => m.world === doc.info.world && m.name !== null && m.at >= doc.info.date);
+      if (gone) await heed([{ world: gone.world, at: gone.at + 1, name: null }]);
+      check(owner);
       reset();
       if (!who) return say("Saved. " + ONLY_HERE + " Sign in for account saves." + (unsure.has(doc.info.world) ? " " + unsure.get(doc.info.world) : ""));
       const { event: _, address: __, ...info } = doc.info as Entry, next = { info, over };
       if (localSaved) noRoom.delete(info.root); else noRoom.add(info.root);
       inHand.set(info.root, doc);
+      if (!byItself) pressedNow(info);
       note(next);
       await near.done;
       check(owner);
@@ -603,7 +1726,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       held = false;
       presses++;
       toldOf.delete(versionOf(info));
-      say(safeHere(info.root) + (sending ? "It goes to your account next." : "Saving to your account…") + (unsure.get(info.world) === UNREAD ? " " + UNREAD : ""));
+      const unread = unsure.get(info.world) === UNREAD ? " " + UNREAD : "";
+      if (sending || unread) say((sending ? nextWords(info.root) : safeHere(info.root) + savingWords(info.name)) + unread);
+      else sayGoing(info);
       waiting = next;
     }).then(() => { if (!sending && waiting) void sendNext(who!); });
   }
@@ -615,7 +1740,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const inHand = new Map<string, Document>(), noRoom = new Set<string>(), unnoted = new Set<string>(), gaps = [15, 45, 120, 300];
   let tries = 0, nextTry: ReturnType<typeof setTimeout> | undefined;
   /** The save that is going to the account now, and how it stands. */
-  let sending: { world: string; root: string; cloud: Cloud; done: Promise<void> } | undefined, sendingNow = "";
+  /** Worlds whose last save waits for a press, and why. */
+  const failed = new Map<string, string>();
+  let sending: { world: string; root: string; name: string; part: number; moved: number; cloud: Cloud; done: Promise<void> } | undefined, sendingNow = "";
   /**
    * BitLogin gave no signature. No world that waits asks again until the person saves something, presses "Save it to your
    * account", signs in again or opens the Forge the next time. `presses`: one made while another save was on its way
@@ -633,6 +1760,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** Before something else writes to the account: the save under way stops where it is, and goes on afterwards. */
   async function hold() {
+    // One that is next in line begins first, and stops at once.
+    const until = Date.now() + 15_000;
+    await whenFree(() => !asking, () => Date.now() < until, () => false, 50);
     sending?.cloud.stop();
     await sending?.done;
   }
@@ -650,17 +1780,125 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     });
     return ran;
   }
+  const LESS_ROOM = "Saved on your other relays, but not on BitRelay: your room there is smaller than before.";
   /** What helps when there is no room: letting older versions go, or some of those kept by hand. */
-  const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
+  const roomHint = (cloud?: Cloud) => offered() ? " My Worlds → Make room." : cloud?.inVain ? " Letting older versions go hasn't made enough room there yet." : cloud?.madeWay ? " The next one takes the place of an older one." : older?.agreed && older.kept.filter((k) => k.name !== null).length >= 5 ? " The versions you named take room too." : older?.earlier ? " Each world keeps its newest versions." : "";
   const safeHere = (root: string) => (noRoom.has(root) ? "Keep this page open, this device is full. " : (near.lost || unnoted.has(root)) ? "Keep this page open until it's saved. " : "Safe on this device. ");
+  /** Always with the name: the world that is being saved needn't be the one on screen. */
+  const savingWords = (name: string) => "Saving " + name + " to your account…";
+  /** Where a world of theirs is, in the words of the bar. The one on screen may have changes no version has yet. */
+  const placeOf = (r: Entry): Where => sending?.world === r.world ? "going" : shownThere(r) ? "there" : "here";
+  function placeWords(r: Entry, version = false) {
+    if (!version && active?.world === r.world) { const said = whereKept(); if (said?.line) return said.line; }
+    if (!r.event && lost.has(r.root)) return NOT_HERE;
+    if (version) return shownThere(r) ? IN_ACCOUNT : r.event ? (answer.torn.has(r.event) ? NOT_COMPLETE : NOT_FOUND) : ONLY_THIS_DEVICE;
+    const place = placeOf(r);
+    if (place === "here" && r.event) return answer.torn.has(r.event) ? NOT_COMPLETE : NOT_FOUND;
+    return place === "going" ? SAVING : place === "there" ? IN_ACCOUNT : who && rows.some((o) => o.world === r.world && shownThere(o)) ? CHANGES_HERE : ONLY_THIS_DEVICE;
+  }
+  /** On a headset's tile there is room for a few words only: what is wrong comes first there, and as short as it goes. */
+  function amiss(r: Entry) {
+    if (!f.inXR || history || active?.world !== r.world) return "";
+    const line = twoIn(r.world) ? TWO : placeWords(r);
+    return line !== TWO && whereOf(line) !== "look" ? "" : line.startsWith("Not kept") ? "Not kept" : line;
+  }
+  /** When it last changed, with what is on screen and in no version yet. */
+  const changedAt = (r: Entry) => active?.world === r.world && f.root !== active.root ? Math.max(r.date, f.keptAt ?? 0) : r.date;
+  /** The bar beside the map stands in sight with this world in it, and says how it is with it. */
+  const inSight = (world: string) => !f.inXR && !!f.view.active && active?.world === world;
+  /** A save that didn't get through: told where the bar doesn't show it already, and noted down in any case. */
+  function tellFailed(words: string, world: string) {
+    const as = { tool: "world", operation: "save" } as const;
+    if (inSight(world)) f.issues.record(f, words.slice(0, 180), as); else f.warning(words.slice(0, 180), as);
+  }
+  /** The bar beside the map or on the wrist shows a save, so no message says the same: in a headset one comes at its end. */
+  function sayGoing(info: { root: string; name: string }) {
+    const safe = safeHere(info.root), words = safe + savingWords(info.name);
+    if (!safe.startsWith("Safe ")) return say(words);
+    status = words;
+    c.add();
+  }
+  const nextWords = (root: string) => safeHere(root) + "It goes to your account next.";
   const onItsOwn = (root: string) => near.lost || noRoom.has(root) || unnoted.has(root) ? "" : " The rest goes on by itself.";
+  /** Saves somebody pressed on this page and that weren't tried yet: when, by a clock nobody can set. */
+  const pressed = new Map<string, number>();
+  function pressedNow(info: Pick<Entry, "world" | "root">) {
+    pressed.set(versionOf(info), performance.now());
+    since(info.world);
+  }
+  /**
+   * Whether a save may bring back its world, deleted at `at`. The press came after the deletion where it is only just made,
+   * where the page knew of the deletion then, or by hours, as no two devices' clocks quite agree. Whatever waited asks first.
+   */
+  const mayUndo = (info: Entry, at: number, during: boolean) => marks.some((m) => m.world === info.world && m.name === null && m.at > at) ||
+    (!during && (performance.now() - (pressed.get(versionOf(info)) ?? -Infinity) < 60_000 || at + 2 * 3600_000 < info.date));
+  /** Saves that would have undone a deletion: they stay on this device until somebody has answered. `answered`: this world's. */
+  const sinceAt = () => localPrefix(who) + "since";
+  function since(answered?: string, add?: Stayed) {
+    const all = readStayed(near.getItem(sinceAt()));
+    if (!add && !all.some(([w]) => w === answered)) return all;
+    const rest = [...(add ? [add] : []), ...all.filter(([w]) => w !== (add?.[0] ?? answered))].slice(0, 64);
+    try {
+      if (rest.length) near.setItem(sinceAt(), JSON.stringify(rest)); else near.removeItem(sinceAt());
+    } catch {
+      /* Closed storage: the drawing is still among the deleted worlds. */
+    }
+    c.add();
+    return rest;
+  }
+  const asksBack = (): Entry | undefined => {
+    if (!who || main()) return;
+    for (const [world, root] of since()) {
+      const row = inHand.get(root)?.info ?? library().list().find((r) => r.world === world && r.root === root);
+      if (row) return row as Entry;
+    }
+  };
+  /** It would have undone a deletion, `at`: it stops here, stays on this device, and they are asked. */
+  async function askBack(info: Entry, news: Mark[]) {
+    const owner = who;
+    await heed(news);
+    if (owner !== who) return;
+    since(undefined, [info.world, info.root]);
+    const asks = sinceWords(info.name, !deletedHere(info.world));
+    turned();
+    if (busy) c.say(asks); else say(asks);
+  }
+  /** Deleted by this very device, as far as it remembers. */
+  const deletedHere = (world: string) => !!who && savedHere(who).gone.some((g) => g.world === world);
+  const question = () => { const row = asksBack(); return row ? sinceWords(row.name, !deletedHere(row.world)) : ""; };
+  /**
+   * These rows take each other's place, and some of them delete. Right after they have changed a press counts for none of them:
+   * it was meant for the one that stood there before.
+   */
+  let changed = -Infinity;
+  const turned = () => { changed = performance.now(); }, still = () => performance.now() - changed >= COMMENT_TOOL.still;
+  const read = (act: () => void | Promise<void>) => () => { if (still()) { turned(); return act(); } };
+  function bringSaveBack() {
+    const row = asksBack()!, gone = marks.find((m) => m.world === row.world && m.name !== null);
+    return run("Bringing back " + row.name + "…", async () => {
+      const { event: _, address: __, ...info } = row;
+      if (gone) await heed([{ world: gone.world, at: gone.at + 1, name: null }]);
+      check(who);
+      pressedNow(info);
+      const next = { info, over: unconfirmed(merge(rows, library().list()), info as Entry) };
+      note(next);
+      tries = 0;
+      held = false;
+      presses++;
+      waiting = next;
+      sayGoing(info);
+    }).then(() => { if (!sending && waiting) void sendNext(who!); });
+  }
   async function deliver(cloud: Cloud, doc: Document, over: string[]) {
-    const owner = who!;
+    const owner = who!, root = doc.info.root;
+    cloud.undoes = (at, during) => mayUndo(doc.info as Entry, at, during);
     cloud.unsent = unsent(owner);
     cloud.asksOnce = true;
     cloud.told = ({ done, of, wait }) => {
       if (owner !== who) return;
-      sendingNow = safeHere(doc.info.root) + "Saving to your account" + (of > 1 ? ": " + done + " of " + of + "." : "…") + (wait ? " Goes on in " + wait + " seconds." : "") + (round ? " " + round.count : "");
+// The bar shows how far it is, and never goes back, also where a piece is tried once more.
+      if (sending?.root === root && along(done, of) > sending.part) sending.part = along(done, of), sending.moved = Date.now();
+      sendingNow = safeHere(root) + savingWords(doc.info.name) + (wait ? " Goes on in " + wait + " seconds." : "") + (round?.behind ? " " + round.behind : "");
       c.add();
     };
     cloud.plain = async (r) => tableless.has(r.event) || library().plain(r);
@@ -676,25 +1914,37 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         inHand.set(info.root, doc);
         await Promise.resolve(library().put(info, recipe, false, made)).catch(() => {});
         check(owner);
-        if (!lasting && active?.world === info.world) lasting = { world: info.world, names: await Lasting.open(recipe, made, { name: "You", kind: "person" }) };
+        if (!lasting && active?.world === info.world) {
+          const names = await Lasting.open(recipe, made, YOU, streamed.open);
+          lasting = { world: info.world, names };
+          if (library().has(info as Entry)) writer.goOn(names, owner, info.world, names.on);
+        }
       }
       return save(n + 1);
     });
     const remote = await save();
     check(owner);
     rows = merge(rows, remote);
+    outOfTab();
     await heed(cloud.marks);
     check(owner);
-    heardFull(cloud);
+    if (!cloud.already) heardFull(cloud);
     await settle(cloud);
     check(owner);
     const row = remote.find((r) => key(r) === key(doc.info))!;
     if (!doc.made) tableless.add(row.event!);
     unsure.delete(row.world);
-    const here = await Promise.resolve(library().put(row)).then(() => true, () => false);
+    // It was read whole before it was said to be there.
+    answer.torn.delete(row.event!);
+    answer.whole.add(row.event!);
+    if (!cloud.already) heardLacking(row, cloud.bitrelay);
+    if (cloud.bitrelay === "later") hearLater(row, cloud), askLater(row, cloud);
+    if (cloud.thin) caring()?.put(row.world, row.root, cloud.thin);
+    takeCare(true);
+    const unkept = await Promise.resolve(library().put(row)).then(() => "", (e) => " · This device " + (noSpace(e) ? "has no room for a copy" : "couldn't keep a copy"));
     check(owner);
     inHand.delete(row.root);
-    return { row, here };
+    return { row, unkept, remote };
   }
   function goOnSending(seconds = gaps[Math.min(tries, gaps.length - 1)]) {
     clearTimeout(nextTry);
@@ -716,15 +1966,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (round.of) say(round.words);
     if (round.done) round = undefined;
   }
-  let asking = false;
+  /** Whose save stands in line. Somebody else who has signed in since isn't kept waiting by it. */
+  let asking: string | undefined;
   async function sendNext(owner: string) {
-    if (sending || asking || held || owner !== who) return;
-    asking = true;
-    // Another page is saving: this one looks again later, and finds what that one left.
+    if (sending || asking === owner || held || owner !== who) return;
+    asking = owner;
+    // Another page is saving, or this one looks at the account. What somebody pressed is next in line. What goes by itself looks
+    // again later, and finds what the other page left.
+    const press = pressed.size > 0, mine = () => { if (asking === owner) asking = undefined; };
+    let begun = false;
     try {
-      if (!await alone(owner, () => (asking = false, sendOne(owner)), 0)) goOnSending(20);
+      const ran = await alone(owner, () => (begun = true, mine(), sendOne(owner)), press ? 15_000 : 0).catch((e) => { if (begun) throw e; return false; });
+      if (!ran && owner === who) goOnSending(press ? 5 : 20);
     } finally {
-      asking = false;
+      mine();
     }
   }
   async function sendOne(owner: string) {
@@ -752,8 +2007,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const from = presses;
     try {
       cloud = connect();
-      sending = { world, root, cloud, done: new Promise<void>((resolve) => (ended = resolve)) };
-      sendingNow = safeHere(root) + "Saving to your account…";
+      failed.delete(world);
+      sending = { world, root, name: next.info.name, part: along(0, 0), moved: Date.now(), cloud, done: new Promise<void>((resolve) => (ended = resolve)) };
+      sendingNow = safeHere(root) + savingWords(next.info.name);
       c.add();
       const doc = inHand.get(root) ?? await library().get(next.info).catch((e) => {
         // It couldn't be read, or only a newer Forge can: that is no reason to forget that it has to be sent.
@@ -763,27 +2019,49 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
       // Without its own table only where this is how it was saved: whether the version before had one is the account's to say (`Untabled`).
       if (doc?.lacks && (!isUnsure(doc.lacks) || (doc.lacks === UNREAD && !library().bare(next.info)))) throw new Unsure(isUnsure(doc.lacks) ? new Closed().message : doc.lacks, false);
-      // Deleted since, or read and damaged, or everything was read and it is nowhere on this device: there is nothing to go on with.
-      if (!doc || deleted(rows, marks).some((m) => m.world === world)) {
-        if (!doc) unread.add(root);
+      // Deleted since: this save doesn't undo that, and doesn't vanish without a word either.
+      const gone = doc && deleted(rows, marks).find((m) => m.world === world);
+      if (gone) throw new Since(gone.at);
+      // Read and damaged, or everything was read and it is nowhere on this device: there is nothing to go on with.
+      if (!doc) {
+        unread.add(root);
         list.drop(world);
-        withoutSending(world, doc ? "gone" : "failed");
+        withoutSending(world, "failed");
         sendingNow = "";
         return;
       }
-      const { row, here } = await deliver(cloud, { ...doc, lacks: undefined, info: next.info }, next.over);
+      const { row, unkept, remote } = await deliver(cloud, { ...doc, lacks: undefined, info: next.info }, next.over);
       if (active && key(active) === key(row)) active = row;
       if ((waiting as Wanted | undefined)?.info.root === root) waiting = undefined;
       tries = 0;
       sendingNow = "";
       fullUntil.delete(versionOf(next.info));
-      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, cloud.bitrelay ? "public" : "in") ? round : undefined;
-      const words = (cloud.bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
-        : cloud.bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : cloud.bitrelay ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + (here ? "" : " · Device copy unavailable") + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
-      const all = several?.over ? several.words + (cloud.bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : several?.count ?? words;
+      // Nothing went out: what was heard when it did still holds.
+      const noted = lacksOf(row), bitrelay = !cloud.already ? cloud.bitrelay : noted === "today" || (noted === "later" && !stillOwed()) ? undefined : noted;
+      const size = fileOf(doc).length / MAX_BYTES, several = round?.heard(world, bitrelay && bitrelay !== "later" && !cloud.asksSignIn ? "public" : "in") ? round : undefined;
+      const words = (bitrelay === "later" || cloud.thin?.length || caring()?.since(row) !== undefined ? "Saved. More copies are on their way." + (bitrelay === "full" ? " Your BitRelay storage is full." + roomHint(cloud) : "") : bitrelay === "full" && smaller() ? LESS_ROOM : bitrelay === "full" ? "Saved, but your BitRelay storage is full. Only public relays have this version." + roomHint(cloud)
+        : bitrelay === "relay" ? "Saved on public relays. BitRelay has no room just now." : bitrelay && !cloud.asksSignIn ? "Saved on public relays. BitRelay takes no more today." : "Saved to your account · " + row.name) + unkept + (size > 0.85 ? " · Nearly as large as a world can be (" + Math.min(100, Math.round(size * 100)) + " %)" : "");
+      const all = several?.over ? several.words + (bitrelay === "full" ? (smaller() ? " " + LESS_ROOM : " Your BitRelay storage is full." + roomHint(cloud)) : "") : (several && several.count + (cloud.thin?.length ? " More copies are on their way." : "")) ?? words;
       if (several?.done) round = undefined;
-      if (busy) c.say(all); else say(all);
+      const pressedMore = () => waiting as Wanted | undefined;
+      if (cloud.revived) {
+        undone = [...undone.filter((u) => u.world !== world), { ...cloud.revived, how: "back" }];
+        turned();
+        say(backWords(row.name, cloud.revived.versions));
+      }
+      // What they pressed last isn't there yet: "Saved" would be read as if it were.
+      else if (pressedMore()) say(pressedMore()!.info.world === world ? nextWords(pressedMore()!.info.root) : all + (/[.!?]$/.test(all) ? " " : ". ") + pressedMore()!.info.name + " goes next.");
+      // "In your account" stands beside the map already. A message saying it again would still be there when the next save begins.
+      else if (all === "Saved to your account · " + row.name && inSight(world)) { if (!busy) { status = all; c.add(); } }
+      // The wrist may be shut: there it is said once, at the end.
+      else if (all === "Saved to your account · " + row.name && f.inXR) { if (!busy) status = all; c.say(row.name + " is in your account"); c.add(); }
+      else if (busy) c.say(all); else say(all);
       await cloud.tidy();
+      // The save is through. What comes now is for others, and never makes it look undone.
+      // Another save that somebody has pressed goes before it: the end of that one does the same.
+      cloud.yields = () => !!pressedMore();
+      if (!pressedMore()) await putBack(cloud, remote).catch(() => {});
+      if (!pressedMore()) await nameOthers(cloud).catch(() => {});
     } catch (wrong) {
       if (owner !== who || who !== account(signer)) {
         sendingNow = "";
@@ -808,7 +2086,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if (e instanceof Unsigned) {
           round = undefined;
           sendingNow = safeHere(root) + next.info.name + " isn't in your account yet: BitLogin didn't sign it. It goes there with your next save, or when you press Save.";
-          f.warning(sendingNow.slice(0, 180), { tool: "world", operation: "save" });
+          failed.set(world, sendingNow);
+          tellFailed(sendingNow, world);
         // Others needn't wait for this one.
         } else if (e instanceof Unsure) {
           fullUntil.set(versionOf(next.info), e.after ?? Date.now() + gaps[Math.min(tries, gaps.length) - 1]! * 1000);
@@ -816,11 +2095,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
           if (several?.done) round = undefined;
           if (nextUp(list.all(), fullUntil).next) later = 1;
           sendingNow = (e.here ? safeHere(root) : "") + why + (several ? " " + several.words : round ? " " + round.count : "");
+          if (e instanceof Stuck) failed.set(world, sendingNow);
           if (e instanceof Stuck && toldOf.get(versionOf(next.info)) !== why) {
             toldOf.set(versionOf(next.info), why);
-            f.warning(why.slice(0, 180), { tool: "world", operation: "save" });
+            tellFailed(why, world);
           }
         } else sendingNow = safeHere(root) + (e instanceof Full ? "Your account has no more room." + (roomHint(cloud) || " Save to Files keeps a second copy.") + " It tries again at " + at + "." : e instanceof Today ? "Your relays take no more saves today. The rest goes on at " + at + "." : at ? "BitLogin takes more saves at " + at + "." + onItsOwn(root) : "Still sending " + next.info.name + " to your account.") + (round ? " " + (e instanceof Full ? round.words : round.count) : "");
+      } else if (wrong instanceof Since) {
+        list.drop(world, true);
+        // The one drawing no device has stays in this page.
+        if (!noRoom.has(root)) inHand.delete(root);
+        fullUntil.delete(versionOf(next.info));
+        sendingNow = "";
+        withoutSending(world, "gone");
+        await askBack(next.info as Entry, cloud?.marks ?? []);
       } else {
         list.drop(world);
         inHand.delete(root);
@@ -829,15 +2117,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         // The advice is to open it again: then its edits are asked for, table or none.
         beside.found.add(world);
         const elsewhere = !noRoom.has(root);
-        if (elsewhere) stays([world, root]);
+        if (elsewhere) stays([world, root]), saidRefused.add(world);
+        // The list is read again, so that the line beside the name knows of the other device's version, too.
+        if (busy) pendingRefresh = true; else void refreshNow();
         const several = round?.heard(world, elsewhere ? "stayed" : "failed") ? round : undefined;
         if (several?.done) round = undefined;
-        const words = several?.over && elsewhere ? several.words : (several?.over ? several.words + " " : "") + (elsewhere ? "Another device saved a newer version of " + next.info.name + ". Yours stayed on this device, under Worlds."
+        const words = several?.over && elsewhere ? several.words : (several?.over ? several.words + " " : "") + (elsewhere ? refusedWords(next.info.name)
           : "Not saved. Use Save to Files. " + (wrong as Newer).message);
         if (!busy) status = words.slice(0, 180);
-        f.warning(words.slice(0, 180), { tool: "world", operation: "save" });
+        if (elsewhere) tellFailed(words, world); else f.warning(words.slice(0, 180), { tool: "world", operation: "save" });
       }
     } finally {
+      pressed.delete(versionOf(next.info));
       sending = undefined;
       ended?.();
       if (owner === who) {
@@ -848,7 +2139,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       }
     }
   }
-  addEventListener("online", () => { if (!sending) goOnSending(3); });
+  addEventListener("online", () => { if (!sending) goOnSending(3); care?.again(); });
   /** Whether the account's list has been read since signing in, and drawings that are listed here and can't be read. */
   let listed = false;
   const unread = new Set<string>(), testNames = Object.values(testMaps).map((m) => m.name.split(" m")[0]!);
@@ -858,14 +2149,14 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   function onlyHere(): Pick<NonNullable<typeof seen>, "rows" | "stayed"> {
     if (!who || !listed || isTestMap(f.performanceSample?.test)) return { rows: [], stayed: [] };
     // Asked for with every look at the menu: worked out only when something it is made of has changed.
-    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending"), near.getItem(lib.prefix + "stayed")];
+    const lib = library(), of = [who, rows, marks, unread.size, waiting, device.getItem(lib.prefix + "library"), near.getItem(lib.prefix + "sending"), near.getItem(lib.prefix + "stayed"), near.getItem(lib.prefix + "both")];
     if (seen && of.every((v, i) => v === seen!.of[i])) return seen;
     const here = lib.list(), all = living(merge(rows, here), marks), kept = readStayed(near.getItem(lib.prefix + "stayed"));
     seen = {
       of,
       // One that stayed would be refused again.
       rows: notSent(here, all, unsent(who).all()).filter((r) => !kept.some(([world, root]) => r.world === world && r.root === root) && !unread.has(r.root) && r.root !== waiting?.info.root && !testNames.some((n) => r.name.startsWith(n))),
-      stayed: stayedHere(kept, here, all).filter((r) => !unread.has(r.root)),
+      stayed: stayedHere(kept, here, all).filter((r) => !unread.has(r.root) && !pairOf(r.world)),
     };
     return seen;
   }
@@ -886,16 +2177,19 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await load(() => retrieve(row), true);
     if (owner === who && f.root === row.root && active && active.world !== row.world) stays([row.world, row.root], true);
   }
-  function sendBehind() {
+  function sendBehind(only?: Entry[]) {
     const all = living(merge(rows, library().list()), marks);
     // The newest goes first: the one noted down first is sent first. Those that BitLogin didn't sign are noted already.
-    const these = behind(), before = held ? unsent(who!).all().map((s) => s.info) : [], both = [...these, ...before];
-    for (const r of these) note({ info: r, over: unconfirmed(all, r) });
+    const these = only ?? behind(), before = held ? unsent(who!).all().map((s) => s.info) : [], both = [...these, ...before];
+    for (const r of these) {
+      pressedNow(r);
+      note({ info: r, over: unconfirmed(all, r) });
+    }
     round = both.length > 1 ? new Round(both) : undefined;
     tries = 0;
     held = false;
     presses++;
-    sendingNow = "Saving to your account…" + (round ? " " + both.length + " worlds, the newest first." : "");
+    sendingNow = round ? "Saving " + both.length + " worlds to your account, the newest first." : savingWords(both[0]!.name);
     c.add();
     if (!sending) void sendNext(who!);
   }
@@ -910,10 +2204,70 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const safe = () => !busy && !sending && f.ready && !f.hydrating && !f.busyDrawing && !f.placing &&
     !f.team?.active && !f.team?.blocked && !f.stream?.editing && !f.pen.book?.draft &&
     (!f.bench || f.bench.safeToRefresh) && who === account(signer);
+  // Before an agent is let in, this version is kept twice: as the world itself, and beside it as a world of its own that nobody
+  // builds on. To go back is to put that drawing into the world again (`goBack`). Once versions on the device can carry a name
+  // of their own, both are versions of the one world, and the second goes (docs/backlog/forge-agents-build-too.md).
+  const besideKey = () => localPrefix(who) + "agent-before";
+  const besides = (): KeptAside[] => { try { const all: unknown = JSON.parse(near.getItem(besideKey()) ?? "[]"); return Array.isArray(all) ? all.filter((b: KeptAside) => b && validId(b.world) && typeof b.of === "string" && Number.isFinite(b.at)) : []; } catch { return []; } };
+  const isBeside = (world: string) => besides().some((b) => b.world === world);
+  const free = () => !busy && f.ready && !f.hydrating && !f.busyDrawing;
+  const beforeWhat = () => active?.world ?? openGuest?.world ?? f.root ?? "";
+  f.keepAside = async (agent) => {
+    const owner = who, root = f.root, here = () => library().list().some((r) => r.root === root && !isBeside(r.world));
+    if (!here()) {
+      if (!await whenFree(free, () => owner === who && f.root === root, () => false, 100)) throw Error("The world changed.");
+      await save(undefined, false, true);
+      check(owner);
+      if (!here()) throw Error("No room on this device.");
+    }
+    const lib = library(), of = beforeWhat(), mine = living(rows, marks), all = besides();
+    // Kept already, for an earlier yes: that one is the way back now.
+    const same = all.find((b) => b.of === of && mine.some((r) => r.world === b.world && r.root === root));
+    if (same) return near.setItem(besideKey(), JSON.stringify([same, ...all.filter((b) => b !== same)]));
+    const now = new Date(), plain = asideName(active?.name ?? openGuest?.name ?? unnamed(), agent);
+    const doc = snapshot(mine.some((r) => r.name === plain) ? asideName(active?.name ?? openGuest?.name ?? unnamed(), agent, now) : plain), twin = mine.find((r) => r.root === root);
+    // A page that opens finds its world by its content, the newest first: that has to stay the world itself.
+    if (twin) doc.info.date = twin.date - 1000;
+    await lib.put(doc.info, doc.recipe, false, doc.made);
+    check(lib.who);
+    near.setItem(besideKey(), JSON.stringify([{ world: doc.info.world, of, at: now.getTime() }, ...all].slice(0, 200)));
+    rows = merge(rows, lib.list());
+    // The three newest of a world stay. An older one goes where every deleted world goes, and comes back from there.
+    const old = besides().filter((b) => b.of === of).slice(BESIDES).flatMap((b) => living(rows, marks).find((r) => r.world === b.world && !r.event) ?? []);
+    if (!old.length) return;
+    c.say(old.length === 1 ? "“" + old[0]!.name + "” goes to Deleted worlds, where it stays for " + BACK_DAYS + " days." : old.length + " older ones from before " + agent + " go to Deleted worlds, where they stay for " + BACK_DAYS + " days.");
+    await heed(old.map((r) => ({ world: r.world, at: Math.max(Date.now(), r.date), name: r.name })));
+  };
+  f.goBack = async () => {
+    const of = beforeWhat(), root = f.root, last = besides().find((b) => b.of === of), row = last && living(rows, marks).find((r) => r.world === last.world), doc = row && await library().get(row).catch(() => null);
+    if (!doc || f.root !== root) return false;
+    // What they built since goes too, so all of it is a version of the world first.
+    if (f.saveState().kept === "none") {
+      if (!await whenFree(free, () => f.root === root, () => false, 100)) return "busy";
+      await save(undefined, false, true);
+      if (f.saveState().kept === "none") return "unkept";
+    }
+    return f.root === root && await f.exchange(doc.recipe);
+  };
+  f.keepAfter = async () => {
+    const owner = who, end = Date.now() + 60_000;
+    if (!await whenFree(free, () => owner === who && Date.now() < end, () => false, 300)) return;
+    const { kept } = f.saveState();
+    if (kept === "none" || (kept === "device" && who)) await save(undefined, false, true);
+  };
+  f.saveState = () => {
+    const { root } = f, row = rows.find((r) => r.root === root && !isBeside(r.world));
+    return { account: !!who, kept: row?.event ? "account" : who && !held && (sending?.root === root || waiting?.info.root === root || inHand.has(root!)) ? "going" : row ? "device" : "none" };
+  };
+  // The answer to a deletion is given where it is asked, never by a row that says something else.
+  f.saveNow = () => { const row = asksBack(); return row && row.world === active?.world ? c.say(question() + " My Worlds has both answers.") : save(); };
+  /** What is on screen is kept neither on this device nor in the account. */
+  const nowhere = () => f.unkept && !rows.some((r) => r.root === f.root);
   f.leavingCosts = () => costsSomething({
     drawing: f.unfinished,
-    unkept: f.unkept && f.root !== active?.root && !rows.some((r) => r.root === f.root),
-    saving: !!sending || (busy && writes(job)),
+    // Being the open one says nothing: a full device keeps none of it. The list has only what this device or the account keeps.
+    unkept: !!shutIn || nowhere() || tabHolds,
+    saving: !!sending || !!handing || (busy && writes(job)),
     comment: f.pen.unsaved,
     model: !!f.bench && !f.bench.safeToRefresh,
   });
@@ -931,7 +2285,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       const lib = new Library(device, prefix === "forge:" ? null : owner);
       if (lib.prefix !== prefix) return false;
       const doc = snapshot();
-      await lib.recoverDraft(root);
+      await comeBack(lib, root);
       if (!current()) return false;
       await lib.put(doc.info, doc.recipe, true, doc.made);
       if (lib.who) unsent(lib.who).draft(doc.info.world, doc.info.root);
@@ -963,32 +2317,50 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // Resolve and verify everything first. Preserve unsaved edits locally before changing scenes.
   type Visit = {atlas:WorldAtlas;at:Address;seed:number;terrain:string};
   let visit:Visit|undefined;
-  function load(get: () => Promise<{ recipe: Recipe; made?: Made; lacks?: string; kept?: Base; shut?: string; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640", example:string|undefined=sample) {
+  function load(get: () => Promise<{ recipe: Recipe; made?: Made; edits?: EditRecord[]; lacks?: string; kept?: Base; shut?: string; apart?: true; tell?: string; info?: Entry; head?:AtlasHead; stream?:BlossomTiles; visit?:Visit }>, copy = false, play = false, sample?:"highlands"|"bellwater640"|"fern-falls", example:string|undefined=sample) {
     return run("Opening landscape…", async () => {
       const owner = who, session = accountSession,
         root = f.root;
       if (!f.ready) throw Error("Finish sculpting first.");
-      const { recipe, made, lacks, kept, tell, shut: why = isUnsure(lacks) ? undefined : lacks, info, stream, head, visit:nextVisit } = await get();
-      const names = made && info && !stream ? await Lasting.open(recipe, made, { name: "You", kind: "person" }) : undefined;
+      const { recipe, made, edits, lacks, kept, tell, apart, shut: why = isUnsure(lacks) ? undefined : lacks, info, stream, head, visit:nextVisit } = await get();
+      const names = made && info && !stream ? await Lasting.open(recipe, made, YOU, streamed.open) : undefined;
+      // What this device has of it, so that the first change brings along what it stands on and isn't here.
+      const has = streamed.open && names ? await deviceEdits(owner, info!.world).catch(() => undefined) : undefined;
       const current = () => owner === account(signer) && ((!head && !nextVisit) || session === accountSession);
       if (!current()) throw Error("Account changed.");
       await preserveDraft(owner, root);
+      coming = info && { name: copy ? copyAs ?? title(Array.from(info.name).slice(0, 29).join("") + " copy") : info.name, after: f.stream ? undefined : root };
+      if (coming) { status = "Opening " + coming.name + "…"; c.add(); }
       await f.load(recipe, localPrefix(owner), current,stream);
+      maker.close();
       if (!current()) throw Error("Account changed.");
       if(sample)f.openSample(sample);
       if(example)f.mapNamed?.(ourMaps[example]);
       previewFor(f)?.reset();
       level = undefined;
+      taken = undefined;
       reviewAfterLogin = undefined;
+      wasOpen = undefined;
+      saveOnceIn = 0;
       check(owner);
       reset();
       f.wrist.home();
       f.panel = "terrain";
       browse.close();
       f.closeWorlds?.();
-      active = info && !copy && !stream ? info : undefined;
+      // Its save may have reached the account while it was being opened.
+      active = info && !copy && !stream ? rows.find((r) => r.event && key(r) === key(info)) ?? info : undefined;
+      openGuest = undefined;
       lasting = names && { world: info!.world, names };
+      writer.rest();
+      began = { recipe, world: info?.world, plain: !made && !lacks && !stream };
+      // Not on one side of a choice, or where something is missing: there the drawing alone is kept, until a save.
+      if (has && active && !why && tell !== UNASKED && isNewest(active)) {
+        names!.heard(edits ?? []);
+        writer.goOn(names!, owner, active.world, kept ? made!.from[0]! : names!.on, undefined, edits, new Set(has.map((e) => e.n)));
+      }
       together = kept && !copy ? f.root : null;
+      onTop = kept && made && active ? { root: active.root, knew: numbersIn(made) } : undefined;
       if (active) {
         if (why) shut.set(active.world, why); else shut.delete(active.world);
         if (lacks && !why && !(lacks === UNREAD && library().bare(active))) unsure.set(active.world, lacks); else unsure.delete(active.world);
@@ -996,20 +2368,39 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       neighbour.clear();
       visit=nextVisit;
       loadedRoot=f.root;
+      readWhole();
       currentAtlas=head&&active?{head,world:active.world,prefix:localPrefix(owner)}:undefined;
       heads=undefined;
       if(stream){
         f.arrivePublished();
         if(!kit.editingBlocked?.())kit.closeEditor?.();
-        say("Streaming "+info!.name+(stream.spatial?" · Edit to sculpt locally. Save for all tools.":" · Edit loads a verified local copy."));
+        if(!quietly)say("Streaming "+info!.name+(stream.spatial?" · Edit to sculpt locally. Save for all tools.":" · Edit loads a verified local copy."));
         return;
       }
       // Take the complete snapshot before starting the asynchronous view transition.
       try {
-        if (info && copy) await keep(snapshot(title(Array.from(info.name).slice(0, 29).join("") + " copy")));
+        if (info && copy) {
+          const doc = snapshot(coming!.name);
+          await keep(doc).catch((e) => {
+            check(owner);
+            // Without an account there is no other place for it.
+            if (!owner) throw e;
+            unkeptHere(doc);
+          });
+        }
         // Without its table it isn't noted down as if it had none.
         else if (info && !lacks) {
-          await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
+          try {
+            await library().put(info, kept?.recipe ?? recipe, false, kept ? kept.made : made);
+            // The last drawing is now this version with its edits, in one. A page that opens later finds the version by this.
+            const from = onTop && f.root === together && f.goesOnFrom?.();
+            if (from) await device.write(f.prefix, [[f.prefix + "begun", begunText(from.at, f.root!, { ...from, opened: true })]]).catch(() => {});
+          } catch (e) {
+            check(owner);
+            const doc = inTab.find((d) => d.info === info);
+            if (!doc) throw e;
+            unkeptHere(doc);
+          }
           images.forget(info.root);
         }
       } finally {
@@ -1022,10 +2413,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (!kit.editingBlocked?.()) kit.closeEditor?.();
       // That the large store is silent says nothing of this world. The account is asked below, and a save asks again.
       const more = lacks === UNREAD ? tell : lacks ?? tell;
-      say(why && !copy ? why : copy ? "Opened a new local copy. Save to sync it." : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
+      if (openedAs !== "") say(why && !copy ? why : copy ? (active && library().has(active) ? (who ? "Opened a copy. It's only on this device so far: save it to your account." : "Opened a copy. It's only in this browser.") : "Opened a copy. This device couldn't keep it: save it to your account.") : openedAs ? openedAs + (more ? " " + more : "") : "Opened " + (active?.name ?? "new landscape") + (more ? ". " + more : ""));
       // The account may have what is missing here. One without a table may have edits beside it too: the last look at the list
       // knows, and where it didn't ask about this world, it is asked now.
       if (active && who && isNewest(active) && (made || (lacks === UNREAD && active.event && !tableless.has(active.event)) || beside.found.has(active.world) || !beside.asked.has(active.world))) void lookAfter(active, kept ?? { recipe, made }, { recipe, made }, lacks);
+      if (active && apart) void findOther(active, { recipe, made });
     });
   }
   const isNewest = (row: Entry) => rows.find((r) => r.world === row.world)?.root === row.root;
@@ -1046,9 +2438,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (made) {
         // Nothing on screen changes: the names are there from now on, and for the next save.
         await Promise.resolve(library().put(row, recipe, false, made)).catch(() => {});
-        const names = await Lasting.open(recipe, made, { name: "You", kind: "person" });
+        const names = await Lasting.open(recipe, made, YOU, streamed.open);
         if (!still()) return;
         lasting ??= { world: row.world, names };
+        if (lasting.names === names && library().has(row)) writer.goOn(names, who, row.world, names.on);
         base = shown = { recipe, made };
       } else {
         tableless.add(row.event);
@@ -1067,10 +2460,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!still()) return;
     shut.set(row.world, got.shut ?? "This world has newer changes from another device. Open it again to see them. Save As keeps yours as a world of its own.");
     say(shut.get(row.world)!);
+    if (got.apart) void findOther(row, shown);
   }
   async function fullCopy(name?:string){
-    const stream=f.stream;
-    if(!stream||busy||f.hydrating||!f.ready)return;
+    const stream=f.stream, free=()=>!busy&&!f.hydrating&&f.ready;
+    if(!stream)return;
+    // Pressed while the list is read or the ground comes in: it saves right after, instead of not at all.
+    if(!free()){
+      const until=Date.now()+15000;
+      if(!await whenFree(free,()=>f.stream===stream&&Date.now()<until,()=>false,200))return;
+    }
     if(tooNew(f.recipe().studio))return f.refuse(comingNext);
     f.hydrating=true;
     const owner=who, prefix=f.prefix;
@@ -1082,12 +2481,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       },true);
       if(f.stream||owner!==who||!active||active.root!==f.root)return;
       if(!stream.bundled)for(const p of stream.allPins)remember(p);
-      if(stream.editing){
+      // The strokes go from their own place only once this device has them in the copy.
+      if(stream.editing&&library().has(active)){
         const key=stream.draftKey(prefix);
-        await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. The regional draft is still available."));
+        await device.write(key,[[key+"last","[]"]]).catch(()=>say("Copy saved. What you built is still in the shared world here, too."));
+        await findBuilt();
+        c.add();
       }
     }finally{f.hydrating=false;}
   }
+  f.builtIn=()=>void findBuilt().then(()=>c.add());
   f.editStream=()=>{
     const stream=f.stream;
     if(!stream||busy||f.hydrating||!f.ready)return;
@@ -1095,16 +2498,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const owner=who,key=stream.draftKey(f.prefix);
     f.hydrating=true;
     stream.cancel();
-    void run("Checking regional draft…",async()=>{
+    return run("Getting your tools ready…",async()=>{
       await device.prepare(key);
       const strokes=JSON.parse(device.getItem(key+"last")??"[]");
       check(owner);
       if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
       await f.startRegionalEdit(strokes);
-      say("Regional sculpt · Undo and redo locally. Worlds → Save full copy unlocks every tool.");
     }).finally(()=>{f.hydrating=false;});
   };
-  const retrieve = (row: Entry, seen?: Recipe) => retrieveOf(library(), row, (event) => new Cloud(signer).exact(event), seen, (event) => new Cloud(signer).tableOf(event));
+  const retrieve = (row: Entry, seen?: Recipe) => {
+    const owner = who;
+    return retrieveOf(library(), row, (event) => new Cloud(signer).exact(event), seen, (event) => new Cloud(signer).tableOf(event)).then(
+      (doc) => { if (!row.event) lost.delete(row.root); return doc; },
+      (e) => { if (owner === who && e instanceof Lost) lost.add(row.root); throw e; });
+  };
   function skybox() {
     const row = selected!;
     return run("Preparing scenery…", async () => {
@@ -1215,29 +2622,288 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     },true,true);
   }
   const fromRef = (s: string, latest = false) =>
-    load(
+    loadShared(
       () => resolveWorld(s, signer, latest || (s.startsWith("https://") && new URL(s).searchParams.get("latest") === "1")),
       true,
     );
-  const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-  let previewSeed=randomSeed();
-  const preferences=new Map<TerrainChoice,GenerationOptions>();
-  let curveOpen=false;
-  const features=():GenerationOptions=>preferences.get(terrain) ?? (Object.hasOwn(regions,terrain)
-    ? {erosion:60,rivers:true,vegetation:true}
-    : {erosion:0,rivers:false,vegetation:false});
-  function updateTerrain(change:Partial<GenerationOptions>) {
-    preferences.set(terrain,{...features(),...change});
+  const strokesOf = async (root: string): Promise<unknown[]> => {
+    const at = localPrefix(who) + "regions:" + root + ":";
+    await device.prepare(at);
+    try {
+      const strokes: unknown = JSON.parse(device.getItem(at + "last") ?? "[]");
+      return Array.isArray(strokes) ? strokes : [];
+    } catch {
+      return [];
+    }
+  };
+  async function findBuilt() {
+    const owner = who, prefix = localPrefix(owner), found: From[] = [];
+    for (const root of await device.regions(prefix).catch(() => [])) {
+      const from = readFrom(root, await device.body(prefix + "regions:" + root + ":from").catch(() => null));
+      if (from && (await strokesOf(root)).length) found.push(from);
+    }
+    if (owner === who) built = found;
+  }
+  /** Strokes from before a post was kept beside them: it is kept now, while a relay still has it. */
+  async function keepPost(post: NostrEvent) {
+    const root = getTagValue(post, "x") ?? "", at = localPrefix(who) + "regions:" + root + ":";
+    if (!isHex64(root) || built.some((b) => b.root === root) || !(await strokesOf(root)).length) return;
+    const from: From = { root, name: (await inspectPost(post)).info.name, post };
+    await device.write(at, [[at + "from", JSON.stringify({ name: from.name, post })]]);
+    if (!built.some((b) => b.root === root)) built.push(from);
+  }
+  /** The world itself comes from its files, and their strokes from this browser. */
+  async function openBuilt(from: From) {
+    // One sentence at the end, not one for every step.
+    quietly = true;
+    try {
+      return await openQuietly(from);
+    } finally {
+      quietly = false;
+    }
+  }
+  async function openQuietly(from: From) {
+    await load(async () => {
+      const { tiles } = await inspectPost(from.post);
+      if (!tiles) throw Error("This world can't be opened here.");
+      const doc = await BlossomTiles.start(tiles).catch(() => { throw Error("The files of this world can't be loaded right now. What you built is still in this browser."); });
+      doc.stream.post = from.post;
+      doc.stream.postKept = doc.stream.draftKey(localPrefix(who));
+      return doc;
+    }, true);
+    const here = () => f.stream?.post?.id === from.post.id;
+    // The list may be read again just now, and the ground is still coming in.
+    if (!here() || !await whenFree(() => !busy && f.ready && !f.hydrating, here, () => false, 200)) return false;
+    await f.editStream?.();
+    if (f.exploring && f.stream?.editing) f.explore(false);
+    return !!f.stream?.editing;
+  }
+  // ---- Taking a published world down (take-down.ts).
+  /** What the relays have of a world of theirs, as last looked up. `null`: being looked up. */
+  const outs = new Map<string, Out | null>(), looked = new Map<string, number>();
+  /** What was taken down, and where a place hasn't answered yet: kept on this device. */
+  let downs: Down[] = [];
+  /** The question whether to take this one down. `from`: where they come back to. */
+  let taking: { world: string; name: string; from: "world" | "list" | "delete"; copy?: "here" | "last" | "unknown"; large?: boolean } | undefined;
+  let sharedWorld = "";
+  const downsAt = () => localPrefix(who) + "downs";
+  const keepDowns = () => { try { near.setItem(downsAt(), JSON.stringify(downs)); } catch { /* It is asked of the relays again. */ } };
+  /** Worlds of theirs known to be public, so that this stands at them before a relay has answered, too. */
+  let published = new Set<string>();
+  function markPublic(world: string, on: boolean) {
+    if (published.has(world) === on) return;
+    if (on) published.add(world);
+    else published.delete(world);
+    try { near.setItem(localPrefix(who) + "published", JSON.stringify([...published].slice(-500))); } catch { /* It is asked of the relays again. */ }
+  }
+  /** What this device knows of what this person published and took down. */
+  let publicOf: string | null | undefined;
+  function readPublic() {
+    if (publicOf === who) return;
+    publicOf = who;
+    outs.clear();
+    taking = undefined;
+    downs = who ? readDowns(near.getItem(downsAt()), who) : [];
+    try {
+      const all: unknown = who ? JSON.parse(near.getItem(localPrefix(who) + "published") ?? "[]") : [];
+      published = new Set((Array.isArray(all) ? all : []).filter((w) => typeof w === "string"));
+    } catch { published = new Set(); }
+  }
+  const doorOf = (world?: string) => (openDoors ?? catalog).find((d) => d.world === world && d.author === who);
+  /** Not one that is being taken down already: its deletion is signed and goes on by itself. */
+  const isPublic = (world?: string) => {
+    if (!world || doorOf(world) || !signed()) return false;
+    const out = outs.get(world), named = new Set(downs.filter((d) => d.world === world).flatMap((d) => d.ids));
+    return out?.reached ? out.posts.some((p) => !named.has(p.id)) : published.has(world);
+  };
+  async function lookPublic(world: string, again = false) {
+    const owner = who;
+    if (!owner || !signed() || (!again && outs.get(world)?.reached)) return;
+    if (outs.get(world) === null) return;
+    outs.set(world, null);
+    c.add();
+    const got = await lookOut(owner, world).catch((): Out => ({ posts: [], at: [], silent: [], reached: false, before: false }));
+    if (owner !== who) return;
+    outs.set(world, got);
+    looked.set(world, Date.now());
+    if (got.posts.length) markPublic(world, true);
+    else if (got.reached && !got.silent.length) markPublic(world, false);
+    if (taking?.world === world) await lookForCopy();
     c.add();
   }
-  const landscapeSettings=(seed:number):Parameters<typeof images.generate>=>[seed,side,terrain,relief,roughness,features()];
-  function create(seed: number) {
-    const args=landscapeSettings(seed);
-    const [worldSeed,size,kind,height,detail]=args;
-    const {erosion,rivers,vegetation,curve,sea}=features();
-    return load(async () => ({
-      recipe:erosion || rivers || vegetation || curve || sea!==undefined ? await images.generate(...args) : landscapeWorld(worldSeed,size,kind,height,detail),
-    }));
+  /** Whether they have what is public themselves, or something newer: in the account, or whole on this device. */
+  async function lookForCopy() {
+    const it = taking, post = it && outs.get(it.world)?.posts[0];
+    if (!it || !post) return;
+    const root = getTagValue(post, "x"), own = living(rows, marks).filter((r) => r.world === it.world && (r.root === root || r.date > post.created_at * 1000));
+    let copy: NonNullable<typeof taking>["copy"] = listed ? "last" : "unknown";
+    for (const r of own) if (r.event || await hereOf(r) === "whole") { copy = "here"; break; }
+    // A door may have been added since this page was built.
+    if (!openDoors) openDoors = await currentDoors().catch(() => undefined);
+    const large = !!(await inspectPost(post).catch(() => undefined))?.release;
+    if (taking === it) { it.copy = copy; it.large = large; }
+  }
+  function askDown(world: string, name: string, from: NonNullable<typeof taking>["from"]) {
+    if (from === "list") browse.close();
+    taking = { world, name, from };
+    c.add();
+    // Every post has to be named: what was seen a while ago is looked up again.
+    const fresh = outs.get(world)?.reached && Date.now() - (looked.get(world) ?? 0) < 60_000;
+    void (fresh ? lookForCopy().then(() => c.add()) : lookPublic(world, true));
+  }
+  /** Back to where the question was asked from. */
+  function keepIt() {
+    const from = taking?.from;
+    taking = undefined;
+    if (from === "list") browse.show("My posts");
+    else display();
+  }
+  /** What is public comes to My Worlds, as a world of theirs again. */
+  function saveOut() {
+    const it = taking!, owner = who!;
+    let row: Entry | undefined;
+    return run("Saving on this device…", async () => {
+      const post = outs.get(it.world)?.posts[0];
+      if (!post) return;
+      const doc = await openPost(post), lib = library();
+      check(owner);
+      // One that was deleted here comes back as a world of its own: under the old one it would stay hidden.
+      const world = marks.some((m) => m.world === it.world && m.name !== null) || rows.some((r) => r.world === it.world) && !living(rows, marks).some((r) => r.world === it.world) ? id() : it.world;
+      const info = { ...doc.info, world, parent: null, date: Date.now() };
+      await lib.put(info, doc.recipe, false, world === doc.info.world ? doc.made : undefined);
+      check(owner);
+      if (!await lib.get(info)) throw Error("This device didn't keep the copy of " + it.name + ".");
+      check(owner);
+      rows = merge(rows, lib.list());
+      row = rows.find((r) => key(r) === key(info));
+      if (taking === it) it.copy = "here";
+      say(it.name + " is in My Worlds now.");
+    }).then(() => { if (row && !row.event && owner === who) sendBehind([row]); });
+  }
+  /** From the press itself: BitLogin's question may need a window of its own. */
+  function takeDown() {
+    if (busy) return c.say("Please wait for My Worlds.");
+    const it = taking!, owner = who!, out = outs.get(it.world)!, posts = out.posts;
+    let asked: Promise<NostrEvent | null> = Promise.resolve(null), over = false;
+    const land = async (event: NostrEvent) => {
+      let down: Down = { world: it.world, name: it.name, event, ids: posts.map((p) => p.id), wait: out.at, silent: out.silent, at: Date.now(), closed: false, took: false };
+      // Written down before it is sent: with the page closed in between, it goes on from here.
+      const left = (d: Down) => d.more?.filter((e) => !down.ids.includes(e));
+      downs = withDown(downs.map((d) => (d.world === it.world && d.more ? { ...d, more: left(d)?.length ? left(d) : undefined } : d)), down);
+      keepDowns();
+      down = await sendDown(down);
+      check(owner);
+      settleDown(down);
+      const from = taking === it ? it.from : undefined;
+      if (from) taking = undefined;
+      // The world is still to be deleted, or not: that question stands there again.
+      if (from !== "delete") removing = false;
+      sayDown(downWords(down));
+    };
+    const put = (): Asking => {
+      const answer = asked = signer.propose(deletionOf(posts)).catch(() => null);
+      // Out of a headset the window may open only at a second press, when the first asking is over.
+      void answer.then((event) => { if (over && owner === who && isDeletionOf(event, owner, posts)) void run("Taking it down…", () => land(event)); });
+      return { shown: true, gone: answer.then(() => undefined) };
+    };
+    const opened = signer.vr.includes("post") ? put() : outOfVr(c, put, "allow");
+    return run("Taking it down…", async () => {
+      await opened.gone;
+      const event = await asked;
+      over = true;
+      check(owner);
+      // BitLogin's question stood in the menu's place.
+      if (f.inXR && signer.vr.includes("post")) c.signal("show:my-worlds");
+      if (!isDeletionOf(event, owner, posts)) {
+        if (taking === it) taking = undefined;
+        return say("Nothing was changed. " + it.name + " is still public.");
+      }
+      await land(event);
+    });
+  }
+  function settleDown(down: Down) {
+    const before = downs.find((d) => d.event.id === down.event.id);
+    downs = withDown(downs, down);
+    keepDowns();
+    if (down.more?.length) {
+      // It stands somewhere under a post nobody had seen.
+      if ((before?.more?.length ?? 0) < down.more.length) outs.delete(down.world);
+      return markPublic(down.world, true);
+    }
+    if (!down.closed) return;
+    outs.delete(down.world);
+    markPublic(down.world, false);
+    if (sharedWorld === down.world) shared = sharedWorld = "";
+  }
+  /** The same deletion once more, to those who haven't answered. Nobody is asked anything. */
+  let trying: Promise<void> | undefined;
+  const tryDowns = (these = downs.filter((d) => stillTried(d)).slice(0, 8)) => trying ??= (async () => {
+    const owner = who;
+    for (const d of these) {
+      const now = await sendDown(d).catch(() => d);
+      if (owner !== who) return;
+      if (downs.some((o) => o.event.id === d.event.id)) {
+        // Pressed "Fine" or published again meanwhile: that stands.
+        const { fine, again } = downs.find((o) => o.event.id === d.event.id)!;
+        settleDown({ ...now, fine, again, ...(again ? { more: undefined } : {}) });
+      }
+      c.add();
+    }
+  })().finally(() => { trying = undefined; });
+  /** The one they are told of here: this world's, or in the list the newest. */
+  const downHere = () => taking || removing || (!selected && main()) ? undefined : downs.find((d) => stillTold(d) && (!selected || d.world === selected.world));
+
+  const downSaid = () => { const d = downHere(); return d ? downWords(d) : ""; };
+  /** Said once: at the world where they see it, else as a notice. */
+  const sayDown = (words: string) => {
+    status = words;
+    if (words !== downSaid() || (!f.inXR && !f.worldsShown?.())) c.say(words);
+    c.add();
+  };
+
+  /** Opens what somebody else shared. Where it is gone, it says so, and what they built there still opens. */
+  async function loadShared(get: () => ReturnType<Parameters<typeof load>[0]>, copy: boolean, play = false) {
+    let gone: typeof taken;
+    await load(async () => {
+      try {
+        return await get();
+      } catch (e) {
+        if (!(e instanceof TakenDown) && !(e instanceof Missing)) throw e;
+        const post = e instanceof TakenDown ? e.post : undefined, d = post && getTagValue(post, "d");
+        const [name] = await Promise.all([e instanceof TakenDown ? makerName(e.author) : "", findBuilt()]);
+        if (post) await keepPost(post).catch(() => {});
+        const mine = built.find((b) => b.post.id === e.id) ?? built.find((b) => post && b.post.pubkey === post.pubkey && getTagValue(b.post, "d") === d);
+        const root = post && getTagValue(post, "x"), child = root && living(rows, marks).find((r) => r.parent === root);
+        const copy = child ? living(rows, marks).find((r) => r.world === child.world) : undefined;
+        gone = {
+          words: e instanceof TakenDown ? takenWords(name) : mine ? "This world can't be found right now." : e.message,
+          down: e instanceof TakenDown,
+          // Offered only where it can be opened: from this device, or from the account.
+          mine, copy: copy && !copy.event && await hereOf(copy) === "lost" ? undefined : copy,
+        };
+        e.message = gone.words;
+        throw e;
+      }
+    }, copy, play);
+    if (!gone) return;
+    if (gone.mine) {
+      if (!await openBuilt(gone.mine)) return;
+      gone.words += " " + STILL_YOURS;
+    }
+    taken = gone;
+    // Said once: where the list is open, it stands on top of it.
+    status = gone.words;
+    c.add();
+    // Opening closed the menu. The sentence and the button for it stay in sight, beside the world.
+    if (!gone.mine) {
+      if (!f.inXR && !kit.editorCovered?.() && !f.worldsShown?.()) c.say(gone.words);
+      return;
+    }
+    if (f.inXR) return c.signal("show:my-worlds");
+    kit.closeEditor?.();
+    const until = Date.now() + 3000;
+    if (await whenFree(() => !kit.editorCovered?.(), () => taken === gone && Date.now() < until, () => false, 100)) f.openWorlds?.();
+    else if (taken === gone) c.say(gone.words);
   }
   const browse = browser(
     kit,
@@ -1245,9 +2911,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     (row, play) => {
       const latest = living(rows, marks).find((r) => r.world === row.world);
       const mine = who === row.author && (!latest || latest.root === row.root);
-      void load(
+      void loadShared(
         async () => {
-          if(play && row.tiles)return BlossomTiles.start(row.tiles);
+          if(play && row.tiles){
+            const start=BlossomTiles.start(row.tiles);
+            start.catch(()=>{});
+            if(row.event && !row.door)await stillThere(row.event);
+            const doc=await start;
+            doc.stream.post=row.event;
+            return doc;
+          }
           const doc = await row.read();
           const details=row.details??doc.details;
           if(mine && details)priorDoor={author:row.author,world:row.world,root:row.root,details};
@@ -1273,18 +2946,44 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(f.inXR||kit.editorCovered?.())c.signal("show:forge");
       else f.openInspector?.()
     }),
+    (post)=>void keepPost(post).then(()=>c.add()).catch(()=>{}),
+    (row) => askDown(row.world, row.name, "list"),
   );
   const actions: UiAction[] = [...browse.actions];
   const add = (a: UiAction) => {
     const hidden = a.hidden;
-    actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || !!hidden?.() });
+    actions.push({ ...a, section: "my-worlds", hidden: () => busy || browse.active() || (maker.page!=="library" && !main()) || !!hidden?.() });
   };
-  const none = () => !selected || removing,
-    main = () => makingRoom || !!selected || !!history || bin || loose || !!confirm || !!reviewAfterLogin;
+  // While a drawing is only in this page, these are all the Forge has in the menu (alone.ts).
+  actions.push({ id: "fg-alone", section: "my-worlds", kind: "line", tone: "warn", label: () => (shutIn ? aloneSays(shutIn).words : ""), hidden: () => !shutIn, act() {} },
+    ...["fg-alone-in", "fg-alone-keep", "fg-alone-leave"].map((id): UiAction => ({ id, section: "my-worlds", label: () => (shutIn && aloneSays(shutIn).presses.find(([i]) => i === id)?.[1]) || "",
+      hidden: () => !shutIn || !aloneSays(shutIn).presses.some(([i]) => i === id), act: () => { if (shutIn) aloneSays(shutIn).presses.find(([i]) => i === id)?.[2](); } })));
+  const none = () => !selected || removing || !!taking,
+    main = () => makingRoom || !!taking || !!selected || !!history || bin || loose || choosing || !!confirm || !!reviewAfterLogin;
+  const maker=newWorld({
+    refresh:()=>c.add(), blocked:()=>busy||browse.active()||main()||!!shutIn, xr:()=>f.inXR,
+    name:()=>nameNow()??"the current world",
+    pause:()=>f.pen.unsaved?"Finish your comment before changing worlds.":
+      f.unfinished||f.placing?"Finish the current edit before changing worlds.":
+      f.bench&&!f.bench.safeToRefresh?"Save the model in Studio before changing worlds.":
+      f.team?.active?"End co-op before changing worlds.":
+      asksBack() && asksBack()!.world===active?.world?"Return to Your worlds to answer the question about this save.":"",
+    unsaved:()=>f.stream ? !!f.stream.overlay.length :
+      !untouched(f.recipe()) && (f.saveState().kept==="none" || (noRoom.has(f.root??"") && f.saveState().kept!=="account")),
+    save:()=>f.saveNow(),
+    create:recipe=>load(async()=>({recipe})),
+  });
+  actions.push(...maker.rows);
+  /** Nothing opens this one: its file isn't on this device any more, and the account never had it. */
+  const closed = () => none() || (lost.has(selected!.root) && !selected!.event);
+  /** A question that takes something away stands there: the question first, then its yes, then "Keep it". */
+  const takesAway = () => removing || !!dropping || !!taking || droppingGuests;
   const back = () => {
     reviewAfterLogin = undefined;
+    if (taking) return keepIt();
     if (removing) removing = false;
     else if (dropping) dropping = undefined;
+    else if (droppingGuests) droppingGuests = false;
     else if (makingRoom) makingRoom = false;
     else if (selected) selected = undefined;
     else reset();
@@ -1292,7 +2991,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   c.addSection({ id: "world-settings", label: "World Settings", icon: "look",
     note: () => "Visitor permissions apply in play mode. Save the world to keep changes." });
-  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save", note: () => (!busy && sendingNow) || status });
+  c.addSection({ id: "my-worlds", label: "My Worlds", icon: "save",
+    workspace:()=>f.inXR && !busy && !shutIn && !confirm && !removing && !taking && !reviewAfterLogin ? worldsSheet([maker.page,maker.revision,pictureVersion].join("-")) : undefined,
+    // The sentence about a world that is gone is a row of its own, on top.
+    // While a drawing waits for its account to come back, nothing of that account is told.
+    note: () => shutIn || (maker.page!=="library" && !busy && !sendingNow && status===guestWords(0)) ? "" : (!busy && sendingNow) || ((taken && !main() && status === taken.words) || (takesAway() && status === counted) || (status && [downSaid(), undoneLine(), asksBack() && question()].includes(status)) ? "" : status) });
   actions.push({
     id: "fg-performance", section: "world-settings", label: "Performance monitor",
     hidden: () => !kit.monitor || !f.inXR || f.playing || !!confirm,
@@ -1440,7 +3143,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.busyDrawing || f.hydrating || !f.ready) throw Error("Finish editing before " + doing + ".");
     const stream = f.stream;
     if (stream?.editing && (device.getItem(stream.draftKey(f.prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay))
-      throw Error("Save a full copy of the regional draft before leaving.");
+      throw Error("Your last stroke here isn't kept yet. Save a full copy before leaving.");
     await preserveDraft(who, f.root);
     if (test) carry(test);
     openForgePage(path, f.inXR);
@@ -1478,8 +3181,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   pages(sizeTest, [["shadows", "stress640", "shadows", "Sun shadows · BitBrowser only"]]);
   add({ id: "fg-test-costs-first", kind: "line", label: "Before What costs what: Close BitBrowser completely and open it again. Then headset on, controllers in hand. It takes about 8 minutes, visits four places by itself, and the picture looks wrong on purpose. At the end the result goes to BitPulse, if sharing is on.", hidden: sizeTest, act() {} });
   pages(sizeTest, [["costs", "stress640", "costs", "What costs what · BitBrowser only"]]);
+  add({ id: "fg-test-rooms", icon: "look", label: "New rooms to try · House, bunker and models", hidden: main, act: () => void leaveFor(newRooms, "Opening the new rooms…", "opening the new rooms") });
   add({ id: "fg-test-sculpt", icon: "raise", label: "Sculpting · Lantern Tarn and a crowded map", hidden: () => main() || !f.sculptTest, act: () => f.sculptTest?.() });
   add({ id: "fg-test-house", icon: "raise", label: "Watch a house go up · Bellwater", hidden: () => main() || !f.houseTest, act: () => f.houseTest?.() });
+  add({
+    id:"fg-test-fern",icon:"look",label:"Fern Falls · Open for LOD comparison",hidden:main,
+    act:()=>void load(async()=>{
+      const result=await opening(new URL("/?recipe=/examples/fern-falls.json",location.href));
+      if(result.refused || await stateRoot(result.recipe)!==fernRoot)throw Error("Fern Falls could not be verified. Reopen Forge and try again.");
+      return result;
+    },false,true,"fern-falls"),
+  });
   pages(others, [["order", "stress640", "order", "Drawing order · BitBrowser only"]]);
   add({
     id: "fg-test-room", icon: "vr", label: "Empty room · two browsers compared, sends nothing", hidden: others,
@@ -1534,9 +3246,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "link",
     label: "Open linked world as a copy",
     tone: "primary",
-    hidden: () => !link || main(),
+    hidden: () => !link || main() || !!taken?.down,
     act: () => fromRef(link!, params.get("latest") === "1"),
   });
+  add({ id: "fg-taken-line", kind: "line", label: () => taken!.words, hidden: () => !taken || main(), act() {} });
+  add({ id: "fg-taken-copy", icon: "folder", tone: "primary", label: () => "Open your copy · " + taken!.copy!.name, hidden: () => !taken?.copy || !!taken.mine || main(),
+    act() { selected = taken!.copy; return open(); } });
+  add({ id: "fg-taken-others", icon: "look", tone: () => taken?.copy ? "normal" : "primary", label: "See other worlds", hidden: () => !taken || !!taken.mine || main(), act: () => browse.show("Community") });
+  for (let i = 0; i < 8; i++) {
+    const at = () => built.filter((b) => b.root !== f.stream?.index.info.root)[i];
+    add({ id: "fg-built-" + i, icon: "folder", label: () => "What you built in " + at()!.name, hidden: () => main() || !at(), act: async () => {
+      const from = at()!;
+      if (await openBuilt(from)) say("What you built in " + from.name + ". Save a full copy to use every tool.");
+    } });
+  }
   add({
     id:"fg-door", icon:"link", label:"Publish or update a door…", hidden:()=>main()||f.playing,
     act:()=>run("Preparing door…",async()=>{
@@ -1550,14 +3273,17 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-save",
     icon: "save",
-    tone: "primary",
-    hidden: main,
-    label: () => f.stream?"Save full copy · Verify all regions":
+    // Beside a question its answer is the bright one, and right after deleting it is Undo.
+    tone: () => (asksBack() || goneNow() ? "normal" : "primary"),
+    // While it asks about this very world, both answers say what becomes of it, and Save isn't a third.
+    // Nor while just this is being saved. What is built meanwhile can be saved too, and waits its turn.
+    hidden: () => main() || nothingHere() || sending?.root === f.root || (!f.stream && whereKept()?.where === "there") || (!!asksBack() && asksBack()!.world === active?.world),
+    label: () => f.stream ? "Save a full copy" :
       f.team?.active && !f.team.hosting
         ? "Save a co-op copy"
         : (who ? "Save to account" : "Save locally") +
           " · " +
-          (active?.name ?? (level && level.root === f.root ? level.name + " copy" : "Landscape " + f.recipe().seed)),
+          (nameNow() ?? (level && level.root === f.root ? level.name + " copy" : unnamed())),
     act: () => save(),
   });
   // Immutable local atlas heads are independent of ordinary account saves.
@@ -1687,8 +3413,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({
     id: "fg-back",
     icon: "previous",
-    label: () => (removing || dropping ? "Keep it" : makingRoom ? "Not now" : selected && history ? "Back to versions" : "Back to My Worlds"),
-    hidden: () => !makingRoom && !selected && !history && !bin && !loose && !confirm && !reviewAfterLogin,
+    label: () => (makingRoom ? "Not now" : selected && history ? "Back to versions" : "Back to My Worlds"),
+    hidden: () => takesAway() || !makingRoom && !selected && !history && !bin && !loose && !choosing && !confirm && !reviewAfterLogin,
     act() {
       if (makingRoom) notNow = true;
       back();
@@ -1699,7 +3425,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-room-why", kind: "line", hidden: () => !roomed() || notNow, act() {},
     label: () => going.length ? "Every save stays in your account until it is full. Older versions can make room for new ones."
       : "Your BitRelay storage is full. Older versions can make room for new ones." });
-  add({ id: "fg-room-ask", kind: "line", hidden: () => !makingRoom, act() {}, label: () => roomQuestion(going) });
+  add({ id: "fg-room-ask", kind: "line", hidden: () => !makingRoom, act() {}, label: () => roomQuestion(going, earlier > 0) });
   add({ id: "fg-room-yes", icon: "close", tone: "warn", label: () => going.length ? "Let " + plural(going.length, "older version") + " go" : "Let older versions go", hidden: () => !makingRoom, act: makeRoom });
   add({
     id: "fg-count",
@@ -1710,23 +3436,40 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         ? "Deleted worlds · Choose one to bring it back" + (who && binned().some(inAccount) ? ". In your account that works for " + BACK_DAYS + " days." : "")
         : loose
         ? "Not saved yet · Drawings kept on this device"
+        : choosing
+        ? "From before you signed in · Press a world to leave it out" + (guests.length > pageSize ? " · " + (page + 1) + " / " + Math.ceil(guests.length / pageSize) : "")
         : shown.length
         ? (history ? "Versions" : "Worlds") + " · " + (page + 1) + " / " + Math.ceil(shown.length / pageSize)
         : "Save a landscape to see it here.",
-    hidden: () => makingRoom || !!selected || !!confirm,
+    hidden: () => makingRoom || !!taking || !!selected || !!confirm || droppingGuests || !shown.length && !bin && !loose && !choosing && nothingHere(),
     act() {},
   });
+  add({ id: "fg-silent", kind: "line", label: ACCOUNT_SILENT, hidden: () => !who || !answer.silent || !!answer.events || main(), act() {} });
+  let more=false;
+  add({id:"fg-worlds-more",label:"More",hidden:()=>!f.inXR||main(),on:()=>more,act(){more=!more;}});
+  add({id:"fg-sort",label:()=>alphabetical?"Sort by recent":"Sort by name",hidden:()=>main()||shown.length<2,
+    act(){alphabetical=!alphabetical;page=0;display();}});
+  add({id:"fg-rename",kind:"field",holds:()=>selected?labels.name(selected):"",
+    label:"Rename on this device",hidden:()=>none()||!!history||isOther(selected),
+    act(value){
+      if(!selected || none() || history || isOther(selected))return;
+      try{labels.rename(selected,value??"");say("The saved name stays “"+selected.name+"”.");display();}
+      catch{say("This device couldn't keep the new name.");}
+    }});
   for (let i = 0; i < pageSize; i++) {
     const row = () => shown[page * pageSize + i];
     add({
       id: "fg-tile-" + i,
       kind: "tile",
       picture: () => (row() ? image(row()) : null),
-      mark: () => (row()?.event ? "check" : "save"),
-      label: () => (row() ? ((history && keptName(older, row().event)) || row().name) + " · " + dated(row()) : ""),
-      hidden: () => makingRoom || !!selected || bin || loose || !!confirm || !row(),
+      mark: () => (row() && shownThere(row()) && !amiss(row()) ? "check" : "save"),
+      label: () => (isOther(row()) ? otherWords(putAside()!.pair.chose === "here" ? "there" : "here", row()!.date, asideOnlyHere(putAside()!.pair)) : row() ? ((history && keptName(older, row().event)) || (history ? row().name : labels.name(row()))) + (history ? " · " + dated(row()) : (amiss(row()) ? " · " + amiss(row()) : (row().world === active?.world ? " · " + OPEN_NOW : "") + " · " + (twoIn(row().world) ? TWO : placeWords(row())))) + (history && row().root === onScreen() ? " · on screen now" : "") : ""),
+      hidden: () => makingRoom || !!taking || !!selected || bin || loose || choosing || !!confirm || !row(),
       act() {
         selected = row();
+        // Its file may be gone from this device: then it says so before somebody tries.
+        if (selected) void hereOf(selected).then(() => c.add());
+        if (selected) void lookPublic(selected.world);
       },
     });
     const gone = () => bin ? binned()[page * pageSize + i] : undefined;
@@ -1737,6 +3480,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       hidden: () => !gone(),
       act: () => bringBack(gone()!),
     });
+    const before = () => choosing && !droppingGuests ? guests[page * pageSize + i] : undefined;
+    add({ id: "fg-before-" + i, kind: "tile", picture: () => (before() ? image(before()!) : null), mark: () => (before() && !leftOut.has(before()!.world) ? "check" : "close"), hidden: () => !before(),
+      label: () => (before() ? before()!.name + " · " + (leftOut.has(before()!.world) ? "left out" : dated(before()!)) : ""),
+      act() { const g = before()!; if (!leftOut.delete(g.world)) leftOut.add(g.world); c.add(); } });
     const draft = () => loose && !dropping ? drafts[page * pageSize + i] : undefined;
     add({ id: "fg-loose-" + i, icon: "play", label: () => draft() ? (draft()!.small ? "Go on · one step apart · " : "Go on · ") + draftWords(draft()!) : "", hidden: () => !draft(), act: () => goOn(draft()!) });
     add({ id: "fg-loose-delete-" + i, icon: "close", label: "Delete this drawing…", hidden: () => !draft(), act() { dropping = draft(); c.add(); } });
@@ -1745,7 +3492,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-prev",
     icon: "previous",
     label: "Previous",
-    hidden: () => makingRoom || !!selected || !!confirm || page === 0,
+    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests || page === 0,
     act() {
       page--;
     },
@@ -1754,7 +3501,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-next",
     icon: "next",
     label: "Next",
-    hidden: () => makingRoom || !!selected || !!confirm || (page + 1) * pageSize >= count(),
+    hidden: () => makingRoom || !!selected || !!confirm || droppingGuests || (page + 1) * pageSize >= count(),
     act() {
       page++;
     },
@@ -1763,8 +3510,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     id: "fg-details",
     kind: "tile",
     picture: () => (selected ? image(selected) : null),
-    label: () => selected?.name ?? "",
-    hidden: () => !selected,
+    label: () => selected ? history ? selected.name : labels.name(selected) : "",
+    hidden: () => !selected || !!taking,
     act() {},
   });
   add({
@@ -1773,13 +3520,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     label: () =>
       selected
         ? [
-            dated(selected),
-            "Seed " + selected.seed,
-            selected.count + " strokes",
-            selected.event ? "Account" : "Only in this browser",
-          ].join(" · ")
+            ...(removing ? [] : [placeWords(selected, !!history)]),
+            (removing ? "Last changed " : "Saved ") + (removing ? when(changedAt(selected)) : dated(selected)),
+          ].filter((s) => s !== NOT_HERE).concat(removing ? [] : madeOf(selected.count, holds.get(selected.root) ?? 0)).filter(Boolean).join(" · ")
         : "",
-    hidden: none,
+    hidden: () => !selected || !!taking,
+    act() {},
+  });
+  add({
+    id: "fg-waits",
+    kind: "line",
+    tone: "warn",
+    // Whoever is here now is somebody else, or may be: it says neither whose it is, nor what.
+    label: "A drawing here isn't saved anywhere yet. Its account gets it back by signing in. Keep this tab open.",
+    hidden: () => !waitsInTab || main(),
+    act() {},
+  });
+  add({
+    id: "fg-lost",
+    kind: "line",
+    tone: "warn",
+    label: "This device no longer has this world.",
+    // One that the account has opens as always. It may never have been on this device.
+    hidden: () => none() || !!selected!.event || !lost.has(selected!.root),
     act() {},
   });
   add({
@@ -1787,27 +3550,29 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     icon: "play",
     tone: "primary",
     label: "Open world",
-    hidden: () => none() || !!history,
+    hidden: () => closed() || !!history,
     act: () => open(),
   });
   add({
     id: "fg-play-save",
     icon: "step",
     label: "Playtest a copy",
-    hidden: none,
+    hidden: closed,
     act() {
       const row = selected!;
       return load(() => retrieve(row), true, true);
     },
   });
-  add({ id: "fg-skybox", icon: "look", label: "Use as 3D skybox", hidden: none, act: skybox });
+  add({ id: "fg-skybox", icon: "look", label: "Use as 3D skybox", hidden: closed, act: skybox });
   add({
     id: "fg-copy",
     icon: "repeat",
     label: () => (history ? "Restore as a copy" : "Open as a copy"),
-    hidden: none,
+    hidden: () => closed() || isOther(selected),
     act: () => open(true),
   });
+  add({ id: "fg-two-instead", icon: "play", tone: "primary", label: "Go on with this one instead", hidden: () => closed() || !isOther(selected), act: () => void goOnInstead(selected!) });
+  add({ id: "fg-two-own", icon: "repeat", label: "Make it a world of its own", hidden: () => closed() || !isOther(selected), act: () => void madeItsOwn(selected!) });
   add({
     id: "fg-history",
     icon: "rewind",
@@ -1822,7 +3587,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   });
   const mine = () => (history && selected?.event && who && older ? keptName(older, selected.event) : undefined);
   add({ id: "fg-keep-now", kind: "line", icon: "check", hidden: () => none() || !mine(), act() {}, label: () => "Kept as “" + mine() + "”" });
-  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Change the name" : "Keep this version"), hidden: () => none() || mine() === undefined,
+  add({ id: "fg-keep", kind: "field", holds: () => mine() ?? "", icon: "save", label: () => (mine() ? "Change the name" : "Name this version"), hidden: () => none() || mine() === undefined,
     act(name) {
       const words = title(name ?? "");
       if (!words) return c.say("Type a name for this version.");
@@ -1847,20 +3612,66 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     copy: () => (selected?.address && who ? headRef(selected.address, who) : ""),
     act() {},
   });
+  add({ id: "fg-down-door", kind: "line", label: "This world has a door, and stays open.", hidden: () => none() || !!history || !doorOf(selected!.world), act() {} });
+  add({ id: "fg-down-world", icon: "close", label: "Take it down…", hidden: () => none() || !!history || !isPublic(selected!.world) || !!downHere()?.more?.length, act: () => askDown(selected!.world, selected!.name, "world") });
+  const outNow = () => (taking ? outs.get(taking.world) : undefined);
+  // BitLogin's question in a headset names only so many.
+  const tooMany = () => f.inXR && signer.vr.includes("post") && (outNow()?.posts.length ?? 0) > HEADSET_MOST;
+  /** An earlier post that is known and that nobody shows just now. */
+  const missed = () => downs.some((d) => d.world === taking?.world && d.more?.length) && !!outNow()?.silent.length;
+  const asks = () => !!taking && !!outNow()?.posts.length && !tooMany() && !doorOf(taking.world);
+  add({
+    id: "fg-down-ask", kind: "line", hidden: () => !taking, act() {},
+    label() {
+      const out = outNow(), { name, copy } = taking!;
+      if (!out || (out.posts.length && !copy)) return "One moment…";
+      if (!out.reached) return nobodyReached(name);
+      if (doorOf(taking!.world)) return "This world has a door, and stays open.";
+      if (tooMany()) return "Take it down on a phone or computer.";
+      if (!out.posts.length && missed()) return earlierPublic(name) + " The place that keeps it isn't answering. Try again later.";
+      if (!out.posts.length) return name + " isn't public any more.";
+      return copy === "last" ? "This is your last copy. Save it first." : copy === "unknown" ? "I can't see a copy of this in your worlds. Save it first."
+        : downQuestion(name, !!taking!.large);
+    },
+  });
+  add({ id: "fg-down-save", icon: "save", tone: "primary", label: "Save it to My Worlds", hidden: () => !asks() || !taking!.copy || taking!.copy === "here", act: saveOut });
+  add({ id: "fg-down-yes", icon: "close", tone: "warn", label: "Take it down", hidden: () => !asks() || taking!.copy !== "here", act: takeDown });
+  add({ id: "fg-down-look", icon: "repeat", label: "Try again", hidden: () => !taking || !outNow() || (outNow()!.reached && (!!outNow()!.posts.length || !missed())), act: () => lookPublic(taking!.world, true) });
+  add({ id: "fg-down-told", kind: "line", icon: "link", label: () => (downHere() ? downWords(downHere()!) : ""), hidden: () => !downHere(), act() {} });
+  add({ id: "fg-down-more", icon: "close", label: "Take it down…", hidden: () => !downHere()?.more?.length, act: () => { const d = downHere()!; askDown(d.world, d.name, "world"); } });
+  add({ id: "fg-down-again", icon: "repeat", label: "Try again", hidden: () => !downHere() || !!downHere()!.more?.length, act() {
+    const d = downHere()!;
+    return run("Taking it down…", async () => {
+      await trying;
+      await tryDowns([d]);
+      const now = downs.find((o) => o.event.id === d.event.id);
+      if (now) sayDown(downWords(now));
+    });
+  } });
+  add({ id: "fg-down-fine", icon: "check", label: "Fine", hidden: () => !downHere()?.closed || !!downHere()!.more?.length, act() {
+    const d = downHere()!;
+    downs = downs.map((o) => (o === d ? { ...o, fine: true } : o));
+    keepDowns();
+    c.add();
+  } });
   add({ id: "fg-delete", icon: "close", label: "Delete world…", hidden: () => none() || !!history, act() {
     removing = true;
+    askAbout(selected!.world);
+    void lookPublic(selected!.world);
     currentDoors().then((now) => { openDoors = now; c.add(); }, () => {});
   } });
   add({
     id: "fg-delete-ask", kind: "line", hidden: () => !removing, act() {},
     label() {
       const own = rows.filter((r) => r.world === selected?.world);
-      const door = (openDoors ?? catalog).find((d) => d.world === selected?.world && d.author === who);
-      return deleteQuestion(selected?.name ?? "", own.length, own.some((r) => r.event), door?.name ?? (openDoors ? null : undefined));
+      if (about.again) return deleteAgain(selected?.name ?? "");
+      return deleteQuestion(selected?.name ?? "", own.some((r) => r.event), doorOf(selected?.world)?.name ?? (openDoors ? null : undefined), isPublic(selected?.world));
     },
   });
-  add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: "Delete world", hidden: () => !removing, act: remove });
-  add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: main, act: (name) => save(name ?? "") });
+  add({ id: "fg-down-too", icon: "close", label: "Take it down…", hidden: () => !removing || !isPublic(selected?.world), act: () => askDown(selected!.world, selected!.name, "delete") });
+  add({ id: "fg-delete-yes", icon: "close", tone: "warn", label: () => "Delete " + (selected?.name ?? "world"), hidden: () => !removing, act: remove });
+  add({ id: "fg-undelete", icon: "rewind", tone: "primary", label: () => "Undo · bring " + (goneNow()?.name ?? "it") + " back", hidden: () => main() || !goneNow(), act: () => { const m = goneNow(); if (m) return bringBack(m); } });
+  add({ id: "fg-as", icon: "note", kind: "field", label: "Save as", hidden: () => main() || nothingHere(), act: (name) => save(name ?? "") });
   const policy = () => visitorPolicy(f.blockout.state.visitors ?? (level ?? defaults));
   let settings = false;
   add({
@@ -1868,7 +3679,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     label: () => settings ? "Hide visitor settings" : "Visitor settings",
     act() { settings = !settings; c.add(); },
   });
-  add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act() { asked = true; return refreshNow(); } });
+  add({ id: "fg-refresh", icon: "repeat", label: "Refresh My Worlds", hidden: main, act() { asked = true; outs.clear(); return refreshNow(); } });
   add({ id: "fg-missing", icon: "look", label: "Look for missing worlds", hidden: () => main() || !signed(), act: () => lookForMissing(false) });
   add({ id: "fg-further", icon: "look", label: "Keep looking", hidden: () => main() || !signed() || further?.who !== who, act: () => lookForMissing(true) });
   // Shown while everything else here waits.
@@ -1877,11 +3688,53 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   add({ id: "fg-drop-ask", kind: "line", hidden: () => !dropping, act() {},
     label: () => dropping ? "Delete this drawing (" + draftWords(dropping) + ")? " + (sure ? "It is only on this device and can't be brought back." : "Your account's list couldn't be read, so it may be saved there. On this device it can't be brought back.") + (dropping.kin ? " Others begun the same way stay." : "") : "" });
   add({ id: "fg-drop-yes", icon: "close", tone: "warn", label: "Delete drawing", hidden: () => !dropping, act: () => drop(dropping!) });
+  const told = () => !!who && !main() && guests.length > 0, it = (n: number) => (n === 1 ? "it" : "them");
+  const chooseGuests = () => { choosing = true; page = 0; display(); };
+  add({ id: "fg-guest-line", kind: "line", icon: "save", hidden: () => !told() || quietGuests(), act() {},
+    label: () => plural(guests.length, "world") + " from before you signed in " + (guests.length === 1 ? "is" : "are") + " on this device." });
+  add({ id: "fg-guest-look", icon: "save", hidden: () => !told() || quietGuests(), label: () => "Save " + it(guests.length) + " to your account…", act: chooseGuests });
+  add({ id: "fg-guest-later", icon: "close", label: "Not now", hidden: () => !told() || quietGuests(), act() {
+    try { near.setItem(laterAt(), JSON.stringify(guests.map((g) => g.world))); } catch { /* Asked again on the next visit. */ }
+    c.add();
+  } });
+  add({ id: "fg-earlier", icon: "save", hidden: () => !told() || !quietGuests(), label: () => "From before you signed in · " + plural(guests.length, "world"), act: chooseGuests });
+  add({ id: "fg-bring-yes", icon: "save", tone: "primary", hidden: () => !choosing || droppingGuests || !chosenGuests().length, act: bringChosen,
+    label: () => "Save " + plural(chosenGuests().length, "world") + " to your account" });
+  add({ id: "fg-bring-drop", icon: "close", hidden: () => !choosing || droppingGuests || !asideGuests().length, act() { droppingGuests = true; c.add(); },
+    label: () => "Delete " + (asideGuests().length === 1 ? asideGuests()[0]!.name : "the " + asideGuests().length + " left out") + " from this device…" });
+  add({ id: "fg-bring-ask", kind: "line", hidden: () => !droppingGuests, act() {}, label: () => {
+    const these = asideGuests();
+    return "Delete " + (these.length > 3 ? "the " + these.length + " worlds you left out" : these.map((g) => g.name).join(", ")) + " from this device? Signed out, Deleted worlds can bring " + it(these.length) + " back.";
+  } });
+  add({ id: "fg-bring-sure", icon: "close", tone: "warn", hidden: () => !droppingGuests, label: () => "Delete " + plural(asideGuests().length, "world"), act: dropGuests });
   const few = () => behind().length + heldBack();
   add({ id: "fg-behind-line", kind: "line", label: () => behindWords(few()), hidden: () => main() || !few(), act() {} });
-  add({ id: "fg-behind-save", icon: "save", label: () => few() === 1 ? "Save it to your account" : "Save them to your account", hidden: () => main() || !few(), act: sendBehind });
+  add({ id: "fg-behind-save", icon: "save", label: () => few() === 1 ? "Save it to your account" : "Save them to your account", hidden: () => main() || !few(), act: () => sendBehind() });
+  add({ id: "fg-since-line", kind: "line", hidden: () => !asksBack(), act() {}, label: question });
+  add({ id: "fg-since-back", icon: "folder", tone: "primary", label: "Bring it back", hidden: () => !asksBack(), act: read(bringSaveBack) });
+  add({ id: "fg-since-leave", icon: "close", label: "Leave it deleted", hidden: () => !asksBack(),
+    detail: () => (asksBack() && asksBack()!.world === active?.world ? "What's on screen stays, as a new world." : ""), act: read(() => {
+    const { world, root } = asksBack()!;
+    since(world);
+    inHand.delete(root);
+    // What is on screen stays, and is a new world from here on.
+    if (active?.world === world) active = undefined;
+    c.add();
+  }) });
+  add({ id: "fg-undone-line", kind: "line", hidden: () => !undoneNow(), act() {}, label: undoneLine });
+  // Where "Bring it back" stood the harmless one stands.
+  add({ id: "fg-undone-keep", icon: "check", label: "Keep it", hidden: () => !undoneNow(), act: read(() => { const u = undoneNow(); undone = undone.filter((o) => o !== u); c.add(); }) });
+  add({ id: "fg-undone-delete", icon: "close", tone: "warn", label: () => (undoneNow()?.how === "back" ? "Delete it again" : "Delete it"), hidden: () => !undoneNow(), act: read(() => {
+    const { world, how } = undoneNow()!;
+    selected = undoneRow();
+    askAbout(world);
+    // The question about this one was answered already. Deleted by another device, it is asked here for the first time.
+    if (how !== "saving") return remove();
+    removing = true;
+    c.add();
+  }) });
   add({ id: "fg-stayed-line", kind: "line", hidden: () => main() || !stayed().length, act() {},
-    label: () => stayed()[0] ? "A save of " + stayed()[0]!.name + " stayed on this device. A newer one is in your account." : "" });
+    label: () => stayed()[0] ? twoWords(stayed()[0]!.name) : "" });
   add({ id: "fg-stayed-open", icon: "folder", label: "Open it as a world of its own", hidden: () => main() || !stayed().length, act: openStayed });
   add({ id: "fg-stayed-fine", icon: "close", label: "Don't show this again", hidden: () => main() || !stayed().length,
     act() { const row = stayed()[0]; if (row) stays([row.world, row.root], true); } });
@@ -1897,17 +3750,30 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act: () => resume(),
   });
   function resume(expected?: string) {
-    return load(async () => {
-      const prefix = localPrefix(who);
-      const root = device.getItem(prefix + "last");
-      if (!root || (expected && expected !== root)) throw Error("Draft changed. Refresh My Worlds.");
-      const kept = JSON.parse(await device.body(prefix + root) ?? "null");
-      if (needsNewer(kept)) throw Error(newerWords(1));
-      const recipe = checked(kept);
-      if ((await stateRoot(recipe)) !== root) throw Error("Draft does not match its hash.");
-      const info = living(rows, marks).find((r) => r.root === root);
-      return info ? { ...await complete(info, await retrieve(info, recipe)), info } : { recipe };
-    });
+    return load(() => draftOf(expected));
+  }
+  async function draftOf(expected?: string): ReturnType<Parameters<typeof load>[0]> {
+    const prefix = localPrefix(who);
+    const root = device.getItem(prefix + "last");
+    const info = root ? lastIn(root) : undefined;
+    if (!root || (expected && expected !== root && expected !== info?.root)) throw Error("Draft changed. Refresh My Worlds.");
+    // One that My Worlds has: from this device, or from the account where this device doesn't have all of it any more.
+    if (info) return { ...await complete(info, await retrieve(info)), info };
+    const text = await device.body(prefix + root).catch(() => null);
+    let kept: unknown;
+    try { kept = JSON.parse(text ?? "null"); } catch { /* Not whole. */ }
+    if (kept && needsNewer(kept)) throw Error(newerWords(1));
+    const recipe = await Promise.resolve().then(() => checked(kept)).then(async (r) => await stateRoot(r) === root ? r : undefined).catch(() => undefined);
+    if (!recipe) throw Error("This device no longer has this world.");
+    return { recipe };
+  }
+  /** `?resume=1` put a guest's last drawing on screen as it was written down. Where it is a saved world with edits beside it, that world opens, with all of them. */
+  let asWritten = !offerDraft && !link && !level && new URL(location.href).searchParams.get("resume") === "1";
+  async function resumed() {
+    const lib = library(), root = f.root, row = !active && root && f.prefix === lib.prefix && root === device.getItem(lib.prefix + "last") ? lastIn(root, lib) : undefined;
+    asWritten = false;
+    const doc = row && await lib.get(row).catch(() => undefined), got = doc && await complete(row, doc);
+    if (got && (got.kept || got.shut)) await soon(() => (f.root === root && !active ? load(async () => ({ ...got, info: row })) : undefined));
   }
   function hasDraft() {
     try {
@@ -1916,93 +3782,6 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return false;
     }
   }
-  add({
-    id: "fg-world-size", icon:"look", hidden:main,
-    label:()=>side===640?"New world size · 640 m (experimental)":side===320?"New world size · 320 m (experimental)":"New world size · 64 m",
-    act(){ side=side===64?320:side===320?640:64; c.add(); },
-  });
-  add({
-    id: "fg-flat", icon: "look", hidden: main,
-    label: () => choosingTerrain ? "Close terrain choices" : "Terrain · " + terrainChoices[terrain] + " ›",
-    act() { choosingTerrain=!choosingTerrain; c.add(); },
-  });
-  for (const kind of Object.keys(terrainChoices) as TerrainChoice[]) add({
-    id:"fg-terrain-"+kind, icon:"raise", label:terrainChoices[kind],
-    hidden:()=>main() || !choosingTerrain,
-    on:()=>kind===terrain,
-    act(){ terrain=kind; curveOpen=false; choosingTerrain=false; c.add(); },
-  });
-  const noHeightmap=()=>main() || choosingTerrain || terrain==="flat" || terrain==="rolling";
-  add({
-    id:"fg-relief", icon:"raise", hidden:noHeightmap,
-    label:()=>"Relief · "+relief+"%",
-    act(){ relief=relief===100?150:relief===150?50:100; c.add(); },
-  });
-  add({
-    id:"fg-roughness", icon:"look", hidden:noHeightmap,
-    label:()=>"Roughness · "+roughness+"%",
-    act(){ roughness=roughness===60?100:roughness===100?20:60; c.add(); },
-  });
-  add({
-    id:"fg-rainfall", icon:"raise", hidden:noHeightmap,
-    label:()=>"Hydraulic erosion · "+(features().erosion ? features().erosion+"%" : "Off"),
-    on:()=>!!features().erosion,
-    act(){updateTerrain({erosion:features().erosion===60?100:features().erosion?0:60});},
-  });
-  for(const key of ["rivers","vegetation"] as const)add({
-    id:"fg-auto-"+key, icon:"look", hidden:noHeightmap,
-    label:()=>(key==="rivers"?"Automatic rivers":"Biome plants")+" · "+(features()[key]?"On":"Off"),
-    on:()=>features()[key],
-    act(){updateTerrain({[key]:!features()[key]});},
-  });
-  add({id:"fg-new-curve",icon:"raise",hidden:noHeightmap,on:()=>curveOpen,
-    label:()=>curveOpen?"Close heightmap curve":"Heightmap curve ›",
-    act(){curveOpen=!curveOpen;c.add();}});
-  const curveHidden=()=>noHeightmap() || !curveOpen;
-  elevationControls(add,{prefix:"fg-new-elevation",hidden:curveHidden,
-    get:()=>features().curve??identityCurve(),set:curve=>preferences.set(terrain,{...features(),curve}),refresh:()=>c.add()});
-  seaControls(add,"fg-new-elevation",curveHidden,
-    ()=>features().sea===null?undefined:features().sea??initialSea(terrain),
-    sea=>updateTerrain({sea:sea??null}),()=>terrain);
-  add({
-    id:"fg-terrain-preview",kind:"tile",icon:"shuffle",hidden:noHeightmap,
-    label:()=>"Shuffle · Seed "+previewSeed,
-    picture:()=>noHeightmap()?null:images.landscape(...landscapeSettings(previewSeed)),
-    act(){ previewSeed=randomSeed(); c.add(); },
-  });
-  add({
-    id:"fg-landscape-details",kind:"line",act(){},
-    hidden:noHeightmap,
-    label:()=>{
-      const r=images.previewRecipe(...landscapeSettings(previewSeed));
-      if(!features().rivers && !features().vegetation)return "Terrain only";
-      if(!r)return "Previewing streams and plants…";
-      const count=r.studio?.marks?.filter(m=>m.kind==="river").length;
-      const details=[];
-      if(features().rivers)details.push(count ? count+(count===1?" stream":" streams") : "No downhill route in range");
-      if(features().vegetation)details.push((r.studio?.plants?.length??0)+" plants");
-      return details.join(" · ");
-    },
-  });
-  add({
-    id: "fg-new",
-    icon: "raise",
-    label: () => noHeightmap() ? "New world · random seed" : "Create "+terrainChoices[terrain],
-    hidden: () => main() || choosingTerrain,
-    act: () => create(noHeightmap() ? randomSeed() : previewSeed),
-  });
-  add({
-    id: "fg-seed",
-    kind: "field",
-    fits: "number",
-    icon: "raise",
-    label: "New from seed",
-    hidden: () => main() || choosingTerrain,
-    act: (s) => {
-      if (!s || !/^\d{1,10}$/.test(s.trim()) || +s > 0xffffffff) return say("Choose a seed from 0 to 4294967295.");
-      return create(+s);
-    },
-  });
   add({
     id:"fg-pump-house",icon:"look",label:"Pump House · Effects & lighting",hidden:main,
     act:()=>load(async()=>{
@@ -2170,6 +3949,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     status = "Review before sharing.";
     listing = policy;
     confirm = doc;
+    void lookPublic(doc.info.world);
   }
   add({
     id: "fg-share",
@@ -2194,6 +3974,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hidden: () => !confirm || !signed() || !!parts.length,
     act: () => run("Packaging game…", () => review(confirm!, listing, true)),
   });
+  add({ id: "fg-new-link", kind: "line", label: "You get a new link. The old one stays closed, so send the new one.", act() {},
+    hidden: () => !confirm || !(downs.some((d) => d.world === confirm!.info.world) || outs.get(confirm.info.world)?.before) });
   add({
     id: "fg-warning",
     kind: "line",
@@ -2341,6 +4123,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         if(owner&&details)priorDoor={author:owner,world:doc.info.world,root:doc.info.root,details};
         door=undefined;
         shared = ref;
+        sharedWorld = doc.info.world;
+        outs.delete(doc.info.world);
+        markPublic(doc.info.world, true);
+        // It is public again, on purpose: what is left of the old one goes on quietly.
+        downs = downs.map((d) => (d.world === doc.info.world ? { ...d, fine: true, again: true, more: undefined } : d));
+        keepDowns();
         if (doc.info.root === f.root) {
           try{await keep(doc)}catch{check(owner);return say("Post verified. Copy your link below. Device save unavailable.")}
         }
@@ -2368,18 +4156,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     act() {},
   });
   actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
+  add({ id: "fg-keep-it", icon: "previous", hidden: () => !takesAway(), act: back,
+    label: () => (droppingGuests && !removing && !dropping && !taking && asideGuests().length !== 1 ? "Keep them" : "Keep it") });
   // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in.
-  const first = ["status", "back", "details", "meta", "login", "secure", "save", "as", "behind", "stayed", "count", "tile", "gone", "prev", "next", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "draft"];
+  const first = ["status", "back", "undelete", "since", "undone", "taken", "details", "meta", "down", "waits", "lost", "login", "secure", "guest", "save", "as", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
   const place = (a: UiAction) => {
-    const n = a.section === "my-worlds" ? first.indexOf(/^fg-((?:tile|gone|room|browse|test|behind|stayed)(?=-)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
+    if(exampleRow(a.id))return first.length+1;
+    const n = a.section === "my-worlds" ? first.indexOf(/^fg-(bring-yes$|(?:tile|gone|before|guest|bring|room|browse|test|behind|stayed|since|undone|taken|built)(?=-)|down(?=-(?:told|again|fine|more)$)|[a-z]+$)/.exec(a.id)?.[1] ?? "") : -1;
     return n < 0 ? first.length : n;
   };
-  c.add(...actions.sort((a, b) => place(a) - place(b)));
+  c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
   let messages = signer.more.includes("messages");
   f.pen.reviews.restore(signer);
   signer.onChange(() => {
     const next = account(signer);
     const allowed = signer.more.includes("messages");
+    if (shutIn) {
+      messages = allowed;
+      // Anybody else gets this page only once it began anew.
+      return next === shutIn.owner ? comesOut() : undefined;
+    }
     if (next && next === who && allowed && !messages) f.pen.reviews.restore(signer);
     messages = allowed;
     if (next === who) {
@@ -2390,18 +4186,34 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       return;
     }
     previewFor(f)?.reset();
-    const previous = who;
+    const previous = who, was = active;
+    let doc: Document | undefined, only = false;
+    // What is built in somebody else's shared room is theirs to keep.
+    if (previous && !f.stream && f.root && nowhere() && !(f.team?.active && !f.team.hosting)) {
+      // The version that was to go, else what is on screen now. In the middle of a stroke there is none yet.
+      try { doc = inHand.get(f.root) ?? snapshot(); } catch { /* Then this page is all there is of it. */ }
+      only = !doc || !holdInTab(localPrefix(previous), doc);
+    }
+    inTab = [];
+    clearTimeout(reading);
+    answer = unasked();
     if (previous) reviewAfterLogin = undefined;
     const commenting = !previous && f.pen.enabled && f.panel === "comments";
     if (f.pen.enabled) f.setMode("off");
+    if (!previous && next) handOver();
     accountSession = Symbol();
     clearTimeout(nextTry);
+    care?.stop();
+    hands?.stop();
+    care = hands = undefined;
     sending?.cloud.stop();
     inHand.clear();
     round = undefined;
     fullUntil.clear();
     toldOf.clear();
     held = false;
+    pressed.clear();
+    openedLists = new Map();
     noRoom.clear();
     unnoted.clear();
     unread.clear();
@@ -2411,10 +4223,20 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     tries = 0;
     currentAtlas=undefined;
     heads=undefined;
-    who = next;
-    f.pen.reviews.restore(signer);
+    hadWorlds = !previous && living(rows, marks).length > 0;
+    who = only ? null : next;
+    if (!only) f.pen.reviews.restore(signer);
+    // Another account's offer begins anew, with all its time to be asked.
+    halt?.();
     suggested = null;
-    active = undefined;
+    step = undefined;
+    fromNewer = toldLate = false;
+    seekingFrom = 0;
+    lost.clear();
+    failed.clear();
+    active = wasOpen = undefined;
+    taken = undefined;
+    built = [];
     priorDoor=undefined;
     shared = "";
     staging=lastPost=visit=undefined;
@@ -2425,14 +4247,18 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     neighbour.clear();
     browse.close();
     rows = [];
+    guests = [];
     older = undefined;
     going = [];
     earlier = 0;
     makingRoom = notNow = false;
+    alphabetical=more=false;
     images.clear();
+    maker.close();
     reset();
     display();
-    if (previous && f.prefix !== "forge:") {
+    if (previous && only) shutAway(previous, was, doc);
+    else if (previous && f.prefix !== "forge:") {
       // Clear the previous account's in-memory terrain and history even on a shared headset.
       f.group.visible = false;
       leavingOnPurpose();

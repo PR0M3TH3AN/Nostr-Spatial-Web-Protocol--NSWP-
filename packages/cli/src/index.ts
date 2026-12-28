@@ -78,6 +78,7 @@ import {
   verifyEvent,
   verifyOrigin,
   WORLD_KIND,
+  worldFieldIssue,
   type Issue,
   type ItemInput,
   type LayoutInput,
@@ -580,6 +581,12 @@ function signWorld(inputPath: string): number {
     return 1;
   }
   const input = JSON.parse(readFileSync(inputPath, "utf8")) as WorldInput;
+  // A name written slightly wrong is refused: what it says would be left out, and a paid world announced as free.
+  const misnamed = worldFieldIssue(input);
+  if (misnamed) {
+    console.log(`${BAD} ${inputPath}: ${misnamed} Nothing was signed.`);
+    return 1;
+  }
   // A world must have the picture its doors show (NSWP-04), so one without isn't signed.
   const owed = doorPictureOwed(input);
   if (owed) {
@@ -824,13 +831,20 @@ async function publish(path: string): Promise<number> {
     console.log(`${BAD} ${path} is not a validly signed event.`);
     return 1;
   }
-  const res = await publishEvent(relaysArg(), event);
-  let ok = 0;
-  for (const [relay, s] of Object.entries(res.relays)) {
-    console.log(`  ${s === "ok" ? OK : BAD} ${relay} ${dim(s)}`);
-    if (s === "ok") ok++;
+  // Each relay by itself, and waited for: in one call BitRelay is left behind half a second after the others, which is
+  // right for a page and wrong here, where the program ends and nobody would hear that it never arrived.
+  const relays = [...new Set(relaysArg())];
+  const said = await Promise.all(relays.map(async (relay) => ({ relay, answer: (await publishEvent([relay], event)).relays[relay] ?? "timeout" })));
+  for (const { relay, answer } of said) console.log(`  ${answer === "ok" ? OK : BAD} ${relay} ${dim(answer === "timeout" ? "no answer" : answer)}`);
+  const took = said.filter((s) => s.answer === "ok").map((s) => s.relay);
+  const without = said.filter((s) => s.answer !== "ok").map((s) => s.relay);
+  if (!took.length) {
+    console.log(`\n${BAD} No relay took it: nothing is published.`);
+    return 1;
   }
-  return ok > 0 ? 0 : 1;
+  console.log(`\n${without.length ? WARN : OK} On ${took.length} of ${said.length} ${said.length === 1 ? "relay" : "relays"}.${without.length ? ` Not on ${without.join(", ")}.` : ""}`);
+  if (took.length === 1) console.log(`  ${took[0]} is the only one: while it is away, nobody finds this. Publish it again${flag("relays") ? ", or name more relays" : ""}.`);
+  return 0;
 }
 
 /** What each of a world's files is, from its name's extension. */
@@ -994,7 +1008,7 @@ async function main(): Promise<number> {
                                                           sign an item's description, or a list of them (NSWP-17), and say its address
   nswp address <event.json> [--relays ...]                the coordinate and naddr of a signed item, world or list
   nswp worlds [--verify] [--not-on <list.json>] [--json]  every world announced on the relays, newest first
-  nswp publish <event.json> [--relays ...]                publish a signed event
+  nswp publish <event.json> [--relays ...]                publish a signed event, and say which relays took it
   nswp music add <work> [--world dir] [--from dir] [--update]
                                                           a work of the Thesaurus Musicae Sacrae into the world's music/<work>/,
                                                           pinned, its soundfonts checked, read as a performance (NSWP-18)
