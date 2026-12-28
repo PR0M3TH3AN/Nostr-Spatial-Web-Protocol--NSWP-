@@ -2,7 +2,7 @@ import { roomRadiancePars } from "./room-radiance.js";
 import { LightingProbes,probeUniforms,probeLight } from "./lighting-probes.js";
 import {addCanopy,canopyPlaces} from "./canopy-shade.js";
 import { forgeLighting } from "./light-lod.js";
-import { RoomLight, roomLightChunk, roomLightPars } from "./room-light.js";
+import { RoomLight, roomLightChunk, roomLightPars, roomShares } from "./room-light.js";
 import { Contacts } from "./contact.js";
 import { inWood, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
 import { LightPrograms, carries } from "./light-programs.js";
@@ -113,14 +113,14 @@ export class Shade {
   // underside receives the interior fill. The outside keeps its own sky.
   ceiling(shader:T.WebGLProgramParametersWithUniforms) {
     this.programs.compiled();
+    this.hand(shader);
     if(!carries(shader,"rooms"))return;
     this.captureDepth(shader);
-    Object.assign(shader.uniforms,this.rooms.uniforms,{roomShade:{value:this.amount}});
     const vary = "varying vec3 fgRoomP,fgRoomN; varying float fgCeiling;\n";
-    shader.vertexShader = vary + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+    shader.vertexShader = vary + roomShares + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
       fgRoomN=normalize(mat3(instanceMatrix)*normal);
-      fgCeiling=step(normal.y,-.99);`);
+      fgCeiling=step(normal.y,-.99);${roomShares?"\n      fgSharePlane(fgRoomP,fgRoomN);":""}`);
     shader.fragmentShader = vary + roomLightPars + "uniform vec2 roomShade;\n" + roomRadiancePars + shader.fragmentShader
       .replace("#include <lights_fragment_begin>",roomLightChunk(forgeLighting))
       .replace("#include <aomap_fragment>",`
@@ -144,19 +144,16 @@ export class Shade {
       former.call(material,shader,renderer);
       this.programs.compiled();
       // Without the light in rooms such a model is drawn as it came.
-      if(carries(shader,"rooms"))this.bind(shader,undefined,"loose");
+      if(carries(shader,"rooms"))this.bind(shader,undefined,"loose"); else this.hand(shader);
     };
     this.programs.own(material,"rooms");
   }
 
-  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
-    this.programs.compiled();
-    const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
-    const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
-    if (rooms) {this.captureDepth(shader);Object.assign(shader.uniforms, this.rooms.uniforms);}
-    if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
-    if (probes) this.probes.bind(shader);
-    Object.assign(shader.uniforms, this.wood.uniforms);
+  // All a wall may ask for, also while its program carries neither light. Going back to a program it had before, a material keeps the
+  // uniforms of the last one three.js built, and a light without its textures breaks the picture. What a program doesn't use costs nothing.
+  private hand(shader: T.WebGLProgramParametersWithUniforms) {
+    Object.assign(shader.uniforms, this.rooms.uniforms, this.wood.uniforms);
+    this.probes.bind(shader);
     shader.uniforms.roomTall=this.tall;
     shader.uniforms.roomWidth=this.width;
     shader.uniforms.roomField = this.field;
@@ -166,6 +163,15 @@ export class Shade {
     shader.uniforms.contactOrigin = { value: this.contacts.origin };
     shader.uniforms.contactSize = { value: this.contacts.size };
     shader.uniforms.contactAmount = this.contacts.amount;
+  }
+
+  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
+    this.programs.compiled();
+    const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
+    const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
+    if (rooms) this.captureDepth(shader);
+    if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
+    this.hand(shader);
     shader.vertexShader =
       (fixture ? "#define FIXTURE\nuniform mat4 fixtureMatrix;\n" : "") +
       `varying vec3 roomP, contactP;
@@ -177,6 +183,7 @@ export class Shade {
          return normalize(axes*(n/max(d,vec3(.00000001))));
        }
       ` +
+      (rooms ? roomShares : "") +
       (receiver==="loose" ? "uniform mat4 fgRoomInverse; uniform bool fgRoomOn,fgRoomIndirect;\n" : "") +
       shader.vertexShader.replace(
         receiver==="loose" ? "#include <project_vertex>" : "#include <begin_vertex>",
@@ -186,18 +193,27 @@ export class Shade {
        vec3 faceN=normalize(mat3(fgRoomInverse)*(vec4(transformedNormal,0.)*viewMatrix).xyz);
        roomP=surfaceP+faceN*.16;
        contactP=surfaceP+faceN*.32;
+       ${roomShares ? `
+       #ifdef USE_INSTANCING
+         fgSharePiece((fgRoomInverse*modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz,surfaceP,faceN);
+       #else
+         fgSharePiece(vec3(1e9),surfaceP,faceN);
+       #endif` : ""}
         ` : `#include <begin_vertex>
      #ifdef USE_INSTANCING
        vec3 surfaceP=(instanceMatrix*vec4(position,1.)).xyz;
        vec3 faceN=forgeSurfaceNormal(mat3(instanceMatrix),normal);
        roomP=surfaceP+faceN*.16;
        contactP=surfaceP+faceN*.32;
+       ${rooms && roomShares ? "fgSharePlane(surfaceP,faceN);" : ""}
      #elif defined(FIXTURE)
        vec3 surfaceP=(fixtureMatrix*vec4(position,1.)).xyz;
        vec3 faceN=forgeSurfaceNormal(mat3(fixtureMatrix),normal);
        roomP=surfaceP+faceN*.16;
        contactP=surfaceP+faceN*.32;
+       ${rooms && roomShares ? "fgSharePiece(vec3(1e9),surfaceP,faceN);" : ""}
      #else
+       ${rooms && roomShares ? "fgSharePiece(vec3(1e9),position,normal);" : ""}
        roomP=position;
        contactP=position+normal*.32;
      #endif

@@ -48,6 +48,8 @@ if (tour) {
   const { execFileSync } = await import("node:child_process");
   execFileSync(process.execPath,["--import","tsx",join(dir,"quest-rooms.mjs"),out],{cwd:root});
   cpSync(join(dir,"field-party-07"),join(out,"field-party-07"),{recursive:true});
+  // The guard bunker's light, finished ahead of time (bake-place.ts).
+  cpSync(join(dir,"places"),join(out,"places"),{recursive:true});
 }
 const shelfIndex = trialFittings ? (await import("./store-pictures.mjs")).shelfPictures(out) : {};
 // Same-origin, content-addressed benchmark. Build once, load only on demand.

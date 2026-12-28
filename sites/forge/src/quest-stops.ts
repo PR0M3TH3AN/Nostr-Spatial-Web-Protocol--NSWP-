@@ -31,22 +31,47 @@ export interface QuestStop {
 declare const __questTour: boolean;
 const displays = typeof __questTour !== "undefined" && __questTour;
 
+const rifle = async () => {
+  const reply = await fetch("/tour-rifle.json", {mode:"same-origin",credentials:"omit",redirect:"error"});
+  if (!reply.ok) throw Error("The rifle on the desk could not be opened.");
+  return reply.text();
+};
 const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x:number, z:number, yaw:number): QuestStop => ({
   id, name, detail, group: "Rooms", spawn: {id:"main-entrance",kind:"spawn",x,z,yaw},
   async load() {
     const response = await fetch("/tour-" + id + ".json", {mode:"same-origin",credentials:"omit",redirect:"error"});
     if (!response.ok) throw Error("The room could not be opened.");
     const { checked } = await import("./library.js");
+    let shadows: import("./room-shadow-test.js").RoomShadowTest | undefined;
+    let mood: import("./room-atmosphere-stop.js").AtmosphereStop | undefined;
+    let close: import("./close-room-stop.js").CloseStop | undefined;
     return {
       recipe: checked(await response.json()),
+      ...(id === "guard" ? {
+        // Live, baked or no lamp shadows, to compare in the headset too.
+        async enter(kit: WorldKit, forge: Forge) {
+          if (!forge.blockout.placeLit) shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
+          // And the evening light: flicker, beams and dust, off until somebody switches it on.
+          mood = (await import("./room-atmosphere-stop.js")).atmosphereRows(kit, forge);
+          // And what walls, tiles and a wet floor show from close by.
+          close = (await import("./close-room-stop.js")).closeRows(kit, forge, () => mood);
+        },
+        frame() { shadows?.frame(); mood?.frame(); close?.frame(); },
+      } : {}),
       async beforeBuild(_, forge) {
         if (id === "cabin" && forge.fx.models) {
           const { cabinDressing } = await import("./preview-levels.js");
           forge.fx.models.previewDressing = cabinDressing(() => true);
         }
+        if (id === "guard" && forge.fx.models) forge.fx.models.previewDressing = (await import("./guard-dressing.js")).guardDressing(await rifle());
         // Use the visitor's switches, not the measurement overrides. Fine
         // surfaces already respond to the headset frame budget in Forge.
         const rooms = forge.blockout.coatings.shade.rooms;
+        // The light comes with the room. It is there before the first frame, so nothing about it changes as one walks in.
+        if (id === "guard" && (await import("./room-light.js")).roomPlace) {
+          rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", "built"));
+          forge.blockout.placeLit = rooms.place.show("built");
+        }
         rooms.enabled = rooms.bounce = true;
         forge.blockout.primeRoomDepth();
         // A moving cubemap can re-render the whole room. Let the visitor

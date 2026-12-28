@@ -1,11 +1,13 @@
 import { H, W } from "./probe-grid.js";
 import { roomOffset, roomStep } from "./room-support.js";
 import { roomPitch } from "./room-depth.js";
+import { roomPlace } from "./room-light.js";
+import { placeFill } from "./place-light.js";
 
 // Six cosine lobes followed by the six packed reach limits per site.
 // Fade individual probe weights at dividers, then normalize the
 // surviving weights. A corner never switches an entire cell on or off.
-export const roomRadiancePars = `
+export const roomRadiancePars = roomPlace ? placeFill : `
 uniform highp sampler3D fgRoomFlux;
 uniform vec3 fgRoomOrigin;
 #ifdef FG_TOUR_LIGHT
@@ -76,12 +78,23 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
   vec3 base=vec3(.097,.088,.078)*gain*(1.+.23*n.y);
   ambient=max(ambient,albedo*base);
   if(fgRoomIndirect){
+    #ifdef FG_ROOM_MASK
+    vec4 incoming=fgLitBack;
+    #ifndef FG_LIT_ONLY
+    if(!fgLit){incoming=fgRoomBounce(p,n,fgRoomOrigin,0);incoming.rgb*=1.+(fgBlink.x-1.)*fgBlink.z;}
+    #endif
+    #else
     vec4 incoming=fgRoomBounce(p,n,fgRoomOrigin,0);
+    #endif
     vec3 indirect=incoming.rgb*incoming.a;
-    #ifdef FG_TOUR_LIGHT
+    #if defined(FG_TOUR_LIGHT) && !defined(FG_LIT_ONLY)
     // Keep the two grids in their own model coordinates. Test each
     // grid's reach before blending radiance, including at the border.
-    if(fgRoomPrior.w>0.){
+    if(fgRoomPrior.w>0.
+      #ifdef FG_ROOM_MASK
+      && !fgLit
+      #endif
+      ){
       vec4 priorField=fgRoomBounce(p,n,fgRoomPrior.xyz,1);
       indirect=mix(indirect,priorField.rgb*priorField.a,fgRoomPrior.w);
       incoming.a=mix(incoming.a,priorField.a,fgRoomPrior.w);
@@ -98,6 +111,16 @@ void fgRoomFill(inout vec3 ambient,inout vec3 direct,vec3 albedo,vec3 p,vec3 n,f
     direct*=mix(1.,scale,fgRoomFade);
     ambient*=scale;
   }
+  #ifdef FG_ROOM_MASK
+  // Where a lamp stands close, the reddest channel would be cut off at 1 and the others go on: warm paint turns white.
+  // One gain for all three keeps the paint's own colour and bends only what is brighter than fgSoft.
+  else if(fgSoft<1.){
+    vec3 seen=ambient+direct;
+    float peak=max(seen.r,max(seen.g,seen.b)),excess=max(0.,peak-fgSoft);
+    float scale=mix(1.,(fgSoft+excess/(1.+excess/(1.-fgSoft)))/max(fgSoft,peak),inside*fgRoomFade);
+    direct*=scale;ambient*=scale;
+  }
+  #endif
   ambient=mix(prior,ambient,fgRoomFade);
 }
 `;

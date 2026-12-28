@@ -188,6 +188,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
     preview?.coats.bind(this,shader);
+    if(fine?.close.on)fine.close.lean(shader);
   };
   coat?.maps.use(mat);
   coat?.shade.programs.own(mat,"rooms","probes");
@@ -196,7 +197,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
       + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "")
-      + (preview?.active(this) ? "-fine" : "") + (preview?.coats.key(this) ?? "");
+      + (preview?.active(this) ? preview.close.on ? "-fine-close" : "-fine" : "") + (preview?.coats.key(this) ?? "");
   };
   return mat;
 }
@@ -242,6 +243,9 @@ export class Blockout {
   get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
   get roomOwners():Readonly<Int16Array> { return this.ownersLight; }
   get roomSun() { return this.sun; }
+  /** Every lamp of the world and where it hangs, by the numbers that `roomOwners` holds. */
+  get roomFixtures():Studio["lights"] { return this.renderLamps; }
+  get roomPoints():readonly {position:THREE.Vector3; visible:boolean}[] { return this.bulbs; }
   get roomFill(){ return this.fill; }
   get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
   primeRoomDepth(){this.near.primeRoomDepth();}
@@ -1539,7 +1543,10 @@ export class Blockout {
   // A new count changes the lighting shaders. On large maps keep the
   // four slots once a bulb arrives, even through an unlit page.
   get lampTotal(){return this.renderLamps.length;}
+  /** All its lamps are in a finished picture (place-light.ts), so none is left for the shaders to work out. Set before the place is built. */
+  placeLit=false;
   private lightCount(s:Studio,region:boolean){
+    if(this.placeLit)return 0;
     const count=lampCount(s);
     return this.halfExtent===320000 && (count || region && this.lights.length) ? MAX_LIGHTS : Math.min(count,MAX_LIGHTS);
   }
