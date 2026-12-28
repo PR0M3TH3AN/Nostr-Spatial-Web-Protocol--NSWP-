@@ -72616,6 +72616,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 .low { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .target { max-width: min(92vw, 640px); padding: 6px 14px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .target:empty { visibility: hidden; }
+.target[hidden] { display: none; }
 /* Still loading, though they are in (controls.setLoading): the world's words, how far, and a line that fills. Above
    what is pointed at, and pressing nothing. */
 .loading { position: relative; overflow: hidden; max-width: min(92vw, 520px); padding: 6px 16px 8px; border-radius: 999px;
@@ -74408,6 +74409,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         loadingLine2.classList.toggle("unknown", loads.fraction === null);
         loadingFill.style.setProperty("--f", String(loads.fraction ?? 0));
       }
+      target2.hidden = open3;
       const shown5 = [view2.target, ...view2.detail].join("\n");
       if (target2.dataset.shown !== shown5) {
         target2.dataset.shown = shown5;
