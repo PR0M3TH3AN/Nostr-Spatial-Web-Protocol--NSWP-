@@ -267,10 +267,10 @@ export function notSent(here: Entry[], all: Entry[], going: Sending[]): Entry[] 
 }
 /** A save made here, while the account got a newer one of the same world from another device: it stays here, and that is said once. */
 export type Stayed = [world: string, root: string];
-export function readStayed(text: string | null): Stayed[] {
+export function readStayed(text: string | null, most = MOST): Stayed[] {
   try {
     const all: unknown = JSON.parse(text ?? "[]");
-    return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, MOST) : [];
+    return Array.isArray(all) ? all.filter((s): s is Stayed => Array.isArray(s) && s.length === 2 && validId(s[0]) && isHex64(s[1])).slice(0, most) : [];
   } catch {
     return [];
   }

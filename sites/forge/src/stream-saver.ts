@@ -8,6 +8,7 @@
 import { covers, numberOf } from "./lasting-table.js";
 import { Late } from "./sending.js";
 import { due, pause, spent, type Stand } from "./stream-pace.js";
+import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 
 type Upto = Record<string, number>;
@@ -94,12 +95,25 @@ export class Saver {
     return { all: k.waits === undefined, ...(k.at ? { at: k.at } : {}), ...(full ? { until: h.today!.until } : {}) };
   }
   stop() { clearTimeout(this.timer); this.again = undefined; }
+  /** Another world is opening, and what was on screen without a name is among the drawings. */
+  left() {
+    clearTimeout(this.timer);
+    if (streamed.open && this.read().worlds[""]) this.write(({ worlds }) => { delete worlds[""]; });
+  }
+  /** The connection is back: what failed for want of it needn't wait any longer. */
+  online() {
+    const h = streamed.open ? this.doors.here() : undefined;
+    if (h && this.of(h.world).rest !== undefined) this.set(h.world, (k) => { delete k.rest; });
+    this.plan();
+  }
 
   /** When it looks next. Never more than a minute ahead: the clock of a computer that slept, or another page, may have gone on. */
   plan(soon?: number) {
     clearTimeout(this.timer);
+    if (!streamed.open) return;
     const h = this.doors.here();
-    if (!h) return;
+    // Somebody has to press or choose first, or builds with others: it is looked at again.
+    if (!h) { this.timer = setTimeout(() => this.plan(), 60_000); return; }
     const now = Date.now(), next = this.next(h, now), at = Math.min(next?.at ?? Infinity, this.again?.world === h.world ? this.again.at : Infinity);
     if (at === Infinity) return;
     this.timer = setTimeout(() => void this.turn(), Math.min(60_000, Math.max(soon ?? 0, at - now, 0)));
@@ -112,7 +126,7 @@ export class Saver {
   }
   private async turn() {
     const h = this.doors.here(), now = Date.now();
-    if (!h || this.busy) return;
+    if (!h || this.busy) return this.busy ? undefined : this.plan();
     const next = this.next(h, now), { world } = h;
     let soon: number | undefined;
     this.busy = true;

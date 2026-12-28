@@ -72,6 +72,11 @@ export class Files {
     const all = hashes.map((hash) => this.known.get(hash));
     return all.every((id): id is string => !!id) ? all : undefined;
   }
+  /** The id of one version's file. */
+  async idOf(world: string, sha256: string): Promise<string | undefined> {
+    if (!this.known.has(sha256)) await this.newest(world);
+    return this.known.get(sha256);
+  }
   private async learn(front: Front) {
     const all = new Map<string, Uint8Array>();
     await Promise.all(front.uses.map(async (file) => { const bytes = await this.read(file); if (!bytes) return; const hash = await hashOf(bytes); this.known.set(hash, file); all.set(hash, bytes); }));
