@@ -95,15 +95,30 @@ export interface KeepClear {
 const AWAY = 1.9;
 const WIDE = 0.8;
 const RAD = Math.PI / 180;
+/** What the kit hangs round a panel's picture, in shares of its width: the bar with its title above, the frame all round. */
+const TRIM = { top: 0.112, edge: 0.015 };
+
+/** Parts of a flat screen the page itself draws over, from -1 to 1 both ways. */
+export type ScreenPart = readonly [left: number, right: number, low: number, high: number];
+
+/** The page's own things on a flat screen this big: its name and buttons along the top, the bar at the foot. */
+export const pageParts = (wide: number, high: number): ScreenPart[] => [
+  [-1, 1, 1 - (2 * 76) / high, 1],
+  [-(2 * 164) / wide, (2 * 164) / wide, -1, -1 + (2 * 122) / high],
+];
+/** Where the menu stands in a headset: low, straight ahead. It is open as somebody first arrives, with how they want to move. */
+export const MENU_PART: ScreenPart = [-0.5, 0.5, -1, -0.1];
 
 /**
  * Where the board stands for eyes at `eye` facing -Z: all of it in view, and clear of all of `keep` as seen from there.
  * Low and to the right where that is free; else the nearest place to it that is, and never straight ahead unless the
- * screen is too narrow for anywhere else. Where nothing is free, what covers least: a sign before a door.
+ * screen is too narrow for anywhere else. Where nothing is free, what covers least: a sign before a door. On a flat
+ * screen, never under what the page draws there itself, nor in a headset where its menu opens (`over`).
  */
-export function boardPlace(eye: { x: number; y: number; z: number }, screen: number, aspect: number, keep: readonly KeepClear[] = []): { position: [number, number, number]; yaw: number; pitch: number; width: number } {
+export function boardPlace(eye: { x: number; y: number; z: number }, screen: number, aspect: number, keep: readonly KeepClear[] = [], over: readonly ScreenPart[] = []): { position: [number, number, number]; yaw: number; pitch: number; width: number } {
   const up = Math.tan(35 * RAD);
   type Rect = [left: number, right: number, low: number, high: number];
+  const both = (a: readonly number[], b: readonly number[]) => [Math.min(a[1]!, b[1]!) - Math.max(a[0]!, b[0]!), Math.min(a[3]!, b[3]!) - Math.max(a[2]!, b[2]!)] as const;
   // As the kit's camera draws it (70 degrees high), in halves of the screen. Null with any of it behind the eyes.
   const seen = (points: number[][]): Rect | null => {
     const r: Rect = [Infinity, -Infinity, Infinity, -Infinity];
@@ -138,22 +153,22 @@ export function boardPlace(eye: { x: number; y: number; z: number }, screen: num
     for (let aside = -44; aside <= 44; aside += 2) {
       const [ca, sa, cl, sl] = [Math.cos(aside * RAD), Math.sin(aside * RAD), Math.cos(lift * RAD), Math.sin(lift * RAD)];
       const r = seen(
-        [-0.5, 0.5].flatMap((a) =>
-          [-0.5, 0.5].map((b) => {
-            const [across, above] = [a * WIDE, b * high];
+        [-1, 1].flatMap((a) =>
+          [-1, 1].map((b) => {
+            const [across, above] = [a * (0.5 + TRIM.edge) * WIDE, b * (high / 2) + (b > 0 ? TRIM.top : -TRIM.edge) * WIDE];
             const out = cl * AWAY - sl * above;
             return [eye.x + sa * out + ca * across, eye.y + sl * AWAY + cl * above, eye.z - ca * out + sa * across];
           }),
         ),
       )!;
       if (!r || r[0] < -0.96 || r[1] > 0.96 || r[2] < -0.96 || r[3] > 0.96) continue;
+      if (over.some((o) => both(r, o).every((n) => n > 0))) continue;
       let cost = Math.abs(lift + 18) + Math.abs(aside - 30) * 0.5;
       // Across the middle of the view: only where a narrow screen leaves nothing else.
       if (r[0] < 0.12 && r[1] > -0.12) cost += 100;
       if (r[0] < 0.1 && r[1] > -0.1 && r[2] < 0.06 && r[3] > -0.06) cost += 1000;
       for (const { r: t, weight } of things) {
-        const w = Math.min(r[1], t[1]) - Math.max(r[0], t[0]);
-        const h = Math.min(r[3], t[3]) - Math.max(r[2], t[2]);
+        const [w, h] = both(r, t);
         if (w > 0 && h > 0) cost += weight * (0.2 + (w * h) / ((r[1] - r[0]) * (r[3] - r[2])));
       }
       if (!best || cost < best.cost) best = { cost, aside, lift };
@@ -257,6 +272,10 @@ function boardPicture(short: string, all: string, accent: string): { texture: TH
 /** In view this long, its words have been shown; and this much later the board goes by itself. */
 const SHOWN_MS = 10_000;
 const GOES_MS = 10_000;
+/** This long after putting a headset on or taking it off, the board takes its place anew. */
+const SETTLED_MS = 500;
+/** What a board that takes its place anew carries over. */
+type Standing = { whole: boolean; told: boolean; seen: number; since: number };
 
 /** The doors and signs standing now, as what the board keeps clear of. */
 function standing(kit: WorldKit): KeepClear[] {
@@ -329,16 +348,19 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade", keep: readon
      * text is open. Going by itself is neither a yes nor a no: counting stays as it was. Not seen that long, it stays
      * where it is for this visit, nothing is counted, and the next visit finds it again.
      */
-    const stand = () => {
+    const stand = (before?: Standing) => {
       const { texture, aspect, show } = boardPicture(client.shortWords || client.words, client.words, `#${kit.accent.getHexString()}`);
       // In a headset, well inside what both eyes see.
-      const place = boardPlace(kit.head, xr?.isPresenting ? 1.2 : innerWidth / innerHeight, aspect, [...keep, ...standing(kit)]);
+      const worn = !!xr?.isPresenting;
+      const place = boardPlace(kit.head, worn ? 1.2 : innerWidth / innerHeight, aspect, [...keep, ...standing(kit)], worn ? [MENU_PART] : pageParts(innerWidth, innerHeight));
+      const stoodAt = kit.head.clone();
       // Drawn only while it is in view, which is how the page knows that it is.
       const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
       eye.position.set(...place.position);
       let gone = false;
-      let whole = false;
-      let told = false;
+      let whole = before?.whole ?? false;
+      let told = before?.told ?? false;
+      if (whole) show(true);
       const close = kit.panel({
         kind: "custom",
         title: "Daily counts",
@@ -367,14 +389,24 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade", keep: readon
           eye.geometry.dispose();
           eye.material.dispose();
           texture.dispose();
+          if (moving) return stand({ whole, told, seen: mine.seen, since: mine.since });
           if (usage.enabled()) client.noticeShown();
         },
       }, place);
-      const mine = { seen: 0, looked: null as number | null, since: 0, last: null as number | null };
+      const mine = { seen: before?.seen ?? 0, looked: null as number | null, since: before?.since ?? 0, last: null as number | null };
+      let moving = false;
+      let changed = 0;
       up = {
         tick(now) {
           const gap = mine.last === null ? 0 : Math.min(250, now - mine.last);
           mine.last = now;
+          // Into a headset, or out of one, while it stands: it takes its place anew for how they see now, once their
+          // head has settled. Not once they have walked on, nor for a moment's change.
+          changed = !!xr?.isPresenting === worn ? 0 : changed + gap;
+          if (changed >= SETTLED_MS && Math.hypot(kit.head.x - stoodAt.x, kit.head.z - stoodAt.z) < 1.5) {
+            moving = true;
+            return close();
+          }
           // Only once it has been shown, and never while its whole text is being read beside it.
           if (mine.seen < SHOWN_MS || (whole && Math.hypot(kit.head.x - place.position[0], kit.head.z - place.position[2]) < 3)) return;
           if ((mine.since += gap) >= GOES_MS) close();
@@ -382,7 +414,9 @@ export function countLevel(kit: WorldKit, level: "tour" | "arcade", keep: readon
       };
       eye.onBeforeRender = (_renderer, _scene, camera) => {
         const now = performance.now();
-        const from = camera.getWorldPosition(new THREE.Vector3());
+        // Read as the renderer set it. Asked for its world position, a headset's camera (which has no parent) works it out
+        // again without where the visitor stands in the world, and all drawn after this in the frame lands elsewhere.
+        const from = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
         const near = from.distanceTo(kit.head) < 0.4 && from.distanceTo(eye.position) < 3;
         const covered = !xr?.isPresenting && !!kit.editorCovered?.();
         if (!near || covered || !inPlace()) return void (mine.looked = null);

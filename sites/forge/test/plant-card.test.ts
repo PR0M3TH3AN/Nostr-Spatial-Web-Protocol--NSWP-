@@ -71,6 +71,14 @@ it("draws every far tree as its picture once it is there, the low-poly ones too"
   const look = () => b.viewer(0, 0, false, 1.6, new T.Vector3(0, 1.6, 0), 0.01);
   look();
   expect(shown()).toEqual(["oak@0", "oak@0", "pine@0"]);
+  for(const m of b.batches.values()){
+    // A delayed picture can cast a shadow, never draw a solid substitute.
+    expect(m.geometry.drawRange.count).toBe(0);
+    (m.onBeforeShadow as ()=>void)();
+    expect(m.geometry.drawRange.count).toBe(m.geometry.index!.count);
+    (m.onAfterShadow as ()=>void)();
+    expect(m.geometry.drawRange.count).toBe(0);
+  }
   const pine = [...b.batches.values()].find((m) => m.name === "forge-pine")!.userData.formKey as string;
   const styled = [...b.batches.values()].find((m) => String(m.userData.formKey).includes('"fixed"'))!.userData.formKey as string;
   b.cards.add(pine, pictures({ kind: "pine" }, 16)); b.cards.add(styled, pictures({ kind: "oak", form: { style: 3 } }, 16));

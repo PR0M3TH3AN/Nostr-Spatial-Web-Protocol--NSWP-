@@ -99,7 +99,7 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
   hint.id = "nswp-enter-hint";
   hint.setAttribute("aria-live", "polite");
   const ready = opening ? "Press anywhere to open BitLogin, then come back here." : back ? "Press anywhere, with anything, to go back into VR." : asked ? "Press anywhere, with anything, to start VR." : "Press anywhere, with anything, to go back in.";
-  hint.textContent = waiting ? "Back into VR, as soon as BitLogin is done." : ready;
+  hint.textContent = waiting ? "BitLogin is asking." : ready;
   Object.assign(hint.style, { margin: "0", font: "500 clamp(18px, 3vw, 24px)/1.3 system-ui, sans-serif", color: "#eef5fb" });
   const flat = document.createElement("button");
   flat.type = "button";
@@ -131,7 +131,7 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
     const now = performance.now();
     if (now - tried < TRYING_MS) return;
     tried = now;
-    hint.textContent = "Starting VR…";
+    hint.textContent = opening ? "Opening BitLogin…" : "Starting VR…";
     // Nothing came of it, and nobody said so: they aren't left reading that it is starting.
     clearTimeout(gaveUp);
     gaveUp = setTimeout(failed, GIVE_UP_MS);
@@ -141,14 +141,15 @@ export function offerHeadset(title: string, enter: () => void, stay: () => void,
     clearTimeout(gaveUp);
     if (!up) return;
     tried = -Infinity;
-    hint.textContent = "That press didn't start VR. Press again, anywhere.";
+    // The same press opens it, once they have let this site.
+    hint.textContent = opening ? "Your browser held BitLogin's window back. Allow windows for this site." : "That press didn't start VR. Press again, anywhere.";
   };
   flat.addEventListener("click", stay);
   // Dimmed while BitLogin's screen is up: a press then is that screen's, and this takes none until it has gone.
   const dim = (on: boolean) => {
     go.disabled = on;
     scrim.style.opacity = on ? "0.55" : "1";
-    hint.textContent = on ? "Back into VR, as soon as BitLogin is done." : ready;
+    hint.textContent = on ? "BitLogin is asking." : ready;
   };
   if (opts.waiting) {
     dim(true);

@@ -40,10 +40,10 @@ export function letGoInTab(prefix: string, root: string): void {
     /* It goes with the tab. */
   }
 }
-/** Whether this tab holds one of any account. Nothing is said of whose, or what: somebody else may be looking. */
-export function anyInTab(): boolean {
+/** Whether this tab holds one of any account but this one. Nothing is said of whose, or what: somebody else may be looking. */
+export function anyInTab(but?: string): boolean {
   try {
-    return names("").length > 0;
+    return names("").some((k) => !but || !k.startsWith(KEY + but));
   } catch {
     return false;
   }

@@ -22,7 +22,10 @@ export const account = {
   reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.answer = undefined; account.says = () => "ok"; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
 let heardOf: (() => void)[] = [];
+/** BitLogin's first answer, where a test lets it take a moment. */
+export const first: { answer?: Promise<void> } = {};
 const signerOf = () => ({
+  whenAnswered: async (_ms: number) => first.answer,
   state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange(f: () => void) { heardOf.push(f); }, vr: [] as string[], sign: async () => null, propose: async (note: { kind: number; content: string; tags?: string[][] }) => (net.propose ? net.propose(note) : null),
   find: async (slot: string) => account.lost(slot) ? null : saveAddress(conversationKey, site, slot), open: async (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey }),
   save: async (slot: string, data: string) => (account.asks.push(slot), account.refuse(slot)) ? null : (account.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key)),
@@ -51,12 +54,12 @@ vi.mock("@nswp/core", async (real) => ({ ...(await real<object>()), queryRelays:
 /** Whatever the panel asks of a part that plays no role here: nothing there, and calling it does nothing. */
 const nothing = (own: object): any => new Proxy(own, { get: (o: any, k) => (k in o ? o[k] : k === "then" || typeof k === "symbol" ? undefined : () => undefined) });
 /** A page opens, and the one before it is gone: it knows nothing of what that one had read. `guest`: nobody has signed in yet. `offer`: the empty map, which offers a world to go on with. */
-export async function open(start: Recipe, guest = false, offer = false) {
+export async function open(start: Recipe, guest = false, offer = false, search = "") {
   signer.state = "locked";
   heardOf = [];
   signer = Object.assign(signerOf(), { guest });
   vi.resetModules();
-  vi.stubGlobal("location", new URL(site + "/"));
+  vi.stubGlobal("location", new URL(site + "/" + search));
   vi.stubGlobal("document", { hidden: true, baseURI: site + "/", createElement: () => nothing({ getContext: () => nothing({}) }) });
   vi.stubGlobal("window", { history: { state: null, replaceState() {} } });
   const heard: Record<string, () => void> = {};
@@ -72,7 +75,8 @@ export async function open(start: Recipe, guest = false, offer = false) {
     async load(recipe: Recipe, prefix: string) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; f.prefix = prefix; },
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
-  const controls = nothing({ add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
+  // BitLogin's own row is the kit's: it is there, and asks them.
+  const controls = nothing({ run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
   myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
@@ -81,8 +85,18 @@ export async function open(start: Recipe, guest = false, offer = false) {
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
     said, warned, f, label, online: () => heard.online!(), root: () => state.root,
+    /** The bright one of the panel's buttons, or several. */
+    bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),
-    press: (id: string, value?: unknown) => actions.find((x) => x.id === id).act(value),
+    /** By a hand: rows that take each other's place don't count in the first moment. */
+    async press(id: string, value?: unknown) {
+      if (/^fg-(since|undone)-/.test(id)) await new Promise((r) => setTimeout(r, 520));
+      return actions.find((x) => x.id === id).act(value);
+    },
+    /** The small words under a row. */
+    detail: (id: string) => { const d = actions.find((x) => x.id === id)?.detail; return typeof d === "function" ? d() : d ?? ""; },
+    /** Right away, as a second press of the same hand comes. */
+    again: (id: string) => { const a = actions.find((x) => x.id === id); if (!a.hidden?.()) return a.act(); },
     async draw(recipe: Recipe) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; },
     /** So long in real time. A stop of the whole computer (heat, sleep) counts as a tenth of a second: nothing here went on meanwhile. */
     async until(ok: () => unknown, ms = 15_000) {

@@ -263,6 +263,30 @@ export class Workbench {
     this.draw();
     this.kit.controls.add();
   }
+  get canTransform(){
+    return !!this.view && !this.saving && !this.preview && !this.edit.editing && !this.stamp && !this.drag && !this.transform.active;
+  }
+  handleSubject():import("./transform-handles.js").Subject|undefined{
+    if(!this.view||!this.canTransform)return;
+    const d=this.draft,p=d.part,v=this.view;
+    const pose=(op:import("./transform-handles.js").Operation,value:number)=>{
+      const {x,y,z,width,height,depth,yaw}=p;
+      const next={x,y,z,width,height,depth,yaw};
+      if(op==="turn")next.yaw=(yaw+value+360)%360;
+      else if(op==="size")for(const k of ["width","height","depth"] as const)next[k]=Math.max(1,Math.round(p[k]*value));
+      else next[op]+=value;
+      return next;
+    };
+    return {parent:v.parts.group,center:v.outline.box.getCenter(new T.Vector3()),extent:v.outline.box.getSize(new T.Vector3()),
+      axes:"xyzrs",step:this.transform.snap,angle:this.transform.rotateSnap?15:1,yaw:0,
+      preview:(op,value)=>this.showTransform(pose(op,value)),
+      restore:()=>{if(this.view===v)this.draw();},
+      commit:(op,value)=>{
+        try{if(this.view===v&&p===d.part&&this.canTransform)d.transform(pose(op,value));}
+        catch(e){this.f.refuse((e as Error).message);}
+        this.update();
+      }};
+  }
   private showTransform(p:ReturnType<PartTransform["movePointer"]>){
     const v=this.view;
     if(!p||!v)return;

@@ -23,6 +23,8 @@ import { createSaves, OTHER_SAVES, type Saves } from "../saves.js";
 import { createWorldSigner, type WorldSigner } from "../signer.js";
 import { markComingBack, stayedAfterAll } from "../stay.js";
 import type { Controls, UiAction, UiCard, UiSection } from "./model.js";
+import { sayOfWindow } from "./row-here.js";
+import { askAnswerFirst } from "./row-now.js";
 import { carryOutWish, forgetWish, forgetWishSoon, justCarriedOut, offerSignIn } from "./sign-in-here.js";
 import { outOfVr, whenScreenGone, windowsShownInVr } from "./vr-aside.js";
 
@@ -578,10 +580,10 @@ export function worldPeople(): People {
 
 /**
  * Whether a payment is open, so that a press that would open another of the sign-in address's pages does nothing: the
- * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). False for a signer of
- * an older shape, handed over.
+ * payment comes to the front, and the kit says to finish it first (`WorldSigner.paymentFirst`). The same for any other
+ * question of theirs that another row opened (`askAnswerFirst`). False for a signer of an older shape, handed over.
  */
-export const paymentIsOpen = (signer: WorldSigner): boolean => signer.paymentFirst?.() === true;
+export const paymentIsOpen = (signer: WorldSigner): boolean => signer.paymentFirst?.() === true || askAnswerFirst();
 
 /**
  * Whether a "Sign in" press is wanted where a tab says to sign in (signInHere): a sign-in address was named and the
@@ -692,8 +694,8 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
     }
     // Shown inside a client that draws the sign-in address's panel over the world: no window, and the screen stays as it is.
     const here = signer.panel;
-    if (signer.unlock()) controls.say(here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
-    else controls.say(`Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`);
+    if (signer.unlock()) sayOfWindow(controls, here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
+    else sayOfWindow(controls, `Your browser held the window of ${host} back. Allow windows for this site. Nothing is typed in this world: ${host} asks.`);
   };
   /** "Secure this account": the sign-in address's own page, in the panel the visitor's client draws, else its window, as You's own row has it (`keepGuestAction`). */
   const secure = () => {
@@ -703,9 +705,9 @@ export function signerAction(controls: Controls, opts: { presenting?: () => bool
       return;
     }
     if (askClientForSignIn("secure")) return controls.say(`${signer.host ?? "Your sign-in address"} is open on "Secure this account", here.`);
-    if (signer.secureInWindow()) return controls.say(`A window from ${signer.host ?? "your sign-in address"} has opened, to secure this account.`);
+    if (signer.secureInWindow()) return sayOfWindow(controls, `A window from ${signer.host ?? "your sign-in address"} has opened, to secure this account.`);
     // Only its page inside BitPortal can see this browser's guest: a window of its own is a page apart from it.
-    controls.say(`Secure this account from BitPortal's menu: only ${signer.host ?? "your sign-in address"}'s page there can see this guest.`);
+    sayOfWindow(controls, `Secure this account from BitPortal's menu: only ${signer.host ?? "your sign-in address"}'s page there can see this guest.`);
   };
   const isGuest = () => signer.state === "unlocked" && signer.guest === true;
   offerSignIn(controls, {
@@ -761,7 +763,7 @@ function signInByPhone(controls: Controls, signer: WorldSigner, opts: { presenti
     () => {
       const phone = signer.signInFromPhone();
       void phone.done.then((signedIn) => signedIn && !justCarriedOut(controls) && controls.say(`You are signed in as ${signer.name ?? "your account"}.`));
-      if (!phone.opened && !opts.presenting?.()) controls.say(`Your browser didn't let ${signer.host ?? "your sign-in address"}'s page open. Allow pop-ups for this site and press this again.`);
+      if (!phone.opened && !opts.presenting?.()) sayOfWindow(controls, `Your browser held ${signer.host ?? "your sign-in address"}'s page back. Allow windows for this site.`);
       return { shown: phone.opened, gone: phone.done.then(() => undefined) };
     },
     "phone",
@@ -792,8 +794,8 @@ export function otherSignInAction(controls: Controls, opts: { presenting?: () =>
         return;
       }
       const here = signer.panel;
-      if (signer.unlock()) controls.say(here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
-      else controls.say(`Your browser didn't let a window open. Allow pop-ups for this site and press this again. Nothing is typed in this world: ${host} asks.`);
+      if (signer.unlock()) sayOfWindow(controls, here ? `${host} is asking, here. Say yes there, and you are signed in.` : `A window from ${host} has opened. Say yes there, and you are signed in here.`);
+      else sayOfWindow(controls, `Your browser held the window of ${host} back. Allow windows for this site. Nothing is typed in this world: ${host} asks.`);
     },
   };
 }
@@ -835,7 +837,7 @@ export function keepGuestAction(controls: Controls, opts: { presenting?: () => b
       }
       if (askClientForSignIn("secure")) return controls.say(`${host} is open on keeping this guest as your account, here.`);
       // Only its page inside the client can see this browser's guest: a window of its own is a page apart from it.
-      if (signer.secureInWindow()) return controls.say(`A window from ${host} has opened, to keep this guest as your account.`);
+      if (signer.secureInWindow()) return sayOfWindow(controls, `A window from ${host} has opened, to keep this guest as your account.`);
       controls.say(`Keep this guest from BitPortal's menu: only ${host}'s page there can see this guest.`);
     },
   };

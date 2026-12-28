@@ -17,6 +17,8 @@ class Answering {
   onmessage!: (event: { data: MeshAnswer }) => void;
   terminate() {}
   postMessage({ job, keys }: MeshJob) {
+    // Told to give back what it keeps: no answer comes to that.
+    if (!keys) return;
     const points = new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0]);
     for (const key of keys) queueMicrotask(() => this.onmessage({ data: { job, key, fieldMs: 0, meshMs: 0, digest: null,
       mesh: { positions: points.slice(), normals: points.slice(), wear: new Uint8Array(3), paint: new Uint8Array(24), worn: false, indices: new Uint32Array([0, 1, 2]) } } }));

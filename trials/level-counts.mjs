@@ -100,13 +100,13 @@ const board = (page, things = []) => page.evaluate(async (things) => {
   if (!p) return null;
   let body = null;
   p.group.traverse((o) => { if (o.material?.map && o.material.map === p.source.texture) body = o; });
+  const worn = window.__nswpTest.state.xr === "presenting";
   const camera = body && await new Promise((done) => {
     const was = body.onBeforeRender;
     const over = (c) => { clearTimeout(late); body.onBeforeRender = was; done(c); };
     const late = setTimeout(() => over(null), 3000);
     // The visitor's own camera, not a door's window's.
     // In a headset, an eye: the session's own camera has a viewport.
-    const worn = window.__nswpTest.state.xr === "presenting";
     body.onBeforeRender = (_r, _s, c) => { if (worn ? c.viewport : Math.abs((c.aspect ?? 0) - innerWidth / innerHeight) < 0.02) over(c); };
   });
   if (!camera) return { drawn: false };
@@ -129,7 +129,11 @@ const board = (page, things = []) => page.evaluate(async (things) => {
   }).filter(Boolean);
   const foot = -0.5 + (86 / 1024) * p.source.aspect;
   const world = (x) => body.localToWorld(body.position.clone().set(x, foot, 0)).toArray();
-  return { ...p.place(), covers, world: { ok: world(-0.31), off: world(0), more: world(0.31) }, aspect: p.source.aspect, corners: [at(-0.5, 0.5), at(0.5, 0.5), at(-0.5, -0.5), at(0.5, -0.5)], ok: at(-0.31, foot), off: at(0, foot), more: at(0.31, foot), screen: [innerWidth, innerHeight] };
+  // What of it the page's own bar, name or buttons lie over: its corners with the title's bar and the frame, and its buttons.
+  const corners = [-0.515, 0.515].flatMap((x) => [0.5 + 0.112 * p.source.aspect, -0.5 - 0.015 * p.source.aspect].map((y) => at(x, y)));
+  const view = document.querySelector("canvas");
+  const under = worn ? [] : [...corners, at(-0.31, foot), at(0, foot), at(0.31, foot)].filter(([x, y]) => document.elementFromPoint(x, y) !== view);
+  return { ...p.place(), covers, under, whole: corners, eye: eye.toArray(), world: { ok: world(-0.31), off: world(0), more: world(0.31) }, aspect: p.source.aspect, corners: [at(-0.5, 0.5), at(0.5, 0.5), at(-0.5, -0.5), at(0.5, -0.5)], ok: at(-0.31, foot), off: at(0, foot), more: at(0.31, foot), screen: [innerWidth, innerHeight] };
 }, things);
 /** What the board must not stand in front of: this world's doors, and the Tour's guide and first ring (their places in its main.ts). */
 const keepClear = (page, site) => page.evaluate((site) => {
@@ -142,14 +146,15 @@ const keepClear = (page, site) => page.evaluate((site) => {
   ];
 }, site);
 /**
- * Press one of its buttons as a visitor does: a tap, or a click. At a desk the first click takes the mouse, and after
- * that what is pressed is what they look at, so they turn to it first.
+ * Press one of its buttons as a visitor does: a tap, or a click. At a desk the mouse looks round from the start, and what
+ * a click presses is what the dot in the middle is on, the first click too: so they turn to it first.
  */
 const press = async (page, what, touch) => {
   const b = await board(page);
   if (!b?.[what]) return false;
   if (touch) await page.touchscreen.tap(...b[what]);
-  else if (await page.evaluate(() => !!document.pointerLockElement)) {
+  else {
+    if (!(await page.evaluate(() => !!document.pointerLockElement))) await page.mouse.move(b.screen[0] / 2, b.screen[1] / 2);
     await page.evaluate(([px, py, pz]) => {
       const t = window.__nswpTest;
       const [x, z] = t.where();
@@ -159,11 +164,11 @@ const press = async (page, what, touch) => {
     await page.waitForTimeout(400);
     await page.mouse.down();
     await page.mouse.up();
-  } else await page.mouse.click(...b[what]);
+  }
   await page.waitForTimeout(500);
   return true;
 };
-const inside = (b) => !!b?.corners && b.corners.every(([x, y]) => x >= 0 && y >= 0 && x <= b.screen[0] && y <= b.screen[1]);
+const inside = (b) => !!b?.corners && b.under.length === 0 && [...b.corners, ...b.whole].every(([x, y]) => x >= 0 && y >= 0 && x <= b.screen[0] && y <= b.screen[1]);
 const walkTour = async (page) => {
   for (let i = 0; i < 5; i++) {
     await page.evaluate((z) => window.__nswpTest.teleport(0, z), 1 - i * 4.2);
@@ -177,7 +182,7 @@ try {
     const things = await keepClear(v.page, site);
     const b = await board(v.page, things);
     await v.page.screenshot({ path: join(SHOTS, `level-counts-${site}-${view}.png`) });
-    check(`${site}, ${view}: a new visitor finds the board, all of it in view from where they arrive`, inside(b), b);
+    check(`${site}, ${view}: a new visitor finds the board, all of it in view from where they arrive and nothing of the page over it`, inside(b), b);
     check(`${site}, ${view}: it stands in front of no door, guide or first ring`, b?.covers?.length === 0 && things.some((t) => t.name === "the main door"), { covers: b?.covers, things });
     const touch = view === "phone";
     await press(v.page, "more", touch);
@@ -241,9 +246,15 @@ try {
   for (const site of ["tour", "arcade"]) {
     const v = await open(site, { viewport: { width: 1100, height: 700 }, headset: true });
     const entered = await v.enterHeadset();
+    // It takes its place anew for a headset once their head has settled.
+    await v.page.waitForTimeout(1500);
+    const stands = await v.page.evaluate(() => { const [x, z] = window.__nswpTest.where(); return { x, z }; });
     const b = await board(v.page, await keepClear(v.page, site));
     await v.page.screenshot({ path: join(SHOTS, `level-counts-${site}-headset.png`) });
-    check(`${site}, headset: the board stands beside the view, in front of no door, guide or first ring`, entered && !!b && b.covers?.length === 0 && !(b.corners?.[0][0] < 550 && b.corners?.[1][0] > 550 && b.corners?.[0][1] < 350 && b.corners?.[2][1] > 350), { entered, b });
+    check(`${site}, headset: the board stands beside the view, in front of no door, guide or first ring`, entered && !!b && b.covers?.length === 0 && Math.hypot(b.eye[0] - stands.x, b.eye[2] - stands.z) < 0.3 && !(b.corners?.[0][0] < 550 && b.corners?.[1][0] > 550 && b.corners?.[0][1] < 350 && b.corners?.[2][1] > 350), { entered, stands, b });
+    // The menu is open as somebody first puts a headset on, low and straight ahead, with how they want to move.
+    const [xs, ys] = [0, 1].map((i) => b?.whole.map((p) => p[i]) ?? [NaN]);
+    check(`${site}, headset: it stands clear of the menu that opens on a first visit`, Math.min(...xs) > 685 || Math.max(...xs) < 465 || Math.max(...ys) < 395, { whole: b?.whole });
     await v.page.waitForTimeout(24000);
     check(`${site}, headset: it goes by itself, and the start is counted`, (await board(v.page)) === null && v.names()[0]?.startsWith(`level-start ${site} `), v.names());
     check(`${site}, headset: no page error, and nothing the content rules stopped`, v.errors.length === 0, v.errors);

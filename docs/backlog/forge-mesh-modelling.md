@@ -5,7 +5,8 @@
   we start with?" It's part of the Forge studio ([forge-character-studio.md](forge-character-studio.md)), and he'll
   design the mesh editor with Astra.
 - **Who:** Astra and the owner (the Forge). The kit, for picking, budgets and GLB export, where every world needs them.
-- **State:** decided 2026-12-16. The owner on the flow and first set below: "Yes i really like that modeling flow
+- **State:** building since 26 December 2026 in a session of its own (branch `codex/forge-figures`); see "Asked again" at the end. Before
+  that: decided 2026-12-16. The owner on the flow and first set below: "Yes i really like that modeling flow
   approach. Lets do that." Astra builds it with the owner.
 
 ## First working slice · 17 December 2026
@@ -43,7 +44,9 @@ See [Studio mesh controls](../../sites/forge/kits.md#shape-a-mesh) for the box a
 The owner: "Is our forge studio sculpter for making model meshes and eventually characters, as good or better than this?
 https://sculta3d.com/ Are we building it in the right way? I want users and agents to be able mesh model with it."
 
-**State:** answered; its place in the order is the owner's to decide.
+**State:** decided 2026-12-26, "Yes on mesh modeling moving up". The Forge begins with step 1 below once world saves, Claude
+building in the Forge and faster sculpting are done, ahead of its later small pieces. Half a page for step 1 comes first,
+written as the person who brings a model in, on a computer and in a headset.
 
 [Sculta](https://github.com/wrong-nebula/sculta) turns text an agent writes into a model of hard surfaces. It has no tools
 for the hand. It is under the GPL-3.0, so it may run beside an agent on its own computer, but its code doesn't go into our
@@ -53,7 +56,7 @@ pages. For exact models made by an agent it is ahead of the studio. For building
 shape begins only from a box or a plane, and only boxes at quarter turns can be joined or cut. A model goes out as GLB and
 none comes in. An agent can place a model made of simple shapes, and can't edit a mesh.
 
-**Proposed order:**
+**The order:**
 
 1. **A model comes in,** GLB first, from Blender, 3D Builds or an agent's own tool.
 2. **Agents get the same mesh tools as people,** on the same model.
@@ -134,3 +137,35 @@ a machine), and a room full of them is measured cheaper than today, before and a
 
 - Publish without the person's press.
 - Export a model past the kit's budget without saying so.
+
+## Asked again, 26 December 2026: as good as Blender, for agents and people
+
+The owner saw the first walking characters, made of balls and tubes: "can we spend way more effort modeling in forge studio the meshes for the
+person, dog spider and all the other characters. No primitive lazyness. Mesh model something work keeping in our engine." And then: "if studio
+cant mesh model something as if it was made with blender then we need to focus on Studios agent and user mesh capabilities".
+
+It can't today: a part has at most 240 points and flat faces. So the modelling comes first and the characters prove it.
+
+- [ ] A real editable mesh: extrude, inset, bevel, loop cut, knife, bridge, merge, soft pull, exact Undo
+- [ ] What stays changeable: mirror, smooth subdivision with creases, thickness, join and cut, wrapping onto a surface
+- [ ] Brushes on the same mesh, and a clean-up afterwards
+- [ ] Colour, material and joint weights painted on it
+- [ ] One set of commands for agents, with a check that finds what a modeller would see
+- [ ] The same tools in the hand and at a desk
+- [ ] Proof, in this order: a chair, a hand, a head, the villager, the dog; then the child, spider, robot and spirit
+
+**Done when** a stranger who sees a picture thinks it was made in Blender by somebody who knows how, and it still runs on a Quest 3S.
+
+## A realistic one, and glass (asked 27 December 2026)
+
+The owner, after seeing nine modelled characters: "can you try one that is hyper realistic? Like  a old abandoned
+vehicle from STALKER or something? Also can we do glass with reflections  and cracks and  gloss?"
+
+- **The try:** one abandoned van of our own design (no game's model, no maker's badge), rusted, overgrown and wet. It is
+  built in a session of its own, on the branch `codex/forge-vehicle`.
+- **What realism needs beyond triangles:** a dense model turned into sheets for a light one, and wear that follows the shape:
+  rust from the seams, streaks that run down, moss where water stands. As commands that people and agents can use on their own models.
+- **Glass:** reflections of the room or the sky, from clean to filthy, and cracks that start where something hit it. For
+  windows in buildings too.
+- **Limits:** it has to run on a Quest 3S. The first try is judged from pictures before anything goes into the Forge.
+- **State:** building since 27 December 2026. Nothing of it is in the Forge.

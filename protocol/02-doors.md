@@ -1005,6 +1005,14 @@ world draws them today, and the world keeps its chat's pane in its own
 frame. Until a client draws People from passes it checks itself, nobody
 in a framed world's People carries the proven mark.
 
+**A row may say how far something is.** A row of `kind: "line"` may carry
+`progress`: a number from 0 to 1, or `null` while it goes on and nobody
+knows how far. The client draws a bar with the row's words, tells a screen
+reader that it is progress, and takes no press on it. It reads the number
+in whole hundredths, rounded down, so that nothing looks done before it is.
+Any other value, and `progress` on another kind of row, is as if it weren't
+said. The words must stand alone: a client from before this shows only them.
+
 **Two kinds of row the client does itself,** because the word of a press
 is not a press in the world's page:
 

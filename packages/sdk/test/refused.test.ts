@@ -1,6 +1,7 @@
 /** What a visitor is told when a headset's own key can't do something (refused.ts; NSWP-10, "A device's own key"). */
 import { afterEach, describe, expect, it } from "vitest";
-import { FROM_YOUR_PHONE, ONE_MOMENT, refusedForNow, refusedWords, tellRefused, tellSlow } from "../src/refused.js";
+import { NOT_PAID, NOT_PAID_SOON } from "../src/pay-answer.js";
+import { BUY_TOO_OFTEN, FROM_YOUR_PHONE, ONE_MOMENT, refusedForNow, refusedWords, tellRefused, tellSlow } from "../src/refused.js";
 
 afterEach(() => {
   tellRefused({ device: false });
@@ -8,6 +9,10 @@ afterEach(() => {
 });
 
 describe("the words for a no", () => {
+  it("of a Buy pressed too often are the row's two, together", () => {
+    expect(BUY_TOO_OFTEN).toBe(`${NOT_PAID} ${NOT_PAID_SOON}`);
+  });
+
   it("are the kit's own anywhere but a headset's own session", () => {
     expect(refusedWords("It couldn't be signed.")).toBe("It couldn't be signed.");
   });
