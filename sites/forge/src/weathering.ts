@@ -3,6 +3,7 @@ import {pavements,streets} from "./road-data.js";
 import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
 import {banks} from "./environment.js";
 import {highland,stones,soils,covers,mineralColors} from "./geology.js";
+import {LandLayers,landGLSL,landHeadGLSL} from "./terrain-shader.js";
 import * as T from "three";
 import { waters, cliffAngle, regionPaint, type Paint } from "./catalog.js";
 
@@ -65,6 +66,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     rock = new T.Color(),
     soil = new T.Color();
   const terrainPressure={value:0};
+  const land=new LandLayers();
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
   // Shared with GroundBaker, which fills the textures and flips the switches.
@@ -87,7 +89,6 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       float ripples=1.;
       float forgeHeight=0.;
       float forgeShade=1.;
-      float terrainCoverage=${grid?"max(smoothstep(0.,.26,vLand.w),min(1.,dot(vPaint,vec4(1.))+vLayers.x))":"1."};
       if(forgeKinds.x>=0.){
         float cavity=vLayers.z;
         // Keep detail at ground level and fade it before it sparkles in stereo.
@@ -188,13 +189,14 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         }
       }`;
   const prepare = mat.onBeforeCompile.bind(mat);
-  mat.customProgramCacheKey = () => (grid ? "weather-grid-v4" : "weather-natural-v4");
+  mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5");
   mat.onBeforeCompile = (shader, renderer) => {
     prepare(shader, renderer);
     // Share coatNoise so the probe volume costs no extra terrain sampler slot.
     coating.bind(shader,weatherTile());
+    land.bind(renderer);
     Object.assign(shader.uniforms, {
-      terrainPressure,
+      terrainPressure,forgeLandOn:land.on,
       forgeShore:{value:shoreColor},forgeBottom:{value:bedColor},forgeStyle:{value:surfaceStyle},
       forgeKinds:{value:kind},forgeClimate:{value:climate},forgeBedrock:{value:geological},forgeSediment:{value:sediment},forgeCarpet:{value:carpet},forgeAccent:{value:accent},
       forgeRoads:roads,forgeRoadOn:roadOn,forgeStreet: {value:streetColors},forgeLayers:map, forgePainted:enabled, forgeSand:{value:beach}, forgeDeep:{value:lake},
@@ -253,6 +255,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform vec4 forgeSetSlopes[3],forgeSetKinds[3];
       uniform vec2 forgeSetClimate[3],forgeSetMisc[3];
       uniform vec3 forgeSetBedrock[3],forgeSetSediment[3],forgeSetCarpet[3],forgeSetGrass[3],forgeSetRock[3],forgeSetSoil[3];
+      ${landHeadGLSL}
     ` +
       shader.fragmentShader.replace(
         "#include <alphamap_fragment>",
@@ -292,8 +295,22 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec4 bed=texture2D(coatNoise,vec2(side.x,level+.12*seam.r));
       float fleck=(turf.r-.5)*.40+(bed.r-.5)*.27+(turf.g-.5)*.15+(seam.r-.5)*.23;
       float exposure=clamp(vLand.w*(1.+fleck),0.,1.);
-      ${groundGLSL}
-      ${regionGLSL}
+      float terrainCoverage=${grid?"max(smoothstep(0.,.26,vLand.w),min(1.,dot(vPaint,vec4(1.))+vLayers.x))":"1."};
+      vec3 oGround,oCover,oEarth,oStrata,oSand;
+      float oSlope,oHeight,oShade,oStack,oRipples;
+      int oSlot;
+      // The maker's own list of materials by slope and height, or the four rules of every world without one.
+      if(forgeLandOn){
+        ${landGLSL}
+      }else{
+        ${groundGLSL}
+        ${regionGLSL}
+        oGround=groundColor;oCover=cover;oEarth=earth;oStrata=strata;oSand=sand;
+        oSlope=slope;oHeight=forgeHeight;oShade=forgeShade;oStack=stackWeight;oRipples=ripples;oSlot=coatSlot;
+      }
+      vec3 groundColor=oGround,cover=oCover,earth=oEarth,strata=oStrata,sand=oSand;
+      float slope=oSlope,forgeHeight=oHeight,forgeShade=oShade,stackWeight=oStack,ripples=oRipples;
+      int coatSlot=oSlot;
       diffuseColor.rgb=${grid ? "mix(diffuseColor.rgb,groundColor,smoothstep(0.,.26,vLand.w))" : "groundColor"};
       vec4 painted=vPaint;
       if(forgePainted){
@@ -478,6 +495,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   };
   return Object.assign(mat, {
     coating,terrainPressure,bake,
+    /** Only the ground materials by slope and height: what a slider in the terrain editor moves. Saves and compiles nothing. */
+    land(p:Paint){land.set(p);},
     roads(texture:T.DataTexture|null){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
       roads.value=texture;roadOn.value=!!texture;
@@ -511,6 +530,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(f?.accent?.color!==undefined)accent.setHex(f.accent.color);
       // A set left undefined shades as the world, so a stray stroke changes nothing.
       sets.forEach((set,i)=>groundSet(regionPaint(p,i+1),set));
+      land.set(p);
     },
   });
 }
