@@ -106,3 +106,112 @@ it("rejects external directories and drops a late response after disposal",async
   expect(van.group.children).toHaveLength(0);
   expect(van.error).toBeUndefined();
 });
+
+function deferredResponse(){
+  let resolve!:(response:Response)=>void;
+  const promise=new Promise<Response>(done=>{resolve=done;});
+  return {promise,resolve};
+}
+
+it("checks the latest distance before starting detail behind a delayed first view",async()=>{
+  const far=deferredResponse();
+  const requests=vi.fn((u:URL)=>u.href===url("far")?far.promise:file(u));
+  vi.stubGlobal("fetch",requests);
+  const van=new FieldParty07();
+  try{
+    van.update(new T.Vector3(0,1.16,3));
+    const first=van.preload("far");
+    van.update(new T.Vector3(0,1.16,80));
+    far.resolve(file(new URL(url("far"))));
+    expect(await first).toBe(true);
+    expect(van.level).toBe("hidden");
+    expect(requests).toHaveBeenCalledTimes(1);
+    van.update(new T.Vector3(0,1.16,3));
+    expect(van.level).toBe("far");
+    expect(await van.preload()).toBe(true);
+    expect(van.level).toBe("near");
+    expect(requests).toHaveBeenCalledTimes(2);
+  }finally{van.dispose();}
+});
+
+it("cancels unneeded detail without poisoning a quick return or close-up transitions",async()=>{
+  const old=deferredResponse(),fresh=deferredResponse();
+  const signals:AbortSignal[]=[];
+  vi.stubGlobal("fetch",(u:URL,init:RequestInit)=>{
+    if(u.href===url("far"))return file(u);
+    signals.push(init.signal!);
+    return signals.length===1?old.promise:fresh.promise;
+  });
+  const van=new FieldParty07();
+  const move=(z:number)=>van.update(new T.Vector3(0,1.16,z));
+  try{
+    await van.preload("far");
+    move(4);
+    await Promise.resolve();
+    expect(van.level).toBe("far");
+    move(23);
+    expect(signals[0].aborted).toBe(false);
+    move(80);
+    expect(signals[0].aborted).toBe(true);
+    move(4);
+    await Promise.resolve();
+    expect(signals).toHaveLength(2);
+    // Simulate a host that completes the first request despite cancellation.
+    old.resolve(new Response(null,{status:503}));
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(van.loading).toBe(true);
+    expect(van.error).toBeUndefined();
+    expect(van.level).toBe("far");
+    move(9);
+    fresh.resolve(file(new URL(url("near"))));
+    expect(await van.preload()).toBe(true);
+    expect(van.level).toBe("middle");
+    for(const [z,level] of [[5,"middle"],[4.99,"near"],[5.99,"near"],[6,"middle"],[17,"far"],[15,"far"],[14.99,"middle"]] as const){
+      move(z);
+      expect(van.level).toBe(level);
+    }
+    expect(signals).toHaveLength(2);
+  }finally{van.dispose();}
+});
+
+it("releases a partially warmed pack if travel disposes the stop between uploads",async()=>{
+  vi.stubGlobal("fetch",file);
+  const uploaded:number[]=[],released:number[]=[];
+  const van=new FieldParty07({renderer:{initTexture(t){
+    if(!(t instanceof T.DataTexture))throw Error("Expected baked texture");
+    const width=t.image.width;
+    uploaded.push(width);
+    t.addEventListener("dispose",()=>released.push(width));
+    if(width===1024)van.dispose();
+  }}});
+  const world=new T.Group();
+  world.add(van.group);
+  van.update(new T.Vector3(0,1.16,4));
+  expect(await van.preload()).toBe(false);
+  expect(uploaded).toEqual([256,512,1024]);
+  expect(released).toEqual(uploaded);
+  expect(world.children).toHaveLength(0);
+  expect(van.group.children).toHaveLength(0);
+  expect(van.loading).toBe(false);
+  expect(van.error).toBeUndefined();
+});
+
+it("lets an explicit prewarm finish out of view and reuses it on arrival",async()=>{
+  const near=deferredResponse();
+  const requests=vi.fn((u:URL)=>u.href===url("far")?file(u):near.promise);
+  vi.stubGlobal("fetch",requests);
+  const van=new FieldParty07();
+  try{
+    await van.preload("far");
+    van.update(new T.Vector3(0,1.16,8));
+    await Promise.resolve();
+    const warm=van.preload("near");
+    van.update(new T.Vector3(0,1.16,80));
+    near.resolve(file(new URL(url("near"))));
+    expect(await warm).toBe(true);
+    expect(van.level).toBe("hidden");
+    van.update(new T.Vector3(0,1.16,3));
+    expect(van.level).toBe("near");
+    expect(requests).toHaveBeenCalledTimes(2);
+  }finally{van.dispose();}
+});
