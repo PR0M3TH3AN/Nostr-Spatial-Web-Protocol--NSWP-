@@ -674,11 +674,14 @@ export class Blockout {
   planted?:Recipe;
   /** Where the ground can differ from the one the plants stand on. Undefined where nobody knows, and then all are read again. */
   touchedBy(r:Recipe):Touched|undefined{return this.planted&&touchedGround(this.planted,r);}
-  /** `read`: heights somebody read beforehand in the new ground. What is missing there is read here. */
-  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched){
-    if(!this.knowsPlants)return this.refreshPlants(true,false,keys);
+  /**
+   * `read`: heights somebody read beforehand in the new ground. What is missing there is read here.
+   * `later`: the water may come in another picture. Where it changed, and the plants are done, the answer is what is left to do.
+   */
+  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched,later=false):(()=>void)|undefined{
+    if(!this.knowsPlants)return void this.refreshPlants(true,false,keys);
     const pack=this.waterDirty?this.plan?.refreshChannels(this.land??this.state):undefined;
-    if(this.waterDirty && !pack)return this.refreshPlants(true,false,keys);
+    if(this.waterDirty && !pack)return void this.refreshPlants(true,false,keys);
     // A surface edit cannot change a placement decision unless one of
     // its inputs changed. Include rejected candidates, pad and root probes.
     const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
@@ -688,7 +691,10 @@ export class Blockout {
       pack?.();
       if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
     }
-    this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+    const rest=()=>this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+    if(!later || !keep || !this.waterDirty)return void rest();
+    this.planted=undefined;
+    return rest;
   }
   resettlePlants(bounds: readonly number[][]) {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
@@ -1031,6 +1037,7 @@ export class Blockout {
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind,undefined,this.cladding.shade.wood);
     this.planting.grass.ground(natural, this.wornGrid, this.ground);
+    this.planting.gone=()=>this.atmosphere.invalidate();
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
     this.threshold.visible = this.ghost.visible = this.pane.visible = false;
