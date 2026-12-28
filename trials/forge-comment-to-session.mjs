@@ -231,13 +231,15 @@ async function visit(mode, browser) {
     await says("sent", "Sent to Pond house.", "days later it arrives");
 
     // Taken for on its way, and only then refused: why decides what is said, and the comment may be sent again.
+    // The page was loaded again above, so the button names the first session once more.
     await comment("A bench by the pond");
+    await says("to-agent", "Send to: Forge", "after a reload the button names the first session");
     await page.waitForTimeout(700); await press("to-agent");
-    await says("sent", "On its way to Pond house.", "the next one is on its way");
+    await says("sent", "On its way to Forge.", "the next one is on its way to the one the button named");
     const many = line.sent.at(-1).comment.id;
     line.whys.set(many, "many"); line.steps.set(many, "limited"); await news();
     await says("sent", "That's many comments at once. Try again in a minute.", "refused later for too many, it says so");
-    await says("to-agent", "Send to: Pond house", "and it can be sent again");
+    await says("to-agent", "Send to: Forge", "and it can be sent again, to the same one");
     await picture("too-many");
 
     // Too many at once, then the session is gone, then nobody at all.
@@ -260,7 +262,7 @@ async function visit(mode, browser) {
     await press("who-leave");
     const laid = await until(() => kept.comments(), (all) => all?.length > before, 20000);
     check(name("BitAgents still takes it, as before"), laid?.at(-1)?.text === "A lamp by the door" || laid?.some((x) => x.text === "A lamp by the door"), laid?.map((x) => x.text));
-    check(name("four presses on Send, and four askings to send"), line.sent.length === 4, line.sent.map((d) => d.comment.text));
+    check(name("five presses on Send, and five askings to send"), line.sent.length === 5, line.sent.map((d) => d.comment.text));
     // Somebody who moves the way that holds the mouse: with the panel up it is free, and exploring has it back at one press.
     if (mode === "desk") {
       const holds = () => ev(() => document.pointerLockElement !== null), { width, height } = page.viewportSize();
