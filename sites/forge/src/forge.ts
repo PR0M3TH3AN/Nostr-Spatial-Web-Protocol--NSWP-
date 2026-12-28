@@ -160,6 +160,7 @@ const EYE_CLEAR = 0.3;
 /** How far above the ground under it a sign hangs (m), and where each stands (the recipe's frame, m: x, z). */
 const SIGN_LIFT = 1.7;
 export const WELCOME_AT: [number, number] = [-1.6, -3];
+const noPreviews: ReadonlyMap<string, THREE.Mesh | null> = new Map();
 const HASH_AT: [number, number] = [1.5, -3];
 /** How a ray is stepped through the field to find the ground (m), and how far it looks. */
 const AIM_STEP_M = 0.125,
@@ -1638,6 +1639,9 @@ export class Forge {
     this.finished.clear();
   }
 
+  /** The drawn ground without the line in the hand. */
+  private readonly atRest=(x:number,z:number)=>soil(this.meshes,noPreviews,x,z,Infinity,this.tiles);
+
   /** The line in the hand stays on the table while the one before it comes in. Its plants stand on it again. */
   private liftPreviewed(): void {
     const columns = new Set<number>();
@@ -1645,7 +1649,7 @@ export class Forge {
       const tile = this.tiles?.get(key) ?? this.tiles?.get(this.over.get(key) ?? "");
       if (tile) for (let i = tile.x / 8; i < (tile.x + tile.span) / 8; i++) for (let j = tile.z / 8; j < (tile.z + tile.span) / 8; j++) columns.add(i * 128 + j);
     }
-    this.blockout.planting.preview(columns, this.blockout.soil!, this.blockout.halfExtent);
+    this.blockout.planting.preview(columns, this.blockout.soil!, this.blockout.halfExtent, this.atRest);
     this.blockout.followSoil();
   }
 
@@ -2266,7 +2270,7 @@ export class Forge {
           const {cx,cz}=parseKey(key);
           columns.add(cx*128+cz);
         }
-        this.blockout.planting.preview(columns, this.blockout.soil!,this.blockout.halfExtent);
+        this.blockout.planting.preview(columns, this.blockout.soil!,this.blockout.halfExtent,this.atRest);
         this.blockout.followSoil();
         this.previewField = preview;
         const drawn = performance.now();

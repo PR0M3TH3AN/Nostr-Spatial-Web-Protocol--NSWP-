@@ -1025,6 +1025,7 @@ export class Blockout {
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind,undefined,this.cladding.shade.wood);
     this.planting.grass.ground(natural, this.wornGrid, this.ground);
+    this.planting.gone=()=>this.atmosphere.invalidate();
     this.opening.visible = this.outline.visible = false;
     this.opening.renderOrder = 6;
     this.threshold.visible = this.ghost.visible = this.pane.visible = false;

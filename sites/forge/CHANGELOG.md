@@ -10,6 +10,7 @@
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
 - **Entities shows you your world.** Standing on an entrance, you no longer look out through its yellow figure.
 - **The Studio in a headset says whether your model is kept,** and its handles no longer cover the menu.
+- **Trees no longer pop when you let go of the brush.** Where a slope becomes too steep for a tree, or flat enough for one, it goes or comes softly in about a third of a second. The other plants stand where you saw them while drawing.
 - **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 
 ## 28 December 2026

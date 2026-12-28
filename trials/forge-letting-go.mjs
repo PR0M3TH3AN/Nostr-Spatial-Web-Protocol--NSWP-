@@ -1,10 +1,12 @@
 // Letting go of a brush must not move the ground: a picture just before, just after, and once the lighter copies for a distance are there.
-// node --import tsx trials/forge-letting-go.mjs     (after building Forge; DIST=<folder>, LANDS=tall,low, TOOLS=smooth,add,tunnel, TURNS=-.6 in radians, ZOOM=.03)
+// node --import tsx trials/forge-letting-go.mjs     (after building Forge; DIST=<folder>, LANDS=tall,low (also wood,river: the crowded map), TOOLS=smooth,add,tunnel, TURNS=-.6 in radians, ZOOM=.03)
 // A smoothed line, a raised one, and a tunnel into the side of a high hill, each seen from close by at a slant. Two pictures of the
-// ground at rest say how much moves by itself. The brush is hidden for the pictures. Sealed: nothing leaves the page.
+// ground at rest say how much moves by itself. A wood is planted by rule: a stroke that makes a slope steeper or flatter takes a tree away or
+// brings one, softly after letting go: each step gets a picture. The places of those trees are left out of the comparison, with the forest floor beneath them; every other plant has to stay where it stood while the brush was held. The brush is hidden for the pictures. Sealed: nothing leaves the page.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
+import { crowded } from "../sites/forge/src/crowded.ts";
 import { newRecipe, normalize as whole } from "../sites/forge/src/voxel/recipe.ts";
 import { GRAPHICS, SEALED, SHOTS, siteRules } from "./lib.mjs";
 const root = process.cwd(), dist = process.env.DIST ?? join(root, "sites/forge/dist"), site = "https://forge.bitblocks.network", lands = (process.env.LANDS ?? "tall,low").split(",");
@@ -13,7 +15,9 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 const app = readFileSync(join(dist, "app.js"), "utf8"), opened = app.replace(/groundHere:\(\)=>([\w$]+)\?\./, "theForge:()=>$1,$&");
 if (opened === app) throw Error("This build's page has no way in for the trial.");
 /** Some hills to draw on. The high one is only on the tall map: a broad stroke makes a map tall. */
+const crowd = { wood: [0, 0], river: [80, -60] };
 const map = (land) => {
+  if (crowd[land]) return JSON.stringify(crowded());
   let n = 77;
   const between = (a, b) => { n = (n * 16807) % 2147483647; return Math.round(a + (b - a) * (n / 2147483647)); };
   const edits = Array.from({ length: 60 }, (_, i) => {
@@ -36,15 +40,21 @@ try {
     for (const from = performance.now(); performance.now() - from < 2500;) { gl.clearColor(Math.random(), 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); await new Promise(requestAnimationFrame); }
   });
   /** How many of a thousand points differ clearly between two pictures, and by how much at most. */
-  const apart = (a, b) => plain.evaluate(async (two) => {
+  /** `but`: boxes [left, top, right, bottom] in the picture that aren't looked at. `out` says how much of the picture that is, in a thousand. */
+  const apart = (a, b, but = []) => plain.evaluate(async ([two, but]) => {
     const [p, q] = await Promise.all(two.map(async (s) => {
       const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode();
-      const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0); return g.getImageData(0, 0, c.width, c.height).data;
+      const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const g = c.getContext("2d"); g.drawImage(i, 0, 0); return Object.assign(g.getImageData(0, 0, c.width, c.height).data, { wide: c.width });
     }));
-    let n = 0, most = 0;
-    for (let i = 0; i < p.length; i += 4) { const d = Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])); most = Math.max(most, d); if (d > 16) n++; }
-    return { of1000: +(n / (p.length / 4) * 1000).toFixed(2), most };
-  }, [a, b].map((x) => x.toString("base64")));
+    let n = 0, most = 0, out = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      const x = i / 4 % p.wide, y = Math.floor(i / 4 / p.wide);
+      if (but.some(([l, o, r, u]) => x >= l && x <= r && y >= o && y <= u)) { out++; continue; }
+      const d = Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])); most = Math.max(most, d); if (d > 16) n++;
+    }
+    const of = (v) => +(v / (p.length / 4) * 1000).toFixed(2);
+    return { of1000: of(n), most, out: of(out) };
+  }, [[a, b].map((x) => x.toString("base64")), but]);
   console.log("build", readFileSync(join(dist, "nswp-build.json"), "utf8").trim());
   for (const land of lands) {
     const made = map(land), ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" }), errors = [];
@@ -63,7 +73,7 @@ try {
     const until = async (f, ms = 60000) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(50)) { const got = await Promise.resolve().then(f).catch(() => null); if (got || Date.now() > end) return got; } };
     const settle = () => until(() => ev(() => window.__forge.theForge().ready && window.__nswpTest.state.forge.ready && !window.__forge.adaptive().busy));
     await page.goto(site + "/?recipe=/made.json");
-    if (!await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true && window.__forge.theForge().recipe().edits.length === 60), 90000)) { check(land + ": the map opens", false); await ctx.close(); continue; }
+    if (!await until(() => ev((n) => window.__nswpTest?.state?.["forge-ready"] === true && window.__forge.theForge().recipe().edits.length === n, JSON.parse(made).edits.length), 90000)) { check(land + ": the map opens", false); await ctx.close(); continue; }
     const card = await ev(() => {
       const f = window.__forge.theForge(), gl = f.renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"); if (!f.view.active) f.toggleView(true);
       return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
@@ -71,7 +81,24 @@ try {
     if (/swiftshader|llvmpipe|software/i.test(card)) throw Error("No graphics card: " + card);
     await page.waitForTimeout(1500); await settle();
     const shot = async (name) => { const path = name && join(SHOTS, `letting-go-${land}-${name}.png`); return page.screenshot({ clip: { x: 170, y: 140, width: 940, height: 500 }, ...(path ? { path } : {}) }); };
-    const lines = [["smooth", 10.25, 0, 0], ["add", 5, 0, 24], ["tunnel", 3, land === "tall" ? -34 : -8, 0]].filter(([tool]) => only.includes(tool));
+    /** Every plant as it is shown now: where, how high its foot is, how tall it is, and the box around it in the picture. */
+    const plants = () => ev(() => {
+      const f = window.__forge.theForge(), p = f.blockout.planting, V = f.brush.position.constructor, tall = new Map(), out = {}, r = f.renderer.domElement.getBoundingClientRect();
+      for (const i of p.instances) { const m = i.matrix.elements; tall.set(Math.round(m[12] * 1000) + "," + Math.round(m[14] * 1000), i.top - m[13]); }
+      f.camera.updateMatrixWorld(true); f.view.model.updateMatrixWorld(true);
+      for (const mesh of p.batches.values()) for (let i = 0, m = mesh.instanceMatrix.array; i < mesh.count; i++) {
+        const x = m[i * 16 + 12], y = m[i * 16 + 13], z = m[i * 16 + 14], at = Math.round(x * 1000) + "," + Math.round(z * 1000); if (y < -999 || out[at]) continue;
+        const h = tall.get(at) ?? 1, w = h * .5 + 1.5, box = [1e9, 1e9, -1e9, -1e9];
+        for (const a of [-w, w]) for (const b of [-w, w]) for (const c of [-1, h + .5]) {
+          const v = f.view.model.localToWorld(new V(x + a, y + c, z + b)).project(f.camera), px = r.left + (v.x + 1) / 2 * r.width - 170, py = r.top + (1 - v.y) / 2 * r.height - 140;
+          box[0] = Math.min(box[0], px); box[1] = Math.min(box[1], py); box[2] = Math.max(box[2], px); box[3] = Math.max(box[3], py);
+        }
+        out[at] = { y, box };
+      }
+      return out;
+    });
+    const lines = (crowd[land] ? [["smooth", land === "wood" ? 10.25 : 5, ...crowd[land]], ["add", 5, crowd[land][0], crowd[land][1] + 24]]
+      : [["smooth", 10.25, 0, 0], ["add", 5, 0, 24], ["tunnel", 3, land === "tall" ? -34 : -8, 0]]).filter(([tool]) => only.includes(tool));
     // A tunnel into a hill is hidden from behind, so it can be looked at from several sides.
     for (const [turn, tool, radius, x, z] of turns.flatMap((t) => lines.map((l) => [t, ...l]))) {
       const seen = turns.length > 1 ? `${tool}-turn${turn}` : tool, what = `${land} · ${tool} ${radius} m` + (turns.length > 1 ? ` from ${turn}` : ""), before = await ev(() => window.__forge.theForge().recipe().edits.length);
@@ -99,18 +126,32 @@ try {
       // Held still, until the last of it is on the table.
       await until(() => ev(() => { const s = window.__forge.strokes(); return s.batches.length && s.batches.every((b) => b.shown !== undefined); }), 15000);
       await page.waitForTimeout(600);
-      const held = await shot(seen + "-1-held");
+      const held = await shot(seen + "-1-held"), stood = await plants();
+      // Trees that the new ground turned come and go softly afterwards. Their clock is held here, so that each step can be looked at.
+      await ev(() => {
+        const p = window.__forge.theForge().blockout.planting; window.__step = 0;
+        if (!Object.hasOwn(p, "viewer")) { const own = p.viewer; p.viewer = (...a) => { a[5] = window.__step ?? a[5]; if (window.__step) window.__step = 0; return own.apply(p, a); }; }
+      });
       await ev(() => { window.__done = window.__forge.theForge().end(); });
       const got = await until(() => ev((n) => { const f = window.__forge.theForge(), end = window.__forge.strokes().ends.at(-1); return end?.shown !== undefined && f.recipe().edits.length > n ? { ms: Math.round(end.shown - end.released), kept: end.kept ?? 0 } : null; }, before), 60000);
+      // Plants and water may come a picture after the ground.
+      await until(() => ev(() => !window.__forge.theForge().unfinished), 15000); await ev(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
       const after = await shot(seen + "-2-let-go");
+      for (let i = 1; i < 4; i++) { await ev(() => { window.__step = .08; return new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))); }); await shot(`${seen}-2-let-go-${i * 80}ms`); }
+      await ev(() => { window.__step = undefined; }); await page.waitForTimeout(600);
+      const through = await shot(seen + "-2-let-go-400ms"), stand = await plants();
       if (!got) { check(what + ": the line is finished", false); continue; }
       await page.waitForTimeout(1500); await settle();
       const light = await until(() => ev(() => { const f = window.__forge.theForge(); return !f.heavy?.size && !f.lightening; }), 60000);
       await page.waitForTimeout(300);
-      const last = await shot(seen + "-3-lighter"), shown = await apart(old, held), go = await apart(held, after), later = await apart(after, last), least = Math.max(1, still.of1000 * 2);
-      console.log(`     ${what}: finished after ${got.ms} ms, ${got.kept} pieces kept as drawn | of 1000 points moved: at rest ${still.of1000}, while drawn ${shown.of1000}, letting go ${go.of1000} (most ${go.most}), lighter copies ${later.of1000} (most ${later.most})`);
+      const last = await shot(seen + "-3-lighter"), shown = await apart(old, held), changed = [...Object.keys(stood).filter((k) => !stand[k]).map((k) => stood[k]), ...Object.keys(stand).filter((k) => !stood[k]).map((k) => stand[k])], gone = Object.keys(stood).filter((k) => !stand[k]).length, off = Object.keys(stand).filter((k) => stood[k] && Math.abs(stand[k].y - stood[k].y) > .02).map((k) => +(stand[k].y - stood[k].y).toFixed(2)), all = await apart(held, after), go = await apart(held, after, changed.map((c) => c.box)), aside = await apart(after, through, changed.map((c) => c.box)), later = await apart(through, last), least = Math.max(1, still.of1000 * 2);
+      console.log(`     ${what}: finished after ${got.ms} ms, ${got.kept} pieces kept as drawn | of 1000 points moved: at rest ${still.of1000}, while drawn ${shown.of1000}, letting go ${go.of1000} (most ${go.most}; ${all.of1000} with the floor beneath the trees that will come or go), while trees come and go, beside them ${aside.of1000} (most ${aside.most}), lighter copies ${later.of1000} (most ${later.most})`);
+      if (Object.keys(stand).length) console.log(`     ${what}: ${Object.keys(stand).length} plants, ${gone} went, ${changed.length - gone} came, ${off.length} at another height; ${go.out} of 1000 points left out for them`);
       check(what + ": it is seen while it is drawn", shown.of1000 > least * 2, shown.of1000);
       check(what + ": letting go moves nothing", go.of1000 <= least, go.of1000);
+      check(what + ": nor does anything beside the trees that come or go", aside.of1000 <= least, aside.of1000);
+      check(what + ": every plant that stays keeps its height", !off.length, off.slice(0, 5).join(" m, "));
+      check(what + ": most of the picture was looked at", go.out < 300, go.out);
       check(what + ": nor do the lighter copies", light && later.of1000 <= least, light ? later.of1000 : "never made");
       await ev(() => { delete window.__forge.theForge().brush.visible; window.__forge.theForge().brush.visible = true; window.__nswpTest.controls.run("forge-undo"); });
       check(what + ": Undo", await until(() => ev((n) => window.__forge.theForge().ready && window.__forge.theForge().recipe().edits.length === n, before), 30000)); await settle();
