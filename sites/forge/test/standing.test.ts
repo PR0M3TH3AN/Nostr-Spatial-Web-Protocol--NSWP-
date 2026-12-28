@@ -145,7 +145,10 @@ test("a device with a key of its own is told that it can't save, and gets no que
   expect(say({ account: false, ownKey: true, ask: "now" })).toMatchObject({ line: "Only on this device", more: "This device is signed in with a key of its own, and that can't save to your account. Sign in here with your account, and your worlds save.", presses: [] });
 });
 test("another device's strokes: they wait for a press in a headset, and putting both together can be taken back", () => {
-  expect(say({ saved: part, arrived: true, inXR: true })).toMatchObject({ line: "Newer strokes from your other device are here", presses: ["show-newer", "later"], where: "look" });
+  expect(say({ saved: part, arrived: "waits", inXR: true })).toMatchObject({ line: "Newer strokes from your other device are here", presses: ["show-newer", "later"], where: "look" });
+  // Once pressed it isn't offered again.
+  expect(say({ saved: part, arrived: "opens", inXR: true })).toMatchObject({ line: "Opening the newer strokes", presses: [], where: "look" });
+  expect(say({ saved: part, arrived: "walking", inXR: true })).toMatchObject({ more: "They open when you are back in the editor.", presses: [], where: "look" });
   expect(say({ saved: part, joined: true })).toMatchObject({ line: "Put together from both devices", presses: ["undo-joined"], where: "look" });
 });
 test("saving by itself hides nothing that somebody has to know or choose", () => {

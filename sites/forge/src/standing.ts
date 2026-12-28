@@ -52,8 +52,8 @@ export interface Standing {
   ask?: "now" | "phone" | "later";
   /** What another device built was just put together with what was built here, and that can be taken back. */
   joined?: boolean;
-  /** Another device's newest is here, and waits for a press: nobody in a headset has their world opened anew under them. */
-  arrived?: boolean;
+  /** Another device's newest is here, and waits for a press: nobody in a headset has their world opened anew under them. Pressed: it opens, or will once they no longer walk. */
+  arrived?: "waits" | "opens" | "walking";
   /** Somebody else's world, as they made it. */
   maker?: string;
   /** In a headset nothing can be downloaded. */
@@ -79,14 +79,14 @@ export const ONLY_THIS_DEVICE = "Only on this device", CHANGES_HERE = "New chang
 export const KEPT_HERE = "Kept on this device", OFFLINE_HERE = "Offline. Kept on this device";
 /** It saves itself, and nothing waits; or something does. In a headset without the time: the line is short there. */
 export const ALL_SAVED = "All saved", STROKES_FOLLOW = "Newest strokes follow";
-export const NEWER_HERE = "Newer strokes from your other device are here", JOINED = "Put together from both devices";
+export const NEWER_HERE = "Newer strokes from your other device are here", NEWER_OPENS = "Opening the newer strokes", JOINED = "Put together from both devices";
 /** A save that waits for its turn. A bar that stands still looks broken. */
 export const STILL_SAVING = "Still saving. You can go on building.";
 export const NOT_FOUND = "Not found in your account", NOT_COMPLETE = "Not complete in your account", NOT_HERE = "No longer on this device";
 /** Above the list while the account doesn't answer. */
 export const ACCOUNT_SILENT = "Your account can't be reached. This is what this device remembers.";
 export const OPEN_NOW = "On screen now";
-const LOOK = [NOT_FOUND, NOT_COMPLETE, NOT_HERE, "Your account can't be reached", "Changed on two devices", "Newer on another device", "An older version is open", NEWER_HERE, JOINED, "Going on with this one", "Couldn't save to your account"] as const;
+const LOOK = [NOT_FOUND, NOT_COMPLETE, NOT_HERE, "Your account can't be reached", "Changed on two devices", "Newer on another device", "An older version is open", NEWER_HERE, NEWER_OPENS, JOINED, "Going on with this one", "Couldn't save to your account"] as const;
 /** The place a line speaks of, for its sign in a list. */
 export const whereOf = (line: string): Where | undefined => line === ONLY_THIS_DEVICE ? "here" : line === CHANGES_HERE || line === KEPT_HERE || line === OFFLINE_HERE ? "changed" : line === SAVING || line === STILL_SAVING ? "going" : line.startsWith(IN_ACCOUNT) || line.startsWith(ALL_SAVED) || line.startsWith("Saved to ") || line === STROKES_FOLLOW ? "there" : line.startsWith("Not kept") || (LOOK as readonly string[]).includes(line) ? "look" : undefined;
 /** The same bar where there are only words: ten dots. */
@@ -163,6 +163,8 @@ function words(s: Standing, now: number, locale?: string): Said {
   if (!s.account && s.ownKey) return is("here", say(ONLY_THIS_DEVICE, OWN_KEY));
   if (!s.account) return is("here", say(ONLY_THIS_DEVICE, "This browser may forget it. Make this your account to keep it.", ["sign-in"]));
   if (s.two) return { ...say("Changed on two devices", s.name + " was changed on two devices. Both are kept.", s.two.looked ? ["go-on-this", "see-other", "keep-both"] : ["see-other", "go-on-this", "keep-both"]), two: [s.two.now, s.two.other] };
+  if (s.arrived === "opens") return say(NEWER_OPENS, "What you built stays, and theirs goes with it.");
+  if (s.arrived === "walking") return say(NEWER_HERE, "They open when you are back in the editor.");
   if (s.arrived) return say(NEWER_HERE, "What you built stays, and theirs goes with it.", ["show-newer", "later"]);
   if (s.joined) return say(JOINED, "What you built here and what came from your other device are in one world now.", ["undo-joined"]);
   if (s.chosen) return say("Going on with this one", s.chosen, ["undo-choice"]);
