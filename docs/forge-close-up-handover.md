@@ -32,3 +32,27 @@ the plaster's edge at a flat angle. A wall looked at exactly straight on lost it
 **Not started:** ground, mud, snow and sand; a way for a builder to place damage; switching to the cheaper versions by itself.
 
 **Left for the owner:** whether the look is right, and after the timings which parts stay on for a headset.
+
+## Joined with today's main, 28 December, 9:00 in New York
+
+Branch `orchestrator/forge-bunker`, from this branch at `9f4d57c52` and `orchestrator/forge-light-switch` at `b57b9a3d7` (main `9ae3faad` plus one mend). Seen on a
+laptop's graphics chip for the first time: holes, brick joints, relief and damage are as this page describes them, and no draw is refused.
+
+**It was never the graphics chip.** The same two wall shaders failed in software too, once the light in rooms was switched off and on. Three causes, all in how this work
+and main meet:
+
+- Since the last release a wall carries the light in rooms only if it is registered for it (`light-programs.ts`). The damage wasn't. Mended in `damage.ts`.
+- `fgSharePlane` isn't there in a shader without that light. The damage asks for it only with the light now.
+- A material that goes back to an earlier shader keeps the inputs of the last one three.js built, so the light's textures were missing. Mended for every wall, ceiling and
+  model in `shade.ts` and `lighting-probes.ts`, with a test. This one is on main as well and goes there by itself, as pull request 2658.
+
+**For whoever takes this further, on a branch from `orchestrator/forge-bunker`:**
+
+1. Look for the same three faults in every other material that asks for `fgRoom…`, `fgShare…` or `fgPlace…`: the wet floor, the light patches, beams, dust and glass.
+2. Tests for the light going on, off and on again with the damage, the close-up walls and the evening in the scene.
+3. In the bunker, Travel's switch for the light that fills rooms leaves one nearly in the dark, because the finished light is all there is. Take that switch away there, or let it
+   change to `&light=old`.
+4. The striped steep edges and the thin line of brick color along the plaster.
+5. The same angles drawn again, with their camera places, in `docs/plans/pictures/`.
+
+Leave `shade.ts`, `lighting-probes.ts` and `light-programs.ts` as they are here.
