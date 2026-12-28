@@ -153,8 +153,10 @@ smoothing and other terrain tools to work like 10x faster on complex maps like t
    Out in the open the ground is kept that way since the release of 25 December. Beside caves, water and graded buildings it wasn't:
    there every stroke was slow, and not only the first. The attempt of 24 December helps exactly there. It had been set aside
    because the crowded map had no such place. `crowdedCave()` in `sites/forge/src/crowded.ts` now has all three.
-3. **Next:** the first touch at a place, which still works through every older stroke, and the large brush, which throws away
-   everything that is kept. Then showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
+3. **The first touch at a place** still worked through every older stroke. Helpers now get the ground ready where the brush points,
+   before anybody draws, and the hand's own ground goes before the finishing of the last stroke. A large stroke only clears what
+   it reaches. Built, not measured yet.
+4. **Next:** showing the finished ground as soon as its pieces are there, and Smooth's own look at the heights.
 
 **Live since 2026-12-25 (Forge e66c95d5, NSWP 2565):** the kept ground beside caves, water and buildings. On the desktop, on `crowdedCave()`, with the
 small brush and Smooth, from the hand to the ground behind it: beside a room 445 and 437 → 31 and 31 ms, over a tunnel 113 and 110 → 27 and 28,
@@ -167,6 +169,17 @@ took longer (3056 and 2913 → 4590 and 3574). **First goal of the next step:** 
 
 **Goals, on the crowded map and on one with ten times as many strokes:** the ground behind the hand in under 50 ms, finished in under
 300 ms after letting go.
+
+**Found on 2026-12-26:** each large stroke lifts what was sculpted before it, and how far was worked out anew for all older strokes, on every
+copy of the world a helper gets, also after a small stroke. Both builds in the comparison above do that. Now each large stroke's share is
+remembered by its text and place (1.2 MB a helper with 450 strokes and 19 large ones, at most 65,536 places, given back after five minutes of rest),
+and what lies below is only looked at where it could matter. In a script on the laptop, on the crowded map, one helper's lifts and its nine columns of
+pieces: a large stroke at the river 790 to 990 → 45 to 70 ms, a small one on the hills after large ones 800 to 1080 → 30 to 90 ms. The same ground
+in that and in 24 made-up worlds. Not yet timed in a browser.
+
+**The end of the line (26 December).** On letting go, the preview still at the helpers was thrown away although it was worked out all the same, so the last
+moment of a line, right under the hand, came only with the finished ground. It lands now. The points not yet sent at that moment still wait for the finished
+ground: one more preview for them would cost its own time in front of it. Not yet tried in a browser; the sculpting trial prints it as `unseen`.
 
 ## Done looks like
 

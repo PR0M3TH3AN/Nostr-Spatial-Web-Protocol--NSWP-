@@ -6,7 +6,13 @@ import { Cloud, newest } from "../src/cloud.js";
 import { Caretaker, copy, Rests } from "../src/copies.js";
 import { memory } from "./device-memory.js";
 import { id, indexSlot, thumbnail, type Document } from "../src/library.js";
-import { newRecipe, stateRoot } from "../src/voxel/recipe.js";
+import { landscapeWriter } from "../src/landscape-writer.js";
+import { brushPatch } from "../src/voxel/skin-brush.js";
+import { fieldReader } from "../src/voxel/field.js";
+import { studio } from "../src/voxel/studio.js";
+import { original, waterChoices } from "../src/catalog.js";
+import { applyEdit, undoStroke } from "../src/collaboration.js";
+import { normalize, recipeText, type Stroke, newRecipe, stateRoot } from "../src/voxel/recipe.js";
 import { Late } from "../src/sending.js";
 
 beforeEach(() => { account.reset(); forgetRelays(); });
@@ -186,3 +192,37 @@ test("a returning part is handed over on a subsequent visit", async () => {
   await visit().next();
   expect(db.get(BITRELAY)!.get(address(tail))?.id).toBe(tail.id);
 });
+
+test("a private world with a co-op cave stroke and posed plants survives a writer rollback",async()=>{
+  const shipped=landscapeWriter.open;
+  try{
+    landscapeWriter.open=true;
+    const world=normalize({...newRecipe(7),terrain:{heightMm:0,baseMm:14000},
+      edits:[{id:1,op:"dig",radiusMm:2000,pointsMm:[[-9000,11300,0],[9000,11300,0]]},
+        {id:2,op:"add",radiusMm:500,pointsMm:[[0,13300,0]]}],
+      studio:{...studio(),plants:[{kind:"treeA",x:100,z:-340,form:{model:0},origin:[-210,110],lift:350,turn:30}],
+        paint:{...original,season:287,water:"Karst"},
+        marks:[{kind:"outcrop",points:[[0,0,500]],radius:3000,formation:{stone:"granite",seed:5,density:75,rise:100}}]}});
+    expect(world.format).toBe(30);
+    const stroke:Stroke={id:3,op:"smooth",strength:3,radiusMm:2500,pointsMm:[[0,12800,0]],skin:{patches:[]}};
+    const patch=brushPatch(world,fieldReader(world),stroke,{curve:"round",core:10,height:400,noise:0,scale:2000},stroke.pointsMm[0],0);
+    expect(patch).toBeDefined();
+    stroke.skin!.patches.push(patch!);
+    const edit={stroke}, recipe=applyEdit(world,edit);
+    expect(recipe.format).toBe(31);
+    const info={...(await draw(7)).info,count:recipe.edits.length,root:await stateRoot(recipe)};
+    const {page}=relays(), rows=await page().save({recipe,info},[]);
+    landscapeWriter.open=false;
+    expect(waterChoices()).not.toContain("Karst");
+    const restored=await page().latest(rows[0].address!);
+    expect(recipeText(restored.recipe)).toBe(recipeText(recipe));
+    expect(fieldReader(restored.recipe)(0,12950,0)).toBe(fieldReader(recipe)(0,12950,0));
+    const again=await page().save(restored,rows);
+    landscapeWriter.open=true;
+    const reopened=await page().latest(again[0].address!);
+    expect(recipeText(reopened.recipe)).toBe(recipeText(recipe));
+    const remove=undoStroke([{by:"peer",seq:1,request:1,root:info.root,edit}],"peer");
+    expect(remove).toBe(3);
+    expect(applyEdit(reopened.recipe,{remove:remove!})).toEqual(world);
+  }finally{landscapeWriter.open=shipped;}
+},15000);

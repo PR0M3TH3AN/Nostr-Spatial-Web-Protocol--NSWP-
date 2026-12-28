@@ -9,7 +9,7 @@
  */
 import { heardPad } from "./hands-off.js";
 import * as THREE from "three";
-import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
+import { barPresses, boxAt, caretAt, chatAt, keyRound, chatPresses, chatSides, createMenuDrawing, drawBar, drawChat, drawSheet, headsetBar, kindLaid, layChat, sheetPresses, sliderTrack, type ChatLayout, type ChatSide, type MenuBox, type MenuDrawing, type SheetLayout, type Writing } from "./menu-drawing.js";
 import { pressMenu } from "./menu-press.js";
 import { readersOf } from "./ui/chat-box.js";
 import type { Controls } from "./ui/model.js";
@@ -59,6 +59,8 @@ export interface SheetMenu {
   readonly root: THREE.Group;
   /** The tab that is up. */
   section: string;
+  /** How far its list is scrolled. */
+  scrolled: number;
   /** Draw it for this mount, where anything it shows has changed. */
   paint(mount: "wrist" | "floating"): void;
   /** What this ray points at: "sheet:<id>", "bar:<id>", "pane" (the glass, nothing on it), or null. */
@@ -361,9 +363,19 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   controls.onSignal((name) => {
     const side: ChatSide | null = name === "toggle:chat" ? "room" : name === "toggle:feed" ? "feed" : name === "open:letters" ? "letters" : null;
     if (!side || !opts.shown()) return;
-    chatSide = name === "open:letters" || chatSide !== side ? side : null;
+    // One that is out of sight isn't up: a press brings it, and never puts away what nobody saw.
+    const seen = root.visible && chat.visible ? chatSide : null;
+    chatSide = name === "open:letters" || seen !== side ? side : null;
     if (chatSide === "feed") controls.feed.opened();
     if (chatSide) opts.open?.();
+    s.paint(mount);
+    // A tab a page draws itself fills the menu, with no chat beside it: to the Room tab, or another it can stand beside.
+    // Not for a conversation: such a tab may show its own (BitAgents').
+    if (!chatSide || side === "letters" || !drawing().sheetLayout?.local) return;
+    const beside = controls.view().sections.filter((x) => !opts.localPanel?.(x.id));
+    const to = beside.find((x) => x.id === "room") ?? beside[0];
+    if (!to) return;
+    s.section = to.id;
     s.paint(mount);
   });
   /** Words from the kit's keyboard, for where to write in the panel: sent, and anything said of it said. */
@@ -397,6 +409,7 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   let kept: { L: SheetLayout; rows: number; tabs: number; boxes: PressBox[] } | null = null;
   let keptChat: { L: ChatLayout; boxes: PressBox[] } | null = null;
   let keptBar: { B: NonNullable<MenuDrawing["barLayout"]>; boxes: PressBox[] } | null = null;
+  controls.rowsNow?.seenBy((id) => opts.shown() && !!controls.view().sections.find((x) => x.id === desk.section)?.items.some((i) => i.id === id && kindLaid(i) !== "run"));
   const s: SheetMenu = {
     surface: sheet,
     get far() { return far; },
@@ -427,6 +440,12 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
     set section(id: string) {
       desk.openOn(id);
       narrow.openOn(id);
+    },
+    get scrolled() {
+      return drawing().rowsScroll;
+    },
+    set scrolled(at: number) {
+      drawing().rowsScroll = at;
     },
     paint(next) {
       mount = next;

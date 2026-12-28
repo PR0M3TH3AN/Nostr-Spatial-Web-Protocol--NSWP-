@@ -5,6 +5,7 @@ import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
 import type { ShoreGround } from "./voxel/shore-ground.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
+import { groundAhead } from "./voxel/ahead.js";
 
 declare const __terrainVersion: string;
 
@@ -42,6 +43,12 @@ export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<
   return parts;
 }
 
+/** What the ground depends on besides the strokes: water, and rooms that shape it. */
+function lean(recipe: Recipe, wind = false) {
+  const { studio } = recipe, marks = studio?.marks?.filter((m) => channel(m) || m.kind === "drain" || m.facing) ?? [], blocks = studio?.blocks.filter((b) => b.blend) ?? [];
+  return blocks.length || marks.length || wind && studio?.wind ? { ...defaults(), blocks, marks, sea: studio?.sea, wind: studio?.wind } : undefined;
+}
+
 /** A partial batch never reaches the scene. Late and duplicate answers have no effect. */
 export class MeshJobs {
   private readonly workers: Worker[] = [];
@@ -49,6 +56,14 @@ export class MeshJobs {
   // Each worker retains just one immutable spatial revision. Walking and
   // hovering over the same world only transfer keys and border descriptors.
   private readonly residents = new Map<Worker,{recipe:Recipe; revision:number}>();
+  /** How many pieces each worker still has to make, and what it makes ahead: nothing, while it has any. */
+  private readonly owes: number[] = [];
+  /** Of each job, which worker makes which piece: also after the job failed, while the others are still at theirs. */
+  private readonly makers = new Map<number, Map<string, number>>();
+  private readonly filling = new Map<number, number>();
+  /** What the next stroke is likely to touch, nearest first, on this ground. `seen`: what was asked for already, since when. */
+  private next?: { recipe: Recipe; tiles: ReadonlyMap<string, Tile>; most: number };
+  private seen = { recipe: undefined as Recipe | undefined, keys: new Set<string>(), since: 0 };
   private jobs = 0;
   private stopped = false;
 
@@ -79,6 +94,7 @@ export class MeshJobs {
       for (let i = 0; i < this.size; i++) {
         const worker = new Worker(url, { type: "module" });
         this.workers.push(worker);
+        this.owes[i] = 0;
         worker.onmessage = (e: MessageEvent<MeshAnswer>) => this.answer(e.data);
         worker.onerror = (e) => this.stop(e.message || "worker stopped");
         worker.onmessageerror = () => this.stop("unreadable worker answer");
@@ -101,11 +117,53 @@ export class MeshJobs {
     }
     this.running.clear();
     this.residents.clear();
+    this.filling.clear();
+    this.makers.clear();
+    this.next = undefined;
   }
 
   /** The workers give back the ground of older strokes they keep. It costs time once, at the next stroke, and changes nothing. */
   forget() {
+    this.next = this.seen.recipe = undefined;
     for (const worker of this.workers) worker.postMessage({ forget: true });
+  }
+
+  /**
+   * Workers with nothing else to do make these ready for a stroke that hasn't begun. Without a list it ends. Asked again and
+   * again while somebody aims: a whole world goes to one worker at a time, because sending it takes the page a moment.
+   * `most`: how many workers at once.
+   */
+  ahead(recipe?: Recipe, tiles?: ReadonlyMap<string, Tile>, most = 2) {
+    this.next = groundAhead.open && recipe && tiles?.size && !this.stopped && !this.visit() ? { recipe, tiles, most } : undefined;
+    if (!this.next) return;
+    // Ground the hand has left may have had to give way to other ground: it is asked for again once the hand comes back.
+    for (const key of this.seen.keys) if (!tiles!.has(key)) this.seen.keys.delete(key);
+    let told = false;
+    this.workers.forEach((worker, n) => {
+      const knows = this.residents.get(worker)?.recipe === recipe;
+      if (knows || !told) told = this.fill(n) && !knows || told;
+    });
+  }
+  private fill(n: number) {
+    if (!this.next || this.owes[n] || this.filling.size >= this.next.most || [...this.filling.values()].includes(n)) return false;
+    const { recipe, tiles } = this.next, now = performance.now();
+    // The workers give everything back after five minutes of rest.
+    if (this.seen.recipe !== recipe || now - this.seen.since > 240000) this.seen = { recipe, keys: new Set(), since: now };
+    for (const [key, tile] of tiles) {
+      if (this.seen.keys.has(key) || !meshParts(new Set([key]), this.workers.length, tiles)[n]!.length) continue;
+      this.seen.keys.add(key);
+      const job = ++this.jobs, worker = this.workers[n]!;
+      this.filling.set(job, n);
+      try {
+        worker.postMessage({ job, ahead: true, keys: [key], patches: { [key]: tile }, ...this.told(worker, recipe, job) } satisfies MeshJob);
+      } catch (e) { this.stop(String(e)); }
+      return true;
+    }
+    return false;
+  }
+  /** The same for one that has just finished something and still has this world. */
+  private goOn(n: number) {
+    if (this.next && this.residents.get(this.workers[n]!)?.recipe === this.next.recipe) this.fill(n);
   }
 
   async prepare(recipe: Recipe, request: StrokeRequest) {
@@ -121,12 +179,14 @@ export class MeshJobs {
   }
 
   /**
-   * The exact ground under these columns of the shore, for the update that follows. A few columns go to one worker, a whole
-   * map to all of them in small parts, behind the ground that they are making for the same world.
+   * The exact ground under these columns of the shore, for the update that follows. Every worker takes a share: the plants
+   * near a stroke wait behind it, and one worker alone would hold them up. A whole map goes in small parts, behind the
+   * ground that they are making for the same world. A handful of columns isn't worth waking them all. `known`: where none is
+   * asked for, that is an answer too: all the ground there is known already.
    */
-  async shore(recipe: Recipe, columns: number[]): Promise<ShoreGround | undefined> {
-    if (!columns.length) return;
-    const size = columns.length > 256 ? 128 : columns.length, shores: Record<string, number[]> = {};
+  async shore(recipe: Recipe, columns: number[], known = false): Promise<ShoreGround | undefined> {
+    if (!columns.length) return known ? { columns: new Int32Array(0), tops: new Float32Array(0), hollow: new Uint8Array(0) } : undefined;
+    const size = Math.min(128, Math.max(8, Math.ceil(columns.length / Math.max(1, this.workers.length)))), shores: Record<string, number[]> = {};
     for (let i = 0; i < columns.length; i += size) shores["shore" + i] = columns.slice(i, i + size);
     const parts = (await this.dispatch(recipe, Object.keys(shores), { shores })).map((a) => a.shore!);
     if (parts.length === 1) return parts[0];
@@ -152,6 +212,13 @@ export class MeshJobs {
     return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles });
   }
 
+  /** The ground a question is about: whole the first time a worker hears of it, by its number afterwards. */
+  private told(worker: Worker, recipe: Recipe, job: number, edits = recipe.edits, studio = lean(recipe)) {
+    const saved = this.residents.get(worker), reuse = saved?.recipe === recipe, revision = reuse ? saved!.revision : job;
+    this.residents.set(worker, { recipe, revision });
+    return { revision, recipe: reuse ? undefined : { ...recipe, edits, studio } };
+  }
+
   private dispatch(recipe: Recipe, keys: string[], options: {
     prepare?: StrokeRequest; tip?: Stroke; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
     preview?: boolean; tiles?: ReadonlyMap<string, Tile>; shores?: Record<string, number[]>; places?: Record<string, number[]>;
@@ -163,13 +230,12 @@ export class MeshJobs {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.stop("Ground maker timed out"), 60000);
       const pending = new Set(keys);
+      const parts = meshParts(pending, this.workers.length, tiles), by = new Map(parts.flatMap((p, n) => p.map((key) => [key, n] as const)));
+      this.makers.set(job, by);
       this.running.set(job, { pending, answers: [], resolve, reject, timer });
-      const parts = meshParts(pending, this.workers.length, tiles);
+      parts.forEach((p, n) => { this.owes[n]! += p.length; });
       try {
-        const marks=recipe.studio?.marks?.filter(m=>channel(m)||m.kind==="drain"||m.facing)??[];
-        const blocks=recipe.studio?.blocks.filter(b=>b.blend)??[];
-        const studio=blocks.length||marks.length||transport&&recipe.studio?.wind?
-          {...defaults(),blocks,marks,sea:recipe.studio?.sea,wind:recipe.studio?.wind}:undefined;
+        const studio=lean(recipe,!!transport);
         parts.forEach((p,n)=>{
           if(!p.length)return;
           // Only clone the touched chunks into the paint worker. Keep the
@@ -177,15 +243,12 @@ export class MeshJobs {
           const inputs=repaint?Object.fromEntries(p.map(key=>[key,repaint(key)])):undefined;
           const patches=tiles?Object.fromEntries(p.map(key=>[key,tiles.get(key)!])):undefined;
           const worker=this.workers[n]!;
-          const saved=(tiles || tip || exact) && this.residents.get(worker);
-          const reuse=saved?.recipe===recipe;
-          const revision=tiles || tip || exact ? (reuse ? saved.revision : job) : undefined;
-          worker.postMessage({job,...(this.visit()?{visit:true as const}:{}),patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),places:places && Object.fromEntries(p.map(key=>[key,places[key]!])),revision,prepare,tip,
-            recipe:reuse ? undefined : {...recipe,edits:repaint?[]:recipe.edits,studio},
+          // The worker keeps the ground of a question that may come again. Any other one makes it forget which it had.
+          const about=tiles || tip || exact ? this.told(worker,recipe,job,repaint?[]:recipe.edits,studio) :
+            {revision:undefined,recipe:{...recipe,edits:repaint?[]:recipe.edits,studio}};
+          worker.postMessage({job,...(this.visit()?{visit:true as const}:{}),patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),places:places && Object.fromEntries(p.map(key=>[key,places[key]!])),prepare,tip,...about,
             keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
-          if(prepare)return;
-          if(revision!==undefined)this.residents.set(worker,{recipe,revision});
-          else this.residents.delete(worker);
+          if(!prepare && about.revision===undefined)this.residents.delete(worker);
         });
       } catch (e) {
         this.stop(String(e));
@@ -194,6 +257,20 @@ export class MeshJobs {
   }
 
   private answer(a: MeshAnswer): void {
+    const ahead = this.filling.get(a.job);
+    if (ahead !== undefined) {
+      this.filling.delete(a.job);
+      // The nearest piece still missing may be another worker's.
+      for (let i = 0; i < this.workers.length; i++) this.goOn((ahead + 1 + i) % this.workers.length);
+      return;
+    }
+    const by = this.makers.get(a.job), n = by?.get(a.key);
+    if (n !== undefined) {
+      by!.delete(a.key);
+      if (!by!.size) this.makers.delete(a.job);
+      // Only once whoever waits for this answer has asked for more.
+      if (!--this.owes[n]! && this.next) setTimeout(() => this.goOn(n));
+    }
     const batch = this.running.get(a.job);
     if (!batch || !batch.pending.delete(a.key)) return;
     if (!a.error) batch.answers.push(a);

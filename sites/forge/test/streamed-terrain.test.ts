@@ -5,6 +5,7 @@ import { BufferAttribute, BufferGeometry, Mesh } from "three";
 import { activeFocus, generatePatch, nextFocus, streamedPlan, terrainPlan, tilePlan } from "../src/voxel/residency.js";
 import { normalize, newRecipe, type Stroke } from "../src/voxel/recipe.js";
 import { chunksTouched,keyOf,fieldReader } from "../src/voxel/field.js";
+import { shoreGround } from "../src/voxel/shore-ground.js";
 import { soil } from "../src/support.js";
 import { changedSurfaces, surfaceWeights } from "../src/voxel/surface.js";
 import { studio } from "../src/voxel/studio.js";
@@ -181,6 +182,40 @@ it("reads single places in the workers, in small parts, to the same height as th
     for(let i=0;i<places.length;i+=2)expect(got.get(places[i]!*1048576+places[i+1]!)).toBe(top(places[i]!,places[i+1]!));
     expect(new Set(got.values()).size).toBeGreaterThan(5);
     expect(await new MeshJobs(1).heights(dug,[])).toEqual(new Map());
+  } finally {vi.unstubAllGlobals();vi.resetModules();}
+});
+
+it("shares the shore near a stroke between all workers, height for height what one of them reads",async()=>{
+  const dug=normalize({...raised,edits:[...raised.edits,{id:raised.edits.at(-1)!.id+1,op:"dig",radiusMm:6000,pointsMm:[[0,-6000,0],[0,20000,0]]}]});
+  const sent:MeshJob[][]=[], self={onmessage:undefined as unknown as (e:{data:MeshJob})=>Promise<void>,postMessage(a:MeshAnswer){back(a);}};
+  let back:(a:MeshAnswer)=>void=()=>{};
+  vi.resetModules();
+  vi.stubGlobal("self",self);
+  await import("../src/voxel/worker.js");
+  class Real {
+    readonly got:MeshJob[]=[];
+    onmessage!: (e:{data:MeshAnswer})=>void;
+    constructor(){sent.push(this.got);}
+    postMessage(message:MeshJob){this.got.push(message);back=data=>this.onmessage({data});void self.onmessage({data:message});}
+  }
+  vi.stubGlobal("Worker",Real);
+  vi.stubGlobal("document",{baseURI:"https://forge.test/"});
+  try {
+    // West of the middle and over it, and under the hill in the east.
+    const columns=Array.from({length:90},(_,i)=>19*40+(i%10)+15+40*Math.floor(i/10)).concat([8*40+36,8*40+35]), {top}=fieldReader(dug);
+    const got=(await new MeshJobs(3).shore(dug,columns))!, whole=shoreGround(dug,top,columns);
+    expect(sent.map(w=>w.flatMap(m=>Object.values(m.shores!)).map(p=>p.length))).toEqual([[31],[31],[30]]);
+    expect([...got.columns].sort()).toEqual([...columns].sort());
+    [...got.columns].forEach((c,i)=>{
+      const k=columns.indexOf(c);
+      expect([c,got.hollow[i],[...got.tops.subarray(i*64,i*64+64)]]).toEqual([c,whole.hollow[k],[...whole.tops.subarray(k*64,k*64+64)]]);
+    });
+    expect(new Set(whole.tops).size).toBeGreaterThan(10);
+    expect(new Set(whole.hollow)).toEqual(new Set([0,1]));
+    // Too few to wake them all.
+    sent.length=0;
+    expect((await new MeshJobs(3).shore(dug,columns.slice(0,5)))!.columns).toEqual(Int32Array.from(columns.slice(0,5)));
+    expect(sent.map(w=>w.length)).toEqual([1,0,0]);
   } finally {vi.unstubAllGlobals();vi.resetModules();}
 });
 

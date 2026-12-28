@@ -200,6 +200,8 @@ export async function onlyOnce(ids: string[], o: { owner: string; relays: string
 
 /** How it goes about it, in seconds: from one record to the next, the same in a headset, after a save, after arriving; and from one older version to the next. */
 export const PACE = { copy: 4, slow: 20, saved: 4, arrived: 20, look: 15, looks: 40 };
+/** BitLogin gave no answer for BitRelay: after so many seconds one record is tried again, and the rest where that one gets through. The last goes on. `busy`: a save is going on. */
+export const ASK_AGAIN = { gaps: [120, 300, 900, 1800], busy: 10 };
 /** So many older versions are looked at in one visit: each brings its records along. */
 const LOOKS = 20;
 /** No more than so many wait for their copies while the next one is looked at. Those that get nowhere don't count. */

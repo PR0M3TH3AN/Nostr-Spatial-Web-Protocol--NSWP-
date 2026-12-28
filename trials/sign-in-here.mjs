@@ -132,11 +132,15 @@ try {
     await page.waitForTimeout(1500);
   }
   check("one press opens the sign-in window", popups.length === 1 && windows.length === 1, { popups: popups.length, windows });
-  check("and says so, as You's row does", said.includes("A window from bitlogin.network has opened. Say yes there, and you are signed in here."), said);
+  // The row they pressed says it (ui/row-now.ts), so no line says it over again.
+  const waits = await page.evaluate(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === "sign-in-achievements")?.now?.words ?? null);
+  check("and the row they pressed says who is asking", waits === "BitLogin is asking" && !said.some((t) => t.startsWith("A window from")), { waits, said });
 
   // The row whose own words say to sign in (Show, in Achievements) is a press that does it too.
   for (const p of popups) await p.close().catch(() => {});
   await page.bringToFront();
+  // Seen to be closed: the list stands still again before the next press.
+  await page.waitForTimeout(2000);
   const before = popups.length;
   const showAt = await page.evaluate(() => {
     const row = [...document.querySelector("nswp-hud").shadowRoot.querySelectorAll(".rows button")].find((b) => /Sign in to show the 1 you have earned/.test(b.textContent));

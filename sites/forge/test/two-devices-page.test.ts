@@ -42,7 +42,7 @@ test("saved on another device since the question: nothing is deleted, and it is 
   expect([account.signed.length, await now()]).toEqual([writes, [1, 2]]);
   await page.press("fg-delete-yes");
   expect(await now()).toEqual([]);
-  expect(page.said.at(-1)).toMatch(/^Deleted Harbor/);
+  expect(page.said.at(-1)).toMatch(/^Harbor was deleted\./);
 }, 30_000);
 
 for (const then of ["delete", "keep"] as const) test("a save crosses the deletion: it says so, and " + then + " is one press", async () => {
@@ -60,7 +60,8 @@ for (const then of ["delete", "keep"] as const) test("a save crosses the deletio
   expect(await now()).toEqual([1, 2]);
   expect(page.label("fg-undone-line")).toBe(undone);
   expect(page.said).toContain(undone);
-  expect(page.all().slice(0, 4)).toEqual(expect.arrayContaining([undone, "Delete it", "Keep it"]));
+  const rows = page.all();
+  expect(rows.slice(rows.indexOf(undone), rows.indexOf(undone) + 3)).toEqual([undone, "Keep it", "Delete it"]);
   await page.press("fg-undone-" + then);
   expect(await now()).toEqual(then === "keep" ? [1, 2] : []);
   expect(page.label("fg-undone-line")).toBe("");
@@ -235,7 +236,7 @@ for (const known of [false, true]) test("a save that waited since before the del
   expect(await now()).toEqual([]);
   expect(small.raw.has(prefix + second.info.root)).toBe(true);
   await page.until(() => page.label("fg-since-line"), 3000);
-  expect(page.label("fg-since-line")).toBe("You've deleted Harbor since. Bring it back?");
+  expect(page.label("fg-since-line")).toBe("Harbor was deleted on another device. Bring it back?");
 }, 40_000);
 
 /** The page stays open: Harbor was read, a save of it found no relay that took it, and then it was deleted elsewhere. */
@@ -261,22 +262,55 @@ test("the same on a page that stayed open and never heard of the deletion", asyn
   expect(await now()).toEqual([]);
   expect(small.raw.has(prefix + root)).toBe(true);
   await page.until(() => page.label("fg-since-line"), 3000);
-  expect(page.label("fg-since-line")).toBe("You've deleted Harbor since. Bring it back?");
+  expect(page.label("fg-since-line")).toBe("Harbor was deleted on another device. Bring it back?");
 }, 40_000);
 
-const question = "You've deleted Harbor since. Bring it back?";
+const question = "Harbor was deleted on another device. Bring it back?";
+for (const what of ["when Claude is done", "on the way back to before Claude"]) test("a version kept by itself " + what + " never brings back what was deleted meanwhile, without asking", async () => {
+  const first = await world(1);
+  await save(first);
+  const page = await open(empty);
+  await page.openWorld("Harbor");
+  page.f.exchange = async (r: any) => { await page.draw(r); return true; };
+  await page.f.keepAside("Claude");
+  const c = await other();
+  await c.remove(first.info.world, await c.index());
+  await page.draw(strokes(3));
+  const root = page.root();
+  if (what.startsWith("when")) await page.f.keepAfter(); else expect(await page.f.goBack()).toBe(true);
+  expect(await page.until(() => page.label("fg-since-line") === question, 15_000)).toBe(true);
+  expect(await now()).toEqual([]);
+  // A row beside Claude that says "Save" or "Try again" isn't the answer to that.
+  page.f.saveNow();
+  expect(page.said.at(-1)).toBe(question + " My Worlds has both answers.");
+  await page.until(() => false, 500);
+  expect([page.label("fg-since-line"), await now()]).toEqual([question, []]);
+  // What was built is on the device all the same, and one press brings it back.
+  expect(small.raw.has(prefix + root)).toBe(true);
+  await page.press("fg-since-back");
+  expect(await page.until(() => page.said.some((s) => /brought it back/.test(s)), 15_000)).toBe(true);
+  expect(await now()).toEqual([1, 3]);
+}, 60_000);
 for (const then of ["back", "leave"] as const) test("asked about it, also on the next visit, and " + (then === "back" ? "Bring it back does" : "Leave it deleted stays"), async () => {
   const { page: old } = await stayedOpen();
   old.online();
   expect(await old.until(() => old.label("fg-since-line") === question)).toBe(true);
   expect(old.said.filter((s) => s === question)).toHaveLength(1);
+  // Once on the panel, and its answer is the bright button.
+  expect([old.line(), old.bright()[0], old.bright().filter((b) => b.startsWith("Save"))]).toEqual(["", "Bring it back", []]);
+  // This very world is on screen: the two answers are all there is, and one of them says what becomes of it.
+  expect(old.all().filter((s) => /^Save to account/.test(s))).toEqual([]);
+  expect(old.detail("fg-since-leave")).toBe("What's on screen stays, as a new world.");
   const page = await open(empty);
   expect(await page.until(() => page.label("fg-since-line") === question)).toBe(true);
   expect(page.all()).toEqual(expect.arrayContaining([question, "Bring it back", "Leave it deleted"]));
   await page.press("fg-since-" + then);
+  // The same hand once more: nothing that stands there now counts.
+  for (const id of ["fg-since-back", "fg-since-leave", "fg-undone-keep", "fg-undone-delete"]) void page.again(id);
   expect(page.label("fg-since-line")).toBe("");
   if (then === "back") {
     expect(await page.until(() => page.said.some((s) => /brought it back/.test(s)))).toBe(true);
+    expect([page.label("fg-undone-line"), page.line()]).toEqual([expect.stringMatching(/brought it back/), ""]);
     expect(await now()).toEqual([1, 3]);
   } else {
     await page.until(() => false, 5000);
@@ -336,6 +370,23 @@ test("Save pressed while the save before it is on its way: it follows at once, n
   expect(did.filter((d) => d === "signs " + list || d === "compares")).toEqual(["signs " + list, "signs " + list, "compares"]);
 }, 40_000);
 
+test("another world saved while this one is on its way: this one is said to be there, and the other by its name to be next", async () => {
+  await save(await world(1));
+  const page = await open(empty), sign = signer.save;
+  await page.openWorld("Harbor");
+  await page.until(() => /in your account/.test(page.line()), 5000);
+  let again: Promise<unknown> | undefined;
+  signer.save = async (slot, data) => {
+    if (!again) { await page.draw(strokes(3)); again = Promise.resolve(page.press("fg-as", "Mill")); await again; }
+    return sign(slot, data);
+  };
+  await page.draw(strokes(2));
+  await page.press("fg-save");
+  expect(await page.until(() => page.said.some((s) => /^Saved to your account · Mill/.test(s)))).toBe(true);
+  signer.save = sign;
+  expect(page.said.filter((s) => /^Saved/.test(s)).map((s) => s.split(" · ")[1])).toEqual(["Harbor. Mill goes next.", "Mill"]);
+}, 40_000);
+
 test("a list the account shows again is opened only once, over every save of this page", async () => {
   // These relays keep the older lists too, as several do that differ from each other.
   const every = new Map<string, any>(), set = account.db.set, values = account.db.values, opened: string[] = [];
@@ -358,4 +409,84 @@ test("a list the account shows again is opened only once, over every save of thi
     expect(opened).toHaveLength(new Set(opened).size);
     expect(await now()).toEqual([1, 2, 2, 2, 3, 4]);
   } finally { account.db.set = set; account.db.values = values; }
+}, 60_000);
+
+/** Harbor is open here, with one stroke, and is in the account. */
+async function harborOpen() {
+  const first = await world(1);
+  await save(first);
+  const page = await open(empty), line = () => { const s = page.f.keeping.said()!; return [s.line, s.more, s.presses.join(" ")]; };
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  expect(await page.until(() => page.root() === first.info.root)).toBe(true);
+  return { first, page, line };
+}
+/** What another device of the account opens: how many strokes the newest version has. */
+const opensThere = async () => { const c = await other(), rows = await c.index(); return living(rows, c.marks).filter((r) => r.name === "Harbor").sort((a, b) => b.date - a.date)[0]!.count; };
+const older = ["An older version is open", expect.stringMatching(/^Your other devices open the one from .+\. Save this one, and they open it too\.$/), "save"];
+/** The same with a second save on top, by this page. */
+async function savedTwice() {
+  const it = await harborOpen();
+  await it.page.draw(strokes(2));
+  it.page.f.saveNow();
+  expect(await it.page.until(() => it.line()[0] === "In your account")).toBe(true);
+  return it;
+}
+
+test("Undo to an earlier version: the line says what the other devices open, and Redo needs no save", async () => {
+  const { page, line } = await savedTwice(), sent = account.signed.length;
+  await page.draw(strokes(1));
+  expect(line()).toEqual(older);
+  await page.draw(strokes(2));
+  expect(line()[0]).toBe("In your account");
+  expect([account.signed.length, await opensThere()]).toEqual([sent, 2]);
+}, 60_000);
+
+test("Save pressed on the earlier one: the other devices open it, as the newest version of the same world", async () => {
+  const { page, first, line } = await savedTwice(), c = await other(), before = living(await c.index(), c.marks);
+  await page.draw(strokes(1));
+  page.f.keeping.press("save");
+  expect(await page.until(() => line()[0] === "In your account"), JSON.stringify(line())).toBe(true);
+  expect(await opensThere()).toBe(1);
+  const d = await other(), after = living(await d.index(), d.marks);
+  expect(after.map((r) => [r.world, r.name])).toEqual(after.map(() => [first.info.world, "Harbor"]));
+  // The same drawing twice is one version, with the time of the last save. The later one stays, too.
+  expect([before.length, after.map((r) => r.count).sort()]).toEqual([2, [1, 2]]);
+  expect(after.find((r) => r.count === 1)!.date).toBeGreaterThan(before.find((r) => r.count === 2)!.date);
+}, 60_000);
+
+test("an earlier version from My Worlds comes as a copy with its own name: it says so, and nothing is saved by itself", async () => {
+  const { page, first, line } = await savedTwice(), sent = account.signed.length;
+  await page.press("fg-tile-" + [0, 1, 2, 3].find((i) => page.label("fg-tile-" + i).startsWith("Harbor ·")));
+  await page.press("fg-history");
+  const at = [0, 1, 2, 3].find((i) => /^Harbor ·/.test(page.label("fg-tile-" + i)) && !/on screen now/.test(page.label("fg-tile-" + i)));
+  expect(at, JSON.stringify(page.all())).toBeDefined();
+  await page.press("fg-tile-" + at);
+  expect([page.label("fg-open"), page.label("fg-copy")]).toEqual(["", "Restore as a copy"]);
+  await page.press("fg-copy");
+  expect(await page.until(() => page.root() === first.info.root && page.f.keeping.said()!.name === "Harbor copy")).toBe(true);
+  expect(line()[0]).toBe("Only on this device");
+  expect([account.signed.length, await opensThere()]).toEqual([sent, 2]);
+}, 60_000);
+
+for (const says of ["nothing", "only the earlier one"] as const) test("the account shows " + says + " on this visit: no word about the other devices", async () => {
+  // This device remembers both. On the next visit the relays give no list, or one from before the second save.
+  const first = await world(1), second = await world(2, first.info.world, first.info.root);
+  await save(first);
+  const before = new Map(account.db);
+  await save(second);
+  let page = await open(empty);
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  await page.until(() => page.root() === second.info.root);
+  const now = new Map(account.db);
+  if (says === "nothing") account.silent = () => true;
+  else for (const [k, v] of before) if (now.get(k) !== v) account.db.set(k, v);
+  page = await open(empty);
+  await page.until(() => page.label("fg-tile-0").startsWith("Harbor ·"));
+  await page.openWorld("Harbor");
+  await page.draw(strokes(1));
+  await page.until(() => !/…$/.test(page.line()));
+  expect(page.f.keeping.said()!.line).toBe(says === "nothing" ? "Your account can't be reached" : "In your account");
+  expect(page.f.keeping.said()!.more).not.toMatch(/open the one from/);
 }, 60_000);

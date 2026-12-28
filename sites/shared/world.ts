@@ -84,6 +84,8 @@ export interface WorldKit {
   gameHealth?(): { value: number; full: number } | undefined;
   gameItems?(): boolean;
   crossingActive?(): boolean;
+  /** Every door standing now, the main place's among them, and the signs: for hanging something clear of them. */
+  standing?(): { doors: readonly { group: THREE.Object3D; main: boolean }[]; signs: readonly THREE.Sprite[] };
   gamePosition?(): Readonly<THREE.Vector3>;
   editMenu?(tab: string): void;
   closeEditor?(): void;
@@ -443,6 +445,12 @@ export interface WorldConfig {
     /** Where the gate is drawn while it is shut: a sheet of light across the way. */
     veil: { position: V3; rotation?: number; width: number; height?: number };
   };
+  /**
+   * Told as the page goes because the visitor took a door here: with the world it leads to by its name in sites.json,
+   * "main" for the main place, or "elsewhere" for a hall's door. Not told of a door only asked about, or one that
+   * didn't open. Only told, as the page's last act: it can't hold them back.
+   */
+  onLeave?(to: string): void;
   build(kit: WorldKit): WorldHandle | void | Promise<WorldHandle | void>;
 }
 
@@ -1149,6 +1157,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     gameHealth: () => playNow?.health,
     gameItems: () => activeRule() !== "none",
     crossingActive: () => crossing.state !== "none",
+    standing: () => ({ doors: allGates().map((g) => ({ group: g.group, main: g === mainDoorGate })), signs }),
     gamePosition: () => rig.position,
     closeDialogue: () => {
       for (const talk of talks) if (talk.isOpen) { talk.close(); return true; }
@@ -1562,6 +1571,12 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
    * never a door that stays dead for the rest of a visit (docs/backlog/door-didnt-open.md).
    */
   let waitingOn: THREE.Object3D | null = null;
+  /** The door being taken, for `onLeave`: told once the page really goes, and forgotten where they stay after all. */
+  let headedTo: string | null = null;
+  if (cfg.onLeave) addEventListener("pagehide", () => {
+    if (headedTo) cfg.onLeave!(headedTo);
+    headedTo = null;
+  });
   /** Which side of it they came from (`fromDoorway` as they went in): the side they are put back on. */
   let cameFrom = 1;
   const doorWalk = createPortalWalk();
@@ -1580,6 +1595,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const door = waitingOn;
     if (!state.leaving) return;
     attempt++;
+    headedTo = null;
     legacyWalk = false;
     doorWalk.reset();
     crossing.preview({ cover:false });
@@ -1610,6 +1626,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen") await crossing.leave({ title: g.door.label, address: host(g.place.url) });
     document.body.classList.add("leaving");
+    headedTo = g.door.to;
     const watcher = waitOn(g.gate.group, contact);
     // What the door shows of where it leads, for a browser that takes doors itself (`doorCard`): its sign, and the
     // place's picture this site was given (sites.json's previews), by its hash.
@@ -1632,6 +1649,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen") await crossing.leave({ title: door.label, address: door.destination.url ? host(door.destination.url) : "a world on Nostr" });
     document.body.classList.add("leaving");
+    headedTo = "elsewhere";
     const watcher = waitOn(gate.group, contact);
     // A hall's door: its sign, the summary of its announcement where the kit checked it names this place, its picture,
     // and the announcement itself, for the browser to verify against the place's own site.
@@ -1673,6 +1691,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     if (left) controls.say(left);
     if (how === "chosen" || !wormhole) await crossing.leave({ title: mainPlace.title, address: new URL(mainPlace.url).host });
     document.body.classList.add("leaving");
+    headedTo = "main";
     await direct((stayed) => portal.main({ xrSession: renderer.xr.getSession(), ...travelling(), moving: movingNow(), stayed }));
   };
   /**
@@ -1754,11 +1773,15 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // A row to type in, and the chat panel, ask for words on the headset's own keyboard (panels, below).
   const palette = (section: string) => section === "forge" && controls.menuOf === "world" && !!handle.xrEditor?.();
   const paletteOpen = (): boolean => xrConsole.open && palette(xrConsole.section);
+  // Worlds shares the wrist's slider capture. It remains modal, so a
+  // press beside the panel never becomes an edit to the open landscape.
+  const wristSheet = (section: string) => palette(section) ||
+    (cfg.site === "forge" && section === "my-worlds" && controls.menuOf === "world" && !!handle.xrEditor?.());
   const toolActive = () => {
     const mode = handle.xrEditor?.();
     return mode === "tool" || mode === "overview";
   };
-  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: palette, reading: () => [...signs, ...readables], ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
+  const xrConsole: XrConsole = createConsole(controls, { renderer, rig, keepWrist: wristSheet, reading: () => [...signs, ...readables], ask: (o) => panels?.keyboard.ask(o) ?? Promise.resolve(null) });
   scene.add(xrConsole.group);
   /** "Your look"'s body beside the headset's menu, where this page offers the editor (a trial's, for now). */
   let lookBeside: LookBeside | null = null;
@@ -2322,7 +2345,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     const drag = sliderDrag;
     if (!drag) return;
     if (release || !renderer.xr.isPresenting || !drag.pose.visible || crossing.state !== "none" ||
-        !paletteOpen() || panels?.keyboard.open || panels?.library.showing) {
+        !xrConsole.open || !wristSheet(xrConsole.section) || panels?.keyboard.open || panels?.library.showing) {
       sliderDrag = undefined;
       if (!release) return;
     }
@@ -2527,6 +2550,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
+  /** A key is down that walks the intense way, where all four arrows do (fps.ts, `heldKey`). */
+  const walksIntense = () => ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k));
   /** A touch screen's stick and buttons, made once the room's play is (touch-pad.ts); up while a place's pad is taken. */
   let touchPad: TouchPad | null = null;
   const stride = new THREE.Vector3();
@@ -3450,7 +3475,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         else if (hypot(sitting.place.at[0] - x, sitting.place.at[2] - z) > 0.5) leftSeat();
       }
       // Moving the intense way, the keys walk through its own code: a sitter is stood up first.
-      if (sitting.place && fps?.enabled && ["KeyW", "KeyS", "KeyA", "KeyD"].some((k) => keys.has(k))) sitting.standUp();
+      if (sitting.place && fps?.enabled && walksIntense()) sitting.standUp();
       // Its row comes and goes as a free seat is near.
       const shows = !sitting.place && !!nearFree();
       if (shows !== seatRowShows) {
@@ -3613,6 +3638,14 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         } else if (activeFps) {
           pointer.set(0, 0);
           dragLook.update(dt, { walking: false, active: false });
+          // "Sit" pressed on the bar this way of moving: the kit walks them to the seat, the mouse still looking round.
+          // Their own keys put it aside, as they do the casual way.
+          if (sitting.going) {
+            if (walksIntense()) {
+              sitting.going = null;
+              stroll.stop();
+            } else stroll.update(dt);
+          }
         } else {
           walk(dt);
           stroll.update(dt);

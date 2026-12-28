@@ -16,7 +16,7 @@
  */
 import { DEFAULT_RELAYS, FOLLOWS_KIND, followsIn, isFollowAsked, isHex64, newestFollows, publishEvent, queryRelays, verifyEvent, type NostrEvent } from "@nswp/core";
 import { askOwn, relaysOf, sendWell } from "./relay-book.js";
-import { refusedWords } from "./refused.js";
+import { cameToNothing, refusedWords } from "./refused.js";
 
 export interface FollowHand {
   /** Whose follows these are: the key signed in here, or null for a guest. */
@@ -38,7 +38,7 @@ export interface PeopleOptions {
   publish?: typeof publishEvent;
 }
 
-export type FollowWhy = "signed-out" | "not-allowed" | "unreachable" | "no-list" | "refused" | "not-sent" | "already";
+export type FollowWhy = "signed-out" | "not-allowed" | "unreachable" | "no-list" | "refused" | "failed" | "not-sent" | "already";
 
 export interface FollowResult {
   ok: boolean;
@@ -182,6 +182,8 @@ export function createPeople(opts: PeopleOptions): People {
     if (adding === follows) return { ok: true, why: "already", said: adding ? `You already follow ${them}.` : `You don't follow ${them}.` };
     const asked = adding ? { add: pubkey } : { remove: pubkey };
     const signed = await hand.change(list, asked).catch(() => null);
+    // Their yes that came to nothing: said as that, never as their no.
+    if (!signed && cameToNothing()) return { ok: false, why: "failed", said: "That didn't work. Who you follow is as it was." };
     // Checked again here, whoever the hand is: their own list, really signed, with that one change and no other.
     if (!signed || !isFollowAsked(signed, { list, ...asked, pubkey: who })) return { ok: false, why: "refused", said: signed ? "It couldn't be signed. Who you follow is as it was." : refusedWords("It couldn't be signed. Who you follow is as it was.") };
     keep(signed);

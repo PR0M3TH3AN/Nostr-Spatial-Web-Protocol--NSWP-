@@ -232,6 +232,9 @@ export class PlacedModels {
   }
   // Slots are indices in the immutable version's authored pose list.
   // A missing ground hit or a change of LOD must not renumber copies.
+  placement(hash:string,slot:number){
+    return this.groups.get(hash)?.copies.find(c=>c.slot===slot)?.matrix;
+  }
   paintTarget(face: { hash: string; copy: number; part: number }) {
     const batch = this.groups.get(face.hash);
     const copy = batch?.copies.find(c => c.slot === face.copy);

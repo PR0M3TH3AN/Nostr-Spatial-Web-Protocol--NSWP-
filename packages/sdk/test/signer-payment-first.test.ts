@@ -227,6 +227,65 @@ describe("a payment being answered is kept open", () => {
   });
 });
 
+describe("\"Not now\" on the row that waits", () => {
+  const rows = async () => {
+    const { createRowsNow, rowsAsked } = await import("../src/ui/row-now.js");
+    const made = createRowsNow(() => {});
+    rowsAsked(made);
+    return made;
+  };
+  const labels = (r: Awaited<ReturnType<typeof rows>>) => r.of("tip")?.buttons.map((b) => b.label);
+  const press = async (r: Awaited<ReturnType<typeof rows>>, n: number) => {
+    await vi.advanceTimersByTimeAsync(1000);
+    r.press("tip", n);
+  };
+  it("asks the sign-in address, and never closes its window: the answer comes under the question's own id", async () => {
+    const r = await rows();
+    const tip = r.running("tip", null, () => {}, () => "Tip", tipping);
+    expect(labels(r)).toEqual(["Don't pay", "Show it"]);
+    await press(r, 0);
+    expect([sent("notNow").length, labels(r)]).toEqual([1, []]);
+    say({ t: "refused", id: tip.id, why: "declined" });
+    say({ t: "putAway", id: last("notNow").id, how: "closed" });
+    expect(await tip.answer).toEqual({ is: "declined" });
+    await vi.advanceTimersByTimeAsync(700);
+    expect([r.of("tip"), win.focus.mock.calls.length]).toEqual([null, 0]);
+  });
+  it("once a payment may have begun, it stays and is waited for", async () => {
+    const r = await rows();
+    const tip = r.running("tip", null, () => {}, () => "Tip", tipping);
+    await press(r, 0);
+    say({ t: "putAway", id: last("notNow").id, how: "paying" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([r.of("tip")?.words, labels(r)]).toEqual(["Still being checked.", ["Show it"]]);
+    say({ t: "paid", id: tip.id });
+    expect(await tip.answer).toMatchObject({ is: "paid" });
+  });
+  it("where nothing was put away, or nothing is heard, its window comes forward to be answered there", async () => {
+    for (const how of ["none", null]) {
+      const r = await rows();
+      const tip = r.running("tip", null, () => {}, () => "Tip", tipping);
+      await press(r, 0);
+      if (how) say({ t: "putAway", id: last("notNow").id, how });
+      await vi.advanceTimersByTimeAsync(2500);
+      expect([win.focus.mock.calls.length, labels(r)]).toEqual([1, ["Show it"]]);
+      say({ t: "refused", id: tip.id, why: "declined" });
+      await tip.answer;
+    }
+  });
+  it("isn't there while they sign in: nothing is asked that could be put away", async () => {
+    say({ t: "state", unlocked: false });
+    const r = await rows();
+    r.running("tip", null, () => {}, () => "Sign in", () => signer.unlock());
+    expect(labels(r)).toEqual(["Show it"]);
+  });
+  it("a payment is never said to have come to nothing: that isn't known", async () => {
+    const tip = tipping();
+    say({ t: "refused", id: tip.id, why: "failed" });
+    expect(await tip.answer).toEqual({ is: "unanswered" });
+  });
+});
+
 describe("a window closed with nothing said", () => {
   it("a tip: known within a second, as not known; and what is heard after all still counts", async () => {
     const tip = tipping();

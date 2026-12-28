@@ -84,6 +84,38 @@ describe("Follow, pressed signed out", () => {
     expect(f.follow).toHaveBeenCalledTimes(1);
   });
 
+  it("says on the row that was pressed that it is being done, that it is done, or why not", async () => {
+    const { c, said } = world();
+    const f = following(c);
+    signIn(["follows"]);
+    c.add({ id: "person-follow", section: "people", label: "Follow Ada", act: () => f.tab.press(ADA, "Ada", true) });
+    c.rowsNow!.seenBy((id) => id === "person-follow");
+    const row = () => c.view().sections.flatMap((s) => s.items).find((i) => i.id === "person-follow")!;
+    const press = async () => (c.run("person-follow"), await pass(0));
+    let end: (o: { ok: boolean; why?: string; said: string }) => void = () => {};
+    f.follow.mockImplementation(() => new Promise((ok) => (end = ok as never)) as never);
+    await pass(6000);
+    said.length = 0;
+    await press();
+    expect(row().now).toMatchObject({ is: "working", words: "Following Ada…" });
+    end({ ok: true, said: "You follow Ada. Anyone can see who you follow." });
+    await pass(0);
+    expect([row().now, said]).toMatchObject([{ is: "done", words: "You follow Ada." }, []]);
+    await pass(5000);
+    for (const [why, is, small] of [["unreachable", "failed", "Nothing was changed."], ["not-sent", "unknown", "Look before you try again."]] as const) {
+      await press();
+      end({ ok: false, why, said: "No relay could be reached." });
+      await pass(1000);
+      expect(row().now, why).toMatchObject({ is, small });
+      c.rowsNow!.press("person-follow", 0);
+    }
+    // They said no: which no isn't told, so the row is as it was and the line says it.
+    await press();
+    end({ ok: false, why: "refused", said: "Nothing was changed: it wasn't allowed." });
+    await pass(0);
+    expect([row().now, said.at(-1)]).toEqual([undefined, "Nothing was changed: it wasn't allowed."]);
+  });
+
   it("takes a no to that part, given as they signed in, for a no", async () => {
     const { c, said } = world();
     const f = following(c);
