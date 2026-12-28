@@ -39,7 +39,7 @@ Per pixel: no texture read more than the older rules, only arithmetic, and it st
 
 Not tested: any real browser, a real phone, a graphics chip or a Quest. This machine couldn't get a browser. `sh trials/forge-terrain-materials.sh` does the browser part on a laptop, and has itself not been run in Chrome yet.
 
-The pictures (`terrain-editor-1` to `-5` in the project's `forge-ui` folder, not in the repository) were laid out by a print renderer from the panel's own page and styles, over the ground as the shader draws it. They show the panel without the toolbars around it.
+The pictures (`docs/plans/pictures/forge-terrain-editor-1` to `-5`) were laid out by a print renderer from the panel's own page and styles, over the ground as the shader draws it. They show the panel without the toolbars around it. What drew them is in `trials/forge-terrain-drawing/`.
 
 ## Not done
 
