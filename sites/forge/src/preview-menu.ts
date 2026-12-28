@@ -43,7 +43,7 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
       result=saved;
     }
   }catch{}
-  let origin:Level|undefined;
+  let origin:Level|undefined,opening="";
   const copies=new Map<Level,{recipe:Recipe;restore:()=>void}>();
   c.onSignal(name=>{
     if(name==="menuClose"&&!busy&&f.inXR&&page!=="home"){page="home";c.add();}
@@ -98,7 +98,7 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
     if(run)host.hidden=f.inXR;
     c.add();
     root.querySelector("h2")!.textContent=page==="home"?"Forge preview":page==="models"?"Models · Edit copy":"Speed test";
-    root.querySelector("p")!.textContent=busy?run?.progress||"Opening…":localNotice;
+    root.querySelector("p")!.textContent=busy?run?.progress||opening||"Opening…":localNotice;
     main.className=page;main.replaceChildren();foot.replaceChildren();
     if(page==="results"&&result)for(const line of report){
       main.append(Object.assign(document.createElement("p"),{textContent:line}));
@@ -138,6 +138,48 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
     if(f.exploring)f.explore(false);
     await wait(()=>f.ready);
   }
+  async function install(to:Level,recipe:Recipe,valid:()=>boolean){
+    const from=level,source=f.recipe(),restore=f.undoMark(),saved=copies.get(to);
+    const destination=prefix(to);
+    let timedOut=false;
+    // Forge checks validity after the workers answer, before installing.
+    // Allow the leaf worker's 15 s fallback before abandoning a slow swap.
+    // Don't race a second load against the first or time out a local save.
+    const timer=setTimeout(()=>{
+      if(!valid())return;
+      timedOut=true;
+      f.previewPass?.fade.clear();
+      f.roomLight(true,true);
+      const note="Opening took too long. Keeping "+title[from]+" while the loader finishes.";
+      if(!run){opening=note;draw();}
+      c.say(note);
+    },16000);
+    try{
+      await f.load(recipe,destination,()=>{
+        clearTimeout(timer);
+        return !timedOut&&valid();
+      });
+    }catch(error){
+      clearTimeout(timer);
+      // A rejected worker already rolls back. A failure during installation
+      // can leave the new prefix, cleared history and partially built meshes.
+      // Rebuild the drawing Forge actually owns once, then restore its history.
+      if(f.prefix===destination){
+        const active=f.recipe()===source?from:to;
+        f.prefix=prefix(active);
+        await f.load(f.recipe(),f.prefix);
+      }
+      throw error;
+    }finally{
+      clearTimeout(timer);
+      if(f.prefix===destination&&f.recipe()!==source){
+        copies.set(from,{recipe:source,restore});
+        level=to;
+        saved?.restore();
+        copies.delete(level);
+      }else restore();
+    }
+  }
   async function land(p:Stop,prepared?:Recipe){
     let {x,y,z,yaw}=p;
     const fade=f.previewPass?.fade;
@@ -157,19 +199,8 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
         // A new edit can start while the static asset or comfort fade is pending.
         checkEditor(true);
         if(source!==f.recipe())throw Error("The world changed. Open the sample again.");
-        copies.set(level,{recipe:source,restore:f.undoMark()});
         f.roomLight(false);
-        try{
-          await f.load(recipe,prefix(p.level),valid);
-        }finally{
-          // A display can fail after Forge installs the new drawing. Keep
-          // Back and the history attached to the drawing actually on screen.
-          if(f.prefix===prefix(p.level)&&f.recipe()!==source){
-            level=p.level;
-            saved?.restore();
-            copies.delete(level);
-          }
-        }
+        await install(p.level,recipe,valid);
       }
       await wait(()=>!valid()||f.ready&&!f.transitioning);
       if(!valid())return;
@@ -216,6 +247,8 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
     busy=true;
     try{
       checkEditor(to!==from);
+      opening="Opening "+title[to]+"…";
+      draw();
       const source=f.recipe();
       // Keep the previous view and tools if the local asset is missing.
       const prepared=to!==from&&!copies.has(to)?await previewLevel(to):undefined;
@@ -228,7 +261,7 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
       // A changed landing can be blocked even after a successful load.
       if(level!==from)origin??=from;
       throw error;
-    }finally{busy=false;page="home";draw();}
+    }finally{busy=false;opening="";page="home";draw();}
   }
   const openSample=(to:Level)=>travel(to);
   async function returnToTour(){
@@ -297,7 +330,7 @@ export function previewMenu(kit:WorldKit,f:Forge,showTour?:()=>void){
   });
   button("results","file","Save as a file",()=>saveJSON(result!,"forge-preview-speed.json"));
   button("results","done","Back to worlds",()=>show("home"));
-  c.addSection({id:section,label:"Worlds",icon:"room",note:()=>run?.progress||localNotice});
+  c.addSection({id:section,label:"Worlds",icon:"room",note:()=>run?.progress||opening||localNotice});
   const lines:UiAction[]=Array.from({length:16},(_,i)=>({
     section,id:"preview-line-"+i,kind:"line",label:()=>report[i]??"",
     hidden:()=>page!=="results"||!report[i],act(){}

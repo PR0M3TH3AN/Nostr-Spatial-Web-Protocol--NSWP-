@@ -193,13 +193,14 @@ export class CoverDrawing {
   private xr=false;
   constructor(private readonly group:T.Group,private readonly wind:Wind,private readonly capacity:number){}
   get count(){return this.batches.size;}
-  apply(roots:Iterable<Sprig>,xr:boolean,season:number) {
-    if(xr!==this.xr)this.clear();
+  // An edit to one stand leaves other stands' instance buffers and bounds intact.
+  apply(roots:Iterable<Sprig>,xr:boolean,season:number,changed?:ReadonlySet<Cover>) {
+    if(xr!==this.xr){this.clear();changed=undefined;}
     this.xr=xr;
     const autumn=Math.max(0,1-Math.abs(season-288)/52);
-    for(const batch of this.batches.values())batch.count=0;
+    for(const [kind,batch] of this.batches)if(!changed || changed.has(kind))batch.count=0;
     for(const p of roots) {
-      if(!Number.isFinite(p.lift))continue;
+      if(!Number.isFinite(p.lift) || (changed && !changed.has(p.kind)))continue;
       let batch=this.batches.get(p.kind);
       if(!batch) {
         batch=new ViewInstances(sprigShape(p.kind,xr),sprigMaterial(p.kind,this.wind),this.capacity);
@@ -214,6 +215,7 @@ export class CoverDrawing {
       batch.setColorAt(batch.count++,this.tint.setRGB(Math.min(.9999,p.variation),Math.max(p.dry,.73*autumn),p.bloom));
     }
     for(const [kind,batch] of this.batches) {
+      if(changed && !changed.has(kind))continue;
       if(!batch.count){this.remove(kind,batch);continue;}
       batch.resetView();
       batch.instanceMatrix.needsUpdate=batch.instanceColor!.needsUpdate=true;

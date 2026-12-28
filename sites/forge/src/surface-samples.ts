@@ -105,6 +105,7 @@ export function thinSample(kind:ThinExample, shade:Shade, range:T.IUniform<T.Vec
   const table=falloffTable();
   let enabled=false;
   material.customProgramCacheKey=()=>enabled ? (kind==="hand" ? "thin-sample-hand" : "thin-sample") : "plain-sample";
+  shade.programs.own(material,"rooms","probes");
   material.onBeforeCompile=shader=>{
     shade.bind(shader,group.matrix);
     if(enabled)thinLight(shader,table,thinProfiles[kind],range);

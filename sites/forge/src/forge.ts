@@ -116,6 +116,7 @@ import { airDistance,tilePlan,activeFocus,previewTiles,streamedPlan,nextFocus,ty
 import { Planting } from "./planting.js";
 import type { Plant } from "./voxel/studio.js";
 import { MeshJobs } from "./jobs.js";
+import { groundAhead } from "./voxel/ahead.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
@@ -143,6 +144,8 @@ const BRUSH_MIN_M = 0.5,
   POINT_SPACING = 0.25;
 /** Faster than this along the ground (m/s) is walking: the ground under them is followed. Slower, it is kept. */
 const WALKING = 0.35;
+// In play, measure from the last ground sample so slow steps accumulate, but tracking jitter does not.
+const FOOT_SPACING = 0.012;
 /** How far above their feet a spot may be clear for them to step there (m): no walking into a wall. */
 const STEP_UP = 1.2;
 // Keep the terrain slope allowance separate from the thickest walkable construction step.
@@ -1876,6 +1879,7 @@ export class Forge {
     }
     if(this.tiles && this.view.active)this.stroke.ridge=RidgeDrag.forStroke(this.stroke.s,this.group.scale.x);
     this.landforms?.begin(this.stroke.s,base,pull);
+    if (this.aimed) this.jobs.ahead();
     this.strokeClock.begin(performance.now());
     this.preview({...this.stroke.s,pointsMm:this.stroke.s.pointsMm.slice()});
     this.note();
@@ -2112,10 +2116,10 @@ export class Forge {
   private mayShow(st: object): boolean {
     return this.stroke ? this.stroke === st : this.ending === st && !this.playing && !this.switching && !this.kit.crossingActive?.();
   }
-  private aimed?: { recipe: Recipe; tiles: ReadonlyMap<string,Tile>; x: number; y: number; z: number; radius: number; near: ReadonlyMap<string,Tile> };
+  private aimed?: { recipe: Recipe; tiles: ReadonlyMap<string,Tile>; x: number; y: number; z: number; radius: number; volume: boolean; near: ReadonlyMap<string,Tile> };
   private lookedAhead = 0;
   /** Where the brush came to rest, and when. */
-  private resting = { x: 0, z: 0, since: 0 };
+  private resting = { x: 0, y: 0, z: 0, since: 0 };
   /** The ground as it was at the last look, and since when. */
   private calm = { recipe: undefined as Recipe | undefined, since: 0 };
   /**
@@ -2125,11 +2129,11 @@ export class Forge {
    * Undo it makes nothing: somebody who goes on at once has the helpers alone.
    */
   private lookAhead(now: number): void {
-    if (now - this.lookedAhead < 100) return;
+    if (!groundAhead.open || now - this.lookedAhead < 100) return;
     this.lookedAhead = now;
     const radius = Math.round(this.radiusM*1000), { tiles } = this;
     // A broad stroke moves all the ground it reaches, so nothing kept would help it.
-    if (!tiles || this.stream || this.mode === "off" || !this.brush.visible || !this.built || this.switching || this.playing || this.brushPitch || radius > 12000 ||
+    if (!tiles || this.stream || this.pending || (this.spherical && this.stroke) || this.mode === "off" || !this.brush.visible || !this.built || this.switching || this.playing || this.brushPitch || radius > 12000 ||
         this.elevation.open || this.pen.enabled || this.blockout.tool || this.placing || this.bench?.active) {
       if (this.aimed) this.jobs.ahead();
       this.aimed = undefined;
@@ -2137,20 +2141,22 @@ export class Forge {
     }
     const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), was = this.aimed, still = this.resting;
     // A hand that only passes over the map asks for nothing.
-    if (Math.hypot(still.x-x,still.z-z) > 2000) this.resting = { x, z, since: now };
+    if (hypot3(still.x-x,still.y-y,still.z-z) > 2000) this.resting = { x, y, z, since: now };
     if (this.calm.recipe !== recipe) this.calm = { recipe, since: now };
     if (now - this.calm.since < 500 || !this.stroke && now - this.resting.since < 200) return this.jobs.ahead();
-    if (!was || was.recipe !== recipe || was.tiles !== tiles || was.radius !== radius || hypot3(was.x-x,was.y-y,was.z-z) > 1000) {
-      const wanted = new Map<string,Tile>(), reach = radius + 4000;
+    if (!was || was.recipe !== recipe || was.tiles !== tiles || was.radius !== radius || was.volume !== this.spherical || hypot3(was.x-x,was.y-y,was.z-z) > 1000) {
+      // A tunnel needs solid blocks even where the displayed tile is a height grid.
+      // Pass the same conversion map and radius as the real preview (8 m cutoff).
+      const wanted = new Map<string,Tile>(), reach = this.spherical ? radius : radius + 4000;
       previewTiles(recipe, tiles, { id: 1, op: "add", radiusMm: reach, pointsMm: [[x,y,z]],
-        ...(this.spherical ? {} : { profile: { curve: "round", core: 0, height: this.brushHeight, noise: 0, scale: 4000 } }) }, wanted);
+        ...(this.spherical ? {} : { profile: { curve: "round", core: 0, height: this.brushHeight, noise: 0, scale: 4000 } }) }, wanted, this.spherical ? new Map() : undefined);
       const on = this.stroke && was ? Math.min(3, 4000/Math.max(1,Math.hypot(x-was.x,z-was.z))) : 0, X = x + (was ? x-was.x : 0)*on, Z = z + (was ? z-was.z : 0)*on;
       const far = ({ x: a, z: c, cy, span, surface }: Tile) => {
         const off = (v: number, from: number) => Math.max(0, from*1000 - v, v - (from + span)*1000);
         return Math.hypot(off(X,a), off(Z,c), surface ? 0 : off(y,cy*span));
       };
       const near = new Map([...wanted].map(([key,tile]) => [far(tile),key,tile] as const).sort((a,b) => a[0] - b[0]).slice(0,24).map(([,key,tile]) => [key,tile] as const));
-      this.aimed = { recipe, tiles, x, y, z, radius, near };
+      this.aimed = { recipe, tiles, x, y, z, radius, volume: this.spherical, near };
     }
     this.jobs.ahead(recipe, this.aimed!.near, this.inXR || matchMedia("(pointer:coarse)").matches ? 1 : 2);
   }
@@ -2190,7 +2196,7 @@ export class Forge {
     const extra = { ...st.s, pointsMm: st.s.pointsMm.slice(), ...(st.s.skin?{skin:{patches:st.s.skin.patches.slice()}}:{}) };
     const preview = { ...r, edits: [...r.edits, extra], boundsMm: extra.profile?.pitchMm ? landscapeBounds(r.boundsMm,[extra]) : r.boundsMm };
     void this.jobs
-      .preview(r, extra, send, patches)
+      .preview(r, extra, send, patches, this.pending ? this.strokes : undefined)
       .then((answers) => {
         if (!this.mayShow(st)) return;
         const answered = performance.now();
@@ -3185,7 +3191,8 @@ export class Forge {
       kept=this.finished.size;
       if(kept)this.stats.kept+=kept;
       const making=plan && kept ? plan.keys.filter(key=>!this.finished.has(key)) : plan?.keys;
-      const mesh = () => this.jobs.run(r, making ?? keys, false, undefined, repaint, false, plan?.tiles);
+      const volumeCommit = kind === "commit" && strokeFrom !== undefined && r.edits.slice(strokeFrom).some(s => !s.profile);
+      const mesh = () => this.jobs.run(r, making ?? keys, false, undefined, repaint, false, plan?.tiles, volumeCommit);
       let batch = crossing ? Promise.resolve(crossing.answers) : interfaceOnly || !ground ? Promise.resolve([]) : mesh();
       if (!this.built && kind === "load") {
         batch = batch.catch(error => {
@@ -3675,13 +3682,14 @@ export class Forge {
       this.walkingTarget = this.settle = null;
     } else {
       const foot = (this.lastFoot ??= new THREE.Vector2(head.x, head.z));
-      const speed = dt > 0 ? hypot3(head.x - foot.x, head.z - foot.y, 0) / dt : 0;
+      const distance = hypot3(head.x - foot.x, head.z - foot.y, 0);
+      const moved = dt > 0 && (this.playing ? distance >= FOOT_SPACING : distance > WALKING * dt);
       const stair=this.blockout.stairHeight({x:foot.x,z:foot.y},this.groundOffset,head.x,head.z);
-      foot.set(head.x, head.z);
+      if (moved || !this.playing || this.stroke) foot.set(head.x, head.z);
       const deck=this.playing?this.fx.platform(head.x,head.z,this.groundOffset+.24,null):null;
       if(deck!==null&&Math.abs(deck-this.groundOffset)<.24&&this.eyeClear(r,head.x,deck+head.y,head.z)&&this.blockout.bodyClear(head.x,deck,head.z,head.y,head)){
         this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
-      }else if (speed > WALKING && !this.stroke) {
+      }else if (moved && !this.stroke) {
         this.settle = null;
         const target=stair??this.groundOffset;
         this.walkingTarget = this.footing(r, head.x, head.z, target+head.y, target + SLAB_STEP);
@@ -3693,7 +3701,7 @@ export class Forge {
         if (Math.abs(delta) < 0.001) {
           this.groundOffset = this.walkingTarget;
           this.walkingTarget = null;
-        } else if(stair!==undefined&&speed*dt>.35)this.groundOffset=this.walkingTarget;
+        } else if(stair!==undefined&&distance>.35)this.groundOffset=this.walkingTarget;
         else this.groundOffset += delta * Math.min(1, dt * (stair===undefined?6:14));
       } else if (this.settle) {
         const st = this.settle;
@@ -3719,7 +3727,8 @@ export class Forge {
    * once they stand there.
    */
   canStand(x: number, z: number): boolean {
-    if (this.view.active || (this.stream && (!this.built || !this.stream.covered(x,z)))) return false;
+    // Only gate artificial steps. Head tracking, Travel and Retry remain live during the first build.
+    if (!this.built || this.opening || this.view.active || (this.stream && !this.stream.covered(x,z))) return false;
     const b = this.recipe().boundsMm;
     if (x * 1000 < b[0] + 500 || x * 1000 > b[3] - 500 || z * 1000 < b[2] + 500 || z * 1000 > b[5] - 500) {
       const e=this.districtExit;
@@ -3732,8 +3741,13 @@ export class Forge {
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
     return (
-      ground !== null && (!this.woods || this.woods.every(g=>g.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead))) && this.blockout.planting.clear(x,ground,z,this.lastHead?.y??1.6,this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.bodyClear(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && this.clearOfTrees(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.bodyClear(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
     );
+  }
+
+  private clearOfTrees(x: number, y: number, z: number, height: number, from?: THREE.Vector3 | null) {
+    if (this.woods) for (const trees of this.woods) if (!trees.clear(x, y, z, height, from)) return false;
+    return this.blockout.planting.clear(x, y, z, height, from);
   }
 
   /** Air at (x, y, z) (the recipe's frame, m) and EYE_CLEAR from it each way along each axis. */
@@ -3919,8 +3933,7 @@ export class Forge {
       if (this.stream && !this.stream.covered(x, z)) return { y: 0, good: 0 as const };
       // Where they stood before, also under a roof or in a cave; else from above.
       const same = !built && x === h.x && z === h.z ? this.footing(r, x, z, this.groundOffset + 0.4) : null;
-      const clear = (y: number) => y > r.boundsMm[1] / 1000 && (!this.woods || this.woods.every((g) => g.clear(x, y, z, head))) &&
-        this.blockout.planting.clear(x, y, z, head) && this.fx.clear(x, y, z, head) && this.volumes.clear(x, y, z, head) &&
+      const clear = (y: number) => y > r.boundsMm[1] / 1000 && this.clearOfTrees(x, y, z, head) && this.fx.clear(x, y, z, head) && this.volumes.clear(x, y, z, head) &&
         this.displays.clear(x, y, z, head) && this.blockout.bodyClear(x, y, z, head) && this.eyeClear(r, x, y + head, z);
       if (same !== null && Math.abs(same - this.groundOffset) < 0.05 && clear(same)) return { y: same, good: 2 as const };
       const y = this.footing(r, x, z, high);
@@ -4029,6 +4042,7 @@ export class Forge {
       },
       water:(x,z)=>waterHeight(b.plan,x,z),
       clear:(x,y,z)=>{
+        if (!this.clearOfTrees(x / 1000, y / 1000, z / 1000, h)) return false;
         if(!this.fx.clear(x/1000,y/1000,z/1000,h)||!this.volumes.clear(x/1000,y/1000,z/1000,h)||!this.displays.clear(x/1000,y/1000,z/1000,h)||!b.bodyClear(x/1000,y/1000,z/1000,h)||!this.eyeClear(r,x/1000,y/1000+h,z/1000))return false;
         const feet=this.groundBelow(r,x/1000,z/1000,y/1000+STEP_UP,y/1000+SLAB_STEP);
         if(feet===null ? r.studio?.motion?.ground !== false || r.studio.motion.gravity !== 0 : Math.abs(feet-y/1000)>.15)return false;
@@ -4357,6 +4371,7 @@ export class Forge {
       }
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
+      this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;

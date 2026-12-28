@@ -69,7 +69,7 @@ class ChrBinding {
   }
   // A part's local matrix is relative to its pivot in the original model.
   // Each link maps its own rest vector to the solved vector, preserving roll.
-  solve() {
+  solve(tier = 0) {
     const { pose } = this.actor,
       { bones, legs, arms } = pose.rig,
       j = pose.joints;
@@ -93,14 +93,26 @@ class ChrBinding {
         this.rotation.setFromUnitVectors(this.a, this.b).multiply(q);
         this.matrices[i].makeRotationFromQuaternion(this.rotation).setPosition(chrFill(this.v, j[i].at));
       }
+      chrFill(this.v, j[first + 2].at);
       if (foot) {
         const f = pose.walk.feet[k];
         this.rotation
           .setFromAxisAngle(chrUp, f.yaw)
           .multiply(this.align.setFromAxisAngle(chrRight, f.pitch))
-          .premultiply(this.align.setFromUnitVectors(chrUp, chrFill(this.v, f.normal)));
+          .premultiply(this.align.setFromUnitVectors(chrUp, chrFill(this.a, f.normal)));
+        // Follow the visible sole in the contact plane. Keep the walker's
+        // joint positions and planted anchors independent of the viewer.
+        const roll = tier === 1 && this.skin?.middleRoll[k];
+        if (roll) {
+          const u = 32 + f.pitch * 32,
+            i = Math.floor(u),
+            t = u - i,
+            up = roll.up[i] * (1 - t) + roll.up[i + 1] * t,
+            along = roll.along[i] * (1 - t) + roll.along[i + 1] * t;
+          this.v.add(this.b.set(Math.sin(f.yaw) * along, up, Math.cos(f.yaw) * along).applyQuaternion(this.align));
+        }
       }
-      this.matrices[first + 2].makeRotationFromQuaternion(this.rotation).setPosition(chrFill(this.v, j[first + 2].at));
+      this.matrices[first + 2].makeRotationFromQuaternion(this.rotation).setPosition(this.v);
     }
     if (this.skin) this.details.solve(this.actor, this.matrices);
   }

@@ -91,7 +91,7 @@ export class ChrCast {
       if (this.tick === 0 || (this.tick + i) % chrIntervals[tier] === 0 || this.elapsed[i] >= 7) {
         actor.pose.step(actor.root, chrStep * this.elapsed[i], actor.ground, actor.input);
         this.elapsed[i] = 0;
-        binding.solve();
+        binding.solve(tier);
       }
       this.batch.draw(i, tier);
     }

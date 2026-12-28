@@ -21,17 +21,30 @@ export function paintedControls(
   },
 ) {
   const axes = ["x", "y", "z"] as const;
-  const relative = {relative:true, target:()=>bench.editVersion()+":"+bench.axis()};
+  // Tab can keep both relative fields mounted across a commit. A reshape
+  // preserves the pick. Any other bench revision invalidates the old fields.
+  let seen = bench.editVersion(), selectedAt = seen;
+  function selectionVersion() {
+    const version = bench.editVersion();
+    if (version !== seen) selectedAt = seen = version;
+    return selectedAt;
+  }
+  function reshape(mm:number, scale:number) {
+    selectionVersion();
+    bench.reshape(axes[bench.axis()], mm, scale);
+    seen = bench.editVersion();
+  }
+  const relative = {relative:true, target:()=>selectionVersion()+":"+bench.axis()};
   const hidden = () => bench.inXR() || bench.painting();
   const add = ({ id, ...action }: UiAction) => row(id, action);
   add(studioChoice({ id: "direction", label: "Local axis", hidden },
     ["X", "Y", "Z"], bench.axis, bench.setAxis, true));
   add(studioNumber({
     id: "offset", label: "Move by", hidden: () => hidden() || (bench.pointMode() && !bench.vertexSelected()),
-  }, -1000, 1000, " mm", () => 0, mm => bench.reshape(axes[bench.axis()], mm, 1), relative));
+  }, -1000, 1000, " mm", () => 0, mm => reshape(mm, 1), relative));
   add(studioNumber({
     id: "stretch", label: "Scale by", hidden: () => hidden() || bench.pointMode(),
-  }, 10, 1000, "%", () => 100, size => bench.reshape(axes[bench.axis()], 0, size / 100), relative));
+  }, 10, 1000, "%", () => 100, size => reshape(0, size / 100), relative));
   add(studioNumber({ id: "orbit", label: "Turntable", hidden: bench.inXR },
     0, 359, "°", () => (bench.yaw() % 360 + 360) % 360, bench.turn, {reset:()=>0}));
   add(studioNumber({ id: "radius", label: "Brush", hidden: () => bench.inXR() || !bench.painting() },

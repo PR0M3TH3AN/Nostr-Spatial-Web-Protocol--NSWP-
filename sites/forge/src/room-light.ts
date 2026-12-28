@@ -414,12 +414,19 @@ export class RoomLight {
   private experiment?:boolean;
   private reflectTest=false;
   get testing(){ return this.experiment!==undefined; }
+  private coming=false;
+  /** A place that switches the light on as soon as it is in place says so before it is built: its walls are then made once. */
+  expect(){this.coming=true;this.switched();}
+  /** Whether the walls are to carry the light. A comparison keeps it through its dark side too, or it would measure the change. */
+  get needed(){return this.testing || this.coming || !!this.running;}
   // A temporary A/B override. Omit the argument to poll the current
   // side, or pass null to restore the visit controls.
   preview(b:Blockout,on?:boolean|null,reflection=false){
     if(on!==undefined && (this.experiment!==(on??undefined) || this.reflectTest!==reflection)){
       this.experiment=on??undefined;
+      this.coming=false;
       this.reflectTest=reflection;
+      this.switched();
       if(!this.reflections)b.coatings.reflection?.endRoom();
       if(!this.running){this.release();this.failed=false;}
       else if(!this.worker)this.warm(b);
@@ -436,6 +443,7 @@ export class RoomLight {
   get reflections(){return this.testing?!!this.experiment && this.reflectTest:this.reflect;}
   set reflections(on:boolean){
     this.reflect=on;
+    this.switched();
     if(!this.running){this.release();this.failed=false;}
   }
   // Shadow-only poses share the last completed diffuse solution. A
@@ -448,6 +456,7 @@ export class RoomLight {
   set bounce(on:boolean){
     if(on===this.indirect)return;
     this.indirect=on;
+    this.switched();
     if(!this.bounce)this.uniforms.fgRoomIndirect.value=false;
     if(!this.running){this.release();this.failed=false;}
   }
@@ -455,6 +464,7 @@ export class RoomLight {
   set enabled(on:boolean) {
     if(this.active===on)return;
     this.active=on;
+    this.switched();
     if(this.reflections && !this.testing)this.wanted=undefined;
     if(!this.enabled)this.uniforms.fgRoomOn.value=false;
     if(!this.running){this.release();this.failed=false;}
@@ -476,6 +486,9 @@ export class RoomLight {
   private still:number[]=[];
   private astir:number[]=[];
   private sorted?:number[];
+  /** Whether the walls' programs carry this light yet, and what to do when it is switched. The walls themselves say so (shade.ts). */
+  carried=()=>true;
+  switched=()=>{};
   readonly uniforms={
     ...this.mask.uniforms,
     ...this.near.uniforms,
@@ -527,7 +540,7 @@ export class RoomLight {
   get ready(){
     if(roomPlace)return this.place.ready;
     const u=this.uniforms,live=this.live;
-    return !this.tourWaiting && !this.fading && this.fieldProgress===1 && !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
+    return this.carried() && !this.tourWaiting && !this.fading && this.fieldProgress===1 && !!live && this.wanted===live && this.detail===(live.focus!==undefined) &&
       (!live.holdField || this.lastFrame-this.motionStart>=600) &&
       (!live.fit || u.fgRoomDetail.value.x===1) && u.fgRoomDetail.value.y===1 &&
       !!live.bounce===this.bounce && (!this.enabled||u.fgRoomOn.value) && (!this.bounce||u.fgRoomIndirect.value);
@@ -1152,6 +1165,8 @@ export class RoomLight {
       this.submit(wanted);
     }
     if(!this.live)return;
+    // It comes up gently from the first picture that can show it.
+    if(!this.carried() && u.fgRoomFade.value<1)this.firstLight=now;
     if(u.fgRoomFade.value<1)u.fgRoomFade.value=T.MathUtils.smoothstep(now-this.firstLight,0,500);
     u.fgRoomInverse.value.copy(model.matrixWorld).invert();
     u.fgRoomOn.value=this.enabled;

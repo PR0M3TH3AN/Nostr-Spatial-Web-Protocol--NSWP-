@@ -2,12 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { buildArrivalUrl } from "@nswp/core";
 import type { UiAction } from "nswp-sdk/ui";
 import { memory } from "./device-memory.js";
-import { open } from "./worlds-page.js";
-import { newRecipe, normalize } from "../src/voxel/recipe.js";
+import { account, open, pubkey, signer } from "./worlds-page.js";
+import { newRecipe, normalize, stateRoot } from "../src/voxel/recipe.js";
 import { arrive } from "../src/carried-test.js";
 import { testMapAt } from "../src/test-maps.js";
 
 afterEach(() => {
+  signer.state = "locked";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -82,4 +83,67 @@ it("keeps the guest drawing before leaving Worlds for a Quest test and resumes i
   await returned.press("fg-draft");
   expect(returned.root()).toBe(root);
   expect(returned.f.recipe()).toEqual(draft);
+}, 30_000);
+
+it.each(["departure", "return"])("cancels Quest %s if sign-in changes the owner during draft storage", async (leg) => {
+  account.reset();
+  const local = memory();
+  vi.stubGlobal("localStorage", local.store);
+  vi.stubGlobal("sessionStorage", memory().store);
+  const draft = normalize({ ...newRecipe(9), edits: [{ op: "add", id: 1, radiusMm: 500, pointsMm: [[0, 4000, 0]] }] });
+  const root = await stateRoot(draft);
+  // On return, startup recovers the drawing into the guest library before Resume.
+  local.store.setItem("forge:last", root);
+  local.store.setItem("forge:" + root, JSON.stringify(draft));
+  const page = await open(leg === "departure" ? draft : newRecipe(1), true, leg === "return");
+  page.f.inXR = true;
+  expect(await page.until(() => page.label("fg-worlds-more"))).toBe(true);
+  const { device } = await import("../src/device.js");
+  const { Library } = await import("../src/library.js");
+  const guest = new Library(device, null), signedIn = new Library(device, pubkey);
+  const assign = vi.fn(), load = vi.spyOn(page.f, "load");
+  Object.assign(location, { assign });
+
+  // Deliver the sign-in at the storage boundary, before Worlds can act on the result.
+  if (leg === "departure") {
+    expect(guest.list()).toEqual([]);
+    await page.draw(draft);
+    page.f.canUndo = true;
+    await page.press("fg-worlds-more");
+    expect(page.label("fg-test-palmbay640")).toContain("Palm Bay");
+    const write = device.write.bind(device);
+    vi.spyOn(device, "write").mockImplementationOnce(async (prefix, entries) => {
+      await write(prefix, entries);
+      page.signIn();
+    });
+    await page.press("fg-test-palmbay640");
+    expect(await page.until(() => page.label("fg-test-why").includes("Account changed"))).toBe(true);
+    expect(page.root()).toBe(root);
+  } else {
+    const home = page.root(), body = device.body.bind(device);
+    expect(guest.list().map(row => row.root)).toEqual([root]);
+    expect(page.label("fg-draft")).toContain("Resume");
+    const read = vi.spyOn(device, "body").mockImplementation(async key => {
+      const drawing = await body(key);
+      if (key === guest.prefix + root) {
+        read.mockRestore();
+        page.signIn();
+      }
+      return drawing;
+    });
+    await page.press("fg-draft");
+    expect(page.root()).toBe(home);
+  }
+
+  expect(await page.until(() => page.line().includes("Nothing in your account"))).toBe(true);
+  expect(page.warned).toContainEqual(expect.stringContaining("Account changed"));
+  expect(assign).not.toHaveBeenCalled();
+  expect(load).not.toHaveBeenCalled();
+  expect(arrive()).toBeUndefined();
+  expect(guest.list().map(row => row.root)).toEqual([root]);
+  expect(device.getItem(guest.prefix + "last")).toBe(root);
+  expect(JSON.parse((await device.body(guest.prefix + root))!)).toEqual(draft);
+  expect(signedIn.list()).toEqual([]);
+  expect(device.getItem(signedIn.prefix + "last")).toBeNull();
+  expect(account.asks).toEqual([]);
 }, 30_000);

@@ -9,6 +9,7 @@ import { BEFORE_GROUND } from "./before-ground.js";
 import type { CoatingShader } from "./coating-shader.js";
 import { closeSlice, closeSpan, type CloseSheet } from "./close-tiles.js";
 import { damageShape, looks, sectors, type Damage, type Shape } from "./damage-shapes.js";
+import { carries } from "./light-programs.js";
 import { reflectionGLSL } from "./local-reflection.js";
 import { roomShares } from "./room-light.js";
 import { CloseUp } from "./surface-close.js";
@@ -293,7 +294,7 @@ export class RoomDamage {
       if (!shader.vertexShader.includes(from)) throw Error("The shade's place on a surface has changed.");
       shader.vertexShader = vertexPars.replace("PLACES", String(this.places.length)) + shader.vertexShader
         .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0007))
-        .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares ? "fgSharePlane(position,dmgWall);" : ""}`)
+        .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares && carries(shader, "rooms") ? "fgSharePlane(position,dmgWall);" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));
           transformed+=dmgWall*(dmgLift<0.?dmgLift*vDmgAmount:dmgLift);
@@ -333,7 +334,8 @@ export class RoomDamage {
         }
         #include <opaque_fragment>`);
     };
-    return m;
+    // It carries the light in rooms whenever the wall round it does.
+    return coat.shade.programs.own(m, "rooms", "probes");
   }
 
   /** Dust and dirt round about: twice what is there, times this. Half is nothing. In the picture's own numbers, not in light. */

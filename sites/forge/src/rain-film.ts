@@ -266,19 +266,29 @@ float rainNoise(vec2 p){
   return mix(mix(rainHash(a),rainHash(a+vec2(1,0)),s.x),
              mix(rainHash(a+vec2(0,1)),rainHash(a+1.),s.x),s.y);
 }
-vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil){
+vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil,bool pane){
   if(rainPatch.w<.5)return base;
   vec3 dx=dFdx(ray),dy=dFdy(ray);
   vec3 n=normalize(cross(dx,dy));
   vec3 p=(airFromWorld*vec4(cameraPosition,1.)).xyz+ray;
   vec2 delta=p.xz-rainPatch.xy;
   float fade=1.-smoothstep(12.,15.5,length(delta));
-  if(fade<=0. || n.y<-.02)return base;
-  // Offset towards open air on steep faces so a wall does not shelter
-  // itself. The comparison is per pixel, never a flag on the camera.
-  vec2 uv=.5+(delta+n.xz*.075)*vec2(1.,-1.)/${width}.;
-  vec4 water=textureLod(rainMap,uv,0.);
+  if(fade<=0. || (!pane && n.y<-.02))return base;
+  // A pane shows the same film from both sides. Choose its authored face
+  // for upright glass, the sky-facing side for a skylight. Keep the eye
+  // normal for reflections. Opaque walls only see their own side.
+  bool upright=abs(n.y)<=.02;
+  vec3 face=pane && (upright ? !gl_FrontFacing : n.y<0.) ? -n : n;
+  vec2 offset=face.xz*.075;
+  vec2 scale=vec2(1.,-1.)/${width}.;
+  vec4 water=textureLod(rainMap,.5+(delta+offset)*scale,0.);
   float roof=roofY(water.rg);
+  // At a roof edge the first column can be inside the room. Check the
+  // other side only on sheltered, upright glass, using the same texture.
+  if(pane && upright && roof>p.y+.052){
+    water=textureLod(rainMap,.5+(delta-offset)*scale,0.);
+    roof=roofY(water.rg);
+  }
   if(roof>p.y+.052 || water.b<=0.)return base;
   float wet=water.b*fade;
   float rate=rainPatch.w-1.;
@@ -317,7 +327,7 @@ vec3 wetSurface(vec3 base,vec3 ray,float rough,float soil){
     // Project gravity onto the face. Elevation decreases in the direction
     // of travel. Across-slope lanes bend and widen as their supply grows.
     vec3 down=normalize(n*n.y-vec3(0.,1.,0.));
-    vec3 across=normalize(vec3(n.z,0.,-n.x));
+    vec3 across=normalize(vec3(face.z,0.,-face.x));
     float run=smoothstep(.03,.34,slope);
     float path=-p.y/max(.12,slope);
     float span=dot(p,across);

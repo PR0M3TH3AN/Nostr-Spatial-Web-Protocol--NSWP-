@@ -261,8 +261,9 @@ it("gives the underside of each flight and the slabs around both openings the ce
       }
     }
     expect(marked).toBeGreaterThan(40);
+    b.coatings.shade.rooms.enabled=true;
     for(const {material} of [boxes,near.mesh]){
-      const shader={...ShaderLib.lambert,uniforms:{}};
+      const shader={...ShaderLib.lambert,uniforms:{},defines:material.defines};
       material.onBeforeCompile(shader,{});
       expect(shader.vertexShader).toContain("flightCeiling=flight*step(normal.y,-.99)");
       expect(shader.fragmentShader).toContain("flightCeiling>.5");

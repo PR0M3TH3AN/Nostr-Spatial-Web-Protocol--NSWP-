@@ -1,4 +1,4 @@
-import { MeshDesk, PickIndex, summary, type PickMode } from "../sites/forge/src/mesh/index.js";
+import { MeshDesk, PickIndex, summary, type PickMode } from "../../src/mesh/index.js";
 import assert from "node:assert/strict";
 const desk = new MeshDesk();
 let t = performance.now();

@@ -150,7 +150,7 @@ it("layers wetness before fog on natural and worn land, roofs, walls, glass and 
   };
   const land = new T.Mesh(new T.BufferGeometry(), ground);
   model.add(land);
-  expect(check(land, ground)).toContain(":.65),1.);");
+  expect(check(land, ground)).toContain(":.65),1.,false);");
   expect(check(land, b.terrainMaterial(true))).toContain("#if 0");
   check(b.roofs.cap, b.roofs.cap.material);
   const wall = model.children.find(o => o instanceof T.InstancedMesh && o.receiveShadow && o.geometry.hasAttribute("planCenter")) as T.Mesh;
@@ -158,10 +158,14 @@ it("layers wetness before fog on natural and worn land, roofs, walls, glass and 
   const glass = finish(new LocalReflection(), b.water.sky, glazing, lighting);
   const pane = new T.Mesh(new T.PlaneGeometry(), glass);
   model.add(pane);
-  expect(check(pane, glass, glass)).toContain("vForgePath.xyz,optics.z,0.");
+  const paneShader = check(pane, glass, glass);
+  // The same finish also draws the opaque probe ball (negative pattern).
+  expect(paneShader).toContain("vForgePath.xyz,optics.z,0.,pattern.x>=0.");
+  expect(paneShader).toContain("if(pane && upright && roof>p.y+.052)");
+  expect(paneShader).toContain("delta-offset");
   const child = new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial());
   model.add(new T.Group().add(child));
-  expect(check(child, child.material, T.ShaderLib.standard)).toContain("roughnessFactor,0.");
+  expect(check(child, child.material, T.ShaderLib.standard)).toContain("roughnessFactor,0.,false");
 });
 
 it("distinguishes an opening from a covered floor in the same sculpted terrain mesh", () => {
@@ -204,4 +208,57 @@ it("coalesces continuous edits at the same rain rate as a still scene", () => {
   expect(passes.filter(p => !p.caster)).toHaveLength(5);
   expect(local).toHaveBeenCalledTimes(5);
   film.reset();
+});
+
+it("refreshes shelter at the first resumed raindrop while the pane keeps the drying film", () => {
+  const { r, passes } = renderer();
+  const scene = new T.Scene(), model = new T.Group();
+  scene.add(model);
+  const pane = new T.Mesh(new T.PlaneGeometry(), finish(new LocalReflection(), new T.Color(), glazing, lighting));
+  model.add(pane);
+  const sky = new Atmosphere(scene, model, new T.DirectionalLight(), new T.HemisphereLight());
+  const weather = new Weather(scene);
+  const climate = { kind: "Rain", amount: 100, fog: 40, channel: 1, sound: 0 } as const;
+  const state = { ...studio(), atmosphere: noon, climate };
+  sky.apply(state, new T.Color(), new T.Vector4());
+  const head = new T.Vector3(0, 1.6, -1);
+  const clear = vi.fn(() => head.z < 0);
+  const kit = { drawnWith: { renderer: r }, head, controls: { theme: { motion: true } } };
+  const block = { state, atmosphere: sky, clear, wind: { vector: { value: new T.Vector3() } } };
+  const frame = (on: boolean, dt = 1 / 72) => {
+    weather.update(kit as never, dt, on ? climate : undefined, block as never, false, 0);
+    sky.update(dt, true, false, false, weather.fog, weather.tint, on);
+  };
+  frame(true);
+  const outside = weather.fog;
+  const drops = scene.getObjectByName("forge-weather") as T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>;
+  const glass = pane.material;
+  pane.onBeforeRender(r, scene, new T.Camera(), pane.geometry, glass, null as never);
+  const shader = { vertexShader: glass.vertexShader, fragmentShader: glass.fragmentShader, uniforms: {} } as T.WebGLProgramParametersWithUniforms;
+  glass.onBeforeCompile(shader, r);
+  const map = shader.uniforms.rainMap;
+  expect(map.value).toBe(drops.material.uniforms.dropCover.value);
+  expect(map.value).toBeTruthy();
+  for (let i = 0; i < 36; i++) frame(false);
+  expect(drops.visible).toBe(false);
+  expect(map.value).toBeTruthy();
+  expect(shader.uniforms.rainPatch.value.w).toBe(1);
+  expect(clear).toHaveBeenCalledTimes(1);
+  const drying = map.value;
+  head.z = 1;
+  frame(true);
+  expect(weather.fog).toBeCloseTo(outside * .23);
+  expect(drops.visible).toBe(true);
+  expect(drops.material.uniforms.dropCover.value).toBe(drying);
+  expect(shader.uniforms.rainPatch.value.w).toBe(2);
+  frame(true);
+  expect(clear).toHaveBeenCalledTimes(2);
+  frame(false);
+  head.z = -1;
+  frame(true);
+  expect(weather.fog).toBeCloseTo(outside);
+  expect(clear).toHaveBeenCalledTimes(3);
+  expect(passes.filter(p => p.caster)).toHaveLength(1);
+  expect(scene.children.filter(o => o.name === "forge-weather")).toEqual([drops]);
+  sky.rain.reset();
 });

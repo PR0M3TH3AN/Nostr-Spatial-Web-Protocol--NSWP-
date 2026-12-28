@@ -69,6 +69,8 @@ export class Landing<M = unknown> {
   /** Off for a test: nothing of what it builds goes to the device. */
   keeps = true;
   rehearsal = false;
+  /** The exact rehearsal drawing installed, before later edits or command replies. */
+  rehearsed?: (drawing: Recipe) => void;
   beforeSwap?: () => string | undefined;
   /** The person's own press takes something back: it is their own step, wherever they stand and whatever they hold. */
   firm = false;
@@ -94,6 +96,7 @@ export class Landing<M = unknown> {
     this.asked.clear();
   }
   private post<T>(job: object): Promise<T> {
+    if (this.ended) return Promise.reject(Error(STOPPED));
     if (!this.worker) {
       const worker = this.worker = this.make();
       worker.onerror = worker.onmessageerror = () => this.fail("The change couldn't be worked out.");
@@ -117,7 +120,13 @@ export class Landing<M = unknown> {
     return answer;
   }
   /** Whether a layout may stand: words when not. */
-  async check(next: Studio): Promise<string | undefined> { return (await this.ask<{ why?: string }>(next, true)).why; }
+  async check(next: Studio): Promise<string | undefined> {
+    try { return (await this.ask<{ why?: string }>(next, true)).why; }
+    catch (error) {
+      if (this.ended) return STOPPED;
+      throw error;
+    }
+  }
 
   private note(part: string, ms: number) {
     const f = this.figures.get(part);
@@ -208,6 +217,7 @@ export class Landing<M = unknown> {
             // The site has already made its one history entry by the first yield.
             if (a.scene) {
               while (!install.next().done) await stage.flush();
+              if (branch && !firm) this.rehearsed?.(r);
             } else await stage.assemble(install, () => true);
             this.show?.clear();
             await stage.flush();

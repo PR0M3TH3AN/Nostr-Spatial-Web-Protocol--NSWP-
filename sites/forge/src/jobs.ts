@@ -60,7 +60,7 @@ export class MeshJobs {
   private readonly owes: number[] = [];
   /** Of each job, which worker makes which piece: also after the job failed, while the others are still at theirs. */
   private readonly makers = new Map<number, Map<string, number>>();
-  private readonly filling = new Map<number, number>();
+  private readonly filling = new Map<number, { worker: number; seen: Set<string> }>();
   /** What the next stroke is likely to touch, nearest first, on this ground. `seen`: what was asked for already, since when. */
   private next?: { recipe: Recipe; tiles: ReadonlyMap<string, Tile>; most: number };
   private seen = { recipe: undefined as Recipe | undefined, keys: new Set<string>(), since: 0 };
@@ -146,7 +146,7 @@ export class MeshJobs {
     });
   }
   private fill(n: number) {
-    if (!this.next || this.owes[n] || this.filling.size >= this.next.most || [...this.filling.values()].includes(n)) return false;
+    if (!this.next || this.owes[n] || this.filling.size >= this.next.most || [...this.filling.values()].some(f => f.worker === n)) return false;
     const { recipe, tiles } = this.next, now = performance.now();
     // The workers give everything back after five minutes of rest.
     if (this.seen.recipe !== recipe || now - this.seen.since > 240000) this.seen = { recipe, keys: new Set(), since: now };
@@ -154,7 +154,7 @@ export class MeshJobs {
       if (this.seen.keys.has(key) || !meshParts(new Set([key]), this.workers.length, tiles)[n]!.length) continue;
       this.seen.keys.add(key);
       const job = ++this.jobs, worker = this.workers[n]!;
-      this.filling.set(job, n);
+      this.filling.set(job, { worker: n, seen: this.seen.keys });
       try {
         worker.postMessage({ job, ahead: true, keys: [key], patches: { [key]: tile }, ...this.told(worker, recipe, job) } satisfies MeshJob);
       } catch (e) { this.stop(String(e)); }
@@ -175,8 +175,8 @@ export class MeshJobs {
 
   // A drag replaces only its tip. Pin the immutable base, so the next
   // pointer move does not clone the entire stroke history into each worker.
-  preview(base: Recipe, tip: Stroke, keys: string[], tiles?: ReadonlyMap<string, Tile>) {
-    return this.dispatch(base, keys, { preview: true, tip, tiles });
+  preview(base: Recipe, tip: Stroke, keys: string[], tiles?: ReadonlyMap<string, Tile>, checkpoint?: number) {
+    return this.dispatch(base, keys, { preview: true, tip, tiles, checkpoint });
   }
 
   /**
@@ -187,7 +187,9 @@ export class MeshJobs {
    */
   async shore(recipe: Recipe, columns: number[], known = false): Promise<ShoreGround | undefined> {
     if (!columns.length) return known ? { columns: new Int32Array(0), tops: new Float32Array(0), hollow: new Uint8Array(0) } : undefined;
-    const size = Math.min(128, Math.max(8, Math.ceil(columns.length / Math.max(1, this.workers.length)))), shores: Record<string, number[]> = {};
+    // Each column costs 64 vertical searches. A tunnel often touches just 8–12
+    // columns, enough to keep the existing workers busy even on a small stroke.
+    const size = columns.length <= 5 ? columns.length : Math.min(128, Math.ceil(columns.length / Math.max(1, this.workers.length))), shores: Record<string, number[]> = {};
     for (let i = 0; i < columns.length; i += size) shores["shore" + i] = columns.slice(i, i + size);
     const parts = (await this.dispatch(recipe, Object.keys(shores), { shores })).map((a) => a.shore!);
     if (parts.length === 1) return parts[0];
@@ -209,8 +211,8 @@ export class MeshJobs {
     return out;
   }
 
-  run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>): Promise<MeshAnswer[]> {
-    return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles });
+  run(recipe: Recipe, keys: string[], digest = false,transport?:Stroke,repaint?: (key:string)=>PaintInput,preview=false,tiles?:ReadonlyMap<string,Tile>,volumeCommit=false): Promise<MeshAnswer[]> {
+    return this.dispatch(recipe, keys, { digest, transport, repaint, preview, tiles, volumeCommit });
   }
 
   /** The ground a question is about: whole the first time a worker hears of it, by its number afterwards. */
@@ -221,8 +223,8 @@ export class MeshJobs {
   }
 
   private dispatch(recipe: Recipe, keys: string[], options: {
-    prepare?: StrokeRequest; tip?: Stroke; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
-    preview?: boolean; tiles?: ReadonlyMap<string, Tile>; shores?: Record<string, number[]>; places?: Record<string, number[]>;
+    prepare?: StrokeRequest; tip?: Stroke; checkpoint?: number; digest?: boolean; transport?: Stroke; repaint?: (key: string) => PaintInput;
+    volumeCommit?: boolean; preview?: boolean; tiles?: ReadonlyMap<string, Tile>; shores?: Record<string, number[]>; places?: Record<string, number[]>;
   }): Promise<MeshAnswer[]> {
     const { prepare, tip, digest, transport, repaint, preview, tiles, shores, places } = options, exact = shores ?? places;
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
@@ -247,8 +249,8 @@ export class MeshJobs {
           // The worker keeps the ground of a question that may come again. Any other one makes it forget which it had.
           const about=tiles || tip || exact ? this.told(worker,recipe,job,repaint?[]:recipe.edits,studio) :
             {revision:undefined,recipe:{...recipe,edits:repaint?[]:recipe.edits,studio}};
-          worker.postMessage({job,...(this.visit()?{visit:true as const}:{}),patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),places:places && Object.fromEntries(p.map(key=>[key,places[key]!])),prepare,tip,...about,
-            keys:p,digest,transport,repaint:inputs,preview} satisfies MeshJob);
+          worker.postMessage({job,...(this.visit()?{visit:true as const}:{}),patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),places:places && Object.fromEntries(p.map(key=>[key,places[key]!])),prepare,tip,checkpoint:options.checkpoint,...about,
+            keys:p,digest,transport,repaint:inputs,preview,volumeCommit:options.volumeCommit} satisfies MeshJob);
           if(!prepare && about.revision===undefined)this.residents.delete(worker);
         });
       } catch (e) {
@@ -261,8 +263,9 @@ export class MeshJobs {
     const ahead = this.filling.get(a.job);
     if (ahead !== undefined) {
       this.filling.delete(a.job);
+      if (a.interrupted) ahead.seen.delete(a.key);
       // The nearest piece still missing may be another worker's.
-      for (let i = 0; i < this.workers.length; i++) this.goOn((ahead + 1 + i) % this.workers.length);
+      for (let i = 0; i < this.workers.length; i++) this.goOn((ahead.worker + 1 + i) % this.workers.length);
       return;
     }
     const by = this.makers.get(a.job), n = by?.get(a.key);

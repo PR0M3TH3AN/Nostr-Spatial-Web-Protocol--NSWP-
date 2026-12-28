@@ -2,6 +2,10 @@
 
 ## Next
 
+- **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
+
+- **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
+- **Rain that knows about roofs.** In a world with rain the ground gets wet and shows rings where drops land. It stays dry under a roof, and from indoors you see the rain through the windows.
 - **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
 - **Studio** has compact axis selectors, draggable numbers and sliders. Open Tidekeeper or import a supported painted GLB, select a part, adjust it, paint, undo and download your copy.
 
@@ -9,6 +13,8 @@
 
 - **Forge selection handles.** Drag an axis to move, the ring to turn, or the cube to resize on desktop and in VR. The controls follow the selection and show a measurement during the drag. One Undo reverses a completed gesture. Individual tree poses remain a preview feature.
 - **Sculpt the face you point at.** Smooth follows a cave wall around to the ceiling. Raise builds out from the face, Lower cuts into it and Level starts from the first contact. Use Dig to cut through rock. Worlds that use these surface patches require format 31.
+
+- **Comments to an agent say why they wait.** When a comment was refused because many came at once, the Forge says to try again in a minute, instead of saying that your computer can't take it. When Claude has used up its allowance, or gets the comment only once you open the chat, it says that too.
 
 - **New rooms to try.** Under **My Worlds → Performance tests** a row opens our next rooms, furniture and Studio models on a page of their own. Nothing you try there touches your worlds.
 - **A local campsite rehearsal for the Forge builder.** A script finds rocks, seats, fire and smoke, clears the grass and sets the light at dusk. One Undo restores the drawing. This preview stays off in ordinary visits and leaves invitations closed.

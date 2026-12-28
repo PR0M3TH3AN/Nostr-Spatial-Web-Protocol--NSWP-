@@ -12,7 +12,7 @@ import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
-import { BrushCache, fieldReader, forgetLifts, parseKey, previewBasin, sculptedBasin } from "./field.js";
+import { type ChunkKey, BrushCache, fieldReader, forgetLifts, parseKey, previewBasin, sculptedBasin } from "./field.js";
 import { KeptHeights } from "./kept-heights.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
@@ -30,6 +30,10 @@ export interface MeshJob {
   /** Nobody draws yet: works out what the strokes made of these pieces, in small parts, for whoever begins there next. */
   ahead?: true;
   tip?: Stroke;
+  /** Number of edits already displayed when a preview overtakes a commit. */
+  checkpoint?: number;
+  /** An edit to solid ground is finishing, as distinct from a load or LOD update. */
+  volumeCommit?: boolean;
   repaint?:Record<string,PaintInput>;
   /** The columns of the shore to read the exact ground of, for each key. */
   shores?: Record<string,number[]>;
@@ -49,6 +53,7 @@ export interface MeshJob {
 export interface MeshAnswer {
   job: number;
   key: string;
+  interrupted?: boolean;
   /** Null where the chunk holds no surface. */
   mesh: Levels & { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; } | null;
   prepared?: PreparedStroke;
@@ -78,9 +83,12 @@ const heights = () => { later(); return surfaces; };
 let visit = false;
 const beds = new BasinCache();
 
-// What the hand waits for goes first. Everything else takes turns with it: finished ground piece by piece, and pieces that are
-// made ahead a few milliseconds at a time.
+// Surface previews can slip between pieces. A tunnel preview can itself convert dozens
+// of pieces to solid ground, so it waits behind already submitted work. Idle preparation
+// stops at the next slice when a real request arrives.
 const PART = 4;
+const largeVolume = (stroke: Stroke | undefined, count: number) =>
+  stroke !== undefined && !stroke.profile && count > 4;
 const waiting: (() => void)[] = [];
 let port: MessagePort | undefined;
 /** Lets the messages in that came meanwhile. */
@@ -92,9 +100,9 @@ function pause() {
   }
   return new Promise<void>((go) => { waiting.push(go); port!.postMessage(0); });
 }
-/** The end of the last job that isn't a preview: those stay in their order. */
+/** End of the last ordered batch on this worker. */
 let turn = Promise.resolve();
-/** How often everything kept was given back. */
+/** Interrupt speculative work without discarding completed cache entries. */
 let given = 0;
 async function fill(recipe: Recipe, key: string, tile?: Tile) {
   const c = tile ? { cx: tile.x / tile.span, cy: tile.cy, cz: tile.z / tile.span } : parseKey(key), was = given;
@@ -102,7 +110,7 @@ async function fill(recipe: Recipe, key: string, tile?: Tile) {
   while (parts) {
     for (const end = performance.now() + PART; performance.now() < end;) if (parts.next().done) return;
     await pause();
-    if (visit || given !== was) return;
+    if (visit || given !== was) return true;
   }
 }
 
@@ -110,11 +118,11 @@ type Field = ReturnType<BrushCache["prepare"]>;
 // Profile-only patches need no 3D chunk index or replay checkpoints.
 // Keep this lazy even across revision reuse. A later zoom can request
 // exact chunks from the same immutable recipe.
-function deferredField(recipe:Recipe):Field {
+function deferredField(recipe:Recipe, checkpoint?:number, batch?: ChunkKey[]):Field {
   let read:Field|undefined;
   return c=>{
     if(!read){
-      read=fields.prepare(recipe,!visit);
+      read=fields.prepare(recipe,!visit,checkpoint,batch);
       later();
     }
     return read(c);
@@ -126,6 +134,7 @@ const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => voi
 
 scope.onmessage = async (e) => {
   if (e.data.forget) { clearTimeout(rest); forget(); return; }
+  if (!e.data.ahead) given++;
   visit = !!e.data.visit;
   if (visit) surfaces.forget();
   const { job, revision, keys, digest } = e.data;
@@ -155,12 +164,23 @@ scope.onmessage = async (e) => {
   if (e.data.ahead) {
     later();
     for (const key of keys) {
-      if (!visit) await fill(base, key, e.data.patches?.[key]).catch(() => {});
-      scope.postMessage({ job, key, mesh: null, fieldMs: 0, meshMs: 0, digest: null } satisfies MeshAnswer, []);
+      const interrupted = !visit && await fill(base, key, e.data.patches?.[key]).catch(() => false) === true;
+      scope.postMessage({ job, key, interrupted, mesh: null, fieldMs: 0, meshMs: 0, digest: null } satisfies MeshAnswer, []);
     }
     return;
   }
-  const field = e.data.tip ? deferredField(recipe) : cached, mine = resident;
+  const batch = largeVolume(e.data.tip, keys.length) ? keys.flatMap(key => {
+    const t = e.data.patches?.[key];
+    if (!t) return [parseKey(key)];
+    return !t.surface && t.span*1000/32 === recipe.grid.cellMm ? [{cx:t.x/t.span,cy:t.cy,cz:t.z/t.span}] : [];
+  }) : undefined;
+  const field = e.data.tip ? deferredField(recipe,e.data.checkpoint,batch) : cached, mine = resident;
+  let done = () => {};
+  if (!e.data.preview || largeVolume(e.data.tip, keys.length)) {
+    const before = turn;
+    turn = new Promise((go) => { done = go; });
+    await before;
+  }
   // Without these pages the first patch cuts every stream instead: slower, the same ground.
   let slow: string | undefined;
   if (e.data.tip && e.data.preview && e.data.patches) try {
@@ -168,15 +188,12 @@ scope.onmessage = async (e) => {
   } catch (err) {
     slow = String((err as Error)?.message ?? err).slice(0, 200) || "Worker error";
   }
-  let done = () => {};
-  if (!e.data.preview) {
-    const before = turn;
-    turn = new Promise((go) => { done = go; });
-    await before;
-  }
+  // A large tunnel preview queues behind these blocks anyway. Posting a
+  // separate message for each block only delays the next completed cut.
+  const yieldBetween = groundAhead.open && !e.data.preview && !e.data.volumeCommit;
   let first = true;
   for (const key of keys) {
-    if (groundAhead.open && !e.data.preview && !first) await pause();
+    if (yieldBetween && !first) await pause();
     first = false;
     try {
       const shore=e.data.shores?.[key], places=e.data.places?.[key];

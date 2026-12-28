@@ -17,6 +17,7 @@ type Host = {
 export function furnitureGallery(host: Host) {
   let current: Display | undefined;
   let generation = 0, busy = false, disposed = false;
+  let closing = false;
   const section = host.section ?? "my-worlds";
   const active = () => busy || !!current;
 
@@ -29,7 +30,13 @@ export function furnitureGallery(host: Host) {
       const { exhibit } = await import("./store-tour-view.js");
       if (ticket !== generation) return;
       const next = exhibit(id);
-      current?.dispose();
+      // Three fires removal events synchronously. A listener can unload
+      // the stop while the old exhibit is being detached.
+      release();
+      if (ticket !== generation) {
+        next.dispose();
+        return;
+      }
       current = next;
       host.anchor.add(next.group);
     } catch {
@@ -42,18 +49,28 @@ export function furnitureGallery(host: Host) {
     }
   }
 
+  function release() {
+    const previous = current;
+    current = undefined;
+    previous?.dispose();
+  }
+
   function close() {
+    // Controls.run queues act() on a microtask. Drop a press already queued
+    // when leaving the stop, even before open() has issued its first ticket.
+    closing = true;
+    queueMicrotask(() => { closing = false; });
     if (!active()) return;
     generation++;
     busy = false;
-    current?.dispose();
-    current = undefined;
+    release();
     host.refresh();
   }
 
   const action: UiAction = {
     id: "tour-furniture", label: "Furniture gallery", detail: "Pub, cabin, bunker and village",
-    section, careful: false, hidden: () => disposed || active(), act: () => open(),
+    section, careful: false, hidden: () => disposed || active(),
+    act: () => { if (!closing && !active()) return open(); },
   };
   const controls: UiAction[] = [
     { id: "piece", kind: "line", label: () => busy ? "Opening…" : current?.caption ?? "", act() {} },

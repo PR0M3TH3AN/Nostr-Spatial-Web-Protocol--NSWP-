@@ -1,4 +1,4 @@
-// node --import tsx figure-review/verify.ts
+// node --import tsx sites/forge/review/figures/verify.ts
 import assert from "node:assert/strict";
 import {
   MeshDesk,
@@ -16,11 +16,11 @@ import {
   triangles,
   type Command,
   type Mesh,
-} from "../sites/forge/src/mesh/index.js";
-import { reduce } from "../sites/forge/src/mesh/reduce.js";
-import { chair, hand } from "../sites/forge/src/mesh/studies.js";
-import { chair as storeChair } from "../sites/forge/src/furniture-models.js";
-import type { Model } from "../sites/forge/src/studio-model.js";
+} from "../../src/mesh/index.js";
+import { reduce } from "../../src/mesh/reduce.js";
+import { chair, hand } from "../../src/mesh/studies.js";
+import { chair as storeChair } from "../../src/furniture-models.js";
+import type { Model } from "../../src/studio-model.js";
 
 const box: Command = ["box", [0, 0, 0], [100, 100, 100]];
 const top: Command = ["select", { facing: [0, 1, 0] }];
@@ -292,8 +292,8 @@ for (const study of [hand, chair]) {
   assert.deepEqual(evaluate(d.state), result);
 }
 const { readFileSync } = await import("node:fs");
-const examples = [...readFileSync("API.md", "utf8").matchAll(/```json\n([\s\S]*?)\n```/g)];
-assert.equal(examples.length, 3);
+const examples = [...readFileSync("sites/forge/review/figures/API.md", "utf8").matchAll(/```json\n([\s\S]*?)\n```/g)];
+assert.equal(examples.length, 6);
 for (const example of examples) {
   const d = build(...JSON.parse(example[1]));
   closed(evaluate(d.state));

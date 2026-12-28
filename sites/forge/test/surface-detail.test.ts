@@ -122,7 +122,7 @@ it("cancels preparation, ignores a stale reply, recovers from failure and sheds 
 });
 
 function program(m:T.Material) {
-  const shader={...T.ShaderLib.lambert,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+  const shader={...T.ShaderLib.lambert,uniforms:{},defines:m.defines} as T.WebGLProgramParametersWithUniforms;
   m.onBeforeCompile(shader,{} as T.WebGLRenderer);
   return {key:m.customProgramCacheKey(),v:shader.vertexShader,f:shader.fragmentShader};
 }
@@ -154,6 +154,9 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   const {Blockout}=await import("../src/blockout.js");
   const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
   const {boxes,ground,wornGrid}=b as unknown as {boxes:T.Mesh<T.BoxGeometry,T.Material>,ground:T.Material,wornGrid:T.Material};
+  // With all that a wall can carry: the light in rooms and the probe view too.
+  b.coatings.shade.rooms.enabled=b.coatings.shade.probes.asked=true;
+  b.coatings.shade.programs.touch();
   const mats=[boxes.material,b.sketches.mesh.material as T.Material];
   const fine=b.coatings.fine!;
   const paint={finishes:{gray:{pattern:"wood" as const}}};
@@ -629,6 +632,50 @@ it("uses one filtered thickness curve for wax, skin and leaves after direct ligh
   }
 });
 
+it("waits for play to be ready and spends recovery time only on main stereo pictures",async()=>{
+  const {FineWalls}=await import("../src/surface-detail.js");
+  const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
+  let pressure=0,ready=true,now=1;
+  vi.spyOn(performance,"now").mockImplementation(()=>now);
+  fine.register(material);
+  fine.automatic(()=>ready,()=>pressure);
+  let frame=0;
+  const draw=(gap:number,main=true)=>{
+    now+=gap;
+    const renderer={info:{render:{frame:++frame}},xr:{isPresenting:true},
+      getRenderTarget:()=>({isXRRenderTarget:main})};
+    (material.onBeforeRender as Function)(renderer);
+    return fine.uniforms.fineRange.value.y;
+  };
+  draw(13);
+  jobs[0].onmessage!({data:new Uint8Array(4*4*256*256)});
+  pressure=1;
+  expect(draw(13)).toBe(0);
+  pressure=.65;
+  draw(13);
+  expect(fine.on).toBe(false);
+  ready=false;
+  pressure=0;
+  expect(draw(1200)).toBe(0);
+  ready=true;
+  draw(13,false);
+  expect(fine.on).toBe(false);
+  expect(draw(13)).toBe(0);
+  expect(fine.on).toBe(true);
+  expect(draw(1000)).toBeCloseTo(40/800);
+  expect(draw(13,false)).toBeCloseTo(40/800);
+  pressure=1;
+  expect(draw(13)).toBe(0);
+  pressure=0;
+  draw(13);
+  expect(draw(13)).toBeCloseTo(13/800);
+  for(let i=0;i<62;i++)draw(13);
+  expect(fine.uniforms.fineRange.value.toArray()).toEqual([2.6,1]);
+  expect(jobs).toHaveLength(1);
+  fine.uniforms.fineSheet.value!.dispose();
+  material.dispose();
+});
+
 it("sheds detail in a slow stereo editor, then reuses the sheet when it recovers",async()=>{
   const {FineWalls}=await import("../src/surface-detail.js");
   const jobs=setup(),fine=new FineWalls(),material=new T.MeshLambertMaterial();
@@ -650,7 +697,16 @@ it("sheds detail in a slow stereo editor, then reuses the sheet when it recovers
   for(let i=0;i<95;i++)draw(33);
   expect(fine.on).toBe(false);
   expect(fine.uniforms.fineRange.value.y).toBe(0);
-  for(let i=0;i<550;i++)draw(13);
+  // At half a metre plaster, timber and stone all get the full range.y
+  // multiplier. Include the switch back to the cached shader in the bound.
+  let previous=0,largest=0;
+  for(let i=0;i<550;i++){
+    draw(13);
+    const gain=fine.on ? fine.uniforms.fineRange.value.y : 0;
+    largest=Math.max(largest,gain-previous);
+    previous=gain;
+  }
+  expect(largest).toBeLessThanOrEqual(13/800+1e-9);
   expect(fine.on).toBe(true);
   expect(fine.uniforms.fineRange.value.toArray()).toEqual([2.6,1]);
   expect(jobs).toHaveLength(1);

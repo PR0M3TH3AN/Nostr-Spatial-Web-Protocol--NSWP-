@@ -5,10 +5,14 @@ import type { Study } from "./mesh-bench-studies.js";
 import { displacement, mode, stroke, type Tool } from "./mesh-hands.js";
 
 type Work = { job: Job; done: (reply: Reply) => void };
-type Drag = { start: Probe; now: Probe; previous?: Mark; mark?: Mark; released: boolean };
+type Drag = {
+  start: Probe; now: Probe; previous?: Mark; mark?: Mark; released: boolean;
+  tool: Tool; mirror: boolean; radius: number;
+};
 type Book = { steps: Command[][]; next: Command[][]; undo: number };
 export type Port = {
   send: (id: number, job: Job) => void;
+  releaseInput?: () => void;
   show: (picture: Picture, preview: boolean) => void;
   highlight: (mark?: Mark) => void;
   guide?: (delta: V) => void;
@@ -30,6 +34,7 @@ export class HandDriver {
   private serial = 0;
   private pending?: Work;
   private queued?: Work;
+  private nextStudy?: Study;
   private drag?: Drag;
   private lastDelta?: V;
   private adjusting = false;
@@ -58,9 +63,10 @@ export class HandDriver {
     this.pending = undefined;
     if (result) work.done(result);
     else if (work.job[0] !== "preview") {
-      if (work.job[0] !== "pick" || !this.busy) {
+      if (work.job[0] !== "pick" || (!this.busy && !this.queued)) {
         this.busy = false;
-        this.cancel();
+        this.nextStudy = undefined;
+        this.restore();
         this.error = error || "Try a smaller change.";
         this.port.changed();
       }
@@ -70,13 +76,19 @@ export class HandDriver {
       this.queued = undefined;
       this.enqueue(job, done);
     }
+    if (this.nextStudy && !this.busy && !this.drag?.released) {
+      const name = this.nextStudy;
+      this.nextStudy = undefined;
+      this.open(name);
+    }
   }
 
   // Rebuild the accepted steps in a replacement worker after losing one.
   lost() {
     this.pending = this.queued = undefined;
+    this.nextStudy = undefined;
     this.busy = false;
-    this.cancel();
+    this.restore();
     this.offline = true;
     this.error = "Interrupted. Choose the model again to resume.";
     this.port.changed();
@@ -100,7 +112,13 @@ export class HandDriver {
   }
 
   open(name: Study) {
-    if (this.busy) return;
+    // A released drag already belongs to this study, even if the worker
+    // hasn't picked its start yet. Keep only the latest requested switch.
+    if (this.busy || this.drag?.released) {
+      this.nextStudy = name;
+      return;
+    }
+    this.port.releaseInput?.();
     this.cancel();
     const book = this.books.get(name) ?? { steps: [], next: [], undo: 0 };
     this.change(["open", name, book.steps], picture => {
@@ -114,7 +132,7 @@ export class HandDriver {
   }
 
   history(redo = false) {
-    if (!this.ready || !this.name || !(redo ? this.canRedo : this.canUndo)) return;
+    if (!this.ready || this.holding || !this.name || !(redo ? this.canRedo : this.canUndo)) return;
     this.cancel();
     const book = this.books.get(this.name)!;
     // Re-running a step also works after a model switch or worker restart.
@@ -151,11 +169,12 @@ export class HandDriver {
     this.epoch++;
     this.lastDelta = undefined;
     this.queued = undefined;
-    const drag: Drag = this.drag = { start: p, now: p, previous: this.selected, released: false };
+    const drag: Drag = this.drag = { start: p, now: p, previous: this.selected, released: false,
+      tool: this.tool, mirror: this.mirror, radius: this.radius };
     this.enqueue(["pick", mode(this.tool), [p]], reply => {
       if (drag !== this.drag) return;
       if (!("mark" in reply) || !reply.mark) {
-        this.cancel();
+        this.restore();
         return;
       }
       drag.mark = this.selected = reply.mark;
@@ -168,7 +187,7 @@ export class HandDriver {
     const drag = this.drag;
     if (!drag || drag.released) return;
     drag.now = now;
-    if (drag.mark && this.tool !== "cut") this.sample(drag);
+    if (drag.mark && drag.tool !== "cut") this.sample(drag);
   }
 
   release() {
@@ -182,7 +201,7 @@ export class HandDriver {
     let delta = displacement(drag.start, drag.now, mark);
     // A head-on desktop drag lies in the face itself. Give it depth so a
     // pull towards the eye makes walls instead of flattening them.
-    if (this.tool === "extrude" && !drag.start.tip &&
+    if (drag.tool === "extrude" && !drag.start.tip &&
         Math.abs(mark.normal.reduce((n, v, i) => n + v * drag.start.direction[i], 0)) > .95) {
       const length = Math.hypot(...delta);
       delta = mark.normal.map(v => v * length) as V;
@@ -190,7 +209,7 @@ export class HandDriver {
     if (!drag.released && this.lastDelta?.every((v, i) => Math.abs(v - delta[i]) < .05)) return;
     this.lastDelta = delta;
     if (!drag.released) this.port.guide?.(delta);
-    const commands = stroke(this.tool, mark, delta, this.radius, this.mirror);
+    const commands = stroke(drag.tool, mark, delta, drag.radius, drag.mirror);
     if (!commands.length) {
       this.epoch++;
       this.queued = undefined;
@@ -228,7 +247,11 @@ export class HandDriver {
   }
 
   cancel() {
-    if (this.busy) return;
+    if (this.busy || this.drag?.released) return;
+    this.restore();
+  }
+
+  private restore() {
     this.epoch++;
     this.adjusting = false;
     if (this.drag) this.selected = this.drag.previous;

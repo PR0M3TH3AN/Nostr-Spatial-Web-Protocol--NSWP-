@@ -458,6 +458,7 @@ export class Workshop {
           mesh.material.onBeforeCompile = s.kind==="Gate"
             ? shader=>this.b.coatings.bindGate(shader,mesh.matrix)
             : shader=>this.b.coatings.shade.bind(shader,mesh.matrix);
+          this.b.coatings.shade.programs.own(mesh.material, "rooms", "probes");
           this.root.add(mesh);
         }
       } else if (s.kind === "Mask") {

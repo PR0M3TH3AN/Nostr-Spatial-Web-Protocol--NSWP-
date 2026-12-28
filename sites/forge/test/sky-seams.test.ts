@@ -2,9 +2,9 @@ import * as T from "three";
 import { expect, it } from "vitest";
 import type { WorldKit } from "../../shared/world.js";
 import { Atmosphere } from "../src/atmosphere.js";
-import type { Blockout } from "../src/blockout.js";
+import { Blockout, groundMaterial } from "../src/blockout.js";
 import { noon } from "../src/environment.js";
-import { studio } from "../src/voxel/studio.js";
+import { studio, type Studio } from "../src/voxel/studio.js";
 import { Weather } from "../src/weather.js";
 import { Wind } from "../src/wind.js";
 
@@ -83,6 +83,57 @@ it("shipped sky wraps the shadow field smoothly in both axes and keeps the water
     values.push(middle,at(.25),at(.5),at(.75));
   }
   expect(Math.max(...values)-Math.min(...values)).toBeGreaterThan(.1);
+});
+
+it("shipped sky restores fog, cloud shade and daylight after space and night, then clears the preview on load",async()=>{
+  const scene=new T.Scene(), model=new T.Group(), b=new Blockout(scene,model,groundMaterial());
+  const {atmosphere:a,weather,water}=b, eye=new T.Vector3(0,5.6,9);
+  const kit={head:eye,controls:{theme:{motion:true}}} as unknown as WorldKit;
+  const u=(scene.getObjectByName("forge-daylight") as T.Mesh<T.BufferGeometry,T.ShaderMaterial>).material.uniforms;
+  const fill=model.children.find(o=>o instanceof T.HemisphereLight)!;
+  const day={...studio(),sun:252,fill:104,azimuth:32,
+    atmosphere:{...noon,minutes:880,scale:50,pattern:80,stretch:30,clouds:52,haze:0}};
+  const fog={...day,climate:{kind:"Fog" as const,amount:45,channel:0,sound:0}};
+  const saved=structuredClone(fog);
+  // Keep the same renderer inputs across edits. Freeze time so a return trip can be compared exactly.
+  function frame(s:Studio){
+    b.apply(s);
+    a.follow(eye,32);
+    weather.update(kit,0,s.climate,b,false,0);
+    a.update(0,true,false,false,weather.fog,weather.tint,!!s.climate,b.wind.vector.value);
+    return {...a.reading(),ambient:water.ambient.toArray(),sunlight:water.sunlight.toArray(),
+      fill:fill.color.toArray(),ground:fill.groundColor.toArray(),shade:u.cloudMask?.value.y??0,
+      air:u.airLayer?.value.x??0,density:scene.fog instanceof T.FogExp2 ? scene.fog.density : 0};
+  }
+  const original=frame(day);
+  await a.setCloudShadows(true);
+  const shaded=frame(day);
+  expect(shaded.sunPower).toBeGreaterThan(0);
+  expect(shaded.sunPower).toBeLessThan(original.sunPower);
+  expect(water.sunlight.w/original.sunlight[3]!).toBeCloseTo(shaded.sunPower/original.sunPower,10);
+  const wet=frame(fog);
+  expect(wet.air).toBe(1);
+  expect(wet.density).toBeCloseTo(.117*.45);
+  expect(wet.shade).toBeGreaterThan(0);
+  expect(wet.sunPower).toBeLessThan(shaded.sunPower);
+  expect(frame({...fog,atmosphere:{...day.atmosphere,space:true}})).toMatchObject({
+    clouds:0,shade:0,air:0,density:0,sunPower:day.sun/100});
+  expect(scene.fog).toBeNull();
+  expect(weather.fog).toBe(0);
+  expect(a.cloudShadows).toBe(true);
+  expect(frame(fog)).toEqual(wet);
+  expect(frame({...fog,atmosphere:{...day.atmosphere,minutes:0}})).toMatchObject({
+    shade:0,sunPower:0,air:1,density:wet.density});
+  expect(water.sunlight.w).toBe(0);
+  expect(u.airSun.value.r).toBe(0);
+  expect(frame(fog)).toEqual(wet);
+  expect(frame(day)).toEqual(shaded);
+  frame(fog);
+  a.resetSkyPreview();
+  expect(frame(day)).toEqual(original);
+  expect(scene.fog).toBeNull();
+  expect(a.cloudShadows).toBe(false);
+  expect(fog).toEqual(saved);
 });
 
 it("joined sky wraps Banks only at the azimuth seam and keeps the whole previous sheet during a fog edit",async()=>{

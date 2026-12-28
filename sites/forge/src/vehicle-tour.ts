@@ -18,6 +18,7 @@ async function readPack(directory: URL, spec: Spec, signal: AbortSignal) {
   const response = await fetch(new URL(spec.filename, directory), {
     credentials: "omit", mode: "same-origin", redirect: "error", signal,
   });
+  signal.throwIfAborted();
   if (!response.ok || !response.body) throw Error("Van asset unavailable: " + spec.filename);
   let incoming = 0;
   const bounded = response.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, BufferSource>({
@@ -234,6 +235,7 @@ export class FieldParty07 {
   private detailRequest?: Promise<boolean>;
   private renderer?: FieldPartyOptions["renderer"];
   private abort?: AbortController;
+  private automaticDetail?: AbortController;
   private stopped = false;
   private failure?: Error;
   private current: FieldPartyLevel = "hidden";
@@ -252,8 +254,8 @@ export class FieldParty07 {
   get loading() { return !this.stopped && !!this.abort; }
   get error() { return this.failure; }
 
-  private async load(part:Part) {
-    const ctl = this.abort = new AbortController();
+  private async load(part:Part, ctl=new AbortController()) {
+    this.abort=ctl;
     const timer = setTimeout(()=>ctl.abort(),15000);
     const pack = new Baked();
     try {
@@ -277,11 +279,13 @@ export class FieldParty07 {
       if(this.seen&&!this.stopped)this.display();
     } catch (e) {
       pack.dispose();
-      if (!this.stopped) this.failure = e instanceof Error ? e : Error(String(e));
+      // A cancelled load may finish after a fresh approach has started.
+      if (!this.stopped && this.abort===ctl) this.failure = e instanceof Error ? e : Error(String(e));
     } finally {
       clearTimeout(timer);
       ctl.abort();
-      this.abort=undefined;
+      if(this.abort===ctl)this.abort=undefined;
+      if(this.automaticDetail===ctl)this.automaticDetail=undefined;
     }
   }
 
@@ -291,9 +295,15 @@ export class FieldParty07 {
     if (this.stopped) return Promise.resolve(false);
     const far=this.distantRequest??=this.load("far").then(()=>!!this.far);
     if (part==="far") return far;
-    return this.detailRequest??=far.then(async ready=>{
-      if (!ready||this.stopped) return false;
-      await this.load("near");
+    // An explicit prewarm owns the request even if the head moves away.
+    this.automaticDetail=undefined;
+    return this.detailRequest??=this.startDetail(far, new AbortController());
+  }
+
+  private startDetail(far:Promise<boolean>, ctl:AbortController) {
+    return far.then(async ready=>{
+      if (!ready||this.stopped||ctl.signal.aborted) return false;
+      await this.load("near",ctl);
       return !!this.near;
     });
   }
@@ -308,8 +318,21 @@ export class FieldParty07 {
     const {x,y,z}=this.eye;
     const distance=Math.hypot(x,y-1.16,z);
     if (!this.failure&&!this.stopped) {
-      if (distance<22&&!this.detailRequest) void this.preload();
-      else if (distance<72&&!this.distantRequest) void this.preload("far");
+      // The far pack calls display again when it arrives. Only then use
+      // the latest eye to decide whether the detail download is needed.
+      if (distance<72&&!this.distantRequest) void this.preload("far");
+      if (distance<22&&this.far&&!this.detailRequest) {
+        this.automaticDetail=new AbortController();
+        this.detailRequest=this.startDetail(this.distantRequest!,this.automaticDetail);
+      } else if (distance>33&&this.automaticDetail&&!this.near) {
+        // Keep the far pack. Cancel speculative work on the way to the
+        // billboard, leaving a wide gap from the 22 m approach threshold.
+        const ctl=this.automaticDetail;
+        this.automaticDetail=undefined;
+        this.detailRequest=undefined;
+        if(this.abort===ctl)this.abort=undefined;
+        ctl.abort();
+      }
     }
     if(!this.far)return;
     const last=this.current;

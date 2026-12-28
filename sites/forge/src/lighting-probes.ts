@@ -3,6 +3,7 @@ import type { Blockout } from "./blockout.js";
 import type { EditorPreview } from "./editor-preview.js";
 import { viewCentre } from "./editor-eye.js";
 import { original } from "./catalog.js";
+import { carries } from "./light-programs.js";
 import { W,H,SITES,probeAt,spacing,type Solve,type Grid,type RGB } from "./probe-grid.js";
 import type { solve } from "./probe-solve.js";
 declare const __lightVersion:string;
@@ -85,6 +86,8 @@ function sameScene(a:Solve,b:Solve) {
 }
 
 export class LightingProbes {
+  /** Whether somebody looks at the probe view: only then do the walls carry it. */
+  asked=false;
   readonly mode={value:0};
   readonly origin={value:new T.Vector4(0,0,0,1)};
   readonly texture={value:null as T.Data3DTexture|null};
@@ -117,7 +120,9 @@ export class LightingProbes {
   // The plain grid has no coat, contact field or indoor dimming.
   // Preserve its existing lighting exactly with the preview disabled.
   bindGrid(shader:T.WebGLProgramParametersWithUniforms) {
+    // Handed over with either program (Shade.hand).
     this.bind(shader);
+    if(!carries(shader,"probes"))return;
     shader.vertexShader="varying vec3 roomP;\n"+shader.vertexShader.replace(
       "#include <begin_vertex>","#include <begin_vertex>\nroomP=position;");
     shader.fragmentShader=probeUniforms+"varying vec3 roomP;\n"+shader.fragmentShader.replace(
@@ -267,7 +272,8 @@ export class LightingProbes {
 
   render(p:EditorPreview,b:Blockout,group:T.Group,camera:T.Camera,playing:boolean,studio:boolean,focus?:{x:number;z:number},meshes=0){
     const view=p.lighting;
-    if(view==="off" || p.mode!=="game" || studio || !group.visible){
+    this.asked=!(view==="off" || p.mode!=="game" || studio || !group.visible);
+    if(!this.asked){
       if(this.revision||this.failed)this.release();
       return;
     }

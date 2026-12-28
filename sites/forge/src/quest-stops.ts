@@ -67,6 +67,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           forge.blockout.placeLit = rooms.place.show("built");
         }
         rooms.enabled = rooms.bounce = true;
+        forge.blockout.primeRoomDepth();
         // A moving cubemap can re-render the whole room. Let the visitor
         // choose live reflections from Travel without disabling daylight.
         rooms.reflections = false;

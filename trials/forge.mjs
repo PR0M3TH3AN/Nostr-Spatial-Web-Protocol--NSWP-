@@ -3472,6 +3472,9 @@ async function worldTrials() {
         await frames(12);
         await run("fg-tab-studio");
       }else await page.getByRole("button",{name:"Studio",exact:true}).click();
+      // The workbench is loaded at the first opening. Until then the panel says "Opening Studio…".
+      if(!await h.until(()=>ev(()=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id==="fg-studio-save")))))throw Error("Studio didn't open");
+      await frames(6);
       const save=async()=>{
         await run("fg-studio-save");
         return ev(()=>JSON.parse(localStorage.getItem("forge/studio/lantern/1")).parts);

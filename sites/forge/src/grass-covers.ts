@@ -37,15 +37,16 @@ export class GrassCovers {
   private stroke?:Stroke;
   private queue:{stroke:Stroke; work:Generator<void>}[]=[];
   private last?: [number,number];
-  private dirty = false;
+  private readonly dirty=new Set<Cover>();
   private season?:number;
   private revision=-1;
+  private fitting?:Generator<void>;
   private drawing?:CoverDrawing;
   private stereo=false;
   constructor(private readonly forge:Forge,private readonly changed?:(full:boolean)=>void) {}
   get size(){return this.roots.size;}
   get painting(){return !!this.stroke;}
-  get busy(){return !!this.queue.length || this.dirty;}
+  get busy(){return !!this.fitting || !!this.queue.length || !!this.dirty.size;}
   get readyDesigns(){return this.drawing?.count??0;}
   get canUndo(){return !!this.undoStack.length;}
   choose(key:Cover) {
@@ -70,7 +71,7 @@ export class GrassCovers {
     // Show a small dab immediately. Larger sweeps finish in order over
     // later frames, including when the pointer has already been released.
     const work=this.dab(stroke,key,x,z,r,this.height,this.thickness,this.dryness);
-    if(this.queue.length || !work.next().done)this.queue.push({stroke,work});
+    if(this.fitting || this.queue.length || !work.next().done)this.queue.push({stroke,work});
   }
   private *dab(stroke:Stroke,key:Cover,x:number,z:number,r:number,high:number,thick:number,dryness:number) {
     const b=this.forge.blockout,cover=covers[key], chance=cover.density*thick/100;
@@ -101,7 +102,8 @@ export class GrassCovers {
         const bloom=key==="reeds"?random(i,j,509)<.56:flowersHere(i,j);
         this.roots.set(id,{kind:key,x:u,z:v,lift:y,height,dry,turn:Math.PI*2*random(i,j,769),
           variation:random(i,j,1087),bloom:Number(bloom)});
-        this.dirty=true;
+        this.dirty.add(key);
+        if(prior)this.dirty.add(prior.kind);
       }
     }
   }
@@ -116,12 +118,15 @@ export class GrassCovers {
   private restore(stroke:Stroke) {
     this.queue=this.queue.filter(q=>q.stroke!==stroke);
     for(const [id,p] of stroke) {
+      const current=this.roots.get(id);
+      if(current)this.dirty.add(current.kind);
       if(p) {
+        this.dirty.add(p.kind);
         this.roots.set(id,p);
         this.revision=-1;
       } else this.roots.delete(id);
     }
-    this.dirty=true;
+    if(!this.size)this.fitting=undefined;
   }
   cancel() {
     if(this.stroke)this.restore(this.stroke);
@@ -135,39 +140,51 @@ export class GrassCovers {
   clear() {
     this.stroke=undefined;
     this.undoStack.length=this.queue.length=0;
+    this.fitting=undefined;
     this.roots.clear();
     this.drawing?.clear();
-    this.dirty=false;
+    this.dirty.clear();
   }
   // Follow committed sculpting and undo. A drowned plant stays in the
   // temporary stroke but is hidden until the bank returns.
-  private *refit(revision:number) {
-    const b=this.forge.blockout;
+  private *refit() {
+    const b=this.forge.blockout, moves:[Sprig,number][]=[];
     let n=0;
     for(const p of this.roots.values()) {
       if(++n%32===0)yield;
-      if(revision!==b.terrainRevision)return;
       const y=(b.soil??b.terrain)?.(p.x,p.z)??NaN;
       const depth=b.water.waterLevel(p.x,p.z)-y;
-      p.lift=!suitable(p.kind,depth) || b.plan?.roads.has(p.x,p.z)?NaN:y;
+      const lift=!suitable(p.kind,depth) || b.plan?.roads.has(p.x,p.z)?NaN:y;
+      // NaN means hidden. Two hidden roots need no new drawing.
+      if(!Object.is(lift,p.lift))moves.push([p,lift]);
     }
-    this.dirty=true;
+    // Publish only a complete survey. An unrelated tile can change the
+    // revision without moving a single root under this brush.
+    for(const [p,lift] of moves) {
+      p.lift=lift;
+      this.dirty.add(p.kind);
+    }
   }
   view() {
     const b=this.forge.blockout;
     if(!b.planting.grassCover) {
-      if(this.dirty || this.size || this.queue.length)this.clear();
+      if(this.busy || this.size)this.clear();
       this.selected=undefined;
       return;
     }
     if(this.size && this.revision!==b.terrainRevision) {
       this.revision=b.terrainRevision;
-      this.queue.unshift({stroke:new Map(),work:this.refit(this.revision)});
+      // New terrain supersedes unfinished samples, never queued strokes.
+      this.fitting=this.refit();
     }
-    if(this.queue.length) {
+    if(this.fitting || this.queue.length) {
       const wasFull=this.size>=limit, hadUndo=this.canUndo;
       const start=performance.now();
       do {
+        if(this.fitting) {
+          if(this.fitting.next().done)this.fitting=undefined;
+          continue;
+        }
         const {work,stroke}=this.queue[0];
         if(work.next().done) {
           this.queue.shift();
@@ -176,18 +193,19 @@ export class GrassCovers {
             if(index>=0)this.undoStack.splice(index,1);
           }
         }
-      } while(this.queue.length && performance.now()-start<.85);
+      } while((this.fitting || this.queue.length) && performance.now()-start<.85);
       const filled=!wasFull && this.size>=limit && !this.painting;
       if(filled || hadUndo!==this.canUndo)this.changed?.(filled);
     }
-    if(!this.dirty && !this.size)return;
+    if(!this.dirty.size && !this.size)return;
     const season=b.state.paint?.season??0, stereo=!!this.forge.inXR;
-    if(this.dirty || season!==this.season || stereo!==this.stereo) {
+    const all=season!==this.season || stereo!==this.stereo;
+    if(this.dirty.size || all) {
       this.season=season;
       this.stereo=stereo;
       this.drawing??=new CoverDrawing(this.forge.group,b.wind,limit);
-      this.drawing.apply(this.roots.values(),stereo,season);
-      this.dirty=false;
+      this.drawing.apply(this.roots.values(),stereo,season,all?undefined:this.dirty);
+      this.dirty.clear();
     }
   }
 }

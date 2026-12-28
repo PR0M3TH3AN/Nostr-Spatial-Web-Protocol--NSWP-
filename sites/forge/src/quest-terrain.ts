@@ -241,7 +241,7 @@ export const terrainStops: QuestStop[] = [
   },
   {
     id:"landforms", name:"Mountains and rocks", group:"Landscapes",
-    detail:"Hold the trigger and lift, or hold the mouse button and scroll. Try One rock or Show me.",
+    detail:"Hold the trigger and lift, or hold the mouse button and scroll. Undo clears the table.",
     async load() {
       const [T,{ createLandformsTour }] = await Promise.all([import("three"),import("./voxel/mountain-tour.js")]);
       const recipe = stand();
@@ -253,6 +253,8 @@ export const terrainStops: QuestStop[] = [
         mount(forge,recipe,table.root,2.35,input.dispose);
         kit.controls.add({id:"fg-tour-lift-help",section,kind:"line",label:()=>table.hint,act(){}});
         kit.controls.add(...table.actions.map(row=>({...row,section})));
+        // An untouched table is a bare tray. It shows once what a hand does here, and leaves the range standing.
+        table.demonstrate();
       }, frame(dt){ update?.(dt); } };
     }
   },

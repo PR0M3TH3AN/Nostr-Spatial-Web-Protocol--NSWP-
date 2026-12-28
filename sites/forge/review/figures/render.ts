@@ -1,4 +1,4 @@
-// Offline only. node --import tsx figure-review/render.ts chair 01
+// Offline only. node --import tsx sites/forge/review/figures/render.ts chair 01
 import { readFileSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import {
@@ -15,9 +15,9 @@ import {
   unit,
   type Mesh,
   type V,
-} from "../sites/forge/src/mesh/index.js";
-import { reduce } from "../sites/forge/src/mesh/reduce.js";
-import { chair, hand } from "../sites/forge/src/mesh/studies.js";
+} from "../../src/mesh/index.js";
+import { reduce } from "../../src/mesh/reduce.js";
+import { chair, hand } from "../../src/mesh/studies.js";
 
 function uint(n: number) {
   const b = Buffer.alloc(4);
@@ -34,7 +34,7 @@ function png(name: string, w: number, h: number, data: Buffer) {
     Buffer.concat([Buffer.from([0]), data.subarray(i * w * 3, (i + 1) * w * 3)]),
   );
   writeFileSync(
-    "figure-review/" + name + ".png",
+    "sites/forge/review/figures/" + name + ".png",
     Buffer.concat([
       Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
       chunk("IHDR", header),
@@ -133,8 +133,8 @@ function picture(mesh: Mesh, width: number, height: number, { yaw, pitch, target
     const r = color >> 16,
       g = (color >> 8) & 255,
       bl = color & 255;
-    const metal = material === "Brass";
-    for (const [i, j, k] of triangles(m, f.v)) {
+    const metal = material === "Brass" || material === "brass";
+    for (const [i, j, k] of triangles(mesh, f.v)) {
       const A = readNormal(),
         B = readNormal(),
         C = readNormal();
@@ -147,7 +147,7 @@ function picture(mesh: Mesh, width: number, height: number, { yaw, pitch, target
         x1 = Math.min(w - 1, Math.floor(Math.max(x, u, s)));
       const y0 = Math.max(0, Math.ceil(Math.min(y, v, t))),
         y1 = Math.min(h - 1, Math.floor(Math.max(y, v, t)));
-      const [ta, tb, tc] = [i, j, k].map((l) => m.tint.get(l) ?? [1, 1, 1]);
+      const [ta, tb, tc] = [i, j, k].map((l) => mesh.tint.get(l) ?? [1, 1, 1]);
 
       for (let Y = y0; Y <= y1; Y++)
         for (let X = x0; X <= x1; X++) {
@@ -167,7 +167,7 @@ function picture(mesh: Mesh, width: number, height: number, { yaw, pitch, target
           const n: V = [nx * inv, ny * inv, nz * inv];
           const keyLight = Math.max(0, dot(n, key)),
             edge = Math.max(0, dot(n, rim));
-          const light = 0.57 + 0.49 * keyLight + 0.1 * n[1] + 0.28 * edge;
+          const light = (material === "flame" ? 0.29 : 0) + 0.57 + 0.49 * keyLight + 0.1 * n[1] + 0.28 * edge;
           const spec =
             (metal ? 105 : material === "Leather" ? 20 : 12) * Math.max(0, dot(n, half)) ** (metal ? 36 : 18);
           pixels[3 * slot] = r * (I * ta[0] + J * tb[0] + K * tc[0]) * light + spec;
@@ -242,17 +242,39 @@ function sheet(name: string, m: Mesh, views: View[], cols: number, w: number, h:
 const [which = "chair", version = "01", kind = "draft"] = process.argv.slice(2);
 const isHand = which === "hand",
   desk = new MeshDesk();
-const commands = isHand ? hand() : which === "chair" ? chair() : JSON.parse(readFileSync(which, "utf8"));
+import { poses } from "./flex.js";
+import { recipe } from "../../src/figure-recipe.js";
+const study = [
+  "head",
+  "villager",
+  "dog",
+  "spider",
+  "mara",
+  "portrait",
+  "tobin",
+  "wolf",
+  "spirit",
+  "robot",
+  "child",
+].includes(which);
+const tier = Number(process.argv[5] ?? 0) as 0 | 1 | 2;
+const commands = study
+  ? recipe(which, tier)
+  : isHand
+    ? hand()
+    : which === "chair"
+      ? chair()
+      : JSON.parse(readFileSync(which, "utf8"));
 const start = performance.now();
 let full!: Mesh;
 desk.run(commands, (m) => {
   full = evaluate(m);
 });
 const build = performance.now() - start;
-const reduced = Number(process.argv[5]) ? await reduce(full, Number(process.argv[5])) : undefined;
+const reduced = !study && Number(process.argv[5]) ? await reduce(full, Number(process.argv[5])) : undefined;
 const m = reduced?.mesh ?? full;
 const display = reduced?.buffers ?? surface(m);
-const name = version + "-" + (isHand || which === "chair" ? which : "study");
+const name = version + "-" + (study || isHand || which === "chair" ? which : "study");
 const source = JSON.stringify(commands),
   result = JSON.stringify([m.points, [...m.tint], m.faces.map((f) => f && [f.v, f.color, f.material])]);
 console.log({
@@ -285,7 +307,140 @@ const view = (yaw: number, pitch: number, mode?: View["mode"]): View => ({
 const front = isHand ? view(-24, 60) : view(34, 16),
   back = isHand ? view(-32, -48) : view(-142, 10);
 const set = [front, back, isHand ? view(70, 16) : view(90, 8), isHand ? view(-64, 25) : view(0, 1)];
-if (kind === "camera") {
+if (study && kind === "walk") {
+  const { walk } = await import("./walk.js");
+  const dog = ["dog", "spider", "wolf"].includes(which),
+    w = 478,
+    h = dog ? 434 : 634;
+  const data = Buffer.alloc(w * h * 3 * 4);
+  const frames = await walk(m, which, process.argv[6]);
+  frames.forEach((out, i) => {
+    const yaw = [dog ? 55 : 35, 85, -35, -110][i];
+    const tile = picture(out, w, h, {
+      target:
+        which === "child"
+          ? [0, 568, 0]
+          : which === "robot"
+            ? [0, 622, 0]
+            : which === "spirit"
+              ? [0, 635, 0]
+              : which === "spider"
+                ? [0, 245, 0]
+                : dog
+                  ? [0, 432, -39]
+                  : [0, 871, 0],
+      yaw,
+      pitch: 5,
+      size:
+        which === "child"
+          ? 1450
+          : which === "robot"
+            ? 1660
+            : which === "spirit"
+              ? 1160
+              : which === "spider"
+                ? 1830
+                : which === "wolf"
+                  ? 1780
+                  : dog
+                    ? 1430
+                    : 2050,
+    });
+    for (let y = 0; y < h; y++)
+      tile.copy(data, 3 * ((Math.floor(i / 2) * h + y) * 2 * w + (i % 2) * w), y * w * 3, (y + 1) * w * 3);
+  });
+  png(name, w * 2, h * 2, data);
+} else if (study && kind === "flex") {
+  const dog = ["dog", "spider", "wolf"].includes(which),
+    w = 351,
+    h = 320;
+  const data = Buffer.alloc(w * h * 3 * 4 * 6);
+  const results = [];
+  for (const { out, origin, result, size } of poses(m, dog).tests()) {
+    const i = results.length;
+    results.push(result);
+    const target: V = [...origin];
+    if (result.label === "jaw") target[2] += 55;
+    if (result.label === "neck") target[1] += dog ? 67 : 92;
+    const yaw = result.label === "shoulder" && !dog ? 12 : result.label === "neck" ? 32 : 78;
+    const tile = picture(out, w, h, { target, yaw, pitch: 3, size });
+    for (let y = 0; y < h; y++)
+      tile.copy(data, 3 * ((Math.floor(i / 4) * h + y) * 4 * w + (i % 4) * w), y * w * 3, (y + 1) * w * 3);
+  }
+  console.table(results);
+  writeFileSync("sites/forge/review/figures/" + name + ".json", JSON.stringify(results, null, 2));
+  png(name, w * 4, h * 6, data);
+} else if (study && kind !== "camera") {
+  const head = ["head", "portrait"].includes(which),
+    dog = ["dog", "spider", "wolf"].includes(which);
+  const target: V =
+    which === "child"
+      ? [0, 577, 0]
+      : which === "robot"
+        ? [0, 667, 0]
+        : which === "spirit"
+          ? [0, 421, 0]
+          : which === "portrait"
+            ? [0, 1541, 0]
+            : head
+              ? [0, 1635, 12]
+              : which === "spider"
+                ? [0, 245, 0]
+                : dog
+                  ? [0, 403, 12]
+                  : [0, 888, 0];
+  const size =
+    which === "child"
+      ? 1370
+      : which === "robot"
+        ? 1590
+        : which === "spirit"
+          ? 941
+          : which === "portrait"
+            ? 399
+            : head
+              ? 345
+              : which === "spider"
+                ? 1380
+                : which === "wolf"
+                  ? 1710
+                  : dog
+                    ? 1440
+                    : 2050;
+  const pose = (yaw: number, pitch = which === "spider" ? 22 : 4, mode?: View["mode"]): View => ({
+    yaw,
+    pitch,
+    target,
+    size,
+    mode,
+  });
+  if (kind === "turn" || kind === "black")
+    sheet(
+      name,
+      m,
+      Array.from({ length: 8 }, (_, i) =>
+        pose(i * 45, which === "spider" ? 24 : 5, kind === "black" ? "black" : undefined),
+      ),
+      4,
+      376,
+      head ? 390 : dog ? 320 : 516,
+    );
+  else if (kind === "wire") sheet(name, m, [pose(32, 4, "wire"), pose(215, 9, "wire")], 2, 690, 830);
+  else if (kind === "hero")
+    sheet(
+      name,
+      m,
+      [
+        pose(head ? 18 : which === "spider" ? 20 : dog ? 53 : 25, head ? 0 : which === "spider" ? 15 : 7),
+        pose(head ? -46 : which === "spider" ? -139 : dog ? -80 : -26, which === "spider" ? 46 : 3),
+      ],
+      2,
+      740,
+      head ? 804 : dog ? 590 : 1060,
+    );
+  else if (kind === "range") sheet(name, m, [{ ...pose(24), size: tier === 2 ? 10919 : 2184 }], 1, 650, 960);
+  else sheet(name, m, [pose(0), pose(36), pose(86), pose(-38, -8)], 2, 420, head ? 420 : dog ? 320 : 540);
+} else if (kind === "camera") {
   const [yaw, pitch, x, y, z, size] = process.argv.slice(6).map(Number);
   if (![yaw, pitch, x, y, z, size].every(Number.isFinite) || size <= 0)
     throw Error("Supply yaw pitch targetX targetY targetZ size");

@@ -15,6 +15,9 @@ import { LightPool } from "../src/light-pool.js";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
+// Which walls carry the light in rooms is light-programs.test.ts's.
+const programs = { own: <M,>(m: M) => m };
+
 it("makes the close sheets the same each time, without a seam, and neutral from afar", () => {
   const made = closeTiles();
   expect(made.length).toBe(closeSheets.length * sheetBytes);
@@ -108,7 +111,7 @@ it("knows where one can see into a room, and takes a door for open", () => {
 });
 
 it("draws a place in full from close by, flat from afar, both on the way, and not at all where nothing shows it", () => {
-  const coat = { fine: new FineWalls(), reflection: new LocalReflection() }, one = [{ kind: "chip", at: [0, 1.5, 0], normal: [0, 0, 1], size: [.2, .2], seed: 5 }] as const;
+  const coat = { fine: new FineWalls(), reflection: new LocalReflection(), shade: { programs } }, one = [{ kind: "chip", at: [0, 1.5, 0], normal: [0, 0, 1], size: [.2, .2], seed: 5 }] as const;
   const d = new RoomDamage(one, coat as never), at = (z: number) => { d.frame(new T.Vector3(0, 1.5, z)); return [d.uniforms.dmgGone.value[0]!, d.drawn] as const; };
   const { broken, lid, stain, far } = d.triangles;
   expect(at(1)).toEqual([0, broken + lid + stain]);
@@ -178,7 +181,7 @@ it("is gone three metres away, or as far as the visitor wants", () => {
 function room() {
   page();
   const fine = new FineWalls(), rooms = { reflections: false }, group = new T.Group();
-  const b = { coatings: { fine, reflection: new LocalReflection(), shade: { rooms, bind() {} } } };
+  const b = { coatings: { fine, reflection: new LocalReflection(), shade: { rooms, programs, bind() {} } } };
   return { fine, rooms, group, close: new CloseRoom(group, b as never) };
 }
 it("switches each part by itself and leaves the room as it was", async () => {

@@ -16,7 +16,8 @@ function setup() {
     state:{paint:original,plants:[{kind:"grass",x:0,z:0}]},soil:()=>4000,
     water:{waterLevel:(_x:number,_z:number)=>-Infinity},clear:()=>true,
   };
-  const preview=new GrassCovers({group,blockout,view:{active:false}} as unknown as Forge);
+  const host={group,blockout,view:{active:false},inXR:false};
+  const preview=new GrassCovers(host as unknown as Forge);
   const point=new T.Vector3(0,4,0);
   const paint=(key:Cover)=>{
     preview.choose(key);
@@ -29,7 +30,7 @@ function setup() {
       if(++frames>200)throw Error("Preview still busy");
     } while(preview.busy);
   };
-  return {preview,blockout,paint,point,group};
+  return {preview,blockout,paint,point,group,host};
 }
 
 for(const xr of [false,true])it(`makes ankle-high trifoliate clover and a rounded thumb-sized head (${xr?"headset":"desk"})`,()=>{
@@ -256,4 +257,110 @@ it("resamples the bank after a terrain edit and restores clover after the water 
   blockout.water.waterLevel=()=>4000;
   expect(change()).toBeCloseTo(4.8);
   expect(preview.size).toBeGreaterThan(0);
+});
+
+it("keeps meadow and reed buffers through unrelated terrain revisions and recovers after flooding",()=>{
+  const {preview,blockout,group,paint}=setup();
+  blockout.water.waterLevel=(x:number)=>x>0?4180:-Infinity;
+  paint("flowers");
+  paint("reeds");
+  const batches=()=>group.children as T.InstancedMesh[];
+  const original=batches().map(b=>b.count);
+  expect(original).toHaveLength(2);
+  const versions=()=>batches().map(b=>[b.instanceMatrix.version,b.instanceColor!.version]);
+  const before=versions();
+  function revision(){
+    blockout.terrainRevision++;
+    do preview.view();while(preview.busy);
+  }
+  for(let i=0;i<6;i++)revision();
+  expect(versions()).toEqual(before);
+  blockout.water.waterLevel=()=>4900;
+  revision();
+  expect(batches()).toHaveLength(0);
+  blockout.water.waterLevel=(x:number)=>x>0?4180:-Infinity;
+  revision();
+  expect(batches().map(b=>b.count)).toEqual(original);
+  preview.clear();
+  expect(batches()).toHaveLength(0);
+});
+
+it("drops superseded tile samples without publishing partial lifts or losing a queued stroke",()=>{
+  const {preview,blockout,group,paint,point}=setup();
+  paint("flowers");
+  const count=preview.size, mesh=group.children[0] as T.InstancedMesh;
+  const version=mesh.instanceMatrix.version;
+  expect(count).toBeGreaterThan(64);
+  // One 32-cell slice per frame. Each new revision interrupts the last.
+  let time=0;
+  const clock=vi.spyOn(performance,"now").mockImplementation(()=>++time);
+  try {
+    for(let i=0;i<12;i++){
+      blockout.soil=()=>4500+i;
+      blockout.terrainRevision++;
+      preview.view();
+      expect(preview.busy).toBe(true);
+      expect(mesh.instanceMatrix.version).toBe(version);
+      if(i===0){
+        preview.choose("reeds");
+        expect(preview.begin(point.set(6,4,0))).toBe(true);
+        preview.end();
+      }
+    }
+    blockout.soil=()=>4000;
+    blockout.water.waterLevel=(x:number)=>x>3500?4180:-Infinity;
+    blockout.terrainRevision++;
+    let frames=0;
+    do {
+      preview.view();
+      if(++frames>20)throw Error("Old tile jobs held up the stroke");
+    }while(preview.busy);
+    expect(preview.size).toBeGreaterThan(count);
+    expect(group.children.some(c=>c.name==="forge-cover-reeds")).toBe(true);
+    // Every slice of the reed stroke must leave the meadow alone.
+    expect(mesh.instanceMatrix.version).toBe(version);
+    for(let i=0;i<mesh.count;i++)expect(mesh.instanceMatrix.array[i*16+13]).toBe(4);
+    preview.undo();
+    for(let i=0;preview.busy && i<20;i++)preview.view();
+    expect(preview.busy).toBe(false);
+    expect(preview.size).toBe(count);
+    expect(mesh.instanceMatrix.version).toBe(version);
+    expect(group.children).toEqual([mesh]);
+    blockout.terrainRevision++;
+    preview.view();
+    expect(preview.busy).toBe(true);
+    preview.clear();
+    preview.view();
+    expect(preview.busy).toBe(false);
+    expect(group.children).toHaveLength(0);
+  }finally{
+    clock.mockRestore();
+  }
+});
+
+it("refreshes both covers on season or headset changes after a reed-only edit",()=>{
+  const {preview,blockout,group,paint,host}=setup();
+  blockout.water.waterLevel=(x:number)=>x>0?4180:-Infinity;
+  paint("flowers");
+  paint("reeds");
+  const meshes=()=>group.children as T.InstancedMesh[];
+  const [flowers,reeds]=meshes();
+  const before=flowers.instanceMatrix.version;
+  preview.height=150;
+  paint("reeds");
+  expect(flowers.instanceMatrix.version).toBe(before);
+  blockout.state.paint={...original,season:288};
+  preview.view();
+  for(const mesh of [flowers,reeds])expect(mesh.instanceColor!.getY(0)).toBeCloseTo(.73);
+  const triangles=()=>meshes().map(m=>m.geometry.index!.count/3);
+  const desk=triangles(), counts=meshes().map(m=>m.count);
+  host.inXR=true;
+  preview.view();
+  expect(triangles()).toEqual([79,80]);
+  expect(meshes().map(m=>m.count)).toEqual(counts);
+  host.inXR=false;
+  preview.view();
+  expect(triangles()).toEqual(desk);
+  expect(meshes().map(m=>m.count)).toEqual(counts);
+  preview.clear();
 });

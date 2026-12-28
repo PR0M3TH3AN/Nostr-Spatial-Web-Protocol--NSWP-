@@ -120,6 +120,72 @@ it("borrows a live sheet without changing its uniforms, starting a job or dispos
   sheet.dispose();
 });
 
+it("runs the shared governor when the comparison is the only surface in view",()=>{
+  const fine=new FineWalls();
+  let pressure=0;
+  fine.automatic(()=>true,()=>pressure);
+  const stop=createSurfaceStop(fine);
+  const {wall}=parts(stop);
+  const renderer={info:{render:{frame:0}},getRenderTarget:()=>null,xr:{isPresenting:true}};
+  let now=1;
+  vi.spyOn(performance,"now").mockImplementation(()=>now);
+  const draw=()=>{
+    now+=13;
+    renderer.info.render.frame++;
+    stop.update(pressure);
+    for(let eye=0;eye<2;eye++)(wall.material.onBeforeRender as Function)(renderer);
+  };
+  draw();
+  expect(Job.pending).toHaveLength(1);
+  Job.pending[0].finish();
+  draw();
+  check(stop,true);
+  pressure=1;
+  draw();
+  check(stop,false);
+  expect(fine.on).toBe(false);
+  pressure=.5;
+  draw();
+  draw();
+  draw();
+  check(stop,true);
+  expect(wall.material.uniforms.fineRange.value.y).toBeCloseTo(13/800);
+  expect(Job.pending).toHaveLength(1);
+  stop.dispose();
+  pressure=1;
+  draw();
+  expect(fine.on).toBe(true);
+  fine.uniforms.fineSheet.value!.dispose();
+});
+
+it("borrows an extended array without importing a wall-only shader or skipping the recovery fade",()=>{
+  const fine=new FineWalls();
+  fine.set(true);
+  Job.pending[0].finish();
+  const original=fine.uniforms.fineSheet.value!;
+  // A room variant can require extra varyings and lights the panels lack.
+  for(const key of ["pars","coordinates","sample"] as const)
+    Object.defineProperty(fine,key,{value:fine[key]+"\n#error wall_only\n"});
+  const stop=createSurfaceStop(fine);
+  const {wall}=parts(stop);
+  expect(wall.material.fragmentShader).not.toContain("wall_only");
+  expect(wall.material.fragmentShader.match(/textureGrad\(fineSheet/g)).toHaveLength(1);
+  stop.update(1);
+  check(stop,false);
+  const extended=new T.DataArrayTexture(null,256,256,10);
+  const release=vi.spyOn(extended,"dispose");
+  fine.uniforms.fineSheet.value=extended;
+  original.dispose();
+  fine.uniforms.fineRange.value.set(1.8,.01625);
+  stop.update(.5);
+  check(stop,true);
+  expect(wall.material.uniforms.fineSheet.value).toBe(extended);
+  expect(wall.material.uniforms.fineRange.value.y).toBe(.01625);
+  stop.dispose();
+  expect(release).not.toHaveBeenCalled();
+  extended.dispose();
+});
+
 it("uses only the standard row when disabled or the worker fails, without retrying each picture",()=>{
   const base=createSurfaceStop(null);
   check(base,false);

@@ -1,8 +1,8 @@
 # Workshop book
 
-Start with the [chair](00-chair.png) and [hand](01-hand.png). The [inspection sheet](all-checks.jpg) collects the eight views each, working lines, silhouettes, details, bends and reduced meshes. The full-size PNGs beside this file are in that order. The numbered notes below follow the earlier pictures in [passes](passes/).
+The pictures aren't kept in the repository. The commands below draw them again.
 
-To render again, use `node --import tsx figure-review/render.ts hand review hero` from the repository root. Choose hand or chair, an output prefix and hero, turn, wire, black, close, bend (hand only) or draft. Append an optional triangle target. See [API.md](../API.md) for a custom camera or command file. No PNG feeds the models.
+To render again, use `node --import tsx sites/forge/review/figures/render.ts hand review hero` from the repository root. Choose hand or chair, an output prefix and hero, turn, wire, black, close, bend (hand only) or draft. Append an optional triangle target. See [API.md](API.md) for a custom camera or command file. No PNG feeds the models.
 
 ## Brief
 

@@ -61,47 +61,47 @@ export function chrRest(base: ChrRig, f: ChrFigure) {
   chrFitSkin(r, f);
   return r;
 }
+// Measure the shoe at bind time. The support function gives ankle height
+// for every pitch. Its integral gives the travel of a rolling shoe.
+function chrSoleProfile(r: ChrRig, f: ChrFigure, leg: ChrRig["legs"][number], level: ChrLevel) {
+  const bone = r.bones[leg.first + 2],
+    foot = bone.rest,
+    joint = f.joints.findIndex((b) => b.name === bone.name),
+    sign = chrTurn(f);
+  let extent = 0;
+  const points: number[] = [];
+  for (let k = 0; k < level.joint.length; k++) {
+    if (level.joint[k] !== joint || level.weight[k] < 128) continue;
+    const i = 3 * Math.floor(k / 4),
+      z = sign * level.position[i + 2] - foot.z;
+    points.push(foot.y - level.position[i + 1], z);
+    extent = Math.max(extent, Math.abs(z), Math.abs(sign * level.position[i] - foot.x));
+  }
+  if (r.legs.length !== 2 || !points.length) return { extent };
+  const up: number[] = [],
+    along: number[] = [];
+  for (let i = -32; i <= 32; i++) {
+    const s = Math.sin(i / 32),
+      c = Math.cos(i / 32);
+    let h = -Infinity;
+    for (let n = 0; n < points.length; n += 2) h = Math.max(h, c * points[n] + s * points[n + 1]);
+    up.push(h);
+  }
+  along[32] = 0;
+  for (const d of [-1, 1])
+    for (let i = 32 + d; i >= 0 && i <= 64; i += d) along[i] = along[i - d] + (d * (up[i] + up[i - d])) / 64;
+  return { extent, roll: { up, along } };
+}
+
 export function chrFitSkin(r: ChrRig, f: ChrFigure) {
-  const sign = chrTurn(f);
   for (const leg of r.legs) {
-    const foot = r.bones[leg.first + 2].rest;
-    // Measure the loaded sole, including toe and heel. The floor origin
-    // belongs to the figure, even if a foot is lifted in its bind pose.
-    const joint = f.joints.findIndex((b) => b.name === r.bones[leg.first + 2].name);
-    const level = f.levels[0];
-    let extent = 0;
-    const points: number[] = [];
+    const { extent, roll } = chrSoleProfile(r, f, leg, f.levels[0]);
     delete leg.heel;
     delete leg.toe;
-    for (let k = 0; k < level.joint.length; k++) {
-      if (level.joint[k] !== joint || level.weight[k] < 128) continue;
-      const i = 3 * Math.floor(k / 4);
-      points.push(foot.y - level.position[i + 1], sign * level.position[i + 2] - foot.z);
-      extent = Math.max(
-        extent,
-        Math.abs(sign * level.position[i + 2] - foot.z),
-        Math.abs(sign * level.position[i] - foot.x),
-      );
-    }
     if (extent > 0) leg.halfDepth = extent + 0.006;
-    leg.sole = foot.y;
-    // The support function gives ankle height for every pitch. Its integral
-    // is the forward displacement of a rolling shoe with zero contact speed.
-    if (r.legs.length === 2 && points.length) {
-      const up: number[] = [],
-        along: number[] = [];
-      for (let i = -32; i <= 32; i++) {
-        const s = Math.sin(i / 32),
-          c = Math.cos(i / 32);
-        let h = -Infinity;
-        for (let n = 0; n < points.length; n += 2) h = Math.max(h, c * points[n] + s * points[n + 1]);
-        up.push(h);
-      }
-      along[32] = 0;
-      for (const d of [-1, 1])
-        for (let i = 32 + d; i >= 0 && i <= 64; i += d) along[i] = along[i - d] + (d * (up[i] + up[i - d])) / 64;
-      leg.roll = { up, along };
-    }
+    leg.sole = r.bones[leg.first + 2].rest.y;
+    if (roll) leg.roll = roll;
+    else delete leg.roll;
     if (leg.sole < 0) throw Error("Place feet above the sole.");
   }
   chrMeasure(r);
@@ -164,6 +164,7 @@ mat4 chrBone(float j) {
 `;
 export class ChrSkin {
   readonly palette;
+  readonly middleRoll;
   readonly meshes: T.Mesh<T.InstancedBufferGeometry, T.MeshPhongMaterial>[] = [];
   readonly data: Float32Array;
   private readonly depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
@@ -179,6 +180,18 @@ export class ChrSkin {
   ) {
     this.indices = figure.joints.map((v) => rig.bones.findIndex((b) => b.name === v.name));
     this.inverse = this.bind(rig);
+    // Simplifying a shoe can move the edge touching the ground. Only the
+    // difference between the two profiles is needed, independent of pivot.
+    this.middleRoll = rig.legs.map((leg) => {
+      if (!leg.roll || figure.levels[0] === figure.levels[1]) return;
+      const { roll } = chrSoleProfile(rig, figure, leg, figure.levels[1]);
+      if (!roll) return;
+      for (let i = 0; i < roll.up.length; i++) {
+        roll.up[i] -= leg.roll.up[i];
+        roll.along[i] -= leg.roll.along[i];
+      }
+      return roll;
+    });
     this.data = new Float32Array(16 * chrLimit * capacity);
     this.palette = new T.DataTexture(this.data, 4 * chrLimit, capacity, T.RGBAFormat, T.FloatType);
     this.material.onBeforeCompile = this.depth.onBeforeCompile = (shader) => {

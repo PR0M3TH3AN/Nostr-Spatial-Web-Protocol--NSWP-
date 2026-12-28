@@ -78,7 +78,10 @@ it("switches views and thins the same stand without allocating replacement meshe
   expect(tour.cost().triangles-bare.triangles).toBeLessThanOrEqual(.53*(all.triangles-bare.triangles));
   for(const [i,mesh] of [flowers,reeds].entries()){
     expect(tour.group.getObjectByName(mesh.name)).toBe(mesh);
-    expect(patches(mesh)).toEqual(full[i].filter((_,index)=>index%2===0));
+    // Recover sowing order from the jittered 30 cm rows, independently of
+    // how the two densities are packed into the same buffers.
+    const planted=full[i].slice().sort((a,b)=>Math.round(a[14]/.3)-Math.round(b[14]/.3)||a[12]-b[12]);
+    expect(patches(mesh)).toEqual(planted.filter((_,index)=>index%2===0));
   }
   row("fewer").act();
   expect([flowers,reeds].map(patches)).toEqual(full);
@@ -118,4 +121,82 @@ it("leaves the map's planting, wind and other children alone and releases each r
   expect(host.children).toEqual(previous);
   expect([...plants.batches.values()].map(m=>m.count)).toEqual(counts);
   expect(wind.vector.value).toEqual(start);
+});
+
+it("keeps density changes off the upload path, including while the bank is bare",()=>{
+  const {tour,flowers,reeds}=setup();
+  const meshes=[flowers,reeds];
+  const bounds=meshes.map(m=>vi.spyOn(m,"computeBoundingSphere"));
+  const versions=()=>meshes.map(m=>[m.instanceMatrix.version,m.instanceColor!.version]);
+  const original=versions(), all=tour.cost();
+  for(let pass=0;pass<2;pass++){
+    tour.show("bare",true);
+    expect(tour.cost().patches).toBe(0);
+    tour.show("meadow");
+    expect(tour.cost().patches).toBe(67);
+    tour.show("reeds");
+    expect(tour.cost().patches).toBe(14);
+    tour.show("both");
+    expect(tour.cost().patches).toBe(81);
+    tour.reset();
+    expect(tour.cost()).toEqual(all);
+  }
+  expect(versions()).toEqual(original);
+  for(const rebuild of bounds)expect(rebuild).not.toHaveBeenCalled();
+  tour.dispose();
+});
+
+it("recovers a full bank with fresh wind and controls after leaving at either density",()=>{
+  const host=new T.Group(), prior=new T.Group();
+  host.add(prior);
+  const first=setup();
+  const baseline=[first.flowers,first.reeds].map(patches), cost=first.tour.cost();
+  for(let visit=0;visit<2;visit++){
+    const current=visit===0?first:setup();
+    host.add(current.tour.group);
+    expect(host.children).toHaveLength(2);
+    expect(current.tour.cost()).toEqual(cost);
+    expect([current.flowers,current.reeds].map(patches)).toEqual(baseline);
+    if(current!==first){
+      first.row("fewer").act();
+      first.tour.reset();
+      first.tour.dispose();
+      expect(first.tour.cost().patches).toBe(0);
+      expect(current.tour.cost()).toEqual(cost);
+      expect(current.flowers.geometry).not.toBe(first.flowers.geometry);
+      expect(current.reeds.material).not.toBe(first.reeds.material);
+      const s={...T.ShaderLib.lambert,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+      (current.reeds.material as T.Material).onBeforeCompile(s,{} as T.WebGLRenderer);
+      expect(s.uniforms.forgeWindClock).toBe(current.wind.clock);
+      expect(s.uniforms.forgeWindClock).not.toBe(first.wind.clock);
+    }
+    current.tour.show("bare",current===first);
+    current.tour.dispose();
+    expect(host.children).toHaveLength(1);
+    expect(host.children[0]).toBe(prior);
+  }
+});
+
+it("restores the same short population after a partial view rearranges instance slots",()=>{
+  const {tour,flowers}=setup();
+  tour.group.updateMatrixWorld();
+  const full=patches(flowers), bounds=flowers.boundingSphere!.clone();
+  tour.show("meadow",true);
+  const thin=patches(flowers);
+  tour.reset();
+  const partial=new T.Frustum();
+  for(const plane of partial.planes)plane.setComponents(1,0,0,.35);
+  const version=flowers.instanceMatrix.version;
+  const count=flowers.select(partial);
+  expect(count).toBeGreaterThan(0);
+  expect(count).toBeLessThan(full.length);
+  expect(flowers.instanceMatrix.version).toBeGreaterThan(version);
+  flowers.onBeforeRender();
+  flowers.onAfterRender();
+  tour.show("meadow",true);
+  expect(patches(flowers)).toEqual(thin);
+  tour.reset();
+  expect(patches(flowers)).toEqual(full);
+  expect(flowers.boundingSphere!.equals(bounds)).toBe(true);
+  tour.dispose();
 });

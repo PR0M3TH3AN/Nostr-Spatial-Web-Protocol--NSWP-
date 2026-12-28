@@ -111,9 +111,15 @@ export async function startBuilderTour(f: Forge, kit: Pick<WorldKit, "sign" | "r
         action: "Build the camp" };
     } else if (card.phase === "preview") {
       pip.figure.speak("Building the camp", { x: 0, z: 0 });
-      const answer = await run("build", { ...plan, id: "tour-" + ++turn });
-      if (answer.kept !== false || !owns() || f.root === root) throw Error(changed);
-      placed = f.recipe();
+      // A hand edit can arrive between installation and the command reply.
+      // Claim only Pip's own swap for Undo, never the page's latest drawing.
+      pip.landing.rehearsed = drawing => { placed ??= drawing; };
+      try {
+        const answer = await run("build", { ...plan, id: "tour-" + ++turn });
+        if (answer.kept !== false || !placed || !current() || f.root === root) throw Error(changed);
+      } finally {
+        pip.landing.rehearsed = undefined;
+      }
       const near = await run("look", { x: 0, z: 0, within: 1 });
       check();
       const pieces = near.pieces as { burst?: string; kind: string }[];
@@ -149,6 +155,9 @@ export async function startBuilderTour(f: Forge, kit: Pick<WorldKit, "sign" | "r
     if (leaving) return leaving;
     pip.waits = false;
     pip.hold(true);
+    // Abort a pending check while the original clearing still stands. Keep
+    // the no-save guard attached through any swap already in progress and Undo.
+    if (pending && !placed && current()) pip.landing.end();
     leaving = Promise.resolve().then(async () => {
       try {
         await pending;

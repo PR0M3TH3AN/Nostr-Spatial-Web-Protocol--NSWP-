@@ -105,6 +105,7 @@ export const collections: QuestStop[] = [
       let refresh: (() => void) | undefined;
       return {
         recipe,
+        beforeBuild(_, forge) { forge.blockout.coatings.shade.rooms.expect(); },
         enter(kit, forge) {
           const stop = new RoomDaylightStop(forge.blockout, 180);
           let state = stop.toggle();

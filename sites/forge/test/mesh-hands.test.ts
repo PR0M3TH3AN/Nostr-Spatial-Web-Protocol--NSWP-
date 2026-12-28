@@ -49,10 +49,10 @@ it("needs both the trial build and the link switch", () => {
   expect(trialBench({} as never)).toBeDefined();
 });
 
-it("opens the actual figure-review command lists and only starts the chair with mirror", () => {
+it("opens the actual review command lists and only starts the chair with mirror", () => {
   const { hands, next } = stand();
   for (const [name, make] of [["Chair", chair], ["Hand", hand]] as const) {
-    expect(JSON.parse(JSON.stringify(make()))).toEqual(JSON.parse(readFileSync("figure-review/" + name.toLowerCase() + ".commands.json", "utf8")));
+    expect(JSON.parse(JSON.stringify(make()))).toEqual(JSON.parse(readFileSync("sites/forge/review/figures/" + name.toLowerCase() + ".commands.json", "utf8")));
     hands.open(name);
     next();
     expect(hands.mirror).toBe(name === "Chair");

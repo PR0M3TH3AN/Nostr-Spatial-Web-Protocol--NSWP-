@@ -212,6 +212,11 @@ it("shares the shore near a stroke between all workers, height for height what o
     });
     expect(new Set(whole.tops).size).toBeGreaterThan(10);
     expect(new Set(whole.hollow)).toEqual(new Set([0,1]));
+    // Short tunnel strokes still need 64 exact heights in each column.
+    sent.length=0;
+    const small=(await new MeshJobs(3).shore(dug,columns.slice(0,9)))!;
+    expect(sent.map(w=>w.flatMap(m=>Object.values(m.shores!)).map(p=>p.length))).toEqual([[3],[3],[3]]);
+    expect(small).toEqual(shoreGround(dug,top,columns.slice(0,9)));
     // Too few to wake them all.
     sent.length=0;
     expect((await new MeshJobs(3).shore(dug,columns.slice(0,5)))!.columns).toEqual(Int32Array.from(columns.slice(0,5)));
