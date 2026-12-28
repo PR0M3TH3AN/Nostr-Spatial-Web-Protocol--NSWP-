@@ -63,7 +63,7 @@ async function open(name, { dist = DIST, refused = false } = {}) {
   check("ready: " + name + (dist === DIST ? "" : " in the older Forge"), await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000)); await settled();
   return { ctx, page, ev, settled,
     pic: async (n) => { const path = join(SHOTS, "own-look-" + n + ".png"); await page.screenshot({ path }); console.log("     " + path); },
-    async above(x, z, wide) { await ev(([x, z, wide]) => { const f = window.__forge.it(); if (!f.view.active) f.toggleView(true); f.view.fit(f.camera, false); f.view.zoom(x, 4, z, f.view.model.scale.x * 64 / wide, [0, 4, 0]); }, [x, z, wide]); await page.waitForTimeout(500); await settled(); },
+    async above(x, z, wide) { await ev(() => { const f = window.__forge.it(); if (!f.view.active) f.toggleView(true); }); await until(() => ev(() => { const f = window.__forge.it(); return f.view.active && !f.switching; }), 8000); await settled(); await ev(([x, z, wide]) => { const f = window.__forge.it(); f.view.fit(f.camera, false); f.view.zoom(x, 4, z, f.view.model.scale.x * 64 / wide, [0, 4, 0]); }, [x, z, wide]); await page.waitForTimeout(500); await settled(); },
     async stand(x, z, yaw, pitch) { await ev(() => { const f = window.__forge.it(); if (f.view.active) f.toggleView(false); }); await until(() => ev(() => !window.__forge.it().view.active), 5000); await ev(([x, z, yaw, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, [x, z, yaw, pitch]); await page.waitForTimeout(700); await settled(); },
   };
 }
