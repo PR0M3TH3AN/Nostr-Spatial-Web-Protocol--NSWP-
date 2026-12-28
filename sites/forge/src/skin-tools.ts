@@ -99,8 +99,9 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     hidden: () => hidden() || isFlat(target().on), on: () => target().side === side,
     act: () => choose({ on: target().on, side }),
   });
+  const noCut=()=>!faceCuts.open||noRoom()||!!room().sketch||!!room().loft;
   for(const mode of ["Rectangle","Outline"] as const)add({
-    id:"fg-skin-draw-"+mode,label:mode,kind:"tile",picture:outlinePicture(mode),hidden:()=>closed()||!faceCuts.open||!!room().sketch||!!room().loft,
+    id:"fg-skin-draw-"+mode,label:mode,kind:"tile",picture:outlinePicture(mode),hidden:noCut,
     on:()=>b.penFace.mode===mode,act:()=>{
       b.fitOpening=undefined;
       if(b.penFace.mode===mode)b.penFace.cancel();else b.penFace.arm(mode);
@@ -171,7 +172,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
         refresh();
       }});
   }
-  const noSelection=()=>closed()||!faceCuts.open||!b.penFace.selected;
+  const noSelection=()=>noCut()||!b.penFace.selected;
   add({id:"fg-skin-draw-pull",label:"Pull again",hidden:noSelection,act:()=>{b.penFace.pull();refresh();}});
   add({id:"fg-skin-draw-delete",label:"Delete shape",tone:"warn",hidden:noSelection,act:async()=>{
     const hit=b.penFace.selected;

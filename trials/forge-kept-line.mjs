@@ -131,7 +131,7 @@ async function visit(device, account, browser) {
       if (xr) check(name("the whole sentence and its button stand on the wrist"), JSON.stringify((await rows()).slice(1)) === JSON.stringify([["fg-kept-more", all], ["fg-kept-sign-in", "Make this your account"]]), await rows());
       else {
         await page.waitForTimeout(9000); check(name("nothing opens by itself: the name says where it is, and has no button beside it"), !(await card.isVisible()) && !(await dock.locator(".where .now").isVisible()), await said());
-        if (!phone) check(name("a line over the hint has said once that the browser may forget it"), (await dock.locator(".told").innerText()).includes("Only in this browser, which may forget it."));
+        check(name("a line has said once that the browser may forget it"), (await dock.locator(".told").innerText()).includes(" is only in this browser, which may forget it."));
         await (phone ? bar.tap() : bar.click()); check(name("a press on the name shows the whole sentence"), await until(() => card.isVisible()) && (await card.innerText()).includes(all), await said());
         await picture("1-guest");
         const map = phone ? [195, 700] : [700, 700]; await (phone ? page.touchscreen.tap(...map) : page.mouse.click(...map));
@@ -139,7 +139,7 @@ async function visit(device, account, browser) {
         await (phone ? bar.tap() : bar.click()); check(name("and stands there again at the next press"), await until(() => card.isVisible()));
         await page.keyboard.press("Escape");
       }
-      if (xr) { await picture("1-guest"); check(name("said once in the room too"), await until(() => ev(() => { try { return Object.entries(localStorage).some(([k, v]) => k === "forge:told-here" && v === "1"); } catch { return false; } }), Boolean, 9000)); }
+      if (xr) { await picture("1-guest"); check(name("said once in the room too"), await until(() => ev(() => { try { return Object.entries(localStorage).some(([k, v]) => k === "forge:told-here" && /":1[,}]/.test(v)); } catch { return false; } }), Boolean, 9000)); }
       if (phone) {
         check(name("the hint says what fingers do"), (await dock.locator("output").innerText()).includes("Drag to move · Pinch to zoom · Twist to turn"));
         const cdp = await ctx.newCDPSession(page), at = () => ev(() => { const g = window.__forge.theForge().group; return [g.rotation.y, g.scale.x, g.position.x]; }), touch = (type, a, r) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [0, Math.PI].map((o, id) => ({ id, x: 195 + r * Math.cos(a + o), y: 560 + r * Math.sin(a + o) })) });

@@ -394,7 +394,7 @@ it("refuses oversized stamps before meshing and finishes an overlong drag at its
   f.mode="add";
   f.view.active=true;
   f.showScale=false;
-  f.sculptScale="Detail"; // Full-resolution override still observes the original guard.
+  vi.spyOn(f,"brushPitch","get").mockReturnValue(undefined); // Full resolution still observes the original guard.
   f.radiusM=500;
   expect(f.begin(new THREE.Vector3(0,4,0),"mouse")).toBe(false);
   expect(say).toHaveBeenCalledWith(expect.stringMatching(/smaller radius/));

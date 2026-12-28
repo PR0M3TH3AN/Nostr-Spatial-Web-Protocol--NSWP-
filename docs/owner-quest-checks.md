@@ -3150,3 +3150,24 @@ In BitBrowser: save first, then reload the Forge. Tried on a computer only.
 4. Leave and come back. Is everything where you put it?
 
 **Say:** whether a handle was hard to grab, and whether it felt slower than before.
+
+## 174. How fast the guard room runs: wall depth and evening light (eight minutes; live since 2026-12-28, 11:26)
+
+In BitBrowser. If the Forge is already open, save and reload it first.
+
+1. In the long bar at the top, press the small folder, right of **World** and **Studio**. **My Worlds** opens. Press **Quest tour** at its top right.
+2. Under **Rooms**, press **Guard quarters**. You stay in VR.
+3. Turn your left palm up and press the arch, the tile next to your hand. The menu opens on **Travel**. Scroll down and press **Close-up detail**.
+   The wall over the desk breaks open to the bricks.
+4. Stand an arm's length from the broken bricks and look at them. In **Travel**, press **Time each part · about 2 minutes** (now the last row).
+   Keep still, with your face to the wall, until it says **Done**.
+5. Take a headset picture of the ten lines under **Close-up detail** before you leave the room. They are kept nowhere else.
+6. Press **Close-up detail** again to switch it off. Press **Evening atmosphere**, step back until you see the desk and the window together, and press
+   **Time each effect · about 2 minutes**. Keep still until **Done**, then take a picture of those lines too.
+
+**Everything at once (asked 2026-12-28; if there is time for one run only, this one):** in **Travel**, switch on both **Evening atmosphere** and
+**Close-up detail**. Stand about two steps back, with the broken wall, the desk and the window in view, and press **Time each effect · about 2 minutes**.
+The wall depth stays on the whole time. The line **All, with dust** is everything together, **None of them** is the dim room with only the wall depth.
+A new run replaces the lines of the last one, so take the picture first.
+
+**Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered.

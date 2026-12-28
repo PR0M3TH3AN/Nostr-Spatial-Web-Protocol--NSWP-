@@ -64,6 +64,9 @@ The walking test of the finished light, drawn in software through this room and 
 different by 0.03% usually and 1.04% at most, none unsteady, the same both ways. With a lamp broken on purpose it finds 3 places, up to 111% off. It looks at the baked light
 only. The detail itself comes and goes with distance on purpose, and isn't in that number.
 
+On a laptop's graphics chip the same walk finds more: 1,731 places seen about 18,500 times, different by 0.07% usually, 9 of them by more than 5%
+and 11.7% at most. The figures are the same with the detail off, with all of it on, and with all but the damage, so it belongs to the finished light. Not looked into yet.
+
 Textures, vertex and fragment shader: walls 4 + 12, damage 4 + 12, with 16 allowed in each.
 
 ## Shapes or parallax, for a headset

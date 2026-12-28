@@ -16,7 +16,6 @@ const previewFlags=vi.hoisted(()=>{
   const enable=()=>{
     vi.stubGlobal("__forgePreview",true);
     vi.stubGlobal("__roomFittings",true);
-    vi.stubGlobal("__faceCuts",true);
   };
   enable();
   return enable;
