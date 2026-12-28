@@ -17,12 +17,13 @@
  *
  * Every menu of the kit says where its pressable things are (`boards()`), and nothing else here knows any of them, so a
  * new one is a new `boards()` and no page changes. A page does this each frame in a headset, and the same `pick` where a
- * trigger is let go, so what was lit is what is pressed. The keyboard's keys are pressed as the trigger goes down:
+ * trigger is let go, so what was lit is what is pressed. The keyboard's keys are pressed as the trigger goes down.
+ * What came up while the trigger was held isn't pressed by letting it go: a menu, another page of it, a row (`up`).
  *
  *   const menus = createMenuAim(scene, { console: xrConsole, panels, crossing, tick: (hand) => input.pulse(hand, ...MENU_AIM.tick) });
  *   const seen = menus.update(dt, camera, hands, { ray, world });   // hands: the lead first (`createLeadHand`)
  *   if (menus.down(raycaster, hand)) return;                        // on `selectstart`: a key of the keyboard, typed now
- *   if (menus.up(raycaster, hand)) return;                          // on `select`: that press was the keyboard's
+ *   if (menus.up(raycaster, hand)) return;                          // on `select`: that press was the keyboard's, or is nobody's
  *   const on = menus.pick(raycaster); if (on) menus.press(on);      // and else, before anything of the world's
  *   menus.drop(hand);                                               // on `selectend`, whatever came of it
  */
@@ -166,6 +167,8 @@ export interface Aimable {
   aim(hit: string | null): void;
   press(hit: string): unknown;
   boards(): PressBoard[];
+  /** Which menu is up, and on which page, for one that has several; "" with none up. Not what is drawn on it. */
+  readonly onPage?: string;
   /** Told each frame a hand points beside a menu that is up, and is shown the way to it. */
   pointedBeside?(raycaster: THREE.Raycaster): void;
 }
@@ -227,7 +230,11 @@ export interface MenuAim {
   press(on: MenuOn): void;
   /** This hand's trigger went down. True where that is the keyboard's: the key there is pressed now, and this press is nobody else's. */
   down(raycaster: THREE.Raycaster, hand: number): boolean;
-  /** It was let go, as a press. True where it began on the keyboard. */
+  /**
+   * It was let go, as a press. True where that press is nobody else's: it began on the keyboard, or it is let go on what
+   * wasn't there as it began (a menu since opened, another page of it, a row or a panel that came). Where it began
+   * otherwise doesn't matter, nor that a row's words have changed since.
+   */
   up(raycaster: THREE.Raycaster, hand: number): boolean;
   /** It ended, with or without a press. */
   drop(hand: number): void;
@@ -286,6 +293,8 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
   const at = new THREE.Vector3();
   const toward = new THREE.Vector3();
   const wasDown = new Set<number>();
+  /** What stood there to press as each hand's trigger went down: the menu's page, and every button. */
+  const pulls = new Map<number, { page: string; buttons: Set<string> }>();
   const places: HandFound[] = [];
   /** Whether a tool of another's has the hands (`holdHands`): only the menu, its arch and the card are this one's then. */
   const resting = () => !!handsHeldBy && handsHeldBy !== made;
@@ -493,14 +502,25 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       return on?.id === SAID_MORE && through.some((at, i) => i < throughs && at.distanceToSquared(raycaster.ray.origin) < 0.01) ? null : on;
     },
     down(raycaster, hand) {
+      pulls.set(hand, { page: o.console?.onPage ?? "", buttons: new Set(boards().flatMap((b) => b.boxes.map((x) => x.id))) });
       const kb = board();
       const key = kb?.down ? keyAtHand(raycaster) : null;
       if (!key) return false;
       if (kb!.down!(key, hand)) o.pressed?.(hand);
       return true;
     },
-    up: (raycaster, hand) => board()?.up?.(keyAtHand(raycaster), hand) ?? false,
-    drop: (hand) => board()?.drop?.(hand),
+    up(raycaster, hand) {
+      const began = pulls.get(hand);
+      pulls.delete(hand);
+      if (board()?.up?.(keyAtHand(raycaster), hand)) return true;
+      const on = began && made.pick(raycaster);
+      if (!on?.button) return false;
+      return !began!.buttons.has(on.id) || (on.of === "menu" && on.id !== SAID_MORE && began!.page !== (o.console?.onPage ?? ""));
+    },
+    drop(hand) {
+      pulls.delete(hand);
+      board()?.drop?.(hand);
+    },
     press(on) {
       (on.of === "card" ? o.crossing : on.of === "menu" ? o.console : on.of === "own" ? on.own : o.panels)?.press(on.id);
     },
@@ -575,6 +595,7 @@ export function createMenuAim(parent: THREE.Object3D, o: AimedMenus): MenuAim {
       claims = false;
       past = [];
       wasDown.clear();
+      pulls.clear();
       for (const hand of onKey.keys()) board()?.drop?.(hand);
       onKey.clear();
       pointer.hide();

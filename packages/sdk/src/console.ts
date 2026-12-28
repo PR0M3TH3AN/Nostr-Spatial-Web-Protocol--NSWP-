@@ -65,6 +65,8 @@ export interface XrConsole {
   readonly open: boolean;
   /** The section it shows while open (its id: "your-look", say), or "" while it is put away. */
   readonly section: string;
+  /** Which menu is up, BitPortal's or the world's, and on which section; "" while it is put away (menu-aim.ts). */
+  readonly onPage: string;
   setOpen(open: boolean): void;
   /** What this ray points at on the console: a name to hand to aim() and press(), or null. */
   pick(raycaster: THREE.Raycaster): string | null;
@@ -382,7 +384,8 @@ export function createConsole(
     // A said line with the rest behind More, low in view or under the open menu: More, pressed by a ray.
     if (said.hit(raycaster)) return SAID_MORE;
     const tile = tileOn(raycaster);
-    if (open) {
+    // Just opened, it stands where the last frame left the group, at another size: no ray is on it before its own first frame.
+    if (open && placed) {
       const onSheet = sm.pick(raycaster);
       // On the arm the arch and the world's tile stand off the skin, a little nearer the eyes than the menu beside them:
       // a ray that meets one as it is drawn, before the menu, is on it. The unseen room round it is never the menu's.
@@ -607,6 +610,9 @@ export function createConsole(
     get section() {
       return open ? sm.section : "";
     },
+    get onPage() {
+      return open ? `${controls.menuOf}:${sm.section}` : "";
+    },
     get saying() {
       return said.showing;
     },
@@ -657,7 +663,7 @@ export function createConsole(
       return [
         ...(line ? [line] : []),
         ...tiles.map(([id, tile]) => ({ surface: tile.pad, width: 1, height: 1, boxes: [{ id, x: 0, y: 0, w: 1, h: 1 }], menu: false })),
-        ...(open ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
+        ...(open && placed ? sm.boards(mount === "wrist" && arm && !sm.writing ? arm : undefined) : []),
       ];
     },
     press(hit) {
