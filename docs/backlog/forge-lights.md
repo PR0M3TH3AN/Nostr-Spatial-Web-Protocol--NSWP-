@@ -23,6 +23,11 @@
   trees and that sort of thing? And also, can we use that information for masking the translucency of the leaves? Because right now I
   don't think the translucency is either on or it's on so much everywhere that I can't tell that it's on. So shadows should kind of
   turn that effect off on the backside of leaves and other translucent materials." See "Leaves in the shade shouldn't glow".
+- **Asked again:** 2026-12-27 (evening, New York), by the owner: "can we add lighting effects like flicker patterns, spot lights, light with
+  dust particles and/or maybe volumetric lights?" Then, of the first picture: "lights are a bit too hot and white. And the light coming
+  from the long light bulb above the desk needs to shine its rays more like a long bulb and not in a cone", and "lets also tone way down
+  the light shafts on the light and the window". Built as a test in the guard room, not merged or live:
+  [the evening test](../forge-atmosphere-test.md).
 - **State (2026-12-23):** live: light through leaves and the deep light with its choice (Forge bc9d3595, world format 19), and the
   shadow that goes along, with the darker shade (Forge 7d515215, 23:45 UTC). Bellwater on the laptop, at the Quest's eye size and on
   power-saver, graphics time at the fires: 21.9 ms before, 21.9 with the new shadows, 19.3 with them off, as a headset starts. Not
