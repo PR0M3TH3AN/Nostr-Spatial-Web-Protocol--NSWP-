@@ -75,8 +75,12 @@ try {
     await page.mouse.click(590, 450);
     if (await goes(name + ", back to Forge", "back-to-forge", "/")) {
       await ready();
-      const there = await page.waitForFunction(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.some((i) => /^Landscape 7\b/.test(String(typeof i.label === "function" ? i.label() : i.label))), null, { timeout: 15000 }).then(() => true, () => false);
-      check(name + ": the unsaved world is in My Worlds afterwards", there);
+      // Nobody has named it, so it is called by the day it was begun (src/day-names.ts).
+      const rows = () => page.evaluate(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.map((i) => String(typeof i.label === "function" ? i.label() : i.label)));
+      const day = /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day (morning|afternoon|evening|night)\b/;
+      let there = [];
+      for (let i = 0; i < 60 && !there.some((l) => day.test(l)); i++) { there = await rows(); await page.waitForTimeout(250); }
+      check(name + ": the unsaved world is in My Worlds afterwards", there.some((l) => day.test(l)), JSON.stringify(there).slice(0, 600));
     }
   }
   // While a large save is on its way.

@@ -9,7 +9,7 @@ import { gridColors, construction, profiles } from "./catalog.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { checked, MAX_BYTES } from "./library.js";
-import { CHANGED } from "./landing.js";
+import { CHANGED, STOPPED } from "./landing.js";
 import { largeLimits } from "./regional-budget.js";
 import { defaults, fonts, styles, type Sign } from "./signs.js";
 import { assetId, bodyBounds, type Pose } from "./studio-assets.js";
@@ -18,11 +18,11 @@ import { architecture, validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
 import { angleFrame, freeWall, shifted, toPlan } from "./voxel/frame.js";
-import { front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
+import { entrance, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
-import { Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
+import { items, Names, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
 import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
@@ -33,8 +33,8 @@ export interface Page {
   water?(x: number, z: number): number;
   /** Why nothing can be built at this moment. */
   busy(): string | undefined;
-  /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. */
-  take(s: Studio): Promise<string | undefined>;
+  /** Takes up a layout like a change by hand: checked, drawn, written to the device, one step of Undo. Words when refused. `by`: who has it built. */
+  take(s: Studio, by?: Author): Promise<string | undefined>;
   /** Whether a layout may stand, worked out off the page: words when not. Left out, or nothing: the workshop asks the checks itself. */
   check?(s: Studio): Promise<string | undefined> | undefined;
   /** Lets a picture through between two pieces of work. */
@@ -82,7 +82,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
   door: { on: room, ...pick(faces, "The side with the room's entrance, 1.5 m wide and 2.2 m high. A room always has one, and its size is fixed. For a wider way in on that side, set door to another side and cut a passage where it was: openings with sill 0, w up to 6. The room then has both.") },
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
-  openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there.", items: object({
+  openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
     offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage.") }, ["wall", "offset", "w", "h", "sill"]) },
   windows: { on: room, type: "boolean", description: "One window in each other wall, by the style." },
@@ -349,6 +349,12 @@ function history(records: EditRecord[]) {
   return all;
 }
 
+/**
+ * What another page needs to go on with this world as it stands: who built, how each piece is called, and what the jobs did.
+ * `names`: in the order of the world's own lists. Good only for exactly the layout it was written for.
+ */
+export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[]; worn?: string[] }
+
 export class AgentWorkshop {
   private shown: Studio;
   private now: State;
@@ -357,6 +363,8 @@ export class AgentWorkshop {
   private log: EditRecord[] = [];
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
+  /** How many changes builders have made here on this visit, taking back included. */
+  changes = 0;
   private answers = new Map<string, { content: string; answer: Promise<Answer> }>();
   private queue: Promise<unknown> = Promise.resolve();
   private landing = false;
@@ -365,16 +373,41 @@ export class AgentWorkshop {
   private readonly before: string;
   private readonly person: string;
   mayTouch: MayTouch = () => true;
-  constructor(private page: Page, readonly names = new Names(), person = "The person at this page") {
+  constructor(private page: Page, readonly names = new Names(), person = "The person at this page", from?: Memory) {
     this.before = names.author({ name: "Here before this visit", kind: "person" });
     this.person = names.author({ name: person, kind: "person" });
     this.shown = page.recipe().studio ?? blank;
     names.start(this.shown, this.before);
+    if (from) this.goOn(from);
     this.now = read(this.shown, names);
     page.watch((s = blank, other) => { if (other) this.opened++; if (other || s !== (this.waiting.at(-1)?.s ?? this.shown)) this.waiting.push({ s, other }); if (this.waiting.length > 128 && !this.landing) this.settle(); });
   }
   /** Lets somebody in. The tag goes with each of their commands. */
   author(who: Author) { return this.names.author(who); }
+  /** All of it, for the page that comes after this one. */
+  memory(): Memory {
+    this.settle();
+    const all = items(this.shown);
+    return {
+      by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
+      names: sorts.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
+      log: structuredClone(this.log),
+      ...(this.worn.size ? { worn: [...this.worn] } : {}),
+    };
+  }
+  /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
+  private goOn({ by, names, log, worn }: Memory) {
+    const all = items(this.shown), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
+    if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
+    for (const [tag, who, last] of by) this.names.known(tag, who, last);
+    for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
+    this.log = structuredClone(log);
+    this.worn = new Set(worn);
+  }
+  /** The jobs of one builder in this world, oldest first. */
+  jobsOf(tag: string): string[] { return [...new Set(this.log.flatMap((r) => (r.by === tag && r.job ? [r.job] : [])))]; }
+  /** Whether the beginning of a job of this builder's is no longer remembered: then it can't be taken back whole. */
+  partly(tag: string): boolean { return [...this.worn].some((key) => key.startsWith(tag + " ")); }
   /** What each building command did in this world, oldest first: the last ones, up to 16,384 steps. Changes by hand make none. */
   records(): EditRecord[] { return structuredClone(this.log); }
   /** What stands now, by names: what records are applied to. */
@@ -409,6 +442,8 @@ export class AgentWorkshop {
     // The person changed something while it was being prepared: once more, on the world as it is then.
     for (let n = 0; ; n++) {
       const a = await this.once(tag, command, i);
+      // Nothing was done, so the same command may come again.
+      if (a.error === STOPPED) return { ok: false, busy: true, error: STOPPED };
       if (a.error !== CHANGED) return a;
       if (n > 3) return { ok: false, busy: true, error: "The person keeps changing the world. Nothing was done. Send it again later." };
     }
@@ -444,7 +479,7 @@ export class AgentWorkshop {
     const paint = this.shown.paint, now = (f: "gray" | "orange") => hex(paint?.finishes?.[f]?.color ?? paint?.[f] ?? gridColors[f]);
     const model = (hash: string, of: Model) => { const { w, h, d } = bodyBounds(of, 100); return { size: [m(w), m(h), m(d)], parts: of.parts.length, placed: this.shown.models?.find((a) => a.hash === hash)?.poses.length ?? 0 }; };
     return { ok: true, kinds: Object.fromEntries(kinds.map((k) => [k, { needs: needed[k], takes: Object.keys(fields).filter((f) => fields[f].on.includes(k)), ...(limits[k] ? { from_to: limits[k] } : {}) }])),
-      openings: "A window: w 0.5 to 6, h from 0.4, sill from 0.3. A passage: sill 0, w from 1, h from 2.1. 0.25 of wall stays above, 0.45 between two.", sign: "Up to 96 characters.",
+      openings: "A window: w 0.5 to 6, h from 0.4, sill from 0.3. A passage: sill 0, w from 1, h from 2.1. 0.25 of wall stays above, 0.45 between two. A window beside the entrance needs a wall 3.3 longer than twice its width.", sign: "Up to 96 characters.",
       finishes: { gray: now("gray"), orange: now("orange") }, plants: Object.fromEntries(species.map((k) => [k, { tall: tidy((flora[k].height * flora[k].real) / 100), apart: flora[k].spacing, low: isLow(k) }])),
       models: { lantern: model(lampHash, lamp), ...Object.fromEntries((this.shown.models ?? []).filter((a) => a.hash !== lampHash).map((a) => [short(a.hash), model(a.hash, a.model)])) } };
   }
@@ -503,7 +538,7 @@ export class AgentWorkshop {
     if ((this.page.recipe().studio ?? blank) !== this.shown) return CHANGED;
     this.landing = true;
     let why: string | undefined;
-    try { why = await this.page.take(write(d.state)); } catch (e) { why = words(e); } finally { this.landing = false; }
+    try { why = await this.page.take(write(d.state), this.names.authors.get(by)); } catch (e) { why = words(e); } finally { this.landing = false; }
     // What is shown now may be a change of the person's own, made meanwhile.
     if (why) return why;
     const first = this.waiting[0], was = this.now;
@@ -521,12 +556,13 @@ export class AgentWorkshop {
     if (!steps.length) return;
     const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps } satisfies EditRecord);
     this.log.push(record);
+    this.changes++;
     this.now = { ...this.now, done: { ...was.done, [by]: numberOf(record.n).n } };
     for (let held = this.log.reduce((n, r) => n + r.steps.length, 0); held > rememberedSteps && this.log.length > 1; ) { const old = this.log.shift()!; held -= old.steps.length; this.worn.add(old.by + " " + old.job); }
   }
 
   /** What the editor's own words leave out: the numbers of this step that are too small or too large, and where an opening would fit. */
-  private helps(step: Step, stood: () => { d: Draft; name: string }): string[] {
+  private helps(step: Step, error: string, stood: () => { d: Draft; name: string }): string[] {
     const set = step.set ?? {}, old = step.piece === undefined ? undefined : this.now.lists.block.get(step.piece), kind = step.kind ?? (old ? kindOf("block", old) : undefined);
     const out = Object.entries((kind && limits[kind]) ?? {}).flatMap(([k, [least, most]]) => {
       const v = set[k];
@@ -535,7 +571,10 @@ export class AgentWorkshop {
     if (out.length || !set.openings) return out;
     let b: Block, joined: boolean;
     try { const { d, name } = stood(); b = d.state.lists.block.get(name) as unknown as Block; joined = [...d.state.lists.joint.keys()].some((n) => n.split("+").includes(name)); } catch { return out; }
-    if (b.sketch || joined || b.h < 2350) return out;
+    if (b.sketch || joined) return out;
+    const which = /^Opening (\d+) on wall/.exec(error), cut = which ? b.openings?.[+which[1] - 1] : undefined;
+    if (cut?.sill) return this.window(b, cut);
+    if (b.h < 2350) return out;
     const most = (w: Host) => Math.floor(Math.min(6000, wallLength(b, w) - 2 * Math.max(500, b.thickness + 250)) / 100) / 10;
     const free = walls.filter((w) => w !== front(b) && !b.gone?.includes(w) && !b.openings?.some((o) => o.wall === w) && most(w) >= 1.5), here = front(b);
     if (!free.length) return ["Every other wall has an opening already: move one or make the room larger."];
@@ -543,11 +582,28 @@ export class AgentWorkshop {
     const instead = b.openings?.some((o) => o.wall === here) ? [`For a wide way in on ${here} itself set door to ${free.join(" or ")}: the entrance moves there, and ${here} takes one passage in its middle, up to ${most(here)} m wide.`] : [];
     return [...instead, `There is room for a passage in the middle of ${free.map((w) => `${w} (up to ${most(w)} m wide)`).join(", ")}.`];
   }
+  /** The two ways out for a window that has no room where it was wished: how long that wall has to be for it, and the walls that take it as they are. */
+  private window(b: Block, cut: Opening): string[] {
+    // In mm, as `fitted` measures: half a metre or so stays at a corner, 45 cm between two openings.
+    const corner = b.thickness + 250, wall = cut.wall as Host, here = wall === front(b), side = cut.offset < 0 ? -1 : 1, length = wallLength(b, wall), up = (mm: number) => Math.ceil(mm / 10) * 10;
+    // Each side of the entrance holds its own. Where there is none, all of them stand in one row.
+    const row = b.openings!.filter((o) => o.wall === wall && (!here || (o.offset < 0 ? -1 : 1) === side)), alone = row.length === 1;
+    const wide = row.reduce((n, o) => n + o.width, 0) + 450 * (row.length - 1), least = here ? up(entrance(b).width / 2 + 450 + cut.width / 2) : 0;
+    const need = here ? 2 * (alone ? least + cut.width / 2 + corner : entrance(b).width / 2 + 450 + wide + corner) : wide + 2 * corner, long = Math.ceil(need / 100) / 10;
+    const at = (mm: number) => m(side * mm), most = Math.floor((length / 2 - corner - cut.width / 2) / 10) * 10, size = String(wall).endsWith("X") ? "d" : "w";
+    const others = walls.filter((w) => w !== wall && w !== front(b) && !b.gone?.includes(w) && !b.openings!.some((o) => o.wall === w) && wallLength(b, w) >= cut.width + 2 * corner);
+    const what = alone ? `This window, ${m(cut.width)} m wide,` : `The ${row.length} openings there`, beside = here ? " beside the entrance" : "";
+    const longer = length < need
+      ? `${what} need${alone ? "s" : ""} a wall at least ${long} m long${beside}, and ${wall} is ${m(length)} m: make ${size} ${long}${alone ? ` and set offset to ${at(least)}` : ""}.`
+      : alone ? `${wall} is long enough for this window: set offset ${most > least ? `from ${at(least)} to ${at(most)}` : `to ${at(least)}`}.`
+      : `${wall} is long enough for them: move them apart, 0.45 m between two and ${m(corner)} m at the corners.`;
+    return [longer, ...(others.length ? [`Or put it in the middle of ${others.join(" or ")}, where it fits as it is.`] : [])];
+  }
   private async build(tag: string, i: Content): Promise<Answer> {
     const steps = i.steps as Step[];
     let at = 0;
     const stage = (count: number, fresh?: () => string) => { const d = this.draft(fresh), pieces: string[] = []; for (at = 0; at < count; at++) pieces.push(d.apply(steps[at])); return { d, pieces }; };
-    const refused = (error: string, step: number) => ({ ok: false, error: [error, ...this.helps(steps[step], () => { const { d, pieces } = stage(step + 1); return { d, name: pieces[step] }; })].join(" "), step, nothingChanged: true });
+    const refused = (error: string, step: number) => ({ ok: false, error: [error, ...this.helps(steps[step], error, () => { const { d, pieces } = stage(step + 1); return { d, name: pieces[step] }; })].join(" "), step, nothingChanged: true });
     let trial: Draft;
     try { trial = stage(steps.length).d; } catch (e) { return refused(words(e), at); }
     let error = await this.problem(trial);

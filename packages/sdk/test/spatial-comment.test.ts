@@ -170,7 +170,7 @@ describe("by the visitor's own private inbox", () => {
     expect(signer.want).toHaveBeenCalledWith(["follows", "messages"]);
     expect(await going).toEqual({ ok: false, said: "Allow messages at signin.example, then press Send again.", asking: true });
     expect(signer.seal).not.toHaveBeenCalled();
-    expect((await send(signerOf({ more: [] as never, unlock: vi.fn(() => false) }))).said).toMatch(/couldn't be opened/);
+    expect((await send(signerOf({ more: [] as never, unlock: vi.fn(() => false) }))).said).toMatch(/held the window back/);
     const never = signerOf({ more: [] as never, offers: ["follows"] as never });
     expect((await send(never)).said).toBe("signin.example doesn't let a world send messages yet.");
     expect(never.unlock).not.toHaveBeenCalled();

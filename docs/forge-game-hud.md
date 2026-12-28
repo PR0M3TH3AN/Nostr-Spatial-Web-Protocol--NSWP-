@@ -70,6 +70,8 @@ export function example(read: GameView["read"], openMap: () => void) {
 }
 ```
 
+The kit's own notes stand above the game's buttons along the foot of the view: the HUD says where they are, and there is nothing to pass on. A page that places the notes itself with `!important` takes that away again.
+
 Forge registers its wrist actions in the world menu and binds the same approved actions to its flat strip. It samples presentation at most eight times a second apart from explicit changes. A visible wrist uses one 448 × 248 texture, with uploads only when readings or guidance change. No layout means no HUD surface. Measure on Quest 3S with the wrist down, raised, changing and in the map. A 72 Hz frame has 13.89 ms for the whole game.
 
 Recipes can be public. Never write private roles, hidden clues, active inventory or credential material in labels or signals. Layouts carry presentation and local action bindings. Playtest state stays with the actor and resets between sessions. The current example does not implement authoritative multiplayer round state, remote agent actions, general crafting, cross-door health or an independent Tessera package format. Those need separate admission, versioning and recovery work. The design and future acceptance checks are in [the plan](plans/forge-game-ui-editor.md).

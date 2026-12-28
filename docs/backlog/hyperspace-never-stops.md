@@ -64,7 +64,8 @@ Asked by BitPortal and BitBrowser on 2026-12-24, agreed between the two. The fir
 - **The stars as a drawing of their own:** `nswp-sdk/stars`. No three.js, and it runs in a worker.
 - **`motion` on `arriveImmersive`,** for a page that knows the visitor's setting.
 - **A word to the page above as a world leaves by a door,** before the address changes, and one if they stay after all. It says
-  nothing about where to. Without it BitPortal's page hears nothing until the Airlock has loaded.
+  nothing about where to. Without it BitPortal's page hears nothing until the Airlock has loaded. **Built on 2026-12-24**
+  (`sayLeaving` in `packages/sdk/src/client-frame.ts`; protocol/02-doors.md, "The world is leaving"); BitPortal's page doesn't use it yet.
 - **A world loaded before it is seen,** one way for a frame and for a page loaded ahead:
   - *it can wait* is a line in the world's manifest, since a client has to know before it loads it;
   - *not seen yet* and *shown* are `document.prerendering` and `prerenderingchange` in a page loaded ahead, and the client's messages
@@ -81,12 +82,23 @@ Asked by BitPortal and BitBrowser on 2026-12-24, agreed between the two. The fir
 
 ## Left over from steps 1 and 2
 
-- **The arriving world still holds its own stars up.** In a headset a page draws its own frames, so while it builds its world the
-  stars wait. Measured on 2026-12-24 with a made-up headset and a processor slowed four times, three runs before and after each: the
-  longest standstill is 1.2 s in the Grove and 1.4 s in the Cathedral, the same as before steps 1 and 2. The first one, about 1.0 and
-  1.3 s, is the world being built in one piece of script. The next, just as long, has a first frame of about 0.26 s in it and then
-  about 0.95 s with hardly any script; what fills that isn't known yet. Building in smaller pieces would shorten the first; step 5
-  takes both out of sight. A real Quest's times aren't measured.
+- **The arriving world held its own stars up: now built in pieces.** In a headset a page draws its own frames, so while it built its world in
+  one go the stars stood still. The start now gives them a frame after every 90 ms of work (`pauseForStars`, `packages/sdk/src/arrive.ts`).
+  Measured on 2026-12-24 on the laptop, with its graphics, a made-up headset, a processor slowed four times and no programs made in the
+  background (`AS_HEADSET=1 GPU=1` in `trials/arrive-immersive.mjs`), old and new in turn, medians of three runs each:
+
+  | from the session's beginning | Grove | Cathedral | Forge |
+  | --- | --- | --- | --- |
+  | longest standstill behind the stars | 0.62 → 0.13 s | 0.86 → 0.15 s | 0.47 → 0.17 s |
+  | the world stands | 0.67 → 0.81 s | 0.90 → 1.08 s | 0.53 → 0.64 s |
+  | last hold over 0.1 s ends | 1.00 → 1.06 s | 2.58 → 2.71 s | 1.49 → 1.55 s |
+  | holds over 0.1 s in the 5 s after the world stands | 2 → 2 | 7 → 8 | 5 → 3 |
+
+  The mark was 0.1 s, and an arrival at most a tenth longer. Neither is quite met: 0.03 to 0.07 s is missing, and the world stands a fifth
+  later. The picture is calm about 0.1 s later than before. A real Quest's times aren't measured.
+- **A world that loads by itself** waits for `kit.stands` before it touches the main door, the menu or the hands, as the Forge does.
+- **What is still one piece.** The Cathedral's choir as it is made (about 0.15 s slowed), and its Docent being dressed (about 0.15 s). A world's first own frame, 0.15 to
+  0.25 s, after the stars.
 - **A world made in another engine** (the Godot addon) covers its start with a still drawing in HTML
   (`packages/sdk/src/engine-crossing.ts`): still on a screen too, on the old dark ground.
 - **`nswp-sdk/arrive` is meant to be light, and brings about 100 KB of web address endings** that it never uses: `settings.ts`

@@ -13,13 +13,15 @@
  * for the flat menu's 780.
  */
 import { shifted, type Layer } from "./keys.js";
+import { createListHold, type RowNowView } from "./ui/row-now.js";
 import { carefulRow, type PressBox } from "./press-boxes.js";
 import { ICONS, type IconName } from "./ui/icons.js";
 import { chatParts } from "./ui/chat.js";
 import { sayStays, sayWhole, type Controls, type UiCard, type UiItemView, type UiSectionView, type UiView } from "./ui/model.js";
+import { litProgress } from "./ui/how-far.js";
 import { FAINT_KEY, scrollMore, SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { rgb } from "./ui/theme.js";
-import { wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
+import { tabMovedAway, type TabStands, wholeTabShown, wholeTabsBand } from "./ui/tabs-whole.js";
 import { skinOf } from "./ui/skin.js";
 import type { UiPiece } from "@nswp/core";
 
@@ -30,7 +32,7 @@ export type Measure = (text: string, font: string) => number;
 export interface MenuBox {
   /** What pressing it does: "tab:<id>", "act:<item id>", "pin", "close", "tabs-left", "tabs-right"; or what it is. */
   id: string;
-  /** What it is: "tab", "row", "line", "field", "slider", "file", "swatch", "tile", "card", "from", "note", "said", "pin", "close", "key", "more". */
+  /** What it is: "tab", "row", "line", "field", "slider", "file", "swatch", "tile", "card", "from", "note", "said", "pin", "close", "key", "more"; "now" a row that waits (ui/row-now.ts), "nowkey" a button of it. */
   kind: string;
   x: number;
   y: number;
@@ -344,6 +346,46 @@ function rowParts(measure: Measure, scale: number, item: UiItemView, w: number) 
   return { lines, detail, h, icon, state, key };
 }
 
+/** The buttons of a row that waits: how wide each is, and all of them. */
+function nowKeys(measure: Measure, scale: number, now: RowNowView) {
+  const B = LOOK.now.button;
+  const wide = now.buttons.map((b) => 2 + 2 * B.padX + measure(b.label, font(scale, 1, b.main && now.is !== "asking" ? LOOK.row.primaryWeight : 400)));
+  return { wide, all: wide.reduce((a, b) => a + b + B.gap, -B.gap), h: Math.max(B.height, 2 + S * scale * LH) };
+}
+
+/** A row that waits, or says what came of it (ui/row-now.ts), in a row `w` wide: as tall as the row was, or as it needs. */
+function nowParts(measure: Measure, scale: number, item: UiItemView, now: RowNowView, w: number) {
+  const N = LOOK.now;
+  const keys = nowKeys(measure, scale, now);
+  const icon = LOOK.text.icon * S * scale;
+  const inside = w - 2 - 2 * LOOK.row.pad[1] - icon - LOOK.row.gap;
+  const beside = inside - (now.buttons.length ? keys.all + LOOK.row.gap : 0);
+  const under = now.buttons.length > 0 && beside < N.words * scale;
+  const room = under ? inside : beside;
+  const lines = wrapWords(measure, now.words, font(scale, 1, now.small ? N.weight : 400), room);
+  const detail = now.small ? wrapWords(measure, now.small, font(scale, LOOK.row.detail), room) : [];
+  const words = Math.max(icon, lines.length * S * scale * LH + detail.length * LOOK.row.detail * S * scale * LH);
+  const was = item.kind === "field" ? 2 + 2 * LOOK.field.pad[0] + LOOK.field.box : rowParts(measure, scale, { ...item, label: now.was, now: undefined } as UiItemView, w).h;
+  const h = Math.max(was, LOOK.row.height, 2 + 2 * N.pad + (under ? words + N.button.under + keys.h : Math.max(words, now.buttons.length ? keys.h : 0)));
+  return { lines, detail, h, words, under };
+}
+
+/** Its buttons, on the right: beside its words, or under them. */
+function nowBoxes(measure: Measure, scale: number, b: MenuBox): MenuBox[] {
+  const now = b.item!.now!;
+  const keys = nowKeys(measure, scale, now);
+  const { under } = nowParts(measure, scale, b.item!, now, b.w);
+  let x = b.x + b.w - 1 - LOOK.row.pad[1] - keys.all;
+  return now.buttons.map((button, n) => {
+    const box: MenuBox = { id: `now:${b.item!.id}:${n}`, kind: "nowkey", item: b.item!, x, y: under ? b.y + b.h - 1 - LOOK.now.pad - keys.h : b.y + (b.h - keys.h) / 2, w: keys.wide[n]!, h: keys.h, lines: [button.label], careful: true, ...(now.ready ? {} : { off: true }) };
+    x += keys.wide[n]! + LOOK.now.button.gap;
+    return box;
+  });
+}
+
+/** A row's own box takes no press where it is a line to read, or waits: its buttons do then. */
+const takesPress = (b: MenuBox): boolean => !!b.item && b.kind !== "line" && b.kind !== "now";
+
 /** What there is over a field being written in, from the right. Nothing while a line is said there: it needs the room. */
 const writingWords = (o: Writing): [id: string, words: string][] => (o.says ? [] : [["kb:clear", "Clear"], ...(o.paste === false ? [] : [["kb:paste", "Paste"] as [string, string]]), ...(o.system ? [["kb:system", "Headset's keys"] as [string, string]] : [])]);
 
@@ -459,11 +501,14 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
       continue;
     }
     flushRun();
-    if (item.kind === "line") {
+    if (item.now && item.kind !== "slider" && item.kind !== "line") {
+      const parts = nowParts(m, scale, item, item.now, laid === "full" ? inner : colW);
+      (laid === "full" ? full : half)({ id: `act:${item.id}`, kind: "now", item, lines: parts.lines, detail: parts.detail, h: parts.h });
+    } else if (item.kind === "line") {
       // One with no icon starts at the edge, and is as tall as its words.
       const icon = item.icon ? LOOK.text.icon * S * scale : 0;
       const lines = wrapWords(m, item.label, font(scale), inner - 2 * LOOK.line.pad[1] - (icon ? icon + LOOK.line.gap : 0));
-      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) });
+      full({ id: `line:${item.id}`, kind: "line", item, lines, h: 2 * LOOK.line.pad[0] + Math.max(lines.length * S * scale * LH, icon ? LOOK.line.iconAt + icon : 0) + (item.progress !== undefined ? LOOK.far.gap + LOOK.far.bar : 0) });
     } else if (item.kind === "field" && o.writing?.id === `act:${item.id}`) {
       const F = LOOK.field;
       full({ id: `act:${item.id}`, kind: "field", item, h: 2 + 2 * F.pad[0] + LOOK.writing.head + LOOK.writing.gap + writingBox(m, scale, inner - 2 - 2 * F.pad[1], o.writing).h });
@@ -485,6 +530,8 @@ function layRows(o: LayOptions, s: UiSectionView, scale: number, inner: number):
   }
   flushRun();
   close();
+  // Laid once each row is as tall as the one beside it.
+  boxes.push(...boxes.filter((b) => b.kind === "now").flatMap((b) => nowBoxes(m, scale, b)));
   return { boxes, height: Math.max(0, y - gap) };
 }
 
@@ -698,6 +745,12 @@ export function layBar(view: UiView, o: { measure: Measure }): { width: number; 
  */
 export function tabsBand(L: Pick<SheetLayout, "tabs" | "tabsScroll" | "width" | "more">): { from: number; to: number } {
   return wholeTabsBand(L.tabs, L.tabsScroll, L.width, L.more, 1 + LOOK.tabs.more.width);
+}
+
+/** Where the sheet's open tab stands, and whether it shows. */
+function openTabStands(L: SheetLayout): TabStands | null {
+  const t = L.tabs.find((x) => x.id === `tab:${L.section?.id}`);
+  return t ? { id: t.id, x: t.x, w: t.w, wide: L.width, at: L.tabsScroll, end: !L.more.right, seen: wholeTabShown(t, L.tabsScroll, tabsBand(L)) } : null;
 }
 
 /**
@@ -1091,6 +1144,39 @@ function drawKeys(g: G, L: WritingPlaces, draw: DrawOptions, p: Paint, width: nu
   g.textAlign = "left";
 }
 
+/** A part of a colour's strength, as the last two figures of a hex colour. */
+const hexOf = (n: number): string => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, "0");
+
+/** The sign at the head of a row that waits: a ring, a tick, "!" or "?", or the row's own icon. The ring stands still: a picture drawn anew each frame costs a headset too much. */
+const signEdge = (is: RowNowView["is"] | "ask", p: Pick<Paint, "acc" | "warn">) => (n: number): string => (is === "done" ? `${LOOK.now.done}${hexOf(n)}` : is === "unknown" ? `${LOOK.now.unknown}${hexOf(n)}` : is === "failed" ? p.warn(n) : p.acc(n));
+function drawSign(g: G, is: RowNowView["is"], own: IconName | null, x: number, y: number, size: number, p: Pick<Paint, "ink" | "glass" | "textAt" | "scale"> & { edge: (n: number) => string }): void {
+  if (is === "held" || is === "no") return iconAt(g, own, x, y, size, p.ink(1));
+  const waits = is === "asking" || is === "working";
+  const [cx, cy, r] = [x + size / 2, y + size / 2, size / 2 - 1.5];
+  g.save();
+  g.lineWidth = 2;
+  g.lineCap = "round";
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.strokeStyle = waits ? p.ink(0.25) : p.edge(1);
+  g.fillStyle = p.edge(1);
+  if (is === "done") g.fill();
+  g.stroke();
+  if (waits) {
+    g.beginPath();
+    g.arc(cx, cy, r, -Math.PI / 2, Math.PI / 4);
+    g.strokeStyle = p.edge(1);
+    g.stroke();
+  }
+  g.restore();
+  if (is === "done") iconAt(g, "check", cx - size * 0.32, cy - size * 0.32, size * 0.64, p.glass(1));
+  if (is !== "failed" && is !== "unknown") return;
+  g.save();
+  g.textAlign = "center";
+  p.textAt(is === "failed" ? "!" : "?", cx, cy + 0.5, font(p.scale, 1, 800), p.edge(1));
+  g.restore();
+}
+
 /** One thing in the list: a row, a line, a box to type in, a song's bar, a colour, a tile, a card, a world's name. */
 function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void {
   const { acc, ink, glass, box, textAt, scale } = p;
@@ -1110,13 +1196,15 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
   /** A row's frame and words, `h` tall, from `b`'s top. */
   const row = (item: UiItemView, h: number) => {
     const primary = item.tone === "primary";
+    // It takes no press yet.
+    if (item.waits) g.globalAlpha = LOOK.now.off;
     box(b.x, b.y, b.w, h, R.corners);
     g.fillStyle = primary ? acc(R.primaryFill) : ink(R.fill);
     g.fill();
     g.lineWidth = 1;
     g.strokeStyle = primary ? acc(R.primaryEdge) : item.on ? acc(R.onEdge) : ink(R.edge);
     g.stroke();
-    if (hot) lightAimed(g, box, ink, { ...b, h }, R.corners);
+    if (hot && !item.waits) lightAimed(g, box, ink, { ...b, h }, R.corners);
     const color = item.tone === "warn" ? p.warn(1) : ink(1);
     const parts = { lines: b.lines ?? [item.label], detail: b.detail ?? [] };
     const detailLH = R.detail * S * scale * LH;
@@ -1152,8 +1240,58 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
     parts.lines.forEach((line, i) => textAt(line, left, mid - textH / 2 + (i + 0.5) * S * scale * LH, primary ? font(scale, 1, R.primaryWeight) : font(scale), color));
     const under = mid - textH / 2 + parts.lines.length * S * scale * LH + detailAt;
     parts.detail.forEach((line, i) => textAt(line, left, under + (i + 0.5) * detailLH, font(scale, R.detail), ink(R.detailInk)));
+    g.globalAlpha = 1;
   };
   switch (b.kind) {
+    case "now": {
+      const now = b.item!.now!;
+      const N = LOOK.now;
+      const edge = signEdge(now.is, p);
+      box(b.x, b.y, b.w, b.h, R.corners);
+      g.fillStyle = ink(R.fill);
+      g.fill();
+      g.lineWidth = 1;
+      g.strokeStyle = now.is === "working" || now.is === "no" ? ink(R.edge) : edge(R.hoverEdge);
+      g.stroke();
+      const lines = b.lines ?? [];
+      const detail = b.detail ?? [];
+      const wordsH = Math.max(icon, lines.length * S * scale * LH + detail.length * R.detail * S * scale * LH);
+      const g2: Measure = (t, f) => ((g.font = f), g.measureText(t).width);
+      const { under } = nowParts(g2, scale, b.item!, now, b.w);
+      const top = under ? b.y + 1 + N.pad : b.y + (b.h - wordsH) / 2;
+      const left = b.x + 1 + R.pad[1];
+      drawSign(g, now.is, b.item!.icon, left, top + (wordsH - icon) / 2, icon, { ink, edge, glass, textAt, scale });
+      const at = left + icon + R.gap;
+      let y = top + (wordsH - (lines.length * S * scale * LH + detail.length * R.detail * S * scale * LH)) / 2;
+      for (const line of lines) {
+        textAt(line, at, y + (S * scale * LH) / 2, font(scale, 1, now.small ? N.weight : 400), ink(1));
+        y += S * scale * LH;
+      }
+      for (const line of detail) {
+        textAt(line, at, y + (R.detail * S * scale * LH) / 2, font(scale, R.detail), ink(R.detailInk));
+        y += R.detail * S * scale * LH;
+      }
+      return;
+    }
+    case "nowkey": {
+      const now = b.item!.now!;
+      const button = now.buttons[Number(b.id.slice(b.id.lastIndexOf(":") + 1))];
+      if (!button) return;
+      if (o.hollow === b.id) return slot(b.h, LOOK.now.button.corners);
+      const main = button.main && now.is !== "asking";
+      g.save();
+      if (!now.ready) g.globalAlpha *= LOOK.now.off;
+      box(b.x, b.y, b.w, b.h, LOOK.now.button.corners);
+      g.fillStyle = main ? acc(R.primaryFill) : ink(R.fill);
+      g.fill();
+      g.lineWidth = 1;
+      g.strokeStyle = main ? acc(R.primaryEdge) : ink(LOOK.foot.close.edge);
+      g.stroke();
+      if (hot && now.ready) lightAimed(g, box, ink, b, LOOK.now.button.corners);
+      textAt(button.label, b.x + 1 + LOOK.now.button.padX, b.y + b.h / 2, font(scale, 1, main ? R.primaryWeight : 400), ink(1));
+      g.restore();
+      return;
+    }
     case "row":
       if (o.hollow === b.id) return slot(b.h, R.corners);
       return row(b.item!, b.h);
@@ -1171,6 +1309,23 @@ function drawBox(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): void
       const left = b.x + L.pad[1] + (item.icon ? icon + L.gap : 0);
       if (item.icon) iconAt(g, item.icon, b.x + L.pad[1], b.y + L.pad[0] + L.iconAt, icon, on ? acc(1) : ink(L.iconDim * L.dim));
       (b.lines ?? []).forEach((line, i) => textAt(line, left, b.y + L.pad[0] + i * S * scale * LH, font(scale), on ? ink(1) : ink(L.dim), false));
+      if (item.progress === undefined) return;
+      const wide = b.w - 2 * L.pad[1];
+      const y = b.y + b.h - L.pad[0] - LOOK.far.bar;
+      box(b.x + L.pad[1], y, wide, LOOK.far.bar, LOOK.far.bar / 2);
+      g.fillStyle = ink(LOOK.far.track);
+      g.fill();
+      const lit = litProgress(item.progress, view.theme.motion);
+      if (lit.to <= lit.from) return;
+      if (lit.dashed) {
+        const [dash, apart] = LOOK.far.dash;
+        g.fillStyle = acc(lit.strength);
+        for (let x = 0; x < wide; x += dash + apart) g.fillRect(b.x + L.pad[1] + x, y, Math.min(dash, wide - x), LOOK.far.bar);
+        return;
+      }
+      box(b.x + L.pad[1] + wide * lit.from, y, Math.max(LOOK.far.bar, wide * (lit.to - lit.from)), LOOK.far.bar, LOOK.far.bar / 2);
+      g.fillStyle = acc(lit.strength);
+      g.fill();
       return;
     }
     case "field": {
@@ -1360,6 +1515,17 @@ function drawCard(g: G, view: UiView, b: MenuBox, o: DrawOptions, p: Paint): voi
     const shown = o.picture?.("card") ?? card.draw();
     if (shown) g.drawImage(shown, left + 8, top + 8, size - 16, size - 16);
     words = left + size + 14;
+  } else if (card.sign) {
+    // BitLogin's mark on a question, and the same signs as a row that waits has on what came of it.
+    const edge = signEdge(card.sign, p);
+    g.beginPath();
+    g.arc(left + C.face / 2, top + C.face / 2, C.face / 2, 0, Math.PI * 2);
+    g.fillStyle = edge(0.16);
+    g.fill();
+    const size = C.face * 0.62;
+    const [sx, sy] = [left + (C.face - size) / 2, top + (C.face - size) / 2];
+    if (card.sign === "ask") iconAt(g, "key", sx, sy, size, edge(1));
+    else drawSign(g, card.sign, null, sx, sy, size, { ink, edge, glass, textAt, scale: scale * 1.4 });
   } else {
     g.beginPath();
     g.arc(left + C.face / 2, top + C.face / 2, C.face / 2, 0, Math.PI * 2);
@@ -1540,9 +1706,18 @@ export interface MenuDrawing {
   paint(): boolean;
   /** Whatever they show, the next `paint` draws them anew. */
   again(): void;
+  /**
+   * The menu comes up on this tab ("" for the first): its rows from the top, and the strip from its start, slid only as
+   * far as that tab needs. So Travel and BitAgents are in sight as it opens, however far along the strip was left.
+   */
+  openOn(section: string): void;
   /** What is at a point of the sheet (in CSS pixels from its top left): a pressable box's id, or null. */
   sheetAt(x: number, y: number): string | null;
   barAt(x: number, y: number): string | null;
+  /** A row that waits has just moved the list (ui/row-now.ts, `createListHold`): nothing in it takes a press yet. */
+  readonly held: boolean;
+  /** Their own press puts such a row away: the list moves as they meant it to. */
+  pressedNow(): void;
 }
 
 /**
@@ -1555,6 +1730,11 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
   const gs = sheet.getContext("2d")!;
   const gb = bar.getContext("2d")!;
   const measureG = document.createElement("canvas").getContext("2d")!;
+  const hold = createListHold();
+  /** What waits in the list as last laid out, how tall that was, and whether their own press changes it. */
+  let waitsFor = "[]";
+  let contentWas = 0;
+  let nowPressed = false;
   const measure: Measure = (text, f) => {
     measureG.font = f;
     return measureG.measureText(text).width;
@@ -1608,7 +1788,7 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       // This drawing is a headset's (the console, and an engine's): its bar leads with what is in the hand.
       const view = headsetBar(controls.view());
       if (!view.sections.some((s) => s.id === d.section)) d.section = view.sections[0]?.id ?? "";
-      const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i)) });
+      const slid = (s: UiSectionView) => ({ ...s, items: s.items.map((i) => (i.slider ? { ...i, at: [i.slider.value(), i.slider.max(), i.slider.text?.() ?? ""] } : i.progress === null ? { ...i, at: litProgress(null, view.theme.motion).from } : i)) });
       const now = saidNow();
       const section = view.sections.find(s => s.id === d.section);
       // A field written in is shown on the kit's own list, on a world's workspace too.
@@ -1649,7 +1829,16 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
           d.rowsScroll = Math.max(0, Math.min(d.rowsScroll, out.content - out.viewport.h));
           shownTab = d.section;
         } else {
-          sheetLayout = laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring: d.section !== shownTab, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          const lay = (bring: boolean) => laySheet(view, d.section, { measure, width: opts.width ?? LOOK.sheet.wide, most: opts.most ?? LOOK.sheet.tall.desk, title: view.title, tabsScroll: d.tabsScroll, bring, ...(w ? { writing: w } : {}), ...(now ? { says: now, ...(saysMore() ? { saysMore: true } : {}) } : {}) });
+          const stood = shownTab === d.section && sheetLayout && !sheetLayout.workspace ? openTabStands(sheetLayout) : null;
+          sheetLayout = lay(d.section !== shownTab);
+          const stands = openTabStands(sheetLayout);
+          if (stands && tabMovedAway(stood, stands)) sheetLayout = lay(true);
+          const waits = JSON.stringify((section?.items ?? []).flatMap((i) => (i.now ? [i.id, i.now.is] : [])));
+          if (waits !== waitsFor && d.section === shownTab && !nowPressed && Math.abs(sheetLayout.rowsContent - contentWas) > 1) hold.moved();
+          if (waits !== waitsFor) nowPressed = false;
+          waitsFor = waits;
+          contentWas = sheetLayout.rowsContent;
           shownTab = d.section;
           d.tabsScroll = sheetLayout.tabsScroll;
           if (sheetLayout.writing) d.rowsScroll = sheetLayout.rowsContent - sheetLayout.rowsAt!.h;
@@ -1676,6 +1865,11 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       sheetDrawn = "";
       barDrawn = "";
     },
+    openOn(section) {
+      d.section = section;
+      d.rowsScroll = d.tabsScroll = 0;
+      shownTab = "";
+    },
     sheetAt(x, y) {
       const L = sheetLayout;
       if (!L) return null;
@@ -1688,13 +1882,19 @@ export function createMenuDrawing(controls: Controls, opts: MenuDrawingOptions =
       for (const t of L.tabs) if (within(t, L.tabsScroll) && (L.local || wholeTabShown(t, L.tabsScroll, band))) return t.id;
       if (L.rowsAt && y >= L.rowsAt.y + 1 && y < L.rowsAt.y + L.rowsAt.h) {
         const scroll = Math.max(0, Math.min(d.rowsScroll, L.rowsContent - L.rowsAt.h));
-        for (const b of L.rows) if (b.item && b.kind !== "line" && within(b, 0, scroll)) return b.id;
+        for (const b of L.rows) if (takesPress(b) && within(b, 0, scroll)) return b.id;
         return null;
       }
       for (const b of [L.pin, L.close]) if (b && within(b)) return b.id;
       // A said line with the rest behind More: the strip is More.
       if (L.says.id === "says-more" && within(L.says)) return L.says.id;
       return null;
+    },
+    get held() {
+      return hold.held;
+    },
+    pressedNow() {
+      nowPressed = true;
     },
     barAt(x, y) {
       for (const key of barLayout?.keys ?? []) if (x >= key.x && x < key.x + key.w && y >= key.y - 6 && y < key.y + key.h) return key.id;
@@ -2181,7 +2381,7 @@ export function sheetPresses(L: SheetLayout, rowsScroll: number): PressBox[] {
     const [top, foot] = [L.rowsAt.y + 1, L.rowsAt.y + L.rowsAt.h];
     const scroll = Math.max(0, Math.min(rowsScroll, L.rowsContent - L.rowsAt.h));
     for (const b of L.rows) {
-      if (!b.item || b.kind === "line") continue;
+      if (!takesPress(b)) continue;
       // Only what of it is in the list's window.
       const y = Math.max(top, b.y - scroll);
       const h = Math.min(foot, b.y - scroll + b.h) - y;

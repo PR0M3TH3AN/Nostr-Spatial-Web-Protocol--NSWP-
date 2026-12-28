@@ -1,6 +1,7 @@
 // What every trial here shares: where this repository is, and this machine's address on its own network, which is
 // where the local sites are served (scripts/serve-local.mjs --lan --https). Nothing in a trial names a machine.
 import { dirname, join } from "node:path";
+import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { anyAddress, lanAddress } from "../scripts/lan-address.mjs";
@@ -126,18 +127,41 @@ export const onMachine = (url) => {
     return false;
   }
 };
+/**
+ * Whether a launch leads every address there is to one port on this machine: its one resolver rule sends all names
+ * there, with nothing excepted, and no proxy stands between. A trial that serves real names from its own server
+ * launches so (trials/own-folder.mjs). It holds for that one browser, and is read from its launch as it is made, never
+ * from a name, a list or a switch a trial can set: then a socket to any name ends here, whatever it carries.
+ */
+export const allLeadHere = ({ args = [], proxy } = {}) => {
+  // As Chrome reads them: spaces around one don't count, one dash does as well as two, and after "--" none is read.
+  const said = args.map((a) => String(a).trim());
+  const rules = said.filter((a) => /^--?host-(resolver-)?rules\b/i.test(a));
+  return rules.length === 1 && /^--host-resolver-rules=MAP \* 127\.0\.0\.1:\d+$/.test(rules[0]) && !proxy && said.includes("--no-proxy-server") && !said.some((a) => a === "--" || /^--?proxy-/i.test(a));
+};
+/** An address by its name, not in figures: only a name is led anywhere by a resolver rule. */
+const byName = (url) => {
+  try {
+    const h = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    return h !== "" && !isIP(h);
+  } catch {
+    return false;
+  }
+};
 /** The sockets a page asked for off this machine, which the seal left nowhere to go: said when the trial ends. */
-export const sealedSockets = { refused: new Set() };
+export const sealedSockets = { refused: new Set(), here: new Set() };
 process.on("exit", () => {
+  if (sealedSockets.here.size) console.error(`sealed: sockets to real names, every one led to this machine: ${[...sealedSockets.here].join(", ")}`);
   if (sealedSockets.refused.size) console.error(`sealed: sockets asked for off this machine, and refused by the seal: ${[...sealedSockets.refused].join(", ")}`);
 });
-const guardPage = (page) =>
+const guardPage = (page, here) =>
   page.on("websocket", (ws) => {
     if (onMachine(ws.url())) return;
     let origin = ws.url();
     try {
       origin = new URL(ws.url()).origin;
     } catch {}
+    if (here && byName(ws.url())) return void sealedSockets.here.add(origin);
     sealedSockets.refused.add(origin);
     // Asked for is not gone out: under the seal an off-machine name finds no address. One that carries a frame has.
     const out = () => {
@@ -153,21 +177,22 @@ const guardPage = (page) =>
  * A WebSocket a page opens to anywhere off this machine that carries a frame, one opened in a worker (which
  * `routeWebSocket` doesn't see: nswp-agents' finding, 2026-12-11) included, stops the trial at once, exit 3. Those
  * the seal refused are listed when the trial ends. A socket the trial's own `routeWebSocket` answers never reaches
- * the network, and isn't seen here.
+ * the network, and isn't seen here. In a browser whose launch leads every address to this machine (`allLeadHere`)
+ * a socket to a name can't get out, and is only listed at the end; one to an address in figures is judged as ever.
  *
  * Nothing here answers a socket: any `routeWebSocket` on a context makes the page that opened the socket count as
  * pressed (`navigator.userActivation`), with no input at all, so a stand-in on every context would press every page
  * of every trial before the trial does (menu-client's launch, 2026-12-11). A trial about presses routes no socket of
  * the page it presses in: the seal keeps them off the network.
  */
-export async function sealContext(ctx) {
-  for (const page of ctx.pages()) guardPage(page);
-  ctx.on("page", guardPage);
+export async function sealContext(ctx, here = false) {
+  for (const page of ctx.pages()) guardPage(page, here);
+  ctx.on("page", (page) => guardPage(page, here));
   return ctx;
 }
-const watchBrowser = (browser) => {
+const watchBrowser = (browser, here) => {
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (options) => sealContext(await newContext(options));
+  browser.newContext = async (options) => sealContext(await newContext(options), here);
   browser.newPage = async (options) => {
     const ctx = await browser.newContext(options);
     const page = await ctx.newPage();
@@ -183,8 +208,14 @@ const watchBrowser = (browser) => {
     type.__nswpWatched = true;
     const launch = type.launch.bind(type);
     const persistent = type.launchPersistentContext.bind(type);
-    type.launch = async (options) => watchBrowser(await launch(options));
-    type.launchPersistentContext = async (dir, options) => sealContext(await persistent(dir, options));
+    type.launch = async (options) => {
+      const here = type === pw.chromium && allLeadHere(options);
+      return watchBrowser(await launch(options), here);
+    };
+    type.launchPersistentContext = async (dir, options) => {
+      const here = type === pw.chromium && allLeadHere(options);
+      return sealContext(await persistent(dir, options), here);
+    };
   }
 }
 /**

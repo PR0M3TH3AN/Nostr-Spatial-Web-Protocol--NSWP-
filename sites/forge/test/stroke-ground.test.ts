@@ -1,10 +1,19 @@
+import { touchedGround } from "../src/voxel/touched.js";
 import {readFileSync} from "node:fs";
 import {expect,it,vi} from "vitest";
 import {Group,Scene} from "three";
 import {Blockout,groundMaterial} from "../src/blockout.js";
 import {studio,type Studio} from "../src/voxel/studio.js";
-import {adjustedStudio,chunksTouched,fieldReader,keyOf} from "../src/voxel/field.js";
+import {paint} from "../src/leaf-pictures.js";
+import {adjustedStudio,chunksTouched,fieldReader,keyOf,strokeBox} from "../src/voxel/field.js";
+import {crowdedCave,overTunnel,besideRoom} from "../src/crowded.js";
 import {normalize,type Stroke} from "../src/voxel/recipe.js";
+
+// A page paints the pine's bark and needles once, for its one Blockout. These tests make many and never look at that
+// picture, which took nine tenths of each: they share one.
+let needles:ReturnType<typeof paint.needles>|undefined;
+const paintNeedles=paint.needles;
+paint.needles=()=>needles??=paintNeedles();
 
 const build=(state:Studio,terrain:(x:number,z:number)=>number)=>{
   const b=new Blockout(new Scene(),new Group(),groundMaterial());
@@ -39,6 +48,30 @@ it("keeps untouched roots cached and lifts trunks with their colliders across si
   expect(snapshot(b)).toEqual(snapshot(build(state,terrain)));
 });
 
+it("takes the heights somebody read beforehand, asks for none of them again, and reads what is missing itself",()=>{
+  let height=4000,gap=false;
+  const terrain=vi.fn((x:number,z:number)=>gap&&x===375&&z===0?NaN:x<24000?height:3500);
+  const state:Studio={...studio(),plants:[{kind:"pine",x:0,z:0},{kind:"pine",x:-3000,z:3000},{kind:"pine",x:96000,z:0}],
+    marks:[{kind:"forest",radius:5000,points:[[0,0,4000]]}]};
+  const b=build(state,terrain), alone=build(state,terrain);
+  for(const [y,hole,left] of [[7100,false,0],[6200,true,0],[6400,false,3]] as const){
+    height=y; gap=hole;
+    const places=b.plantPlaces(["0,0,0"],8000), read=new Map<number,number>();
+    expect(places.length).toBeGreaterThan(10);
+    expect(places.some((v,i)=>i%2===0&&v>=24000)).toBe(false);
+    for(let i=left*2;i<places.length;i+=2)read.set(places[i]!*1048576+places[i+1]!,terrain(places[i]!,places[i+1]!));
+    terrain.mockClear();
+    b.refreshStroke(["0,0,0"],8000,read);
+    expect(terrain.mock.calls.filter(([x,z])=>read.has(x*1048576+z))).toEqual([]);
+    if(left)expect(terrain).toHaveBeenCalled();
+    // Against one that reads all of it itself. A fresh one may draw a tree at another level of detail.
+    alone.refreshStroke(["0,0,0"],8000);
+    expect(snapshot(b)).toEqual(snapshot(alone));
+  }
+  b.forgetPlants();
+  expect(b.plantPlaces(["0,0,0"],8000)).toEqual([]);
+});
+
 it("replays scatter on lost or restored root support and matches a fresh forest including its litter",()=>{
   let gap=false;
   const terrain=(x:number,z:number)=>gap&&x===375&&z===0?NaN:4000;
@@ -71,14 +104,68 @@ it("does not plant the whole of Lantern Tarn again for a small stroke, and leave
   for(const [i,[x,z]] of [[-60000,-60000],[90000,-30000]].entries()){
     const s:Stroke={id:last+1+i,op:"add",radiusMm:1500,pointsMm:[[x,4000,z],[x+1200,4000,z]],
       profile:{curve:"round",core:10,height:400,noise:0,scale:2000,pitchMm:500}};
+    const keys=chunksTouched(r,s).map(keyOf), touched=touchedGround(r,{...r,edits:[...r.edits,s]})!;
     r={...r,edits:[...r.edits,s]};
     b.terrain=fieldReader(r).top;
-    b.refreshStroke(chunksTouched(r,s).map(keyOf),8000);
+    // As the Forge does it: only what lies under the stroke is read again.
+    const all=b.plantPlaces(keys,8000).length;
+    expect(b.plantPlaces(keys,8000,touched).length).toBeLessThan(all/4);
+    b.refreshStroke(keys,8000,undefined,touched);
   }
   expect(snapshot(b)).toEqual(snapshot(grown(r)));
   expect(compile).not.toHaveBeenCalled();
   // Plants the whole map twice to compare: seconds of plain work, more on a busy machine.
 },30000);
+
+it("every plant's height is right after strokes at its foot, over a tunnel, beside a floor, taken back, and by somebody else",()=>{
+  const world=crowdedCave(), b=new Blockout(new Scene(),new Group(),groundMaterial()), first=world.edits.at(-1)!.id+1;
+  const grown=(q:typeof world)=>{const c=new Blockout(new Scene(),new Group(),groundMaterial());c.halfExtent=320000;c.terrain=fieldReader(q).top;c.apply(adjustedStudio(q)!);c.refreshPlants(true);return c;};
+  b.halfExtent=320000; b.terrain=fieldReader(world).top; b.apply(adjustedStudio(world)!); b.refreshPlants(true);
+  const heights=(b as unknown as {plantHeights:Map<number,number>}).plantHeights;
+  const places=()=>[...heights].map(([key,y])=>{const x=Math.round(key/1048576);return [x,key-x*1048576,y] as const;});
+  const near=([x,,z]:readonly number[])=>places().reduce((a,c)=>Math.hypot(c[0]-x!*1000,c[1]-z!*1000)<Math.hypot(a[0]-x!*1000,a[1]-z!*1000)?c:a);
+  const profile={curve:"round" as const,core:30,height:900,noise:0,scale:2000};
+  const raise=(id:number,x:number,z:number,y:number):Stroke=>({id,op:"add",radiusMm:4000,pointsMm:[[x,Math.round(y),z]],profile});
+  let r=world, moved=0;
+  const go=(what:string,edits:Stroke[])=>{
+    const next={...r,edits}, changed=[...edits.filter(s=>!r.edits.includes(s)),...r.edits.filter(s=>!edits.includes(s))], touched=touchedGround(r,next)!;
+    const keys=[...new Set(changed.flatMap(s=>chunksTouched(next,s).map(keyOf)))], was=new Map(heights);
+    r=next; b.terrain=fieldReader(r).top;
+    b.refreshStroke(keys,8000,undefined,touched);
+    for(const [x,z,y] of places())if(!Object.is(y,b.terrain(x,z)??0))throw Error(`${what}: ${x}, ${z} stands at ${y}, the ground is at ${b.terrain(x,z)}`);
+    for(const [key,y] of heights)if(was.get(key)!==y)moved++;
+    return touched;
+  };
+  const [x,z,y]=near(overTunnel), edge=raise(first,x,z,y), off=x-strokeBox(edge)[0];
+  // The box of the stroke ends exactly at a plant, then a millimetre before it.
+  const at={...edge,pointsMm:[[x+off,Math.round(y),z]]} as Stroke, past={...edge,id:first+1,pointsMm:[[x+off+1,Math.round(y),z]]} as Stroke;
+  expect(go("at the edge",[...r.edits,at])(x,z)).toBe(true);
+  expect(go("just past it",[...r.edits,past])(x,z)).toBe(false);
+  go("on it",[...r.edits,raise(first+2,x,z,y)]);
+  // Through the roof of the tunnel, from above: the plants fall to its floor.
+  go("into the tunnel",[...r.edits,{id:first+3,op:"dig",radiusMm:3500,pointsMm:[[x,Math.round(y),z],[x,Math.round(y)-6000,z]]}]);
+  const [fx,fz,fy]=near(besideRoom);
+  go("beside the floor",[...r.edits,raise(first+4,fx,fz,fy)]);
+  const all=r.edits;
+  go("Undo",all.slice(0,-1)); go("Undo twice",all.slice(0,-2)); go("Redo",all.slice(0,-1)); go("Redo twice",all);
+  // Somebody else's, or an agent's, comes in below the newest one.
+  go("somebody else's",[...all.slice(0,-1),raise(first+5,x+2500,z,y),all.at(-1)!]);
+  expect(moved).toBeGreaterThan(20);
+  expect(snapshot(b)).toEqual(snapshot(grown(r)));
+  // An agent's change lands and moves the ground, and an Undo takes it back to the very strokes the plants knew before:
+  // as many strokes, none that differs, and yet all they stand on has to be read again.
+  b.planted=r;
+  const landed={...r,edits:[...r.edits,raise(first+6,x,z,y)]}, keys=chunksTouched(landed,landed.edits.at(-1)!).map(keyOf), before=new Map(heights);
+  b.terrain=fieldReader(landed).top; b.refreshPlants(true,false,keys);
+  const lifted=[...heights].filter(([key,y])=>before.has(key)&&before.get(key)!==y).map(([key])=>key);
+  expect(lifted.length).toBeGreaterThan(5);
+  b.terrain=fieldReader(r).top; b.refreshStroke(keys,8000,undefined,b.touchedBy(r));
+  expect(lifted.map(key=>heights.get(key))).toEqual(lifted.map(key=>before.get(key)));
+  expect(snapshot(b)).toEqual(snapshot(grown(r)));
+  // Known again, a stroke reads only what it reaches.
+  b.planted=r;
+  expect(b.plantPlaces(keys,8000,b.touchedBy(landed)).length).toBeLessThan(b.plantPlaces(keys,8000).length);
+},60000);
 
 it("matches point sampling when searching a column through overlapping surface and volume edits",()=>{
   const edits:Stroke[]=[
@@ -139,3 +226,35 @@ it("skips only empty air on broad, stacked brush passes and preserves the half-c
     expect(read.top(x,0)).toBe(hi);
   }
 });
+
+it("reuses a Tree Gen wood beside a sculpt and lifts only the reached roots on undo",async()=>{
+  const state:Studio={...studio(),plants:[{kind:"treeA",x:-8000,z:-1},{kind:"treeA",x:96000,z:0}],
+    marks:[{kind:"forest",radius:5000,points:[[95000,4000,4000]],sow:{v:1,seed:907,plants:[["treeA",100],["plantA",100]]}}]};
+  let h=4000;
+  const ground=vi.fn((x:number)=>x<24000?h:4000);
+  // In Node no worker runs. Supply the finished designs so this compares
+  // real transforms, even though unready plants no longer draw proxies.
+  const {buildPlant}=await import("../src/tree-worker.js");
+  const tree=buildPlant({key:"treeA",kind:"treeA",compact:true});
+  const cover=buildPlant({key:"plantA",kind:"plantA",compact:true});
+  function planted(){
+    const b=build(state,ground);
+    b.planting.generated.add("treeA",tree);
+    b.planting.generated.add("plantA",cover);
+    b.planting.viewer(0,0,false);
+    return b;
+  }
+  const b=planted();
+  const before=snapshot(b);
+  expect(before.length).toBeGreaterThan(0);
+  for(h of [6700,4000]){
+    ground.mockClear();
+    b.refreshStroke(["-1,0,-1"],8000);
+    expect(ground.mock.calls.every(([x])=>x<24000)).toBe(true);
+    expect(snapshot(b)).toEqual(snapshot(planted()));
+    if(h===6700)expect(snapshot(b)).not.toEqual(before);
+    expect(b.planting.clear(-8,h/1000,-.001,1.65)).toBe(false);
+  }
+  expect(snapshot(b)).toEqual(before);
+// It builds two whole Tree Gen designs, which takes a busy computer over 5 s. What stands where is checked, not how fast.
+},20_000);

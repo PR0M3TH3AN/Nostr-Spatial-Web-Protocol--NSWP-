@@ -4,7 +4,8 @@
  * as it is made, so a page has nothing to remember: what the visitor holds is kept clear of all of it (held-view.ts),
  * and the item's own buttons are placed clear of the bar.
  *
- * A page with something of its own over the view (a search box, say) says it with `addViewCover`.
+ * A page with something of its own over the view (a search box, an editor's panel) says it with `addViewCover`. The words
+ * who somebody is signed in as then stand below it, and of the lines said over it only the newest shows (ui/hud.ts).
  */
 import type { HeldCover } from "./held-view.js";
 
@@ -19,7 +20,8 @@ export interface ViewBox {
 /**
  * What a cover is: a `bar` (the kit's own bar, a client's menu over the world), `buttons` (an item's thumb buttons, the
  * touch pad), or a page's own thing. Buttons keep above the bars; what is held keeps clear of all of them. A `card`
- * (a comment's, comment-sheet.ts) is up for a moment and lies over what is held: only the lines said keep clear of it.
+ * (a comment's, comment-sheet.ts, and a game's own buttons, game-hud.ts) lies over what is held: only the lines said keep
+ * clear of it.
  */
 export type ViewCoverKind = "bar" | "buttons" | "page" | "card";
 

@@ -98,10 +98,10 @@ const standIn: SellingSigner = {
   },
 };
 
-const selling = createSelling({ note: (t) => (t === HAT ? sandbox.hatNote : null), signer: () => standIn, me: () => BUYER, issuers });
+const selling = createSelling({ note: (t) => (t === HAT ? sandbox.hatNote : null), signer: () => standIn, me: () => BUYER, issuers, open: true });
 const first = selling.answer(HAT);
 check("the hat is for sale, from its own signed note, at its price", first.is === "not-known" && first.thing.sats === 1000, first);
-results["its price, in words"] = first.is !== "free" ? salePrice(first.thing) : null;
+results["its price, in words"] = first.is === "not-known" ? salePrice(first.thing) : null;
 await new Promise((ok) => setTimeout(ok, 50));
 check("with no receipt, it is for sale", selling.answer(HAT).is === "for-sale", selling.answer(HAT));
 const bought = await selling.buy(HAT).catch((e: unknown) => ({ ok: false, said: String(e) }));

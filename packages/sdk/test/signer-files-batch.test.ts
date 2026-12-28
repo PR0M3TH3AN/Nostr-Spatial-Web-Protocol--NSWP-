@@ -101,6 +101,30 @@ describe("saveFiles: many public files at one press", () => {
     });
   });
 
+  it("its window closed while they are being saved: the last word is still waited for a while, and no longer", async () => {
+    const win = { closed: false };
+    opened.mockImplementation(() => win);
+    const start = () => {
+      win.closed = false;
+      const saving = signer.saveFiles({ title: "Publish", files: [{ name: "a", bytes: bytesOf("a") }, { name: "b", bytes: bytesOf("b") }] });
+      return { saving, id: batches().at(-1)!.id };
+    };
+    const one = start();
+    say({ t: "asking", id: one.id });
+    say({ t: "files-saving", id: one.id, done: 1, total: 2 });
+    await vi.advanceTimersByTimeAsync(5000);
+    win.closed = true;
+    await vi.advanceTimersByTimeAsync(5000);
+    say({ t: "files-saved", id: one.id, files: [at(bytesOf("a"))], partial: true, reason: "window-closed" });
+    expect(await one.saving).toMatchObject({ partial: true, reason: "window-closed" });
+    const two = start();
+    say({ t: "asking", id: two.id });
+    say({ t: "files-saving", id: two.id, done: 1, total: 2 });
+    await vi.advanceTimersByTimeAsync(5000);
+    win.closed = true;
+    expect((await Promise.all([two.saving, vi.advanceTimersByTimeAsync(11_000)]))[0]).toBeNull();
+  });
+
   it("says which were saved where only some were, and why; and passes on no address that isn't these bytes", async () => {
     const a = bytesOf("first");
     const b = bytesOf("second");

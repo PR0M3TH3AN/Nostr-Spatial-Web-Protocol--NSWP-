@@ -1,5 +1,5 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
-import { connectSrc } from "../../scripts/site-connect.mjs";
+import { pageRules } from "./page-rules.mjs";
 import { encodeNaddr, ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
 import { ravine } from "./ravine.mjs";
 import { splitFalls } from "./split-falls.mjs";
@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent } from "@nswp/core";
 import { build } from "esbuild";
 import { CHUNK, keepForGood, PREVIEW } from "./kept-for-good.mjs";
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -71,6 +71,7 @@ writeFileSync(join(out,"pump-dusk.json"),JSON.stringify(pumpHouse(true)));
 writeFileSync(join(out,"oak-grove.json"),JSON.stringify(grove()));
 writeFileSync(join(out,"split-falls.json"),JSON.stringify(splitFalls()));
 writeFileSync(join(out,"woodland.json"),JSON.stringify(woodland()));
+cpSync(join(dir,"examples"),join(out,"examples"),{recursive:true});
 writeFileSync(join(out, "ravine.json"), JSON.stringify(ravine()));
 writeFileSync(join(out, "orchard.json"), JSON.stringify(orchard()));
 // Explicitly enabled only on the operator's machine. Standard builds and CI
@@ -92,16 +93,32 @@ const common = {
 // The mesher's worker, a file of its own beside the page.
 await build({
   ...common,
-  entryPoints: { "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "tree-worker":join(dir,"src","tree-worker.ts"), "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
+appendFileSync(join(out,"tree-worker.js.LEGAL.txt"),"\n"+readFileSync(join(dir,"vendor/tree-gen/LICENSE"),"utf8"));
+let promptFile="";
+if(process.argv.includes("--tree-gen")){
+  const prompt=await build({...common,entryPoints:[join(dir,"src/tree-prompt.ts")],
+    loader:{".bin":"binary"},write:false,outfile:"tree-prompt.js",legalComments:"inline"});
+  const js=prompt.outputFiles[0].contents;
+  promptFile="tree-prompt-"+createHash("sha256").update(js).digest("hex").slice(0,16)+".js";
+  writeFileSync(join(out,promptFile),js);
+  for(const file of ["NOTICE.md","LICENSE-2.0.txt"])
+    cpSync(join(dir,"vendor/tree-gen/editor/tree-prompt",file),join(out,"tree-prompt-"+file));
+}
+const {tsImport}=await import("tsx/esm/api");
+const pictures=await tsImport("./tree-start.mjs",import.meta.url);
+const treeStart=pictures.starter(out);
+const plantShelf=process.argv.includes("--tree-gen")?pictures.shelf(out):"";
+const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-worker.js"))).digest("hex").slice(0,16);
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
 const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
 await build({
   ...common,
   entryPoints: { app: join(dir, "src", "main.ts") },
-  define: { __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { __plantShelf:JSON.stringify(plantShelf), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(portalChoices), __forgeErrorSharing: JSON.stringify(process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -182,28 +199,14 @@ copySounds(join(root, "packages", "sdk", "sounds"), join(out, "sounds", "kit"));
 cpSync(join(root, "packages", "sdk", "assets", "hands"), join(out, "hands", "kit"), { recursive: true });
 cpSync(join(root, "packages", "sdk", "assets", "docent"), join(out, "docent", "kit"), { recursive: true });
 // Its rules, as a world's (scripts/build-sites.mjs), and its worker from itself: a trial serves these.
-const csp = [
-  "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "worker-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
-  "media-src 'self' blob: https://stream.wavlake.com",
-  // A world's own reach (scripts/build-sites.mjs): relays (wss), the room's ICE service by name, and its visitor's
-  // signer in a frame. Account saves and shared notes use the same relay connections.
-  "connect-src 'self' blob: wss: https://bitblocks-ice.bitunlock.workers.dev",
-  "frame-src 'self' https:",
-  "base-uri 'none'",
-  "form-action 'none'",
-  `frame-ancestors 'self' ${framers.join(" ")}`,
-].join("; ");
+const rules = pageRules(framers);
 const headers = [
   {
     source: "/((?!item-box\\.html$).*)",
     headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "no-referrer" },
-      { key: "Content-Security-Policy", value: csp },
+      { key: "Content-Security-Policy", value: rules.page },
       { key: "Permissions-Policy", value: "xr-spatial-tracking=(self), microphone=(self)" },
       { key: "Cache-Control", value: "no-cache" },
     ],
@@ -239,11 +242,8 @@ const manifest = {
 const rewrites = [];
 const approved = [];
 mkdirSync(join(out, "posts"));
-const carried = headers[0].headers.map((h) =>
-  h.key === "Content-Security-Policy"
-    ? { ...h, value: csp.replace(/connect-src [^;]+/, connectSrc({ world: true, carries: true })) }
-    : h,
-);
+const under = (value) => headers[0].headers.map((h) => (h.key === "Content-Security-Policy" ? { ...h, value } : h));
+const carried = under(rules.carried);
 // Mirror the standard world build. Item code belongs only in the isolated kit page.
 writeFileSync(join(out,"item-box.html"), ITEM_BOX_HTML);
 headers.push({source:"/item-box\\.html", headers:[
@@ -252,9 +252,7 @@ headers.push({source:"/item-box\\.html", headers:[
   {key:"Referrer-Policy",value:"no-referrer"},
   {key:"X-Content-Type-Options",value:"nosniff"}
 ]});
-// It sends nothing, and may ask no address for anything.
-headers.push({source:"/empty-room/(.*)", headers: headers[0].headers.map((h) => h.key === "Content-Security-Policy"
-  ? {...h, value: csp.replace(/connect-src [^;]+/, "connect-src 'none'").replace(/frame-src [^;]+/, "frame-src 'none'").replace(/worker-src [^;]+/, "worker-src 'none'")} : h)});
+headers.push({ source: "/empty-room/(.*)", headers: under(rules.emptyRoom) });
 // Vercel rejects a noncapturing group at the start of a path segment.
 if (world.items === "allowed") {
   headers.push({ source: "/", headers: carried }, { source: "/index\\.html", headers: carried });

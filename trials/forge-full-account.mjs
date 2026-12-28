@@ -111,7 +111,7 @@ try {
   await picture("full-1-offer");
   await press("fg-room");
   got = await label("fg-room-ask");
-  check("it says what goes and what stays", /^Your BitRelay storage is full\./.test(got) && /5 newest saves/.test(got) && got.includes("When your storage is full, the earlier days go too.") && /can't be undone/.test(got), got);
+  check("it says what goes and what stays", /^Your BitRelay storage is full\./.test(got) && /5 newest saves/.test(got) && got.includes("While your storage is full, the earlier days go too.") && /can't be undone/.test(got), got);
   await page.waitForTimeout(300);
   await picture("full-2-question");
   await press("fg-room-yes");
@@ -170,6 +170,18 @@ try {
   const then = await list();
   check("and no earlier day goes any more", stay.every((e) => then.some((r) => r.event === e)) && then.length === stay.length + 2, then.length + " after " + stay.length);
   check("the account no longer counts as full", (await unpackOlder(kept.read("forge-older-v1").data)).full === 0);
+  // The plan has ended: less room than when they said yes. Nothing goes for lack of room, and the page says where the save is.
+  // A build that didn't know of the size may have written the yes without it: then it is asked for again.
+  const forgot = !(await unpackOlder(kept.read("forge-older-v1").data)).room;
+  kept.room = 1_000_000;
+  for (let i = 0; i < 2; i++) {
+    got = await save();
+    check("day " + day + ", with less room than before: it says where the save is", got.said === (forgot ? "Saved, but your BitRelay storage is full. Only public relays have this version. My Worlds → Make room." : "Saved on your other relays, but not on BitRelay: your room there is smaller than before."), got.said);
+  }
+  const left = await list();
+  check("and nothing went for it, " + (forgot ? "and it asks" : "nor is asked for"), then.every((r) => left.some((l) => l.event === r.event)) && !!(await label("fg-room")) === forgot, left.length + " after " + then.length);
+  await picture("full-4-less-room");
+  if (!process.env.OLD) check("the size was kept with the yes", !forgot);
   check("no page errors", !errors.length, errors.join(" | "));
 } finally {
   await browser.close();

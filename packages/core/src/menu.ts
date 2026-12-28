@@ -104,9 +104,10 @@ export const MENU_MAKING_MS = 60_000;
 
 /**
  * The visitor's own tabs. A world never fills, reads or presses them, and is never told what is in them.
- * (`figure` is "Your look" and `look` is "Display": the names are the kit's, and travel as pins already.)
+ * (`figure` is "Your look" and `look` is "Display": the names are the kit's, and travel as pins already. `agents` is
+ * BitAgents, the visitor's own agents.)
  */
-export const MENU_VISITOR_TABS = ["you", "figure", "bag", "wallet", "files", "following", "messages", "look"] as const;
+export const MENU_VISITOR_TABS = ["you", "agents", "figure", "bag", "wallet", "files", "following", "messages", "look"] as const;
 /**
  * The tabs every place has that a world fills: its room and people, its own doors under Travel, its keeper's list.
  * Several are filled by both: the client's own rows come first in them, and the world's stand below, under the
@@ -177,6 +178,8 @@ export interface MenuRow {
   faint?: true;
   /** The world would have it on the bar. */
   bar?: true;
+  /** For a `line` row that says how far something is: 0 to 1, or null while it goes on and nobody knows how far. */
+  progress?: number | null;
   /** For a `copy` row: the text. */
   copy?: string;
   /** For a `file` row: the kinds of file it takes. */
@@ -474,6 +477,9 @@ function readRow(raw: unknown, mayType: boolean, mayFile: boolean, o: MenuReadOp
   if (kind === "swatch" && !row.color) return null;
   if (typeof raw.mark === "string" && ICON_NAME.test(raw.mark)) row.mark = raw.mark;
   if (raw.faint === true) row.faint = true;
+  // In whole hundredths, and never rounded up to done. Anything but a number or null isn't said: the row is its words.
+  if (kind === "line" && raw.progress === null) row.progress = null;
+  else if (kind === "line" && typeof raw.progress === "number" && Number.isFinite(raw.progress)) row.progress = Math.floor(Math.min(1, Math.max(0, raw.progress)) * 100 + 1e-9) / 100;
   // Something to read, or to type into, is never on the bar. Nor is a row that takes a file: where the file goes
   // is written under it, and the bar has no room for that.
   if (raw.bar === true && kind !== "line" && kind !== "field" && kind !== "file") row.bar = true;

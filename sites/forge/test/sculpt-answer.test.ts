@@ -32,7 +32,7 @@ async function drawn(crowd = false) {
   };
   const forge = {
     ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, lowering: false, useShape: vi.fn(), toggleView: vi.fn(),
-    openLantern: vi.fn(async () => true), openCrowded: vi.fn(async () => crowd), leaveTest: vi.fn(), sculptTest: undefined as undefined | (() => void), strokeClock: clock, radiusM: 14, profile: { height: 400 },
+    openLantern: vi.fn(async () => true), openCrowded: vi.fn(async () => crowd && forge.ready), leaveTest: vi.fn(), sculptTest: undefined as undefined | (() => void), strokeClock: clock, radiusM: 14, profile: { height: 400 },
     resize: (by: number) => { forge.radiusM += by; },
   };
   const update = questTests(kit as never, forge as never);
