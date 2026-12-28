@@ -1,5 +1,7 @@
 // node trials/forge-landforms.mjs --outline <file.svg>   (CPU skyline)
+// node trials/forge-landforms.mjs --edges         (offline editor, mixed tile sizes)
 // node trials/forge-landforms.mjs --tour          (offline, no browser or storage)
+// node trials/forge-landforms.mjs --profile       (offline press and 72 Hz sweeps)
 // node trials/forge-landforms.mjs --measure       (CPU only)
 // node trials/forge-landforms.mjs <dist> <out> desk|headset [mountain|wear|rocks]
 import "tsx/esm";
@@ -104,6 +106,35 @@ function outline() {
   assert.ok(peaks.length>=3&&spread>=1/3);
 }
 
+function sweep(hz){
+  const s=mountain(55), peak=new Peak(s,.002), live=sheet();
+  peak.lift(1);
+  peak.lift(1.15);
+  assert.equal(s.profile.height,55000);
+  peak.lift(1);
+  assert.equal(s.profile.height,22000);
+  const times=[],shape=range(s);
+  let warmMs=0;
+  for(let i=0;i<100;i++){
+    const now=performance.now(), done=live.prime(valley,s.profile,s.radiusMm,0,0);
+    warmMs=Math.max(warmMs,performance.now()-now);
+    if(done)break;
+  }
+  for(let i=0;i<=hz;i++) {
+    const t=i/hz, start=performance.now();
+    const points=peak.move([Math.round(t*120000),4000,Math.round(30000*(1-Math.abs(2*t-1)))]);
+    if(points)s.pointsMm=points;
+    peak.lift(1+.02*t);
+    live.update(valley,s,shape);
+    times.push(performance.now()-start);
+  }
+  const pressMs=times[0], a=performance.now();
+  peak.lift(1.01);
+  assert.equal(live.update(valley,s,shape),false);
+  const liftMs=performance.now()-a;
+  return {s,live,times,warmMs,pressMs,liftMs};
+}
+
 function measure() {
   const results=[];
   for (const radius of [8,24,55,120]) {
@@ -177,31 +208,7 @@ function measure() {
   console.log("24 sweeps, smallest difference relative to taller summit",metric(minimum));
   assert.ok(minimum>=1/3);
   const run = hz => {
-    const s=mountain(55), peak=new Peak(s,.002), live=sheet();
-    peak.lift(1);
-    peak.lift(1.15);
-    assert.equal(s.profile.height,55000);
-    peak.lift(1);
-    assert.equal(s.profile.height,22000);
-    const times=[],shape=range(s);
-    let warmMs=0;
-    for(let i=0;i<100;i++){
-      const now=performance.now(), done=live.prime(valley,s.profile,s.radiusMm,0,0);
-      warmMs=Math.max(warmMs,performance.now()-now);
-      if(done)break;
-    }
-    for(let i=0;i<=hz;i++) {
-      const t=i/hz, start=performance.now();
-      const points=peak.move([Math.round(t*120000),4000,Math.round(30000*(1-Math.abs(2*t-1)))]);
-      if(points)s.pointsMm=points;
-      peak.lift(1+.02*t);
-      live.update(valley,s,shape);
-      times.push(performance.now()-start);
-    }
-    const pressMs=times[0], a=performance.now();
-    peak.lift(1.01);
-    assert.equal(live.update(valley,s,shape),false);
-    const liftMs=performance.now()-a;
+    const {s,live,times,warmMs,pressMs,liftMs}=sweep(hz);
     times.sort((a,b)=>a-b);
     console.log({hz,warmMs:metric(warmMs),preparedPressMs:metric(pressMs),p50:metric(times[Math.floor(hz*.5)]),p95:metric(times[Math.floor(hz*.95)]),maxMs:metric(times.at(-1)),liftMs:metric(liftMs)});
     const world=withEdits(...baked(s));
@@ -510,7 +517,44 @@ async function measureEditor(){
   console.log("Forge gesture, cancel, release, cached transport, local commands and undo passed with in-memory scheduler");
 }
 
-async function tour(){
+async function editedFixture(){
+  // Verify the current reader and actual Forge schedule/drain on a
+  // separate in-memory fixture. No device or save operation is installed.
+  const {recipeText}=await import("../sites/forge/src/voxel/recipe.ts");
+  const {studio}=await import("../sites/forge/src/voxel/studio.ts");
+  const {pack}=await import("../sites/forge/src/voxel/skin.ts");
+  const {encodePatch}=await import("../sites/forge/src/voxel/skin-code.ts");
+  const patch=encodePatch([2,...Array.from({length:81},(_,i)=>
+    (i%9-4)**2+(Math.floor(i/9)-4)**2<=16?pack(i*5,45,7,7):0)]);
+  const prior=mountain(24);
+  prior.pointsMm=[[143000,4000,110000]];
+  const base=normalize({...valley,edits:[prior,
+    {id:8,op:"dig",radiusMm:1750,pointsMm:[[-99000,1800,30000],[-95000,1800,30000]]},
+    {id:9,op:"smooth",strength:3,radiusMm:500,pointsMm:[[-99000,3500,30000]],skin:{patches:[patch]}}],
+    studio:{...studio(),paint:{...original,season:287},plants:[{kind:"treeA",x:5000,z:40000,
+      form:{model:0},origin:[-210,110],lift:350,turn:30}],marks:[{kind:"outcrop",points:[[0,42000,4000]],
+      radius:3000,formation:{stone:"granite",seed:5,density:75,rise:100}}]}});
+  assert.equal(base.format,31);
+  const originalText=recipeText(base);
+  const {f,l,frame}=await editorFixture(base);
+  delete f.schedule; // use real Forge.schedule and drain
+  let revisions=0;
+  f.replace=async function(recipe,history,_,kind,save,valid,resizing,from){
+    const verified=await prepareStroke(recipe,{frame:strokeFrame(recipe).frame,from,removed:this.recipe().edits.slice(from)});
+    assert.equal(verified.text,recipeText(recipe));
+    const reopened=normalize(JSON.parse(verified.text));
+    assert.equal(reopened.format,31);
+    assert.deepEqual(reopened.edits.slice(0,3),base.edits);
+    assert.deepEqual(reopened.studio,base.studio);
+    if(kind==="commit")this.changes.splice(this.cursor);
+    this.displayed={recipe,history,work:verified.work};
+    this.blockout.terrainRevision=++revisions;
+    return true;
+  };
+  return {f,l,frame,base,originalText,recipeText,get revisions(){return revisions;}};
+}
+
+async function tour(pressOnly=false){
   const {createLandformsTour}=await import("../sites/forge/src/voxel/mountain-tour.ts");
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.05,100);
   const started=performance.now(),stop=createLandformsTour(),createMs=performance.now()-started;
@@ -558,6 +602,8 @@ async function tour(){
   assert.equal(stop.owner,undefined);
   assert.deepEqual(positions(),bare);
   assert.ok(!stop.canUndo&&!stop.canRedo);
+
+  if(pressOnly){stop.dispose();return pressMs;}
 
   // The example uses the same tools and leaves two independent steps.
   run("show");
@@ -677,39 +723,8 @@ async function tour(){
   }
   console.log("Restored rock beds",kinds.length);
 
-  // Verify the current reader and actual Forge schedule/drain on a
-  // separate in-memory fixture. No device or save operation is installed.
-  const {recipeText}=await import("../sites/forge/src/voxel/recipe.ts");
-  const {studio}=await import("../sites/forge/src/voxel/studio.ts");
-  const {pack}=await import("../sites/forge/src/voxel/skin.ts");
-  const {encodePatch}=await import("../sites/forge/src/voxel/skin-code.ts");
-  const patch=encodePatch([2,...Array.from({length:81},(_,i)=>
-    (i%9-4)**2+(Math.floor(i/9)-4)**2<=16?pack(i*5,45,7,7):0)]);
-  const prior=mountain(24);
-  prior.pointsMm=[[143000,4000,110000]];
-  const base=normalize({...valley,edits:[prior,
-    {id:8,op:"dig",radiusMm:1750,pointsMm:[[-99000,1800,30000],[-95000,1800,30000]]},
-    {id:9,op:"smooth",strength:3,radiusMm:500,pointsMm:[[-99000,3500,30000]],skin:{patches:[patch]}}],
-    studio:{...studio(),paint:{...original,season:287},plants:[{kind:"treeA",x:5000,z:40000,
-      form:{model:0},origin:[-210,110],lift:350,turn:30}],marks:[{kind:"outcrop",points:[[0,42000,4000]],
-      radius:3000,formation:{stone:"granite",seed:5,density:75,rise:100}}]}});
-  assert.equal(base.format,31);
-  const originalText=recipeText(base);
-  const {f,l,frame}=await editorFixture(base);
-  delete f.schedule; // use real Forge.schedule and drain
-  let revisions=0;
-  f.replace=async function(recipe,history,_,kind,save,valid,resizing,from){
-    const verified=await prepareStroke(recipe,{frame:strokeFrame(recipe).frame,from,removed:this.recipe().edits.slice(from)});
-    assert.equal(verified.text,recipeText(recipe));
-    const reopened=normalize(JSON.parse(verified.text));
-    assert.equal(reopened.format,31);
-    assert.deepEqual(reopened.edits.slice(0,3),base.edits);
-    assert.deepEqual(reopened.studio,base.studio);
-    if(kind==="commit")this.changes.splice(this.cursor);
-    this.displayed={recipe,history,work:verified.work};
-    revisions++;
-    return true;
-  };
+  const fixture=await editedFixture();
+  const {f,l,frame,recipeText,base,originalText}=fixture;
   const point=(x,z)=>new T.Vector3(x,4,z);
   f.useForm("mountain");
   f.radiusM=32;f.note();
@@ -731,10 +746,207 @@ async function tour(){
   await f.undo();await f.undo();
   assert.equal(recipeText(f.recipe()),originalText);
   assert.equal(recipeText(base),originalText);
-  console.log("Current format",{format:base.format,existingStrokes:base.edits.length,added,revisions,
+  console.log("Current format",{format:base.format,existingStrokes:base.edits.length,added,revisions:fixture.revisions,
     restoredBytes:Buffer.byteLength(originalText),savedRockBytes:0});
 }
 
+async function edges(){
+  const {TerrainMesh}=await import("../sites/forge/src/visibility.ts");
+  const {f,l,base,recipeText,originalText}=await editedFixture();
+  const focus=[{x:108,z:110,minSpan:8}], tiles=tilePlan(base,focus);
+  // Two 16 m tiles meet a 32 m tile at the shoulder of the earlier peak.
+  const x=160,z=112, meshes=new Map(), bounds=new Map();
+  for(const [key,t] of tiles){
+    if(x<t.x || x>t.x+t.span || z<t.z || z>t.z+t.span)continue;
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.BufferAttribute(hillGrid(base,t).positions,3));
+    g.computeBoundingBox();
+    meshes.set(key,new TerrainMesh(g));
+    bounds.set(key,g.boundingBox.clone());
+  }
+  assert.deepEqual([...meshes.keys()].map(k=>tiles.get(k).span).sort(),[16,16,32]);
+  const frame=()=>l.frame(f.jobs,meshes,{visible:false},tiles);
+  const point=u=>new T.Vector3(u,f.blockout.soil(u*1000,z*1000)/1000,z);
+  const read=()=>f.group.getObjectByName("forge-chosen-rocks").geometry.attributes;
+  const rock={tool:"rock",kind:"basalt",seed:27,radiusMm:4800,yaw:30};
+  await l.apply({...rock,kind:"slate",radiusMm:1500,pathMm:[[160000,104000]]});
+  const slate=read().position.array.slice(), local=read().specimenPosition.array.slice();
+  f.useForm("mountain");f.radiusM=32;f.note();
+  function fold(){
+    assert.ok(f.begin(point(x),0));
+    l.hand(1);
+    for(const u of [x+46.08,x,x+46.08,x])f.extend(point(u));
+    frame();
+    l.hand(1.07);frame();
+  }
+  const restored=()=>{
+    for(const [k,m] of meshes)assert.deepEqual(m.geometry.boundingBox,bounds.get(k));
+    assert.equal(l.draw.sample(x,4,z),0);
+  };
+  fold();f.cancel();restored();
+  assert.equal(recipeText(f.recipe()),originalText);
+  assert.deepEqual(read().position.array,slate);
+  fold();
+  const live=new Map();
+  for(const [key,m] of meshes){
+    const p=m.geometry.attributes.position.array;
+    const heights=Float64Array.from({length:p.length/3},(_,i)=>
+      p[3*i+1]+l.draw.sample(p[3*i],p[3*i+1],p[3*i+2]));
+    live.set(key,heights);
+    const high=Math.max(...heights);
+    assert.ok(high<=m.geometry.boundingBox.max.y,
+      JSON.stringify({key,high,limit:m.geometry.boundingBox.max.y}));
+    const camera=new T.OrthographicCamera(-40,40,.01,-.01,.1,100);
+    camera.position.set(x,high,z+50);camera.updateMatrixWorld();
+    const view=new T.Frustum().setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    assert.ok(m.intersectsFrustum(view));
+  }
+  await f.end();restored();frame();
+  const up=read().position.array.slice();
+  assert.deepEqual(read().specimenPosition.array,local);
+  assert.ok(up[1]>slate[1]);
+  const after=f.recipe(), raised=recipeText(after), plan=tilePlan(after,focus);
+  assert.ok(after.edits.length>base.edits.length+1);
+  const finished=new Map();
+  let max=0,vertices=0,seam=0;
+  for(const [key,a] of live){
+    assert.ok(plan.has(key));
+    const p=hillGrid(after,plan.get(key)).positions;
+    const b=Float64Array.from(a,(_,i)=>p[3*i+1]);
+    finished.set(key,b);
+    for(let i=0;i<a.length;i++)max=Math.max(max,Math.abs(a[i]-b[i]));
+    vertices+=a.length;
+  }
+  // The finer border includes a midpoint between each coarse pair.
+  const coarse=[...live.keys()].find(k=>tiles.get(k).span===32);
+  for(const rows of [live,finished]){
+    const c=rows.get(coarse);
+    for(const [key,fine] of rows){
+      if(key===coarse)continue;
+      const offset=tiles.get(key).z-tiles.get(coarse).z;
+      for(let j=0;j<=32;j++){
+        const v=offset+j/2;
+        const expected=(c[33*Math.floor(v)]+c[33*Math.ceil(v)])/2;
+        seam=Math.max(seam,Math.abs(expected-fine[33*j+32]));
+      }
+    }
+  }
+  // A lift after the sweep scales the existing page. Native layers
+  // each round again at the new height. Keep the total below 1 cm.
+  assert.ok(seam<.00001 && max<.01,JSON.stringify({seam,max}));
+
+  f.camera=new T.PerspectiveCamera();
+  f.gizmo.show=function(s){this.source=s;};
+  f.blockout.interval=1;
+  await l.apply({...rock,pathMm:[[159750,112000]]});
+  const shape=read().specimenPosition.array.slice(), before=read().position.array.slice();
+  assert.deepEqual(before.slice(0,up.length),up);
+  l.rocks.handles(false);
+  f.handles.source.preview("x",500);
+  const moved=read().position.array.slice();
+  f.handles.source.commit("x",500);
+  assert.equal(l.rocks.selected.x,160250);
+  assert.deepEqual(read().specimenPosition.array,shape);
+  assert.deepEqual(read().position.array,moved);
+  assert.deepEqual(moved.slice(0,up.length),up);
+  assert.notDeepEqual(moved,before);
+  await assert.rejects(l.apply({...rock,pathMm:[[320001,112000]]}),/on the map/);
+  assert.equal(recipeText(f.recipe()),raised);
+  await f.undo();assert.deepEqual(read().position.array,before);
+  await f.undo();assert.deepEqual(read().position.array,up);
+  assert.equal(recipeText(f.recipe()),raised);
+  await f.undo();frame();assert.equal(recipeText(f.recipe()),originalText);
+  assert.deepEqual(read().position.array,slate);
+  await f.redo();frame();assert.equal(recipeText(f.recipe()),raised);
+  assert.deepEqual(read().position.array,up);
+  await f.redo();assert.deepEqual(read().position.array,before);
+  await f.redo();assert.deepEqual(read().position.array,moved);
+  assert.deepEqual(read().specimenPosition.array,shape);
+  await f.undo();await f.undo();await f.undo();frame();
+  assert.deepEqual(read().position.array,slate);
+  await f.undo();assert.equal(l.rocks.state.list.length,0);
+  assert.equal(recipeText(f.recipe()),originalText);
+  assert.equal(recipeText(base),originalText);
+  console.log("Tile junction",{vertices,seamCm:metric(seam*100),heldToReleasedCm:metric(max*100),
+    slatePoints:local.length/3,basaltPoints:(shape.length-local.length)/3,
+    format:base.format,restoredBytes:Buffer.byteLength(originalText)});
+}
+
+// Keep the ordinary valueNoise path as an independent reference for
+// the rolling noise cells. Reuse both pages through seed and pitch changes.
+function compareCorners(){
+  const cached=sheet(),direct=sheet(),prepare=direct.prepare;
+  direct.prepare=function(...args){prepare.apply(this,args);this.corners=undefined;};
+  let pages=0;
+  for(const [radius,seed,district,x] of [
+    [8,1,undefined,0],[16,2,[0,0],-314000],[24,6543,[4,-8],104000],
+    [32,1,undefined,-25000],[55,1,[0,0],0],[55,2,[0,0],0],
+    [55,123,[-2147483648,2147483647],0],[55,123,[2147483647,-2147483648],285000],
+    [120,3,undefined,0],[256,1,[9,-4],-220000],[512,1,[1,1],0],
+  ]){
+    const world={...valley,seed,district},s=mountain(radius);
+    const ribs=()=>s.profile.pitchMm?new Range(s,world):undefined;
+    const a=ribs(),b=ribs();
+    s.pointsMm=[];
+    for(const d of [0,12000,0,46080,0]){
+      const u=x+(x>160000?-d:d);
+      s.pointsMm=[...s.pointsMm,[u,4000,-16000]];
+      cached.update(world,s,a);
+      direct.update(world,s,b);
+      assert.deepEqual(cached.waves,direct.waves);
+      assert.deepEqual(cached.data,direct.data);
+      assert.equal(cached.riseScale,direct.riseScale);
+      pages++;
+    }
+  }
+  assert.ok(cached.corners.some(Boolean));
+  console.log("Identical noise, displacement and bounds",pages);
+}
+
+// Run once per fresh process. Only this mode wraps methods. No timers
+// inside the per-node loops or changes to the normal trial thresholds.
+async function profile(){
+  const {MountainTable}=await import("../sites/forge/src/voxel/mountain-table.ts");
+  const samples={},restore=[];
+  for(const [type,name] of [[MountainSheet,"base"],[Range,"paint"],[MountainTable,"write"]]){
+    const proto=type.prototype,run=proto[name];
+    restore.push(()=>{proto[name]=run;});
+    samples[name]=[];
+    proto[name]=function(...args){
+      const t=performance.now(),answer=run.apply(this,args);
+      samples[name].push(performance.now()-t);
+      return answer;
+    };
+  }
+  try{
+    const press=await tour(true);
+    // One write constructed the table, the next displayed the press.
+    const initial={press:metric(press),base:metric(samples.base[0]),paint:metric(samples.paint[0]),
+      write:metric(samples.write[1])};
+    const stats=values=>{
+      values.sort((a,b)=>a-b);
+      return [values[Math.floor(values.length*.5)],values[Math.floor(values.length*.95)],values.at(-1)].map(metric);
+    };
+    const pass=count=>{
+      const times=[],base=[],paint=[];
+      for(let i=0;i<count;i++){
+        samples.base.length=samples.paint.length=0;
+        const result=sweep(72);
+        // Exclude the prepared press and final vertical-only lift.
+        times.push(...result.times.slice(1));
+        base.push(...samples.base.slice(1,result.times.length));
+        paint.push(...samples.paint.slice(1,result.times.length));
+      }
+      return {frames:times.length,total:stats(times),base:stats(base),paint:stats(paint)};
+    };
+    console.log(JSON.stringify({ms:["median","p95","max"],initial,first:pass(1),repeated:pass(5)}));
+  }finally{for(const undo of restore)undo();}
+  compareCorners();
+}
+
+if(process.argv[2]==="--profile")await profile();
+if(process.argv[2]==="--edges")await edges();
 if(process.argv[2]==="--tour")await tour();
 if (process.argv[2]==="--measure") {await measureEditor();measure();measureStones();outline();}
 if(process.argv[2]==="--outline")outline();
@@ -994,7 +1206,7 @@ async function trial(dist,folder,device,part) {
   } finally { await browser.close(); }
 }
 
-if(!["--measure","--outline","--tour"].includes(process.argv[2])){
+if(!["--measure","--outline","--tour","--edges","--profile"].includes(process.argv[2])){
   const [dist,out,device,part]=process.argv.slice(2);
   assert.ok(dist && out && ["desk","headset"].includes(device),"Give <dist> <out> desk|headset [mountain|wear|rocks]");
   mkdirSync(out,{recursive:true});

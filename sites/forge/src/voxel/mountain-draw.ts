@@ -213,7 +213,8 @@ export class MountainDraw {
           box.min.y -= 2;
           box.max.y += 2;
         }
-        rise += k.z*1.25;
+        // A vertical pull rescales the page. Allow for millimetre rounding.
+        rise += k.z*this.sheets[i].riseScale+.001;
         box.max.y = Math.max(box.max.y,this.saved.get(g)![1]+rise);
         if (g.drawRange.start && g.userData.fullCount) {
           g.setDrawRange(0,g.userData.fullCount);

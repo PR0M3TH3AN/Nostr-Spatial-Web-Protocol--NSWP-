@@ -3,7 +3,7 @@ import { contact, influence } from "./field.js";
 import { displacement } from "./flow.js";
 import { DISTRICT_MM } from "./district.js";
 import { featureSize, shape } from "./forms.js";
-import { valueNoise } from "./noise.js";
+import { idiv, valueNoise } from "./noise.js";
 import type { BrushProfile, Recipe, Stroke } from "./recipe.js";
 
 // A rolling, world-aligned window. Keep the original pitch for a 55 m
@@ -13,13 +13,47 @@ export const width = 256;
 export const texels = width*width;
 const slot = (i: number, j: number) => (i & 255) + (j & 255)*width;
 
+// Nearby nodes sample the same noise cells. Keep eight rolling rows
+// per octave. Only the slot wraps, the district coordinates stay exact.
+class Corners {
+  private readonly samples=new Uint16Array(1024);
+  private readonly xs=new Float64Array(1024);
+  private readonly zs=new Float64Array(1024);
+  constructor(private readonly octave:number){this.clear();}
+  clear(){this.xs.fill(NaN);}
+
+  private at(seed:number,i:number,j:number){
+    const k=(i&127)+((j&7)<<7);
+    if(this.xs[k]!==i||this.zs[k]!==j){
+      this.xs[k]=i;
+      this.zs[k]=j;
+      // Unit spacing samples exactly the requested lattice corner.
+      this.samples[k]=valueNoise(seed,i,j,1,this.octave);
+    }
+    return this.samples[k];
+  }
+
+  // Keep the integer interpolation and division order of noise.valueNoise.
+  sample(seed:number,x:number,z:number,l:number){
+    const i=idiv(x,l),j=idiv(z,l);
+    const tx=x-i*l,tz=z-j*l;
+    const sx=idiv(tx*tx*(3*l-2*tx),l*l),sz=idiv(tz*tz*(3*l-2*tz),l*l);
+    const a=this.at(seed,i,j),b=this.at(seed,i,j+1);
+    const top=a+idiv((this.at(seed,i+1,j)-a)*sx,l);
+    const bottom=b+idiv((this.at(seed,i+1,j+1)-b)*sx,l);
+    return top+idiv((bottom-top)*sz,l);
+  }
+}
+
 export class MountainSheet {
+  private corners?: Corners[];
   x = 0;
   z = 0;
   nx = 0;
   nz = 0;
   dx = 0;
   dz = 0;
+  riseScale = 1.25;
   private readonly tags = new Int32Array(texels);
   private readonly waves = new Float32Array(texels*3);
   private key = "";
@@ -39,8 +73,15 @@ export class MountainSheet {
       const size = featureSize(p.scale,p.pitchMm);
       const x = i*this.dx + (r.district?.[0] ?? 0)*DISTRICT_MM;
       const z = j*this.dz + (r.district?.[1] ?? 0)*DISTRICT_MM;
-      const wave = (u: number, v: number, l: number, octave: number) =>
-        valueNoise(r.seed,Math.round(u),Math.round(v),Math.round(l),octave)/32768-1;
+      const corners=p.pitchMm?this.corners:undefined;
+      const wave = (u: number, v: number, l: number, octave: number) => {
+        const a=Math.round(u),b=Math.round(v),step=Math.round(l);
+        // Bypass the cache when there are too few samples per cell.
+        const sample=corners && step*step>this.dx*this.dz*2
+          ? (corners[octave]??=new Corners(octave)).sample(r.seed,a,b,step)
+          : valueNoise(r.seed,a,b,step,octave);
+        return sample/32768-1;
+      };
       const warp = wave(x,z,size*1.5,5)*size*.38;
       this.waves[a] = wave(x+warp,z-warp,size,6);
       this.waves[a+1] = wave(x,z,Math.max(500,size*.36),7);
@@ -59,6 +100,8 @@ export class MountainSheet {
     if (this.key !== key || this.dx !== dx || this.dz !== dz) {
       this.key = key;
       this.tags.fill(0);
+      if(this.corners)this.corners.forEach(c=>c.clear());
+      else if(p.pitchMm)this.corners=[];
       this.places.fill(0);
       this.warm = undefined;
       this.dx = dx; this.dz = dz;
@@ -96,8 +139,8 @@ export class MountainSheet {
 
   update(r: Recipe, s: Stroke, range?:Range) {
     if (!this.base(r,s))return false;
-    if(range)range.paint(this);
-    else if(s.profile!.pitchMm)for(let k=1;k<this.data.length;k+=2)this.data[k]=0;
+    this.riseScale=range?range.paint(this):1.25;
+    if(!range && s.profile!.pitchMm)for(let k=1;k<this.data.length;k+=2)this.data[k]=0;
     return true;
   }
 
