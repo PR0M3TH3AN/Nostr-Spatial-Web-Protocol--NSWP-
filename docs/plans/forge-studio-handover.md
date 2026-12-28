@@ -49,7 +49,10 @@ places full meshes but does not edit their faces. Characters refuse such a model
 
 ## Tests
 
-TESTS
+`studio-format`, `studio-modeller`, `studio-layout` and `studio-element-widgets` are new. All 3,226 tests of Forge ran on 28 December 2026 with the save
+format in. Two failed and are fixed since: one of the panels branch's, fixed by joining its newest commits, and one of ours that still held the
+old size limit of a model file. Both files, and every test near the Studio, passed again afterwards. The typecheck, the build and
+`scripts/check-trials-sealed.mjs` pass.
 
 ## Not done, and not known
 

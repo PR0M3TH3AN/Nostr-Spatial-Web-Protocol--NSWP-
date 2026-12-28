@@ -86,7 +86,7 @@ it("writes a model to a file and reads the same model back", () => {
   expect(readModel(writeModel(blank())).name).toBe("");
   for (const bad of ["", "glTF", "[]", "null", JSON.stringify(m), text.replace('"x":0', '"x":9')])
     expect(() => readModel(bad)).toThrow(/model file/);
-  expect(() => readModel("x".repeat(200000))).toThrow("too large");
+  expect(() => readModel("x".repeat(500000))).toThrow("too large");
 });
 
 it("saves over the copies in a world and leaves the other models alone", () => {
