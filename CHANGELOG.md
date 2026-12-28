@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.186.0
+
+- **The kit's plugin, cut for kit 0.186.0** (`plugins/bitportal-kit/`, version 0.186.0): changed since kit 0.185.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **VR has its place on the bar from the start** (`packages/sdk/src/vr-place.ts`, `three.ts`). A browser can take a second or more to say whether a headset
   can be used. Where it said yes on this device last time, and in a headset's own browser, VR stands on the bar meanwhile, dimmed, and says so when pressed, so
   the buttons after it keep their places and numbers. A computer without a headset is shown no place that then goes. Nothing to do for a world.
