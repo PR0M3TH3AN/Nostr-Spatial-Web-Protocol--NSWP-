@@ -171,8 +171,9 @@ it("returns warm light along the cabin panel's side and reads the floor and ceil
 it("binds the room to opaque loose materials after their own vertex work",()=>{
   const shade=blockout().coatings.shade, metal=new T.MeshPhysicalMaterial();
   metal.onBeforeCompile=s=>{s.vertexShader="// painted\n"+s.vertexShader;};
+  shade.rooms.bounce=true;
   shade.loose(metal);shade.loose(metal);
-  const shader={...T.ShaderLib.physical,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+  const shader={...T.ShaderLib.physical,uniforms:{},defines:metal.defines} as T.WebGLProgramParametersWithUniforms;
   metal.onBeforeCompile(shader,{} as T.WebGLRenderer);
   expect(shader.vertexShader).toContain("// painted");
   expect(shader.vertexShader.indexOf("vec3 worldP=")).toBeGreaterThan(shader.vertexShader.indexOf("#include <skinning_vertex>"));
@@ -186,7 +187,7 @@ it("keeps the full cabin wall below the start of the roof fade",()=>{
   const shade=b.coatings.shade, wall=cabin.blocks[0];
   shade.clear(64);
   shade.cover(new T.Box3(new T.Vector3(-5,.1,-5),new T.Vector3(1,3.1,0)),new T.Matrix4(),wall);
-  const shader={...T.ShaderLib.lambert,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+  const shader={...T.ShaderLib.lambert,uniforms:{},defines:{FG_ROOMS:1}} as unknown as T.WebGLProgramParametersWithUniforms;
   shade.bind(shader);
   const {data,width}=shader.uniforms.roomField.value.image;
   const start=Number(shader.fragmentShader.match(/smoothstep\(story\.y\+([.\d]+),/)?.[1]);

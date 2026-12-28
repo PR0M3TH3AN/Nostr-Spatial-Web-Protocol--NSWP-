@@ -57,7 +57,7 @@ export class LightPrograms {
       changed = true;
       if (want[part]) defines[names[part]] = 1; else delete defines[names[part]];
     }
-    if (changed) m.defines = Object.keys(defines).length || of.defines ? defines : undefined;
+    if (changed) m.defines = Object.keys(defines).length ? defines : undefined;
     return changed;
   }
   private show(want: Parts) {

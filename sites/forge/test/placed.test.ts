@@ -125,11 +125,12 @@ it.each(["pipe","cable"] as const)("leads a %s over a door or sleeves both ends 
   expect(low.filter(p=>p.b[0]-p.a[0]===28)).toHaveLength(4);
 });
 it("shades the placed batch but lights the diffuser from within",()=>{
-  const bind=vi.fn(),layer=new PlacedLayer({bind} as any);
+  const bind=vi.fn(),own=vi.fn(),layer=new PlacedLayer({bind,programs:{own}} as any);
   layer.update(state(room({placed:[lamp]})));
   const shader={vertexShader:"#include <begin_vertex>",fragmentShader:"#include <opaque_fragment>"};
   layer.mesh.material.onBeforeCompile(shader as any,{} as any);
   expect(bind).toHaveBeenCalledWith(shader);
+  expect(own).toHaveBeenCalledWith(layer.mesh.material,"rooms","probes");
   expect(shader.fragmentShader).toContain("mix(outgoingLight");
   expect(new Set(layer.mesh.geometry.attributes.diffuser.array)).toEqual(new Set([0,1]));
 });
