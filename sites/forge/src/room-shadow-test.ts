@@ -21,6 +21,9 @@ export function setLampShadows(rooms: Rooms, how: LampShadows) {
 }
 /** What is drawn now, which is live until a bake is finished. */
 export const drawnShadows = (rooms: Rooms): LampShadows => (!rooms.enabled ? "none" : !rooms.baked || !rooms.mask.ready ? "live" : !rooms.sharp ? "baked" : rooms.mask.lighted ? "new" : "live");
+/** The same for a room that may come with its light finished ahead of time: then no lamp's shadow is worked out on the page. */
+export type LampLight = LampShadows | "finished";
+export const drawnLight = (rooms: Rooms): LampLight => (rooms.place?.ready ? "finished" : drawnShadows(rooms));
 
 export type ShadowTurn = { how: LampShadows; frames: number; seconds: number; longestMs: number; gpuMs: number | null; MHz: number | null };
 const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;

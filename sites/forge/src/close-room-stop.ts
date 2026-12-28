@@ -13,7 +13,8 @@ import { damageModes, overDamage, RoomDamage, shapesBeside, type DamageMode } fr
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { evening, type RoomAtmosphere } from "./room-atmosphere.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
-import { besideOf, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
+import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
+import { drawnLight } from "./room-shadow-test.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
@@ -171,6 +172,7 @@ export class CloseStop {
     this.load = undefined;
     this.at = -1; this.closing = false;
     this.budget?.release();
+    this.keeper?.halt();
     const mood = this.mood();
     if (mood) mood.held = undefined;
     this.say(why);
@@ -191,26 +193,30 @@ export class CloseStop {
     // A bulb that fails would be timed too, now and then. With the evening off it stays off: the finished light is what is timed then.
     if (mood && !mood.timing) mood.held = mood.on ? { ...mood.setup, flicker: "steady" } : undefined;
     if (!this.now) {
+      // Without the damage its turn would show a whole wall, and call that free.
+      if (this.wanted.damage !== "off" && this.room?.why && !this.room.damage) return this.stop("The wall damage couldn't be made here, so nothing was timed.");
       if (!this.room?.ready(this.wanted) || (mood?.on && !mood.effects?.settled)) {
         this.settled = 0;
         if ((this.waited += dt) > patienceS) this.stop("The room wasn't ready in time, so nothing was timed.");
         return;
       }
       if ((this.settled += dt) < settleS) return;
-      this.now = { name: order[this.at]!, frames: 0, seconds: 0, longestMs: 0, gpuMs: null, MHz: null };
+      this.now = newTurn(order[this.at]!);
+      this.keeper?.look();
       if (tellsLoad()) { this.load = new HeadsetLoad(); this.load.start(); }
       return;
     }
     this.now.frames++; this.now.seconds += dt; this.now.longestMs = Math.max(this.now.longestMs, dt * 1000);
     if (this.now.seconds < countS) return;
     this.closing = true;
+    this.keeper?.look();
     void this.close(this.now);
   }
   private async close(turn: Turn) {
-    const said = await this.load?.end().catch(() => null);
+    const said = await this.load?.end().catch(() => null), vr = this.load?.vr;
     if (!this.timing) return;
     this.load = undefined;
-    if (said?.gpuMs) { turn.gpuMs = said.gpuMs[0] / 100; turn.MHz = said.gpuMHz?.[1] ?? null; }
+    loadOfTurn(turn, said, vr);
     this.turns.push(turn);
     this.now = undefined; this.settled = this.waited = 0; this.closing = false;
     if (++this.at < order.length) return;
@@ -225,7 +231,8 @@ const damageNames: Record<DamageMode, string> = { shapes: "Real shapes", flat: "
 const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "Lamps only", off: "Off" };
 
 export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined) {
-  const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => { const m = mood(); return besideOf(!!m?.on, m?.setup ?? evening, evening); } });
+  const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => { const m = mood(); return besideOf(!!m?.on, m?.setup ?? evening, evening); },
+    choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
   const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
