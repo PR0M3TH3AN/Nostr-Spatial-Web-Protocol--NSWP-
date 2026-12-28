@@ -4368,6 +4368,7 @@ export class Forge {
       }
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
+      this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;

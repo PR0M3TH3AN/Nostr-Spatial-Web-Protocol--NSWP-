@@ -189,6 +189,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
     preview?.coats.bind(this,shader);
   };
   coat?.maps.use(mat);
+  coat?.shade.programs.own(mat,"rooms","probes");
+  shade?.programs.own(mat,"probes");
   skins?.users.push(mat);
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
@@ -994,6 +996,8 @@ export class Blockout {
     private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
+    // The ground was made before this building's shade was: from now on it changes with the walls.
+    if(natural.coating)this.cladding.shade.programs.own(natural,"probes");
     // The ground is drawn a hair further off than it is, so what is laid level with it wins instead of showing through in
     // stripes. The step is the smallest the depth picture can tell, and more on a slant: without that a low eye still sees
     // stripes, and at 1/8 a floor 10 mm under the ground shows through from 56 m.
@@ -1041,6 +1045,7 @@ export class Blockout {
       m.renderOrder=BEFORE_GROUND;
     }
     this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
+    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms");
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);

@@ -59,6 +59,7 @@ void startWorld({
       editor.watch(false);
       editor.listenDesk();
       editor.groundOffset=.1;
+      editor.blockout.coatings.shade.rooms.expect();
       if(!await editor.build(false))throw Error("Ground could not be built");
       editor.groundOffset=.1;
       editor.group.position.y=-.1;

@@ -122,7 +122,7 @@ it("cancels preparation, ignores a stale reply, recovers from failure and sheds 
 });
 
 function program(m:T.Material) {
-  const shader={...T.ShaderLib.lambert,uniforms:{}} as T.WebGLProgramParametersWithUniforms;
+  const shader={...T.ShaderLib.lambert,uniforms:{},defines:m.defines} as T.WebGLProgramParametersWithUniforms;
   m.onBeforeCompile(shader,{} as T.WebGLRenderer);
   return {key:m.customProgramCacheKey(),v:shader.vertexShader,f:shader.fragmentShader};
 }
@@ -154,6 +154,9 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
   const {Blockout}=await import("../src/blockout.js");
   const b=new Blockout(new T.Scene(),new T.Group(),new T.MeshBasicMaterial());
   const {boxes,ground,wornGrid}=b as unknown as {boxes:T.Mesh<T.BoxGeometry,T.Material>,ground:T.Material,wornGrid:T.Material};
+  // With all that a wall can carry: the light in rooms and the probe view too.
+  b.coatings.shade.rooms.enabled=b.coatings.shade.probes.asked=true;
+  b.coatings.shade.programs.touch();
   const mats=[boxes.material,b.sketches.mesh.material as T.Material];
   const fine=b.coatings.fine!;
   const paint={finishes:{gray:{pattern:"wood" as const}}};

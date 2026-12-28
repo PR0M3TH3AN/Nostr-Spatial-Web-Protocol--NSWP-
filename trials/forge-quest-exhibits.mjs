@@ -64,8 +64,8 @@ async function check(ctx, id) {
     await shot("");
     if (["cabin", "guard", "lantern"].includes(id)) {
       // Use the same actions and getters as the visitor. A preview override
-      // can accept every press while silently pinning all three values.
-      const keys = ["contrast", "bounce", "reflections"].map(name => "fg-access-room-" + name);
+      // can accept every press while silently pinning the value.
+      const keys = ["fg-access-room-light"];
       const lighting = () => page.evaluate(ids => {
         const rows = window.__nswpTest.controls.view().sections.flatMap(s => s.items);
         return ids.map(key => rows.find(row => row.id === key)?.on);
