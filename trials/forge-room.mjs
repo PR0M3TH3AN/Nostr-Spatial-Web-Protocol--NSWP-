@@ -228,9 +228,17 @@ async function machineryTrial() {
   await b.page.keyboard.press("e");
   await need("Host gate and guest pump restore water for both", async () => await restored(a) && await restored(b));
   check("Only the simulator runs the room rule", (await completions(a)) === 1 && !(await completions(b)), null);
+  // While the mouse steers the view no button can be clicked: the button's
+  // own key opens the same page.
+  const objectives = async v => {
+    const button = v.page.locator('aside[aria-label="Game HUD"]').getByText("Objectives");
+    await button.waitFor({ state: "visible", timeout: 8000 });
+    if (await v.ev(() => !!document.pointerLockElement)) await v.page.keyboard.press("l");
+    else await button.click({ timeout: 8000 });
+  };
   const journal = async (v, label) => {
     const game = v.page.locator('aside[aria-label="Game HUD"]');
-    await game.getByText("Objectives").click({ timeout: 8000 });
+    await objectives(v);
     await v.page.locator("nswp-hud").getByText(label).first().waitFor({timeout: 8000});
     await v.ev(() => window.__nswpTest.hud.setOpen(false));
     await game.waitFor({ state: "visible", timeout: 8000 });
@@ -238,7 +246,7 @@ async function machineryTrial() {
   const hud = v => v.page.locator("nswp-hud");
   const click = (v, name) => hud(v).getByText(name, { exact: true }).first().click({timeout: 9000});
   const menu = async v => {
-    await v.page.locator('aside[aria-label="Game HUD"]').getByText("Objectives").click({timeout: 9000});
+    await objectives(v);
     await hud(v).getByText("Review saved goals").first().waitFor({timeout: 9000});
   };
   await menu(b);
@@ -290,6 +298,12 @@ async function machineryTrial() {
     b.ev(() => JSON.stringify(window.__nswpTest.play()).includes('"running"')),
   );
   await b.page.waitForTimeout(450);
+  // After a page closes, the first click only takes the mouse back.
+  if (!(await b.ev(() => !!document.pointerLockElement))) {
+    await b.page.mouse.click(550, 350);
+    await need("Mouse steers the view again", () => b.ev(() => !!document.pointerLockElement));
+    await aim(b, 3.8, 4.75, -8);
+  }
   await b.page.mouse.click(550, 350, { delay: 60 });
   await need("Guest shot breaks crate and raises lift on both screens", async () => {
     const [x, y] = await Promise.all([fx(a), fx(b)]);

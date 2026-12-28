@@ -69,7 +69,11 @@ try {
         if (window.__nswpTest.state.xr!=="presenting") window.__nswpTest.controls.run("vr");
       });
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
-      await page.waitForTimeout(500);
+      // The arm hangs down: the menu on it follows the hand a little and would be a difference between two pictures.
+      await page.evaluate(() => { const l=window.__xr.controllers.left; l.position.set(-.25,.8,.25); l.quaternion.set(0,0,0,1); });
+      await page.waitForTimeout(1100);
+      const menu=await page.evaluate(()=>window.__nswpTest.console.describe());
+      assert.ok(!menu.open,"The menu is still up: "+JSON.stringify(menu).slice(0,200));
     }
     // Let real automatic preparation finish before holding a fixed budget
     // for the photographic comparisons. A slow simulated headset may already
