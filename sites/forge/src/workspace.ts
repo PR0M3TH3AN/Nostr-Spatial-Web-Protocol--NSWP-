@@ -1,7 +1,7 @@
 import { storeEnabled } from "./store-switch.js";
-// Desktop and XR use this order, including the grouping of the two-column tool rail.
+// Desktop and XR use this order. World and Studio are one switch: people work in a level or in a model, not in both.
 export const topGroups = [
-  ["Project", ["Worlds", "Undo", "Redo", "Delete"]],
+  ["Project", ["World", "Studio", "Worlds", "Undo", "Redo", "Delete"]],
   ["View", ["View", "Tilt", "Walk", "Fit", "XYZ"]],
   ["Workspace", ["Comments", "Team", "HUD", "Preview", "Explore", "Jump", "Bag"]],
 ] as const;
@@ -10,7 +10,7 @@ export const railGroups = [
   ["Build", ["Wall", "Room", "Floor", "Path"]],
   ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],
-  ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Studio", "Settings"]],
+  ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Particles", "Settings"]],
 ] as const;
 export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "Sky" | "Settings";
 // Place active stream controls ahead of global sea and wave settings.

@@ -20,6 +20,14 @@ export function cameraPose(camera: THREE.Camera, position: THREE.Vector3, rotati
   }
 }
 
+const side = new THREE.Vector3(), about = new THREE.Quaternion();
+/** Which way on the map is right on the screen. */
+export function screenRight(camera: THREE.Camera, model: THREE.Object3D) {
+  cameraPose(camera, side, about);
+  side.set(1, 0, 0).applyQuaternion(about).applyQuaternion(model.getWorldQuaternion(about).invert());
+  return { x: side.x, z: side.z };
+}
+
 /** Move the model around a fixed point in its own coordinates. No edits, jobs or camera transforms. */
 export class Overview {
   side=64;

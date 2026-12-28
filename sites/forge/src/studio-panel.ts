@@ -177,7 +177,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
     if (old instanceof HTMLInputElement && old.closest(".studio-number")) old.blur();
   };
 
-  function draw(row: UiItemView, sameTarget: () => boolean) {
+  function draw(row: UiItemView, sameTarget: () => boolean, into: HTMLElement = main) {
     if (row.id === "fg-studio-ruler" || row.id === "fg-studio-import-status") {
       const selection = document.createElement("div");
       selection.className = "studio-selection";
@@ -186,14 +186,14 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       const size = document.createElement("small");
       size.textContent = words.join(" · ");
       selection.append(name,size);
-      main.append(selection);
+      into.append(selection);
       return true;
     }
     if (!row.slider) return false;
     const slider = studioSlider(row.id,row.slider);
     const spec = slider.studio!;
     if (spec.choices) {
-      main.append(choice(row,spec.choices(),!!spec.segments,run));
+      into.append(choice(row,spec.choices(),!!spec.segments,run));
       return true;
     }
 
@@ -373,9 +373,9 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void) {
       const info = document.createElement("p");
       info.className = "studio-help";
       info.textContent = "Radius as a percentage of the longest side. Current radius " + slider.text?.() + ".";
-      main.append(info);
+      into.append(info);
     }
-    main.append(box);
+    into.append(box);
     return true;
   }
   return { draw, stop, busy: () => !!cancel };

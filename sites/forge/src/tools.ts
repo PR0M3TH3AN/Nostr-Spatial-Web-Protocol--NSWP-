@@ -1,6 +1,6 @@
 import { landscapeWriter } from "./landscape-writer.js";
-import {transformBlock} from "./transform-selection.js";
-import {transformPad} from "./transform-pad.js";
+import {gripsFor,transformTools} from "./transform-handles.js";
+import {gripsNow,toolNames} from "./transform-toolbar.js";
 import {calm as baseWind} from "./wind-settings.js";
 import {stoneTypes} from "./voxel/studio.js";
 import {floorTools} from "./floor-tools.js";
@@ -40,6 +40,7 @@ import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
 import { storeEnabled } from "./store-switch.js";
+import { studioKeys } from "./studio-keys.js";
 import { library, restyle } from "./kits.js";
 import {calm,voices,woodlandSounds,type WindSettings} from "./wind-settings.js";
 import { profiles, patterns, waterChoices, choices, construction, original, maxRegions } from "./catalog.js";
@@ -53,7 +54,7 @@ import { resize } from "./voxel/joints.js";
 import { brushName, deletePiece, deleteRow, deleteWall, restoreWall } from "./delete-chosen.js";
 import { installLayers } from "./layers-live.js";
 import {largeLimits} from "./regional-budget.js";
-import { sliderStep, withStepRows } from "./slider-steps.js";
+import { sliderStep, sliderText, withTypedRows } from "./slider-steps.js";
 import { faces, roofHeight, roofStyles, MAX_BLOCKS, REGION_LIGHTS, type Layer, type Studio } from "./voxel/studio.js";
 
 function cycle<T>(options: readonly T[], v: T) {
@@ -100,7 +101,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel === "kits" ? "Select a sample, then apply paint or tools. Undo restores previous paint." :
       f.panel === "build"
         ? b.tool === "select" && b.selectedBlock
-          ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint lifts · Violet rotates." : "Gold reshapes · Blue pulls an edge · Mint lifts · Violet rotates.") : "Drag the selection to move it. Gold resizes · Mint lifts · Violet rotates."
+          ? b.handles.clipping ? "Drag a coral corner to clip both sides." : b.selectedBlock.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Gold reshapes · Mint sets the height." : "Gold reshapes · Blue pulls an edge · Mint sets the height.") : "Drag the selection to move it, or choose Move, Scale or Rotate for its widgets."
           : b.sketching ? b.tool==="room" || b.tool==="floor" ? "Trace the perimeter. Release to close." : "Trace a line and release. Select to reshape." : b.state.blocks.length + " / " + (b.halfExtent===320000&&!b.state.joints?.length?largeLimits.blocks:MAX_BLOCKS) + " brushes · Drag to draw. Mint marks the opening. Grid lines every 25 cm, 1 m and 4 m."
         : f.panel === "lighting"
           ? b.lampTotal + " / " + (b.halfExtent===320000?largeLimits.lights:REGION_LIGHTS) + " lights · Select a bulb to adjust it. Tap a surface to place a light."
@@ -132,6 +133,9 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     { id: "fg-blank", label: "Start new", section: "forge", icon: "raise",
       hidden: () => !f.startOffer?.visible(), act: () => f.startOffer?.dismiss() },
   ];
+  // Which widgets stand on the chosen thing. At a desk the small toolbar beside the axes has the same three (transform-toolbar.ts).
+  for(const tool of transformTools)actions.push({id:"fg-grip-"+tool,section:"forge",icon:tool==="move"?"pin":tool==="scale"?"size":"repeat",label:toolNames[tool],
+    hidden:()=>!f.inXR||f.playing||!gripsFor(gripsNow(f)??"",tool),on:()=>f.gripTool===tool,act:()=>f.setTransformTool(tool)});
   if(storeEnabled) actions.push({
     id:"fg-tab-store", section:"forge", label:"Store", icon:"bag",
     async act(){
@@ -145,6 +149,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       } catch { f.warning("Couldn’t open the Store. Try again."); }
     },
   });
+  studioKeys(kit, f);
   for (const panel of ["build", "terrain", "nature", "lighting", "entities", "kits", "studio", "hud", "comments"] as const)
     actions.push({
       id: "fg-tab-" + panel,
@@ -208,35 +213,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   function transform(isLight: boolean) {
     const tab = section;
     const hidden = () => (isLight ? !b.selectedLight : !b.selectedBlock);
-    transformPad(add,tab,hidden,()=>c.add(),{
-      ...(!isLight?{rotate:(deg:number)=>change(s=>transformBlock(s,b.pick!.index,"turn",deg))}:{}),
-      scale:factor=>change(s=>{
-        const i=b.pick!.index;
-        if(isLight){s.lights[i].range=Math.round(s.lights[i].range*factor);return;}
-        transformBlock(s,i,"size",factor);
-      })
-    });
-    for (const [axis, name] of [
-      ["x", "X"],
-      ["z", "Z"],
-      ["y", "Y"],
-    ] as const) {
-      for (const d of [-1, 1]) {
-        add({
-          id: "fg-" + tab + axis + (d < 0 ? "-minus" : "-plus"),
-          hidden,
-          label: () => "Move " + name + (d < 0 ? " −" : " +") + metres(b.snap),
-          act: () =>
-            change((s) => {
-              const delta = d * b.snap, i=b.pick!.index;
-              if(!isLight)return transformBlock(s,i,axis,delta);
-              const light=s.lights[i];
-              if(axis==="y"&&light.aboveSoil!==undefined)light.aboveSoil+=delta;
-              light[axis]+=delta;
-            }),
-        });
-      }
-    }
     add({
       id: "fg-" + tab + "-delete",
       label: isLight ? "Delete light" : () => "Delete " + brushName(b.selectedBlock),
@@ -282,15 +258,18 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     id:"fg-path-refit",label:"Fit path to terrain",hidden:()=>!b.selectedBlock?.sketch?.width,
     act:()=>change(s=>{ if (b.terrain) fitTrail(s.blocks[b.pick!.index],b.terrain); }),
   });
+  // A path that is chosen, also one just drawn with the path tool still in hand. Without one: the next path.
+  const chosenPath=()=>b.tool==="select"||b.tool==="path"&&!b.drawing?b.selectedBlock?.sketch?.width:undefined;
   add({
     id:"fg-path-width",kind:"field",
-    holds:()=>String((b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth)/1000), fits:"number",
-    hidden:()=>b.tool==="path"?f.inXR:!(b.tool==="select" && b.selectedBlock?.sketch?.width),
-    label:()=>"Path width · "+metres(b.tool==="select"?b.selectedBlock?.sketch?.width ?? b.pathWidth:b.pathWidth),
+    holds:()=>String((chosenPath() ?? b.pathWidth)/1000), fits:"number",
+    hidden:()=>b.tool==="path"?f.inXR:!chosenPath(),
+    label:()=>"Path width · "+metres(chosenPath() ?? b.pathWidth),
     act(value) {
       const width=Math.round(Number(value)*1000);
       if (!Number.isSafeInteger(width) || width<400 || width>6000) return f.refuse("Enter a width of 0.4–6 m.");
-      if (b.tool!=="select") { b.pathWidth=width; return; }
+      if (b.tool!=="select") b.pathWidth=width;
+      if (!chosenPath()) return;
       return change(s=>{
         const i=b.pick!.index, p=s.blocks[i];
         s.blocks[i]=reshape(p,knots(p),width);
@@ -1025,8 +1004,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({id:"fg-water-remove",label:"Remove rock",tone:"warn",hidden:()=>!selectedRock(),act:()=>applyRiver("remove")});
   environment.slider("fg-water-depth","Bed depth",()=>b.tool!=="land"||!(b.layer==="pond"||b.layer==="river"&&b.riverMode==="channel"),
     ()=>b.waterDepth,async n=>{b.waterDepth=n;c.add();},3000,100,n=>n+" mm");
-  for(const sign of [-1,1])add({id:"fg-width-"+(sign>0?"up":"down"),icon:"size",hidden:()=>b.tool!=="land"||b.roadActive||river()&&b.riverMode==="rock",
-    label:()=>(sign>0?"Widen":"Narrow")+" · "+metres(b.radius)+" radius",act:()=>f.resize(sign*.25)});
   if(landscapeWriter.open)land("outcrop","Paint outcrops");
   const noStone=()=>!landscapeWriter.open||b.tool!=="land"||b.layer!=="outcrop";
   add({id:"fg-outcrop-style",label:()=>"Stone · "+b.formation.stone,hidden:noStone,
@@ -1179,6 +1156,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act(){stamp.kind=cycle(offered,stamp.kind);stamp.erase=false;c.add();}});
   for (const [key,label,max,step] of [["size","Decal width",49,100],["angle","Turn decal",359,1]] as const){
     const min=key==="size"?100:0;
+    if(min)sliderText.set("fg-decal-"+key,v=>min+v*step+" mm");
     add({id:"fg-decal-"+key,hidden:noDecal,label,kind:"slider",
       slider:{value:()=>(stamp[key]-min)/step,max:()=>max,text:()=>stamp[key]+(min?" mm":"°")},
       act(v){const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=max){stamp[key]=min+n*step;c.add();}}});
@@ -1203,11 +1181,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   };
   add({id:"fg-sign",icon:"note",label:"Signs & buttons",on:()=>!hiddenSign(),act:()=>{f.panel="entities";f.setMode("off",hiddenSign()?"sign":null);}});
   const control=(a:UiAction)=>add({...a,hidden:()=>hiddenSign()||!!a.hidden?.()});
-  transformPad(control,"sign",()=>!panels.selected,()=>c.add(),{
-    move:(axis,mm)=>update({[axis]:sign()[axis]+mm}),
-    rotate:deg=>update({yaw:(sign().yaw+deg+360)%360}),
-    scale:factor=>update({width:Math.round(sign().width*factor)})
-  });
   control({id:"fg-sign-info",kind:"line",label:()=>panels.selected?"Selected · Tap another sign to edit it":"New sign · Tap a surface to place",act(){}});
   control({id:"fg-sign-new",icon:"note",label:"Copy settings to a new sign",hidden:()=>!panels.selected,act(){
     panels.draft={...sign(),id:"",y:0};delete panels.draft.soil;panels.selected="";
@@ -1253,12 +1226,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }});
   control({id:"fg-sign-color",label:()=>"Color · "+hex(sign().color),act:()=>update({color:cycle(tones,sign().color)})});
   control({id:"fg-sign-width",kind:"field",holds:()=>String(sign().width/1000),fits:"number",label:()=>"Width 0.2–8 m · "+metres(sign().width),act:v=>update({width:Math.round(Number(v)*1000)})});
-  for(const dir of [-1,1]){
-    const suffix=dir>0?"-plus":"-minus";
-    control({id:"fg-sign-y"+suffix,hidden:()=>!panels.selected,label:()=>dir>0?"Lift 10 cm":"Lower 10 cm",act:()=>update({y:sign().y+dir*100})});
-  }
-  // Turn and tilt in the 15° steps their old buttons took.
-  for(const [key,label,min,max] of [["yaw","Turn",0,23],["tilt","Tilt",-6,6]] as const){
+  // Tilt has no widget. It keeps the 15° steps its old button took.
+  for(const [key,label,min,max] of [["tilt","Tilt",-6,6]] as const){
     sliderStep.set("fg-sign-"+key,1);
     environment.slider("fg-sign-"+key,label,()=>hiddenSign()||!panels.selected,()=>Math.round(sign()[key]/15),
       async n=>{await update({[key]:n*15});},max,min,n=>n*15+"°");
@@ -1270,14 +1239,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act:()=>{f.panel="entities"; f.setMode("off",inactive()?"spawn":null);}});
   add({id:"fg-arrival-status",kind:"line",hidden:inactive,
     label:()=> "Main entrance · "+entrance(b.state.entities).yaw+"° · "+(f.arrival?.message??"Checking…"), act(){}});
-  for(const turn of [1,-1])add({
-    id:turn>0?"fg-spawn-left":"fg-spawn-right",icon:"repeat",hidden:inactive,
-    label:turn>0?"Turn left 15°":"Turn right 15°",
-    act:()=>change(s=>{
-      const prior=entrance(s.entities);
-      s.entities=[{...prior,yaw:(prior.yaw+turn*15+360)%360}];
-    }),
-  });
   add({id:"fg-spawn-probe",icon:"look",hidden:inactive,label:"360° spawn preview & door…",
     act(){
       if(f.inXR)kit.editMenu?.("my-worlds");
@@ -1332,7 +1293,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         ...row, section: "forge", hidden: () => f.panel !== "studio" || !!row.hidden?.(),
       }));
       f.bench = bench;
-      c.add(...withStepRows(f.wrist.rows(...controls), () => f.inXR));
+      // The Studio's own panels at a desk, before its first frame.
+      // Without them the sheet still has every row.
+      try {
+        const shell = (await import("./studio-shell.js")).studioShell(kit, f, bench);
+        bench.shell = () => shell.update(bench.active);
+      } catch { f.studioShell = false; }
+      c.add(...withTypedRows(f.wrist.rows(...controls), () => f.inXR));
     } catch {
       f.closeStudio();
       f.warning("Couldn’t open Studio. Try again.");
@@ -1353,6 +1320,6 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.
   // My Worlds adds its own rows after this one.
   c.add(...f.wrist.stops().filter((a) => a.section !== "forge"));
-  c.add(...withStepRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
+  c.add(...withTypedRows(f.wrist.arrange(f.wrist.navigation(resetScroll), rows, () => c.signal("hide:forge")), () => f.inXR),
     ...f.wrist.shortcuts(rows, () => c.theme.scale > 1));
 }

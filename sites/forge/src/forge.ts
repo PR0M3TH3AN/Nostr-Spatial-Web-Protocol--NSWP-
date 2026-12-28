@@ -87,6 +87,7 @@ import { knots, lerp } from "./voxel/sketch.js";
 import { outside, validateClearance } from "./voxel/architecture.js";
 import { studio, layout, type Block, stairCount, type Studio } from "./voxel/studio.js";
 import {EditorHandles} from "./transform-selection.js";
+import type {TransformTool} from "./transform-handles.js";
 import { checkArrival, withinWalkArea, defaultEntrance, entrance, type Spawn, type ArrivalCheck } from "./entities.js";
 import { ArrivalMarkers } from "./markers.js";
 import { facing, lastBuilt, LOOK_MS, standAt } from "./arriving.js";
@@ -198,8 +199,25 @@ const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls 
 export class Forge {
   private gizmo?:EditorHandles;
   get handles(){return this.gizmo??=new EditorHandles();}
-  private syncHandles(){
+  /** The small toolbar's choice: move, scale or rotate. One for the world and for Studio. */
+  transformTool:TransformTool="move";
+  /** A headset shows every grip at once until one kind is chosen on the wrist. */
+  private handTool?:TransformTool;
+  /** What is in force on the display one looks at. */
+  get gripTool(){return this.inXR?this.handTool:this.transformTool;}
+  setTransformTool(tool:TransformTool){
+    if(this.inXR)this.handTool=this.handTool===tool?undefined:tool;
+    else this.transformTool=tool;
+    // A piece just drawn is still chosen while its drawing tool is in hand. Its widgets belong to Select.
     const b=this.blockout;
+    if(!this.bench?.active&&b.pick&&b.tool&&b.tool!=="select"&&(b.selectedBlock||b.tool!=="light"))this.setMode("off","select");
+    this.syncHandles();
+    this.kit.controls.add();
+  }
+  private syncHandles(){
+    const b=this.blockout,grips=this.gripTool;
+    if(b.grips!==grips&&!b.drawing){b.grips=grips;b.highlight();}
+    if(this.gizmo||grips)this.handles.grip=grips;
     if(this.landforms?.rocks.active)return this.landforms.rocks.handles(this.playing||this.switching||
       !!this.pending||!!this.team?.active||!!this.stream||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
@@ -210,6 +228,12 @@ export class Forge {
   }
   store?: import("./store-panel.js").Store;
   declare chrUpdate?: (dt: number) => void;
+  /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
+  studioShell=false;
+  /** Opens the particle editor, once there is one. */
+  openParticles?:()=>void;
+  /** The full-size panel over the view, if one is open (full-panel.ts). */
+  fullPanel?:{close():void};
   bench?: import("./studio-bench.js").Workbench &
     Partial<Pick<import("./painted-model-bench.js").PaintedBench, "importedHistory" | "brushPointer" | "dragPaint" | "openModel">>;
   closeStudio() {

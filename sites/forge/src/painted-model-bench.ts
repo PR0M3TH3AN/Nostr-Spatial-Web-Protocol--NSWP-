@@ -39,6 +39,7 @@ export class PaintedBench extends PaintedWorkbench {
   get safeToRefresh() { return !this.unsaved && super.safeToRefresh; }
   // Never offer a transform of a hidden native draft behind an import.
   override get canTransform() { return !this.model && super.canTransform; }
+  override get canHandle() { return !this.model && super.canHandle; }
   override get selectionSize() { return this.model ? this.title || "Imported GLB" : super.selectionSize; }
   protected changed(words="") {
     this.discarding=false;
@@ -65,7 +66,7 @@ export class PaintedBench extends PaintedWorkbench {
     group.scale.setScalar(this.zoom);
     view.base.scale.set(this.zoom,1,this.zoom);
     view.grid.scale.setScalar(this.zoom);
-    if (m.root.parent!==view.root) view.root.add(m.root);
+    if (m.root.parent!==view.pivot) view.pivot.add(m.root);
     const pose=m.root;
     pose.matrixAutoUpdate=false;
     group.updateMatrix();
