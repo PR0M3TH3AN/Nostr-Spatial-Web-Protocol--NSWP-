@@ -282,10 +282,16 @@ export function addRoomControls(
    * look, no amount is offered for that person again.
    */
   const unsureTips = new Map<string, { sats: number; checking: boolean }>();
+  /** The line that sends them to their wallet, while it holds: till they tip again, or hear how that one ended. */
+  let lookLine = "";
+  const lookNoMore = (): void => {
+    if (lookLine) controls.unsay?.(lookLine);
+    lookLine = "";
+  };
   const lookAtTip = (to: string | null): void => {
     unsureTips.delete(to ?? "world");
     // Their wallet, where this page can show it: You's own row for it.
-    if (!controls.run("wallet")) tell(`Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
+    if (!controls.run("wallet")) tell((lookLine = `Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`));
     refresh();
   };
   /** `key`: whose rows these are. The amounts go as one is pressed, so the row over them says how it stands. */
@@ -307,6 +313,7 @@ export function addRoomControls(
     const host = notes.host?.() ?? worldSigner().host ?? "your sign-in address";
     tipping = null;
     if (!tipper) return;
+    lookNoMore();
     tell(row.working(`Asking ${askedName(host)}…`, tipped));
     // Money is BitLogin's own screen to ask: in a headset, out of VR for a moment for it (ui/vr-aside.ts).
     outOfVr(
@@ -335,6 +342,7 @@ export function addRoomControls(
             void answer.later.then((after) => {
               if (after.is === "unanswered" || (after.is === "refused" && !after.words)) return;
               if (unsureTips.get(who) === mine) unsureTips.delete(who);
+              lookNoMore();
               ended(after);
               refresh();
             });

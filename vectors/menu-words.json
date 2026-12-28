@@ -4781,6 +4781,25 @@
       "expect": null
     },
     {
+      "name": "unsay",
+      "word": {
+        "nswp": "menu",
+        "unsay": "Saved\nto your bag."
+      },
+      "expect": {
+        "what": "unsay",
+        "unsay": "Saved to your bag."
+      }
+    },
+    {
+      "name": "unsay_too_much",
+      "word": {
+        "nswp": "menu",
+        "unsay": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expect": null
+    },
+    {
       "name": "say_more_not_words",
       "word": {
         "nswp": "menu",

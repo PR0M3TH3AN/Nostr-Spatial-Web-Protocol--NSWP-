@@ -125,6 +125,8 @@ export function createSaidLine(controls: Controls): SaidLine {
   object.raycast = () => {};
 
   let words = "";
+  /** The line as it was said, whose words More makes longer. */
+  let line = "";
   /** The rest of the words, behind More, and whether More has been pressed. */
   let more = "";
   let opened = false;
@@ -227,12 +229,16 @@ export function createSaidLine(controls: Controls): SaidLine {
     if (!words) placed = false;
     if (!words || next !== words) since = now();
     asks = false;
-    words = next;
+    words = line = next;
     more = String(rest ?? "").trim();
     opened = false;
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     until = now() + sayStays(sayWhole(next, more)) / 1000;
     paint();
+  });
+  // Taken back: it goes as it would have gone in the end, at once.
+  controls.onUnsay?.((text) => {
+    if (words && !asks && text.trim() === line) until = Math.min(until, now() + SAID_LINE.fadeOut);
   });
   // More pressed, here or on the menu's own strip (`said:more`): the rest in place, for as long as the whole needs.
   controls.onSignal((name) => {

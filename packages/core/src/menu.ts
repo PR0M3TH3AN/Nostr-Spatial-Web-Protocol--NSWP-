@@ -947,6 +947,8 @@ export type MenuWordUp =
   | { what: "world"; world: MenuWorld }
   | { what: "key"; key: MenuKey }
   | { what: "say"; say: string; more?: string }
+  /** A line it said that no longer holds: taken away if it is still up. */
+  | { what: "unsay"; unsay: string }
   | { what: "settings"; settings: TravelSettings }
   | { what: "picture"; id: string; picture: unknown }
   | { what: "save"; id: string; save: Blob; type: MenuSaveType }
@@ -961,7 +963,7 @@ export type MenuWordUp =
 const isMenu = (data: unknown): data is Record<string, unknown> => isObject(data) && data.nswp === "menu";
 /** Only `settings`, `mic` and `log` are said both ways. A word with anything of the other side's in it is not this side's to read. */
 const DOWN_ONLY = ["has", "v", "press", "field", "file", "open", "tab", "go", "sign", "playing", "covers", "room", "look", "avatar", "clientTab"] as const;
-const UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"] as const;
+const UP_ONLY = ["world", "key", "say", "more", "unsay", "picture", "save", "id", "making", "show", "tabPress", "typed"] as const;
 const hasAny = (data: Record<string, unknown>, names: readonly string[]): boolean => names.some((n) => data[n] !== undefined);
 
 /**
@@ -1044,7 +1046,7 @@ export function readMenuWordDown(data: unknown): MenuWordDown | null {
 
 /**
  * A word from the page in the frame, as a client reads it, or null if it is none of these words. One word says one
- * thing: the first of `world`, `key`, `say`, `settings`, `picture`, `save`, `making`, `show`, `mic`, `log` that is there. A word with anything in
+ * thing: the first of `world`, `key`, `say`, `unsay`, `settings`, `picture`, `save`, `making`, `show`, `mic`, `log` that is there. A word with anything in
  * it that only a client says is not read at all. Never throws.
  *
  * A `save` is read here for what it is (a picture or a clip, within the limit, for a row by id). Whether it is the
@@ -1065,6 +1067,10 @@ export function readMenuWordUp(data: unknown, opts: MenuReadOptions = {}): MenuW
     if (data.more === undefined) return { what: "say", say: text };
     const more = line(data.more, MENU_LIMITS.sayMore);
     return more ? { what: "say", say: text, more } : null;
+  }
+  if (data.unsay !== undefined) {
+    const text = line(data.unsay, MENU_LIMITS.say);
+    return text ? { what: "unsay", unsay: text } : null;
   }
   if (data.settings !== undefined) return isObject(data.settings) ? { what: "settings", settings: reportedSettings(data.settings) } : null;
   if (data.picture !== undefined) {

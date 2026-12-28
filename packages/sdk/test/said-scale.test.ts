@@ -89,3 +89,32 @@ it("a line too long for its rows still ends in the word to press", () => {
     expect(y + h).toBeLessThan(1);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("goes at once where the line is taken back, and only that line", () => {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  const controls = createControls({ title: "Grove" });
+  const context = new Proxy({ measureText: (s: string) => ({ width: s.length * 8 }) }, {
+    get: (target, key) => Reflect.get(target, key) ?? (() => {}),
+  });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  try {
+    const line = createSaidLine(controls);
+    const menu = new Group();
+    const head = new Vector3(0, 1.6, 0), look = new Vector3(0, 0, -1);
+    const later = (s: number) => (vi.advanceTimersByTime(s * 1000), line.update(.02, head, look, menu, true), line.showing);
+    controls.say("Look in your wallet.");
+    expect(later(1)).toBe("Look in your wallet.");
+    controls.unsay("Another line.");
+    expect(later(1)).toBe("Look in your wallet.");
+    controls.unsay("Look in your wallet.");
+    expect(later(SAID_LINE.fadeOut + .01)).toBe("");
+    // Its newer line stands.
+    controls.say("Look in your wallet.");
+    controls.say("Not paid.");
+    controls.unsay("Look in your wallet.");
+    expect(later(1)).toBe("Not paid.");
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

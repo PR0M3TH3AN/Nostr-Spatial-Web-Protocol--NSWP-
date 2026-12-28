@@ -436,6 +436,9 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
   const stopSay = controls.onSay((text, more) => {
     if (has && text) above.say({ say: text.slice(0, MENU_LIMITS.say), ...(more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {}) });
   });
+  const stopUnsay = controls.onUnsay?.((text) => {
+    if (has) above.say({ unsay: text.slice(0, MENU_LIMITS.say) });
+  });
 
   const setHas = (next: boolean) => {
     if (next === has) return know();
@@ -718,6 +721,7 @@ export function portAbove(controls: Controls, opts: MenuAboveOptions = {}): Menu
       stopView();
       stopAsking();
       stopSay();
+      stopUnsay?.();
       above.hear(null);
       setSaver(null);
       hearPlaying(false);

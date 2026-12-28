@@ -10985,7 +10985,7 @@ ${roomName}`)));
     }
   }
   var isMenu = (data) => isObject2(data) && data.nswp === "menu";
-  var UP_ONLY = ["world", "key", "say", "more", "picture", "save", "id", "making", "show", "tabPress", "typed"];
+  var UP_ONLY = ["world", "key", "say", "more", "unsay", "picture", "save", "id", "making", "show", "tabPress", "typed"];
   var hasAny = (data, names) => names.some((n) => data[n] !== void 0);
   function readMenuWordDown(data) {
     if (!isMenu(data) || hasAny(data, UP_ONLY))
@@ -15397,6 +15397,7 @@ ${e.o.says}`;
     const actions = [];
     const listeners = /* @__PURE__ */ new Set();
     const sayers = /* @__PURE__ */ new Set();
+    const unsayers = /* @__PURE__ */ new Set();
     const signals = /* @__PURE__ */ new Set();
     let covered = { top: 0, bottom: 0, left: 0, right: 0 };
     let movingAs = "casual";
@@ -15675,6 +15676,9 @@ ${e.o.says}`;
         if (!text2) return;
         for (const fn of sayers) fn(text2, more || void 0);
       },
+      unsay(text2) {
+        if (text2) for (const fn of unsayers) fn(text2);
+      },
       rowsNow,
       run(id2, typed, file) {
         const a = actions.find((x) => x.id === id2);
@@ -15852,6 +15856,10 @@ ${e.o.says}`;
       onSay(fn) {
         sayers.add(fn);
         return () => sayers.delete(fn);
+      },
+      onUnsay(fn) {
+        unsayers.add(fn);
+        return () => unsayers.delete(fn);
       },
       chat,
       feed,
@@ -71895,6 +71903,9 @@ void main() {
     const stopSay = controls2.onSay((text2, more) => {
       if (has && text2) above2.say({ say: text2.slice(0, MENU_LIMITS.say), ...more ? { more: more.slice(0, MENU_LIMITS.sayMore) } : {} });
     });
+    const stopUnsay = controls2.onUnsay?.((text2) => {
+      if (has) above2.say({ unsay: text2.slice(0, MENU_LIMITS.say) });
+    });
     const setHas = (next) => {
       if (next === has) return know();
       has = next;
@@ -72131,6 +72142,7 @@ void main() {
         stopView();
         stopAsking();
         stopSay();
+        stopUnsay?.();
         above2.hear(null);
         setSaver(null);
         hearPlaying(false);
@@ -72309,6 +72321,7 @@ void main() {
       run: (id2, typed, file) => controls2.run(id2, typed, file),
       say: (text2, more) => controls2.say(text2, more),
       onSay: (fn) => controls2.onSay(fn),
+      onUnsay: (fn) => controls2.onUnsay(fn),
       signal: (name2) => controls2.signal(name2),
       onSignal: (fn) => controls2.onSignal(fn),
       setPinned: (tab, pinned) => controls2.setPinned(tab, pinned),
@@ -74991,6 +75004,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       keepSaysClear();
       stay(whole2);
     });
+    const stopUnsay = controls2.onUnsay?.((text2) => {
+      for (const [key, up2] of [...saysUp]) if (JSON.parse(key)[0] === text2) up2.away();
+    });
     let framed2;
     let queued = false;
     const drawSoon = () => {
@@ -75095,6 +75111,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
         document.removeEventListener("visibilitychange", pressOver);
         stopSay();
+        stopUnsay?.();
         stopSeen?.();
         if (saysClear) clearInterval(saysClear);
         clearChoice();
@@ -77065,6 +77082,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       saysRest = String(rest ?? "").trim();
       saysOpened = false;
       saysUntil = performance.now() + sayStays(sayWhole(says, saysRest));
+    });
+    controls2.onUnsay?.((text2) => {
+      if (text2 === says) saysUntil = 0;
     });
     controls2.onSignal((name2) => {
       if (name2 !== "said:more" || !saysRest || saysOpened || !saidNow()) return;
@@ -80529,9 +80549,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const tipper = opts.tip === null ? null : opts.tip ?? ((o) => worldSigner().tipAnswer(o));
     let tipping = null;
     const unsureTips = /* @__PURE__ */ new Map();
+    let lookLine = "";
+    const lookNoMore = () => {
+      if (lookLine) controls2.unsay?.(lookLine);
+      lookLine = "";
+    };
     const lookAtTip = (to) => {
       unsureTips.delete(to ?? "world");
-      if (!controls2.run("wallet")) tell2(`Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
+      if (!controls2.run("wallet")) tell2(lookLine = `Look in your wallet at ${worldSigner().host ?? "your sign-in address"}: it shows whether the tip went.`);
       refresh();
     };
     const sendTip = (key, to, name2, sats) => {
@@ -80550,6 +80575,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const host = notes2.host?.() ?? worldSigner().host ?? "your sign-in address";
       tipping = null;
       if (!tipper) return;
+      lookNoMore();
       tell2(row.working(`Asking ${askedName(host)}\u2026`, tipped));
       outOfVr(
         controls2,
@@ -80574,6 +80600,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             void answer.later.then((after2) => {
               if (after2.is === "unanswered" || after2.is === "refused" && !after2.words) return;
               if (unsureTips.get(who2) === mine) unsureTips.delete(who2);
+              lookNoMore();
               ended(after2);
               refresh();
             });

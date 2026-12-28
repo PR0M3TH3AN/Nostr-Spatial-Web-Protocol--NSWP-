@@ -783,6 +783,11 @@ pages, and a world takes them only from the page directly above it.
   line already ends in a mark of its own (. ! ? … : ; or ,, and any closing
   quote or bracket after it): "room." and "Others…" read "room. Others…",
   never "room.. Others…". The kit's `sayWhole(say, more)` joins them so.
+- the world, with a line it said that no longer holds:
+  `{ nswp: "menu", unsay }`, the words as they were said in `say`. Where
+  the line is still up under that world's name, it goes at once; where it
+  has gone, nothing happens. It never touches the client's own lines. A
+  client that doesn't know the word leaves the line up for its few seconds.
 - the client, with a file the visitor chose for a row that takes one:
   `{ nswp: "menu", press: id, file }`; and the world, with a picture or a
   clip to be saved: `{ nswp: "menu", save, id }`, and before it, where

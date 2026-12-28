@@ -3064,6 +3064,10 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
     // A line with the rest behind More stays as long as the whole would: time to read it and to press More.
     stay(whole);
   });
+  // A line that no longer holds goes at once.
+  const stopUnsay = controls.onUnsay?.((text) => {
+    for (const [key, up] of [...saysUp]) if ((JSON.parse(key) as string[])[0] === text) up.away();
+  });
   // At most one redraw a frame for what the controls say changed (Performance, 2026-12-15): on Cyberspace's arrival the
   // HUD redrew 15 to 50 times a second, 113 of 270 redraws within a frame of the last, each building the whole view. The
   // first change in a frame draws at once, as before; any more in that frame are drawn once, a frame's time later. Draws the
@@ -3189,6 +3193,7 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
       for (const type of PRESS_ENDS) removeEventListener(type, pressOver, true);
       document.removeEventListener("visibilitychange", pressOver);
       stopSay();
+      stopUnsay?.();
       stopSeen?.();
       if (saysClear) clearInterval(saysClear);
       clearChoice();
