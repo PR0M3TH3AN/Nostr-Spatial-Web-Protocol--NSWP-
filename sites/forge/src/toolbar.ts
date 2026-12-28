@@ -5,10 +5,14 @@ import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
 import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { topGroups, railGroups } from "./workspace.js";
+import { topGroups } from "./workspace.js";
+import { railStyle, toolRail } from "./tool-rail.js";
 import { chosen } from "./delete-chosen.js";
 import { belowTools } from "./below-tools.js";
+import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
+import { gripsNow, keyStep, toolKeys, transformStyle, transformToolbar } from "./transform-toolbar.js";
+import { screenRight } from "./overview.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { buildingBar } from "./building-bar.js";
@@ -30,7 +34,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
 
   const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
-  const axes = compass();
+  const axes = compass(), grips = transformToolbar(f);
   f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open(forTool,palette);
@@ -111,7 +115,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       :host{inset:0;width:auto;max-height:none;overflow:visible;background:transparent;pointer-events:none;
         box-shadow:none;border:none;border-radius:0;--panel:#202020;--muted:#cacaca;--line:#484848;--active:#f4f4f4;--ink:#f4f4f4}
       ${frame}
-      :host([data-expanded]) :is(.where,.said,.resume,.options,.inspector,.lod-key,.compass,output){display:none}
+      :host([data-expanded]) :is(.said,.told,.resume,.options,.inspector,.lod-key,.compass,output){display:none}
       nav{display:contents}
       nav hr{display:none}
       .top,.rail,.options,.inspector,.resume{position:fixed;pointer-events:auto;
@@ -129,16 +133,16 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       button:focus-visible{outline-color:white}
       button[aria-pressed=true],.top button[data-tool=Explore]{background:#eee;color:#181818}
       .top button[data-tool=Explore]{padding:0 13px;font-weight:650;margin-left:5px}
-      .top [data-tool=Undo],.top [data-tool=Redo]{width:33px;justify-content:center;font-size:0;gap:0}
-      .rail{left:var(--edge);top:var(--below);width:var(--rail);max-height:calc(100dvh - var(--below) - var(--edge));padding:0 7px 7px;
-        overflow-y:auto;scrollbar-width:thin;scrollbar-color:#666 transparent}
-      .rail section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
-      .rail section+section{margin-top:6px;border-top:1px solid #414141}
-      .rail h2{grid-column:1/-1;margin:10px 5px 3px;font-size:10px;font-weight:620;letter-spacing:.115em;text-transform:uppercase;color:#bbb}
-      .rail button{padding:5px 0;flex-direction:column;justify-content:center;gap:4px;font-size:11px;line-height:14px;min-height:50px}
-      .rail button[aria-pressed=true]:disabled{opacity:1}
-      .rail button:is([data-tool=Heightmap],[data-tool=Store]){grid-column:1/-1;flex-direction:row}
-      .rail button svg{height:21px;width:21px}
+      .top :is([data-tool=Worlds],[data-tool=Undo],[data-tool=Redo],[data-tool=Delete]){width:34px;flex:none;justify-content:center;font-size:0;gap:0}
+      /* Of all in the bar only the name gives way, down to its least width. */
+      .top section:first-of-type{display:contents}
+      .top section:not(:first-of-type),.brand{flex:none}
+      .mode{display:flex;flex:none;gap:2px;padding:2px;margin-right:6px;border-radius:8px;background:#121212}
+      .mode button{min-height:30px;padding:0 11px;border-radius:6px;font-size:12.5px;color:#cfcfcf}
+      .mode button[aria-pressed=true]{color:#181818}
+      :host([data-studio]) :is(.rail,.options,.inspector){display:none}
+      :host([data-explore]) :is(.mode,[data-tool=Worlds]){display:none}
+      ${railStyle}
       .options{display:flex;gap:2px;max-width:calc(100vw - var(--side) - 196px);overflow-x:auto;
         padding:4px;top:var(--below);left:var(--beside);scrollbar-width:thin}
       .options:not(:has(button:not([hidden]))){display:none}
@@ -155,45 +159,30 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       :host([data-explore]) nav{display:contents}
       :host([data-explore]) .rail,:host([data-explore]) .options,:host([data-explore]) .top section:nth-of-type(2){display:none}
       :host([data-drawing]) .top,:host([data-drawing]) .rail,:host([data-drawing]) .options{pointer-events:none;opacity:.6}
-      @media(max-height:940px){
-        .rail button{min-height:42px;padding:3px 0;gap:2px}
-        .rail button svg{height:18px;width:18px}
-        .rail h2{margin:7px 5px 2px}
-      }
-      @media(max-height:820px){
-        .rail button{min-height:37px;padding:2px 0;gap:1px}
-        .rail button svg{height:16px;width:16px}
-        .rail h2{margin:5px 5px 1px}
-        .rail section+section{margin-top:4px}
-      }
-      @media(max-height:760px){
-        .rail section{row-gap:1px}
-        .rail section+section{margin-top:2px}
-        .rail button{min-height:clamp(31px,calc(8dvh - 21px),37px);padding:0}
-        .rail h2{margin:3px 5px 1px}
-        .rail{padding-bottom:3px}
-      }
-      @media(max-height:685px){
-        .rail button{flex-direction:row;gap:3px;font-size:10px;min-height:clamp(24px,calc(8dvh - 22px),29px)}
-        .rail h2{margin:1px 5px 0;line-height:12px}
-        .rail button svg{width:12px;height:12px}
+      /* The world's name and where it is kept need this room more than a few words that a picture says too. */
+      @media(max-width:1620px){
+        .brand{font-size:0;margin-right:2px;gap:0}
+        .top :is([data-tool=Fullscreen],[data-tool=Tilt],[data-tool=XYZ]){font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1380px){
-        .top button[data-tool=Fullscreen]{font-size:0;gap:0;width:34px;justify-content:center}
+        .top :is([data-tool=Walk],[data-tool=Fit]){font-size:0;gap:0;width:34px;justify-content:center}
+      }
+      /* Something is wrong with the save: its words and its button come before the names of the panels. */
+      @media(max-width:1620px){
+        .top:has(.now:not([hidden])) :is([data-tool=Walk],[data-tool=Fit],[data-tool=Comments],[data-tool=Team],[data-tool=HUD]){font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1280px){
-        .brand{font-size:0;margin-right:2px;gap:0}
         .top button{padding:0 6px;gap:4px}
-        .top section{gap:0}
+        .top,.top section{gap:0}
         .top section+section{padding-left:3px}
         .top button[data-tool=Explore]{padding:0 7px}
+        .top :is([data-tool=Team],[data-tool=HUD]),.top:has(.now:not([hidden])) [data-tool=Preview]{font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1160px){
-        .top button[data-tool=Team],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
+        .top button:is([data-tool=Comments],[data-tool=HUD],[data-tool=Preview],[data-tool=Team],[data-tool=Tilt],[data-tool=XYZ],[data-tool=Walk],[data-tool=Fit]){font-size:0;gap:0;width:34px;justify-content:center}
       }
       @media(max-width:1080px){
-        .top button[data-tool=Comments],.top button[data-tool=HUD],.top button[data-tool=Preview],
-        .top button[data-tool=Team],.top button[data-tool=XYZ],.top button[data-tool=Tilt]{font-size:0;gap:0;width:34px;justify-content:center}
+        .mode button svg{display:none}
       }
     }
     @media not all and ${wide.media}{
@@ -201,6 +190,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       nav{display:flex;overflow:auto;scrollbar-width:thin}
       hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
+      /* The tools that are away while one is in hand come back with this one. */
+      :host([data-in-hand]) nav [data-tool=Clear]{order:-1;background:#eee;color:#181818;font-weight:650}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
     @media not all and ${wide.media}{
@@ -214,7 +205,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
     @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
-  ` + keptStyle(wide.media) + `
+  ` + transformStyle(wide.media) + keptStyle(wide.media) + `
     @media ${wide.media}{:host([data-agent]) .options,:host([data-agent]) .where{max-width:calc(100vw - var(--side) - 450px)}}
     @media(max-width:940px) and (max-height:440px){:host([data-agent]){max-height:124px}:host([data-agent][data-kept=warn]){max-height:172px}}
   `;
@@ -254,6 +245,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         worlds.dismiss();
         if (text === "Worlds") { refresh(); return; }
       }
+      // One big panel at a time: whatever is pressed next takes its place.
+      if (!["Undo", "Redo", "Fullscreen"].includes(text)) f.fullPanel?.close();
       if (wide.matches && (text === "Entities" || text === "Worlds" || text === "Explore" || text === "Clear")) sheet.dismiss();
       act();
       if (wide.matches && adjustable.includes(text)) {
@@ -406,7 +399,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   }, true);
   button("Select",
     () => tool("select"),
-    () => f.blockout.tool === "select",
+    // Surfaces chooses with it, and is the one that is lit then.
+    () => f.blockout.tool === "select" && !sheet.focus(),
   );
   divide();
   const raise = button("Raise", () => { f.panel = "terrain"; c.run("forge-add"); }, () => f.shapingGround);
@@ -488,8 +482,6 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const entities = button("Entities",
     ()=>{f.panel="entities"; c.run("fg-spawn");sheet.open(true);},()=>f.blockout.tool==="spawn");
   entities.title="Spawn, effects, decals, glass and animation";
-  const left=button("Left",()=>c.run("fg-spawn-left"));
-  const right=button("Right",()=>c.run("fg-spawn-right"));
   const test=button("Test arrival",()=>c.run("fg-spawn-test"));
   const reset=button("Restore",()=>c.run("fg-spawn-reset"));
   reset.title="Restore default entrance";
@@ -504,13 +496,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   inspector.hidden=true;
   title.append("Main entrance",dismiss);
   actions.className="actions";
-  left.title="Turn left 15°";
-  right.title="Turn right 15°";
-  left.setAttribute("aria-label","Left");
-  right.setAttribute("aria-label","Right");
-  left.lastChild!.remove();
-  right.lastChild!.remove();
-  actions.append(left,test,right);
+  actions.append(test);
   inspector.append(title,status,actions,reset);
   const light = button("Light",
     () => tool("light"),
@@ -534,10 +520,22 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     f.panel = "build";
     if (singleJoin >= 0) c.run("fg-join-" + singleJoin);
   });
+  // One switch: a level or a model, not both.
+  const world = button("World", () => { if (f.panel === "studio") { sheet.dismiss(); f.closeStudio(); } }, () => f.panel !== "studio");
+  world.title = "Work in the world";
   const studio = button("Studio", () => {
+    if (f.panel === "studio") return;
     c.run("fg-tab-studio");
-    queueMicrotask(() => sheet.open());
+    if (f.studioShell) sheet.dismiss(); else queueMicrotask(() => sheet.open());
   }, () => f.panel === "studio");
+  studio.title = "Work on a model";
+  const particles = button("Particles", () => {
+    if (f.openParticles) { sheet.dismiss(); return f.openParticles(); }
+    f.panel = "entities";
+    c.run("fg-fx");
+    sheet.open(true);
+  }, () => f.blockout.tool === "effect");
+  particles.title = "Fire, smoke and other particle effects";
   const kits = button("Kits", () => {
     c.run("fg-tab-kits");
     sheet.open();
@@ -610,17 +608,22 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     sheet.open();
   });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
-  shadow.append(style, resume, nav, kept.box, kept.card, meter, inspector, axes.canvas, views, legend, lightLegend);
+  shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
     if (!height) return;
-    for (const panel of [host,sheet.host,worlds.host]) panel.style.setProperty("--top-height",height+"px");
+    // Where the panels start, for those of other files too (full-panel.ts).
+    document.documentElement.style.setProperty("--top-height",height+"px");
   });
+  let column: ReturnType<typeof toolRail> | undefined;
+  addEventListener("resize", () => column?.draw());
   function layout() {
     topSize.disconnect();
+    column = undefined;
     if (!wide.matches) {
       nav.replaceChildren(...strip);
+      nav.after(kept.box);
       return;
     }
     const dock = (name: string) => {
@@ -636,17 +639,21 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const group = (parent: HTMLElement, name: string, keys: readonly Shortcut[]) => {
       const section = document.createElement("section");
       section.setAttribute("aria-label", name);
-      if (parent === rail) {
-        const heading = document.createElement("h2");
-        heading.textContent = name;
-        section.append(heading);
+      const mode = document.createElement("div");
+      mode.className = "mode";
+      mode.setAttribute("role", "group");
+      mode.setAttribute("aria-label", "Work in the world or in Studio");
+      for (const key of keys) {
+        const el = buttons.get(key)!;
+        if (key === "World" || key === "Studio") { mode.append(el); section.append(mode); } else section.append(el);
+        // The world's name and where it is kept stand beside My Worlds.
+        if (key === "Worlds") section.append(kept.box);
       }
-      for (const key of keys) section.append(buttons.get(key)!);
       parent.append(section);
     };
     // Both actions belong only to the flat editor. Keep the wrist layout unchanged.
     for (const [name, keys] of topGroups) group(top, name, name === "View" ? [...keys, "Fullscreen", "VR"] : keys);
-    for (const [name, keys] of railGroups) group(rail, name, keys);
+    column = toolRail(rail, (key) => buttons.get(key)!, () => innerHeight - (parseFloat(getComputedStyle(host).getPropertyValue("--top-height")) || 46) - 36);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
     nav.replaceChildren(top, rail, options);
     topSize.observe(top,{box:"border-box"});
@@ -677,7 +684,17 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
         if (button.getAttribute("aria-pressed") !== "true") button.click();
         else if (name !== "Clear") sheet.open(true);
       }
-    } else return;
+    } else {
+      // The chosen thing hears the arrow keys, and M, S and R choose its widgets.
+      const grip = e.shiftKey ? undefined : toolKeys[e.code], it = f.handles.source;
+      if (!gripsNow(f) || f.placing || f.store?.active) return;
+      if (grip) { if (!e.repeat) f.setTransformTool(grip); }
+      else {
+        const doing = f.handles.usable, change = !f.bench?.active && it && doing && f.editorCamera ? keyStep(e.code, e.shiftKey, doing, it, screenRight(f.editorCamera, f.group)) : undefined;
+        if (!change) return;
+        it!.commit(...change);
+      }
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
@@ -696,8 +713,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
-    const hidden = covered || greeting || ((browsing || inspecting) && !wide.matches);
-    const expanded = wide.matches && (browsing || (inspecting && sheet.host.hasAttribute("data-expanded")));
+    if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();
+    const hidden = covered || greeting || ((browsing || inspecting || !!f.fullPanel) && !wide.matches);
+    const expanded = wide.matches && (browsing || !!f.fullPanel || (inspecting && sheet.host.hasAttribute("data-expanded")));
     if (host.hasAttribute("data-expanded") !== expanded) {
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;
@@ -708,12 +726,16 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
+    const flat = showAxes && !f.inXR;
+    if (host.hasAttribute("data-axes") !== flat) host.toggleAttribute("data-axes", flat);
+    grips.update(!hidden && !expanded && !f.inXR && !f.playing && !f.exploring && !f.transitioning);
+    if (host.hasAttribute("data-grips") !== !grips.box.hidden) host.toggleAttribute("data-grips", !grips.box.hidden);
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
     // The Stop action belongs inside a full sheet and beside a slim one.
     const near = browsing ? worlds.header : inspecting && (expanded || !wide.matches) ? sheet.header : nav;
     const atWork = building.update(f.inXR || covered || greeting ? undefined : { after: near, apart: near === nav && wide.matches });
     if (host.hasAttribute("data-agent") !== atWork) host.toggleAttribute("data-agent", atWork);
-    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden && !expanded, f.inXR);
+    kept.pause(f.unfinished || f.transitioning || f.exploring || !!f.placing, !hidden && !expanded && wide.matches && f.panel !== "studio", f.inXR);
     if (hidden) return;
     if (dirty || root !== f.root || unwritten !== f.unwritten) {
       root = f.root;
@@ -787,7 +809,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    studio.hidden = !wide.matches;
+    world.hidden = studio.hidden = particles.hidden = !wide.matches;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
     direction.hidden = !f.shapingGround;
@@ -799,6 +821,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
     turn.hidden = b.selectedBlock?.type !== "room";
+    label(turn, "Turn door");
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastWall = f.blockout.wallTarget;
@@ -807,7 +830,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     host.toggleAttribute("data-explore", f.exploring);
     label(explore, f.exploring ? "Edit" : "Explore");
     label(view, f.view.active ? "Ground" : "Overview");
-    label(release, f.view.active ? "Pan" : "Clear");
+    const inHand = !wide.matches && !f.exploring && (f.editing || f.view.landing);
+    label(release, inHand ? "Done" : f.view.active ? "Pan" : "Clear");
+    if (host.hasAttribute("data-in-hand") !== inHand) {
+      host.toggleAttribute("data-in-hand", inHand);
+      if (inHand) nav.scrollLeft = 0;
+    }
     const overview = f.view.active;
     if (walk.hidden !== !overview) walk.hidden = tilt.hidden = fit.hidden = guide.hidden = !overview;
     const idle = !f.bench?.active && !f.editing && !f.view.landing && !f.elevation.open;
@@ -819,19 +847,21 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     remove.hidden = !wide.matches && !it;
     remove.title = it ? "Delete the " + it.name + " (Delete key)" : "Choose something with Select first, then delete it";
     refresh();
-    const symbol = f.view.active ? toolPaths.Pan : toolPaths.Clear;
+    column?.follow();
+    host.toggleAttribute("data-studio", f.panel === "studio" && wide.matches);
+    const symbol = inHand ? toolPaths.Done : f.view.active ? toolPaths.Pan : toolPaths.Clear;
     const path = release.querySelector("path")!;
     if (path.getAttribute("d") !== symbol) path.setAttribute("d", symbol);
     const mode = f.previewMode.mode;
     label(preview, mode === "wire" ? "LOD" : mode === "neutral" ? "Neutral" : "Preview");
     preview.title = "Preview · " + (probeView==="off"?previewModes[mode]:lightViews[probeView]);
     legend.hidden = mode !== "wire" || !!f.bench?.active;
-    release.setAttribute("aria-pressed",String(idle));
-    release.title = f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
-    const tool = b.tool ?? f.mode, touch = currentForm() === "touch";
+    release.setAttribute("aria-pressed",String(idle && !sheet.focus()));
+    release.title = inHand ? "Put the tool away" : f.view.active ? "Pan (H) · Hold Space and drag with any tool" : "Put the tool away (Escape)";
+    const tool = b.tool ?? f.mode, touch = currentForm() === "touch" || !wide.matches;
     const help = f.handles.hint ? f.handles.hint+" · Release to apply · Escape cancels" :
       f.handles.hovering ? (f.handles.hovering==="turn"?"Turn":f.handles.hovering==="size"?"Scale":"Move "+f.handles.hovering.toUpperCase())+" · Drag, then hold Shift for precision" :
-      (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":undefined) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press a wall or a shape · Surfaces opens Build":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
+      (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":undefined) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press one of its walls for doors, windows and finishes":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Scroll to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
       f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :
@@ -848,10 +878,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && !drawing && b.wallTarget && b.wallTarget.index === b.pick?.index && b.selectedBlock?.type === "room" ?
         b.selectedBlock.gone?.includes(b.wallTarget.wall) ? "This wall is gone · Undo restores it · Surfaces → Openings to rebuild" :
         b.wallTarget.cut < 0 ? "Delete takes only this wall · Press it again for the whole room" : "Surfaces → Openings to adjust this wall" :
-      tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint lifts · Violet rotates" : "Gold moves corners · Blue pulls edges · Mint lifts · Violet rotates") :
+      tool === "select" && b.selectedBlock?.sketch ? (b.selectedBlock.sketch.width || b.selectedBlock.type==="wall" ? "Drag gold points to reshape · Mint sets the height" : "Gold moves corners · Blue pulls edges · Mint sets the height") :
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
-        "Drag to move · Gold resizes · Mint lifts · " + (b.state.joints?.some(p => p.includes(b.pick!.index)) ? "Preview → Properties to turn group" : "Violet rotates")) :
-      tool === "select" ? (b.pick ? "Preview → Properties to edit the selection." : "Pick a brush or a light.") :
+        f.handles.usable==="scale" ? "Gold pulls a side · Mint sets the height · The cube scales it all" : f.handles.usable==="rotate" ? "Drag the ring to turn · Shift for single degrees" :
+        "Drag it, or an arrow · Shift for fine steps") :
+      tool === "select" ? (b.pick ? "Drag a widget · Shift for fine steps" : "Pick a brush or a light.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :
@@ -861,12 +892,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
-      f.displays.interactive && !f.playing ? touch?"Explore to test switches · Tap to use":"Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move, pinch to zoom, twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":touch?"Drag to look · Tap to select":"Drag to look. WASD to walk.");
+      f.displays.interactive && !f.playing ? touch?"Explore to test switches · Tap to use":"Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move · Pinch to zoom · Twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":touch?"Drag to look · Tap to select":"Drag to look. WASD to walk.");
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?(isSlot(b.seed)?treeName(b.seed,b.selectedPlant?.form??b.state.paint?.garden?.[b.seed]):b.seed)+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const importedHint = f.bench?.active && f.bench.importedHistory?.editHint;
     const cue = importedHint || (drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help);
-    if (hint.textContent !== cue) hint.textContent = cue;
+    const shownCue = touch ? fingerWords(cue) : cue;
+    if (hint.textContent !== shownCue) hint.textContent = shownCue;
   };
 }

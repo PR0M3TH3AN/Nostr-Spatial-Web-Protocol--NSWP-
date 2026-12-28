@@ -6,7 +6,7 @@ import { Draft, type Part } from "../src/studio-model.js";
 import { copies } from "../src/studio-repeat.js";
 import { chair, lamp } from "../src/furniture-models.js";
 import { Wrist } from "../src/wrist.js";
-import { withStepRows } from "../src/slider-steps.js";
+import { withTypedRows } from "../src/slider-steps.js";
 import { cage } from "../src/studio-cage.js";
 
 afterEach(()=>vi.unstubAllGlobals());
@@ -26,7 +26,7 @@ function setup(xr=false) {
   d.add("Box");
   const rows: UiAction[] = [];
   bench.actions(row=>rows.push(row));
-  const all = [...wrist.navigation(),...withStepRows(wrist.rows(...rows),()=>xr)];
+  const all = [...wrist.navigation(),...withTypedRows(wrist.rows(...rows),()=>xr)];
   const find = (name:string) => all.find(a=>a.id===(name.startsWith("fg-")?name:"fg-studio-group-repeat-"+name));
   const press = (name:string,value?:string) => {
     const row=find(name)!;

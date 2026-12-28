@@ -1,5 +1,5 @@
 import { whole } from "./day-names.js";
-import { PRESSES, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
+import { ONLY_HERE, PRESSES, quick, SAVING, type Press, type Said, type Where } from "./standing.js";
 
 /** What My Worlds knows of the world on screen, for the bar, a phone and the wrist (standing.ts has the words). */
 export interface Keeping {
@@ -9,7 +9,7 @@ export interface Keeping {
   press(p: Press): boolean | void;
   /** Whether somebody without an account has built something and still has to hear where it is kept. Asked with every picture, so it costs next to nothing. */
   untold(): boolean;
-  /** It is said now, once in this browser: the words, or nothing where they don't fit. */
+  /** It is said now, once in this browser: the words, or nothing where they don't fit. The desk's line has a button for their second half. */
   tell(): string;
   /** The small picture of the world on screen, where there is one already. */
   picture(): HTMLCanvasElement | null;
@@ -42,8 +42,8 @@ export function partBar(says: string) {
   return { el, set(part: number) { const now = Math.round(part * 100); fill.style.width = now + "%"; el.setAttribute("aria-valuenow", String(now)); } };
 }
 
-/** So long without a stroke is a pause, in ms. */
-export const PAUSE_MS = 2500;
+/** So long without a stroke is a pause, in ms. And so long the line at a desk stays there. */
+export const PAUSE_MS = 2500, TOLD_MS = 20_000;
 
 export const keptStyle = (wide: string) => `${placeColors}
     .where{box-sizing:border-box;overflow:hidden}.where[hidden]{display:none}
@@ -73,13 +73,26 @@ export const keptStyle = (wide: string) => `${placeColors}
     .said div:not(.two) button:first-child{background:#eee;color:#181818;font-weight:650}
     :host([data-explore]) .where:not([data-warn]){display:none}
     :host([data-drawing]) .where,:host([data-drawing]) .said{pointer-events:none}
+    .told{display:none}
+    /* It says where the world is, and no more: no color and no button until something has to be done. */
+    .kept .place{color:var(--muted)}
     @media ${wide}{
-      .where,.said{position:fixed;left:var(--beside);pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 3px 10px #0002}
-      .where{top:var(--below);width:max-content;min-width:180px;border-radius:10px;max-width:min(360px,calc(100vw - var(--side) - 180px))}
-      .kept{min-height:50px;padding:6px 11px 6px 7px}
-      .said{top:calc(var(--below) + 8px + var(--kept,52px));width:300px;padding:12px;border-radius:10px;z-index:3;box-shadow:0 5px 20px #0005}
-      :host([data-kept]) .options{top:calc(var(--below) + 8px + var(--kept,52px))}
-      :host([data-kept]) .resume:not([hidden])~nav .options{top:max(146px,calc(var(--below) + 8px + var(--kept,52px)))}
+      .where{flex:0 1 auto;min-width:170px;max-width:420px;margin-right:4px}
+      /* Told once: over the hint at the bottom, where no tool stands. */
+      .told:not([hidden]){position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:12px;pointer-events:auto;white-space:nowrap;
+        padding:6px 6px 6px 13px;font-size:13px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 3px 10px #0003}
+      .told button{background:#343434}
+      :host([data-studio]) .told,:host([data-explore]) .told{display:none}
+      .kept{min-height:36px;padding:2px 9px 2px 7px;gap:0;border-radius:7px}
+      .kept canvas,.kept small{display:none}
+      .kept b{font-size:12.5px;line-height:16px;font-weight:600}
+      .kept span.place{font-size:11px;line-height:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a9a9a9}
+      .kept .place svg{width:13px;height:11px;vertical-align:-1px;margin-right:4px}
+      .where .now{min-height:28px;font-size:12px;padding:0 10px;margin:0}
+      .where>.part{height:2px;margin:0 9px 1px 7px}
+      .where .also{display:none}
+      .said{position:fixed;left:var(--name-left,var(--beside));top:calc(var(--below) - 4px);width:300px;padding:12px;border-radius:10px;z-index:3;
+        pointer-events:auto;border:1px solid var(--line);background:var(--panel);box-sizing:border-box;box-shadow:0 5px 20px #0005}
     }
     @media not all and ${wide}{
       .where,.said{width:0;min-width:100%;box-sizing:border-box;border-radius:0;border-top:1px solid var(--line)}
@@ -127,6 +140,16 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
   card.id = "kept-card";
   card.setAttribute("aria-label", "Where this world is kept");
   two.className = "two";
+  const told = document.createElement("div"), toldWords = document.createElement("span"), toldPress = document.createElement("button");
+  told.className = "told";
+  told.setAttribute("role", "status");
+  told.hidden = true;
+  toldWords.textContent = ONLY_HERE;
+  toldPress.type = "button";
+  toldPress.textContent = PRESSES["sign-in"];
+  toldPress.onclick = () => { toldPress.blur(); if (keeping()?.press("sign-in") !== false) told.hidden = true; };
+  told.append(toldWords, toldPress);
+  let toldAt = 0;
   card.append(more, two, presses);
   bar.setAttribute("aria-controls", card.id);
   let said: Said | undefined, drawn = "", still = 0, painted = 0;
@@ -150,9 +173,12 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     });
   };
   /** The card has the same press, with what it is for. Never two of them. */
-  const besides = () => { now.textContent = quick(said) ?? ""; now.hidden = !card.hidden || !now.textContent; };
+  // Only where work is lost or another version waits. Not having an account is no reason to be asked at every glance: the card has that press.
+  const besides = () => { now.textContent = said && (said.warn || said.where === "look") ? quick(said) ?? "" : ""; now.hidden = !card.hidden || !now.textContent; };
   const open = (on: boolean) => {
     card.hidden = !on || !said?.more;
+    if (!card.hidden) told.hidden = true;
+    if (!card.hidden && box.getBoundingClientRect) host.style.setProperty("--name-left", Math.round(box.getBoundingClientRect().left) + "px");
     bar.setAttribute("aria-expanded", String(!card.hidden));
     besides();
     painted = 0;
@@ -202,13 +228,14 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     if (stands === drawn) return paint();
     drawn = stands;
     box.hidden = !said;
-    if (!said) { host.removeAttribute("data-kept"); return open(false); }
+    if (!said) { host.removeAttribute("data-kept"); told.hidden = true; return open(false); }
     host.setAttribute("data-kept", said.warn ? "warn" : "");
     name.textContent = whole(said.name);
     line.innerHTML = said.where ? SIGNS[said.where] : "";
     line.append(said.line);
     since.textContent = said.since ?? "";
     since.hidden = !said.since;
+    if (!said.presses.includes("sign-in")) told.hidden = true;
     if (said.where) box.dataset.where = said.where; else delete box.dataset.where;
     besides();
     more.textContent = said.more;
@@ -243,19 +270,21 @@ export function keptBar(host: HTMLElement, keeping: () => Keeping | undefined, s
     if (compares) open(!!said.two); else if (!said.more) open(false);
   };
   return {
-    box, bar, card, draw,
-    /** With every picture. `busy`: a stroke is being drawn or made; `flat`: the bar is in sight, `inXR`: they are in a headset. */
-    pause(busy: boolean, flat: boolean, inXR: boolean, now = performance.now()) {
+    box, bar, card, told, draw,
+    /** With every picture. `busy`: a stroke is being drawn or made; `desk`: a wide screen's bar is in sight, `inXR`: they are in a headset. */
+    pause(busy: boolean, desk: boolean, inXR: boolean, now = performance.now()) {
       const it = keeping();
-      if (busy || (!flat && !inXR) || !it?.untold()) { still = 0; return; }
+      if (!told.hidden && now - toldAt > TOLD_MS) told.hidden = true;
+      // The card never opens by itself: the name in the bar says where the world is. That the browser may forget it is told once.
+      if (busy || !inXR && !desk || !it?.untold()) { still = 0; return; }
       still ||= now;
       if (now - still < PAUSE_MS) return;
       still = 0;
       const words = it.tell();
       if (!words) return;
       if (inXR) return say(words);
-      draw();
-      open(true);
+      told.hidden = false;
+      toldAt = now;
     },
   };
 }

@@ -240,14 +240,14 @@ export class EditorHandles extends TransformHandles {
     if(!blocked&&(!f.busyDrawing||this.dragging)){
       switch(tool){
         case "studio":
-          if (bench?.canTransform) {
+          if (bench?.canHandle) {
             if (bench.mesh) {
               key = bench.mesh.hands.selected;
               detail = bench.mesh.hands.tool;
               secondary = bench.mesh.hands.busy;
             } else {
               key = bench.draft.part;
-              detail = bench.draft.selection.depth;
+              detail = bench.edit.editing ? bench.edit.picked : bench.draft.selection.depth;
               secondary = bench.draft.model;
             }
           }

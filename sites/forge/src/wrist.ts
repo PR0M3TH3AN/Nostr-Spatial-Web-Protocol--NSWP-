@@ -35,7 +35,7 @@ const pages: Page[] = [
   {panel:"nature",key:"waves",label:"Waves & riverbeds",rows:/^fg-wave-/},
   { panel: "build", key: "guides", label: "Grid & alignment", rows: /^fg-(free|guides|align|snap)$/ },
   { panel: "build", key: "brush", label: "New brush settings", rows: /^fg-(preset|height|width|finish|surface)$/ },
-  { panel: "build", key: "position", label: "Move & resize", rows: /^fg-(build[xyz]-|build-pad-|angle|size-[wdh]$)/ },
+  { panel: "build", key: "position", label: "Exact size", rows: /^fg-(angle|size-[wdh]$)/ },
   { panel: "build", key: "room", label: "Room details", rows: /^fg-(turn|join-|room-(?!wall-))/ },
   { panel: "build", key: "openings", label: "Walls & openings", rows: /^fg-room-wall-/ },
   { panel: "build", key:"pieces",label:"Pieces",rows:/^fg-fitting-/ },
@@ -55,7 +55,6 @@ const pages: Page[] = [
   { panel: "nature", key: "paint", label: "Paint textures", rows: /^fg-(road-.+|outcrop-.+|land-(road|unroad|grass|soil|rock|outcrop|sand|mineral|restore)|softness|accent)$/ },
   { panel: "lighting", key: "sky", label: "Sky & lighting", rows: /^fg-(day-|sky$)/ },
   { panel: "lighting", key: "skybox", label: "3D skybox", rows: /^fg-sky-/ },
-  { panel: "lighting", key: "lamp", label: "Move light", rows: /^fg-lighting([xyz]-|-pad-)/ },
   { panel: "entities", key: "volume", label: "Move & resize volume", rows: /^fg-zone-([xzwhdy]|yaw|pad-.+)$/ },
   { panel: "entities", key: "type", label: "Sign appearance", rows: /^fg-sign-(font|style|custom|color|width)$/ },
   { panel: "entities", key: "pose", label: "Position sign", rows: /^fg-sign-(pad|yaw|tilt|y)-/ },
@@ -134,7 +133,13 @@ export class Wrist {
       }
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
       f.closeStudio();
+      if (name === "World") return this.home();
       this.open();
+      if (name === "Particles") {
+        if (f.openParticles) return f.openParticles();
+        f.panel = "entities";
+        return invoke("fg-fx");
+      }
       if (name === "Team" || name === "HUD" || name === "Comments" || name === "Studio" || name === "Store" || name === "Kits")
         return invoke("fg-tab-" + name.toLowerCase());
       if (name === "Heightmap") {
@@ -403,7 +408,7 @@ export class Wrist {
       return this.root || (f.panel === "comments" && !f.pen.finishing && !f.pen.choosing && f.pen.reviews.page !== "send");
     if (id === "forge-undo" || id === "forge-redo")
       return !f.pen.enabled && !this.focused && (id === "forge-undo" ? f.canUndo || !!this.groundUndo?.(false) : f.canRedo);
-    if (id === "forge-delete") return !this.focused;
+    if (id === "forge-delete" || id.startsWith("fg-grip-")) return !this.focused;
     // Where this world is kept: on the first page, and wherever they are once something has to be done.
     if (id.startsWith("fg-kept")) return this.root || (!this.focused && !!f.keeping?.said()?.warn);
     if (id === "fg-release") return !this.focused && (this.root || (!this.page && !f.pen.enabled));
@@ -437,7 +442,7 @@ export class Wrist {
     if (this.page?.key==="surface" && id==="fg-build-select") return true;
     if (/^fg-(sculpt-(core|height|noise|scale)|height|width)$/.test(id)) return false;
     if (id === "forge-smaller" || id === "forge-bigger") return !this.page && f.mode !== "off";
-    if (id === "fg-range-land" || id === "fg-width-up" || id === "fg-width-down")
+    if (id === "fg-range-land")
       return this.direct==="Nature" || (!!this.page && this.page.rows.test("fg-land-" + f.blockout.layer));
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
     return page === this.page;

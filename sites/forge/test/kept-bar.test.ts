@@ -1,7 +1,7 @@
 // The card beside the world's name, with both versions of a world that was changed on two devices.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { keptBar } from "../src/kept-bar.js";
-import { standing, type Press, type Standing } from "../src/standing.js";
+import { keptBar, PAUSE_MS, TOLD_MS } from "../src/kept-bar.js";
+import { ONLY_HERE, ONLY_HERE_ONCE, standing, type Press, type Standing } from "../src/standing.js";
 
 const heard: Record<string, (e: unknown) => void> = {};
 /** As much of an element as the card uses. */
@@ -64,4 +64,25 @@ it("closes by a press on the name, and like any card where nobody compares", () 
   c.s.two = undefined; c.draw(); vi.advanceTimersByTime(11_000); c.draw();
   c.s.two = two; c.draw();
   expect(c.open()).toBe(false);
+});
+it("tells somebody without an account once, by a small line at a desk and by a note in a headset, and never opens the card", () => {
+  for (const xr of [false, true]) {
+    let untold = true;
+    const s: Standing = { name: "Harbor", account: false, built: true, kept: true }, said: string[] = [], pressed: Press[] = [];
+    const it = keptBar(element(), () => ({ said: () => standing(s), press: (p) => void pressed.push(p), untold: () => untold, tell: () => { untold = false; return ONLY_HERE_ONCE; }, picture: () => null, part: () => undefined }), (w) => said.push(w));
+    const line = it.told as any, look = (at: number, busy = false) => it.pause(busy, !xr, xr, at);
+    it.draw();
+    look(1000); look(1000 + PAUSE_MS - 1, true); look(2000 + PAUSE_MS);
+    expect([line.hidden, said.length]).toEqual([true, 0]);
+    look(2001 + 2 * PAUSE_MS);
+    expect([line.hidden, said, it.card.hidden]).toEqual(xr ? [true, [ONLY_HERE_ONCE], true] : [false, [], true]);
+    if (xr) continue;
+    expect(line.textContent).toBe(ONLY_HERE + "|Make this your account");
+    look(2002 + 2 * PAUSE_MS + TOLD_MS);
+    expect(line.hidden).toBe(true);
+    // A phone has neither.
+    untold = true;
+    it.pause(false, false, false, 100_000); it.pause(false, false, false, 200_000);
+    expect(line.hidden).toBe(true);
+  }
 });

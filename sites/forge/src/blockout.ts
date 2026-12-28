@@ -1,3 +1,4 @@
+import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
 import {specimenKey} from "./voxel/studio.js";
@@ -64,6 +65,7 @@ import { Roofs } from "./roofs.js";
 import { resize, sockets } from "./voxel/joints.js";
 import { architecture, MAX_PARTS, type Part } from "./voxel/architecture.js";
 import { Handles, pull } from "./handles.js";
+import type { TransformTool } from "./transform-handles.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
 import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
@@ -187,6 +189,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
         ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
     preview?.coats.bind(this,shader);
+    if(fine?.close.on)fine.close.lean(shader);
   };
   coat?.maps.use(mat);
   coat?.shade.programs.own(mat,"rooms","probes");
@@ -195,7 +198,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, traced=fals
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
       + (coat?.maps.cut ? "-cut" : "") + (skins?.on ? "-skins" : "")
-      + (preview?.active(this) ? "-fine" : "") + (preview?.coats.key(this) ?? "");
+      + (preview?.active(this) ? preview.close.on ? "-fine-close" : "-fine" : "") + (preview?.coats.key(this) ?? "");
   };
   return mat;
 }
@@ -241,9 +244,19 @@ export class Blockout {
   get roomLamps(): readonly THREE.PointLight[] { return this.lights; }
   get roomOwners():Readonly<Int16Array> { return this.ownersLight; }
   get roomSun() { return this.sun; }
+  /** Every lamp of the world and where it hangs, by the numbers that `roomOwners` holds. */
+  get roomFixtures():Studio["lights"] { return this.renderLamps; }
+  get roomPoints():readonly {position:THREE.Vector3; visible:boolean}[] { return this.bulbs; }
   get roomFill(){ return this.fill; }
   get roomGeometry(){ return {parts:this.colliders,plans:this.ranges}; }
   primeRoomDepth(){this.near.primeRoomDepth();}
+  /** A traced wall is about to show: what is made only once, its shadow and the reflections, waits for it. */
+  settling=false;
+  private settle(){
+    const now=waiting(this.sketches.mesh);
+    if(this.settling&&!now)this.atmosphere.invalidate();
+    this.settling=now;
+  }
   captureObjects(){return [this.boxes,this.near.mesh,...this.roofs.meshes,this.sketches.mesh].filter(m=>m.visible);}
   readonly guides = { value:1 };
   private cladding=new CoatingShader();
@@ -926,6 +939,8 @@ export class Blockout {
   private ranges: { start: number; end: number; bounds: THREE.Box3; matrix: THREE.Matrix4; inverse: THREE.Matrix4 }[] = [];
   private invalid = "";
   readonly handles = new Handles();
+  /** The tool of the small toolbar beside the axes: its beads alone stand on a chosen piece. Undefined: all of them. */
+  grips?: TransformTool;
   readonly penFace=new FacePen();
   private shapeHit?:{room:number;index:number};
   private shapeBoxes:{box:THREE.Box3;index:number}[][]=[];
@@ -1249,6 +1264,7 @@ export class Blockout {
     }
   }
   viewer(eye:THREE.Vector3, overview = false, editor = overview,dt=1/60) {
+    this.settle();
     if(this.slice&&(!overview||this.pick?.index!==this.slice.index||this.pick.light))this.showLevel();
     if(this.doors.length&&!overview)this.slideDoors(eye,dt);
     this.lightGuides.group.visible=editor;
@@ -1493,10 +1509,10 @@ export class Blockout {
         const b=this.bulbs[i], l=this.renderLamps[i];
         if(!b.visible || !l.power)continue;
         const d=eye?eye.distanceToSquared(b.position):0;
-        // Use a little hysteresis so approaching the midpoint of two
-        // lamp groups does not continually reassign the last slot.
+        // The place decides, not the way there: the same spot has the same lamps. Only a lamp as near as another, to a
+        // few centimeters, stays the one it was, or a head that sways between the two would swap them all the time.
         scores[i]=(overview && i===this.pick?.index && this.pick.light)?-1:
-          d/(l.range*l.range)*(this.ownersLight.includes(i)?.82:1);
+          d/(l.range*l.range)*(this.ownersLight.includes(i)?.94:1);
         let j=wanted.length;
         while(j && scores[wanted[j-1]]>scores[i])j--;
         if(j<count){
@@ -1536,7 +1552,10 @@ export class Blockout {
   // A new count changes the lighting shaders. On large maps keep the
   // four slots once a bulb arrives, even through an unlit page.
   get lampTotal(){return this.renderLamps.length;}
+  /** All its lamps are in a finished picture (place-light.ts), so none is left for the shaders to work out. Set before the place is built. */
+  placeLit=false;
   private lightCount(s:Studio,region:boolean){
+    if(this.placeLit)return 0;
     const count=lampCount(s);
     return this.halfExtent===320000 && (count || region && this.lights.length) ? MAX_LIGHTS : Math.min(count,MAX_LIGHTS);
   }
@@ -1588,7 +1607,7 @@ export class Blockout {
   }
   private handleSetup() {
     const linked = this.state.joints?.some(pair => pair.includes(this.pick?.index ?? -1));
-    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked);
+    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips);
   }
   private flights:{b:Block;flight:ReturnType<typeof stairPlan>}[]=[];
   // A headset checks the whole line of a step before moving the head.

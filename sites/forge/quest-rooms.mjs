@@ -1,6 +1,6 @@
 // Bake the three read-only exhibits. Their authoring flags are never enabled
 // in the editor, and generating the pub costs no headset CPU time.
-import { writeFileSync } from "node:fs";
+import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wayfarer } from "./wayfarer.mjs";
 import { previewLevel } from "./src/preview-levels.ts";
@@ -17,3 +17,5 @@ for (const id of ["lantern","guard","cabin"]) {
   if (id==="cabin") Object.assign(spawn,{x:3450,z:-2350});
   writeFileSync(join(out,"tour-"+id+".json"),recipeText(recipe));
 }
+// On the desk in the guard quarters (src/guard-dressing.ts).
+copyFileSync(new URL("./rifle-trial/rifle.forge-model.json", import.meta.url), join(out, "tour-rifle.json"));

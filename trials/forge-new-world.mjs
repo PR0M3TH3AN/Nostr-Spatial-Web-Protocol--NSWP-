@@ -48,12 +48,21 @@ async function walk(device,desktop=view){
     assert.ok(await page.evaluate(([id,v])=>window.__nswpTest.controls.run(id,v),[id,value]),id);
     await page.waitForTimeout(80);
   };
+  /** One step up on a slider, by the action that a drag and a typed number end in. */
+  const step=async(id,by)=>{
+    await wait(id);
+    const next=await page.evaluate(([id,by])=>{
+      const s=window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds").items.find(i=>i.id===id).slider;
+      return Math.min(s.max(),s.value()+by);
+    },[id,by]);
+    await run(id,String(next));
+  };
   const press=async id=>{
     await wait(id);
     if(!xr)return phone?el(id).tap():el(id).click();
-    // Use the tracked trigger on the gallery and a step button. The
+    // Use the tracked trigger on the gallery. The
     // remaining controls use the kit's own press-by-label test path.
-    if(["fg-flat","fg-terrain-alpine","fg-relief-step-up"].includes(id)){
+    if(["fg-flat","fg-terrain-alpine"].includes(id)){
       await page.waitForFunction(id=>{
         const t=window.__nswpTest, item=t.controls.view().sections.find(s=>s.id==="my-worlds").items.find(i=>i.id===id);
         const spot=item&&t.console.sheet.whereIs(item.label);
@@ -196,12 +205,13 @@ async function walk(device,desktop=view){
       console.log(device,"TIMES DONE");return;
     }
     if(xr){
-      await press("fg-relief-step-up");
+      // Typed on the headset's number keys: what is written is what the slider then shows.
+      await run("fg-relief-exact","105");
       await page.waitForFunction(()=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds")
         .items.find(i=>i.id==="fg-relief").slider.text()==="105%");
-      await press("fg-spin-step-up");
+      await step("fg-spin",15);
       await press("fg-new-elevation-graph");
-      await press("fg-new-elevation-output-step-up");
+      await step("fg-new-elevation-output",5);
     }else{
       const canvas=el("fg-terrain-preview");
       const original=await canvas.locator("canvas").elementHandle();

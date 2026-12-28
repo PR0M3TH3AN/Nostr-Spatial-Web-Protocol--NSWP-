@@ -1,0 +1,251 @@
+import { afterEach, expect, it, vi } from "vitest";
+import * as T from "three";
+import { allTiles, closeSheets, closeSlice, closeTiles, fineSheets, sheetBytes } from "../src/close-tiles.js";
+import { fineTiles, side } from "../src/surface-tiles.js";
+import { damageShape, looks, sectors } from "../src/damage-shapes.js";
+import { damageLists, faceAxes, overDamage, RoomDamage } from "../src/damage.js";
+import { guardDamage } from "../src/close-room.js";
+import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
+import { FineWalls } from "../src/surface-detail.js";
+import { LocalReflection } from "../src/local-reflection.js";
+import { closeLamps } from "../src/close-lamps.js";
+import { roomOpenings, RoomSight } from "../src/room-sight.js";
+import { BeamLight } from "../src/beam.js";
+import { LightPool } from "../src/light-pool.js";
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+// Which walls carry the light in rooms is light-programs.test.ts's.
+const programs = { own: <M,>(m: M) => m };
+
+it("makes the close sheets the same each time, without a seam, and neutral from afar", () => {
+  const made = closeTiles();
+  expect(made.length).toBe(closeSheets.length * sheetBytes);
+  expect(Buffer.compare(made, closeTiles())).toBe(0);
+  for (let k = 0; k < closeSheets.length; k++) {
+    const sum = [0, 0, 0, 0];
+    let seam = 0, inside = 0;
+    for (let i = 0; i < side * side; i++) {
+      const p = k * sheetBytes + 4 * i;
+      for (let c = 0; c < 4; c++) sum[c]! += (made[p + c]! - 128) / (side * side);
+      const before = i % side ? p - 4 : p + (side - 1) * 4, step = Math.abs(made[p + 2]! - made[before + 2]!);
+      if (i % side) inside += step / (side * (side - 1)); else seam += step / side;
+    }
+    // What fades in with nearness must not lighten or tilt a wall.
+    for (const mean of sum) expect(Math.abs(mean), closeSheets[k]).toBeLessThan(3);
+    expect(seam, closeSheets[k]).toBeLessThan(1.6 * inside);
+  }
+  const fine = fineTiles(), all = allTiles(fine);
+  expect(Buffer.compare(all.subarray(0, fine.length), fine)).toBe(0);
+  expect(closeSlice("wood")).toBe(fineSheets);
+});
+
+it("breaks a wall inside its outline, with a lid as large as the hole", () => {
+  const area = (xy: readonly number[], index: readonly number[]) => {
+    let sum = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!];
+      sum += Math.abs((xy[2 * b]! - xy[2 * a]!) * (xy[2 * c + 1]! - xy[2 * a + 1]!) - (xy[2 * c]! - xy[2 * a]!) * (xy[2 * b + 1]! - xy[2 * a + 1]!)) / 2;
+    }
+    return sum;
+  };
+  for (const d of guardDamage) {
+    const s = damageShape(d), n = s.lift.length;
+    expect(damageShape(d)).toEqual(s);
+    expect([s.flat.length, s.normal.length, s.tone.length, s.look.length, s.rim.length]).toEqual([2 * n, 3 * n, 4 * n, 2 * n, sectors * n]);
+    const { far: flat1, ...rest } = s, { areas, ...points } = flat1;
+    for (const list of [...Object.values(rest), ...Object.values(points), ...areas.map((a) => [...a.outline, ...a.holes.flat()].flat())]) expect(list.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...s.index)).toBeLessThan(n);
+    expect(s.far.index.length + s.far.areas.length).toBeGreaterThan(0);
+    expect(Math.min(...s.lift)).toBeGreaterThan(-.06);
+    expect(Math.max(...s.lift)).toBeLessThan(d.kind === "tiles" ? .012 : .001);
+    for (let i = 0; i < n; i++) if (d.kind !== "crack") expect(Math.abs(s.flat[2 * i]!) / d.size[0] + Math.abs(s.flat[2 * i + 1]!) / d.size[1]).toBeLessThan(1.6);
+    // Seen flat, what is broken fills the hole: else the wall would show nothing there.
+    if (d.kind === "render" || d.kind === "chip") {
+      expect(area(s.flat, s.index)).toBeGreaterThan(.97 * area(s.lid, s.lidIndex));
+      // And so does what is drawn from afar.
+      const { far } = damageLists([{ ...d, normal: [0, 0, 1], at: [0, 0, 0], turn: 0 }]), flat = far.position.filter((_, i) => i % 3 < 2);
+      expect(area(flat, far.index) / area(s.lid, s.lidIndex)).toBeCloseTo(1, 1);
+    }
+  }
+});
+
+it("ends a torn edge where the under coat is, with nothing to see between them", () => {
+  for (const d of guardDamage.filter((x) => x.kind === "render")) {
+    const s = damageShape(d), at = new Map<string, number[]>();
+    s.lift.forEach((lift, i) => { if (lift < -.003 && lift > -.016) { const key = [s.flat[2 * i]!, s.flat[2 * i + 1]!].map((n) => Math.round(n * 1e6)).join(); at.set(key, [...(at.get(key) ?? []), lift]); } });
+    const shared = [...at.values()].filter((l) => l.length > 1);
+    expect(shared.length).toBeGreaterThan(50);
+    for (const l of shared) expect(Math.max(...l) - Math.min(...l)).toBeLessThan(1e-6);
+  }
+});
+
+it("keeps the guard room's damage small, and turns it out of its wall", () => {
+  const all = damageLists(guardDamage), at = new T.Vector3(), n = new T.Vector3();
+  expect((all.index.length + all.lidIndex.length + all.stainIndex.length) / 3).toBeLessThan(20000);
+  expect(all.lift.length).toBeLessThan(13000);
+  // From afar a tenth of it does.
+  expect(all.far.index.length / 3).toBeLessThan(1600);
+  expect(all.places.reduce((n, p) => n + p.far[1], 0)).toBe(all.far.index.length);
+  expect(new Set(all.look.filter((_, i) => i % 4 === 2)).size).toBe(Object.keys(looks).length);
+  // Every place is on a wall, the floor or the ceiling of the room.
+  for (let i = 0; i < all.position.length; i += 3) {
+    at.fromArray(all.position, i); n.fromArray(all.wall, i);
+    expect(Math.abs(at.dot(n) - (n.x ? -7.2 : n.y ? 0 : n.z > 0 ? 4.3 : -7.7))).toBeLessThan(1e-3);
+  }
+  const { right, up, out } = faceAxes([0, 0, -1]);
+  expect(right.clone().cross(up).distanceTo(out)).toBeLessThan(1e-9);
+});
+
+/** A room of 4 by 3 by 4 m with walls 20 cm thick, and a door in the wall at x = 0. */
+function walls() {
+  const parts: { box: T.Box3; index: number; sliding: boolean }[] = [], plans: { matrix: T.Matrix4 }[] = [];
+  const wall = (a: [number, number, number], b: [number, number, number], sliding = false) => { parts.push({ box: new T.Box3(new T.Vector3(...a), new T.Vector3(...b)), index: plans.length, sliding }); plans.push({ matrix: new T.Matrix4() }); };
+  wall([-.2, 0, -.2], [0, 3, 1]); wall([-.2, 0, 2], [0, 3, 4.2]); wall([-.2, 2.2, 1], [0, 3, 2]);
+  wall([4, 0, -.2], [4.2, 3, 4.2]); wall([-.2, 0, -.2], [4.2, 3, 0]); wall([-.2, 0, 4], [4.2, 3, 4.2]);
+  wall([-.2, -.2, -.2], [4.2, 0, 4.2]); wall([-.2, 3, -.2], [4.2, 3.2, 4.2]);
+  wall([-.2, 0, 1], [0, 2.2, 2], true);
+  return { inside: new T.Box3(new T.Vector3(0, 0, 0), new T.Vector3(4, 3, 4)), walls: { parts, plans } as never };
+}
+it("knows where one can see into a room, and takes a door for open", () => {
+  const { inside, walls: made } = walls(), holes = roomOpenings(inside, made), sight = new RoomSight(inside, made), across = new T.Vector3(4, 1.5, 1.5);
+  expect(holes).toHaveLength(1);
+  expect(holes[0]!.axis).toBe("x");
+  expect(holes[0]!.min.z).toBeLessThan(1); expect(holes[0]!.max.z).toBeGreaterThan(2);
+  expect(sight.sees(new T.Vector3(1, 1.6, 1), across, .1)).toBe(true);
+  expect(sight.sees(new T.Vector3(-3, 1.6, 1.5), across, .1)).toBe(true);
+  // Past the door's side, behind the far wall, and over the roof.
+  expect(sight.sees(new T.Vector3(-1, 1.6, 3.6), across, .1)).toBe(false);
+  expect(sight.sees(new T.Vector3(6, 1.6, 1.5), across, .1)).toBe(false);
+  expect(sight.sees(new T.Vector3(2, 9, 2), across, .1)).toBe(false);
+});
+
+it("draws a place in full from close by, flat from afar, both on the way, and not at all where nothing shows it", () => {
+  const coat = { fine: new FineWalls(), reflection: new LocalReflection(), shade: { programs } }, one = [{ kind: "chip", at: [0, 1.5, 0], normal: [0, 0, 1], size: [.2, .2], seed: 5 }] as const;
+  const d = new RoomDamage(one, coat as never), at = (z: number) => { d.frame(new T.Vector3(0, 1.5, z)); return [d.uniforms.dmgGone.value[0]!, d.drawn] as const; };
+  const { broken, lid, stain, far } = d.triangles;
+  expect(at(1)).toEqual([0, broken + lid + stain]);
+  expect(at(2.99)).toEqual([0, broken + lid + stain]);
+  const [gone, both] = at(3.3);
+  expect(gone).toBeCloseTo(.5);
+  expect(both).toBe(broken + stain + far);
+  expect(at(3.7)).toEqual([1, stain + far]);
+  // A chip keeps its whole outline, so it saves less than a bullet hole or a broken wall.
+  expect(far).toBeLessThan((broken + lid) / 5);
+  d.frame(new T.Vector3(0, 1.5, 1), () => false);
+  expect(d.drawn).toBe(0);
+  d.mode = "off";
+  expect(d.drawn).toBe(0);
+  d.dispose();
+});
+
+class FakeWorker {
+  static asked: unknown[] = [];
+  onmessage?: (e: { data: unknown }) => void;
+  postMessage(ask: unknown) {
+    FakeWorker.asked.push(ask);
+    const data = ask === "fine-walls" ? fineTiles() : ask === "close-walls" ? allTiles(fineTiles()) : (ask as { damage: typeof guardDamage }).damage.map(damageShape);
+    queueMicrotask(() => this.onmessage?.({ data }));
+  }
+  terminate() {}
+}
+function page() {
+  FakeWorker.asked = [];
+  vi.stubGlobal("document", { baseURI: "https://example.invalid/" });
+  vi.stubGlobal("Worker", FakeWorker);
+}
+
+it("costs a wall nothing until it is asked for, and then adds its sheets to the same texture", async () => {
+  page();
+  const walls = new FineWalls(), before = [walls.pars, walls.coordinates, walls.sample];
+  expect(before.join()).not.toMatch(/closeParts|closeCone|textureGrad\(fineSheet,vec3\(at,slice/);
+  walls.set(true);
+  await Promise.resolve();
+  const plain = walls.uniforms.fineSheet.value!;
+  expect(plain.image.depth).toBe(4);
+  expect(walls.close.uniforms.closeSheets.value).toBe(false);
+  walls.closeUp(true);
+  await Promise.resolve();
+  expect(FakeWorker.asked).toEqual(["fine-walls", "close-walls"]);
+  expect(walls.uniforms.fineSheet.value!.image.depth).toBe(4 + closeSheets.length);
+  expect(walls.close.uniforms.closeSheets.value).toBe(true);
+  // One texture for all of them: no other sampler.
+  expect([walls.pars, walls.coordinates, walls.sample].join().match(/uniform[^;]*sampler/g)).toHaveLength(before.join().match(/uniform[^;]*sampler/g)!.length);
+  walls.closeUp(false);
+  expect([walls.pars, walls.coordinates, walls.sample]).toEqual(before);
+  // Asked for first: one trip.
+  const other = new FineWalls();
+  other.closeUp(true); other.set(true);
+  await Promise.resolve();
+  expect(FakeWorker.asked).toEqual(["fine-walls", "close-walls", "close-walls"]);
+});
+
+it("is gone three metres away, or as far as the visitor wants", () => {
+  const { close } = new FineWalls();
+  expect(close.uniforms.closeRange.value[3]).toBe(3);
+  close.reach = 2;
+  expect(close.reach).toBeCloseTo(2);
+  expect(close.uniforms.closeRange.value[3]).toBe(6);
+});
+
+function room() {
+  page();
+  const fine = new FineWalls(), rooms = { reflections: false }, group = new T.Group();
+  const b = { coatings: { fine, reflection: new LocalReflection(), shade: { rooms, programs, bind() {} } } };
+  return { fine, rooms, group, close: new CloseRoom(group, b as never) };
+}
+it("switches each part by itself and leaves the room as it was", async () => {
+  const { fine, rooms, group, close } = room();
+  close.apply(closeNone);
+  expect(fine.close.on).toBe(false);
+  expect(FakeWorker.asked).toEqual([]);
+  close.apply({ ...closeNone, damage: "shapes" });
+  expect(close.ready({ ...closeNone, damage: "shapes" })).toBe(false);
+  await new Promise((r) => setTimeout(r));
+  close.apply({ ...closeNone, damage: "shapes", distance: 50 });
+  expect(close.damage!.mode).toBe("shapes");
+  expect(close.damage!.uniforms.dmgDepth.value.z).toBe(1.5);
+  expect(fine.close.on).toBe(false);
+  close.apply({ ...closeNone, mirror: "full" });
+  expect([close.damage!.group.visible, close.wet.mesh.visible, rooms.reflections]).toEqual([false, true, true]);
+  close.apply({ ...closeNone, mirror: "light" });
+  expect(rooms.reflections).toBe(false);
+  close.apply({ ...closeNone, grain: true });
+  expect([fine.close.on, fine.close.get("micro"), fine.close.get("depth"), fine.close.get("lean")]).toEqual([true, 1, 0, 0]);
+  close.dispose();
+  expect(fine.close.on).toBe(false);
+  expect(group.children).toHaveLength(0);
+});
+
+it("starts without reflections, and times each part against none", () => {
+  expect(closeFull.mirror).toBe("off");
+  expect(closeTurns["None of it"]).toEqual(closeNone);
+  const turn = (name: string, gpuMs: number | null) => ({ name, frames: 100, seconds: 2, longestMs: 31, gpuMs });
+  const lines = closeLines([turn("Fine grain", 8), turn("Fine grain", 9), turn("All of it", null)]);
+  expect(lines[1]).toBe("Fine grain: 50.0 frames a second, longest 31 ms, graphics 8.5 ms");
+  expect(lines.at(-2)).toBe("All of it: 50.0 frames a second, longest 31 ms");
+});
+
+it("finds the strongest lamp of a room beside its main one, as a mood dims it", () => {
+  const room = (min: [number, number, number], max: [number, number, number], lamp: [number, number, number]) => ({ min: new T.Vector4(...min), max: new T.Vector4(...max), lamp: new T.Vector4(...lamp, 1) });
+  const rooms = [room([0, 0, 0], [4, 3, 4], [2, 2.5, 2]), room([4, 0, 0], [8, 3, 4], [6, 2.5, 2]), room([1e9, 1e9, 1e9], [-1e9, -1e9, -1e9], [0, 0, 0])];
+  const u = { fgPlaceMin: { value: rooms.map((r) => r.min) }, fgPlaceMax: { value: rooms.map((r) => r.max) }, fgPlaceLamp: { value: rooms.map((r) => r.lamp) } };
+  const lamps = [[2, 2.5, 2, 90], [1, 2, 1, 10], [3, 2, 3, 20], [6, 2.5, 2, 50]] as const, out = rooms.map(() => new T.Vector4(9, 9, 9, 9));
+  const b = { roomFixtures: lamps.map((l) => ({ color: 0xffffff, power: l[3] })), roomPoints: lamps.map(([x, y, z]) => ({ position: new T.Vector3(x, y, z), visible: true })) } as never;
+  closeLamps(out, u, b);
+  expect(out[0]!.toArray().slice(0, 3)).toEqual([3, 2, 3]);
+  expect(out[0]!.w).toBeCloseTo(20 / Math.PI);
+  // One lamp only, and no room at all.
+  expect(out[1]!.w).toBe(0); expect(out[2]!.w).toBe(0);
+  closeLamps(out, u, b, { name: "evening", dim: ([x]) => (x === 3 ? .1 : 1) });
+  expect(out[0]!.toArray().slice(0, 3)).toEqual([1, 2, 1]);
+});
+
+it("finds the place in a light's patch where it puts that over the damage", () => {
+  const light = new BeamLight({ kind: "cone", from: new T.Vector3(0, 0, 0), along: new T.Vector3(0, 0, 1), lens: .05, angle: .3, length: 3 }, { color: 0xffffff, air: 1, dust: 1, soft: .3, mask: "none" }, new T.Box3(new T.Vector3(-9, -9, -9), new T.Vector3(9, 9, 9)));
+  const pool = new LightPool(light, "brighten", 1, (add) => add(new T.Vector3(-1, -1, 2), new T.Vector3(0, 1, 2), new T.Vector3(1, -1, 2)));
+  const m = [pool.mesh.material].flat()[0] as T.ShaderMaterial, was = m.vertexShader;
+  overDamage(m); overDamage(m);
+  expect(m.vertexShader.length).toBeGreaterThan(was.length);
+  expect(m.vertexShader.match(/vec4 over=/g)).toHaveLength(1);
+});

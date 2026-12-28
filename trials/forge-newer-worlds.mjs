@@ -10,6 +10,7 @@ import { simulateAccount, kept } from "./forge-private.mjs";
 import { packIndex, unpackShelf } from "../sites/forge/src/library.ts";
 import { newRecipe, normalize as checked, recipeText, stateRoot } from "../sites/forge/src/voxel/recipe.ts";
 import { original } from "../sites/forge/src/catalog.ts";
+import { pressTool } from "./forge-tools.mjs";
 
 const dists = { old: resolve(process.env.OLD), new: resolve(process.env.NEW) }, origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -114,7 +115,7 @@ try {
   const e = await person(), store = () => e.page.evaluate(() => ({ ...localStorage }));
   const draw = async () => { // one real stroke in the middle of the map
     await e.page.getByLabel("Forge worlds", { exact: true }).getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
-    await e.page.getByLabel("Forge workspace").getByRole("button", { name: "Dig", exact: true }).click(); await e.page.mouse.move(600, 520); await e.page.mouse.down(); await e.page.mouse.move(660, 540, { steps: 6 }); await e.page.mouse.up(); await e.page.waitForTimeout(3000); };
+    await pressTool(e.page.getByLabel("Forge workspace"), "Dig"); await e.page.mouse.move(600, 520); await e.page.mouse.down(); await e.page.mouse.move(660, 540, { steps: 6 }); await e.page.mouse.up(); await e.page.waitForTimeout(3000); };
   await e.go("new", "/?recipe=/made-Draft.json"); await draw();
   // Someone signed in draws into their own drawer on the device, not the guest's.
   const was = await store(), mine = Object.keys(was).find((k) => /^forge:user:[0-9a-f]{64}:last$/.test(k))?.slice(0, -4) ?? "forge:", draft = was[mine + "last"], body = was[mine + draft];

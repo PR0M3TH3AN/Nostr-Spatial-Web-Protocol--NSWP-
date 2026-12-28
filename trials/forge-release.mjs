@@ -16,6 +16,7 @@ import {
   verifyEvent,
 } from "@nswp/core";
 import { GRAPHICS, SEALED, ROOT, siteRules, fulfill } from "./lib.mjs";
+import { pressTool } from "./forge-tools.mjs";
 const { chromium } = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const dist = join(ROOT, "sites/forge/dist"),
   rules = siteRules(dist);
@@ -405,7 +406,7 @@ async function regionTrial(){
   assert.ok(await page.evaluate(()=>window.__nswpTest.controls.run("fg-explore")));
   await page.waitForFunction(()=>window.__nswpTest.state.forge.ready&&!window.__nswpTest.state.forge.exploring);
   if(await page.locator("#forge-welcome button").isVisible())await page.locator("#forge-welcome button").click({timeout:5000});
-  await page.getByLabel("Forge workspace").locator('[data-tool="Raise"]').click({timeout:5000});
+  await pressTool(page.getByLabel("Forge workspace"),"Raise");
   // Sweep across the x=64 m seam into the unloaded region around x=141 m.
   await page.mouse.move(680,360);
   await page.mouse.down();
@@ -515,8 +516,11 @@ async function release(){
   // Rotate the main entrance to exercise the spatial part of the saved game.
   await writer.page.locator("#forge-welcome button").click({timeout:5000});
   const tools = writer.page.getByLabel("Forge workspace");
-  await tools.locator('[data-tool="Entities"]').click();
-  await writer.page.getByLabel("Forge inspector").locator('[data-id="fg-spawn-left"]').click({timeout:5000});
+  await pressTool(tools,"Entities");
+  // They stand on it here, where the arrow keys walk and its ring is out of sight: a typed number turns it.
+  const facing = writer.page.getByLabel("Forge inspector", { exact: true }).locator('input[data-id="fg-spawn-yaw"]');
+  await facing.fill("-345", { timeout: 5000 });
+  await facing.press("Enter");
   await writer.page.waitForFunction(
     () => window.__forge.recipe().studio.entities?.[0]?.yaw === 15 && window.__nswpTest.state.forge.ready,
   );

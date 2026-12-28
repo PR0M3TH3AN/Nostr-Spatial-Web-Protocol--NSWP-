@@ -1,4 +1,5 @@
 import type {Shade} from "./shade.js";
+import {emptyAtFirst,shaped} from "./first-shaders.js";
 import {Box3,BufferGeometry,Color,Float32BufferAttribute,Mesh,MeshLambertMaterial,Vector3} from "three";
 import {at,compileDetails,type Point} from "./voxel/placed.js";
 import {chamfers,detailWeight} from "./near-shapes.js";
@@ -25,6 +26,7 @@ export class PlacedLayer {
         "#include <opaque_fragment>","outgoingLight=mix(outgoingLight,vec3(1.45,.59,.17),glassGlow);\n#include <opaque_fragment>");
     };
     this.mesh.name="forge-room-pieces";
+    emptyAtFirst(this.mesh);
     this.mesh.visible=false;
     this.mesh.receiveShadow=true;
   }
@@ -110,6 +112,7 @@ export class PlacedLayer {
     g.setAttribute("diffuser",new Float32BufferAttribute(glass,1));
     g.setIndex(indices);
     this.reindex();
+    shaped(this.mesh);
   }
   private reindex(){
     const g=this.mesh.geometry,index=g.index!;

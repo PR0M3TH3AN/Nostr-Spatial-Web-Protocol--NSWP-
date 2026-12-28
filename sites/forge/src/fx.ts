@@ -788,6 +788,7 @@ export class Workshop {
     if (seed % 5 === 0) this.batch.emit(this.kit, "Smoke", p, up, 1, seed);
   }
   roomCapture(renderer:T.WebGLRenderer,dt:number){
+    if(this.b.settling)return;
     this.probe.room(renderer,this.model,this.b,dt,()=>{
       const meshes:T.Object3D[]=[...this.b.captureObjects(),...this.batches.map(b=>b.mesh)];
       for(const [i,m] of this.fixtures){
@@ -820,7 +821,7 @@ export class Workshop {
       this.time.value += dt;
       return;
     }
-    if (renderer && !this.probe.auto) {
+    if (renderer && !this.probe.auto && !this.b.settling) {
       // The probe's key light has its own direction. Keep all six faces
       // independent of the visitor's current patch of sunlight.
       const {fgRoomOn:room,fgRoomIndirect:indirect} = this.b.coatings.shade.rooms.uniforms;
@@ -833,7 +834,9 @@ export class Workshop {
       !playing &&
       this.b.tool === "effect" &&
       ["Probe", "Paint", "Mask", "Gust", "Sound", "Cable"].includes(this.current.kind);
-    if (this.lamp) {
+    // Its light is in the place's finished picture. A lamp that can't be seen isn't in the shaders either.
+    if (this.lamp && this.b.placeLit) this.lamp.visible = this.b.atmosphere.localShadow = false;
+    else if (this.lamp) {
       const s = this.nodes.find((p) => p.kind === "Lamp")!,
         l = this.kit.light ?? lighting;
       const scale = this.model.scale.x;

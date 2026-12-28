@@ -1022,7 +1022,7 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       (n) => edit((p) => { p.waterFX = { ...p.waterFX, clarity: clarityFor(n) }; }),
       fades.most,
       fades.least,
-      (n) => "deep at " + (n / 10).toFixed(1) + " m",
+      (n) => (n / 10).toFixed(1) + " m deep",
     );
     // The waves' own way, or the wind's.
     const own = () => (one() ? entry()?.fx?.heading : palette().waterFX?.heading), stream = () => one()?.kind === "river";

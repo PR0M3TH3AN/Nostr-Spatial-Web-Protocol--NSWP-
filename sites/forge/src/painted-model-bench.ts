@@ -39,6 +39,7 @@ export class PaintedBench extends PaintedWorkbench {
   get safeToRefresh() { return !this.unsaved && super.safeToRefresh; }
   // Never offer a transform of a hidden native draft behind an import.
   override get canTransform() { return !this.model && super.canTransform; }
+  override get canHandle() { return !this.model && super.canHandle; }
   override get selectionSize() { return this.model ? this.title || "Imported GLB" : super.selectionSize; }
   protected changed(words="") {
     this.discarding=false;
@@ -65,7 +66,7 @@ export class PaintedBench extends PaintedWorkbench {
     group.scale.setScalar(this.zoom);
     view.base.scale.set(this.zoom,1,this.zoom);
     view.grid.scale.setScalar(this.zoom);
-    if (m.root.parent!==view.root) view.root.add(m.root);
+    if (m.root.parent!==view.pivot) view.pivot.add(m.root);
     const pose=m.root;
     pose.matrixAutoUpdate=false;
     group.updateMatrix();
@@ -275,7 +276,7 @@ export class PaintedBench extends PaintedWorkbench {
     row("download",{label:"Download edited GLB",hidden:()=>this.forge.inXR,act:()=>this.save(false)});
     row("review",{kind:"line",label:()=>"Public item · "+Math.ceil((this.checked?.item.files.model.bytes.length??0)/1000)+" KB including images. Anyone can use it.",
       hidden:()=>!this.checked,act(){}});
-    row("publish",{label:()=>this.checked?"Publish "+this.checked.title:"Review public item",act:()=>this.save(true)});
+    row("publish",{label:()=>this.checked?"Publish "+this.checked.title:"Make public …",act:()=>this.save(true)});
     row("cancel",{label:"Cancel publishing",hidden:()=>!this.checked,act:()=>this.changed()});
     row("keep",{label:"Keep editing",hidden:()=>!this.discarding,act:()=>this.changed()});
     row("close",{label:()=>this.discarding?"Discard local edits":"Close imported model",tone:()=>this.discarding?"warn":"normal",

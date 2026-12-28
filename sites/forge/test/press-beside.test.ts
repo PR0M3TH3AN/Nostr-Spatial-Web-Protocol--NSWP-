@@ -7,7 +7,7 @@ const exact = (ids: string) => ids.trim().split(/\s+/).filter(pressBeside);
 
 it("gives tools, tabs, views and settings a press just beside them", () => {
   expect(beside(`arm-raise arm-clear arm-preview-wire arm-properties fg-tab-build fg-quick-water fg-wrist-back fg-back fg-tile-3 forge-undo
-    forge-add forge-view fg-build-wall fg-room-roof fg-buildx-minus fg-plant-oak fg-land-river fg-water-mode-rock fg-mat-pick-grass
+    forge-add forge-view fg-build-wall fg-room-roof fg-size-w fg-plant-oak fg-land-river fg-water-mode-rock fg-mat-pick-grass
     fg-mat-l-opacity fg-day-weather-Clear fg-day-preset-dusk fg-sign-font fg-fx-tab-Rigging fg-zone-kind fg-studio-mesh-Extrude
     fg-kit-2 fg-hud-rule-toggle fg-terrain-alpine fg-comment-pen fg-access-sun-shadows fg-sky fg-tune-height fg-explore`)).toEqual([]);
 });
@@ -24,8 +24,8 @@ it("takes only a press on the row itself where something is saved, sent, taken a
     team-leave back-to-forge open-in-forge fg-open-comparison forge-something-new`)).toEqual([]);
 });
 
-it("gives both step arrows of any slider one", () => {
-  expect(beside("fg-anything-step-down fg-anything-step-up")).toEqual([]);
+it("gives the box that opens the number keys one, beside any slider", () => {
+  expect(beside("fg-anything-exact")).toEqual([]);
 });
 
 it("marks the row itself, keeps what a row says, and leaves a warning alone", () => {

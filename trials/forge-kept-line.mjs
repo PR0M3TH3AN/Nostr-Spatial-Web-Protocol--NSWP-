@@ -11,6 +11,7 @@ import { publicNote } from "../sites/forge/src/cloud.ts";
 import { checked, thumbnail } from "../sites/forge/src/library.ts";
 import { stateRoot, newRecipe } from "../sites/forge/src/voxel/recipe.ts";
 import { prepareParts } from "../sites/forge/src/release.ts";
+import { pressTool } from "./forge-tools.mjs";
 
 const dist = process.env.DIST ?? join(ROOT, "sites/forge/dist"), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -129,17 +130,18 @@ async function visit(device, account, browser) {
       const all = "This browser may forget it. Make this your account to keep it.";
       if (xr) check(name("the whole sentence and its button stand on the wrist"), JSON.stringify((await rows()).slice(1)) === JSON.stringify([["fg-kept-more", all], ["fg-kept-sign-in", "Make this your account"]]), await rows());
       else {
-        check(name("the sentence comes by itself at the first pause"), await until(() => card.isVisible(), Boolean, 9000) && (await card.innerText()).includes(all), await said());
+        await page.waitForTimeout(9000); check(name("nothing opens by itself: the name says where it is, and has no button beside it"), !(await card.isVisible()) && !(await dock.locator(".where .now").isVisible()), await said());
+        if (!phone) check(name("a line over the hint has said once that the browser may forget it"), (await dock.locator(".told").innerText()).includes("Only in this browser, which may forget it."));
+        await (phone ? bar.tap() : bar.click()); check(name("a press on the name shows the whole sentence"), await until(() => card.isVisible()) && (await card.innerText()).includes(all), await said());
         await picture("1-guest");
         const map = phone ? [195, 700] : [700, 700]; await (phone ? page.touchscreen.tap(...map) : page.mouse.click(...map));
         check(name("and goes at a press elsewhere"), await until(async () => !(await card.isVisible())));
-        await page.waitForTimeout(4500); check(name("and doesn't come again"), !(await card.isVisible()));
-        await (phone ? bar.tap() : bar.click()); check(name("a press on the name shows it"), await until(() => card.isVisible()));
+        await (phone ? bar.tap() : bar.click()); check(name("and stands there again at the next press"), await until(() => card.isVisible()));
         await page.keyboard.press("Escape");
       }
       if (xr) { await picture("1-guest"); check(name("said once in the room too"), await until(() => ev(() => { try { return Object.entries(localStorage).some(([k, v]) => k === "forge:told-here" && v === "1"); } catch { return false; } }), Boolean, 9000)); }
       if (phone) {
-        check(name("the hint says what fingers do"), (await dock.locator("output").innerText()).includes("Drag to move, pinch to zoom, twist to turn"));
+        check(name("the hint says what fingers do"), (await dock.locator("output").innerText()).includes("Drag to move · Pinch to zoom · Twist to turn"));
         const cdp = await ctx.newCDPSession(page), at = () => ev(() => { const g = window.__forge.theForge().group; return [g.rotation.y, g.scale.x, g.position.x]; }), touch = (type, a, r) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [0, Math.PI].map((o, id) => ({ id, x: 195 + r * Math.cos(a + o), y: 560 + r * Math.sin(a + o) })) });
         const was = await at(); await touch("touchStart", 0, 60); for (let i = 1; i <= 8; i++) { await touch("touchMove", i * 0.08, 60); await page.waitForTimeout(30); } await touch("touchEnd"); const now = await at();
         check(name("two fingers turn the map"), Math.abs(now[0] - was[0]) > 0.2, [was, now]);
@@ -157,10 +159,10 @@ async function visit(device, account, browser) {
       if (!xr) await page.keyboard.press("Escape");
       await build(2);
       await shows("drawn on since", /^New changes only on this device$/);
-      if (!xr) check(name("Save stands right beside it"), await dock.locator(".where .now").isVisible());
+      if (!xr) check(name("no button stands beside it while nothing is wrong"), !(await dock.locator(".where .now").isVisible()));
       // The save itself: by name, with a bar, and no numbers.
       kept.slow = 1500;
-      if (xr) await ev(() => window.__forge.theForge().keeping.press("save")); else await dock.locator(".where .now").click();
+      if (xr) await ev(() => window.__forge.theForge().keeping.press("save")); else { await (phone ? bar.tap() : bar.click()); await until(() => card.isVisible()); const b = card.getByRole("button", { name: "Save to account" }); await (phone ? b.tap() : b.click()); }
       const goes = await until(said, (s) => s?.where === "going", 15000), fills = xr ? (await rows()).some(([id]) => id === "fg-kept-part") : await until(() => dock.locator(".where > .part").isVisible());
       check(name("while it is saved: the name, a bar, no count"), goes?.line === "Saving to your account" && goes.part > 0 && goes.part < 1 && fills, [goes, fills]);
       check(name("and the message has the world's name, and no count"), await until(() => ev(() => { const n = window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").note; return /Saving .+ to your account/.test(n) && !/\d+ of \d+/.test(n); })));
@@ -206,7 +208,7 @@ async function visit(device, account, browser) {
       if (device === "desk") await another();
     }
     if (!xr) {
-      const seen = await ev(() => { const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, root = document.querySelector('[aria-label="Forge workspace"]').shadowRoot; return [box(root.querySelector(".kept")), innerWidth, ...["Undo", "Raise"].map((t) => box(root.querySelector('[data-tool="' + t + '"]')))]; });
+      const seen = await ev(() => { const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, root = document.querySelector('[aria-label="Forge workspace"]').shadowRoot; return [box(root.querySelector(".kept")), innerWidth, ...["Undo", "Select"].map((t) => box(root.querySelector('[data-tool="' + t + '"]')))]; });
       const [k, wide, ...others] = seen; check(name("the line stands whole on the screen, over no button"), k[0] >= 0 && k[2] <= wide && others.every((o) => o[2] <= k[0] || o[0] >= k[2] || o[3] <= k[1] || o[1] >= k[3]), seen);
     }
     check(name("no page errors"), !errors.length, errors);
@@ -373,7 +375,7 @@ async function shared(browser) {
     await dock.locator("button.kept").click(); await until(() => card.isVisible());
     if (shots) { await page.waitForTimeout(700); await page.screenshot({ path: join(shots, "kept-desk-shared-2-tools-out.png") }); }
     await page.keyboard.press("Escape");
-    await dock.locator('[data-tool="Raise"]').click();
+    await pressTool(dock, "Raise");
     await page.mouse.move(640, 460); await page.mouse.down(); await page.mouse.move(700, 480, { steps: 8 }); await page.mouse.up();
     check(name("a stroke stands there"), await until(strokes, (n) => n > before) > before, before);
     const only = await until(said, (s) => s?.line === "Only on this device");
@@ -489,7 +491,7 @@ async function doubt(device, browser) {
       if (!(await card.isVisible())) await (phone ? bar.tap() : bar.click());
       await until(() => card.isVisible());
       const [b, c] = [await bar.boundingBox(), await card.boundingBox()], wide = page.viewportSize().width;
-      check(name("whole on the screen, " + of), [b, c].every((r) => r && r.x >= 0 && r.x + r.width <= wide) && (await bar.evaluate((e) => [e, ...e.querySelectorAll("*")].every((x) => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === "inline"))), [b, c]);
+      check(name("whole on the screen, " + of), [b, c].every((r) => r && r.x >= 0 && r.x + r.width <= wide) && (await bar.evaluate((e) => [e, ...e.querySelectorAll("*")].every((x) => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === "inline" || getComputedStyle(x).textOverflow === "ellipsis"))), [b, c]);
     }
     if (shots) {
       await page.waitForTimeout(700);

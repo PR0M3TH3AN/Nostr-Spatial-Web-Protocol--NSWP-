@@ -1,6 +1,8 @@
 import * as T from "three";
 import { figureDetail } from "./surface-figure.js";
 import { plasterGLSL } from "./surface-plaster.js";
+import { CloseUp } from "./surface-close.js";
+import { fineSheets, sheetBytes } from "./close-tiles.js";
 import { SurfaceCoats } from "./surface-coats.js";
 import { SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
@@ -30,13 +32,15 @@ export function fineKind(f?: FinishLayer, assigned?: Surface) {
 export class FineWalls {
   readonly prepare = new SurfacePreparation();
   readonly coats = new SurfaceCoats();
+  /** What shows only within a step or two of a wall (surface-close.ts). */
+  readonly close = new CloseUp();
   readonly thinSample=thinSample;
   readonly figureSample=figureSample;
   figure(shader:T.WebGLProgramParametersWithUniforms) { figureDetail(shader,this.uniforms.fineRange); }
   // Bend the peak of bright reflected light while retaining the pigment
   // and lamp colour ratios. Keep the same response at every distance.
   lighting(shader:T.WebGLProgramParametersWithUniforms, fine:boolean) {
-    Object.assign(shader.uniforms,this.uniforms);
+    Object.assign(shader.uniforms,this.uniforms,this.close.uniforms);
     shader.fragmentShader=`
       uniform bool protectPlaster;
       uniform float plasterSlot[${slots.length}];
@@ -56,10 +60,36 @@ export class FineWalls {
       #include <opaque_fragment>`);
   }
   readonly base = fineBase;
-  readonly pars = finePars;
+  get pars() { return this.close.on ? finePars + CloseUp.pars : finePars; }
   readonly vertex = fineVertex;
-  readonly coordinates = fineCoordinates;
-  readonly sample = fineSample;
+  get coordinates() { return fineCoordinates.replace("/*close*/",this.close.on ? CloseUp.relief : ""); }
+  get sample() { return fineSample.replace("/*close*/",this.close.on ? CloseUp.sample : ""); }
+  /** Another shader, so that a wall without it pays nothing at all. */
+  closeUp(on:boolean) {
+    if(on===this.close.on)return;
+    this.close.on=on;
+    if(on)this.addClose();
+    if(this.enabled)for(const m of this.users)m.needsUpdate=true;
+  }
+  private adding?: Worker;
+  /** Its sheets, for a wall that has the four fine ones already. Until they are here the walls show those. */
+  private addClose() {
+    if(this.adding || this.close.uniforms.closeSheets.value || !this.uniforms.fineSheet.value)return;
+    const done=()=>{this.adding?.terminate();this.adding=undefined;};
+    try {
+      const worker=this.adding=new Worker(new URL("./material-worker.js",document.baseURI),{type:"module"});
+      worker.onerror=e=>{e.preventDefault();done();};
+      worker.onmessageerror=done;
+      worker.onmessage=({data}:MessageEvent<Uint8Array>)=>{
+        done();
+        if(!(data instanceof Uint8Array) || data.length<=fineSheets*sheetBytes || data.length%sheetBytes)return;
+        this.uniforms.fineSheet.value?.dispose();
+        this.uniforms.fineSheet.value=sheetsOf(data);
+        this.close.uniforms.closeSheets.value=true;
+      };
+      worker.postMessage("close-walls");
+    } catch {done();}
+  }
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
   private pending?: Worker;
@@ -232,25 +262,33 @@ export class FineWalls {
         this.elapsedMs=performance.now()-this.started;
         this.afterDraw=4;
         this.show(true);
+        // Asked for while the fine ones were on their way.
+        if(this.close.on)this.addClose();
       };
       const stage=this.prepare.available;
       worker.onerror=e=>{e.preventDefault();if(valid())fail();};
       worker.onmessageerror=()=>{if(valid())fail();};
       worker.onmessage=({data}:MessageEvent<Uint8Array>)=>{
         if(!valid())return;
-        if(!(data instanceof Uint8Array) || data.length!==256*256*4*4)return fail();
+        if(!(data instanceof Uint8Array) || data.length<fineSheets*sheetBytes || data.length%sheetBytes)return fail();
         worker.terminate();
-        const sheet=this.staging=new T.DataArrayTexture(data,256,256,4);
-        sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
-        sheet.magFilter=T.LinearFilter;
-        sheet.minFilter=T.LinearMipmapLinearFilter;
-        sheet.generateMipmaps=sheet.needsUpdate=true;
+        this.staging=sheetsOf(data);
+        this.close.uniforms.closeSheets.value=data.length>fineSheets*sheetBytes;
         if(!stage)publish();
       };
-      worker.postMessage("fine-walls");
+      worker.postMessage(this.close.on ? "close-walls" : "fine-walls");
       if(stage)this.prepare.stage(()=>this.staging,valid,publish).catch(()=>{if(valid())fail();});
     } catch {fail();}
   }
+}
+
+function sheetsOf(data:Uint8Array) {
+  const sheet=new T.DataArrayTexture(data as Uint8Array<ArrayBuffer>,256,256,data.length/sheetBytes);
+  sheet.wrapS=sheet.wrapT=T.RepeatWrapping;
+  sheet.magFilter=T.LinearFilter;
+  sheet.minFilter=T.LinearMipmapLinearFilter;
+  sheet.generateMipmaps=sheet.needsUpdate=true;
+  return sheet;
 }
 
 // Skin rows map real metres to pattern metres. Remove their magnification
@@ -380,6 +418,7 @@ const fineCoordinates = `
   vec2 sheetX=dFdx(sheetUV),sheetY=dFdy(sheetUV);
   float scaleToMetres=plaster ? 1./plasterScale : .5;
   vec2 fineX=sheetX*scaleToMetres,fineY=sheetY*scaleToMetres;
+  /*close*/
 `;
 const fineSample = `
   float finePigment=1.;
@@ -403,6 +442,7 @@ const fineSample = `
     finePigment=max(.22,1.+micro.b*.62);
     diffuseColor.rgb*=finePigment;
     fineSlope = micro.rg*.65+(fineEdge+knotSlope*fineWeight)*gain;
+    /*close*/
     if(finishLight.w<.5)finishLight=vec4(.68,0.,0.,1.);
     finishLight.x=clamp(finishLight.x-micro.a*.31,0.,1.);
     finishLight.y=clamp(finishLight.y*(1.+micro.a*.85)+max(0.,micro.a)*.22,0.,1.);
