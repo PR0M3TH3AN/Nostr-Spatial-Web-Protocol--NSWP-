@@ -1,5 +1,5 @@
 #!/bin/sh
-# The guard room in the evening, on this machine: what each effect costs, three pictures, and then a window to walk round in.
+# The guard room in the evening, on this machine: what each effect costs, four pictures, and then a window to walk round in.
 #
 #   sh trials/forge-atmosphere.sh          builds, times, takes pictures, opens the room
 #   WALK=only sh trials/forge-atmosphere.sh   only opens the room, from the last build
@@ -20,6 +20,6 @@ if [ "$WALK" != only ]; then
   sh scripts/heavy.sh node trials/forge-atmosphere.mjs sites/forge/dist "$OUT"
   echo
   echo "Done. Send back this file: $OUT/summary.txt"
-  echo "The pictures are evening.png, cheaper.png and as-built.png beside it."
+  echo "The pictures are desk.png, bunk.png, desk-cheaper.png and desk-as-built.png beside it."
 fi
 [ "$WALK" = no ] || node trials/forge-atmosphere-walk.mjs sites/forge/dist

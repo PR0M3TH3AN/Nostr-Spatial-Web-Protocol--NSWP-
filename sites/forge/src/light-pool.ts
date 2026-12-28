@@ -77,6 +77,8 @@ void main(){
     g.computeBoundingSphere();
     this.mesh.visible = positions.length > 0;
   }
+  /** How strong it is. Not above 1 for a light that was made with less: that takes a second pass. */
+  set power(n: number) { ([this.mesh.material].flat()[0] as T.ShaderMaterial).uniforms.poolPower!.value = n; }
   get triangles() { return this.mesh.geometry.getAttribute("position").count / 3; }
   dispose() {
     this.mesh.removeFromParent();

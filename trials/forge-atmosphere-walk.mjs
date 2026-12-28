@@ -10,8 +10,13 @@ const browser = await chromium.launch({ channel: "chrome", headless: false, args
 try {
   const ctx = await browser.newContext({ serviceWorkers: "block", viewport: null });
   const { page } = await guardRoom(ctx, resolve(process.argv[2] ?? "sites/forge/dist"));
-  await page.evaluate(() => { window.__forge.theForge().group.userData.evening.on = true; });
+  await page.evaluate(() => {
+    const f = window.__forge.theForge();
+    f.blockout.coatings.shade.rooms.sharp = true;
+    f.group.userData.evening.on = true;
+  });
   console.log("The room is open. W, A, S and D or the arrows walk, the mouse looks round.");
+  console.log("The new shadows and the light that goes with them come in after about half a minute.");
   console.log("For the switches press Menu, then BitPortal, then Travel. Close the window when you're done.");
   await page.waitForEvent("close", { timeout: 0 });
 } finally { await browser.close(); }

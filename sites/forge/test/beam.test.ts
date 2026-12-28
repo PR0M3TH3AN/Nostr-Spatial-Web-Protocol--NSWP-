@@ -96,7 +96,7 @@ it("makes its masks here, always the same", () => {
 it("times each effect there and back, and puts the switches back", async () => {
   let now = 0;
   vi.stubGlobal("performance", { now: () => now });
-  const drawn: string[] = [], effects = { setup: { ...evening }, frame() { drawn.push(JSON.stringify(this.setup)); } };
+  const drawn: string[] = [], effects = { settled: false, setup: { ...evening }, frame() { drawn.push(JSON.stringify(this.setup)); } };
   const said: string[] = [], stop = new AtmosphereStop(() => effects as unknown as RoomAtmosphere, (t) => said.push(t), () => v(0, 0, 0), () => false);
   stop.frame();
   // Nothing is built, and nothing drawn, until somebody asks.
@@ -104,6 +104,10 @@ it("times each effect there and back, and puts the switches back", async () => {
   stop.on = true; stop.setup.mask = "bars";
   stop.time();
   const names = Object.keys(effectTurns);
+  // Nothing is counted while a lamp's light on the walls is being put together again.
+  for (let i = 0; i < 500; i++) stop.frame(now += 20);
+  expect(new Set(drawn).size).toBe(1);
+  effects.settled = true;
   for (let i = 0; i < 50 * 2 * names.length * (settleS + countS + 1) && stop.timing; i++) { stop.frame(now += 20); await Promise.resolve(); await Promise.resolve(); }
   expect(stop.timing).toBe(false);
   expect(stop.lines).toHaveLength(names.length);

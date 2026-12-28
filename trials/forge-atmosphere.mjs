@@ -4,12 +4,13 @@
 //   LOCAL_HOST=127.0.0.1 sh scripts/heavy.sh node trials/forge-atmosphere.mjs [dist] [out]
 //
 // Each effect is held against the same dim room without any, right before and right after it, and the list is gone through
-// there and back. One pixel is read after every frame, so that the graphics chip has finished it. All of it speaks for this
+// there and back. The lamps have their new shadows all the while (docs/forge-room-shadow-test.md), and nothing is timed while
+// a lamp's light on the walls is being put together again. One pixel is read after every frame, so that the graphics chip has finished it. All of it speaks for this
 // machine and this many pixels. A see-through beam costs what it covers, so there are two views: one as a visitor sees
 // the room, and one from inside the window's light, looking into it, where it fills the picture.
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED, SOFTWARE } from "./lib.mjs";
-import { guardRoom } from "./forge-atmosphere-page.mjs";
+import { guardRoom, newShadows } from "./forge-atmosphere-page.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -18,7 +19,7 @@ import assert from "node:assert/strict";
 const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(process.argv[3] ?? ".shots/atmosphere");
 mkdirSync(out, { recursive: true });
 // CHECK=/path/to/chromium tries the script itself in a browser without a graphics chip. Its times mean nothing and say so.
-const check = process.env.CHECK, frames = +(process.env.FRAMES ?? (check ? 1 : 36)), before = check ? 1 : 16;
+const check = process.env.CHECK, frames = +(process.env.FRAMES ?? (check ? 1 : 36)), before = check ? 3 : 16;
 const dim = { lamps: "evening", flicker: "steady", typed: "m", comfort: "gentle", tube: "off", shafts: 25, spot: "off", mask: "leaves", window: "off", dust: "off" };
 const list = [
   ["Flickering bulb", { flicker: "tube" }],
@@ -31,7 +32,7 @@ const list = [
   ["All three lights with dust", { tube: "full", spot: "full", window: "full", dust: "full" }],
   ["Everything", { flicker: "tube", tube: "full", spot: "full", window: "full", dust: "full" }],
   ["Everything, cheaper", { flicker: "tube", tube: "light", spot: "light", window: "light", dust: "light" }],
-].map(([name, set]) => [name, { ...dim, ...set }]);
+].filter(([name]) => !check || /^(Tube|Everything)/.test(name)).map(([name, set]) => [name, { ...dim, ...set }]);
 const views = [["looking at the desk", 285, -6], ["looking into the window's light, which fills the view", 200, -4]];
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const said = [], say = (line) => { said.push(line); console.log(line); writeFileSync(join(out, "summary.txt"), said.join("\n") + "\n"); };
@@ -59,9 +60,14 @@ try {
     const gaps = await page.evaluate(async ({ set, yaw, pitch, n, before }) => {
       const f = window.__forge.theForge(), kit = window.__nswpTest, gl = f.renderer.getContext(), pixel = new Uint8Array(4);
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve)), finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-      f.group.userData.evening.held = set;
+      const evening = f.group.userData.evening;
+      evening.held = set;
       kit.face(yaw, pitch);
-      for (let i = 0; i < before; i++) { await frame(); finish(); }
+      const since = performance.now();
+      for (let i = 0; i < before; i++) {
+        await frame(); finish();
+        if (i > 1 && !evening.effects.settled) { i = 0; if (performance.now() - since > 60000) throw Error("The lamps' light was not put together again within a minute"); }
+      }
       const gaps = [];
       let from = performance.now(), drawn = kit.framesDrawn();
       for (let i = 0; i < n; i++) {
@@ -75,7 +81,8 @@ try {
     return median(gaps);
   };
   // The dim room's bounced light, its materials and every shader once, before the clock.
-  await page.evaluate((set) => { window.__forge.theForge().group.userData.evening.held = set; }, dim);
+  console.log("Baking the room's light and shadows, about half a minute ...");
+  await newShadows(page, dim);
   await page.waitForTimeout(check ? 500 : 3000);
   for (const [, set] of list) await time(set, views[0], check ? 1 : 4);
   const all = [];
@@ -102,10 +109,11 @@ try {
 const pictured = await open();
 try {
   const { page, errors } = pictured;
-  await page.evaluate(() => { window.__nswpTest.face(285, -4); });
-  for (const [name, set] of [["evening", list.at(-2)[1]], ["cheaper", list.at(-1)[1]], ["as-built", { ...dim, lamps: "built" }]]) {
-    await page.evaluate((set) => { window.__forge.theForge().group.userData.evening.held = set; }, set);
-    await page.waitForTimeout(check ? 2500 : 1500);
+  const all = list.at(-2)[1], desk = [4.5, 6.9, 285, -18], bunk = [4.4, 7.2, 355, -12];
+  for (const [name, set, [x, z, yaw, pitch]] of [["desk", all, desk], ["bunk", all, bunk], ["desk-cheaper", list.at(-1)[1], desk], ["desk-as-built", { ...dim, lamps: "built" }, desk]]) {
+    await page.evaluate(([x, z, yaw, pitch]) => { const kit = window.__nswpTest; kit.teleport(x, z); kit.face(yaw, pitch); }, [x, z, yaw, pitch]);
+    await newShadows(page, set);
+    await page.waitForTimeout(1000);
     await page.screenshot({ path: join(out, name + ".png") });
   }
   assert.deepEqual(errors, []);

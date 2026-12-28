@@ -14,3 +14,19 @@ export async function guardRoom(ctx, dist) {
   await page.waitForFunction(() => window.__forge.theForge().group.userData.evening, null, { timeout: 10000 });
   return { page, errors };
 }
+
+/** The new lamp shadows under the evening's light, in place and with nothing left to work out. Half a minute or so in the background, once for a page. */
+export async function newShadows(page, held, ms = 300_000) {
+  await page.evaluate(async (held) => {
+    const f = window.__forge.theForge();
+    f.blockout.coatings.shade.rooms.sharp = true;
+    f.group.userData.evening.held = held;
+    // Until the lamps have been told.
+    for (let i = 0; i < 4; i++) await new Promise((next) => requestAnimationFrame(next));
+  }, held);
+  await page.waitForFunction(() => {
+    const f = window.__forge.theForge(), r = f.blockout.coatings.shade.rooms, e = f.group.userData.evening.effects;
+    if (r.mask.failed) throw Error("The new shadows could not be baked");
+    return !!e?.baked && e.settled && r.near.ready;
+  }, null, { timeout: ms, polling: 500 });
+}
