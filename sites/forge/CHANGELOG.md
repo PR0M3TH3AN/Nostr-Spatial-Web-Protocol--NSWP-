@@ -3,16 +3,10 @@
 ## Next
 
 - **Draw on a wall and pull.** Select a room, open **Draw and pull**, draw a shape on a wall, floor or ceiling, then drag: up makes a ledge, down makes a niche, and all the way makes a doorway or window you can walk or look through.
-- **A calmer editor.** Choose something and a small toolbar beside the axes switches between **Move**, **Scale** and **Rotate** (M, S and R on the keyboard, and the arrow keys nudge). The buttons that stepped a move, a turn or a size are gone from every menu, in the headset too. Wall, Room, Floor and Path each have one short panel. Exact size, material and drawing aids wait in dropdowns. The tools at the left stand in one column with groups that fold, and **Particles** has its own place there.
-- **Type an exact value.** Every slider has its number beside its name, and you can type into it. In a headset the box marked 123 opens the number keys. The arrows at both ends of the sliders are gone.
-- **World or Studio.** A switch in the top bar says which one you work in. The world's name and whether it is saved stand beside it in small print. They ask for you only when something went wrong.
-- **Walls you can walk right up to.** In Quest tour → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
-- **Type which way your entrance faces.** Under Entities, **Visitors face** takes a number of degrees, also where you stand on the entrance and can't see its ring.
-- **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
 - **Entities shows you your world.** Standing on an entrance, you no longer look out through its yellow figure.
+- **The entrance's number is called Visitors face,** so it says whose direction it is.
 - **The Studio in a headset says whether your model is kept,** and its handles no longer cover the menu.
 - **Studio in a headset takes fewer presses.** Finish and Shape open all their choices at once. The model's name, whether it is kept and the rows that save it stand first.
-- **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 - **Getting ready for worlds that save by themselves.** This Forge can open a world whose newest version is in a folder of its own in your files. Nothing is saved there yet, and nothing asks you about it. A page of the Forge that was opened before this one can't see such a version, so this comes first.
   - A world that is only there shows in My Worlds like any other, and says **In your account**.
   - What you drew on this device since goes on top of it. Where two devices went different ways, both are kept and you choose, as before.
@@ -20,6 +14,13 @@
 
 ## 28 December 2026
 
+- **A calmer editor.** Choose something and a small toolbar beside the axes switches between **Move**, **Scale** and **Rotate** (M, S and R on the keyboard, and the arrow keys nudge). The buttons that stepped a move, a turn or a size are gone from every menu, in the headset too. Wall, Room, Floor and Path each have one short panel. Exact size, material and drawing aids wait in dropdowns. The tools at the left stand in one column with groups that fold, and **Particles** has its own place there.
+- **Type an exact value.** Every slider has its number beside its name, and you can type into it. In a headset the box marked 123 opens the number keys. The arrows at both ends of the sliders are gone.
+- **World or Studio.** A switch in the top bar says which one you work in. The world's name and whether it is saved stand beside it in small print. They ask for you only when something went wrong.
+- **Walls you can walk right up to.** In Quest tour → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
+- **Type which way your entrance faces.** Under Entities, **Facing** takes a number of degrees, also where you stand on the entrance and can't see its ring.
+- **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
+- **Rain looks wet.** Puddles are dark and mirror the sky and the lamps near them, drops land at random, and water runs only down smooth things. Some worlds had no puddles at all; now they do.
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
 - **Rain that knows about roofs.** In a world with rain the ground gets wet and shows rings where drops land. It stays dry under a roof, and from indoors you see the rain through the windows.

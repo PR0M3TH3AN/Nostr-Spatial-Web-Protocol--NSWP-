@@ -3150,3 +3150,18 @@ In BitBrowser: save first, then reload the Forge. Tried on a computer only.
 4. Leave and come back. Is everything where you put it?
 
 **Say:** whether a handle was hard to grab, and whether it felt slower than before.
+
+## 174. How fast the guard room runs: wall depth and evening light (eight minutes; live since 2026-12-28, 11:26)
+
+In BitBrowser. If the Forge is already open, save and reload it first.
+
+1. Menu → **My Worlds** → **Quest tour** (far down, just above **Performance tests**).
+2. Under **Rooms**, press **Guard quarters**.
+3. In the room: menu → **Travel** → **Close-up detail** (last row). The wall over the desk breaks open to the bricks.
+4. Stand an arm's length from the broken bricks and look at them. In **Travel**, press **Time each part · about 2 minutes** (now the last row).
+   Keep still, with your face to the wall, until it says **Done**.
+5. Open **Travel** and take a picture of the lines under **Close-up detail**.
+6. In **Travel**, press **Evening atmosphere**, step back until you see the desk and the window together, and press
+   **Time each effect · about 2 minutes**. Keep still until **Done**, then take a picture of those lines too.
+
+**Say:** whether the broken wall has real depth when you move your head, and whether anything stuttered or flickered.
