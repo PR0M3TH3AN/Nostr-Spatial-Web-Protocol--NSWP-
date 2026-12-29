@@ -299,7 +299,7 @@ async function sweep(world, view) {
         // before the eyes, on its You tab.
         await ev(() => { const c = window.__xr.controllers.left; c.position.set(-0.25, 0.9, -0.2); c.quaternion.set(0, 0, 0, 1); window.__xr.quaternion.set(0, 0, 0, 1); });
         await until(async () => (await described()).buttons.length === 0, 5000);
-        await ev(() => window.__nswpTest.console.setOpen(true));
+        await ev(() => window.__nswpTest.console.setOpen(true, "here"));
         await page.waitForTimeout(900);
         await ev(() => window.__nswpTest.console.pressLabelled("You"));
         await page.waitForTimeout(1200);

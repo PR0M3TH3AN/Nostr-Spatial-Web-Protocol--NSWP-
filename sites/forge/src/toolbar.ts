@@ -20,6 +20,7 @@ import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
 import {inspector as makeInspector} from "./inspector.js";
 import { terrainPanel } from "./terrain-panel.js";
 import { buildingBar } from "./building-bar.js";
+import { particlePanel } from "./particle-panel.js";
 import { worldPanel } from "./world-panel.js";
 import { whole } from "./day-names.js";
 import { keptBar, keptStyle } from "./kept-bar.js";
@@ -63,6 +64,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   f.openWorlds=()=>{sheet.dismiss();terrain?.dismiss();worlds.open();};
   f.closeWorlds = worlds.dismiss;
   f.worldsShown = () => worlds.shown;
+  const particles = f.particles && particlePanel(f.particles,f);
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
@@ -552,13 +554,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (f.studioShell) sheet.dismiss(); else queueMicrotask(() => sheet.open());
   }, () => f.panel === "studio");
   studio.title = "Work on a model";
-  const particles = button("Particles", () => {
+  const effects = button("Particles", () => {
     if (f.openParticles) { sheet.dismiss(); return f.openParticles(); }
     f.panel = "entities";
     c.run("fg-fx");
     sheet.open(true);
-  }, () => f.blockout.tool === "effect");
-  particles.title = "Fire, smoke and other particle effects";
+  }, () => !!f.particles?.shown || f.blockout.tool === "effect");
+  effects.title = "Fire, smoke and other particle effects";
   const kits = button("Kits", () => {
     c.run("fg-tab-kits");
     sheet.open();
@@ -741,6 +743,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();
+    particles?.update();
     // Its place is the inspector's, so whichever was opened last has it.
     const layering = !!terrain?.update(covered || greeting || browsing || f.exploring || f.inXR || inspecting || !!f.bench?.active || !!f.fullPanel);
     const hidden = covered || greeting || ((browsing || inspecting || layering || !!f.fullPanel) && !wide.matches);
@@ -749,7 +752,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       host.toggleAttribute("data-expanded",expanded);
       dirty = true;
     }
-    const panel = !wide.matches && (browsing || inspecting || layering);
+    const panel = !wide.matches && (browsing || inspecting || layering || !!f.fullPanel);
     if (notes?.hasAttribute("data-forge-panel") !== panel) (notes ??= document.querySelector("nswp-hud"))?.toggleAttribute("data-forge-panel", panel);
     const showAxes = !expanded && !f.bench?.active && f.showScale && f.view.active && !f.playing && !kit.crossingActive?.() &&
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
@@ -843,7 +846,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    world.hidden = studio.hidden = particles.hidden = !wide.matches;
+    world.hidden = studio.hidden = !wide.matches;
+    effects.hidden = !wide.matches && !f.particles;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
     direction.hidden = !f.shapingGround;
@@ -927,7 +931,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "floor" || tool === "wall" ? "Drag on a surface. Release to build." :
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
-      f.displays.interactive && !f.playing ? touch?"Explore to test switches · Tap to use":"Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move · Pinch to zoom · Twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":touch?"Drag to look · Tap to select":"Drag to look. WASD to walk.");
+      f.displays.interactive && !f.playing ? touch?"Explore to test switches · Tap to use":"Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move · Pinch to zoom · Twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":touch?"Drag to look · Tap to select":f.brisk?"Drag to look · WASD to walk · Shift to sprint · Ctrl or C to crouch · Hold right mouse or Z to look closer":"Drag to look. WASD to walk.");
     const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?(isSlot(b.seed)?treeName(b.seed,b.selectedPlant?.form??b.state.paint?.garden?.[b.seed]):b.seed)+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;

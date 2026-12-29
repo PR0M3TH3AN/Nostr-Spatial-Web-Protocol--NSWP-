@@ -10,6 +10,7 @@ import { EXACT_ROW, isExactRow } from "./slider-steps.js";
 import { railGroups, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { toolIcons, toolNames } from "./transform-toolbar.js";
 import { transformTools } from "./transform-handles.js";
+import { particlePages } from "./particle-tool.js";
 import type { Forge } from "./forge.js";
 
 export type ArmTool = keyof typeof toolPaths;
@@ -31,6 +32,7 @@ const pageNames: Record<string, string> = {
   "terrain-materials": "Terrain materials",
   paint: "Paint",
   plants: "Plant",
+  ...Object.fromEntries(particlePages.map(p => [p.key, p.label])),
 };
 const tools: Record<string, string> = { effect:"Effects",spawn: "Entities", zone: "Volumes", sign: "Signs", add: "Raise" };
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

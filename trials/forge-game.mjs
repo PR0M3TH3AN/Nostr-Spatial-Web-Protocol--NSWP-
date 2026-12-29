@@ -376,7 +376,7 @@ async function pictures(dist,out,device,baseOnly) {
     await frames(5);
     const mismatch=await shot("back");
     // Show the line in the actual inspector, then follow it and leave it.
-    if(xr)await page.evaluate(()=>window.__nswpTest.controls.signal("show:world-settings"));
+    if(xr)await page.evaluate(()=>{window.__nswpTest.console.setOpen(true,"here");window.__nswpTest.controls.signal("show:world-settings");});
     else await dock.locator('[data-tool="Settings"]').click();
     const button=id=>page.getByLabel("Forge inspector",{exact:true}).locator('[data-id="fg-access-layers-'+id+'"]');
     if(xr){

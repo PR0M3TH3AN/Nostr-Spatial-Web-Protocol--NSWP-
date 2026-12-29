@@ -444,6 +444,9 @@ export class Planting {
     if (this.lifted.size) this.last.x = Infinity;
     else if (this.selectDetail()) this.draw(true);
   }
+  /** How many times closer the visitor looks (nswp-sdk, brisk.ts): what is in the narrow view counts as that much nearer. */
+  closer = 1;
+  private lookedCloser = 1;
   viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0,camera?:T.Camera|null) {
     this.fadeClock.value+=dt;
     if (!this.instances.length && !this.grassTrial?.sample && !this.going.length && !this.shading) return;
@@ -476,7 +479,8 @@ export class Planting {
       viewCentre(camera,undefined,this.forward);
       this.forward.transformDirection(this.inverse.copy(this.group.matrixWorld).invert());
     }else this.forward.set(0,0,0);
-    const turned=this.forward.distanceToSquared(this.facing)>.025;
+    const turned=this.forward.distanceToSquared(this.facing)>(this.closer>1?.003:.025) || this.closer!==this.lookedCloser;
+    this.lookedCloser=this.closer;
     const movement=this.head.distanceToSquared(this.last);
     if(!turned && this.viewed && movement<.04 && !this.fading.size && !arrived)return;
     const moved=grown || turned || !this.viewed || movement>=.04;
@@ -517,11 +521,12 @@ export class Planting {
       const half=custom?2.5*tall*m[5]*(p.form?.height??100)/100:2.5*tall*p.size;
       const dx=m[12]-this.head.x,dy=m[13]+half-this.head.y,dz=m[14]-this.head.z;
       const range=Math.sqrt(dx*dx+dy*dy+dz*dz);
-      if(range<radius*tall*p.size)miniature=false;
       const along=dx*this.forward.x+dy*this.forward.y+dz*this.forward.z;
+      const seen=this.closer>1 && along>range*.93 ? 1/this.closer : 1;
+      if(range*seen<radius*tall*p.size)miniature=false;
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
-      p.distance=(away?1000:0)+range/(tall*p.size)*(p.detail===2?.86:1);
+      p.distance=(away?1000:0)+range*seen/(tall*p.size)*(p.detail===2?.86:1);
       const near=p.distance<(p.kind==="oak"?oakNear:treeNear);
       const mid=custom && this.extended && p.distance<treeNear*(p.detail===1?2.45:2.15);
       const close=!this.simple && (near || mid);

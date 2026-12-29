@@ -201,7 +201,7 @@ async function profile(mode) {
         await page.evaluate(() => {
           window.__xr.position.set(0, 1.6, 0);
           for (const c of Object.values(window.__xr.controllers)) c.position.y = .6;
-          window.__nswpTest.console.setOpen(true);
+          window.__nswpTest.console.setOpen(true, "here");
         });
         await page.waitForFunction(() => ["sheet", "bar"].every(n => window.__nswpTest.console.group.getObjectByName(n)?.visible));
         await page.evaluate(() => window.__nswpTest.console.setOpen(false));

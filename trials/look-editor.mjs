@@ -234,7 +234,7 @@ try {
       return false;
     };
     await ev(() => { for (const side of ["left", "right"]) window.__xr.controllers[side].position.y = 0.6; });
-    await ev(() => window.__nswpTest.console.setOpen(true));
+    await ev(() => window.__nswpTest.console.setOpen(true, "here"));
     await until(() => ev(() => window.__nswpTest.console.open), 8000);
     await page.waitForTimeout(700);
     check(`${where}: nothing stands beside the menu while another tab is up`, (await info()).beside.standing === false, (await info()).beside);
