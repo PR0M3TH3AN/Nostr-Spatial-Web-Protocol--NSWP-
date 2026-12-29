@@ -1,5 +1,5 @@
-// Local --water-ripples --water-mirror build. Mirror supplies the test world.
-// node trials/forge-ripples.mjs <dist> <out> desk|headset
+// Local --water-ripples --water-mirror build. Add --bed-light for bed. Mirror supplies the test world.
+// node trials/forge-ripples.mjs <dist> <out> desk|headset [bed]
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import {join,resolve} from "node:path";
@@ -7,15 +7,28 @@ import {chromium} from "playwright-core";
 import {SEALED,GRAPHICS} from "./lib.mjs";
 import {headset,origin,serveForge} from "./forge-seat-page.mjs";
 
-const [site,out,device]=process.argv.slice(2),xr=device==="headset";
+const [site,out,device,part]=process.argv.slice(2),xr=device==="headset",bed=part==="bed";
+assert(!part||bed,"Optional part is bed");
 assert(site&&out&&(xr||device==="desk"),"Expected <dist> <out> desk|headset");
 await mkdir(out,{recursive:true});
 const start=Date.now(),results={device,shots:[],cost:[],checks:[],errors:[]};
 
-function install(){
+function install(bed){
   const f=window.__forge.theForge(),t=window.__nswpTest,r=f.renderer,b=f.blockout;
   const w=b.water.ripples,scene=f.kit.scene;
   if(!w||!f.surroundings?.plane||b.state.blocks[0]?.tint!==0xff160b)throw Error("Build with --water-ripples --water-mirror");
+  const net=b.water.bedLight;
+  if(bed&&!net)throw Error("Include --bed-light for bed pictures");
+  let lit=true,phase=1;
+  if(bed){
+    // Hold the same wave and sun for each pair, with normal frame updates.
+    const roll=b.water.roll.bind(b.water),update=net.frame.bind(net);
+    b.water.roll=()=>{b.water.time.value=phase;roll(phase);};
+    net.frame=(world,eye)=>{
+      update(world,eye);
+      if(!lit)net.uniforms.bedSun.value.w=0;
+    };
+  }
   const after=scene.onAfterRender,waiters=[];
   scene.onAfterRender=function(renderer,s,c,...rest){
     after.call(this,renderer,s,c,...rest);
@@ -151,8 +164,9 @@ function install(){
     try{
       for(let i=-4;i<32;i++){
         const on=[false,true,true,false][(i+4)%4];
-        quiet=!on;
-        if(on){
+        quiet=bed||!on;
+        if(bed)lit=on;
+        if(!bed&&on){
           // Wake before a new sequence. The preceding quiet frame has
           // discarded the contact cache, just as reduced motion does.
           if(!w.enabled)await advance(1);
@@ -160,23 +174,92 @@ function install(){
         }
         row={on,parts:[]};
         await advance(1);
+        if(bed&&on!==(net.uniforms.bedSun.value.w>0))throw Error("Sunlight comparison did not switch");
         if(i>=0)rows.push(row);
         row=null;read();
       }
       for(let i=0;i<12&&pending.length;i++){await frame();read();}
     }finally{
-      quiet=false;r.renderBufferDirect=direct;
+      lit=true;quiet=false;r.renderBufferDirect=direct;
       for(const {q} of pending)gl.deleteQuery(q);
     }
     return {rows,disjoint,extension:!!ext};
   };
-  window.pond={w,stand,advance,wade,dip,untilStill,weather,compare,frame,
+  const sky=async(minutes,clouds=0)=>{
+    const s=structuredClone(b.state);
+    s.atmosphere={...s.atmosphere,minutes,clouds,speed:0};
+    s.paint.waterFX.clarity=89;
+    s.paint.waterFX.current={height:0,size:5,speed:85,noise:30,foam:0};
+    await f.change(s);
+    await b.atmosphere.setCloudShadows(clouds>0);
+    await settle();
+  };
+  const sun=async(on,time=1)=>{
+    lit=on;phase=time;await frame();await frame();
+    return net.uniforms.bedSun.value.w;
+  };
+  // At a single cloud cover and sun angle, put the same reach in
+  // a bright gap and under a cloud. Only advance the sky's own drift.
+  const cloud=async dark=>{
+    const air=b.atmosphere,drift=air.uniforms.drift.value;
+    const point=f.localEye.clone().set(14.5,3.89,16);
+    let best=dark?Infinity:-Infinity,x=0,z=0;
+    for(let i=0;i<12;i++)for(let j=0;j<12;j++){
+      drift.set(i/12,j/12);
+      air.updateClouds();
+      const power=air.sunPowerAt(point);
+      if(dark?power<best:power>best){best=power;x=i/12;z=j/12;}
+    }
+    drift.set(x,z);
+    await frame();await frame();
+    return {x,z,incoming:air.sunPowerAt(point)/air.sunBeforeClouds,light:net.uniforms.bedSun.value.w};
+  };
+  const walkBack=async()=>{
+    const before=w.status.pulses;
+    for(let i=1;i<=12;i++){
+      t.teleport(14.5,17+i*.08);
+      await advance(3);
+    }
+    await advance(8);
+    return w.status.pulses-before;
+  };
+  // As in the mirror trial, measure coverage from rays through the real
+  // cameras. The lake's level is 3.96 m. Never sample screen colors.
+  const halfLake=async()=>{
+    const g=f.group;
+    function coverage(camera){
+      const eye=g.worldToLocal(camera.getWorldPosition(f.localEye.clone())),q=eye.clone();
+      let wet=0;
+      for(let j=0;j<24;j++)for(let i=0;i<32;i++){
+        q.set((i+.5)/16-1,(j+.5)/12-1,.5).unproject(camera);
+        g.worldToLocal(q).sub(eye);
+        if(q.y>=0)continue;
+        q.multiplyScalar((3.96-eye.y)/q.y).add(eye);
+        if(Math.hypot(q.x+15.3,q.z+16)>13.5)continue;
+        const x=Math.round(q.x*1000),z=Math.round(q.z*1000);
+        if(b.water.waterLevel(x,z)>b.soil(x,z))wet++;
+      }
+      return wet/768;
+    }
+    let lo=-8,hi=30,samples=[];
+    for(let i=0;i<6;i++){
+      const pitch=(lo+hi)/2;
+      await stand(-15.3,-11,3.5,-pitch);
+      samples=(f.inXR?r.xr.getCamera().cameras:[f.camera]).map(coverage);
+      const fraction=samples.reduce((a,b)=>a+b)/samples.length;
+      if(Math.abs(fraction-.5)<.025)break;
+      if(fraction<.5)lo=pitch;else hi=pitch;
+    }
+    return samples;
+  };
+  window.pond={w,stand,halfLake,advance,wade,dip,untilStill,weather,compare,frame,sky,sun,cloud,walkBack,
     still:async()=>{quiet=true;await advance(1);quiet=false;await advance(1);},
-    status:()=>({...w.status,eye:f.localEye.toArray(),plane:f.surroundings.plane.status})};
+    status:()=>({...w.status,...(bed?{sun:net.uniforms.bedSun.value.toArray(),shade:net.uniforms.bedShade.value.toArray(),
+      boxes:net.uniforms.bedCover.value.toArray(),phase}:{}),eye:f.localEye.toArray(),plane:f.surroundings.plane.status})};
 }
 
 function stats({rows,disjoint,extension}){
-  const complete=rows.every(({on,parts})=>parts.filter(p=>p.eye<0).length===+on&&
+  const complete=rows.every(({on,parts})=>parts.filter(p=>p.eye<0).length===(bed?0:+on)&&
     new Set(parts.filter(p=>p.eye>=0).map(p=>p.eye)).size===(xr?2:1));
   const gpu=complete&&extension&&!disjoint&&rows.every(row=>row.parts.every(p=>Number.isFinite(p.gpu)));
   const delta=key=>{
@@ -191,7 +274,7 @@ function stats({rows,disjoint,extension}){
 const browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
 const watchdog=setTimeout(()=>void browser.close(),195000);
 try{
-  for(const width of xr?[8,16]:[16]){
+  for(const width of xr?(bed?[8]:[8,16]):[16]){
     const ctx=await browser.newContext({serviceWorkers:"block",viewport:{width:xr?1600:1280,height:900}});
     await ctx.routeWebSocket(/^wss?:\/\//,ws=>ws.close());
     if(xr)await headset(ctx);
@@ -225,8 +308,49 @@ try{
       if(f.view.active)f.toggleView();
     });
     await page.waitForFunction(()=>{const f=window.__forge.theForge();return !f.view.active&&!f.settling&&!f.transitioning;});
-    await ev(install);
+    await ev(install,bed);
     await ev(()=>window.pond.weather(0));
+    if(bed){
+      const sun=(on,phase)=>ev(([on,time])=>window.pond.sun(on,time),[on,phase]);
+      await ev(async()=>{const p=window.pond;await p.sky(720);await p.stand(14.5,17,3.52,-55);await p.still();});
+      check("dark control",await sun(false,1)===0);
+      await shot("bed-stream-off");
+      check("direct sun",await sun(true,1)>0);
+      await shot("bed-stream-on");
+      await sun(true,1.65);
+      await shot("bed-stream-later");
+      check("foot contacted water",await ev(()=>window.pond.walkBack())>0);
+      await shot("bed-foot");
+      await ev(()=>window.pond.still());
+      await shot("bed-foot-still");
+      await ev(()=>window.pond.sky(720,40));
+      const gap=await ev(()=>window.pond.cloud(false));
+      await shot("bed-cloud-gap");
+      const shade=await ev(()=>window.pond.cloud(true));
+      results.cloud={gap,shade};
+      check("cloud shade",gap.light>0&&shade.light===0&&shade.incoming<gap.incoming);
+      await shot("bed-cloud-shade");
+      await ev(async()=>{const p=window.pond;await p.sky(720);await p.stand(14.5,13.95,3.02,-58);await p.still();});
+      await shot("bed-bridge");
+      check("bridge above water",await ev(()=>{
+        const {boxes}=window.pond.status();
+        return [0,4,8,12].some(k=>boxes[k]<14.5&&boxes[k+2]>14.5&&boxes[k+1]<13.5&&boxes[k+3]>13.5);
+      }));
+      await ev(async()=>{const p=window.pond;await p.stand(-14,16,3.5,-48);await p.still();});
+      await shot("bed-pond");
+      const coverage=await ev(()=>window.pond.halfLake());
+      check("half-view lake",coverage.every(v=>Math.abs(v-.5)<.06));
+      await ev(()=>window.pond.still());
+      await shot("bed-lake-cost");
+      const time=stats(await ev(()=>window.pond.compare()));
+      results.cost.push({width,coverage,...time});
+      check("both eyes without simulation draws",time.complete);
+      await ev(()=>window.pond.sky(0));
+      check("no moonlight",await sun(true,1)===0);
+      await shot("bed-night");
+      await ctx.close();
+      continue;
+    }
     const first=await ev(()=>window.pond.stand(-14,17));
     check("requested grid",first.grid?.span===width&&first.grid?.side===(xr?128:256));
     await ev(()=>window.pond.still());
@@ -273,5 +397,5 @@ try{
 }finally{
   clearTimeout(watchdog);
   await browser.close();
-  await writeFile(join(out,device+"-ripples.json"),JSON.stringify({...results,ms:Date.now()-start},null,2)+"\n");
+  await writeFile(join(out,device+(bed?"-bed-light.json":"-ripples.json")),JSON.stringify({...results,ms:Date.now()-start},null,2)+"\n");
 }

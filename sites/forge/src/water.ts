@@ -1,3 +1,4 @@
+import {BedLight,bedLightBuild,bedLightPars,bedLightApply} from "./bed-light.js";
 import {Ripples} from "./ripples.js";
 import {rippleBuild,ripplePars} from "./ripple-shader.js";
 import {rainRingsGLSL} from "./rain-film.js";
@@ -26,6 +27,7 @@ import { waterMirrorLight, waterMirrorPars } from "./mirror-light.js";
 import { weatherTile } from "./weathering.js";
 
 export class Water {
+  readonly bedLight=bedLightBuild?new BedLight():undefined;
   readonly ripples=rippleBuild?new Ripples(this):undefined;
   readonly coast:Coast;
   readonly spray:Spray;
@@ -144,6 +146,7 @@ export class Water {
         depthColor: { value: this.world.deep },
         grain: { value: weatherTile() },
         ...this.ripples?.uniforms,
+        ...this.bedLight?.uniforms,
       },
       vertexShader: `
       attribute vec4 current;
@@ -244,7 +247,7 @@ export class Water {
       uniform vec3 waterColor,depthColor,optics;
       #endif
       uniform vec4 basin,stream,surface,sunlight;
-      uniform vec2 froth;${waterMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}
+      uniform vec2 froth;${waterMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}${bedLightPars}
       #ifdef SEA
       ${reachGLSL}
       #endif
@@ -385,7 +388,7 @@ export class Water {
           foam=max(foam,smoothstep(.12,.91,landing+.56*(bubbles-.5))*(.52+.48*streak));
         }
         ${rippleBuild?"foam=max(foam,rings.z);":""}foam=clamp(foam,0.,1.);
-        c=mix(c,vec3(.91,.99,1.)*light,foam);
+        ${bedLightApply(rippleBuild)}c=mix(c,vec3(.91,.99,1.)*light,foam);
         if(submerged)c=mix(c,depthColor*light,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);

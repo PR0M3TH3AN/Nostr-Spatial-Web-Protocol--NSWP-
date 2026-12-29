@@ -108,7 +108,7 @@ const common = {
   // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
   // walls, glass, metal and puddles are only in a build with --thing-mirrors.
   define: { __forgeLayers: JSON.stringify(layers), __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")),
-    __waterRipples: JSON.stringify(process.argv.includes("--water-ripples")), __thingMirrors: JSON.stringify(process.argv.includes("--thing-mirrors")) },
+    __bedLight: JSON.stringify(process.argv.includes("--bed-light")), __waterRipples: JSON.stringify(process.argv.includes("--water-ripples")), __thingMirrors: JSON.stringify(process.argv.includes("--thing-mirrors")) },
   bundle: true,
   format: "esm",
   target: "es2022",
