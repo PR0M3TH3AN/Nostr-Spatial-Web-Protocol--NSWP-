@@ -54,6 +54,8 @@ if (tour) {
   cpSync(join(dir,"places"),join(out,"places"),{recursive:true});
 }
 const shelfIndex = trialFittings ? (await import("./store-pictures.mjs")).shelfPictures(out) : {};
+// The Library's models: a picture of each. The furniture comes only once every Forge that is out reads format 35 (src/library-models.ts).
+const libraryShelf = process.argv.includes("--library") ? (await import("./store-pictures.mjs")).libraryShelf(out, process.argv.includes("--library-furniture")) : [];
 // Same-origin, content-addressed benchmark. Build once, load only on demand.
 // Bundle the pure recipe path so the standard node build needs no TS loader.
 const benchmark=await build({stdin:{resolveDir:dir,contents:
@@ -106,7 +108,7 @@ if (!preview && process.argv.includes("--with-runner")) {
 const layers = process.argv.includes("--layers");
 const common = {
   define: { __forgeLayers: JSON.stringify(layers),
-    __forgeLibrary: JSON.stringify(process.argv.includes("--library")),
+    __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")) },
   bundle: true,
   format: "esm",

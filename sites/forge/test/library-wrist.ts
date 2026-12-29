@@ -14,6 +14,7 @@ export function wrist(){
   class Canvas {width=1;height=1;style={};dataset={};getContext(){return pen;}}
   vi.stubGlobal("HTMLCanvasElement",Canvas);
   vi.stubGlobal("Path2D",class {});
+  vi.stubGlobal("Image",class {});
   vi.stubGlobal("Worker",class { postMessage(){} terminate(){} });
   vi.stubGlobal("document",nothing({baseURI:"https://forge.test/",createElement:()=>nothing(new Canvas()),querySelector:()=>null}));
   vi.stubGlobal("localStorage",memory().store);

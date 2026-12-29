@@ -6,7 +6,9 @@ import { desktop } from "./panel-layout.js";
 import { portraits } from "./plant-pictures.js";
 import { bursts } from "./fx-data.js";
 import { samples } from "./library-art.js";
-import { Browse, catalog, sections, type Card } from "./library-list.js";
+import { ModelInHand } from "./model-in-hand.js";
+import { noRoom } from "./library-models.js";
+import { Browse, catalog, plantGroups, sections, type Card } from "./library-list.js";
 import { showDestination } from "./library-switch.js";
 import { desktopLibrary, wristLibrary } from "./library-views.js";
 
@@ -20,6 +22,8 @@ export class Library {
   private desktop?: ReturnType<typeof desktopLibrary>;
   private plants = portraits(()=>{if(this.active && this.f.inXR)this.refresh();});
   private sample?: ReturnType<typeof samples>;
+  private photos = new Map<string,HTMLCanvasElement>();
+  private hand: ModelInHand;
   private finish?: Card;
   get painting(){return !!this.finish;}
   private choosing = false;
@@ -33,6 +37,7 @@ export class Library {
   constructor(private f:Forge, private kit:WorldKit, rows:UiAction[], private hasSurface:()=>boolean, private picker?:ReturnType<typeof treeTools>,
     private visit?:()=>void) {
     this.byId=new Map(rows.map(r=>[r.id,r]));
+    this.hand=new ModelInHand(f);
   }
   private save(){try{localStorage.setItem(key,JSON.stringify(this.browse));}catch{/* Still remember within this visit. */}}
   private refresh(){this.revision++;this.kit.controls.add();}
@@ -42,8 +47,10 @@ export class Library {
     this.desktop?.paint();
     this.refresh();
   }
-  filter(section:string,query=""){
-    this.browse.select(section,query);
+  /** Only where there are more plants than a page or two. */
+  get grouped(){return !!this.picker&&this.browse.section==="Plants"&&!this.browse.query.trim();}
+  filter(section:string,query="",group="All"){
+    this.browse.select(section,query,group);
     this.list();
   }
   move(step:number){
@@ -54,9 +61,26 @@ export class Library {
     this.list();
   }
   picture(c:Card,slot:number){
+    if(c.piece)return this.photo(c.piece.picture);
     if(c.plant)return this.plants.picture([[c.plant,1]],false,0,String(slot));
     if(c.section==="Materials")return this.byId.get(c.action)?.picture?.()??null;
     return this.sample?.(c)??null;
+  }
+  /** A piece of ours, as the build drew it. */
+  private photo(name:string){
+    let canvas=this.photos.get(name);
+    if(canvas)return canvas;
+    canvas=document.createElement("canvas");
+    canvas.width=320;canvas.height=240;
+    canvas.dataset.loaded="false";
+    this.photos.set(name,canvas);
+    const image=new Image(),at=canvas;
+    const done=()=>{at.dataset.loaded="true";if(this.active&&this.f.inXR)this.refresh();};
+    image.onload=()=>{at.getContext("2d")!.drawImage(image,0,0,320,240);done();};
+    // Asked for again the next time the Library opens. The name stands under it either way.
+    image.onerror=()=>{this.photos.delete(name);done();};
+    image.src=new URL("./shelf/"+name+".png",document.baseURI).href;
+    return canvas;
   }
   open(){
     const f=this.f;
@@ -122,7 +146,16 @@ export class Library {
     const previous=f.panel;
     this.choosing=true;
     try {
-      if(c.section==="Materials"){
+      if(c.piece){
+        const model=await c.piece.load();
+        if(!this.active)return;
+        const full=noRoom(b.state.models,model);
+        if(full)return f.refuse(full);
+        // Taking it in hand puts every other tool away, and this panel with it.
+        if(!this.hand.take(model,c.piece.scale,true))return;
+        this.kit.controls.say(c.title+" · "+(f.inXR?"The trigger puts it down. Clear puts it away.":
+          matchMedia("(pointer:coarse)").matches?"Tap to put it down. Done puts it away.":"Click to put it down. R turns it, Escape puts it away."));
+      } else if(c.section==="Materials"){
         f.panel="build";
         if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){
           if(!await this.run(c.action) || !this.active)return;
@@ -160,7 +193,7 @@ export class Library {
       if(f.inXR){
         f.wrist.open(sky?"sky":c.plant?"plants":undefined);
         if(!sky)this.kit.controls.signal("hide:forge");
-      }else if(!this.finish && (sky || matchMedia(desktop).matches))f.openInspector?.(sky?"Sky":undefined,!sky);
+      }else if(!this.finish && !c.piece && (sky || matchMedia(desktop).matches))f.openInspector?.(sky?"Sky":undefined,!sky);
     }catch(e){f.refuse((e as Error).message);}
     finally{
       if(this.active)f.panel=previous;
@@ -179,7 +212,8 @@ export class Library {
       {...row("search","Search the Library",v=>this.filter(this.browse.section,v??"")),kind:"field",holds:()=>this.browse.query,does:"Search"},
       row("clear","Clear search",()=>this.filter(this.browse.section),()=>!this.browse.query),
       ...["All",...sections].map((s,i)=>row("section-"+i,s,()=>this.filter(s))),
-      row("previous","Previous",()=>this.move(-1),()=>!this.browse.offset),
+      ...plantGroups.map((g,i)=>row("group-"+i,g==="All"?"All plants":g,()=>this.filter("Plants","",g),()=>!this.grouped)),
+      row("previous","Back",()=>this.move(-1),()=>!this.browse.offset),
       row("next","Next",()=>this.move(1),()=>this.browse.offset+this.size>=this.page.total),
       ...Array.from({length:12},(_,i)=>row("card-"+i,()=>this.visible[i]?.title??"",()=>{
         const c=this.visible[i];if(c)return this.choose(c);

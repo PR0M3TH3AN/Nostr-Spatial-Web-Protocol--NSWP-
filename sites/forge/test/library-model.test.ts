@@ -1,0 +1,63 @@
+import { afterEach, expect, it, vi } from "vitest";
+import * as T from "three";
+vi.hoisted(()=>{ vi.stubGlobal("__forgeLibrary",true); vi.stubGlobal("__roomFittings",false); });
+import { Forge } from "../src/forge.js";
+import { Library } from "../src/library-panel.js";
+import { assetId } from "../src/studio-assets.js";
+import { normalize } from "../src/voxel/recipe.js";
+import { opening } from "../src/opening.js";
+import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
+import type { WorldKit } from "../../shared/world.js";
+import { memory } from "./device-memory.js";
+
+class FlatGround {
+  onmessage!: (event:{data:MeshAnswer})=>void;
+  postMessage({job,keys}:MeshJob){
+    for(const key of keys??[]) queueMicrotask(()=>this.onmessage({data:{job,key,fieldMs:0,meshMs:0,digest:null,mesh:null}}));
+  }
+}
+afterEach(()=>vi.unstubAllGlobals());
+
+it("takes a table in hand with one press, puts it down with a second and away with one Undo, on foot",async()=>{
+  vi.stubGlobal("Worker",FlatGround);
+  vi.stubGlobal("document",{baseURI:"https://forge.test/",createElement:()=>({dataset:{},getContext:()=>new Proxy({},{get:()=>()=>({addColorStop(){}}),set:()=>true})})});
+  vi.stubGlobal("Image",class {});
+  vi.stubGlobal("matchMedia",()=>({matches:false}));
+  vi.stubGlobal("localStorage",memory().store);
+  const say=vi.fn();
+  const kit={scene:new T.Scene(),head:new T.Vector3(),editView:(fn:()=>void)=>fn(),sign:()=>new T.Sprite(),
+    controls:{say,add:vi.fn(),signal:vi.fn(),means:()=>({done(){}})},sound(){},note(){}} as unknown as WorldKit;
+  const f=new Forge(kit,normalize({seed:7,terrain:{heightMm:0}}));
+  await f.build();
+  const before=f.root;
+  expect(f.view.active).toBe(false);
+  Object.defineProperty(f,"inXR",{configurable:true,get:()=>true});
+  const l=f.library=new Library(f,kit,[],()=>false);
+  l.open();
+  l.filter("Models");
+  const card=l.page.items.find(c=>c.title==="Trestle table")!;
+  await l.choose(card);
+  expect(l.active).toBe(false);
+  expect(f.modelInHand!.held).toBe(true);
+  expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/^Trestle table · The trigger puts it down/));
+  expect(f.root).toBe(before);
+  // Its front looks at whoever holds it, and it is drawn as large as it will stand.
+  const brush=new T.Mesh(new T.SphereGeometry(),new T.MeshBasicMaterial());
+  brush.scale.setScalar(.12);
+  Object.defineProperty(f,"editorCamera",{configurable:true,get:()=>Object.assign(new T.PerspectiveCamera(),{getWorldPosition:(v:T.Vector3)=>v.set(5,1.6,.4)})});
+  f.modelInHand!.aim(brush);
+  expect(f.placing!.yaw).toBe(90);
+  expect(brush.children[0]!.scale.x*brush.scale.x).toBeCloseTo(2.3);
+  const change=vi.spyOn(f,"change");
+  f.begin(new T.Vector3(1.25,0,-2),"mouse");
+  expect(change).toHaveBeenCalledOnce();
+  await change.mock.results[0]!.value;
+  f.setMode("off");
+  expect(f.modelInHand!.held).toBe(false);
+  expect(brush.children).toHaveLength(0);
+  const kept=(await opening(new URL("https://forge.test/?resume=1"))).recipe;
+  expect(kept.format??0).toBeLessThan(35);
+  expect(kept.studio!.models!.map(a=>[a.hash,a.poses])).toEqual([[assetId(card.piece!.load() as never),[{x:1250,y:0,z:-2000,yaw:90,scale:230}]]]);
+  await f.undo();
+  expect(f.root).toBe(before);
+});

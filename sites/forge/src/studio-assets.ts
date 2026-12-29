@@ -1,4 +1,4 @@
-import { furniture, readVersions, writeVersions } from "./studio-limits.js";
+import { furniture, onShelf, readVersions, writeVersions } from "./studio-limits.js";
 import { bodyBounds } from "./studio-bounds.js";
 export { bodyBounds } from "./studio-bounds.js";
 import {checkRegions,largeLimits} from "./regional-budget.js";
@@ -83,7 +83,7 @@ export function checkVersions(before: readonly string[], next: readonly Asset[])
 
 // Apply the editor's limits to another copy too, even on a hash hit.
 export function checkPlacement(model: Model) {
-  if (!furniture) readDraft(JSON.stringify(model));
+  if (!furniture && !onShelf.some(p => p.hash === assetId(model))) readDraft(JSON.stringify(model));
 }
 
 export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose) {

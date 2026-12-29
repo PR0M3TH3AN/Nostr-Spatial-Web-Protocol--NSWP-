@@ -285,6 +285,7 @@ export class Forge {
   library?: import("./library-panel.js").Library;
   visitLibraryExamples?: () => void;
   store?: import("./store-panel.js").Store;
+  modelInHand?: import("./model-in-hand.js").ModelInHand;
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
   studioShell=false;
@@ -454,8 +455,9 @@ export class Forge {
     if(this.terrainBatches.dirty)this.terrainBatches.rebuild(this.meshes,!!this.tiles);
   }
   placing?:{model:Model;yaw:number;scale:number;loose:boolean};
-  placeModel(model:Model,yaw:number,scale:number,loose=false){
-    if(!this.view.active||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
+  /** `onFoot`: also at a person's own size, where they stand. */
+  placeModel(model:Model,yaw:number,scale:number,loose=false,onFoot=false){
+    if(!(this.view.active||onFoot)||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
     this.setMode("off");
     this.placing={model,yaw,scale,loose};
     this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
@@ -5076,6 +5078,7 @@ export class Forge {
     this.elevation.close();
     this.library?.reset();
     this.store?.reset();
+    this.modelInHand?.drop();
     this.placing=undefined;
     this.closeStudio();
     this.cancel();
@@ -5632,8 +5635,8 @@ export class Forge {
       const target = e.composedPath()[0];
       if (this.kit.editorCovered?.() || e.defaultPrevented ||
           (target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea,input,select")))) return;
-      if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.store?.turn(e.shiftKey?-1:1)){
-        this.store.turn(0);
+      if(e.code==="KeyR" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && this.modelInHand?.turn(e.shiftKey?-1:1)){
+        this.modelInHand.turn(0);
         e.preventDefault();
         return;
       }
@@ -5706,7 +5709,7 @@ export class Forge {
       if(this.blockout.tool==="effect"&&this.fx.current.kind==="Paint"){this.brush.scale.setScalar(this.fx.current.w/2000);return;}
       if(this.placing){
         this.brush.scale.setScalar(Math.max(.12,.008/this.group.scale.x));
-        this.store?.aim(this.brush);
+        this.modelInHand?.aim(this.brush);
         return;
       }
       if(this.pen.enabled){
@@ -5859,8 +5862,9 @@ export class Forge {
     for (let slot = 0; slot < 2; slot++) {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
-      if(!palette && src?.handedness==="right" && this.store?.previewing)
-        this.store.turn(heardPad(this.renderer?.xr.getSession(), src as Parameters<typeof heardPad>[1])?.axes[2] ?? 0);
+      // On foot the stick turns the person, and what they hold turns with them.
+      if(!palette && src?.handedness==="right" && this.modelInHand?.held && this.view.active)
+        this.modelInHand.turn(heardPad(this.renderer?.xr.getSession(), src as Parameters<typeof heardPad>[1])?.axes[2] ?? 0);
       const held = !!down?.[0]?.pressed;
       // Writing a comment, A or X is held to say it.
       const lower = !!down?.[4]?.pressed, talk = lower && this.repeatSize[i] === 0 && lines[src?.handedness as "left" | "right"]?.lower?.does === "speak";
