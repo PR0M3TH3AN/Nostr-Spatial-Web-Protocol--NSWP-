@@ -18,6 +18,7 @@ import { begunBefore } from "./library.js";
 import type { Keeping } from "./kept-bar.js";
 import { GROUND_HERE, NOT_WRITTEN, SOMETHING_HERE } from "./standing.js";
 import { ELSEWHERE } from "./stream-state.js";
+import { DarkMoment } from "./dark-moment.js";
 import { chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
@@ -366,6 +367,7 @@ export class Forge {
       !!this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
   }
   updateEffects(dt:number){
+    this.dark.tick(dt);
     this.builder?.update(dt);
     this.guest?.update();
     this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
@@ -3442,7 +3444,7 @@ export class Forge {
       const looked=[this.displayed.revision,!!at&&this.inXR,...at?[Math.round(at.x/apart),Math.round(at.z/apart),...wait.map(s=>+atFeet(s,at))]:[],due.steps?this.held().length:0].join(" ");
       const now=performance.now(),still=due.still;
       if(!at||!still||Math.hypot(at.x-still.x,at.z-still.z)>0.05)due.still=at&&{x:at.x,z:at.z,at:now};
-      const dark=!!at&&this.inXR&&!!still&&due.still===still&&now-still.at>2000&&!!this.kit.editingBlocked?.()&&!!this.kit.comfort?.fade;
+      const dark=!!at&&this.inXR&&!!still&&due.still===still&&now-still.at>2000&&!!this.kit.editingBlocked?.();
       if(!dark&&looked===due.looked)return this.lookDue();
       due.looked=looked;
       if(dark||due.steps||this.mayCome(false))void this.bring(dark);else this.lookDue();
@@ -4292,6 +4294,7 @@ export class Forge {
     } else this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
     this.settles++;
   }
+  readonly dark = new DarkMoment();
   /** This ground came while their picture was dark. */
   private darkFor?: Recipe;
   /**
@@ -4300,13 +4303,13 @@ export class Forge {
    */
   private async darkens(r: Recipe): Promise<void> {
     const h = this.standing;
-    if (!h || !this.inXR || !this.built || !this.kit.editView) return;
+    if (!h || !this.inXR || !this.built) return;
     const to = this.footing(r, h.x, h.z, h.y + h.head, h.y + SLAB_STEP), buried = to === null && !this.eyeClear(r, h.x, h.y + h.head, h.z);
     if (!buried && !(this.othersWork && to !== null && Math.abs(to - h.y) > 0.1)) return;
     await new Promise<void>((go) => {
       // Taken off meanwhile, no picture comes, and it needn't be dark.
       const late = setTimeout(go, 1500);
-      this.kit.editView!(() => { clearTimeout(late); this.darkFor = r; go(); });
+      void this.dark.begin(this.kit.scene).then(() => { clearTimeout(late); this.darkFor = r; go(); });
     });
   }
 

@@ -41,7 +41,8 @@ class Workers {
 }
 const world = "c".repeat(24), YOU = { name: "You", kind: "person" } as const;
 beforeEach(() => { small.raw.clear(); large.raw.clear(); large.refuse = () => false; streamed.open = true; });
-afterEach(() => { vi.restoreAllMocks(); streamed.open = false; });
+const pictures: ReturnType<typeof setInterval>[] = [];
+afterEach(() => { pictures.splice(0).forEach(clearInterval); vi.restoreAllMocks(); streamed.open = false; });
 
 const FEET = [20, 20] as const, AWAY = [-20, -20] as const;
 const hill = (x: number, z: number, height = 1200, op: "add" | "dig" = "add") => ({ op, radiusMm: 4000, pointsMm: [[x * 1000, 4000, z * 1000]], profile: { curve: "round", core: 10, height, noise: 0, scale: 8000 } }) as unknown as Omit<Stroke, "id">;
@@ -55,11 +56,19 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   vi.stubGlobal("Worker", Workers);
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
-  const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {} }, sound() {}, note() {} } as { editView(c: () => void): void };
+  const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {} }, sound() {}, note() {} } as object;
   const start = normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, 64).boundsMm, studio: { ...studio(), lights: [lamp(1000)] }, edits: before.map((s, i) => ({ ...s, id: i + 1 })) });
   const f = new Forge(kit as never, start), inside = f as unknown as Inside;
   await f.build();
   f.view.active = false;
+  // Its pictures: at each, how dark it is, and where the feet were when it had changed since the one before.
+  const jumps: { by: number; dark: number }[] = [];
+  let stood = 0;
+  pictures.push(setInterval(() => {
+    if (Math.abs(f.groundOffset - stood) > 0.1) jumps.push({ by: f.groundOffset - stood, dark: f.dark.alpha });
+    stood = f.groundOffset;
+    f.dark.tick(0.03);
+  }, 4));
   f.follow(head, 0.01);
   for (let i = 0; i < 50; i++) f.follow(head, 0.05);
   Object.defineProperty(f, "inXR", { get: () => headset, configurable: true });
@@ -75,7 +84,8 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   const merged = async () => (await newest({ recipe: version, made }, await ours(), edits))!;
   const elsewhere = (r: object) => { far = normalize({ ...far, ...r }); edits.push(theirs.change(far, theirs.on)!); };
   const tops = (r: Recipe, [x, z]: readonly [number, number]) => f.footing(r, x, z, 20)!;
-  return { f, kit, inside, own, said, head, merged, elsewhere,
+  stood = f.groundOffset; jumps.length = 0;
+  return { f, kit, jumps, inside, own, said, head, merged, elsewhere,
     /** The other device draws, or takes its last stroke back. */
     draws: (...s: Omit<Stroke, "id">[]) => elsewhere({ edits: [...far.edits, ...s.map((s, i) => ({ ...s, id: (far.edits.at(-1)?.id ?? 0) + 1 + i }))] }),
     undoes: () => elsewhere({ edits: far.edits.slice(0, -1) }),
@@ -213,20 +223,20 @@ it("in a headset only the spot at their feet waits, and it lands by itself once 
 }, 30_000);
 
 it("a press brings it where they stand, in the dark, with their feet on top and never a picture from inside", async () => {
-  const { f, draws, takes, same, shown, all, kit } = await pair({ headset: true });
-  const flat = shown(FEET), dark: number[] = [], inside: (number | null)[] = [];
+  const { f, draws, takes, same, shown, all, jumps } = await pair({ headset: true });
+  const flat = shown(FEET), inside: (number | null)[] = [];
   // Higher than their head.
   draws(hill(...FEET, 2000));
   expect(await takes()).toBeUndefined();
   expect(shown(FEET)).toBe(flat);
-  kit.editView = (go) => { dark.push(f.groundOffset); go(); };
   // Whenever a picture could be drawn: where their feet are, over the ground that is seen then.
   let looks = true;
   const look = () => { const top = f.groundHere(); if (top === null || top > f.groundOffset + 0.01) inside.push(top); if (looks) setImmediate(look); };
   look();
   await f.bring(true);
+  await soon(() => f.dark.alpha === 0);
   looks = false;
-  expect([dark.length, inside, shown(FEET) > flat + 1.7]).toEqual([1, [], true]);
+  expect([jumps.map((j) => j.dark), inside, shown(FEET) > flat + 1.7]).toEqual([[1], [], true]);
   expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
   await same(); all();
 }, 30_000);
@@ -330,14 +340,14 @@ it("another map size or a shared session while something waits: nothing of it is
 }, 60_000);
 
 it("a stroke of their own that buries them comes in the dark, too, and they stand on it", async () => {
-  const { f, draw, shown, kit, same } = await pair({ headset: true });
+  const { f, draw, shown, jumps, same } = await pair({ headset: true });
   const flat = shown(FEET);
-  let dark = 0;
-  kit.editView = (go) => { dark++; go(); };
+  const began = vi.spyOn(f.dark, "begin");
   await draw(hill(-20, 20));
-  expect(dark).toBe(0);
+  expect(began).not.toHaveBeenCalled();
   await draw(hill(...FEET, 2000)); await draw(hill(...FEET, 2000));
-  expect([dark > 0, shown(FEET) > flat + 1.7]).toEqual([true, true]);
+  await soon(() => f.dark.alpha === 0);
+  expect([jumps.some((j) => j.by > 1 && j.dark === 1), jumps.some((j) => j.by > 1 && j.dark < 1), shown(FEET) > flat + 1.7]).toEqual([true, false, true]);
   for (let i = 0; i < 60; i++) f.follow(new THREE.Vector3(FEET[0], 1.6, FEET[1]), 0.05);
   expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
   await same();
@@ -460,16 +470,17 @@ it("nothing is said of ground that is held for a second; after that one line wit
 }, 30_000);
 
 it("standing still with a menu open, it comes while the picture is dark", async () => {
-  const { f, kit, draws, takes, shown, same, all } = await pair({ headset: true });
+  const { f, kit, draws, takes, shown, same, all, jumps } = await pair({ headset: true });
   const flat = shown(FEET);
-  let open = false, dark = 0;
-  Object.assign(kit, { editingBlocked: () => open, comfort: { fade: true }, editView: (go: () => void) => { dark++; go(); } });
+  let open = false;
+  Object.assign(kit, { editingBlocked: () => open });
   draws(hill(...FEET));
   expect(await takes()).toBeUndefined();
   await new Promise((go) => setTimeout(go, 2600));
-  expect([shown(FEET), dark]).toEqual([flat, 0]);
+  expect([shown(FEET), f.dark.alpha]).toEqual([flat, 0]);
   open = true;
   await soon(() => shown(FEET) > flat + 1);
-  expect(dark).toBe(1);
+  await soon(() => f.dark.alpha === 0);
+  expect(jumps.map((j) => j.dark)).toEqual([1]);
   await same(); all();
 }, 30_000);

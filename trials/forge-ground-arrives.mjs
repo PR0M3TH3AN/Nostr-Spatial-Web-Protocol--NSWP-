@@ -116,7 +116,7 @@ async function measure(where, file, at) {
       for (const [of, [o, names]] of Object.entries(parts)) for (const n of names) wrap(o, n, of + n);
       const was = f.updateEffects.bind(f);
       f.updateEffects = (dt) => {
-        if (m.on) { const h = f.lastHead; m.frames.push([performance.now(), f.groundOffset, h?.x ?? 0, h?.z ?? 0, f.respawns]); }
+        if (m.on) { const h = f.lastHead; m.frames.push([performance.now(), f.groundOffset, h?.x ?? 0, h?.z ?? 0, f.respawns, f.dark.alpha]); }
         was(dt);
       };
     });
@@ -169,7 +169,7 @@ async function measure(where, file, at) {
             // How far the feet are from the ground that is there in the end.
             const off = all.filter(([t]) => t >= landed).map(([t, y, x, z]) => [t - landed, y - (f.footing(now, x, z, Math.min(top, y + 6)) ?? y)]);
             const step = (a, b) => ({ ms: b[0] - a[0], up: b[1] - a[1], speed: Math.abs(b[1] - a[1]) / Math.max(1e-3, (b[0] - a[0]) / 1000) });
-            const steps = all.slice(1).map((b, i) => ({ at: b[0], y: b[1], ...step(all[i], b) })), after = steps.filter((s) => s.at >= asked), before = steps.filter((s) => s.at < asked);
+            const steps = all.slice(1).map((b, i) => ({ at: b[0], y: b[1], dark: Math.max(all[i][5], b[5]), ...step(all[i], b) })), after = steps.filter((s) => s.at >= asked), before = steps.filter((s) => s.at < asked);
             const late = off.findLast(([, d]) => Math.abs(d) > 0.05);
             const worst = after.reduce((a, b) => (b.ms > a.ms ? b : a));
             const out = {
@@ -178,6 +178,7 @@ async function measure(where, file, at) {
               longest: Math.max(...after.map((s) => s.ms)), middle: after.map((s) => s.ms).sort((p, q) => p - q)[after.length >> 1], before: Math.max(...before.map((s) => s.ms)),
               up: Math.max(...after.map((s) => s.up)), down: Math.min(...after.map((s) => s.up)), fastest: Math.max(...after.map((s) => s.speed)),
               under: Math.min(0, ...off.map(([, d]) => d)), over: Math.max(0, ...off.map(([, d]) => d)), untilLevel: late ? late[0] : 0, end: off.at(-1)?.[1] ?? 0,
+              jumps: after.filter((s) => Math.abs(s.up) > 0.1).map((s) => [s.up, s.dark]),
               respawns: all.at(-1)[4] - all[0][4], settles: f.settles - began, parts: { ...m.parts },
             };
             // Taken out again, standing: also what "take back" of so much would cost.
@@ -204,10 +205,12 @@ async function measure(where, file, at) {
         check(say + ": everything landed", turns.every((t) => t.took && t.back !== false), turns.map((t) => [t.took, t.back]));
         check(say + ": they walked", turns.every((t) => t.walked > 0.5), turns.map((t) => r1(t.walked)));
         check(say + ": nobody ends up in the ground", turns.every((t) => t.end > -0.1), turns.map((t) => r3(t.end)));
+        const jumps = turns.flatMap((t) => t.jumps);
+        check(say + ": the feet jump only in the dark", jumps.every(([, dark]) => dark > 0.99) && (jumps.length > 0 || !name.includes("under them") && !name.includes("over their")), jumps.map((j) => j.map(r3)));
         const parts = Object.entries(turns.reduce((sum, t) => { for (const [k, v] of Object.entries(t.parts)) sum[k] = Math.max(sum[k] ?? 0, v); return sum; }, {})).filter(([, v]) => v > 1).sort((p, q) => q[1] - p[1]).slice(0, 9);
         rows.push({ mode, name });
         console.log(say + "\n     longest picture " + turns.map((t) => r1(t.longest)).join(", ") + " ms (before: " + turns.map((t) => r1(t.before)).join(", ") + ", middle " + r1(of("middle")) + ") · landed after " + r1(of("landedMs")) + " ms"
-          + "\n     walked " + turns.map((t) => r1(t.walked)).join(", ") + " m, " + r3(Math.max(...turns.map((t) => t.climbed))) + " m up or down · feet: most in one picture " + r3(most("up")) + " m up, " + r3(most("down")) + " m down, fastest " + r1(most("fastest")) + " m/s, " + r3(Math.min(...turns.map((t) => t.under))) + " m under, " + r3(Math.max(...turns.map((t) => t.over))) + " m over, level after "
+          + "\n     walked " + turns.map((t) => r1(t.walked)).join(", ") + " m, " + r3(Math.max(...turns.map((t) => t.climbed))) + " m up or down · feet: most in one picture " + r3(most("up")) + " m up, " + r3(most("down")) + " m down, how dark then " + (jumps.map(([, d]) => r3(d)).join(", ") || "-") + ", fastest " + r1(most("fastest")) + " m/s, " + r3(Math.min(...turns.map((t) => t.under))) + " m under, " + r3(Math.max(...turns.map((t) => t.over))) + " m over, level after "
           + turns.map((t) => Math.round(t.untilLevel)).join(", ") + " ms, thrown up out of rock " + turns.map((t) => t.respawns).join(", ")
           + (parts.length ? "\n     longest parts (ms): " + parts.map(([k, v]) => k + " " + r1(v)).join(", ") : "")
           + (strokes.length ? "\n     taken out again: longest picture " + turns.map((t) => r1(t.backLongest)).join(", ") + " ms, done after " + r1(of("backMs")) + " ms" : ""));
