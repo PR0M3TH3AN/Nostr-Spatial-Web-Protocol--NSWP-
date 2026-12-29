@@ -1418,6 +1418,7 @@ export class Forge {
   private readonly late = new LatePress();
   /** The last press the Forge would not make a stroke of, and why (said to the visitor), and how many. */
   private refused: { why: string; n: number } = { why: "", n: 0 };
+  get refusalCount() { return this.refused.n; }
   readonly stats = {
     chunkMs: new Timings(),
     fieldMs: new Timings(),
@@ -1817,6 +1818,7 @@ export class Forge {
   }
 
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
+    if(this.library?.active)return false;
     if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);

@@ -30,7 +30,7 @@ export class Library {
   get size(){return this.f.inXR?8:20;}
   get visible(){return [...this.page.recent,...this.page.items];}
   get destination(){return showDestination && !!this.visit;}
-  constructor(private f:Forge, private kit:WorldKit, rows:UiAction[], private picker?:ReturnType<typeof treeTools>,
+  constructor(private f:Forge, private kit:WorldKit, rows:UiAction[], private hasSurface:()=>boolean, private picker?:ReturnType<typeof treeTools>,
     private visit?:()=>void) {
     this.byId=new Map(rows.map(r=>[r.id,r]));
   }
@@ -89,17 +89,22 @@ export class Library {
   private async run(id:string){
     const action=this.byId.get(id);
     if(!action)throw Error("This tool is unavailable.");
+    // Some editor actions report failure through Forge.refuse and resolve.
+    const before=this.f.refusalCount;
     await action.act();
+    return before===this.f.refusalCount;
   }
   async applyToRoom(){
     const c=this.finish;
     if(!c)return false;
-    const f=this.f,b=f.blockout;
-    if(!b.materialTarget&&!b.wallTarget)return false;
+    const f=this.f;
+    if(!this.hasSurface())return false;
     f.panel="build";
     if(this.byId.get(c.action)?.hidden?.())return false;
     this.finish=undefined;
-    await this.run(c.action);
+    if(!await this.run(c.action))return false;
+    this.browse.used(c);
+    this.save();
     return true;
   }
   async choose(c:Card){
@@ -107,13 +112,13 @@ export class Library {
     if(!this.active||this.choosing||!this.visible.includes(c))return;
     if(!f.ready||f.transitioning||f.busyDrawing||f.playing||f.stream||f.guest?.building)return f.refuse("Finish the current edit first.");
     const sky=c.section==="Sky and weather";
+    const previous=f.panel;
     this.choosing=true;
-    this.close();
     try {
       if(c.section==="Materials"){
         f.panel="build";
-        if(b.tool==="select" && b.selectedBlock?.type==="room" && !this.byId.get(c.action)?.hidden?.()){
-          await this.run(c.action);
+        if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){
+          if(!await this.run(c.action))return;
         } else {
           f.setMode("off","select");
           this.finish=c;
@@ -121,29 +126,37 @@ export class Library {
         }
       } else if(c.plant){
         f.panel="terrain";
-        if(this.picker)await this.picker.fromLibrary(c.plant);
-        else if(b.tool!=="plant"||b.seed!==c.plant.kind||b.pickPlant||b.selectedPlant)await this.run(c.action);
+        if(this.picker){
+          if(!await this.picker.fromLibrary(c.plant))return;
+        }else if(b.tool!=="plant"||b.seed!==c.plant.kind||b.pickPlant||b.selectedPlant){
+          if(!await this.run(c.action))return;
+        }
       } else if(c.action.startsWith("fg-fx-")){
         f.panel="entities";
-        await this.run(c.action);
+        if(!await this.run(c.action))return;
         // Only cycle the new brush. The same button on a selection edits the world.
         if(c.burst)for(let i=0;i<bursts.length && f.fx.draft.burst!==c.burst;i++){
           if(f.fx.selected>=0)throw Error("Select a new effect first.");
-          await this.run("fg-fx-burst");
+          if(!await this.run("fg-fx-burst"))return;
         }
       } else {
-        if(sky)f.setMode("off");
         f.panel="lighting";
-        if(c.id!=="light"||b.tool!=="light")await this.run(c.action);
+        if((c.id!=="light"||b.tool!=="light")&&!await this.run(c.action))return;
+        if(sky)f.setMode("off");
       }
-      this.browse.used(c);
+      this.close();
+      if(!this.finish)this.browse.used(c);
       this.save();
       if(f.inXR){
         f.wrist.open(sky?"sky":c.plant?"plants":undefined);
         if(!sky)this.kit.controls.signal("hide:forge");
       }else if(!this.finish && (sky || matchMedia(desktop).matches))f.openInspector?.(sky?"Sky":undefined,!sky);
     }catch(e){f.refuse((e as Error).message);}
-    finally{this.choosing=false;this.refresh();}
+    finally{
+      if(this.active)f.panel=previous;
+      this.choosing=false;
+      this.refresh();
+    }
   }
   actions():UiAction[]{
     const row=(id:string,label:UiAction["label"],act:UiAction["act"],hidden=()=>false):UiAction=>({

@@ -74,14 +74,26 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
   }
   return assets;
 }
+// A wide layout may keep its versions. Swapping one hash for a new one
+// still writes a new version even when the total goes down.
+export function checkVersions(before: readonly string[], next: readonly Asset[]) {
+  if (next.length > writeVersions && next.some(a => !before.includes(a.hash)))
+    throw Error("Use up to eight Studio versions per world.");
+}
+
+// Apply the editor's limits to another copy too, even on a hash hit.
+export function checkPlacement(model: Model) {
+  if (!furniture) readDraft(JSON.stringify(model));
+}
+
 export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose) {
   const hash = assetId(model);
   const versions = existing ? [...existing] : [];
   const index = versions.findIndex((v) => v.hash === hash);
-  if (index < 0 && versions.length >= writeVersions) throw Error("Use up to eight Studio versions per world.");
-  if (!furniture) readDraft(JSON.stringify(model));
   if (index < 0) versions.push({ hash, model, poses: [pose] });
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
+  checkVersions(existing?.map(a => a.hash) ?? [], versions);
+  checkPlacement(model);
   return readAssets(versions,320000);
 }
 

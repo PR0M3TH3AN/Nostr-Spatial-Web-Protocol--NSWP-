@@ -1,4 +1,25 @@
-# Library release 1 · December 28 · ready for browser review
+# Library · round 1 corrections · December 28
+
+All six findings reproduced against `939be19c6`. See `MENDS-1.md` for the individual tests, causes and fixes. The desktop selects any version a world can read. A Workshop job can restore the versions it removed. New models still have to fit the eight-version limit and the editor's ordinary size and finish checks. A refused tree, finish or weather change keeps the Library open and stays out of Last used. Choosing Brick with a whole room selected waits for a surface. An explicit inspector choice still works.
+
+## Wiring
+
+- `sites/forge/src/tools.ts:435,1349` gives the Library the room inspector's explicit target check. The previous inspector fallback remains available to the inspector.
+- `sites/forge/src/forge.ts:1421,1821` exposes the existing refusal count to Library actions that return normally after a rejection, and stops a world tap while the Library is open. The earlier Forge line references below have been updated.
+
+## Files and limits
+
+- Under `sites/forge/src`, version selection and placement checks are in `studio-bench.ts`, `studio-assets.ts`, `studio-place.ts` and `workshop.ts`. The Library choices use `library-panel.ts`, `tree-tools.ts` and `skin-tools.ts`.
+- The device's optional Workshop resume data keeps up to 32 ordered hashes per retained removal record from a wider world. This lets a resumed job check its proposed restoration against the original set even after a hand edit. Old device caches without that evidence cannot restore above eight. No change to the world or model format, command shape or edit records. No added drawing or shader work.
+- Under `sites/forge/test`, `library-writes.test.ts` passed 16 cases, `library-target.test.ts` passed 6, and `library-panel.test.ts` passed 4. `library-wrist.ts` supplies the common simulated wrist. Tests ran individually in the small lane with one worker. No browser or physical headset here.
+
+## Recheck
+
+- All 110 Forge tests in seven focused runs passed. In addition to the 26 above, `workshop.test.ts` passed 27, `build-materials.test.ts` 20, `library-reader.test.ts` 4 and `agent-guest.test.ts` 33. The reviewer's original two files passed 5 and 3 with the tests unchanged. The local `review/vitest-library-recheck.mjs` changes only the Forge test glob to match the incoming folder.
+- Full `npx tsc -p sites --noEmit`, strict checking of the four Library test files with preview and meshopt declarations, `node --check trials/forge-library.mjs` and `git diff --check` exited 0.
+- Ready for round 2 before the browser walk. Only the reviewer gives the verdict. The separate command scope question remains with the Orchestrator. The existing rehearsal requirement for sky, weather, effects, spotlights and new designs still applies to agents.
+
+# Library release 1 · December 28 · previous handoff
 
 Use `node --import tsx sites/forge/build.mjs --library` for the ordinary Forge build. The optional `--tree-gen` adds the existing design picker. In the editor, choose **Library** right below Select and Clear. It is first on the phone strip and occupies the wide wrist row. Choose Plants → Oak, Materials → Brick or Lights → Light without a lamp. Each path takes three presses including Library, at a desk, on the phone strip and on the open wrist. On the initial All page these choices take two. Choosing a brush leaves the next tap or stroke for placement. Brick edits a selected room face or waits for a tap on a wall, floor or ceiling.
 
@@ -35,9 +56,9 @@ Line numbers refer to this checkout with the changes applied. All paths below ar
 | src/toolbar.ts | 709, 733 | Leave transform shortcuts alone while browsing. Close on device, editor or world transitions and when covered at a desk. |
 | src/wrist.ts | 95, 149, 253 | Display the Library sheet, route its wide key to the common action and close on Home. |
 | src/forge.ts | 238–239 | Hold the optional Library and the future visit callback. |
-| src/forge.ts | 1897–1898 | Offer the first room tap to a pending finish and leave other selection feedback intact. |
-| src/forge.ts | 2399 | A tap on an already selected room can resolve on release. Apply only while pending. |
-| src/forge.ts | 4309 | Cancel the pending finish and close when changing tools. |
+| src/forge.ts | 1899–1900 | Offer the first room tap to a pending finish and leave other selection feedback intact. |
+| src/forge.ts | 2401 | A tap on an already selected room can resolve on release. Apply only while pending. |
+| src/forge.ts | 4311 | Cancel the pending finish and close when changing tools. |
 | src/voxel/recipe.ts | 78 | A ninth version alone also requires format 35, even with only original finishes. |
 
 ## Files and behavior

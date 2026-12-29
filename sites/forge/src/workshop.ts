@@ -20,12 +20,12 @@ import { patternsOnWalls, wallSlots } from "./voxel/skins.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
 import { libraryEnabled } from "./library-switch.js";
-import { writeVersions } from "./studio-limits.js";
+import { readVersions, writeVersions } from "./studio-limits.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { CHANGED, STOPPED } from "./landing.js";
 import { largeLimits } from "./regional-budget.js";
 import { defaults, fonts, styles, type Sign } from "./signs.js";
-import { assetId, bodyBounds, type Pose } from "./studio-assets.js";
+import { assetId, bodyBounds, checkPlacement, checkVersions, type Pose } from "./studio-assets.js";
 import { dimensions, finishes, forms, lantern, limit as partLimit, type Model } from "./studio-model.js";
 import { architecture, validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
@@ -415,7 +415,9 @@ export class Draft {
     const model = parts ? ({ version: 1, parts, next: parts.length + 1 } as unknown as Model) : lamp, own = parts || set.model === "lantern";
     const known = own ? [assetId(model)] : [...this.lists.model.keys()].filter((h) => short(h) === set.model);
     if (known.length !== 1) throw Error("There is no such model in this world. `kinds` names them.");
-    if (!this.lists.model.has(known[0])) this.put("add", "model", known[0], model as unknown as Content);
+    const existing = this.lists.model.get(known[0]);
+    checkPlacement(existing ? existing as unknown as Model : model);
+    if (!existing) this.put("add", "model", known[0], model as unknown as Content);
     return known[0];
   }
 }
@@ -452,7 +454,14 @@ function history(records: EditRecord[]) {
  * What another page needs to go on with this world as it stands: who built, how each piece is called, and what the jobs did.
  * `names`: in the order of the world's own lists. Good only for exactly the layout it was written for.
  */
-export interface Memory { by: [tag: string, who: Author, last: number][]; names: [Sort, string[]][]; log: EditRecord[]; worn?: string[] }
+export interface Memory {
+  by: [tag: string, who: Author, last: number][];
+  names: [Sort, string[]][];
+  log: EditRecord[];
+  worn?: string[];
+  /** Device-only undo context keyed by record. Never part of a world or an edit record. */
+  priorVersions?: Record<string, string[]>;
+}
 
 export class AgentWorkshop {
   private shown: Studio;
@@ -460,6 +469,9 @@ export class AgentWorkshop {
   /** Layouts shown since the last command, one after the other, so that each change by hand is matched on its own. */
   private waiting: { s: Studio; other: boolean }[] = [];
   private log: EditRecord[] = [];
+  // Exact pre-removal version order. A take-back may restore a wider set
+  // that stood here, never combine two different eight-version layouts.
+  private priorVersions = new WeakMap<EditRecord, string[]>();
   /** Jobs whose first records are no longer remembered. */
   private worn = new Set<string>();
   /** How many changes builders have made here on this visit, taking back included. */
@@ -510,7 +522,13 @@ export class AgentWorkshop {
   memory(): Memory {
     this.settle();
     const all = items(this.shown, this.names.active);
+    let priorVersions: Memory["priorVersions"];
+    if (libraryEnabled) for (const record of this.log) {
+      const order = this.priorVersions.get(record);
+      if (order) (priorVersions ??= {})[record.n] = [...order];
+    }
     return {
+      ...(priorVersions ? { priorVersions } : {}),
       by: [...this.names.authors].map(([tag, who]) => [tag, who, this.names.last(tag)]),
       names: this.names.active.map((sort) => [sort, all.filter((i) => i.sort === sort).map((i) => this.names.of(i.piece)!)]),
       log: structuredClone(this.log),
@@ -518,12 +536,20 @@ export class AgentWorkshop {
     };
   }
   /** Taken up where it fits what stands here. Where it doesn't, every piece is one from before this visit. */
-  private goOn({ by, names, log, worn }: Memory) {
+  private goOn({ by, names, log, worn, priorVersions }: Memory) {
     const all = items(this.shown, this.names.active), lists = names.map(([sort, own]) => [all.filter((i) => i.sort === sort), own] as const);
     if (lists.some(([there, own]) => there.length !== own.length) || lists.reduce((n, [there]) => n + there.length, 0) !== all.length) return;
     for (const [tag, who, last] of by) this.names.known(tag, who, last);
     for (const [there, own] of lists) there.forEach((i, at) => this.names.call(i.piece, own[at]));
     this.log = structuredClone(log);
+    // Hand edits have no job log. Never infer a past set from today's hashes.
+    if (libraryEnabled && priorVersions) for (const record of this.log) {
+      const order = priorVersions[record.n];
+      if (Array.isArray(order) && order.length > writeVersions && order.length <= readVersions &&
+          order.every(h => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)) &&
+          record.steps.some(([op,w,h]) => op === "cut" && w === "model" && order.includes(h)))
+        this.priorVersions.set(record, [...order]);
+    }
     this.worn = new Set(worn);
   }
   /** The jobs of one builder in this world, oldest first. */
@@ -650,7 +676,7 @@ export class AgentWorkshop {
     const r = this.page.recipe(), large = r.boundsMm[3] === 320000, jobs = new Map<string, EditRecord[]>();
     for (const e of this.log) jobs.set(e.by + " " + e.job, [...(jobs.get(e.by + " " + e.job) ?? []), e]);
     return { ok: true, ...this.scene?.world(this.shown), side: m(r.boundsMm[3] - r.boundsMm[0]), bottom: m(r.boundsMm[1]), top: m(r.boundsMm[4]), format: r.format ?? 0, kept: this.page.kept(), holds: counted(this.now),
-      most: { building: large ? largeLimits.blocks : MAX_BLOCKS, lights: large ? largeLimits.lights : REGION_LIGHTS, trees: large ? largeLimits.trees : MAX_TREES, lowPlants: large ? largeLimits.grass : MAX_GRASS, signs: 16, things: large ? largeLimits.objects : 64, models: 8, ...(large ? { inOneRegionOf128m: { building: MAX_BLOCKS, lights: REGION_LIGHTS, things: 64 } } : {}) },
+      most: { building: large ? largeLimits.blocks : MAX_BLOCKS, lights: large ? largeLimits.lights : REGION_LIGHTS, trees: large ? largeLimits.trees : MAX_TREES, lowPlants: large ? largeLimits.grass : MAX_GRASS, signs: 16, things: large ? largeLimits.objects : 64, models: writeVersions, ...(large ? { inOneRegionOf128m: { building: MAX_BLOCKS, lights: REGION_LIGHTS, things: 64 } } : {}) },
       builders: Object.fromEntries(this.names.authors), ...fit("jobs", [...jobs.values()].map((all) => ({ job: all[0].job, by: all[0].by, pieces: [...history(all).values()].filter((h) => h.what !== "joint").length }))) };
   }
   private kinds(): Answer {
@@ -698,14 +724,16 @@ export class AgentWorkshop {
   }
 
   /** The editor's own checks, all of them that need no picture. Words when the layout can't stand. */
-  private async problem(d: Draft): Promise<string | undefined> {
+  private async problem(d: Draft, restored?: string[][]): Promise<string | undefined> {
     const r = this.page.recipe();
     try {
       const guard = this.scene?.guard(d, this.now);
       if (guard) return guard;
       const draft = write(d.state);
-      if ((draft.models?.length ?? 0) > Math.max(writeVersions, this.shown.models?.length ?? 0))
-        return "Use up to eight Studio versions per world.";
+      if (draft.models && draft.models.length > writeVersions) {
+        const prior = restored?.find(order => draft.models!.every(a => order.includes(a.hash)));
+        checkVersions(prior ?? [...this.now.lists.model.keys()], draft.models);
+      }
       if (this.scene && excavation(r, draft)) return "Excavation is unavailable in a disposable rehearsal.";
       const asked = this.page.check?.(draft);
       if (asked) return await asked;
@@ -746,6 +774,8 @@ export class AgentWorkshop {
     const steps = stepsBetween(was.lists, this.now.lists, d.touched);
     if (!steps.length) return;
     const record = structuredClone({ v: 1, n: this.names.next(by), by, at: Math.floor(Date.now() / 1000), on: this.page.savedRoot?.() ?? "", job, steps } satisfies EditRecord);
+    if (was.lists.model.size > writeVersions && steps.some(([op,what]) => op === "cut" && what === "model"))
+      this.priorVersions.set(record, [...was.lists.model.keys()]);
     this.log.push(record);
     this.changes++;
     this.now = { ...this.now, done: { ...was.done, [by]: numberOf(record.n).n } };
@@ -862,6 +892,7 @@ export class AgentWorkshop {
     // What goes, first: it may stand where something comes back. Passages last: they need their rooms.
     const rank = (p: (typeof plan)[number]) => (p.what === "joint" ? 2 : p.to ? 1 : 0);
     plan.sort((a, b) => rank(a) - rank(b));
+    const prior = records.flatMap(r => { const order = this.priorVersions.get(r); return order ? [order] : []; });
     const models = new Map(records.flatMap((r) => r.steps.filter((s) => s[1] === "model").map((s) => [s[2], s[3]])));
     let at = "";
     const undo = (d: Draft, { name, what, to, is }: (typeof plan)[number]) => {
@@ -872,13 +903,19 @@ export class AgentWorkshop {
         return;
       }
       if (what === "joint" && name.split("+").some((n) => !d.state.lists.block.has(n))) throw Error("One of its rooms is gone.");
-      if (what === "thing" && !d.state.lists.model.has(to.hash as string)) { const model = models.get(to.hash as string); if (!model) throw Error("Its model is gone."); d.put("add", "model", to.hash as string, model); }
+      if (what === "thing" && !d.lists.model.has(to.hash as string)) {
+        const hash = to.hash as string, model = models.get(hash);
+        if (!model) throw Error("Its model is gone.");
+        const order = prior.find(list => list.includes(hash));
+        const after = order?.slice(0,order.indexOf(hash)).reverse().find(h => d.lists.model.has(h));
+        d.put("add", "model", hash, model, order ? after ?? "" : undefined);
+      }
       if (is) d.put("set", what, name, to, is); else d.put("add", what, name, to);
     };
     const attempt = async (some: typeof plan) => {
       const d = this.draft();
       try { for (const p of some) undo(d, p); } catch (e) { if (e instanceof Untouchable) throw e; return { d, why: words(e) }; }
-      return { d, why: await this.problem(d) };
+      return { d, why: await this.problem(d, prior) };
     };
     let done = plan, d: Draft;
     try {

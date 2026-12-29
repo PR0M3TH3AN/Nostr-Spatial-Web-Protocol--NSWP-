@@ -48,19 +48,22 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
   const palette = () => b.state.paint ?? original;
   // Remember a menu choice only until the next point, even if the same room is picked again.
   let choice: Target | undefined, lastHit: Target | undefined, lastPick: typeof b.pick, lastWall: typeof b.wallTarget;
-  function target(): Target {
+  function explicitTarget(): Target | undefined {
     if (lastPick !== b.pick || lastWall !== b.wallTarget || lastHit !== b.materialTarget) {
       lastPick = b.pick;
       lastHit = b.materialTarget;
       lastWall = b.wallTarget;
-      choice = lastWall && lastWall.wall !== lastHit?.on ? undefined : lastHit;
+      choice = lastWall && lastWall.index === b.pick?.index && lastWall.wall !== lastHit?.on
+        ? { on: lastWall.wall, side: "in" } : lastHit;
     }
     if (choice && (isFlat(choice.on) ? choice.on === "floor" || room().roof : perimeter().includes(choice.on))) return choice;
-    return { on: wall(), side: "in" };
   }
+  const target = (): Target => explicitTarget() ?? { on: wall(), side: "in" };
   function choose(next: Target) {
     b.penFace.cancel();
     b.fitOpening=undefined;
+    // A direct inspector press can precede the first read of this selection.
+    explicitTarget();
     choice = next;
     refresh();
   }
@@ -269,4 +272,6 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     hidden: () => noDoor() || !(room().doorWidth || room().doorHeight),
     act: () => change(s => sizeEntrance(s, b.pick!.index, { doorWidth: standardDoor.width, doorHeight: standardDoor.height })),
   });
+  // The Library must never paint the inspector's default wall.
+  return () => !closed() && !!explicitTarget();
 }
