@@ -102,7 +102,7 @@ import { inOrder } from "./stream-edits.js";
 import { Outbox } from "./stream-outbox.js";
 import { dayEnds, PACE } from "./stream-pace.js";
 import { Saver, type Here } from "./stream-saver.js";
-import { landsAs } from "./stream-state.js";
+import { landsOn } from "./stream-state.js";
 import { STEP_BACK } from "./landing.js";
 import { Writer } from "./stream-writer.js";
 import type { EditRecord } from "./workshop-records.js";
@@ -402,7 +402,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const prefix = f.prefix, root = f.root;
     if (!root || f.stream) return [];
     await device.prepare(prefix);
-    return search.before(prefix, root, () => f.recipe());
+    return search.before(prefix, root, () => f.world());
   };
   f.reviewAbout = () => {
     const world = f.reviewWorld();
@@ -1619,7 +1619,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   /** What is open, as an envelope holds it, or nothing where a new page has the same anyway. Where it couldn't be opened again it is said why, and nobody leaves. */
   async function whatIsOpen(): Promise<Left | null> {
-    const { stream, root, prefix } = f, recipe = f.recipe();
+    const { stream, root, prefix } = f, recipe = f.world();
     if (stream) {
       const base = stream.post ? { post: stream.post } : stream.bundled && stream.map === "bellwater640" ? { map: stream.map } : undefined;
       if (!base) throw Error("This landscape can't be opened again as it is now. Save a full copy of the landscape before leaving.");
@@ -1959,7 +1959,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         date: Date.now(),
         thumb,
         seed: recipe.seed,
-        count: f.strokes,
+        count: recipe.edits.length,
         world,
         parent: copy ? root : apart ? active!.root : active?.event ? active.root : (active?.parent ?? null),
       },
@@ -2174,7 +2174,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (f.unwritten || writer.unkept.length || !lasting) return;
     const at = await versionHere(world);
     if (!at || !lasting || (f.unfinished && !f.waitsAside)) return;
-    const recipe = f.recipe();
+    const recipe = f.world();
     await lookAfter(at.row, at.doc, { recipe, made: lasting.names.table(recipe) });
   }
   /** What is on screen becomes a version on this device, as with a press on Save, and goes on its way. No message, no window, and no menu that closes. */
@@ -2269,7 +2269,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function undoJoined() {
     const it = joinedNow(), row = active, names = lasting?.names;
     if (!it || !row) return;
-    const owner = who, recipe = f.recipe(), { event: _, address: __, ...info } = row;
+    const owner = who, recipe = f.world(), { event: _, address: __, ...info } = row;
     await library().put({ ...info, root: it.root, date: row.date - 1, parent: row.parent, count: recipe.edits.length }, recipe, false, names?.table(recipe));
     check(owner);
     rows = merge(rows, local());
@@ -3147,7 +3147,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let landing = false;
   /**
    * What `got` has more than the open world goes into it as it stands, also under somebody who walks there. Only where both are
-   * the same version with changes after it, and those changed no ground. No: it takes opening the world again.
+   * the same version with changes after it, of the same landscape and size. No: it takes opening the world again.
    */
   /** Which look waits for them to stand elsewhere: the latest, which has all that the ones before it had. */
   let asideTurn = 0;
@@ -3158,17 +3158,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const on = await stampOf(kept.recipe, kept.made), here = new Set((await deviceEdits(owner, row.world).catch(() => [])).map((e) => e.n));
     const same = () => still() && lasting?.names === names && writer.on(owner, row.world) === on;
     if (!same() || !(await whenFree(() => f.ready && !busy && !sending && !f.hydrating, same, () => false))) return false;
-    const next = landsAs(f.recipe(), got.recipe);
-    if (!next) return false;
+    if (!landsOn(f.world(), got.recipe)) return false;
     landing = true;
     let told = false, stands = false, aside = false;
     try {
-      const said = await f.takeIn(next, () => {
-        const shown = f.recipe(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits) : undefined;
+      const said = await f.takeIn(got.recipe, () => {
+        const shown = f.world(), steps = same() && !busy && !sending ? names.take(shown, got.recipe, made, edits) : undefined;
         if (!steps) return;
         told = true;
         writer.arrived(edits, here);
-        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all) };
+        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all), strokes: (list) => names.now(list) };
       }, pressed);
       stands = said === undefined;
       aside = said === STEP_BACK;
@@ -3178,7 +3177,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     if (!stands) {
       // It counts as there and isn't on screen: no edit may be told from that. The world opens again with all of it instead.
       if (told) writer.rest();
-      return aside && !told && !f.mayStand(next) ? "aside" : false;
+      return aside && !told && !f.mayStand(got.recipe.studio!) ? "aside" : false;
     }
     if (arrived?.world === row.world) arrived = undefined;
     joins.delete(row.world);
@@ -3229,8 +3228,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // Ground that would change under their feet. It goes in by itself once they stand elsewhere, or at their press.
     const turn = landed === false ? asideTurn : ++asideTurn, mine = () => still() && turn === asideTurn;
     while (landed === "aside" && mine() && f.root === root) {
-      const next = landsAs(f.recipe(), got.recipe), offered = () => !!arrived?.show;
-      if (!next) break;
+      const next = got.recipe.studio!, offered = () => !!arrived?.show;
+      if (!landsOn(f.world(), got.recipe)) break;
       const clear = () => f.ready && !busy && !f.hydrating && f.mayStand(next, offered());
       // Held for a moment only: not worth a line.
       const until = Date.now() + 2000;
@@ -5131,7 +5130,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
               closeDoors();
               throw Error("Five drawings are still waiting in My Worlds. Open or remove one of them before you leave.");
             }
-            const drawing = "root" in left ? worldText(f.recipe()) : undefined;
+            const drawing = "root" in left ? worldText(f.world()) : undefined;
             // Those that are back make room for it, the oldest first. One whose place something else has taken goes last.
             const spare = allBack(f.prefix).sort((a, b) => Number(astray.has(a.key)) - Number(astray.has(b.key)));
             while (spare.length && spare.length + allLeft(f.prefix).length >= mostLeft) await dropLeft(spare.shift()!.key);

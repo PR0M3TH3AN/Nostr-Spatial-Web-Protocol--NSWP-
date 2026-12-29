@@ -11,7 +11,7 @@ vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
 vi.stubGlobal("indexedDB", large.indexedDB);
 const { Forge } = await import("../src/forge.js"), { handed, land, wayAgain } = await import("../src/landing-job.js"), { streamed } = await import("../src/streamed.js");
 const { newRecipe, normalize, stateRoot } = await import("../src/voxel/recipe.js"), { studio } = await import("../src/voxel/studio.js");
-const { Writer } = await import("../src/stream-writer.js"), { Lasting, newest } = await import("../src/stream-open.js"), { deviceEdits } = await import("../src/stream-device.js"), { landsAs } = await import("../src/stream-state.js");
+const { Writer } = await import("../src/stream-writer.js"), { Lasting, newest } = await import("../src/stream-open.js"), { deviceEdits } = await import("../src/stream-device.js"), { landsOn } = await import("../src/stream-state.js");
 import type { Recipe } from "../src/voxel/recipe.js";
 import type { Studio } from "../src/voxel/studio.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
@@ -65,14 +65,14 @@ async function pair(first?: (f: InstanceType<typeof Forge>) => Promise<void>) {
     /** The other device changes its own world. */
     elsewhere(change: (s: Studio) => Studio) { far = normalize({ ...far, studio: change(far.studio!) }); edits.push(theirs.change(far, theirs.on)!); return edits; },
     async takes(pressed = false) {
-      const got = await merged(), next = landsAs(f.recipe(), got.recipe);
-      if (!next) return "nothing to land";
+      const got = await merged();
+      if (!landsOn(f.world(), got.recipe)) return "nothing to land";
       const here = new Set((await ours()).map((e) => e.n));
-      return f.takeIn(next, () => {
-        const shown = f.recipe(), steps = names.take(shown, got.recipe, got.made, got.edits);
+      return f.takeIn(got.recipe, () => {
+        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits);
         if (!steps) return;
         writer.arrived(got.edits, here);
-        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all) };
+        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all), strokes: (list) => names.now(list) };
       }, pressed);
     },
     /** What is on screen is what any device would open, and this one has all of it. */
@@ -134,20 +134,22 @@ it("drawn on while it was on its way: nothing lands over that, and the next try 
   await f.change({ ...f.blockout.state, lights: [...f.blockout.state.lights, lamp(9000)] });
   const mine = f.root;
   expect(mine).not.toBe(before);
-  expect(await f.takeIn(landsAs(f.recipe(), got.recipe)!, () => { const steps = names.take(f.recipe(), got.recipe, got.made, got.edits); return steps && { steps, carry: () => undefined }; })).toMatch(/changed meanwhile/);
+  expect(await f.takeIn(got.recipe, () => { const steps = names.take(f.recipe(), got.recipe, got.made, got.edits); return steps && { steps, name() {}, carry: () => undefined, strokes: (list) => names.now(list) }; })).toMatch(/changed meanwhile/);
   expect(f.root).toBe(mine);
   expect(await takes()).toBeUndefined();
   expect(new Set(lights(f.recipe()))).toEqual(new Set([1000, 2000, 4000, 9000]));
   await same();
 });
 
-it("other ground doesn't land this way", async () => {
+it("another landscape or size doesn't land this way", async () => {
   const { f, merged, elsewhere } = await pair();
   elsewhere((s) => ({ ...s, sun: 100 }));
   const got = await merged();
-  expect(landsAs(f.recipe(), got.recipe)).toBeDefined();
-  expect(landsAs(f.recipe(), { ...got.recipe, edits: [{ id: 1, op: "dig", radiusMm: 1500, pointsMm: [[0, 0, 0]] }] })).toBeUndefined();
-  expect(landsAs(f.recipe(), f.recipe())).toBeUndefined();
+  expect(landsOn(f.recipe(), got.recipe)).toBe(true);
+  expect(landsOn(f.recipe(), { ...got.recipe, seed: 8 })).toBe(false);
+  expect(landsOn(f.recipe(), normalize({ ...got.recipe, boundsMm: newRecipe(7, 320).boundsMm }))).toBe(false);
+  expect(landsOn(f.recipe(), { ...got.recipe, edits: [{ id: 1, op: "dig", radiusMm: 1500, pointsMm: [[0, 0, 0]] }] })).toBe(true);
+  expect(landsOn(f.recipe(), f.recipe())).toBe(false);
 });
 
 const more = (x: number) => (s: Studio) => ({ ...s, lights: [...s.lights, lamp(x)] }), sorted = (r: Recipe) => lights(r).sort((a, b) => a - b);

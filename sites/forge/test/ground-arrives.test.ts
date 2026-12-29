@@ -1,0 +1,195 @@
+// Ground another device shaped comes into the world that is open. The person's own Undo takes back their own strokes and nobody
+// else's, and in a headset nothing changes under somebody's feet or within their reach: that spot alone waits, and it counts as
+// part of the world already for whatever is saved or drawn meanwhile (forge.ts `takeIn`, `bring`).
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as THREE from "three";
+import { memory } from "./device-memory.js";
+import { largeStore } from "./device-large.js";
+
+const small = memory(), large = largeStore();
+vi.stubGlobal("localStorage", small.store);
+vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
+vi.stubGlobal("indexedDB", large.indexedDB);
+const { Forge } = await import("../src/forge.js"), { handed, land, wayAgain } = await import("../src/landing-job.js"), { streamed } = await import("../src/streamed.js");
+const { newRecipe, normalize, recipeText } = await import("../src/voxel/recipe.js"), { studio } = await import("../src/voxel/studio.js"), { prepareStroke } = await import("../src/voxel/stroke-job.js");
+const { Writer } = await import("../src/stream-writer.js"), { Lasting, newest } = await import("../src/stream-open.js"), { deviceEdits } = await import("../src/stream-device.js"), { device } = await import("../src/device.js"), { landsOn } = await import("../src/stream-state.js");
+import type { Recipe, Stroke } from "../src/voxel/recipe.js";
+import type { Studio } from "../src/voxel/studio.js";
+import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
+
+// Its workers in the same thread.
+class Workers {
+  onmessage!: (event: { data: unknown }) => void;
+  private kept?: Recipe;
+  constructor(private url: URL) {}
+  terminate() {}
+  postMessage(job: never) {
+    if (String(this.url).includes("release-worker")) {
+      const { n, land: ask, way } = structuredClone(job) as { n: number; land?: Parameters<typeof land>[0]; way?: Parameters<typeof wayAgain>[0] };
+      void (async () => { const value = ask ? await land(ask) : wayAgain(way!); this.onmessage({ data: structuredClone({ n, value }, { transfer: ask ? handed(value as object) : [] }) }); })();
+      return;
+    }
+    const { job: at, keys, prepare, recipe } = job as MeshJob, points = new Float32Array([0, 0, 0, 0, 0, 1, 1, 0, 0]);
+    if (prepare) {
+      void prepareStroke((this.kept = recipe ?? this.kept)!, prepare).then((prepared) => this.onmessage({ data: { job: at, key: "stroke", prepared, fieldMs: 0, meshMs: 0, digest: null } }),
+        (e) => this.onmessage({ data: { job: at, error: String(e) } }));
+      return;
+    }
+    for (const key of keys ?? []) queueMicrotask(() => this.onmessage({ data: { job: at, key, fieldMs: 0, meshMs: 0, digest: null,
+      mesh: { positions: points.slice(), normals: points.slice(), wear: new Uint8Array(3), paint: new Uint8Array(24), worn: false, indices: new Uint32Array([0, 1, 2]) } } satisfies MeshAnswer }));
+  }
+}
+const world = "c".repeat(24), YOU = { name: "You", kind: "person" } as const;
+beforeEach(() => { small.raw.clear(); large.raw.clear(); large.refuse = () => false; streamed.open = true; });
+afterEach(() => { vi.restoreAllMocks(); streamed.open = false; });
+
+const FEET = [20, 20] as const, AWAY = [-20, -20] as const;
+const hill = (x: number, z: number, height = 1200, op: "add" | "dig" = "add") => ({ op, radiusMm: 4000, pointsMm: [[x * 1000, 4000, z * 1000]], profile: { curve: "round", core: 10, height, noise: 0, scale: 8000 } }) as unknown as Omit<Stroke, "id">;
+const lamp = (x: number) => ({ x, y: 6000, z: 0, color: 0xffffff, power: 40, range: 5000 }) as unknown as Studio["lights"][number];
+/** Without the strokes' numbers: those are given anew wherever one is missing between two others, and change no ground. */
+const drawn = (r: Recipe) => recipeText({ ...r, edits: r.edits.map((s, i) => ({ ...s, id: i + 1 })) });
+type Inside = { drawing(s: Stroke[], commit?: boolean): Promise<void>; requested: number; lastStrokeId: number; finishStroke(st: object): Promise<void>; settled(): Promise<void> };
+
+/** A Forge with a world that is kept with its names, and a second device that has the same version. `before`: strokes that are in it. */
+async function pair({ headset = false, before = [hill(0, -20)], at = FEET as readonly [number, number] } = {}) {
+  vi.stubGlobal("Worker", Workers);
+  const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
+  vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
+  const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {} }, sound() {}, note() {} };
+  const start = normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, 64).boundsMm, studio: { ...studio(), lights: [lamp(1000)] }, edits: before.map((s, i) => ({ ...s, id: i + 1 })) });
+  const f = new Forge(kit as never, start), inside = f as unknown as Inside;
+  await f.build();
+  f.view.active = false;
+  f.follow(head, 0.01);
+  for (let i = 0; i < 50; i++) f.follow(head, 0.05);
+  Object.defineProperty(f, "inXR", { get: () => headset });
+  const version = f.recipe(), made = (await Lasting.open(version, undefined, YOU, true, world)).table(version), root = f.root!, writer = new Writer();
+  const names = await Lasting.open(version, made, YOU, true), theirs = await Lasting.open(version, made, YOU, true);
+  writer.goOn(names, null, world, names.on, made);
+  f.goesOnFrom = () => { const knew = writer.knew(world); return { world, root, parent: null, at: 1, ...(knew ? { knew } : {}) }; };
+  const own: boolean[] = [];
+  f.beside = (r, by) => { const b = writer.change(r, null, world, by); own.push(!!b?.own); return b; };
+  let far = version;
+  const edits: NonNullable<ReturnType<typeof theirs.change>>[] = [], ours = () => deviceEdits(null, world, made);
+  /** The world as any device would open it: the version, what this one has and what the other sent. */
+  const merged = async () => (await newest({ recipe: version, made }, await ours(), edits))!;
+  const elsewhere = (r: object) => { far = normalize({ ...far, ...r }); edits.push(theirs.change(far, theirs.on)!); };
+  const tops = (r: Recipe, [x, z]: readonly [number, number]) => f.footing(r, x, z, 20)!;
+  return { f, inside, own, said, head, merged, elsewhere,
+    /** The other device draws, or takes its last stroke back. */
+    draws: (...s: Omit<Stroke, "id">[]) => elsewhere({ edits: [...far.edits, ...s.map((s, i) => ({ ...s, id: (far.edits.at(-1)?.id ?? 0) + 1 + i }))] }),
+    undoes: () => elsewhere({ edits: far.edits.slice(0, -1) }),
+    /** This person draws, by the way a finished stroke goes. */
+    async draw(s: Omit<Stroke, "id">) {
+      const id = Math.max(0, ...f.world().edits.map((e) => e.id), inside.lastStrokeId) + 1;
+      inside.lastStrokeId = id;
+      await inside.finishStroke({ s: { ...s, id }, remaining: 1e9, hand: "mouse", pull: 1 });
+    },
+    async takes(pressed = false) {
+      const got = await merged();
+      if (!landsOn(f.world(), got.recipe)) return "nothing to land";
+      const here = new Set((await ours()).map((e) => e.n));
+      return f.takeIn(got.recipe, () => {
+        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits);
+        if (!steps) return;
+        writer.arrived(got.edits, here);
+        return { steps, name: (all) => names.name(shown, all), carry: (s, all) => names.carry(s, all), strokes: (list) => names.now(list) };
+      }, pressed);
+    },
+    walk: (to: readonly [number, number]) => { head.set(to[0], 1.6, to[1]); for (let i = 0; i < 60; i++) f.follow(head, 0.05); },
+    /** How high the ground on screen is there, and in the world as it counts. */
+    shown: (at: readonly [number, number]) => tops(f.recipe(), at), counts: (at: readonly [number, number]) => tops(f.world(), at),
+    /** What counts here is what any device would open, this one has all of it, and it is written down so. */
+    async same() {
+      const got = await merged();
+      expect(drawn(f.world())).toBe(drawn(got.recipe));
+      expect(device.getItem(f.prefix + "last")).toBe(f.root);
+      expect((await ours()).length).toBeGreaterThanOrEqual(edits.length);
+      expect(f.snapshot()).toMatchObject({ root: f.root, recipe: JSON.parse(recipeText(f.world())) });
+    },
+    /** Nothing waits: what is on screen is all there is. */
+    all: () => expect(recipeText(f.recipe())).toBe(recipeText(f.world())),
+  };
+}
+
+it("somebody else's hill comes into the open world, and Undo takes back only one's own", async () => {
+  const { f, own, draws, draw, takes, shown, same, all } = await pair();
+  const flat = shown(AWAY);
+  await draw(hill(-20, 20));
+  draws(hill(...AWAY));
+  expect(await takes()).toBeUndefined();
+  expect(shown(AWAY)).toBeGreaterThan(flat + 1);
+  await same(); all();
+  expect([own, f.recipe().edits.length]).toEqual([[true, false], 3]);
+  const high = shown([-20, 20]);
+  await f.undo();
+  expect([shown([-20, 20]) < high - 1, shown(AWAY) > flat + 1, f.recipe().edits.length]).toEqual([true, true, 2]);
+  await same();
+  await f.redo();
+  expect([shown([-20, 20]), shown(AWAY) > flat + 1]).toEqual([high, true]);
+  await same(); all();
+  // Down to the first stroke of the world, and theirs still stands.
+  await f.undo(); await f.undo();
+  expect([f.canUndo, f.recipe().edits.length, shown(AWAY) > flat + 1]).toEqual([false, 1, true]);
+  await same();
+}, 30_000);
+
+it("both drew at the same time, and again after it: every stroke is there once, and each Undo is one's own", async () => {
+  const { f, draws, undoes, draw, takes, same, all } = await pair();
+  await draw(hill(-20, 20)); await draw(hill(-20, 10));
+  draws(hill(...AWAY)); draws(hill(-10, -20));
+  expect(await takes()).toBeUndefined();
+  expect(f.recipe().edits).toHaveLength(5);
+  await same(); all();
+  await draw(hill(-20, 0));
+  draws(hill(0, 0)); undoes(); draws(hill(5, 0));
+  expect(await takes()).toBeUndefined();
+  expect(f.recipe().edits).toHaveLength(7);
+  await same(); all();
+  const mine = () => f.recipe().edits.filter((s) => s.pointsMm[0]![0] === -20000 && s.pointsMm[0]![2]! >= 0).length;
+  for (const left of [2, 1, 0]) { await f.undo(); expect([mine(), f.recipe().edits.length]).toEqual([left, 4 + left]); await same(); }
+  await f.redo();
+  expect([mine(), f.recipe().edits.length]).toEqual([1, 5]);
+  draws(hill(10, 0));
+  expect(await takes()).toBeUndefined();
+  await f.redo(); await f.redo();
+  expect([mine(), f.recipe().edits.length]).toEqual([3, 8]);
+  await same(); all();
+}, 30_000);
+
+it("the other device took back a stroke from before: it goes here too, and one's own Undo still finds its own", async () => {
+  const { f, undoes, draw, takes, same, shown, all } = await pair({ before: [hill(0, -20), hill(...AWAY)] });
+  const high = shown(AWAY);
+  await draw(hill(-20, 20));
+  undoes();
+  expect(await takes()).toBeUndefined();
+  expect([shown(AWAY) < high - 1, f.recipe().edits.length]).toEqual([true, 2]);
+  await same(); all();
+  await f.undo();
+  expect(f.recipe().edits.map((s) => s.pointsMm[0]![0])).toEqual([0]);
+  await same();
+}, 30_000);
+
+it("ground and a lamp in one arrival: both are there, and written down once as one world", async () => {
+  const { f, elsewhere, draws, draw, takes, same, shown, all } = await pair();
+  const flat = shown(AWAY);
+  await draw(hill(-20, 20));
+  draws(hill(...AWAY));
+  elsewhere({ studio: { ...f.recipe().studio, lights: [lamp(1000), lamp(3000)] } });
+  expect(await takes()).toBeUndefined();
+  expect([shown(AWAY) > flat + 1, f.recipe().studio!.lights.length]).toEqual([true, 2]);
+  await same(); all();
+  await f.undo();
+  expect([shown(AWAY) > flat + 1, f.recipe().edits.length, f.recipe().studio!.lights.length]).toEqual([true, 2, 2]);
+  await same();
+}, 30_000);
+
+it("on a screen the ground under them lands at once, and they stand on it", async () => {
+  const { f, draws, takes, same, shown, all } = await pair();
+  const flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBeGreaterThan(flat + 1);
+  expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
+  await same(); all();
+}, 30_000);

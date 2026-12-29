@@ -79,10 +79,13 @@ export function writeWorld({ lists: l }: World): { recipe: Recipe; names: Named 
   return { recipe, names };
 }
 
-/** The layout of `got`, where that is all that differs from what is shown. Nothing: other ground, another size, or nothing new. */
-export function landsAs(shown: Recipe, got: Recipe): Studio | undefined {
-  const rest = ({ studio: _, format: __, ...r }: Recipe) => text(r);
-  return got.studio && text(shown.studio) !== text(got.studio) && rest(shown) === rest(got) ? got.studio : undefined;
+/** Whether `got` can come into the open world as it stands: the same landscape and size, with other strokes, another layout or both. */
+export function landsOn(shown: Recipe, got: Recipe): boolean {
+  const side = ([x, , z, x2, , z2]: Recipe["boundsMm"]) => [x, z, x2, z2], rest = ({ studio: _, format: __, edits: ___, boundsMm, ...r }: Recipe) => text({ ...r, side: side(boundsMm) });
+  if (rest(shown) !== rest(got) || (!got.studio && !!shown.studio)) return false;
+  // The numbers of the strokes aren't the ground: they are given anew wherever one is missing between two others.
+  const drawn = (r: Recipe) => text(r.edits.map(({ id: _, ...s }) => s));
+  return text(shown.studio) !== text(got.studio) || drawn(shown) !== drawn(got);
 }
 
 /** A version with the edits after it. `without`: leave this author's out. */
@@ -177,12 +180,16 @@ export class Lasting {
     }
     return stepsBetween(was.lists, this.told.lists, touched);
   }
+  /** These strokes as they stand in the world now, by their names: another number, or gone. */
+  now(strokes: readonly Stroke[]): (Stroke | undefined)[] {
+    const all = new Map(this.at.edits.map((s) => [this.names.of(s), s]));
+    return strokes.map((s) => { const name = this.names.of(s); return name === undefined ? undefined : all.get(name); });
+  }
   /**
    * Layouts the person's own steps were made with before the world had names: their pieces get them now, each layout from the one
-   * after it, beginning with `from`, which has them. A piece that is in no later one is the person's own.
+   * after it, beginning with `from`, which has them since `take`. A piece that is in no later one is the person's own.
    */
   name(from: Recipe, layouts: readonly (Studio | undefined)[]) {
-    this.follow(from);
     for (const s of layouts) {
       const r = { ...from, studio: s ?? studio() }, pieces = allSorts.flatMap((sort) => listOf(r, sort).map((i) => i.piece)), had = pieces.map((p) => this.names.of(p));
       if (had.includes(undefined)) {

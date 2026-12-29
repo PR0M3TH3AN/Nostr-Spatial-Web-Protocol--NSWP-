@@ -36,6 +36,15 @@ export class Landforms {
       this.groups.set(list.at(-1)!,list);
     }
   }
+  /** The same groups, where their strokes were taken over with other numbers. One that lost a stroke is none any more. */
+  regroup(was:ReadonlyMap<Stroke,Stroke|undefined>){
+    for(const s of was.keys()){
+      const group=this.groups.get(s);
+      if(group?.[0]!==s)continue;
+      const now=group.map(one=>was.get(one));
+      if(now.every(one=>!!one))this.group(now as Stroke[]);
+    }
+  }
   stride(history:Stroke[],at:number,redo=false){
     const group=this.groups.get(history[redo?at:at-1]);
     if(!group)return 1;
