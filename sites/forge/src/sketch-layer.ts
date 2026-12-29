@@ -42,7 +42,7 @@ export class SketchLayer {
   private indices = 0;
   private capacity = 0;
   private readonly groups: Range[] = [];
-  private hidden?: number;
+  private hidden: number[] = [];
   private source?: Uint32Array;
   private inside = false;
   get hasRoof() {
@@ -71,7 +71,7 @@ export class SketchLayer {
     const ix = this.geometry.index!;
     let count = 0;
     for (const g of this.groups) {
-      if (g.index === this.hidden) continue;
+      if (this.hidden.includes(g.index)) continue;
       const end = g.trimmed ? g.trim : g.roof;
       ix.array.set(this.source.subarray(g.first, end), count);
       count += end - g.first;
@@ -111,7 +111,7 @@ export class SketchLayer {
     else emptyAtFirst(this.mesh);
   }
   reset() {
-    this.hidden = undefined;
+    this.hidden = [];
     this.source = undefined;
     this.vertices = this.indices = this.groups.length = 0;
     this.mesh.visible = false;
@@ -375,9 +375,9 @@ export class SketchLayer {
     this.mesh.visible = true;
     shaped(this.mesh);
   }
-  mask(index?: number) {
-    if (this.hidden === index) return;
-    this.hidden = index;
+  mask(...indices: number[]) {
+    if (this.hidden.join() === indices.join()) return;
+    this.hidden = indices;
     this.repack();
   }
   forEachSolid(add: (cell: Cell) => void) {

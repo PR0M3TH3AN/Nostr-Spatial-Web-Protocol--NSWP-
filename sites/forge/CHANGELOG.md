@@ -2,6 +2,12 @@
 
 ## Next
 
+- **A path as long as you like.** The Path tool no longer stops after a few bends or some 90 meters. Draw 500 meters in one go: it stays one path, which you choose, color, widen, move and delete as a whole, with one Undo.
+  - A bend too tight for the width gets rounder instead of being refused.
+  - Where a path can't go on, for instance over a hole in the ground, what you drew stays and one line says why.
+  - Start at the end of a path and it goes on from there, without a step or a gap, and looks like the one before it. It joins the end you let go at, too, if both run the same way.
+- **A material for this piece only.** Gray, Orange, Boards, Stone, Panels and a color of its own change the chosen wall, room, floor or path and nothing else. The shared material has its own button below, and it says how much it changes: **Change all 6 orange pieces**. The same on the wrist, and a building agent is told, too.
+- **No grid lines on a real material.** Once gray or orange has a pattern, a picture or paint of its own, the measured lines are gone from it, while building and while walking. What is still plain keeps them.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
   - Changes are gathered and go in a few larger steps, never more than six in ten minutes. Everything stays on this device until your account gives it back whole.
   - Once you have built something, one line asks: "Let it save by itself?" **Not now** is kept for that world, and **Save** stays.
