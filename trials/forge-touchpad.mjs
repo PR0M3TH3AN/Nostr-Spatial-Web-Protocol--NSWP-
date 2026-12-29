@@ -1,7 +1,7 @@
 // Getting around the map and the Studio without a mouse: the three buttons in the corner and two fingers on a touchpad, at a laptop's size.
 // The buttons may cover nothing and be covered by nothing, a held one follows the pointer off the button, and a wheel zooms as ever.
 // node --import tsx trials/forge-touchpad.mjs [small] [large]     (after building Forge; without a word both sizes)
-// DIST=<folder> another build, SHOTS=<folder> pictures. Under a minute. Sealed.
+// DIST=<folder> another build, SHOTS=<folder> pictures. About a minute and a half. Sealed.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { chromium } from "playwright-core";
@@ -117,6 +117,20 @@ try {
     await free("Wall in hand"); await d.pic(size + "-build-wall");
     await page.locator("[data-tool=Raise]").first().click(); await d.settled();
     await free("Raise in hand"); await d.pic(size + "-raise");
+    // Every tool of the menu, each with its panel.
+    for (const name of ["Room", "Floor", "Path", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap", "Surfaces", "Materials", "Sky", "Settings"]) {
+      const at = page.locator(`[data-tool="${name}"]`).first();
+      if (!await at.isVisible()) { console.log("     not in the menu at this size: " + name); continue; }
+      await at.click(); await d.settled();
+      // The library and the material editor cover the whole view: then there is nothing to move, and no buttons either.
+      if (await d.ev(() => document.elementFromPoint(innerWidth * .6, innerHeight * .5)?.tagName !== "CANVAS")) check(size + ", " + name + " covers the view: no buttons", !await b("turn").isVisible()); else await free(name);
+       if (["Water", "Nature", "Heightmap", "Plant", "Materials", "Settings"].includes(name)) await d.pic(size + "-" + name.toLowerCase());
+    }
+    await page.locator("[data-tool=Select]").first().click(); await d.settled();
+    // An agent that builds along has its bar at the top.
+    await d.ev(() => { window.__forge.it().guest = { update() {}, leaving() {}, look() {}, pause() {}, building: true, atWork: "Claude is building · 14 of 40 pieces" }; }); await page.waitForTimeout(400);
+    await free("an agent at work"); await d.pic(size + "-agent");
+    await d.ev(() => { window.__forge.it().guest = undefined; }); await page.waitForTimeout(300);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Studio", exact: true }).first().click(); await page.locator('aside[aria-label="Studio"] .shelf').waitFor(); await page.waitForTimeout(700);
     await free("Studio"); await d.pic(size + "-studio");

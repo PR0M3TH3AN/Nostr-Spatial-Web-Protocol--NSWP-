@@ -22,6 +22,8 @@ export const viewButtonStyle = (wide: string) => `
       .steer button{width:36px;min-width:36px;height:36px;min-height:36px;padding:0;justify-content:center;border-radius:7px;touch-action:none}
       .steer button svg{width:20px;height:20px}
       :host([data-beside]) .steer{right:calc(var(--edge) + var(--side) + var(--edge))}
+      /* The panel of the ground's materials is wider than the others. */
+      :host([data-layering]) .steer{right:calc(var(--edge) + 400px + var(--edge))}
       :host([data-agent]) .steer{top:calc(var(--below) + 58px)}
       :host([data-explore]) .steer,:host([data-expanded]) .steer{display:none}
       :host([data-steers]) .options{max-width:calc(100vw - var(--side) - 340px)}
