@@ -168,8 +168,7 @@ try{
   /** Choose it, put it down, look, and take it away with one Undo. */
   async function through(name,what,choose,at,expected){
     const before=await state(what);
-    // Every edit at a desk or on a phone brings the view back level, with the Library or without it (seen in r72, too).
-    // So look down again each time, and keep in the results what it was before and after.
+    // No edit and no Undo moves the view: they look where they looked before (trials/forge-view-stays.mjs has it to the hundredth).
     if(!xr)await look();
     const looked=await gaze();
     await open();
@@ -181,7 +180,7 @@ try{
     await lower();await shot("placed-"+name);
     await undo();
     assert.equal(await state(what),before,"one Undo takes the "+name+" away");
-    if(!xr)result.gaze={...result.gaze,[name]:[looked,await gaze()]};
+    if(!xr){result.gaze={...result.gaze,[name]:[looked,await gaze()]};assert.equal(await gaze(),looked,name+" leaves the view where it was");}
   }
 
   /** Everything about models that stand in a level, as somebody does it by hand. */
