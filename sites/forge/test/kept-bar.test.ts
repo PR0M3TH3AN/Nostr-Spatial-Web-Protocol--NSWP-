@@ -100,3 +100,16 @@ it("asks in one line with both answers, and goes once the answer is there", () =
   it.draw();
   expect(line.hidden).toBe(true);
 });
+it("does not say the line while the card with the same words is up", () => {
+  let untold = true;
+  const s: Standing = { name: "Harbor", account: false, built: true, kept: true };
+  const it = keptBar(element(), () => ({ said: () => standing(s), press: () => {}, untold: () => untold, tell: () => { untold = false; return onlyHere("Harbor"); }, picture: () => null }), () => {});
+  const line = it.told as any, look = (at: number) => it.pause(false, true, false, at);
+  it.draw(); (it.bar as any).onclick();
+  look(1000); look(1000 + PAUSE_MS);
+  expect([it.card.hidden, line.hidden, untold]).toEqual([false, true, true]);
+  // It has its pause once the card is closed.
+  (it.bar as any).onclick();
+  look(9000); look(9000 + PAUSE_MS);
+  expect([it.card.hidden, line.hidden, untold]).toEqual([true, false, false]);
+});

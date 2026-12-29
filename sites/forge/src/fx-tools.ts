@@ -12,6 +12,8 @@ import { offered, type Decal } from "./decal-data.js";
 import { readStamp } from "./appearance-tools.js";
 import { encodeMap } from "./packed-maps.js";
 import type { Asset, Pose } from "./studio-assets.js";
+import { removeCopy, removeFixture } from "./remove-copy.js";
+export { removeFixture };
 import { insertKey, lift, type Track } from "./timeline.js";
 import {
   cables,
@@ -39,40 +41,9 @@ import {
   type Slot,
 } from "./fx-data.js";
 
-// Remove attached paint in the same undo step. Rebase every reference
-// once, including cables that straddle deleted strokes.
-export function removeFixture(list: Site[], index: number) {
-  const ids = [0];
-  let count = 0;
-  for (const [i, s] of list.entries()) ids.push(i === index || s.support === index + 1 ? 0 : ++count);
-  const keep = list.filter((_, i) => ids[i + 1]);
-  for (const s of keep) {
-    if (s.support) s.support = ids[s.support];
-    for (const k of ["pinA", "pinB"] as const) if (s[k]) s[k] = ids[s[k]] ?? 0;
-  }
-  list.splice(0, list.length, ...keep);
-}
 
-// Studio only appends or removes the last copy of a version. Copies of
-// other versions can move in the list, but their hash and slot stay put.
-export function removeLastCopy(world: Studio, asset: Asset) {
-  const next = { ...world };
-  next.models = world.models!
-    .map(v => v.hash === asset.hash ? { ...v, poses: v.poses.slice(0,-1) } : v)
-    .filter(v => v.poses.length);
-  if (!next.models.length) delete next.models;
-  if (world.effects) {
-    const effects = structuredClone(world.effects);
-    for (let i = effects.length - 1; i >= 0; i--) {
-      const ref = effects[i].studioFace ?? effects[i].studioBody;
-      if (ref?.hash === asset.hash && ref.copy === asset.poses.length - 1) removeFixture(effects, i);
-    }
-    if (effects.length) next.effects = effects;
-    else delete next.effects;
-  }
-  return next;
-}
-
+// Copies of other versions can move in the list, but their hash and slot stay put.
+export const removeLastCopy = (world: Studio, asset: Asset) => removeCopy(world, asset.hash, asset.poses.length - 1);
 export function effectTools(
   f: Forge,
   c: WorldKit["controls"],
@@ -238,6 +209,7 @@ export function effectTools(
     b.highlight();
   };
   fx.propSelection=()=>tab==="Rigging"?propIndex:fx.poseIndex;
+  fx.propMoved=index=>{if(tab==="Rigging")propIndex=index;};
   row(
     "save-stamp",
     () => "Capture " + (cur().studioBody ? "physics" : cur().kind) + " in kit",

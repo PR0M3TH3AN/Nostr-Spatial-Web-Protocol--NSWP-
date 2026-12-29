@@ -4,6 +4,7 @@ import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
 import { sliderStep } from "./slider-steps.js";
 import { assetId } from "./studio-assets.js";
+import { readVersions } from "./studio-limits.js";
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
@@ -77,6 +78,10 @@ export class Workbench {
   private readonly wrist = new StudioWrist(this.draft, () => this.kit.controls.add());
   private readonly repeat = repeatEnabled() ? new RepeatTool(this.draft) : undefined;
   private readonly original = this.draft.model;
+  get gestureActive(){return !!this.drag;}
+  get holdingTool(){
+    return this.gestureActive || this.edit.dragging || this.transform.active || !!this.mesh?.holding;
+  }
   get safeToRefresh() {
     return !this.mesh?.dirty && !this.saving && !this.edit.dragging && !this.transform.active &&
       (this.draft.model === this.original || this.inBrowser || this.inAccount);
@@ -748,7 +753,8 @@ export class Workbench {
       () => !asset(),
     );
     add(studioNumber({id:"fg-studio-pick-version",label:"Model",hidden:()=>wrist() || !stored().length},
-      0, 7, "", () => version % Math.max(1, stored().length), i => { version = i; c.add(); },
+      0, readVersions - 1, "", () => version % Math.max(1, stored().length),
+      i => { if (i < stored().length) { version = i; c.add(); } },
       {choices:()=>stored().map((a,i)=>(nameOf(a.model)||"Model "+(i+1))+" · "+a.poses.length+(a.poses.length===1?" copy":" copies"))}));
     // A model file of its own. The same saved form as the private draft on the account.
     add({id:"fg-studio-file-save",label:"Download model file",hidden:wrist,act:()=>{

@@ -5,6 +5,26 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 ## Next
 
 - **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
+- **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
+  and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
+  of plants go in for everyone, and whoever has to reload first is named.
+- **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
+  at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
+  to nothing, and the line says what to press first.
+- **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
+  the same moment both stay.
+- **Forge: putting something down leaves the view where it was.**
+
+## 0.187.0
+
+- **The kit's plugin, cut for kit 0.187.0** (`plugins/bitportal-kit/`, version 0.187.0): changed since kit 0.186.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **A place keeps its menu where the page before it didn't load** (`packages/sdk/src/ui/port-below.ts`, `client-frame.ts`, `menu-above.ts`, NSWP-02 "The client has the menu"). Where a page in a client's
+  frame loaded without a word and the next one came up, as after "Try again", the client could take the second page's load for another page and stand there with no menu for it. It now asks who is in
+  the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do; both the client and the world need this kit.
+- **With bare hands, too, the headset's menu is on the arm** (`packages/sdk/src/console.ts`, `arm-up.ts` `armGripFromWrist`). Until now only a controller counted: with bare hands the arch and the menu floated in front. The forearm now comes from the hand's wrist joint. Hands at rest, which the headset doesn't see, count as there: nothing floats meanwhile, and a menu a page opens waits at the wrist. A menu open in front of the eyes stays there while a bare hand points; a palm turned up takes it. The place from the joint is worked out from the kit's own hands, and not yet set on a headset. `trials/stays-on-the-arm.mjs`, part G. Nothing to do for a world.
+- **Our worlds: being put somewhere else in one go takes nobody through a door** (`sites/shared/world.ts`). A recentered headset, going into VR or leaving it moves a visitor in one step, and a doorway in between counted as walked through.
+- **Our worlds: the picture fits the window again after VR** (`sites/shared/world.ts`), and after a page that was hidden while its window changed size.
 - **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
 - **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
   walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
