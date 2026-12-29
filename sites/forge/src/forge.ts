@@ -4202,9 +4202,9 @@ export class Forge {
   arrivedAt = -Infinity;
   /** Whether anything was built in this visit. */
   get worked() { return this.changes.length > 0 || this.strokes > this.openedWith; }
-  /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
   /** How tall they stood as they went up to the map: crouched in a passage, they fit there again. */
   private leftTall = Infinity;
+  /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
   private arriveBy(h: THREE.Vector3, explore: boolean) {
     const r = this.recipe(), high = r.boundsMm[4] / 1000, head = Math.min(this.lastHead?.y ?? 1.6, this.leftTall);
     const last = explore ? lastBuilt(r, this.changes.slice(0, this.cursor), this.openedWith) : undefined;
