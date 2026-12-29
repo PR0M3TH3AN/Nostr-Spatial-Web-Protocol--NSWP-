@@ -124,6 +124,7 @@ async function ask(seconds: number): Promise<Said> {
     return null;
   }
 }
+export { ask as askGraphics };
 /** The browser's graphics figures over the next seconds, the time in milliseconds, or null: made-up headsets have none. */
 export async function graphicsFigures(seconds: number, emulated = emulatedXR()) {
   const said = emulated ? null : await soon(ask(seconds), seconds * 1000 + 3000);

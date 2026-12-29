@@ -1,6 +1,8 @@
 // "What this room costs": in which order the parts of a room are taken away, and what the figures say. No page and no room in
 // here (room-costs.ts runs it, room-costs-switches.ts takes the parts away).
 
+import type { TurnDrawn } from "./drawn-by.js";
+
 /** What can be away, by the names that BitPulse knows. It turns away a piece with any other name. */
 export const parts = {
   grain: "Fine grain", joints: "Holes and brick joints", relief: "Relief shading", damage: "Wall damage", reflections: "Wet floor and glaze",
@@ -11,9 +13,10 @@ export const parts = {
 export type Part = keyof typeof parts;
 export type Away = Part | "full";
 /** One turn: what was away, and what the page counted. `gpuMs` and `MHz` only where a browser tells them. */
-export type CostTurn = {
-  name: Away; frames: number; seconds: number; longestMs: number; gpuMs: number | null; MHz: number | null; readings: number;
+export type CostTurn<N extends string = Away> = {
+  name: N; frames: number; seconds: number; longestMs: number; gpuMs: number | null; MHz: number | null; readings: number;
   cpuMs: number | null; draws: number | null; triangles: number | null; programs: number | null;
+  /** What the browser said of the picture in this turn, where a run asks for that. */ drawn?: TurnDrawn;
 };
 
 /** Each part twice, there and back, so that a headset that warms up touches all alike. */

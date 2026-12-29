@@ -12,10 +12,11 @@ import { goesByItself, has, heldBack, keep, kept, ranAs, send, sendAlone, type R
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { freshHex, roomCosts, tellsChanges, type RunHead } from "./room-costs-body.js";
-import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
+import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "./room-costs-plan.js";
 import { wallsRead } from "./pixel-work.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { guardOpening } from "./room-opening.js";
+import { SofterEdges, softerPace } from "./softer-edges.js";
 import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
 import { drawnNow, pictureSaid, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
@@ -90,6 +91,8 @@ export class RoomCosts {
     this.read();
   }
   get running() { return !!this.run?.running; }
+  /** When the list that stands here was measured, or 0. */
+  get measured() { return this.last?.at ?? 0; }
   private get rate() { return rateBefore(this.kit.editorXR?.(), sessionOf(this.forge.inXR)); }
   private get hz() { return this.rate.hz; }
   /** What a stopped run left, if the same room of the same build is still there to go on with, seen the same way. */
@@ -115,7 +118,7 @@ export class RoomCosts {
     this.sequence = undefined;
     const sequence = goOn ? [...this.left] : this.all, earlier = goOn ? this.last?.turns ?? [] : [];
     if (!sequence.length) return;
-    const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun(this.room, this.page, sequence, () => this.turn(run), this.p()));
+    const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun<Away>(this.room, this.page, sequence, () => this.turn(run), this.p()));
     this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
     const fresh: Last = (this.fresh = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), session, picture: this.page.picture(), hz: this.hz, left: sequence, turns: [...earlier, []], why: "" });
     if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
@@ -229,11 +232,16 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = location.search) {
-  const quick = search === "?tour=guard&costs=short", costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), () => mood.timing || close.timing, undefined,
-    () => (quick && !(forge.inXR && sessionOf(true) === "xr") ? short : pace));
+  const quick = search === "?tour=guard&costs=short", room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), page = costPage(kit, forge);
+  const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing;
+  const costs: RoomCosts = new RoomCosts(kit, forge, room, () => timing() || softer.running, page, () => (hurry() ? short : pace));
+  const softer = new SofterEdges(kit, forge, room, page, () => timing() || costs.running, () => (hurry() ? { ...short, countMs: 3000 } : softerPace), () => costs.measured);
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
-  kit.controls.add(...costs.rows(/&costs=/.test(search)));
+  const rows = costs.rows(/&costs=/.test(search));
+  rows.splice(rows.findIndex((r) => r.section === SECTION), 0, ...softer.first());
+  kit.controls.add(...rows, ...softer.rows());
   // Where a trial and a list of tests that start by themselves find it: start(), stop(), and a promise for the end.
   forge.group.userData.costs = costs;
+  forge.group.userData.softer = softer;
   return costs;
 }

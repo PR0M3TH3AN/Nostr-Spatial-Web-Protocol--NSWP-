@@ -3177,6 +3177,10 @@ If the headset crashes, open the room again and press **Go on where it stopped**
 sent and where; press **What this room costs** there, or **Start** once more, to begin. After that one press is enough. **Go on where it stopped** is there once you are in VR again,
 at the same refresh rate.
 
+**Softer edges (about two minutes, once the release has it and BitBrowser can test them):** stand in the same place, and in **Travel** press **Compare softer edges · about 2 minutes**.
+Stand still and look at the desk. The edges of the view get softer and sharper again, and your own setting comes back at the end. The menu then opens on the result. It only stays on
+the headset, so a photo of it or its lines are what counts. Without the row, BitBrowser is still an older one.
+
 **Both effects, if there is time for one more run:** press nothing else first. Stand about two steps back, with the broken wall, the desk and the
 window in view, scroll down and press **Time each effect · about 2 minutes**. Keep still until it says **Done**. The line **All, cheaper** is the evening the room opens with,
 **All, with dust** is the full one, and **None of them** is the dim room. The wall depth stays on in all of them.

@@ -3,6 +3,7 @@
 import type { Load } from "./headset-load.js";
 import { closedAt, turnsOf, type Away, type CostTurn, type Part } from "./room-costs-plan.js";
 import type { CostRoom } from "./room-costs-switches.js";
+import type { TurnDrawn } from "./drawn-by.js";
 import type { Drawn } from "./speed-report.js";
 
 /** What a run needs of the page. */
@@ -15,8 +16,17 @@ export interface CostPage {
   /** Every main picture from here on, by when its frame began: draws, triangles and the page's own work in ms. */ listen(frame?: (now: number, draws: number, triangles: number, work: number) => void): void;
   /** A headset under strain gives up nothing by itself in between. */ hold(on: boolean): void;
   /** The page's own reading of the graphics chip since the last one, ms. */ graphics(): number | null;
-  /** Our own browser's reading of the headset, where it has one. `words`: ask it about the picture too, as a turn goes by. */ load(words: boolean): { end(): Promise<{ load: Load | null; overlap: boolean | null; told?: Partial<Drawn> | null }> } | undefined;
+  /** Our own browser's reading of the headset, where it has one. `words`: ask it about the picture too, as a turn goes by. */ load(words: boolean): { end(): Promise<{ load: Load | null; overlap: boolean | null; told?: Partial<Drawn> | null; /** What it said of the picture in this very turn, where a run asks for that. */ drawn?: TurnDrawn | null }> } | undefined;
 }
+/** What a run needs of a room: another run may switch something else in it. "full" is the room, and the headset, as they were. */
+export type RunRoom<N extends string = Away> = Pick<CostRoom, "ready" | "inPlace" | "lend"> & { away(what: N | "full"): void };
+/** The turns of a run, and what is shown once before the first of these is counted. */
+export type RunPlan<N extends string> = { order(sequence: readonly N[]): N[]; states(names: readonly N[]): (N | "full")[] };
+/** What has to be shown once. Nothing is made for a picture of nothing, and it would only go dark once more. */
+const costPlan: RunPlan<Away> = {
+  order: (sequence) => turnsOf(sequence as readonly Part[]),
+  states: (names) => ["full", ...new Set(names.filter((n) => n !== "full" && n !== "nothing")), "full"],
+};
 export type Pace = { settleMs: number; countMs: number; warmMs: number };
 export const pace: Readonly<Pace> = { settleMs: 1000, countMs: 5000, warmMs: 350 };
 /** A turn that a picture still on its way spoils is begun again this often. */
@@ -24,22 +34,22 @@ const tries = 4, patienceMs = 90_000, awayMs = 300_000, longestMs = 5000;
 /** How long all of it takes, ms: BitBrowser needs about 0.4 seconds to say how a turn went. */
 export const lasts = (planned: number, kinds: number, p: Pace = pace) => planned * (p.settleMs + p.countMs + 400) + kinds * p.warmMs;
 
-export type CostEnd = { turns: CostTurn[]; /** The whole order, in turns. */ order: Away[]; /** Why it ended early, in words, or nothing. */ why: string; /** Parts for which other shaders had to be made: all of them were, before the first turn. */ made: Part[]; overlap: boolean | null };
+export type CostEnd<N extends string = Away> = { turns: CostTurn<N>[]; /** The whole order, in turns. */ order: N[]; /** Why it ended early, in words, or nothing. */ why: string; /** Parts for which other shaders had to be made: all of them were, before the first turn. */ made: N[]; overlap: boolean | null };
 type Counting = { from: number; last: number; frames: number; longest: number; work: number; worked: number; draws: number; triangles: number; programs: number | null; load: ReturnType<CostPage["load"]> };
 
-export class CostRun {
-  readonly order: Away[];
-  readonly turns: CostTurn[] = [];
-  readonly made: Part[] = [];
+export class CostRun<N extends string = Away> {
+  readonly order: N[];
+  readonly turns: CostTurn<N>[] = [];
+  readonly made: N[] = [];
   /** Kept for whoever waits for the end, however it comes. */
-  readonly done: Promise<CostEnd>;
+  readonly done: Promise<CostEnd<N>>;
   overlap: boolean | null = null;
   /** What our own browser said of the picture, with the first turn it answered in. */
   told: Partial<Drawn> | null = null;
   private over = false;
-  private finished!: (end: CostEnd) => void;
+  private finished!: (end: CostEnd<N>) => void;
   private phase: "warm" | "settle" | "count" | "read" | "away" = "warm";
-  private readonly warm: Away[];
+  private readonly warm: (N | "full")[];
   private since?: number;
   private waited?: number;
   private count?: Counting;
@@ -51,23 +61,23 @@ export class CostRun {
   private readonly xr: boolean;
   private readonly picture: string;
   private interruptions: number;
-  constructor(private readonly room: CostRoom, private readonly page: CostPage, sequence: readonly Part[], /** A turn is closed. */ private readonly heard: (turns: readonly CostTurn[]) => void, private readonly p: Pace = pace) {
-    this.order = turnsOf(sequence);
-    this.warm = this.states(sequence);
+  constructor(private readonly room: RunRoom<N>, private readonly page: CostPage, sequence: readonly N[], /** A turn is closed. */ private readonly heard: (turns: readonly CostTurn<N>[]) => void, private readonly p: Pace = pace, private readonly plan = costPlan as unknown as RunPlan<N>) {
+    this.order = plan.order(sequence);
+    this.warm = plan.states(sequence);
     this.done = new Promise((finished) => { this.finished = finished; });
     this.xr = page.inXR(); this.picture = page.picture(); this.interruptions = page.interruptions();
   }
-  /** What has to be shown once. Nothing is made for a picture of nothing, and it would only go dark once more. */
-  private states(names: readonly Away[]): Away[] { return ["full", ...new Set(names.filter((n) => n !== "full" && n !== "nothing")), "full"]; }
   get at() { return this.turns.length; }
   get running() { return !this.over; }
   start() {
     this.room.lend(true);
     this.page.hold(true);
     this.room.away("full");
-    this.page.listen((...frame) => this.frame(...frame));
+    // Whatever breaks off in the middle, the room is put back.
+    this.page.listen((...frame) => { try { this.frame(...frame); } catch (e) { this.broke(e); } });
     return this.done;
   }
+  private broke(e: unknown) { console.error(e); this.stop("Something went wrong in the middle of it."); }
   stop(why = "Stopped.") {
     if (this.over) return;
     this.over = true;
@@ -106,7 +116,7 @@ export class CostRun {
       // Back, with the same picture. A new visit may have made new programs, so it warms up again.
       this.interruptions = this.page.interruptions();
       this.warm.length = 0;
-      this.warm.push(...this.states(this.order.slice(this.at)));
+      this.warm.push(...this.plan.states(this.order.slice(this.at)));
       this.phase = "warm"; this.since = this.waited = undefined; this.begun = 0;
       return;
     }
@@ -166,7 +176,7 @@ export class CostRun {
     if (now - c.from < this.p.countMs) return;
     if (!this.room.inPlace()) return this.again();
     this.phase = "read";
-    void this.close(c, this.page.graphics());
+    void this.close(c, this.page.graphics()).catch((e) => this.broke(e));
   }
   private async close(c: Counting, page: number | null) {
     const said = await c.load?.end().catch(() => null);
@@ -179,12 +189,12 @@ export class CostRun {
     this.turns.push({
       name: this.order[this.at]!, frames: c.frames, seconds: (c.last - c.from) / 1000, longestMs: c.longest,
       gpuMs: own ?? page, MHz: own === null ? null : load!.gpuMHz?.[1] ?? null, readings: own === null ? 0 : load!.seconds ?? 0,
-      cpuMs: c.worked ? c.work / c.worked : null, draws: c.draws / c.frames, triangles: c.triangles / c.frames, programs: c.programs,
+      cpuMs: c.worked ? c.work / c.worked : null, draws: c.draws / c.frames, triangles: c.triangles / c.frames, programs: c.programs, ...(said?.drawn && { drawn: said.drawn }),
     });
     this.begun = 0;
     this.heard(this.turns);
     if (!this.over) this.next();
   }
   /** The turns that say something: up to the last full room. */
-  get closed() { return this.turns.slice(0, closedAt(this.order, this.at)); }
+  get closed() { return this.turns.slice(0, closedAt(this.order as readonly string[] as readonly Away[], this.at)); }
 }
