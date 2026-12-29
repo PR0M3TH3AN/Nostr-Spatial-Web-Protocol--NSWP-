@@ -9,7 +9,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). No world offers it until its note is signed and `items_offered` names it.
 - **A held thing may have a lamp and a laser.** They are parts of its model named `flashlight` and `laser` (NSWP-17, "A lamp and a laser"). At a desk F and T
   turn them, and E uses things while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
-  front grip does. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light. The kit
+  front grip does. The lamp is offered only in a world that makes its light and says so (`lightsLamps: true`); elsewhere F stays as it was. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light. The kit
   draws the laser (`packages/sdk/src/laser.ts`): a red dot where the thing's bullet would strike, and a beam that shows in fog. For rain or dust, say how
   much of it shows with `scene.userData.nswpBeams`, 0 to 1. The rifle has both.
 - **Lay an item in your world for visitors to pick up: `kit.layItem(place, item)`** (`packages/sdk/src/laid-item.ts`, docs/a-game-with-items.md). The kit

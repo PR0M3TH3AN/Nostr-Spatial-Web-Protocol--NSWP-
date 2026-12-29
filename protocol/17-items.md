@@ -798,6 +798,8 @@ the thing with both off.
 
 In the kit, `kit.lamps` (`packages/sdk/src/held-lamp.ts`) says each frame which
 held things have one, whether it is on, where it is and which way it points.
+The kit draws the laser. A lamp's light is the world's to make: one that does
+says so (`lightsLamps` in its setup), and elsewhere no lamp is offered.
 
 ## A visitor's bag
 

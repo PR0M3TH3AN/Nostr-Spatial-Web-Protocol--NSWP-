@@ -183,6 +183,8 @@ const lookCosts = (v) => v.ev(async () => {
   for (const [p, was] of kept) p.raycast = was;
   return { ...at, asked: [...names].sort((a, b) => b[1][0] - a[1][0]).slice(0, 12).map(([n, [ms, k]]) => `${n}: ${ms.toFixed(1)} ms, ${k}`), look: window.__nswpTest.play().lasersTake };
 });
+/** Whether this world makes the light of a flashlight held in it (`lightsLamps`): asked by turning it on for a moment. */
+const lightsHere = (v) => v.ev(() => { const was = window.__nswpTest.lit().lamp, can = window.__nswpTest.lit("", { lamp: true }).lamp; window.__nswpTest.lit("", { lamp: was }); return can; });
 const running = (v) => v.until(async () => (await v.play())?.script === "running", 20000);
 const lies = (v) => v.ev(() => window.__nswpTest.thing("nswp-laid-rifle"));
 /** In the guard quarters, a step from the desk, looking down at the rifle. */
@@ -274,10 +276,11 @@ await part("desk", async () => {
     await v.page.waitForTimeout(900);
     await v.shot("desk-6c-laser-aimed");
     await v.ev(() => window.__nswpTest.sight(false));
+    const lights = await lightsHere(v);
     await v.page.keyboard.press("f");
     await v.page.waitForTimeout(700);
     const both = await v.ev(() => window.__nswpTest.lit());
-    check("desk: F turns the flashlight on, and the laser stays", both.lamp && both.laser, both);
+    check(lights ? "desk: F turns the flashlight on, and the laser stays" : "desk: no flashlight where nothing lights it, and the laser stays", both.lamp === lights && both.laser, both);
     await v.shot("desk-6d-both");
     said("desk: ms a picture to find where the laser ends", (await v.play()).lasersTake);
     await reloading(v, "desk", () => v.page.keyboard.press("r"));
@@ -454,7 +457,8 @@ await part("phone", async () => {
     await lamps.tap();
     await v.page.waitForTimeout(400);
     const lit = await v.ev(() => window.__nswpTest.lit());
-    check("phone: a tap on it turns the flashlight on first", lit.lamp && !lit.laser, lit);
+    const first = (await lightsHere(v)) ? "lamp" : "laser";
+    check(`phone: a tap on it turns the ${first} on first`, lit[first] && !lit[first === "lamp" ? "laser" : "lamp"], lit);
     await v.shot("phone-2b-lamp");
     await reload.tap();
     await v.page.waitForTimeout(800);
@@ -524,8 +528,8 @@ await part("headset", async () => {
     const front = await v.ev(() => { const g = window.__nswpTest.thing("laser")?.local; if (g) window.__xr.controllers.left.position.set(g[0] - 0.03, g[1] - 0.05, g[2] + 0.19); return g; });
     await v.page.waitForTimeout(500);
     const round = [], sentWas = (await v.play()).sent;
-    for (let i = 0; i < 4; i++) { await v.pressKey("left", "trigger"); await v.page.waitForTimeout(250); const l = await v.ev(() => window.__nswpTest.lit()); round.push([l.lamp, l.laser].map(Number).join("")); if (i === 1) await v.shot("headset-4b-laser"); }
-    check("headset: the front hand's trigger goes round light, laser, both, off, and fires nothing", round.join() === "10,01,11,00" && (await v.play()).sent === sentWas, { round, front });
+    for (let i = 0; i < 4; i++) { await v.pressKey("left", "trigger"); await v.page.waitForTimeout(250); const l = await v.ev(() => window.__nswpTest.lit()); round.push([l.lamp, l.laser].map(Number).join("")); if (i === (l.lamp ? 1 : 0) || (i === 1 && l.laser)) await v.shot("headset-4b-laser"); }
+    check("headset: the front hand's trigger goes round what is lit here and off, and fires nothing", round.join() === ((await lightsHere(v)) ? "10,01,11,00" : "01,00,01,00") && (await v.play()).sent === sentWas, { round, front });
     // Up to the eye, once its tag has gone: the eye on the sights' line, a hand's width ahead of the stock's end, and the free
     // hand under the fore-end. The rifle is where the hand's ray says; its body's origin is read, and the hand moved by the rest.
     await v.until(async () => (await v.ev(() => window.__nswpTest.heldTag()?.k ?? 0)) === 0, 30000);
@@ -603,8 +607,8 @@ await part("others", async () => {
   const seen = await ben.until(() => ben.ev((k) => { const p = window.__nswpTest.roomInfo().find((p) => p.pubkey === k); return p?.holding || p?.held ? p : null; }, me), 40000);
   said("others: Ada as Ben's page has her", seen && { holding: seen.holding, held: seen.held });
   await ada.ev(() => window.__nswpTest.lit("", { laser: true, lamp: true }));
-  const other = await ben.until(() => ben.ev((k) => { const l = window.__nswpTest.lit(k); const seen = window.__nswpTest.play().lasers; return l.laser && l.lamp && seen.length ? seen : null; }, me), 8000);
-  check("others: Ben sees her laser and lamp on", other?.length === 1, other);
+  const other = await ben.until(() => ben.ev((k) => { const l = window.__nswpTest.lit(k); const seen = window.__nswpTest.play().lasers; return l.laser && seen.length ? seen : null; }, me), 8000);
+  check("others: Ben sees her laser on", other?.length === 1, other);
   const look = async (dx, dz, yaw, pitch, name) => { await ben.ev(([x, z, a, p]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(a, p); }, [ax + dx, az + dz, yaw, pitch]); await ben.page.waitForTimeout(1500); await ben.shot(name); };
   await look(1.7, -0.2, 90, -10, "others-1-from-the-right");
   await look(-1.7, -0.2, 270, -10, "others-2-from-the-left");

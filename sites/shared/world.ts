@@ -282,7 +282,7 @@ export interface WorldKit {
   /**
    * The lamps and the lasers on what people here hold (sdk held-lamp.ts): whose each is, whether it is on, and where it
    * is and which way it points, brought up to date each frame before this world's own `update`. Read it to make their
-   * light; the kit makes none of its own yet. The lasers' dots and beams are the kit's (sdk laser.ts). One of this
+   * light, and say `lightsLamps` in the setup: without it no lamp is listed; the kit makes no light of its own yet. The lasers' dots and beams are the kit's (sdk laser.ts). One of this
    * world's own bodies has them too, by its id: `kit.lamps.set("guard", { laser: true })`.
    */
   readonly lamps: HeldLamps;
@@ -414,6 +414,11 @@ export interface WorldConfig {
   itemsOffered?: string[];
   /** Which bullets glow as they fly in this world: `every` one, every `fourth` and a magazine's last three (left out), or `none`. */
   tracers?: "every" | "fourth" | "none";
+  /**
+   * This world makes the light of the flashlights people hold (it reads `kit.lamps`). Left out, it doesn't, and nobody is
+   * offered one here: F goes on using things, and what is held has only its laser to turn on.
+   */
+  lightsLamps?: boolean;
   /**
    * This world's own lists of the items it takes (`items_only` and `items_refused` in its world.json, which its
    * announcement says too): each an item's coordinate or a maker's key. An item they refuse isn't drawn on anyone,
@@ -1198,7 +1203,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     blocked: () => !!kit.editingBlocked?.(true) || !!kit.crossingActive?.(),
   });
   let frameAt = 0;
-  const heldLamps = createHeldLamps();
+  const heldLamps = createHeldLamps({ lights: !!cfg.lightsLamps });
   const kit: WorldKit = {
     monitor,
     lamps: heldLamps,
