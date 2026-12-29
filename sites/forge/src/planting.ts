@@ -566,7 +566,9 @@ export class Planting {
     // Three levels never meet: the outer blend begins where the inner one is over.
     b.z=Math.min(.95*end,Math.max(b.z,to));
     for(const p of list){
-      if(p.steps===3 ? !this.stand(p,inner,2,1) && !this.stand(p,outer,1,0) : !this.stand(p,p.steps===2?outer:inner,2,0))this.change(p,0);
+      // Where the outer blend has begun, the inner one is over, however long its levels would be kept ready.
+      const inside=p.steps===3 && share(b,p.range,p.rank)>=1 && this.stand(p,inner,2,1);
+      if(!inside && !(p.steps===1 ? this.stand(p,inner,2,0) : this.stand(p,outer,p.steps===3?1:2,0)))this.change(p,0);
     }
     // Those farther off than this can't share in the triangles, however one turns. If they last longer all at once, everyone is asked again.
     const most=Math.max(to,end);

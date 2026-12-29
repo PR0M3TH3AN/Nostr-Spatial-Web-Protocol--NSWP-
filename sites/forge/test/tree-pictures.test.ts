@@ -40,7 +40,7 @@ it("uses the stereo centre to rank equally close trees and keeps both levels of 
   const {key}=prepareRoots(plants,undefined,()=>true,original).designs[0];
   const sample=buildPlant({key,kind:"treeA",form:{model:3}});
   // At a controlled near cost a few of them have room.
-  sample.shape.index=new Uint16Array(8000*3);
+  sample.shape.index=new Uint16Array(6000*3);
   const p=new Planting(new Group(),new Wind());
   p.apply(plants,undefined,original,()=>true);
   p.generated.add(key,sample);

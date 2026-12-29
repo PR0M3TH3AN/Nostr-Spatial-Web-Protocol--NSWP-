@@ -1,6 +1,6 @@
 // Detail levels that blend both ways: the same tree, the same wood and the same meadow from eight distances walking in and the same eight
 // walking out, how bright each level is beside the next, and what the blend costs in a made-up headset.
-// node --import tsx trials/forge-level-blend.mjs <dist> <out> walk|light|eyes|cost [another dist to hold it against]
+// node --import tsx trials/forge-level-blend.mjs <dist> <out> walk|table|light|eyes|cost [cost: another dist to hold it against; walk: only these walks, as in wood,meadow]
 // About a minute each. Sealed: every host but the Forge is refused, and the Forge is the folder given.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -73,16 +73,29 @@ const clip = { x: 400, y: 50, width: 800, height: 700 }, shot = (page, name) => 
 const results = {};
 try {
   const page = await open(dist); await tools(page);
-  if (what === "walk") for (const [name, { at: [x, z], stops }] of Object.entries(walks)) {
+  if (what === "walk") for (const [name, { at: [x, z], stops }] of Object.entries(walks).filter(([n]) => !other || other.split(",").includes(n))) {
     await go(page, x, z + stops.at(-1)); await go(page, x, z + stops[0]);
     const there = [], rows = [];
-    for (const [i, d] of stops.entries()) { await page.evaluate(([x, z]) => window.walkTo(x, z), [x, z + d]); await page.waitForTimeout(350); there.push(await shot(page, `${name}-in-${i}`)); }
+    for (const [i, d] of stops.entries()) { await page.evaluate(([x, z]) => window.walkTo(x, z), [x, z + d]); await page.waitForTimeout(1000); there.push(await shot(page, `${name}-in-${i}`)); }
     await page.evaluate(([x, z]) => window.walkTo(x, z), [x, z + stops.at(-1) - 3]);
     for (const [i, d] of [...stops.entries()].reverse()) {
-      await page.evaluate(([x, z]) => window.walkTo(x, z), [x, z + d]); await page.waitForTimeout(350);
+      await page.evaluate(([x, z]) => window.walkTo(x, z), [x, z + d]); await page.waitForTimeout(1000);
       rows[i] = { d, ...await page.evaluate(async ([a, b]) => { const [p, q] = [await window.pixels(a), await window.pixels(b)]; let n = 0; for (let i = 0; i < p.data.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(p.data[i + k] - q.data[i + k]))) > 12) n++; return { differs: n }; }, [there[i], await shot(page, `${name}-out-${i}`)]) };
     }
     results[name] = rows; console.log(name, rows.map((r) => `${r.d} m: ${r.differs}`).join(", "));
+  }
+  if (what === "table") {
+    // The wood on the table, drawn larger step by step and smaller again.
+    await go(page, walks.wood.at[0], walks.wood.at[1]);
+    await page.evaluate(() => window.__forge.theForge().toggleView(true));
+    await page.waitForFunction(() => { const f = window.__forge.theForge(); return f.view.active && !f.transitioning && !f.switching; }); await page.waitForTimeout(1500);
+    await page.evaluate(() => { const v = window.__forge.theForge().view; v.orbit(v.model.localToWorld(v.model.position.clone().set(0, 0, 0)), 0, -.6); v.zoom(-150, 0, -26, .004, [0, 0, 0]); window.size = .004; });
+    const to = (size) => page.evaluate(async (size) => { const v = window.__forge.theForge().view, from = window.size, n = Math.max(1, Math.ceil(Math.abs(Math.log(size / from)) / .02)); for (let i = 1; i <= n; i++) { v.zoom(-150, 0, -26, from * (size / from) ** (i / n)); await new Promise(requestAnimationFrame); } window.size = size; await new Promise((d) => setTimeout(d, 1000)); return window.__forge.theForge().blockout.planting.trunks.filter((p) => p.lower !== undefined).length; }, size);
+    const sizes = [.004, .01, .02, .035, .05, .07, .1, .15], there = [], rows = [];
+    for (const [i, s] of sizes.entries()) { const blends = await to(s); there.push(await shot(page, `table-in-${i}`)); rows.push({ size: s, blends }); }
+    await to(.2);
+    for (const [i, s] of [...sizes.entries()].reverse()) { await to(s); rows[i].differs = await page.evaluate(async ([a, b]) => { const [p, q] = [await window.pixels(a), await window.pixels(b)]; let n = 0; for (let i = 0; i < p.data.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(p.data[i + k] - q.data[i + k]))) > 12) n++; return n; }, [there[i], await shot(page, `table-out-${i}`)]); }
+    results.table = rows; console.log("table", JSON.stringify(rows));
   }
   if (what === "light") for (const [name, d, finer, coarser] of [["tree", 30, 2, 1], ["tree", 62, 1, 0], ["oak", 12, 2, 0], ["pines", 14, 2, 0], ["meadow", 6, 2, 0]]) {
     // The same place with only one of the two levels, with both in equal parts, and with none, which says where the plants are.
@@ -140,7 +153,7 @@ try {
         }, mode));
       }
       const number = (v) => typeof v === "number" ? v : v?.median ?? v?.ms ?? NaN, mid = (l) => l.sort((a, b) => a - b)[l.length >> 1];
-      results[spot] = Object.fromEntries(Object.entries(runs).filter(([, l]) => l.length).map(([m, l]) => [m, { gpuMs: +mid(l.map((r) => number(r.gpu))).toFixed(3), all: l.map((r) => +number(r.gpu).toFixed(2)), workMs: mid(l.map((r) => r.work)), calls: l[0].calls, triangles: l[0].triangles }]));
+      results[spot] = Object.fromEntries(Object.entries(runs).filter(([, l]) => l.length).map(([m, l]) => [m, { gpuMs: +mid(l.map((r) => number(r.gpu))).toFixed(3), quarterMs: +l.map((r) => number(r.gpu)).sort((a, b) => a - b)[l.length >> 2].toFixed(3), all: l.map((r) => +number(r.gpu).toFixed(2)), workMs: mid(l.map((r) => r.work)), calls: l[0].calls, triangles: l[0].triangles }]));
       console.log(spot, JSON.stringify(results[spot]), JSON.stringify(runs.blend[0].gpu));
     }
   }
