@@ -61,7 +61,8 @@ type Edit = { n: string; by: string; on: string; prev?: number; knew?: Record<st
  * same everywhere, since it follows from the edit that made them.
  */
 export class Numbers {
-  private readonly made = new Map<number, { by: string; n: number; id: number }[]>();
+  /** Every effect that an edit made, in their order: the number it was given (`as`), and the one it has here. */
+  private readonly made: { by: string; n: number; as: number; id: number }[] = [];
   private readonly heard = new Map<string, Record<string, number>>();
   private readonly base: ReadonlySet<number>;
   /** `now`: what the version has that the edits are put on, and `on` its stamp. */
@@ -72,11 +73,17 @@ export class Numbers {
     for (const [by, n] of Object.entries(e.knew ?? {})) all[by] = Math.max(all[by] ?? 0, n);
     this.heard.set(e.by, all);
   }
+  /** Which one the page that made this edit called by this number: it had put on those that it knew of, as here. */
   private known(e: Edit, id: number): number | undefined {
-    if (this.on && e.on === this.on && this.base.has(id)) return id;
     // Without `prev` it is one of a single page, which knows them all.
-    const all = this.heard.get(e.by) ?? {}, page = e.prev === undefined;
-    return this.made.get(id)?.find((m) => page || m.by === e.by || m.n <= (all[m.by] ?? 0))?.id;
+    const all = this.heard.get(e.by) ?? {}, page = e.prev === undefined, base = !!this.on && e.on === this.on;
+    if (base && this.base.has(id)) return id;
+    const taken = new Set(base ? this.base : []);
+    for (const m of this.made) if (page || m.by === e.by || m.n <= (all[m.by] ?? 0)) {
+      const called = taken.has(m.as) ? m.id : m.as;
+      if (called === id) return m.id;
+      taken.add(called);
+    }
   }
   /** Which effect of the world an edit means. */
   of(e: Edit, id: number) { return this.known(e, id) ?? id; }
@@ -87,7 +94,7 @@ export class Numbers {
   }
   /** The paint after this edit. */
   paint(e: Edit, { was, is }: Step, now: Paint | undefined): Paint | undefined {
-    const used = new Set([...ownOf(now).map((o) => o.id), ...[...this.made.values()].flat().map((m) => m.id)]);
+    const used = new Set([...ownOf(now).map((o) => o.id), ...this.made.map((m) => m.id)]);
     return joinPaint(was, is, now, (id, made) => {
       const known = this.known(e, id);
       // Taken away and put back, as by Undo: the same one.
@@ -95,7 +102,7 @@ export class Numbers {
       let to = id;
       if (used.has(id)) { let at = id; for (const c of e.n) at = (at * 31 + c.charCodeAt(0)) % 9999; to = freeNumber(used, at + 1); }
       used.add(to);
-      this.made.set(id, [...(this.made.get(id) ?? []), { by: e.by, n: numberOf(e.n).n, id: to }]);
+      this.made.push({ by: e.by, n: numberOf(e.n).n, as: id, id: to });
       return to;
       // Refused as a whole, the edits would leave the world shut.
     }, maxOwn);
