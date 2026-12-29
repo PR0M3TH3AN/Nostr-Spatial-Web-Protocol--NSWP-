@@ -166,7 +166,7 @@ try {
     await d.stand(-10, 6, 0, -80, 18); await d.pic("12-mountain-lake-from-below"); await bare.evaluate((e) => e.remove());
 
     await d.load("/rivers.json"); await tool("river"); await d.stand(0, 14, 24, 0, -62);
-    await draw(line([9, 5], [-10, 5])); await tool("river"); await draw(line([8, -7], [-4, 4.4]));
+    await draw(line([9, 5], [-10, 5])); await d.stand(0, 14, 24, 0, -62); await draw(line([8, -7], [-4, 4.4]));
     const two = await d.marks(), end = two.at(-1)?.points.at(-1);
     check("two rivers are drawn, high up", two.length === 2 && two.every((p) => p.kind === "river" && p.points[0][2] > 50000), [await d.refused(), end]);
     // From inside the one to inside the other, every place on the way is under water.
