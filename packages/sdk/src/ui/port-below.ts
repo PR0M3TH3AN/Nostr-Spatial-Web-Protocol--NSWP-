@@ -732,6 +732,9 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
   // after. So a `here` belongs to the load that is waiting for one, if one is; and otherwise to the load about to
   // come, which then keeps it. Every other load drops what was there: one world's name and tabs never stand over the
   // next page, or over a page that says nothing.
+  // Which page a `here` came from can't be told where one before it loaded without a word: the next page's `here` is
+  // then taken for that load, and its own load drops it. So after a load that drops, whoever is in the frame is asked
+  // (NSWP-02): a page that is up says `here` again and describes itself again, and any other says nothing.
   let awaiting = opts.loaded === true;
   let early = false;
   const onLoad = () => {
@@ -744,6 +747,12 @@ export function portBelow(frame: HTMLIFrameElement, opts: MenuBelowOptions): Men
     }
     awaiting = true;
     drop();
+    try {
+      // To whoever is there, as nobody has said who that is: there is nothing in it but the question.
+      frame.contentWindow?.postMessage({ nswp: "here", ask: true }, "*");
+    } catch {
+      /* nobody to ask */
+    }
   };
   frame.addEventListener("load", onLoad);
 
