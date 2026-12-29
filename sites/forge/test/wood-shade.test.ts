@@ -5,7 +5,7 @@ import { leafLighting } from "../src/leaf-light.js";
 import { prepareRoots, rootStride } from "../src/prepared-roots.js";
 import { resolveSky } from "../src/solar.js";
 import { studio, type Plant } from "../src/voxel/studio.js";
-import { WoodShade, woodAt, woodMap, woodReach } from "../src/wood-shade.js";
+import { WoodShade, woodAt, woodMap, woodReach, woodSteps } from "../src/wood-shade.js";
 
 /** A square wood from -40 to 40 m with a tree every 5 m, and an empty round of 16 m around (20, 20). */
 const wood = (y = (_x: number, _z: number) => 0) => { const all = []; for (let x = -40; x <= 40; x += 5) for (let z = -40; z <= 40; z += 5) if (Math.hypot(x - 20, z - 20) > 16) all.push({ x, z, y: y(x, z), height: 12 }); return all; };
@@ -30,6 +30,20 @@ it("is the same wherever the wood stands, on every size of map, up to its edge",
   const all = woodMap(wood(), 80)!; for (const v of all.data) expect(Number.isFinite(v)).toBe(true);
   expect(open(all, 1e4, -1e4)).toBeLessThanOrEqual(1);
   expect(woodReach).toBe(12);
+});
+
+it("is worked out in small pieces for a large world, and the one before is drawn until the last", () => {
+  const steps = woodSteps(wood(), 640), shade = new WoodShade();
+  shade.set(woodMap(wood(), 160));
+  const before = shade.uniforms.woodField.value;
+  let pieces = 0, end = steps.next();
+  for (; !end.done; end = steps.next()) pieces++;
+  expect(pieces).toBeGreaterThan(20);
+  expect(end.value).toEqual(woodMap(wood(), 640));
+  for (const _ of shade.renew(end.value)) expect(shade.uniforms.woodField.value).toBe(before);
+  expect(shade.uniforms.woodField.value).not.toBe(before); expect(shade.uniforms.woodWidth.value).toBe(640);
+  const whole = new WoodShade(); whole.set(woodMap(wood(), 640));
+  expect(shade.uniforms.woodField.value.image.data).toEqual(whole.uniforms.woodField.value.image.data);
 });
 
 it("knows the ground and the height of the wood on a hill", () => {

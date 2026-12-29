@@ -48,8 +48,9 @@ const look=(b:Blockout)=>{
   p.selectDetail();p.draw();
   return rows(b);
 };
-/** Time enough for the trees that a stroke turned to come and go. */
+/** Time enough for the trees that a stroke turned to come and go, and for the shade of the woods to follow them. */
 const over=(b:Blockout)=>{
+  b.planting.shade();
   const p=b.planting as unknown as {fadeClock:{value:number};pass():void;going:unknown[];coming:unknown[]};
   for(let i=0;i<2;i++){p.pass();p.fadeClock.value+=1;}
   p.pass();
