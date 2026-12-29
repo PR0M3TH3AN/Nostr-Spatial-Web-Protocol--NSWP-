@@ -82,6 +82,7 @@ const classicWater: readonly WaterStyle[] = ["Lagoon","Glacier","Marsh","Plasma"
 const allWater = Object.keys(waters) as WaterStyle[];
 export const waterChoices = () => landscapeWriter.open ? allWater : classicWater;
 import {garden,oakStyles,type Garden} from "./growth.js";
+import {groundLayers,type GroundLayer} from "./terrain-layers.js";
 export type Paint = Record<Finish, number> & Finishes & {
   effects?:Effects;
   grass: number[]; rock: number[]; garden?:Garden;
@@ -94,13 +95,15 @@ export type Paint = Record<Finish, number> & Finishes & {
   angle?:number; blend?:number; variation?:number; earthAngle?:number;
   cliff?: typeof cliffAngles[number];
   regions?: GroundRegion[];
+  /** The world's ground materials by slope and height (world format 36). Without them the four rules above hold. */
+  layers?: GroundLayer[];
 };
 /**
  * A painted set of ground layer rules (world format 1). Anything it leaves out is the world's own. Painted with
  * `region` strokes; where none is painted, the world's rules hold. Colours are sRGB and replace the cover, earth and
  * rock colours the geology would give, as `finishes.*.color` does for the whole world.
  */
-export type GroundRegion = Pick<Paint, "angle" | "earthAngle" | "blend" | "variation" | "bedding" | "geology"> & {
+export type GroundRegion = Pick<Paint, "angle" | "earthAngle" | "blend" | "variation" | "bedding" | "geology" | "layers"> & {
   name?: string; cover?: number; earth?: number; rock?: number;
 };
 export const maxRegions = 3;
@@ -112,7 +115,7 @@ function regions(list: GroundRegion[]): GroundRegion[] {
   };
   return list.map((r) => {
     if (!r || typeof r !== "object" || Array.isArray(r) ||
-      Object.keys(r).some((k) => !["name", "angle", "earthAngle", "blend", "variation", "bedding", "geology", "cover", "earth", "rock"].includes(k)))
+      Object.keys(r).some((k) => !["name", "angle", "earthAngle", "blend", "variation", "bedding", "geology", "cover", "earth", "rock", "layers"].includes(k)))
       throw Error("Invalid ground layer set.");
     if (r.name !== undefined && (typeof r.name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9 '_-]{0,23}$/.test(r.name)))
       throw Error("Name a ground layer set with 1–24 letters, numbers or spaces.");
@@ -127,6 +130,7 @@ function regions(list: GroundRegion[]): GroundRegion[] {
       ...(r.cover !== undefined ? { cover: n(r.cover, 0xffffff) } : {}),
       ...(r.earth !== undefined ? { earth: n(r.earth, 0xffffff) } : {}),
       ...(r.rock !== undefined ? { rock: n(r.rock, 0xffffff) } : {}),
+      ...(r.layers !== undefined ? { layers: groundLayers(r.layers) } : {}),
     };
   });
 }
@@ -138,7 +142,10 @@ export function regionPaint(p: Paint, set: number): Paint {
   const finishes = { ...p.finishes };
   for (const [slot, color] of [["grass", cover], ["soil", earth], ["rock", rock]] as const)
     if (color !== undefined) finishes[slot] = { ...finishes[slot], color };
-  return { ...p, ...rules, finishes };
+  const { layers, ...world } = p;
+  // An area that was given rules before there were layers keeps them. One without any rules is the world's own.
+  const older = Object.keys(rules).length > 0 || cover !== undefined || earth !== undefined || rock !== undefined;
+  return { ...world, ...(layers && !older ? { layers } : {}), ...rules, finishes };
 }
 export const original: Paint = {
   ...gridColors,
@@ -173,6 +180,7 @@ export function paint(p: Paint): Paint {
     ...(p.soil !== undefined ? { soil: rgb(p.soil) } : {}),
     ...(p.cliff !== undefined ? { cliff: p.cliff } : {}),
     ...(p.regions !== undefined ? { regions: regions(p.regions) } : {}),
+    ...(p.layers !== undefined ? { layers: groundLayers(p.layers) } : {}),
   };
 }
 
@@ -278,7 +286,7 @@ export async function encodeKit(c: Collection) {
   const body = canonical(checked(c));
   // Keep the old envelope for simple kits. The field can carry a full
   // nine-slot library. Co-op messages have their own, smaller wire budget.
-  const limit=c.atmosphere?.globe||c.paint.effects||Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
+  const limit=c.atmosphere?.globe||c.paint.effects||c.paint.layers||c.paint.regions?.some(r=>r.layers)||Object.values(c.paint.finishes??{}).some(f=>f.layers)?24576:3072;
   if(body.length+69>limit)throw Error("Kit exceeds the sharing budget.");
   return "fg1." + await sha256Hex(body) + "." + body;
 }

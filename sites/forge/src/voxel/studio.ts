@@ -1,9 +1,14 @@
+import {readFloors,levels,type Storeys} from "./storeys.js";
+import {readPlaced,compileDetails,type Placement} from "./placed.js";
+import {readFittings,type Fitting} from "./fittings.js";
+import {readCuts,type FaceCut} from "./face-cuts.js";
 import { places, placesLimit, readSow, type Sow } from "../sown.js";
 import type { Flare } from "./mouths.js";
 import { isLow, isSpecies, type Species, maxScale } from "../flora.js";
 import {entrance,readEntrance,readGone,readOpenings,stairWidth,type Host,type Opening} from "./openings.js";
 import {architecture} from "./architecture.js";
-import {readSkins,type Skin} from "./skins.js";
+import {checkRows} from "./skin-rows.js";
+import {readLook,readSkins,type Look,type Skin} from "./skins.js";
 import {readLoft,type Loft} from "./inn.js";
 import { pondBounds } from "./pond.js";
 import {largeLimits,checkRegions} from "../regional-budget.js";
@@ -12,6 +17,7 @@ import {growth,specimenLimit,type Growth} from "../growth.js";
 import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,fitBodies,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
+import {chrRead,type ChrAnchor} from "../character-level-data.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {readRules,type PlayRule} from "../play-rules.js";
 import {readInputs,type Inputs} from "../input-map.js";
@@ -39,12 +45,18 @@ export type Finish = "gray" | "orange";
 export const faces = ["+Z", "-X", "-Z", "+X"] as const;
 export type Face = (typeof faces)[number];
 export interface Block {
+  floors?: Storeys;
   loft?: Loft;
   openings?: Opening[];
   /** Walls taken out of a room (see `readGone`). */
   gone?: Host[];
   /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
   skins?: Skin[];
+  /** A pattern of its own on the whole piece (see `readLook`). */
+  look?: Look;
+  fittings?: Fitting[];
+  placed?: Placement[];
+  cuts?: FaceCut[];
   frame?: Frame;
   sketch?: Sketch;
   cladding?: "boards" | "stone" | "panels";
@@ -166,8 +178,11 @@ export type Mark = {
   formation?:Formation;
   /** Generated channel freeboard in mm when the route differs from its seed. */
   followBank?:number;
-  /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with. */
-  joins?:true;
+  /** A river that opens where it meets a lake or the sea (format 17). One without it keeps the width it was painted with.
+   * 2: a pond that opens into the water it touches, and builds no bank there (format 49). */
+  joins?:true|2;
+  /** How far such a pond's bank may slope up into the hillside, in mm. */
+  bank?:number;
   /** A wood of any plants, grown from a rule (format 21). `scale` is then in percent of a real plant. */
   sow?:Sow;
   /** Where it opens, worked out from the other water each time. Never saved. */
@@ -188,12 +203,13 @@ function marks(input:Mark[]|undefined,half:number){
       mix=[n(m.mix[0],0,100),n(m.mix[1],0,100),n(m.mix[2],0,100),n(m.mix[3],0,100)];
       if(!mix.some(Boolean))throw Error("A forest needs at least one species.");
     }
-    if(m.joins!==undefined && (m.joins!==true || m.kind!=="river"))throw Error("Unexpected river setting.");
+    if(m.joins!==undefined && !(m.joins===true && m.kind==="river" || m.joins===2 && (m.kind==="river" || m.kind==="pond" && m.natural)))throw Error("Unexpected river setting.");
+    if(m.bank!==undefined && !(m.joins===2 && m.kind==="pond"))throw Error("Unexpected bank.");
     const falls=readFalls(m,half);
     const radius=n(m.radius,250,1_000_000);
     const points=m.points.map((p):[number,number,number]=>{
       if(!Array.isArray(p)||p.length!==3)throw Error("Bad landscape point.");
-      const widePaint=(m.facing!==undefined||m.kind==="outcrop") && half>=160000;
+      const widePaint=(m.facing!==undefined||m.kind==="outcrop"||m.kind==="pond"||m.kind==="river") && half>=160000;
       return [n(p[0],-half,half),n(p[1],-half,half),widePaint?n(p[2],-128000,384000):n(p[2],-8000,24000)];
     });
     if(m.kind==="outcrop" || m.formation!==undefined){
@@ -240,7 +256,7 @@ function marks(input:Mark[]|undefined,half:number){
       return {kind:m.kind,radius,points,softness:n(m.softness!,0,100),facing:m.facing.map(f=>n(f,0,5))};
     }
     if(m.kind==="mineral"||m.softness!==undefined)throw Error("Missing paint surface.");
-    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins&&m.kind==="river"?{joins:true as const}:{}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{}),...(m.sow===undefined?{}:{sow:readSow(m.sow)})}:{})};
+    return {kind:m.kind,radius,points,...(m.enclosed?{enclosed:true as const}:{}),...history,...(m.joins?{joins:m.joins}:{}),...(m.bank===undefined?{}:{bank:n(m.bank,500,24000)}),...(falls?{falls}:{}),...(road?{road}:{}),...(m.kind==="pond"||m.kind==="river"?{depth:n(m.depth??350,100,3000),...(m.natural?{natural:true as const}:{})}:{}),...(m.kind==="forest"?{...(m.fringe===undefined?{}:{fringe:n(m.fringe,0,100)}),scale:n(m.scale??100,20,250),...(m.real?{real:true as const}:{}),...(mix?{mix}:{}),...(m.sow===undefined?{}:{sow:readSow(m.sow)})}:{})};
   });
   if(list.reduce((sum,m)=>sum+(m.sow?places(m):0),0)>placesLimit)throw Error("Too much planted at once. Paint a smaller area, or fewer grasses.");
   return list.length?list:undefined;
@@ -257,6 +273,7 @@ export interface Studio {
   inputs?: Inputs;
   rules?: PlayRule[];
   game?: GameLayout;
+  cast?: ChrAnchor[];
   ranger?: Ranger;
   dive?: number; // Channel of refill stations, independent of meter visibility.
   wind?:WindSettings;
@@ -369,15 +386,20 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       const z = across ? p.z+d/2-wide/2 : p.z + (side === "+Z" ? d : -run);
       if ((!b.sketch && !boundsOK(frame,x,z,across ? run : wide,across ? wide : run,half)) || p.y - b.steps < bottom) throw Error("Keep the stairs inside the map.");
     }
-    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b);
+    const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), look=readLook(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
       ...(b.cladding ? { cladding:b.cladding } : {}),
+      ...(b.floors!==undefined?{floors:readFloors(b,bottom,top-roofHeight(b))}:{}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),
       ...(sketch ? { sketch } : {}),
       ...(openings ? { openings } : {}),
       ...(gone ? { gone } : {}),
+      ...(fittings ? { fittings } : {}),
+      ...(placed ? { placed } : {}),
+      ...(cuts ? { cuts } : {}),
       ...(skins ? { skins } : {}),
+      ...(look ? { look } : {}),
       ...(frame ? { frame } : {}),
       ...(b.openingProfile ? {openingProfile:b.openingProfile} : {}),
       ...(b.profile ? { profile: b.profile } : {}),
@@ -393,21 +415,24 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       ...(b.door && b.door !== "+Z" ? { door: b.door } : {}),
       ...doorway };
   });
-  checkRegions(lights,REGION_LIGHTS,"lights");
+  checkRows(blocks);
   const joints = links(blocks, s.joints);
-  if(blocks.some(b=>b.openings&&!b.sketch)){
+  const combined=[...lights,...compileDetails(blocks,joints).lamps];
+  if(combined.length>(large?largeLimits.lights:REGION_LIGHTS))throw Error("Light limit reached. Remove a lamp first.");
+  checkRegions(combined,REGION_LIGHTS,"lights");
+  if(blocks.some(b=>(b.floors||b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)){
     const ports=sockets(blocks,joints);
-    blocks.forEach((b,i)=>{if(b.openings&&!b.sketch)architecture(b,ports[i]);});
+    blocks.forEach((b,i)=>{if((b.floors||b.openings||b.cuts||b.fittings||b.placed)&&!b.sketch)architecture(b,ports[i]);});
   }
-  if(blocks.length>MAX_BLOCKS){
-    if(joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
+  if(blocks.reduce((n,b)=>n+levels(b),0)>MAX_BLOCKS){
+    if(blocks.length>MAX_BLOCKS&&joints?.length)throw Error("Connected buildings currently support up to 256 brushes per map.");
     // Preserve the original renderer and collider work bound. A simple
     // wall uses one instance, a standard room uses seven, a decorated room
     // reserves all 80 parts. Traced geometry has a separate mesh budget.
     let score=0, sketches=0;
     for(const b of blocks){
       if(b.sketch)sketches++;
-      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.openings||b.gone?80:7;
+      else score+=b.type!=="room"?1:b.roof||b.trim||b.windows||b.steps||b.base||b.loft||b.floors||b.openings||b.cuts||b.fittings||b.placed||b.gone?80*levels(b):7;
     }
     if(score>MAX_BLOCKS*80||sketches>MAX_BLOCKS)
       throw Error("Building detail budget reached. Simplify some rooms or traced brushes.");
@@ -453,6 +478,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(inputs ? {inputs} : {}),
     ...(rules ? {rules} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
+    ...(s.cast !== undefined ? {cast:chrRead(s.cast,half)} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),
     ...(s.motion !== undefined ? {motion:readMotion(s.motion)} : {}),
@@ -460,7 +486,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(s.wind!==undefined ? {wind:windSettings(s.wind)} : {}),
     ...(s.sounds!==undefined ? {sounds:windSounds(s.sounds)} : {}),
     ...(s.ocean?{ocean:true as const}:{}),
-    ...(s.sea!==undefined ? {sea:n(s.sea,-8000,24000)} : {}),
+    ...(s.sea!==undefined ? {sea:n(s.sea,half>=160000?-128000:-8000,half>=160000?384000:24000)} : {}),
     ...(waters ? {waters} : {}),
     ...(strokes ? {marks:strokes} : {}),
     ...(planting ? {plants:planting} : {}),

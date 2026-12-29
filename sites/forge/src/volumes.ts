@@ -31,6 +31,11 @@ export class Volumes {
     new T.LineBasicMaterial({ color: 0xffefb1, depthTest: false, transparent: true }),
   );
   private preview = new T.Mesh(this.box, new T.MeshBasicMaterial({ transparent: true, opacity: 0.46, depthWrite: false }));
+  private editingZones=false;
+  showSounds(editing:boolean){
+    this.editingZones=editing;
+    if(this.marks)this.marks.count=this.regions.filter(r=>editing||r.p.kind!=="sound").length;
+  }
   private marks?: T.InstancedMesh<T.BoxGeometry, T.MeshBasicMaterial>;
   private regions: Region[] = [];
   private trim?: T.InstancedMesh<T.BoxGeometry, T.MeshStandardMaterial>;
@@ -128,7 +133,9 @@ export class Volumes {
       this.overlays.add(this.marks);
     }
     const temp = new T.Object3D();
-    list.forEach((p, i) => {
+    let regular=0,sound=list.filter(p=>p.kind!=="sound").length;
+    list.forEach(p => {
+      const i=p.kind==="sound"?sound++:regular++;
       if (isPanel(p.kind)) {
         const m =
           p.kind !== "door"
@@ -161,6 +168,7 @@ export class Volumes {
       this.marks.instanceMatrix.needsUpdate = true;
       if (this.marks.instanceColor) this.marks.instanceColor.needsUpdate = true;
       this.marks.computeBoundingSphere();
+      this.showSounds(this.editingZones);
     }
     this.bind();
   }

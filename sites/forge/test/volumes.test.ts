@@ -222,3 +222,13 @@ it("keeps a use-only BitPortal mesh separate from invisible level transitions",a
   v.step(9,4,0);
   expect(visitWorld.mock.calls[1][0]).toBe("https://forge.bitblocks.network/woodland");
 });
+it("shows sound volumes only while editing zones",()=>{
+  const {v,group}=fixture();
+  v.apply([zone("sound"),zone("trigger","333333333333")]);
+  const marks=group.getObjectByName("Forge editing volumes")!.children.find(p=>p instanceof T.InstancedMesh)!;
+  expect(marks.count).toBe(1);
+  v.showSounds(true);
+  expect(marks.count).toBe(2);
+  v.showSounds(false);
+  expect(marks.count).toBe(1);
+});

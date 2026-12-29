@@ -52,7 +52,7 @@ it("root, nested groups and parts all transform atomically, with paths surviving
   d.history();
   expect(d.model).toEqual(original);
   d.selection.depth = 0;
-  expect(() => d.transform({ ...d.part, x: 399 })).toThrow();
+  expect(() => d.transform({ ...d.part, x: 1999 })).toThrow();
   expect(d.model).toEqual(original);
   const drag = new PartTransform(),
     parent = new T.Group();

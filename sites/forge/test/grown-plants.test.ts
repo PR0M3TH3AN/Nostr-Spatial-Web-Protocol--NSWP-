@@ -93,6 +93,9 @@ it("covers the ground in few triangles, and is as high, as wide and as light far
     }
   }
 });
+it("has a picture of every low plant for the shelf", () => {
+  for (const kind of ground) expect(pictures({ kind }, 64, 32).data.some((v, i) => i % 4 === 3 && v > 0), kind).toBe(true);
+});
 it("sways as a low plant with its foot held, and takes its coarser shapes with distance", () => {
   for (const kind of ground) {
     const g = template(kind), p = g.getAttribute("position"), flex = g.getAttribute("forgeFlex");

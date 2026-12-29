@@ -8,7 +8,15 @@
   that would be really cool, and make things like sand or snow textures or bullet holes in concrete or something. Give them
   all a little bit more depth and interest as the player is looking at them nearby?"
 - **Who:** the Forge session.
-- **State (2026-12-24):** asked. Nothing is built. The way to build it below is Forge's proposal.
+- **Moved up:** 2026-12-27, by the owner, for brick, cracks, chipped concrete, plaster breaking off, bullet holes and tiles, then ground, mud,
+  snow and sand.
+- **State (2026-12-28):** concrete, brick, tiles and damage are built for the guard room on `claude/forge-close-up-materials-xrwded`, in
+  another way than proposed below: holes worked out exactly instead of searched for, and damage as real shapes. See
+  [the close-up test](../forge-close-up-test.md). Ground, mud, snow and sand are not built.
+- **Asked again for the ground:** 2026-12-28, by the owner: "Can we make sure our ground material also has a nice detail layer for the very
+  close LOD. And we talked about some materials like rocks, sand, some grases or moss and stuff also have a paralax map so ground could look
+  really nice near the player?" Given to the materials chat the same day: depth within about 2.5 m, bumps to 6 m, beyond that today's ground;
+  pebbles, sand, broken rock and moss first. Every world gets it and no saved world changes. A material's `depth` is in world format 36.
 - **Related:** the fine detail layer in [forge-paint-like-a-brush](forge-paint-like-a-brush.md), which should come first;
   [forge-pbr-materials](forge-pbr-materials.md); [forge-lights](forge-lights.md).
 

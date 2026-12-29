@@ -72,6 +72,13 @@ it("finds a drawing this Forge can't read, and says so", () => {
   expect(needsNewer(null)).toBe(false);
   expect(needsNewer({ format: FORMAT + 1 })).toBe(true);
 });
+it("says so of the numbers that were passed over as well, just as opening the drawing does", () => {
+  for (const format of [25, 26, 36, 37, 45, FORMAT, FORMAT + 1]) {
+    const text = world(1, [1], undefined, format);
+    expect(stateOf(hash(1), text, FORMAT)?.newer, String(format)).toBe(needsNewer(JSON.parse(text)));
+  }
+  expect(look({ 1: world(1, [1], undefined, 26), 2: world(2, [1], undefined, 40) }).map((d) => d.newer)).toEqual([true, true]);
+});
 it("tells a newer world from a broken one in the look for missing worlds", () => {
   const base = { found: [], broken: 0, read: 3, stopped: false, sure: true, own: false };
   expect(newerWords(1)).toBe("1 world was made with a newer Forge. Reload this page to open it.");

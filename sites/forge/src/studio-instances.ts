@@ -1,3 +1,6 @@
+import { Contacts, feet } from "./studio-contact.js";
+import { buildingLayer } from "./studio-finishes.js";
+import { furniture } from "./studio-limits.js";
 import * as T from "three";
 import { ViewInstances } from "./visibility.js";
 import { Parts, prepareGlaze } from "./studio-mesh.js";
@@ -5,8 +8,12 @@ import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
+import { BEFORE_WALLS } from "./before-ground.js";
 
 const turnScale = new T.Vector3();
+/** Metres from the eye to the nearest side of a piece, up to which its kind is drawn before the walls. */
+const nearby = 5;
+export type PickedCopy = { hash: string; copy: number; at: T.Vector3 };
 type Copy = {
   slot: number;
   turn?: number;
@@ -24,18 +31,36 @@ type Copy = {
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
-  readonly parts = new Parts();
+  feet: T.Matrix4[] = [];
+  readonly parts = new Parts(furniture);
+  /** The ends of a long bulb in it, if it is a lamp with one. */
+  tube?: [T.Vector3, T.Vector3];
   private levels: T.InstancedMesh[][] = [[], [], []];
   private bounds = new T.Sphere();
+  readonly half=new T.Vector3();
   private miniature = false;
+  private bevels = false;
   copies: Copy[] = [];
   constructor(private parent: T.Group) {}
   *build(asset: Asset) {
     if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareGlaze(asset.model.glaze);
+    for (const name of new Set(asset.model.parts.map(p => p.finish))) {
+      const layer = buildingLayer(name);
+      if (layer) yield* prepareGlaze(layer);
+    }
     this.parts.draw(asset.model);
+    this.feet = feet(this.parts);
+    const tube = asset.model.parts.find(p => p.name === "Tube"), glass = tube && this.parts.meshes.find(m => m.userData.part === tube.id);
+    if (glass) {
+      const long = new T.Box3().setFromObject(glass);
+      if (long.max.x - long.min.x > 4 * (long.max.z - long.min.z)) this.tube = [new T.Vector3(long.min.x, long.min.y, 0), new T.Vector3(long.max.x, long.min.y, 0)];
+    }
     yield;
-    new T.Box3().setFromObject(this.parts.group).getBoundingSphere(this.bounds);
-    const curved = asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
+    const box = new T.Box3().setFromObject(this.parts.group);
+    box.getBoundingSphere(this.bounds);
+    box.getSize(this.half).multiplyScalar(.5);
+    this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
+    const curved = this.bevels || this.parts.meshes.some(m => m.userData.subdivided) || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
       const merged = yield* this.parts.compactSteps(detail);
       for (const child of merged.children) {
@@ -56,6 +81,12 @@ class Batch {
       draw.userData.detail = 0;
       draw.visible = false;
       this.levels.push([draw]);
+    }
+  }
+  receive(bind:(material:T.Material)=>void) {
+    for(const level of this.levels)for(const mesh of level){
+      if(Array.isArray(mesh.material))mesh.material.forEach(bind);
+      else bind(mesh.material);
     }
   }
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
@@ -137,7 +168,25 @@ class Batch {
     }
     if (dirty) this.draw();
   }
+  /** Solid pieces near the eye first, then the walls they hide. Only the turn changes, never what is drawn. */
+  private order(eye: T.Vector3) {
+    const near = [false, false, false, false];
+    for (const c of this.copies)
+      if (!c.hidden && c.center.distanceToSquared(eye) < (nearby + c.radius) ** 2) near[this.miniature ? 3 : c.detail] = true;
+    this.levels.forEach((level, i) => {
+      for (const draw of level) {
+        if ([draw.material].flat().some(m => m.transparent)) continue;
+        // Any other turn is the drawing order test's (ground-order.ts).
+        if (near[i]) draw.renderOrder = BEFORE_WALLS;
+        else if (draw.renderOrder === BEFORE_WALLS) draw.renderOrder = 0;
+      }
+    });
+  }
   viewer(eye: T.Vector3) {
+    this.detailFor(eye);
+    this.order(eye);
+  }
+  private detailFor(eye: T.Vector3) {
     const curved = !!this.levels[0].length;
     if (!curved && !this.levels[3]) return;
     // Only switch when every copy qualifies. Mixing the two would add
@@ -149,7 +198,8 @@ class Batch {
       const distance = p.center.distanceToSquared(eye);
       if (p.motion || p.body || distance < (threshold * p.radius) ** 2) miniature = false;
       if (!curved) continue;
-      const next = detailAt(distance, p.detail, p.radius * 12, p.radius * 32);
+      const near = this.bevels ? Math.min(3.6 * p.radius / this.bounds.radius, p.radius * 12) : p.radius * 12;
+      const next = detailAt(distance, p.detail, near, p.radius * 32);
       if (next !== p.detail) {
         p.detail = next;
         changed = true;
@@ -226,6 +276,54 @@ export class PreparedModels {
   }
 }
 export class PlacedModels {
+  declare previewDressing?:(assets:Asset[])=>Asset[];
+  private contacts = new Contacts();
+  receive?: (material:T.Material)=>void;
+  // One stable proxy per placement across all three mesh tiers. Keep
+  // the copy's rotation for upright objects and enclose a tumbling body.
+  // `still`: where in `out` a copy starts that has no track and no body.
+  roomCasters(out:number[],still?:number[]){
+    for(const batch of this.groups.values()){
+      const h=batch.half;
+      for(const copy of batch.copies){
+        if(copy.hidden)continue;
+        const m=copy.matrix.elements,c=copy.center,at=out.length;
+        if(Math.abs(m[1])+Math.abs(m[9])<.0001){
+          const scale=Math.hypot(m[0],m[2]);
+          if(scale<.0001)continue;
+          out.push(c.x,c.y,c.z,Math.max(.01,h.x*scale),Math.max(.01,h.y*scale),Math.max(.01,h.z*scale),m[0]/scale,-m[2]/scale);
+        }else{
+          const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
+          out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
+        }
+        if(still && !copy.motion && !copy.body)still.push(at);
+      }
+    }
+  }
+  /** Each piece that has a track or a body, where it is now. */
+  roomMovers(add: (key: object, matrix: T.Matrix4, centre: T.Vector3, radius: number) => void) {
+    for (const batch of this.groups.values()) for (const copy of batch.copies)
+      if ((copy.motion || copy.body) && !copy.hidden) add(copy, copy.matrix, copy.center, copy.radius);
+  }
+  /** The same furniture at rest as in `roomCasters`' `still`, by its triangles, each piece with the place that the shader knows it by. */
+  roomShapes() {
+    const out: number[] = [], starts: number[] = [], origins: [number, number, number][] = [], tubes: number[][] = [], v = new T.Vector3();
+    for (const batch of this.groups.values()) for (const copy of batch.copies) {
+      if (copy.hidden || copy.motion || copy.body) continue;
+      starts.push(out.length / 9);
+      if (batch.tube) tubes.push(batch.tube.flatMap(end => v.copy(end).applyMatrix4(copy.matrix).toArray()));
+      origins.push([copy.matrix.elements[12]!, copy.matrix.elements[13]!, copy.matrix.elements[14]!]);
+      for (const mesh of batch.fullGeometry) {
+        if (Array.isArray(mesh.material) ? mesh.material.every(m => m.transparent) : mesh.material.transparent) continue;
+        const at = mesh.geometry.attributes.position!, ix = mesh.geometry.index;
+        for (let i = 0; i < (ix?.count ?? at.count); i++) {
+          v.fromBufferAttribute(at, ix ? ix.getX(i) : i).applyMatrix4(copy.matrix);
+          out.push(v.x, v.y, v.z);
+        }
+      }
+    }
+    return { triangles: Float32Array.from(out), starts, origins, tubes };
+  }
   private groups = new Map<string, Batch>();
   facets(add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void, physics = false, area?:T.Box3) {
     for (const batch of this.groups.values()) batch.facets(add, physics, area);
@@ -234,6 +332,34 @@ export class PlacedModels {
   // A missing ground hit or a change of LOD must not renumber copies.
   placement(hash:string,slot:number){
     return this.groups.get(hash)?.copies.find(c=>c.slot===slot)?.matrix;
+  }
+  /** The nearest copy a ray in the group's own meters meets, by the boxes of its parts and 2 cm round them, so a thin leg takes a press too. */
+  pick(ray: T.Ray, far = Infinity): PickedCopy | undefined {
+    const box = new T.Box3(), local = new T.Ray(), inverse = new T.Matrix4(), met = new T.Vector3();
+    let found: PickedCopy | undefined;
+    for (const [hash, batch] of this.groups) for (const c of batch.copies) {
+      if (c.hidden || ray.distanceSqToPoint(c.center) > (c.radius + 0.02) ** 2) continue;
+      for (const part of batch.parts.meshes) {
+        inverse.multiplyMatrices(c.matrix, part.matrix);
+        const stretch = new T.Vector3().setFromMatrixScale(inverse), g = part.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        box.copy(g.boundingBox!);
+        const room = new T.Vector3(0.02, 0.02, 0.02).divide(stretch);
+        box.min.sub(room);
+        box.max.add(room);
+        inverse.invert();
+        if (!local.copy(ray).applyMatrix4(inverse).intersectBox(box, met)) continue;
+        const away = met.applyMatrix4(inverse.invert()).distanceTo(ray.origin);
+        if (away < far) { far = away; found = { hash, copy: c.slot, at: met.clone() }; }
+      }
+    }
+    return found;
+  }
+  /** The box round one copy where it stands: its middle, its size and its turn. */
+  frame(hash: string, slot: number) {
+    const batch = this.groups.get(hash), copy = batch?.copies.find((c) => c.slot === slot);
+    if (!batch || !copy) return;
+    return { center: copy.center, size: batch.half.clone().multiplyScalar(2 * new T.Vector3().setFromMatrixScale(copy.matrix).x), yaw: Math.atan2(copy.matrix.elements[8], copy.matrix.elements[0]) };
   }
   paintTarget(face: { hash: string; copy: number; part: number }) {
     const batch = this.groups.get(face.hash);
@@ -267,6 +393,7 @@ export class PlacedModels {
       this.dynamic.add(batch);
     }
     this.syncBodies();
+    this.contacts.refresh();
   }
   syncBodies() {
     for (const batch of this.dynamic) batch.syncBodies();
@@ -305,6 +432,7 @@ export class PlacedModels {
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
   prepare(assets: Asset[] = []) {
+    if(this.previewDressing)assets=this.previewDressing(assets);
     const missing = assets.filter(a=>!this.groups.has(a.hash));
     return missing.length ? new PreparedModels(this.parent,missing) : undefined;
   }
@@ -313,6 +441,7 @@ export class PlacedModels {
   }
   /** The same, one model after the other: each is whole when it pauses. */
   *placing(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
+    if(this.previewDressing)assets=this.previewDressing(assets);
     // During a page swap, simulation batches are pinned by the scene.
     // Keep the original motions, collision references and live body matrices.
     if (!region) {
@@ -336,6 +465,7 @@ export class PlacedModels {
           batch = new Batch(this.parent);
           for (const _ of batch.build(a)) { /* synchronous editor */ }
         }
+        if(this.receive)batch.receive(this.receive);
         this.groups.set(a.hash, batch);
       }
       batch.copies.length = 0;
@@ -358,6 +488,15 @@ export class PlacedModels {
       batch.draw();
       yield;
     }
+    this.updateContacts(ground, effects);
+  }
+  private updateContacts(ground: (x: number, z: number, from: number) => number | null, effects?: Site[]) {
+    if (!this.groups.size && !this.contacts.active) return;
+    const resting = Array.from(this.groups.values()).flatMap(batch => batch.copies
+      .filter(c => !c.motion && !c.body && !effects?.some(e =>
+        e.studioBody?.copy === c.slot && this.groups.get(e.studioBody.hash) === batch))
+      .map(copy => ({ copy, feet: batch.feet, parts: batch.parts })));
+    this.contacts.update(this.parent, resting, ground);
   }
 }
 const scale = new T.Vector3();
