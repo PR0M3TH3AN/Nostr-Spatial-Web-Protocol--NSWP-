@@ -8,12 +8,13 @@ import { SurfaceCoats } from "./surface-coats.js";
 import { Refused, SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
 import { studioDetail } from "./surface-model.js";
-import { fineThings, thingDetail } from "./surface-things.js";
+import { thingDetail } from "./surface-things.js";
 import { buildingLayer } from "./studio-finishes.js";
 import { figureSample, thinSample } from "./surface-samples.js";
 import { FrameBudget } from "./frame-budget.js";
 import { slots, textures, type Finishes, type FinishLayer } from "./environment.js";
 
+declare const __fineThings: boolean;
 type WallPaint = Finishes & { effects?: Effects };
 
 // Array slices in surface-tiles.ts. Cladding takes precedence in the shader.
@@ -143,7 +144,7 @@ export class FineWalls {
   // shader hooks and UVs. Disposing the model never disposes the sheet.
   studio(material:T.MeshStandardMaterial,finish=material.name) {
     if(this.users.has(material))return;
-    const restore=fineThings ? thingDetail(this,material,finish,()=>buildingLayer("Painted steel")) : studioDetail(this,material,finish);
+    const restore=typeof __fineThings !== "undefined" && __fineThings ? thingDetail(this,material,finish,()=>buildingLayer("Painted steel")) : studioDetail(this,material,finish);
     if(!restore)return;
     this.users.add(material);
     const render=material.onBeforeRender,owner=this;

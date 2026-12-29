@@ -6,6 +6,7 @@
 // pictures  the eye 20 cm, 50 cm, 1 m and 4 m from the locker's door and the desk's top, and closer looks at single things
 // headset   the same from a made-up Quest 3S, both eyes
 // walk      slow steps towards the door and past it: how much of the picture changes from one step to the next
+// parts     what each part of the shader takes: it is drawn without one of them at a time
 // time      graphics time by A, B, B, A in one page, 1680 x 1760 for each of two eyes, with the layer and without it
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -21,14 +22,14 @@ const QUEST = "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHT
 const spots = {
   "locker-door": { at: [6.511, 1.24, 4.93], from: [-1, 0, 0] },
   "locker-slant": { at: [6.511, .72, 4.90], from: [-.72, .28, .63] },
-  "desk-top": { at: [6.55, .76, 6.05], from: [-.42, .9, .12] },
-  "desk-low": { at: [6.55, .76, 6.05], from: [-.90, .36, .25] },
+  "desk-top": { at: [6.86, .76, 6.24], from: [-.42, .9, .12] },
+  "desk-low": { at: [6.42, .76, 6.62], from: [-.90, .36, .25] },
 };
 const far = [.2, .5, 1, 4];
 /** Single things, once each: the eye, and what it looks at. */
 const looks = {
   "iron-and-steel-latch": [[6.27, 1.09, 4.90], [6.49, 1.03, 5.07]], "bunk-steel": [[4.95, 1.30, 5.62], [5.25, 1.18, 5.35]],
-  "desk-edge": [[6.12, .92, 6.55], [6.34, .75, 6.40]], "locker-plate": [[6.24, 1.74, 4.93], [6.50, 1.70, 4.93]], "rust-foot": [[6.10, .34, 4.95], [6.50, .10, 4.93]], "room": [[4.4, 1.6, 7.2], [6.6, 1.15, 5.4]],
+  "desk-edge": [[6.12, .92, 6.55], [6.34, .75, 6.40]], "locker-plate": [[6.24, 1.74, 4.93], [6.50, 1.70, 4.93]], "old-brass": [[6.24, 1.0, 6.14], [6.40, .80, 6.19]], "rust-foot": [[6.10, .34, 4.95], [6.50, .10, 4.93]], "room": [[4.4, 1.6, 7.2], [6.6, 1.15, 5.4]],
 };
 const eyeOf = ({ at, from }, away) => { const n = Math.hypot(...from); return at.map((v, i) => v + from[i] / n * away); };
 let bad = 0;
@@ -106,13 +107,18 @@ async function bench(page) {
 const jobsOf = {
   async pictures() {
     const { page, errors, close } = await room();
+    // The same page without the layer, where the build has one: what is compared differs in nothing else.
+    const sides = await page.evaluate(() => !!window.__forge.theForge().blockout.coatings.fine.showThings) ? [[true, ""], [false, "-without"]] : [[null, ""]];
+    for (const [on, end] of sides) {
+    if (on !== null) await page.evaluate((on) => window.__forge.theForge().blockout.coatings.fine.showThings(on), on);
     for (const [name, spot] of Object.entries(spots)) for (const away of far) {
       let eye = eyeOf(spot, away);
       // Four metres don't fit between the door and the wall behind: along the room.
       if (away > 2) eye = [3.1, 1.55, name.startsWith("desk") ? 7.3 : 7.0];
-      await shoot(page, eye, spot.at, `${name}-${away * 100}cm`);
+      await shoot(page, eye, spot.at, `${name}-${away * 100}cm${end}`);
     }
-    for (const [name, [eye, to]] of Object.entries(looks)) await shoot(page, eye, to, name);
+    for (const [name, [eye, to]] of Object.entries(looks)) await shoot(page, eye, to, name + end);
+    }
     check(!errors.length, "pictures: no shader was turned down" + (errors.length ? ": " + errors[0] : ""));
     await close();
   },
@@ -172,12 +178,54 @@ const jobsOf = {
     check(!errors.length, "walk: no shader was turned down" + (errors.length ? ": " + errors[0] : ""));
     await close();
   },
+  async parts() {
+    const { page, errors, close } = await room(), told = await bench(page), result = {};
+    if (!told.can) { check(false, "parts: this build has no such layer"); return close(); }
+    const views = { "whole room": looks.room, "door, 50 cm": [eyeOf(spots["locker-door"], .5), spots["locker-door"].at] };
+    for (const [name, [eye, to]] of Object.entries(views)) result[name] = await page.evaluate(async ({ eye, to }) => {
+      const b = window.__bench, gl = b.gl, ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), read = (name) => (s) => s.replace(new RegExp(name + "=thingSheet\\([^;]*\\);", "g"), name + "=vec4(0.);");
+      const change = {
+        all: (s) => s, "no mirror": (s) => s.replace("if(thingGlow>0.)", "if(false)"), "no worn": read("worn"), "no grit": read("grit"), "no grain": read("grain"),
+        "no run": (s) => s.replace("if(film*mid>.1)", "if(false)"), "near never": (s) => s.replace("if(thingNear>0.){", "if(thingNear>99.){").replace("if(thingGlow>0.)", "if(false)"),
+      };
+      b.fine.showThings(true);
+      const materials = new Set(); window.__scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.customProgramCacheKey?.().includes("-things")) materials.add(m); });
+      let now = "all"; const same = new Set();
+      for (const m of materials) {
+        const compile = m.onBeforeCompile, key = m.customProgramCacheKey;
+        m.onBeforeCompile = function (shader, r) { compile.call(this, shader, r); const was = shader.fragmentShader; if (was.includes("thingNear")) { shader.fragmentShader = change[now](was); if (now !== "all" && shader.fragmentShader === was) same.add(now); } };
+        m.customProgramCacheKey = function () { return key.call(this) + "|" + now; };
+      }
+      const set = (how) => { if (how !== "off") now = how; b.fine.showThings(how !== "off"); for (const m of materials) m.needsUpdate = true; };
+      const two = () => { for (const side of [-.032, .032]) { b.look(eye, to, 90, side); b.draw(); } }, rows = Object.fromEntries(["off", ...Object.keys(change)].map((k) => [k, []]));
+      b.size(1680, 1760);
+      try {
+        const once = async (how) => {
+          set(how); two();
+          const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); two(); two(); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.flush();
+          for (let i = 0; i < 500 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++) await new Promise((next) => setTimeout(next, 0));
+          const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 2e6; gl.deleteQuery(q); return ms;
+        };
+        for (const how of Object.keys(rows)) { set(how); two(); two(); }
+        // The chip's clock wanders: each is held against its two neighbours without the layer, and only those.
+        for (let round = 0; round < 16; round++) for (const how of Object.keys(rows)) {
+          const a = await once("off"), x = await once(how), y = await once(how), z = await once("off");
+          rows[how].push((x + y - a - z) / 2);
+        }
+      } finally { now = "all"; b.back(); }
+      const middle = (x) => { const s = [...x].sort((p, q) => p - q); return +s[s.length >> 1].toFixed(2); };
+      return { materials: materials.size, untouched: [...same], ...Object.fromEntries(Object.entries(rows).map(([k, x]) => [k, middle(x)])) };
+    }, { eye, to });
+    console.log(JSON.stringify(result, null, 1));
+    check(!errors.length, "parts: no shader was turned down" + (errors.length ? ": " + errors[0] : ""));
+    await close();
+  },
   async time() {
     const { page, errors, close } = await room(), told = await bench(page), result = {};
     if (!told.can) { check(false, "time: this build has no such layer"); return close(); }
     check(!/swiftshader|llvmpipe|software/i.test(told.chip), "drawn by the graphics chip: " + told.chip);
     const views = { "whole room": looks.room, "both, from 1.2 m": [[5.4, 1.45, 5.5], [6.6, 1.0, 5.4]], "door, 50 cm": [eyeOf(spots["locker-door"], .5), spots["locker-door"].at], "door, 20 cm": [eyeOf(spots["locker-door"], .2), spots["locker-door"].at], "desk, 50 cm": [eyeOf(spots["desk-top"], .5), spots["desk-top"].at] };
-    for (const [name, [eye, to]] of Object.entries(views)) result[name] = await page.evaluate(async ({ eye, to }) => {
+    for (const [name, [eye, to]] of Object.entries(views)) result[name] = await page.evaluate(async ({ eye, to, rounds }) => {
       const b = window.__bench, gl = b.gl, ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
       if (!ext) return null;
       const rows = { a1: [], b1: [], b2: [], a2: [] };
@@ -186,19 +234,26 @@ const jobsOf = {
       b.size(1680, 1760);
       try {
         for (const on of [true, false]) { b.fine.showThings(on); two(); two(); gl.finish(); }
-        for (let round = 0; round < 24; round++) for (const [slot, on] of [["a1", false], ["b1", true], ["b2", true], ["a2", false]]) {
+        for (let round = 0; round < (rounds ?? 40); round++) for (const [slot, on] of [["a1", false], ["b1", true], ["b2", true], ["a2", false]]) {
           b.fine.showThings(on); two();
           const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); two(); two(); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.flush();
           for (let i = 0; i < 500 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++) await settle();
-          if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) && !gl.getParameter(ext.GPU_DISJOINT_EXT)) rows[slot].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 2e6);
+          if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) && !gl.getParameter(ext.GPU_DISJOINT_EXT)) rows[slot].push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 2e6); else rows[slot].push(NaN);
           gl.deleteQuery(q);
         }
       } finally { b.fine.showThings(true); b.back(); }
       const middle = (x) => { const s = [...x].sort((p, q) => p - q); return s[s.length >> 1]; };
-      return { off: middle([...rows.a1, ...rows.a2]), on: middle([...rows.b1, ...rows.b2]), same: Math.max(Math.abs(middle(rows.a1) - middle(rows.a2)), Math.abs(middle(rows.b1) - middle(rows.b2))), n: rows.a1.length };
-    }, { eye, to });
+      // The chip's clock wanders: each round is held against itself, and the middle one of those counts. `same`: what this makes of no difference at all.
+      const each = (go) => rows.a1.map((_, i) => go(rows.a1[i], rows.b1[i], rows.b2[i], rows.a2[i]));
+      const more = each((a, x, y, z) => (x + y - a - z) / 2).filter(Number.isFinite).sort((p, q) => p - q), n = more.length;
+      return { off: middle([...rows.a1, ...rows.a2].filter(Number.isFinite)), more: middle(more), half: [more[n >> 2], more[(3 * n) >> 2]], same: middle(each((a, x, y, z) => (a - z + y - x) / 2).filter(Number.isFinite)), n };
+    }, { eye, to, rounds: name === "whole room" ? 200 : 40 });
     writeFileSync(join(out, "time.json"), JSON.stringify({ chip: told.chip, result }, null, 1));
-    for (const [name, r] of Object.entries(result)) check(r && r.on - r.off <= .3, `${name}: ${r ? `${r.off.toFixed(2)} ms without, ${r.on.toFixed(2)} with, ${(r.on - r.off).toFixed(2)} more; the same twice ${r.same.toFixed(2)} apart, ${r.n} rounds` : "no timer here"}`);
+    for (const [name, r] of Object.entries(result)) {
+      const text = `${name}: ${r ? `${r.off.toFixed(2)} ms without, ${r.more.toFixed(2)} more with it (half of all rounds between ${r.half.map((x) => x.toFixed(2)).join(" and ")}); no difference measures ${r.same.toFixed(2)}, ${r.n} rounds` : "no timer here"}`;
+      // The goal is the room's. With the eye at a door the door fills the picture, and that is only told.
+      if (name === "whole room") check(r && r.more <= .3, text); else console.log("     " + text);
+    }
     check(!errors.length, "time: no shader was turned down" + (errors.length ? ": " + errors[0] : ""));
     await close();
   },

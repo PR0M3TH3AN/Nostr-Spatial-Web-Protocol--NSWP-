@@ -22,7 +22,7 @@ function program(m: T.Material) {
 }
 
 it("leaves a build without the switch as it was: same tile, same coordinates, same programs", async () => {
-  const off = await load(false), parts = new off.Parts(off.fineThings);
+  const off = await load(false), parts = new off.Parts(true);
   parts.draw(off.locker());
   const door = byFinish(parts, "Painted steel")[1]!;
   expect(pixels(door.material.map).filter((_, i) => i % 4 === 3).every((a) => a === 255)).toBe(true);
@@ -100,8 +100,10 @@ it("gives each metal its program with the sheets, no picture of its own, and tak
     // Out of reach nothing of it runs: every read stands behind the distance.
     const gate = f.indexOf("if(thingNear>0.){");
     expect(gate).toBeGreaterThan(0);
-    expect(f.search(/textureGrad\((fineSheet|roughnessMap)/)).toBeGreaterThan(gate);
-    expect(f).toContain("if(thingNear>0. && thingShine>0.)");
+    const main = f.indexOf("void main() {");
+    expect(gate).toBeGreaterThan(main);
+    expect(f.slice(main).search(/thingSheet\(|textureLod\(roughnessMap/) + main).toBeGreaterThan(gate);
+    expect(f).toContain("if(thingGlow>0.)");
     expect(v).toContain("stockUV=fineUV;");
     expect(f).not.toMatch(/undefined|NaN/);
     seen.set(name, key);

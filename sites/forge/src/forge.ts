@@ -11,7 +11,6 @@ import {excavation,FloorCover} from "./floor-tools.js";
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
 import type { OfferWords } from "./offer.js";
-import { fineThings } from "./surface-things.js";
 import { drawnFrom, writeDrawing, type From } from "./day-names.js";
 import type { Beside } from "./stream-writer.js";
 import type { Author } from "./workshop-names.js";
@@ -126,6 +125,7 @@ import { groundAhead } from "./voxel/ahead.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
+declare const __fineThings: boolean;
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -1464,7 +1464,7 @@ export class Forge {
     this.blockout = new Blockout(kit.scene, this.group, this.material);
     this.objects.receive=material=>{
       this.blockout.coatings.shade.loose(material);
-      if(fineThings && material instanceof THREE.MeshStandardMaterial)this.blockout.coatings.fine?.studio(material);
+      if(typeof __fineThings!=="undefined" && __fineThings && material instanceof THREE.MeshStandardMaterial)this.blockout.coatings.fine?.studio(material);
     };
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);

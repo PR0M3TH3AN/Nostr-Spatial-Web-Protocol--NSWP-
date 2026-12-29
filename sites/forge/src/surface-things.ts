@@ -7,15 +7,13 @@
 // Light: paint is glossy and metal shines, rust does neither. What they mirror is worked out from the light that was finished ahead of
 // time for the room (place-light.ts): where the mirrored ray meets the room's wall, and how much light falls there. That picture is
 // bound already. Nothing is taken from the screen, and nothing is drawn a second time.
+//
+// `--fine-things` switches it on. The files that use it ask for the switch themselves: only so does a build without it leave it all out.
 import * as T from "three";
 import type { FineWalls } from "./surface-detail.js";
 import { closeSlice, closeSpan } from "./close-tiles.js";
 import { gradient, sampler } from "./material-bake.js";
 import type { FinishLayer } from "./environment.js";
-
-/** `--fine-things`. Without it none of this is in the build. */
-declare const __fineThings: boolean;
-export const fineThings = typeof __fineThings !== "undefined" && __fineThings;
 
 const f = (n: number) => n.toFixed(5);
 /** Metres across the tile of a Studio finish (studio-mesh.ts, `project`), and of its points. */
@@ -24,20 +22,20 @@ const tileMetres = .95, tilePoints = 64;
 type Metal = {
   /** The sheet with the finest grain, and the metres it spans along and across the piece. */ sheet: Parameters<typeof closeSlice>[0]; span: readonly [number, number];
   /** How deep its relief is, and that of the scratches. */ grain: number; score: number;
-  /** How much lighter and darker. */ tone: number;
+  /** How much lighter and darker, and the larger streaks' share of it. */ tone: number; streaks: number;
   /** Close by: how rough, by how much that changes with the wear, how much of a metal. */ rough: number; swing: number; metal: number;
   /** Where hands and other things have rubbed it: colour, and how much. */ worn: number; bright: number;
 };
 /** By the finish's name. Painted steel has a program of its own; the others share one, and these numbers tell them apart. */
 export const metals: Readonly<Record<string, Metal>> = {
   // Grains, flakes and pits. No shine at all.
-  Rust: { sheet: "mineral", span: [.09, .09], grain: .85, score: .35, tone: .95, rough: .97, swing: .02, metal: 0, worn: 0xa5653c, bright: .10 },
+  Rust: { sheet: "mineral", span: [.09, .09], grain: .85, score: .35, tone: .95, streaks: .5, rough: .97, swing: .02, metal: 0, worn: 0xa5653c, bright: .10 },
   // Drawn along its length.
-  Steel: { sheet: "metal", span: [.9, .06], grain: .20, score: .22, tone: .30, rough: .36, swing: .30, metal: .55, worn: 0xc9cdcf, bright: .45 },
+  Steel: { sheet: "metal", span: [.7, .035], grain: .20, score: .07, tone: .16, streaks: .10, rough: .36, swing: .26, metal: .55, worn: 0xc9cdcf, bright: .45 },
   // Cast: a skin of sand, and bright where it is rubbed.
-  Iron: { sheet: "mineral", span: [.075, .075], grain: .42, score: .20, tone: .42, rough: .50, swing: .22, metal: .35, worn: 0x8d8a86, bright: .60 },
+  Iron: { sheet: "mineral", span: [.075, .075], grain: .42, score: .20, tone: .42, streaks: .20, rough: .50, swing: .22, metal: .35, worn: 0x8d8a86, bright: .60 },
   // Fine scratches every way, dark in what nobody touches.
-  "Old brass": { sheet: "metal", span: [.11, .11], grain: .22, score: .20, tone: .55, rough: .32, swing: .34, metal: .62, worn: 0xd9a75a, bright: .65 },
+  "Old brass": { sheet: "metal", span: [.11, .11], grain: .22, score: .20, tone: .55, streaks: .45, rough: .32, swing: .34, metal: .62, worn: 0xd9a75a, bright: .65 },
 };
 const paint = "Painted steel";
 export const isFineThing = (finish: string) => finish === paint || Object.hasOwn(metals, finish);
@@ -138,65 +136,65 @@ uniform float fineStrength;
 uniform vec4 thingGrain,thingLight,thingWorn;
 uniform vec2 thingMore;
 float thingNear=0.,thingShine=0.;
+// The sheets' level comes from the largest step from one point of the picture to the next, as the chip takes it for them by itself.
+vec4 thingSheet(vec2 at,float slice,float level){return (textureLod(fineSheet,vec3(at,slice),level)-128./255.)*(255./127.);}
 `;
 
-/** The room in what shines. `rough` blurs it: the corners between its walls first. */
+/** The room in what shines: the light on the wall that the mirrored ray meets. One read. Paint and metal are never so even that a corner between two walls shows as a line. */
 const mirror = `
 #ifdef FG_PLACE
-vec3 thingRoom(vec3 p,vec3 way,float rough){
+vec3 thingRoom(vec3 p,vec3 way){
   if(fgPlaceRoom<0)return vec3(0.);
   vec3 low=fgPlaceRow(0,fgPlaceRoom).xyz,high=fgPlaceRow(1,fgPlaceRoom).xyz;
   vec4 cells=fgPlaceRow(2,fgPlaceRoom);
-  vec3 first=fgPlaceRow(3,fgPlaceRoom).xyz,at=clamp(p,low+.01,high-.01);
-  vec3 away=(mix(low,high,step(0.,way))-at)/(way+mix(vec3(-1e-4),vec3(1e-4),step(0.,way)));
-  float lamp=fgPlaceLamp(fgPlaceRoom).w,least=min(away.x,min(away.y,away.z)),all0=0.;
-  vec3 sum=vec3(0.);
-  for(int k=0;k<3;k++){
-    // Past a corner the next wall comes in, the wider the rougher.
-    float share=1.-smoothstep(0.,.08+rough,(away[k]-least)/max(.3,least));
-    if(share<.02)continue;
-    vec3 hit=clamp((at+way*away[k]-low)/(high-low)*cells.xyz,vec3(.5),cells.xyz-.5)+first;
-    // The light on that wall: the air just in front of it, as it falls on what faces this way.
-    vec4 seen=textureLod(fgPlaceSky,(hit+vec3(0.,0.,(float(2*k)+step(0.,way[k]))*cells.z))/fgPlaceDeep,0.);
-    sum+=fgPlaceOpen(seen.rgb)*mix(1.,lamp,seen.a)*share;all0+=share;
-  }
+  vec3 at=clamp(p,low+.01,high-.01),up=step(0.,way),away=(mix(low,high,up)-at)/(way+mix(vec3(-1e-4),vec3(1e-4),up));
+  float least=min(away.x,min(away.y,away.z)),side=least==away.x?up.x:least==away.y?2.+up.y:4.+up.z;
+  vec3 hit=clamp((at+way*least-low)/(high-low)*cells.xyz,vec3(.5),cells.xyz-.5)+fgPlaceRow(3,fgPlaceRoom).xyz;
+  // The air just in front of that wall, as light falls there on what faces this way.
+  vec4 seen=textureLod(fgPlaceSky,(hit+vec3(0.,0.,side*cells.z))/fgPlaceDeep,0.);
   // As light as cast concrete, which is what stands round it.
-  return sum/max(all0,.001)*vec3(.30,.285,.25);
+  return fgPlaceOpen(seen.rgb)*mix(1.,fgPlaceLamp(fgPlaceRoom).w,seen.a)*vec3(.30,.285,.25);
 }
 #endif
 `;
 
-const start = `
+/** Metres to where the last of it is gone. A blur of the paint's tile is as small from there as the walls' own. */
+const reach = 2.3;
+// Made when they are first asked for: only then can a build without the switch leave them out.
+const start = () => `
   #include <normal_fragment_maps>
   vec2 thingDx=dFdx(stockUV.xy),thingDy=dFdy(stockUV.xy);
   vec3 thingSx=dFdx(-vViewPosition),thingSy=dFdy(-vViewPosition);
   float thingFar=length(vViewPosition),thingPixel=max(length(thingDx),length(thingDy));
   /*edge*/
-  thingNear=(1.-smoothstep(.65,fineRange.x,thingFar))*fineRange.y*fineStrength*step(1e-9,thingPixel);
+  thingNear=(1.-smoothstep(.65,min(fineRange.x,${reach.toFixed(1)}),thingFar))*fineRange.y*fineStrength*step(1e-9,thingPixel);
   if(thingNear>0.){
-    float close=1.-smoothstep(.7,1.7,thingFar);
-    vec4 worn=(textureGrad(fineSheet,vec3(stockUV.xy*2.,2.),thingDx*2.,thingDy*2.)-128./255.)*(255./127.),grain=vec4(0.);
+    // Only the edge is drawn from further off than two steps, without a read, and the finest grain only within one. What is read is read
+    // in one go: the chip fetches it side by side then.
+    float mid=1.-smoothstep(1.,1.7,thingFar),close=1.-smoothstep(.55,1.,thingFar),level=log2(max(thingPixel,1e-7)*256.);
+    vec4 worn=vec4(0.),grain=vec4(0.),grit=vec4(0.);
+    /*read*/
     vec3 rx=cross(thingSy,normal),ry=cross(normal,thingSx),grad=vec3(0.);
     float det=dot(thingSx,rx);
     vec2 slope;
 `;
+/** The sheets' reads by distance. */
+const reads = (far: string, near: string) => `if(close>0.){${far}${near}worn*=mid;grit*=mid;grain*=close;}
+    else if(mid>0.){${far}worn*=mid;grit*=mid;}`;
+const wornRead = "worn=thingSheet(stockUV.xy*2.,2.,level+1.);";
 const finish = `
     grad+=dot(slope,thingDx)*rx+dot(slope,thingDy)*ry;
     normal=normalize(normal-thingNear*sign(det)*grad/max(abs(det),1.e-10));
   }
 `;
 /** Bare metal and rust. */
-const bare = start.replace("/*edge*/", "") + `
-    if(close>0.){
-      vec2 span=1./thingGrain.yz;
-      grain=(textureGrad(fineSheet,vec3(stockUV.xy*span,thingGrain.x),thingDx*span,thingDy*span)-128./255.)*(255./127.)*close;
-    }
+const bare = () => start().replace("/*edge*/", "").replace("/*read*/", "vec2 span=1./thingGrain.yz;\n    " + reads(wornRead, "grain=thingSheet(stockUV.xy*span,thingGrain.x,log2(max(length(thingDx*span),length(thingDy*span))*256.));")) + `
     slope=grain.rg*thingGrain.w+worn.rg*thingMore.x;
     // Rubbed bright on its edges, and here and there on its faces.
-    float rubbed=clamp(thingWorn.w*(smoothstep(-.25,.35,worn.b+grain.b*.5)*stockUV.z+.35*smoothstep(.12,.5,worn.b)),0.,1.);
-    diffuseColor.rgb*=mix(1.,max(.2,1.+thingLight.x*(grain.b+worn.b*.55)),thingNear);
+    float rubbed=clamp(thingWorn.w*(smoothstep(-.25,.35,worn.b*.5+grain.b)*stockUV.z+thingMore.y*smoothstep(.12,.5,worn.b)),0.,1.);
+    diffuseColor.rgb*=mix(1.,max(.2,1.+thingLight.x*(grain.b+worn.b*thingMore.y)),thingNear);
     diffuseColor.rgb=mix(diffuseColor.rgb,thingWorn.rgb,rubbed*thingNear);
-    float dull=clamp(thingLight.y-thingLight.z*(worn.a*.5+grain.a*.35+rubbed*.4),.16,1.);
+    float dull=clamp(thingLight.y-thingLight.z*(worn.a*thingMore.y+grain.a*.5+rubbed*.4),.16,1.);
     roughnessFactor=mix(roughnessFactor,dull,thingNear);
     metalnessFactor=mix(metalnessFactor,mix(thingLight.w,min(1.,thingLight.w*1.4),rubbed),thingNear);
     thingShine=thingLight.w>0.?1.:0.;
@@ -205,54 +203,54 @@ const bare = start.replace("/*edge*/", "") + `
 function painted(layer: FinishLayer) {
   const [steel, rust] = edges(layer), masked = layer.layers!.flatMap((l, i) => (!l.off && l.mask && !l.mask[3] ? [i] : [])), ground = layer.layers!.findIndex((l) => !l.off && !l.mask);
   const v3 = (n: readonly number[]) => `vec3(${n.map(f).join(",")})`;
-  return start.replace("/*edge*/", `
+  return start().replace("/*edge*/", `
   // How far inside the bare steel and inside the rust, in steps of the recipe's own masks.
-  vec2 gate=(vec2(diffuseColor.a,texelRoughness.a)-128./255.)*${f(held)},gx=dFdx(gate),gy=dFdy(gate);`) + `
-    // The same in metres, and a ragged edge as flakes leave it.
-    const vec2 metres=vec2(${f(steep(steel))},${f(steep(rust))});
-    float ragged=worn.b*.0045+worn.a*.002;
-    vec2 inside=gate*metres+vec2(ragged,ragged*.8);
-    // Knocked off on the bevels.
-    inside.x=max(inside.x,stockUV.z*(worn.b+.10)*.01-(1.-stockUV.z));
-    vec2 aa=max(vec2(.00025),.35*thingPixel+.6*(abs(gx)+abs(gy))*metres);
-    vec2 cut=smoothstep(-aa,aa,inside);
-    float ends=max(inside.x,inside.y),rusty=cut.y,open=cut.x*(1.-cut.y),film=1.-rusty-open;
-    if(close>0.){
-      const mat2 turn=mat2(.8,.6,-.6,.8);
-      float span=rusty>.5?${f(1 / .09)}:${f(1 / closeSpan)};
-      grain=(textureGrad(fineSheet,vec3(turn*stockUV.xy*span,rusty>.5?${closeSlice("mineral")}.:${closeSlice("metal")}.),turn*thingDx*span,turn*thingDy*span)-128./255.)*(255./127.)*close;
-      grain.rg=grain.rg*turn;
+  vec2 gate=(vec2(diffuseColor.a,texelRoughness.a)-128./255.)*${f(held)},gx=dFdx(gate),gy=dFdy(gate);`).replace("/*read*/", "const mat2 turn=mat2(.8,.6,-.6,.8);\n    " + reads(`${wornRead}grit=thingSheet(stockUV.xy*6.1,${closeSlice("mineral")}.,level+2.61);`,
+    `grain=thingSheet(turn*stockUV.xy*${f(1 / closeSpan)},${closeSlice("metal")}.,level+${f(Math.log2(1 / closeSpan))});grain.rg=grain.rg*turn;`)) + `
+    vec3 look=diffuseColor.rgb;
+    float film=1.,rusty=0.,open=0.;
+    slope=grain.rg*.13+worn.rg*.07;
+    const vec2 band=vec2(${f(steel.band)},${f(rust.band)});
+    // Most of a door is whole paint, as far from any edge as the tile's own blur reaches. All that follows is left out there.
+    if(any(greaterThan(gate,-.5*band-.02*mid)) || stockUV.z>0.){
+      // The same in metres, and a ragged edge as flakes leave it.
+      const vec2 metres=vec2(${f(steep(steel))},${f(steep(rust))});
+      float ragged=max(grit.b,-.3)*.020+worn.a*.0015;
+      vec2 inside=gate*metres+vec2(ragged,ragged*.85);
+      // Knocked off on the bevels.
+      inside.x=max(inside.x,stockUV.z*(grit.b+.03)*.012-(1.-stockUV.z));
+      vec2 aa=max(vec2(.00025),.6*thingPixel+.6*(abs(gx)+abs(gy))*metres),cut=smoothstep(-aa,aa,inside);
+      float ends=max(inside.x,inside.y);
+      rusty=cut.y;open=cut.x*(1.-cut.y);film=1.-rusty-open;
+      // Orange peel and hair scratches in the paint, grains and pits in the rust.
+      slope=grain.rg*film*.13+grit.rg*(open*.25+rusty*.85)+worn.rg*(film*.07+open*.15+rusty*.25);
+      // The paint stands out by its own thickness.
+      float wide=max(.0004,thingPixel),lip=max(0.,1.-ends*ends/(3.*wide*wide));
+      vec2 rise=inside.x>inside.y?vec2(gx.x,gy.x)*metres.x:vec2(gx.y,gy.y)*metres.y;
+      grad-=.00016/wide*lip*lip*(rise.x*rx+rise.y*ry);
+      // What the tile has here, taken out, and the same three colours put in again with a sharp edge: from afar it is the same.
+      const vec2 cover=vec2(${f(steel.cover)},${f(rust.cover)});
+      vec2 had=smoothstep(-.5*band,.5*band,gate)*cover,has=cut*cover;
+      had.x*=1.-had.y;has.x*=1.-has.y;
+      vec2 more=has-had;
+      const vec3 ground=${v3(middle(layer, ground))};
+      look=max(vec3(.004),look+(${v3(middle(layer, masked[0]!))}-ground)*more.x+(${v3(middle(layer, masked[1]!))}-ground)*more.y);
+      // A light line of primer round what has come off.
+      float skirt=.0003+.0022*clamp(.35+worn.a*.9+grit.a*1.6,0.,1.),primer=film*smoothstep(-skirt-aa.x,-skirt*.5,ends);
+      look=mix(look,vec3(.19,.176,.145),primer*.5);
+      // Fresh rust is lighter and more orange than old, and it is freshest where it still creeps on.
+      look*=mix(vec3(1.),vec3(1.52,1.09,.71),rusty*max(smoothstep(-.12,.4,worn.b*.7+grit.b*.9),.8-smoothstep(.0005,.006,inside.y)));
     }
-    // Orange peel and hair scratches in the paint, grains and pits in the rust.
-    slope=grain.rg*(film*.13+open*.25+rusty*.85)+worn.rg*(film*.07+open*.22+rusty*.35);
-    // The paint stands out by its own thickness.
-    float wide=max(.0004,thingPixel),lip=exp(-ends*ends/(wide*wide));
-    vec2 rise=inside.x>inside.y?vec2(gx.x,gy.x)*metres.x:vec2(gx.y,gy.y)*metres.y;
-    grad-=.00016/wide*lip*(rise.x*rx+rise.y*ry);
-    // What the tile has here, taken out, and the same three colours put in again with a sharp edge: from afar it is the same.
-    vec2 soft=clamp(.5+gate*vec2(${f(1 / steel.band)},${f(1 / rust.band)}),0.,1.);
-    soft*=soft*(3.-2.*soft);
-    const vec2 cover=vec2(${f(steel.cover)},${f(rust.cover)});
-    vec2 had=soft*cover,has=cut*cover;
-    had.x*=1.-had.y;has.x*=1.-has.y;
-    vec2 more=has-had;
-    vec3 ground=${v3(middle(layer, ground))};
-    vec3 look=max(vec3(.004),diffuseColor.rgb+(${v3(middle(layer, masked[0]!))}-ground)*more.x+(${v3(middle(layer, masked[1]!))}-ground)*more.y);
-    // A light line of primer round what has come off.
-    float primer=film*smoothstep(-.0016-aa.x,-.0007,ends);
-    look=mix(look,vec3(.23,.215,.18),primer*.55);
     // Below rust the wet has carried some of it down the paint.
-    if(film>.1){
-      float up=abs(dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz));
-      if(up<.5){
-        float above=textureGrad(roughnessMap,vRoughnessMapUv+vec2(worn.g*.006,.03),thingDx,thingDy).a-128./255.;
-        float run=film*smoothstep(-.02,.10,above)*smoothstep(-.30,.25,worn.b+grain.b*.3)*(1.-2.*up);
-        look=mix(look,look*vec3(1.05,.62,.40),run*.7);
+    if(film*mid>.1){
+      float above=textureLod(roughnessMap,vRoughnessMapUv+vec2(worn.g*.006,.03),0.).a-128./255.;
+      if(above>-.02){
+        float up=abs(dot(normal,viewMatrix[1].xyz));
+        float run=film*smoothstep(-.02,.10,above)*smoothstep(-.30,.25,worn.b+grit.b*.4)*max(0.,1.-2.*up);
+        look=mix(look,look*vec3(1.05,.62,.40),run*.7*mid);
       }
     }
-    look*=max(.2,1.+film*(grain.b*.16+worn.b*.14)+open*(grain.b*.4+worn.b*.4)+rusty*(grain.b*1.05+worn.b*.45));
-    // Fresh rust is lighter and more orange than old.
-    look*=mix(vec3(1.),vec3(1.32,1.04,.80),rusty*smoothstep(-.1,.45,worn.b+grain.b*.4));
+    look*=.94*max(.2,1.+film*(grain.b*.2+worn.b*.07+grit.b*.05)+open*(grit.b*.5+worn.b*.25)+rusty*(grit.b*1.05+worn.b*.3));
     diffuseColor.rgb=mix(diffuseColor.rgb,look,thingNear);
     float dull=clamp(film*(.27-worn.a*.16-grain.a*.10)+open*(.46-worn.a*.2)+rusty*.98,.14,1.);
     roughnessFactor=mix(roughnessFactor,dull,thingNear);
@@ -264,13 +262,18 @@ function painted(layer: FinishLayer) {
 const shine = `
   #include <lights_fragment_end>
   #ifdef FG_PLACE
-  if(thingNear>0. && thingShine>0.){
+  float thingGlow=thingShine*thingNear*(1.-smoothstep(1.,1.9,length(vViewPosition)));
+  if(thingGlow>0.){
     float rim=1.-saturate(dot(geometryNormal,geometryViewDir)),r=material.roughness;
-    vec3 way=mat3(fgRoomInverse)*(vec4(reflect(-geometryViewDir,geometryNormal),0.)*viewMatrix).xyz;
-    // More than paint gives from straight ahead, which is a twenty-fifth: in a dim room nobody would see that.
-    vec3 part=mix(vec3(.10),diffuseColor.rgb*1.6+.04,metalnessFactor);
-    part+=(1.-part)*pow(rim,4.)*(1.-r)*(1.-r);
-    reflectedLight.directSpecular+=thingRoom(fgRoomP,way,r)*part*(1.-.5*r)*thingShine*thingNear;
+    // Paint mirrors at a slant only. Metal always does.
+    vec3 part=mix(vec3(.03),diffuseColor.rgb*1.6+.04,metalnessFactor);
+    part=(part+(1.-part)*rim*rim*rim*(1.-r)*(1.-.5*r))*thingGlow;
+    float strong=max(part.r,max(part.g,part.b))-.045*thingGlow;
+    if(strong>0.){
+      vec3 way=mat3(fgRoomInverse)*(vec4(reflect(-geometryViewDir,geometryNormal),0.)*viewMatrix).xyz;
+      // Grows from nothing, so that no line shows where it begins.
+      reflectedLight.directSpecular+=thingRoom(fgRoomP,way)*part*min(1.,strong*14.);
+    }
   }
   #endif
 `;
@@ -284,7 +287,7 @@ export function thingDetail(owner: FineWalls, material: T.MeshStandardMaterial, 
     thingGrain: { value: new T.Vector4(closeSlice(m.sheet), m.span[0], m.span[1], m.grain) },
     thingLight: { value: new T.Vector4(m.tone, m.rough, m.swing, m.metal) },
     thingWorn: { value: new T.Vector4(worn.r, worn.g, worn.b, m.bright) },
-    thingMore: { value: new T.Vector2(m.score, 0) },
+    thingMore: { value: new T.Vector2(m.score, m.streaks) },
   };
   const compile = material.onBeforeCompile, key = material.customProgramCacheKey, base = key.call(material);
   const shown = (of: T.Material) => owner.things && owner.active(of);
@@ -300,7 +303,7 @@ export function thingDetail(owner: FineWalls, material: T.MeshStandardMaterial, 
     shader.vertexShader = "attribute vec3 fineUV;\nvarying vec3 stockUV;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nstockUV=fineUV;");
     shader.fragmentShader = pars + shader.fragmentShader
       .replace("void main() {", mirror + "void main() {")
-      .replace("#include <normal_fragment_maps>", layer ? painted(layer) : bare)
+      .replace("#include <normal_fragment_maps>", layer ? painted(layer) : bare())
       .replace("#include <lights_fragment_end>", shine);
   };
   return () => {
