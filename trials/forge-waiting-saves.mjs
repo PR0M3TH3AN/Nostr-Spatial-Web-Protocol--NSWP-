@@ -4,7 +4,7 @@
 //   node trials/forge-waiting-saves.mjs [another device.ts, to compare]
 import { createServer } from "node:http";
 import { resolve } from "node:path";
-import { ROOT } from "./lib.mjs";
+import { ROOT, SEALED } from "./lib.mjs";
 const pw = await import(`${ROOT}/node_modules/playwright-core/index.mjs`);
 const { build } = await import(`${ROOT}/node_modules/esbuild/lib/main.js`);
 setTimeout(() => (console.error("stopped after 90 seconds"), process.exit(2)), 90_000).unref();
@@ -17,7 +17,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const at = `http://127.0.0.1:${server.address().port}/`;
-const browser = await pw.chromium.launch({ channel: "chrome" });
+const browser = await pw.chromium.launch({ channel: "chrome", args: [...SEALED("127.0.0.1")] });
 const KEY = `forge:user:${"a".repeat(64)}:sending`, FULL = "forge:" + "b".repeat(64);
 let bad = 0;
 const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); bad += ok ? 0 : 1; console.log(ok ? "ok  " : "RED ", name, ok ? "" : JSON.stringify(got) + " instead of " + JSON.stringify(want)); };
