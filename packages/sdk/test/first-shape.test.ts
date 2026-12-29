@@ -133,3 +133,64 @@ it("leaves out what is behind the likely one, and sees a shape whose points have
   near!.geometry.attributes.position!.needsUpdate = true;
   expect(firstShape([behind!, near!], ray, near)?.object).toBe(behind);
 });
+
+it("makes nothing for a ray that asks for what is ready: that is left out until it is, and then is as three says", () => {
+  const small = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  small.position.set(0, 30, -5);
+  small.updateMatrixWorld();
+  small.geometry.computeBoundingSphere();
+  const world = [land(120), copies(200), copies(20), small];
+  const ask = () => firstShape(world, ray, null, true);
+  const down = () => (ray.set(new THREE.Vector3(3, 40, 5), new THREE.Vector3(0, -1, 0)), (ray.far = 300));
+  down();
+  expect([ask(), ask()]).toEqual([undefined, undefined]);
+  ray.set(new THREE.Vector3(0, 30, 0), new THREE.Vector3(0, 0, -1));
+  expect(ask()?.object).toBe(small);
+  for (let ready = 0; ready < world.length; ) ready = readyShapes(world, ready, 1);
+  down();
+  expect(ask()).toBeDefined();
+  let copied = 0;
+  const same = () => {
+    for (let i = 0; i < 250; i++) {
+      ray.set(new THREE.Vector3(chance() * 120 - 60, 4 + chance() * 6, chance() * 100 - 50), new THREE.Vector3(chance() - 0.5, chance() * 0.2 - 0.15, chance() - 0.5).normalize());
+      ray.far = i % 3 ? 300 : 20;
+      const theirs = ray.intersectObjects(world, false)[0];
+      const ours = ask();
+      expect([ours?.object.uuid, ours?.faceIndex]).toEqual([theirs?.object.uuid, theirs?.faceIndex]);
+      expect(ours?.distance).toEqual(theirs?.distance);
+      if (!(ours?.object instanceof THREE.InstancedMesh)) continue;
+      copied++;
+      // How the copy that was met is turned.
+      const at = new THREE.Matrix4();
+      (theirs!.object as THREE.InstancedMesh).getMatrixAt(theirs!.instanceId!, at);
+      expect((ours as unknown as { turned: THREE.Matrix4 }).turned.equals(at)).toBe(true);
+    }
+  };
+  same();
+  // As somebody turns, a world that draws only what is in view puts the copies in another order: they are where they were.
+  const mixed = world[1] as THREE.InstancedMesh;
+  const [a, b] = [new THREE.Matrix4(), new THREE.Matrix4()];
+  for (let i = 0; i < 100; i++) {
+    mixed.getMatrixAt(i, a);
+    mixed.getMatrixAt(199 - i, b);
+    mixed.setMatrixAt(i, b);
+    mixed.setMatrixAt(199 - i, a);
+  }
+  mixed.instanceMatrix.needsUpdate = true;
+  same();
+  expect(copied).toBeGreaterThan(20);
+});
+
+it("isn't held up by a shape that is changed in every picture: the rest is made ready all the same", () => {
+  const [sea, trees, hill] = [land(200), copies(3000), land(100)];
+  let ready = 0;
+  for (let i = 0; i < 1000 && ready < 3; i++) {
+    sea.geometry.attributes.position!.needsUpdate = true;
+    trees.instanceMatrix.needsUpdate = true;
+    ready = readyShapes([sea, trees, hill], ready, 0);
+  }
+  expect(ready).toBe(3);
+  ray.set(new THREE.Vector3(3, 40, 5), new THREE.Vector3(0, -1, 0));
+  ray.far = 300;
+  expect(firstShape([hill], ray, null, true)?.object).toBe(hill);
+});

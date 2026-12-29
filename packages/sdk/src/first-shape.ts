@@ -8,11 +8,18 @@
  * What is kept goes by the version three itself draws by (`needsUpdate`), so a shape that is changed is measured anew.
  * Its `boundingSphere` is its own to keep right, as it is for three. Which way each shape of a list is asked is worked
  * out once for that list: one given another `raycast` is asked by it from the next list on.
+ *
+ * What is kept can be made ahead, a little at a time (`readyShapes`), and a ray can be told to make none of it (`ready`):
+ * it leaves out what was never made, and goes by what was made last where a shape has changed since. Of an instanced shape
+ * the places of its copies are kept too, since a world that draws only what is in view puts them in another order as
+ * somebody turns: what was made last is then still where they all are.
  */
 import * as THREE from "three";
 
 /** A shape of fewer triangles than this is asked whole. */
 const SHAPE_SMALL = 200;
+/** An instanced shape of no more copies than this is asked about each of them as they are now, and nothing is kept of it. */
+const COPIES_FEW = 64;
 /** Triangles in one run. */
 const RUN_TRIANGLES = 64;
 
@@ -25,7 +32,7 @@ interface ShapeRuns {
   /** Six numbers a run, its least corner and its greatest; and the same of the whole. */
   boxes: Float64Array;
   whole: Float64Array;
-  /** How many of those numbers are worked out: all of them, or it isn't ready. */
+  /** How many of those numbers are worked out: all of them, or it isn't kept yet. */
   made: number;
 }
 interface ShapeCopies {
@@ -35,40 +42,53 @@ interface ShapeCopies {
   ball: THREE.Sphere;
   /** Four numbers a copy, in the space of all of them: its middle and how far it reaches from there. */
   spheres: Float64Array;
+  /** Where each is, as three keeps it. */
+  places: Float32Array;
+  /** How many of them are worked out. */
+  made: number;
 }
+/** What is ready of each, and what is being made ready. */
 const runsKnown = new WeakMap<THREE.BufferGeometry, ShapeRuns>();
+const runsMaking = new WeakMap<THREE.BufferGeometry, ShapeRuns>();
 const copiesKnown = new WeakMap<THREE.InstancedMesh, ShapeCopies>();
+const copiesMaking = new WeakMap<THREE.InstancedMesh, ShapeCopies>();
+/** The version one was last asked by, when it had changed: only one that stays as it is is worth keeping. */
+const copiesAsked = new WeakMap<THREE.InstancedMesh, number>();
 const listsKnown = new WeakMap<readonly THREE.Object3D[], Uint8Array>();
 const shapeInverse = new THREE.Matrix4();
 const shapeRay = new THREE.Ray();
 const oneCopy = new THREE.Mesh();
 const copyAt = new THREE.Matrix4();
+const copySphere = new Float64Array(4);
 const versionOf = (a: ShapePoints): number => (a as THREE.BufferAttribute).version ?? (a as THREE.InterleavedBufferAttribute).data?.version ?? 0;
 
-/** The runs of a shape as it is now, ready or not, or null where they aren't begun. */
-function runsOf(geometry: THREE.BufferGeometry, position: ShapePoints): ShapeRuns | null {
+/** The runs of a shape as it is now, ready or being made, or null where there are none. */
+function runsOf(from: WeakMap<THREE.BufferGeometry, ShapeRuns>, geometry: THREE.BufferGeometry, position: ShapePoints): ShapeRuns | null {
   const { index } = geometry;
-  const known = runsKnown.get(geometry);
+  const known = from.get(geometry);
   return known && known.position === position && known.index === index && known.of[0] === versionOf(position) && known.of[1] === (index?.version ?? -1) && known.of[2] === position.count && known.of[3] === (index?.count ?? -1) ? known : null;
 }
 
-/** The runs of a shape, made as far as `until` says: none of them is of use before all are. */
-function makeRuns(geometry: THREE.BufferGeometry, position: ShapePoints, until = Infinity): ShapeRuns {
+/** The runs of a shape, made as far as `until` says: none of them is of use before all are, and null till then. */
+function makeRuns(geometry: THREE.BufferGeometry, position: ShapePoints, until = Infinity): ShapeRuns | null {
+  const ready = runsOf(runsKnown, geometry, position);
+  if (ready) return ready;
   const { index } = geometry;
   const count = index?.count ?? position.count;
   const step = RUN_TRIANGLES * 3;
-  let runs = runsOf(geometry, position);
+  let runs = runsOf(runsMaking, geometry, position);
   if (!runs) {
     runs = { position, index, of: [versionOf(position), index?.version ?? -1, position.count, index?.count ?? -1], boxes: new Float64Array(Math.ceil(count / step) * 6), whole: new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), made: 0 };
-    runsKnown.set(geometry, runs);
+    runsMaking.set(geometry, runs);
   }
   const { boxes, whole } = runs;
   // Straight from the numbers where they lie plainly, which is nearly always: several times as quick.
   const plain = !(position as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !position.normalized && !(position as THREE.Float16BufferAttribute & { isFloat16BufferAttribute?: boolean }).isFloat16BufferAttribute;
   const [points, size, order] = [position.array, position.itemSize, index?.array];
-  for (let b = runs.made; b < boxes.length; b += 6) {
-    // The clock is looked at now and then, not for each.
-    if ((b / 6) % 32 === 31 && performance.now() > until) return runs;
+  const begun = runs.made;
+  for (let b = begun; b < boxes.length; b += 6) {
+    // The clock is looked at now and then, not for each, and never before some are done.
+    if ((b / 6) % 32 === 31 && b > begun && performance.now() > until) return null;
     const at = (b / 6) * step;
     let x0 = Infinity;
     let y0 = Infinity;
@@ -102,6 +122,8 @@ function makeRuns(geometry: THREE.BufferGeometry, position: ShapePoints, until =
     }
     runs.made = b + 6;
   }
+  runsMaking.delete(geometry);
+  runsKnown.set(geometry, runs);
   return runs;
 }
 
@@ -109,19 +131,35 @@ function makeRuns(geometry: THREE.BufferGeometry, position: ShapePoints, until =
 const inRuns = (mesh: THREE.Mesh): boolean =>
   !!mesh.geometry?.attributes.position && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.raycast === THREE.InstancedMesh.prototype.raycast) && !(mesh as THREE.SkinnedMesh).isSkinnedMesh && !mesh.geometry.morphAttributes.position?.length;
 
+/** Which shapes of a list can be asked so, worked out once for it. */
+function quickOf(shapes: readonly THREE.Object3D[]): Uint8Array {
+  let quick = listsKnown.get(shapes);
+  if (!quick || quick.length !== shapes.length) listsKnown.set(shapes, (quick = Uint8Array.from(shapes, (s) => Number(inRuns(s as THREE.Mesh)))));
+  return quick;
+}
+
 /**
- * Make the runs of these shapes a little at a time, so that the first ray through a big world isn't the one that pays
- * for them all: from the `from`th on, for so many milliseconds. Gives how many are ready.
+ * Make all that is kept of these shapes a little at a time, so that no ray through a big world is the one that pays for
+ * it: from the `from`th on, for so many milliseconds. Gives how many are done. One that has changed again before it was
+ * done, as one that is moved in every picture does, is passed by: it can never be.
  */
 export function readyShapes(shapes: readonly THREE.Object3D[], from: number, ms: number): number {
   const until = performance.now() + ms;
+  const quick = quickOf(shapes);
   for (let i = from; i < shapes.length; i++) {
-    const mesh = shapes[i] as THREE.Mesh;
-    if (!inRuns(mesh)) continue;
-    const position = mesh.geometry.attributes.position as ShapePoints;
-    if ((mesh.geometry.index?.count ?? position.count) < SHAPE_SMALL * 3) continue;
-    const runs = makeRuns(mesh.geometry, position, until);
-    if (runs.made < runs.boxes.length || performance.now() > until) return runs.made < runs.boxes.length ? i : i + 1;
+    const mesh = shapes[i] as THREE.InstancedMesh & THREE.SkinnedMesh;
+    if (!mesh.geometry) continue;
+    if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+    // Asked by three's own way, which would work this out as it is asked.
+    if (mesh.isSkinnedMesh && !mesh.boundingSphere) mesh.computeBoundingSphere();
+    if (quick[i]) {
+      const position = mesh.geometry.attributes.position as ShapePoints;
+      const begun = [runsMaking.get(mesh.geometry), copiesMaking.get(mesh)];
+      const done = ((mesh.geometry.index?.count ?? position.count) < SHAPE_SMALL * 3 || !!makeRuns(mesh.geometry, position, until)) && (!mesh.isInstancedMesh || mesh.count <= COPIES_FEW || !!makeCopies(mesh, mesh.geometry.boundingSphere!, until));
+      const again = (begun[0] && runsMaking.has(mesh.geometry) && runsMaking.get(mesh.geometry) !== begun[0]) || (begun[1] && copiesMaking.has(mesh) && copiesMaking.get(mesh) !== begun[1]);
+      if (!done && !again) return i;
+    }
+    if (performance.now() > until) return i + 1;
   }
   return shapes.length;
 }
@@ -158,26 +196,51 @@ function intoShape(ray: THREE.Raycaster, matrixWorld: THREE.Matrix4): void {
   shapeRay.direction.set(e[0]! * x + e[4]! * y + e[8]! * z, e[1]! * x + e[5]! * y + e[9]! * z, e[2]! * x + e[6]! * y + e[10]! * z);
 }
 
-function copiesOf(mesh: THREE.InstancedMesh, ball: THREE.Sphere): ShapeCopies {
-  const { version } = mesh.instanceMatrix;
-  const known = copiesKnown.get(mesh);
-  if (known && known.version === version && known.count === mesh.count && known.ball.equals(ball)) return known;
-  const { x, y, z } = ball.center;
-  const spheres = new Float64Array(mesh.count * 4);
-  const m = mesh.instanceMatrix.array;
-  for (let i = 0; i < mesh.count; i++) {
-    const [a, s] = [i * 16, i * 4];
-    for (let k = 0; k < 3; k++) spheres[s + k] = m[a + k]! * x + m[a + 4 + k]! * y + m[a + 8 + k]! * z + m[a + 12 + k]!;
-    // As far as its three sides together could reach, whichever way it is turned or leans.
-    spheres[s + 3] = ball.radius * Math.hypot(m[a]!, m[a + 1]!, m[a + 2]!, m[a + 4]!, m[a + 5]!, m[a + 6]!, m[a + 8]!, m[a + 9]!, m[a + 10]!);
-  }
-  const made = { version, count: mesh.count, ball: ball.clone(), spheres };
-  copiesKnown.set(mesh, made);
-  return made;
+/** The sphere round one of the copies: its middle and how far it reaches, the `s`th four numbers of `into`. */
+function roundCopy(m: ArrayLike<number>, a: number, { center: { x, y, z }, radius }: THREE.Sphere, into: Float64Array, s: number): void {
+  for (let k = 0; k < 3; k++) into[s + k] = m[a + k]! * x + m[a + 4 + k]! * y + m[a + 8 + k]! * z + m[a + 12 + k]!;
+  // As far as its three sides together could reach, whichever way it is turned or leans.
+  into[s + 3] = radius * Math.sqrt(m[a]! ** 2 + m[a + 1]! ** 2 + m[a + 2]! ** 2 + m[a + 4]! ** 2 + m[a + 5]! ** 2 + m[a + 6]! ** 2 + m[a + 8]! ** 2 + m[a + 9]! ** 2 + m[a + 10]! ** 2);
 }
 
-/** `likely`: what was met the last time, asked first, so that nearly everything behind it is left out at once. */
-export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycaster, likely?: THREE.Object3D | null): THREE.Intersection | undefined {
+/** What is kept of an instanced shape as it is now, or null. */
+function copiesOf(from: WeakMap<THREE.InstancedMesh, ShapeCopies>, mesh: THREE.InstancedMesh, ball: THREE.Sphere): ShapeCopies | null {
+  const known = from.get(mesh);
+  return known && known.version === mesh.instanceMatrix.version && known.count === mesh.count && known.ball.equals(ball) ? known : null;
+}
+
+/** What is kept of its copies, made as far as `until` says, and null till all is. */
+function makeCopies(mesh: THREE.InstancedMesh, ball: THREE.Sphere, until = Infinity): ShapeCopies | null {
+  const ready = copiesOf(copiesKnown, mesh, ball);
+  if (ready) return ready;
+  const { count } = mesh;
+  let copies = copiesOf(copiesMaking, mesh, ball);
+  if (!copies) copiesMaking.set(mesh, (copies = { version: mesh.instanceMatrix.version, count, ball: ball.clone(), spheres: new Float64Array(count * 4), places: new Float32Array(count * 16), made: 0 }));
+  const m = mesh.instanceMatrix.array;
+  const begun = copies.made;
+  for (let i = begun; i < count; i++) {
+    if (i % 256 === 255 && i > begun && performance.now() > until) return null;
+    for (let k = i * 16; k < i * 16 + 16; k++) copies.places[k] = m[k]!;
+    roundCopy(copies.places, i * 16, ball, copies.spheres, i * 4);
+    copies.made = i + 1;
+  }
+  copiesMaking.delete(mesh);
+  copiesKnown.set(mesh, copies);
+  return copies;
+}
+
+/** A shape's runs as they were last made, or null. */
+function runsMade(geometry: THREE.BufferGeometry, position: ShapePoints): ShapeRuns | null {
+  const known = runsKnown.get(geometry);
+  return known && known.index === geometry.index && known.of[2] === position.count && known.of[3] === (geometry.index?.count ?? -1) ? known : null;
+}
+
+/**
+ * `likely`: what was met the last time, asked first, so that nearly everything behind it is left out at once. `ready`:
+ * nothing is made for it, so it takes no longer the first time (`readyShapes`); what isn't ready is left out. A copy it
+ * meets may be another one by now: how that is turned is said with it (`turned`), and its number isn't to be used.
+ */
+export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycaster, likely?: THREE.Object3D | null, ready = false): THREE.Intersection | undefined {
   const { far } = ray;
   let first: THREE.Intersection | undefined;
   const met: THREE.Intersection[] = [];
@@ -205,8 +268,8 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
     const position = mesh.geometry.attributes.position as ShapePoints;
     const triangles = (mesh.geometry.index?.count ?? position.count) / 3;
     if (triangles < SHAPE_SMALL) return ask(mesh);
-    let runs = runsOf(mesh.geometry, position);
-    if (!runs || runs.made < runs.boxes.length) runs = makeRuns(mesh.geometry, position);
+    const runs = ready ? runsMade(mesh.geometry, position) : makeRuns(mesh.geometry, position);
+    if (!runs) return;
     intoShape(ray, mesh.matrixWorld);
     if (entersAt(runs.whole, 0, ray.far) < 0) return;
     near.length = 0;
@@ -230,34 +293,41 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
       [drawRange.start, drawRange.count] = [start, count];
     }
   };
-  let quick = listsKnown.get(shapes);
-  if (!quick || quick.length !== shapes.length) listsKnown.set(shapes, (quick = Uint8Array.from(shapes, (s) => Number(inRuns(s as THREE.Mesh)))));
+  const quick = quickOf(shapes);
   const askShape = (shape: THREE.Object3D, i: number): void => {
     if (!shape.layers.test(ray.layers)) return;
     const mesh = shape as THREE.InstancedMesh;
-    if (!quick[i]) return ask(shape);
+    if (ready && mesh.geometry && !mesh.geometry.boundingSphere) return;
+    if (!quick[i]) return ready && (shape as THREE.SkinnedMesh).isSkinnedMesh && !(shape as THREE.SkinnedMesh).boundingSphere ? undefined : ask(shape);
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     const ball = mesh.geometry.boundingSphere!;
     if (!mesh.isInstancedMesh) return passes(mesh.matrixWorld, ball) ? askRuns(mesh) : undefined;
-    const { spheres } = copiesOf(mesh, ball);
+    const { version } = mesh.instanceMatrix;
+    let copies = mesh.count > COPIES_FEW ? (ready ? (copiesKnown.get(mesh) ?? null) : copiesOf(copiesKnown, mesh, ball)) : null;
+    // Asked twice as it is: it stays so, and is worth keeping.
+    if (!copies && !ready && mesh.count > COPIES_FEW && copiesAsked.get(mesh) === version) copies = makeCopies(mesh, ball);
+    if (!copies && ready && mesh.count > COPIES_FEW) return;
+    if (!copies) copiesAsked.set(mesh, version);
+    const spheres = copies?.spheres ?? copySphere;
+    const places = copies?.places ?? mesh.instanceMatrix.array;
     intoShape(ray, mesh.matrixWorld);
     const { x: ox, y: oy, z: oz } = shapeRay.origin;
     const { x: dx, y: dy, z: dz } = shapeRay.direction;
     const long = dx * dx + dy * dy + dz * dz;
     [oneCopy.geometry, oneCopy.material] = [mesh.geometry, mesh.material];
-    for (let i = 0; i < mesh.count; i++) {
-      const s = i * 4;
+    for (let i = 0, count = copies?.count ?? mesh.count; i < count; i++) {
+      const s = copies ? i * 4 : 0;
+      if (!copies) roundCopy(places, i * 16, ball, spheres, 0);
       const x = spheres[s]! - ox;
       const y = spheres[s + 1]! - oy;
       const z = spheres[s + 2]! - oz;
       const r = spheres[s + 3]!;
       const t = Math.min(ray.far, Math.max(0, (x * dx + y * dy + z * dz) / long));
       if ((x - dx * t) ** 2 + (y - dy * t) ** 2 + (z - dz * t) ** 2 > r * r) continue;
-      mesh.getMatrixAt(i, copyAt);
-      oneCopy.matrixWorld.multiplyMatrices(mesh.matrixWorld, copyAt);
+      oneCopy.matrixWorld.multiplyMatrices(mesh.matrixWorld, copyAt.fromArray(places, i * 16));
       const before = first;
       askRuns(oneCopy);
-      if (first && first !== before) Object.assign(first, { object: mesh, instanceId: i });
+      if (first && first !== before) Object.assign(first, { object: mesh, instanceId: i, ...(ready ? { turned: oneCopy.matrixWorld.clone() } : {}) });
     }
   };
   const begin = likely ? shapes.indexOf(likely) : -1;

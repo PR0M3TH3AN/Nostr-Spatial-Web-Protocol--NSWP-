@@ -726,6 +726,8 @@ export function createPlay(o: PlayOptions): Play {
   let solidsAt = -1e9;
   /** How many of them a ray can go through quickly (`readyShapes`), counted anew with every list of them. */
   let solidsReady = 0;
+  /** Whether all of a list was gone through once: no laser is looked for before, so that its dot isn't first seen behind a wall. */
+  let solidsMade = false;
   const worldShapes = (): THREE.Object3D[] => {
     if (clock - solidsAt < 1.5) return solids;
     solidsAt = clock;
@@ -988,15 +990,15 @@ export function createPlay(o: PlayOptions): Play {
   /**
    * The first thing on the straight way from `a` to `b` a bullet of this visitor's would strike: a shape of the world,
    * someone in the room, or a body of the world's. How far along, and where; or null. `whose`: it is theirs, so it
-   * passes them by, as a thing they sent does.
+   * passes them by, as a thing they sent does. `ready`: by what is ready of the world's shapes, nothing made for it.
    */
-  const firstOn = (a: THREE.Vector3, b: THREE.Vector3, likely?: THREE.Object3D | null, whose = ""): { f: number; at: THREE.Vector3; hit: THREE.Intersection | null } | null => {
+  const firstOn = (a: THREE.Vector3, b: THREE.Vector3, likely?: THREE.Object3D | null, whose = "", ready = false): { f: number; at: THREE.Vector3; hit: THREE.Intersection | null } | null => {
     const way = b.clone().sub(a);
     const length = way.length();
     if (length < 1e-6) return null;
     ray.set(a, way.clone().divideScalar(length));
     ray.far = length;
-    const hit = o.deferred ? undefined : firstShape(worldShapes(), ray, likely);
+    const hit = o.deferred ? undefined : firstShape(ready ? solids : worldShapes(), ray, likely, ready);
     let f = hit ? hit.distance / length : 1.0001;
     let onWorld = !!hit;
     const shapes = [...o.people().filter((p) => p.pubkey !== whose).map(shapeOf), ...(bodies.size ? bodyShapes().filter((s) => s.id !== whose) : [])];
@@ -1305,7 +1307,7 @@ export function createPlay(o: PlayOptions): Play {
   function* firstAlong(way: readonly THREE.Vector3[], likely: THREE.Object3D | null, whose: string): Generator<void, ReturnType<typeof firstOn>> {
     for (let i = 1; i < way.length; i++) {
       yield;
-      const met = firstOn(way[i - 1]!, way[i]!, likely, whose);
+      const met = firstOn(way[i - 1]!, way[i]!, likely, whose, true);
       if (met) return met;
     }
     return null;
@@ -1377,7 +1379,8 @@ export function createPlay(o: PlayOptions): Play {
     const at = flat ? line.intersectPlane(flat, new THREE.Vector3()) : null;
     return at && Math.abs(at.distanceTo(line.origin) - far) < 0.5 + far * 0.3 ? at : line.at(far, new THREE.Vector3());
   };
-  const drawLasers = (): void => {
+  /** `rests`: something else was done for them in this picture, and none is looked for. */
+  const drawLasers = (rests: boolean): void => {
     // In a world drawn by another engine nothing here knows what a line meets: only the lens glows there.
     if (!o.lamps || o.deferred || (!o.lamps.lasers.length && !lasersSeen.size)) return;
     const nowMs = performance.now();
@@ -1399,7 +1402,7 @@ export function createPlay(o: PlayOptions): Play {
     // One piece of one search in a picture, for all of them together, and each begins only every few: in between, and
     // while it is under way, its dot moves over what it was on. The one that waited longest goes first.
     let next: LaserNow | null = null;
-    for (const x of near) {
+    for (const x of rests ? [] : near) {
       const one = lasersSeen.get(x.who)!;
       if ((one.search || picture - one.began >= one.every) && (!next || one.asked < next.asked)) next = one;
     }
@@ -1418,7 +1421,7 @@ export function createPlay(o: PlayOptions): Play {
       if (lasersTook.length > LOOKS_KEPT) lasersTook.shift();
       if (done) {
         const { line, to, hit, lands, clear } = met;
-        const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+        const normal = hit?.face ? hit.face.normal.clone().transformDirection((hit as { turned?: THREE.Matrix4 }).turned ?? hit.object.matrixWorld) : null;
         const flat = normal && new THREE.Plane().setFromNormalAndCoplanarPoint(normal, to);
         const far = to.distanceTo(line.origin);
         // What the line leaves out (the fall, and a muzzle beside the eye) is the same a picture later.
@@ -2049,16 +2052,19 @@ export function createPlay(o: PlayOptions): Play {
       }
       strikes?.update(dt);
       // Before the first shot or the first look for a laser's dot: a millisecond a picture, until all of it is ready.
-      // What has come into the world since is looked for now and then.
-      if (!o.deferred && item?.sends.length) {
-        if (clock - solidsAt > 10) worldShapes();
-        if (solidsReady < solids.length) solidsReady = readyShapes(solids, solidsReady, 1);
+      // What has come into the world since is looked for now and then, in a picture that does nothing else of this.
+      const from = performance.now();
+      const lasersOn = !!o.lamps?.lasers.some((x) => x.on);
+      let busy = false;
+      if (!o.deferred && (lasersOn || item?.sends.length)) {
+        if (clock - solidsAt > (lasersOn ? 1.5 : 10)) worldShapes(), (busy = true);
+        else if (solidsReady < solids.length) (solidsReady = readyShapes(solids, solidsReady, 1)), (busy = !solidsMade);
+        else solidsMade = true;
       }
       kick();
       // Where the lamps are with the kick in them, as they are drawn.
       if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
-      const from = performance.now();
-      drawLasers();
+      drawLasers(busy || !solidsMade);
       if (lasersSeen.size) {
         lasersEach.push(performance.now() - from);
         if (lasersEach.length > 240) lasersEach.shift();
