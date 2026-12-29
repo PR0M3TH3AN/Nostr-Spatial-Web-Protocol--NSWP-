@@ -9,8 +9,9 @@
 import * as THREE from "three";
 import { dotAt, throughFog } from "./bullets.js";
 
-/** How wide the dot is close by, in metres, and the least it may be, in dots of the screen; how far one is looked for. */
-export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, clear: 0.02, most: 4 } as const;
+/** How wide the dot is close by, in metres, and the least it may be, in dots of the screen; how far one is looked for;
+ * the most that are drawn, and the pictures from one look for its dot to the next. */
+export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, clear: 0.02, most: 4, looks: 3 } as const;
 
 const ROUND = 16;
 /** Of a dot, from its middle out: how far, how white and how much of it is there. */

@@ -52,6 +52,7 @@ import {
 } from "@nswp/core";
 import * as THREE from "three";
 import type { HeldLamp, HeldLamps } from "./held-lamp.js";
+import { firstShape } from "./first-shape.js";
 import { createLaserSeen, LASER, type LaserSeen } from "./laser.js";
 import { createBulletHeard, PASSING, SHOT_CARRIES, SOUND_SPEED, type BulletHeard } from "./bullet-heard.js";
 import { BULLET_STREAK, createBulletStreak, createStrikes, madeOf, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
@@ -292,8 +293,8 @@ export interface PlayInfo {
   strikes: { marks: number; bits: number; last: MadeOf | null } | null;
   /** The lasers that are on: whose, whether it meets anything, where its dot is and how wide. */
   lasers: { who: string; lands: boolean; at: [number, number, number]; wide: number }[];
-  /** Milliseconds that looking for what the lasers meet takes in a picture, on average. */
-  lasersTake: number;
+  /** Milliseconds one look for what a laser meets takes: usually, and the longest. One in every few pictures. */
+  lasersTake: { usual: number; most: number };
   /** The last sounds played of bullets, the kit's by their names and an item's own as "shot". */
   heard: string[];
 }
@@ -638,7 +639,7 @@ export function createPlay(o: PlayOptions): Play {
     if (o.deferred) return undefined;
     ray.set(at, new THREE.Vector3(0, up, 0));
     ray.far = far;
-    return ray.intersectObjects(worldShapes(), false)[0];
+    return firstShape(worldShapes(), ray);
   };
   /** A shot of something that sends bullets, from there; this visitor's own with null. */
   const shotHeard = (item: Item, name: string, at: THREE.Vector3 | null): void => {
@@ -724,7 +725,7 @@ export function createPlay(o: PlayOptions): Play {
   const floorUnder = (at: THREE.Vector3): number => {
     ray.set(w.set(at.x, at.y + 0.05, at.z), new THREE.Vector3(0, -1, 0));
     ray.far = 60;
-    const hit = ray.intersectObjects(worldShapes(), false)[0];
+    const hit = firstShape(worldShapes(), ray);
     return hit ? hit.point.y : o.rig.getWorldPosition(new THREE.Vector3()).y;
   };
 
@@ -960,13 +961,13 @@ export function createPlay(o: PlayOptions): Play {
    * The first thing on the straight way from `a` to `b` a bullet of this visitor's would strike: a shape of the world,
    * someone in the room, or a body of the world's. How far along, and where; or null.
    */
-  const firstOn = (a: THREE.Vector3, b: THREE.Vector3): { f: number; at: THREE.Vector3; hit: THREE.Intersection | null } | null => {
+  const firstOn = (a: THREE.Vector3, b: THREE.Vector3, likely?: THREE.Object3D | null): { f: number; at: THREE.Vector3; hit: THREE.Intersection | null } | null => {
     const way = b.clone().sub(a);
     const length = way.length();
     if (length < 1e-6) return null;
     ray.set(a, way.clone().divideScalar(length));
     ray.far = length;
-    const hit = o.deferred ? undefined : ray.intersectObjects(worldShapes(), false)[0];
+    const hit = o.deferred ? undefined : firstShape(worldShapes(), ray, likely);
     let f = hit ? hit.distance / length : 1.0001;
     let onWorld = !!hit;
     const shapes = [...o.people().map(shapeOf), ...(bodies.size ? bodyShapes() : [])];
@@ -999,7 +1000,7 @@ export function createPlay(o: PlayOptions): Play {
     if (!o.deferred && length > 1e-6) {
       ray.set(a, step.clone().divideScalar(length));
       ray.far = length;
-      const hit = ray.intersectObjects(worldShapes(), false)[0];
+      const hit = firstShape(worldShapes(), ray);
       if (hit) {
         first = hit.distance / length;
         done = () => {
@@ -1184,7 +1185,7 @@ export function createPlay(o: PlayOptions): Play {
    * held, it is sent `lift` above that line, so that it is on it again some way off (at 50 m, for the rifle). Aimed by
    * the ring or a tap, it goes to what is there: the ring is beside the barrel, not over it.
    */
-  const bulletAim = (bullet: ItemBullet, spread = bullet.spread): { from: THREE.Vector3; dir: THREE.Vector3 } => {
+  const bulletAim = (bullet: ItemBullet): { from: THREE.Vector3; dir: THREE.Vector3 } => {
     const tapped = pointed && wall() < pointed.until ? pointed.to : null;
     const hand = o.aim?.();
     const q = o.camera.getWorldQuaternion(new THREE.Quaternion());
@@ -1201,7 +1202,7 @@ export function createPlay(o: PlayOptions): Play {
     const ahead = (turn: THREE.Quaternion) => new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
     if (hand || o.sighting?.()) {
       const along = !hand ? ahead(q) : muzzle && model ? ahead(model.getWorldQuaternion(new THREE.Quaternion())) : hand.to.clone().sub(hand.from).normalize();
-      return { from, dir: wayTo(from, from.clone().add(along), bullet.lift, spread) };
+      return { from, dir: wayTo(from, from.clone().add(along), bullet.lift, bullet.spread) };
     }
     const looks = tapped ? tapped.clone().sub(eyeNow).normalize() : ahead(q);
     const to = tapped ?? firstOn(eyeNow, eyeNow.clone().addScaledVector(looks, 300))?.at ?? eyeNow.clone().addScaledVector(looks, 300);
@@ -1209,40 +1210,71 @@ export function createPlay(o: PlayOptions): Play {
     if (to.clone().sub(from).dot(looks) < 0.25) to.copy(from).add(looks);
     // Sighted in at 50 m: nearer, it strikes where the ring is; farther, it falls away as it would.
     const far = Math.min(50, Math.max(0.1, from.distanceTo(to)));
-    return { from, dir: wayTo(from, to, liftFor(bullet, far), spread) };
+    return { from, dir: wayTo(from, to, liftFor(bullet, far), bullet.spread) };
   };
   /** How far above something so far off a bullet is sent, in radians, to have fallen to it as it gets there. */
   // ---------------------------------------------------------------- the lasers of what is held
-  const lasersSeen = new Map<string, { seen: LaserSeen; far: number; lands: boolean; at: number }>();
+  interface LaserNow {
+    seen: LaserSeen;
+    far: number;
+    lands: boolean;
+    /** Pictures until it is looked for again. */
+    wait: number;
+    /** The flat its dot was last found on, and the thing that is of: in between, the dot moves over it. */
+    flat: THREE.Plane | null;
+    on: THREE.Object3D | null;
+    /** From the line on that flat to where the dot really was. */
+    off: THREE.Vector3;
+  }
+  const lasersSeen = new Map<string, LaserNow>();
   const bulletOf = (thing: Item | null | undefined): ItemBullet | null => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
-  /** What a laser's line meets: the way a bullet of the same thing would go now, with nothing thrown off, or straight on. */
-  const laserMeets = (one: HeldLamp): { to: THREE.Vector3; lands: boolean } => {
-    const thing = one.own ? item : (bodies.get(one.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === one.who)?.holding ?? ""));
+  /**
+   * The line a laser is looked for along: this visitor's own, at a desk by the ring, from their eyes, since what they
+   * send goes to what is under it; else from the muzzle, the way the thing points.
+   */
+  const laserLine = (one: HeldLamp, thing: Item | null | undefined): THREE.Ray => {
+    if (one.own && !isPresenting() && !o.sighting?.())
+      return new THREE.Ray(o.camera.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion())));
     const bullet = bulletOf(thing);
+    const from = (bullet && muzzleOn(thing!, one.model)) || one.at.clone();
+    const ahead = one.own && !isPresenting() ? new THREE.Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion())) : one.way.clone();
+    return new THREE.Ray(from, bullet ? wayTo(from, from.clone().add(ahead), bullet.lift, 0) : ahead);
+  };
+  /** What a laser's line meets: where a bullet of the same thing would strike now, with nothing thrown off, or straight on. */
+  const laserMeets = (one: HeldLamp, thing: Item | null | undefined, likely: THREE.Object3D | null): { to: THREE.Vector3; hit: THREE.Intersection | null; lands: boolean } => {
+    const bullet = bulletOf(thing);
+    const line = laserLine(one, thing);
+    const end = line.at(LASER.far, new THREE.Vector3());
     if (!bullet) {
-      const end = one.at.clone().addScaledVector(one.way, LASER.far);
-      const met = firstOn(one.at.clone(), end);
-      return { to: met?.at ?? end, lands: !!met };
+      const met = firstOn(line.origin, end, likely);
+      return { to: met?.at ?? end, hit: met?.hit ?? null, lands: !!met };
     }
-    // Someone else's goes the way what is drawn of it points.
-    const from0 = one.own ? null : (muzzleOn(thing!, one.model) ?? one.at.clone());
-    const { from, dir } = from0 ? { from: from0, dir: wayTo(from0, from0.clone().add(one.way), bullet.lift, 0) } : bulletAim(bullet, 0);
-    const shot: Shot = { id: 0, name: "", from: from.toArray(), velocity: dir.multiplyScalar(bullet.speed).toArray(), stick: 0, slows: bullet.slows } as Shot;
+    let from = line.origin;
+    let dir = line.direction;
+    // By the ring: a bullet goes from the muzzle to what is under it.
+    if (one.own && !isPresenting() && !o.sighting?.()) {
+      from = muzzleOn(thing!, one.model) ?? one.at.clone();
+      const to = firstOn(line.origin, end, likely)?.at ?? end;
+      if (to.clone().sub(from).dot(line.direction) < 0.25) to.copy(from).add(line.direction);
+      dir = wayTo(from, to, liftFor(bullet, Math.min(50, Math.max(0.1, from.distanceTo(to)))), 0);
+    }
+    const shot: Shot = { id: 0, name: "", from: from.toArray(), velocity: dir.clone().multiplyScalar(bullet.speed).toArray(), stick: 0, slows: bullet.slows };
     // Along its fall, in pieces: nearly straight for the first of them, where nearly all of them end.
     let a = from;
     for (const far of [60, 130, 210, LASER.far]) {
       const b = new THREE.Vector3().fromArray(shotAt(shot, bulletTakes(bullet.speed, bullet.slows, far)));
-      const met = firstOn(a, b);
-      if (met) return { to: met.at, lands: true };
+      const met = firstOn(a, b, likely);
+      if (met) return { to: met.at, hit: met.hit, lands: true };
       a = b;
     }
-    return { to: a, lands: false };
+    return { to: a, hit: null, lands: false };
   };
+  /** Milliseconds one look takes: on average, and the longest. */
+  const lasersTake = { usual: 0, most: 0 };
   let lasersTurn = 0;
-  let lasersTake = 0;
   const drawLasers = (): void => {
     // In a world drawn by another engine nothing here knows what a line meets: only the lens glows there.
-    if (!o.lamps || o.deferred) return;
+    if (!o.lamps || o.deferred || (!o.lamps.lasers.length && !lasersSeen.size)) return;
     const on = o.lamps.lasers.filter((x) => x.on && (x.own || !muted(x.who)));
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
     const near = on.length <= LASER.most ? on : [...on].sort((a, b) => Number(b.own) - Number(a.own) || a.at.distanceTo(eyeNow) - b.at.distanceTo(eyeNow)).slice(0, LASER.most);
@@ -1251,22 +1283,37 @@ export function createPlay(o: PlayOptions): Play {
         one.seen.dispose();
         lasersSeen.delete(who);
       }
-    lasersTurn++;
-    const from = performance.now();
-    near.forEach((x, i) => {
+    // At most one of them is looked for in a picture, and each only every few: in between its dot moves over what it was on.
+    const waits = near.filter((x) => (lasersSeen.get(x.who)?.wait ?? 0) <= 0);
+    const looks = waits.length ? waits[lasersTurn++ % waits.length] : null;
+    for (const x of near) {
       let one = lasersSeen.get(x.who);
-      if (!one) lasersSeen.set(x.who, (one = { seen: createLaserSeen(o.scene), far: 0, lands: false, at: -1 }));
-      // This visitor's own is looked for in every picture; the others' by turns, and kept as far off in between.
-      const looks = x.own || one.at < 0 || (lasersTurn + i) % 3 === 0;
-      const to = new THREE.Vector3();
-      if (looks) {
-        const met = laserMeets(x);
-        to.copy(met.to);
-        Object.assign(one, { far: met.to.distanceTo(x.at), lands: met.lands, at: clock });
-      } else to.copy(x.at).addScaledVector(x.way, one.far);
+      const fresh = !one;
+      if (!one) lasersSeen.set(x.who, (one = { seen: createLaserSeen(o.scene), far: 0, lands: false, wait: 0, flat: null, on: null, off: new THREE.Vector3() }));
+      one.wait--;
+      const thing = x.own ? item : (bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? ""));
+      let to: THREE.Vector3;
+      const line = laserLine(x, thing);
+      /** Where the line is on the flat it was last found on; along one nearly edge on, or off it, as far off as it was. */
+      const along = (flat: THREE.Plane | null, far: number): THREE.Vector3 => {
+        const at = flat ? line.intersectPlane(flat, new THREE.Vector3()) : null;
+        return at && Math.abs(at.distanceTo(line.origin) - far) < 0.5 + far * 0.3 ? at : line.at(far, new THREE.Vector3());
+      };
+      if (fresh || x === looks) {
+        const from = performance.now();
+        const met = laserMeets(x, thing, one.on);
+        const took = performance.now() - from;
+        lasersTake.usual += (took - lasersTake.usual) * (lasersTake.usual ? 0.05 : 1);
+        lasersTake.most = Math.max(lasersTake.most, took);
+        to = met.to;
+        const normal = met.hit?.face ? met.hit.face.normal.clone().transformDirection(met.hit.object.matrixWorld) : null;
+        const flat = normal && new THREE.Plane().setFromNormalAndCoplanarPoint(normal, to);
+        const far = to.distanceTo(line.origin);
+        // What the line leaves out (the fall, and a muzzle beside the eye) is the same a picture later.
+        Object.assign(one, { far, flat, lands: met.lands, wait: LASER.looks, on: met.hit?.object ?? null, off: to.clone().sub(along(flat, far)) });
+      } else to = along(one.flat, one.far).add(one.off);
       one.seen.draw(x.at, to, one.lands, o.camera, isPresenting(), o.scene);
-    });
-    if (near.length) lasersTake += (performance.now() - from - lasersTake) * 0.05;
+    }
   };
   const liftFor = (bullet: ItemBullet, far: number): number => {
     const t = bulletTakes(bullet.speed, bullet.slows, far);
@@ -1940,7 +1987,7 @@ export function createPlay(o: PlayOptions): Play {
         hits: { ...hitsSeen },
         strikes: strikes ? { ...strikes.info } : null,
         lasers: [...lasersSeen].map(([who, one]) => ({ who, lands: one.lands, at: one.seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: one.seen.dot.scale.x * 2 })),
-        lasersTake: Math.round(lasersTake * 1000) / 1000,
+        lasersTake: { usual: Math.round(lasersTake.usual * 100) / 100, most: Math.round(lasersTake.most * 100) / 100 },
         heard: bulletHeard ? [...bulletHeard.said] : [],
       };
     },
