@@ -430,18 +430,19 @@ function across(h:Heights,v:Int8Array,a:number,b:number,axis:number) {
   if(v[2*lo] || v[2*lo+1] || Math.abs(v[2*hi+axis])>71)return DRY;
   return h[hi];
 }
+// Water below -32.768 m lies under the mark for "no water" as a number.
+function higher(a:number,b:number) { return a===DRY ? b : b===DRY ? a : Math.max(a,b); }
 export function shoreLift(h:Heights,v:Int8Array,x:number,z:number) {
   const N=Math.sqrt(h.length);
   const a=x+N*z;
   let crest=DRY;
-  const add=(y:number)=>{if(y!==DRY)crest=crest===DRY ? y : Math.max(crest,y);};
   if(x>0 && x<N){
-    if(z>0)add(across(h,v,a-N-1,a-N,0));
-    if(z<N)add(across(h,v,a-1,a,0));
+    if(z>0)crest=higher(crest,across(h,v,a-N-1,a-N,0));
+    if(z<N)crest=higher(crest,across(h,v,a-1,a,0));
   }
   if(z>0 && z<N){
-    if(x>0)add(across(h,v,a-N-1,a-1,1));
-    if(x<N)add(across(h,v,a-N,a,1));
+    if(x>0)crest=higher(crest,across(h,v,a-N-1,a-1,1));
+    if(x<N)crest=higher(crest,across(h,v,a-N,a,1));
   }
   return crest===DRY?0:Math.max(0,crest-waterCorner(h,v,x,z,a));
 }

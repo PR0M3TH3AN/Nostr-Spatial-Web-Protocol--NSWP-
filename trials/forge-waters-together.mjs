@@ -56,7 +56,12 @@ async function open(headset) {
   const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
   const settled = () => until(() => ev(() => { const f = window.__forge.it(); return f.ready && !f.switching && !f.refining && !f.pending; }), 30000);
   const load = async (name) => { await page.goto(WORLD + "/?recipe=" + name); check("ready: " + name, await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 90000)); await settled(); await page.waitForTimeout(1500); };
-  const stand = async (x, z, up, yaw, pitch) => { await ev(([x, z, up, yaw, pitch]) => { const f = window.__forge.it(); window.__nswpTest.teleport(x, z); f.groundOffset = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000 + up; window.__nswpTest.face(yaw, pitch); }, [x, z, up, yaw, pitch]); await page.waitForTimeout(900); };
+  // They land first. Raised in the same moment, they would ease back down to the ground.
+  const stand = async (x, z, up, yaw, pitch) => {
+    await ev(([x, z, yaw, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, [x, z, yaw, pitch]); await page.waitForTimeout(1500);
+    const y = await ev(([x, z, up]) => { const f = window.__forge.it(); f.walkingTarget = f.settle = null; return f.groundOffset = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000 + up; }, [x, z, up]); await page.waitForTimeout(700);
+    const now = await ev(() => window.__forge.offset()); if (Math.abs(now - y) > .2) console.log("      not standing where it should:", now, y);
+  };
   return { ctx, page, ev, until, settled, load, stand,
     run: async (id, value) => { await ev(([id, value]) => window.__nswpTest.controls.run(id, value), [id, value]); await page.waitForTimeout(300); await settled(); },
     pic: (n) => page.screenshot({ path: join(SHOTS, "waters-" + n + ".png") }),
@@ -88,7 +93,7 @@ try {
   check("and no wall stands over the sea around it", wall < SEA, { wall, bed });
   await pictures(d, "1-pond-into-sea", [-4, 0], 26, [6, 12, 2, 40, -14]);
   await d.run("forge-undo"); await tool("river"); await d.stand(4, 14, 10, 0, -38);
-  await draw(line([14, 0], [1, 0]));
+  await draw(line([14, 0], [-2, 0]));
   m = (await d.marks()).at(-1);
   check("a river that stops just short of the sea runs on into it", m?.kind === "river" && m.points.at(-1)[2] < SEA && m.points.at(-1)[0] < -500, m?.points.at(-1));
   await pictures(d, "2-river-to-sea", [0, 0], 26, [6, 12, 2, 40, -14]);
@@ -129,7 +134,7 @@ try {
     await v.load("/coast.json");
     await v.ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.quaternion.set(-.19, 0, 0, .98); window.__nswpTest.controls.run("vr"); });
     check("in VR", await v.until(() => v.ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000)); await v.page.waitForTimeout(1500);
-    await v.ev(() => { const b = window.__forge.it().blockout; window.__nswpTest.controls.run("fg-land-pond"); window.__nswpTest.controls.run("fg-water-brush"); window.__nswpTest.teleport(2, 9); window.__nswpTest.face(0, 0); }); await v.settled(); await v.page.waitForTimeout(900);
+    await v.ev(() => { const b = window.__forge.it().blockout; window.__nswpTest.controls.run("fg-land-pond"); window.__nswpTest.controls.run("fg-water-brush"); window.__nswpTest.teleport(-1, 9); window.__nswpTest.face(0, 0); }); await v.settled(); await v.page.waitForTimeout(900);
     const aim = ([x, z]) => v.ev(([x, z]) => {
       const f = window.__forge.it(), y = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000; let top = f.group, cam; while (top.parent) top = top.parent;
       top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top && !o.parent.isCubeCamera) cam = o; });

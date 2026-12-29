@@ -20,7 +20,7 @@ export const heights = (n: number, tall: boolean): Heights => tall ? new Int32Ar
 // (including a cliff) has no second difference. Only sharp kinks move.
 // Read the previous pass so changing the order of traversal can't move a seam.
 export function blendBreaks(field:Heights, width:number, active:Uint8Array, absent:number, bed=false){
-  const next=field.slice();
+  const next=field.slice(), tall=field instanceof Int32Array;
   for(let pass=0;pass<3;pass++){
     const src=pass===1?next:field,dst=pass===1?field:next;
     for(let i=width+1;i<src.length-width-1;i++){
@@ -31,7 +31,8 @@ export function blendBreaks(field:Heights, width:number, active:Uint8Array, abse
       const amount=Math.min(1,Math.max(0,(Math.max(Math.abs(dx),Math.abs(dz))-150)/480));
       // Favour the lower route at a confluence. Filling an abrupt trough as
       // aggressively as we trim a ridge can dam the centre of a narrow stream.
-      dst[i]=aside(Math.round(v+(dx+dz)*((bed ? dx+dz>0 : dx+dz<0) ? .08 : .19)*amount));
+      const y=Math.round(v+(dx+dz)*((bed ? dx+dz>0 : dx+dz<0) ? .08 : .19)*amount);
+      dst[i]=tall ? aside(y) : y;
     }
   }
   (field as Int32Array).set(next);
