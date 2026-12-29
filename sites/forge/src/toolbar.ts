@@ -575,7 +575,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     c.run("fg-cutaway");
   });
   // A model in hand turns by an eighth, for whoever has no R key. Else it is the door of a chosen room.
-  const turn = button("Turn", () => f.modelInHand?.held ? f.modelInHand.turnBy(45) : c.run("fg-turn"));
+  // A finger shows nothing before it taps, so the turn is said.
+  const turn = button("Turn", () => {
+    if (!f.modelInHand?.held) return c.run("fg-turn");
+    f.modelInHand.turnBy(45);
+    c.say("Turned by 45°. Tap to put it down.");
+  });
   const release = button("Clear", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
   const guide = button("XYZ", () => c.run("forge-reference"), () => f.showScale);
@@ -867,7 +872,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const turnsHeld = !!f.modelInHand?.held && !wide.matches;
     turn.hidden = !turnsHeld && b.selectedBlock?.type !== "room";
     turn.title = turnsHeld ? "Turn the model in hand" : "Rotate the selected room’s doorway";
-    label(turn, "Turn door");
+    label(turn, turnsHeld ? "Turn" : "Turn door");
+    const turnShape = turnsHeld ? toolPaths.Rotate : toolPaths.Turn, turnPath = turn.querySelector("path")!;
+    if (turnPath.getAttribute("d") !== turnShape) turnPath.setAttribute("d", turnShape);
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastWall = f.blockout.wallTarget;
