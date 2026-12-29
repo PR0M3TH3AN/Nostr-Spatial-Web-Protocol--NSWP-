@@ -135,7 +135,9 @@ it("draws the whole hill behind the shore, its far part from the coarser cuts",(
     Object.assign(g.userData,{fullCount:24,horizon:36,errors});
     return new T.Mesh(g);
   };
-  const triangles=(...tiles:T.Mesh[])=>ground.collect(tiles,center,0).reduce((n,m)=>n+m.geometry.index!.count/3,0);
+  const count=(list:T.Mesh[])=>list.reduce((n,m)=>n+m.geometry.index!.count/3,0);
+  // One piece is renewed in each picture.
+  const triangles=(...tiles:T.Mesh[])=>{for(let i=0;i<8;i++)ground.collect(tiles,center,0);return count(ground.collect(tiles,center,0));};
   expect(triangles(tile(-20))).toBe(8);
   expect(triangles(tile(-70))).toBe(2);
   expect(triangles(tile(-500))).toBe(2);
@@ -149,6 +151,19 @@ it("draws the whole hill behind the shore, its far part from the coarser cuts",(
   center.z=5;expect(triangles(edge)).toBe(8);
   center.z=12;expect(triangles(edge)).toBe(2);
   center.z=5;expect(triangles(edge)).toBe(2);
+  ground.dispose();
+  // A walk toward the hill: never more than one new piece in a picture, and never a hole.
+  const hill=Array.from({length:30},(_,i)=>tile(-10-i*7));
+  let before=ground.collect(hill,center.set(0,0,0),0),most=0,changes=0;
+  for(let z=0;z>-150;z-=.5){
+    const now=ground.collect(hill,center.set(0,0,z),0),fresh=now.filter(m=>!before.includes(m)).length;
+    most=Math.max(most,fresh);changes+=fresh;
+    const drawn=new Set(now.flatMap(m=>Array.from({length:m.geometry.attributes.position.count},(_,i)=>m.geometry.attributes.position.getZ(i))));
+    for(let i=0;i<30;i++)expect(drawn.has(-10-i*7)).toBe(true);
+    before=now;
+  }
+  expect(most).toBe(1);
+  expect(changes).toBeGreaterThan(10);
   ground.dispose();
 });
 

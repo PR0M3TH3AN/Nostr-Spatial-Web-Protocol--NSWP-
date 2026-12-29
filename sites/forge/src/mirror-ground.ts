@@ -1,7 +1,9 @@
 import * as T from "three";
 
 type Cut={start:number;count:number};
-type Pack={pos:Float32Array;normal:Float32Array;index:Uint32Array};
+type Pack={pos:ArrayLike<number>;normal:ArrayLike<number>;index:ArrayLike<number>};
+type Tile={g:T.BufferGeometry;cut:Cut};
+type Group={tiles:Tile[];mesh?:T.Mesh};
 /** Up to here every triangle of the ground is drawn: the waterline and the bank above it. */
 const nearM=48;
 
@@ -18,26 +20,29 @@ export function mirrorCut(g:T.BufferGeometry,distance:number):Cut{
   return {start:0,count:full};
 }
 
+const alike=(a:Tile[],b:Tile[])=>a.length===b.length&&a.every((t,i)=>t.g===b[i].g&&t.cut.start===b[i].cut.start);
+
 // The source tiles already use metres in drawing space. Keep only the
-// two attributes the mirror reads. Tiles are immutable and replaced on
-// edit. A turn of the head never rebuilds the packet.
+// two attributes the mirror reads, in one mesh for each 32 metres of the
+// shore and each 128 behind it, so that what the water can't show is left
+// out. Tiles are immutable and replaced on edit. A turn of the head never
+// rebuilds one, a step at most one in each picture.
 export class MirrorGround {
-  private packet?:T.Mesh;
-  private key:unknown[]=[];
-  // Only the vertices of a cut, once per tile. A walk rebuilds the packet from these.
+  private groups=new Map<string,Group>();
+  // Only the vertices of a cut, once per tile. A walk rebuilds the groups from these.
   private packs=new WeakMap<T.BufferGeometry,Map<number,Pack>>();
   private near=new WeakSet<T.BufferGeometry>();
   dispose(){
-    this.packet?.geometry.dispose();
-    this.packet=undefined;
-    this.key=[];
+    for(const {mesh} of this.groups.values())mesh?.geometry.dispose();
+    this.groups.clear();
   }
-  private pack(g:T.BufferGeometry,{start,count}:Cut){
+  private pack(g:T.BufferGeometry,{start,count}:Cut):Pack{
+    const from=g.attributes.position.array,up=g.attributes.normal.array,source=g.index!.array;
+    if(!start)return {pos:from,normal:up,index:source.subarray(0,count) as ArrayLike<number>};
     let cuts=this.packs.get(g);
     if(!cuts)this.packs.set(g,cuts=new Map());
     let pack=cuts.get(start);
     if(pack)return pack;
-    const from=g.attributes.position.array,up=g.attributes.normal.array,source=g.index!.array;
     const at=new Int32Array(g.attributes.position.count).fill(-1),used:number[]=[];
     const index=new Uint32Array(count);
     for(let i=0;i<count;i++){
@@ -53,48 +58,61 @@ export class MirrorGround {
     cuts.set(start,pack={pos,normal,index});
     return pack;
   }
-  collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number){
-    const tiles:{g:T.BufferGeometry;cut:Cut}[]=[],others:T.Mesh[]=[],key:unknown[]=[];
+  private merge(tiles:Tile[]){
+    const packs=tiles.map(({g,cut})=>this.pack(g,cut));
     let vertices=0,indices=0;
+    for(const p of packs){vertices+=p.pos.length/3;indices+=p.index.length;}
+    const pos=new Float32Array(3*vertices),normal=new Float32Array(3*vertices);
+    const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
+    let base=0,at=0;
+    for(const p of packs){
+      pos.set(p.pos,base*3);
+      normal.set(p.normal,base*3);
+      for(let i=0;i<p.index.length;i++)index[at++]=base+p.index[i];
+      base+=p.pos.length/3;
+    }
+    const g=new T.BufferGeometry(),box=new T.Box3();
+    g.setAttribute("position",new T.BufferAttribute(pos,3));
+    g.setAttribute("normal",new T.BufferAttribute(normal,3));
+    g.setIndex(new T.BufferAttribute(index,1));
+    for(const t of tiles)box.union(t.g.boundingBox!);
+    g.boundingSphere=box.getBoundingSphere(new T.Sphere());
+    return new T.Mesh(g);
+  }
+  collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number){
+    const wanted=new Map<string,Tile[]>(),out:T.Mesh[]=[];
     for(const m of ground){
       const g=m.geometry,box=g.boundingBox;
       if(!m.visible||!g.drawRange.count||box&&box.max.y<level)continue;
       // Leave custom meshes and unusually large tiles as individual
       // draws. Never substitute the distant outline at the waterline.
-      if(!g.index||!g.userData.fullCount){others.push(m);continue;}
+      if(!g.index||!box||!g.userData.fullCount||g.attributes.position.count>65535){out.push(m);continue;}
       // A tile on the edge of the ring keeps its cut over a few steps.
-      const distance=box?box.distanceToPoint(center):0,close=distance<=nearM+(this.near.has(g)?8:0);
+      const distance=box.distanceToPoint(center),close=distance<=nearM+(this.near.has(g)?8:0);
       if(close)this.near.add(g);else this.near.delete(g);
-      const cut=mirrorCut(g,close?0:distance);
-      const size=Math.min(g.attributes.position.count,cut.count);
-      if(vertices+size>160000||indices+cut.count>960000){others.push(m);continue;}
-      vertices+=size;indices+=cut.count;
-      tiles.push({g,cut});
-      key.push(g,cut.start);
+      const cell=close?32:128,key=cell+" "+Math.floor((box.min.x+box.max.x)/2/cell)+" "+Math.floor((box.min.z+box.max.z)/2/cell);
+      const tiles=wanted.get(key),tile={g,cut:mirrorCut(g,close?0:distance)};
+      if(tiles)tiles.push(tile);else wanted.set(key,[tile]);
     }
-    if(key.length!==this.key.length||key.some((k,i)=>k!==this.key[i])){
-      this.dispose();
-      if(tiles.length){
-        const packs=tiles.map(({g,cut})=>this.pack(g,cut));
-        vertices=packs.reduce((n,p)=>n+p.pos.length/3,0);
-        const pos=new Float32Array(3*vertices),normal=new Float32Array(3*vertices);
-        const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices);
-        let base=0,at=0;
-        for(const p of packs){
-          pos.set(p.pos,base*3);
-          normal.set(p.normal,base*3);
-          for(const v of p.index)index[at++]=base+v;
-          base+=p.pos.length/3;
-        }
-        const g=new T.BufferGeometry();
-        g.setAttribute("position",new T.BufferAttribute(pos,3));
-        g.setAttribute("normal",new T.BufferAttribute(normal,3));
-        g.setIndex(new T.BufferAttribute(index,1));
-        this.packet=new T.Mesh(g);
-        this.key=key;
-      }
+    // All at once for a place just come to, then one in each picture, the
+    // ones that gain ground first: a tile between two of them is in both
+    // for a moment, never in neither.
+    const first=!this.groups.size;
+    let next:string|undefined,gain=-Infinity;
+    const renew=(key:string)=>{
+      const tiles=wanted.get(key);
+      this.groups.get(key)?.mesh?.geometry.dispose();
+      if(tiles)this.groups.set(key,{tiles,mesh:this.merge(tiles)});else this.groups.delete(key);
+    };
+    for(const key of new Set([...wanted.keys(),...this.groups.keys()])){
+      const now=this.groups.get(key)?.tiles??[],to=wanted.get(key)??[];
+      if(alike(now,to))continue;
+      if(first){renew(key);continue;}
+      const has=new Set(now.map(t=>t.g)),more=to.reduce((n,t)=>n+Number(!has.has(t.g)),0);
+      if(more>gain){gain=more;next=key;}
     }
-    if(this.packet)others.push(this.packet);
-    return others;
+    if(next!==undefined)renew(next);
+    for(const {mesh} of this.groups.values())if(mesh)out.push(mesh);
+    return out;
   }
 }
