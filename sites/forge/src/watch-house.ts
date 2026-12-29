@@ -12,7 +12,7 @@ import { houseReport } from "./house-report.js";
 import { houseVerdict } from "./house-verdict.js";
 import type { Figure } from "./landing.js";
 import { checked } from "./library.js";
-import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
+import { canSend, keep, ranAs, send, status, type Result } from "./outbox.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
 import { stateRoot } from "./voxel/recipe.js";
@@ -222,7 +222,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
     // Half in a headset and half on a screen says nothing of either.
     const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures }) : undefined;
     if (body && test === mine) {
-      finished = { own: true, body, load: worked, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
+      finished = { own: true, body, load: worked, state: sharing.on ? "unconfirmed" : "off" };
       keep(finished);
     }
     c.add();
@@ -247,7 +247,6 @@ export function houseTest(kit: WorldKit, f: Forge) {
     line("now", () => test?.phase === "with" ? `A house goes up, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : test?.phase === "without" ? `Nothing is built for 20 seconds, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : "One moment…", idle),
     { id: "fg-house-stop", section: tab, icon: "close", label: "Stop", hidden: idle, act: () => test?.stop() },
     line("status", () => (finished ? status(finished) : ""), () => !result()),
-    ...questButtons("fg-house-quest", tab, () => !result() || finished!.state !== "asks", (quest) => { named(finished!, quest); c.add(); if (sharing.on) void deliver(finished!); }),
     { id: "fg-house-send", section: tab, label: () => (finished?.state === "off" ? "Send this one" : "Send again"), hidden: () => !result() || !canSend(finished!), act: () => void deliver(finished!) },
     ...[0, 1, 2, 3, 4].map((i) => line("result-" + i, () => (done() ? test!.lines()[i] ?? "" : ""), () => !done() || !test!.lines()[i])),
     { id: "fg-house-again", section: tab, label: "Start over", hidden: () => !done(), act: begin },

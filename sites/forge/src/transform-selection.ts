@@ -8,6 +8,7 @@ import {connected,rotate,toPlan,translate} from "./voxel/frame.js";
 import {resize} from "./voxel/joints.js";
 import {settle} from "./voxel/skins.js";
 import {knots,reshape} from "./voxel/sketch.js";
+import {boxOfPath,isPath,piecesOf,scalePath,type Rules} from "./voxel/long-path.js";
 import {plantHeight} from "./growth.js";
 import type {Operation,Subject} from "./transform-handles.js";
 import {TransformHandles} from "./transform-handles.js";
@@ -21,7 +22,7 @@ const size=(v:{w:number;h:number;d:number})=>xyz(v.w,v.h,v.d);
 const all="xyzrs";
 type Apply=(s:Studio,op:Operation,value:number)=>void;
 
-export function transformBlock(s:Studio,index:number,op:Operation,v:number){
+export function transformBlock(s:Studio,index:number,op:Operation,v:number,rules:Omit<Rules,"like">={half:32000,tall:false,room:256}){
   const p=s.blocks[index];
   if(op==="turn")return rotate(s,index,(p.frame?.angle??0)-100*v);
   if(op==="x"||op==="z")return translate(s,index,op==="x"?v:0,op==="z"?v:0);
@@ -34,6 +35,7 @@ export function transformBlock(s:Studio,index:number,op:Operation,v:number){
     }
     return;
   }
+  if(isPath(p))return scalePath(s,index,v,rules);
   const x=p.x+p.w/2,z=p.z+p.d/2;
   let next={...p,w:round(p.w*v),h:round(p.h*v),d:round(p.d*v),thickness:T.MathUtils.clamp(round(p.thickness*v),100,500)};
   next.x=round(x-next.w/2);next.z=round(z-next.d/2);
@@ -143,8 +145,8 @@ export function selection(f:Forge):Subject|undefined{
       });
     }
     if(!p||tool!=="select"||b.handles.clipping)return;
-    const c=toPlan(p.frame,p.x+p.w/2,p.z+p.d/2);
-    return subject(xyz(c.x,p.y+p.h/2,c.z),size(p),all,-(p.frame?.angle??0)*rad/100,(n,op,v)=>transformBlock(n,i,op,v));
+    const box=isPath(p)?{...p,...boxOfPath(s.blocks,piecesOf(s.blocks,i))}:p,c=toPlan(p.frame,box.x+box.w/2,box.z+box.d/2);
+    return subject(xyz(c.x,p.y+p.h/2,c.z),size(box),all,-(p.frame?.angle??0)*rad/100,(n,op,v)=>transformBlock(n,i,op,v,b.pathRules));
   }
   if(tool==="plant"&&!b.pickPlant&&b.seed!=="erase"&&!f.treePen?.enabled()){
     const p=b.selectedPlant;

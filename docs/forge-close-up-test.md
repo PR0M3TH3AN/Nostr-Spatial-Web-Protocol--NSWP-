@@ -6,7 +6,8 @@ says nothing about speed. For whoever takes it over: [the handover](forge-close-
 
 ## What there is
 
-In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Close-up detail**. Off when one arrives. It lies on the
+In the tour's guard room only (`?tour=guard`), under **Menu → BitPortal → Travel → Close-up detail**. On when one arrives, in the cheaper kind in a
+headset's browser. `?tour=guard&extras=off` opens the room without it and without the evening. It lies on the
 finished light as it was built, and on the evening when **Evening atmosphere** is on; it switches neither.
 
 | Row | What it does | Less of it |
@@ -80,6 +81,7 @@ and at a slant that shows. So here everything wider than about 3 cm is a shape, 
 - **Ground, mud, snow and sand.** Their relief is a picture, not a solid, so they do need the stepped kind, and the ground's shader has almost no free slot.
   Plan: one array of height and slope for all four, in the slot of a layer picture that the near ground doesn't need, with 4 to 8 steps, only
   within about 2.5 m, and flat on a headset that is over its budget.
-- **The budget rule:** the cheaper versions exist, but nothing switches to them by itself. The walls' part does go when the fine layer is shed.
+- **The budget rule:** the cheaper versions exist, but nothing switches to them by itself. While **Close-up detail** is on, a slow headset keeps all of it. Before,
+  its walls lost their part about two and a half seconds after VR began, with the switch still on.
 - **Placing it:** a builder can't yet. The guard room's list is in `close-room.ts`.
 - `overDamage` changes the shader of the evening's light patches from outside, so that they also fall on tiles and lids. A line in `light-pool.ts` would be cleaner.

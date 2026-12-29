@@ -30,7 +30,7 @@ import { dimensions, finishes, forms, lantern, limit as partLimit, type Model } 
 import { architecture, validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
-import { angleFrame, freeWall, shifted, toPlan } from "./voxel/frame.js";
+import { angleFrame, freeWall, isPath, piecesOf, rotate, shifted, toPlan } from "./voxel/frame.js";
 import { entrance, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
@@ -97,9 +97,9 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   to: { on: ["wall"], ...spot("[x, z] where it ends.") },
   thickness: { on: ["room", "wall"], ...num("Of the walls, metres.") },
   turn: { on: turned, ...num("Degrees clockwise seen from above. At 0 a sign or a thing faces +Z.") },
-  finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials. `kinds` gives their colors now.") },
+  finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
-  cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of a building piece.") },
+  cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of this building piece only.") },
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
   door: { on: room, ...pick(faces, "The side with the room's entrance. Shared passages stay 1.5 by 2.2 m.") },
   doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
@@ -164,7 +164,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
   { name: "build", description: "Places, changes and removes pieces: all the steps or none. One step of Undo for the person. To alter something that stands, such as a wider room or another roof, use do: \"change\" with the piece's name and only the fields that differ. Its name is in the answer that placed it, and in look. Don't take back a job for that.", inputSchema: object({
     id: again, job: label("The work it belongs to, so that it can be taken back as a whole."), try: trying,
     steps: { type: "array", minItems: 1, maxItems: 256, items: object({
-      do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove." },
+      do: { type: "string", enum: ["place", "change", "remove"], description: "place needs kind and set. change needs piece and set. remove needs piece." }, kind: pick(kinds, "When placing."), piece: { type: "string", description: "The name of the piece to change or remove. A long path is several pieces with the same `path`: naming one of them changes or removes the whole path." },
       set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
   ...(particleEditor.open ? effectCommands : []),
@@ -210,7 +210,7 @@ const away = (rims: Point[], p: Point): number => (contains(rims, ...p) ? 0 : Ma
 const lamp = lantern(), lampHash = assetId(lamp);
 
 /** A piece as the answers show it: the fields that `build` takes, in metres. */
-function shown(what: What, v: Content, name: string, ground: Page["ground"]): Content {
+function shown(what: What, v: Content, name: string, ground: Page["ground"], path?: string): Content {
   const c = v as unknown as Block & Lamp & Plant & Sign & Pose & { hash: string }, kind = kindOf(what, v), out: Content = { piece: name, kind };
   const at = { x: m(c.x), z: m(c.z) }, clockwise = { turn: degrees(-c.yaw) };
   if (kind === "light") return { ...out, ...at, y: m(c.y), power: c.power, range: m(c.range), color: hex(c.color) };
@@ -219,7 +219,7 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"]): Co
   if (kind === "thing") return { ...out, ...at, y: tidy(m(c.y + (c.liftMm ?? 0))), ...clockwise, size: c.scale, model: c.hash === lampHash ? "lantern" : short(c.hash), ...(c.solid ? { solid: true } : {}) };
   const p = middle(c), wall = kind === "wall" && !c.sketch, [a, b] = ends(c);
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
-    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}),
+    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}), ...(c.sketch ? { traced: true } : {}), ...(path ? { path } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
       ...c.floors,
@@ -301,6 +301,12 @@ type Scene = import("./workshop-scene.js").Scene;
 export type Step = { do: "place" | "change" | "remove" | "use"; asset?: string; kind?: Kind; piece?: string; set?: Content };
 /** Asked before a piece is placed, changed or removed: true, or words why not. `value` is the piece as it is to be, or as it is when it goes. */
 export type MayTouch = (what: Sort | "rest", name: string, value: Content) => true | string;
+/** The names of all pieces that make one path with this one. For anything else only its own. */
+function pathNames(blocks: ReadonlyMap<string, Content>, name: string) {
+  if (!isPath(blocks.get(name) as unknown as Block)) return [name];
+  const names = [...blocks.keys()];
+  return piecesOf([...blocks.values()] as unknown as Block[], names.indexOf(name)).map((i) => names[i]);
+}
 class Untouchable extends Error {}
 /** A copy of what stands, to work on by names. */
 export class Draft {
@@ -323,6 +329,7 @@ export class Draft {
   /** `hanging`: the signs and decals on a building piece go with it, as with Delete. */
   cut(name: string, hanging: boolean) {
     const { what, value } = this.find(name);
+    const names = hanging && what === "block" ? pathNames(this.lists.block, name) : [name];
     if (what === "block") {
       for (const [n, pair] of this.lists.joint) if (n.split("+").includes(name)) this.put("cut", "joint", n, pair);
       if (hanging) {
@@ -332,7 +339,22 @@ export class Draft {
         for (const w of ["sign", "decal"] as const) for (const [n, v] of this.lists[w]) if (!left.has(v)) this.put("cut", w, n, v);
       }
     }
-    this.put("cut", what, name, value);
+    if (names.length < 2) this.put("cut", what, name, value);
+    else for (const n of names) this.put("cut", "block", n, this.lists.block.get(n)!);
+  }
+  /** One change on a path of several pieces: each takes it, so they stay one path. */
+  private changePath(names: string[], name: string, set: Content) {
+    const olds = names.map((n) => this.lists.block.get(n)!), old = olds[names.indexOf(name)] as unknown as Block, { turn, ...rest } = set;
+    const next = block("floor", old, rest, 0), p = middle(old), s = studio();
+    const dx = rest.x === undefined ? 0 : Math.round(mm(rest.x) - p.x), dz = rest.z === undefined ? 0 : Math.round(mm(rest.z) - p.z);
+    s.blocks = olds.map((v) => {
+      const b: Block = { ...shifted(v as unknown as Block, dx, dz), y: next.y, h: next.h, finish: next.finish };
+      for (const k of ["tint", "cladding"] as const) if (next[k] === undefined) delete b[k]; else Object.assign(b, { [k]: next[k] });
+      return b;
+    });
+    if (turn !== undefined) rotate(s, names.indexOf(name), Math.round((turn as number) * 100));
+    names.forEach((n, i) => this.put("set", "block", n, s.blocks[i] as unknown as Content, olds[i]));
+    return name;
   }
   /** Carries out one step and answers with the piece's name. */
   apply(step: Step): string {
@@ -361,6 +383,8 @@ export class Draft {
     if (old && !given.length) throw Error("Say in set what changes.");
     const fixed = old && ["species", "model", "parts"].find((k) => given.includes(k));
     if (fixed) throw Error(`The ${fixed} can't be changed. Remove the piece and place another.`);
+    const line = old?.what === "block" ? pathNames(this.lists.block, step.piece!) : [];
+    if (line.length > 1) return this.changePath(line, step.piece!, set);
     let y = 0;
     if (!old && kind !== "plant" && set.y === undefined) {
       const [x, z] = (set.from as number[]) ?? [set.x, set.z], ground = this.page.ground(x, z);
@@ -672,7 +696,12 @@ export class AgentWorkshop {
     const x = i.x as number, z = i.z as number, within = (i.within as number) ?? 10, only = i.kinds as Kind[] | undefined;
     const near = this.pieces().filter((o) => !only || only.includes(o.kind)).map((o) => ({ ...o, far: o.what === "block" ? Math.min(...plans(o.c).map((r) => away(r, [x * 1000, z * 1000]))) / 1000 : Math.max(0, Math.hypot(m(o.c.x) - x, m(o.c.z) - z) - 0.3) }))
       .filter((o) => o.far <= within).sort((a, b) => a.far - b.far).slice(Math.max(0, (i.skip as number) ?? 0));
-    return { ok: true, ground: this.point(x, z), ...fit("pieces", near.map((o) => ({ ...(o.what === "effect" ? this.scene!.show(this.shown, o.name, o.value) : shown(o.what, o.value, o.name, this.page.ground)), away: Math.round(o.far * 100) / 100 }))) };
+    return { ok: true, ground: this.point(x, z), ...fit("pieces", near.map((o) => ({ ...(o.what === "effect" ? this.scene!.show(this.shown, o.name, o.value) : shown(o.what, o.value, o.name, this.page.ground, this.pathOf(o.name))), away: Math.round(o.far * 100) / 100 }))) };
+  }
+  /** What the pieces of a path of several have in common, for the answers. */
+  private pathOf(name: string) {
+    const names = this.now.lists.block.has(name) ? pathNames(this.now.lists.block, name) : [];
+    return names.length > 1 ? names[0] : undefined;
   }
   private point(x: number, z: number) {
     const at = (u: number, v: number) => this.page.ground(u, v), y = at(x, z), wet = this.page.water?.(x, z) ?? -Infinity;

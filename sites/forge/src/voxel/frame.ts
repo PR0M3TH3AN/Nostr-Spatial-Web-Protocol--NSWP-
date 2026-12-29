@@ -31,8 +31,38 @@ export function boundsOK(frame: Frame | undefined, x: number,z: number,w: number
   return true;
 }
 
+// A long path is several pieces (long-path.ts).
+export const isPath = (b?: Block) => b?.sketch?.width !== undefined;
+
+/** Whether path `b` goes on where path `a` ends. */
+function follows(a: Block, b: Block) {
+  if (a.y !== b.y || a.h !== b.h || a.sketch!.width !== b.sketch!.width || !samePlane(a, b)) return false;
+  const p = a.sketch!.points, q = b.sketch!.points, n = p.length;
+  const x = a.x + p[n - 1][0], z = a.z + p[n - 1][1];
+  return b.x + q[0][0] === x && b.z + q[0][1] === z &&
+    b.x + q[1][0] - x === x - a.x - p[n - 2][0] && b.z + q[1][1] - z === z - a.z - p[n - 2][1];
+}
+/** The pieces that make one path with this one, from its beginning to its end. For anything else only itself. */
+export function piecesOf(blocks: readonly Block[], index: number): number[] {
+  if (!isPath(blocks[index])) return [index];
+  const line = [index], paths = blocks.flatMap((b, i) => (isPath(b) && i !== index ? [i] : []));
+  const take = (fits: (i: number) => boolean) => {
+    const at = paths.findIndex(fits);
+    return at < 0 ? undefined : paths.splice(at, 1)[0];
+  };
+  for (let i; (i = take((j) => follows(blocks[line[line.length - 1]], blocks[j]))) !== undefined; ) line.push(i);
+  for (let i; (i = take((j) => follows(blocks[j], blocks[line[0]]))) !== undefined; ) line.unshift(i);
+  return line;
+}
+/** The box round a whole path, in its own plane. */
+export function boxOfPath(blocks: readonly Block[], line: number[]) {
+  const all = line.map((i) => blocks[i]), x = Math.min(...all.map((b) => b.x)), z = Math.min(...all.map((b) => b.z));
+  return { x, z, w: Math.max(...all.map((b) => b.x + b.w)) - x, d: Math.max(...all.map((b) => b.z + b.d)) - z };
+}
+
+
 export function connected(s: Studio, index: number) {
-  const ids = new Set([index]);
+  const ids = new Set(piecesOf(s.blocks, index));
   for (const i of ids) for (const pair of s.joints ?? []) {
     if (pair[0] === i) ids.add(pair[1]);
     if (pair[1] === i) ids.add(pair[0]);
@@ -46,8 +76,8 @@ export function angleFrame(b: Block, hundredths: number): Frame | undefined {
   return { angle, x:b.frame?.x ?? Math.round(b.x+b.w/2), z:b.frame?.z ?? Math.round(b.z+b.d/2) };
 }
 export function rotate(s: Studio, index: number, hundredths: number) {
-  const frame = angleFrame(s.blocks[index], hundredths);
-  const group = connected(s,index);
+  const group = connected(s,index), p = s.blocks[index];
+  const frame = angleFrame(isPath(p) ? { ...p, ...boxOfPath(s.blocks, [...group]) } : p, hundredths);
   for (const i of group) {
     const b = { ...s.blocks[i] };
     if (frame) b.frame = frame;

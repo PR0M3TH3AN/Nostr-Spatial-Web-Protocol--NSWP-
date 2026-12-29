@@ -539,14 +539,12 @@ it("measures three pictures on three pages, hands each on, and answers on the la
   const last = sized(parts, { width: 1680 });
   expect(last.begin()).toBe(true);
   await vi.advanceTimersByTimeAsync(45000);
-  expect([last.running(), last.showing(), last.reload.mock.calls.length, post.mock.calls.length, last.next()]).toEqual([false, true, 0, 0, null]);
-  // Nobody has said which Quest this is: the result waits for that one press.
-  Object.values(last.entries).find((e) => e.id.includes("-share-") && (e as unknown as { label: string }).label === "Quest 3S")!.act();
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(post).toHaveBeenCalledTimes(1);
+  // Nobody has said which Quest this is, and nobody is asked: the one result has gone.
+  expect([last.running(), last.showing(), last.reload.mock.calls.length, post.mock.calls.length, last.next()]).toEqual([false, true, 0, 1, null]);
+  expect(Object.values(last.entries).some((e) => (e as unknown as { label: string }).label === "Quest 3S")).toBe(false);
   const [to, how] = post.mock.calls[0], body = JSON.parse(how.body as string);
   expect(to).toMatch(/\/v1\/automatic$/);
-  expect(body).toMatchObject({ v: 9, test: "size", width: 1680, load: null });
+  expect(body).toMatchObject({ v: 9, test: "size", width: 1680, load: null, ran: { device: "quest_3s", deviceFrom: null } });
   expect([body.parts.length, body.sizeSteps.length]).toEqual([3, 9]);
   expect(said(last.item("-verdict") as never)).toBe("Not the pixels: 44% fewer of them take 0% less graphics work at the fires.");
   expect(said(last.item("-order-3") as never)).toBe("Pictures: 1680 × 1760, 1260 × 1320 and 1680 × 1760");
