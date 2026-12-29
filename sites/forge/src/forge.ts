@@ -3786,6 +3786,8 @@ export class Forge {
     }:undefined;
     // Plants and water after the ground, each with a picture of its own (betweenPictures).
     const inTurn=!!prepared && wide && ground;
+    // Nobody waits for others' ground: each part of it has a picture of its own.
+    const theirs=this.othersWork,breathe=inTurn && theirs ? ()=>this.betweenPictures() : undefined;
     let whole: { r: Recipe; root: string; text: string } | undefined;
     let root: string, text: string, shore: ShoreGround | undefined, heights: Map<number, number> | undefined, touched: ReturnType<Blockout["touchedBy"]>, still: Set<number> | undefined;
     try {
@@ -4052,7 +4054,7 @@ export class Forge {
       return true;
     }
     // The new ground is seen first, with the plants where the hand put them. An Undo showed none of it beforehand, so there they come along.
-    if(inTurn && kind==="commit")await this.betweenPictures();
+    if(inTurn && (kind==="commit"||theirs))await this.betweenPictures();
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
     this.volumes.apply(r.studio?.zones);
     if(kind==="load")this.blockout.zoneSelection="";
@@ -4060,11 +4062,13 @@ export class Forge {
     this.displays.apply(r.studio?.signs,kind==="load");
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
+    await breathe?.();
     this.blockout.resolvedLand(land,recut);
     // Land that arrived meanwhile makes it unsure which columns kept theirs.
     this.blockout.water.coast.stage(shore,this.blockout.planted&&still);
     this.blockout.water.coast.prepare(opened?.cover.shore && {plan:opened.cover.plan,ready:opened.cover.shore});
     prepared?.stamps?.push(performance.timeOrigin + performance.now());
+    await breathe?.();
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(inTurn){
@@ -4088,6 +4092,7 @@ export class Forge {
     if(inTurn)await this.betweenPictures();
     this.fx.apply(kind==="load",false,touched);
     this.displays.equipment(this.fx);
+    await breathe?.();
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
     this.showEntrance();
     if (this.lastHead) this.follow(this.lastHead, 0);
