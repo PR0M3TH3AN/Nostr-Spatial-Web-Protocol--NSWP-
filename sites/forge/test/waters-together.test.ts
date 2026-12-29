@@ -318,4 +318,4 @@ it("writes format 49 with no tool while the switches are closed: not one stroke,
     if (now) { mends++; expect(normalize({ ...now, format: undefined }).format ?? 0, `${name}, ${kind} to ${end}, mended`).toBeLessThan(49); }
   }
   expect([drawn > 35, mends > 5]).toEqual([true, true]);
-});
+}, 30_000); // Some forty worlds are drawn: ten seconds on a busy computer.
