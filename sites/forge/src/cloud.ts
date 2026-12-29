@@ -33,6 +33,7 @@ import { sha256Hex } from "./voxel/canonical.js";
 import { covers, holds, numberOf, type Made } from "./lasting-table.js";
 import { needsNewer } from "./voxel/recipe.js";
 import { editsSlot, inOrder, packEdits, readEdits, readSlotHead, type Slot } from "./stream-edits.js";
+import { maySign, ONLY_FOLDER, publishes } from "./saving-test.js";
 import { streamed } from "./streamed.js";
 import type { EditRecord } from "./workshop-records.js";
 import { Late, Signings, type Sending, type Unsent, Full, saysAllowance, saysFull, saysMine, saysRoom, saysToday, Stuck, Today, Newer, Since, Unsigned, UNREACHED, Untabled } from "./sending.js";
@@ -1307,6 +1308,7 @@ export class Cloud {
    * in the minute or the hour it is the limit, and nobody was asked. Else nothing: the signature wasn't given.
    */
   private async signed(name: string, data: string) {
+    if (!maySign(name)) throw new Stuck(ONLY_FOLDER);
     if (this.asksOnce && this.unsigned) return null;
     for (let again = false; ; again = true) {
       const e = await this.signer.save(name, data), slow = !e && this.slow();
@@ -1769,6 +1771,7 @@ export async function openPost(e: NostrEvent) {
   return (await inspectPost(e)).read();
 }
 export async function share(doc: Document, signer: Signer, policy?: Policy, pins?: Pin[], current: () => boolean = () => true, published?: (event:NostrEvent)=>void, details?:DoorDetails) {
+  publishes();
   const author = account(signer);
   if (!author) throw Error("Sign in to publish.");
   const note = await publicNote(doc, policy, pins,details);
@@ -1843,6 +1846,7 @@ export function atlasSibling(url:string,hash:string){
 
 // The atlas has its own post, separate from listings and ordinary world updates.
 export async function postAtlas(note:{kind:1;content:string;tags:string[][]},signer:Signer,current:()=>boolean){
+  publishes();
   const author=account(signer);
   if(!author||!current())throw Error("Atlas or account changed.");
   // Keep the reviewed payload separate from the signer's mutable arguments.

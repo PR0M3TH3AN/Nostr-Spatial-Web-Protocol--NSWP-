@@ -16,7 +16,7 @@ afterEach(() => {
 it("keeps the guest drawing before leaving Worlds for a Quest test and resumes it after Back to Forge", async () => {
   vi.stubGlobal("localStorage", memory().store);
   vi.stubGlobal("sessionStorage", memory().store);
-  const page = await open(newRecipe(1), true, false, "?seed=1");
+  const page = await open(newRecipe(1), true, false, "?seed=1&tests=all");
   page.f.inXR = true;
   expect(await page.until(() => page.label("fg-worlds-more"))).toBe(true);
   await page.press("fg-worlds-more");
@@ -95,7 +95,7 @@ it.each(["departure", "return"])("cancels Quest %s if sign-in changes the owner 
   // On return, startup recovers the drawing into the guest library before Resume.
   local.store.setItem("forge:last", root);
   local.store.setItem("forge:" + root, JSON.stringify(draft));
-  const page = await open(leg === "departure" ? draft : newRecipe(1), true, leg === "return");
+  const page = await open(leg === "departure" ? draft : newRecipe(1), true, leg === "return", "?tests=all");
   page.f.inXR = true;
   expect(await page.until(() => page.label("fg-worlds-more"))).toBe(true);
   const { device } = await import("../src/device.js");

@@ -9,6 +9,7 @@ import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { masks, type Mask } from "./light-masks.js";
 import { evening, eveningCheaper, plain, RoomAtmosphere, type Setup } from "./room-atmosphere.js";
 import { drawnLight, drawnShadows, setLampShadows } from "./room-shadow-test.js";
+import { guardOpening } from "./room-opening.js";
 import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { closeCheaper, closeFull, type CloseStop } from "./close-room-stop.js";
 
@@ -86,7 +87,7 @@ export class AtmosphereStop {
     this.at = 0;
     this.budget?.hold();
     this.keeper?.begin();
-    this.say("Timing each effect, about two minutes once the new shadows are in. Stand still and look at the desk with the window in view.");
+    this.say("Timing each effect in the room as it opens, about two minutes once the new shadows are in. Stand still and look at the desk with the window in view.");
   }
   private stop(why: string) {
     void this.load?.end();
@@ -144,8 +145,8 @@ export class AtmosphereStop {
 export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseStop | undefined = () => undefined, opens?: Readonly<Setup>, comes = opens ?? evening) {
   const kept = new RoomTiming(kit, forge, "room-effects", { name: "Close-up detail", now: () => close()?.beside ?? "off",
     cheaper: () => besideOf(true, close()?.setup ?? closeFull, closeCheaper) === "whole",
-    choices: () => { const c = close(); return c?.on ? JSON.stringify(c.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
-  const stop = new AtmosphereStop(() => {
+    choices: () => { const c = close(); return c?.on ? JSON.stringify(c.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms), guardOpening(kit, forge, () => stop, close));
+  const stop: AtmosphereStop = new AtmosphereStop(() => {
     const camera = kit.drawnWith?.camera;
     if (camera) RoomAtmosphere.show(camera);
     return new RoomAtmosphere(forge.group, forge.blockout, forge.fx);

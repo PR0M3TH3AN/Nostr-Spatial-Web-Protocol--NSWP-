@@ -22,7 +22,7 @@ function things(blocks: Block[]) {
   });
 }
 /** Whether a change of the shared material shows on this piece. One with its own surface and color keeps both. */
-const takes = (b: Block, slot: Slot) => (b.finish === slot && !(b.cladding && b.tint !== undefined)) || !!b.skins?.some((k) => k.finish === slot);
+const takes = (b: Block, slot: Slot) => (b.finish === slot && !((b.cladding || b.look) && b.tint !== undefined)) || !!b.skins?.some((k) => k.finish === slot);
 type Sharing = Pick<Studio, "blocks" | "surface">;
 /** How many pieces a change of a shared material shows on, and whether the ground has it too. */
 export const sharedBy = (s: Sharing, slot: Slot) => ({ pieces: things(s.blocks).filter((b) => takes(b, slot)).length, ground: s.surface === slot });

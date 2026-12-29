@@ -1,0 +1,176 @@
+// Water drawn into other water and high up a mountain, at the desk with the mouse and with a hand in a made-up headset, and swimming
+// in and out of it. A pond brushed out over the sea lies at the sea's level, a river that stops at the shore reaches the water, and
+// a pond on a high hillside either lies at the ground there or is refused without digging anything.
+// node --import tsx trials/forge-waters-together.mjs   (after building Forge; DIST=<folder> for another build, SHOTS=<folder>)
+// OPEN=1 when the build writes format 49. BEFORE=1 only takes the pictures, from an older build. About three minutes.
+// Sealed: every host but Forge is refused.
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { join, normalize, extname } from "node:path";
+import { pressTool } from "./forge-tools.mjs";
+const root = process.cwd(), pw = await import(join(root, "node_modules/playwright-core/index.mjs"));
+const DIST = process.env.DIST ?? join(root, "sites/forge/dist"), WORLD = "https://forge.bitblocks.network", OPEN = !!process.env.OPEN, BEFORE = !!process.env.BEFORE;
+const { siteRules, GRAPHICS, SEALED, SHOTS } = await import(join(root, "trials/lib.mjs"));
+const recipes = await import(join(root, "sites/forge/src/voxel/recipe.ts")), { studio } = await import(join(root, "sites/forge/src/voxel/studio.ts"));
+const { original } = await import(join(root, "sites/forge/src/catalog.ts"));
+const IWER = readFileSync(join(root, "node_modules/iwer/build/iwer.min.js"), "utf8");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
+mkdirSync(SHOTS, { recursive: true });
+setTimeout(() => { console.error("forge-waters-together: over 8 minutes"); process.exit(2); }, 480000).unref();
+
+const SEA = 2000, look = { surface: "natural", atmosphere: { minutes: 720, clouds: 35, scale: 50, speed: 20, haze: 20, shadows: false }, paint: { ...original, water: "Lagoon" } };
+// Land six metres high, and a seabed west of x = 0.
+const coast = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, op: "dig", radiusMm: 16000, pointsMm: [[-16000, 6000 - i * 1500, -30000], [-16000, 6000 - i * 1500, 30000]], profile: { curve: "round", core: 40, height: 1500, noise: 0, scale: 8000 } }));
+const T = 160000, high = (base, slope, marks) => recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: base, heightMm: 0 }, studio: { ...studio(), ...look, ...(marks ? { marks } : {}) },
+  edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[48000, base, 0]], profile: { curve: "linear", core: 0, height: Math.round(64000 * slope), noise: 0, scale: 8000, pitchMm: 1000 } }] });
+const lake = [{ kind: "pond", natural: true, after: 1, radius: 9000, depth: 2600, points: [[-20000, 0, 59935]] }];
+// A tall map whose seabed goes down to -12 m within seven metres of the shore.
+const deep = recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: 3000, heightMm: 0 }, studio: { ...studio(), ...look, sea: 0 },
+  edits: [{ id: 1, op: "dig", radiusMm: 48000, pointsMm: [[-48000, 3000, -60000], [-48000, 3000, 60000]], profile: { curve: "linear", core: 85, height: 15000, noise: 0, scale: 8000, pitchMm: 1000 } }] });
+const worlds = {
+  "/deep-sea.json": recipes.recipeText(deep),
+  "/coast.json": recipes.recipeText(recipes.normalize({ seed: 4, terrain: { baseMm: 6000, heightMm: 0 }, edits: coast, studio: { ...studio(), ...look, sea: SEA } })),
+  "/slope.json": recipes.recipeText(high(4000, .5)), "/mountain.json": recipes.recipeText(high(60000, .5)),
+  ...(BEFORE ? {} : { "/high-lake.json": recipes.recipeText(high(60000, .15, lake)) }),
+};
+const ring = (x, z, r) => Array.from({ length: 21 }, (_, i) => { const a = .4 + i * .27; return [x + r * Math.cos(a), z + r * Math.sin(a)]; });
+const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => a.map((v, k) => v + (b[k] - v) * i / n));
+
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+const opened = (js) => { const out = js.replace(/groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&"); if (out === js) throw Error("engine not found in app.js"); return out; };
+let bad = 0;
+const check = (n, ok, got) => { if (BEFORE) return console.log("     ", n, ok ? "yes" : "no", got === undefined ? "" : JSON.stringify(got).slice(0, 300)); console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 500)); if (!ok) bad++; };
+const errors = [], shaders = [];
+async function open(headset) {
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 }, serviceWorkers: "block" });
+  if (headset) await ctx.addInitScript(`${IWER}; window.__xr = new IWER.XRDevice(IWER.metaQuest3, { stereoEnabled: true }); window.__xr.installRuntime({ forceInstall: true });`);
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (["data:", "blob:"].includes(url.protocol)) return route.continue();
+    if (url.origin !== WORLD) return route.abort();
+    if (worlds[url.pathname]) return route.fulfill({ status: 200, contentType: "application/json", body: worlds[url.pathname] });
+    const on = normalize(join(DIST, url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname));
+    if (!on.startsWith(DIST) || !existsSync(on)) return route.fulfill({ status: 404, body: "not here" });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(DIST)(url.pathname), body: url.pathname === "/app.js" ? opened(readFileSync(on, "utf8")) : readFileSync(on) });
+  });
+  const page = await ctx.newPage();
+  page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) shaders.push(m.text().slice(0, 300)); });
+  page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const ev = (f, a) => page.evaluate(f, a);
+  const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(100)) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
+  const settled = () => until(() => ev(() => { const f = window.__forge.it(); return f.ready && !f.switching && !f.refining && !f.pending; }), 30000);
+  const load = async (name) => { await page.goto(WORLD + "/?recipe=" + name); check("ready: " + name, await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 90000)); await settled(); await page.waitForTimeout(1500); };
+  // They land first. Raised in the same moment, they would ease back down to the ground.
+  const stand = async (x, z, up, yaw, pitch) => {
+    await ev(([x, z, yaw, pitch]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw, pitch); }, [x, z, yaw, pitch]); await page.waitForTimeout(1500);
+    const y = await ev(([x, z, up]) => { const f = window.__forge.it(); f.walkingTarget = f.settle = null; return f.groundOffset = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000 + up; }, [x, z, up]); await page.waitForTimeout(700);
+    const now = await ev(() => window.__forge.offset()); if (Math.abs(now - y) > .2) console.log("      not standing where it should:", now, y);
+  };
+  return { ctx, page, ev, until, settled, load, stand,
+    run: async (id, value) => { await ev(([id, value]) => window.__nswpTest.controls.run(id, value), [id, value]); await page.waitForTimeout(300); await settled(); },
+    pic: (n) => page.screenshot({ path: join(SHOTS, "waters-" + n + ".png") }),
+    text: () => ev(() => JSON.stringify(window.__forge.it().recipe())), refused: () => ev(() => window.__forge.it().refused?.why ?? ""),
+    marks: () => ev(() => window.__forge.it().blockout.state.marks ?? []),
+    ground: (x, z) => ev(([x, z]) => window.__forge.it().blockout.soil(x * 1000, z * 1000), [x, z]),
+    water: (x, z) => ev(([x, z]) => window.__forge.it().blockout.water.waterLevel(x * 1000, z * 1000), [x, z]),
+    feet: () => ev(() => window.__forge.offset()), swimming: () => ev(() => window.__forge.it().customMotion) };
+}
+/** From straight above and from the bank, without the panels. */
+async function pictures(d, name, [x, z], far, bank) {
+  const style = await d.page.addStyleTag({ content: "body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}" });
+  await d.stand(x, z + far * .35, far, 0, -70); await d.pic(name + "-above");
+  await d.stand(...bank); await d.pic(name + "-bank");
+  await style.evaluate((e) => e.remove());
+}
+try {
+  const d = await open(false), { page, ev } = d;
+  const spot = ([x, z]) => ev(([x, z]) => { const f = window.__forge.it(), V = f.camera.position.constructor, y = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000, v = f.group.localToWorld(new V(x, y, z)).project(f.camera), c = document.querySelector("canvas").getBoundingClientRect(); return [c.left + (v.x + 1) / 2 * c.width, c.top + (1 - v.y) / 2 * c.height]; }, [x, z]);
+  const draw = async (path) => { await page.mouse.move(...await spot(path[0])); await page.mouse.down(); for (const p of path.slice(1)) { await page.mouse.move(...await spot(p), { steps: 3 }); await page.waitForTimeout(40); } await page.mouse.up(); await page.waitForTimeout(400); await d.settled(); await page.waitForTimeout(1500); };
+  const tool = async (kind, way) => { await pressTool(page.getByLabel("Forge workspace"), "Water"); await page.waitForTimeout(300); const row = (id) => page.getByLabel("Forge inspector", { exact: true }).locator(`[data-id="${id}"]`).first(); await row("fg-land-" + kind).click({ timeout: 8000 }); await d.settled(); if (way) { await row("fg-water-" + way).click({ timeout: 8000 }); await d.settled(); } };
+
+  await d.load("/coast.json"); await tool("pond", "brush"); await d.stand(-2, 14, 10, 0, -38);
+  const bed = await d.ground(-12, 0);
+  await draw(line([4, 0], [-9, 0]));
+  let m = (await d.marks()).at(-1);
+  check("a pond brushed out over the sea lies at the sea's level", m?.kind === "pond" && m.points.every((p) => p[2] === (OPEN ? SEA : SEA - 260)), m?.points[0]);
+  const wall = await ev(() => { let top = -1e9; for (let x = -16; x <= -6; x += .5) for (let z = -8; z <= 8; z += .5) top = Math.max(top, window.__forge.it().blockout.soil(x * 1000, z * 1000)); return top; });
+  check("and no wall stands over the sea around it", wall < SEA, { wall, bed });
+  await pictures(d, "1-pond-into-sea", [-4, 0], 26, [6, 12, 2, 40, -14]);
+  await d.run("forge-undo"); await tool("river"); await d.stand(4, 14, 10, 0, -38);
+  await draw(line([14, 0], [-2, 0]));
+  m = (await d.marks()).at(-1);
+  check("a river that stops just short of the sea runs on into it", m?.kind === "river" && m.points.at(-1)[2] < SEA && m.points.at(-1)[0] < -500, m?.points.at(-1));
+  await pictures(d, "2-river-to-sea", [0, 0], 26, [6, 12, 2, 40, -14]);
+
+  await d.load("/deep-sea.json"); await tool("river"); await d.stand(4, 14, 10, 0, -38);
+  await draw(line([14, 0], [1, 0]));
+  m = (await d.marks()).at(-1);
+  check("a river reaches a sea that is twelve metres deep, and isn't refused", m?.kind === "river" && m.points.at(-1)[2] < -5000 && await d.water(-3, 0) === 0 && await d.ground(-3, 0) < 0, [m?.points.at(-1), await d.refused()]);
+  check("its bed is written no lower than this build may", !!m && Math.min(...m.points.map((p) => p[2])) >= (OPEN ? -12100 : -8000));
+  await pictures(d, "9-river-to-deep-sea", [0, 0], 26, [6, 12, 2, 40, -14]);
+
+  await d.load("/slope.json"); await tool("pond", "outline"); await d.stand(0, 17, 10, 0, -34);
+  await draw(ring(0, 0, 6));
+  await pictures(d, "3-hillside", [0, 0], 30, [-12, 10, 3, -50, -8]);
+  check("a pond on a steep hillside is made", (await d.marks()).length === 1, [(await d.marks())[0]?.points[0], await d.refused()]);
+
+  await d.load("/mountain.json"); await tool("pond", "outline"); await d.stand(0, 17, 10, 0, -34);
+  const before = await d.text(), here = await d.ground(0, 0);
+  await draw(ring(0, 0, 6));
+  if (OPEN) check("a pond high on a mountain lies at the ground there", Math.abs((await d.marks())[0]?.points[0][2] - here) < 5000, [(await d.marks())[0]?.points[0], here]);
+  else { check("a pond high on a mountain is refused and nothing is dug", await d.text() === before && await d.ground(0, 0) === here, here); check("in plain words", /too high here\. For now, ponds and rivers work up to 24 m\./.test(await d.refused()), await d.refused()); }
+  await pictures(d, "4-mountain", [0, 0], 30, [-12, 10, 3, -50, -8]);
+
+  if (!BEFORE) {
+    await d.load("/high-lake.json");
+    check("a saved lake at 60 m is read and drawn where it lies", await d.water(-20, 0) === 59935 && await d.ground(-20, 0) < 57600, [await d.water(-20, 0), await d.ground(-20, 0)]);
+    await pictures(d, "5-high-lake", [-20, 0], 34, [-6, 12, 2, 55, -10]);
+    await d.stand(-6, 0, 0, 90, -5); await d.run("fg-explore"); await page.waitForTimeout(1200); await ev(() => { document.activeElement?.blur(); window.__nswpTest.face(90, -5); });
+    const shore = await d.feet();
+    await page.keyboard.down("w");
+    check("walking into it, one swims", await d.until(d.swimming, 15000), await d.feet());
+    await page.waitForTimeout(1500); await page.keyboard.up("w"); await page.waitForTimeout(1500);
+    const floats = await d.feet();
+    check("with the head over the water", Math.abs(floats - (59.935 - 1.2)) < .25, floats); await d.pic("6-swimming-desk");
+    await page.keyboard.down("q"); await page.waitForTimeout(700); await page.keyboard.up("q");
+    check("Q goes down", await d.feet() < floats - .3, await d.feet());
+    await ev(() => window.__nswpTest.face(-90, -5)); await page.keyboard.down("w");
+    check("and one walks out again over the shore", await d.until(async () => !await d.swimming() && Math.abs(await d.feet() - shore) < .4, 25000), await d.feet());
+    await page.keyboard.up("w");
+  }
+  await d.ctx.close();
+
+  if (!BEFORE) {
+    const v = await open(true);
+    await v.load("/coast.json");
+    await v.ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.quaternion.set(-.19, 0, 0, .98); window.__nswpTest.controls.run("vr"); });
+    check("in VR", await v.until(() => v.ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000)); await v.page.waitForTimeout(1500);
+    const wrist = (up) => v.ev((up) => { const l = window.__xr.controllers.left; if (up) { l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); } else { l.position.set(-.25, 1.05, -.2); l.quaternion.set(0, 0, 0, 1); } }, up);
+    const press = async (label) => { const ok = await v.ev((l) => window.__nswpTest.console.pressLabelled(l), label); await v.page.waitForTimeout(500); await v.settled(); return ok; };
+    await v.ev(() => { window.__nswpTest.teleport(-1, 9); window.__nswpTest.face(0, 0); }); await wrist(true); await v.page.waitForTimeout(900);
+    check("on the wrist: Water, Pond, Brush", await press("Water") && await press("Pond") && await press("Brush")); await wrist(false); await v.page.waitForTimeout(500);
+    const aim = ([x, z]) => v.ev(([x, z]) => {
+      const f = window.__forge.it(), y = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000; let top = f.group, cam; while (top.parent) top = top.parent;
+      top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top && !o.parent.isCubeCamera) cam = o; });
+      const V = cam.position.constructor, Q = cam.quaternion.constructor, r = window.__xr.controllers.right, from = new V(.2, 1.35, -.3), to = cam.parent.worldToLocal(f.group.localToWorld(new V(x, y, z)));
+      const q = new Q().setFromUnitVectors(new V(0, 0, -1), to.sub(from).normalize()); r.position.set(from.x, from.y, from.z); r.quaternion.set(q.x, q.y, q.z, q.w);
+    }, [x, z]).then(() => v.page.waitForTimeout(140));
+    const trigger = (n) => v.ev((n) => window.__xr.controllers.right.updateButtonValue("trigger", n), n);
+    const path = line([4, 0], [-7, 0]);
+    await aim(path[0]); await v.page.waitForTimeout(300); await trigger(1); await v.page.waitForTimeout(200); for (const p of path.slice(1)) await aim(p); await trigger(0);
+    await v.page.waitForTimeout(400); await v.settled(); await v.page.waitForTimeout(1500);
+    const p = (await v.marks()).at(-1);
+    check("drawn with a hand, it lies at the sea's level too", p?.kind === "pond" && p.points.every((q) => q[2] === (OPEN ? SEA : SEA - 260)), p?.points[0]); await v.pic("7-vr-pond");
+    await wrist(true); await v.page.waitForTimeout(900);
+    check("on the wrist: Explore", await press("Explore") && await v.until(() => v.ev(() => window.__nswpTest.state.forge.exploring), 5000)); await wrist(false); await v.page.waitForTimeout(1200);
+    await v.ev(() => { window.__nswpTest.teleport(6, 0); window.__nswpTest.face(90, 0); }); await v.page.waitForTimeout(800);
+    const stick = (y) => v.ev((y) => window.__xr.controllers.left.updateAxes("thumbstick", 0, y), y);
+    await stick(-1);
+    check("with the stick into the sea, one swims in a headset", await v.until(v.swimming, 20000), await v.feet());
+    await v.page.waitForTimeout(1500); await stick(0); await v.page.waitForTimeout(1500);
+    check("and floats at the still water's level", Math.abs(await v.feet() - (SEA / 1000 - 1.2)) < .1, await v.feet()); await v.pic("8-vr-swimming");
+    await v.ctx.close();
+  }
+  check("no shader failed", !shaders.length, shaders); check("no page errors", !errors.length, errors);
+} catch (e) { bad++; console.log("STOPPED", String(e.stack ?? e).slice(0, 900)); } finally { await browser.close(); }
+console.log(bad ? "bad " + bad : "all good"); process.exit(bad ? 1 : 0);

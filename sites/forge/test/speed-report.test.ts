@@ -2,7 +2,7 @@ import { Matrix4 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
 import { orderViews, threeWays, waysSent } from "../src/ground-order.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, viewAngles, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, pictureNow, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, viewAngles, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
 import { sentBefore } from "../src/outbox.js";
@@ -110,6 +110,20 @@ function says(...answers: (object | null)[]) {
   return gpuTime;
 }
 const answer = { gpuMs: 2380, gpuMHz: 492, gpuPct: 87.4, stale: 3, route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" };
+
+it("asks for enough seconds that the browser can answer about the picture", async () => {
+  vi.useFakeTimers();
+  try {
+    // Only whole seconds inside the call count, one fewer than were asked for, and under two of them it says null.
+    const gpuTime = vi.fn((seconds: number) => new Promise((done) => setTimeout(done, seconds * 1000 + 600, seconds - 1 < 2 ? null : answer)));
+    vi.stubGlobal("nswp", { can: (n: string) => n === "gpuTime", gpuTime });
+    const said = pictureNow(xr({ z: 1680, w: 1760 }), false);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await said).toMatchObject({ route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" });
+    // Beside a turn of five seconds, and answered within it.
+    expect(gpuTime.mock.calls[0]![0]).toBeLessThan(5);
+  } finally { vi.useRealTimers(); }
+});
 /** One view as the tests run it: asked as its frames start to count, read once they have. */
 async function view(run: DrawnRun, seconds = 6) {
   run.start(seconds);

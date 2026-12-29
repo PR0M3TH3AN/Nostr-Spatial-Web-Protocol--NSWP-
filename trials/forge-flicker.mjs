@@ -21,7 +21,7 @@
 //
 // It draws flat, on this machine's graphics chip, with the headset's near and far. test/same-plane.test.ts looks at the shapes
 // themselves, all of them, also where no view here looks.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, GRAPHICS, SEALED } from "./lib.mjs";
@@ -166,7 +166,9 @@ async function tour() {
     const page = await ctx.newPage();
     await page.goto(origin + "/?tour=worlds");
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
-    const ids = await page.evaluate(() => { const t = window.__nswpTest; t.controls.run("fg-tour"); return t.controls.view().sections.flatMap((s) => s.items).flatMap((i) => /^fg-visit-(.+)$/.exec(i.id)?.[1] ?? []); });
+    // Doors that lead to another site or to a test's page are no scenes, and the empty room has nothing in it.
+    const elsewhere = new Set(JSON.parse(readFileSync(join(ROOT, "sites/forge/dev-doors.json"), "utf8")).doors.map((d) => d.id));
+    const ids = (await page.evaluate(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).flatMap((i) => /^dev-door-(.+)$/.exec(i.id)?.[1] ?? []))).filter((id) => !elsewhere.has(id));
     // A page of its own, with one cube and none of the Forge.
     if (ids.includes("empty-room")) ids.splice(ids.indexOf("empty-room"), 1);
     if (ids.length < 20) throw Error("The tour's list has only " + ids.length + " stops");
