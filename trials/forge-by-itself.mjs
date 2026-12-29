@@ -6,7 +6,8 @@
 // there (`QUICK`). All else is the build as it is.
 //
 //   npm run -s build -w @nswp/core && node sites/forge/build.mjs
-//   BITLOGIN=<checkout> [ONLY=yes,no,out,phone,bare,pages,closed] [SHOTS=<folder>] node --import tsx trials/forge-by-itself.mjs
+//   BITLOGIN=<checkout> [ONLY=yes,no,out,phone,bare,row,pages,closed] [SHOTS=<folder>] node --import tsx trials/forge-by-itself.mjs
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { answer, beforeFile, BITLOGIN, browser, byPhone, check, close, context, ELSEWHERE, errors, failures, files, FORGE, goes, held, person, say, serveSite, strange, TYPES, until, watch, windowOf, windowsOf } from "./bitlogin-here.mjs";
@@ -31,12 +32,13 @@ const short = change(quick, /dailySmall:[\de.*]+/, "dailySmall:4");
 const piece = readdirSync(DIST, { recursive: true }).filter((f) => f.endsWith(".js") && readFileSync(join(DIST, f), "utf8").includes("that this Forge can't read yet"));
 if (piece.length !== 1) { console.error(`forge-by-itself: the switch is in ${piece.length} files of this build`); process.exit(2); }
 const switched = change(readFileSync(join(DIST, piece[0]), "utf8"), /\{open:!1\}/, "{open:!0}");
-/** Whether this visit's Forge has the switch open. */
-let open = true;
+/** Whether this visit's Forge has the switch open. "row": as it is built, and `may` is among those who may press the row (saving-test.ts). */
+let open = true, may = "";
+const NAMED = /MAY: readonly string\[\] = \["([0-9a-f]{64})"/.exec(readFileSync(join(ROOT, "sites/forge/src/saving-test.ts"), "utf8"))[1];
 serveSite((path) => {
   const file = normalize(join(DIST, path.endsWith("/") ? path + "index.html" : path));
   if (!file.startsWith(DIST + "/") || !existsSync(file)) return { status: 404, headers: {} };
-  return { status: 200, headers: { ...rules(path), "content-type": TYPES[extname(file)] ?? "application/octet-stream" }, body: path === "/app.js" ? (open === "short" ? short : open ? quick : hooked) : open && path === "/" + piece[0] ? switched : readFileSync(file) };
+  return { status: 200, headers: { ...rules(path), "content-type": TYPES[extname(file)] ?? "application/octet-stream" }, body: path === "/app.js" ? (open === "short" ? short : open ? quick : hooked) : open && open !== "row" && path === "/" + piece[0] ? switched : open === "row" && may && file.endsWith(".js") && readFileSync(file, "utf8").includes(NAMED) ? readFileSync(file, "utf8").replace(NAMED, createHash("sha256").update("forge:saving-test:" + may).digest("hex")) : readFileSync(file) };
 });
 const IWER = readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8");
 
@@ -233,6 +235,55 @@ const parts = {
     await press(p, "save");
     const got = await until(() => said(p), (s) => /^In your account|^All saved/.test(s?.line ?? ""), 60_000);
     check("bare: a press on Save goes all the same", /^In your account|^All saved/.test(got?.line ?? "") && records() > stood, [got, records()]);
+    await ctx.close();
+  },
+  /** The row in My Worlds that opens it for one visit, on the build as it is: what it says, and that a world from before stays as it was. */
+  async row() {
+    open = "row"; may = "";
+    const ctx = await person(), shows = (p, id) => p.evaluate((id) => { const a = window.__nswpTest.controls.view().sections.flatMap((s) => s.items ?? []).find((a) => a.id === id); return !a || (typeof a.hidden === "function" ? a.hidden() : a.hidden) ? "" : String(typeof a.label === "function" ? a.label() : a.label); }, id);
+    const mine = () => JSON.stringify([...held.values()].map((e) => e.id).sort());
+    let p = await visit(ctx, "row");
+    await signIn(ctx, p, async (win) => check("row: nobody is asked for a folder", !(await win.locator("#own-folder").isVisible())));
+    await build(p, 1);
+    await p.waitForTimeout(1500);
+    await press(p, "save");
+    await until(() => said(p), (s) => /^In your account/.test(s?.line ?? ""), 60_000);
+    may = await p.evaluate(() => Object.keys(localStorage).map((k) => /^forge:user:([0-9a-f]{64}):/.exec(k)?.[1]).find(Boolean));
+    check("row: an account that isn't named doesn't see it", (await shows(p, "fg-saving")) === "" && /^[0-9a-f]{64}$/.test(may));
+    const before = [...held.values()].map((e) => e.id);
+    await p.close();
+    p = await visit(ctx, "row, named");
+    await until(() => signedIn(p), Boolean, 60_000);
+    check("row: who may try it sees it", (await until(() => shows(p, "fg-saving"), Boolean, 20_000)) !== "", await shows(p, "fg-saving"));
+    await row(p, "fg-saving")();
+    say("     it says:", await shows(p, "fg-saving-what"), await shows(p, "fg-saving-safe"));
+    await p.getByRole("button", { name: /^(My )?Worlds$/ }).first().click({ timeout: 5000 }).catch((e) => say("     the panel didn't open:", String(e).slice(0, 200)));
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: join(SHOTS, "row-says.png") });
+    await Promise.all([p.waitForEvent("framenavigated", { timeout: 60_000 }), row(p, "fg-saving-go")()]);
+    await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
+    await until(() => signedIn(p), Boolean, 60_000);
+    check("row: the test is on", /^Test: worlds save by themselves here/.test(await until(() => shows(p, "fg-saving-on"), Boolean, 20_000)));
+    check("row: no world from before is there", (await shows(p, "fg-tile-0")) === "" && (await lights(p)) === "", [await shows(p, "fg-tile-0"), await lights(p)]);
+    await build(p, 5);
+    const asks = await until(() => said(p), (s) => s?.presses?.includes("by-itself"), 30_000);
+    say("     asked:", JSON.stringify(asks));
+    await answer(await windowOf(ctx, p, () => press(p, "by-itself")), "yes");
+    check("row: the test world goes up as one file", ALL.test((await saved(p, 60_000))?.line ?? "") && files.uploads === 1, [await said(p), files.uploads]);
+    await build(p, 6);
+    await until(() => records(), (n) => n > before.length, 30_000);
+    check("row: and what comes after by itself", ALL.test((await saved(p, 60_000))?.line ?? ""), await said(p));
+    await p.screenshot({ path: join(SHOTS, "row-on.png") });
+    const after = [...held.values()], fresh = after.filter((e) => !before.includes(e.id));
+    check("row: every record from before stands as it was", before.every((id) => after.some((e) => e.id === id)), [before.length, after.length]);
+    check("row: and one new one, the test world's", new Set(fresh.map((e) => e.tags.find((t) => t[0] === "d")?.[1])).size === 1, fresh.map((e) => [e.kind, e.tags]));
+    await p.reload();
+    await p.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90_000 });
+    await until(() => signedIn(p), Boolean, 60_000);
+    check("row: the next visit is without it", (await until(() => shows(p, "fg-saving"), Boolean, 20_000)) !== "" && (await shows(p, "fg-saving-on")) === "");
+    check("row: and has the world from before, alone", (await until(() => shows(p, "fg-tile-0"), Boolean, 30_000)) !== "" && (await shows(p, "fg-tile-1")) === "", [await shows(p, "fg-tile-0"), await shows(p, "fg-tile-1")]);
+    await openFirst(p);
+    check("row: just as it was", (await until(() => lights(p), (l) => l === upTo(1), 60_000)) === upTo(1), await lights(p));
     await ctx.close();
   },
   /** One browser, two pages with the same world, and both build. */
