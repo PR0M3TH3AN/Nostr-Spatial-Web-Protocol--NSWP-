@@ -26,7 +26,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   much of it shows with `scene.userData.nswpBeams`, 0 to 1. The rifle has both.
 - **A flashlight on a held thing lights the world, with moving shadows** (`packages/sdk/src/held-light.ts`, `createHeldLight`). Everything solid in its cone throws a
   shadow, also what a world leaves out of its sun's for the cost: walls, furniture, small things on a table, hands, other visitors, items. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
-  somebody takes a thing with a lamp, so turning it on doesn't stop the picture, and off it costs nothing. A world on the shared page has it with nothing to do;
+  a thing with a lamp lies near for the taking (`kit.layItem`) or somebody takes one, so turning it on doesn't stop the picture, and off it costs nothing. Pressed before that, the lamp stays on,
+  the kit says "Flashlight warming up…", and the light comes by itself. A world that makes the light itself says when it is ready in `kit.lamps.ready`. A world on the shared page has it with nothing to do;
   one that makes the light itself says `lampLight: false` (the Forge does: `sites/forge/src/flashlight.ts`). A world on a page of its own calls
   `createHeldLight({ scene, lamps })` once. For a light of its own, `castingBodies(scene, rules)` says what throws one: `leave` for grass and the like, `also` for
   solid things that glow, `depth` for a shape made in a shader. Two things of the same material share which of their sides throw it, so a thin sheet

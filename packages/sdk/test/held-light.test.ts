@@ -188,3 +188,30 @@ it("draws with every program before it is ready, and again in a later picture: a
   expect(marks.at(-1)).toBe(null);
   expect([w.shadowMap.autoUpdate, w.floor.matrixWorld.elements[15]]).toEqual([true, 1]);
 });
+
+it("is made ready while a lamp lies near for the taking, and shines in the first picture after it is taken and pressed", () => {
+  const w = world(), { model } = lampOn(-20);
+  w.scene.add(model);
+  w.lamps.awaits(model, true);
+  w.frame(60);
+  expect([w.light.ready, w.lamps.ready, w.made.length]).toEqual([false, false, 0]);
+  model.position.z = -3;
+  w.frame(60);
+  expect([w.light.ready, w.lamps.ready, w.spots().length]).toEqual([true, true, 0]);
+  const made = w.made.length;
+  w.frame(100);
+  expect(w.made.length).toBe(made);
+  w.lamps.hold("", model);
+  w.lamps.set("", { lamp: true });
+  w.frame();
+  expect(w.spots().length).toBeGreaterThan(0);
+});
+
+it("makes nothing for what lies there without a lamp, or no longer", () => {
+  const w = world(), { model } = lampOn();
+  w.lamps.awaits(new THREE.Group(), true);
+  w.lamps.awaits(model, true);
+  w.lamps.awaits(model, false);
+  w.frame(60);
+  expect([w.light.ready, w.made.length]).toEqual([false, 0]);
+});

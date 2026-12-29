@@ -2,7 +2,7 @@
 // nothing of a trial in the page.
 //
 //   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --rifle-to-try=https://<a preview>/<folder>/
-//   node trials/forge-rifle-to-try.mjs <folder built> <out> <a build without the switch> [desk|headset|elsewhere|without|account|guest|light|light-headset|lamp|lamp-headset …]      about four minutes
+//   node trials/forge-rifle-to-try.mjs <folder built> <out> <a build without the switch> [desk|headset|elsewhere|without|account|guest|light|light-headset|lamp|lamp-headset|warm|warm-headset|warm-headset-late|leave …]      about six minutes
 //
 // The page is served at the address it was built for, by its own rules, with the other build at the top of that site as the preview it stands
 // beside. Every other address is shut, and what goes to a relay is written down. `desk`: pressed on the desk it is in hand, fires all it has,
@@ -13,6 +13,8 @@
 // `light`, `light-headset`: the room has its finished light, its evening and its close-up walls, as the other build's guard quarters have, and looks
 // like them from the same places (pictures of both side by side). `lamp`, `lamp-headset`: the flashlight in that light, with the room's lamps on and
 // out, each beside the same without it.
+// `warm`, `warm-headset`, `warm-headset-late` (into VR once it is ready): the flashlight's light is made ready while the rifle still lies there, so it shines at the first press; with how long that
+// took, and how even the pictures were meanwhile. `leave`: nothing is asked when the page is left after walking and firing, but with Ctrl down it is.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { extname, join, resolve, sep } from "node:path";
@@ -22,7 +24,7 @@ import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
 const [distArg, outArg, plainArg, ...asked] = process.argv.slice(2);
 if (!plainArg) throw Error("Say the folder built, where pictures go, and a build without the switch.");
-const dist = resolve(distArg), out = resolve(outArg), plain = resolve(plainArg), cases = asked.length ? asked : ["desk", "headset", "elsewhere", "without", "account", "guest", "light", "light-headset", "lamp", "lamp-headset"], headers = siteRules(dist), plainHeaders = siteRules(plain);
+const dist = resolve(distArg), out = resolve(outArg), plain = resolve(plainArg), cases = asked.length ? asked : ["desk", "headset", "elsewhere", "without", "account", "guest", "light", "light-headset", "lamp", "lamp-headset", "warm", "warm-headset", "warm-headset-late", "leave"], headers = siteRules(dist), plainHeaders = siteRules(plain);
 const folder = readdirSync(dist).find((n) => existsSync(join(dist, n, "beside.js"))), at = /(https:\/\/[a-z0-9.-]+)\/[a-z0-9-]+\/(?=items\/[0-9a-f]{64}\.glb)/;
 const code = ["app.js", ...readdirSync(join(dist, folder, "chunks")).map((n) => "chunks/" + n)].map((n) => readFileSync(join(dist, folder, n), "utf8")).find((c) => at.test(c)) ?? "";
 const model = at.exec(code)?.[1], maker = /pubkey:\s*"([0-9a-f]{64})"/.exec(code)?.[1];
@@ -157,9 +159,31 @@ async function run(name) {
       }
       return;
     }
+    if (name.startsWith("warm")) {
+      if (name === "warm-headset") await vr();
+      // One picture after the other, and in which of them the light was ready, the rifle in hand, and the light on. It is pressed as soon as it is in hand.
+      await ev(() => {
+        const f = window.__forge.theForge(), { torch } = f, { before } = torch, w = (window.__warm = { from: performance.now(), pictures: [] });
+        torch.before = function (...a) {
+          before.apply(this, a);
+          if (!a[5]) return;
+          const now = performance.now() - w.from, { lamp } = f.kit.lamps.has("");
+          w.pictures.push(now);
+          if (this.prepared) w.ready ??= now;
+          if (lamp && w.inHand === undefined) { w.inHand = now; setTimeout(() => window.__nswpTest.lit("", { lamp: true })); }
+          if (this.shines) w.shines ??= now;
+        };
+      });
+    }
     const at = (await until(lies, 30000))?.world;
     check(!!at, `${name}: the rifle lies on the desk`);
     if (!at) return;
+    if (name.startsWith("warm")) {
+      // Stood there and looked for a while, as anyone does before they reach for it.
+      const early = await until(() => ev(() => window.__warm.ready), 12000), gaps = await ev(() => window.__warm.pictures.map((t, i, all) => t - (all[i - 1] ?? 0)));
+      console.log(`     ${name}: ${gaps.length} pictures while it lay there, the longest ${gaps.slice(1).sort((a, b) => b - a).slice(0, 5).map(Math.round).join(", ")} ms; ${gaps.filter((g) => g > 50).length} over 50 ms`);
+      check(!!early, `${name}: the light is ready before the rifle is taken${early ? `, ${(early / 1000).toFixed(1)} s after the room` : ""}`);
+    }
     let presses = 0;
     /** Taken off the desk as a person does it: with the dot of the view on it and a click, or by hand. The first press may only ask. */
     const take = async () => {
@@ -183,14 +207,34 @@ async function run(name) {
       else await page.mouse.move(550, 350, { steps: 4 });
     };
     const fire = async () => { if (headset) await button("right", "trigger", 60); else { await page.mouse.down(); await page.mouse.up(); } };
+    if (name === "leave") {
+      const asks = [], leaving = async () => { const had = asks.length; await page.close({ runBeforeUnload: true }).catch(() => {}); await new Promise((done) => setTimeout(done, 700)); return { asked: asks.length > had, closed: page.isClosed() }; };
+      const wouldAsk = () => ev(() => !dispatchEvent(new Event("beforeunload", { cancelable: true })));
+      page.on("dialog", (d) => { asks.push(d.type()); void d.dismiss(); });
+      await ev(() => window.__nswpTest.face(120, 0)); await page.mouse.move(550, 350); await page.mouse.down(); await page.mouse.up(); await wait(800);
+      await page.keyboard.down("KeyW"); await wait(300); await page.keyboard.up("KeyW");
+      check(!(await wouldAsk()), "leave: after a click and a walk nothing would be asked");
+      await page.keyboard.down("ControlLeft"); check((await leaving()).asked && !page.isClosed(), "leave: closed with Ctrl down, it asks, and the page stays");
+      await page.keyboard.up("ControlLeft"); check(!(await wouldAsk()), "leave: Ctrl let go, nothing would be asked");
+      await page.keyboard.down("ControlLeft"); check(await wouldAsk(), "leave: Ctrl down again, it would"); await ev(() => dispatchEvent(new Event("blur"))); check(!(await wouldAsk()), "leave: the window has lost the keys, and nothing would be asked"); await page.keyboard.up("ControlLeft");
+      check(await take(), "leave: the rifle is in hand"); await fire(); await wait(300); check((await play()).sent > 0, "leave: and fired");
+      const end = await leaving(); check(!end.asked && end.closed, "leave: walked, taken, fired and closed: nothing is asked", end);
+      return;
+    }
     if (headset) {
-      await ev(() => window.__nswpTest.controls.run("vr"));
+      if (!(await ev(() => window.__nswpTest.state.xr === "presenting"))) await ev(() => window.__nswpTest.controls.run("vr"));
       check(await until(() => ev(() => window.__nswpTest.state.xr === "presenting")), "headset: in the made-up headset");
       await ev(() => window.__xr.position.set(0, 1.6, 0));
     } else {
       await ev(() => window.__nswpTest.face(120, 0)); await page.mouse.move(550, 350); await page.mouse.down(); await page.mouse.up(); await wait(800);
     }
     check(await take(), `${name}: taken off the desk it is in hand, its script runs and the desk is empty (${presses} presses)`, await play());
+    if (name.startsWith("warm")) {
+      const lit = await until(() => ev(() => window.__warm.shines), 30000), w = await ev(() => window.__warm), after = lit - w.inHand;
+      console.log(`     ${name}: ready ${((w.ready - w.inHand) / 1000).toFixed(1)} s after it was in hand; the longest picture in the second and a half after the press ${Math.round(Math.max(...w.pictures.map((t, i) => (t > w.inHand && t < w.inHand + 1500 ? t - w.pictures[i - 1] : 0))))} ms`);
+      check(after < 250, `${name}: pressed as soon as it is in hand, it shines at once (${Math.round(after)} ms)`);
+      return;
+    }
     if (name.startsWith("lamp")) {
       await ready(); await settled();
       for (const dark of [false, true]) {

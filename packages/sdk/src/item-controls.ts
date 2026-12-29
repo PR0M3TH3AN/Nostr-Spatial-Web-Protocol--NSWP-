@@ -65,7 +65,13 @@ export interface ItemControlsOptions {
    * While it has a flashlight F is that, and E does all that F does with anything else in hand (means.ts, `useOnE`).
    * Left out, none are offered.
    */
-  lamps?: { has(): Lit; lit(): Lit; set(lit: Partial<Lit>): void };
+  lamps?: {
+    has(): Lit;
+    lit(): Lit;
+    set(lit: Partial<Lit>): void;
+    /** Whether the lamp's light shows the moment it is turned on. Until it does, a press leaves it on and says so. Left out, it always does. */
+    ready?(): boolean;
+  };
   /** The desk's keys are the page's own just now (a world being built, seen from above): the held thing's rest. */
   keysAway?(): boolean;
 }
@@ -75,6 +81,10 @@ export const TAP_MS = PRESS.tapMs;
 
 /** How long the line that says how a thing is pressed stands, in milliseconds. */
 export const HINT_MS = 3000;
+
+/** What is said while a lamp is on and its light is still being made ready, and how often, in milliseconds. */
+export const LAMP_WARMING = "Flashlight warming up…";
+const WARMING_AGAIN = 4000;
 
 export interface ItemControls {
   /** Call when what is held, or what it does, may have changed. */
@@ -103,10 +113,21 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
   const does = () => o.play()?.does ?? null;
   const touch = () => currentForm() === "touch";
   const hasLamps = (): Lit => o.lamps?.has() ?? { lamp: false, laser: false };
+  /** On, and its light isn't there yet. */
+  const warms = () => o.lamps?.ready?.() === false && hasLamps().lamp && o.lamps.lit().lamp;
+  let warming = 0;
+  const sayWarms = () => (controls.say(LAMP_WARMING), void (warming = Date.now()));
+  /** One of the two turned over. Pressed again before its light has come, the lamp stays on: they press because they see nothing. */
+  const turnOver = (which: "lamp" | "laser") => {
+    if (which !== "lamp" || !warms()) o.lamps!.set({ [which]: !o.lamps!.lit()[which] });
+    if (which === "lamp" && warms()) sayWarms();
+    refresh();
+  };
   const nextLamps = (): boolean => {
     const has = hasLamps();
     if (!has.lamp && !has.laser) return false;
     o.lamps!.set(nextLit(o.lamps!.lit(), has));
+    if (warms()) sayWarms();
     refresh();
     return true;
   };
@@ -144,6 +165,9 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     // Held in the left: drawn low on the left of the view, and the lines said over it stand on the right (ui/hud.ts),
     // so a message the visitor needs to read never lies over what they hold.
     controls.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
+    // Its light has come, or it is off: the line is over. Still not, and the line stays up.
+    if (warming && !warms()) (warming = 0), controls.signal(`hush:${LAMP_WARMING}`);
+    else if (warming && Date.now() - warming > WARMING_AGAIN) sayWarms();
     const now = does();
     const onTouch = touch();
     // Under the thumb, on a touch screen, while there is something to press and nothing is over the view; not while
@@ -193,12 +217,11 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
       section: "bag",
       icon: which,
       hidden: () => !hasLamps()[which],
-      label: () => `${words}: ${lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
+      label: () => `${words}: ${which === "lamp" && warms() ? "warming up" : lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
       short: words,
     });
-    const turn = (which: "lamp" | "laser") => (lamps.set({ [which]: !lamps.lit()[which] }), refresh());
-    controls.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turn("lamp") });
-    controls.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turn("laser") });
+    controls.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turnOver("lamp") });
+    controls.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turnOver("laser") });
   }
   // Which thumb, for someone on a touch screen: in the Bag tab, beside what they hold.
   controls.add({
@@ -265,9 +288,8 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     const which = e.code === LAMP_KEYS.lamp && has.lamp && !repliesShown() ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
     if (!which || !plainAtAnyPace(e)) return;
     // Held down, it is still this one's: it turns nothing twice, and is nobody else's either.
-    if (!e.repeat) o.lamps!.set({ [which]: !o.lamps!.lit()[which] });
+    if (!e.repeat) turnOver(which);
     e.stopImmediatePropagation();
-    refresh();
   };
   if (o.lamps && typeof addEventListener === "function") addEventListener("keydown", onLampKey, true);
   o.dom?.addEventListener("mousedown", onDown);

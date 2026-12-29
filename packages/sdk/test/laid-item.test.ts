@@ -15,7 +15,9 @@ const settled = async () => {
 };
 const world = (o: { offered?: string[]; model?: () => THREE.Object3D; refuses?: boolean } = {}) => {
   const said = { held: "", side: "right" as "left" | "right", pressed: [] as string[], offers: new Map<unknown, string>(), grabs: new Map<THREE.Object3D, GrabOptions>(), letGo: 0 };
+  const lies: boolean[] = [];
   const layer = createItemLayer({
+    lies: (_thing, there) => void lies.push(there),
     items: { describe: async (id: string) => ({ id, title: "Rifle" }) as unknown as Item, model: async () => (o.model ?? solid)() },
     offered: () => o.offered ?? [RIFLE],
     holding: () => said.held,
@@ -28,7 +30,7 @@ const world = (o: { offered?: string[]; model?: () => THREE.Object3D; refuses?: 
     letGo: () => (said.letGo++, true),
     hands: { side: () => said.side, of: (slot) => (slot === 0 ? "left" : slot === 1 ? "right" : null), swap: () => (said.side = said.side === "left" ? "right" : "left") },
   });
-  return { said, layer, place: new THREE.Group() };
+  return { said, layer, lies, place: new THREE.Group() };
 };
 afterEach(() => setShowsItems(true));
 
@@ -122,4 +124,17 @@ it("is taken out of the scene for good by remove", async () => {
   laid.remove();
   layer.update();
   expect([laid.there, place.children.length, said.offers.size, said.grabs.size]).toEqual([false, 0, 0, 0]);
+});
+
+it("says what lies there for the taking once it is drawn, not when it is only in hand, and when it is gone for good", async () => {
+  const { said, layer, place, lies } = world();
+  const laid = layer.lay(place, "rifle")!;
+  expect(lies).toEqual([]);
+  await settled();
+  expect(lies).toEqual([true]);
+  said.held = RIFLE;
+  layer.update();
+  expect([laid.there, lies]).toEqual([false, [true]]);
+  laid.remove();
+  expect(lies).toEqual([true, false]);
 });

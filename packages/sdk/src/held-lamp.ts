@@ -70,10 +70,21 @@ export interface HeldLamps {
   set(who: string, lit: Partial<Lit>): void;
   /** Where each is now: once a picture, when everything held has its place. */
   update(): void;
+  /**
+   * Whether this visitor's lamp shows its light the moment it is turned on. Making a light ready takes a moment (lit-ready.ts), and whoever
+   * makes it says here how far that is; until then a press leaves the lamp on, and its light comes by itself.
+   */
+  ready: boolean;
+  /** A thing lies here for the taking, as it is drawn there, or no longer does: where it has a lamp, its light can be made ready beforehand. */
+  awaits(model: THREE.Object3D, there: boolean): void;
+  /** Whether one of those is a few steps from here. */
+  nearby(from: THREE.Vector3): boolean;
   /** Told when one is taken, put away, turned on or turned off: to make a light ready, or to put it away. */
   onChange(fn: () => void): () => void;
 }
 
+/** How near, in metres, a lamp that lies for the taking is made ready. */
+const LAMP_NEAR = 8;
 interface OneLamp extends HeldLamp {
   on: boolean;
   part: THREE.Object3D;
@@ -90,6 +101,8 @@ export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): 
   const lamps: OneLamp[] = [];
   const lasers: OneLamp[] = [];
   const told = new Set<() => void>();
+  const lying = new Set<THREE.Object3D>();
+  const where = new THREE.Vector3();
   const changed = () => told.forEach((fn) => fn());
   const of = (list: OneLamp[], who: string) => list.find((one) => one.who === who);
   const place = (one: OneLamp): void => {
@@ -126,6 +139,15 @@ export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): 
   return {
     lamps,
     lasers,
+    ready: true,
+    awaits(model, there) {
+      if (there && lights && lampsOn(model).lamp) lying.add(model);
+      else lying.delete(model);
+    },
+    nearby(from) {
+      for (const model of lying) if (where.setFromMatrixPosition(model.matrixWorld).distanceTo(from) < LAMP_NEAR) return true;
+      return false;
+    },
     has: (who) => ({ lamp: !!of(lamps, who), laser: !!of(lasers, who) }),
     lit: (who) => ({ lamp: !!of(lamps, who)?.on, laser: !!of(lasers, who)?.on }),
     hold(who, model) {

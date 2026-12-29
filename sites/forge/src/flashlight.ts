@@ -131,8 +131,11 @@ export class Flashlight {
     const lamps = allowed && held ? held.lamps : [], carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
     this.renderer = renderer; this.lamps = lamps;
     const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || { at: carried.at, way: carried.way }) };
-    if (lamps.length && main) this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : theirs.length ? "all" : "own");
+    // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
+    if (!lamps.length && allowed && main && !this.prepared && held?.nearby(across.setFromMatrixPosition(camera.matrixWorld))) this.programs.step(renderer, camera, "own");
+    else if (lamps.length && main) this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : theirs.length ? "all" : "own");
     else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
+    if (held) held.ready = this.prepared;
     const shining = theirs.filter(l => l.on), kind: Kind | undefined = shining.length && this.programs.has("all") ? "all" : mine?.on && this.programs.has("own") ? "own" : undefined;
     // A picture for a mirror or a thumbnail keeps the programs, but it isn't lit: what it shows would outlast the light.
     const own = main && !!kind && !!mine?.on;

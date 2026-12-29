@@ -223,6 +223,7 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
   let made: ReturnType<typeof lights> | null = null;
   let gone = false;
   let enabled: boolean | null = null;
+  lamps.ready = false;
   const light: HeldLight = {
     power: 90,
     get ready() { return !!made?.programs.has("own"); },
@@ -240,18 +241,23 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
   };
   const from = new THREE.Vector3();
   onSceneFrame(scene, (renderer, _scene, camera) => {
-    if (gone || (!made && !lamps.lamps.length)) return;
-    const { mine, others, bodies, show, programs, on } = (made ??= lights(scene, lamps, fine));
-    on(renderer);
-    bodies.back();
+    if (gone) return;
     const { xr } = renderer;
     // A picture for a mirror or a thumbnail takes what there is, and nothing is made in it.
     const main = xr.isPresenting ? camera === xr.getCamera() : !renderer.getRenderTarget();
+    // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
+    const soon = !lamps.lamps.length && main && !light.ready && lamps.nearby(from.setFromMatrixPosition(camera.matrixWorld));
+    if (!made && !lamps.lamps.length && !soon) return;
+    const { mine, others, bodies, show, programs, on } = (made ??= lights(scene, lamps, fine));
+    on(renderer);
+    bodies.back();
     lamps.update();
     const own = lamps.lamps.find((l) => l.own), theirs = lamps.lamps.filter((l) => !l.own);
-    if (!lamps.lamps.length) programs.rest();
+    if (soon) programs.step(renderer, camera, "own");
+    else if (!lamps.lamps.length) programs.rest();
     // This visitor's first: another's may come and go.
     else if (main) programs.step(renderer, camera, own && !programs.has("own") ? "own" : theirs.length ? "all" : "own");
+    lamps.ready = programs.has("own");
     const lit = theirs.filter((l) => l.on);
     const kind: Kind | null = lit.length && programs.has("all") ? "all" : own?.on && programs.has("own") ? "own" : null;
     show(kind);

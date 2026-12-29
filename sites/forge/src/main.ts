@@ -25,6 +25,7 @@ import { waterHeight } from "./landscape.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
+import { controlHeld } from "./control-held.js";
 import { pageAddress, rifleToTry as toTry } from "./address.js";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
@@ -93,6 +94,8 @@ let forge: Forge | null = null;
 const came = arrive();
 // Keep the signer frame stable while editing, walking or in XR.
 configure({ signerRetry: "in-place" });
+// Nothing in a stop is the visitor's to lose. But crouched on Ctrl and walking with W, the browser closes the page: only then does it ask.
+const slipping = stop ? controlHeld() : undefined;
 const label = mapLabel(() => short(runningBuild()));
 void startWorld({
   // Forge walls have no picture to spare for a light of the kit's: it makes this one itself (flashlight.ts).
@@ -105,7 +108,7 @@ void startWorld({
   ...(toTry ? { itemNotes: [toTry], itemsOffered: [`${toTry.kind}:${toTry.pubkey}:rifle`] } : {}),
   items: stop ? stop.items ?? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
-  ...(stop ? { comments: false as const } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
+  ...(stop ? { comments: false as const, leavingCosts: slipping } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,

@@ -40,6 +40,8 @@ export interface ItemLayerOptions {
   items: Pick<Items, "describe" | "model">;
   /** Told of each item as it is drawn where it lies: what it needs once it is taken can be made ready (`play.seen`). */
   seen?: (item: Item) => void;
+  /** Told what is drawn of an item that lies there for the taking, and when it no longer does for good: not when it is only in hand. */
+  lies?: (thing: THREE.Object3D, there: boolean) => void;
   /** What this world offers (its `items_offered`). */
   offered: () => readonly string[];
   /** What this visitor holds now, by its coordinate, or "". */
@@ -111,6 +113,7 @@ export function createItemLayer(o: ItemLayerOptions): ItemLayer {
             thing.add(model);
             ready = true;
             one.update();
+            o.lies?.(thing, true);
             o.seen?.(note);
             opts.drawn?.(note);
           })()
@@ -130,6 +133,7 @@ export function createItemLayer(o: ItemLayerOptions): ItemLayer {
         remove() {
           gone = true;
           show(false);
+          o.lies?.(thing, false);
           laidHere.delete(one);
         },
       };

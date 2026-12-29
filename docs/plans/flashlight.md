@@ -31,10 +31,11 @@ No shell, nothing laid over the picture, nothing read from the finished picture.
 **Off** it costs nothing: the light is not in the scene, so the programs are the ones from before, and the sun has its
 old picture back.
 
-**The first press.** As soon as somebody takes a thing with a lamp, the second set of programs is made beside the one in
+**The first press.** As soon as a thing with a lamp lies within 8 m for the taking (`kit.layItem`), or somebody takes one, the second set of programs is made beside the one in
 use, one in a picture, and the drawing of depths is made ready as well. Each is also drawn with once where it covers
 nothing: a browser that is new to a program ends its work on it only when it is used again after its first drawing. Pressed
-earlier, the lens glows and the light follows when it is ready.
+earlier, the lens glows, the lamp stays on however often it is pressed, "Flashlight warming up…" says why it is dark, and the light comes by itself
+(`HeldLamps.ready`, which whoever makes the light sets; `awaits` and `nearby` for what lies there).
 
 **Who casts:** everything solid the lamp lights, however the sun treats it: `castingBodies` lends a shadow to what the sun's
 picture leaves out for its cost (furniture, room pieces, small things, low plants, visitors, items) and takes it back before any

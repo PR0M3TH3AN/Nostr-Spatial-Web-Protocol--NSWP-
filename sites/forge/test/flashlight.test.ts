@@ -264,3 +264,17 @@ it("shows a beam in fog and under water, and hardly one in clear air", () => {
   expect(air(.117)).toBeGreaterThan(.01); expect(air(.117)).toBeLessThanOrEqual(.024);
   expect(air(0, true)).toBeGreaterThan(.005); expect(air(0, true)).toBeLessThanOrEqual(.024);
 });
+
+it("is made ready while one lies near for the taking, and shines in the first picture after it is taken and pressed", () => {
+  const r = room();
+  r.model.position.z = -20; r.scene.updateMatrixWorld();
+  r.lamps.awaits(r.model, true);
+  r.frame(100);
+  expect([r.light.prepared, r.lamps.ready]).toEqual([false, false]);
+  r.model.position.z = -3; r.scene.updateMatrixWorld();
+  r.frame(100);
+  expect([r.light.prepared, r.lamps.ready, r.spots()]).toEqual([true, true, 0]);
+  r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
+  r.frame();
+  expect(r.spots()).toBe(1);
+});

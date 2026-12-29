@@ -3,7 +3,7 @@ import { tellReplies } from "../src/replies-up.js";
 import * as THREE from "three";
 import { MEANING_TABLE } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addItemControls, TAP_MS } from "../src/item-controls.js";
+import { addItemControls, TAP_MS, LAMP_WARMING } from "../src/item-controls.js";
 import { resetForm } from "../src/form.js";
 import { usesThings } from "../src/means.js";
 import { DEFAULT_THEME } from "../src/ui/theme.js";
@@ -241,23 +241,24 @@ it("says how it is pressed in one line, put away by the first press, or after th
 });
 
 describe("a thing in hand with a lamp and a laser", () => {
-  const withLamps = (has: { lamp: boolean; laser: boolean }) => {
+  const withLamps = (has: { lamp: boolean; laser: boolean }, ready: () => boolean = () => true) => {
+    const said: string[] = [], hushed: string[] = [];
     vi.stubGlobal("document", { pointerLockElement: {}, addEventListener: () => {}, removeEventListener: () => {} });
     const keys: ((e: unknown) => void)[] = [];
     vi.stubGlobal("addEventListener", (type: string, fn: (e: unknown) => void) => void (type === "keydown" && keys.push(fn)));
     vi.stubGlobal("removeEventListener", (_type: string, fn: (e: unknown) => void) => void keys.splice(keys.indexOf(fn), 1));
     const actions = new Map<string, UiAction>();
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, signal: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: (w: string) => void said.push(w), signal: (n: string) => void hushed.push(n), onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
     let lit = { lamp: false, laser: false };
     const play = { does: { use: "Fire", second: "Reload" }, use: () => {}, second: () => {} } as unknown as Play;
-    const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, lamps: { has: () => has, lit: () => lit, set: (l) => void (lit = { ...lit, ...l }) } });
+    const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, lamps: { ready, has: () => has, lit: () => lit, set: (l) => void (lit = { ...lit, ...l }) } });
     /** Pressed: whether anyone after this one would hear it. `uses`: whether it uses things then, for whoever does. */
     const key = (code: string) => {
       let goesOn = true;
       for (const fn of [...keys]) if (goesOn) fn({ code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null, stopImmediatePropagation: () => void (goesOn = false) });
       return goesOn;
     };
-    return { item, actions, key, lit: () => lit, uses: () => usesThings("KeyE"), keys };
+    return { item, actions, key, lit: () => lit, uses: () => usesThings("KeyE"), keys, said, hushed };
   };
 
   it("has them on F and T, and uses things with E", () => {
@@ -280,6 +281,34 @@ describe("a thing in hand with a lamp and a laser", () => {
     expect([1, 2, 3].map(() => (s.item.lamps(), s.lit()))).toEqual([{ lamp: false, laser: true }, { lamp: false, laser: false }, { lamp: false, laser: true }]);
     expect([s.key("KeyT"), s.lit()]).toEqual([false, { lamp: false, laser: false }]);
     s.item.dispose();
+  });
+  it("stays on when it is pressed before its light is ready, says so until the light comes, and only then goes off", () => {
+    vi.useFakeTimers();
+    try {
+      let ready = false;
+      const s = withLamps({ lamp: true, laser: true }, () => ready);
+      const warm = () => s.said.filter((w) => w === LAMP_WARMING).length, over = () => s.hushed.filter((n) => n === `hush:${LAMP_WARMING}`).length;
+      s.key("KeyF");
+      expect([s.lit().lamp, warm()]).toEqual([true, 1]);
+      // They see nothing and press again: still on, and told again. Its row says it too.
+      s.key("KeyF");
+      expect([s.lit().lamp, warm(), (s.actions.get("item-lamp")!.label as () => string)()]).toEqual([true, 2, expect.stringMatching(/^Flashlight: warming up/)]);
+      // The laser needs nothing made for it.
+      s.key("KeyT");
+      expect([s.lit().laser, warm()]).toEqual([true, 2]);
+      vi.advanceTimersByTime(4500);
+      expect([warm(), over()]).toEqual([3, 0]);
+      ready = true;
+      vi.advanceTimersByTime(300);
+      expect([s.lit().lamp, warm(), over()]).toEqual([true, 3, 1]);
+      s.key("KeyF");
+      expect([s.lit().lamp, warm()]).toEqual([false, 3]);
+      s.key("KeyF");
+      expect([s.lit().lamp, warm()]).toEqual([true, 3]);
+      s.item.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("goes round them by one press, and says which is on", () => {
     const s = withLamps({ lamp: true, laser: true });
