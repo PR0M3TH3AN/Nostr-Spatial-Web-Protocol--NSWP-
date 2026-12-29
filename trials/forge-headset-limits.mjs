@@ -1,12 +1,14 @@
 // What every shader program of the Forge asks of the graphics chip, against what a Quest 3S has. A laptop allows about twenty
 // times as much, so a program that is too large draws everywhere but on the headset, where it is refused and its walls are gone.
-// After building: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
+// After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> [desk|headset] [place …]. No server, no login.
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
 
+/** The one stop with a page of its own. */
+const EMPTY = "empty-room/?tour=empty-room";
 /** An Adreno 740: vectors of uniforms for each of the two stages, and pictures. Three.js counts a program's pictures over both. */
 const LIMITS = { f: 224, v: 256, t: 16 };
 const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
@@ -88,8 +90,13 @@ async function open(place) {
   try {
     const page = await ctx.newPage(), name = place.replace(/\W+/g, "-") || "front";
     await page.goto(origin + "/" + place, { waitUntil: "load" });
-    await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], undefined, { timeout: 90000 });
-    if (headset) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => console.log(name, "did not go into the headset")); }
+    // The empty room is a page of its own, without the kit. Its shaders are few and the same in a headset.
+    const plain = place === EMPTY;
+    await page.waitForFunction(plain => plain ? window.__limits().length > 0 : window.__nswpTest?.state["forge-ready"], plain, { timeout: 90000 });
+    // A stop this build doesn't have leaves the empty Forge standing, and that fits any headset.
+    const asked = plain ? null : new URLSearchParams(place.split("?")[1] ?? "").get("tour"), said = await page.evaluate(() => ({ stop: window.__nswpTest?.state["forge-tour"], error: window.__nswpTest?.state["forge-error"] }));
+    if (said.error || (asked && said.stop !== asked)) throw Error("It did not open" + (said.error ? ": " + said.error : ". The tour's places are only in a build with --quest-tour."));
+    if (headset && !plain) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }).catch(() => { throw Error("It did not go into the headset."); }); }
     await settled(page);
     if (place === "?tour=guard") {
       if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + "-as-it-opens.png") });
@@ -107,7 +114,7 @@ async function open(place) {
 }
 try {
   const stops = only.length ? [] : await tour();
-  const places = only.length ? only.map(p => p === "front" ? "" : p) : ["", ...stops.map(id => "?tour=" + id)], todo = [...places];
+  const places = only.length ? only.map(p => p === "front" ? "" : p) : ["", ...stops.map(id => id === "empty-room" ? EMPTY : "?tour=" + id)], todo = [...places];
   await Promise.all(Array.from({ length: Math.min(3, places.length) }, async () => { while (todo.length) await open(todo.shift()); }));
 } finally { await browser.close(); }
 writeFileSync(join(out, "programs.json"), JSON.stringify(seen, null, 1));
