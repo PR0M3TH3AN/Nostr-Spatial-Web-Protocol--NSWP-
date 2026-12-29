@@ -77,6 +77,8 @@ export interface WorldKit {
   /** When this frame began (`performance.now()`): before hands, panels, doors and people, not when the world's turn comes. */
   readonly frameAt?: number;
   editorRayBlocked?(slot: number): boolean;
+  /** What B or Y of this hand does with the thing it holds ("Reload"), or "": the press is that thing's then, and no editor's. */
+  secondPress?(slot: number): string;
   /** How this visitor moves in a headset: which stick walks, and in steps or not. */
   readonly comfort?: Comfort;
   editorCovered?(): boolean;
@@ -1226,6 +1228,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       return !!(xrConsole.pick(raycaster) || panels?.pick(raycaster) || crossing.pick(raycaster));
     },
     get comfort() { return input?.comfort; },
+    secondPress: (slot) => (!xrConsole.open && presence.holdingHand === slot && presence.heldDoes?.second) || "",
     editorPaletteOpen: () => paletteOpen(),
     editingBlocked: (allowPalette = false) => (xrConsole.open && !(allowPalette && paletteOpen())) || !!panels?.keyboard.open || !!panels?.library.showing || crossing.holding,
     ...(cfg.site==="forge" && cfg.roomPresence===false ? {

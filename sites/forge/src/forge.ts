@@ -142,6 +142,7 @@ import { MeshJobs } from "./jobs.js";
 import { groundAhead } from "./voxel/ahead.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
+import { undone, type Undone } from "./undone.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
 
 type Mode = "off" | Stroke["op"];
@@ -6426,9 +6427,35 @@ export class Forge {
     return this.handButtons.table({
       blocked: this.switching || !!this.kit.crossingActive?.() || !!this.kit.editingBlocked?.(palette),
       playing: this.playing, table: this.view.active, studio: !!this.bench?.active, comment: this.pen.enabled, send: this.pen.enabled && this.pen.sendable, tool: toolWord(this),
-      brush: this.ready && this.resizable(), undo: !!this.landforms?.live || ((this.ready || this.waitsAside) && this.editing && this.canUndo), vertical: this.playing && this.customMotion,
+      brush: this.ready && this.resizable(), undo: this.handUndoes, leftHeld: this.heldPress("left"), rightHeld: this.heldPress("right"), vertical: this.playing && this.customMotion,
       use: offer ? shortWord(offer.word) : "", useOn: offer?.on ?? "", keepsA: this.displays.inputs.vr === "A",
     });
+  }
+  /** B and Y take the last step back while somebody builds, with or without a tool in hand, as Undo on the arm does. */
+  private get handUndoes() {
+    if (this.landforms?.live) return true;
+    if (!(this.ready || this.waitsAside) || !this.canUndo) return false;
+    // A part or a corner that is being dragged comes to its end first.
+    const bench = this.bench?.active ? this.bench : undefined;
+    return !bench?.saving && !bench?.edit.dragging && !bench?.transform.active && (this.editing || !this.wrist.focused);
+  }
+  private heldPress(side: "left" | "right") {
+    const i = this.hands.findIndex((h) => h?.handedness === side && !h.hand);
+    return (i >= 0 && this.kit.secondPress?.(i)) || "";
+  }
+  /** The last step taken back from a hand. What stands out of their sight is named: nothing else would show that it went. */
+  private async undoByHand() {
+    const before = this.recipe();
+    await this.undo();
+    const what = undone(before, this.recipe());
+    if (what && this.inXR && !this.sees(what.at)) this.kit.controls.say("Undone: " + what.name);
+  }
+  /** Whether this place of the drawing (mm) is in front of their eyes: anywhere on the map, and within 40 m on foot. */
+  private sees(at?: Undone["at"]) {
+    const camera = this.renderer?.xr.getCamera();
+    if (!at || !camera) return false;
+    const to = this.group.localToWorld(new THREE.Vector3(at[0], at[1] ?? this.blockout.soil?.(at[0], at[2]) ?? 0, at[2]).divideScalar(1000)).sub(camera.getWorldPosition(new THREE.Vector3())), far = to.length();
+    return (this.view.active || far < 40) && to.dot(camera.getWorldDirection(new THREE.Vector3())) > far * 0.75;
   }
   private readonly handNow = { left: { grip: null, buttons: undefined, onMenu: false } as HandNow, right: { grip: null, buttons: undefined, onMenu: false } as HandNow };
   /** The names beside the hands, each frame and after its presses: for a builder and for a visitor. */
@@ -6519,7 +6546,7 @@ export class Forge {
         if (this.pen.finish()) this.kit.controls.signal("show:forge");
         return;
       }
-      if (press === "undo") void this.undo();
+      if (press === "undo") void this.undoByHand();
       this.upper[i] = up;
       const c = x.getController(i);
       if (c.visible && (palette || (held && !this.triggerWas[i]) || this.late.waits(i)) && this.kit.editorRayBlocked?.(i)) {
