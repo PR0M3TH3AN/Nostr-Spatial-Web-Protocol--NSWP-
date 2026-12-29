@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Pieces with a look of their own, for reading only.** The Forge now opens worlds in which one path, wall, floor or room, or one face of a room, has its own pattern, joints, size and turn. Nothing in the menu makes them yet. An older Forge says that such a world needs a newer one.
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.
   - A result that couldn't go is tried once more when you next come to the Forge, and the line beside it says the real reason.
