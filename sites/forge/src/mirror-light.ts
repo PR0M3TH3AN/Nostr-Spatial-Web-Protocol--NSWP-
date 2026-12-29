@@ -13,6 +13,12 @@ export const mirrorOn=mirrorBuild&&mirrorPage!=="today";
 // headset has. Water alone never needs it.
 export const mirrorThings=mirrorOn&&typeof __thingMirrors!=="undefined"&&__thingMirrors;
 
+/**
+ * A part of the water's own programs that is there only while the water shows trees and shore. With the sky alone they are, to
+ * the letter, the programs without any of this. `sky` is what stands in its place then.
+ */
+export const mirrored=(part:string,sky="")=>mirrorPlane?"\n#ifdef FG_MIRROR\n"+part+"\n#else\n"+sky+"\n#endif\n":sky;
+
 export function surroundInputs(){
   return {
     bankSmall:{value:false},bankSky:{value:new T.Color()},bankInverse:{value:new T.Matrix4()},
@@ -199,8 +205,8 @@ vec4 seaScenery(vec3 p,vec3 eye,vec2 slope,vec2 detail,float lift,float foam,
   return share*planeRead(vec3(p.x,bankPlaneArea.y,p.z),ray,travel,1.,loss,0.,rough);
 }
 `:"";
-export const seaMirrorPars=planePars+seaScenery;
-export const seaMirrorLight=mirrorPlane?`
+export const seaMirrorPars=mirrored(planePars+seaScenery);
+export const seaMirrorLight=mirrored(`
         mirror*=1.-foam;
         if(mirror>0.&&bankPlaneBlend.y==2.){
           // The leading wave carries 42 percent of the specified height.
@@ -215,9 +221,11 @@ export const seaMirrorLight=mirrorPlane?`
         }
         glint*=submerged?0.:1.-foam;
         color=mix(color,sky,mirror)+skyTint*glint;
-        `:"";
+        `);
+/** The water without it has mixed its sky in where it always did. */
+export const seaSkyLight=mirrored("","color=mix(color,sky,mirror)+skyTint*glint;\n        ");
 
-export const waterMirrorPars=mirrorPlane?travelGLSL+planePars+`
+export const waterMirrorPars=mirrored(travelGLSL+planePars+`
 ${patchProjection}
 uniform vec4 bankSupports[4];
 uniform vec2 heading;
@@ -239,8 +247,8 @@ vec2 bankDrops(vec2 x){
   float rim=max(abs(fract(x).x-.5),abs(fract(x).y-.5));
   return q/max(.04,radius)*crest*ring*smoothstep(0.,.085,age)*(1.-smoothstep(.43,.5,rim));
 }
-`:"";
-export const waterMirrorLight=mirrorPlane?`
+`);
+export const waterMirrorLight=mirrored(`
   vec2 footprint=abs(dFdx(p.xz))+abs(dFdy(p.xz));
   // At a bend the interpolated direction can change faster than the
   // water coordinates. Measure each actual phase before branching.
@@ -330,7 +338,7 @@ export const waterMirrorLight=mirrorPlane?`
       spec*=1.-covered;
     }
   }
-`:"";
+`);
 
 // The rain patch is local. Share the nearest material probe or borrow
 // the room camera already published there. Never feed water back to rooms.

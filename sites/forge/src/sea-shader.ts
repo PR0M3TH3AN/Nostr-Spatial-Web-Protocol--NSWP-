@@ -1,4 +1,4 @@
-import { mirrorPlane, seaMirrorLight, seaMirrorPars } from "./mirror-light.js";
+import { mirrored, seaMirrorLight, seaMirrorPars, seaSkyLight } from "./mirror-light.js";
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
 import { fadeGLSL, reachGLSL } from "./sea-reach.js";
@@ -132,19 +132,19 @@ export const seaFragment = `
           }
           // The sun breaks into glints on the ripples, and shines through a wave that stands between it and you.
           vec3 g=normalize(vec3(n.x+(c0.b-.5)*.22,n.y,n.z+(a.b-.5)*.22));
-          ${mirrorPlane?`// Low sun catches many small facets at different distances.
+          ${mirrored(`// Low sun catches many small facets at different distances.
           // Widen in elevation, keeping the road narrow across the water.
           vec3 delta=reflect(-v,g)-sunlight.xyz;
           float lowSun=1.-smoothstep(.06,.54,sunlight.y);
           delta.y*=1.-.58*lowSun;
           glint=pow(max(0.,1.-.5*dot(delta,delta)),mix(540.,68.,surface.y))*surface.z*sunlight.w*2.4;
-          `:"glint=pow(max(0.,dot(reflect(-v,g),sunlight.xyz)),mix(420.,40.,surface.y))*surface.z*sunlight.w*2.4;\n          "}glow=pow(max(0.,dot(-v,normalize(sunlight.xyz*vec3(1.,.25,1.)))),3.)*smoothstep(.02,.7,lift)*sunlight.w;
+          `,"glint=pow(max(0.,dot(reflect(-v,g),sunlight.xyz)),mix(420.,40.,surface.y))*surface.z*sunlight.w*2.4;\n          ")}glow=pow(max(0.,dot(-v,normalize(sunlight.xyz*vec3(1.,.25,1.)))),3.)*smoothstep(.02,.7,lift)*sunlight.w;
         }
         float mirror=submerged?0.:min(.85,surface.w*(.05+1.7*pow(1.-face,3.)));
         vec3 light=ambientTint;
         vec3 color=mix(waterColor,depthColor,absorb)*light*(.9+.35*clamp(lift,-.4,.6));
         color+=waterColor*light*glow*.9;
-        ${mirrorPlane?"":"color=mix(color,sky,mirror)+skyTint*glint;\n        "}// Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
+        ${seaSkyLight}// Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
         vec4 d0=texture2D(grain,at*.29+slope*.05+vec2(.011,-.017)*clockS);
         float web=1.-abs(d0.r*2.-1.)*1.6,fine=1.-abs(c0.r*2.-1.)*1.5;
         web=clamp(.58*web+.42*fine,0.,1.);

@@ -186,6 +186,20 @@ export class Surroundings {
   private surfaces?:SurfaceMirrors;
   private shiny=false;
   private boundsFor?:Picture;
+  /** Whether the water shows trees and shore. Turned off, all of it is gone: the picture, its memory, its ground and its part of the water's programs. */
+  private shore=false;
+  get showing(){return this.shore;}
+  show(on:boolean){
+    if(!this.plane||on===this.shore)return;
+    this.shore=on;
+    this.b.water.mirrors(on);
+    if(on)this.plane.arrive();
+    else{
+      this.plane.dispose();
+      this.pools=[];this.supportsFor=undefined;this.last.x=Infinity;
+      if(!mirrorThings){this.camera?.dispose();this.camera=undefined;}
+    }
+  }
   readonly u:Inputs;
   readonly plane?:PlaneMirror;
   constructor(private b:Blockout,private model:T.Group,private room:LocalReflection){
@@ -199,6 +213,7 @@ export class Surroundings {
     Object.assign(room.uniforms,b.atmosphere.rain.mirror);
     u.bankSky.value=b.water.sky;
     if(mirrorThings)this.surfaces=new SurfaceMirrors(model,room);
+    this.show(true);
   }
   get bytes(){return bankBytes(this.side)*(this.photos.length+Number(!!this.scratch));}
   get busy(){return !!this.request||this.wanted.some(w=>!this.saved(w));}
@@ -366,7 +381,7 @@ export class Surroundings {
   // still get theirs, while ground streams in on a walk and during a stroke.
   private reflect(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,eye:T.Vector3,dt:number){
     const {b,model,plane,revision}=this;
-    if(!this.enabled||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
+    if(!this.enabled||!this.shore||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
     this.camera??=new BankCamera();
     plane.schedule(renderer,visible=>{
       const pool=plane.select(this.pools,eye,dt,visible);
@@ -379,6 +394,7 @@ export class Surroundings {
     },this.camera,b,model,ground);
   }
   step(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,recipe:Recipe,eye:T.Vector3,dt:number,blocked:boolean){
+    if(!this.shore&&!mirrorThings)return;
     const {b,model,room}=this;
     this.plane?.clear();
     this.surfaces?.age(dt);

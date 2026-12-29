@@ -348,6 +348,7 @@ void startWorld({
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        if (forge.reflections) kit.controls.add({ ...forge.reflections.row(), section: visiting ? "travel" : "world-settings" });
         kit.controls.add(roomLightRow(forge.blockout, visiting ? "travel" : "world-settings"));
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);

@@ -455,7 +455,7 @@ export class Water {
       this.rollingMesh?.material.dispose();
       this.grid = new SeaGrid(FINEST, reach);
       const u = this.base.uniforms;
-      const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
+      const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true, defines: own.defines.FG_MIRROR ? { FG_MIRROR: 1 } : {},
         uniforms: { ...u, levels: { value: this.grid.levels }, still: u.still, edge: { value: half } },
         vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
       const mesh = this.rollingMesh ??= new T.Mesh(this.grid.geometry, material);
@@ -470,6 +470,14 @@ export class Water {
   private horizon = new T.Mesh(new T.BufferGeometry(),this.base);
   get submerged() {
     return this.underwater;
+  }
+  /** Whether this water shows the trees and the shore around it, or the sky alone. Without them its programs are those of a water that never could. */
+  mirrors(on:boolean){
+    for(const m of [this.base,...this.parts.values(),...(this.rollingMesh?[this.rollingMesh.material]:[])]){
+      if(!!m.defines.FG_MIRROR===on)continue;
+      if(on)m.defines.FG_MIRROR=1;else delete m.defines.FG_MIRROR;
+      m.needsUpdate=true;
+    }
   }
   reflectSky(uniforms:Record<string,T.IUniform>){for(const m of [this.base,...this.parts.values()])Object.assign(m.uniforms,uniforms);if(this.rollingMesh)Object.assign(this.rollingMesh.material.uniforms,uniforms);}
   constructor(private group: T.Group, wind: Wind) {

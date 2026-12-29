@@ -105,9 +105,9 @@ if (!preview && process.argv.includes("--with-runner")) {
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
 const common = {
-  // Reflections on water. Not released yet: only a build with --water-mirror has them, and those in
-  // walls, glass, metal and puddles only one with --thing-mirrors as well.
-  define: { __forgeLayers: JSON.stringify(layers), __waterMirror: JSON.stringify(process.argv.includes("--water-mirror")),
+  // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
+  // walls, glass, metal and puddles are only in a build with --thing-mirrors.
+  define: { __forgeLayers: JSON.stringify(layers), __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")),
     __thingMirrors: JSON.stringify(process.argv.includes("--thing-mirrors")) },
   bundle: true,
   format: "esm",

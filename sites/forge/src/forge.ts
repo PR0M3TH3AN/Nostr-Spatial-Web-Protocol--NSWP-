@@ -2,6 +2,7 @@ import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
 import {Surroundings} from "./surroundings.js";
+import {WaterReflections} from "./water-reflections.js";
 import {mirrorThings} from "./mirror-light.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
@@ -358,6 +359,8 @@ export class Forge {
       !!this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
   }
   readonly surroundings?:Surroundings;
+  /** What the water shows on this device, where this build can show more than the sky. */
+  readonly reflections?:WaterReflections;
   updateEffects(dt:number){
     this.builder?.update(dt);
     this.guest?.update();
@@ -369,6 +372,13 @@ export class Forge {
         (this.playing || this.previewMode.mode==="game") && (!this.bench?.active || rooms.testing))
       this.fx.roomCapture(this.renderer,dt);
     if(this.surroundings&&this.renderer&&this.camera&&this.built){
+      const {plane}=this.surroundings,shown=this.reflections;
+      if(shown){
+        this.surroundings.show(shown.shore);
+        // Only pictures with a reflection in them, and with nothing else on its way, tell how fast this device is for it.
+        if(plane?.count&&this.ready&&!this.settling&&!this.busyDrawing&&!document.hidden&&!this.frameBudget.holding)shown.drawn(performance.now());
+        else shown.rest();
+      }
       this.surroundings.step(this.renderer,this.meshes.values(),
         this.recipe(),this.localEye,dt,!this.ready||this.busyDrawing||this.settling||!!this.fx.stroke||!!this.placing||
         !!this.kit.crossingActive?.()||!!this.bench?.active);
@@ -1717,6 +1727,11 @@ export class Forge {
     if(this.fx.probe.outside){
       if(mirrorThings)this.material.coating.reflection=this.fx.probe;
       this.surroundings=new Surroundings(this.blockout,this.group,this.fx.probe);
+      if(this.surroundings.plane){
+        this.reflections=new WaterReflections(()=>this.inXR);
+        // Before the first picture, so that no program is made for nothing.
+        this.surroundings.show(this.reflections.shore);
+      }
     }
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);

@@ -112,6 +112,7 @@ export class PlaneMirror {
   }
   dispose(){
     this.clear();
+    this.cached=this.active=undefined;this.fade=0;
     this.restore?.();this.restore=undefined;
     this.target.dispose();this.u.bankPlane.value=null;
   }
