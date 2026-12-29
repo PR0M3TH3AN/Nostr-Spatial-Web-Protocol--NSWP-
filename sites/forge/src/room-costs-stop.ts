@@ -15,7 +15,7 @@ import { freshHex, roomCosts, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { shareSwitch, sharing } from "./share-tests.js";
-import { drawnNow, pictureNow, type Drawn } from "./speed-report.js";
+import { drawnNow, pictureSaid, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
 
@@ -59,11 +59,12 @@ export function costPage(kit: WorldKit, forge: Forge): CostPage {
     },
     hold: (on) => { if (on) forge.frameBudget.hold(); else forge.frameBudget.release(); },
     graphics: () => forge.testClock.gpu.take(),
-    load() {
+    load(words) {
       if (!forge.inXR || !tellsLoad()) return undefined;
       const load = new HeadsetLoad();
       load.start();
-      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null }) };
+      const told = words ? pictureSaid() : null;
+      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null, told: await told }) };
     },
   };
 }
@@ -88,7 +89,8 @@ export class RoomCosts {
     this.read();
   }
   get running() { return !!this.run?.running; }
-  private get hz() { return this.kit.editorXR?.()?.getSession()?.frameRate || null; }
+  private get rate() { return rateBefore(this.kit.editorXR?.(), sessionOf(this.forge.inXR)); }
+  private get hz() { return this.rate.hz; }
   /** What a stopped run left, if the same room of the same build is still there to go on with, seen the same way. */
   get left(): readonly Part[] {
     const l = this.last;
@@ -116,9 +118,7 @@ export class RoomCosts {
     this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
     const fresh: Last = (this.fresh = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), session, picture: this.page.picture(), hz: this.hz, left: sequence, turns: [...earlier, []], why: "" });
     if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
-      const head: RunHead = (this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, hz: fresh.hz });
-      // How our own browser smooths edges: known long before the first piece goes.
-      void pictureNow(xr).then((said: Drawn) => { if (!this.results.length) head.picture = said; });
+      this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, ...this.rate };
     }
     const timer = setInterval(() => run.watch(), 500), done = run.start();
     void done.then((end) => { clearInterval(timer); return this.end(run, end); });
@@ -138,7 +138,7 @@ export class RoomCosts {
     this.write();
     const { head } = this;
     if (!head) return;
-    if (!this.results.length) head.overlap = run.overlap;
+    if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; }
     const body = roomCosts(head, this.sentTurns, run.turns.slice(this.sentTurns, closed));
     if (!body) { this.head = undefined; return; }
     this.sentTurns = closed;

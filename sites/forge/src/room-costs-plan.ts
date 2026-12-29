@@ -42,29 +42,42 @@ export function closedAt(order: readonly Away[], n: number) {
 /** The parts that are still to be measured after so many closed turns. */
 export const leftAfter = (order: readonly Away[], closed: number) => order.slice(closed).filter((name): name is Part => name !== "full");
 
-/** BitPulse's own measure: graphics time at the clock a Quest 3S runs at under load. With less to do a headset slows its chip, and time alone hides that. */
+/** BitPulse's own measure: graphics time at the clock a Quest 3S runs at under load, so that runs of a faster and a slower headset compare. */
 const clock = 545, unevenPct = 5;
 const mean = (n: readonly number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 const frameMs = (t: CostTurn) => (1000 * t.seconds) / t.frames;
 export type Measure = "graphics" | "frame";
-/** Graphics work where every turn has it, else the time from picture to picture. */
-function measureOf(turns: readonly CostTurn[]): { by: Measure; of: (t: CostTurn) => number } {
-  if (!turns.length || turns.some((t) => t.gpuMs === null)) return { by: "frame", of: frameMs };
-  return turns.every((t) => t.MHz) ? { by: "graphics", of: (t) => (t.gpuMs! * t.MHz!) / clock } : { by: "graphics", of: (t) => t.gpuMs! };
+const middle = (n: readonly number[]) => { const by = [...n].sort((a, b) => a - b), half = by.length >> 1; return by.length % 2 ? by[half] : (by[half - 1] + by[half]) / 2; };
+type Of = (t: CostTurn) => number;
+/**
+ * Graphics work where every turn has it, else the time from picture to picture: one measure for each go. All its turns share the
+ * middle of their clocks, as BitPulse counts it. A turn's own reading can jump while its graphics time stands still, and would bend the list.
+ */
+function measureOf(runs: readonly (readonly CostTurn[])[]): { by: Measure; of: Of[]; /** Each turn at its own clock instead. */ own?: Of[] } {
+  const all = runs.flat();
+  if (!all.length || all.some((t) => t.gpuMs === null)) return { by: "frame", of: runs.map(() => frameMs) };
+  const clocks = runs.map((turns) => turns.flatMap((t) => t.MHz || [])), told = runs.every((turns, i) => !turns.length || clocks[i].length);
+  return { by: "graphics", of: clocks.map((c) => { const at = told && c.length ? middle(c) / clock : 1; return (t) => t.gpuMs! * at; }),
+    ...(all.every((t) => t.MHz) && { own: runs.map(() => (t: CostTurn) => (t.gpuMs! * t.MHz!) / clock) }) };
 }
 export type Cost = { part: Part; ms: number; percent: number };
-export type Said = { by: Measure; costs: Cost[]; uneven: boolean; holds: "graphics" | "processor" | "nothing" };
+export type Said = { by: Measure; costs: Cost[]; uneven: boolean; /** Uneven only because the headset itself ran faster and slower. */ speed: boolean; holds: "graphics" | "processor" | "nothing" };
 
 /** What each part costs, the dearest first: every one against the nearest full room before it and the one after. A run that went on after a stop is another list of turns. */
 export function whatItCosts(runs: readonly (readonly CostTurn[])[], hz: number | null): Said {
-  const all = runs.flat(), { by, of } = measureOf(all), each = new Map<Part, { ms: number; base: number; apart: number }[]>();
-  for (const turns of runs) turns.forEach((turn, i) => {
+  const all = runs.flat(), { by, of, own } = measureOf(runs), { costs, uneven } = sums(runs, of);
+  return { by, costs, uneven, speed: uneven && !!own && !sums(runs, own).uneven, holds: whatHolds(all, all.filter((t) => t.name === "full"), hz) };
+}
+function sums(runs: readonly (readonly CostTurn[])[], measures: readonly Of[]) {
+  const each = new Map<Part, { ms: number; base: number; apart: number }[]>();
+  runs.forEach((turns, run) => turns.forEach((turn, i) => {
+    const of = measures[run];
     if (turn.name === "full") return;
     const beside = [turns.slice(0, i).reverse(), turns.slice(i + 1)].flatMap((side) => side.find((t) => t.name === "full") ?? []);
     if (!beside.length) return;
     const around = beside.map(of), base = mean(around);
     each.set(turn.name, [...(each.get(turn.name) ?? []), { ms: base - of(turn), base, apart: (100 * (Math.max(...around) - Math.min(...around))) / base }]);
-  });
+  }));
   const costs = [...each].map(([part, found]): Cost => ({ part, ms: mean(found.map((f) => f.ms)), percent: (100 * mean(found.map((f) => f.ms))) / mean(found.map((f) => f.base)) }));
   costs.sort((a, b) => b.ms - a.ms);
   // A headset that warms up slows every turn alike, and each part is held against the full rooms beside it. What counts is
@@ -73,8 +86,7 @@ export function whatItCosts(runs: readonly (readonly CostTurn[])[], hz: number |
     const found = each.get(part)!, shares = found.map((f) => (100 * f.ms) / f.base);
     return (found.length > 1 ? Math.max(...shares) - Math.min(...shares) : found[0].apart) > unevenPct;
   };
-  const uneven = costs.filter((c) => c.part !== "nothing").slice(0, 3).some((c) => unsure(c.part));
-  return { by, costs, uneven, holds: whatHolds(all, all.filter((t) => t.name === "full"), hz) };
+  return { costs, uneven: costs.filter((c) => c.part !== "nothing").slice(0, 3).some((c) => unsure(c.part)) };
 }
 function whatHolds(all: readonly CostTurn[], full: readonly CostTurn[], hz: number | null): Said["holds"] {
   const due = 1000 / (hz || 60);
@@ -92,7 +104,7 @@ const holds: Record<Said["holds"], string> = {
 export function costLines(said: Said) {
   return {
     list: said.costs.map((c) => `${parts[c.part]} · ${Math.max(0, c.ms).toFixed(1)} ms · ${Math.max(0, Math.round(c.percent))}%`),
-    ends: [holds[said.holds], ...(said.uneven ? [UNEVEN] : []), ...(said.by === "frame" ? ["This browser doesn't tell graphics time, so this is the time from one picture to the next. A screen's own rate can hide small costs."] : [])],
+    ends: [holds[said.holds], ...(said.uneven ? [UNEVEN] : []), ...(said.speed ? ["The headset's speed may have changed during the run."] : []), ...(said.by === "frame" ? ["This browser doesn't tell graphics time, so this is the time from one picture to the next. A screen's own rate can hide small costs."] : [])],
   };
 }
 

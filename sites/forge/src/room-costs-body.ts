@@ -11,7 +11,7 @@ import type { CostTurn } from "./room-costs-plan.js";
 export type RunHead = {
   /** Fresh at every start, never kept for another run. */ run: string; planned: number;
   map: "guard" | "cabin" | "lantern"; /** Whether the room was as it opens. */ whole: boolean; lamps: LampLight;
-  picture: Drawn; overlap: boolean | null; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null;
+  picture: Drawn; overlap: boolean | null; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; /** Whose word the rate is: the headset's, or what our own browser asks it for. */ hzSource?: "session" | "declared";
 };
 export const freshHex = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -35,7 +35,7 @@ export function roomCosts(head: RunHead, first: number, turns: readonly CostTurn
     nonce: freshHex(), ran: head.ran,
     // Each turn has its own graphics time and clock.
     load: null as Load | null,
-    session: head.session, build, map: head.map, hz, refreshSource: hz === null ? null : ("session" as const),
+    session: head.session, build, map: head.map, hz, refreshSource: hz === null ? null : head.hzSource ?? ("session" as const),
     run: head.run, first, planned: head.planned, room: head.whole ? ("whole" as const) : ("changed" as const), lamps: head.lamps,
     picture: [p.width, p.height, p.samples, p.route, p.resolve ?? null, head.overlap] as const,
     // Only BitBrowser reads a headset's graphics chip.
