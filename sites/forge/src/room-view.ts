@@ -1,5 +1,6 @@
 // From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
 // or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
+import { pageAddress } from "./address.js";
 import * as T from "three";
 import { viewCentre } from "./editor-eye.js";
 import { envelope } from "./voxel/storeys.js";
@@ -190,7 +191,7 @@ const shape = (o: T.Mesh) => o instanceof ViewInstances ? o.instanceMatrix.versi
 const sky = /^forge-(daylight|skybox)$/, sea = /^forge-(water|ocean|sea)$/;
 
 /** Ours alone: `outside=all` in the address draws everything again. Where something is missing from a picture, one look with it tells whether this is why. */
-export const drawsAll = (search = typeof location === "undefined" ? "" : location.search) => new URLSearchParams(search).get("outside") === "all";
+export const drawsAll = (search = pageAddress()?.search ?? "") => new URLSearchParams(search).get("outside") === "all";
 
 export class RoomView {
   /** Off: everything is sent as before. */
