@@ -41,6 +41,7 @@ import { hudTools } from "./hud-tools.js";
 import { skinTools } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
+import { chosenModel, editChosen } from "./model-choice.js";
 import type { Asset } from "./studio-assets.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -48,6 +49,7 @@ import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
 import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
+import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
 import { studioKeys } from "./studio-keys.js";
 import { library, restyle } from "./kits.js";
@@ -112,6 +114,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="studio" ? "Select a part to edit. Save on this device or to your private BitLogin draft." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
+      f.panel==="entities" && f.cast?.active ? f.cast.hint :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
       f.panel==="nature" ? "Draw around a pond or drag a river downhill. A steep drop makes a waterfall. Grow or shrink plants with a stroke." :
       f.panel === "hud" ? "Preview values are local. Explore on foot to play." :
@@ -154,8 +157,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   for(const tool of transformTools)actions.push({id:"fg-grip-"+tool,section:"forge",icon:tool==="move"?"pin":tool==="scale"?"size":"repeat",label:toolNames[tool],
     hidden:()=>!f.inXR||f.playing||!gripsFor(gripsNow(f)??"",tool),on:()=>f.gripTool===tool,act:()=>f.setTransformTool(tool)});
   // At a desk the button stands where the widgets' toolbar is.
-  actions.push({ id: "fg-model-edit", section: "forge", icon: "raise", tone: "primary", label: () => "Edit copy · " + (f.chosenModel.name ?? ""),
-    hidden: () => !f.inXR || !f.chosenModel.asset, act: () => void f.chosenModel.edit() });
+  actions.push({ id: "fg-model-edit", section: "forge", icon: "raise", tone: "primary", label: () => "Edit copy · " + (chosenModel(f)?.name ?? ""),
+    hidden: () => !f.inXR || f.playing || !chosenModel(f), act: () => void editChosen(f) });
   if(storeEnabled) actions.push({
     id:"fg-tab-store", section:"forge", label:"Store", icon:"bag",
     async act(){
@@ -192,7 +195,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   actions.push(
     { id: "fg-tab-team", section: "forge", label: "Co-op", icon: "room", on: () => f.panel === "team",
       act() { f.setMode("off"); f.panel = "team"; } },
-    { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => f.setMode("off") },
+    { id: "fg-release", section: "forge", icon: "close", label: "Put tool away", hidden: () => !f.editing && !f.view.landing, act: () => { if (!f.putAway()) f.setMode("off"); } },
     { id: "fg-explore", section: "forge", icon: "step", label: () => f.exploring ? "Edit world" : "Explore on foot", act: () => f.explore(!f.exploring) },
   );
   let section = "build";
@@ -351,15 +354,20 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Wall selection is editor state only. Every structural edit goes through
   // the same validation and undo boundary as a drag on the brush.
   const target=()=>b.wallTarget?.index===b.pick?.index?b.wallTarget:undefined;
-  const wall=():Host=>{
+  /** The wall that was pressed or taken from the list. */
+  const namedWall=():Host|undefined=>{
     const p=b.selectedBlock, w=target()?.wall;
-    if(!p)return "+Z";
+    if(!p)return;
     const hit=b.materialTarget?.on;
-    return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:front(p);
+    return w!==undefined&&hosts(p).includes(w)?w:hit!==undefined&&hit!=="floor"&&hit!=="ceiling"&&hosts(p).includes(hit)?hit:undefined;
   };
+  const wall=():Host=>namedWall()??(b.selectedBlock?front(b.selectedBlock):"+Z");
+  /** The entrance's wall only stands in for a list to begin with. In Build nothing is changed on it unless it was chosen. */
+  const noneNamed=()=>buildEnabled&&(!!b.penFace?.selected||namedWall()===undefined);
+  const onNamed=(act:()=>void|Promise<void>)=>noneNamed()?f.refuse("Press a wall of this room first."):act();
   if(buildEnabled)buildChoices(f,add,change,wall);
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
-  const cut=()=>chosenCut(cuts(),target()?.cut);
+  const cut=()=>noneNamed()?undefined:chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
     const hasOpening=b.selectedBlock?.openings?.some(o=>o.wall===w);
     b.wallTarget={index:b.pick!.index,wall:w,cut:buildEnabled&&!hasOpening?-1:which};
@@ -415,11 +423,11 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         ...new Set(p?.placed?.filter(q=>q.on===wall()).map(q=>placedNames[q.kind]))];
       return "Remove this wall"+(pieces?.length?" · Affects "+pieces.join(", "):"");
     },
-    act:async()=>{
+    act:()=>onNamed(async()=>{
       const w=wall();
       await change(s=>deleteWall(s,b.pick!.index,w));
       if(room())focusWall(w);
-    }});
+    })});
   add({id:"fg-room-wall-restore",icon:"room",hidden:()=>wallHidden()||!gone(),label:"Put a plain wall back",
     act:async()=>{
       const w=wall();
@@ -460,24 +468,24 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       if(room())focusWall(w);
     }});
   const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));
-  skinTools(f,{add:skinAdd??add,change,environment,wall,hidden:wallHidden,refresh:()=>c.add()});
+  const hasSurface=skinTools(f,{add:skinAdd??add,change,environment,wall,named:namedWall,hidden:wallHidden,refresh:()=>c.add()});
   let wingDepth=4000,bayWidth=3000,bayDepth=1200;
   const wingHidden=()=>noWall()||!!b.selectedBlock?.sketch;
   environment.slider("fg-room-wall-depth","New room depth",wingHidden,()=>wingDepth,async n=>{wingDepth=n;c.add();},20000,3000,metres);
   add({id:"fg-room-wall-extend",icon:"room",hidden:wingHidden,label:"Add a room here",
-    act:()=>change(s=>{
+    act:()=>onNamed(()=>change(s=>{
       const w=wall();
       if(typeof w==="string")extendRoom(s,b.pick!.index,w,wingDepth);
-    })});
+    }))});
   const bayHidden=()=>noWall()||!canClip(b.selectedBlock,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
   environment.slider("fg-room-wall-span","Bay width",bayHidden,()=>bayWidth,async n=>{bayWidth=n;c.add();},12000,1500,metres);
   environment.slider("fg-room-wall-pull","Bay depth",bayHidden,()=>bayDepth,async n=>{bayDepth=n;c.add();},6000,500,metres);
   for(const [id,label,sign] of [["bay","Project bay",1],["recess","Inset bay",-1]] as const)
-    add({id:"fg-room-wall-"+id,icon:"size",hidden:bayHidden,label,act:async()=>{
+    add({id:"fg-room-wall-"+id,icon:"size",hidden:bayHidden,label,act:()=>onNamed(async()=>{
       const i=hosts(b.selectedBlock!).indexOf(wall()),prev=b.selectedBlock!;
       await change(s=>{s.blocks[b.pick!.index]=bay(prev,i,bayWidth,sign*bayDepth);});
       if(room()&&hosts(b.selectedBlock!).length===hosts(prev).length+4)focusWall(i+2);
-    }});
+    })});
   const neighbour = (side: number) => {
     if (!room() || b.selectedBlock?.sketch) return;
     const index = b.pick!.index;
@@ -1200,6 +1208,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
 
   transform(true);
   section = "entities";
+  f.cast?.actions(add);
   zoneTools(f,c,add,change);
   effectTools(f,c,add,change);
   if (particleEditor.open) {
@@ -1401,6 +1410,13 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     const hidden=action.hidden;
     action.hidden=()=>!plantMenu.visible(action.id)||!!hidden?.();
   }
+  if(libraryEnabled) actions.push({id:"fg-tab-library",section:"forge",label:"Library",icon:"bag",async act(){
+    try {
+      const {Library}=await import("./library-panel.js");
+      if(!f.library){ f.library=new Library(f,kit,actions,hasSurface,plantMenu,f.visitLibraryExamples); c.add(...f.library.actions()); }
+      f.library.open();
+    } catch { f.warning("Couldn’t open the Library. Try again."); }
+  }});
   const rows = [...actions, ...basics];
   rows.push(deleteRow(f, rows, change, (words) => c.say(words)));
   // Each slider's two step arrows: drawn by the desk sheet itself, and as companion rows on the wrist.

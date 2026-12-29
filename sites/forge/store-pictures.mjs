@@ -8,7 +8,8 @@ import * as T from "three";
 
 const { furnitureModels } = await tsImport("./src/furniture-models.ts",import.meta.url);
 const { Parts } = await tsImport("./src/studio-mesh.ts",import.meta.url);
-const { describe } = await tsImport("./src/store-shelf.ts",import.meta.url);
+const { describe, shelf } = await tsImport("./src/store-shelf.ts",import.meta.url);
+const { pieces } = await tsImport("./src/library-models.ts",import.meta.url);
 const { feet } = await tsImport("./src/studio-contact.ts",import.meta.url);
 const angles = {
   signpost:[-17,11], streetlamp:[23,12], stall:[-29,14], ladder:[-35,17], woodpile:[20,12],
@@ -176,4 +177,21 @@ export function shelfPictures(out) {
     } finally { parts.dispose(); }
   }
   return index;
+}
+
+/** The Library's own pictures, and with `furniture` the forty pieces beside theirs. Returns those forty, for the page to know. */
+export function libraryShelf(out,furniture) {
+  const folder=join(out,"shelf");
+  mkdirSync(folder,{recursive:true});
+  const shot=(name,model)=>{
+    const parts=new Parts();
+    try { parts.draw(model); writeFileSync(join(folder,name+".png"),render(parts,name)); } finally { parts.dispose(); }
+  };
+  for(const p of pieces())shot("own-"+p.id,p.load());
+  return furniture ? shelf().map(({id,hash,title,tags,load})=>{
+    const model=load();
+    shot(id,model);
+    writeFileSync(join(folder,id+".json"),JSON.stringify(model));
+    return {id,hash,title,tags};
+  }) : [];
 }

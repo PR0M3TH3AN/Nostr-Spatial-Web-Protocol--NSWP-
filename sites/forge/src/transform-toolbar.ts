@@ -1,5 +1,6 @@
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { gripsFor, transformTools, type Operation, type Subject, type TransformTool } from "./transform-handles.js";
+import { chosenModel, editChosen } from "./model-choice.js";
 import type { Forge } from "./forge.js";
 
 // The owner, 27 December 2026: no menu buttons that step a move, a turn or a size. Widgets in the scene, chosen on a small toolbar
@@ -60,25 +61,22 @@ export function transformToolbar(f: Forge) {
     box.append(el);
     return el;
   });
-  // A model of the world has no widgets here. It has its way to the Studio, in the same place.
+  // A model of the world has its way to the Studio beside them.
   const edit = document.createElement("button");
   edit.type = "button";
   edit.dataset.grip = "edit";
   edit.textContent = "Edit copy";
   edit.hidden = true;
-  edit.onclick = () => { edit.blur(); f.chosenModel.edit(); };
+  edit.onclick = () => { edit.blur(); if (!f.transitioning) editChosen(f); };
   box.append(edit);
   return {
     box,
     update(shown: boolean) {
-      const model = shown ? f.chosenModel?.name : undefined, axes = shown && !model ? gripsNow(f) : undefined, none = !axes && !model;
-      if (box.hidden !== none) box.hidden = none;
-      if (edit.hidden !== !model) {
-        edit.hidden = !model;
-        for (const el of buttons) el.hidden = !!model;
-        box.setAttribute("aria-label", model ? "The chosen model" : "Move, scale or rotate");
-      }
-      if (model) edit.title = "Edit a copy of " + model + " in the Studio (double-click)";
+      const axes = shown ? gripsNow(f) : undefined, model = axes && chosenModel(f)?.name;
+      if (box.hidden !== !axes) box.hidden = !axes;
+      if (edit.hidden !== !model) edit.hidden = !model;
+      const title = model ? "Edit a copy of " + model + " in the Studio (double-click)" : "";
+      if (edit.title !== title) edit.title = title;
       if (!axes) return;
       // With a drawing tool in hand none is pressed: the next drag still draws.
       const on = f.handles.source ? f.handles.usable : undefined;

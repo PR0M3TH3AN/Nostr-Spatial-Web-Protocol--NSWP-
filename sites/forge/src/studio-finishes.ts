@@ -3,7 +3,7 @@ import { starterMaterials } from "./finish-presets.js";
 import { roomLooks } from "./room-looks.js";
 import { textures, type FinishLayer, type Noise } from "./environment.js";
 import type { Part } from "./studio-model.js";
-import { furniture } from "./studio-limits.js";
+import { readFurniture as furniture } from "./studio-limits.js";
 
 const layered = ["Plaster", "Steel", "Concrete", "Rust", "Brick", "Painted steel"] as const;
 type Building = (typeof layered)[number];
