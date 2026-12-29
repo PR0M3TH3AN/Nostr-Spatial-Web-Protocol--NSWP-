@@ -4024,7 +4024,7 @@ export class Forge {
     return null;
   }
   /** What the eye meets on a ray through the room: ground, building, path or rock, whichever tool is out. In the map's own metres. */
-  private seen(origin: THREE.Vector3, dir: THREE.Vector3, water = true): THREE.Vector3 | null {
+  private sight(origin: THREE.Vector3, dir: THREE.Vector3, water = true): THREE.Vector3 | null {
     const r = this.recipe(), o = this.group.worldToLocal(origin.clone()), d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
     const ray = new THREE.Ray(o.clone(), d), box = this.inputBox;
     let ground: THREE.Vector3 | null = null;
@@ -4096,7 +4096,7 @@ export class Forge {
       if (long < 1e-5) return true;
       const pose = this.view.keep();
       back();
-      const met = this.seen(eye, way.clone().transformDirection(this.group.matrixWorld));
+      const met = this.sight(eye, way.clone().transformDirection(this.group.matrixWorld));
       if (!met || met.distanceTo(from) * this.group.scale.x > long * this.group.scale.x + near * .6) { pose(); return true; }
     }
     back();
@@ -4134,7 +4134,7 @@ export class Forge {
     this.syncHandles();
     const s = this.handles.source, was = this.view.grain;
     if (!s || (this.looked && this.looked.grain === was && this.looked.at.equals(s.center))) { this.looked = undefined; return false; }
-    if (!this.frameClear(s.center.clone().setY(s.center.y + (s.rise ?? 0)), s.extent.length())) { this.looked = undefined; return false; }
+    if (!this.frameClear(s.center.clone().setY(s.center.y + (s.rise ?? 0)), s.extent, s.yaw)) { this.looked = undefined; return false; }
     this.looked = { at: s.center.clone(), grain: this.view.grain };
     this.zoomed(was);
     this.keepNear();
@@ -4143,11 +4143,11 @@ export class Forge {
   }
 
   /**
-   * Looks at a thing of this size from where it can be seen: as the map is tipped now, else from higher up, else from nearer by. The
+   * Looks at a thing, given by its box, from where it can be seen: as the map is tipped now, else from higher up, else from nearer by. The
    * eye never ends in the ground or a wall. Where nothing gives a free sight of it, at least the eye is free.
    */
-  private frameClear(at: THREE.Vector3, size: number) {
-    const camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), back = this.view.keep(), own = this.view.frames;
+  private frameClear(at: THREE.Vector3, extent: THREE.Vector3, yaw: number) {
+    const size = extent.length(), up = new THREE.Vector3(0, 1, 0), camera = this.camera!, eye = camera.getWorldPosition(new THREE.Vector3()), back = this.view.keep(), own = this.view.frames;
     let hidden: (() => void) | undefined;
     for (const part of [1, .6, .35]) for (const pitch of [own, 1.2, .8, .5, .25, 0]) {
       if (pitch !== own && pitch >= Math.min(own, 1.3)) continue;
@@ -4155,8 +4155,10 @@ export class Forge {
       this.view.frame(camera, at, Math.max(.3, size), pitch, part);
       const from = this.group.worldToLocal(eye.clone()), way = at.clone().sub(from);
       if (this.buried(from, .1)) continue;
-      const met = this.seen(eye, way.clone().transformDirection(this.group.matrixWorld), false);
-      if (!met || met.distanceTo(from) > way.length() - size / 2 - .1) return true;
+      const met = this.sight(eye, way.clone().transformDirection(this.group.matrixWorld), false);
+      // How far its own surface lies before its middle on this line. What is met sooner stands in front of it.
+      const line = way.clone().normalize().applyAxisAngle(up, -yaw), deep = Math.min(...(["x", "y", "z"] as const).map(k => extent[k] / 2 / Math.max(1e-6, Math.abs(line[k]))));
+      if (!met || met.distanceTo(from) > way.length() - deep - .1) return true;
       hidden ??= this.view.keep();
     }
     back();
@@ -4424,7 +4426,7 @@ export class Forge {
   tiltView(){
     if(!this.view.active||!this.camera||this.renderer?.xr.isPresenting)return;
     // Round what is in the middle of the picture: from close by, a point further on would lie in the ground.
-    const eye=this.camera.getWorldPosition(new THREE.Vector3()),ahead=this.camera.getWorldDirection(new THREE.Vector3()),hit=this.seen(eye,ahead);
+    const eye=this.camera.getWorldPosition(new THREE.Vector3()),ahead=this.camera.getWorldDirection(new THREE.Vector3()),hit=this.sight(eye,ahead);
     const at=hit?this.group.localToWorld(hit):ahead.multiplyScalar(2).add(eye),tip=this.view.inclination>.5?-1.4:.9;
     this.nearest=at.distanceTo(eye)/this.group.scale.x;
     this.stepView(part=>this.view.orbit(at,0,tip*part));
@@ -4737,7 +4739,7 @@ export class Forge {
     addEventListener("blur", () => { spacePan = false; });
     const pivot=new THREE.Vector3();
     const anchor=(e:Pick<MouseEvent,"clientX"|"clientY">)=>{
-      const {origin,direction}=cast(e),at=this.seen(origin,direction);
+      const {origin,direction}=cast(e),at=this.sight(origin,direction);
       this.nearest=at?at.distanceTo(this.group.worldToLocal(origin.clone())):Infinity;
       return at?this.group.localToWorld(at):plane(new THREE.Vector2(e.clientX,e.clientY));
     };

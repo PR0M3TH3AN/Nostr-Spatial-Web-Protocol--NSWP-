@@ -411,7 +411,8 @@ it("pins the grabbed midpoint through scale, yaw, single-hand release and clampi
   expect(model.localToWorld(anchor.clone()).distanceTo(a.clone().lerp(b, 0.5))).toBeLessThan(0.00001);
   b.z = 100;
   view.grab(a, b);
-  expect(model.scale.x).toBe(0.4);
+  // Hands can bring the world up to its full size, and no further.
+  expect(model.scale.x).toBe(1);
   const p = model.position.clone();
   view.grab(a, null);
   expect(model.position).toEqual(p);

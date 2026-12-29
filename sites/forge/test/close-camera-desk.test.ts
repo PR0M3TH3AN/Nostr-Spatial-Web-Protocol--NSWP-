@@ -61,7 +61,7 @@ it("two fingers on a touchpad zoom the map and never the page: as far as they sp
   // On foot, and over anything but the map, it stays the browser's.
   const {send,view,f}=desk();
   expect(send("wheel",{deltaY:-5,ctrlKey:true,target:{}}).defaultPrevented).toBe(false);
-  view.active=false;f.editing=true;f.mode="add";
+  view.active=false;f.mode="add";
   expect(send("wheel",{deltaY:-5,ctrlKey:true}).defaultPrevented).toBe(false);
 });
 
