@@ -992,7 +992,7 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
       debt -= chrStep;
     }
     const i = indexOf(selected);
-    if(visible && forge?.blockout.water.ripples)for(const [index,actor] of company.actors.entries()){
+    if(visible && forge?.blockout.water?.ripples)for(const [index,actor] of company.actors.entries()){
       if(company.members[index].preview)continue;
       const {x,y,z}=actor.root;
       forge.blockout.water.ripples.body(actor,x,y,z,.3,1.5,32);
