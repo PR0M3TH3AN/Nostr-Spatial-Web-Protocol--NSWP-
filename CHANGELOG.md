@@ -7,7 +7,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge: "Compare softer edges" in the guard quarters** (`sites/forge/src/softer-edges.ts`, `softer-edges-plan.ts`, `drawn-by.ts`). The room as it opens is measured from one place with BitBrowser's softer edges off, medium,
   strong and back, about two minutes. The seconds after each change don't count. Each step says what the browser asked of the driver, what the driver holds, how many samples and how they are smoothed, and
   one that wasn't drawn as asked claims no saving. However it ends (stop, headset off, VR left, page closed), the visitor's own strength is asked for again. The row is there only where the browser has
-  `nswp.testSofterEdges`. The result stays on the device. `trials/forge-softer-edges.mjs` plays it with a stand-in browser.
+  `nswp.testSofterEdges`. The result stays on the device; only a build made with `--softer-sent` sends one report of a run to BitPulse, and says so before the start. `trials/forge-softer-edges.mjs` plays it with a stand-in browser.
 - **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
   lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
   or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. "What this room costs" ends its list with which of the two this device does. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.

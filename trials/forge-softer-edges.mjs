@@ -1,7 +1,7 @@
 // "Compare softer edges" in the guard quarters, in a made-up headset with a stand-in for BitBrowser's nswp (its docs/gpu-time.md) that
 // answers one reading at a time and stands still at each new strength, as the real one does. Every strength is shown, the visitor's own
-// comes back after a whole run, a stop, a left headset and the end of VR, the room is as it was, and nothing is sent. Without the
-// function there is no row. Under 150 seconds. node trials/forge-softer-edges.mjs <quest-tour build> <pictures> [whole|breaks]
+// comes back after a whole run, a stop, a left headset and the end of VR, and the room is as it was. Nothing is sent, or from a build
+// made with --softer-sent one report for each run. Without the function there is no row. Under 150 seconds. node trials/forge-softer-edges.mjs <quest-tour build> <pictures> [whole|breaks]
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -42,7 +42,7 @@ async function open(has) {
     };
   });
   await serveForge(ctx, dist);
-  await ctx.route((url) => url.origin !== origin, (route) => { const r = route.request(); if (r.method() !== "POST") return route.fallback(); sent.push(r.postData()?.slice(0, 200)); return route.fulfill({ status: 204, headers: { "access-control-allow-origin": origin } }); });
+  await ctx.route((url) => url.origin !== origin, (route) => { const r = route.request(); if (r.method() !== "POST") return route.fallback(); sent.push(r.postData() ?? ""); return route.fulfill({ status: 204, headers: { "access-control-allow-origin": origin } }); });
   const page = await ctx.newPage();
   page.setDefaultTimeout(90000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -109,7 +109,12 @@ try {
     await press();
     assert.deepEqual([(await now()).running, (await now()).level], [false, null]);
   }
-  assert.deepEqual(sent, [], "Nothing is sent");
+  // Every run told once, and only by a build that may.
+  const sends = (await rows(page)).some((l) => l.includes("goes to BitPulse")), told = sent.filter((b) => b.includes('"softer-edges"')).map((b) => JSON.parse(b));
+  await page.waitForTimeout(300);
+  assert.equal(sent.length, told.length, "Nothing else is sent");
+  assert.deepEqual(told.map((b) => [b.v, b.synthetic, b.ended, b.steps.length]), sends ? [...(wants("whole") ? [[17, true, "finished", 6]] : []), ...(wants("breaks") ? [[17, true, "stopped", 1], [17, true, "stopped", 2]] : [])] : []);
+  console.log(sends ? `${told.length} reports, the longest ${Math.max(...sent.map((b) => b.length))} bytes` : "nothing sent");
   assert.deepEqual(errors, []);
   console.log("GREEN");
 } finally { await browser.close(); }

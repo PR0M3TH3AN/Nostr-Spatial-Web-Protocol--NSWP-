@@ -1,17 +1,21 @@
 // "Compare softer edges": the guard quarters as they open, at one place, with BitBrowser's softer edges off, medium, strong and
 // back. Only where the browser lets a page set that for a test (its docs/gpu-time.md). However a run ends, the browser is asked
-// for the visitor's own choice again. The result stands on this device only.
+// for the visitor's own choice again. The result stands on this device, and goes to BitPulse only from a build that sends it.
 import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { turnDrawn } from "./drawn-by.js";
 import type { Forge } from "./forge.js";
 import { soon } from "./headset-load.js";
+import { goesByItself, heldBack, keep, ranAs, send, status, type Result } from "./outbox.js";
 import { CostRun, lasts, type CostEnd, type CostPage, type Pace, type RunPlan, type RunRoom } from "./room-costs.js";
 import type { CostRoom } from "./room-costs-switches.js";
+import { goesWhere, sharing, told } from "./share-tests.js";
+import { sendsSofter, softerEdges, type SofterHead } from "./softer-edges-body.js";
 import { compare, compareLines, doneSays, levels, names, steps, type Step, type StepTurn } from "./softer-edges-plan.js";
-import { askGraphics, timesGraphics } from "./speed-report.js";
+import { askGraphics, drawnNow, rateBefore, timesGraphics } from "./speed-report.js";
 import { clock } from "./standing.js";
+import { sessionOf } from "./test-readout.js";
 
 const KEY = "forge:softer-edges";
 /** Two seconds for the browser's own test picture and the headset to settle. Six turns are about two minutes. */
@@ -52,13 +56,16 @@ function readLast(): Last | undefined {
   } catch { return undefined; }
 }
 const HOW = "Stand still and keep looking at the desk. The edges of your view get softer and sharper again. Your own setting comes back at the end.";
+const EITHER = "The result stands here either way.";
 const REFUSED = "BitBrowser didn't take the setting for the test. Leave VR, come back in and start again.";
 
 export class SofterEdges {
   run?: CostRun<Step>;
   last?: Last;
   private open?: object;
-  constructor(private readonly kit: WorldKit, private readonly forge: Forge, private readonly room: CostRoom, private readonly page: CostPage, private readonly busy: () => boolean, private readonly p: () => Pace = () => softerPace, /** When the tab's other list was measured. The newer one stands first. */ private readonly other: () => number = () => 0) { this.last = readLast(); }
+  /** This run's report, once it has ended in a build that sends it. */
+  private sent?: Result;
+  constructor(private readonly kit: WorldKit, private readonly forge: Forge, private readonly room: CostRoom, private readonly page: CostPage, private readonly busy: () => boolean, private readonly p: () => Pace = () => softerPace, /** When the tab's other list was measured. The newer one stands first. */ private readonly other: () => number = () => 0, private readonly sends = sendsSofter) { this.last = readLast(); }
   get running() { return !!this.run?.running; }
   get takes() { const n = Math.max(1, Math.round(lasts(steps.length, 3, this.p()) / 60_000)); return "about " + n + (n === 1 ? " minute" : " minutes"); }
   /** The page as the costs see it, but each turn asks the browser how it drew this one. */
@@ -78,16 +85,41 @@ export class SofterEdges {
     if (!comparesEdges()) return;
     if (!forge.inXR) { c.say("Go into VR first. Softer edges are only drawn there."); return; }
     if (!forge.ready || forge.transitioning || forge.sceneFrame || forge.benchmarkFrame || !forge.group.visible || this.busy()) { c.say("Wait until the room is open, and stop any other test first."); return; }
-    const run: CostRun<Step> = (this.run = new CostRun<Step>(new EdgesRoom(this.room, () => run.stop(REFUSED), () => this.open), this.asked(), steps, () => c.add(), this.p(), plan));
+    // What the room is, before anything is switched for the test.
+    const head = this.sends ? this.head() : undefined, sends = !!head && goesByItself();
+    if (sends) told.now();
+    let refused = false;
+    this.sent = undefined;
+    const run: CostRun<Step> = (this.run = new CostRun<Step>(new EdgesRoom(this.room, () => { refused = true; run.stop(REFUSED); }, () => this.open), this.asked(), steps, () => c.add(), this.p(), plan));
     const picture = this.page.picture(), left = () => run.stop("The page was left."), timer = setInterval(() => run.watch(), 500);
     addEventListener("pagehide", left);
-    const done = run.done.then((end) => { clearInterval(timer); removeEventListener("pagehide", left); this.end(end, picture); return end; });
-    c.say("Comparing softer edges, " + this.takes + ". " + HOW);
+    const done = run.done.then((end) => { clearInterval(timer); removeEventListener("pagehide", left); this.end(end, picture); if (head) this.report(head, end, refused); return end; });
+    c.say("Comparing softer edges, " + this.takes + ". " + HOW + (sends ? " The result goes to BitPulse." : ""));
     try { void run.start(); } catch (e) { run.stop("It couldn't begin."); throw e; }
     c.add();
     return done;
   }
   stop() { this.run?.stop(); }
+  private head(): SofterHead | undefined {
+    const { room } = this, xr = this.kit.editorXR?.(), session = sessionOf(true);
+    return session === "xr" || session === "xr-emulated" ? { map: room.map, whole: room.whole(), changed: room.changed?.() ?? [], lamps: room.lamps(), picture: drawnNow(xr), ran: ranAs(session), session, ...rateBefore(xr, session) } : undefined;
+  }
+  /** A run that was stopped is told too, with the steps it closed. */
+  private report(head: SofterHead, { turns, why }: CostEnd<Step>, refused: boolean) {
+    const body = softerEdges(head, turns, refused ? "refused" : why ? "stopped" : "finished");
+    if (!body) return;
+    const result: Result = (this.sent = { own: true, body, load: null, state: sharing.on ? "unconfirmed" : "off" });
+    keep(result);
+    if (result.state === "unconfirmed") void send(result, () => this.kit.controls.add());
+    this.kit.controls.add();
+  }
+  /** Before the start: where the result goes, or that it doesn't, and why. */
+  private goes() {
+    if (!this.sends) return "The result only stands here.";
+    if (!sharing.on) return "Sharing test results is off, so nothing is sent. " + EITHER;
+    if (heldBack()) return heldBack() + " " + EITHER;
+    return goesWhere + " This one also says how much BitBrowser softened the edges at each step, and which part of the room your headset couldn't make. It never says which setting is yours.";
+  }
   private end({ turns, why }: CostEnd<Step>, picture: string) {
     const c = this.kit.controls;
     // Without one strength to hold against Off it says nothing, and what stood here before stays.
@@ -108,7 +140,8 @@ export class SofterEdges {
   rows(): UiAction[] {
     const none = () => !comparesEdges(), going = () => this.running;
     const row = (id: string, section: string): UiAction[] => [
-      { id: "fg-softer-how" + id, section, kind: "line", label: HOW + " The result only stands here.", hidden: () => none() || going() || this.busy(), act() {} },
+      { id: "fg-softer-how" + id, section, kind: "line", label: () => HOW + (this.sends ? "" : " " + this.goes()), hidden: () => none() || going() || this.busy(), act() {} },
+      ...(this.sends ? [{ id: "fg-softer-goes" + id, section, kind: "line", label: () => this.goes(), hidden: () => none() || going() || this.busy(), act() {} } satisfies UiAction] : []),
       { id: "fg-softer" + id, section, label: () => (going() ? `Stop comparing · ${names[this.run!.order[this.run!.at] ?? "off"]} · ${Math.min(steps.length, this.run!.at + 1)} of ${steps.length}` : "Compare softer edges · " + this.takes),
         hidden: () => none() || (this.busy() && !going()), act: () => { if (going()) this.stop(); else void this.start(); } },
     ];
@@ -118,7 +151,8 @@ export class SofterEdges {
   /** The result once more, for the head of the tab: whoever just stood still for it shouldn't have to look for it. */
   first() { return this.result("first", () => this.newer); }
   private result(id: string, here: () => boolean) {
-    return Array.from({ length: 9 }, (_, i): UiAction => ({ id: `fg-softer-${id}-${i}`, section: SHOWS, kind: "line", label: () => this.lines[i] ?? "", hidden: () => this.running || !here() || !this.lines[i], act() {} }));
+    const all = () => [...this.lines, ...(this.sent ? [status(this.sent)] : [])];
+    return Array.from({ length: 10 }, (_, i): UiAction => ({ id: `fg-softer-${id}-${i}`, section: SHOWS, kind: "line", label: () => all()[i] ?? "", hidden: () => this.running || !here() || !all()[i], act() {} }));
   }
 }
 /** The tab of "What this room costs": both speak of the same room. */

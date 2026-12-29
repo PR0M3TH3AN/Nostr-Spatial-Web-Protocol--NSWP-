@@ -4,10 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { turnDrawn } from "../src/drawn-by.js";
 import type { CostPage } from "../src/room-costs.js";
 import { compare, compareLines, doneSays, steps, took, type Step, type StepTurn } from "../src/softer-edges-plan.js";
+import { kept } from "../src/outbox.js";
+import { goesWhere, sharing } from "../src/share-tests.js";
+import { softerEdges, type SofterHead } from "../src/softer-edges-body.js";
 import { comparesEdges, SofterEdges, softerPace } from "../src/softer-edges.js";
 import { lasts } from "../src/room-costs.js";
 
 vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), runningBuild: () => "b".repeat(32) }));
+vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
 const stored = new Map<string, string>(), post = vi.fn();
 const answer = (level: number | null, more: object = {}) => ({ seconds: 15, gpuMs: 2600 - 200 * (level ?? 0), gpuMHz: 545, samples: 4, resolve: "inPlace", foveation: level, foveationDriver: level || null, foveationTest: level ? 90 - 20 * level : null, pointTest: level ? 150 : null, interrupted: 0, stale: 3, ...more });
@@ -31,14 +35,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function stage(b?: ReturnType<typeof browser>, busy = false) {
+function stage(b?: ReturnType<typeof browser>, busy = false, sends = false) {
   const state = { xr: true, seen: true, interruptions: 0, lent: false, held: false, away: [] as string[], breaks: false }, say = vi.fn(), signal = vi.fn();
   let hear: Parameters<CostPage["listen"]>[0], now = 1000;
   const page: CostPage = {
     inXR: () => state.xr, picture: () => "1680,1760,base", interruptions: () => state.interruptions, seen: () => state.seen, programs: () => 61, listen: (f) => { hear = f; }, hold: (on) => { state.held = on; }, graphics: () => 99, load: () => undefined,
   };
-  const room = { map: "guard", away: (what: string) => { state.away.push(what); }, ready: () => { if (state.breaks) throw Error("broken"); return true; }, inPlace: () => true, lend: (on: boolean) => { state.lent = on; } };
-  const softer = new SofterEdges({ controls: { say, signal, add: vi.fn() } } as never, { ready: true, inXR: true, group: { visible: true } } as never, room as never, page, () => busy), rows = [...softer.first(), ...softer.rows()];
+  const room = { map: "guard", whole: () => false, changed: () => ["damage"], lamps: () => "live", away: (what: string) => { state.away.push(what); }, ready: () => { if (state.breaks) throw Error("broken"); return true; }, inPlace: () => true, lend: (on: boolean) => { state.lent = on; } };
+  const softer = new SofterEdges({ controls: { say, signal, add: vi.fn() }, editorXR: () => ({ getSession: () => ({ renderState: { layers: [{}] } }), getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) } as never, { ready: true, inXR: true, group: { visible: true } } as never, room as never, page, () => busy, undefined, undefined, sends), rows = [...softer.first(), ...softer.rows()];
   /** Pictures until this is so. The browser answers once its seconds have passed. */
   const until = async (so: () => boolean) => {
     const due = new Map<object, number>();
@@ -167,4 +171,88 @@ it("passes on the browser's word field by field, as BitPulse has it, and nothing
   expect(turnDrawn({ foveation: 7, foveationDriver: 1.5, foveationTest: 101, pointTest: 0, samples: 3, resolve: "x" })).toEqual({ drawing: { foveation: null, foveationDriver: null, foveationTest: null, pointTest: null }, samples: null, resolve: null, interrupted: null, stale: null });
   expect(turnDrawn({ foveation: "refused" })!.drawing.foveation).toBe("refused");
   expect(turnDrawn(null)).toBeNull();
+});
+
+const ran = { browser: "bitbrowser", device: "quest_3s" } as unknown as SofterHead["ran"];
+const head = (more: object = {}): SofterHead => ({ map: "guard", whole: true, changed: [], lamps: "live", picture: { width: 1680, height: 1760, samples: null, route: "projection", backend: null }, ran, session: "xr", hz: 72, hzSource: "declared", ...more }) as SofterHead;
+const six = () => steps.map((name) => ({ ...turn(name, 25, { off: 0, medium: 2, strong: 3 }[name]), drawn: turnDrawn(answer({ off: 0, medium: 2, strong: 3 }[name])) }));
+
+it("makes one report of exactly BitPulse's fields, in the fixed order of steps", () => {
+  const b = softerEdges(head(), six(), "finished")!;
+  expect(Object.keys(b)).toEqual("v project test synthetic nonce ran load session build map hz refreshSource room changed lamps picture ended steps".split(" "));
+  expect([b.v, b.test, b.synthetic, b.load, b.hz, b.refreshSource, b.room, b.changed, b.ended]).toEqual([17, "softer-edges", false, null, 72, "declared", "whole", [], "finished"]);
+  // Samples and smoothing from the first step that said them.
+  expect(b.picture).toEqual([1680, 1760, 4, "projection", "inPlace", null]);
+  expect(b.steps.map((t) => t.step)).toEqual(["off", "medium", "strong", "strong", "medium", "off"]);
+  expect(b.steps[1]).toEqual({ step: "medium", counted: [612, 1700, 4000, 2500, 545, 15, 600, 400, 1e6, 61, 0], drawing: { foveation: 2, foveationDriver: 2, foveationTest: 50, pointTest: 150 }, samples: 4, resolve: "inPlace", stale: 3 });
+  expect(JSON.stringify(b).length).toBeLessThan(3072);
+  expect(softerEdges(head({ whole: false, changed: ["damage"] }), six(), "finished")).toMatchObject({ room: "changed", changed: ["damage"] });
+  // The browser said nothing in one step: that is null, not a guess.
+  const mute = six(); mute[0] = { ...mute[0]!, drawn: null, gpuMs: null, MHz: null };
+  expect(softerEdges(head(), mute, "finished")!.steps[0]).toEqual({ step: "off", counted: [612, 1700, 4000, null, null, 0, 600, 400, 1e6, 61, null], drawing: null, samples: null, resolve: null, stale: null });
+});
+
+it("makes none that BitPulse couldn't take", () => {
+  const all = six();
+  expect(softerEdges(head(), all.slice(0, 2), "stopped")!.steps).toHaveLength(2);
+  expect(softerEdges(head(), [], "refused")!.steps).toEqual([]);
+  for (const [h, turns, ended, build] of [
+    [head(), all, "stopped"], [head(), all.slice(0, 5), "finished"], [head(), all.slice(1, 3), "stopped"], [head(), [{ ...all[0]!, seconds: 21 }], "stopped"], [head(), all, "finished", "x"],
+    [head({ ran: { ...ran, browser: "quest" } }), all, "finished"], [head({ session: "xr-emulated" }), all, "finished"], [head({ map: "cabin" }), all, "finished"],
+  ] as const) expect(softerEdges(h, turns as StepTurn[], ended, build ?? "b".repeat(32))).toBeUndefined();
+});
+
+it("marks a trial in a made-up headset, whose browser says what it is", () => {
+  vi.stubGlobal("__xr", {});
+  const b = softerEdges(head({ ran: { ...ran, browser: "chrome", device: "desktop" }, session: "xr-emulated" }), six(), "finished")!;
+  expect([b.synthetic, b.session, b.steps[0]!.counted[3]]).toEqual([true, "xr-emulated", null]);
+});
+
+/** A page that may send, in our own browser on a headset. */
+function mayPost() {
+  const top = {};
+  for (const [name, what] of Object.entries({ window: Object.assign(top, { top }), location: new URL("https://forge.bitblocks.network/?tour=guard"), navigator: { userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 BitBrowser/1.5-2026-12-28 Safari/537.36" } })) vi.stubGlobal(name, what);
+  post.mockImplementation(async () => ({ status: 204 }));
+  sharing.on = true;
+}
+const bodies = () => post.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+const settled = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r)); };
+
+it("sends one report at the end of a run, says so before, and says when BitPulse has it", async () => {
+  mayPost();
+  const b = browser(), s = stage(b, false, true);
+  expect(s.shown().filter((l) => l.startsWith(goesWhere))).toHaveLength(2);
+  expect(s.shown().join()).not.toContain("only stands here");
+  const end = s.softer.start()!;
+  expect(s.say).toHaveBeenCalledWith(expect.stringContaining("The result goes to BitPulse."));
+  await s.until(() => !s.softer.running); await end; await settled();
+  expect(bodies()).toHaveLength(1);
+  expect(bodies()[0]).toMatchObject({ v: 17, ended: "finished", changed: ["damage"], room: "changed" });
+  expect(bodies()[0].steps).toHaveLength(6);
+  expect(s.shown().join()).toContain("BitPulse has it");
+});
+
+it("tells a refusal from a stop, and leaves out the sentence and the visitor's own setting", async () => {
+  mayPost();
+  let n = 0;
+  const b = browser({ takes: (level) => level === null || ++n < 6 }), s = stage(b, false, true), end = s.softer.start()!;
+  await s.until(() => !s.softer.running); await end; await settled();
+  const c = browser(), t = stage(c, false, true), stop = t.softer.start()!;
+  await t.until(() => t.softer.run!.at === 1); t.softer.stop(); await stop; await settled();
+  expect(bodies().map((x) => [x.ended, x.steps.length])).toEqual([["refused", 2], ["stopped", 1]]);
+  expect(JSON.stringify(bodies())).not.toMatch(/setting|why|own/i);
+});
+
+it("sends nothing from a build that may not, nor with sharing off, and says that beforehand", async () => {
+  mayPost();
+  const b = browser(), shut = stage(b), end = shut.softer.start()!;
+  expect(shut.shown().join()).not.toContain("BitPulse");
+  await shut.until(() => !shut.softer.running); await end; await settled();
+  expect([post.mock.calls.length, kept().length]).toEqual([0, 0]);
+  sharing.on = false;
+  const c = browser(), off = stage(c, false, true);
+  expect(off.shown().filter((l) => l.startsWith("Sharing test results is off, so nothing is sent."))).toHaveLength(2);
+  const ended = off.softer.start()!;
+  await off.until(() => !off.softer.running); await ended; await settled();
+  expect([post.mock.calls.length, kept().length]).toEqual([0, 1]);
 });

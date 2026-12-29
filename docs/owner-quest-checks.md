@@ -3178,8 +3178,8 @@ sent and where; press **What this room costs** there, or **Start** once more, to
 at the same refresh rate.
 
 **Softer edges (about two minutes, once the release has it and BitBrowser can test them):** stand in the same place, and in **Travel** press **Compare softer edges · about 2 minutes**.
-Stand still and look at the desk. The edges of the view get softer and sharper again, and your own setting comes back at the end. The menu then opens on the result. It only stays on
-the headset, so a photo of it or its lines are what counts. Without the row, BitBrowser is still an older one.
+Stand still and look at the desk. The edges of the view get softer and sharper again, and your own setting comes back at the end. The menu then opens on the result. The lines
+above the button say where it goes. If it only stays on the headset, a photo of it or its lines are what counts. If it goes to BitPulse, nothing more is needed. Without the row, BitBrowser is still an older one.
 
 **Both effects, if there is time for one more run:** press nothing else first. Stand about two steps back, with the broken wall, the desk and the
 window in view, scroll down and press **Time each effect · about 2 minutes**. Keep still until it says **Done**. The line **All, cheaper** is the evening the room opens with,
