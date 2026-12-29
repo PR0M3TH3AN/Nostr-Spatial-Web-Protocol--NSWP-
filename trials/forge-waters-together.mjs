@@ -142,6 +142,13 @@ try {
   await draw(ring(0, 0, 6));
   await pictures(d, "3-hillside", [0, 0], 30, [-12, 10, 3, -50, -8]);
   check("a pond on a steep hillside is made", (await d.marks()).length === 1, [(await d.marks())[0]?.points[0], await d.refused()]);
+  if (OPEN && !BEFORE) {
+    // Out of it uphill, by the slope behind it.
+    const level = (await d.marks())[0].points[0][2] / 1000;
+    await d.stand(0, 0, 0, -90, 0); await d.run("fg-explore"); await page.waitForTimeout(1200); await ev(() => { document.activeElement?.blur(); window.__nswpTest.face(-90, 0); });
+    await page.keyboard.down("w"); const out = await d.until(async () => await d.feet() > level + 5, 20000); await page.keyboard.up("w");
+    check("one walks out of it up the slope into the hill", out, [level, await d.feet()]);
+  }
 
   await d.load("/mountain.json"); await tool("pond", "outline"); await d.stand(0, 17, 10, 0, -34);
   const before = await d.text(), here = await d.ground(0, 0);
@@ -159,7 +166,7 @@ try {
     await d.stand(-10, 6, 0, -80, 18); await d.pic("12-mountain-lake-from-below"); await bare.evaluate((e) => e.remove());
 
     await d.load("/rivers.json"); await tool("river"); await d.stand(0, 20, 16, 0, -42);
-    await draw(line([9, 5], [-10, 5])); await draw(line([8, -7], [-4, 4.4]));
+    await draw(line([9, 5], [-10, 5])); await tool("river"); await draw(line([8, -7], [-4, 4.4]));
     const two = await d.marks(), end = two.at(-1)?.points.at(-1);
     check("two rivers are drawn, high up", two.length === 2 && two.every((p) => p.kind === "river" && p.points[0][2] > 50000), [await d.refused(), end]);
     // From inside the one to inside the other, every place on the way is under water.
