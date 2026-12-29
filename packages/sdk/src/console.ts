@@ -73,7 +73,8 @@ export interface XrConsole {
   readonly onPage: string;
   /**
    * Opened, it is on the arm that is up, or waits at the wrist for one (`ON_THE_WRIST`). With `"here"` it opens in front of
-   * the eyes where no arm is up: for a trial, or a world that means that. A section that stays on an arm up or down
+   * the eyes where no arm is up: for a trial, or a world that means that. It stays there until it is put away or a wrist is
+   * turned up for it (a bare hand's with its palm: one that points shows its back). A section that stays on an arm up or down
    * (`keepWrist`, as the Forge's tools do) is on the arm either way, `"here"` or not.
    */
   setOpen(open: boolean, where?: "here"): void;
@@ -826,11 +827,15 @@ export function createConsole(
       armVisitor = armsOn && (handsCame || presentFor < ARM_MENU.waitS);
       let nowUp: "left" | "right" | "" = "";
       if (armsOn) {
+        // The menu open in front of the eyes, and a bare hand pointing: it shows its back, as a watch looked at does, and took the
+        // menu to its own wrist, where it can't press it. There a bare hand takes it with its palm turned up, and no other way.
+        const inFrontOfThem = open && mount === "floating";
         const seen: ArmHand[] = tracked.map((g) => {
           const side = g.hand as "left" | "right";
           g.held.getWorldPosition(hand);
           palmOf(g.held, side, palm);
-          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) };
+          const points = inFrontOfThem && !!g.wrist && palm.y <= ARM_UP.up;
+          return { side, at: [hand.x, hand.y, hand.z], palm: [palm.x, palm.y, palm.z], busy: handBusy(side) || points };
         });
         nowUp = palmUpNow(seen, [head.x, head.y, head.z], [facing.x, facing.y, facing.z], arm);
       }

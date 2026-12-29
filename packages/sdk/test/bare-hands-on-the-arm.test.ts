@@ -159,6 +159,41 @@ describe("with bare hands the menu is on the arm", () => {
     expect(r.now().buttons).toEqual(["Menu"]);
   });
 
+  it("the menu in front of the eyes stays there as the controllers are put down and bare hands point: a palm turned up takes it", () => {
+    for (const pointing of ["left", "right"] as const) {
+      const r = room();
+      r.connect(false);
+      r.frames(1);
+      r.con.setOpen(true, "here");
+      r.frames(0.5);
+      expect(r.now()).toMatchObject({ open: true, mount: "floating" });
+      const at = r.con.group.getWorldPosition(new THREE.Vector3());
+      const still = () => r.con.group.getWorldPosition(new THREE.Vector3()).distanceTo(at);
+      // A flat hand pointing ahead, low before the eyes: they see its back, as somebody does who looks at a watch.
+      r.connect(true);
+      r.put(pointing, new THREE.Quaternion());
+      r.frames(2);
+      expect(r.now(), "a hand that points").toMatchObject({ open: true, mount: "floating" });
+      expect(still()).toBeLessThan(1e-6);
+      // Lowered again, out of sight: it is where it was.
+      r.wrists[pointing] = null;
+      r.frames(ARM_MENU.waitS * 2);
+      expect(r.now(), "no hand in sight").toMatchObject({ open: true, mount: "floating" });
+      expect(still()).toBeLessThan(1e-6);
+      r.put(pointing, PALM_UP);
+      r.frames(0.5);
+      expect(r.now(), "a palm turned up").toMatchObject({ open: true, mount: "wrist" });
+    }
+  });
+
+  it("with the menu put away, a bare wrist looked at as a watch brings the arch, as with a controller", () => {
+    const r = room();
+    r.connect(true);
+    r.put("left", new THREE.Quaternion());
+    r.frames(0.5);
+    expect(r.now().buttons).toEqual(["Menu"]);
+  });
+
   it("with no hands at all the arch floats, as before", () => {
     const r = room();
     for (const x of r.grips) x.visible = false;
