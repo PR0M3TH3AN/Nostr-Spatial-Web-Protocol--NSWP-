@@ -170,6 +170,8 @@ async function moveNear(key: string) {
     there.onsuccess = () => {
       met = there.result;
       const s = mine ?? met;
+      // Another page has written into the small store since: neither goes over the other.
+      if (mine && !holds(mine, legacy(key))) return;
       if (!s || (mine && met && met.value !== mine.value && !mine.before?.includes(met.value))) return;
       if (holds(s, legacy(key))) {
         try {
@@ -190,10 +192,12 @@ async function moveNear(key: string) {
   else spill.delete(key);
   return room;
 }
-/** What stands beside the small store for this key, if nobody wrote there since. */
+/** The only copy on this page, where another page has written into the small store since. Each keeps its own. */
+const alone = (key: string, s?: Spilled) => !!s && only.has(s) && !holds(s, legacy(key));
+/** What stands beside the small store for this key, if nobody wrote there since. The only copy stays all the same. */
 function beside(key: string) {
   const s = spill.get(key);
-  if (s && !holds(s, legacy(key))) {
+  if (s && !only.has(s) && !holds(s, legacy(key))) {
     spill.delete(key);
     drop(key, s);
     return;
@@ -213,6 +217,11 @@ export const near = {
   setItem(key: string, value: string) {
     try {
       const s = spill.get(key);
+      if (s && alone(key, s)) {
+        const next = { ...s, value };
+        only.add(next);
+        return void spill.set(key, next);
+      }
       localStorage.setItem(key, value);
       if (s) spill.delete(key), drop(key, s);
     } catch (e) {
@@ -224,9 +233,9 @@ export const near = {
     }
   },
   removeItem(key: string) {
-    const s = spill.get(key);
+    const s = spill.get(key), theirs = alone(key, s);
     if (s) spill.delete(key), drop(key, s);
-    localStorage.removeItem(key);
+    if (!theirs) localStorage.removeItem(key);
   },
   key: (i: number) => (i < localStorage.length ? localStorage.key(i) : extra()[i - localStorage.length] ?? null),
   get length() { return localStorage.length + extra().length; },
