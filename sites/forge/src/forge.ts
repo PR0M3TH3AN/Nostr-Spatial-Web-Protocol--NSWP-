@@ -3093,6 +3093,12 @@ export class Forge {
     }
   }
 
+  private takesBack=false;
+  /** What somebody else did is taken back: one step of the person's own, and what they have chosen stays chosen. */
+  async putBack(value:Studio){
+    this.takesBack=true;
+    try{await this.change(value);}finally{this.takesBack=false;}
+  }
   async change(value: Studio) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
@@ -4280,7 +4286,7 @@ export class Forge {
         this.blockout.oneWater=false;
       }
       const changes=()=>this.blockout.apply(r.studio ?? studio());
-      if(kind==="layout"&&(this.othersWork||this.builds))this.keepsChoice(changes);else changes();
+      if(kind==="layout"&&(this.othersWork||this.builds||this.takesBack))this.keepsChoice(changes);else changes();
       if (kind === "load") this.blockout.wind.reset(r.seed);
       this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
       this.terrainBatches.dirty=true;
@@ -4431,7 +4437,7 @@ export class Forge {
     if(inTurn)await this.betweenPictures();
     const {selected,list}=this.fx;
     this.fx.apply(kind==="load",false,touched);
-    if(kind==="layout"&&(this.othersWork||this.builds))this.fx.selected=again(list,selected,this.fx.list);
+    if(kind==="layout"&&(this.othersWork||this.builds||this.takesBack))this.fx.selected=again(list,selected,this.fx.list);
     this.displays.equipment(this.fx);
     await breathe?.();
     this.stickers.apply(this.blockout,kind!=="layout"||recut);

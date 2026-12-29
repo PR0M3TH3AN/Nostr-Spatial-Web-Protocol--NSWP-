@@ -156,10 +156,10 @@ export class CameIn {
 }
 
 /** Takes it back in the open world, as one step of the person's own: with ground in it, the whole drawing. False: it couldn't. */
-export async function takeOut(f: { world(): Recipe; change(s: Studio): Promise<unknown>; exchange(r: Recipe): Promise<boolean> }, { recipe, done }: { recipe: Recipe; done(): void }, { steps }: Back & { is: "goes" }): Promise<boolean> {
+export async function takeOut(f: { world(): Recipe; putBack(s: Studio): Promise<unknown>; exchange(r: Recipe): Promise<boolean> }, { recipe, done }: { recipe: Recipe; done(): void }, { steps }: Back & { is: "goes" }): Promise<boolean> {
   const before = f.world();
   if (steps.some(([, what]) => what === "stroke")) { if (!(await f.exchange(recipe))) return false; }
-  else await f.change(recipe.studio ?? studio());
+  else await f.putBack(recipe.studio ?? studio());
   if (f.world() === before) return false;
   done();
   return true;

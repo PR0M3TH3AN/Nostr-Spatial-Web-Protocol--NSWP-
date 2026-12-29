@@ -420,7 +420,7 @@ test("one press takes back what another device did: gone everywhere, and not off
   page.f.playing = true;
   expect(said(page).presses).not.toContain("take-back");
   page.f.playing = false;
-  page.f.change = (studio: object) => draw(page, normalize({ ...page.f.recipe(), studio } as never));
+  page.f.putBack = (studio: object) => draw(page, normalize({ ...page.f.recipe(), studio } as never));
   page.f.keeping.press("take-back");
   expect(await page.until(() => lamps(page).length === 0), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
   expect(page.said).toContain("Taken back what your other device did. Undo brings it back.");

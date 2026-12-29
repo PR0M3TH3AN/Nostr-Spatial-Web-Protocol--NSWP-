@@ -1299,3 +1299,14 @@ it.each([["another device", false], ["an agent", false], ["an agent", true]] as 
   }
   claude.leaves();
 }, 30_000);
+it("taking back what another device deleted leaves chosen what the person has chosen", async () => {
+  const it = await pair(), { f, elsewhere, hears, takes, same, all } = it, b = f.blockout;
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(3000), lamp(5000)] });
+  await hears();
+  elsewhere({ studio: { ...f.world().studio!, lights: [lamp(3000), lamp(5000)] } });
+  expect(await takes()).toBeUndefined();
+  b.pick = { light: true, index: 1 };
+  expect(await takesOut(it)).toEqual([1, 0]);
+  expect([f.world().studio!.lights.length, b.selectedLight?.x]).toEqual([3, 5000]);
+  await same(); all();
+}, 30_000);
