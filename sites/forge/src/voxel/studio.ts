@@ -1,3 +1,4 @@
+import { readFit } from "../far-switch.js";
 import {readFloors,levels,type Storeys} from "./storeys.js";
 import {readPlaced,compileDetails,type Placement} from "./placed.js";
 import {readFittings,type Fitting} from "./fittings.js";
@@ -123,6 +124,7 @@ function plants(input:Plant[]|undefined,half:number){
   return out.length?out:undefined;
 }
 export interface Backdrop {
+  fit?: true;
   source: Recipe;
   scale: number;
   yaw: number;
@@ -135,7 +137,7 @@ export interface Backdrop {
 function scenery(v: Backdrop): Backdrop {
   if (!v?.source || v.source.studio?.backdrop !== undefined) throw Error("Nested skyboxes are not supported.");
   return { source: normalize(v.source), scale: n(v.scale, 4, 12), yaw: n(v.yaw, 0, 359),
-    x: n(v.x, -16000, 16000), y: n(v.y, -8000, 24000), z: n(v.z, -16000, 16000) };
+    x: n(v.x, -16000, 16000), y: n(v.y, -8000, 24000), z: n(v.z, -16000, 16000), ...readFit(v.fit) };
 }
 
 // Points are X,Z,Y. The last coordinate is a water level or paint contact in mm.
