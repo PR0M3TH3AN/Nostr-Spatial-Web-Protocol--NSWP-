@@ -76,7 +76,7 @@ function everything() {
   for (const c of catalog) for (const { title } of JSON.parse(c) as { title: string }[]) found.add("item: " + title);
   // Files, also one that nobody has committed yet. An item's own file goes by the item.
   const files = execFileSync("git", ["-C", root, "ls-files", "-co", "--exclude-standard", ":(icase)*.glb", ":(icase)*.gltf", ":(icase)*.vrm", ":(icase)*.fbx", "*.forge-model.json", "sites/forge/**/near-*.bin"], { encoding: "utf8" });
-  for (const f of files.split("\n")) if (f && !catalog.some((c) => c.includes(f.split("/").at(-1)!.slice(0, -4)))) found.add(f);
+  for (const f of files.split("\n")) if (f && !(f.startsWith("sites/items/models/") && catalog.some((c) => c.includes(f.split("/").at(-1)!.slice(0, -4))))) found.add(f);
   return [...found];
 }
 const cards = pieces(), ids = new Set(cards.map((p) => p.id));
