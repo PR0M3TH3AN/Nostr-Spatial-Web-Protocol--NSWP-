@@ -36,6 +36,8 @@ export interface Site<M> {
   focus(): Focus | undefined;
   /** Where they stand, or nothing in the overview. One object, always the same. */
   body(): Body & { head: number } | undefined;
+  /** Whether nothing that stands there now is in their way when a floor lifts them this far, in metres. */
+  room?(up: number): boolean;
   /** Nothing else is being changed at this moment. */
   ready(): boolean;
   /** Keeps the ground's detail as it is while a landing is worked out. */
@@ -75,6 +77,10 @@ export class Landing<M = unknown> {
   /** The person's own press takes something back: it is their own step, wherever they stand and whatever they hold. */
   firm = false;
   private line: Promise<unknown> = Promise.resolve();
+  /** The boxes of what was worked out last. */
+  private rows?: Float32Array;
+  /** Whether that would stand too near to them where they are now, or lift them into something. */
+  crowds() { const at = this.site.body(); return !!at && !!this.rows && tooNear(this.rows, at, this.site.room); }
   private stops = 0;
   /** The person has pressed Stop: what doesn't stand yet is dropped, and nothing begins until they let it go on. */
   private halted = false;
@@ -143,10 +149,13 @@ export class Landing<M = unknown> {
     }
   }.bind(this) as Time;
 
-  /** Puts a layout in place. Words when it can't be; `false` when it has to go the usual way. `branch`: a new step of Undo. */
-  land(next: Studio, branch: boolean): Promise<string | false | undefined> {
+  /**
+   * Puts a layout in place. Words when it can't be; `false` when it has to go the usual way. `branch`: a new step of Undo.
+   * `swap`: asked in the moment before it stands. Words from it: it doesn't.
+   */
+  land(next: Studio, branch: boolean, swap?: () => string | undefined): Promise<string | false | undefined> {
     // It was made from the world as it is at this moment, also when it has to wait.
-    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops || firm ? this.place(next, branch, was, firm) : this.halted ? STOPPED : CHANGED));
+    const stops = this.stops, was = this.site.recipe().studio, { firm } = this, one = this.line.then(() => (stops === this.stops || firm ? this.place(next, branch, was, firm, swap) : this.halted ? STOPPED : CHANGED));
     this.line = one.catch(() => {});
     return one;
   }
@@ -161,7 +170,7 @@ export class Landing<M = unknown> {
     return one;
   }
   /** `firm`: the person's own step. It gives way to nobody, and isn't kept from what they hold or where they stand. */
-  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false): Promise<string | false | undefined> {
+  async place(next: Studio, branch: boolean, was = this.site.recipe().studio, firm = false, swap?: () => string | undefined): Promise<string | false | undefined> {
     const stops = this.stops, site = this.site, patient = { ms: this.rehearsal && !this.keeps ? 1 : LANDING_MS, finish: false, asleep: () => this.resting }, stage = site.stage(patient);
     let made: M | undefined;
     try {
@@ -174,6 +183,7 @@ export class Landing<M = unknown> {
         const valid = () => !this.ended && (firm || (!this.halted && stops === this.stops)) && site.recipe() === from && stage.idle < AWAY_MS;
         const a = await this.ask<Landed>(next);
         if (a.why) return a.why;
+        this.rows = a.rows;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
         if (a.closed && !firm) return "That would close the person in. Leave them a way out: a door or a passage.";
         let no = firm ? undefined : await this.near(a.rows, stage, valid);
@@ -204,9 +214,11 @@ export class Landing<M = unknown> {
         await stage.flush();
         if (made && valid() && site.ready()) {
           if (a.scene && (this.keeps || !this.rehearsal)) return STOPPED;
-          if (!firm && (no = this.beforeSwap?.() ?? site.held(r.studio!))) return no;
+          if (!firm && (no = (swap ? undefined : this.beforeSwap?.()) ?? site.held(r.studio!))) return no;
           const at = firm ? undefined : site.body();
-          if (at && tooNear(a.rows, at)) no = STEP_BACK;
+          if (at && tooNear(a.rows, at, site.room)) no = STEP_BACK;
+          // Last of all: once it has said yes, the change stands.
+          else if (swap && (no = swap())) return no;
           if (!no) {
             const ready = made;
             made = undefined;
@@ -242,7 +254,7 @@ export class Landing<M = unknown> {
       if (waited - looked >= NEAR_LOOK_MS) {
         looked = waited;
         const body = this.site.body();
-        if (!body || !tooNear(rows, body)) { if (asked) this.show?.say(""); return; }
+        if (!body || !tooNear(rows, body, this.site.room)) { if (asked) this.show?.say(""); return; }
         if (!asked) { asked = true; this.show?.say(STEP_BACK); }
       }
       if (waited > NEAR_WAIT_MS) { this.show?.say(""); return "The person stands too near, and didn't step back. Nothing was changed. Send it again later, or build somewhere else."; }

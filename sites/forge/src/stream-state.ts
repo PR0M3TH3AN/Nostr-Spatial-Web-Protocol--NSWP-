@@ -7,9 +7,9 @@ import type { Asset } from "./studio-assets.js";
 import { covers, holds, isWorld, MOST_FROM, namesIn, numberOf, runsOf, stampOf, type Made, type Named } from "./lasting-table.js";
 import { checked } from "./library.js";
 import { recipeText, type Recipe, type Stroke } from "./voxel/recipe.js";
-import type { Studio } from "./voxel/studio.js";
+import { studio, type Studio } from "./voxel/studio.js";
 import { allSorts, listed, listOf, Names, text, type AnySort, type Author, type Content } from "./workshop-names.js";
-import { replay, stepsBetween, whats, type EditRecord, type Lists } from "./workshop-records.js";
+import { copied, put, replay, stepsBetween, whats, type EditRecord, type Lists, type RecordStep } from "./workshop-records.js";
 
 /** `done`: the last number of each author in it. */
 export type World = { lists: Lists; done: Record<string, number> };
@@ -79,6 +79,12 @@ export function writeWorld({ lists: l }: World): { recipe: Recipe; names: Named 
   return { recipe, names };
 }
 
+/** The layout of `got`, where that is all that differs from what is shown. Nothing: other ground, another size, or nothing new. */
+export function landsAs(shown: Recipe, got: Recipe): Studio | undefined {
+  const rest = ({ studio: _, format: __, ...r }: Recipe) => text(r);
+  return got.studio && text(shown.studio) !== text(got.studio) && rest(shown) === rest(got) ? got.studio : undefined;
+}
+
 /** A version with the edits after it. `without`: leave this author's out. */
 export function withEdits(r: Recipe, made: Made, edits: readonly EditRecord[], stamp: string, without?: string): { recipe: Recipe; made: Made } {
   const world = replay(readWorld(r, namesIn(made), holds(made)), edits, without), { recipe, names } = writeWorld(world);
@@ -145,6 +151,58 @@ export class Lasting {
       this.t = Math.max(this.t, e.t ?? 0);
       this.last.set(e.by, Math.max(this.last.get(e.by) ?? 0, numberOf(e.n).n));
     }
+  }
+  /**
+   * What others did, in the world that stays open: `got` is `shown` with all of theirs in it. From now on that is what the next
+   * change is told from, so none of it counts as this person's. Told are the steps it took. Nothing, and nothing has changed:
+   * `shown` has something in it that isn't an edit yet, or `got` lacks something of it.
+   */
+  take(shown: Recipe, got: Recipe, made: Made, edits: readonly EditRecord[]): RecordStep[] | undefined {
+    if (!this.record) return;
+    this.follow(shown);
+    const was = this.told;
+    if (stepsBetween(was.lists, this.state().lists).length || !covers(holds(made), this.knew())) return;
+    for (const [tag, last, kind, name] of made.authors) this.names.known(tag, this.names.authors.get(tag) ?? { name, kind: kind ? "agent" : "person" }, last);
+    const all = namesIn(made);
+    for (const sort of allSorts) this.names.put(got, sort, all[sort]);
+    this.at = got;
+    this.told = this.state();
+    this.heard(edits);
+    // What only changed its place in a list isn't theirs: with it a piece of the person's own would come back by their Undo.
+    const touched = new Set<string>();
+    for (const w of whats) {
+      const a = was.lists[w], b = this.told.lists[w];
+      for (const [n, c] of a) if (!b.has(n) || (b.get(n) !== c && text(b.get(n)) !== text(c))) touched.add(n);
+      for (const n of b.keys()) if (!a.has(n)) touched.add(n);
+    }
+    return stepsBetween(was.lists, this.told.lists, touched);
+  }
+  /**
+   * Layouts the person's own steps were made with before the world had names: their pieces get them now, each layout from the one
+   * after it, beginning with `from`, which has them. A piece that is in no later one is the person's own.
+   */
+  name(from: Recipe, layouts: readonly (Studio | undefined)[]) {
+    this.follow(from);
+    for (const s of layouts) {
+      const r = { ...from, studio: s ?? studio() }, pieces = allSorts.flatMap((sort) => listOf(r, sort).map((i) => i.piece)), had = pieces.map((p) => this.names.of(p));
+      if (had.includes(undefined)) {
+        this.names.followAll(from, r, this.tag);
+        pieces.forEach((p, i) => { if (had[i]) this.names.call(p, had[i]); });
+      }
+      from = r;
+    }
+  }
+  /** A layout from before, as Undo keeps it, with these steps of others in it. Nothing: it can't be told whose pieces it has. */
+  carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined {
+    const r = { ...this.at, studio: s ?? studio() }, names = {} as Named;
+    for (const sort of allSorts) {
+      const all = listOf(r, sort).map((i) => this.names.of(i.piece));
+      if (all.includes(undefined) || new Set(all).size !== all.length) return;
+      names[sort] = all as string[];
+    }
+    const lists = copied(readWorld(r, names).lists);
+    for (const step of steps) put(lists, step);
+    try { return writeWorld({ lists, done: {} }).recipe.studio; } catch { return; }
   }
   /** This version was kept under this stamp: the next one comes from it, and the next edits are made on it. */
   saved(on: string, r: Recipe, made: Made) {

@@ -13,6 +13,8 @@ const EMPTY = "empty-room/?tour=empty-room";
 const elsewhere = new Set(JSON.parse(readFileSync(join(ROOT, "sites/forge/dev-doors.json"), "utf8")).doors.map(d => d.id).filter(id => id !== "empty-room"));
 /** An Adreno 740: vectors of uniforms for each of the two stages, and pictures. Three.js counts a program's pictures over both. */
 const LIMITS = { f: 224, v: 256, t: 16 };
+/** Names that a wall's corners may hand on: with fewer to give, a device reads those numbers in the pixels (pixel-work.ts). */
+const CORNERS = Number(/export const needs = (\d+);/.exec(readFileSync(join(ROOT, "sites/forge/src/pixel-work.ts"), "utf8"))[1]);
 const [distArg = join(ROOT, "sites/forge/dist"), out = join(ROOT, ".shots/headset-limits"), mode = "desk", ...only] = process.argv.slice(2);
 const dist = resolve(distArg), headset = mode === "headset", origin = "https://forge.bitblocks.network", headers = siteRules(dist);
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
@@ -28,11 +30,44 @@ const most = { "fg-close-grain": "On", "fg-close-depth": "On", "fg-close-relief"
 function watch({ limits, refuse }) {
   const P = WebGL2RenderingContext.prototype, sources = new WeakMap(), parts = new WeakMap(), all = [], used = new WeakSet();
   const rows = { 35674: 2, 35675: 3, 35676: 4 }, plain = new Set([5126, 35664, 35665, 35666, 5124, 35667, 35668, 35669, 5125, 36294, 36295, 36296, 35670, 35671, 35672, 35673]);
+  /** What the chip gets of a shader once its conditions are settled. */
+  const settledText = (text) => {
+    const set = new Map([["GL_ES", "1"], ["GL_FRAGMENT_PRECISION_HIGH", "1"], ["__VERSION__", "300"]]), stack = [], out = [];
+    const value = (e) => {
+      let js = e.replace(/\bdefined\s*\(?\s*(\w+)\s*\)?/g, (_, n) => (set.has(n) ? "1" : "0"));
+      for (let i = 0; i < 4; i++) js = js.replace(/\b[A-Za-z_]\w*\b/g, (n) => (set.has(n) ? "(" + (set.get(n) || "0") + ")" : "0"));
+      if (!/^[\d\s.()&|!<>=+*/%-]*$/.test(js)) throw Error("A condition the trial can't read: " + e);
+      return !!Function("return (" + (js.trim() || "0") + ")")();
+    };
+    for (const line of text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/.*$/gm, "").split("\n")) {
+      const [, word, rest = ""] = /^\s*#\s*(\w+)\s*(.*)$/.exec(line) ?? [], live = stack.every((s) => s.on);
+      if (word === "ifdef" || word === "ifndef" || word === "if") { const on = live && (word === "if" ? value(rest) : set.has(rest.trim()) === (word === "ifdef")); stack.push({ on, had: on || !live }); }
+      else if (word === "elif" || word === "else") { const top = stack.at(-1); top.on = !top.had && (word === "else" || value(rest)); top.had ||= top.on; }
+      else if (word === "endif") stack.pop();
+      else if (live) { const d = word === "define" && /^(\w+)(\(.*?\))?\s*(.*)$/.exec(rest); if (d) set.set(d[1], d[2] ? "" : d[3].trim()); if (word === "undef") set.delete(rest.trim()); out.push(line); }
+    }
+    return out.join("\n");
+  };
+  /** Vectors from the corners to the pixels: `c` with one for each name, as a driver that packs nothing counts them, and `packed` by their numbers. */
+  const handed = (f) => {
+    const text = settledText(f), names = [];
+    for (const [, type, list] of text.matchAll(/^\s*(?:(?:flat|smooth|centroid)\s+)*varying\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+([^;]+);/gm)) for (const n of list.split(",")) names.push([type, n.trim()]);
+    for (const line of text.matchAll(/;\s*((?:flat\s+)?varying\s+[^;]+);/g)) { const [, type, list] = /varying\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+([\s\S]+)/.exec(line[1]); for (const n of list.split(",")) if (!names.some(([, m]) => m === n.trim())) names.push([type, n.trim()]); }
+    let c = 0, numbers = 0; const used = [];
+    for (const [type, name] of names) {
+      const [, base, size] = /^(\w+)\s*(?:\[\s*(\w+)\s*\])?/.exec(name) ?? [], times = size ? Number(size) || Number(new RegExp("#define\\s+" + size + "\\s+(\\d+)").exec(text)?.[1]) || 1 : 1;
+      // Declared and not read, it isn't handed on.
+      if ((text.match(new RegExp("\\b" + base + "\\b", "g")) ?? []).length < 2) continue;
+      const vectors = (/^mat(\d)/.exec(type)?.[1] ?? 1) * times, each = Number(/(\d)$/.exec(type)?.[1] ?? 1);
+      c += vectors; numbers += vectors * each; used.push(name);
+    }
+    return { c, packed: Math.ceil(numbers / 4), handed: used };
+  };
   const measure = (gl, p) => {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined;
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
-    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? "") };
+    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], size: (text.f ?? "").length, own: /\bownLook\b/.test(text.f ?? ""), ...handed(text.f ?? ""), corners: /flat varying vec4 coatKnobs/.test(text.f ?? "") };
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.
@@ -154,7 +189,8 @@ async function judge(page, place, name, own = false) {
   if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
   seen.push({ place, list });
   if (own) { const drawn = list.filter(r => r.own && r.used); if (!drawn.length) throw Error("No wall was drawn with a pattern of its own."); console.log("      with patterns of their own:", drawn.map(r => r.f + " fragment, " + r.v + " vertex, " + r.t + " pictures").join("; ")); }
-  console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures");
+  console.log((over.length ? "OVER " : "ok   ") + (place || "front page").padEnd(38), list.length, "programs; most:", most("f"), "of 224 fragment,", most("v"), "of 256 vertex,", most("t"), "of 16 pictures;", Math.max(0, ...list.filter(r => r.corners).map(r => r.c)), "of", CORNERS, "from a wall's corners");
+  for (const r of list) if (r.corners && r.c > CORNERS) { failed++; console.log("        corners hand on", r.c, r.handed.join(" ")); }
   for (const r of over) { failed++; console.log("       ", r.over.join(" "), r.f, r.v, r.t, r.used ? "drawn" : "not drawn", r.name, r.most.slice(0, 6).map(x => x.join(" ")).join(", ")); }
 }
 try {
