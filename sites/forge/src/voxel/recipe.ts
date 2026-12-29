@@ -74,8 +74,8 @@ export { SCHEMA } from "./strokes.js";
  *      a hillside (`joins: 2` on a pond or a river, `bank` on a pond), 2026-12-29. Read since the release
  *      before the one that writes it (`highWater` and `openBanks` in new-kinds.ts).
  *  48: a world's own effects (`effects.own`, `own` on a placement), effects of more than one layer, and the settings that used
- *      to be fixed in the fire (effect-fields.ts), 2026-12-29. Always read, kept and drawn; the panel that makes them opens with
- *      `--particles`. It came out after 49, so every Forge that reads 48 reads 49 too, and one that reads 49 may not read 48.
+ *      to be fixed in the fire (effect-fields.ts), 2026-12-29. Always read, kept and drawn; the particle editor makes
+ *      them. It came out after 49, so every Forge that reads 48 reads 49 too, and one that reads 49 may not read 48.
  *      A world that needs both therefore says 48.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one

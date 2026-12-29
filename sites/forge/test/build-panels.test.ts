@@ -28,7 +28,7 @@ class Node {
   querySelectorAll(tag: string) { return this.all().filter((k) => k.tag === tag); }
   by(id: string) { return this.all().find((k) => k.dataset.id === id); }
 }
-beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("document", { createElement: (t: string) => new Node(t), body: new Node("body") }); vi.stubGlobal("addEventListener", (what: string, f: (e: any) => void) => { heard[what] = f; }); });
+beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("document", { createElement: (t: string) => new Node(t), body: new Node("body") }); vi.stubGlobal("matchMedia", () => ({ matches: true })); vi.stubGlobal("addEventListener", (what: string, f: (e: any) => void) => { heard[what] = f; }); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const wall = { type: "wall", x: 0, y: 0, z: 0, w: 200, d: 6000, h: 3000, thickness: 200, finish: "orange" } as unknown as Block;

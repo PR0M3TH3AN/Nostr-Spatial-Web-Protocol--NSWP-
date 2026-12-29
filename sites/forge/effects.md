@@ -124,8 +124,6 @@ Scrub between 1% and 99% and press **Add key** to insert a stop on the current p
 
 ## The particle editor
 
-Only in a build with `--particles` for now. Without it, an effect's settings are the rows under **Particles**.
-
 Press **Particles** in the left menu. The preview takes the left side: drag to look around the effect, scroll or pinch to come nearer, and double-click to look from the start again. The strip below it holds **New**, your own effects and the default ones.
 
 1. Choose **Fire** to see how it is made: flames, one ember with every eighth flame and one puff of smoke with every sixteenth, a light, a heat shimmer and its sound. The eye beside a layer hides it in the preview only.

@@ -12,7 +12,7 @@ const pieces = async (t: ReturnType<typeof made>, more: object = {}) => (await t
 
 it("describes each command once, and refuses what isn't in the description with words that help", async () => {
   const t = made();
-  expect(commands.map((c) => c.name)).toEqual(["world", "kinds", "look", "ground", "build", "take_back"]);
+  expect(commands.map((c) => c.name)).toEqual(["world", "kinds", "look", "ground", "build", "take_back", "effects", "effect"]);
   for (const c of commands) expect(c.description && c.inputSchema.additionalProperties).toBe(false);
   expect(await t.run("publish")).toEqual({ ok: false, error: expect.stringMatching(/no command publish. There are: world, kinds/) });
   expect((await t.run("look", { x: 0, z: 0, radius: 3 })).error).toMatch(/Unknown field radius. It takes: x, z, within/);

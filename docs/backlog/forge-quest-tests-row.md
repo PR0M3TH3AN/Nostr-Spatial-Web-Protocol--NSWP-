@@ -106,4 +106,5 @@ result without leaving VR, and finds it in BitPulse without having sent it.
 - **Left alone on purpose:** a view that narrows while walking, and a flicker somebody switched off. Both are for their own comfort. With a
   narrowing view the result says "partly" instead of "set".
 - **"Share performance" changes nothing.** Its review names what is switched.
-- **To do:** results get the word ("set" or "partly") and "Test this map" sends again once BitPulse takes it: one switch, `settingsTaken`.
+- **Results say it too** (from the next Forge release): each carries the word ("set" or "partly"), and "Test this map" sends again. BitPulse takes
+  the word since 29 December. One switch, `settingsTaken`.

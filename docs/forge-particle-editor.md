@@ -2,7 +2,7 @@
 
 Made on `claude/forge-particle-editor-qth14y` (9b1d800a9), joined with main on 28 December 2026.
 
-It is switched off: only a build with `--particles` opens it, gives agents its commands and can write what it makes (`particle-switch.ts`). Every build reads those worlds. The world format is **48**.
+It is open in every build since release 72. Release 71 only read what it makes. A build with `--no-particles` leaves out the panel and the agents' commands, for comparisons (`particle-switch.ts`). Every build reads those worlds. The world format is **48**.
 
 Agents have the same editor as two commands, `effects` (read) and `effect` (all steps or none, one Undo): `effect-list.ts`, `effect-commands.ts`. An effect of the world's own can be turned, by the handles, in the wrist's and desk's rows and by an agent.
 
@@ -31,11 +31,18 @@ Small hooks elsewhere: `forge.ts` (two fields, one line in `updateEffects`), `to
 - Eight of them were drawn with the old and the new code by Mesa's software OpenGL ES driver, without a browser. Five are the same to the pixel. The three fires differ by at most 2 steps of 255.
 - The kit's tests, the Forge's tests, types, vectors, the site builds and the engine, template and plugin checks pass.
 
-Not checked: a real browser, a real graphics card, a Quest, a phone. The gate's browser trial was not run, so the gate as a whole has not passed. Frame time on a Quest is not measured. The fill budget and the particle limit are as they were.
+Since then `trials/forge-particles.mjs` makes effects in a real browser at a desk, on an emulated phone (upright and lying down) and in an emulated headset. Not checked: a real phone and a real Quest. Frame time on a Quest is not measured.
 
 ## Joined with the Forge of 29 December 2026
 
 That Forge writes format 49 for water high up and reads no 48. A world that needs both says 48, so an older page refuses it by name. In co-op, a page that can't read 48 gets a change of a built-in effect in the words it knows, and an effect of one's own waits until everybody has reloaded. Tests: `particles-joined`, `particle-live`.
+
+What somebody on release 70 or before meets (`trials/forge-coop-reload.mjs`, with that release as the older page):
+
+- In a room with one who makes an effect: nothing of it, and no error. Their own edits go to everybody. The one who made it reads "Everyone here needs to reload first. What you drew is kept, and goes in after that.", and it goes in once the older page has left or reloaded.
+- Coming back to a world that has such an effect now: they stay at "Waiting for approval", and the host reads that they need to reload first.
+- Opening such a world by its address: "1 world was made with a newer Forge. Reload this page to open it."
+- After the reload their own world is offered with all they built, and the one with the effect opens.
 
 ## The world format is 48
 
