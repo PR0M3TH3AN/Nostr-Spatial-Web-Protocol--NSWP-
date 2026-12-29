@@ -11,6 +11,7 @@ import {excavation,FloorCover} from "./floor-tools.js";
  * - the kit draws its own floor at y = 0 across everything, so the Forge hides it (`hideKitFloor`).
  */
 import type { OfferWords } from "./offer.js";
+import { fineThings } from "./surface-things.js";
 import { drawnFrom, writeDrawing, type From } from "./day-names.js";
 import type { Beside } from "./stream-writer.js";
 import type { Author } from "./workshop-names.js";
@@ -1461,7 +1462,10 @@ export class Forge {
     this.displayed = { recipe, root: null, history: recipe.edits, revision: 0, saved: false };
     this.requested = recipe.edits.length;
     this.blockout = new Blockout(kit.scene, this.group, this.material);
-    this.objects.receive=material=>this.blockout.coatings.shade.loose(material);
+    this.objects.receive=material=>{
+      this.blockout.coatings.shade.loose(material);
+      if(fineThings && material instanceof THREE.MeshStandardMaterial)this.blockout.coatings.fine?.studio(material);
+    };
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);

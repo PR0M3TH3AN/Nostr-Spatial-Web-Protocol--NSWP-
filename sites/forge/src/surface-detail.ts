@@ -8,6 +8,8 @@ import { SurfaceCoats } from "./surface-coats.js";
 import { Refused, SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
 import { studioDetail } from "./surface-model.js";
+import { fineThings, thingDetail } from "./surface-things.js";
+import { buildingLayer } from "./studio-finishes.js";
 import { figureSample, thinSample } from "./surface-samples.js";
 import { FrameBudget } from "./frame-budget.js";
 import { slots, textures, type Finishes, type FinishLayer } from "./environment.js";
@@ -141,7 +143,7 @@ export class FineWalls {
   // shader hooks and UVs. Disposing the model never disposes the sheet.
   studio(material:T.MeshStandardMaterial,finish=material.name) {
     if(this.users.has(material))return;
-    const restore=studioDetail(this,material,finish);
+    const restore=fineThings ? thingDetail(this,material,finish,()=>buildingLayer("Painted steel")) : studioDetail(this,material,finish);
     if(!restore)return;
     this.users.add(material);
     const render=material.onBeforeRender,owner=this;
@@ -163,6 +165,14 @@ export class FineWalls {
     material.addEventListener("dispose",remove);
     material.needsUpdate=true;
     return remove;
+  }
+
+  /** Whether the Studio's metals have theirs too. Another shader, so that a thing without it pays nothing at all. */
+  things=true;
+  showThings(on:boolean) {
+    if(on===this.things)return;
+    this.things=on;
+    if(this.enabled)this.show(true);
   }
 
   // Only the fittings build installs this. Forge's budget covers play.
