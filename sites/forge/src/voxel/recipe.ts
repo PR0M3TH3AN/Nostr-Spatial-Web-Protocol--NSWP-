@@ -6,6 +6,7 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { readFurniture } from "../studio-limits.js";
 import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
 import { readErosion } from "./erosion-layer.js";
 import { regions } from "./regions.js";
@@ -82,8 +83,13 @@ export { SCHEMA } from "./strokes.js";
 // of them holds something this editor doesn't know. New features go on from 50, so that saying 46 never hides one of them.
 export const FORMAT = 49;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
-/** The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take. */
-export const READS = Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format));
+/**
+ * The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take.
+ * 35 is among them where the Library is: a page without it knows the number, but not models up to 4 m or more than eight kinds.
+ */
+export const READS = [...(readFurniture ? [35] : []), ...Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format))];
+/** Whether the models of a world need 35, also where something else in it makes its format a later one. */
+export const wideModels = (studio?: Studio) => !!studio?.models && (studio.models.length > 8 || studio.models.some(needsStudio35));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   const inside=studio?.backdrop?.source.format??0;
@@ -94,7 +100,7 @@ export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain
   if(own || inside>=47)return Math.max(own,inside);
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
-  if(studio?.models && (studio.models.length > 8 || studio.models.some(needsStudio35)))return 35;
+  if(wideModels(studio))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
   if(studio?.blocks.some(b=>b.cuts))return 32;

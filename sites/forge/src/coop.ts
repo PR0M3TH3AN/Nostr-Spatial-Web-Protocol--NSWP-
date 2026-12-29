@@ -3,7 +3,7 @@ import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { editBytes, applyEdit, compatible, COATED, newWords, plainWords, rebase, soloEffect, undoStroke, wordsIn, type Edit, type RecordOfEdit } from "./collaboration.js";
-import { READS, stateRoot } from "./voxel/recipe.js";
+import { READS, stateRoot, wideModels } from "./voxel/recipe.js";
 import type { Studio } from "./voxel/studio.js";
 
 const offer = "forge:host",
@@ -402,7 +402,8 @@ export class Coop {
     const format = a.start === this.f.root ? 0 : this.f.recipe().format ?? 0, reads = this.reads.get(who) ?? [];
     // The edits since then are sent as they were said.
     const said = s.records.some((r) => r.seq > from && wordsIn(r.edit).some((n) => !reads.includes(n)));
-    if (format > 46 && !reads.includes(format) || said)
+    const wide = a.start !== this.f.root && wideModels(this.f.recipe().studio);
+    if (format > 46 && !reads.includes(format) || wide && !reads.includes(35) || said)
       return this.show(this.name(who) + " needs to reload first.");
     this.asks.delete(who);
     s.seats.push({ key: who, token: a.token, from, ack: from, rejected: 0 });
@@ -483,8 +484,8 @@ export class Coop {
     const words = missing(wordsIn(edit));
     if (words) return words;
     try {
-      const format = applyEdit(now, edit).format ?? 0;
-      return format > 46 && format !== now.format ? missing([format]) : undefined;
+      const next = applyEdit(now, edit), format = next.format ?? 0;
+      return missing([...(format > 46 && format !== now.format ? [format] : []), ...(wideModels(next.studio) && !wideModels(now.studio) ? [35] : [])]);
     } catch { return; } // Refused where it is applied, in its own words.
   }
   /** An edit as every page here knows it. */

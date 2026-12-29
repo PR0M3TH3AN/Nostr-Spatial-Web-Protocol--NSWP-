@@ -129,3 +129,30 @@ it("names the host where the older page is theirs", async () => {
   expect(b.said.at(-1)).toBe("Ada · aaaaaa needs to reload first. Your change is kept, and goes in after that.");
   expect(b.kinds()).toEqual([]);
 });
+
+it("says that it reads the larger models, and holds one back while somebody's page doesn't", async () => {
+  expect(SAYS).toContain(35);
+  let reads = SAYS.filter((n) => n !== 35);
+  const { a, b, beat } = await together(() => reads), wide = blank();
+  wide.parts[0]!.width = 2000;
+  const big = () => ({ ...a.f.blockout.state, models: [{ hash: assetId(wide), model: wide, poses: [{ x: 0, y: 4000, z: 0, yaw: 0, scale: 100 }] }] });
+  await a.f.change(big()); await beat();
+  expect(a.said.at(-1)).toBe("Ben · bbbbbb needs to reload first. Your change is kept, and goes in after that.");
+  expect(a.kinds()).toEqual([]);
+  reads = SAYS; await beat(6);
+  expect([a.kinds(), b.kinds()]).toEqual([[assetId(wide)], [assetId(wide)]]);
+  expect(a.f.recipe().format).toBe(35);
+});
+
+it("lets nobody in who can't read the larger models that came in since", async () => {
+  const lines: Line[] = [], a = await page(me, lines), b = await page(friend, lines, () => SAYS.filter((n) => n !== 35)), join = vi.spyOn(room, "join"), wide = blank();
+  wide.parts[0]!.width = 2000;
+  const beat = async () => { vi.advanceTimersByTime(1500); for (let k = 0; k < 25; k++) await new Promise((r) => setTimeout(r, 1)); };
+  join.mockImplementation(a.join as never); await a.act("team-host"); await beat();
+  await a.f.change({ ...a.f.blockout.state, models: [{ hash: assetId(wide), model: wide, poses: [{ x: 0, y: 4000, z: 0, yaw: 0, scale: 100 }] }] }); await beat(); await beat();
+  expect(a.kinds()).toHaveLength(1);
+  const session = join.mock.calls[0]![0]!.name!.slice(6);
+  join.mockImplementation(b.join as never); await b.act("team-connect", "https://forge.test/#forge-invite=" + session + "." + me); await beat();
+  await a.act("team-allow-0"); await beat();
+  expect(a.said.at(-1)).toBe("Ben · bbbbbb needs to reload first.");
+});
