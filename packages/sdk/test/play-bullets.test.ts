@@ -679,11 +679,11 @@ describe("where it strikes", () => {
     expect(scene.children).toHaveLength(0);
   });
 
-  it("looks for a laser's dot less often in a world that is slow to search, and never more than an eighth of a second apart", () => {
+  it("looks for a laser's dot less often in a world that is slow to search, and never more than a sixth of a second apart", () => {
     // Quick to search: every third picture. Slow, at sixty and at ninety pictures a second: up to the limit.
-    expect([laserWait(0.2, 16.7), laserWait(1.5, 16.7)]).toEqual([3, 3]);
-    expect(laserWait(2.4, 16.7)).toBe(5);
-    expect([laserWait(30, 16.7), laserWait(30, 11.1)]).toEqual([7, 11]);
+    expect([laserWait(0.2, 16.7), laserWait(0.75, 16.7)]).toEqual([3, 3]);
+    expect(laserWait(1.2, 16.7)).toBe(5);
+    expect([laserWait(30, 16.7), laserWait(30, 11.1)]).toEqual([10, 15]);
     // Few pictures a second: the dot stays as true as it was.
     expect(laserWait(30, 60)).toBe(3);
     for (const every of [8, 11, 14, 17]) expect(laserWait(100, every) * every).toBeLessThanOrEqual(LASER.apart);

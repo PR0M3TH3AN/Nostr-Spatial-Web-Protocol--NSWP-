@@ -12,8 +12,9 @@ import { dotAt, throughFog } from "./bullets.js";
 /** How wide the dot is close by, in metres, and the least it may be, in dots of the screen; how far one is looked for,
  * and somebody else's, and in what pieces, one a picture; the most that are drawn, and the pictures from where one search
  * for its dot begins to where the next does: more of them where a search takes long, so that it comes to about `cost`
- * milliseconds a picture, but never more than `apart` milliseconds of them, or than it has pieces. */
-export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.5, apart: 125 } as const;
+ * milliseconds a picture (half of what all of a laser may take), but never more than `apart` milliseconds of them, or
+ * than it has pieces. */
+export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.25, apart: 170 } as const;
 
 /** Pictures until the next search begins, where one takes `search` milliseconds in all and a picture comes every `picture`. */
 export const laserWait = (search: number, picture: number): number =>
