@@ -128,6 +128,33 @@ describe("the rifle's file", () => {
         if (size) expect(size[0], `${clip} ${node.name}`).toBeCloseTo(node.scale?.[0] ?? 1, 5);
       }
   });
+
+  it("turns in the hand that holds it as it is reloaded: its main grip hardly moves", () => {
+    const at = json.nodes.findIndex((n) => n.name === "gun");
+    const clip = json.animations.find((c) => c.name === "reload")!;
+    const said = (path: string) => { const s = clip.samplers[clip.channels.find((c) => c.target.node === at && c.target.path === path)!.sampler]!; return { times: numbers(s.input), out: numbers(s.output) }; };
+    /** What a clip says at a time, straight between its keys (near enough for turns this small). */
+    const when = ({ times, out }: { times: number[]; out: number[] }, t: number, n: number) => {
+      const i = Math.max(1, times.findIndex((x) => x >= t));
+      const k = (t - times[i - 1]!) / (times[i]! - times[i - 1]!);
+      return Array.from({ length: n }, (_, j) => out[(i - 1) * n + j]! * (1 - k) + out[i * n + j]! * k);
+    };
+    // The description counts from the middle of the base, the file from its own middle: what lies between them, by the muzzle.
+    const flash = json.nodes.find((n) => n.name === "flash")!.translation;
+    const place0 = json.nodes[at]!.translation;
+    const palm = HELD.grips[0].at.map((x: number, i: number) => x - HELD.muzzle[i] + flash[i]! + place0[i]!) as number[];
+    const grip = palm.map((x, i) => x - place0[i]!);
+    let most = 0;
+    for (let t = 0.01; t < SHOOTS.reload; t += 0.02) {
+      const [x, y, z, w] = when(said("rotation"), t, 4) as [number, number, number, number];
+      const cross = (a: number[], b: number[]) => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+      const around = cross([x, y, z], grip).map((v) => v * 2);
+      const again = cross([x, y, z], around);
+      const place = when(said("translation"), t, 3);
+      most = Math.max(most, Math.hypot(...grip.map((g, i) => g + w * around[i]! + again[i]! + place[i]! - palm[i]!)));
+    }
+    expect(most).toBeLessThan(0.012);
+  });
 });
 
 describe("the rifle's description", () => {

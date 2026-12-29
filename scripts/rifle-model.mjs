@@ -571,13 +571,35 @@ const fire = {
     { part: "casing", turn: [[0, [0, 0, 0]], [0.12, [0, 110, 40]], [0.22, [0, 220, 80]], [0.36, [0, 350, 130]]] },
   ],
 };
+/** A turn said in the side view (degrees about the way it points, about up, and the muzzle up), as x, y, z, w. */
+const turnOf = ([roll, yaw, pitch]) => {
+  const q = (axis, degrees) => [...times(axis, Math.sin((degrees * RAD) / 2)), Math.cos((degrees * RAD) / 2)];
+  const mul = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
+  return mul(mul(q([1, 0, 0], pitch), q([0, 1, 0], yaw)), q([0, 0, -1], roll));
+};
+/** The hand's middle on the main grip, in the side view. */
+const IN_HAND = [-166, 88, 16];
+/** The slide that goes with a turn of the whole rifle, so that it turns in the hand that holds it and not out of it. */
+const aboutTheGrip = (turns) => {
+  const c = sub(IN_HAND, SHOULDER);
+  const arm = [c[2], c[1], -c[0]];
+  const steps = turns.flatMap(([t, turn], i) => (i === 0 ? [[t, turn]] : [[(turns[i - 1][0] + t) / 2, turn.map((d, k) => (d + turns[i - 1][1][k]) / 2)], [t, turn]]));
+  return steps.map(([t, turn]) => {
+    const [x, y, z, w] = turnOf(turn);
+    const around = times(cross([x, y, z], arm), 2);
+    const moved = [0, 1, 2].map((k) => arm[k] + w * around[k] + cross([x, y, z], around)[k]);
+    const [right, high, back] = sub(arm, moved);
+    return [t, [-back, high, right]];
+  });
+};
+const TIPPED = [[0, up(0)], [0.26, up(15, 24)], [1.18, up(15, 24)], [1.24, up(16.4, 24)], [1.34, up(14.6, 23)], [1.5, up(11, 14)], [1.62, up(11, 14)], [1.76, up(11.6, 14)], [1.8, up(10, 13)], [2.08, up(-0.6)], [SHOOTS.reload, up(0)]];
 // The rifle is tipped up and over so that its magazine is in view; the old one drops along its bend and is gone; a new
 // one comes up the same way and is knocked home; the handle and the bolt are drawn back and let go.
 const reload = {
   name: "reload",
   moves: [
-    { part: "gun", turn: [[0, up(0)], [0.26, up(15, 24)], [1.18, up(15, 24)], [1.24, up(16.4, 24)], [1.34, up(14.6, 23)], [1.5, up(11, 14)], [1.62, up(11, 14)], [1.76, up(11.6, 14)], [1.8, up(10, 13)], [2.08, up(-0.6)], [SHOOTS.reload, up(0)]] },
-    { part: "gun", slide: [[0, [0, 0, 0]], [0.26, [-8, 6, 0]], [1.76, [-8, 6, 0]], [SHOOTS.reload, [0, 0, 0]]] },
+    { part: "gun", turn: TIPPED },
+    { part: "gun", slide: aboutTheGrip(TIPPED) },
     { part: "magazine", turn: [[0, up(0)], [0.3, up(0)], [0.44, up(9)], [0.56, up(20)], [0.7, up(24)], [0.98, up(24)], [1.16, up(4)], [1.2, up(0)], [SHOOTS.reload, up(0)]] },
     { part: "magazine", slide: [[0, [0, 0, 0]], [0.44, [0, 0, 0]], [0.56, [0, -30, 0]], [0.7, [-10, -260, 0]], [0.72, [40, -120, -30]], [0.98, [40, -120, -30]], [1.12, [0, 0, 0]], [SHOOTS.reload, [0, 0, 0]]] },
     { part: "magazine", size: [[0, HERE], [0.698, HERE], [0.7, GONE], [0.96, GONE], [0.98, HERE], [SHOOTS.reload, HERE]] },
@@ -671,12 +693,6 @@ function shaded(shape, about) {
 // ---------------------------------------------------------------- written out
 const point = ([u, v, x]) => [x / 1000, v / 1000, -u / 1000];
 const facing = ([u, v, x]) => [x, v, -u];
-/** A turn said in the side view (degrees about the way it points, about up, and the muzzle up), as x, y, z, w. */
-const turnOf = ([roll, yaw, pitch]) => {
-  const q = (axis, degrees) => [...times(axis, Math.sin((degrees * RAD) / 2)), Math.cos((degrees * RAD) / 2)];
-  const mul = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz];
-  return mul(mul(q([1, 0, 0], pitch), q([0, 1, 0], yaw)), q([0, 0, -1], roll));
-};
 
 /** The file: parts as nodes by name, clips by name, colours in the corners, and each corner written once. */
 function glb(parts, clips) {
