@@ -89,7 +89,7 @@ try {
     await page.screenshot({ path: `${pictures}/softer-list.png` });
     const list = await rows(page);
     console.log("after\n  " + list.join("\n  "));
-    assert.ok(list.some((l) => l.startsWith("Strong · 19.0 ms of graphics work · 6.0 ms less (24%)")));
+    assert.ok(list.some((l) => l.startsWith("Strong · 19.0 and 19.0 ms · 6.0 ms less (24%)")));
   }
   if (wants("breaks")) {
     // Stopped in the middle, and begun again at once: the reading that is still open is waited for.

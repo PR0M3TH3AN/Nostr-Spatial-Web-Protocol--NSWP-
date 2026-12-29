@@ -79,9 +79,9 @@ it("shows Off, Medium, Strong and back, each once before it counts, and leaves o
   expect(new Set(s.state.away)).toEqual(new Set(["full"]));
   expect([s.state.lent, s.state.held, post.mock.calls.length]).toEqual([false, false, 0]);
   expect(s.say).toHaveBeenLastCalledWith("Done. Medium saves 4.0 ms, Strong saves 6.0 ms.");
-  expect(s.shown().join("\n")).toContain("Medium · 22.0 ms of graphics work · 4.0 ms less (15%)");
+  expect(s.shown().join("\n")).toMatch(/Medium · 22\.0 and 22\.0 ms · 4\.0 ms less \(15%\) · .+ · 15 readings each · 1000k triangles each/);
   // It stands there in another page too.
-  expect(stage(b).shown().some((l) => l.startsWith("Strong · 20.0 ms"))).toBe(true);
+  expect(stage(b).shown().some((l) => l.startsWith("Strong · 20.0 and 20.0 ms"))).toBe(true);
 });
 
 it("gives the visitor's own strength back however it ends", async () => {
@@ -137,7 +137,7 @@ it("stands only where the browser has the function and times graphics, and start
   }
 });
 
-const turn = (name: Step, gpuMs: number | null, foveation: unknown, more: Partial<StepTurn> = {}): StepTurn => ({ name, frames: 612, seconds: 17, longestMs: 40, gpuMs, MHz: 545, readings: 15, cpuMs: 6, draws: 400, triangles: 1e6, programs: 61, drawn: turnDrawn({ foveation, samples: 4, resolve: "copy" })!, ...more });
+const turn = (name: Step, gpuMs: number | null, foveation: unknown, more: Partial<StepTurn> = {}): StepTurn => ({ name, frames: 612, seconds: 17, longestMs: 40, gpuMs, MHz: 545, readings: 15, cpuMs: 6, draws: 400, triangles: 1e6, programs: 61, drawn: turnDrawn({ foveation, foveationDriver: foveation || null, samples: 4, resolve: "copy" })!, ...more });
 it("stands first in the tab until the other list is the newer one", async () => {
   const b = browser(), s = stage(b);
   let other = 0;
@@ -160,6 +160,29 @@ it("claims a saving only for a strength that was really drawn", () => {
   expect(took(turn("strong", 20, null))).toBeNull();
   expect(doneSays(c)).toBe("Done. The figures stand in the list.");
 });
+it("claims nothing for a strength that the driver holds otherwise, or doesn't tell", () => {
+  const run = (driver: unknown, one: unknown = driver) => compare(steps.map((n, i) => turn(n, { off: 26, medium: 23, strong: 20 }[n], { off: 0, medium: 2, strong: 3 }[n], n === "medium" ? { drawn: turnDrawn({ foveation: 2, foveationDriver: i === 1 ? one : driver }) } : {})));
+  const medium = (c: ReturnType<typeof run>) => [c.steps[1]!.took, c.steps[1]!.saves, compareLines(c).drawn[1]];
+  expect(medium(run(2))).toEqual([true, 3, "Medium: drawn as asked"]);
+  expect(medium(run(1))).toEqual([false, null, "Medium: asked for, but the driver holds low"]);
+  expect(medium(run(null))).toEqual([null, null, "Medium: not known whether the driver took it"]);
+  // Only one of the two times went wrong: that one is told.
+  expect(medium(run(2, 0))).toEqual([false, null, "Medium: asked for, but the driver holds off"]);
+  expect(run(2, null).steps[2]!.saves).toBe(6);
+  // Off, there is nothing for the driver to hold, unless it still holds something.
+  expect(took(turn("off", 26, 0))).toBe(true);
+  expect(took(turn("off", 26, 0, { drawn: turnDrawn({ foveation: 0, foveationDriver: 2 }) }))).toBe(false);
+});
+
+it("calls a strength uneven from three percent apart, and shows both of its times", () => {
+  const run = (second: number) => compare([turn("off", 100, 0), turn("medium", 90, 2), turn("strong", 80, 3), turn("strong", 80, 3), turn("medium", 90, 2), turn("off", second, 0)]);
+  expect([run(102.9).uneven, run(103.1).uneven, run(97).uneven]).toEqual([false, true, true]);
+  expect(compareLines(run(103.1)).list[0]).toMatch(/^Off · 100\.0 and 103\.1 ms · /);
+  const c = compare([turn("off", 25, 0), turn("medium", 21, 2, { readings: 14, triangles: 139_600 }), turn("strong", 20, 3), turn("strong", 20, 3), turn("medium", 21, 2, { triangles: 142_000 })]);
+  expect(compareLines(c).list[1]).toMatch(/ · 14 and 15 readings · 140k and 142k triangles$/);
+  expect(compareLines(c).list[0]).toMatch(/ · 15 readings · 1000k triangles$/);
+});
+
 it("says so when a strength came out differently there and back, or the clock moved", () => {
   const c = compare([turn("off", 26, 0), turn("medium", 22, 2), turn("strong", 20, 3), turn("strong", 23, 3), turn("medium", 22, 2), turn("off", 26, 0, { MHz: 492 })]);
   expect([c.uneven, c.speed, c.whole]).toEqual([true, true, true]);

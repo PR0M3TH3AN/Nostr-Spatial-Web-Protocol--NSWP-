@@ -135,7 +135,7 @@ export class SofterEdges {
     const l = this.last;
     if (!l) return [];
     const { list, drawn, ends } = compareLines(compare(l.turns)), [width, height] = l.picture.split(",");
-    return ["Softer edges, compared at " + clock(l.at) + (Number(width) && Number(height) ? ` · ${width} × ${height} an eye` : "") + (l.why ? " · not finished: " + l.why.replace(/\.$/, "").toLowerCase() : ""), ...list, ...drawn, ...ends];
+    return ["Softer edges, compared at " + clock(l.at) + (Number(width) && Number(height) ? ` · ${width} × ${height} an eye` : "") + " · graphics work, there and back" + (l.why ? " · not finished: " + l.why.replace(/\.$/, "").toLowerCase() : ""), ...list, ...drawn, ...ends];
   }
   rows(): UiAction[] {
     const none = () => !comparesEdges(), going = () => this.running;
