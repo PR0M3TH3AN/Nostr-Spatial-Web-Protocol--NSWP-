@@ -25,6 +25,7 @@ import { modelFileName, modelEnding, readModel, writeModel } from "./studio-file
 import { replaceModel } from "./studio-place.js";
 import { cleanName, keepName, nameOf, NAME_FIRST } from "./studio-names.js";
 import { clock } from "./standing.js";
+import { publishes } from "./saving-test.js";
 import type { UiAction } from "nswp-sdk/ui";
 
 class Turntable {
@@ -954,6 +955,7 @@ export class Workbench {
             if(this.active&&model===d.model&&name===d.name&&account(signer)===who)this.review={model,name,who,made};
           }else{
             if(who!==review.who||model!==review.model||name!==review.name)throw Error("Account or model changed. Review the item again.");
+            publishes();
             const result=await publishItem(signer,review.made);
             if(!result.ok)throw Error(result.words);
             keepName(model,name);

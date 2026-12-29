@@ -1,5 +1,6 @@
 import { device } from "./device.js";
 import { earlier, stateOf, unsaved, type Draft, type State } from "./drafts.js";
+import { savingTest } from "./saving-test.js";
 import { FORMAT, type Recipe } from "./voxel/recipe.js";
 import { pictureWorker } from "./world-pictures.js";
 
@@ -14,7 +15,8 @@ export function draftSearch() {
       // The older, small store is only the page's to read; the worker opens the large one itself.
       const texts: Record<string, string> = {};
       for (const r of fresh) {
-        const text = device.near(prefix + r);
+        // A worker has no part in the test's door (saving-door.ts), so there the page reads both for it.
+        const text = device.near(prefix + r) ?? (savingTest.who ? await device.body(prefix + r) : null);
         if (text !== null) texts[r] = text;
       }
       const worker = pictureWorker();
