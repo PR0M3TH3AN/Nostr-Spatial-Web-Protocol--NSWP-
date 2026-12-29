@@ -17,7 +17,7 @@ vi.mock("../src/item-box.js", () => ({
 }));
 const { allowScript, createPlay, BULLET_KICK } = await import("../src/play.js");
 const { createHeldLamps } = await import("../src/held-lamp.js");
-const { createLaserSeen, LASER } = await import("../src/laser.js");
+const { createLaserSeen, LASER, laserWait } = await import("../src/laser.js");
 const { createStrikes, dotAt, madeOf, STRIKES } = await import("../src/bullets.js");
 
 const H = (c: string) => c.repeat(64);
@@ -417,5 +417,15 @@ describe("where it strikes", () => {
     expect(at.elements[0]).toBe(0);
     strikes.dispose();
     expect(scene.children).toHaveLength(0);
+  });
+
+  it("looks for a laser's dot less often in a world that is slow to search, and never more than an eighth of a second apart", () => {
+    // Quick to search: every third picture. Slow, at sixty and at ninety pictures a second: up to the limit.
+    expect([laserWait(0.2, 16.7), laserWait(1.5, 16.7)]).toEqual([3, 3]);
+    expect(laserWait(2.4, 16.7)).toBe(5);
+    expect([laserWait(30, 16.7), laserWait(30, 11.1)]).toEqual([7, 11]);
+    // Few pictures a second: the dot stays as true as it was.
+    expect(laserWait(30, 60)).toBe(3);
+    for (const every of [8, 11, 14, 17]) expect(laserWait(100, every) * every).toBeLessThanOrEqual(LASER.apart);
   });
 });

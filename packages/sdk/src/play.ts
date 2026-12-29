@@ -53,7 +53,7 @@ import {
 import * as THREE from "three";
 import type { HeldLamp, HeldLamps } from "./held-lamp.js";
 import { firstShape, readyShapes } from "./first-shape.js";
-import { createLaserSeen, LASER, type LaserSeen } from "./laser.js";
+import { createLaserSeen, LASER, laserWait, type LaserSeen } from "./laser.js";
 import { createBulletHeard, PASSING, SHOT_CARRIES, SOUND_SPEED, type BulletHeard } from "./bullet-heard.js";
 import { BULLET_STREAK, createBulletStreak, createStrikes, madeOf, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
 import { allowScript, mayHold, scriptAllowed } from "./hold.js";
@@ -1279,10 +1279,17 @@ export function createPlay(o: PlayOptions): Play {
   /** Milliseconds the last looks took. */
   const lasersTook: number[] = [];
   const LOOKS_KEPT = 31;
+  const lookUsual = (): number => [...lasersTook].sort((a, b) => a - b)[lasersTook.length >> 1] ?? 0;
+  /** Milliseconds from one picture to the next, evened out, and when the last one was. */
+  let pictureEvery = 16;
+  let pictureAt = 0;
   let lasersTurn = 0;
   const drawLasers = (): void => {
     // In a world drawn by another engine nothing here knows what a line meets: only the lens glows there.
     if (!o.lamps || o.deferred || (!o.lamps.lasers.length && !lasersSeen.size)) return;
+    const nowMs = performance.now();
+    pictureEvery += (Math.min(100, Math.max(1, nowMs - pictureAt)) - pictureEvery) * 0.1;
+    pictureAt = nowMs;
     const on = o.lamps.lasers.filter((x) => x.on && (x.own || !muted(x.who)));
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
     const near = on.length <= LASER.most ? on : [...on].sort((a, b) => Number(b.own) - Number(a.own) || a.at.distanceTo(eyeNow) - b.at.distanceTo(eyeNow)).slice(0, LASER.most);
@@ -1317,7 +1324,7 @@ export function createPlay(o: PlayOptions): Play {
         const flat = normal && new THREE.Plane().setFromNormalAndCoplanarPoint(normal, to);
         const far = to.distanceTo(line.origin);
         // What the line leaves out (the fall, and a muzzle beside the eye) is the same a picture later.
-        Object.assign(one, { far, flat, lands: met.lands, wait: LASER.looks, on: met.hit?.object ?? null, off: to.clone().sub(along(flat, far)) });
+        Object.assign(one, { far, flat, lands: met.lands, wait: laserWait(lookUsual(), pictureEvery), on: met.hit?.object ?? null, off: to.clone().sub(along(flat, far)) });
       } else to = along(one.flat, one.far).add(one.off);
       one.seen.draw(x.at, to, one.lands, o.camera, isPresenting(), o.scene);
       // In a picture between two looks for the dot itself, so that no picture pays for both.
@@ -2012,7 +2019,7 @@ export function createPlay(o: PlayOptions): Play {
         hits: { ...hitsSeen },
         strikes: strikes ? { ...strikes.info } : null,
         lasers: [...lasersSeen].map(([who, one]) => ({ who, lands: one.lands, at: one.seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: one.seen.dot.scale.x * 2 })),
-        lasersTake: { usual: Math.round(([...lasersTook].sort((a, b) => a - b)[lasersTook.length >> 1] ?? 0) * 100) / 100, most: Math.round(Math.max(0, ...lasersTook) * 100) / 100 },
+        lasersTake: { usual: Math.round(lookUsual() * 100) / 100, most: Math.round(Math.max(0, ...lasersTook) * 100) / 100 },
         heard: bulletHeard ? [...bulletHeard.said] : [],
       };
     },

@@ -6,7 +6,8 @@
  * three is asked only for the runs the ray enters, the nearest first.
  *
  * What is kept goes by the version three itself draws by (`needsUpdate`), so a shape that is changed is measured anew.
- * Its `boundingSphere` is its own to keep right, as it is for three.
+ * Its `boundingSphere` is its own to keep right, as it is for three. Which way each shape of a list is asked is worked
+ * out once for that list: one given another `raycast` is asked by it from the next list on.
  */
 import * as THREE from "three";
 
@@ -37,6 +38,7 @@ interface ShapeCopies {
 }
 const runsKnown = new WeakMap<THREE.BufferGeometry, ShapeRuns>();
 const copiesKnown = new WeakMap<THREE.InstancedMesh, ShapeCopies>();
+const listsKnown = new WeakMap<readonly THREE.Object3D[], Uint8Array>();
 const shapeInverse = new THREE.Matrix4();
 const shapeRay = new THREE.Ray();
 const oneCopy = new THREE.Mesh();
@@ -228,10 +230,12 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
       [drawRange.start, drawRange.count] = [start, count];
     }
   };
-  const askShape = (shape: THREE.Object3D): void => {
+  let quick = listsKnown.get(shapes);
+  if (!quick || quick.length !== shapes.length) listsKnown.set(shapes, (quick = Uint8Array.from(shapes, (s) => Number(inRuns(s as THREE.Mesh)))));
+  const askShape = (shape: THREE.Object3D, i: number): void => {
     if (!shape.layers.test(ray.layers)) return;
     const mesh = shape as THREE.InstancedMesh;
-    if (!inRuns(mesh)) return ask(shape);
+    if (!quick[i]) return ask(shape);
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     const ball = mesh.geometry.boundingSphere!;
     if (!mesh.isInstancedMesh) return passes(mesh.matrixWorld, ball) ? askRuns(mesh) : undefined;
@@ -256,8 +260,9 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
       if (first && first !== before) Object.assign(first, { object: mesh, instanceId: i });
     }
   };
-  if (likely && shapes.includes(likely)) askShape(likely);
-  for (const shape of shapes) if (shape !== likely) askShape(shape);
+  const begin = likely ? shapes.indexOf(likely) : -1;
+  if (begin >= 0) askShape(shapes[begin]!, begin);
+  for (let i = 0; i < shapes.length; i++) if (i !== begin) askShape(shapes[i]!, i);
   ray.far = far;
   return first;
 }
