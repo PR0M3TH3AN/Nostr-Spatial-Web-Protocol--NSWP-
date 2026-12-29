@@ -112,12 +112,16 @@ async function visit(mode, browser) {
     const low = (p) => +(p.feet - COURSE_GROUND).toFixed(2), eye = (p) => +(p.eye - COURSE_GROUND).toFixed(2);
     // Up on the deck 3 m over the ground, and off its end into the pond.
     const plunge = async (sprint) => {
-      await go(0, -7, 180, -10); await ev((y) => { window.__forge.it().groundOffset = y; }, COURSE_GROUND + 3); await wait(500);
+      // From down on the bed no shore is in reach: up first, as Explore may set them down in the pond.
+      await until(async () => { const p = await now(); return !p.swims || eye(p) > .35; }, 12000);
+      await go(1.2, -7, 180, -10); await until(async () => !(await now()).swims); await wait(600); await ev((y) => { window.__forge.it().groundOffset = y; }, COURSE_GROUND + 3); await wait(500);
       const from = low(await now()), keys = [...(sprint ? ["ShiftLeft"] : []), "KeyW"];
       for (const k of keys) await keyboard.down(k); await film(); await until(async () => (await now()).z > -5.1, 4000); await keyboard.press("Space");
-      await until(async () => (await now()).swims, 4000); await wait(120); if (sprint) await pic("diving-in"); for (const k of keys) await keyboard.up(k); await wait(4500);
-      const l = await filmed(), into = l.findIndex((p) => p.swims), fastest = Math.max(...l.slice(1).map((q, i) => Math.abs(q.eye - l[i].eye) / Math.max(.012, q.t - l[i].t)));
-      return { from, began: low(l[into] ?? l[0]), deepest: Math.min(...l.map(low)), swamOn: into > 0 && l.slice(into).every((p) => p.swims && !p.b.airborne), rests: eye(l.at(-1)), fastest: +fastest.toFixed(1) };
+      // At a sprint the pond is soon crossed: the keys are let go in the air.
+      if (sprint) { await wait(450); for (const k of keys) await keyboard.up(k); }
+      await until(async () => (await now()).swims, 4000); await wait(120); if (sprint) await pic("diving-in"); else for (const k of keys) await keyboard.up(k); await wait(4500);
+      const l = await filmed(), end = l.at(-1), into = l.findIndex((p) => p.swims), fastest = Math.max(...l.slice(1).map((q, i) => Math.abs(q.eye - l[i].eye) / Math.max(.012, q.t - l[i].t)));
+      return { from, began: low(l[into] ?? l[0]), deepest: Math.min(...l.map(low)), swamOn: into > 0 && l.slice(into).every((p) => p.swims && !p.b.airborne), rests: eye(end), at: +end.z.toFixed(1), fastest: +fastest.toFixed(1) };
     };
     for (const sprint of [false, true]) { const j = await plunge(sprint); check((sprint ? "at a sprint" : "at a walk") + " a jump from 3 m goes into the water, under, and up again", near(j.from, 3, .02) && j.began <= -1.3 && j.began > -2 && j.deepest < -1.8 && j.swamOn && near(j.rests, .4, .1) && j.fastest < 20, j); }
     const told = page.getByText("C also crouches. Ctrl+W would close this tab.");
