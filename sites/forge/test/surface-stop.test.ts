@@ -4,16 +4,17 @@ import { surfaceTile } from "../src/finishes.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { createSurfaceStop } from "../src/surface-stop.js";
 
+async function settled(){for(let i=0;i<6;i++)await Promise.resolve();}
 class Job {
   static pending:Job[]=[];
   onmessage?: (message:{data:Uint8Array})=>void;
   onerror?: (error:Event)=>void;
   terminate=vi.fn();
   postMessage(kind:string){
-    expect(kind).toBe("fine-walls");
+    expect(kind).toBe("close-walls");
     Job.pending.push(this);
   }
-  finish(){this.onmessage?.({data:new Uint8Array(4*4*256*256)});}
+  finish(){this.onmessage?.({data:new Uint8Array(10*4*256*256)});return settled();}
 }
 const labels:string[]=[];
 beforeEach(()=>{
@@ -61,11 +62,11 @@ function check(stop:Stop,full:boolean){
   }
 }
 
-it("shows matched rows with the wall shader, lacquer and the optical hand in three draws",()=>{
+it("shows matched rows with the wall shader, lacquer and the optical hand in three draws",async()=>{
   const stop=createSurfaceStop();
   check(stop,false);
   expect(Job.pending).toHaveLength(1);
-  Job.pending[0].finish();
+  await Job.pending[0].finish();
   stop.update();
   check(stop,true);
   expect(labels).toEqual(["Wood","Stone","Bare oak","Skin","Fine grain","Soft joints","Lacquered oak","Backlit skin"]);
@@ -83,10 +84,10 @@ it("shows matched rows with the wall shader, lacquer and the optical hand in thr
   stop.dispose();
 });
 
-it("borrows a live sheet without changing its uniforms, starting a job or disposing shared textures",()=>{
+it("borrows a live sheet without changing its uniforms, starting a job or disposing shared textures",async()=>{
   const fine=new FineWalls();
   fine.set(true);
-  Job.pending[0].finish();
+  await Job.pending[0].finish();
   fine.uniforms.fineRange.value.set(2,.6);
   const sheet=fine.uniforms.fineSheet.value!;
   const release=vi.fn();
@@ -120,7 +121,7 @@ it("borrows a live sheet without changing its uniforms, starting a job or dispos
   sheet.dispose();
 });
 
-it("runs the shared governor when the comparison is the only surface in view",()=>{
+it("runs the shared governor when the comparison is the only surface in view",async()=>{
   const fine=new FineWalls();
   let pressure=0;
   fine.automatic(()=>true,()=>pressure);
@@ -137,7 +138,7 @@ it("runs the shared governor when the comparison is the only surface in view",()
   };
   draw();
   expect(Job.pending).toHaveLength(1);
-  Job.pending[0].finish();
+  await Job.pending[0].finish();
   draw();
   check(stop,true);
   pressure=1;
@@ -158,10 +159,10 @@ it("runs the shared governor when the comparison is the only surface in view",()
   fine.uniforms.fineSheet.value!.dispose();
 });
 
-it("borrows an extended array without importing a wall-only shader or skipping the recovery fade",()=>{
+it("borrows an extended array without importing a wall-only shader or skipping the recovery fade",async()=>{
   const fine=new FineWalls();
   fine.set(true);
-  Job.pending[0].finish();
+  await Job.pending[0].finish();
   const original=fine.uniforms.fineSheet.value!;
   // A room variant can require extra varyings and lights the panels lack.
   for(const key of ["pars","coordinates","sample"] as const)
@@ -186,7 +187,7 @@ it("borrows an extended array without importing a wall-only shader or skipping t
   extended.dispose();
 });
 
-it("uses only the standard row when disabled or the worker fails, without retrying each picture",()=>{
+it("uses only the standard row when disabled or the worker fails, without retrying each picture",async()=>{
   const base=createSurfaceStop(null);
   check(base,false);
   expect(Job.pending).toHaveLength(0);
@@ -201,7 +202,7 @@ it("uses only the standard row when disabled or the worker fails, without retryi
   stop.dispose();
 });
 
-it("remains usable without a document or worker",()=>{
+it("remains usable without a document or worker",async()=>{
   vi.stubGlobal("document",undefined);
   vi.stubGlobal("Worker",undefined);
   const stop=createSurfaceStop();
@@ -210,7 +211,7 @@ it("remains usable without a document or worker",()=>{
   stop.dispose();
 });
 
-it("cancels a pending sheet on pressure or exit and ignores both late transfers",()=>{
+it("cancels a pending sheet on pressure or exit and ignores both late transfers",async()=>{
   const stop=createSurfaceStop("standalone",1);
   expect(Job.pending).toHaveLength(0);
   stop.update(0);
@@ -219,22 +220,22 @@ it("cancels a pending sheet on pressure or exit and ignores both late transfers"
   stop.update(.8);
   expect(Job.pending).toHaveLength(1);
   stop.update(.3);
-  Job.pending[0].finish();
+  await Job.pending[0].finish();
   stop.update();
   check(stop,false);
   stop.dispose();
   expect(Job.pending[1].terminate).toHaveBeenCalledOnce();
-  Job.pending[1].finish();
+  await Job.pending[1].finish();
   stop.update();
   expect(stop.comparing).toBe(false);
   expect(Job.pending).toHaveLength(2);
 });
 
-it("releases each owned GPU resource once and leaves the parent intact",()=>{
+it("releases each owned GPU resource once and leaves the parent intact",async()=>{
   const host=new T.Group(),sibling=new T.Group();
   const stop=createSurfaceStop();
   host.add(sibling,stop.group);
-  Job.pending[0].finish();
+  await Job.pending[0].finish();
   stop.update();
   const {board,wall,hand}=parts(stop);
   const resources=[board.geometry,board.material,board.material.map!,wall,wall.geometry,wall.material,
