@@ -8,6 +8,7 @@ import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
 import { here, inBitBrowser, loadLine, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
+import { settingsTaken } from "./test-settings.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { asksQuest, atHome, canSend, forget, keep, nextQuest, ranAs, send, sentBefore, status, unseen, type Result } from "./outbox.js";
@@ -351,6 +352,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
     // Both only as BitBrowser said them. Left out, they read as "not known".
     ...(headset && resolve && { resolve }),
     ...(headset && typeof more.overlap === "boolean" && { overlapFrames: more.overlap }),
+    ...(settingsTaken.send && r.settings && { settings: r.settings }),
     viewAngles: more.angles ?? null,
     foveationAsked: more.visit.foveationAsked,
     tileSmoothing: more.visit.tileSmoothing,

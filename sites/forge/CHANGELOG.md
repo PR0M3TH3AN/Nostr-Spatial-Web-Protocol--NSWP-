@@ -9,6 +9,8 @@
 - **Editing under water, you still walk on the bed.** The first time you stand in deep water while you edit, one line says so, and that **Explore** is for swimming. On a phone, the button slides into view.
 - **Building together, nothing is lost to an older page.** Water high up needs the newest Forge on every page. If somebody's page is older, the Forge says that everyone needs to reload first. What you drew waits, and goes in once they have reloaded or left. **Undo** takes it back. If you close the page first, it waits on this device and goes in when you open that world again.
 - **My Worlds opens again when you are signed in.** Since the version of this morning it could stop the whole page.
+- **The bar at the top fits a narrow window.** Where there isn't room for every word, the least needed ones give way to their picture, one after the other, and come back as the window gets wider. The bar no longer scrolls, and the world's name and a button that saves it keep their place. Where a list does have to scroll, its scroll bar is thin and dark.
+- **After VR the picture fills the window as it is now**, also if the window changed its size while you had the headset on.
 - **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
   - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
   - A mouse works as it did.
@@ -24,6 +26,11 @@
   - In a headset, spread your hands until the world is as large as life.
 - **Move and turn handles point where they move.** The arrows lie along the thing's own axes from every side, and the ring lies flat around it, its far half fainter. An arrow you would look along fades out until you turn the view a little. What you took stays under the pointer.
 - **Pieces with a look of their own, for reading only.** The Forge now opens worlds in which one path, wall, floor or room, or one face of a room, has its own pattern, joints, size and turn. Nothing in the menu makes them yet. An older Forge says that such a world needs a newer one.
+- **Every speed test sets its own settings.** Whatever you had switched, a test now measures with the same trees, plants, shadows, ground and light as for everybody, without the frame-rate board and the button names, and asks the headset for 72 pictures a second. There is nothing to set beforehand. What you had chosen is back when the test ends, when you stop it, and when the page closes in the middle. The sculpting test and **Watch a house go up** do the same.
+  - If your view narrows while you walk, a test leaves that on, and the result says so.
+  - **Test this map** measures the ground as everybody sees it. Its results stay on your device for now, and it says so.
+  - The review of **Share performance** names what you have switched.
+  - A large result that couldn't be sent is kept for the next visit too.
 - **Tests that time the graphics start again in BitBrowser.** Drawing order, What costs what, Sun shadows and the smaller-picture test could stop at once with "This browser can't time graphics", though it can. If the times are only missing for a moment, the test now says that instead.
 - **Dev Worlds, with a door to everything we have made.** **My Worlds → Dev Worlds** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
   - Every place it leads to in the Forge has **Back to Dev Worlds**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.

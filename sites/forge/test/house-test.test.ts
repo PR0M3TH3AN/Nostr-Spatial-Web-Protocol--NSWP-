@@ -32,7 +32,7 @@ type Row = { id: string; label: string | (() => string); hidden?: () => boolean;
 function world(o: { root?: string; size?: number; inXR?: boolean; spot?: boolean; opens?: boolean } = {}) {
   const rows = new Map<string, Row>(), said: string[] = [], restore = vi.fn();
   const forge = {
-    recipe: () => ({ boundsMm: [0, 0, 0, o.size ?? 32000, 0, 0] }), root: o.root ?? "mine", inXR: o.inXR ?? true, ready: true, settling: false, standing: undefined as undefined | { x: number; z: number },
+    blockout: { planting: { lowPoly: true, middleLOD: false } }, recipe: () => ({ boundsMm: [0, 0, 0, o.size ?? 32000, 0, 0] }), root: o.root ?? "mine", inXR: o.inXR ?? true, ready: true, settling: false, standing: undefined as undefined | { x: number; z: number },
     arriveAt: vi.fn((places: Iterable<Spawn>) => (o.spot === false ? undefined : [...places][0])), undoMark: () => restore, leaveTest: vi.fn(), houseTest: undefined as undefined | (() => void),
     openBellwater: vi.fn(async (a: { land(): boolean }) => { if (o.opens === false) return false; a.land(); return true; }),
   };
@@ -69,9 +69,11 @@ it("tells first, opens the world before the place on a press, and measures only 
   expect(w.shown().now).toBe("One moment…");
   await w.pass(1000);
   expect(w.shown().now).toMatch(/^Nothing is built for 20 seconds, 1 of 3/);
+  expect(w.forge.blockout.planting).toEqual({ lowPoly: false, middleLOD: true });
   await w.pass(130_000);
   expect(ran.filter((c) => c === "take_back")).toHaveLength(3);
   expect([ran.at(-1), w.restore.mock.calls.length, w.forge.arriveAt.mock.calls.length]).toEqual(["gone", 1, 1]);
+  expect(w.forge.blockout.planting).toEqual({ lowPoly: true, middleLOD: false });
   const [body] = sent();
   expect(body).toMatchObject({ v: 11, project: "forge", test: "house", map: "bellwater640", session: "xr", hz: 72, without: { rate: 100 }, with: { rate: 100 }, pieces: [{ part: "in place", times: 7, ms: 6050, most: 1235 }, { part: "plants", times: 40, ms: 5000, most: 200 }] });
   expect(JSON.stringify(body).length).toBeLessThan(3072);

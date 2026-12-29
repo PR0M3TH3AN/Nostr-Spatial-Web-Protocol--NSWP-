@@ -1,6 +1,7 @@
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { ask72, holdDetail, readoutRow, validHz } from "./test-readout.js";
+import { readoutRow, validHz } from "./test-readout.js";
+import { testSettings } from "./test-settings.js";
 
 // Measure both ends with the sky off, so a slow change in temperature
 // or background work favours neither side. No camera or recipe changes.
@@ -32,8 +33,7 @@ class Samples {
 export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>void){
   const c=kit.controls;
   const recipe=f.recipe(), xr=f.inXR, play=f.playing, mode=f.previewMode.mode, light=f.previewMode.lighting;
-  const baked=f.bakedGround, plants=f.blockout.planting;
-  const simple=plants.lowPoly, middle=plants.middleLOD, overview=f.view.active;
+  const overview=f.view.active;
   const manager=kit.editorXR?.(), session=manager?.getSession();
   const rate=()=>xr?validHz(session?.frameRate):null;
   const a=f.blockout.atmosphere;
@@ -41,14 +41,13 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
     c.say("Choose cloud cover, mist or a storm first.");
     return;
   }
-  const hold=holdDetail(f.frameBudget,f.stream?.pressure,()=>f.widenDetail());
+  const settings=testSettings(kit,f,{sky:true});
   const sky=a.holdSkyTest(), gpu=f.testClock.gpu;
   const label=[sky.weather && "One air",sky.shade && "Cloud shadows",sky.banks && "Banks",sky.towers && "Towers",
     sky.mist && "Mist",sky.storm && "Storm overhead"].filter(Boolean).join(" + ");
   const samples=[new Samples(),new Samples()];
   let phase=0, first:number|undefined, start:number|undefined, prev=0, hz:number|null|undefined, waiting=true;
   let waitFrom:number|undefined;
-  const asked=session?ask72(session):undefined;
   let over=false;
   const cancel=()=>finish("Sky test interrupted");
   function finish(message:string, result:string[]=[]){
@@ -60,12 +59,7 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
     f.sceneFrame=undefined;
     gpu.stop();
     sky.release();
-    hold.release();
-    void asked?.then(async back=>{
-      if(back && manager?.getSession()===session){
-        try{await back();}catch{c.say("Check the headset refresh setting.");}
-      }
-    });
+    void settings.release();
     complete(result);
     c.say(message);
   }
@@ -74,10 +68,10 @@ export function startSkySpeed(kit:WorldKit,f:Forge,complete:(lines:string[])=>vo
   session?.addEventListener("visibilitychange",cancel);
   gpu.stop();
   sky.show(order[0]);
-  void Promise.all([sky.ready,asked]).then(()=>{waiting=false;},cancel);
+  void Promise.all([sky.ready,settings.rate()]).then(()=>{waiting=false;},cancel);
   f.sceneFrame=(now,calls,triangles,work)=>{
     if(!f.blockout.state.atmosphere || f.blockout.state.atmosphere.space || f.recipe()!==recipe || f.transitioning || f.busyDrawing || !f.group.visible ||
-        f.view.active!==overview || f.bakedGround!==baked || simple!==plants.lowPoly || middle!==plants.middleLOD ||
+        f.view.active!==overview || !settings.same() ||
         f.benchmarkFrame || f.inXR!==xr || f.playing!==play || f.blockout.water.submerged ||
         f.previewMode.mode!==mode || f.previewMode.lighting!==light || !sky.same() ||
         (hz!==undefined && rate()!==hz))return cancel();

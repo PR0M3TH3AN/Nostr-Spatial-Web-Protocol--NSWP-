@@ -9,7 +9,7 @@ import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 
 /** One thing that a row can change. `opens`: how a fresh page has it. */
 export type Switch = { now(): unknown; set(to: unknown): void; opens: unknown };
-const of = <T extends object, K extends keyof T>(from: T, key: K, opens: T[K]): Switch => ({ now: () => from[key], set: (to) => { from[key] = to as T[K]; }, opens });
+export const of = <T extends object, K extends keyof T>(from: T, key: K, opens: T[K]): Switch => ({ now: () => from[key], set: (to) => { from[key] = to as T[K]; }, opens });
 const all = <S extends object>(from: S, opens: Readonly<S>) => (Object.keys(opens) as (keyof S)[]).map((key) => of(from, key, opens[key]));
 
 export class RoomOpening {
@@ -24,6 +24,8 @@ export class RoomOpening {
     // What was switched a moment ago is newer than what was kept.
     for (const { s, own } of kept) if (s.now() === s.opens && own !== s.opens) s.set(own);
   }
+  /** Whether nothing was switched since. Only looks. */
+  holds() { return !(this.kept ?? []).some(({ s }) => s.now() !== s.opens); }
   /** Whether nothing was switched since. What was is set back, and is the visitor's choice for afterwards. */
   stands() {
     let all = true;

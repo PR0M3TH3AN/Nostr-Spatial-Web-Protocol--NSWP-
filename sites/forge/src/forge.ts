@@ -581,6 +581,8 @@ export class Forge {
   openWorlds?:()=>void;
   closeWorlds?: () => void;
   worldsShown?: () => boolean;
+  /** The list of worlds was opened on a page. */
+  worldsOpened?: () => void;
   exploring = false;
   published = false;
   /** Strokes on somebody's shared world stand in this browser for the first time. */

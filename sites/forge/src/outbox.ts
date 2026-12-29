@@ -43,7 +43,7 @@ const why: Record<State, string> = {
 };
 /** What BitPulse answers. A page can't read its other refusals: those count as not reached. */
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 413: "refused", 415: "refused", 429: "limit", 503: "closed", 507: "closed" };
-const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:speed-sent", most = 5, largest = 3072;
+const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:speed-sent", most = 5, largest = 4096;
 /** "What this room costs" goes in up to ten pieces. They have room of their own: neither they nor the others push each other out. */
 const pieces = 10, isPiece = (r: Result) => r.body.v === 16;
 const newest = (all: Result[]) => { let piece = 0, other = 0; return all.filter((r) => (isPiece(r) ? ++piece <= pieces : ++other <= most)); };
