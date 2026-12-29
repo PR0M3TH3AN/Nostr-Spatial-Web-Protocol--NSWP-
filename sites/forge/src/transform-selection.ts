@@ -1,3 +1,5 @@
+import {buildEnabled,buildMode} from "./build-mode.js";
+import {anchorTransform} from "./build-anchor.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {treeGenWrite} from "./tree-tools.js";
 import * as T from "three";
@@ -123,6 +125,7 @@ export function selection(f:Forge):Subject|undefined{
         try{
           const next=structuredClone(s);
           apply(next,op,value);
+          if(buildEnabled&&b.building&&tool==="select")anchorTransform(s,next,buildMode(f).anchor);
           const road=b.selectedRoad,index=road?s.marks!.indexOf(road):-1;
           void f.change(next).then(()=>{
             if(index>=0&&b.state!==s&&b.tool===tool)b.resumeRoad(index);

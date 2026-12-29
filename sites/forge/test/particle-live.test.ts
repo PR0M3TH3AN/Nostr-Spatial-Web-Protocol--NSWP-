@@ -77,6 +77,8 @@ it("doesn't trip over an effect that somebody else deleted meanwhile", async () 
   expect(t.now().paint!.effects!.own).toBeUndefined();
 });
 it("never gives a new effect the number of one that waits in the hand", async () => {
+  // Its number is drawn by chance. Here the lowest free one, which is the hardest case.
+  vi.spyOn(Math, "random").mockReturnValue(0);
   const s = world(), editor = new EffectEditor({ world: () => s, change: async (go) => go(s), seen() {}, inHand: () => 1 });
   await editor.make("Glow");
   expect(s.paint!.effects!.own!.map((e) => e.id)).toEqual([2]);
@@ -93,6 +95,8 @@ it("places the nearest built-in effect once Undo took away the one in the hand",
   expect(f.fx.place(new THREE.Vector3())!.at(-1)).not.toHaveProperty("own");
 });
 it("gives what a maker makes of a ready-made effect a name of its own, and says so once", async () => {
+  // Its number is drawn by chance. Here the lowest free one, which is the hardest case.
+  vi.spyOn(Math, "random").mockReturnValue(0);
   const t = together();
   t.editor.open(candle);
   await t.editor.set("rate", 40); await t.editor.set("life", 700);

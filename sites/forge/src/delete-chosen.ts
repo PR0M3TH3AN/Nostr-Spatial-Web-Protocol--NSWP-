@@ -1,3 +1,4 @@
+import { buildEnabled } from "./build-mode.js";
 // One Delete for whatever is chosen: a button beside Undo, flat and on the wrist, and the Delete key. Each kind of thing keeps its own
 // removal, so there is one way to take it out and one step for Undo.
 import type { UiAction } from "nswp-sdk/ui";
@@ -66,7 +67,8 @@ export function restoreWall(s: Studio, index: number, wall: Host) {
 /** What is chosen now: its plain name, and the row that takes it out. */
 export function chosen(f: Forge): { name: string; row?: string } | undefined {
   const b = f.blockout;
-  if (f.playing || f.exploring || f.panel === "studio" || f.panel === "comments" || f.panel === "hud") return;
+  // With a model in hand a press on Delete would take what is behind it.
+  if (f.playing || f.exploring || f.placing || f.panel === "studio" || f.panel === "comments" || f.panel === "hud") return;
   if (b.tool === "zone") return b.state.zones?.some((z) => z.id === b.zoneSelection) ? { name: "volume", row: "fg-zone-delete" } : undefined;
   if (b.tool === "sign") return f.displays.selected ? { name: "sign", row: "fg-sign-delete" } : undefined;
   if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
@@ -79,11 +81,22 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   if(b.penFace?.selected)return {name:"shape",row:"fg-skin-draw-delete"};
   // An opening chosen in the list has its own frame around it, so that is what goes. A wall that was pointed at goes as a whole.
   const at = b.tool === "select" && b.wallTarget?.index === b.pick?.index ? b.wallTarget : undefined;
+  if(buildEnabled && piece.type==="room"){
+    // A material face or unfinished outline is never a whole-room Delete.
+    if(b.penFace?.editing || b.chosenFace || (!at && b.building && b.handles.focus==="Face"))return;
+    if(at && at.cut>=0 && !piece.openings?.filter(o=>o.wall===at.wall)[at.cut])return;
+  }
   if (at && piece.gone?.includes(at.wall)) return;
   const cut = at && chosenCut(piece.openings?.filter((o) => o.wall === at.wall), at.cut);
   // Never the whole room for one wall of it.
   if (at && !cut) return { name: "wall", row: "fg-room-wall-delete" };
   return cut ? { name: cut.sill ? "window" : "passage", row: "fg-room-wall-remove" } : { name: brushName(piece), row: "fg-build-delete" };
+}
+
+/** A wall's face is chosen, and that is never a whole-room Delete. The press says so. */
+export function onlyFace(f: Forge) {
+  const b = f.blockout;
+  return buildEnabled && b.building && f.panel === "build" && b.selectedBlock?.type === "room" && !b.penFace?.editing && !chosen(f);
 }
 
 /** What a press on the wrist's bin takes now, in words beside it: the bin itself has none. */
@@ -96,9 +109,10 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
   return {
     id: "forge-delete", section: "forge", icon: "close", tone: "warn", careful: true,
     label: () => "Delete " + (chosen(f)?.name ?? "what is chosen"),
-    hidden: () => !chosen(f),
+    hidden: () => !chosen(f) && !onlyFace(f),
     async act() {
       const it = chosen(f), b = f.blockout, before = b.state;
+      if (!it && onlyFace(f)) say("Choose the whole room to delete it.");
       if (!it || f.transitioning || f.busyDrawing) return;
       if (it.row) await rows.find((r) => r.id === it.row)?.act();
       else {

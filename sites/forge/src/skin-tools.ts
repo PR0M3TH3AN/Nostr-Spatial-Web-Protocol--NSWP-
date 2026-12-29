@@ -1,3 +1,5 @@
+import {buildEnabled,buildMode} from "./build-mode.js";
+import {track} from "./build-tools.js";
 import {kinds,names,perRoom,stair,type Piece,type Placement} from "./voxel/placed.js";
 import {outlinePicture} from "./shape-guide.js";
 import { roomFittings } from "./new-kinds.js";
@@ -48,14 +50,17 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
   const palette = () => b.state.paint ?? original;
   // Remember a menu choice only until the next point, even if the same room is picked again.
   let choice: Target | undefined, lastHit: Target | undefined, lastPick: typeof b.pick, lastWall: typeof b.wallTarget;
+  const pointed = (): Target | undefined => lastWall && lastWall.index === b.pick?.index && lastWall.wall !== lastHit?.on
+    ? { on: lastWall.wall, side: "in" } : lastHit;
+  /** The face they chose or pointed at. Nothing: none, and only the inspector may then take a wall by itself, which it names. */
   function explicitTarget(): Target | undefined {
     if (lastPick !== b.pick || lastWall !== b.wallTarget || lastHit !== b.materialTarget) {
       lastPick = b.pick;
       lastHit = b.materialTarget;
       lastWall = b.wallTarget;
-      choice = lastWall && lastWall.index === b.pick?.index && lastWall.wall !== lastHit?.on
-        ? { on: lastWall.wall, side: "in" } : lastHit;
+      choice = pointed();
     }
+    if(buildEnabled)choice=b.chosenFace??pointed();
     if (choice && (isFlat(choice.on) ? choice.on === "floor" || room().roof : perimeter().includes(choice.on))) return choice;
   }
   const target = (): Target => explicitTarget() ?? { on: wall(), side: "in" };
@@ -64,6 +69,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     b.fitOpening=undefined;
     // A direct inspector press can precede the first read of this selection.
     explicitTarget();
+    if(buildEnabled)b.chooseFace(next);
     choice = next;
     refresh();
   }
@@ -192,7 +198,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
     add({ id:"fg-skin-look-"+label.toLowerCase().replace(" ","-"), label, hidden, kind:"tile",
       picture:()=>draw(look.tint, palette().finishes?.[look.finish]??{},palette().tile,false,false,look.pattern),
       on:()=>{const k=shown();return !k.pattern && k.tint===look.tint && k.finish===look.finish && (k.cladding??"plain")===look.pattern && k.scale===look.scale;},
-      act:()=>apply(look) });
+      act:()=>{if(buildEnabled&&b.building){const s=buildMode(f);track(s.looks,label);s.revision++;}return apply(look);} });
   }
   for (const [label,tint] of Object.entries(colors)) {
     add({id:"fg-skin-color-"+label,label,kind:"swatch",color:"#"+tint.toString(16).padStart(6,"0"),hidden,
@@ -223,6 +229,10 @@ export function skinTools(f: Forge, { add, change, environment, wall, hidden: no
       act: () => apply({ finish }),
     });
   }
+  if (buildEnabled) for (const [anchor, label] of [["world", "Stays in the world"], ["piece", "Stays on the piece"]] as const) add({
+    id: "fg-skin-stay-" + anchor, label, hidden: () => hidden() || !b.building,
+    on: () => buildMode(f).anchor === anchor, act: () => { buildMode(f).anchor = anchor; refresh(); },
+  });
   // Looking around the room can involve every other building. Do it once per target and revision.
   let source: { state: Studio; index: number; target: Target; label: string } | undefined;
   function lineLabel() {

@@ -1,4 +1,4 @@
-import { railGroups } from "./workspace.js";
+import { railGroups, toolLabels } from "./workspace.js";
 import type { toolPaths } from "./tool-icons.js";
 
 // The tools at the left of a wide screen: one column, everything on one left edge, each group a dropdown. The owner, 27 December 2026:
@@ -68,7 +68,7 @@ export function toolRail(rail: HTMLElement, button: (key: Key) => HTMLElement, h
       // Shut, it says what is in it.
       const holds = document.createElement("small");
       holds.setAttribute("aria-hidden", "true");
-      holds.textContent = contents(own);
+      holds.textContent = contents(own.map((key) => toolLabels[key] ?? key));
       fold.append(name, holds);
       fold.onclick = () => { fold.blur(); toggle(name); };
       part.append(fold);

@@ -1,6 +1,7 @@
 // Forge's Studio at a desk, from the last build of sites/forge/dist. There is no outside network.
 //
 // Goes through its panels in a hidden Chrome, with pictures and a summary: node trials/forge-studio.mjs <folder>
+import { goTo } from "./forge-tools.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -30,7 +31,7 @@ try {
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
   const begin = page.getByRole("button", { name: "Start creating" });
   await begin.waitFor({ timeout: 5000 }).then(() => begin.click()).catch(() => {});
-  await page.getByRole("button", { name: "Studio", exact: true }).first().click();
+  await goTo(page, "Studio");
   const studio = page.locator('aside[aria-label="Studio"]');
   await studio.locator(".shelf").waitFor({ timeout: 20000 });
 
@@ -74,7 +75,7 @@ try {
     await d.saveAs(join(out, d.suggestedFilename()));
     return d.suggestedFilename().endsWith(".forge-model.json") || d.suggestedFilename();
   });
-  await test("World goes back to the level", async () => { await page.getByRole("button", { name: "World", exact: true }).first().click(); await settle(); return !(await studio.isVisible()) && page.locator('aside[aria-label="Forge workspace"] .rail').isVisible(); });
+  await test("World goes back to the level", async () => { await goTo(page, "World"); await settle(); return !(await studio.isVisible()) && page.locator('aside[aria-label="Forge workspace"] .rail').isVisible(); });
   await test("no page errors", () => !errors.length || errors.slice(0, 5));
   say(bad ? bad + " of these failed" : "all good");
   writeFileSync(join(out, "summary.txt"), lines.join("\n") + "\n");

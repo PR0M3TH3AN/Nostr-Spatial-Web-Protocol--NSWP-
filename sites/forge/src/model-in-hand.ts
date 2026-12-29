@@ -22,10 +22,24 @@ export class ModelInHand {
     if (f.placing?.model !== model) return false;
     f.modelInHand = this;
     this.facing = facing;
+    this.show(model);
+    return true;
+  }
+  private show(model: Model) {
     this.shown = new Parts();
     this.shown.draw(model);
     for (const mesh of this.shown.meshes) mesh.raycast = () => {};
-    return true;
+  }
+  /** Changing the view puts it down: call the result to have it in hand again, turned as it was. */
+  keep() {
+    const { extra, facing, f: { placing } } = this;
+    if (!this.shown || !placing) return;
+    return () => {
+      this.drop();
+      this.extra = extra;
+      this.facing = facing;
+      this.show(placing.model);
+    };
   }
   aim(brush: T.Mesh) {
     const placing = this.f.placing;

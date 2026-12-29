@@ -3,7 +3,12 @@ import { designs, type Decal } from "./decal-data.js";
 import type { Blockout } from "./blockout.js";
 /** The kinds before the three newer cracks. A world with only these keeps a sheet of exactly these, as it always was. */
 const FIRST = 9;
-function atlas(count: number) {
+function atlas(count:number){
+  const map=new T.CanvasTexture(decalSheet(count));
+  map.colorSpace=T.SRGBColorSpace;
+  return map;
+}
+export function decalSheet(count: number) {
   const c = document.createElement("canvas");
   c.width = count * 256;
   c.height = 256;
@@ -98,9 +103,7 @@ function atlas(count: number) {
     g.fillRect(Math.cos(a)*r,Math.sin(a)*r,rand()*6+1,rand()*3+1);
   }
   if (count > FIRST) cracks(g, rand);
-  const map = new T.CanvasTexture(c);
-  map.colorSpace = T.SRGBColorSpace;
-  return map;
+  return c;
 }
 /** Split, Hairline and Settling, each in the next square: one long break, thin forks, and steps as a wall that sinks breaks in. */
 function cracks(g: CanvasRenderingContext2D, rand: () => number) {

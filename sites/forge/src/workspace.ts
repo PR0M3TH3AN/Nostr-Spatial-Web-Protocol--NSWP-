@@ -1,4 +1,5 @@
 import { libraryEnabled } from "./library-switch.js";
+import {buildEnabled} from "./build-mode.js";
 import { storeEnabled } from "./store-switch.js";
 // Desktop and XR use this order. World and Studio are one switch: people work in a level or in a model, not in both.
 export const topGroups = [
@@ -8,13 +9,15 @@ export const topGroups = [
 ] as const;
 export const railGroups = [
   ["Tools", ["Select", "Clear", ...(libraryEnabled ? ["Library"] as const : storeEnabled ? ["Store"] as const : [])]],
-  ["Build", ["Wall", "Room", "Floor", "Path"]],
+  buildEnabled?["Places",["Room","Path"]] as const:["Build", ["Wall", "Room", "Floor", "Path"]] as const,
   ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],
   ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Particles", "Settings"]],
 ] as const;
-/** What the button that puts a tool away says. In the overview it leaves one moving the map. */
-export const releaseWord = (f: { view: { active: boolean } }) => f.view.active ? "Pan" : "Clear";
+/** What the button that puts a tool away says. In the overview it leaves one moving the map, and Build's is always called so. */
+export const releaseWord = (f: { view: { active: boolean }; blockout?: { building?: boolean } }) => f.view.active || f.blockout?.building ? "Pan" : "Clear";
+/** What a tool is called where its name alone doesn't say enough: World's one way to all that is built. */
+export const toolLabels:Partial<Record<string,string>>=buildEnabled?{Room:"Walls and rooms"}:{};
 export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "Sky" | "Settings";
 // Place active stream controls ahead of global sea and wave settings.
 // Both surfaces receive the same actions and use the same ordering.

@@ -1,3 +1,6 @@
+import {fitThrough} from "./build-openings.js";
+import {buildEnabled} from "./build-mode.js";
+import {anchorRoom} from "./build-anchor.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
@@ -33,7 +36,7 @@ import { architecture, validateClearance } from "./voxel/architecture.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
 import { angleFrame, freeWall, isPath, piecesOf, rotate, shifted, toPlan } from "./voxel/frame.js";
-import { entrance, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
+import { entrance, exactWords as words, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
@@ -104,6 +107,7 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   finish: { on: solid, ...pick(["gray", "orange"], "One of the world's two building materials, for this piece only. `kinds` gives their colors now.") },
   color: { on: [...solid, "light", "sign"], type: "string", description: "As #rrggbb. On a building piece \"none\" goes back to its finish." },
   cladding: { on: solid, ...pick(["none", "boards", "stone", "panels"], "The surface of this building piece only.") },
+  ...(buildEnabled?{anchor:{on:room,...pick(["piece","world"],"Keep face patterns on the piece or in world space during a transform.")}}:{}),
   style: { on: room, ...pick(["none", ...profiles], "The look of a room's roof, windows and trim.") },
   door: { on: room, ...pick(faces, "The side with the room's entrance. Shared passages stay 1.5 by 2.2 m.") },
   doorWidth: { on: room, ...num("Entrance width, 1 to 6 m where it fits. 1.5 restores the standard width.") },
@@ -129,6 +133,10 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
     reset: { type: "boolean", description: "Use alone with on and side to inherit the room finish." },
   }, ["on"]) },
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
+  ...(buildEnabled?{through:{on:room,...object({
+    wall:{type:["string","integer"]},offset:num("Meters from the wall center."),w:num("Width in meters."),h:num("Height in meters."),sill:num("Zero for a doorway, otherwise window sill in meters."),
+    replace:{type:"integer",minimum:1,description:"Opening number to change. Give only replace to remove it."}
+  },[],"Use alone on change to fit a doorway or window through both touching walls. Give wall, offset, w, h and sill.")}}:{}),
   openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
     offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage.") }, ["wall", "offset", "w", "h", "sill"]) },
@@ -270,7 +278,7 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("fittings"))setFittings(b,set.fittings as Fitting[]);
   if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
-  return b;
+  return buildEnabled&&old&&set.anchor==="world"?anchorRoom(old,b,"world"):b;
 }
 /** How far beside a floor's edge a foot still finds it, how far under one it is still lifted onto it (`groundBelow`), what counts as standing on it, and the highest a thing may hang (mm). */
 const FOOT = 230, STEP = 80, STANDS = 10, HIGHEST = 24000;
@@ -391,6 +399,20 @@ export class Draft {
     if (odd) throw Error(`A ${kind} has no ${odd}. It takes: ${takes.join(", ")}.`);
     if (missing) throw Error(`A ${kind} needs ${missing}.`);
     if (old && !given.length) throw Error("Say in set what changes.");
+    if(buildEnabled && set.through!==undefined){
+      if(!old||kind!=="room"||given.length!==1||!set.through||typeof set.through!=="object")
+        throw Error("Use through alone to change an existing room.");
+      const q=set.through as Content,names=[...this.lists.block.keys()],index=names.indexOf(step.piece!);
+      const at=q.replace===undefined?-1:Number(q.replace)-1;
+      if(q.replace!==undefined&&(!Number.isInteger(q.replace)||at<0))throw Error("Choose an opening number starting at one.");
+      const remove=at>=0&&Object.keys(q).length===1;
+      if(Object.keys(q).some(k=>!["wall","w","h","offset","sill","replace"].includes(k))||
+         !remove&&![q.w,q.h,q.offset,q.sill].every(Number.isFinite))throw Error("Give wall, offset, w, h and sill.");
+      const o=remove?undefined:{wall:q.wall,width:mm(q.w),height:mm(q.h),sill:mm(q.sill),offset:mm(q.offset)} as Opening;
+      const {blocks,changed}=fitThrough(write(this.state),index,o,at);
+      for(const i of changed)this.put("set","block",names[i],blocks[i] as unknown as Content,this.lists.block.get(names[i])!);
+      return step.piece!;
+    }
     const fixed = old && ["species", "model", "parts"].find((k) => given.includes(k));
     if (fixed) throw Error(`The ${fixed} can't be changed. Remove the piece and place another.`);
     const line = old?.what === "block" ? pathNames(this.lists.block, step.piece!) : [];
@@ -458,7 +480,6 @@ export class Draft {
 
 const blank = studio(), rememberedIds = 256, rememberedSteps = 16_384, answerBytes = 40_000;
 const bytes = (v: unknown) => new TextEncoder().encode(typeof v === "string" ? v : JSON.stringify(v)).length;
-const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** As many as fit in one message, and how many there are when some don't. */
 function fit<T>(name: string, all: T[]): Content {
   let room = answerBytes, n = 0;

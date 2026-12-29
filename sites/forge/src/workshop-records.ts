@@ -3,6 +3,7 @@
  * names, never by their place in a list, and `was` tells how a piece stood before, so that a job can be taken back or
  * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
  */
+import { laterPaint, Numbers } from "./effect-join.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
 import type { Studio } from "./voxel/studio.js";
@@ -146,8 +147,16 @@ function movedIn(a: Map<string, Content>, b: Map<string, Content>): Set<string> 
   return moved;
 }
 
+type Painted = Studio["paint"];
+const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "paint", paintIn = (lists: Lists) => lists.rest.get("paint")?.is as Painted;
+/** The paint before a step and after it. */
+const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
+const paintNow = (lists: Lists, is: Painted) => { if (is) lists.rest.set("paint", { is }); else lists.rest.delete("paint"); };
 /** One step, on lists of one's own. Something that has gone isn't brought back by changing it. */
-export function put(lists: Lists, [op, what, name, value, after]: RecordStep) {
+export function put(lists: Lists, step: RecordStep) {
+  const [op, what, name, value, after] = step;
+  // What others did to the paint, in a layout of before that had another.
+  if (isPaint(step)) return paintNow(lists, laterPaint(paints(step), paintIn(lists), lists.effect));
   if (op === "cut") lists[what].delete(name);
   else if (op === "set") { if (lists[what].has(name)) lists[what].set(name, value); }
   else if (after === undefined || lists[what].has(name)) lists[what].set(name, value);
@@ -164,18 +173,25 @@ function insert(list: Map<string, Content>, by: Map<string, [string, Content][]>
 /**
  * The state after these records, in one go. An author's records come in the order of their numbers, so one that is in
  * already changes nothing. `without`: this author's are left out, and those of the others stay. A piece of theirs that
- * somebody else took away and put back is still theirs.
+ * somebody else took away and put back is still theirs. `on`: the stamp of the version that `state` is.
  */
-export function replay<S extends { lists: Lists; done: State["done"] }>(state: S, records: readonly EditRecord[], without?: string): S {
-  const lists = copied(state.lists), done = { ...state.done };
+export function replay<S extends { lists: Lists; done: State["done"] }>(state: S, records: readonly EditRecord[], without?: string, on?: string): S {
+  const lists = copied(state.lists), done = { ...state.done }, numbers = new Numbers(paintIn(lists), on);
   let waiting: { list: Map<string, Content>; by: Map<string, [string, Content][]> } | undefined;
   const settle = () => { if (waiting) insert(waiting.list, waiting.by); waiting = undefined; };
   for (const r of records) {
     const { tag, n } = numberOf(r.n);
     if (n <= (done[tag] ?? 0)) continue;
     done[tag] = n;
-    if (tag === without) continue;
-    for (const step of r.steps) {
+    numbers.next(r);
+    if (tag === without) {
+      // Its effects aren't there, and the others' have the numbers that they got beside them.
+      for (const step of r.steps) if (isPaint(step)) numbers.paint(r, paints(step), paintIn(lists));
+      continue;
+    }
+    for (const told of r.steps) {
+      if (isPaint(told)) { settle(); paintNow(lists, numbers.paint(r, paints(told), paintIn(lists))); continue; }
+      const step = told[1] === "effect" && told[0] !== "cut" ? ([...told.slice(0, 3), numbers.placed(r, told[3]), ...told.slice(4)] as unknown as RecordStep) : told;
       const [op, what, name, value, after] = step, list = lists[what];
       if (without && op === "add" && numberOf(name).tag === without && !state.lists[what].has(name)) continue;
       // Many put back between others, as by Undo: one pass over the list for all of them.

@@ -2,6 +2,7 @@
 // ray, trigger and the keyboard on the menu. Nothing is published here (trials/forge.mjs does that with a stand-in signer), and there
 // is no outside network. After building Forge:
 // node --import tsx trials/forge-studio-name.mjs [desk] [headset]     (DIST=<folder>, SHOTS=<folder>)
+import { goTo } from "./forge-tools.mjs";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
@@ -50,7 +51,7 @@ async function visit(mode, browser) {
     if (xr) return;
     const begin = page.getByRole("button", { name: "Start creating" });
     if (await begin.isVisible().catch(() => false)) await begin.click();
-    await page.getByRole("button", { name: "Studio", exact: true }).click();
+    await goTo(page, "Studio");
   };
   await open();
 
@@ -137,6 +138,7 @@ async function visit(mode, browser) {
     // The menu comes up first: coming up, it goes back to where one chooses a tool.
     await ev(() => { if (!window.__nswpTest.console.section) window.__nswpTest.controls.signal("show:forge"); });
     await page.waitForTimeout(900);
+    if (await ev(() => !!window.__nswpTest.console.sheet.whereIs("World ▾"))) await press("World ▾");
     check(name("Studio opens on the wrist"), await press("Studio") && !!(await until(() => row("title"))), await ev(() => window.__nswpTest.state.forge.panel));
     await page.waitForTimeout(700); await picture("studio");
     // Finish and shape open all their choices at once. A finish leaves the page open, a shape goes back to "Add part".

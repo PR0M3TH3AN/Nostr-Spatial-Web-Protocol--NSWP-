@@ -112,6 +112,33 @@ export class FacePen {
     this.mesh.visible=this.mesh.frustumCulled=false;
     this.mesh.renderOrder=1000;
   }
+  // A released outline is still a drawing. Hold only its local geometry
+  // between tools. The shared preview mesh stays with the live scene.
+  bookmark(){
+    const {face,mode,selection,points,depth,initial}=this;
+    if(!mode&&!selection)return;
+    const plane=this.plane.clone();
+    return (b:Block,room:number)=>{
+      if(face && room!==face.index)return false;
+      if(selection){
+        const cut=b.cuts?.[selection.index];
+        if(!cut || JSON.stringify(cut)!==JSON.stringify(selection.cut))return false;
+        this.select(b,room,selection.index);
+        if(mode==="Pull")this.pull();
+      }else{
+        this.mode=mode;
+        if(face){
+          this.face={...face,b};
+          this.plane.copy(plane);
+          this.points=points;
+          this.depth=depth;
+          this.initial=initial;
+          this.preview();
+        }
+      }
+      return true;
+    };
+  }
   get drawing(){return !!this.drag;}
   get hint(){
     if(!this.mode)return this.selection?"Drag the middle to move · Drag edge to resize · Surfaces to pull again":undefined;

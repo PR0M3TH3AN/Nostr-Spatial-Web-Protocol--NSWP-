@@ -1,7 +1,8 @@
 // One library for everything that can go into a level: from opening it to the thing standing there, and one Undo.
 // node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --library --library-destination
-// node trials/forge-library.mjs <dist> <out> desk|phone|headset [models]
+// node trials/forge-library.mjs <dist> <out> desk|phone|headset [models|build]
 // With "models": put models down, open the world again, and choose, move and delete one of them. And the 65th.
+// With "build" (desk, a build with --build-mode too): from the Build tab's tools.
 import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {join,resolve} from "node:path";
@@ -18,7 +19,7 @@ const result={device,errors:[],pictures:[],ways:{}};
 const file=name=>join(out,"library-"+device+"-"+(part?part+"-":"")+name);
 const record=()=>writeFileSync(file("results.json"),JSON.stringify({...result,ms:Date.now()-start},null,2));
 const deadline=setTimeout(()=>{result.errors.push("Over 115 seconds");record();process.exit(2);},115000);
-let browser;
+let browser,page;
 try{
   browser=await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
   const ctx=await browser.newContext({serviceWorkers:"block",viewport:phone?{width:375,height:812}:{width:1280,height:800},
@@ -26,7 +27,7 @@ try{
   await ctx.routeWebSocket(/^wss?:\/\//,ws=>ws.close());
   if(xr)await headset(ctx);
   await serveForge(ctx,resolve(dist));
-  const page=await ctx.newPage(),ev=(f,arg)=>page.evaluate(f,arg);
+  page=await ctx.newPage();const ev=(f,arg)=>page.evaluate(f,arg);
   page.setDefaultTimeout(12000);
   page.on("pageerror",e=>result.errors.push(e.message));
   page.on("console",m=>{
@@ -317,7 +318,56 @@ try{
     assert.equal((await poses()).length,64);
     await shot("full");
   }
-  if(part==="models"){
+  /** The same Library from the Build tab's tools, for a build with --build-mode as well. At a desk. */
+  async function inBuild(){
+    const tool=name=>dock.locator('.bm.rack [data-build="'+name+'"]');
+    const now=()=>ev(()=>{const f=window.__forge.theForge(),b=f.blockout;return {building:b.building,tool:b.tool,pick:b.pick?.index,copy:b.copy?.copy,placing:!!f.placing,library:!!f.library?.active};});
+    const pressed=name=>tool(name).getAttribute("aria-pressed");
+    await enter("example=cabin-cuts");
+    await dock.locator(".mode-pick").click();await dock.locator('.bm.menu [data-build="Build"]').click();await settle();
+    await tool("Select").click();await settle();
+    // Further down than in World: Build's own bar stands along the lower edge.
+    view=[90,-36];await look();
+    const start=await state("models");
+    await tool("Library").click();await panel.waitFor();await settle();
+    assert.deepEqual([(await now()).library,await pressed("Library"),await pressed("Select")],[true,"true","false"]);
+    await shot("open");
+    await press("Models");await press("Oak seat");
+    assert.deepEqual(await now(),{building:true,tool:null,pick:undefined,copy:undefined,placing:true,library:false});
+    await place([-4.1,0,-1.6]);
+    await place([-3.4,0,-1]);
+    assert.equal(await state("models"),start+2);
+    await shot("in-hand");
+    await page.keyboard.press("Escape");await settle();
+    assert.deepEqual([(await now()).placing,(await now()).tool,await pressed("Select")],[false,"select","true"],"Select is there again");
+    await place([-3.4,.25,-1]);
+    assert.equal((await now()).copy,1,"the pressed one is chosen");
+    await page.waitForFunction(()=>window.__forge.theForge().handles.visible);
+    await shot("chosen");
+    await key("Delete").click();await settle();
+    assert.equal(await state("models"),start+1);
+    await key("Undo").click();await settle();
+    assert.equal(await state("models"),start+2);
+    // A finish waits for the wall they press.
+    await tool("Library").click();await panel.waitFor();
+    await press("Materials");await press("Brick");
+    assert.equal(await state("skins"),false);
+    await place([-4.8,1.2,-1.25]);
+    assert.equal(await state("skins"),true);
+    await shot("brick");
+    result.skins=await ev(()=>window.__forge.theForge().blockout.state.blocks[0].skins.filter(k=>k.tint===0xa45c46).map(k=>[k.on,k.side]));
+    assert.equal(result.skins.length,1,"on one wall, and only there");
+    // Close by its own button: the tool stays.
+    await tool("Wall").click();await settle();
+    await tool("Library").click();await panel.waitFor();
+    await press("Close Library");
+    assert.deepEqual([(await now()).tool,await pressed("Wall")],["wall","true"]);
+  }
+  if(part==="build"){
+    await inBuild();
+    assert.deepEqual(result.errors,[]);
+    result.passed=true;
+  }else if(part==="models"){
     await models();
     assert.deepEqual(result.errors,[]);
     result.passed=true;
@@ -411,6 +461,7 @@ try{
   }
 }catch(e){
   result.failure=String(e.stack??e);
+  await page?.screenshot({path:file("failure.png")}).catch(()=>{});
   process.exitCode=1;
 }finally{
   await browser?.close();clearTimeout(deadline);record();console.log(JSON.stringify(result,null,1));
