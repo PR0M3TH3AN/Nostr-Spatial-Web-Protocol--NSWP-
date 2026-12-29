@@ -197,7 +197,9 @@ What a thing is, is said once by its maker, in an addressable note
   asked for with none left, `away` as it is put away) to an animation in
   the file. And `rounds`, a count's own clip: a name with one `#`, which
   stands for how many are left (`["clip", "rounds", "pose#"]`: `pose5` full,
-  `pose0` empty). Sixteen at most.
+  `pose0` empty). Sixteen at most. Of the animations in the model's own file,
+  the first forty are kept (`MODEL_CLIPS`). A kit from before that kept eight:
+  put the ones that matter most first, and an older world still plays them.
 - **`plays`** ties a moment to one of its own sounds
   (`["plays", "use", "fire"]`), for whoever draws it without running its
   script: a world's own body holding it, or someone watching. Any moment but

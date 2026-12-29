@@ -18,7 +18,7 @@
  * Fetching a model tells the place that keeps it the visitor's address, as fetching a picture does. A visitor
  * who would rather not has one switch for all items (`showsItems`).
  */
-import { canBeWorn, HAT_BUDGET, overHatLimits, readGlb, tintSlot, type Item } from "@nswp/core";
+import { canBeWorn, HAT_BUDGET, MODEL_CLIPS, overHatLimits, readGlb, tintSlot, type Item } from "@nswp/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createItemStore, ITEM_BUDGET, showsItems, type ItemStore, type ItemStoreOptions, type ModelNamed } from "./item-store.js";
@@ -170,7 +170,7 @@ export function createItems(opts: ItemsOptions = {}): Items {
           });
           for (const o of extra) o.removeFromParent();
           if (!withinBudget(read.scene)) return null;
-          clipsOf.set(key, (read.animations ?? []).slice(0, 8));
+          clipsOf.set(key, (read.animations ?? []).slice(0, MODEL_CLIPS));
           return fitToSize(read.scene, named.size);
         } catch {
           return null;

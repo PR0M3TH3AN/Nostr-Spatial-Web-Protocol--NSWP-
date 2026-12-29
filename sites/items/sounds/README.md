@@ -18,3 +18,21 @@ These are the owner's picks, made by ear on 2026-11-20 from the audition page th
 All are mono Ogg Opus at 48 kHz, levelled like the kit's own cues. The licences are as the sound session
 reported them, and are not legal advice. `scripts/make-items.mjs` copies each beside the models under its
 hash, which is the name the blaster's description knows it by.
+
+# The rifle's sounds
+
+In [`rifle/`](rifle). Every one is made in code by `scripts/rifle-sounds.mjs`, from sine waves and noise: no recording,
+no model, nothing downloaded. **Nobody has picked these by ear yet:** they were judged by their waveform, their spectrum
+and their level beside the blaster's, so the owner's ears are still to come. Changing one changes its hash, and with it
+the rifle's description.
+
+| File | What it is |
+|---|---|
+| `equip.ogg` | Taking the rifle in hand |
+| `unequip.ogg` | Putting it away |
+| `fire.ogg`, `fire-2.ogg` | One shot, two takes: one of the two is heard each time |
+| `reload.ogg` | The magazine out, a new one home, the handle drawn and let go (2.2 s, in time with the clip) |
+| `dry.ogg` | A press with none left and none to load |
+| `impact.ogg`, `impact-2.ogg` | A shot striking something, two takes |
+| `hit.ogg` | A shot reaching a person |
+| `tick.ogg` | The tick whoever fired hears, with the hit mark |
