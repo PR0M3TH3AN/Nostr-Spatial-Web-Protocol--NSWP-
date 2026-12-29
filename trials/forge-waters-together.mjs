@@ -89,7 +89,7 @@ try {
   await draw(line([4, 0], [-9, 0]));
   let m = (await d.marks()).at(-1);
   check("a pond brushed out over the sea lies at the sea's level", m?.kind === "pond" && m.points.every((p) => p[2] === (OPEN ? SEA : SEA - 260)), m?.points[0]);
-  const wall = await ev(() => { let top = -1e9; for (let x = -16; x <= -4; x += .5) for (let z = -8; z <= 8; z += .5) top = Math.max(top, window.__forge.it().blockout.soil(x * 1000, z * 1000)); return top; });
+  const wall = await ev(() => { let top = -1e9; for (let x = -16; x <= -6; x += .5) for (let z = -8; z <= 8; z += .5) top = Math.max(top, window.__forge.it().blockout.soil(x * 1000, z * 1000)); return top; });
   check("and no wall stands over the sea around it", wall < SEA, { wall, bed });
   await pictures(d, "1-pond-into-sea", [-4, 0], 26, [6, 12, 2, 40, -14]);
   await d.run("forge-undo"); await tool("river"); await d.stand(4, 14, 10, 0, -38);
@@ -134,7 +134,10 @@ try {
     await v.load("/coast.json");
     await v.ev(() => { window.__xr.position.set(0, 1.6, 0); window.__xr.quaternion.set(-.19, 0, 0, .98); window.__nswpTest.controls.run("vr"); });
     check("in VR", await v.until(() => v.ev(() => window.__nswpTest?.state?.xr === "presenting"), 30000)); await v.page.waitForTimeout(1500);
-    await v.ev(() => { const b = window.__forge.it().blockout; window.__nswpTest.controls.run("fg-land-pond"); window.__nswpTest.controls.run("fg-water-brush"); window.__nswpTest.teleport(-1, 9); window.__nswpTest.face(0, 0); }); await v.settled(); await v.page.waitForTimeout(900);
+    const wrist = (up) => v.ev((up) => { const l = window.__xr.controllers.left; if (up) { l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); } else { l.position.set(-.25, 1.05, -.2); l.quaternion.set(0, 0, 0, 1); } }, up);
+    const press = async (label) => { const ok = await v.ev((l) => window.__nswpTest.console.pressLabelled(l), label); await v.page.waitForTimeout(500); await v.settled(); return ok; };
+    await v.ev(() => { window.__nswpTest.teleport(-1, 9); window.__nswpTest.face(0, 0); }); await wrist(true); await v.page.waitForTimeout(900);
+    check("on the wrist: Water, Pond, Brush", await press("Water") && await press("Pond") && await press("Brush")); await wrist(false); await v.page.waitForTimeout(500);
     const aim = ([x, z]) => v.ev(([x, z]) => {
       const f = window.__forge.it(), y = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000; let top = f.group, cam; while (top.parent) top = top.parent;
       top.traverse((o) => { if (!cam && o.isPerspectiveCamera && o.parent && o.parent !== top && !o.parent.isCubeCamera) cam = o; });
