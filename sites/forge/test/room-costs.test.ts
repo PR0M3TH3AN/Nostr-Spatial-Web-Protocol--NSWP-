@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Object3D } from "three";
 import { closeCheaper } from "../src/close-room-stop.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
-import { keep, kept, type Result } from "../src/outbox.js";
+import { keep, kept, ranAs, type Result } from "../src/outbox.js";
 import { CostRun, type CostPage } from "../src/room-costs.js";
-import { freshHex, ranHere, roomCosts, type RunHead } from "../src/room-costs-body.js";
+import { freshHex, roomCosts, type RunHead } from "../src/room-costs-body.js";
 import { closedAt, costLines, leftAfter, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "../src/room-costs-plan.js";
 import { RoomCosts } from "../src/room-costs-stop.js";
 import { GuardCosts, type CostRoom } from "../src/room-costs-switches.js";
@@ -62,7 +62,7 @@ it("holds each part against the full rooms beside it, at one clock, dearest firs
   expect(costLines(plain).ends.at(-1)).toMatch(/doesn't tell graphics time/);
 });
 
-const head = (): RunHead => ({ run: freshHex(), planned: 41, map: "guard", whole: true, lamps: "finished", picture: { width: 1680, height: 1760, samples: 4, route: "projection", backend: null } as never, overlap: false, ran: ranHere("xr"), session: "xr", hz: 72 });
+const head = (): RunHead => ({ run: freshHex(), planned: 41, map: "guard", whole: true, lamps: "finished", picture: { width: 1680, height: 1760, samples: 4, route: "projection", backend: null } as never, overlap: false, ran: ranAs("xr"), session: "xr", hz: 72 });
 it("makes a piece of exactly BitPulse's fields, and none of what can't be right", () => {
   const body = roomCosts(head(), 6, [turn("grain", 22.104), turn("full", 22.2, { longestMs: 43.004 })])!;
   expect(Object.keys(body)).toEqual("v project test synthetic nonce ran load session build map hz refreshSource run first planned room lamps picture turns".split(" "));
@@ -232,7 +232,7 @@ it("runs without sending where nothing may go, and says so before the start", as
   await end;
   expect([post.mock.calls.length, w.costs.list.length]).toEqual([0, 16]);
   page(); vi.stubGlobal("window", { top: {} });
-  expect(stop().shown()[1]).toBe("Nothing can be sent from here to BitPulse, because the Forge is open inside another page. The list stands here either way.");
+  expect(stop().shown()[1]).toBe("Nothing is sent from inside another site. Open the Forge by itself or through BitPortal. The list stands here either way.");
   page(); sharing.on = false;
   expect(stop().shown()[1]).toMatch(/^Sharing test results is off/);
   sharing.on = true;

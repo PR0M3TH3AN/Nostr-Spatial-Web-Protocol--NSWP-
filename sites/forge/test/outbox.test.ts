@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { keep, kept, outboxRows, type Result } from "../src/outbox.js";
+import { keep, kept, outboxRows, sendKept, type Result } from "../src/outbox.js";
 
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
 
@@ -16,7 +16,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const result = (n: number, state: Result["state"] = "refused", more: object = {}): Result => ({
-  body: { v: 4, project: "forge", map: "palmbay640", nonce: n.toString(16).padStart(32, "0"), build: "c59d5a9d".repeat(4), keep: false, load: null, ran: { day: "2026-12-22", device: "quest_3s" }, ...more } as never,
+  body: { v: 4, project: "forge", map: "palmbay640", nonce: n.toString(16).padStart(32, "0"), session: "xr", build: "c59d5a9d".repeat(4), keep: false, load: null, ran: { day: "2026-12-22", device: "quest_3s" }, ...more } as never,
   load: null, state,
 });
 /** The rows as they stand after a reload: nothing but what the browser kept. */
@@ -47,8 +47,8 @@ it("shows after a reload what wasn't sent, with the build it was run on, and sen
 });
 
 it("sends a test's own result to the address for those, and one an older Forge kept to the one it may have reached", async () => {
-  keep(result(1));
-  keep({ ...result(2), own: true });
+  keep(result(21));
+  keep({ ...result(22), own: true });
   const w = menu(204, 204);
   await w.press("Send again · 2 results");
   expect(w.post.mock.calls.map(([url]) => String(url).split("/").at(-1))).toEqual(["diagnostics", "automatic"]);
@@ -80,10 +80,10 @@ it("keeps the five newest, sends the oldest first, and stops when BitPulse doesn
 });
 
 it("a page that closed while sending leaves the result to send again, and one kept with sharing off waits for a press", async () => {
-  keep(result(1, "sending"));
+  keep(result(23, "sending"));
   expect(menu().shown()[0]).toBe(line("Couldn't reach BitPulse."));
   stored.clear();
-  keep(result(2, "off"));
+  keep(result(24, "off"));
   const w = menu(204);
   expect(w.shown().slice(0, 2)).toEqual(["Palm Bay 640 m · 2026-12-22 · build c59d5a9d. Sharing test results is off, so nothing was sent. Kept here.", "Send"]);
   await w.press("Send");
@@ -95,17 +95,58 @@ it("a page that closed while sending leaves the result to send again, and one ke
   expect(quiet.shown()).toEqual(["Palm Bay 640 m · 2026-12-22 · build c59d5a9d. Your browser asks not to be tracked, so nothing is sent.", "Remove unsent results from this browser"]);
 });
 
-it("asks which Quest once, before the first test, in BitBrowser only", async () => {
+it("names the headset it assumes in one row, in BitBrowser only, and lets a press correct it", async () => {
   expect(menu().shown()).toEqual([]);
   vi.stubGlobal("navigator", { userAgent: bit });
-  const load = { seconds: 90 } as never;
-  keep({ ...result(1, "asks", { ran: { day: "2026-12-22", device: "unspecified", deviceFrom: null } }), load });
-  const w = menu(204);
-  expect(w.shown().slice(0, 5)).toEqual([expect.stringMatching(/^Which Quest is this\? BitBrowser doesn't say.* You are asked once\.$/), "Quest 3S", "Quest 3", "Quest 2", "Quest Pro"]);
-  // The answer sends what waited for it.
-  await w.press("Quest 3S");
-  expect(JSON.parse(String(w.post.mock.calls[0][1].body))).toMatchObject({ ran: { device: "quest_3s", deviceFrom: "person" }, load: { seconds: 90 } });
-  expect([w.shown(), menu().shown()]).toEqual([[], []]);
+  const w = menu();
+  expect(w.shown()).toEqual(["Headset · Quest 3S"]);
+  await w.press("Headset · Quest 3S");
+  expect([w.shown(), stored.get("forge:speed-quest")]).toEqual([["Headset · Quest 3"], "quest_3"]);
+  for (const now of ["Quest 3", "Quest 2", "Quest Pro"]) await w.press("Headset · " + now);
+  expect([menu().shown(), stored.get("forge:speed-quest")]).toEqual([["Headset · Quest 3S"], "quest_3s"]);
+});
+
+const arrive = async (...statuses: number[]) => { const w = menu(...statuses); await sendKept(() => {}); return w; };
+it("sends on the next arrival what an older Forge held back, once, the oldest first", async () => {
+  keep(result(11, "unconfirmed"));
+  const load = { seconds: 90 } as never, old = { browser: "bitbrowser", day: "2026-12-24", device: "unspecified", deviceFrom: null };
+  keep({ ...result(12, "asks", { ran: old }), load });
+  vi.stubGlobal("navigator", { userAgent: bit });
+  const w = await arrive(204, 204);
+  // Whole now, with the headset it is taken for; the other as it was.
+  expect(w.post.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([result(11).body, { ...result(12).body, ran: { ...old, device: "quest_3s" }, load }]);
+  expect(w.sent()).toEqual([result(11), result(12)].map((r) => r.body.nonce));
+  expect([kept(), w.controls.say.mock.calls]).toEqual([[], []]);
+  // Where nobody answers, the next isn't tried. Each has one try by itself, and then waits for a press.
+  keep(result(13, "asks"));
+  keep(result(14, "sending"));
+  for (const n of [13, 14]) expect((await arrive()).sent()).toEqual([result(n).body.nonce]);
+  expect(kept().map((r) => r.state)).toEqual(["unconfirmed", "unconfirmed"]);
+  const later = await arrive(204, 204);
+  expect(later.post).not.toHaveBeenCalled();
+  await later.press("Send again · 2 results");
+  expect(kept()).toEqual([]);
+});
+
+it("sends nothing on arrival with sharing off, where it may not, or of what BitPulse refused or somebody kept", async () => {
+  keep(result(15, "asks"));
+  stored.set("forge:share-tests", "0");
+  expect((await arrive(204)).post).not.toHaveBeenCalled();
+  expect(menu().shown()[0]).toMatch(/Sharing test results is off, so nothing was sent\. Kept here\.$/);
+  stored.delete("forge:share-tests");
+  const alone = window;
+  vi.stubGlobal("window", { top: {} });
+  const framed = await arrive(204);
+  expect([framed.post.mock.calls.length, framed.shown()[0]]).toEqual([0, expect.stringMatching(/Nothing is sent from inside another site\./)]);
+  vi.stubGlobal("window", alone);
+  stored.set("nswp:unseen", "1");
+  expect((await arrive(204)).post).not.toHaveBeenCalled();
+  stored.delete("nswp:unseen");
+  // It hasn't had its try yet.
+  expect((await arrive(204)).post).toHaveBeenCalledTimes(1);
+  keep(result(16, "refused"));
+  keep(result(17, "off"));
+  expect((await arrive(204)).post).not.toHaveBeenCalled();
 });
 
 it("reads nothing but whole results of ours from the browser", () => {

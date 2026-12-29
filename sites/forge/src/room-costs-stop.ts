@@ -8,13 +8,13 @@ import { vrOf } from "./added-load.js";
 import type { CloseStop } from "./close-room-stop.js";
 import type { Forge } from "./forge.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
-import { canSend, keep, kept, send, type Result } from "./outbox.js";
+import { canSend, heldBack, keep, kept, ranAs, send, type Result } from "./outbox.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
-import { freshHex, ranHere, roomCosts, type RunHead } from "./room-costs-body.js";
+import { freshHex, roomCosts, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
-import { asksNotToBeTracked, shareSwitch, sharing } from "./share-tests.js";
+import { shareSwitch, sharing } from "./share-tests.js";
 import { drawnNow, pictureNow, type Drawn } from "./speed-report.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
@@ -110,7 +110,7 @@ export class RoomCosts {
     this.results = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
     this.last = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), hz: xr?.getSession()?.frameRate || null, left: sequence, turns: [...earlier, []], why: "" };
     if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
-      const head: RunHead = (this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranHere(session), session, hz: this.last.hz });
+      const head: RunHead = (this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, hz: this.last.hz });
       // How our own browser smooths edges: known long before the first piece goes.
       void pictureNow(xr).then((said: Drawn) => { if (!this.results.length) head.picture = said; });
     }
@@ -169,10 +169,8 @@ export class RoomCosts {
   /** Before the start: where the figures go, or that they don't, and why. */
   goes() {
     const only = "The list stands here either way.";
-    if (asksNotToBeTracked()) return "Your browser asks not to be tracked, so nothing is sent. " + only;
     if (!sharing.on) return "Sharing test results is off, so nothing is sent. " + only;
-    // The outbox knows whether anything may leave this page.
-    if (!canSend({ state: "unconfirmed", body: { nonce: "" } } as Result)) return "Nothing can be sent from here to BitPulse" + (globalThis.window?.top !== globalThis.window ? ", because the Forge is open inside another page. " : ". ") + only;
+    if (heldBack()) return heldBack() + " " + only;
     if (!this.forge.inXR) return "On a screen the results only stand here. In a headset they go to BitPulse while it runs.";
     return "While it runs, the results go to BitPulse in pieces: the speed figures, your browser, your headset, how wide it draws the picture, and the day. No name, no account.";
   }

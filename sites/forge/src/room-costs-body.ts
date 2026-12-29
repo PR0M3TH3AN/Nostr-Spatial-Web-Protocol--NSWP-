@@ -2,7 +2,6 @@
 // fixed names only, never where somebody stood or looked.
 import { runningBuild } from "nswp-sdk/three";
 import type { Load } from "./headset-load.js";
-import { ranAs } from "./outbox.js";
 import type { Ran } from "./ran.js";
 import type { LampLight } from "./room-shadow-test.js";
 import type { Drawn } from "./speed-report.js";
@@ -15,11 +14,6 @@ export type RunHead = {
   picture: Drawn; overlap: boolean | null; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null;
 };
 export const freshHex = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-/** What it ran in. Our own browser on a headset that doesn't name itself counts as a Quest 3S, and says that nobody said so. */
-export function ranHere(session: "xr" | "xr-emulated"): Ran {
-  const ran = ranAs(session);
-  return session === "xr" && ran.browser === "bitbrowser" && ran.device === "unspecified" ? { ...ran, device: "quest_3s", deviceFrom: null } : ran;
-}
 
 const hundredths = (n: number) => Math.round(n * 100);
 /** A figure that can't be right is one that isn't known. */

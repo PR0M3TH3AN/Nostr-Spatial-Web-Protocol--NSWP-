@@ -109,16 +109,32 @@ it("sends nothing from a screen, or where VR was left on the way", async () => {
   expect([post.mock.calls.length, kept().length]).toEqual([0, 0]);
 });
 
-it("asks which Quest it is where BitBrowser doesn't say, and sends once that is chosen", async () => {
+it("goes at once from BitBrowser, as an assumed Quest 3S where nobody has said", async () => {
   page("Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Safari/537.36");
   const w = room();
   await w.run();
-  expect(post).not.toHaveBeenCalled();
-  expect(w.shown().slice(-5)).toEqual([expect.stringMatching(/Which Quest is this\?/), "Quest 3S", "Quest 3", "Quest 2", "Quest Pro"]);
-  await w.press("Quest 3S");
-  expect(sent()[0].ran).toMatchObject({ browser: "bitbrowser", device: "quest_3s", deviceFrom: "person" });
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0].ran).toMatchObject({ browser: "bitbrowser", device: "quest_3s", deviceFrom: null });
   expect(sent()[0].turns.slice(0, 2)).toEqual([[360, 500, 1424, null, null, 0], [359, 500, 1424, 987, 545, 5]]);
   expect(w.shown().at(-1)).toMatch(/^Done and sent/);
+  // Who has corrected it, under My Worlds, has it in the next one.
+  stored.set("forge:speed-quest", "quest_3");
+  await w.run();
+  expect(sent()[1].ran).toMatchObject({ device: "quest_3", deviceFrom: "person" });
+});
+
+it("goes from inside BitPortal too, and from inside no other page", async () => {
+  const inside = (...above: string[]) => { page(); vi.stubGlobal("window", { top: {} }); vi.stubGlobal("location", Object.assign(new URL("https://forge.bitblocks.network/?tour=guard"), { ancestorOrigins: above })); };
+  inside("https://bitportal.network");
+  const w = room();
+  await w.run();
+  expect([sent().length, w.shown().at(-1)]).toEqual([1, expect.stringMatching(/^Done and sent/)]);
+  for (const above of [[], ["https://www.bitportal.network"], ["https://bitportal.network.example"], ["http://bitportal.network"], ["https://bitportal.network", "https://example.com"], ["https://example.com", "https://bitportal.network"]]) {
+    inside(...above);
+    const other = room();
+    await other.run();
+    expect([sent().length, other.shown().at(-1)]).toEqual([1, "Done. Not sent. Kept here. Nothing is sent from inside another site. Open the Forge by itself or through BitPortal."]);
+  }
 });
 
 it("sends nothing of a run on whose way something changed, and says what", async () => {

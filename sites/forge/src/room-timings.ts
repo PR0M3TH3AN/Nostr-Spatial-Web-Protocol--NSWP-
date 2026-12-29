@@ -4,7 +4,7 @@ import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { canSend, keep, kept, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
+import { canSend, keep, kept, ranAs, send, status, type Result } from "./outbox.js";
 import type { Load } from "./headset-load.js";
 import type { Ran } from "./ran.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
@@ -141,7 +141,7 @@ export class RoomTiming implements Timekeeper {
     if (this.inXR && !this.forge.inXR) this.why ||= "VR was left";
     const why = this.inXR ? this.why : "";
     const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, hz: this.kit.editorXR?.()?.getSession()?.frameRate || null, turns }) : undefined;
-    this.result = body && { own: true, body, load: null, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
+    this.result = body && { own: true, body, load: null, state: sharing.on ? "unconfirmed" : "off" };
     this.last = { at: Date.now(), beside: this.beside, ...(this.cheaper && { cheaper: true as const }), lines: [...lines], ...(body && { nonce: body.nonce }), ...(why && { why }) };
     this.write();
     if (this.result) keep(this.result);
@@ -189,7 +189,6 @@ export class RoomTiming implements Timekeeper {
       line("-when", () => (this.last ? this.head() : "")),
       ...Array.from({ length: LINES }, (_, i) => line("-line-" + i, () => this.last?.lines[i] ?? "")),
       line("-status", () => this.status(), () => none() || !this.status()),
-      ...questButtons(id, section, () => none() || this.result?.state !== "asks", (quest) => { named(this.result!, quest); this.kit.controls.add(); if (sharing.on) void this.deliver(); }),
       { id: id + "-send", section, label: () => (this.result?.state === "off" ? "Send this one" : "Send again"), hidden: () => none() || !this.result || !canSend(this.result), act: () => void this.deliver() },
     ];
   }
