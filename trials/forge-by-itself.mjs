@@ -295,7 +295,7 @@ const parts = {
     await p.screenshot({ path: join(SHOTS, "row-on.png") });
     const stands = await store();
     check("row: what this browser kept stands as it was, letter for letter", stands.kept === stood.kept && stands.own > 0, [stood.n, stands.n, stands.own]);
-    check("row: the test has a large store of its own", ["forge-device", "forge-saving-test:forge-device"].every((n) => stands.names.includes(n)), stands.names);
+    check("row: the test has a large store of its own", stands.names.includes("forge-saving-test:forge-device"), stands.names);
     // BitLogin keeps the yes and what is in the files in records of its own (30078). The Forge's are of the other kind.
     const after = [...held.values()], fresh = after.filter((e) => !before.includes(e.id) && e.kind === 37304);
     check("row: every record from before stands as it was", before.every((id) => after.some((e) => e.id === id)), [before.length, after.length]);

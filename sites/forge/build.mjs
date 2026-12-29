@@ -167,6 +167,8 @@ await build({
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
 });
+// What has to stand before any piece of app.js begins (src/saving-door.ts).
+await build({ ...common, entryPoints: [join(dir, "src", "saving-door-page.ts")], outfile: join(out, "saving-door.js") });
 // The native keyboard entry window needs no editor code or microphone access.
 cpSync(join(dir, "src", "dictate.html"), join(out, "dictate.html"));
 await build({ ...common, entryPoints: [join(dir, "src", "dictate.ts")], outfile: join(out, "dictate.js") });
@@ -207,6 +209,7 @@ writeFileSync(
 </head>
 <body>
 <div id="stage"></div>
+<script type="module" src="./saving-door.js?v=${createHash("sha256").update(readFileSync(join(out, "saving-door.js"))).digest("hex").slice(0, 16)}"></script>
 <script type="module" src="./${vehicle?"vehicle-entry":"app"}.js?v=${createHash("sha256").update(readFileSync(join(out, "app.js"))).digest("hex").slice(0, 16)}"></script>
 </body>
 </html>

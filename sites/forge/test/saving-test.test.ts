@@ -13,14 +13,17 @@ const factory = { open: (name: string) => {
   if (!apart.has(name)) apart.set(name, largeStore());
   return apart.get(name)!.indexedDB.open();
 } };
-/** A new page has the browser's own doors again. */
-const doors = () => {
+/** A new page has the browser's own doors again, and runs saving-door.js before anything else, as the built page does. */
+const doors = async () => {
   vi.stubGlobal("localStorage", small.store);
   vi.stubGlobal("sessionStorage", tab.store);
   vi.stubGlobal("IDBKeyRange", large.IDBKeyRange);
   vi.stubGlobal("indexedDB", factory);
+  delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("forge:saving-test")];
+  vi.resetModules();
+  await import("../src/saving-door-page.js");
 };
-doors();
+await doors();
 let may = true;
 const went: string[] = [];
 // The made-up account has the hash of one that may. The module itself is the real one, read anew by every page.
@@ -37,7 +40,7 @@ const empty = newRecipe(1), mine = "forge:user:" + pubkey + ":", row = "Test: wo
 const hills = (...these: number[]): Recipe => normalize({ ...newRecipe(11), edits: these.map((n, i) => ({ id: i + 1, op: "add" as const, radiusMm: 3000, pointsMm: [[n * 4000 - 20000, 4000, -6000]] })) });
 const said = (page: Page) => page.f.keeping.said() as { line: string; more: string; presses: string[] };
 async function visit() {
-  doors();
+  await doors();
   const page = await open(empty), { PACE } = await import("../src/stream-pace.js");
   Object.assign(PACE, { record: 40, recordSmall: 60, version: 200, versionQuiet: 60_000, gather: 20, first: 60, most: 50, pause: 15 });
   await page.until(() => !/…$/.test(page.line()));
@@ -50,7 +53,7 @@ async function draw(page: Page, recipe: Recipe) {
   await page.draw(recipe);
   beside?.kept();
 }
-const close = async () => { doors(); signer.state = "locked"; const page = await open(empty, true); await page.until(() => false, 60); signer.guest = false; };
+const close = async () => { await doors(); signer.state = "locked"; const page = await open(empty, true); await page.until(() => false, 60); signer.guest = false; };
 /** All that stands on the device, but for what the test put there under its own name. */
 const own = () => JSON.stringify([...small.raw, ...large.raw].filter(([k]) => !String(k).startsWith(TEST)).map(([k, v]) => [k, v]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)));
 const switched = async () => (await import("../src/streamed.js")).streamed.open;
@@ -164,7 +167,7 @@ test("another account signs in during the test: the Forge opens anew, without it
   await start(await visit());
   let again = 0;
   signer.state = "locked";
-  doors();
+  await doors();
   const page = await open(empty, true);
   Object.assign(location, { reload() { again++; } });
   const { savingTest } = await import("../src/saving-test.js");
@@ -266,3 +269,11 @@ test("after the test the folder has a world no other visit takes in, also a page
   await expect(open_.newest(world)).rejects.toThrow(/can't read yet/);
   await expect(asBefore.readFront(inTest!.bytes)).rejects.toThrow(/can't read yet/);
 }, 60_000);
+
+test("the page runs the door before the app, whatever order the app's own pieces begin in", async () => {
+  const { readFileSync } = await import("node:fs"), built = readFileSync(new URL("../build.mjs", import.meta.url), "utf8");
+  const page = built.slice(built.indexOf('<div id="stage">'), built.indexOf("</html>")), scripts = page.match(/<script type="module" src="[^?]*/g);
+  expect(scripts?.map((s) => s.split("./")[1])).toEqual(["saving-door.js", "${vehicle"]);
+  // It is a small one, and brings nothing else of the Forge along.
+  expect(readFileSync(new URL("../src/saving-door.ts", import.meta.url), "utf8")).not.toMatch(/^import/m);
+});

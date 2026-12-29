@@ -1,7 +1,5 @@
 // Older Forge builds put every hash in localStorage. Keep those readable, but
 // spill to a transactional store before edits crowd out login and preferences.
-// First of all: in the test of worlds that save by themselves this page finds only the test's own.
-import "./saving-test.js";
 import { begunAt, begunText, drawnFrom } from "./day-names.js";
 import { merge, mergeMarks, readShelf, writeList, type Entry } from "./library.js";
 
