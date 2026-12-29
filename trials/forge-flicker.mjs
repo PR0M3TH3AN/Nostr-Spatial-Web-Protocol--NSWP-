@@ -32,7 +32,7 @@ mkdirSync(out, { recursive: true });
 
 /** Places that are mostly land. A new stop of the tour is looked at until it is named here. */
 const landscapes = ["orchard", "grass", "landforms", "layers", "split-falls", "fern-falls", "oak-grove", "woodland", "ravine", "lantern-tarn", "highlands",
-  "bellwater", "bellwater640", "palmbay640-2", "woodland-dive", "crowded-1", "empty-room"];
+  "bellwater", "bellwater640", "palmbay640-2", "woodland-dive", "crowded-1"];
 /** Where a person stands close to something, besides the entrance: name, eye, what is looked at. In meters. */
 const closer = {
   guard: [
@@ -154,6 +154,8 @@ async function tour() {
     await page.goto(origin + "/?tour=worlds");
     await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 60000 });
     const ids = await page.evaluate(() => { const t = window.__nswpTest; t.controls.run("fg-tour"); return t.controls.view().sections.flatMap((s) => s.items).flatMap((i) => /^fg-visit-(.+)$/.exec(i.id)?.[1] ?? []); });
+    // A page of its own, with one cube and none of the Forge.
+    if (ids.includes("empty-room")) ids.splice(ids.indexOf("empty-room"), 1);
     if (ids.length < 20) throw Error("The tour's list has only " + ids.length + " stops");
     return process.env.ALL ? ids : ids.filter((id) => !landscapes.includes(id));
   } finally { await ctx.close(); }
