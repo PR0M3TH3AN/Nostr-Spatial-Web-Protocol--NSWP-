@@ -1,6 +1,7 @@
 // Part-local coordinates. One thousand units span the original part on each axis.
 // Only the short, checked edit sequence is stored. No buffers, code or external URLs.
-import { furniture, maxFaces, maxPoints, maxSide } from "./studio-limits.js";
+import { readFurniture as furniture, playback } from "./studio-limits.js";
+const { maxFaces, maxPoints, maxSide } = playback;
 export type Point = [number, number, number];
 export type Mode = "Face" | "Edge" | "Vertex";
 export type Op =
@@ -255,7 +256,7 @@ function apply(c: Cage, op: Op) {
     c.faces.push([a, face[j], cap[j], cap[i]]);
   });
 }
-export function cage(shape: string, ops: Op[] = [], version?: { needs35: boolean }): Cage {
+export function cage(shape: string, ops: Op[] = [], version?: { needs35: boolean; dense?: boolean }): Cage {
   if ((shape !== "Box" && shape !== "Plane") || !Array.isArray(ops) || ops.length > maxSteps) bad();
   const square = (z: number): Point[] => [
     [-500, -500, z],
@@ -292,6 +293,7 @@ export function cage(shape: string, ops: Op[] = [], version?: { needs35: boolean
     }else apply(c, op);
     validateCage(c);
     // An older reader must replay every step, including cuts later undone by merges.
+    if (version && (c.points.length > 128 || c.faces.length > 96)) version.dense = true;
     if (version && (c.points.length > 128 || c.faces.length > 96 || op[0] === "Chamfer" ||
         ((op[0] === "Extrude" || op[0] === "Inset" || op[0] === "Bevel") &&
           Math.max(op[3], op[4], op[5]) > 600))) version.needs35 = true;

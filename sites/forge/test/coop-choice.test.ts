@@ -83,6 +83,8 @@ const models=()=>["one","two","three"].map((name,i)=>{
   const model=lantern();model.parts[0].name=name;
   return {hash:assetId(model),model,poses:[{x:i*2000,y:4000,z:1000,scale:100,yaw:0}]};
 });
+/** One model that stands in three places. */
+const standing=()=>[{...models()[0],poses:[0,2000,4000].map(x=>({...models()[0].poses[0],x}))}];
 it("the timeline's copy stays the chosen one when a friend deletes a model",async()=>{
   const {friend,me,hears}=await twoForges({...rooms(),models:models()}),{f,b}=me;
   const solid=()=>b.state.models!.map(m=>[m.poses[0].x,m.poses[0].solid]);
@@ -139,6 +141,7 @@ const kinds:[string,(s:Studio)=>object[],Partial<Studio>,(p:Page,index:number)=>
   ["room",s=>s.blocks,{blocks:[room(0),room(10000),room(20000)]},({b},index)=>{b.pick={light:false,index};},({b})=>b.selectedBlock?.x],
   ["effect",s=>s.effects!,{effects:[1000,2000,3000].map(crateAt)},({f},index)=>{f.fx.selected=index;},({f})=>f.fx.selected<0?undefined:f.fx.current.x],
   ["model",s=>s.models!,{models:models()},({f},index)=>{f.fx.poseIndex=index;},({f})=>f.fx.pose?.x],
+  ["placed model",s=>s.models?.[0].poses??[],{models:standing()},({b},copy)=>{b.tool="select";b.pick=null;b.copy={hash:b.state.models![0].hash,copy};},({b})=>b.selectedCopy?.x],
   ["rock",s=>s.marks!,{marks:[-20,0,20].map(river) as never},({b},mark)=>{b.pickedRock={mark,id:3,x:0,z:0,scale:100};},({b})=>b.pickedRock&&b.state.marks![b.pickedRock.mark].points[0][1]],
 ];
 it.each(kinds)("one's own Undo and Redo keep the chosen %s",async(_,list,s,choose,chosen)=>{

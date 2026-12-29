@@ -32,6 +32,7 @@ const fields = [
   "rules",
   "dive",
   "ranger",
+  "cast",
   "joints",
   "paint",
   "sky",
@@ -71,7 +72,12 @@ function packModel(a: Asset, before: Studio) {
       : {
           next: a.model.next,
           ...(a.model.grip ? {grip:a.model.grip} : {}),
-          parts: a.model.parts.map((p) => [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits ? [p.edits] : [])]),
+          ...(a.model.glaze ? {glaze:a.model.glaze} : {}),
+          parts: a.model.parts.map((p) => {
+            const { path, recipe, stamp } = p, more = path || recipe || stamp;
+            return [p.id, p.name, p.shape, p.finish, p.x, p.y, p.z, p.width, p.height, p.depth, p.yaw, ...(p.edits || more ? [p.edits ?? null] : []),
+              ...(more ? [{ ...(path ? { path } : {}), ...(recipe ? { recipe } : {}), ...(stamp ? { stamp } : {}) }] : [])];
+          }),
         }),
   };
 }
@@ -82,10 +88,11 @@ function unpackModel(raw: unknown, before: Studio): Asset {
         version: 1 as const,
         next: a.next!,
         ...(a.grip !== undefined ? {grip:a.grip} : {}),
+        ...(a.glaze !== undefined ? {glaze:a.glaze} : {}),
         parts: a.parts.map((row) => {
-          if (!Array.isArray(row) || (row.length !== 11 && row.length !== 12)) throw Error("Bad model part");
+          if (!Array.isArray(row) || row.length < 11 || row.length > 13) throw Error("Bad model part");
           const [id, name, shape, finish, x, y, z, width, height, depth, yaw] = row;
-          return { id, name, shape, finish, x, y, z, width, height, depth, yaw, ...(row.length===12 ? {edits:row[11]} : {}) } as Model["parts"][number];
+          return { id, name, shape, finish, x, y, z, width, height, depth, yaw, ...(row.length===12 || row[11] ? {edits:row[11]} : {}), ...(row.length===13 ? row[12] as object : {}) } as Model["parts"][number];
         }),
       }
     : a.hash === originalLamp
@@ -200,6 +207,14 @@ export function difference(before: Studio, after: Studio): Edit {
 }
 /** Whether an edit is said in words that a page from before world format 48 doesn't know, whatever world comes of it. */
 export const newWords = (edit: Edit) => "patch" in edit && edit.patch.some((p) => p.length === 3);
+/**
+ * What a page has to say that it reads in co-op besides world formats, which stay below this: a model with its own coat of
+ * color, or with parts that are drawn, joined or painted. A page that doesn't know them would build another model from it.
+ */
+export const COATED = 1001;
+/** The new words in this edit, as the numbers a page says it reads. */
+export const wordsIn = (edit: Edit): number[] => [...(newWords(edit) ? [48] : []), ...("patch" in edit && edit.patch.some((p) =>
+  p[0] === "models" && p.length === 4 && (p[3] as ReturnType<typeof packModel>[]).some((m) => m?.glaze || m?.parts?.some((row) => row.length > 12))) ? [COATED] : [])];
 /** The same change to the effects, said as every page knows it: the whole paint, and the whole list of what is placed. */
 export function plainWords(edit: Edit, now: Studio = studio()): Edit {
   if (!("patch" in edit) || !newWords(edit)) return edit;
@@ -213,7 +228,7 @@ const ownOf = (s: Studio) => s.paint?.effects?.own ?? [];
 /** An edit that waited while others went on: the same change in the lists as they are now. Undefined where what it changed has gone. */
 export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio()): Edit | undefined {
   if (!("patch" in edit)) return edit;
-  const patch: Patch[] = [], numbers = new Map<number, number>();
+  const patch: Patch[] = [], numbers = new Map<number, number>(), copies = new Map<string, number>();
   for (const p of edit.patch) {
     if (p.length === 3) {
       if (p[1] === "recipe") { patch.push(p); continue; }
@@ -248,11 +263,25 @@ export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio(
       continue;
     }
     const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
+    // The same new model came in meanwhile, or one of it waited before this: this one stands there as one more copy.
+    if (field === "models" && !gone && added.length === 1) {
+      const mine = added[0] as Asset, i = (now.models ?? []).findIndex((m) => m.hash === mine.hash), there = now.models?.[i];
+      if (there) {
+        copies.set(mine.hash, there.poses.length);
+        patch.push([field, i, 1, [{ hash: mine.hash, poses: [...there.poses, ...mine.poses] }]]);
+        continue;
+      }
+    }
     const old = a.slice(at, at + gone);
     const to = equal(a, b) ? at : gone ? b.findIndex((_, i) => equal(b.slice(i, i + gone), old)) : b.length;
     if (to < 0) return;
     patch.push([field, to, gone, added]);
   }
+  // The paint on it and its physics go to the copy it has become.
+  const shifted = <R extends { hash: string; copy: number }>(ref: R): R => ({ ...ref, copy: ref.copy + (copies.get(ref.hash) ?? 0) });
+  if (copies.size) for (const [i, p] of patch.entries()) if (p.length === 4 && p[0] === "effects")
+    patch[i] = ["effects", p[1], p[2], (p[3] as Site[]).map((e) => ({ ...e, ...(e.studioFace ? { studioFace: shifted(e.studioFace) } : {}),
+      ...(e.studioBody ? { studioBody: shifted(e.studioBody) } : {}) }))];
   // What it places plays the effect under its new number.
   if (numbers.size) for (const [i, p] of patch.entries()) if (p.length === 4 && p[0] === "effects")
     patch[i] = ["effects", p[1], p[2], (p[3] as Site[]).map((e) => (e.own && numbers.has(e.own) ? { ...e, own: numbers.get(e.own)! } : e))];
@@ -288,7 +317,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         applyEffect(next, p);
         continue;
       }
-      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints"].includes(field)) {
+      if (["models", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -313,6 +342,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "plants" ||
             field === "marks" ||
             field === "waters" ||
+            field === "cast" ||
             field === "joints")
         )
           delete next[field];

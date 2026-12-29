@@ -13,6 +13,7 @@ import { BEFORE_WALLS } from "./before-ground.js";
 const turnScale = new T.Vector3();
 /** Metres from the eye to the nearest side of a piece, up to which its kind is drawn before the walls. */
 const nearby = 5;
+export type PickedCopy = { hash: string; copy: number; at: T.Vector3 };
 type Copy = {
   slot: number;
   turn?: number;
@@ -331,6 +332,34 @@ export class PlacedModels {
   // A missing ground hit or a change of LOD must not renumber copies.
   placement(hash:string,slot:number){
     return this.groups.get(hash)?.copies.find(c=>c.slot===slot)?.matrix;
+  }
+  /** The nearest copy a ray in the group's own meters meets, by the boxes of its parts and 2 cm round them, so a thin leg takes a press too. */
+  pick(ray: T.Ray, far = Infinity): PickedCopy | undefined {
+    const box = new T.Box3(), local = new T.Ray(), inverse = new T.Matrix4(), met = new T.Vector3();
+    let found: PickedCopy | undefined;
+    for (const [hash, batch] of this.groups) for (const c of batch.copies) {
+      if (c.hidden || ray.distanceSqToPoint(c.center) > (c.radius + 0.02) ** 2) continue;
+      for (const part of batch.parts.meshes) {
+        inverse.multiplyMatrices(c.matrix, part.matrix);
+        const stretch = new T.Vector3().setFromMatrixScale(inverse), g = part.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        box.copy(g.boundingBox!);
+        const room = new T.Vector3(0.02, 0.02, 0.02).divide(stretch);
+        box.min.sub(room);
+        box.max.add(room);
+        inverse.invert();
+        if (!local.copy(ray).applyMatrix4(inverse).intersectBox(box, met)) continue;
+        const away = met.applyMatrix4(inverse.invert()).distanceTo(ray.origin);
+        if (away < far) { far = away; found = { hash, copy: c.slot, at: met.clone() }; }
+      }
+    }
+    return found;
+  }
+  /** The box round one copy where it stands: its middle, its size and its turn. */
+  frame(hash: string, slot: number) {
+    const batch = this.groups.get(hash), copy = batch?.copies.find((c) => c.slot === slot);
+    if (!batch || !copy) return;
+    return { center: copy.center, size: batch.half.clone().multiplyScalar(2 * new T.Vector3().setFromMatrixScale(copy.matrix).x), yaw: Math.atan2(copy.matrix.elements[8], copy.matrix.elements[0]) };
   }
   paintTarget(face: { hash: string; copy: number; part: number }) {
     const batch = this.groups.get(face.hash);
