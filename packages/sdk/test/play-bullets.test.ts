@@ -198,6 +198,40 @@ describe("a bullet", () => {
     expect(-s.landed[0]!.at[2]).toBeCloseTo(0.6, 2);
   });
 
+  it("strikes a wall right before their eyes, which the whole thing is drawn behind", async () => {
+    // At a desk it is held out low before them, its near end 0.36 m from the eye: with their face to a wall all of it is
+    // past the wall, and a look from its near end to its muzzle meets nothing.
+    for (const sighting of [true, false]) for (const crouched of [false, true]) {
+      const behind = new THREE.Mesh(new THREE.BoxGeometry(9, 9, 0.1), new THREE.MeshStandardMaterial());
+      behind.position.z = -4;
+      const s = await shooter({ wall: 0.28, thick: 0.05, at: [0.2, -0.4, -0.8], sighting, also: [behind] });
+      if (crouched) s.rig.position.y = -0.85;
+      s.scene.updateMatrixWorld(true);
+      s.run(2);
+      s.fire();
+      s.run(0.2);
+      expect([s.landed.length, Math.round(-s.landed[0]!.at[2] * 100) / 100], `${sighting ? "aimed" : "by the ring"}, ${crouched ? "crouched" : "standing"}`).toEqual([1, 0.28]);
+    }
+  });
+
+  it("strikes what comes and goes as soon as it is drawn, and not while it isn't", async () => {
+    // As a world does that draws a wall close by with a mesh of its own (`nswpComesAndGoes`).
+    for (const says of [true, false]) {
+      const near = new THREE.InstancedMesh(new THREE.BoxGeometry(9, 9, 0.1), new THREE.MeshStandardMaterial(), 1);
+      near.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -3));
+      near.visible = false;
+      if (says) near.userData.nswpComesAndGoes = true;
+      const s = await shooter({ wall: 9, also: [near] });
+      s.run(2);
+      s.fire();
+      s.run(0.1);
+      near.visible = true;
+      s.fire();
+      s.run(0.1);
+      expect(s.landed.map((l) => Math.round(-l.at[2] * 100) / 100)).toEqual([9, says ? 2.95 : 9]);
+    }
+  });
+
   it("reaches somebody nose to nose, whose shape the muzzle is past, and nobody through a wall between", async () => {
     for (const sighting of [true, false])
       for (const near of [0.3, 0.45, 0.6, 1.2]) for (const walled of [false, true]) {

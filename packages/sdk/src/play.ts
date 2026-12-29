@@ -735,8 +735,9 @@ export function createPlay(o: PlayOptions): Play {
     solidsAt = clock;
     const found: THREE.Object3D[] = [];
     const walk = (node: THREE.Object3D): void => {
-      // Not the visitor's own rig, not a person, not anything that says it isn't solid, and nothing unseen.
-      if (node === o.rig || node === o.camera || node.userData.nswpNoHit || !node.visible) return;
+      // Not the visitor's own rig, not a person, not anything that says it isn't solid, and nothing unseen, except what
+      // says it comes and goes: this list is up to 1.5 s old, and it may be drawn by then. It is only met while it is.
+      if (node === o.rig || node === o.camera || node.userData.nswpNoHit || (!node.visible && !node.userData.nswpComesAndGoes)) return;
       const mesh = node as THREE.Mesh;
       if (mesh.isMesh && mesh.geometry) {
         const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material | undefined;
@@ -1217,10 +1218,14 @@ export function createPlay(o: PlayOptions): Play {
    * Where a bullet begins, of a thing with its muzzle there. A barrel put through a wall doesn't shoot what is behind it,
    * and one past somebody nose to nose doesn't miss them: from the shoulder to the muzzle first, and it starts just
    * before whichever of them comes first. `whose`: the body of the world's that holds it, which may meet this visitor too.
+   * `eyes`: at a desk and on a phone the thing is drawn well out before them, all of it past a wall they stand close to,
+   * so it is looked for from their eyes to its shoulder end as well. A hand in a headset may reach round a corner.
    */
-  const outOfBarrel = (muzzle: THREE.Vector3, drawn: THREE.Object3D, thing: Item, whose = ""): THREE.Vector3 => {
+  const outOfBarrel = (muzzle: THREE.Vector3, drawn: THREE.Object3D, thing: Item, whose = "", eyes?: THREE.Vector3): THREE.Vector3 => {
     const inHand = drawn.worldToLocal(muzzle.clone());
     const butt = drawn.localToWorld(new THREE.Vector3(inHand.x, inHand.y, thing.size[2] / 2));
+    const before = eyes && firstOn(eyes, butt);
+    if (eyes && before) return before.at.addScaledVector(butt.sub(eyes).normalize(), -0.02);
     const way = muzzle.clone().sub(butt);
     let f = firstOn(butt, muzzle, null, whose)?.f ?? null;
     if (whose && o.me() && !muted(whose)) {
@@ -1242,7 +1247,7 @@ export function createPlay(o: PlayOptions): Play {
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
     const muzzle = muzzleNow();
     let from = muzzle ?? hand?.from.clone() ?? eyeNow.clone().add(new THREE.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
-    if (muzzle && model && item) from = outOfBarrel(muzzle, model, item);
+    if (muzzle && model && item) from = outOfBarrel(muzzle, model, item, "", hand ? undefined : eyeNow);
     const ahead = (turn: THREE.Quaternion) => new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
     if (hand || o.sighting?.()) {
       const along = !hand ? ahead(q) : muzzle && model ? ahead(model.getWorldQuaternion(new THREE.Quaternion())) : hand.to.clone().sub(hand.from).normalize();

@@ -404,7 +404,7 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
   };
   const quick = quickOf(shapes);
   const askShape = (shape: THREE.Object3D, i: number): void => {
-    if (!shape.layers.test(ray.layers)) return;
+    if (!shape.visible || !shape.layers.test(ray.layers)) return;
     const mesh = shape as THREE.InstancedMesh;
     if (ready && mesh.geometry && !mesh.geometry.boundingSphere) return;
     if (!quick[i]) return ready && (shape as THREE.SkinnedMesh).isSkinnedMesh && !(shape as THREE.SkinnedMesh).boundingSphere ? undefined : ask(shape);

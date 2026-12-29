@@ -23,7 +23,7 @@ setTimeout(() => { console.error("forge-rifle-lamp: over 4 minutes"); process.ex
 const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 const rifle = JSON.parse(readFileSync(join(ROOT, "sites/items/drafts.json"), "utf8")).find((i) => i.d === "rifle"), TRIED = `37303:${"0".repeat(64)}:rifle`;
 // A wall far off to shoot at, a thin wall to stand against, one of 0.65 m, and a switch at the eyes' height.
-const base = yard([at("wall", 0, -20, 12, .2, 0, 5), at("wall", 18, 0, 4, .1, 0, 3), at("wall", 12, 0, 4, .1, 0, .65), at("wall", -6, 0, 3, .2, 0, 3)]);
+const base = yard([at("wall", 0, -20, 12, .2, 0, 5), at("wall", 14, -20, 12, .2, 0, 5), at("wall", 18, 0, 4, .1, 0, 3), at("wall", 12, 0, 4, .1, 0, .65), at("wall", -6, 0, 3, .2, 0, 3)]);
 const recipe = recipeText({ ...base, studio: { ...base.studio, signs: [{ ...defaults, id: "123456789abc", x: -6000, y: 5500, z: 110, action: "toggle", text: "Lights", switch: "Right" }] } });
 let bad = 0;
 const near = (a, b, by) => Math.abs(a - b) <= by;
@@ -76,6 +76,7 @@ try {
   if (!(await ev(() => !!document.pointerLockElement))) await mouse.click(640, 300);
   check("the mouse looks round, and the livelier way is on", !!(await until(() => ev(() => !!document.pointerLockElement && window.__nswpTest.brisk()))));
 
+  const viewWide = () => ev(() => window.__nswpTest.view().fov), wide = await viewWide();
   // What each key does: everything that is different while it is held, and after it is let go.
   const does = async (key, hold = 450) => {
     const a = await now(); await (key === "Right" ? mouse.down({ button: "right" }) : key === "Left" ? mouse.down() : keyboard.down(key)); await wait(hold);
@@ -111,23 +112,27 @@ try {
   check("and it was used once more", (await now()).used === 3, await ev(() => window.__R.used));
   await shot("at-the-switch");
 
+  /** Fire once, and where that very shot landed. */
+  const fire = async () => {
+    const had = (await ev(() => window.__nswpTest.play().landings.map((l) => l.id))); await mouse.down(); await mouse.up();
+    return until(async () => (await ev(() => window.__nswpTest.play().landings)).find((l) => !had.includes(l.id)), 4000, 20);
+  };
   // Looking closer, then the sight up: the shot is where the dot is.
   const shots = async (say, before) => {
-    await go(0, 0); await before();
-    const was = (await now()).sent; await mouse.down(); await mouse.up();
-    const hit = await until(async () => { const p = await ev(() => window.__nswpTest.play()); return p.sent > was && p.landings.at(-1)?.at ? p.landings.at(-1) : null; }, 3000, 20);
+    // Level at the wall 20 m off: coming to a button turned the view.
+    await go(0, 0); await before(); await ev(() => window.__nswpTest.face(0, 0)); await wait(200);
+    const hit = await fire();
     await wait(500);
-    return { off: hit && +(await ev((p) => window.__R.off(p), hit.at)).toFixed(1), fov: (await ev(() => window.__nswpTest.view())).fov, say };
+    return { off: hit ? +(await ev((p) => window.__R.off(p), hit.at)).toFixed(1) : null, at: hit?.at.map((v) => +v.toFixed(2)), fov: (await ev(() => window.__nswpTest.view())).fov, say };
   };
   const raise = async () => { await mouse.click(640, 400, { button: "right" }); await wait(900); }, lower = async () => { if ((await now()).sight) await mouse.click(640, 400, { button: "right" }); await wait(700); };
   const plain = await shots("sight", raise); await shot("through-the-sight"); await lower();
   const zoomed = await shots("Z", async () => { await keyboard.down("KeyZ"); await wait(600); }); await shot("closer-without-sight"); await keyboard.up("KeyZ"); await wait(400);
   const both = await shots("Z, then sight", async () => { await keyboard.down("KeyZ"); await wait(600); await raise(); }); await shot("closer-then-sight"); await keyboard.up("KeyZ"); await wait(300); await lower();
   const again = await shots("sight, then Z", async () => { await raise(); await keyboard.down("KeyZ"); await wait(600); }); await keyboard.up("KeyZ"); await wait(300); await lower();
-  const wide = (await ev(() => window.__nswpTest.view())).fov;
   for (const s of [plain, zoomed, both, again]) check(`${s.say}: a shot at 20 m lands under the dot`, s.off !== null && s.off < 14, s);
   check("the sight is as wide after looking closer as without", near(plain.fov, both.fov, .2) && near(plain.fov, again.fov, .2), [plain.fov, both.fov, again.fov]);
-  await go(0, 10); check("and all of it over, the view is as wide as ever", near((await ev(() => window.__nswpTest.view())).fov, wide, .1) && near(wide, (await ev(() => window.__nswpTest.view())).fov, .1), wide);
+  await go(0, 10); check("and all of it over, the view is as wide as ever", near(await viewWide(), wide, .1), [wide, await viewWide()]);
 
   // Crouched: the thing comes down with the eyes, and its shot begins on this side of a wall.
   await go(0, 10); const tall = await place(); await keyboard.down("KeyC"); await wait(700); const low = await place();
@@ -136,16 +141,15 @@ try {
   await keyboard.up("KeyC"); await wait(500);
   const against = async (x, crouch) => {
     await go(x, .8); await keyboard.down("KeyW"); await wait(500); await keyboard.up("KeyW"); if (crouch) { await keyboard.down("KeyC"); await wait(700); }
-    const was = (await now()).sent, p = await place(); await mouse.down(); await mouse.up();
-    const hit = await until(async () => { const q = await ev(() => window.__nswpTest.play()); return q.sent > was && q.landings.at(-1)?.at ? q.landings.at(-1) : null; }, 3000, 20); await wait(300);
+    const p = await place(), hit = await fire(); await wait(300);
     await shot(`against-${x}-${crouch ? "crouched" : "standing"}`); if (crouch) { await keyboard.up("KeyC"); await wait(500); }
-    const at = hit && (hit.at);
+    const at = hit?.at;
     return { eyeZ: +p.z.toFixed(2), muzzleZ: p.muzzle[2], muzzleY: +(p.muzzle[1]).toFixed(2), lands: at?.map((v) => +v.toFixed(2)) };
   };
   for (const crouch of [false, true]) { const r = await against(18, crouch); check(`${crouch ? "crouched" : "standing"} against a thin wall, its muzzle through it, the shot stops on this side`, r.muzzleZ < -.05 && r.lands?.[2] > 0, r); }
   const over = await against(12, false), into = await against(12, true);
-  check("standing at a wall of 0.65 m the shot goes over it", over.lands?.[2] < -1, over);
-  console.log("     crouched at it:", JSON.stringify(into));
+  check("standing at a wall of 0.65 m the shot goes over it", over.lands?.[2] < -19, over);
+  check("crouched there, with the eyes over it and the thing below its top, the shot stops on this side", into.lands?.[2] > 0, into);
   check("no page errors", !errors.length, errors);
 } catch (e) { bad++; console.log("STOPPED", String(e.stack ?? e).slice(0, 900)); await shot("stopped").catch(() => {}); }
 await browser.close();

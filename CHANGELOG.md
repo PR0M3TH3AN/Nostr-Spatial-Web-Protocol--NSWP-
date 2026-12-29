@@ -53,7 +53,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   (`concrete`, `metal`, `wood`, `ground`, `water`, `glass`), or leave it to the kit. `tracers` in your world's settings shows the streak on every round, or on
   none. The kit makes its sounds: what it strikes, the crack as it goes past, the case, and the shot from far off, late and dull. They are
   made ahead, a millisecond or two at a time, once such an item is held or laid out. A magazine's count is said once a second at the most: a reader counts the shots. A body of
-  your world that fires (`sendFor`) shoots through no wall its barrel stands in, and hits somebody nose to nose. Darts, balls and every other item fly as before, to the byte. An older kit flies such an item at 40 m/s.
+  your world that fires (`sendFor`) shoots through no wall its barrel stands in, and hits somebody nose to nose. At a desk and on a phone a shot stops at a wall you stand right
+  up to, too. If your world draws a thing with another mesh close by, hidden until then, say so with `mesh.userData.nswpComesAndGoes = true`: it is struck as soon as it is drawn. Darts, balls and every other item fly as before, to the byte. An older kit flies such an item at 40 m/s.
 - **What people hold takes the light of the place: `itemLight()`** (`packages/sdk/src/item-light.ts`). For a world whose rooms are lit by its own programs,
   where a held thing was nearly black. Ask for it once as the world starts, and each frame write in six colors, one for each way the light comes from, and
   the strongest lamp. Every item drawn there takes them, for a few numbers a frame. Nothing to do for a world lit by three's own lights.

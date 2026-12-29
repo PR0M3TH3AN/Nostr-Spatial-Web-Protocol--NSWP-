@@ -2523,6 +2523,10 @@ addBagControls(controls, {
   yourself with `mesh.userData.nswpMadeOf = "wood"` (or `concrete`, `metal`,
   `ground`, `water`, `glass`), on the mesh or anything it stands in, or a
   function of the hit where one mesh is made of several things.
+- The kit looks through your scene for what a shot can strike every 1.5
+  seconds, and leaves out what is hidden. A mesh you show now and then, such
+  as a wall's finer one close by, says `mesh.userData.nswpComesAndGoes = true`.
+  Then it is struck as soon as it is drawn, and never while it is hidden.
 - A visitor whose world has an older kit sees the same item send a slow dart
   at 40 m/s. It falls sooner and lands elsewhere than the bullet you see.
 - In a world that says nothing about items, the tab still shows the bag,

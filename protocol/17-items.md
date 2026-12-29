@@ -544,7 +544,8 @@ flown 2/slows × (1/u₀ − 1/u) metres along the way it was sent, has fallen
 - **It strikes the first thing on its whole step,** however long that is:
   30 m at thirty pictures a second. A reader tests all of it.
 - **A barrel put through a wall strikes the wall.** The sender asks from
-  the shoulder to the muzzle first.
+  the shoulder to the muzzle first, and on a flat screen, where the thing
+  is drawn well out before them, from the eyes to the shoulder before that.
 - **Its shape isn't drawn.** Where its number can be divided by four it is
   a tracer: a streak a fiftieth of a second of its flight long. The sender
   gives those numbers to every fourth round and to the last three of a

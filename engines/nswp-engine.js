@@ -67564,7 +67564,7 @@ void main() {
     };
     const quick = quickOf(shapes);
     const askShape = (shape, i) => {
-      if (!shape.layers.test(ray.layers)) return;
+      if (!shape.visible || !shape.layers.test(ray.layers)) return;
       const mesh = shape;
       if (ready2 && mesh.geometry && !mesh.geometry.boundingSphere) return;
       if (!quick[i]) return ready2 && shape.isSkinnedMesh && !shape.boundingSphere ? void 0 : ask(shape);
@@ -68692,7 +68692,7 @@ void main(){
       solidsAt = clock;
       const found2 = [];
       const walk2 = (node) => {
-        if (node === o.rig || node === o.camera || node.userData.nswpNoHit || !node.visible) return;
+        if (node === o.rig || node === o.camera || node.userData.nswpNoHit || !node.visible && !node.userData.nswpComesAndGoes) return;
         const mesh = node;
         if (mesh.isMesh && mesh.geometry) {
           const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
@@ -69077,9 +69077,11 @@ void main(){
       if (muzzle) from = muzzle;
       return { from, dir: wayTo(from, to, lift, spread) };
     };
-    const outOfBarrel = (muzzle, drawn2, thing, whose = "") => {
+    const outOfBarrel = (muzzle, drawn2, thing, whose = "", eyes) => {
       const inHand = drawn2.worldToLocal(muzzle.clone());
       const butt = drawn2.localToWorld(new Vector3(inHand.x, inHand.y, thing.size[2] / 2));
+      const before = eyes && firstOn(eyes, butt);
+      if (eyes && before) return before.at.addScaledVector(butt.sub(eyes).normalize(), -0.02);
       const way = muzzle.clone().sub(butt);
       let f = firstOn(butt, muzzle, null, whose)?.f ?? null;
       if (whose && o.me() && !muted(whose)) {
@@ -69096,7 +69098,7 @@ void main(){
       const eyeNow = o.camera.getWorldPosition(new Vector3());
       const muzzle = muzzleNow();
       let from = muzzle ?? hand?.from.clone() ?? eyeNow.clone().add(new Vector3(0.14, -0.12, -0.35).applyQuaternion(q2));
-      if (muzzle && model2 && item) from = outOfBarrel(muzzle, model2, item);
+      if (muzzle && model2 && item) from = outOfBarrel(muzzle, model2, item, "", hand ? void 0 : eyeNow);
       const ahead = (turn2) => new Vector3(0, 0, -1).applyQuaternion(turn2);
       if (hand || o.sighting?.()) {
         const along = !hand ? ahead(q2) : muzzle && model2 ? ahead(model2.getWorldQuaternion(new Quaternion())) : hand.to.clone().sub(hand.from).normalize();
