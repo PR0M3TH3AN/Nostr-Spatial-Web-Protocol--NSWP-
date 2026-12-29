@@ -58,7 +58,7 @@ You never type an address on the Quest: each step names the menu or button.
   5. Look straight ahead and hold your head still. There are three parts of about 40 seconds. The middle one looks blurrier on
      purpose. Don't open the menu: that stops the test. If you find yourself out of VR between two parts, press **VR**.
   6. At the end, press the Forge's button on your wrist to read the answer: "Mostly pixels", "Partly pixels", "Not the pixels" or
-     "No answer". It sends itself. If it asks which Quest you have, press yours. "No answer" is no mistake of yours: press
+     "No answer". It sends itself. "No answer" is no mistake of yours: press
      **Run it again**.
 - [ ] **5d. The Forge: rivers, rocks and your water settings** (Quest check 128, as long as you like; live since 2026-12-23).
   1. Paint a new river into a lake or into the sea. Does it run into it without an edge? Is the sand along the water better?

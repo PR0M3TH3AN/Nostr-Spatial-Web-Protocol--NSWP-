@@ -60,7 +60,7 @@ export interface Standing {
   inXR?: boolean;
 }
 /** Why a world that saves itself can't go on: no connection, no answer, their signature, no room, or not before `at`. */
-export type Stop = { is: "offline" | "silent" | "sign-in" | "full" } | { is: "later"; at: number };
+export type Stop = { is: "offline" | "silent" | "sign-in" | "full" } | { is: "later" | "today"; at: number };
 /** Behind "Kept on this device." */
 export function stopWords(stop: Stop, inXR = false, now = Date.now(), locale?: string): string {
   switch (stop.is) {
@@ -68,6 +68,7 @@ export function stopWords(stop: Stop, inXR = false, now = Date.now(), locale?: s
     case "silent": return "Your account can't be reached just now. Keep building, it saves by itself.";
     case "sign-in": return "Sign in to go on saving.";
     case "full": return "Your storage is full, so other devices don't have the newest." + (inXR ? " Make room in BitLogin's Files, on your phone or outside VR." : "");
+    case "today": return "Today's automatic saves are used up. They go on at " + clock(stop.at, now, locale) + ". Save still works.";
     case "later": return "Keep building. Saving goes on at " + clock(stop.at, now, locale) + ", or when you next open the Forge.";
   }
 }
