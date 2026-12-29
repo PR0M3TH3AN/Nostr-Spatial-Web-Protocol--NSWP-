@@ -7,11 +7,14 @@ once a kit has this one: tell it the version. Checked in the kit's code the same
 
 ## 1. Where the kit doesn't hold to it
 
+Each is shown in a browser before it is mended (the orchestrator): `trials/held-press.mjs`, letters A to I. Read in the code so far, not yet run.
+
+- **The menu's own key held down. First: it is the one people meet** (the orchestrator, 2026-12-29). The keyboard repeats, and `ui/hud.ts` `onKey` opens and
+  closes the menu at every repeat, in any world.
+- **A number key held down** presses the bar's key at every repeat in the same way. A world's page inside a client (`menu-above.ts`) already passes no
+  repeats up. Enter on a key of the bar is repeated by the browser itself.
 - **A finger or a mouse held longer than 1.2 s on the flat bar or menu.** `ui/hud.ts` holds the drawing still for `PRESS_MS` and then draws anew. The browser
   gives the press to whatever stands there as it ends.
-- **A number key held down.** The keyboard repeats, and `ui/hud.ts` `onKey` presses the bar's key at every repeat, in any world. The menu's own key does the
-  same: held, it opens and closes the menu again and again. A world's page inside a client (`menu-above.ts`) already passes no repeats up. Enter on a key of
-  the bar is repeated by the browser itself.
 - **A headset's trigger.** `menu-aim.ts` `up` refuses what wasn't there at the pull, but lets a key through whose words changed meanwhile ("nor that a row's
   words have changed since"). A row that turns into its opposite keeps its id.
 
@@ -40,5 +43,5 @@ itself, and a line said just then comes as "portal.bitblocks.network: …". The 
 
 - A test for each way of pressing: held past the redraw, the number's repeat, Enter's repeat, Space, the trigger on a key that changed its meaning, and one whose
   count changed, which still counts.
-- A browser trial at a phone's and a desk's size, red on the kit before it.
+- `trials/held-press.mjs` green, red on the kit before it; and 2 and 3 as a visit of `trials/menu-client.mjs`.
 - BitPortal has the version.
