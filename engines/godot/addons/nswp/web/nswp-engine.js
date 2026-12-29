@@ -69067,6 +69067,18 @@ void main(){
       if (muzzle) from = muzzle;
       return { from, dir: wayTo(from, to, lift, spread) };
     };
+    const outOfBarrel = (muzzle, drawn2, thing, whose = "") => {
+      const inHand = drawn2.worldToLocal(muzzle.clone());
+      const butt = drawn2.localToWorld(new Vector3(inHand.x, inHand.y, thing.size[2] / 2));
+      const way = muzzle.clone().sub(butt);
+      let f = firstOn(butt, muzzle, null, whose)?.f ?? null;
+      if (whose && o.me() && !muted(whose)) {
+        const mine = self2();
+        const t = meetsPerson(butt.toArray(), muzzle.toArray(), mine.feet.toArray(), mine.height, PERSON_SHAPE.radius);
+        if (t !== null && (f === null || t < f)) f = t;
+      }
+      return f === null ? muzzle : butt.addScaledVector(way, f).addScaledVector(way.normalize(), -0.02);
+    };
     const bulletAim = (bullet) => {
       const tapped = pointed && wall() < pointed.until ? pointed.to : null;
       const hand = o.aim?.();
@@ -69074,12 +69086,7 @@ void main(){
       const eyeNow = o.camera.getWorldPosition(new Vector3());
       const muzzle = muzzleNow();
       let from = muzzle ?? hand?.from.clone() ?? eyeNow.clone().add(new Vector3(0.14, -0.12, -0.35).applyQuaternion(q2));
-      if (muzzle && model2 && item) {
-        const inHand = model2.worldToLocal(muzzle.clone());
-        const butt = model2.localToWorld(new Vector3(inHand.x, inHand.y, item.size[2] / 2));
-        const barred = firstOn(butt, muzzle);
-        if (barred) from = barred.at.addScaledVector(muzzle.clone().sub(butt).normalize(), -0.02);
-      }
+      if (muzzle && model2 && item) from = outOfBarrel(muzzle, model2, item);
       const ahead = (turn2) => new Vector3(0, 0, -1).applyQuaternion(turn2);
       if (hand || o.sighting?.()) {
         const along = !hand ? ahead(q2) : muzzle && model2 ? ahead(model2.getWorldQuaternion(new Quaternion())) : hand.to.clone().sub(hand.from).normalize();
@@ -69924,8 +69931,9 @@ void main(){
           bodyMoment(e, "empty");
           return false;
         }
-        const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
         const bullet = send.bullet;
+        const muzzle = muzzleOn(e.item, e.body.held);
+        const from = muzzle && bullet ? outOfBarrel(muzzle, e.body.held, e.item, id2) : muzzle ?? bodyAt(e.body);
         const dir = bullet ? wayTo(from, at, liftFor(bullet, Math.max(0.1, from.distanceTo(at))), bullet.spread) : wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
         const said3 = buildShot({ id: numberFor(send, load3, r?.count ?? 0), name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(bullet?.speed ?? send.speed ?? 12).toArray(), stick: send.stick ?? 3, ...bullet ? { slows: bullet.slows } : {} });
         const read6 = said3 ? parseShot(said3, BULLET_LIMITS.speed) : null;
