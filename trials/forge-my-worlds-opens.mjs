@@ -51,7 +51,7 @@ async function visit(device, account) {
       return Array.isArray(still);
     };
     const rows = () => { const is = (v) => (typeof v === "function" ? v() : v); return window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds")?.items.filter((i) => !is(i.hidden)).map((i) => i.id); };
-    const open = xr ? () => ev(() => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:my-worlds"); }) : () => page.getByLabel("Forge workspace").locator("[data-tool=Worlds]").click({ timeout: SOON });
+    const open = xr ? () => ev(() => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:my-worlds"); }) : () => page.getByLabel("Forge workspace").locator("[data-tool=Worlds]").click({ timeout: SOON });
     if (!(await press("My Worlds opens", open, rows))) return;
     if ((await ev(rows)).includes("fg-dev")) await press("Dev Worlds opens", () => ev(() => { window.__nswpTest.controls.run("fg-dev"); }), rows);
     check(name("no errors on the page"), !errors.length, errors.slice(0, 3));

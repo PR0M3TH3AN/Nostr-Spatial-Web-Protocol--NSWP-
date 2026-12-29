@@ -166,7 +166,7 @@ try {
   await aimAt("left", [0, -40, -1]);
 
   // ---- The line and the dot.
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await page.waitForTimeout(900);
   const tab = await page.evaluate(() => {
     const c = window.__nswpTest.console;
