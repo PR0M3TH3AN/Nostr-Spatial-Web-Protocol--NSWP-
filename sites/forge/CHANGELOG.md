@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
+  - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
+  - A mouse works as it did.
 - **Ponds and rivers no longer build a dam in the sea.** A pond you brush out over the sea or into a lake takes that water's level instead of keeping the height of the place where you started. A river that stops just short of lower water runs on into it, and comes down as a fall where you open its mouth with a pond. **Mend rivers and lakes** does the same for a river that already ends that way.
 - **A pond up on a mountain no longer digs a deep pit.** Water can lie up to 24 meters high for now. Above that, the Forge says so and leaves the ground alone.
 - **Swimming is on by default.** In deep water you float with your head above it and walk out again over the shore. Everywhere else you walk, jump and climb stairs as before. The first time you swim, one line says how to go up and down. If you turned swimming off in Settings, it stays off, and Woodland Dive is still walked on the bed.

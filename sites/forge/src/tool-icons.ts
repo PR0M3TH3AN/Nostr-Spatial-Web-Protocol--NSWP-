@@ -55,6 +55,8 @@ export const toolPaths = {
   Inside: "M3 11l9-7 9 7M5 12v8h14v-8M10 20v-6h4v6",
   Turn: "M4 18V5h11v13M9 18h12l-4-4m4 4-4 4",
   Pan: "M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4",
+  Zoom: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.3 15.3L21 21M10.5 7.7v5.6M7.7 10.5h5.6",
+  Orbit: "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12M6.6 9.4C3.8 10 2 11 2 12.2c0 2.1 4.5 3.8 10 3.8M17.4 9.4c2.8.6 4.6 1.6 4.6 2.8 0 1.5-2.2 2.8-5.4 3.4M18.6 13.2l-2.4 2.4 2.7 2",
   // A small box with an arrow each way, so that it isn't taken for Pan.
   Move: "M9 9h6v6H9zM12 9V2m-2.5 2.5L12 2l2.5 2.5M12 15v7m-2.5-2.5L12 22l2.5-2.5M9 12H2m2.5-2.5L2 12l2.5 2.5M15 12h7m-2.5-2.5L22 12l-2.5 2.5",
   // A box growing out of its corner, and a ring with two arrow heads.
