@@ -167,6 +167,7 @@ export class Lasting {
     if (r.studio && this.woven.has(r.studio)) this.names.followStrokes(this.at, r, by);
     else this.names.followAll(this.at, r, by);
     this.at = r;
+    this.follows++;
   }
   private woven = new WeakSet<Studio>();
   /** Edits that are in what is shown: whatever is done from now on comes after them. */
@@ -286,7 +287,26 @@ export class Lasting {
     return s;
   }
   /** What of the others' work can still go again, in the world as it stands. Nothing while a change is only being made. */
-  back(r: Recipe): Back | undefined { return this.came.any && (r === this.at || recipeText(r) === recipeText(this.at)) ? this.came.now(this.state().lists) : undefined; }
+  back(r: Recipe): Back | undefined {
+    const work = this.looking(r);
+    for (;;) { const at = work.next(); if (at.done) return at.value; }
+  }
+  /** The same in pieces. An answer holds for that world until `turn` is another number. */
+  *looking(r: Recipe): Generator<undefined, Back | undefined> {
+    if (!this.came.any || !this.stands(r)) return;
+    const { lists } = this.state();
+    yield;
+    return yield* this.came.looking(lists);
+  }
+  get turn() { return this.came.turn + this.follows; }
+  private follows = 0;
+  /** Whether `r` is the world the names are for. The text of thousands of strokes only where the strokes don't say it. */
+  private stands(r: Recipe) {
+    const at = this.at;
+    if (r === at) return true;
+    if (r.edits.length !== at.edits.length) return false;
+    return r.edits.every((s, i) => s === at.edits[i]) ? recipeText({ ...r, edits: [] }) === recipeText({ ...at, edits: [] }) : recipeText(r) === recipeText(at);
+  }
   /** The world without that. `done`: once it stands so, and only then it has been taken back. */
   without(b: Back & { is: "goes" }): { recipe: Recipe; done(): void } {
     const lists = copied(this.state().lists);
