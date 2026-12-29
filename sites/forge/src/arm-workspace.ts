@@ -1,3 +1,5 @@
+import { libraryEnabled } from "./library-switch.js";
+import { chrWrites } from "./character-level-data.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
 import {armBar,armMenu,armRack,armRecent} from "./build-arm.js";
 import {projection} from "./build-tools.js";
@@ -10,7 +12,7 @@ import type { WorldButton, WorldSheet, UiItemView } from "nswp-sdk/ui";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
 import { toolPaths, toolStroke } from "./tool-icons.js";
 import { EXACT_ROW, isExactRow } from "./slider-steps.js";
-import { railGroups, toolLabels, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
+import { railGroups, releaseWord, toolLabels, topGroups, palettes, clockStops, skyGroup, skyGroups, riverChoice, riverSetting, riverGroup, pondSetting, pondGroup, type Focus } from "./workspace.js";
 import { toolIcons, toolNames } from "./transform-toolbar.js";
 import { transformTools } from "./transform-handles.js";
 import { particlePages } from "./particle-tool.js";
@@ -48,7 +50,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
   const build=mode?.name==="Build";
   const tool = b.tool ?? f.mode;
   const focus = page ? pageNames[page] : direct;
-  const title = root
+  const title = f.cast?.active&&!root&&f.panel==="entities"?"Characters":root
     ? "Editor"
     : (focus ??
       (page
@@ -60,7 +62,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             : tool === "off"
               ? upper(f.panel)
               : (tools[tool] ?? upper(tool))));
-  const pan = f.view.active ? "Pan" : "Clear";
+  const pan = releaseWord(f);
   const active = title === "Editor" && !f.editing ? pan : title, deleting = b.penFace?.selected ? b.penFace.size + " · Delete shape" : deleteWords(f);
   return {
     width,
@@ -84,6 +86,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       b.alignment.mode,
       deleting,
       page==="plants"?b.plantPictureRevision:0,
+      f.cast?.pictures,
     ]),
     draw(g, section, hot, offset, track) {
       if(mode)mode.hot=hot==="act:arm-b-mode";
@@ -224,7 +227,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const leftX = build?5:57;
       panel(leftX, 69, 214, 680);
-      const pitch=storeEnabled?39:42;
+      const pitch=chrWrites||libraryEnabled||storeEnabled?39:42;
       let y = 73;
       if(build)armRack(f,button);else for (const [group, keys] of railGroups) {
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
@@ -232,7 +235,8 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
         y += 23;
         let i = 0;
         for (const key of keys) {
-          const label = key === "Clear" ? pan : toolLabels[key] ?? key, wide = key==="Heightmap" || key==="Store" || !!toolLabels[key];
+          // The third of three stands alone in its row, two more share one.
+          const label = key === "Clear" ? pan : toolLabels[key] ?? key, wide = key==="Heightmap" || (key==="Characters"||key==="Library"||key==="Store")&&keys.length===3 || !!toolLabels[key];
           button(
             id(key),
             label,
@@ -528,7 +532,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
             rows.push({id:"act:"+item.id,x:x+12+edge.mid.x-19,y:diagram.y+edge.mid.y-19,w:38,h:38});
             continue;
           }
-          const faceChoice = build&&item.picture&&/^fg-room-wall-(window|passage|pair)$/.test(item.id)?"opening":/^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.exec(item.id)?.[1];
+          const faceChoice = item.id.startsWith("fg-cast-character-")?"character":item.id.startsWith("fg-cast-mode-")?"mode":build&&item.picture&&/^fg-room-wall-(window|passage|pair)$/.test(item.id)?"opening":/^(fg-room-card-|fg-decal-card-|fg-new-card-)/.test(item.id)?"card":name.startsWith("Stairs ")?"draw":name==="Build"&&item.id.startsWith("fg-wrist-")?"build":item.id.startsWith("fg-fitting-")&&item.picture?"fitting":/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.exec(item.id)?.[1];
           if (faceChoice || riverChoice(item.id) || /^fg-day-(weather|preset|orbit-body)-/.test(item.id)) {
             // Give each choice its own ray target, matching the desktop rows.
             const columns = faceChoice==="draw"||faceChoice==="stay"?2:item.id.startsWith("fg-day-preset-") || faceChoice === "fitting" || faceChoice === "look" || faceChoice === "pattern" || faceChoice === "use" ? 4 : 3;
@@ -623,7 +627,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           text(i.label,bx+bw/2,by+h-16,15,color,600,bw-10,true);
           continue;
         }
-        if ((picture&&(build&&i.id.startsWith("fg-room-wall-")||/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id)))||/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.test(i.id)) {
+        if (/^fg-cast-(character|mode)-/.test(i.id)||(picture&&(build&&i.id.startsWith("fg-room-wall-")||/^(fg-fitting-|fg-room-card-|fg-decal-card-)/.test(i.id)))||/^fg-skin-(face|side|draw|look|stay|pattern|use)-/.test(i.id)) {
           if (picture) g.drawImage(picture, bx + (bw - 56) / 2, by + 4, 56, 56);
           text(i.label, bx + bw / 2, by + (picture ? h - 12 : h / 2), 13, color, 600, bw - 6, true);
           continue;

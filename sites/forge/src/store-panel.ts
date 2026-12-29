@@ -1,9 +1,9 @@
-import * as T from "three";
+import type { Mesh } from "three";
 import type { UiAction, WorldButton, WorldSheet } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Model } from "./studio-model.js";
-import { Parts } from "./studio-mesh.js";
+import { ModelInHand } from "./model-in-hand.js";
 import { categories, fits, full, matches, shelf, type Entry, type Category } from "./store-shelf.js";
 
 const style = `
@@ -53,13 +53,11 @@ export class Store {
   private revision=0;
   private filtered=this.entries;
   private shown=this.entries.slice(0,pageSize);
-  private preview?:Parts;
-  get previewing(){return !!this.preview;}
-  private brush?:T.Mesh;
-  private turned=false;
+  private hand:ModelInHand;
+  get previewing(){return this.hand.held;}
   private opener?:HTMLElement;
   active=false;
-  constructor(private f:Forge,private kit:WorldKit) {}
+  constructor(private f:Forge,private kit:WorldKit) {this.hand=new ModelInHand(f);}
 
   get results() {return this.filtered;}
   get visible() {return this.shown;}
@@ -73,36 +71,10 @@ export class Store {
   }
   reset() {
     if(this.active)this.close();
-    if(this.preview) {
-      this.preview.group.removeFromParent();
-      this.preview.dispose();
-      if(this.brush)(this.brush.material as T.Material).visible=true;
-      this.preview=this.brush=undefined;
-    }
-    this.turned=false;
+    this.hand.drop();
   }
-  // Parent the full-size stock to the ordinary editor cursor. It follows
-  // the same hits, visibility, cancellation and overview transforms.
-  aim(brush:T.Mesh) {
-    if(!this.preview || !this.f.placing)return;
-    if(this.brush!==brush) {
-      this.brush=brush;
-      (brush.material as T.Material).visible=false;
-      brush.add(this.preview.group);
-    }
-    this.preview.group.scale.setScalar(1/brush.scale.x);
-    this.preview.group.rotation.y=this.f.placing.yaw*Math.PI/180;
-  }
-  turn(axis:number) {
-    if(!this.preview||!this.f.placing)return false;
-    if(Math.abs(axis)<.3)this.turned=false;
-    if(Math.abs(axis)>.7&&!this.turned){
-      this.turned=true;
-      this.f.placing.yaw=(this.f.placing.yaw+Math.sign(axis)*15+360)%360;
-      if(this.brush)this.aim(this.brush);
-    }
-    return true;
-  }
+  aim(brush:Mesh) {this.hand.aim(brush);}
+  turn(axis:number) {return this.hand.turn(axis);}
 
   open() {
     const f=this.f;
@@ -143,11 +115,7 @@ export class Store {
   private place(model:Model){
     const f=this.f;
     if(!f.ready||!f.view.active||f.playing||f.stream)return;
-    f.placeModel(model,0,100);
-    if(f.placing?.model!==model)return;
-    this.preview=new Parts();
-    this.preview.draw(model);
-    for(const mesh of this.preview.meshes)mesh.raycast=()=>{};
+    if(!this.hand.take(model))return;
     if(f.inXR){
       f.wrist.home();
       this.kit.controls.signal("hide:forge");

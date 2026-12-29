@@ -1,11 +1,14 @@
 import { buildEnabled, buildMode, chooseMode, type Part } from "./build-mode.js";
 import type { Forge } from "./forge.js";
 import type { ArmTool } from "./arm-workspace.js";
+import { libraryEnabled } from "./library-switch.js";
 import { roomLooks } from "./room-looks.js";
 import { offered } from "./decal-data.js";
 import { canClip,corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
 
+/** What was pulled out of a wall has the color of its room, and none of its own yet. */
+export const noMaterialYet="This piece can't take a material yet.";
 export const rack=[
   ["Tools",["Select","Pan","Library"]],
   ["Shape",["Room","Wall","Floor","Draw & pull"]],
@@ -15,7 +18,7 @@ export const rack=[
   ["Ground and light",["Dig","Light"]],
 ] as const;
 export type ToolName=typeof rack[number][1][number];
-export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:"Kits","Doors & windows":"Room","Draw & pull":"Trace",Material:"Surfaces",Decal:"Paint"};
+export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:libraryEnabled?"Library":"Kits","Doors & windows":"Room","Draw & pull":"Trace",Material:"Surfaces",Decal:"Paint"};
 export const gridName=(b:{free:boolean;snap:number})=>"Grid "+(b.free?"off":b.snap/1000+" m");
 export const tabs=["Materials","Pieces","Decals"] as const;
 export type Tab=typeof tabs[number];
@@ -39,19 +42,26 @@ export function partTool(f:Forge,part:Part){
 }
 export function toolOn(f:Forge,name:ToolName){
   const s=buildMode(f),b=f.blockout;
+  // While the Library is open it is what they work with, as in World.
+  if(name==="Library")return libraryEnabled?!!f.library?.active:f.panel==="kits";
+  if(f.library?.active)return false;
   if(name==="Pan")return !f.editing;
-  if(name==="Library")return f.panel==="kits";
   if(b.tool==="select")return name===(s.page==="Materials"?"Material":s.page==="Openings"?"Doors & windows":s.page==="Draw & pull"?s.page:"Select");
   return name==="Dig"?f.digging:b.tool===(name==="Volumes"?"zone":name==="Signs"?"sign":name.toLowerCase());
 }
 export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
   if(f.busyDrawing||f.transitioning||f.playing)return;
   const s=buildMode(f),b=f.blockout;
+  // Looking for something changes no tool, and a finish goes on the face that is chosen.
+  if(libraryEnabled&&name==="Library")return native("Library");
   b.handles.clip=undefined;b.handles.focus="Object";
   s.part="Object";s.page=s.request=undefined;
   switch(name){
-    case "Select":return s.select("Object");
-    case "Pan": f.setMode("off");f.panel="build";s.update();return;
+    case "Select":f.putAway?.();return s.select("Object");
+    case "Pan":
+      // A model in hand goes away first, and the tool from before it is there again.
+      if(f.putAway?.())return s.update();
+      f.setMode("off");f.panel="build";s.update();return;
     case "Draw & pull": case "Doors & windows": case "Material":
       s.select("Face",name==="Draw & pull"?name:name==="Material"?"Materials":"Openings");
       if(b.selectedBlock?.type!=="room"&&!(name==="Material"&&b.selectedBlock))f.refuse("Select a room in the world.");
@@ -83,6 +93,7 @@ export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,i
     track(buildMode(f).stamps,label);buildMode(f).update();return;
   }
   if(f.blockout.selectedBlock?.type!=="room")return f.refuse("Select a room face first.");
+  if(f.blockout.penFace?.selected)return f.refuse(noMaterialYet);
   useTool(f,"Material",native);
   invoke("fg-skin-look-"+label.toLowerCase().replace(" ","-"));
 }

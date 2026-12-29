@@ -1,3 +1,5 @@
+import type { PlacedModels } from "./studio-instances.js";
+import { canonical } from "./voxel/canonical.js";
 import { highlightPair } from "./build-openings.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
@@ -248,6 +250,8 @@ class PlantGrid {
   }
 }
 
+/** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
+const offWall = .1;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
@@ -1049,6 +1053,28 @@ export class Blockout {
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
   hover: typeof this.pick = null;
+  /** The placed models, for a press with Select. */
+  models?: Pick<PlacedModels, "pick" | "frame">;
+  private hoverCopy?: { hash: string; copy: number };
+  /** The placed model that is chosen: its version and which copy of it. */
+  copy?: { hash: string; copy: number };
+  /** Whether a press here would choose a placed model. */
+  get overModel() { return !!this.hoverCopy; }
+  /** The pose of the chosen model, while Select is in hand. */
+  get selectedCopy() {
+    const c = this.tool === "select" ? this.copy : undefined;
+    return c && this.state.models?.find((a) => a.hash === c.hash)?.poses[c.copy];
+  }
+  /** After an edit the same copy stays chosen, though another one went out of the list or came back into it. */
+  private keepCopy(before: Studio, now: Studio) {
+    const c = this.copy;
+    if (!c) return;
+    const was = before.models?.find((a) => a.hash === c.hash)?.poses ?? [], poses = now.models?.find((a) => a.hash === c.hash)?.poses ?? [];
+    if (was === poses) return;
+    const same = canonical(was[c.copy] ?? null), alike = (p?: object) => canonical(p ?? null) === same;
+    const at = alike(poses[c.copy]) ? c.copy : poses.findIndex(alike);
+    this.copy = at >= 0 ? { ...c, copy: at } : poses.length === was.length ? { ...c } : undefined;
+  }
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
@@ -1198,6 +1224,7 @@ export class Blockout {
     if(slice)this.showLevel();
     this.near.restore();
     this.detailSample.invalidate();
+    this.keepCopy(this.state, s);
     this.state = s;
     this.flights=[];
     for(const b of s.blocks)for(const dir of ["above","below"] as const)
@@ -1332,6 +1359,7 @@ export class Blockout {
   }
   viewer(eye:THREE.Vector3, overview = false, editor = overview,dt=1/60) {
     this.settle();
+    this.frameCopy();
     if(this.slice&&(!overview||this.pick?.index!==this.slice.index||this.pick.light))this.showLevel();
     if(this.doors.length&&!overview)this.slideDoors(eye,dt);
     this.lightGuides.group.visible=editor;
@@ -1877,6 +1905,7 @@ export class Blockout {
   private readonly contact=new THREE.Vector3();
   readonly faceNormal=new THREE.Vector3();
   readonly aimDir=new THREE.Vector3();
+  private readonly aimFrom=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
@@ -1896,8 +1925,10 @@ export class Blockout {
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
+    this.aimFrom.copy(o);
     this.faceNormal.set(0,1,0);
     this.hover = null;
+    this.hoverCopy = undefined;
     this.shapeHit=undefined;
     if(!landing && this.penFace.editing){
       const hit=this.penFace.project(this.ray,this.at);
@@ -1924,7 +1955,7 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || this.hiddenFloor(i) || (this.groundCutaway && this.colliders[i].upper) || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -1941,7 +1972,7 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
@@ -1968,7 +1999,15 @@ export class Blockout {
           }
         }
       }
-      if(this.fitOpening?.project?.(this.ray,best,this.at)){
+      // Drawing on a face and fitting a door or window go before a model that stands there.
+      const model = this.penFace.mode || this.fitOpening ? undefined : this.models?.pick(this.ray, Math.sqrt(best));
+      if (model) {
+        best = o.distanceToSquared(model.at);
+        this.hoverCopy = { hash: model.hash, copy: model.copy };
+        this.hover = null;
+        this.shapeHit = undefined;
+        hit = this.at.copy(model.at);
+      }else if(this.fitOpening?.project?.(this.ray,best,this.at)){
         hit=this.at;this.hover=this.pick;
       }
       // The editor icons have a fixed screen size even at tabletop scale.
@@ -1980,6 +2019,7 @@ export class Blockout {
         if (dist < best && this.ray.distanceSqToPoint(p) < radius*radius) {
           best = dist;
           this.hover = { index: i, light: true };
+          this.hoverCopy = undefined;
           hit = this.at.copy(p);
         }
       }
@@ -2068,6 +2108,7 @@ export class Blockout {
     }
     if (this.tool === "select") {
       if(this.shapeHit&&!this.hover?.light){
+        this.copy=undefined;
         const {room,index}=this.shapeHit;
         this.pick={index:room,light:false};
         this.wallTarget=this.contactFace=undefined;
@@ -2101,6 +2142,7 @@ export class Blockout {
         this.pending = this.selectedBlock;
         return true;
       }
+      this.copy = this.hoverCopy;
       const again = !!this.hover && !this.hover.light && !this.pick?.light && this.pick?.index === this.hover.index;
       this.pick = this.hover;
       // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
@@ -2110,7 +2152,7 @@ export class Blockout {
       this.highlight();
       return false;
     }
-    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone() } : undefined;
+    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone(), from: this.aimFrom.clone() } : undefined;
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
@@ -2378,10 +2420,12 @@ export class Blockout {
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError);
   }
   /** The piece a drawing tool was pressed on, as long as the hand hasn't gone on from there. */
-  pressed?: { index: number; at: THREE.Vector3 };
+  pressed?: { index: number; at: THREE.Vector3; from: THREE.Vector3 };
   move(at: THREE.Vector3) {
-    // A hand is never quite still: as far as a light's reach on the table, 15 cm on foot.
-    if(this.pressed && this.pressed.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x))this.pressed=undefined;
+    // A hand is never quite still. Far off or along the ray a tremble is metres, so what counts is also how far it looks from there.
+    const p=this.pressed;
+    if(p && p.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x) && at.distanceTo(p.from)>.05 &&
+      p.at.clone().sub(p.from).angleTo(at.clone().sub(p.from))>.012)this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
@@ -2417,6 +2461,9 @@ export class Blockout {
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
+      // Pressed on a wall it stands before it. In the wall's own face it lights the wall in blocks: the stones and grooves
+      // drawn there lie a little behind that face, which then shades them, one step of its shadow map and not the next.
+      if (this.hover && Math.abs(this.faceNormal.y) < .5) this.target.addScaledVector(this.faceNormal, offWall);
       this.outline.visible=false;
       this.lightGuides.select(this.target,this.light,true);
       return;
@@ -2576,6 +2623,20 @@ export class Blockout {
     }
     this.outline.visible = true;
   }
+  private framed = false;
+  /** The frame round the chosen model, where it is now. */
+  private frameCopy() {
+    const c = this.selectedCopy && this.copy, box = c && this.models?.frame(c.hash, c.copy);
+    if (!box) {
+      if (this.framed) { this.framed = false; this.highlight(); }
+      return;
+    }
+    this.framed = true;
+    this.outline.position.copy(box.center);
+    this.outline.rotation.y = box.yaw;
+    this.outline.scale.copy(box.size).clampScalar(0.02, Infinity);
+    this.outline.visible = true;
+  }
   private orientOutline(b: Block) {
     boxOf(b).getCenter(this.outline.position).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.outline.rotation.y = -radians(b.frame);
@@ -2700,9 +2761,16 @@ export class Blockout {
    * afterwards, or chooses nothing.
    */
   holdChoice(own=false){
-    const {pick,wallTarget:wall,contactFace:face,chosenFace,nothingLeft,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
+    const {pick,wallTarget:wall,contactFace:face,chosenFace,nothingLeft,pickedRock:rock,copy,state:was}=this,shape=this.penFace.selected;
     return ()=>{
       const now=this.state;
+      // Also for their own Undo and Redo: a change to nothing but models never passes keepCopy.
+      if(copy){
+        const poses=(s:Studio)=>s.models?.find(a=>a.hash===copy.hash)?.poses;
+        const at=sameAgain(poses(was),poses(now),copy.copy,own);
+        this.copy=at<0?undefined:{...copy,copy:at};
+        this.highlight();
+      }
       if(rock){
         const mark=sameAgain(was.marks,now.marks,rock.mark,own);
         this.pickedRock=mark<0?undefined:{...rock,mark};
