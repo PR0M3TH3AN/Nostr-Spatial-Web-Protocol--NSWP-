@@ -23,7 +23,7 @@ import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
 import { prepareElevation } from "./elevation-preview.js";
 import { Landscape, waterHeight } from "./landscape.js";
-import { CHANGED, Landing, type Site } from "./landing.js";
+import { CHANGED, Landing, STEP_BACK, type Site } from "./landing.js";
 import type { Landed } from "./landing-job.js";
 import type { RecordStep } from "./workshop-records.js";
 import type { AgentGuest } from "./agent-guest.js";
@@ -70,6 +70,7 @@ import {foundations} from "./voxel/foundations.js";
 import { boxColumns, chunkColumns, shoreColumns, shoreGround, type ShoreGround } from "./voxel/shore-ground.js";
 import {foundationChunks,liftedBox,STROKE_MARGIN_MM} from "./voxel/field.js";
 import {BasinCache,channel,changedChannels,basin,nextStrokeId} from "./voxel/basins.js";
+import { groundSample } from "./recent-ground.js";
 import { sameWaters,sculptedBasin,adjustedStudio,bedChunks,candidateChunks, chunksTouched, fieldReader, keyOf, parseKey } from "./voxel/field.js";
 import {physical,flowPoints} from "./voxel/flow.js";
 import { pullAt, pulledProfile, pulledRadius, pulledStrength, reaches } from "./brush-reach.js";
@@ -1583,7 +1584,9 @@ export class Forge {
   }
 
   private sample(r: Recipe, x: number, y: number, z: number): number {
-    return r.studio?.motion?.ground === false ? 32767 : this.reader(r)(x, y, z);
+    if (r.studio?.motion?.ground === false) return 32767;
+    const read = this.reader(r);
+    return this.playing && r === this.displayed?.recipe ? groundSample(read, x, y, z) : read(x, y, z);
   }
 
   /** The top of the ground in mm at places the helpers read in this very recipe, by `x * 1048576 + z` in mm: the first question to a reader of its own costs the page a tenth of a second. */
@@ -2772,6 +2775,7 @@ export class Forge {
       recipe:()=>this.recipe(),
       saved:()=>({root:this.root,text:this.displayed.text??=strokeFrame(this.recipe()).text}),
       tiles:()=>this.tiles, focus:()=>this.focus, body:()=>this.standing, ready:()=>this.ready,
+      room:up=>{const h=this.standing;return !h||b.bodyClear(h.x,h.y,h.z,up+h.head)||!b.bodyClear(h.x,h.y,h.z,h.head);},
       hold:on=>{this.holding=on;return !this.refining;},
       stage:patient=>{
         // Without a screen there are no pictures to wait for.
@@ -3036,14 +3040,20 @@ export class Forge {
     if(this.stream||this.team?.active||this.team?.blocked||this.published||this.builder||this.landing)return false;
     const site=this.landingSite(),landing=this.landing=new Landing(site) as Landing<never>;
     const stands=()=>{
+      // The usual way takes its time too: where they stand now, and whether they have room there on what comes.
+      if(landing.crowds())return STEP_BACK;
       const theirs=swap();
       if(!theirs)return CHANGED;
       this.carries=theirs.carry;
-      // A step that puts a whole world back would take theirs along: it goes, and the ones before it.
-      let whole=this.changes.length;
-      while(whole && !("whole" in this.changes[whole-1]! || "mend" in this.changes[whole-1]!))whole--;
-      this.changes.splice(0,whole);
-      this.cursor=Math.max(0,this.cursor-whole);
+      // A step that puts a whole world back would take theirs along. Of what was done, it goes, and the ones before it. Of what
+      // was undone, it goes, and the ones after it, which were made on it. What lies between stays, and so does the place in it.
+      const puts=(e:(typeof this.changes)[number])=>"whole" in e||"mend" in e;
+      let done=this.cursor;
+      while(done && !puts(this.changes[done-1]!))done--;
+      const undone=this.changes.findIndex((e,i)=>i>=this.cursor&&puts(e));
+      if(undone>=0)this.changes.splice(undone);
+      this.changes.splice(0,done);
+      this.cursor-=done;
       for(const e of this.changes)if("after" in e&&!("elevation" in e||"resize" in e||"whole" in e||"mend" in e))e.theirs=[...e.theirs??[],...theirs.steps];
       return undefined;
     };
@@ -3063,7 +3073,10 @@ export class Forge {
     }
   }
   private carries?:Theirs["carry"];
-  /** One step of Undo or Redo. What others did after it was made stays: it is told with their work in it first. */
+  /**
+   * One step of Undo or Redo. What others did after it was made stays: it is told with their work in it first, each time from
+   * the step as it was made. Its pieces have their names there, however often others change something in between.
+   */
   private async stepWith(edit:{before?:Studio;after:Studio;theirs?:RecordStep[]},to:"before"|"after"){
     if(edit.theirs){
       const before=this.carries?.(edit.before,edit.theirs),after=this.carries?.(edit.after,edit.theirs);
@@ -3071,7 +3084,7 @@ export class Forge {
         this.refuse("This step stays as it is, since somebody else changed the world after it.",{tool:"history"});
         return false;
       }
-      Object.assign(edit,{before,after,theirs:undefined});
+      return this.stepLayout(to==="before"?before:after);
     }
     return this.stepLayout(edit[to]);
   }
