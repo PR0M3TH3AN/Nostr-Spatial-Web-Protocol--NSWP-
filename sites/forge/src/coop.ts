@@ -67,6 +67,8 @@ const reading = (x: unknown) => Array.isArray(x) && x.length <= 64 ? x.filter(co
 const reloadFirst = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
 /** What an edit puts something else in place of, or undefined where it only adds. */
 const touches = (e: Edit) => "patch" in e && e.patch.every((p) => p.length === 2 || p[2]) ? JSON.stringify(e.patch.map((p) => p.length === 2 ? p[0] : p.slice(0, 3))) : undefined;
+/** What still waits when the page closes stays on this device, for the world as it was then. */
+const WAITS = "forge-coop-waits";
 const offerKey = (i: number) => "forge:op-" + i;
 
 // Latest-value transport, no assumption of reliable or ordered delivery. The host keeps the
@@ -268,7 +270,9 @@ export class Coop {
       );
     }
     setInterval(() => this.tick(), 1500);
-    addEventListener("pagehide", () => this.stop("Co-op ended."));
+    addEventListener("pagehide", () => { this.remember(); this.stop("Co-op ended.", false); });
+    // A phone may close a page in the background without another word.
+    globalThis.document?.addEventListener?.("visibilitychange", () => { if (document.hidden) this.remember(); else if (this.kept.length) this.forget(); });
 
   }
   get active() {
@@ -401,7 +405,7 @@ export class Coop {
   }
   /** The drawing isn't to be seen any more, by the others either (alone.ts). */
   close() { this.stop("Co-op ended."); }
-  private stop(message: string) {
+  private stop(message: string, land = true) {
     const s = this.live;
     if (!s) return;
     this.live = undefined;
@@ -414,7 +418,26 @@ export class Coop {
     this.f.cancel();
     this.show(message);
     this.left = this.f.root;
-    void this.land();
+    if (land) void this.land();
+  }
+  private remember() {
+    if (!this.kept.length) return;
+    // As they would go in now: the world this is for is told by its root.
+    const now = this.f.recipe().studio, edits = this.kept.map((k) => rebase(k.edit, k.was, now)).filter((e) => e);
+    try { localStorage.setItem(WAITS, JSON.stringify({ root: this.live ? this.f.root : this.left, edits })); } catch { /* Nothing more can be done as a page closes. */ }
+  }
+  private forget() { try { localStorage.removeItem(WAITS); } catch { /* There is nothing to forget. */ } }
+  /** What waited when this page was closed, once its world is open again. */
+  private recall() {
+    if (this.kept.length || !this.f.ready) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(WAITS) ?? "null") as { root: string; edits: Edit[] } | null;
+      if (!saved || saved.root !== this.f.root) return;
+      const was = this.f.recipe().studio;
+      this.kept = saved.edits.map((edit) => ({ edit, was }));
+      this.left = saved.root;
+    } catch { /* What can't be read is not theirs. */ }
+    this.forget();
   }
   /** The new formats that every page here reads. */
   private everyone() {
@@ -456,7 +479,7 @@ export class Coop {
   /** Co-op is over: what still waits goes into their own copy. */
   private async land() {
     const next = this.kept[0];
-    if (!next || this.live || this.working || !this.f.ready || !this.f.view.active) return;
+    if (!next || this.live || this.working || !this.f.ready || this.f.playing || !this.f.view.active && !("patch" in next.edit)) return;
     this.working = true;
     try {
       const now = this.f.recipe(), edit = this.f.root === this.left ? rebase(next.edit, next.was, now.studio) : undefined;
@@ -505,7 +528,7 @@ export class Coop {
   }
   private tick() {
     const s = this.live;
-    if (!s) return void this.land();
+    if (!s) { this.recall(); return void this.land(); }
     // The SDK expires channels after eight seconds without a pose packet.
     // Send a constant heartbeat, never the user's actual head or hands.
     s.room.sendPose({ head: {position:[0,0,0], quaternion:[0,0,0,1]} });

@@ -1,6 +1,6 @@
 // World format 49 in co-op: a page from before it can't take water at any height, and an edit carries no format number. So nothing that
 // needs it goes out while somebody's page doesn't say that it reads it, and what was drawn waits instead of being lost.
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { room } from "nswp-sdk";
 import { readValueWord } from "../../../packages/sdk/src/room-values.js";
 import { applyEdit, difference, rebase } from "../src/collaboration.js";
@@ -16,16 +16,20 @@ const pond = (x: number, level: number) => ({ kind: "pond", natural: true, after
 const add = (r: Recipe, m: ReturnType<typeof pond>) => difference(r.studio!, { ...r.studio!, marks: [...(r.studio!.marks ?? []), m] });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-async function editor(self = me) {
+/** The browser's own small store, which a closed page leaves behind. */
+const device = new Map<string, string>();
+beforeEach(() => device.clear());
+async function editor(self = me, world = mountain()) {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.stubGlobal("location", new URL("https://forge.test/#forge-invite=" + session + "." + friend));
   vi.stubGlobal("document", { hidden: false });
-  vi.stubGlobal("addEventListener", vi.fn());
+  const page = new Map<string, () => void>();
+  vi.stubGlobal("addEventListener", (k: string, f: () => void) => page.set(k, f));
+  vi.stubGlobal("localStorage", { getItem: (k: string) => device.get(k) ?? null, setItem: (k: string, v: string) => device.set(k, v), removeItem: (k: string) => device.delete(k) });
   const events = new Map<string, (...a: unknown[]) => void>(), rows = new Map<string, { act(t?: string): unknown }>(), said: string[] = [];
   const line = { self: { pubkey: self }, members: [me, friend, third].filter((k) => k !== self).map((pubkey) => ({ pubkey, name: "Guest" })),
     on: (k: string, f: never) => events.set(k, f), tellValue: vi.fn(), sendPose: vi.fn(), block: vi.fn(), leave: vi.fn() };
   const join = vi.spyOn(room, "join").mockResolvedValue(line as never);
-  let world = mountain();
   const f = { root: await stateRoot(world), panel: "team", ready: true, view: { active: true }, setMode() {}, cancel() {}, note() {}, wrist: { rows: (...r: unknown[]) => r }, recipe: () => world,
     async accept(r: Recipe, valid: () => boolean) { if (!valid()) return false; world = r; f.root = await stateRoot(r); return true; },
     async change(s: Studio) { world = normalize({ ...world, format: undefined, studio: s } as Recipe); f.root = await stateRoot(world); } };
@@ -33,7 +37,7 @@ async function editor(self = me) {
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 1)); };
   const beat = async (n = 2) => { for (let i = 0; i < n; i++) { vi.advanceTimersByTime(1500); await settle(); } };
   const told = (to: string) => line.tellValue.mock.calls.filter((c) => c[1] === to).map((c) => readValueWord(c[0] as string)!);
-  return { team, f, said, line, beat, settle, told, world: () => world, act: (id: string) => rows.get(id)!.act(),
+  return { close: () => { page.get("pagehide")!(); vi.clearAllTimers(); }, team, f, said, line, beat, settle, told, world: () => world, act: (id: string) => rows.get(id)!.act(),
     hears: (who: string, key: string, v: unknown) => events.get("value")!({ pubkey: who }, key, v), gone: (who: string) => { line.members = line.members.filter((m) => m.pubkey !== who); events.get("leave")!({ pubkey: who }); },
     session: () => join.mock.calls[0]![0]!.name!.slice(6) };
 }
@@ -127,4 +131,18 @@ it("finds what a waiting change belongs to after others went on", () => {
   expect(after(extra, more)).toEqual([[-50000, 0, 20000], [0, 0, 20000], [30000, 0, 60000]]);
   expect(after(extra, { ...was, marks: undefined })).toEqual([[30000, 0, 60000]]);
   expect(rebase(raise, was, { ...was, marks: undefined })).toBeUndefined();
+});
+
+it("keeps what waits when the page is closed, and puts it in once that world is open again, and into no other", async () => {
+  const e = await hosting([friend, undefined]);
+  e.team.propose({ stroke: { id: 2, op: "add", radiusMm: 500, pointsMm: [[0, 60000, 0]] } }); await e.beat();
+  e.team.propose(add(e.world(), pond(0, 60000))); e.team.propose(add(e.world(), pond(40000, 60000)));
+  const left = e.world(); e.close(); await e.settle();
+  expect([e.world(), device.size]).toEqual([left, 1]);
+  const other = await editor(); await other.beat(); expect([other.world().studio!.marks, device.size]).toEqual([undefined, 1]); other.close();
+  // Outside Overview too: the page opens in Edit.
+  const again = await editor(me, left); again.f.view.active = false; await again.beat(4);
+  expect(again.world().studio!.marks!.map((m) => m.points[0]![0])).toEqual([0, 40000]);
+  expect([again.world().edits.length, again.team.waits, device.size]).toEqual([2, false, 0]);
+  again.close(); const third = await editor(me, left); await third.beat(); expect(third.world().studio!.marks).toBeUndefined();
 });
