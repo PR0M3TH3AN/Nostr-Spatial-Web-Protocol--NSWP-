@@ -1,6 +1,6 @@
 // A bullet (protocol/17-items.md, "A bullet"): where it strikes at every distance and however often the page draws, that
 // it flies through nothing, what is seen of it, and that everything else flies as before.
-import { buildHit, buildItem, createRate, finalizeEvent, parseItem, parseShot, type Item, type ItemInput } from "@nswp/core";
+import { buildHit, buildItem, createRate, finalizeEvent, parseItem, parseShot, PLAY_LIMITS, type Item, type ItemInput } from "@nswp/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import * as THREE from "three";
@@ -320,6 +320,29 @@ describe("what is heard of it", () => {
       expect(near.play.info().heard.filter((h) => h === "past"), `${x} m`).toEqual(heard);
     }
   });
+});
+
+it("the sound of a shot said thirty times a second is heard each time, and looked up and down for as often as they may shoot", async () => {
+  const item = { ...rifle(), sounds: { fire: { url: `https://items.example/${H("1")}.ogg`, sha256: H("1") } }, plays: { use: "fire" } } as unknown as Item;
+  const played: unknown[] = [];
+  const buffer = { sampleRate: 8000, createBuffer: () => ({ copyToChannel: () => {} }) };
+  const items = { known: () => item, sent: async () => new THREE.Group(), clips: () => [], sound: async () => new Uint8Array(1), script: async () => "", describe: async () => item };
+  const them = { pubkey: H("7"), head: new THREE.Vector3(3, 1.6, 0), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: null };
+  const shot = { buffer: "the item's own" };
+  const s = await shooter({ item, wall: 9, extra: { items, people: () => [them], sounds: { context: buffer, playForeign: (x: unknown) => void (x === shot && played.push(x)), decode: async () => shot, room: { reverb: null } } } });
+  let looks = 0;
+  s.wall.raycast = () => void looks++;
+  s.run(2);
+  looks = 0;
+  for (let i = 0; i < 90; i++) {
+    s.play.heard(H("7"), "did:sound,fire");
+    s.run(1 / 30, 30);
+  }
+  await new Promise((done) => setTimeout(done));
+  expect(played).toHaveLength(90);
+  // Three seconds of it, two looks for each: the first second's at once, and then as they come.
+  expect(looks).toBeGreaterThan(20);
+  expect(looks).toBeLessThanOrEqual(2 * PLAY_LIMITS.perSecond * 4);
 });
 
 describe("the laser", () => {

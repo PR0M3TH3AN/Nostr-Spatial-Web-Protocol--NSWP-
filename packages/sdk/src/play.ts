@@ -647,23 +647,34 @@ export function createPlay(o: PlayOptions): Play {
     ray.far = far;
     return firstShape(worldShapes(), ray);
   };
-  /** A shot of something that sends bullets, from there; this visitor's own with null. */
-  const shotHeard = (item: Item, name: string, at: THREE.Vector3 | null): void => {
+  /**
+   * How often it is looked up and down for what somebody else's shot sounds like where they stand: as often as they may
+   * shoot. Their word alone brings the sound, with or without a shot, so past that it is heard without its place.
+   */
+  const looksFor = new Map<string, ReturnType<typeof createRate>>();
+  const mayLook = (who: string): boolean => {
+    let rate = looksFor.get(who);
+    if (!rate) looksFor.set(who, (rate = createRate(PLAY_LIMITS.perSecond, PLAY_LIMITS.perSecond)));
+    return rate.take(clock * 1000);
+  };
+  /** A shot of something that sends bullets, from there; this visitor's own with null. `who`: whose word it is. */
+  const shotHeard = (item: Item, name: string, at: THREE.Vector3 | null, who = ""): void => {
     const ears = bulletEars();
     if (!ears) return;
     const from = at ? heardAt(at) : null;
     if (from && from.distance > SHOT_CARRIES.shot) return;
     const where = at?.clone() ?? o.camera.getWorldPosition(new THREE.Vector3());
-    const place = o.sounds?.room?.reverb ? null : over(where, 1, 14) ? "closed" : "open";
+    const looks = !who || mayLook(who);
+    const place = !looks || o.sounds?.room?.reverb ? null : over(where, 1, 14) ? "closed" : "open";
     void soundOf(item, take(item, name)).then((sound) => sound && ears.shot(sound, from, place));
-    if (from && from.distance > SHOT_CARRIES.case) return;
+    if (!looks || (from && from.distance > SHOT_CARRIES.case)) return;
     const floor = over(where, -1, 4);
     if (floor) ears.falls(madeOf(floor), from);
   };
   /** Heard from where it happened: quieter and duller the further off, and not at all a long way away. */
-  const hear = (item: Item, said: string | undefined, at: THREE.Vector3 | null): void => {
+  const hear = (item: Item, said: string | undefined, at: THREE.Vector3 | null, who = ""): void => {
     if (!said || !o.sounds || !active()) return;
-    if (o.sounds.context && item.plays.use && said.replace(/-[2-4]$/, "") === item.plays.use && item.sends.some((s) => s.bullet)) return shotHeard(item, item.plays.use, at);
+    if (o.sounds.context && item.plays.use && said.replace(/-[2-4]$/, "") === item.plays.use && item.sends.some((s) => s.bullet)) return shotHeard(item, item.plays.use, at, who);
     const name = take(item, said);
     void soundOf(item, name).then((sound) => {
       if (!sound || !o.sounds) return;
@@ -1810,7 +1821,7 @@ export function createPlay(o: PlayOptions): Play {
       }
       const does = (holding: Item | null): void => {
         if (!holding) return;
-        if (did?.kind === "sound") hear(holding, holding.sounds[did.name] ? did.name : undefined, person.head);
+        if (did?.kind === "sound") hear(holding, holding.sounds[did.name] ? did.name : undefined, person.head, from);
         else if (did) countSaid(from, holding, did.name), animate(holding, person.held, did.name, from);
         // Only one of the things the item in their hand says it sends out.
         else if (shot) countSeen(person, holding, shot.name), void launch(from, holding, shot);
@@ -1836,6 +1847,7 @@ export function createPlay(o: PlayOptions): Play {
       bars.delete(pubkey);
       rates.delete(pubkey);
       countsOf.delete(pubkey);
+      looksFor.delete(pubkey);
       for (const key of heardShots.keys()) if (key.startsWith(`${pubkey}:`)) heardShots.delete(key);
     },
     update(frame) {
