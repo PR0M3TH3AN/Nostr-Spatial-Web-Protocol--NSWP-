@@ -1244,7 +1244,6 @@ export function createPlay(o: PlayOptions): Play {
     const far = Math.min(50, Math.max(0.1, from.distanceTo(to)));
     return { from, dir: wayTo(from, to, liftFor(bullet, far), bullet.spread) };
   };
-  /** How far above something so far off a bullet is sent, in radians, to have fallen to it as it gets there. */
   // ---------------------------------------------------------------- the lasers of what is held
   interface LaserNow {
     /** The lens it is of, as it is held now. */
@@ -1397,7 +1396,7 @@ export function createPlay(o: PlayOptions): Play {
       if (lamp) one.lamp = lamp;
       else lasersSeen.delete(who);
     }
-    for (const x of near) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, search: null, took: 0, began: -1e9, every: 0, asked: 0, flat: null, on: null, off: new THREE.Vector3(), clear: false });
+    for (const x of near) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, search: null, took: 0, began: -1e9, every: LASER.looks, asked: 0, flat: null, on: null, off: new THREE.Vector3(), clear: false });
     const thingOf = (x: HeldLamp): Item | null | undefined => (x.own ? item : (bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? "")));
     // One piece of one search in a picture, for all of them together, and each begins only every few: in between, and
     // while it is under way, its dot moves over what it was on. The one that waited longest goes first.
@@ -1435,6 +1434,7 @@ export function createPlay(o: PlayOptions): Play {
       seen?.draw(x.at, laserAlong(laserLine(x, thingOf(x)), flat, far).add(off), lands, o.camera, isPresenting(), o.scene);
     }
   };
+  /** How far above something so far off a bullet is sent, in radians, to have fallen to it as it gets there. */
   const liftFor = (bullet: ItemBullet, far: number): number => {
     const t = bulletTakes(bullet.speed, bullet.slows, far);
     return t < BULLET_LIMITS.life ? bulletAt(bullet.speed, bullet.slows, t).fall / far : bullet.lift;
