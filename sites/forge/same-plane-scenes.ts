@@ -112,7 +112,7 @@ export async function roomThings(recipe: Recipe, dress?: (assets: import("./src/
 }
 
 /** The tour's rooms as its build makes them (quest-rooms.mjs), the other stops that have pieces to build with, the two examples that share them, and what people can build. */
-export const roomNames = ["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "houses", "doors"] as const;
+export const roomNames = ["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "pump-house", "pump-dusk", "ferry", "houses", "doors"] as const;
 export async function tourRoom(id: (typeof roomNames)[number]) {
   const { roomFittings, faceCuts } = await import("./src/new-kinds.js"), was = [roomFittings.open, faceCuts.open] as const;
   roomFittings.open = faceCuts.open = true;
@@ -122,6 +122,8 @@ export async function tourRoom(id: (typeof roomNames)[number]) {
     if (id === "cabin") return roomThings(same(await previewLevel("cabin")), cabinDressing(() => true));
     if (id === "lantern") return roomThings(same(await (await import("./wayfarer.mjs" as string)).wayfarer()));
     if (id === "bunker") return roomThings(same((await import("./src/bunker.js")).bunker()));
+    if (id === "pump-house" || id === "pump-dusk") return roomThings(same((await import("./src/pump.js")).pumpHouse(id === "pump-dusk")));
+    if (id === "ferry") return roomThings(same((await import("./src/ferry-trial.js")).ferryTrial()));
     if (id === "houses") return roomThings(same(await houses()));
     if (id === "doors") return { things: await worldDoors(), hidden: standing("") };
     if (id === "shelf") return roomThings(same(await (await import("./src/furniture-examples.js")).furnishedExample("shelf")));

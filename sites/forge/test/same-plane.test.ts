@@ -45,7 +45,7 @@ it("finds faces that flicker, and only those", () => {
   expect(find([wall, leaf(0), leaf(0.1)]).map((c) => [c.a, c.b].sort().join())).toEqual(["leaf 0,wall", "leaf 0.1,wall"]);
 });
 
-it.each(["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "houses", "doors"] as const)("shows no two faces in one plane: %s", async (id) => {
+it.each(["guard", "cabin", "lantern", "daylight", "weather", "camp", "bunker", "shelf", "pump-house", "pump-dusk", "ferry", "houses", "doors"] as const)("shows no two faces in one plane: %s", async (id) => {
   expect(scenes.roomNames).toContain(id);
   const { things, hidden } = await scenes.tourRoom(id);
   // The scene is really there.
