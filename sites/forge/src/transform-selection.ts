@@ -143,7 +143,10 @@ export function selection(f:Forge):Subject|undefined{
         if(to===pose.scale)throw Error(v>1?"This model can't be larger.":"This model can't be smaller.");
         resizeCopy(n,j,k,to/pose.scale);
       }else{
+        // What hangs on a wall, or stands on another model, keeps its height.
+        const under=f.restsAt(q.x/1000,q.z/1000,q.y/1000),stood=under!==undefined&&Math.abs(under*1000-q.y)<150;
         q[op]+=v;
+        if(!stood)return;
         // It stands on what is there: a step up, a slope, the floor below.
         const y=f.restsAt(q.x/1000,q.z/1000,q.y/1000);
         if(y!==undefined)q.y=round(y*1000);

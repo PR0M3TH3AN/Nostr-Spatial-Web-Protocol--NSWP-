@@ -138,6 +138,21 @@ it("stands a model that is moved on what is there, and leaves a wall and an empt
   expect(chosen(f)).toBeUndefined();
 });
 
+it("keeps what hangs on a wall at its height when it is moved sideways, and lets what stands go on standing",async()=>{
+  const t=await forge({studio:layout({...studio(),blocks:[{type:"floor",x:3000,y:4000,z:-1000,w:2000,h:300,d:2000,finish:"gray",thickness:300}]} as never)}),{f,b}=t;
+  // Pressed onto a wall, 1.5 m up: that is where it was put.
+  f.placeModel(seat,0,100,false,true);f.begin(new T.Vector3(0,5.5,0),"mouse");
+  await vi.waitFor(()=>expect(t.poses(seat)).toHaveLength(1));await t.idle();
+  await t.put(lantern(),0,0);
+  f.setMode("off","select");
+  b.copy={hash:assetId(seat),copy:0};
+  await t.drag("x",500);
+  expect(t.poses(seat)[0]).toMatchObject({x:500,y:5500});
+  b.copy={hash:assetId(lantern()),copy:0};
+  await t.drag("x",4000);
+  expect(t.poses(lantern())[0]).toMatchObject({x:4000,y:4300});
+});
+
 it("says so when a model can't be larger, and changes nothing",async()=>{
   const t=await forge(),{f,b}=t;
   await t.put(seat,0,0);
