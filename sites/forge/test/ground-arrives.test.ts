@@ -1,6 +1,7 @@
 // Ground another device shaped comes into the world that is open. The person's own Undo takes back their own strokes and nobody
 // else's, and in a headset nothing changes under somebody's feet or within their reach: that spot alone waits, and it counts as
 // part of the world already for whatever is saved or drawn meanwhile (forge.ts `takeIn`, `bring`).
+import { takeOut } from "../src/take-back.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { memory } from "./device-memory.js";
@@ -88,13 +89,13 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   const elsewhere = (r: object) => { far = normalize({ ...far, ...r }); edits.push(theirs.change(far, theirs.on)!); };
   const tops = (r: Recipe, [x, z]: readonly [number, number]) => f.footing(r, x, z, 20)!;
   stood = f.groundOffset; jumps.length = 0;
-  return { f, kit, jumps, inside, own, said, head, merged, elsewhere, made, on: names.on,
+  return { f, kit, jumps, inside, own, said, head, merged, elsewhere, made, names, on: names.on,
     /** The last edit written down as this person's own. */
     mine: async () => (await ours()).filter((e) => !edits.some((x) => x.n === e.n)).at(-1)!,
     /** The other device draws, or takes its last stroke back. */
     draws: (...s: Omit<Stroke, "id">[]) => elsewhere({ edits: [...far.edits, ...s.map((s, i) => ({ ...s, id: (far.edits.at(-1)?.id ?? 0) + 1 + i }))] }),
     /** The other device opens what this one did. */
-    async hears() { const got = await merged(); theirs.take(far, got.recipe, got.made, got.edits); far = got.recipe; },
+    async hears() { const got = await merged(); theirs.take(far, got.recipe, got.made, got.edits, got.told); far = got.recipe; },
     undoes: () => elsewhere({ edits: far.edits.slice(0, -1) }),
     /** This person draws, by the way a finished stroke goes. */
     async draw(s: Omit<Stroke, "id">) {
@@ -107,7 +108,7 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
       if (!landsOn(f.world(), got.recipe)) return "nothing to land";
       const here = new Set((await ours()).map((e) => e.n));
       return f.takeIn(got.recipe, () => {
-        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits);
+        const shown = f.world(), steps = names.take(shown, got.recipe, got.made, got.edits, got.told);
         if (!steps) return;
         writer.arrived(got.edits, here);
         return names.toPage(shown, steps);
@@ -970,5 +971,127 @@ it("an effect of the world's own, made and placed where a hill waits in a headse
   await same(); all();
   await f.redo();
   expect(has(f.world())).toEqual([1, 1, 1]);
+  await same(); all();
+}, 30_000);
+it.each([[false, 1], [false, 2], [false, 3], [true, 1], [true, 2], [true, 3]])("two effects with one number, made at once: both there, each placed one with its own look, one Undo each (headset %s, %s)", async (headset) => {
+  const { f, elsewhere, draws, hears, takes, same, all } = await pair({ headset });
+  if (headset) draws(hill(...FEET));
+  await f.change({ ...f.recipe().studio!, ...ownEffect("Mine", 5000) });
+  await f.change({ ...f.recipe().studio!, effects: [...f.recipe().studio!.effects!, { ...site("Emitter"), burst: "Smoke", own: 1, x: 6000, y: 4000, z: 0 }] });
+  elsewhere({ studio: { ...studio(), lights: [lamp(1000)], ...ownEffect("Theirs", 9000) } });
+  const plays = (r: Recipe) => { const own = r.studio!.paint?.effects?.own ?? []; return [own.map((e) => e.name).sort(), Object.fromEntries((r.studio!.effects ?? []).map((e) => [e.x, own.find((o) => o.id === e.own)?.name]))]; };
+  expect(await takes()).toBeUndefined();
+  const both = [["Mine", "Theirs"], { 5000: "Mine", 6000: "Mine", 9000: "Theirs" }];
+  expect([f.holds, plays(f.recipe()), plays(f.world())]).toEqual([headset, both, both]);
+  await same();
+  await f.undo();
+  expect(plays(f.world())).toEqual([["Mine", "Theirs"], { 5000: "Mine", 9000: "Theirs" }]);
+  await same();
+  await f.undo();
+  expect(plays(f.world())).toEqual([["Theirs"], { 9000: "Theirs" }]);
+  await same();
+  await f.redo(); await f.redo();
+  expect(plays(f.world())).toEqual(both);
+  await same(); if (!headset) all();
+  await hears();
+  elsewhere({ studio: { ...f.world().studio, lights: [lamp(1000), lamp(3000)] } });
+  expect(await takes()).toBeUndefined();
+  expect(plays(f.world())).toEqual(both);
+  await same(); if (!headset) all();
+}, 30_000);
+
+/** "Take back what your other device did", as My Worlds does it. */
+async function takesOut({ f, names }: Awaited<ReturnType<typeof pair>>) {
+  const back = names.back(f.world());
+  if (back?.is !== "goes") return back?.is;
+  expect(await takeOut(f, names.without(back), back)).toBe(true);
+  return [back.count, back.stay];
+}
+it("ground they drew goes back with the rest, in one step, and Undo brings all of it back", async () => {
+  const it = await pair(), { f, draws, elsewhere, draw, takes, same, shown, all, names } = it, flat = shown([20, 20]);
+  await draw(hill(-20, 20));
+  draws(hill(20, 20), hill(20, -20));
+  elsewhere({ studio: { ...studio(), lights: [lamp(1000), lamp(3000)] } });
+  expect(await takes()).toBeUndefined();
+  const high = shown([20, 20]);
+  expect(high).toBeGreaterThan(flat + 0.5);
+  expect(await takesOut(it)).toEqual([3, 0]);
+  expect([shown([20, 20]), f.world().edits.length, f.world().studio!.lights.length]).toEqual([flat, 2, 1]);
+  await same(); all();
+  expect(names.back(f.world())).toBeUndefined();
+  await f.undo();
+  expect([shown([20, 20]), f.world().edits.length, f.world().studio!.lights.length]).toEqual([high, 4, 2]);
+  await same(); all();
+  await f.redo();
+  expect([shown([20, 20]), f.world().edits.length]).toEqual([flat, 2]);
+  await same(); all();
+  // And their own hill is still a step of Undo.
+  await f.undo(); await f.undo();
+  expect(f.world().edits).toHaveLength(3);
+  await same(); all();
+}, 30_000);
+it("ground that the person drew over since stays, and so does what something was put on", async () => {
+  const it = await pair(), { f, draws, draw, takes, same, all } = it;
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), { ...lamp(20_000), z: -20_000 }] });
+  draws(hill(20, 20), hill(20, -20), hill(-20, 20));
+  expect(await takes()).toBeUndefined();
+  await draw(hill(21, 21));
+  await f.change({ ...f.recipe().studio!, lights: [...f.recipe().studio!.lights, { ...lamp(-20_000), z: 20_000 }] });
+  // The lamp that stood at the third one before it came doesn't hold it.
+  expect(await takesOut(it)).toEqual([1, 2]);
+  await same(); all();
+}, 30_000);
+it("a stroke of the person's that they took away comes back", async () => {
+  const it = await pair(), { f, undoes, takes, same, shown, all } = it, high = shown([0, -20]);
+  undoes();
+  expect(await takes()).toBeUndefined();
+  expect(shown([0, -20])).toBeLessThan(high - 0.5);
+  expect(await takesOut(it)).toEqual([1, 0]);
+  expect(shown([0, -20])).toBe(high);
+  await same(); all();
+  await f.undo();
+  expect(f.world().edits).toHaveLength(0);
+  await same(); all();
+}, 30_000);
+// Whose keeps the number is a matter of chance.
+it.each([1, 2, 3, 4, 5, 6])("their effect goes, the person's with the same number stays; one of theirs that the person placed stays (%s)", async () => {
+  const it = await pair(), { f, elsewhere, takes, same, all } = it;
+  await f.change({ ...f.recipe().studio!, ...ownEffect("Mine", 5000) });
+  elsewhere({ studio: { ...studio(), lights: [lamp(1000)], ...ownEffect("Theirs", 9000) } });
+  const names = () => (f.world().studio!.paint?.effects?.own ?? []).map((e) => e.name).sort(), placed = () => (f.world().studio!.effects ?? []).map((e) => e.x).sort();
+  expect(await takes()).toBeUndefined();
+  expect(names()).toEqual(["Mine", "Theirs"]);
+  expect(await takesOut(it)).toEqual([2, 0]);
+  expect([names(), placed()]).toEqual([["Mine"], [5000]]);
+  await same(); all();
+  await f.undo();
+  expect([names(), placed()]).toEqual([["Mine", "Theirs"], [5000, 9000]]);
+  await same(); all();
+  const id = f.world().studio!.paint!.effects!.own!.find((e) => e.name === "Theirs")!.id;
+  await f.change({ ...f.recipe().studio!, effects: [...f.recipe().studio!.effects!, { ...site("Emitter"), burst: "Smoke", own: id, x: 7000, y: 4000, z: 0 }] });
+  expect(await takesOut(it)).toEqual([1, 1]);
+  expect([names(), placed()]).toEqual([["Mine", "Theirs"], [5000, 7000]]);
+  await same(); all();
+}, 30_000);
+
+it("somebody in a headset on a hill of theirs takes it back: down in the dark, and never inside the ground", async () => {
+  const it = await pair({ headset: true }), { f, draws, takes, same, shown, all, jumps } = it, flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(await f.show()).not.toBe(false);
+  expect(shown(FEET)).toBeGreaterThan(flat + 0.5);
+  await soon(() => jumps.length > 0 && f.dark.alpha === 0);
+  jumps.length = 0;
+  expect(await takesOut(it)).toEqual([1, 0]);
+  for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 5));
+  expect(shown(FEET)).toBe(flat);
+  expect(f.groundOffset).toBeCloseTo(flat, 1);
+  expect(jumps.map((j) => [j.by < 0, j.dark])).toEqual([[true, 1]]);
+  // And up again by their Undo, on top of it.
+  jumps.length = 0;
+  await f.undo();
+  await new Promise((r) => setTimeout(r, 200));
+  expect([jumps.map((j) => [j.by > 0, j.dark]), shown(FEET) > flat + 0.5]).toEqual([[[true, 1]], true]);
+  expect(f.groundOffset).toBeCloseTo(shown(FEET), 1);
   await same(); all();
 }, 30_000);

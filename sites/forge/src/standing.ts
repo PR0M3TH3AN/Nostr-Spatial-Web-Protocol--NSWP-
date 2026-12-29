@@ -1,3 +1,5 @@
+import { takeBackLabel, takeBackWords, whose, type Back } from "./take-back.js";
+
 /** One of two versions of the same world: "On screen now", and where and when it was saved. */
 export interface Side { label: string; small: string; picture(): HTMLCanvasElement | null }
 /** Whether what is on screen is kept, and where, in the same words for the bar, a phone and the wrist. */
@@ -52,6 +54,8 @@ export interface Standing {
   ask?: "now" | "phone" | "later";
   /** What another device built was just put together with what was built here, and that can be taken back. */
   joined?: boolean;
+  /** What somebody else did here on this visit: `is` whether it can still go by itself. `new`: it has only just come in. */
+  came?: Back & { new?: boolean };
   /** Another device's newest is here, and waits for a press: nobody in a headset has their world opened anew under them. Pressed: it opens, or will once they no longer walk. */
   arrived?: "waits" | "opens" | "walking";
   /** What waits near their feet in a headset, and whose it is: it comes once they stand elsewhere, or at their press. */
@@ -85,6 +89,8 @@ export const ALL_SAVED = "All saved", STROKES_FOLLOW = "Newest strokes follow";
 /** The ground at their feet is another one, and isn't on screen there yet. */
 export const GROUND_HERE = " changed the ground here", SOMETHING_HERE = " built something here";
 export const NEWER_HERE = "Newer strokes from your other device are here", NEWER_OPENS = "Opening the newer strokes", JOINED = "Put together from both devices";
+/** The words of a press, as they are now. */
+export const pressWords = (p: Press, s?: Said) => s?.called?.[p] ?? PRESSES[p];
 /** A save that waits for its turn. A bar that stands still looks broken. */
 export const STILL_SAVING = "Still saving. You can go on building.";
 export const NOT_FOUND = "Not found in your account", NOT_COMPLETE = "Not complete in your account", NOT_HERE = "No longer on this device";
@@ -98,12 +104,12 @@ export const whereOf = (line: string): Where | undefined => line === ONLY_THIS_D
 export const dots = (part: number) => { const n = Math.max(0, Math.min(10, Math.round(part * 10))); return Array.from({ length: 10 }, (_, i) => (i < n ? "●" : "○")).join(" "); };
 /** How far a save is, for its bar: the list and the look whether it all arrived take their share, so it is never full before it is done. */
 export const along = (done: number, of: number) => (of > 0 ? .06 + .84 * Math.min(1, Math.max(0, done / of)) : .06);
-export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again" | "save-again" | "keep-this" | "make-room" | "by-itself" | "not-now" | "go-on" | "show-newer" | "later" | "undo-joined" | "show-ground";
+export type Press = "sign-in" | "save" | "download" | "open-newer" | "keep-own" | "see-other" | "go-on-this" | "keep-both" | "undo-choice" | "full-copy" | "files" | "ask-again" | "save-again" | "keep-this" | "make-room" | "by-itself" | "not-now" | "go-on" | "show-newer" | "later" | "undo-joined" | "show-ground" | "take-back" | "older";
 export const PRESSES: Record<Press, string> = {
   "sign-in": "Make this your account", save: "Save to account", download: "Download a copy", "open-newer": "Open the newer one", "keep-own": "Keep this as a world of its own",
   "see-other": "See the other one", "go-on-this": "Go on with the one on screen", "keep-both": "Keep both as two worlds", "undo-choice": "Undo",
   "full-copy": "Save a full copy", files: "Save to Files", "ask-again": "Try again", "save-again": "Try again", "keep-this": "Name this version", "make-room": "Make room in Files",
-  "by-itself": "Save by itself", "not-now": "Not now", "go-on": "Sign in", "show-newer": "Show them now", later: "Later", "undo-joined": "Undo", "show-ground": "Show it",
+  "by-itself": "Save by itself", "not-now": "Not now", "go-on": "Sign in", "show-newer": "Show them now", later: "Later", "undo-joined": "Undo", "show-ground": "Show it", "take-back": "Take it back", older: "Earlier versions",
 };
 /** The first press again, right beside the name, where there is little room. */
 const QUICK: Partial<Record<Press, string>> = { "show-ground": "Show it", "sign-in": "Sign in to save", save: "Save", download: "Download", "open-newer": "Open the newer one", "see-other": "See the other one", "undo-choice": "Undo", "ask-again": "Try again", "save-again": "Try again", "make-room": "Make room", "by-itself": "Save by itself", "go-on": "Sign in", "show-newer": "Show them now", "undo-joined": "Undo" };
@@ -117,6 +123,8 @@ export interface Said {
   /** After a press on it. */
   more: string;
   presses: Press[];
+  /** What a press is called just now, where that depends on somebody. */
+  called?: Partial<Record<Press, string>>;
   /** Something has to be done, or work is lost. */
   warn: boolean;
   /** For its sign; and how far a save is. */
@@ -150,6 +158,14 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   const said = words(s, now, locale);
   said.where ??= whereOf(said.line);
   if (s.also) said.also = s.also;
+  // Beside whatever else there is to say, but never where work may be lost or a choice waits.
+  if (s.came && !said.warn && !said.two && !s.arrived) {
+    const press: Press = s.came.is === "goes" ? "take-back" : "older";
+    if (s.came.new) said.since ??= "New from " + whose(s.came.who);
+    said.more = (said.more ? said.more + " " : "") + takeBackWords(s.came);
+    said.presses = [...said.presses, press];
+    if (press === "take-back") said.called = { [press]: takeBackLabel(s.came.who) };
+  }
   return said;
 }
 function words(s: Standing, now: number, locale?: string): Said {

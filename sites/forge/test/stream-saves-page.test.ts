@@ -372,6 +372,10 @@ test("what another device placed lands in the open world: nothing opens again, n
   expect(await page.until(() => landed === 1), JSON.stringify([said(page), page.said, page.warned])).toBe(true);
   await all(page);
   expect([lamps(page), spots(page.f.recipe()), opened.mock.calls.length, said(page).presses.includes("show-newer")]).toEqual([[3000], [1, 2], 0, false]);
+  // The line says whose it is, and one press takes it back.
+  expect(said(page)).toMatchObject({ since: "New from your other device", called: { "take-back": "Take back what your other device did" } });
+  expect(said(page).presses).toContain("take-back");
+  expect(said(page).more).toContain("Take back 1 change by your other device.");
   // It came from there: this device has nothing of its own to send for it.
   const sent = records().length + versions().length + folder.puts.length;
   await page.until(() => false, 600);
