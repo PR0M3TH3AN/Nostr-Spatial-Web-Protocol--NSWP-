@@ -29,8 +29,8 @@ const entered = (query: string, spawn: Spawn): QuestStop["load"] => async () => 
 // Beside the river wood. The middle of this map is a gap between cliffs.
 const crowdedEntrance: Spawn = { ...defaultEntrance, x: 56000, z: -40000, yaw: 313 };
 
-// Indoors, before what was cut. The map's own entrance is out on the grass.
-const cabinEntrance: Spawn = { ...defaultEntrance, x: -1000, z: -1200, yaw: 40 };
+// Indoors, before what was cut, where all eight places to arrive are clear. The map's own entrance is out on the grass.
+const cabinEntrance: Spawn = { ...defaultEntrance, x: -1600, z: -2000, yaw: 40, floor: 100 };
 
 const builtIn: QuestStop[] = [
   { id: "ferry", name: "Ferry Inn", group: "Rooms", detail: "Timber loft and mountain shelter · 640 m",

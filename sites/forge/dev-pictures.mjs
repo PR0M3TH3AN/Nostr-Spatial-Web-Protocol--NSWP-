@@ -38,6 +38,8 @@ try {
     try {
       await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__nswpTest.state.ready, null, { timeout: 60000 });
       await page.waitForTimeout(3500);
+      const spare = await page.evaluate(() => window.__nswpTest.state["forge-arrival-fallback"]);
+      if (spare) throw Error("nobody arrives where its entrance is: " + spare.reason);
       const shot = await page.evaluate(async (color) => {
         const t = window.__nswpTest, all = await t.capturePreview(1024, true);
         const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(all.base64), (c) => c.charCodeAt(0))], { type: "image/webp" }));
