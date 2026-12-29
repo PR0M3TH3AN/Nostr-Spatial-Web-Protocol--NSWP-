@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { Group, Scene, Vector3 } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
+import { Crags } from "../src/crags.js";
 import { DRY, Landscape } from "../src/landscape.js";
 import { highWater, openBanks } from "../src/new-kinds.js";
 import { adjustedStudio, fieldReader } from "../src/voxel/field.js";
@@ -8,7 +9,7 @@ import { FORMAT, formatNeeded, normalize, recipeText, type Recipe, type Stroke }
 import { studio, type Mark } from "../src/voxel/studio.js";
 import { settleWater } from "../src/water-lay.js";
 import { paintedLevel } from "../src/water-level.js";
-import { mended } from "../src/water-mend.js";
+import { canMend, mended, releveled } from "../src/water-mend.js";
 
 // Every kind of water, drawn by hand into every other, at every height and on every size of map. What must hold is written
 // once, as rules, and each case is measured on the ground and the water the Forge itself draws. All lengths in metres.
@@ -126,7 +127,7 @@ const rules = {
 };
 
 beforeEach(() => { highWater.open = openBanks.open = true; });
-afterEach(() => { highWater.open = openBanks.open = false; });
+afterEach(() => { highWater.open = openBanks.open = true; });
 
 const partner = (into: Into, y: number): Mark[] => into === "pond" ? [{ kind: "pond", natural: true, after: 1, radius: 4000, depth: 900, points: [[-6000, 0, y]] }]
   : into === "lake" ? [{ kind: "pond", natural: true, after: 1, radius: 9000, depth: 1200, points: [[-11000, -6000, y], [-11000, 6000, y]] }]
@@ -319,3 +320,50 @@ it("writes format 49 with no tool while the switches are closed: not one stroke,
   }
   expect([drawn > 35, mends > 5]).toEqual([true, true]);
 }, 30_000); // Some forty worlds are drawn: ten seconds on a busy computer.
+
+it("moves a lake by its slider up and down a hillside, with the bank it needs at each height and no other", () => {
+  const w = new World(160, 40, { edits: hill(.5) }).draw("pond by outline", ring(0, 0, 6), 1.5), low = w.last.points[0]![2];
+  const at = (level: number) => { const m = releveled(w.r, 0, level), r = normalize({ ...w.r, format: undefined, studio: { ...w.r.studio!, marks: [m] } }), next = new World(160, 40); next.r = r; next.look(); return next; };
+  const down = at(low - 4000), up = at(low + 9000);
+  expect(down.last.bank!).toBeGreaterThan(w.last.bank!);
+  expect(up.last.bank).toBeUndefined();
+  for (const x of [down, up]) expect(rules.bank(look(x), x)).toEqual([]);
+  // Back where it was, it is what it was.
+  expect(releveled(at(low - 4000).r, 0, low)).toEqual(w.last);
+});
+
+it("opens a pond that the release before laid in the sea, in one press, and then has nothing more to mend", () => {
+  openBanks.open = false;
+  const w = new World(32, 6, { sea: SEA, edits: coast(6, -2) }).draw("pond by brush", along(6, -13), 3);
+  expect(canMend(structuredClone(w.r))).toBe(false);
+  openBanks.open = true;
+  const now = mended(structuredClone(w.r))!;
+  expect(now.studio!.marks![0]!).toMatchObject({ joins: 2, points: w.last.points.map(([x, z]) => [x, z, SEA * 1000]) });
+  expect(mended(normalize({ ...now, format: undefined }))).toBeUndefined();
+});
+
+/** Each rock along the last river: how far a corner of its foot hangs over the ground, and its widest part over ground or water. */
+function rocks(w: World, marks: Mark[]) {
+  const ground = (x: number, z: number) => w.top(x / 1000, z / 1000) * 1000;
+  const { pieces, full, geometry } = new Crags(new Group()).prepare(marks, w.plan, ground), at = geometry!.attributes.position!;
+  return pieces.map((p) => {
+    const all = full.slice(p.start, p.end), first = Math.min(...all), count = Math.max(...all) - first + 1, step = count === 28 ? 4 : count === 66 ? 6 : 8;
+    const over = (k: number, floor: (x: number, z: number) => number) => Math.max(...Array.from({ length: count / step }, (_, j) => first + j * step + k).map((i) => at.getY(i) - floor(at.getX(i), at.getZ(i))));
+    return { id: p.stone.id, x: p.stone.x / 1000, air: over(0, w.top), out: over(1, (x, z) => Math.max(w.top(x, z), w.level(x, z))) };
+  });
+}
+it("hangs no rock in the air where a river falls into the sea or a lake", () => {
+  const cliff = (height: number) => [{ op: "dig", radiusMm: 48000, pointsMm: [[-48000, 3000, -60000], [-48000, 3000, 60000]], profile: { curve: "linear", core: 85, height, noise: 0, scale: 8000, pitchMm: 1000 } }];
+  const lake: Mark = { kind: "pond", natural: true, after: 2, radius: 9000, depth: 2000, points: [[-15000, 0, -7000]] };
+  for (const [name, w] of [["sea", new World(160, 3, { sea: 0, edits: cliff(15000) })], ["lake", new World(160, 3, { edits: cliff(9000), marks: [lake] })]] as const) {
+    w.draw("river", along(14, name === "sea" ? 1 : -9), 1.5);
+    expect(w.last.joins, name).toBe(2);
+    const marks = adjustedStudio(w.r)!.marks!, now = rocks(w, marks);
+    const older = rocks(w, marks.map((q) => q.joins === 2 && q.kind === "river" ? { ...q, joins: true } : q));
+    expect(now.filter((r) => r.x < 1).length, name).toBeGreaterThan(8);
+    expect(now.filter((r) => r.air > .05 || r.out > .65), name).toEqual([]);
+    // A river from before keeps its rocks as they were left, ledges and all.
+    expect(older.filter((r) => r.air > .05).length, name).toBeGreaterThan(3);
+    expect(Math.max(...older.map((r) => r.out)), name).toBeGreaterThan(.9);
+  }
+});

@@ -2,6 +2,13 @@
 
 ## Next
 
+- **Ponds and rivers at any height.** On a large map water now lies at the ground where you draw it, up on a mountain or down in a deep valley. **Last lake level** and **Water level** go as high and as low as the map. A river of a generated landscape goes up with its ground when you raise it with the heightmap curve, instead of drying up at 24 meters.
+- **Waters that meet are one water.** A pond you draw into the sea, a lake or a river opens to it, without a bank or a ridge left standing between them. A river that ends in another river does the same. **Mend rivers and lakes** opens older ponds and rivers that stand behind a wall in other water, with one press and one Undo.
+- **A pond on a hillside has a slope behind it, not a wall.** On a steep hillside it lies on a low bank on its lower side, so less of the hill is dug away.
+- **Rocks at a waterfall stand on the ground.** Where a river you draw falls into the sea, a lake or another river, no boulder hangs in front of the cliff any more. Rivers you already have keep their rocks where they are.
+- **Editing under water, you still walk on the bed.** The first time you stand in deep water while you edit, one line says so, and that **Explore** is for swimming. On a phone, the button slides into view.
+- **Building together, nothing is lost to an older page.** Water high up needs the newest Forge on every page. If somebody's page is older, the Forge says that everyone needs to reload first. What you drew waits, and goes in once they have reloaded or left. **Undo** takes it back. If you close the page first, it waits on this device and goes in when you open that world again.
+- **My Worlds opens again when you are signed in.** Since the version of this morning it could stop the whole page.
 - **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
   - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms, and beside the map it no longer enlarges the whole page. World Settings has a row to let them zoom instead.
   - A mouse works as it did.

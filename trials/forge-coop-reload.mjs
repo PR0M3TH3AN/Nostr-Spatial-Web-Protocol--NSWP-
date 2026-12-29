@@ -1,0 +1,135 @@
+// Two real browsers editing one world, one of them on a page from before this one: water high up waits, in plain words, and isn't lost.
+//   node --import tsx trials/forge-coop-reload.mjs <a folder with an older Forge's sites/forge/dist> [pictures folder]
+// Sealed: the discovery relay is a stand-in inside this file, the two pages talk over local WebRTC, and every other host is refused.
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { extname, join, normalize, resolve } from "node:path";
+import { pressTool } from "./forge-tools.mjs";
+import { ROOT, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
+const pw = await import(`${ROOT}/node_modules/playwright-core/index.mjs`);
+const recipes = await import("../sites/forge/src/voxel/recipe.ts"), { studio } = await import("../sites/forge/src/voxel/studio.ts");
+setTimeout(() => { console.error("forge-coop-reload: over six minutes"); process.exit(2); }, 360000).unref();
+const WORLD = "https://forge.localhost", NOW = join(ROOT, "sites/forge/dist"), OLDER = resolve(process.argv[2] ?? ""), SHOTS = process.argv[3];
+for (const d of [NOW, OLDER]) if (!existsSync(join(d, "app.js"))) throw Error("No Forge build in " + d);
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".png": "image/png" };
+const T = 160000, mountain = recipes.recipeText(recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: 60000, heightMm: 0 }, studio: studio(),
+  edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[120000, 60000, 120000]], profile: { curve: "linear", core: 0, height: 9000, noise: 0, scale: 8000, pitchMm: 1000 } }] }));
+const LINE = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
+let bad = 0;
+const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 400)); if (!ok) bad++; };
+const until = async (f, ms = 25000) => { for (const end = Date.now() + ms; ; await new Promise((r) => setTimeout(r, 200))) { const g = await Promise.resolve().then(f).catch(() => null); if (g || Date.now() > end) return g; } };
+
+const relay = [], subs = new Set();
+const matches = (f, e) => (!f.kinds || f.kinds.includes(e.kind)) && (!f.authors || f.authors.includes(e.pubkey)) && (!f.since || e.created_at >= f.since) &&
+  Object.entries(f).every(([k, v]) => !k.startsWith("#") || e.tags.some((t) => t[0] === k.slice(1) && v.includes(t[1])));
+const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: ["--host-resolver-rules=MAP * ~NOTFOUND", "--disable-features=WebRtcHideLocalIpsWithMdns", ...GRAPHICS, "--mute-audio"] });
+async function person(name, dist, url = "/?recipe=/mountain.json") {
+  const v = { name, dist, errors: [] };
+  v.ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
+  await v.ctx.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.__copied = t; } } }));
+  await v.ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.onMessage((raw) => {
+    let m; try { m = JSON.parse(String(raw)); } catch { return; }
+    if (m[0] === "EVENT") {
+      const e = m[1]; if (!(e.kind >= 20000 && e.kind < 30000)) relay.push(e);
+      ws.send(JSON.stringify(["OK", e.id, true, ""]));
+      for (const s of subs) if (s.filters.some((f) => matches(f, e))) try { s.ws.send(JSON.stringify(["EVENT", s.id, e])); } catch {}
+    } else if (m[0] === "REQ") {
+      const filters = m.slice(2); for (const e of relay) if (filters.some((f) => matches(f, e))) ws.send(JSON.stringify(["EVENT", m[1], e]));
+      ws.send(JSON.stringify(["EOSE", m[1]])); subs.add({ ws, id: m[1], filters });
+    } else if (m[0] === "CLOSE") for (const s of subs) if (s.ws === ws && s.id === m[1]) subs.delete(s);
+  }));
+  await v.ctx.route("**/*", (route) => {
+    const at = new URL(route.request().url());
+    if (["data:", "blob:"].includes(at.protocol)) return route.continue();
+    if (at.origin !== WORLD) return route.abort();
+    if (at.pathname === "/mountain.json") return fulfill(route, { status: 200, contentType: "application/json", body: mountain });
+    const on = normalize(join(v.dist, at.pathname.endsWith("/") ? at.pathname + "index.html" : at.pathname));
+    if (!on.startsWith(v.dist) || !existsSync(on)) return fulfill(route, { status: 404, contentType: "text/plain", body: "not here" });
+    return fulfill(route, { status: 200, contentType: TYPES[extname(on)] ?? "application/octet-stream", headers: siteRules(v.dist)(at.pathname), body: readFileSync(on) });
+  });
+  v.open = async (to) => {
+    v.page = await v.ctx.newPage(); v.page.on("pageerror", (e) => v.errors.push(String(e).slice(0, 200)));
+    await v.page.goto(WORLD + to, { timeout: 120000 });
+    check(name + ": the Forge is ready", await until(async () => (await v.state())?.ready, 90000));
+  };
+  v.ev = (f, a) => v.page.evaluate(f, a);
+  v.state = () => v.ev(() => window.__nswpTest?.state?.forge);
+  v.act = (id, value) => v.ev(([x, y]) => window.__nswpTest.controls.run(x, y), [id, value]);
+  v.has = (id) => v.ev((x) => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).some((i) => i.id === x), id);
+  v.marks = () => v.ev(() => window.__forge.recipe().studio?.marks?.map((m) => [m.kind, m.points[0][2]]) ?? []);
+  v.format = () => v.ev(() => window.__forge.recipe().format);
+  v.team = async () => { await v.act("fg-tab-team"); if (!(await v.state()).overview) await v.act("team-view"); await until(async () => (await v.state()).overview); };
+  /** A pond with the mouse on the small world on the table. */
+  v.pond = async (x, y) => {
+    await pressTool(v.page.getByLabel("Forge workspace"), "Water"); await v.page.waitForTimeout(400);
+    for (const row of ["fg-land-pond", "fg-water-brush"]) { await v.page.getByLabel("Forge inspector", { exact: true }).locator(`[data-id="${row}"]`).first().click({ timeout: 8000 }); await v.page.waitForTimeout(500); }
+    await v.page.mouse.move(x, y); await v.page.mouse.down(); await v.page.mouse.move(x + 60, y + 10, { steps: 6 }); await v.page.waitForTimeout(200); await v.page.mouse.up(); await v.page.waitForTimeout(1500);
+  };
+  v.hill = async (x, y) => { await pressTool(v.page.getByLabel("Forge workspace"), "Raise"); await v.page.waitForTimeout(400); await v.page.mouse.click(x, y); };
+  v.says = (words) => until(() => v.page.getByText(words, { exact: true }).first().isVisible(), 6000);
+  v.pic = (n) => SHOTS && v.page.screenshot({ path: join(SHOTS, "coop-" + n + ".png") });
+  await v.open(url);
+  return v;
+}
+async function together(host, builder) {
+  await host.team(); check(host.name + " is in Overview", (await host.state()).overview); await host.act("team-host"); await until(() => host.has("team-copy")); await host.act("team-copy");
+  const link = await until(() => host.ev(() => window.__copied));
+  check("the host has a link to give", !!link);
+  await ask(host, builder, link);
+  return link;
+}
+async function ask(host, builder, link) {
+  await builder.team(); await host.team(); await builder.act("team-connect", link);
+  check(builder.name + " asks " + host.name, await until(() => host.has("team-allow-0"))); await host.act("team-allow-0");
+}
+const same = (a, b) => until(async () => { const x = await a.state(), y = await b.state(); return x.ready && y.ready && x.root === y.root; });
+try {
+  // 1. The host is on this Forge, the builder on the older one.
+  const a = await person("Host", NOW), b = await person("Builder", OLDER), start = (await a.state()).root;
+  check("both hold the same world", start === (await b.state()).root);
+  const link = await together(a, b);
+  check("they edit together", await until(async () => /Revision 0/.test((await b.state()).team)), (await b.state()).team);
+  await a.pond(620, 430);
+  check("a pond high up says that everyone needs to reload", await a.says(LINE)); await a.pic("1-host-is-told");
+  await a.page.waitForTimeout(6000);
+  check("and isn't in anybody's world yet", (await a.state()).root === start && (await b.state()).root === start && !(await a.marks()).length, [await a.marks(), await b.marks()]);
+  check("the older page goes on without an error", !b.errors.length && /Co-op/.test((await b.state()).team), [b.errors, (await b.state()).team]);
+  await b.hill(820, 470);
+  check("everything else still goes to both", await until(async () => (await a.state()).strokes === 2 && (await b.state()).strokes === 2) && await same(a, b), [(await a.state()).strokes, (await b.state()).strokes]);
+  // The builder reloads, which brings the newer page.
+  await b.page.close(); b.dist = NOW; await b.open("/?recipe=/mountain.json");
+  await until(async () => !/2 editors/.test((await a.state()).team));
+  check("once nobody has an older page, it goes in by itself", await until(async () => (await a.marks()).length === 1), await a.marks()); await a.pic("2-it-is-in");
+  await ask(a, b, link);
+  check("and the builder who reloaded has it too", await until(async () => (await b.marks()).length === 1) && await same(a, b), [await b.marks(), await b.format()]);
+  check("the world is one of the new format", await a.format() === 49 && await b.format() === 49, [await a.format(), await b.format()]);
+  await b.pond(760, 380);
+  check("now a pond of the builder's goes straight in for both", await until(async () => (await a.marks()).length === 2) && await same(a, b), await a.marks());
+
+  // 2. An older page isn't let into a world that already holds such water.
+  const late = await person("Late", OLDER); await late.team(); await a.team(); await late.act("team-connect", link);
+  if (await until(() => a.has("team-allow-0"), 8000)) {
+    await a.act("team-allow-0");
+    check("an older page isn't let in, in plain words", await until(() => a.ev(() => /needs to reload first\./.test(JSON.stringify(window.__nswpTest.controls.view().sections)))) && !/Revision/.test((await late.state()).team ?? ""), (await late.state()).team);
+  } else check("an older page isn't let in at all: its world is another one", !/Revision/.test((await late.state()).team ?? ""), (await late.state()).team);
+  await late.ctx.close(); await a.act("team-leave"); await b.ctx.close(); await a.ctx.close();
+
+  // 3. The host is the one on the older page; then the builder closes the page while the pond still waits.
+  const c = await person("Older host", OLDER), d = await person("Newer builder", NOW);
+  await together(c, d); await until(async () => /Revision 0/.test((await d.state()).team));
+  await c.hill(820, 470);
+  check("they edit together", await until(async () => (await d.state()).strokes === 2) && await same(c, d), [(await c.state()).strokes, (await d.state()).strokes]);
+  await d.pond(620, 430);
+  check("the builder is told the same", await d.says(LINE)); await d.pic("3-builder-is-told");
+  await d.page.waitForTimeout(4000);
+  check("nothing of it reached the older page", !(await c.marks()).length && !c.errors.length, [await c.marks(), c.errors]);
+  await d.page.close({ runBeforeUnload: true }); await until(() => d.page.isClosed());
+  await d.open("/");
+  const goOn = d.page.getByRole("button", { name: /^Go on with/ }).first();
+  check("after closing the page, the Forge offers that world again", await until(() => goOn.isVisible())); await goOn.click();
+  check("and the pond that waited is in it", await until(async () => (await d.marks()).length === 1), [await d.marks(), await d.format(), (await d.state()).strokes]); await d.pic("4-after-closing");
+  check("no page errors", ![a, b, c, d, late].some((v) => v.errors.length), [a, b, c, d, late].flatMap((v) => v.errors));
+} catch (e) { check("the trial ran to its end", false, String(e).slice(0, 400)); }
+await browser.close();
+console.log("bad", bad);
+process.exitCode = bad ? 1 : 0;
