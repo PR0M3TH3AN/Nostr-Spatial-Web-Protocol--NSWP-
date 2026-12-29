@@ -12,6 +12,7 @@ import {strips} from "./voxel/face-cuts.js";
 import {faceCuts} from "./new-kinds.js";
 import {FacePen} from "./face-pen.js";
 import { touched, type Target } from "./room-material.js";
+import { sameAgain } from "./held-choice.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
@@ -2681,6 +2682,25 @@ export class Blockout {
   restoreFace(hit?:Target,choice?:Target){
     this.contactFace=this.pick&&hit?{pick:this.pick,target:hit}:undefined;
     this.chooseFace(choice);
+  }
+  /** Taken before somebody else's edit stands. What it gives back finds what is chosen again afterwards, or chooses nothing. */
+  holdChoice(own=false){
+    const {pick,wallTarget:wall,contactFace:face,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
+    return ()=>{
+      const now=this.state;
+      if(rock){
+        const mark=sameAgain(was.marks,now.marks,rock.mark,own);
+        this.pickedRock=mark<0?undefined:{...rock,mark};
+      }
+      if(!pick)return;
+      const index=pick.light?sameAgain(was.lights,now.lights,pick.index,own):sameAgain(was.blocks,now.blocks,pick.index,own);
+      if(index===pick.index&&this.pick===pick)return;
+      this.pick=index<0?null:{...pick,index};
+      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index}:undefined;
+      this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
+      if(this.pick&&shape)this.penFace.select(now.blocks[index],index,shape.index);
+      this.highlight();
+    };
   }
   /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
