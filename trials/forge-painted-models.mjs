@@ -3,7 +3,7 @@
 // Append --tour to desk to traverse the read-only exhibit as well.
 // One local build, no account and no online assets. Headset uses the emulated
 // wrist's registered actions. Hardware grip, latency and frame time need Quest.
-import { goTo } from "./forge-tools.mjs";
+import { goTo, inMore } from "./forge-tools.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -36,12 +36,12 @@ try {
     await page.waitForTimeout(280);
     await page.screenshot({path:join(out,mode+"-"+name+".png")});
   };
-  const panel=page.getByLabel("Forge inspector",{exact:true});
+  const panel=page.locator('aside[aria-label="Studio"]');
   const act=async id=>{
     if(xr) {
       await page.waitForFunction(id=>window.__nswpTest.controls.view().sections.some(s=>s.items.some(i=>i.id===id)),id);
       assert(await page.evaluate(id=>window.__nswpTest.controls.run(id),id),id);
-    } else await panel.locator('[data-id="'+id+'"]').click();
+    } else await inMore(panel,id);
     await page.waitForTimeout(130);
   };
   const setNumber=async (key,value)=>{
@@ -83,6 +83,8 @@ try {
   }
   await page.waitForFunction(()=>!!window.__forge.theForge().bench.importedHistory);
   const present=()=>page.evaluate(()=>window.__forge.theForge().bench.view.root.getObjectByName("forge-imported-model")?.visible===true);
+  // There is a history to step through as soon as the file is being opened.
+  await page.waitForFunction(()=>!!window.__forge.theForge().bench.model);
   assert(await present());
   if(xr)await act("fg-wrist-import-shape");
   await shot("02-shape-off");
@@ -94,7 +96,7 @@ try {
   await page.waitForFunction(()=>window.__forge.theForge().bench.importedHistory.canRedo);
   await shot("04-shape-undone");
   if(!xr) {
-    const title = panel.locator('input[data-id="fg-studio-import-name"]');
+    const title = panel.locator('input[id="fg-studio-import-name"]');
     assert.equal(await title.inputValue(),"Tidekeeper");
     await title.fill("Harbor flags"); // Clicking download must apply a name even before Enter.
     const waiting=page.waitForEvent("download");

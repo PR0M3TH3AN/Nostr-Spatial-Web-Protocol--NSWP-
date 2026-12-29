@@ -52,7 +52,7 @@ async function hosting(...builders: [string, number[] | undefined][]) {
 
 it("says which new formats this page reads", () => {
   // These tests read what the Library reads: 35 with models up to 4 m.
-  expect(READS).toEqual([35, 47, 48, 49, 50, 52]);
+  expect(READS).toEqual([35, 47, 48, 49, 50, 51, 52]);
 });
 
 it("says that everyone needs to reload before the first pond high up, and puts nothing into a world somebody can't read", async () => {
@@ -154,4 +154,18 @@ it("on foot with no room for its bank: it stays kept, and goes in once they stan
   const change = e.f.change; e.f.change = async () => {};
   await e.beat(3); expect([e.world().studio!.marks, e.team.waits]).toEqual([undefined, true]);
   e.f.change = change; await e.beat(); expect([e.world().studio!.marks!.length, e.team.waits]).toEqual([1, false]);
+});
+
+it("holds a sign at 60 m back in the same way (format 51), and lets it out once everyone reads it", async () => {
+  const e = await hosting([friend, [35, 47, 48, 49]]), s = e.world().studio!;
+  const sign = { id: "0123456789ab", x: 0, y: 60000, z: 0, yaw: 0, tilt: 0, width: 1000, color: 0, text: "Hi", next: "", font: "serif", style: "Plaque", action: "none", channel: 1 } as const;
+  // On low ground they can take it.
+  e.team.propose(difference(s, { ...s, signs: [{ ...sign, y: 20000 }] })); await e.beat();
+  expect([e.world().studio!.signs!.length, e.team.waits]).toEqual([1, false]);
+  const low = e.world().studio!;
+  e.team.propose(difference(low, { ...low, signs: [sign] })); await e.beat();
+  expect(e.said).toEqual([expect.stringMatching(LINE)]);
+  expect([e.world().format, e.world().studio!.signs![0]!.y]).toEqual([5, 20000]);
+  e.ask(friend, READS, "3".repeat(24)); await e.act("team-allow-0"); await e.beat(4);
+  expect([e.world().format, e.world().studio!.signs![0]!.y, e.team.waits]).toEqual([51, 60000, false]);
 });
