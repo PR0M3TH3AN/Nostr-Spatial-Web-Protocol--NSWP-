@@ -4,12 +4,28 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.186.0
+
+- **The kit's plugin, cut for kit 0.186.0** (`plugins/bitportal-kit/`, version 0.186.0): changed since kit 0.185.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **VR has its place on the bar from the start** (`packages/sdk/src/vr-place.ts`, `three.ts`). A browser can take a second or more to say whether a headset
+  can be used. Where it said yes on this device last time, and in a headset's own browser, VR stands on the bar meanwhile, dimmed, and says so when pressed, so
+  the buttons after it keep their places and numbers. A computer without a headset is shown no place that then goes. Nothing to do for a world.
+- **A client's menu stays up when the page below only changes its address** (`packages/sdk/src/ui/port-below.ts`, NSWP-02 "The client has the menu"). A page
+  that goes to another address of its own without loading says `here` with `again: true`, and its tabs and buttons stand until it describes others. Nothing to do
+  for a world: the kit says `here` by itself, once for each page. A client's own page that says it by hand adds the word.
+- **What the bar covers is told also where it was gone for less than a drawn frame** (`packages/sdk/src/ui/bar-cover.ts`). A menu taken out of the page's
+  layout and put back at once, and measured just then, could go on covering nothing. Nothing to do.
+- **The bar's buttons stay still while you change rooms** (`packages/sdk/src/room-controls.ts`, `presence.ts`). Every button keeps its place and its number
+  through any join, also one the page itself begins with `presence.join`. Mic and Chat are dimmed until the room is joined and say so when pressed; only where a
+  join fails do they go. New to read: `presence.joining`. Nothing to do for a world.
+- **A menu whose bar isn't laid out yet covers nothing** (`packages/sdk/src/ui/bar-cover.ts`). For a moment after it was mounted, `cover()`, the `cover` event
+  and `--nswp-cover-bottom` gave the view's whole height, so a page that keeps its picture clear of the bar moved it far up and back. The right number is told
+  as soon as the bar has a size, also to a world whose client draws the menu (`covers`), and a world's own page hears it as the client says it. Nothing to do.
 - **Forge: saving by itself, switched off** (`sites/forge/src/stream-saver.ts`, `stream-pace.ts`, `stream-outbox.ts`). Edits go into one record of the account that is
   written over, and versions into the person's own folder, one file each; at most six sends in ten minutes. `streamed.open` stays false, so
   no page writes any of it yet. The saved form is the one the release before reads. The question, the words and
   Undo for two devices are there behind the same switch. Already to be seen: "Kept on this device" for "Safe on this device", "Earlier versions"
   for "Version history", and a guest hears once more on the next visit that only this browser has the world. Nothing to do for a world.
-
 - **In a headset, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/menu-aim.ts`, `console.ts`). A menu that
   came up while a trigger or a pinch was held, another page of it, a list a world put in its place, or a panel that has just come takes nothing from that
   release. Nor does a question of BitLogin's that came in another's place. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first

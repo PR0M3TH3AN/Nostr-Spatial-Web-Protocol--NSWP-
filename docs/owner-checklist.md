@@ -195,6 +195,8 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **8. BitLogin: press "Test this mint" once** (one minute). A mint is the service that holds your small ecash balance. The test shows
   whether your sats there could be restored from your key if this browser's data were lost. It should say "Passed: nothing
   spent. …". If it says anything else, send the whole sentence.
+- [ ] **BitPulse: one setting at Cloudflare** (about three minutes, before 10 January). It lets BitPulse count busy days to the
+  end. Ask the orchestrator for the steps when you sit down for it; they are written out press by press.
 
 ## Questions only you can answer
 

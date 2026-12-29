@@ -187,6 +187,8 @@ export class Cloud {
   device?: { id: string; used: () => string[]; use: (slots: string) => void; forget: (slots: string) => void; emptied: () => string | undefined; keepEmpty: (base: string) => void };
   /** The versions kept by hand that this device knows of. */
   kept: Kept[] = [];
+  /** Told of each record that goes out: an account has so many a day. */
+  wrote?: () => void;
   /** The versions in use here, by hash. Asked each time: another may be opened while a save is on its way. */
   open: () => ReadonlySet<string> = () => new Set();
   /** The saves BitRelay didn't take for want of room, and what it said. */
@@ -1232,6 +1234,7 @@ export class Cloud {
     if (reused && this.held && name === "fg-v-" + this.held.base) this.held.first = e.id;
     await still?.();
     this.check();
+    this.wrote?.();
     // Relays can say they took it before they show it. Ask again, and send the same one again. Never sign a second.
     let took = false;
     const { at } = this.took.get(e.id) ?? this.took.set(e.id, { address: d, at: new Set() }).get(e.id)!;

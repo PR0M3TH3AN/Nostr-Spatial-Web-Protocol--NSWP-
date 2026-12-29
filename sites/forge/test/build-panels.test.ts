@@ -36,7 +36,7 @@ const room = { type: "room", x: 0, y: 0, z: 0, w: 6000, d: 5000, h: 3000, thickn
 const path = { type: "floor", x: 0, y: 0, z: 0, w: 6000, d: 5000, h: 100, thickness: 200, finish: "gray", sketch: { width: 1600, points: [] } } as unknown as Block;
 function desk(tool: string, selectedBlock?: Block) {
   const ran: [string, string | undefined][] = [], blockout = { tool, selectedBlock, drawing: false, height: 3000, thickness: 200, pathWidth: 1600, finish: "orange", snap: 500, free: false, door: "Auto", tracing: false,
-    follow: true, steadyPath: true, guides: { value: 1 }, alignment: { mode: "Hints", reset() {} }, state: { blocks: [] }, profile: undefined };
+    follow: true, steadyPath: true, guides: { value: 1 }, alignment: { mode: "Hints", reset() {} }, state: { blocks: selectedBlock ? [selectedBlock] : [] }, chosenPieces: selectedBlock ? [0] : [], profile: undefined };
   const f = { panel: "build", blockout, transformTool: "move", setTransformTool: vi.fn() } as any, host = new Node("aside");
   const panel = piecePanel({ controls: { run: (id: string, v?: string) => { ran.push([id, v]); return true; }, add() {} } } as any, f, host as any);
   const draw = () => { const at = panel.at()!, box = new Node("main"); box.append(panel.top(at) as any, panel.foot(at) as any); panel.mark(at, true); return box; };
