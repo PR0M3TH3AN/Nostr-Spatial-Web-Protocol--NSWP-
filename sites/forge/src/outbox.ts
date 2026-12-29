@@ -13,7 +13,7 @@ import { post, speedMaps } from "./stress-share.js";
 // The results of finished speed tests, from the end of a test until BitPulse has said it has them. Each is written down
 // in this browser before it goes, so one that wasn't taken, or whose page closed, can be sent again: the same report,
 // byte for byte, with the build it was run on in it.
-/** `asks`: an older Forge held it back until somebody said which Quest it ran on. None is made any more (sendKept). */
+/** `asks`: an older Forge held it back until somebody said which Quest it ran on, whether sharing was on or not. None is made any more. */
 export type State = "asks" | "off" | "sending" | "sent" | "unconfirmed" | "limit" | "closed" | "refused";
 export type Result = {
   /** The added-load test's (v 5) is never kept here. */
@@ -22,6 +22,13 @@ export type Result = {
   own?: true;
   /** How hard the headset worked, kept beside the body by an older Forge that waited for the headset's name. */
   load: Load | null;
+  /**
+   * Whether it may go by itself later: written down once, when it is first kept. Not from a visit that isn't counted, nor from a browser that
+   * asked not to be tracked. Missing on one that an older Forge kept, which didn't say. Those go by a press only.
+   */
+  goes?: boolean;
+  /** It has been on its way at least once. */
+  tried?: true;
   /** It has had its one try by itself on a later arrival. */
   again?: true;
   state: State;
@@ -70,6 +77,7 @@ export function kept() {
 }
 /** False where the browser keeps nothing: then the result is on this page only. */
 export function keep(r: Result) {
+  r.goes ??= !asksNotToBeTracked() && !unseen();
   return fits(r) && write(KEPT, JSON.stringify([r, ...kept().filter((o) => o.body.nonce !== r.body.nonce)].slice(0, most)));
 }
 const isKept = (r: Result) => kept().some((o) => o.body.nonce === r.body.nonce);
@@ -131,7 +139,7 @@ function whole(r: Result) {
   if (r.body.session === "xr" && device in quests) r.body = { ...r.body, ran: { ...r.body.ran, device, deviceFrom }, load: r.load } as typeof r.body;
   r.state = "unconfirmed";
 }
-/** One try. The first is made by the test's end, any other by a press. */
+/** One try: by the test's end, by itself on a later arrival (sendKept), or by a press. */
 export async function send(r: Result, changed: () => void) {
   const { nonce } = r.body;
   if (arrived.has(nonce)) r.state = "sent";
@@ -139,6 +147,7 @@ export async function send(r: Result, changed: () => void) {
   whole(r);
   going.add(nonce);
   r.state = "sending";
+  r.tried = true;
   note(r);
   changed();
   let state: State = "unconfirmed";
@@ -167,29 +176,34 @@ export function status(r: Result) {
   if (asksNotToBeTracked()) return held;
   const here = isKept(r) ? "Kept here." : "It is on this page only, so save it as a file.";
   if (held) return "Done. Not sent. " + here + " " + held;
-  if (r.state === "off" || r.state === "asks" && !sharing.on) return "Done. Sharing test results is off, so nothing was sent. " + here;
-  return "Done. Not sent yet. " + here + " " + (why[r.state] || why.unconfirmed);
+  if (r.state === "off") return "Done. Sharing test results " + (sharing.on ? "was" : "is") + " off, so nothing was sent. " + here;
+  return "Done. Not sent yet. " + here + " " + (wasTried(r) ? why[r.state] || why.unconfirmed : r.goes ? "You can send it now." : "It goes only if you press Send.");
 }
+/** Whether it has been on its way before, so that a press sends it again. */
+export const wasTried = (r: Result) => !!r.tried || !!r.again || !["asks", "off", "unconfirmed"].includes(r.state);
 export const canSend = (r: Result) => !has(r) && !going.has(r.body.nonce) && mayPost();
-/** One after another, the oldest first, and no further when BitPulse isn't answering. The last one tried. */
-async function sendAll(results: Result[], changed: () => void, trying?: (r: Result) => void) {
+/**
+ * One after another, the oldest first, and no further when BitPulse isn't answering. Each is looked up again when its turn comes: one that was
+ * removed or that mustn't go any more is left out. The last one tried.
+ */
+async function sendAll(results: Result[], changed: () => void, may: (r: Result) => boolean, trying?: (r: Result) => void) {
   let last: Result | undefined;
-  for (const r of [...results].reverse()) {
+  for (const { body: { nonce } } of [...results].reverse()) {
+    const r = kept().find((o) => o.body.nonce === nonce);
+    if (!r || !may(r)) continue;
     last = r;
     trying?.(r);
     if (["limit", "closed", "unconfirmed"].includes(await send(r, changed))) break;
   }
   return last;
 }
+/** Whether it may go without a press, now. One that somebody kept with sharing off waits for theirs, and one BitPulse refused isn't sent again. */
+const goesAlone = (r: Result) => sharing.on && !!r.goes && !r.again && ["unconfirmed", "sending"].includes(r.state) && canSend(r);
 /**
- * On arriving at the Forge: what an older one held back for the headset's name, or what couldn't go from the page it was measured on,
- * goes by itself, once. One not reached because BitPulse didn't answer has its try the next time. One that somebody kept with sharing off waits for their press, and one BitPulse refused isn't sent again.
+ * On arriving at the Forge: what couldn't go from the page it was measured on goes by itself, once.
+ * One not reached because BitPulse didn't answer has its try the next time.
  */
-export async function sendKept(changed: () => void) {
-  if (!sharing.on || !mayPost()) return;
-  const waiting = kept().filter((r) => !r.again && ["asks", "unconfirmed", "sending"].includes(r.state) && !going.has(r.body.nonce));
-  await sendAll(waiting, changed, (r) => { r.again = true; });
-}
+export const sendKept = async (changed: () => void) => void (await sendAll(kept().filter(goesAlone), changed, goesAlone, (r) => { r.again = true; }));
 
 /** Beside the tests: the headset their results name, to correct it, and what this browser still keeps. */
 export function outboxRows(kit: WorldKit, id: string, section: string, hidden: () => boolean): UiAction[] {
@@ -206,8 +220,8 @@ export function outboxRows(kit: WorldKit, id: string, section: string, hidden: (
     }, () => !kept()[i])),
     {
       id: id + "-send", section, tone: "primary", hidden: () => none() || !sendable().length,
-      label: () => (sendable().some((r) => r.state !== "off") ? "Send again" : "Send") + (sendable().length > 1 ? " · " + sendable().length + " results" : ""),
-      act: () => void sendAll(sendable(), changed).then((last) => { if (last) c.say(status(last)); }),
+      label: () => (sendable().some(wasTried) ? "Send again" : "Send") + (sendable().length > 1 ? " · " + sendable().length + " results" : ""),
+      act: () => void sendAll(sendable(), changed, canSend).then((last) => { if (last) c.say(status(last)); }),
     },
     { id: id + "-forget", section, label: "Remove unsent results from this browser", hidden: none, act() { forget(() => true); changed(); } },
   ];
