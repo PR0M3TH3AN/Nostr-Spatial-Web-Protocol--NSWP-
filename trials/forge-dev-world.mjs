@@ -276,7 +276,8 @@ try {
     await wait((label) => window.__nswpTest.console.sheet.whereIs(label), label);
     assert.ok(await ev((label) => window.__nswpTest.console.pressLabelled(label), label), id);
   };
-  const openMenu = async () => {
+  /** `walking`: in a level that is only looked at, where a screen has the plain menu and no toolbar. */
+  const openMenu = async (walking = false) => {
     await ev(() => window.__nswpTest.controls.signal("show:my-worlds"));
     await wait(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.some((i) => i.id === "fg-dev"));
     await page.waitForTimeout(1200);
@@ -286,6 +287,7 @@ try {
     const box = await page.locator("nswp-hud").getByText("Dev world", { exact: true }).first().boundingBox();
     await shot("my-worlds-menu");
     assert.ok(box && box.y > 0 && box.y + box.height < 800, "Dev world is in sight in the menu: " + JSON.stringify(box));
+    if (walking) return;
     await page.keyboard.press("Escape");
     await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
     await page.getByLabel("Forge worlds", { exact: true }).locator('[data-id="fg-dev"]').waitFor();
@@ -363,8 +365,9 @@ try {
   await streamed();
   const level = await ev(() => window.__nswpTest.state.forge.root);
   await enter();
-  await openMenu();
-  await press("fg-dev");
+  await openMenu(true);
+  if (headset || phone) await press("fg-dev");
+  else await page.locator("nswp-hud").getByRole("button", { name: "Dev world", exact: true }).click();
   await run("dev-door-ravine");
   await forge("/?tour=ravine");
   await run("back-to-forge");
