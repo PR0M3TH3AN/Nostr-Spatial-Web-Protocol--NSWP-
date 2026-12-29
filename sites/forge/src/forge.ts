@@ -3591,9 +3591,15 @@ export class Forge {
   }
   /** Whose edit goes in now: in co-op, and a step of the person's own Undo or Redo. */
   private accepting?: "own" | "theirs";
+  /** Cards of a panel that are open by their place in a list, such as a rule of the game: each finds its own again, or closes. */
+  readonly openCards:((own:boolean)=>()=>void)[]=[];
+  private holdOpen(own=false){
+    const finds=this.openCards.map(card=>card(own));
+    return ()=>{for(const find of finds)find();};
+  }
   /** Taken before an edit that isn't the person's own, to find what they chose again once it stands. */
   private holdChoice(own=false){
-    const finds=[this.blockout.holdChoice(own),this.fx.holdChoice(own),...this.cast?[this.cast.holdChoice(own)]:[]];
+    const finds=[this.blockout.holdChoice(own),this.fx.holdChoice(own),this.holdOpen(own),...this.cast?[this.cast.holdChoice(own)]:[]];
     return ()=>{for(const find of finds)find();};
   }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
@@ -4463,7 +4469,7 @@ export class Forge {
       this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
-    const again=kind!=="load"&&(this.accepting||this.othersWork||this.commanded||this.takesBack)?this.holdChoice(this.accepting==="own"):undefined;
+    const again=kind!=="load"&&(this.accepting||this.othersWork||this.commanded||this.takesBack)?this.holdChoice(this.accepting==="own"):kind==="load"?this.holdOpen():undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
