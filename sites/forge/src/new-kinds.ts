@@ -29,6 +29,12 @@ export const faceCuts: { open: boolean } = { open: true };
 declare const __roomFittings:boolean;
 export const roomFittings={open:typeof __roomFittings!=="undefined"&&__roomFittings};
 /**
+ * Arches, circles, slanted and bent outlines, and round tops for doors and windows. Format 52 is read everywhere. Only --shapes
+ * makes them, for one release, so that the Forge we would go back to reads them.
+ */
+declare const __shapes:boolean;
+export const roundShapes={open:typeof __shapes!=="undefined"&&__shapes};
+/**
  * Water at the height of the ground on tall maps, above 24 m or below -8 m (format 49). It stayed closed for one release, so
  * that the Forge we would go back to reads it.
  */

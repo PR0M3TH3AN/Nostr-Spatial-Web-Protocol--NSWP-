@@ -11,7 +11,7 @@ import {levels,envelope,stairPlan,deck,cellar,bedroom} from "./voxel/storeys.js"
 import {lampCount} from "./voxel/placed.js";
 import {PlacedLayer} from "./placed-layer.js";
 import {cutBoxes} from "./voxel/face-cuts.js";
-import {faceCuts} from "./new-kinds.js";
+import {faceCuts, roundShapes} from "./new-kinds.js";
 import {FacePen} from "./face-pen.js";
 import { touched, type Target } from "./room-material.js";
 import { sameAgain } from "./held-choice.js";
@@ -1978,7 +1978,15 @@ export class Blockout {
     this.hover = null;
     this.hoverCopy = undefined;
     this.shapeHit=undefined;
+    this.penFace.over=undefined;
+    if(!landing && this.penFace.selected && this.tool==="select"){
+      this.penFace.scale=this.model.scale.x;
+      const dot=this.penFace.reach(this.ray,this.at);
+      this.penFace.light();
+      if(dot){this.hover={index:this.penFace.selected.room,light:false};return dot;}
+    }
     if(!landing && this.penFace.editing){
+      this.penFace.scale=this.model.scale.x;
       const hit=this.penFace.project(this.ray,this.at);
       if(hit!==undefined)return hit;
     }
@@ -2031,7 +2039,7 @@ export class Blockout {
       this.alignment.show(guide ?? undefined,(hit?.y ?? 0)+0.03,this.model.scale.x);
     }
     if (this.tool === "select" && !landing) {
-      if(!this.penFace.mode&&!this.fitOpening&&faceCuts.open){
+      if((!this.penFace.mode||this.penFace.selected)&&!this.fitOpening&&faceCuts.open){
         for(const [room,boxes] of this.shapeBoxes.entries()){
           const group=this.ranges[room];
           if(!boxes.length||!this.ray.intersectsBox(group.bounds))continue;
@@ -2133,7 +2141,10 @@ export class Blockout {
     if(pick && hover && !hover.light && (hover.index===pick.index || this.fitOpening?.preview && this.state.blocks[hover.index].type==="room"))return hover.index;
   }
   begin(at: THREE.Vector3) {
-    if(this.tool==="select" && this.penFace.mode){
+    if(this.tool==="select" && this.penFace.take(at))return true;
+    // With a drawing tool in hand another shape is chosen as without it, and the tool stays.
+    const beside=this.penFace.selected&&this.shapeHit&&!this.hover?.light?this.penFace.kept:undefined;
+    if(this.tool==="select" && this.penFace.mode && !beside){
       if(!this.pick||!this.selectedBlock)return false;
       const i=this.pick.index;
       const target=this.hover?.index===i&&!this.hover.light?touched(this.selectedBlock,at,this.wallAt(i,at)):undefined;
@@ -2161,7 +2172,7 @@ export class Blockout {
         const {room,index}=this.shapeHit;
         this.pick={index:room,light:false};
         this.wallTarget=this.contactFace=undefined;
-        this.penFace.select(this.state.blocks[room],room,index,at);
+        this.penFace.select(this.state.blocks[room],room,index,at,beside);
         this.highlight();
         return true;
       }
@@ -2964,13 +2975,14 @@ export class Blockout {
   }
   finishDrag(after = 0, gradeSoil = false) {
     if(this.penFace.drawing){
-      const selected=this.penFace.selected;
+      const {selected,kept}=this.penFace;
       const s=this.penFace.release(this.state);
       if(s===this.state)return s;
       try{return layout(s,this.halfExtent,this.maxHeightM>24);}
       catch(e){
         this.penFace.cancel();
-        if(selected)this.penFace.select(this.state.blocks[selected.room],selected.room,selected.index);
+        if(selected)this.penFace.select(this.state.blocks[selected.room],selected.room,selected.index,undefined,roundShapes.open?kept:undefined);
+        else if(roundShapes.open&&kept)this.penFace.arm(kept);
         this.highlight();
         throw e;
       }
