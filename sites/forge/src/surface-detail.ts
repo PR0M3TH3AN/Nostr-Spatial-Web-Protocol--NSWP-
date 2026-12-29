@@ -2,9 +2,10 @@ import * as T from "three";
 import { figureDetail } from "./surface-figure.js";
 import { plasterGLSL } from "./surface-plaster.js";
 import { CloseUp } from "./surface-close.js";
-import { fineSheets, sheetBytes } from "./close-tiles.js";
+import { sheetBytes } from "./close-tiles.js";
+import { NoSheets, sheetsBy, sheetWays, type SheetFault } from "./wall-sheets.js";
 import { SurfaceCoats } from "./surface-coats.js";
-import { SurfacePreparation } from "./surface-prepare.js";
+import { Refused, SurfacePreparation } from "./surface-prepare.js";
 import type { Effects, Surface } from "./fx-data.js";
 import { studioDetail } from "./surface-model.js";
 import { figureSample, thinSample } from "./surface-samples.js";
@@ -26,6 +27,13 @@ export function fineKind(f?: FinishLayer, assigned?: Surface) {
   if ((f?.shine ?? 0) >= 65 || (f?.reflect ?? 0) >= 50) return 2;
   return 1;
 }
+
+/** Whether the layer is in the picture: there, on its way, impossible here, or not asked for (or given up for a steady picture). */
+export type FineState = "drawn" | "coming" | "failed" | "off";
+/** What kept it away last, in fixed words. "refused": the graphics chip turned its program down. */
+export type FineFault = SheetFault | "refused";
+/** How often it is tried by itself, and how long it waits in between, ms. */
+const TRIES = 3, PAUSES = [1500, 5000];
 
 // Keep shader inputs attached even to the off program in the trial build.
 // Three can reuse a program with the last set of uniforms after a switch.
@@ -68,32 +76,19 @@ export class FineWalls {
   closeUp(on:boolean) {
     if(on===this.close.on)return;
     this.close.on=on;
-    if(on)this.addClose();
-    if(this.enabled)for(const m of this.users)m.needsUpdate=true;
-  }
-  private adding?: Worker;
-  /** Its sheets, for a wall that has the four fine ones already. Until they are here the walls show those. */
-  private addClose() {
-    if(this.adding || this.close.uniforms.closeSheets.value || !this.uniforms.fineSheet.value)return;
-    const done=()=>{this.adding?.terminate();this.adding=undefined;};
-    try {
-      const worker=this.adding=new Worker(new URL("./material-worker.js",document.baseURI),{type:"module"});
-      worker.onerror=e=>{e.preventDefault();done();};
-      worker.onmessageerror=done;
-      worker.onmessage=({data}:MessageEvent<Uint8Array>)=>{
-        done();
-        if(!(data instanceof Uint8Array) || data.length<=fineSheets*sheetBytes || data.length%sheetBytes)return;
-        this.uniforms.fineSheet.value?.dispose();
-        this.uniforms.fineSheet.value=sheetsOf(data);
-        this.close.uniforms.closeSheets.value=true;
-      };
-      worker.postMessage("close-walls");
-    } catch {done();}
+    if(this.enabled)this.show(true);
   }
   readonly normal = fineNormal;
   private users = new Set<T.Material>();
-  private pending?: Worker;
+  /** One try on its way, and the pause before the next. */
+  private pending?: AbortController;
+  private pause?: ReturnType<typeof setTimeout>;
   private staging?: T.DataArrayTexture;
+  private tries=0;
+  private fault?:FineFault;
+  /** Whose program with this layer hasn't been in a picture yet, and whether one has. */
+  private unseen=new Set<T.Material>();
+  private seen=false;
   private ready?:()=>boolean;
   private pressure:()=>number|undefined=()=>0;
   private manual=false;
@@ -121,7 +116,14 @@ export class FineWalls {
   };
   private enabled = false;
   get on() { return this.enabled; }
-  get preparing() { return !!this.pending || !!this.staging; }
+  get preparing() { return !!this.pending || !!this.staging || this.pause!==undefined; }
+  get state():FineState {
+    if(this.failed)return "failed";
+    if(this.enabled && this.seen && this.budget.y>0)return "drawn";
+    return this.enabled || this.preparing || this.kept ? "coming" : "off";
+  }
+  /** For a test and for our own trials: fixed words and a count. */
+  get told() { return {state:this.state,why:this.fault ?? "",tries:this.tries}; }
   active(material:T.Material) { return this.on || this.prepare.warming(material); }
 
   register(material: T.Material,traced=false) {
@@ -129,6 +131,7 @@ export class FineWalls {
     this.coats.register(material,traced);
     material.onBeforeRender = (renderer,scene,camera,_geometry,object) => {
       if(!this.uniforms.fineSheet.value)this.prepare.remember(material,renderer,scene,camera,object);
+      this.look(material,renderer);
       this.coats.prepare.remember(material,renderer,scene,camera,object);
       this.update(renderer);
     };
@@ -145,11 +148,13 @@ export class FineWalls {
     material.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
       render.call(this,renderer,scene,camera,geometry,object,group);
       if(!owner.uniforms.fineSheet.value)owner.prepare.remember(material,renderer,scene,camera,object);
+      owner.look(material,renderer);
       owner.update(renderer);
     };
     const remove=()=>{
       material.removeEventListener("dispose",remove);
       this.users.delete(material);
+      this.unseen.delete(material);
       this.prepare.forget(material);
       material.onBeforeRender=render;
       restore();
@@ -180,6 +185,24 @@ export class FineWalls {
       this.begun=done;
       if(!this.preparing)this.change(true);
     });
+  }
+
+  /** Somebody asks for it once more, after it failed. */
+  again() {
+    if(!this.failed)return;
+    this.failed=false;
+    this.change(true);
+  }
+
+  /** From the second picture with it: whether its program is really there. One that was turned down would leave a hole where the wall is. */
+  private look(material:T.Material,renderer:T.WebGLRenderer) {
+    if(!this.enabled || !this.unseen.has(material))return;
+    const {currentProgram:made,__version:version}=(renderer.properties?.get(material) ?? {}) as {currentProgram?:{program?:WebGLProgram};__version?:number};
+    if(!made?.program || version!==material.version)return;
+    this.unseen.delete(material);
+    const gl=renderer.getContext();
+    if(gl.getProgramParameter(made.program,gl.LINK_STATUS) || gl.isContextLost())this.seen=true;
+    else this.fail("refused");
   }
 
   // A comparison panel can be the only visible consumer of the array.
@@ -239,6 +262,8 @@ export class FineWalls {
 
   private show(on: boolean) {
     this.enabled = on;
+    this.unseen = new Set(on ? this.users : []);
+    this.seen = false;
     for (const m of this.users) m.needsUpdate = true;
   }
 
@@ -249,52 +274,74 @@ export class FineWalls {
     this.change(on);
   }
 
+  private drop() {
+    this.pending?.abort();
+    this.pending=undefined;
+    clearTimeout(this.pause);
+    this.pause=undefined;
+    this.staging?.dispose();
+    this.staging=undefined;
+  }
+  private fail(why:FineFault) {
+    this.fault=why;
+    this.failed=true;
+    this.drop();
+    if(this.enabled)this.show(false);
+    this.begun?.();
+  }
+
   private change(on:boolean) {
     if(on===(this.on || this.preparing))return;
     if(!on){
-      this.pending?.terminate();
-      this.pending=undefined;
-      this.staging?.dispose();
-      this.staging=undefined;
+      this.drop();
       if(this.enabled)this.show(false);
       return;
     }
     if(this.uniforms.fineSheet.value)return this.show(true);
     this.started=this.lastTime=performance.now();
     this.gaps.length=0;
-    const fail=()=>{
-      this.failed=true;
-      this.change(false);
+    this.tries=0;
+    this.fault=undefined;
+    this.attempt();
+  }
+
+  /** One try. The next one takes the other way to the sheets, and the last goes without preparing the programs beside the picture. */
+  private attempt() {
+    this.pause=undefined;
+    const job=this.pending=new AbortController(),valid=()=>this.pending===job;
+    const ways=sheetWays(),way=ways[this.tries++%ways.length]!;
+    // After a program was turned down it isn't tried on the walls themselves.
+    let stage=this.prepare.available && (this.tries<TRIES || this.fault==="refused");
+    const publish=()=>{
+      this.pending=undefined;
+      this.uniforms.fineSheet.value=this.staging!;
+      this.staging=undefined;
+      // Not before: the damage reads them from the same picture, and would be black until then.
+      this.close.uniforms.closeSheets.value=true;
+      this.elapsedMs=performance.now()-this.started;
+      this.afterDraw=4;
+      this.show(true);
       this.begun?.();
     };
-    try {
-      const worker=this.pending=new Worker(new URL("./material-worker.js",document.baseURI),{type:"module"});
-      const valid=()=>this.pending===worker;
-      const publish=()=>{
-        this.pending=undefined;
-        this.uniforms.fineSheet.value=this.staging!;
-        this.staging=undefined;
-        this.elapsedMs=performance.now()-this.started;
-        this.afterDraw=4;
-        this.show(true);
-        // Asked for while the fine ones were on their way.
-        if(this.close.on)this.addClose();
-        this.begun?.();
-      };
-      const stage=this.prepare.available;
-      worker.onerror=e=>{e.preventDefault();if(valid())fail();};
-      worker.onmessageerror=()=>{if(valid())fail();};
-      worker.onmessage=({data}:MessageEvent<Uint8Array>)=>{
-        if(!valid())return;
-        if(!(data instanceof Uint8Array) || data.length<fineSheets*sheetBytes || data.length%sheetBytes)return fail();
-        worker.terminate();
-        this.staging=sheetsOf(data);
-        this.close.uniforms.closeSheets.value=data.length>fineSheets*sheetBytes;
-        if(!stage)publish();
-      };
-      worker.postMessage(this.close.on ? "close-walls" : "fine-walls");
-      if(stage)this.prepare.stage(()=>this.staging,valid,publish).catch(()=>{if(valid())fail();});
-    } catch {fail();}
+    const miss=(why:FineFault)=>{
+      if(!valid())return;
+      this.drop();
+      this.fault=why;
+      if(this.tries>=TRIES)return this.fail(why);
+      this.pause=setTimeout(()=>this.attempt(),PAUSES[this.tries-1]);
+    };
+    sheetsBy(way,job.signal).then(data=>{
+      if(!valid())return;
+      this.staging=sheetsOf(data);
+      if(!stage)publish();
+    },(e:unknown)=>miss(e instanceof NoSheets ? e.fault : "not-made"));
+    if(stage)this.prepare.stage(()=>this.staging,valid,publish).catch((e:unknown)=>{
+      if(!valid())return;
+      if(e instanceof Refused)return miss("refused");
+      // The plain way: the next picture makes the programs, and is late once.
+      stage=false;
+      if(this.staging)publish();
+    });
   }
 }
 

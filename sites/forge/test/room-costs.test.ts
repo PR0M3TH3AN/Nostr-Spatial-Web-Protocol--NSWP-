@@ -512,6 +512,21 @@ it("measures no wall damage that couldn't be made, and doesn't call that room wh
   expect([costs.ready(), costs.parts().includes("damage")]).toEqual([true, false]);
 });
 
+it("measures no fine grain where the walls' pictures couldn't be made, and doesn't call that room whole", () => {
+  const fine = { on: false, state: "coming", close: { uniforms: { closeSheets: { value: false } } } }, blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine, reflection: {} } };
+  const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "", damage: {} }) as CloseRoom;
+  const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
+  const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
+  const costs = new GuardCosts({ group: { traverse() {} }, blockout } as never, { children: [] } as never, mood, close), now = () => [costs.whole(), costs.parts().includes("grain"), costs.parts().includes("damage"), costs.ready()];
+  expect(now()).toEqual([true, true, true, false]);
+  const before = costs.choices();
+  fine.state = "failed";
+  expect(now()).toEqual([false, false, true, false]);
+  expect(costs.choices()).not.toBe(before);
+  costs.lend(true);
+  expect(costs.ready()).toBe(true);
+});
+
 it("names no dearest part after an uneven run", () => {
   const says = (last: number) => { const { list, ends } = costLines(whatItCosts([[turn("full", 20), turn("dust", 15), turn("full", last)]], 72)); return doneSays(list, ends, "Nothing drawn"); };
   expect(says(20.4)).toMatch(/^Done\. Dearest here: .+ The graphics chip is what's slow here\.$/);

@@ -5,6 +5,8 @@
 // It takes the room's light just as the wall beside it does, so that no seam shows, and shades itself from each lamp by how
 // high its own edges stand in that direction. Within three metres the depth is let go smoothly, and past that it is flat paint in the wall's own light.
 import * as T from "three";
+import { DamageWindow } from "./damage-window.js";
+declare const __guardCull: boolean;
 import { BEFORE_GROUND } from "./before-ground.js";
 import type { CoatingShader } from "./coating-shader.js";
 import { closeSlice, closeSpan, type CloseSheet } from "./close-tiles.js";
@@ -170,6 +172,10 @@ const surface = `
   diffuseColor.rgb=vec3(.36);
 `;
 
+// What follows brings things nearer in depth alone; they stay where they are in the picture. Drawn at the share k of its distance, a point
+// keeps its place, and only the constant part of its depth changes: it is divided by k. So that is added to every corner alike. A corner
+// behind the eye mustn't be left out. Whoever stands at a wall has some of it behind them, and with one corner of a triangle where it was,
+// all of the triangle has the wrong depth: the evening light on the tiles went out along straight lines as the head moved.
 /**
  * Light that is laid over a room's walls afterwards (light-pool.ts) lies exactly on them, where the lid is too, and under tiles. This
  * puts it a centimetre nearer in depth alone, and by the same share of the distance as the tiles: it then falls on both, and stays where
@@ -179,7 +185,11 @@ export function overDamage(m: T.ShaderMaterial) {
   const end = "gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);";
   if (!m.vertexShader.includes(end) || m.userData.overDamage) return;
   m.userData.overDamage = true;
-  m.vertexShader = m.vertexShader.replace(end, end + "vec4 over=projectionMatrix*vec4((modelViewMatrix*vec4(position+normal*.01,1.)).xyz*.9993,1.);if(over.w>.05)gl_Position.z=over.z/over.w*gl_Position.w;");
+  // The eye's distance from the piece's plane is the same at all of its corners. No nearer than half the way, for an eye that is all but in
+  // the wall, and none of it from behind.
+  const out = "vec3 up=mat3(modelViewMatrix)*normal;float eye=-dot(up,(modelViewMatrix*vec4(position,1.)).xyz);" +
+    "float over=eye>0.?min(.5,.01*dot(up,up)/eye):0.;gl_Position.z+=projectionMatrix[3][2]*(1./((1.-over)*.9993)-1.);";
+  m.vertexShader = m.vertexShader.replace(end, end + `{${out}}`);
   m.needsUpdate = true;
 }
 
@@ -187,7 +197,7 @@ export function overDamage(m: T.ShaderMaterial) {
  * Puts a vertex a hair nearer to the eye in depth alone, a share of its distance: a quarter of a millimetre at half a metre for .0005. An
  * offset of the polygon by itself can come to nothing for somebody who looks at a wall exactly straight on, and the wall then won over the lid.
  */
-const nearer = (view: string, share: number, more = "") => `{vec4 hair=projectionMatrix*vec4((${view}).xyz*(${(1 - share).toFixed(5)}${more}),1.);if(hair.w>.01)gl_Position.z=hair.z/hair.w*gl_Position.w;}`;
+const nearer = (share: number, more = "") => `gl_Position.z+=projectionMatrix[3][2]*(1./(${(1 - share).toFixed(5)}${more})-1.);`;
 /**
  * Three metres away all of a broken place lies flat in one plane, also a torn edge and the bricks it reaches over. So what lies deeper
  * comes a little less near, and the edge stays in front: .2 mm at three metres. All of it stays nearer than the wall, and under the dust.
@@ -195,7 +205,7 @@ const nearer = (view: string, share: number, more = "") => `{vec4 hair=projectio
 const inOrder = "-clamp(dmgLift,-.04,0.)*.01";
 const lidMaterial = () => {
   const m = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0005)); };
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer(.0005)); };
   m.customProgramCacheKey = () => "forge-damage-lid";
   return m;
 };
@@ -230,7 +240,7 @@ export class RoomDamage {
   readonly triangles: { broken: number; lid: number; stain: number; far: number };
   readonly places: readonly Place[];
   private how: DamageMode = "shapes";
-  private readonly meshes: Record<"index" | "lid" | "stain" | "far", { mesh: T.Mesh; all: Uint32Array }>;
+  private readonly meshes: Record<"index" | "lid" | "stain" | "far", { mesh: T.Mesh; all: Uint32Array; window?: DamageWindow }>;
   /** Metres from a place's edge at which its depth is gone, and at which the flat version has wholly taken over. */
   range: [flat: number, far: number] = [3, 3.6];
   constructor(readonly list: readonly Damage[], coat: CoatingShader, shapes?: readonly Shape[]) {
@@ -255,14 +265,15 @@ export class RoomDamage {
     broken.renderOrder = far.renderOrder = BEFORE_GROUND - .2; lid.renderOrder = BEFORE_GROUND - .1; stain.renderOrder = 1;
     broken.receiveShadow = far.receiveShadow = true;
     broken.name = "forge-damage"; far.name = "forge-damage-far"; lid.name = "forge-damage-lid"; stain.name = "forge-damage-dust";
-    const kept = (mesh: T.Mesh, index: number[]) => {
+    const kept = (mesh: T.Mesh, index: number[], kind: keyof typeof this.meshes) => {
       const all = new Uint32Array(index), own = new T.BufferAttribute(all.slice(), 1).setUsage(T.DynamicDrawUsage);
       mesh.geometry.setIndex(own); mesh.geometry.setDrawRange(0, 0); mesh.geometry.computeBoundingSphere();
       mesh.raycast = () => {}; mesh.userData.nswpNoHit = true;
       this.group.add(mesh);
-      return { mesh, all };
+      const window = typeof __guardCull !== "undefined" && __guardCull ? new DamageWindow(mesh, this.places, kind, all) : undefined;
+      return { mesh, all, window };
     };
-    this.meshes = { index: kept(broken, all.index), lid: kept(lid, all.lidIndex), stain: kept(stain, all.stainIndex), far: kept(far, all.far.index) };
+    this.meshes = { index: kept(broken, all.index, "index"), lid: kept(lid, all.lidIndex, "lid"), stain: kept(stain, all.stainIndex, "stain"), far: kept(far, all.far.index, "far") };
     this.group.name = "forge-room-damage";
   }
   get mode() { return this.how; }
@@ -289,9 +300,16 @@ export class RoomDamage {
     if (now === this.shown) return;
     this.shown = now;
     for (const kind of ["index", "lid", "stain", "far"] as const) {
-      const { mesh, all } = this.meshes[kind], own = mesh.geometry.index!, to = own.array as Uint32Array;
+      const { mesh, all, window } = this.meshes[kind], own = mesh.geometry.index!, to = own.array as Uint32Array;
       let n = 0;
-      this.places.forEach((p, k) => { if (want[kind][k] === "1") { const [from, count] = p[kind]; to.set(all.subarray(from, from + count), n); n += count; } });
+      window?.reset();
+      this.places.forEach((p, k) => {
+        const [from, count] = p[kind];
+        if (!count || want[kind][k] !== "1") return;
+        window?.add(k,n);
+        to.set(all.subarray(from, from + count), n);
+        n += count;
+      });
       mesh.geometry.setDrawRange(0, n);
       mesh.visible = n > 0;
       own.clearUpdateRanges(); own.addUpdateRange(0, n); own.needsUpdate = n > 0;
@@ -308,7 +326,7 @@ export class RoomDamage {
       const from = "roomP=position;\n       contactP=position+normal*.32;";
       if (!shader.vertexShader.includes(from)) throw Error("The shade's place on a surface has changed.");
       shader.vertexShader = vertexPars.replace("PLACES", String(this.places.length)) + shader.vertexShader
-        .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer("mvPosition", .0007, inOrder))
+        .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer(.0007, inOrder))
         .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares && carries(shader, "rooms") ? "fgSharePlane(position,dmgWall);" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));
@@ -360,7 +378,7 @@ export class RoomDamage {
       transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.SrcColorFactor,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6,
       uniforms: { fineSheet: fine.uniforms.fineSheet, closeSheets: fine.close.uniforms.closeSheets },
-      vertexShader: "attribute vec3 tone;varying vec3 vTone,vAt;void main(){vTone=tone;vAt=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);" + nearer("modelViewMatrix*vec4(position,1.)", .001) + "}",
+      vertexShader: "attribute vec3 tone;varying vec3 vTone,vAt;void main(){vTone=tone;vAt=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);" + nearer(.001) + "}",
       fragmentShader: `uniform highp sampler2DArray fineSheet;uniform bool closeSheets;varying vec3 vTone,vAt;
 void main(){
   vec3 tone=vTone-.5;

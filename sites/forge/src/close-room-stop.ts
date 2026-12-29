@@ -4,6 +4,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import type { Blockout } from "./blockout.js";
+import type { FineState } from "./surface-detail.js";
 import { Box3, Vector3, type ShaderMaterial } from "three";
 import { guardDamage, guardGlows, guardPuddles } from "./close-room.js";
 import { closeLamps } from "./close-lamps.js";
@@ -73,10 +74,12 @@ export class CloseRoom {
       this.group.add(this.damage.group);
     }, (e: Error) => { this.why = e.message; });
   }
+  /** The walls' own detail, as opposed to the damage on them, couldn't be made on this device. */
+  get bare() { return this.b.coatings.fine!.state === "failed"; }
   /** Nothing left to be worked out for this setup. */
   ready(s: CloseSetup) {
     const fine = this.b.coatings.fine!, probe = this.b.coatings.reflection!;
-    return (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || (fine.on && fine.close.uniforms.closeSheets.value)) &&
+    return (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || this.bare || (fine.on && fine.close.uniforms.closeSheets.value)) &&
       (s.mirror !== "full" || (probe.uniforms.roomAuto.value && probe.uniforms.roomMix.value >= 1));
   }
   apply(s: CloseSetup) {
@@ -162,6 +165,8 @@ export class CloseStop {
   private last = 0;
   private closing = false;
   private load?: HeadsetLoad;
+  /** Once a picture, for whoever tells how the walls' detail is coming along. */
+  heard?: () => void;
   constructor(private readonly make: () => CloseRoom, private readonly say: (text: string) => void, private readonly mood: () => AtmosphereStop | undefined, private readonly eye: () => Vector3,
     /** A headset under strain gives up fine walls by itself. A part is timed as it is drawn in full, so that waits. */
     private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">, private readonly keeper?: Timekeeper) {}
@@ -187,6 +192,7 @@ export class CloseStop {
   }
   private get wanted() { return this.timing ? closeTurns[order[this.at]!]! : this.held ?? (this.on ? this.setup : closeNone); }
   frame(now = performance.now()) {
+    this.heard?.();
     if (this.timing) this.count(now);
     if (!this.on && !this.timing && !this.held && !this.room) return;
     const room = (this.room ??= this.make());
@@ -203,6 +209,7 @@ export class CloseStop {
     if (!this.now) {
       // Without the damage its turn would show a whole wall, and call that free.
       if (this.wanted.damage !== "off" && this.room?.why && !this.room.damage) return this.stop("The wall damage couldn't be made here, so nothing was timed.");
+      if (this.room?.bare && (this.wanted.grain || this.wanted.depth || this.wanted.relief)) return this.stop("The walls' close-up detail couldn't be made here, so nothing was timed.");
       if (!this.room?.ready(this.wanted) || (mood && !mood.inPlace)) {
         this.settled = 0;
         if ((this.waited += dt) > patienceS) this.stop("The room wasn't ready in time, so nothing was timed.");
@@ -247,7 +254,18 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
   if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
-  const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? "On" : "Off"}`, () => { s[id] = !s[id]; });
+  // All three come with the same pictures. "On" is said only of what is drawn.
+  const { fine } = forge.blockout.coatings, words: Record<FineState, string> = { drawn: "On", coming: "Coming", off: "Coming", failed: "Couldn't be made here" };
+  const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? words[fine?.state ?? "drawn"] : "Off"}`, () => { s[id] = !s[id]; });
+  let told = "";
+  stop.heard = () => {
+    if (!fine) return;
+    const { state, why, tries } = fine.told, now = state + why + tries;
+    if (now === told) return;
+    told = now;
+    kit.note("forge-fine", { state, why, tries });
+    kit.controls.add();
+  };
   kit.controls.add(
     { id: "fg-close", section, label: "Close-up detail", on: () => stop.on, hidden: busy, act: () => {
       stop.on = !stop.on;
@@ -255,6 +273,7 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
     onOff("grain", "Fine grain"),
     onOff("depth", "Holes and brick joints"),
     onOff("relief", "Relief shading"),
+    { id: "fg-close-again", section, label: "Try the fine grain again", hidden: () => shown() || fine?.state !== "failed" || !(s.grain || s.depth || s.relief), act: () => { fine?.again(); } },
     choice("damage", () => "Wall damage · " + damageNames[s.damage], () => { s.damage = next(damageModes, s.damage); }),
     choice("mirror", () => "Wet floor and glaze · " + mirrorNames[s.mirror], () => { s.mirror = next(wetModes, s.mirror); }),
     choice("quality", () => "Wall shading · " + (s.cheaper ? "Cheaper" : "Full"), () => { s.cheaper = !s.cheaper; }),

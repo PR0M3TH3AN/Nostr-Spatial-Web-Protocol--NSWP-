@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { allTiles, closeSheets, closeSlice, closeTiles, fineSheets, sheetBytes } from "../src/close-tiles.js";
 import { fineTiles, side } from "../src/surface-tiles.js";
@@ -146,7 +148,7 @@ class FakeWorker {
   onmessage?: (e: { data: unknown }) => void;
   postMessage(ask: unknown) {
     FakeWorker.asked.push(ask);
-    const data = ask === "fine-walls" ? fineTiles() : ask === "close-walls" ? allTiles(fineTiles()) : (ask as { damage: typeof guardDamage }).damage.map(damageShape);
+    const data = ask === "close-walls" ? allTiles(fineTiles()) : (ask as { damage: typeof guardDamage }).damage.map(damageShape);
     queueMicrotask(() => this.onmessage?.({ data }));
   }
   terminate() {}
@@ -162,24 +164,17 @@ it("costs a wall nothing until it is asked for, and then adds its sheets to the 
   const walls = new FineWalls(), before = [walls.pars, walls.coordinates, walls.sample];
   expect(before.join()).not.toMatch(/closeParts|closeCone|textureGrad\(fineSheet,vec3\(at,slice/);
   walls.set(true);
-  await Promise.resolve();
-  const plain = walls.uniforms.fineSheet.value!;
-  expect(plain.image.depth).toBe(4);
-  expect(walls.close.uniforms.closeSheets.value).toBe(false);
+  await vi.waitFor(() => expect(walls.on).toBe(true));
+  // All of them come in one trip. Without the close-up part the shader doesn't look at the later ones.
+  expect([walls.pars, walls.coordinates, walls.sample]).toEqual(before);
   walls.closeUp(true);
-  await Promise.resolve();
-  expect(FakeWorker.asked).toEqual(["fine-walls", "close-walls"]);
+  expect(FakeWorker.asked).toEqual(["close-walls"]);
   expect(walls.uniforms.fineSheet.value!.image.depth).toBe(4 + closeSheets.length);
   expect(walls.close.uniforms.closeSheets.value).toBe(true);
   // One texture for all of them: no other sampler.
   expect([walls.pars, walls.coordinates, walls.sample].join().match(/uniform[^;]*sampler/g)).toHaveLength(before.join().match(/uniform[^;]*sampler/g)!.length);
   walls.closeUp(false);
   expect([walls.pars, walls.coordinates, walls.sample]).toEqual(before);
-  // Asked for first: one trip.
-  const other = new FineWalls();
-  other.closeUp(true); other.set(true);
-  await Promise.resolve();
-  expect(FakeWorker.asked).toEqual(["fine-walls", "close-walls", "close-walls"]);
 });
 
 it("shades the concrete round a tie hole with the holes' own switch and reach, and nothing but the concrete", () => {
@@ -271,13 +266,43 @@ it("finds the strongest lamp of a room beside its main one, as a mood dims it", 
   expect(out[0]!.toArray().slice(0, 3)).toEqual([1, 2, 1]);
 });
 
-it("finds the place in a light's patch where it puts that over the damage", () => {
+/** A corner's place on the screen's own scale, worked out as the vertex shader's text says it. Before and after the light is brought out. */
+function corner(shader: string, camera: T.PerspectiveCamera, at: T.Vector3, normal: T.Vector3) {
+  const m = camera.matrixWorldInverse, p = camera.projectionMatrix, clip = new T.Vector4(at.x, at.y, at.z, 1).applyMatrix4(m).applyMatrix4(p);
+  const line = /float over=(.*?);gl_Position\.z\+=(.*?);/.exec(shader);
+  if (!line) return [clip, clip] as const;
+  const js = (text: string) => text.replace(/(\d)\.(?!\d)/g, "$1.0").replace(/(?<![\d\w])\.(\d)/g, "0.$1").replace("projectionMatrix[3][2]", "constant");
+  const up = normal.clone().transformDirection(m), eye = -up.dot(at.clone().applyMatrix4(m));
+  const over = new Function("eye", "min", "dot", "up", "return " + js(line[1]!))(eye, Math.min, (a: T.Vector3, b: T.Vector3) => a.dot(b), up);
+  return [clip, clip.clone().setZ(clip.z + new Function("over", "constant", "return " + js(line[2]!))(over, p.elements[14]))] as const;
+}
+it("puts light a centimetre out from its wall, by the same amount at every corner, also behind whoever stands there", () => {
   const light = new BeamLight({ kind: "cone", from: new T.Vector3(0, 0, 0), along: new T.Vector3(0, 0, 1), lens: .05, angle: .3, length: 3 }, { color: 0xffffff, air: 1, dust: 1, soft: .3, mask: "none" }, new T.Box3(new T.Vector3(-9, -9, -9), new T.Vector3(9, 9, 9)));
   const pool = new LightPool(light, "brighten", 1, (add) => add(new T.Vector3(-1, -1, 2), new T.Vector3(0, 1, 2), new T.Vector3(1, -1, 2)));
   const m = [pool.mesh.material].flat()[0] as T.ShaderMaterial, was = m.vertexShader;
   overDamage(m); overDamage(m);
   expect(m.vertexShader.length).toBeGreaterThan(was.length);
-  expect(m.vertexShader.match(/vec4 over=/g)).toHaveLength(1);
+  expect(m.vertexShader.match(/float over=/g)).toHaveLength(1);
+  // Half a metre from a wall, looking along it: one corner far ahead, one behind, one high above.
+  const camera = new T.PerspectiveCamera(90, 1, .05, 100), normal = new T.Vector3(0, 0, 1);
+  const look = (z: number) => { camera.position.set(0, 1.5, z); camera.lookAt(3, 1.4, 0); camera.updateMatrixWorld(); return [[3, 1], [-3, 1], [0, 9]].map(([x, y]) => corner(m.vertexShader, camera, new T.Vector3(x, y, 0), normal)); };
+  const [ahead, behind, above] = look(.5) as [readonly [T.Vector4, T.Vector4], readonly [T.Vector4, T.Vector4], readonly [T.Vector4, T.Vector4]];
+  expect(behind[0].w).toBeLessThan(0);
+  // By the same amount, or the triangle between them has the wrong depth all over.
+  const added = [ahead, behind, above].map(([was, now]) => now.z - was.z);
+  expect(added[0]).toBeLessThan(-.0005);
+  for (const z of added) expect(z).toBeCloseTo(added[0]!, 9);
+  // As deep as that plane, a centimetre out and .0007 of the way nearer.
+  const seen = new T.Vector3(3, 1, 0), there = camera.position.clone().lerp(seen, .98 * .9993).project(camera);
+  expect(ahead[1].z / ahead[1].w).toBeCloseTo(there.z, 7);
+  // Somebody behind the wall doesn't get it through the wall.
+  for (const [was, now] of look(-.02)) expect(Math.abs(now.z - was.z)).toBeLessThan(.0001);
+});
+
+it("brings no part of a broken place nearer at some corners only", () => {
+  const text = readFileSync(fileURLToPath(new URL("../src/damage.ts", import.meta.url)), "utf8");
+  expect(text.match(/nearer\(\.\d+/g)).toHaveLength(3);
+  expect(text).not.toMatch(/if\(\w+\.w>/);
 });
 
 it("keeps the parts of a broken place in their order where all of it lies flat, and the light above the tiles", () => {
@@ -285,7 +310,7 @@ it("keeps the parts of a broken place in their order where all of it lies flat, 
   const d = new RoomDamage([{ kind: "chip", at: [0, 1.5, 0], normal: [0, 0, 1], size: [.2, .2], seed: 5 }], coat as never), shader = { uniforms: {}, vertexShader: T.ShaderLib.lambert.vertexShader, fragmentShader: T.ShaderLib.lambert.fragmentShader };
   const mesh = d.group.children.find((o) => o.name === "forge-damage") as T.Mesh;
   (mesh.material as T.Material).onBeforeCompile(shader as never, {} as never);
-  const [, base, low, high, slope] = /mvPosition\)\.xyz\*\(([\d.]+)-clamp\(dmgLift,([-\d.]+),([-\d.]+)\)\*([\d.]+)\)/.exec(shader.vertexShader)!.map(Number) as [number, number, number, number, number];
+  const [, base, low, high, slope] = /projectionMatrix\[3\]\[2\]\*\(1\.\/\(([\d.]+)-clamp\(dmgLift,([-\d.]+),([-\d.]+)\)\*([\d.]+)\)/.exec(shader.vertexShader)!.map(Number) as [number, number, number, number, number];
   // How much nearer than the wall, in meters, for somebody `far` meters straight in front of it.
   const nearer = (lift: number, far: number) => Math.max(0, lift) + far * (1 - base + Math.min(high, Math.max(low, lift)) * slope);
   for (const far of [3, 3.6]) {
@@ -298,7 +323,7 @@ it("keeps the parts of a broken place in their order where all of it lies flat, 
   }
   const pool = { vertexShader: "gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);", userData: {} } as unknown as T.ShaderMaterial;
   overDamage(pool);
-  const [, off, share] = /position\+normal\*([\d.]+),1\.\)\)\.xyz\*([\d.]+)/.exec(pool.vertexShader)!.map(Number) as [number, number, number];
+  const [, off, share] = /([\d.]+)\*dot\(up,up\)\/eye\):0\.;gl_Position\.z\+=projectionMatrix\[3\]\[2\]\*\(1\.\/\(\(1\.-over\)\*([\d.]+)\)/.exec(pool.vertexShader)!.map(Number) as [number, number, number];
   // Tiles stand 7.5 mm out, and lean a little.
   for (const far of [.5, 3, 5, 10]) expect(off + far * (1 - share) - nearer(.0081, far)).toBeGreaterThan(safeGap(far));
 });

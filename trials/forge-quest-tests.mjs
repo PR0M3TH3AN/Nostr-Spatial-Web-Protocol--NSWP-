@@ -7,6 +7,7 @@
 // With --shadows: only "Sun shadows": one press, two pages, the shadows on and off by themselves. The steps are cut to two seconds. About three minutes.
 // With --nature: only "Trees, land and sea", from its row to what it would send. About three minutes. REPORT=<file> keeps the body.
 // With --sculpt: only the sculpting test, both its maps. About four minutes.
+// With --speed: only what follows the sculpting: the speed test with sharing switched off, its result and the empty room. About four minutes.
 // With none: sculpting, the speed test and its switch, and the empty room.
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize, extname } from "node:path";
@@ -94,6 +95,8 @@ try {
   const rest = () => ev(() => { const { left: l, right: r } = window.__xr.controllers; l.position.set(-.25, 1.15, -.3); l.quaternion.set(0, 0, 0, 1); r.position.set(.25, 1.15, -.3); r.quaternion.set(0, 0, 0, 1); });
   const items = () => ev(() => window.__nswpTest.controls.view().sections.flatMap((s) => s.items).map((i) => [i.id, i.label]));
   const row = async (id) => (await items()).find(([i]) => i === id)?.[1];
+  /** A row run by its name, once it stands there. */
+  const runRow = async (id) => check("row pressed: " + id, !!await until(async () => await row(id) !== undefined && await ev((id) => window.__nswpTest.controls.run(id), id), 6000));
   const panels = () => ev(() => window.__nswpTest.panels?.info().map((p) => p.title) ?? []);
   const menu = () => ev(() => window.__nswpTest.console.describe());
   const forge = async (which = "?tests=all") => { moving = true; await page.goto(WORLD + "/" + which); moving = false; check("Forge is ready", await ready()); await page.waitForTimeout(2000); check("in VR", await enter()); await page.waitForTimeout(2500); };
@@ -296,6 +299,7 @@ try {
     if (process.env.REPORT) writeFileSync(process.env.REPORT + ".pressed", body ?? "");
     await close(); await browser.close(); process.exit();
   }
+  if (!process.argv.includes("--speed")) {
   const rows = await items(), words = (id) => rows.find(([i]) => i === id)?.[1] ?? "";
   check("what goes, and where, stands beside the tests", /^One press starts a test\. A test's result goes to BitPulse by itself, when it ends or in pieces while it runs: .+ The switch turns it off\.$/.test(words("fg-test-goes")), words("fg-test-goes"));
   const tests = rows.filter(([id]) => /^fg-test-(?!goes|why|.*-first$)/.test(id)).map(([, label]) => label);
@@ -381,8 +385,11 @@ try {
   if (process.env.REPORT) (await import("node:fs")).writeFileSync(process.env.REPORT, JSON.stringify([drawn, dense], null, 1));
   sends = 0; takes = false;
   if (process.argv.includes("--sculpt")) { await close(); await browser.close(); process.exit(); }
+  }
   // The speed test with sharing switched off: one press, and the result stays here.
-  await ev(() => ["fg-dev", "dev-test-share", "fg-tour-back"].map((id) => window.__nswpTest.controls.run(id)));
+  // Its switch is on the Dev Worlds page. A page's rows can be pressed only once it is open, which is a moment after the press.
+  for (const id of ["fg-dev", "dev-test-share", "fg-tour-back"]) await runRow(id);
+  check("the switch is off", !!await until(() => ev(() => localStorage.getItem("forge:share-tests") === "0"), 6000));
   await choose("Speed test · Bellwater 640 m");
   const says = await ends(await runs("stress640"), 170000); await pic("6-result");
   check("switched off, the result stays here and says so", sends === 0 && says["share-status"] === "Done. Sharing test results is off, so nothing was sent. Kept here." && says["share-send"] === "Send this one", JSON.stringify([sends, says["share-status"], says["share-send"]]));
@@ -397,7 +404,7 @@ try {
   // Another page now, and the result is still there, with the build it was run on.
   const build = JSON.parse(first).build.slice(0, 8);
   // At the foot of the tests, on the Dev Worlds page.
-  await shown("my-worlds"); await ev(() => window.__nswpTest.controls.run("fg-dev")); await page.waitForTimeout(400);
+  await shown("my-worlds"); await runRow("fg-dev"); await until(() => row("dev-test-out-kept-0"), 6000);
   const still = await row("dev-test-out-kept-0"); await scroll("Send again", "Find a door"); await pic("7-kept");
   check("after another page it stands beside the tests", still?.includes("Bellwater 640 m") && still.includes("build " + build) && still.endsWith("Not sent yet. Kept here. BitPulse doesn't take this result yet."), still);
   takes = true; await ray("Send again"); await until(async () => !await row("dev-test-out-kept-0"), 15000); takes = false;
