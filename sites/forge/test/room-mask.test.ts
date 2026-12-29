@@ -120,5 +120,6 @@ it("opens the guard room with its evening and close-up walls, and without them o
   expect(await opens("?tour=guard&costs=1")).toEqual(await opens("?tour=guard"));
   expect(await opens("?tour=guard&light=old")).toEqual([false, false, false, true]);
   expect(await opens("?tour=cabin&extras=off")).toEqual([false, false, false, false]);
+  for (const how of ["", "&extras=off", "&costs=1", "&light=old"]) expect(await opens("?tour=guard" + how + "&outside=all")).toEqual(await opens("?tour=guard" + how));
   vi.unstubAllGlobals();
 });

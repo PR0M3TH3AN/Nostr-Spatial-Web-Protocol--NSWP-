@@ -85,7 +85,7 @@ export function tourAt({ pathname, search }: Pick<Location, "pathname" | "search
   if (pathname !== "/") return;
   if (search === "?tour=worlds") return "worlds";
   if (search === "?tour=return") return "return";
-  return stops.find(stop => search.replace(/&light=old$/, "").replace(/^(\?tour=guard)&(extras=off|costs=(1|short))$/, "$1") === "?tour=" + stop.id);
+  return stops.find(stop => search.replace(/&outside=all$/, "").replace(/&light=old$/, "").replace(/^(\?tour=guard)&(extras=off|costs=(1|short))$/, "$1") === "?tour=" + stop.id);
 }
 
 type Travel = (path: TourPath | typeof DEV_WORLD, name: string) => void;
