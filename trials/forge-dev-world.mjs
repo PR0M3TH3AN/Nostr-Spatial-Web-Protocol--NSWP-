@@ -86,7 +86,7 @@ try {
   // On foot from where they arrive into the middle hall.
   const start = await ev(() => window.__nswpTest.where());
   assert.ok(Math.hypot(start[0], start[1] - ENTRY) < 0.3, "they arrive at the entrance: " + start);
-  assert.ok(await walk(async () => (await ev(() => window.__nswpTest.state.dev.active)) === 2), "walks into the middle hall");
+  assert.ok(await walk(async () => (await ev(() => window.__nswpTest.state.dev.active)) === 2, 15000), "walks into the middle hall");
   for (const [i, hall] of halls.entries()) {
     const [x, z] = fromHall(i, 0, 1.2);
     await ev(([x, z, yaw]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(yaw); }, [x, z, (-turnOf(i) * 180) / Math.PI]);
@@ -168,13 +168,14 @@ try {
   await backAt("empty-room");
   // A world of ours with its listing, one with only an address, and the main place: all by the visitor's Airlock.
   for (const id of ["grove", "combatrig", "cyberspace", "preview-site"]) {
-    const was = went.length, to = doors.find((d) => d.id === id).to;
+    const to = doors.find((d) => d.id === id).to;
     await through(id);
     await page.waitForURL((u) => u.origin !== origin);
-    const said = decodeURIComponent(went.slice(was).join(" "));
+    // The Airlock is told in the part of the address after #, which no server sees.
+    const said = decodeURIComponent(page.url());
     assert.ok(said.includes(to.naddr ?? new URL(to.url).host), id + " went to " + said);
     if (id === "grove") assert.ok(said.includes(to.naddr));
-    console.log(id + " → " + went.at(-1).slice(0, 150));
+    console.log(id + " → " + said.slice(0, 170));
     await page.goto(origin + "/dev/");
     await backAt(id);
   }

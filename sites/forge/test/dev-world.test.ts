@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { decodeNaddr } from "@nswp/core";
 import { HALL_DOORS_MOST } from "nswp-sdk/three";
 import { devDoors } from "../dev-doors.mjs";
-import { atDoor, ENTRY, FLOOR, fromHall, HALLS, hallAt, inHall, onHallFloor, shares, signLevel, FULL, SPACING } from "../src/dev-plan.js";
+import { atDoor, ENTRY, fromHall, HALLS, hallAt, inHall, onEntrance, onHallFloor, shares, signLevel, FULL, LOWER, SPACING } from "../src/dev-plan.js";
 import { found } from "../src/dev-list.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "../src/dev-way.js";
 import { signWords } from "../src/dev-halls.js";
@@ -78,6 +78,15 @@ it("never stands more doors than one hall may, and fills the one somebody is in"
   }
 });
 
+it("has all five hall names in view from where one arrives, in either eye of a headset", () => {
+  for (let hall = 0; hall < HALLS; hall++) {
+    // The middle of a name over its mouth, and 1.1 m of letters to a side. The narrowest eye we try sees 38.6 degrees out.
+    const [x, z] = fromHall(hall, 0, 0), far = Math.hypot(x, ENTRY - z);
+    expect(((Math.atan2(Math.abs(x) + 0.032, ENTRY - z) + Math.atan(1.1 / far)) * 180) / Math.PI).toBeLessThan(38);
+  }
+  expect(onEntrance(0, ENTRY)).toBe(true);
+});
+
 it("puts somebody who comes back beside their door, on its hall's floor", () => {
   const { halls, doors } = made();
   expect(hallAt(0, ENTRY, -1)).toBe(-1);
@@ -95,7 +104,7 @@ it("puts somebody who comes back beside their door, on its hall's floor", () => 
     // From the round floor into each hall there is no gap.
     for (let along = 3; along > -3; along -= 0.25) {
       const [x, z] = fromHall(hall, 0, along);
-      expect(Math.hypot(x, z) <= FLOOR || onHallFloor(hall, own.length, x, z)).toBe(true);
+      expect(onEntrance(x, z) || onHallFloor(hall, own.length, x, z)).toBe(true);
     }
   });
 });
@@ -114,14 +123,15 @@ it("remembers a door by its name, once, and never an address", () => {
 });
 
 it("shows only the signs near enough to stand clear of one another", () => {
-  // As the kit hangs them: 1.25 m over the eyes; the words of a whole sign reach 0.24 m up and down, a name alone 0.1 m.
-  const reach = [0, 0.1, 0.24];
+  // As the kit hangs them: 1.25 m over the eyes; the words of a whole sign reach 0.24 m up and down, a name alone with
+  // the dark behind it 0.15 m, lower.
+  const top = [0, 1.25 - LOWER + 0.15, 1.49], under = [0, 1.25 - LOWER - 0.15, 1.01];
   for (let near = 0.4; near < 2.9; near += 0.05) {
     const rows = [0, 1, 2, 3, 4, 5].map((i) => near + i * SPACING).map((far) => ({ far, level: signLevel(far, 0) }));
     expect(rows.filter((r) => r.level === 2).length).toBeGreaterThanOrEqual(2);
     expect(rows.filter((r) => r.level === 1).length).toBeLessThanOrEqual(1);
     rows.slice(1).forEach((r, i) => {
-      if (r.level) expect((1.25 + reach[r.level]!) / r.far, near + " " + i).toBeLessThan((1.25 - reach[rows[i]!.level]!) / rows[i]!.far);
+      if (r.level) expect(top[r.level]! / r.far, near + " " + i).toBeLessThan(under[rows[i]!.level]! / rows[i]!.far);
     });
   }
   expect(signLevel(FULL + 0.1, 0)).toBe(1);

@@ -13,7 +13,7 @@ const types = { ".js": "text/javascript", ".html": "text/html", ".json": "applic
 mkdirSync(folder, { recursive: true });
 const kept = JSON.parse(readFileSync(index, "utf8"));
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-const missed = [];
+const missed = [], list = JSON.parse(readFileSync(join(dir, "dev-doors.json"), "utf8"));
 try {
   const open = async (path) => {
     const ctx = await browser.newContext({ viewport: { width: 960, height: 640 }, serviceWorkers: "block" }), page = await ctx.newPage();
@@ -38,7 +38,7 @@ try {
     try {
       await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__nswpTest.state.ready, null, { timeout: 60000 });
       await page.waitForTimeout(3500);
-      const shot = await page.evaluate(async () => {
+      const shot = await page.evaluate(async (color) => {
         const t = window.__nswpTest, all = await t.capturePreview(1024, true);
         const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(all.base64), (c) => c.charCodeAt(0))], { type: "image/webp" }));
         // The middle of a door's window is the middle of the picture: turned so that it is what one faces on arriving.
@@ -46,6 +46,20 @@ try {
         const turned = new OffscreenCanvas(wide, high), g = turned.getContext("2d");
         g.drawImage(picture, by, 0);
         g.drawImage(picture, by - wide, 0);
+        // A thing shown in an empty gray room is shown in its hall's color instead: from beside the door there is only room.
+        const image = g.getImageData(0, 0, wide, high), d = image.data, grays = [d.slice(4 * wide * 20, 4 * wide * 20 + 3), d.slice(4 * wide * (high - 20), 4 * wide * (high - 20) + 3)];
+        const off = (i, c) => Math.max(Math.abs(d[i] - c[0]), Math.abs(d[i + 1] - c[1]), Math.abs(d[i + 2] - c[2]));
+        let empty = 0;
+        for (let i = 0; i < d.length; i += 4) if (Math.min(off(i, grays[0]), off(i, grays[1])) < 7) empty++;
+        if (empty > wide * high * 0.75) {
+          const [r, gr, b] = [1, 3, 5].map((n) => parseInt(color.slice(n, n + 2), 16));
+          for (let i = 0; i < d.length; i += 4) {
+            const y = Math.floor(i / 4 / wide) / high, far = Math.min(off(i, grays[0]), off(i, grays[1])), room = Math.min(1, Math.max(0, (16 - far) / 8));
+            const light = y < 0.5 ? 0.16 + 0.34 * (y * 2) ** 2 : 0.1 + 0.2 * (1 - (y - 0.5) * 2) ** 2;
+            [r, gr, b].forEach((c, n) => { d[i + n] = d[i + n] * (1 - room) + c * light * room; });
+          }
+          g.putImageData(image, 0, 0);
+        }
         const small = new OffscreenCanvas(96, 48), soft = new OffscreenCanvas(256, 128);
         for (const [to, from, w, h] of [[small, turned, 96, 48], [soft, small, 256, 128]]) {
           const c = to.getContext("2d");
@@ -63,7 +77,7 @@ try {
           throw Error("a picture over " + most + " bytes");
         };
         return { full: await text(turned, 120 * 1024), soft: await text(soft, 16 * 1024) };
-      });
+      }, list.halls.find((h) => h.id === door.hall).color);
       const keep = (base64) => {
         const bytes = Buffer.from(base64, "base64"), sha256 = createHash("sha256").update(bytes).digest("hex");
         writeFileSync(join(folder, sha256 + ".webp"), bytes);

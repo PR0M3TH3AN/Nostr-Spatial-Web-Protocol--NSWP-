@@ -7,10 +7,11 @@ export const HALLS = 5;
 export const STEP = Math.PI / 5;
 /** From the middle of the floor to each mouth. */
 export const RADIUS = 8.6;
-/** The round floor one walks on, and the wall behind it. */
-export const FLOOR = 8.3, BACK = 9.1;
-/** Where one arrives: far enough back that all five names are in view. */
-export const ENTRY = 7.4;
+/** The floor one walks on, and the wall behind it: round, and drawn out this much at the back. */
+export const FLOOR = 8.3, BACK = 9.1, DEEP = 3.2;
+/** Where one arrives: far enough back that all five names are in one eye's view in a headset, without turning. */
+export const ENTRY = 10.5;
+export const onEntrance = (x: number, z: number) => (z > 0 && z < DEEP ? Math.abs(x) : Math.hypot(x, z > 0 ? z - DEEP : z)) <= FLOOR;
 /** The kit's own measures of a hall (door-hall.ts): the first row, the next one, a door's place out from the middle. */
 export const FIRST = 3, SPACING = 2.5, SIDE = 2.2, HALF = 2.05;
 
@@ -31,7 +32,7 @@ export function fromHall(hall: number, x: number, z: number): [number, number] {
 }
 
 /** A sign says all it has to within `FULL` meters along the hall (the two nearest pairs, from the mouth), its name alone within `NAME`. */
-export const FULL = 6.8, NAME = 9.25;
+export const FULL = 6.8, NAME = 9.25, LOWER = 0.2;
 /** 2: the name and its line. 1: the name. 0: nothing, where signs would stand on one another. Kept a little past its edge. */
 export function signLevel(far: number, was: 0 | 1 | 2): 0 | 1 | 2 {
   const past = (edge: number, level: number) => far <= edge + (was >= level ? 0.15 : 0);

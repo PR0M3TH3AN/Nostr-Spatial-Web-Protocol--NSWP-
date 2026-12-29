@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { createDoorHall, HALL_DOORS_MOST, HALL_WALL_X, HALL_WALLS_PAST_END, setLabelText,
   type DoorHall, type HallDevice, type HallDoor } from "nswp-sdk/three";
 import { createGlowWalls, wireFrameGeometry } from "nswp-sdk/home";
-import { BACK, endOf, FIRST, fromHall, hallAt, inHall, onHallFloor, RADIUS, shares, SIDE, signLevel, SPACING, turnOf } from "./dev-plan.js";
+import { BACK, DEEP, endOf, LOWER, FIRST, fromHall, hallAt, inHall, onEntrance, onHallFloor, RADIUS, shares, SIDE, signLevel, SPACING, turnOf } from "./dev-plan.js";
 
 export interface DevDoor {
   id: string; hall: string; name: string; line: string;
@@ -66,8 +66,11 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     return { hall, doors, place, walls, live: null as DoorHall | null, given: 0, more: null as (() => void) | null };
   });
   // Round the back of the entrance, from the first hall's outer side to the last one's.
-  const round = createGlowWalls({ color: rows[2]!.hall.color, motes: 60, motion: o.motion, segments: Array.from({ length: 16 }, (_, i) => {
-    const at = (n: number): [number, number] => [Math.cos((n / 16) * Math.PI) * BACK, Math.sin((n / 16) * Math.PI) * BACK];
+  const round = createGlowWalls({ color: rows[2]!.hall.color, motes: 60, motion: o.motion, segments: Array.from({ length: 18 }, (_, i) => {
+    const at = (n: number): [number, number] => {
+      const a = Math.min(1, Math.max(0, (n - 1) / 16)) * Math.PI;
+      return [Math.cos(a) * BACK, n % 18 ? Math.sin(a) * BACK + DEEP : 0];
+    };
     return { from: at(i), to: at(i + 1) };
   }) });
   group.add(round.group);
@@ -105,7 +108,7 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
    * there is to see, and only near enough to be read: whole, then the name alone, then nothing (`signLevel`), each
    * faded into the next as one walks.
    */
-  type Said = { sign: THREE.Sprite; words: [string, string]; level: 0 | 1 | 2; ink: number };
+  type Said = { sign: THREE.Sprite; words: [string, string]; level: 0 | 1 | 2; ink: number; y: number };
   const said = new WeakMap<THREE.Object3D, Said>();
   const letter = (live: DoorHall, hall: number, head: THREE.Vector3, dt: number) => {
     const along = inHall(hall, head.x, head.z)[1];
@@ -114,12 +117,14 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
       if (!s) {
         const door = live.doorOf(gate), sign = gate.group.children.find((c): c is THREE.Sprite => (c as THREE.Sprite).isSprite);
         if (!door || !sign) continue;
-        said.set(gate.group, (s = { sign, words: [door.label, signWords(door.label, door.why ?? "")], level: 0, ink: 0 }));
+        said.set(gate.group, (s = { sign, words: [door.label, signWords(door.label, door.why ?? "")], level: 0, ink: 0, y: sign.position.y }));
       }
       const want = hall === active ? signLevel(Math.abs(along - gate.group.position.z), s.level) : 0, step = o.motion() ? dt * 5 : 1;
       if (s.level !== want && (s.ink -= step) <= 0) s.level = want;
       if (s.level === want) s.ink = want ? Math.min(1, Math.max(0, s.ink) + step) : 0;
       if (s.level) setLabelText(s.sign, s.words[s.level - 1]!);
+      // A name alone hangs a little lower: clear of the whole sign before it.
+      s.sign.position.y = s.y - (s.level === 1 ? LOWER : 0);
       s.sign.visible = s.ink > 0;
       s.sign.material.opacity = Math.max(0, s.ink);
     }
@@ -157,7 +162,7 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     for (const r of rows) { const got = r.live && fn(r.live); if (got) return got; }
     return null;
   };
-  const canStand = (x: number, z: number) => rows.some((r, i) => onHallFloor(i, r.doors.length, x, z));
+  const canStand = (x: number, z: number) => onEntrance(x, z) || rows.some((r, i) => onHallFloor(i, r.doors.length, x, z));
   const info = (): ReturnType<DoorHall["info"]> => {
     const all = rows.flatMap((r) => (r.live ? [r.live.info()] : [])), sum = (of: (x: (typeof all)[number]) => number) => all.reduce((n, x) => n + of(x), 0);
     const want = shares(rows.map((r) => r.doors.length), HALL_DOORS_MOST[o.device()], active);

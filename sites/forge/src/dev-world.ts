@@ -42,8 +42,8 @@ function names() {
   g.textAlign = "center";
   g.textBaseline = "middle";
   halls.forEach((hall, i) => {
-    // Long names stand on two lines, so every one can be as large.
-    const words = hall.name.split(" "), half = hall.name.length > 13 ? Math.ceil(words.length / 2) : words.length;
+    // On two lines, so every one is as large and the outer ones stay in view.
+    const words = hall.name.split(" "), half = Math.ceil(words.length / 2);
     const lines = [words.slice(0, half).join(" "), words.slice(half).join(" ")].filter(Boolean);
     g.font = "700 112px system-ui, sans-serif";
     g.fillStyle = new THREE.Color(hall.color).lerp(new THREE.Color(0xffffff), 0.45).getStyle();
