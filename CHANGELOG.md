@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.187.0
+
+- **The kit's plugin, cut for kit 0.187.0** (`plugins/bitportal-kit/`, version 0.187.0): changed since kit 0.186.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A place keeps its menu where the page before it didn't load** (`packages/sdk/src/ui/port-below.ts`, `client-frame.ts`, `menu-above.ts`, NSWP-02 "The client has the menu"). Where a page in a client's
   frame loaded without a word and the next one came up, as after "Try again", the client could take the second page's load for another page and stand there with no menu for it. It now asks who is in
   the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do; both the client and the world need this kit.
