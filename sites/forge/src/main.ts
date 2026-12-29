@@ -26,6 +26,7 @@ import { waterHeight } from "./landscape.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
+import { pageAddress, rifleToTry as toTry } from "./address.js";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
@@ -63,17 +64,18 @@ import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
-const route = tourAt(location);
+const page = pageAddress()!;
+const route = tourAt(page);
 const stop = typeof route === "object" ? route : undefined;
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
-const testMap=testMapAt(location);
+const testMap=testMapAt(page);
 const stress640=testMap==="bellwater640", palmBay=testMap==="palmbay640-2";
-const stress=stress640 || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="stress";
-const highlands = stress || palmBay || location.pathname==="/" && new URLSearchParams(location.search).get("example")==="highlands";
+const stress=stress640 || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="stress";
+const highlands = stress || palmBay || page.pathname==="/" && new URLSearchParams(page.search).get("example")==="highlands";
 // The multiplayer fixture runs as play only. No arbitrary recipe or edit URL enables presence.
-const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
+const pump = page.pathname === "/" && new URLSearchParams(page.search).get("example") === "pump-dusk";
 declare const __chrExample:boolean;
-const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
+const chrVisit=typeof __chrExample!=="undefined" && __chrExample && page.pathname==="/" && new URLSearchParams(page.search).get("example")==="characters";
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
 // The trial stand for reflections on water, only in a build that has them.
 const mirrorDemo=!visiting&&!route&&(mirrorPage==="1"||mirrorPage==="today");

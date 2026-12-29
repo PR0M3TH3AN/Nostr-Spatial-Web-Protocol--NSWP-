@@ -3,6 +3,7 @@ import { roomAperturePars,type RoomAperture } from "./room-aperture.js";
 import { roomGlassPars,roomPaneLimit,type RoomGlass } from "./room-glass.js";
 import * as T from "three";
 import { without } from "./light-programs.js";
+import { pageAddress } from "./address.js";
 import {radians,toPlan} from "./voxel/frame.js";
 import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
 import {RoomNear} from "./room-near.js";
@@ -15,14 +16,15 @@ import { roomContains,roomWide,roomNear,roomFine,roomLayout,roomFit,type RoomBou
 
 declare const __lightVersion:string;
 declare const __questTour:boolean;
+const page=pageAddress();
 const roomTour=typeof __questTour!=="undefined" && __questTour &&
-  (typeof location==="undefined" || (location.pathname==="/" && /^\?tour=(guard(&light=old|&extras=off|&costs=(1|short))?|cabin|lantern|daylight)(&outside=all)?$/.test(location.search)));
+  (!page || (page.pathname==="/" && /^\?tour=(guard(&light=old|&extras=off|&costs=(1|short))?|cabin|lantern|daylight)(&outside=all)?$/.test(page.search)));
 /** The guard room's tour stop has its light finished ahead of time (place-light.ts). None of what follows here runs in it. */
-export const roomPlace=roomTour && typeof location!=="undefined" && /^\?tour=guard(&extras=off|&costs=(1|short))?(&outside=all)?$/.test(location.search);
+export const roomPlace=roomTour && !!page && /^\?tour=guard(&extras=off|&costs=(1|short))?(&outside=all)?$/.test(page.search);
 /** It opens with its evening light and its walls' close-up detail. `&extras=off` opens it without them, as it is built, for trials. */
-export const roomExtras=roomPlace && !location.search.startsWith("?tour=guard&extras=off");
+export const roomExtras=roomPlace && !page!.search.startsWith("?tour=guard&extras=off");
 // Lamp shadows worked out on the page, live or baked there, to compare with (trials/forge-room-shadow-cost.mjs).
-const roomMask=roomTour && !roomPlace && (typeof location==="undefined" || location.search.startsWith("?tour=guard&light=old"));
+const roomMask=roomTour && !roomPlace && (!page || page.search.startsWith("?tour=guard&light=old"));
 const fieldBytes=28*SITES,fieldDepth=(roomTour?14:7)*W;
 
 // The display sky can vary its direct gain with the viewer's cloud
