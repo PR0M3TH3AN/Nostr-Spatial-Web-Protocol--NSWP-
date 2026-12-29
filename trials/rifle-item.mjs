@@ -164,6 +164,8 @@ const lookCosts = (v) => v.ev(async () => {
     if (Object.hasOwn(o, "raycast")) at.own++;
     for (let p = o; (p = Object.getPrototypeOf(p)); ) if (Object.hasOwn(p, "raycast")) { protos.add(p); break; }
   });
+  // What of a beam shows here: the air, as the scene says it.
+  at.air = [...(window.__scenes ?? [])].filter((s) => s.fog || s.userData.nswpBeams !== undefined).map((s) => ({ beams: s.userData.nswpBeams ?? null, density: s.fog?.density ?? null, near: s.fog?.near ?? null, far: s.fog?.far ?? null }));
   const kept = [...protos].map((p) => [p, p.raycast]);
   let within = false;
   for (const [p, was] of kept) p.raycast = function (...a) {
