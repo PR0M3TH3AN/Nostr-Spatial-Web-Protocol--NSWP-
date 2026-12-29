@@ -11,7 +11,7 @@ import { changeCut, putCut } from "./face-pen.js";
 import { faceCuts } from "./new-kinds.js";
 import { effectCommands, type EffectStep } from "./effect-list.js";
 import { particleEditor } from "./particle-switch.js";
-import type { FaceCut } from "./voxel/face-cuts.js";
+import { isRound, type FaceCut, type OutlineCut } from "./voxel/face-cuts.js";
 /**
  * The workshop: what the open Forge page can carry out for somebody who isn't at its buttons, an agent for one. Only the
  * commands and their answers, plain JSON in metres. No way in from outside, and nothing here that saves to an account,
@@ -32,7 +32,8 @@ import { largeLimits } from "./regional-budget.js";
 import { defaults, fonts, styles, type Sign } from "./signs.js";
 import { assetId, bodyBounds, checkPlacement, checkVersions, type Pose } from "./studio-assets.js";
 import { dimensions, finishes, forms, lantern, limit as partLimit, type Model } from "./studio-model.js";
-import { architecture, validateClearance } from "./voxel/architecture.js";
+import { architecture, isBox, validateClearance } from "./voxel/architecture.js";
+import { underfoot } from "./voxel/shapes.js";
 import { canonical } from "./voxel/canonical.js";
 import { corners } from "./voxel/face-edit.js";
 import { angleFrame, freeWall, isPath, piecesOf, rotate, shifted, toPlan } from "./voxel/frame.js";
@@ -228,6 +229,9 @@ const short = (hash: string) => hash.slice(0, 12);
 const away = (rims: Point[], p: Point): number => (contains(rims, ...p) ? 0 : Math.min(...rims.map((a, i) => distance(p, nearest(a, rims[(i + 1) % rims.length], p)))));
 const lamp = lantern(), lampHash = assetId(lamp);
 
+/** An outline on a face as the answers show it, in metres. */
+const shownCut = (c: FaceCut) => ({ on: c.on, depth: m(c.depth), ...(isRound(c) ? { kind: c.kind, x: m(c.at[0]), y: m(c.at[1]), w: m(c.size[0]), h: m(c.size[1]), ...(c.top ? { top: c.top, rise: m(c.rise!) } : {}) }
+  : { points: c.points.map(([x, y]) => [m(x), m(y)]), ...(c.bends ? { bends: c.bends.map(([edge, bow]) => [edge + 1, m(bow)]) } : {}) }) });
 /** A piece as the answers show it: the fields that `build` takes, in metres. */
 function shown(what: What, v: Content, name: string, ground: Page["ground"], path?: string): Content {
   const c = v as unknown as Block & Lamp & Plant & Sign & Pose & { hash: string }, kind = kindOf(what, v), out: Content = { piece: name, kind };
@@ -241,15 +245,15 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"], pat
     y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
     ...(c.look ? { pattern: { ...c.look, ...(c.look.joint === undefined ? {} : { joint: hex(c.look.joint) }), x: m(c.look.x ?? 0), y: m(c.look.y ?? 0) } } : {}), ...(c.sketch ? { traced: true } : {}), ...(path ? { path } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
-      ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}),
+      ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}), ...(c.doorTop ? { doorTop: c.doorTop } : {}),
       ...c.floors,
       ...(c.placed?{placed:c.placed.map(({kind,on,u,y,length})=>({kind,on,u:stair(kind)?u:m(u),y:m(y),...(length?{length:m(length)}:{})}))}:{}),
       ...(c.fittings?{fittings:c.fittings}:{}),
-      ...(c.cuts?{cuts:c.cuts.map(({on,depth,points})=>({on,depth:m(depth),points:points.map(([x,y])=>[m(x),m(y)])}))}:{}),
+      ...(c.cuts?{cuts:c.cuts.map(shownCut)}:{}),
       ...(c.skins ? { surfaces: c.skins.map(({ on, side, finish, cladding, pattern, joint, x, y, turn, scale, tint }) => ({
         on, ...(side ? { side } : {}), ...(tint!==undefined?{color:hex(tint)}:{}), finish, pattern: pattern ?? cladding ?? "plain", ...(joint!==undefined?{joint:hex(joint)}:{}), x: m(x ?? 0), y: m(y ?? 0), turn: turn ?? 0, scale: scale ?? 100,
       })) } : {}),
-      ...(c.openings ? { openings: c.openings.map((o) => ({ wall: o.wall, offset: m(o.offset), w: m(o.width), h: m(o.height), sill: m(o.sill) })) } : {}), ...(c.loft ? { upperFloor: true } : {}), ...Object.fromEntries((["steps", "base", "blend"] as const).flatMap((k) => (c[k] ? [[k, m(c[k]!)]] : []))) }) };
+      ...(c.openings ? { openings: c.openings.map((o) => ({ wall: o.wall, offset: m(o.offset), w: m(o.width), h: m(o.height), sill: m(o.sill), ...(o.top ? { top: o.top } : {}), ...(o.rise ? { rise: m(o.rise) } : {}) })) } : {}), ...(c.loft ? { upperFloor: true } : {}), ...Object.fromEntries((["steps", "base", "blend"] as const).flatMap((k) => (c[k] ? [[k, m(c[k]!)]] : []))) }) };
 }
 
 const usual = construction[0].settings;
@@ -292,7 +296,11 @@ function* floors(b: Block, x: number, z: number): Generator<number> {
   if (b.sketch) { for (const s of solids(b)) if (s.support && away(s.rim.map((p) => worldPoint(b, p)), [x, z]) < FOOT) yield s.levels ? NaN : s.top; return; }
   const p = toPlan(b.frame, x, z, true), over = (a: Pick<Block, "x" | "z" | "w" | "d">, by: number) => Math.max(0, a.x - p.x, p.x - a.x - a.w) ** 2 + Math.max(0, a.z - p.z, p.z - a.z - a.d) ** 2 < by * by;
   // Its stairs reach a few metres out of a room.
-  if (b.type !== "wall" && over(b, FOOT + (b.steps ? 6000 : 0))) for (const a of architecture(b)) if (a.support && over(a, FOOT)) yield a.y + a.h;
+  if (b.type !== "wall" && over(b, FOOT + (b.steps ? 6000 : 0))) for (const a of architecture(b)) {
+    if (!a.support) continue;
+    if (isBox(a)) { if (over(a, FOOT)) yield a.y + a.h; }
+    else { const top = underfoot(a.shape, p.x, p.z, Infinity, -Infinity, FOOT); if (Number.isFinite(top)) yield Math.round(top); }
+  }
 }
 /** The height of what is under a thing at this height, in mm. Nothing: it can't be told here. */
 type Under = (x: number, z: number, y: number) => number | undefined;
@@ -432,7 +440,7 @@ export class Draft {
     const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
     if(kind==="room" && (set.cuts||set.changeCut!==undefined)){
       const room=value as unknown as Block;
-      const cuts=((set.cuts??[]) as FaceCut[]).map(({on,depth,points}):FaceCut=>({on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])}));
+      const cuts=((set.cuts??[]) as OutlineCut[]).map(({on,depth,points}):FaceCut=>({on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])}));
       if(set.changeCut!==undefined){
         if(typeof set.changeCut!=="number"||!old||cuts.length>1||set.cuts&&!cuts.length)throw Error("Choose one shape to change.");
         changeCut(room,set.changeCut-1,cuts[0]);

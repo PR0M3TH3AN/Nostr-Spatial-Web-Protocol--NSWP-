@@ -1,6 +1,6 @@
 import { entrance, fitted, OpeningError, stairWidth, standardDoor } from "./openings.js";
 import { roomStyle } from "../catalog.js";
-import type { Part } from "./architecture.js";
+import type { BoxPart as Part } from "./architecture.js";
 import type { Sockets } from "./joints.js";
 import { stairCount } from "./sketch.js";
 import type { Block, Face } from "./studio.js";

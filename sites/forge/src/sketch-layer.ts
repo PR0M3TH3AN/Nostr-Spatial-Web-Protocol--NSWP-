@@ -1,7 +1,9 @@
 import { registerWireTiers } from "./editor-preview.js";
 import { emptyAtFirst, shaped } from "./first-shaders.js";
 import * as T from "three";
-import { toPlan } from "./voxel/frame.js";
+import { radians, toPlan } from "./voxel/frame.js";
+import type { ShapePart } from "./voxel/architecture.js";
+import type { Spot } from "./voxel/shapes.js";
 import { contains, isStrip, solids, worldPoint, type Point } from "./voxel/sketch.js";
 import { roofHeight, type Block } from "./voxel/studio.js";
 
@@ -23,6 +25,8 @@ type Range = {
   trimmed: boolean;
   keepTrim: boolean;
   cells: Cell[];
+  /** Shapes: where they face up one can stand. */
+  solid?: true;
 };
 const up = new T.Vector3(0, 1, 0);
 const down = new T.Vector3(0, -1, 0);
@@ -30,7 +34,7 @@ const a = new T.Vector3(),
   b = new T.Vector3(),
   c = new T.Vector3(),
   hit = new T.Vector3();
-const normal = new T.Vector3();
+const normal = new T.Vector3(), facing = new T.Vector3();
 const stone = new T.Color(0x817769);
 
 // One pooled, indexed batch per layer. Only rebuild the preview during a drag.
@@ -89,6 +93,9 @@ export class SketchLayer {
   /** Set for a world with materials on single walls: then every corner says which row of the table it takes. */
   rows?: SkinRows;
   private row = 0;
+  /** Set for a world with shapes (shapes.ts): then every corner says where it lies in the pattern. */
+  laid = false;
+  private lay?: readonly [number, number, number, number];
   private readonly color = new T.Color();
   constructor(private preview = false, measured?: T.MeshLambertMaterial) {
     const material = preview
@@ -130,6 +137,7 @@ export class SketchLayer {
     if (this.vertices) kinds.array.set(g.getAttribute("finishKind").array);
     g.setAttribute("finishKind", kinds);
     if (this.rows || g.hasAttribute("skinRow")) this.reserveRows(n);
+    if (this.laid || g.hasAttribute("lay")) this.reserveLay(n);
     const ix = new T.BufferAttribute(new Uint32Array(n * 3), 1).setUsage(T.DynamicDrawUsage);
     if (this.indices) ix.array.set(g.index!.array);
     g.setIndex(ix);
@@ -140,11 +148,17 @@ export class SketchLayer {
     if (old) rows.array.set(old.array);
     this.geometry.setAttribute("skinRow", rows);
   }
+  private reserveLay(n: number) {
+    const old = this.geometry.getAttribute("lay"), lay = new T.BufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage);
+    if (old) lay.array.set(old.array);
+    this.geometry.setAttribute("lay", lay);
+  }
   private vertex(p: Point, y: number, n: T.Vector3) {
     const i = this.vertices++,
       attrs = this.geometry.attributes;
     attrs.finishKind.setX(i, this.finishKind);
     if (this.rows) attrs.skinRow.setX(i, this.row);
+    if (attrs.lay) { const q = this.lay; attrs.lay.setXYZW(i, q ? q[0] : p[0], q ? q[1] : y, q ? q[2] : p[1], q ? q[3] : 0); }
     attrs.position.setXYZ(i, p[0], y, p[1]);
     attrs.normal.setXYZ(i, n.x, n.y, n.z);
     attrs.color.setXYZ(i, this.color.r, this.color.g, this.color.b);
@@ -237,6 +251,7 @@ export class SketchLayer {
       bounds = new T.Box3();
     const first = this.indices;
     if (this.rows && this.capacity && !this.geometry.hasAttribute("skinRow")) this.reserveRows(this.capacity);
+    if (this.laid && this.capacity && !this.geometry.hasAttribute("lay")) this.reserveLay(this.capacity);
     const skins = this.rows && (block.skins || block.look) ? new RoomSkins(block, this.rows) : undefined;
     let trim: number | undefined, roof: number | undefined;
     const strip = isStrip(block),
@@ -354,6 +369,42 @@ export class SketchLayer {
     this.groups.push(group);
 
   }
+  /** What stands in a rectangular room and isn't a box. Walking and shots ask the shapes themselves (Blockout), aiming asks these triangles. */
+  addShapes(block: Block, index: number, list: readonly { part: ShapePart; kind: number; color: number; roof: boolean }[], skins?: RoomSkins) {
+    if (this.rows && this.capacity && !this.geometry.hasAttribute("skinRow")) this.reserveRows(this.capacity);
+    if (this.laid && this.capacity && !this.geometry.hasAttribute("lay")) this.reserveLay(this.capacity);
+    const first = this.indices, bounds = new T.Box3(), turn = radians(block.frame), cos = Math.cos(turn), sin = Math.sin(turn), n = new T.Vector3(), q = new T.Vector3();
+    const order = (p: (typeof list)[number]) => (p.roof ? 2 : p.part.detail ? 1 : 0);
+    let trim: number | undefined, roof: number | undefined;
+    for (const { part, kind, color, roof: cap } of [...list].sort((a, b) => order(a) - order(b))) {
+      if (cap) roof ??= this.indices;
+      else if (part.detail) trim ??= this.indices;
+      this.color.setHex(color);
+      this.finishKind = kind;
+      for (const side of part.shape.sides) {
+        const { rim, normal: [nx, ny, nz], soft, lay } = side, base = this.vertices;
+        this.reserve(base + rim.length);
+        this.row = this.rows && skins ? skins.shape(part, side) : 0;
+        const way = Math.abs(nx) > .5 ? 2 : Math.abs(ny) > .5 ? 3 : 1;
+        rim.forEach((p, i) => {
+          const [x, z] = worldPoint(block, [p[0], p[2]]), [a, b, c] = soft?.[i] ?? side.normal, at: Point = [x / 1000, z / 1000];
+          this.lay = lay ? [lay[i]![0] / 1000, lay[i]![1] / 1000, 0, 1] : [p[0] / 1000, p[1] / 1000, p[2] / 1000, way];
+          this.vertex(at, p[1] / 1000, n.set(cos * a - sin * c, b, sin * a + cos * c));
+          bounds.expandByPoint(q.set(at[0], p[1] / 1000, at[1]));
+        });
+        // Seen from outside its corners have to run to the left, whichever way the wall lies.
+        const [o, s, t] = rim as [Spot, Spot, Spot], e = [s[0] - o[0], s[1] - o[1], s[2] - o[2]] as const, f = [t[0] - o[0], t[1] - o[1], t[2] - o[2]] as const;
+        const left = (e[1] * f[2] - e[2] * f[1]) * nx + (e[2] * f[0] - e[0] * f[2]) * ny + (e[0] * f[1] - e[1] * f[0]) * nz > 0;
+        for (let i = 2; i < rim.length; i++) this.tri(base, base + (left ? i - 1 : i), base + (left ? i : i - 1));
+      }
+      this.lay = undefined;
+      this.row = 0;
+    }
+    this.groups.push({
+      index, bounds, cells: [], first, end: this.indices, trimmed: false, keepTrim: false,
+      trim: trim ?? roof ?? this.indices, roof: roof ?? this.indices, solid: true,
+    });
+  }
   finish() {
     const g = this.geometry;
     g.setDrawRange(0, this.indices);
@@ -441,7 +492,7 @@ export class SketchLayer {
         }
         picked = {
           index: group.index,
-          support: group.cells.some(
+          support: group.solid ? T.Triangle.getNormal(a, b, c, facing).y > .7 : group.cells.some(
             (cell) =>
               cell.support && near(cell.bounds, hit.x, hit.z, 0.00001) && Math.abs(surface(cell, hit.x, hit.z) - hit.y) < 0.00001,
           ),

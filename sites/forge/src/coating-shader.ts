@@ -157,8 +157,8 @@ export class CoatingShader {
       }
       ${at}`);
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground") {
-    this.shade.bind(shader, undefined, receiver);
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground", laid = false) {
+    this.shade.bind(shader, undefined, laid ? "laid" : receiver);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },

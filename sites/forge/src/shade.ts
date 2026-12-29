@@ -187,7 +187,7 @@ export class Shade {
     shader.uniforms.contactAmount = this.contacts.amount;
   }
 
-  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "loose" = "building") {
+  bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "laid" | "loose" = "building") {
     this.programs.compiled();
     const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
     const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
@@ -238,7 +238,7 @@ export class Shade {
        ${rooms && roomShares ? "fgSharePiece(vec3(1e9),surfaceP,faceN);" : ""}
      #else
        ${rooms && roomShares ? "fgSharePiece(vec3(1e9),position,normal);" : ""}
-       roomP=position;
+       roomP=position${receiver==="laid" ? "+normal*(lay.w>.5?.16:0.)" : ""};
        contactP=position+normal*.32;
      #endif
 `) + `
@@ -297,8 +297,9 @@ export class Shade {
        }
        ${rooms ? `
        // Undo the two normal offsets on a box. A traced wall already
-       // supplies its unshifted surface in roomP.
-       vec3 fgRoomP=${receiver==="traced" ? "roomP" : "2.*roomP-contactP"};
+       // supplies its unshifted surface in roomP. In a world with shapes one mesh
+       // holds both: a shape stands in a box's wall and is lit like it.
+       vec3 fgRoomP=${receiver==="traced" ? "roomP" : receiver==="laid" ? "contactP-.32*normalize(contactP-roomP)" : "2.*roomP-contactP"};
        vec3 fgRoomN=normalize(contactP-roomP);
        if((fgRoomOn||fgRoomIndirect) && roomInside<1. && fgRoomUnder(roomP)){
          roomInside=mix(roomInside,1.,fgRoomFade);
