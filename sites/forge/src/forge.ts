@@ -1372,7 +1372,8 @@ export class Forge {
     if (this.kit) (this.bedLine ??= new BedLine()).look(performance.now(), this.kit.controls, () => {
       const level = !this.playing && able ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       return level - feet >= SWIM_DEEP && open(level);
-    }, this.inXR ? this.renderer?.xr.getSession()?.visibilityState !== "hidden" : !globalThis.document?.hidden);
+    }, () => this.inXR ? this.renderer?.xr.getSession()?.visibilityState !== "hidden" :
+      !this.kit.editorCovered?.() && !globalThis.document?.hidden && !globalThis.document?.querySelector?.("dialog[open]"));
     s.look(head, this.kit?.gamePosition?.(), wet ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity, feet, this.walkingTarget === null, !!this.inXR);
     if (!wet) s.stop();
     else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => open(s.level))) {

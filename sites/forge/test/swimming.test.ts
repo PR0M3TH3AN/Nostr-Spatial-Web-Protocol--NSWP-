@@ -150,7 +150,7 @@ function editor() {
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
   const controls = { say(t: string) { said.push(t); for (const fn of hear) fn(t); }, onSay(fn: (t: string) => void) { hear.add(fn); return () => void hear.delete(fn); } };
   const e = { said, hear, controls, now: 0, deep: true, seen: true, line: new BedLine(), told: () => kept.size > 0,
-    wait(ms: number) { for (let i = 0; i < ms; i += 20) e.line.look(e.now += 20, controls, () => e.deep, e.seen); } };
+    wait(ms: number) { for (let i = 0; i < ms; i += 20) e.line.look(e.now += 20, controls, () => e.deep, () => e.seen); } };
   return e;
 }
 
@@ -175,10 +175,10 @@ it("doesn't count that line as said when another one covered it or the page was 
 });
 
 it("says that line only in Edit, on foot, in deep water, where swimming is on", async () => {
-  const run = async (w: World, o: { playing?: boolean; table?: boolean } = {}) => {
+  const run = async (w: World, o: { playing?: boolean; table?: boolean; card?: boolean } = {}) => {
     const e = editor(), v = await real(visitor(w, { x: 14 }));
     let now = 0; vi.spyOn(performance, "now").mockImplementation(() => now);
-    vi.stubGlobal("document", { hidden: false });
+    vi.stubGlobal("document", { hidden: false, querySelector: (q: string) => o.card && q === "dialog[open]" ? {} : null });
     v.f.kit.controls = e.controls; v.f.bedLine = new BedLine(); v.f.swimming = undefined;
     Object.defineProperty(v.f, "playing", { value: !!o.playing, configurable: true });
     if (o.table) v.f.view = { active: true };
@@ -189,6 +189,8 @@ it("says that line only in Edit, on foot, in deep water, where swimming is on", 
   expect(await run(shore)).toBe(true);
   expect(await run(shore, { playing: true })).toBe(false);
   expect(await run(shore, { table: true })).toBe(false);
+  // The welcome is still up, as on a phone's first visit.
+  expect(await run(shore, { card: true })).toBe(false);
   expect(await run({ ...shore, motion: { ...defaultMotion, swim: false } }).catch(() => "threw")).toBe(false);
   expect(await run({ ...shore, water: -2 })).toBe(false);
   expect(await run({ bed: () => -4, water: 0, roof: -1 })).toBe(false);

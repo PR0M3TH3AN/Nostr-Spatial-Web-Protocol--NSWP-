@@ -42,6 +42,12 @@ const BED = "You're editing, so you walk on the bed. Choose Explore to swim.";
 // Standing in deep water in Edit: the line shows once, and what it names is there to press.
 async function bedLine(v, where, pic) {
   await v.stand(-20, 0, 0, 90, -5);
+  const begin = v.page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
+  if (await begin.isVisible()) {
+    await v.page.waitForTimeout(4500);
+    check("it isn't said behind the welcome " + where, !await v.ev(() => localStorage.getItem("forge-bed-told")));
+    await begin.click();
+  }
   const line = v.page.getByText(BED, { exact: true }).first();
   check("in deep water in Edit, the line shows " + where, await v.until(() => line.isVisible(), 8000)); await v.pic(pic);
   const button = v.page.getByRole("button", { name: "Explore", exact: true }).first();
@@ -90,6 +96,7 @@ async function open(headset, phone) {
 }
 /** From straight above and from the bank, without the panels. */
 async function pictures(d, name, [x, z], far, bank) {
+  await d.page.mouse.move(800, 5); // The brush isn't in them either.
   const style = await d.page.addStyleTag({ content: "body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}" });
   await d.stand(x, z + far * .35, far, 0, -70); await d.pic(name + "-above");
   await d.stand(...bank); await d.pic(name + "-bank");
@@ -151,8 +158,8 @@ try {
     const bare = await page.addStyleTag({ content: "body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}" });
     await d.stand(-10, 6, 0, -80, 18); await d.pic("12-mountain-lake-from-below"); await bare.evaluate((e) => e.remove());
 
-    await d.load("/rivers.json"); await tool("river"); await d.stand(0, 17, 12, 0, -36);
-    await draw(line([14, 5], [-14, 5])); await draw(line([10, -8], [-4, 4.4]));
+    await d.load("/rivers.json"); await tool("river"); await d.stand(0, 20, 16, 0, -42);
+    await draw(line([9, 5], [-10, 5])); await draw(line([8, -7], [-4, 4.4]));
     const two = await d.marks(), end = two.at(-1)?.points.at(-1);
     check("two rivers are drawn, high up", two.length === 2 && two.every((p) => p.kind === "river" && p.points[0][2] > 50000), [await d.refused(), end]);
     // From inside the one to inside the other, every place on the way is under water.
@@ -165,7 +172,7 @@ try {
     await d.load("/high-lake.json");
     check("a saved lake at 60 m is read and drawn where it lies", await d.water(-20, 0) === 59935 && await d.ground(-20, 0) < 57600, [await d.water(-20, 0), await d.ground(-20, 0)]);
     await pictures(d, "5-high-lake", [-20, 0], 34, [-6, 12, 2, 55, -10]);
-    if (OPEN) await bedLine(d, "at the desk", "10-bed-line-desk");
+    if (OPEN) { const t = await open(false); await t.load("/high-lake.json"); await bedLine(t, "at the desk", "10-bed-line-desk"); await t.ctx.close(); }
     await d.stand(-6, 0, 0, 90, -5); await d.run("fg-explore"); await page.waitForTimeout(1200); await ev(() => { document.activeElement?.blur(); window.__nswpTest.face(90, -5); });
     const shore = await d.feet();
     await page.keyboard.down("w");

@@ -95,11 +95,11 @@ export class BedLine {
   private here = false;
   private stop?: () => void;
 
-  /** Each frame on foot. `deep` is only asked while the line is still to be said, and `seen` is whether a line would show. */
-  look(now: number, controls: Says, deep: () => boolean, seen: boolean) {
+  /** Each frame on foot. `deep` and `seen`, whether a line would show, are only asked while it is still to be said. */
+  look(now: number, controls: Says, deep: () => boolean, seen: () => boolean) {
     if (this.told ??= bedTold()) return;
     if (this.up !== undefined) {
-      if (!seen) this.lost = true;
+      if (!seen()) this.lost = true;
       if (!this.lost && now - this.up < BED_READ) return;
       this.stop?.();
       this.up = this.stop = undefined;
@@ -111,7 +111,7 @@ export class BedLine {
     }
     if (now < this.next) return;
     this.next = now + 250;
-    if (!seen || !deep()) { this.since = undefined; this.here = false; return; }
+    if (!seen() || !deep()) { this.since = undefined; this.here = false; return; }
     if (this.here) return;
     this.since ??= now;
     if (now - this.since < BED_WAITS) return;
