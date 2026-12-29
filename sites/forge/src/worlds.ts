@@ -4001,7 +4001,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   const mayTry = () => {
     const at = signed() ? who : null;
-    if (at && tester !== at && tester !== "asking " + at) {
+    // Asked once for each account. A no counts too: the answer draws the list anew, and the list asks here again.
+    if (at && tester !== at && tester !== "asking " + at && tester !== "no " + at) {
       tester = "asking " + at;
       void mayTest(at).then((yes) => { if (tester === "asking " + at) tester = yes ? at : "no " + at, c.add(); }, () => {});
     }
