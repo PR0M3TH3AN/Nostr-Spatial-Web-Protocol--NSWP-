@@ -114,7 +114,7 @@ export class PlaneMirror {
     this.clear();
     this.cached=this.active=undefined;this.fade=0;
     this.restore?.();this.restore=undefined;
-    this.target.dispose();this.u.bankPlane.value=null;
+    this.target.setSize(1,1);this.target.dispose();this.u.bankPlane.value=null;
   }
   // At scene.onBeforeRender Three has just installed the current XR
   // matrices. A one-shot job cannot be replayed by a second render.
