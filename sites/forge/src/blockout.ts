@@ -2649,7 +2649,10 @@ export class Blockout {
   }
   private contactFace?: { pick: NonNullable<Blockout["pick"]>; target?: Target };
   get materialTarget() { return this.contactFace?.pick === this.pick ? this.contactFace?.target : undefined; }
-  /** Taken before somebody else's edit stands. What it gives back finds what is chosen again afterwards, or chooses nothing. */
+  /**
+   * Taken before somebody else's edit stands, or a step of Undo or Redo. What it gives back finds what is chosen again
+   * afterwards, or chooses nothing. Where the chosen opening is gone, its wall stays chosen.
+   */
   holdChoice(own=false){
     const {pick,wallTarget:wall,contactFace:face,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
     return ()=>{
@@ -2659,12 +2662,19 @@ export class Blockout {
         this.pickedRock=mark<0?undefined:{...rock,mark};
       }
       if(!pick)return;
-      const index=pick.light?sameAgain(was.lights,now.lights,pick.index,own):sameAgain(was.blocks,now.blocks,pick.index,own);
-      if(index===pick.index&&this.pick===pick)return;
-      this.pick=index<0?null:{...pick,index};
-      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index}:undefined;
+      let index=pick.light?sameAgain(was.lights,now.lights,pick.index,own):sameAgain(was.blocks,now.blocks,pick.index,own);
+      const before=pick.light?undefined:was.blocks[pick.index],after=pick.light?undefined:now.blocks[index];
+      // Its own step may have changed what is in its walls: the chosen opening or shape is followed there.
+      const on=(b:Block)=>b.openings?.filter(o=>o.wall===wall!.wall),cut=wall&&wall.cut>=0&&before&&after?sameAgain(on(before),on(after),wall.cut,own):wall?.cut;
+      const drawn=shape&&before&&after?sameAgain(before.cuts,after.cuts,shape.index,own):undefined;
+      // Never the whole room for a shape in it.
+      if(drawn===-1)index=-1;
+      const same=index===pick.index&&this.pick===pick;
+      if(same&&cut===wall?.cut&&(drawn===undefined||this.penFace.selected?.cut===after!.cuts![drawn]))return;
+      if(!same)this.pick=index<0?null:{...pick,index};
+      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index,cut:cut!}:undefined;
       this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
-      if(this.pick&&shape)this.penFace.select(now.blocks[index],index,shape.index);
+      if(this.pick&&drawn!==undefined)this.penFace.select(after!,index,drawn);
       this.highlight();
     };
   }

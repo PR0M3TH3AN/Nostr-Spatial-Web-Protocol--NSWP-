@@ -122,3 +122,95 @@ it("two alike: the place it had wins, and nothing is never something",()=>{
   expect(sameAgain([a],[a],-1,true)).toBe(-1);
   expect(sameAgain([a],[a,b],1)).toBe(-1);
 });
+
+/** The person's own steps. With a builder there: ground-arrives.test.ts. */
+const lampAt=(x:number)=>({x,y:6000,z:4000,power:30,range:8000,color:0xffcc88}),crateAt=(x:number)=>({...site("Crate"),x,y:4000,z:4000});
+const river=(z:number)=>({kind:"river",natural:true,radius:3000,depth:1500,points:[[-9000,z*1000,4000],[0,z*1000,4000],[9000,z*1000,4000]],falls:{rocks:100}});
+async function alone(s:Partial<Studio>){
+  const p=await buildPage(normalize({...newRecipe(7),studio:layout({...rooms(),blocks:[],...s})})),{f,b}=p;
+  const change=async(edit:(s:Studio)=>void)=>{const s=structuredClone(b.state);edit(s);await f.change(layout(s));await p.settled();};
+  const undo=async()=>{await f.undo();await p.settled();},redo=async()=>{await f.redo();await p.settled();};
+  return {...p,change,undo,redo};
+}
+type Page=Awaited<ReturnType<typeof alone>>;
+const kinds:[string,(s:Studio)=>object[],Partial<Studio>,(p:Page,index:number)=>unknown,(p:Page)=>number|undefined][]=[
+  ["lamp",s=>s.lights,{lights:[1000,2000,3000].map(lampAt)},({b},index)=>{b.pick={light:true,index};},({b})=>b.selectedLight?.x],
+  ["room",s=>s.blocks,{blocks:[room(0),room(10000),room(20000)]},({b},index)=>{b.pick={light:false,index};},({b})=>b.selectedBlock?.x],
+  ["effect",s=>s.effects!,{effects:[1000,2000,3000].map(crateAt)},({f},index)=>{f.fx.selected=index;},({f})=>f.fx.selected<0?undefined:f.fx.current.x],
+  ["model",s=>s.models!,{models:models()},({f},index)=>{f.fx.poseIndex=index;},({f})=>f.fx.pose?.x],
+  ["rock",s=>s.marks!,{marks:[-20,0,20].map(river) as never},({b},mark)=>{b.pickedRock={mark,id:3,x:0,z:0,scale:100};},({b})=>b.pickedRock&&b.state.marks![b.pickedRock.mark].points[0][1]],
+];
+it.each(kinds)("one's own Undo and Redo keep the chosen %s",async(_,list,s,choose,chosen)=>{
+  const p=await alone(s),{b}=p,at=(i:number)=>{const o=list(b.state)[i] as {x?:number;points?:number[][];poses?:{x:number}[]};return o.poses?.[0].x??o.points?.[0][1]??o.x;},[first,second,third]=[0,1,2].map(at);
+  await p.change(s=>{list(s).shift();});
+  choose(p,1);
+  expect(chosen(p)).toBe(third);
+  await p.undo();
+  expect(list(b.state)).toHaveLength(3);
+  expect(chosen(p)).toBe(third);
+  await p.redo();
+  expect(list(b.state)).toHaveLength(2);
+  expect(chosen(p)).toBe(third);
+  // The one that comes back wasn't chosen when it went.
+  await p.undo();
+  choose(p,0);
+  expect(chosen(p)).toBe(first);
+  await p.redo();
+  expect(chosen(p)).toBeUndefined();
+  await p.undo();
+  expect([second,chosen(p)]).toEqual([at(1),undefined]);
+});
+it("a piece that Undo and Redo change stays the chosen one",async()=>{
+  const p=await alone({blocks:[room(0),room(10000)],lights:[lampAt(1000),lampAt(2000)],effects:[crateAt(1000),crateAt(2000)],models:models()}),{b,f}=p;
+  await p.change(s=>{s.blocks[1].h=3000;s.lights[1].x=2500;s.effects![1].x=2500;s.models![1].poses[0].x=2500;});
+  for(const [step,h,x] of [[p.undo,3200,2000],[p.redo,3000,2500]] as const){
+    b.pick={light:false,index:1};f.fx.selected=1;f.fx.poseIndex=1;
+    await step();
+    expect([b.selectedBlock?.h,f.fx.current.x,f.fx.pose?.x]).toEqual([h,x,x]);
+    b.pick={light:true,index:1};
+    await (step===p.undo?p.redo:p.undo)();
+    expect(b.selectedLight?.x).toBe(4500-x);
+    await step();
+  }
+});
+it("an opening and a drawn shape are followed in their wall, and Delete never takes the one beside them",async()=>{
+  const cut=(offset:number)=>({wall:"+X" as const,offset,width:800,height:1000,sill:900}),p=await alone({blocks:[{...room(0),openings:[-2000,0,2000].map(cut)}]}),{b}=p;
+  await p.change(s=>{s.blocks[0].openings!.shift();});
+  p.f.setMode("off","select");
+  b.pick={light:false,index:0};b.wallTarget={index:0,wall:"+X",cut:1};
+  await p.undo();
+  expect(b.wallTarget).toEqual({index:0,wall:"+X",cut:2});
+  await p.redo();
+  expect(b.wallTarget).toEqual({index:0,wall:"+X",cut:1});
+  await p.undo();
+  b.wallTarget={index:0,wall:"+X",cut:0};
+  await p.redo();
+  expect(b.wallTarget).toEqual({index:0,wall:"+X",cut:-1});
+});
+it("a drawn shape is followed on its wall, and the room isn't chosen in its place",async()=>{
+  const shape=(x:number)=>({on:"+X" as const,points:[[x,900],[x+600,900],[x+600,1500],[x,1500]] as [number,number][],depth:-100}),p=await alone({blocks:[{...room(0),cuts:[1000,3000,5000].map(shape)}]}),{b}=p;
+  const start=()=>b.penFace.selected&&b.state.blocks[0].cuts![b.penFace.selected.index].points[0][0];
+  await p.change(s=>{s.blocks[0].cuts!.shift();});
+  const pick=(index:number)=>{b.pick={light:false,index:0};b.penFace.select(b.state.blocks[0],0,index);b.highlight();};
+  pick(1);
+  await p.undo();
+  expect(start()).toBe(5000);
+  await p.redo();
+  expect(start()).toBe(5000);
+  await p.change(s=>{s.blocks[0].cuts![1].depth=-60;});
+  pick(1);
+  await p.undo();
+  expect([start(),b.state.blocks[0].cuts![1].depth]).toEqual([5000,-100]);
+  await p.undo();
+  pick(0);
+  await p.redo();
+  expect([start(),b.pick]).toEqual([undefined,null]);
+});
+it("a step in co-op that is one's own lets go of what it takes away",()=>{
+  const a={x:1},b={x:2},c={x:3};
+  expect(sameAgain([a,b],[b],0,true)).toBe(-1);
+  expect(sameAgain([a,b],[c],0,true)).toBe(-1);
+  expect(sameAgain([a,b],[b,c],0,true)).toBe(-1);
+  expect(sameAgain([a,b],[c,b],0,true)).toBe(0);
+  expect(sameAgain([b],[a,b],0,true)).toBe(1);
+});
