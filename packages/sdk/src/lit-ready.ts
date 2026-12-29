@@ -12,6 +12,8 @@ type Program = { isReady?: () => boolean; getUniforms?: () => unknown };
 type Drawn = THREE.Mesh & { isInstancedMesh?: boolean; instanceColor?: unknown; isSkinnedMesh?: boolean };
 
 const quiet = (): void => {};
+/** What a picture may spend on it, in ms, besides one new program. */
+const SHARE_MS = 1.5;
 /** Whether light falls on it: what has another program for another number of lights. */
 export const isLit = (m: THREE.Material): boolean => {
   const k = m as unknown as Record<string, boolean>;
@@ -133,7 +135,11 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       }
     }
     const programs = new Set<Program>();
+    // Many materials share a program. One that finds its own made already costs next to nothing, and doesn't wait for a picture.
+    const count = (): number | undefined => (renderer.info as THREE.WebGLRenderer["info"] | undefined)?.programs?.length;
+    let from = performance.now();
     for (const mesh of list.values()) {
+      const had = count();
       const own = materialsOf(mesh).map((m) => programOf(renderer, m));
       lit(kind, () => {
         try {
@@ -147,13 +153,20 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         programs.add(program);
       }
       for (const program of own) if (program) made.add(program);
+      if (had !== undefined && count() === had && performance.now() - from < SHARE_MS) continue;
       yield;
+      from = performance.now();
     }
     for (const program of programs) {
-      while (program.isReady?.() === false) yield;
+      while (program.isReady?.() === false) {
+        yield;
+        from = performance.now();
+      }
       // three's first look at a finished program takes a moment too.
       try { program.getUniforms?.(); } catch { /* as above */ }
+      if (performance.now() - from < SHARE_MS) continue;
       yield;
+      from = performance.now();
     }
     done.add(kind);
     // What comes into the scene later gets its own soon after.

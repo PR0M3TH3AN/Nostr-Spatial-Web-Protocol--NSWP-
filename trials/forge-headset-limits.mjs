@@ -116,7 +116,8 @@ async function open(place) {
 async function shine(page) {
   const there = await page.evaluate(() => {
     const f = window.__forge?.it?.();
-    if (!f) return false;
+    // Over the editor's map nobody holds a thing.
+    if (!f || f.view.active) return false;
     const { kit, group } = f, at = f.camera?.matrixWorld.elements ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.6, 0];
     for (const [i, who] of ["", "one", "two"].entries()) {
       if (kit.lamps.has(who).lamp) continue;
@@ -126,7 +127,9 @@ async function shine(page) {
     return true;
   });
   if (!there) return;
-  await page.waitForFunction(() => { let n = 0; window.__forge.it().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 60000 }).catch(() => { throw Error("The flashlights never shone."); });
+  await page.waitForFunction(() => { let n = 0; window.__forge.it().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 60000 }).catch(async () => {
+    throw Error("The flashlights never shone. " + await page.evaluate(() => { const f = window.__forge.it(), t = f.torch; return JSON.stringify({ own: t.programs.has("own"), all: t.programs.has("all"), parts: t.steps.length, ready: f.ready, playing: f.playing, preview: f.previewMode.mode, over: f.view.active }); }));
+  });
   await settled(page);
 }
 async function judge(page, place, name, own = false) {
