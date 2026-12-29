@@ -68,6 +68,35 @@ it("leaves both rooms alone on bad second wall, ambiguity, partial span or uneve
   c.blocks[1].x+=800;
   expect(fitThrough(c,0,door).changed).toEqual([0]);
 });
+it("removes or changes this side alone where the other one no longer matches",()=>{
+  const s=pair();
+  s.blocks=fitThrough(s,0,door).blocks;
+  s.blocks[1].y+=200;
+  const other=JSON.stringify(s.blocks[1]);
+  const wider=fitThrough(s,0,{...door,width:1500},0);
+  expect(wider.blocks[0].openings).toEqual([{...door,width:1500}]);
+  expect(JSON.stringify(wider.blocks[1])).toBe(other);
+  const gone=fitThrough(s,0,undefined,0);
+  expect(gone).toMatchObject({changed:[0],left:true});
+  expect(gone.blocks[0].openings).toBeUndefined();
+  expect(JSON.stringify(gone.blocks[1])).toBe(other);
+  // The wall behind has ended, or two rooms stand there. This one goes all the same.
+  for(const move of [(q:Studio)=>{q.blocks[1].z=3500;},(q:Studio)=>{q.blocks.push(room(6000));}]){
+    const q=pair();q.blocks=fitThrough(q,0,door).blocks;move(q);
+    expect(fitThrough(q,0,undefined,0).blocks[0].openings).toBeUndefined();
+  }
+  const both=pair();both.blocks=fitThrough(both,0,door).blocks;
+  expect(fitThrough(both,0,undefined,0)).toMatchObject({changed:[0,1],left:false});
+});
+it("keeps an old one-sided window one-sided through every change",()=>{
+  const s=pair();s.blocks[0].openings=[{...windowCut}];
+  for(const change of [{width:1400},{offset:1500},{sill:1000},{height:1000}]){
+    const {blocks,changed}=fitThrough(s,0,{...windowCut,...change},0);
+    expect(changed).toEqual([0]);expect(blocks[1]).toBe(s.blocks[1]);
+    expect(blocks[0].openings![0]).toMatchObject(change);
+  }
+  expect(fitThrough(s,0,undefined,0)).toMatchObject({changed:[0],left:false});
+});
 it("reuses a matching mandatory entrance and never moves or removes it",()=>{
   const s=pair();s.blocks[1].door="-X";
   const edit=fitThrough(s,0,{...door,width:1500,offset:1000});

@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Studio puts you back where you stood.** Open it on foot, and you are back in the same spot, looking the same way, whichever way you leave it. What you had selected or in hand is still there.
+- **Notes stay above what stands at the lower edge.** They no longer lie on the line about your account.
+- **Plainer words where a door or window doesn't fit.** The Forge says what is in the way and what to do: "This doorway is too close to the corner of the room. Move it toward the middle of the wall." A building agent still gets the wall and the number.
 - **A full copy leaves other tabs alone.** Making a full copy of a large landscape could throw away what you had just built there in a second tab. It now stays where it is.
 - **A test's result goes by itself, without a question.** No test asks which Quest you have any more. Where BitBrowser doesn't say, the result names a Quest 3S and says that this was assumed. **Headset · Quest 3S**, beside the tests, corrects it.
   - Tests send their results from the Forge inside BitPortal, too.

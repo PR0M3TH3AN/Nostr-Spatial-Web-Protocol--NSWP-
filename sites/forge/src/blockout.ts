@@ -1,4 +1,4 @@
-import { highlightPair, separated } from "./build-openings.js";
+import { highlightPair } from "./build-openings.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -1963,9 +1963,9 @@ export class Blockout {
       }
     }
     if(!landing && this.fitOpening?.preview){
-      const wall=hit && this.pick && !this.hover?.light && this.hover?.index===this.pick.index ? this.wallAt(this.pick.index,hit):undefined;
+      const room=hit?this.roomToFit():undefined;
       this.pane.visible=this.threshold.visible=false;
-      this.fitOpening.preview(wall,this.at,this.opening);
+      this.fitOpening.preview(room===undefined?undefined:this.wallAt(room,hit!),this.at,this.opening,room);
     }
     return hit;
   }
@@ -1985,6 +1985,11 @@ export class Blockout {
     if(this.fitting?.preview)this.opening.visible=false;
     this.fitting=value;
   }
+  /** The room a frame in hand would go to: the chosen one, or in Build whichever one points at. */
+  private roomToFit(){
+    const {hover,pick}=this;
+    if(pick && hover && !hover.light && (hover.index===pick.index || this.fitOpening?.preview && this.state.blocks[hover.index].type==="room"))return hover.index;
+  }
   begin(at: THREE.Vector3) {
     if(this.tool==="select" && this.penFace.mode){
       if(!this.pick||!this.selectedBlock)return false;
@@ -1993,8 +1998,8 @@ export class Blockout {
       return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp,this.aimDir);
     }
     if(this.tool==="select" && this.fitOpening){
-      const fit=this.fitOpening;if(!fit.preview)this.fitOpening=undefined;
-      fit(this.pick && this.hover && !this.hover.light && this.hover.index===this.pick.index?this.wallAt(this.pick.index,at):undefined,at);
+      const fit=this.fitOpening,room=this.roomToFit();if(!fit.preview)this.fitOpening=undefined;
+      fit(room===undefined?undefined:this.wallAt(room,at),at,room);
       return false;
     }
     if(this.rockMode){
@@ -2823,10 +2828,7 @@ export class Blockout {
         if (typeof pulled === "number" && line.length > 1) refit(s, line, this.follow ? this.terrain : undefined);
       } else if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
-      const next=layout(s,this.halfExtent,this.maxHeightM>24);
-      if(this.building&&p.type==="room"&&separated(this.state,next,this.pick.index))
-        this.aside="The openings no longer line up. Undo to bring them back together.";
-      return next;
+      return layout(s,this.halfExtent,this.maxHeightM>24);
     }
     if (b) {
       if (b.w < 100 || b.d < 100) throw Error("Drag out a larger footprint.");

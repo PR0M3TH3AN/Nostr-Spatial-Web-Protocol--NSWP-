@@ -1,0 +1,118 @@
+import {afterEach,expect,it,vi} from "vitest";
+import {chooseMode} from "../src/build-mode.js";
+import {fitThrough} from "../src/build-openings.js";
+import {newRecipe} from "../src/voxel/recipe.js";
+import {entrance} from "../src/voxel/openings.js";
+import {layout} from "../src/voxel/studio.js";
+import {selection} from "../src/transform-selection.js";
+import {buildPage,rooms} from "./build-page.js";
+vi.hoisted(()=>vi.stubGlobal("__buildMode",true));
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
+
+const eye=[2,5.5,4],wall=[5.8,5.2,4];
+async function framed(index=0){
+  const p=await buildPage();
+  p.look(eye,wall);
+  chooseMode(p.f,"Build");p.f.setMode("off","select");p.b.pick={index,light:false};
+  await p.row("fg-room-wall-passage").act();
+  expect(p.b.fitOpening?.id).toBe("passage");
+  return p;
+}
+
+it.each([false,true])("a pinch never cuts a doorway, a finger that stays put does as it lets go (over the map: %s)",async map=>{
+  const {f,b,send,cuts,settled}=await framed();
+  f.view.active=map;
+  // Two fingers.
+  send("pointerdown",wall,"touch",1);
+  expect(cuts()).toEqual([0,0]);
+  send("pointerdown",wall,"touch",2,60);
+  send("pointermove",wall,"touch",2,90);
+  send("pointerup",wall,"touch",2,90);send("pointerup",wall,"touch",1);
+  await settled();
+  expect(cuts()).toEqual([0,0]);
+  f.view.active=false;
+  // One that goes somewhere else.
+  send("pointerdown",wall,"touch",3);send("pointermove",wall,"touch",3,40);send("pointermove",wall,"touch",3);send("pointerup",wall,"touch",3);
+  await settled();
+  expect(cuts()).toEqual([0,0]);
+  send("pointerdown",wall,"touch",4);send("pointercancel",wall,"touch",4);
+  expect(cuts()).toEqual([0,0]);
+  // And a tap, a little unsteady.
+  send("pointerdown",wall,"touch",5);expect(cuts()).toEqual([0,0]);
+  send("pointermove",wall,"touch",5,4);send("pointerup",wall,"touch",5,4);
+  await vi.waitFor(()=>expect(cuts()).toEqual([1,1]));
+  expect(b.fitOpening?.id).toBe("passage");
+});
+
+it("a click at a desk cuts as it is pressed",async()=>{
+  const {send,cuts}=await framed();
+  send("pointerdown",wall);
+  await vi.waitFor(()=>expect(cuts()).toEqual([1,1]));
+});
+
+it("a frame in hand goes to the room one presses",async()=>{
+  const {f,b,send,cuts}=await framed(1);
+  const refuse=vi.spyOn(f,"refuse");
+  send("pointermove",wall);
+  // The far side of the wall is room 1's, and room 0 stands in front of it.
+  send("pointerdown",wall);
+  await vi.waitFor(()=>expect(cuts()).toEqual([1,1]));
+  expect(refuse).not.toHaveBeenCalled();
+  expect(b.pick?.index).toBe(0);expect(b.wallTarget).toMatchObject({index:0,wall:"+X"});
+  expect(b.fitOpening?.id).toBe("passage");
+});
+
+const door={wall:"+X",width:1200,height:2200,sill:0,offset:-500} as const;
+async function joined(){
+  const s=rooms(),p=await buildPage({...newRecipe(7),studio:layout({...s,blocks:fitThrough(s,0,door).blocks})});
+  chooseMode(p.f,"Build");p.f.setMode("off","select");p.b.pick={index:0,light:false};
+  p.b.wallTarget={index:0,wall:"+X",cut:0};
+  p.said.mockClear();
+  return p;
+}
+const apart="The openings no longer line up.",undo=" Undo to bring them back together.",still="The other room's opening is still there.";
+
+it("removes one opening of a pair that came apart, and says that the other stays",async()=>{
+  const {f,b,row,cuts,said}=await joined();
+  await row("fg-room-wall-remove").act();
+  expect(cuts()).toEqual([0,0]);expect(said).not.toHaveBeenCalledWith(still);
+  await f.undo();expect(cuts()).toEqual([1,1]);
+  const s=structuredClone(b.state);s.blocks[1].y+=200;await f.change(layout(s));
+  b.pick={index:0,light:false};b.wallTarget={index:0,wall:"+X",cut:0};
+  await row("fg-room-wall-remove").act();
+  expect(cuts()).toEqual([0,1]);expect(said).toHaveBeenCalledWith(still);
+});
+
+it.each([
+  ["moving along an axis",(p:Awaited<ReturnType<typeof joined>>)=>selection(p.f)!.commit("z",400)],
+  ["turning",p=>selection(p.f)!.commit("turn",15)],
+  ["scaling",p=>selection(p.f)!.commit("size",1.2)],
+  ["a typed angle",p=>p.row("fg-angle").act("20")],
+  ["a typed size",p=>p.row("fg-size-w").act("7")],
+] as [string,(p:Awaited<ReturnType<typeof joined>>)=>unknown][])("says that the openings no longer line up after %s",async(_,go)=>{
+  const p=await joined();
+  go(p);
+  await vi.waitFor(()=>expect(p.said).toHaveBeenCalledWith(apart+undo));
+  // Together no longer, so nothing comes apart now.
+  p.said.mockClear();
+  selection(p.f)!.commit("z",100);
+  await vi.waitFor(()=>expect(p.f.ready).toBe(true));
+  expect(p.said).not.toHaveBeenCalledWith(apart+undo);
+});
+
+it("says it after the entrance leaves the next room's opening, and names Undo only where Undo can do it",async()=>{
+  const {f,b,row,said}=await joined();
+  const s=structuredClone(b.state);delete s.blocks[0].openings;s.blocks[0].door="+X";s.blocks[1].openings=[{wall:"-X",offset:-1000,sill:0,...entrance(s.blocks[0])}];
+  await f.change(layout(s));
+  b.pick={index:0,light:false};b.wallTarget={index:0,wall:"-X",cut:-1};
+  await row("fg-room-wall-entrance").act();
+  expect(said).toHaveBeenCalledWith(apart+undo);
+  await f.undo();said.mockClear();
+  const team={active:true,blocked:false,propose:vi.fn(()=>{team.blocked=true;})};
+  Object.assign(f,{team});
+  b.pick={index:0,light:false};
+  selection(f)!.commit("z",400);
+  await vi.waitFor(()=>expect(team.propose).toHaveBeenCalled());
+  await vi.waitFor(()=>expect(said).toHaveBeenCalledWith(apart));
+  expect(said).not.toHaveBeenCalledWith(apart+undo);
+});

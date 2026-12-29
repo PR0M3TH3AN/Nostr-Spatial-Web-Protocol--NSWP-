@@ -1,6 +1,6 @@
 // A pair is two ordinary fitted openings. Match their outside planes in
 // world millimeters. Rectangles count from +X/+Z, traces follow their rim.
-import { toPlan } from "./voxel/frame.js";
+import { connected, toPlan } from "./voxel/frame.js";
 import { corners } from "./voxel/face-edit.js";
 import { entrance, front, hosts, OpeningError, readOpenings, wallLength, type Host, type Opening } from "./voxel/openings.js";
 import { intersectRims, solids, worldPoint, type Point } from "./voxel/sketch.js";
@@ -72,18 +72,30 @@ function same(a:Opening,b:Opening){
 function required(b:Block,o:Opening){
   return o.wall===front(b)&&same(o,{...entrance(b),wall:o.wall,offset:0,sill:0});
 }
-function matched(s:Studio,i:number,o:Opening){
+/** The next room's opening that still matches this one, and its slot there. The entrance has none: -1. */
+function mate(s:Studio,i:number,o:Opening){
   try{
-    const mate=across(s,i,o);
-    if(!mate)return;
-    const q=s.blocks[mate.index];
-    if(required(q,mate.opening)||q.openings?.some(k=>same(k,mate.opening)))return mate.index;
+    const other=across(s,i,o);
+    if(!other)return;
+    const q=s.blocks[other.index],slot=q.openings?.findIndex(k=>same(k,other.opening))??-1;
+    if(slot>=0||required(q,other.opening))return {...other,slot};
   }catch{ /* An ambiguous opening has no single mate. */ }
+}
+/** Whether another room has an opening right behind this one, though the two no longer match. */
+function behind(s:Studio,index:number,o:Opening){
+  const b=s.blocks[index],a=openingFrame(b,o),bottom=b.y+o.sill;
+  return s.blocks.some((q,j)=>j!==index&&q.type==="room"&&near(q,a.x,a.z,o.width/2+500)&&
+    [{...entrance(q),wall:front(q),offset:0,sill:0},...(q.openings??[])].some(k=>{
+      if(q.gone?.includes(k.wall))return false;
+      const e=openingFrame(q,k),x=e.x-a.x,z=e.z-a.z,low=q.y+k.sill;
+      return a.nx*e.nx+a.nz*e.nz<-.9&&Math.abs(x*a.nx+z*a.nz)<500&&Math.abs(x*a.dx+z*a.dz)<(o.width+k.width)/2&&
+        low<bottom+o.height&&low+k.height>bottom;
+    }));
 }
 
 // Manual passages aren't legacy joints. Keep the same 70 cm approach on
 // either side, including for an angled room, without making a new joint.
-function clearPath(s:Studio,index:number,o:Opening,ports:ReturnType<typeof sockets>){
+function pathClear(s:Studio,index:number,o:Opening,ports:ReturnType<typeof sockets>){
   const b=s.blocks[index],a=openingFrame(b,o);
   const corner=(side:number,end:number):Point=>{
     const u=side*(o.width/2-2),v=end*700;
@@ -96,19 +108,21 @@ function clearPath(s:Studio,index:number,o:Opening,ports:ReturnType<typeof socke
     const blocks=(low:number,high:number)=>low<b.y+2100&&high>b.y;
     if(q.sketch ? solids(q).some(p=>p.role!=="trim"&&p.role!=="band"&&blocks(p.bottom,p.top)&&crosses(p.rim))
       :architecture(q,ports[j]).some(({x,y,z,w,h,d,detail})=>!detail&&blocks(y,y+h)&&crosses([[x,z],[x+w,z],[x+w,z+d],[x,z+d]])))
-      throw Error("Keep the doorway clear on both sides.");
+      return false;
   }
+  return true;
 }
 
 /** Make a proposal without mutating even the first wall. A change or removal
- * follows only an exact mate. Moving one off its partner needs a new opening. */
+ * follows only an exact mate: an opening without one is this room's alone, and
+ * always goes. Moving one off its partner needs a new opening. */
 export function fitThrough(s:Studio,index:number,next?:Opening,replace=-1,preview=false){
   const b=s.blocks[index];
   if(b?.type!=="room")throw Error("Choose a room.");
   const old=replace>=0?b.openings?.[replace]:undefined;
   if((!old&&replace!==-1)||(!old&&!next))throw Error("Choose an existing opening.");
-  const prior=old&&across(s,index,old),pair=next&&across(s,index,next);
-  const slot=prior?s.blocks[prior.index].openings?.findIndex(o=>same(o,prior.opening))??-1:-1;
+  const prior=old&&mate(s,index,old),slot=prior?.slot??-1,alone=!!old&&!prior;
+  const pair=next&&!alone?across(s,index,next):undefined;
   if(next&&prior&&required(s.blocks[prior.index],prior.opening)&&!same(next,old!))
     throw Error("The entrance stays in place. Remove this opening to start another.");
   if(next&&prior&&slot>=0&&(prior.index!==pair?.index||prior.opening.wall!==pair.opening.wall))
@@ -140,24 +154,27 @@ export function fitThrough(s:Studio,index:number,next?:Opening,replace=-1,previe
       throw e;
     }
   }
-  if(next&&!next.sill)clearPath(draft,index,next,ports);
+  // What stood in its way before doesn't keep this side from changing.
+  if(next&&!next.sill&&!pathClear(draft,index,next,ports)&&(!alone||pathClear(s,index,old!,sockets(s.blocks,s.joints))))
+    throw Error("Keep the doorway clear on both sides.");
   if(!preview)validateClearance(draft,s);
-  return {blocks,changed,other:pair?.index};
+  return {blocks,changed,other:pair?.index,left:!next&&alone&&behind(s,index,old!)};
 }
 
-export type OpeningTool=((wall:Host|undefined,at:Vector3)=>void)&{
+export type OpeningTool=((wall:Host|undefined,at:Vector3,room?:number)=>void)&{
   hint?:string;id?:string;
   project?:(ray:Ray,best:number,at:Vector3)=>boolean;
-  preview?:(wall:Host|undefined,at:Vector3,box:Wire)=>void;
+  preview?:(wall:Host|undefined,at:Vector3,box:Wire,room?:number)=>void;
 };
 
 export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)=>void)=>Promise<void>,
   focus:(wall:Host,index:number)=>void){
-  const b=f.blockout,pick=b.pick;
+  const b=f.blockout;
   if(b.fitOpening?.id===kind){b.fitOpening=undefined;return;}
-  if(!pick||!b.selectedBlock)return;
-  const index=pick.index;
-  function propose(room:Block,o:Opening){
+  if(!b.pick||!b.selectedBlock)return;
+  let pick=b.pick;
+  function propose(index:number,o:Opening){
+    const room=b.state.blocks[index];
     if(!o.sill&&!o.offset&&o.wall===front(room))return {...o,...entrance(room)};
     if(!o.sill){
       try{
@@ -168,11 +185,14 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
     }
     return o;
   };
-  let state:Studio|undefined,last:Opening|undefined,depth=0,error="";
-  const tool:OpeningTool=(wall,at)=>{
-    if(!f.ready||pick!==b.pick||wall===undefined)return f.refuse("Point at a wall of the selected room.");
-    const room=b.state.blocks[index],o=propose(room,pointedOpening(room,wall,at,kind==="passage"));
-    const n=b.state.blocks[index].openings?.filter(k=>k.wall===wall).length??0;
+  let state:Studio|undefined,last:Opening|undefined,shown=-1,depth=0,error="";
+  const tool:OpeningTool=(wall,at,index=pick.index)=>{
+    if(!f.ready||pick!==b.pick||wall===undefined)return f.refuse("Point at a wall of a room.");
+    if(index!==pick.index){
+      b.pick=pick={index,light:false};b.wallTarget=undefined;b.chooseFace();b.highlight();
+    }
+    const room=b.state.blocks[index],o=propose(index,pointedOpening(room,wall,at,kind==="passage"));
+    const n=room.openings?.filter(k=>k.wall===wall).length??0;
     void change(s=>{s.blocks=fitThrough(s,index,o).blocks;}).then(()=>{
       if(b.pick!==pick || b.tool!=="select" || !b.building)return;
       if(b.selectedBlock?.openings?.filter(k=>k.wall===wall).length===n+1)focus(wall,n);
@@ -207,13 +227,13 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
   // On the table a roof can cover every wall.
   const hint=()=>"Point at a wall to fit the "+noun+(f.view?.active?", or press Stand inside":"");
   tool.hint=hint();
-  tool.preview=(wall,at,box)=>{
+  tool.preview=(wall,at,box,index=pick.index)=>{
     if(pick!==b.pick||wall===undefined||!b.selectedBlock){box.visible=false;last=undefined;tool.hint=hint();return;}
-    const room=b.selectedBlock,raw=pointedOpening(room,wall,at,kind==="passage");
+    const room=b.state.blocks[index],raw=pointedOpening(room,wall,at,kind==="passage");
     // Recheck only when crossing the 5 cm grid or changing the drawing.
-    if(state===b.state&&last&&same(last,raw)&&box.visible)return;
-    const o=propose(room,raw);
-    state=b.state;last=raw;depth=0;error="";
+    if(state===b.state&&last&&shown===index&&same(last,raw)&&box.visible)return;
+    const o=propose(index,raw);
+    state=b.state;last=raw;shown=index;depth=0;error="";
     try{
       const {other}=fitThrough(state,index,o,-1,true);
       if(other!==undefined)depth=state.blocks[other].thickness;
@@ -234,28 +254,31 @@ export function* neighbors(s:Studio,index:number){
   if(room.type!=="room")return;
   const main={wall:front(room),...entrance(room),offset:0,sill:0};
   for(const o of [main,...(room.openings??[])]){
-    const mate=matched(s,index,o);
-    if(mate!==undefined)yield mate;
+    const other=mate(s,index,o);
+    if(other)yield other.index;
   }
 }
 
+/** Whether a room, or one that moves with it, came away from the openings it shares. Not where an opening or a wall was taken out. */
 export function separated(before:Studio,after:Studio,index:number){
-  const was=[...neighbors(before,index)];
-  if(!was.length)return false;
-  const now=[...neighbors(after,index)];
-  for(const i of was){
-    const at=now.indexOf(i);
-    if(at<0)return true;
-    now.splice(at,1);
+  const cuts=(s:Studio)=>s.blocks.reduce((n,b)=>n+(b.openings?.length??0)-(b.gone?.length??0),0);
+  if(before.blocks.length!==after.blocks.length||cuts(after)<cuts(before))return false;
+  for(const j of connected(before,index)){
+    const now=[...neighbors(after,j)];
+    for(const i of neighbors(before,j)){
+      const at=now.indexOf(i);
+      if(at<0)return true;
+      now.splice(at,1);
+    }
   }
   return false;
 }
 
 type Wire=LineSegments<BufferGeometry,LineBasicMaterial>;
 export function highlightPair(s:Studio,i:number,o:Opening,box:Wire){
-  const other=matched(s,i,o);
-  if(other===undefined)return;
-  const a=openingFrame(s.blocks[i],o),extra=s.blocks[other].thickness/1000;
+  const other=mate(s,i,o);
+  if(!other)return;
+  const a=openingFrame(s.blocks[i],o),extra=s.blocks[other.index].thickness/1000;
   box.scale.z+=extra;
   box.position.x+=a.nx*extra/2;
   box.position.z+=a.nz*extra/2;

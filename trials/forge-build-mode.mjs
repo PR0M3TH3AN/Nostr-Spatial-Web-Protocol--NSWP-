@@ -404,6 +404,67 @@ try{
     await shot("10-plan");
     assert.equal(await told.isVisible(),true);
     assert.ok(result.seen[".told"]&&result.seen[".says:not(.sheet>*)"]&&result.seen[".bm.recent"],JSON.stringify(result.seen));
+    // Two fingers move the view and cut nothing. One that taps cuts as it lets go.
+    await page.evaluate(()=>window.__forge.theForge().undo());
+    await settle();
+    await page.evaluate(()=>{const f=window.__forge.theForge();f.setMode("off","select");f.blockout.pick={index:0,light:false};f.blockout.highlight();});
+    await drawer.click();
+    await rack.locator('[data-build="Doors & windows"]').click();
+    await settle();
+    await panel.locator('[data-id="fg-room-wall-window"]').click();
+    await dismiss();
+    const spot=await page.evaluate(()=>{
+      const f=window.__forge.theForge(),r=f.renderer.domElement.getBoundingClientRect();
+      const v=f.group.localToWorld(f.camera.position.clone().set(-4.8,1.6,-3.45)).project(f.camera);
+      return {x:Math.round(r.left+(v.x+1)*r.width/2),y:Math.round(r.top+(1-v.y)*r.height/2)};
+    });
+    const cdp=await ctx.newCDPSession(page);
+    const touch=(type,...touchPoints)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+    const count=async()=>(await openings()).map(a=>a.length);
+    const uncut=await count();
+    const second=dx=>({x:spot.x+dx,y:spot.y+60,id:2}),first={...spot,id:1};
+    await touch("touchStart",first);await wait(80);
+    await touch("touchStart",first,second(50));await wait(80);
+    await touch("touchMove",first,second(90));await wait(80);
+    await touch("touchEnd");await settle();
+    assert.deepEqual(await count(),uncut);
+    assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.fitOpening?.id),"window");
+    await touch("touchStart",first);await wait(80);
+    assert.deepEqual(await count(),uncut);
+    await touch("touchEnd");await settle();
+    result.touch={spot,uncut,cut:await count()};
+    assert.deepEqual(result.touch.cut,uncut.map(n=>n+1));
+    await dismiss();
+    // On its side the drawer holds all that has no room below the bar.
+    await page.setViewportSize({width:812,height:375});
+    await settle();
+    await shot("11-side-closed");
+    assert.deepEqual(await cut(),[]);
+    await drawer.click();
+    await shot("12-side-open");
+    const within=async el=>{
+      await el.scrollIntoViewIfNeeded();
+      const r=await el.boundingBox();
+      return r&&r.x>=0&&r.y>=0&&r.x+r.width<=812&&r.y+r.height<=375;
+    };
+    for(const name of ["Object","Face","Edge","Point","Move","Scale","Rotate","Stand inside","View ▾","Wall","Materials"])
+      assert.ok(await within(dock.locator('[data-build="'+name+'"]:visible').first()),name);
+    assert.ok(await within(dock.locator(".bm.recent button").nth(3)));
+    // The plan was open. It closes and opens from here, and is on the screen at once.
+    await dock.locator('[data-build="View ▾"]').click();
+    await dock.locator('.bm.menu [data-build="Top"]').click();
+    assert.equal(await plan.isVisible(),false);
+    await dock.locator('[data-build="View ▾"]').click();
+    await dock.locator('.bm.menu [data-build="Top"]').click();
+    const box=await plan.boundingBox();
+    assert.ok(box&&box.y>=0&&box.y+box.height<=375,JSON.stringify(box));
+    await shot("13-side-plan");
+    await dock.locator('[data-build="Face"]').click();
+    await settle();
+    assert.equal(await rack.isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.handles.focus),"Face");
+    await page.setViewportSize({width:375,height:812});
+    await settle();
     // This device remembers it.
     await page.reload();
     await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"],null,{timeout:50000});

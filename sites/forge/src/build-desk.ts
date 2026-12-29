@@ -52,11 +52,18 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       .bm.plan button{flex-direction:row;justify-content:start}
       .bm.plan canvas{width:100%;height:auto}
       :host([data-bm][data-tools-open]){overflow-y:auto;overscroll-behavior:contain}
-      :host([data-bm][data-tools-open]) :is(.bm:not(.rack,.menu),.told,output),:host([data-bm]:not([data-tools-open])) :is(.bm.rack,output,.where:not([data-warn])){display:none}
+      :host([data-bm][data-tools-open]) :is(.told,output),:host([data-bm]:not([data-tools-open])) :is(.bm.rack,output,.where:not([data-warn])){display:none}
+      /* What a low screen has no room for below the bar stands in the open drawer. */
+      @media(min-height:701px){:host([data-bm][data-tools-open]) .bm.recent{display:none}}
+      @media(min-height:441px){:host([data-bm][data-tools-open]) .bm:is(.bar,.plan){display:none}}
       :host([data-bm]:not([data-tools-open])){overflow:hidden}
       @media(min-width:520px){:host([data-bm]) nav,.bm:not(.menu,.plan){--across:8}}
       @media(max-height:700px){:host([data-bm]:not([data-tools-open])) .bm.recent{display:none}}
-      @media(max-height:440px){:host([data-bm]:not([data-tools-open])) .bm:not(.menu){display:none}}
+      @media(max-height:440px){
+        :host([data-bm]:not([data-tools-open])) .bm:not(.menu){display:none}
+        :host([data-bm][data-tools-open]){max-height:calc(100dvh - 20px)}
+        .bm.plan canvas{width:210px}
+      }
       :host([data-bm][data-drawing]),:host([data-bm][data-drawing]) *{pointer-events:none!important}
     }
     @media ${wide.media}{
@@ -75,7 +82,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     const e=document.createElement("div");e.className="bm "+cls;e.hidden=true;return e;
   }
   const menu=box("menu"),rail=box("rack"),bar=box("bar"),strip=box("recent"),plan=box("plan");
-  root.append(style,menu,rail,bar,strip,plan);
+  root.append(style,menu,bar,rail,strip,plan);
   function button(label:string,fn:()=>void,on?:boolean,icon?:ArmTool){
     const el=document.createElement("button");el.type="button";el.dataset.build=label;
     if(icon)el.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="'+toolPaths[icon]+'"/></svg>';
@@ -147,6 +154,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       try{if(view)localStorage.setItem(planKey,view);else localStorage.removeItem(planKey);}catch{/* For this visit only. */}
     }
     s.update();
+    // On a phone on its side the plan is the last thing in the drawer.
+    if(view&&!wide.matches){sync();plan.scrollIntoView({block:"nearest"});}
   }
   let held:number|undefined;
   pick.onpointerdown=e=>{

@@ -449,14 +449,16 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   }
   add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,label:"Remove opening",
     act:async()=>{
-      const w=wall();
+      const w=wall(),{n}=f.refused;
+      let left=false;
       await change(s=>{
         const p=s.blocks[b.pick!.index];
         const i=b.selectedBlock!.openings!.indexOf(cut()!);
-        if(buildEnabled&&b.building){s.blocks=fitThrough(s,b.pick!.index,undefined,i).blocks;return;}
+        if(buildEnabled&&b.building){({blocks:s.blocks,left}=fitThrough(s,b.pick!.index,undefined,i));return;}
         p.openings!.splice(i,1);
         if(!p.openings!.length)delete p.openings;
       });
+      if(left&&f.refused.n===n)c.say("The other room's opening is still there.");
       if(room())focusWall(w);
     }});
   const skinAdd=b.coatings.fine?.coats.controls(b,add,environment.slider,wallHidden,()=>c.add(),s=>f.refuse(s));

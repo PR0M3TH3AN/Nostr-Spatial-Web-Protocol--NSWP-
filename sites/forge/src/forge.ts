@@ -1,4 +1,5 @@
 import { buildEnabled, buildMode, resetBuild, roomDrawn } from "./build-mode.js";
+import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
@@ -1421,7 +1422,7 @@ export class Forge {
   private readonly triggerWas = [false, false];
   private readonly late = new LatePress();
   /** The last press the Forge would not make a stroke of, and why (said to the visitor), and how many. */
-  private refused: { why: string; n: number } = { why: "", n: 0 };
+  refused: { why: string; n: number } = { why: "", n: 0 };
   readonly stats = {
     chunkMs: new Timings(),
     fieldMs: new Timings(),
@@ -2736,10 +2737,18 @@ export class Forge {
       }
       return;
     }
-    if (this.team?.active) return this.team.propose(difference(this.blockout.state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
+    const {pick,state}=this.blockout,apart=this.blockout.building&&pick&&!pick.light&&!!state.blocks[pick.index]&&separated(state,value,pick.index);
+    if (this.team?.active){
+      const free=!this.team.blocked;
+      this.team.propose(difference(state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
+      // On its way, if it went. In co-op Undo may not reach it.
+      if(apart&&free&&this.team.blocked)this.kit.controls.say("The openings no longer line up.");
+      return;
+    }
     const before = this.recipe().studio;
     if (await this.setLayout(value, true)) {
       warn();
+      if(apart)this.kit.controls.say("The openings no longer line up. Undo to bring them back together.");
       this.changes.splice(this.cursor);
       this.changes.push({ at: this.strokes, before, after: this.recipe().studio! });
       if (this.changes.length > 128) this.changes.shift();
@@ -4559,6 +4568,8 @@ export class Forge {
       return this.hit(this.ray.ray.origin.clone(), this.ray.ray.direction.clone());
     };
     const fingers = new Map<number, THREE.Vector2>();
+    // A finger with a frame in hand may be the first of two. It cuts as it lets go, from where it went down.
+    let tap: { id: number; x: number; y: number } | undefined;
     const cast = (p: Pick<PointerEvent,"clientX"|"clientY">) => {
       const box=this.renderer!.domElement.getBoundingClientRect();
       pointer.set(2*(p.clientX-box.left)/box.width-1,1-2*(p.clientY-box.top)/box.height);
@@ -4638,6 +4649,8 @@ export class Forge {
         if (e.button !== 0&&!orbit&&!pan) return;
         e.preventDefault();
         e.stopPropagation();
+        const alone = !editorPointers.size;
+        tap = undefined;
         editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if(handles.dragging){handles.cancel();return;}
@@ -4671,6 +4684,10 @@ export class Forge {
             return;
           }
         }
+        if (e.pointerType==="touch" && this.blockout.tool==="select" && !this.blockout.penFace.mode && this.blockout.fitOpening?.preview) {
+          if (alone) tap = { id:e.pointerId, x:e.clientX, y:e.clientY };
+          return;
+        }
         const at = aim(e);
         // A brush is chosen: a press on the view is a stroke, or is told why it isn't (never a walk, never nothing).
         e.stopPropagation();
@@ -4682,6 +4699,7 @@ export class Forge {
     addEventListener(
       "pointermove",
       (e) => {
+        if (tap?.id===e.pointerId && Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10) tap = undefined;
         if (!mine(e)) return;
         if(handles.dragging){
           if(handles.owns(e.pointerId)&&this.camera){
@@ -4752,6 +4770,12 @@ export class Forge {
       "pointerup",
       (e) => {
         release(e);
+        if (tap?.id===e.pointerId && mine(e) && this.blockout.fitOpening?.preview) {
+          const at = aim({clientX:tap.x,clientY:tap.y});
+          if (at) this.begin(at, "mouse");
+          else this.refuse("Point at a wall of a room.");
+        }
+        tap = undefined;
         if (this.hand !== "mouse") return;
         e.stopPropagation();
         const over=(this.blockout.penFace.drawing||this.blockout.building) && document.elementFromPoint(e.clientX,e.clientY);
@@ -4767,6 +4791,7 @@ export class Forge {
       "pointercancel",
       (e) => {
         release(e);
+        tap = undefined;
         if (this.hand === "mouse") this.cancel();
       },
       { capture: true },
@@ -4777,6 +4802,7 @@ export class Forge {
       this.bench?.finishTransform(true);
       editorPointers.clear();
       fingers.clear();
+      tap = undefined;
       panning = orbiting = false;
       this.cancel();
     });
