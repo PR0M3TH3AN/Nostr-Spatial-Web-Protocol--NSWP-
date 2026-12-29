@@ -19,6 +19,9 @@
  */
 import {
   hypot3,
+  bulletAt,
+  bulletTakes,
+  BULLET_LIMITS,
   buildDid,
   buildHit,
   buildShot,
@@ -27,6 +30,7 @@ import {
   itemAllowed,
   isPose,
   createRate,
+  flownAs,
   GRAVITY,
   HEALTH,
   howHeld,
@@ -40,12 +44,17 @@ import {
   shotAt,
   struck,
   type Item,
+  type ItemBullet,
   type ItemLists,
   type ItemSend,
   type ItemSoundMoment,
   type Shot,
 } from "@nswp/core";
 import * as THREE from "three";
+import type { HeldLamp, HeldLamps } from "./held-lamp.js";
+import { createLaserSeen, LASER, type LaserSeen } from "./laser.js";
+import { createBulletHeard, PASSING, SHOT_CARRIES, SOUND_SPEED, type BulletHeard } from "./bullet-heard.js";
+import { BULLET_STREAK, createBulletStreak, createStrikes, madeOf, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
 import { allowScript, mayHold, scriptAllowed } from "./hold.js";
 import { runInBox, type BoxAsk, type BoxRun, type ItemBoxOptions } from "./item-box.js";
 import { showsItems } from "./item-store.js";
@@ -158,6 +167,13 @@ export interface PlayOptions {
    * more than `PLAY_LIMITS.flownEach` (12) either way.
    */
   flownMost?: number;
+  /**
+   * Which bullets glow as they fly (`ItemSend.bullet`): every one, every fourth and the last three of a magazine (left
+   * out), or none. The others are seen by their flash and by what they strike.
+   */
+  tracers?: Tracers;
+  /** The lamps and lasers on what is held here (held-lamp.ts): the lasers' dots and beams are drawn from it. */
+  lamps?: HeldLamps;
   /** Be told when this visitor's state changes, or what their item shows. */
   onChange?: () => void;
   /** Whether they are in a headset now: there, a thing goes where the hand points, and no ring is drawn. */
@@ -225,6 +241,8 @@ export interface Play {
   supply(name: string, o: { carried: number; most: number } | null, body?: string): void;
   /** So many more carried (a pack picked up), up to the most; nothing where no supply was said. For a body, by its id. */
   refill(name: string, n: number, body?: string): void;
+  /** The switch of the lamp or the laser on what this visitor holds: heard by them. */
+  clicked(what: "switch" | "laser"): void;
   /** How many things a member of the room has sent out since this page began: for a world that counts what it gave. */
   sentBy(pubkey: string): number;
   /** For tests: what is in the air, stuck and lying, and what has happened. */
@@ -270,6 +288,14 @@ export interface PlayInfo {
    * sayer muted here (`muted`), or not among the people this page knows just then (`unknown`).
    */
   hits: { kept: number; dropped: number; late: number; again: number; away: number; muted: number; unknown: number };
+  /** Marks left where bullets struck, bits thrown off, and what was struck last. Null before the first. */
+  strikes: { marks: number; bits: number; last: MadeOf | null } | null;
+  /** The lasers that are on: whose, whether it meets anything, where its dot is and how wide. */
+  lasers: { who: string; lands: boolean; at: [number, number, number]; wide: number }[];
+  /** Milliseconds that looking for what the lasers meet takes in a picture, on average. */
+  lasersTake: number;
+  /** The last sounds played of bullets, the kit's by their names and an item's own as "shot". */
+  heard: string[];
 }
 
 /** What there is to draw, with nothing of any renderer in it. Distances are metres; a turn is x, y, z, w. */
@@ -333,6 +359,10 @@ interface Thing {
   /** The streak of light behind it, where its item gives it one, and how far into its flight it stopped. */
   trail: THREE.Mesh | null;
   trailSeconds: number;
+  /** A bullet's streak, where it glows. */
+  streak: BulletStreak | null;
+  /** Whether this visitor heard it go past. */
+  passed: boolean;
   landedAt: number | null;
   /** The colours it was sent in. */
   tints: Record<string, string>;
@@ -349,6 +379,9 @@ interface Thing {
 }
 
 export { allowScript, mayHold, scriptAllowed };
+
+/** How far the view climbs with a bullet's shot, in radians (0.6 degrees), and how soon it is back, in seconds. */
+export const BULLET_KICK = { climbs: 0.0105, seconds: 0.15 } as const;
 
 /** A flat picture that always faces the viewer, drawn by a small function. */
 function drawn(width: number, height: number, paint: (g: CanvasRenderingContext2D) => void): THREE.Sprite {
@@ -587,9 +620,43 @@ export function createPlay(o: PlayOptions): Play {
     lastTake.set(`${item.id}:${name}`, chosen);
     return chosen;
   };
+  /** Where something happened, from their ears. */
+  const heardAt = (at: THREE.Vector3): { distance: number; pan: number } => {
+    const to = at.clone().sub(o.camera.getWorldPosition(new THREE.Vector3()));
+    const distance = to.length();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion()));
+    return { distance, pan: distance < 0.01 ? 0 : THREE.MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5) };
+  };
+  /** A bullet's own sounds: made once something that sends them is held by anyone here. */
+  let bulletHeard: BulletHeard | null = null;
+  const bulletEars = (): BulletHeard | null => (o.sounds?.context ? (bulletHeard ??= createBulletHeard(o.sounds)) : null);
+  const readyBullets = (holds: Item | null): void => {
+    if (holds?.sends.some((s) => s.bullet)) bulletEars()?.ready();
+  };
+  /** What is straight up or down from there, so many metres at most. */
+  const over = (at: THREE.Vector3, up: 1 | -1, far: number): THREE.Intersection | undefined => {
+    if (o.deferred) return undefined;
+    ray.set(at, new THREE.Vector3(0, up, 0));
+    ray.far = far;
+    return ray.intersectObjects(worldShapes(), false)[0];
+  };
+  /** A shot of something that sends bullets, from there; this visitor's own with null. */
+  const shotHeard = (item: Item, name: string, at: THREE.Vector3 | null): void => {
+    const ears = bulletEars();
+    if (!ears) return;
+    const from = at ? heardAt(at) : null;
+    if (from && from.distance > SHOT_CARRIES.shot) return;
+    const where = at?.clone() ?? o.camera.getWorldPosition(new THREE.Vector3());
+    const place = o.sounds?.room?.reverb ? null : over(where, 1, 14) ? "closed" : "open";
+    void soundOf(item, take(item, name)).then((sound) => sound && ears.shot(sound, from, place));
+    if (from && from.distance > SHOT_CARRIES.case) return;
+    const floor = over(where, -1, 4);
+    if (floor) ears.falls(madeOf(floor), from);
+  };
   /** Heard from where it happened: quieter and duller the further off, and not at all a long way away. */
   const hear = (item: Item, said: string | undefined, at: THREE.Vector3 | null): void => {
     if (!said || !o.sounds || !active()) return;
+    if (o.sounds.context && item.plays.use && said.replace(/-[2-4]$/, "") === item.plays.use && item.sends.some((s) => s.bullet)) return shotHeard(item, item.plays.use, at);
     const name = take(item, said);
     void soundOf(item, name).then((sound) => {
       if (!sound || !o.sounds) return;
@@ -664,6 +731,8 @@ export function createPlay(o: PlayOptions): Play {
   // ---------------------------------------------------------------- things in the air
   const drop = (thing: Thing): void => {
     if (thing.state === "falling" || thing.state === "lying") return;
+    // A bullet leaves nothing to fall.
+    if (thing.shot.slows) return gone(thing);
     o.scene.attach(thing.object);
     thing.state = "falling";
     thing.fall = 0;
@@ -690,6 +759,8 @@ export function createPlay(o: PlayOptions): Play {
     return mesh;
   };
   const dropTrail = (thing: Thing): void => {
+    thing.streak?.dispose();
+    thing.streak = null;
     if (!thing.trail) return;
     thing.trail.removeFromParent();
     thing.trail.geometry.dispose();
@@ -698,6 +769,14 @@ export function createPlay(o: PlayOptions): Play {
   };
   const eye = new THREE.Vector3();
   const drawTrail = (thing: Thing): void => {
+    if (thing.streak) {
+      const head = thing.landedAt ?? thing.t;
+      const tail = Math.max(0, thing.t - BULLET_STREAK.seconds);
+      thing.streak.mesh.visible = tail < head - 1e-5;
+      if (thing.streak.mesh.visible) thing.streak.draw(thing.shot, head, tail, o.camera, isPresenting(), o.scene.fog);
+      else if (thing.landedAt !== null) dropTrail(thing);
+      return;
+    }
     const mesh = thing.trail;
     if (!mesh) return;
     const head = thing.landedAt ?? thing.t;
@@ -743,14 +822,17 @@ export function createPlay(o: PlayOptions): Play {
       for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
     }
   };
-  const launch = async (by: string, item: Item, shot: Shot): Promise<void> => {
-    const send = item.sends.find((s) => s.name === shot.name);
+  const launch = async (by: string, item: Item, asSaid: Shot): Promise<void> => {
+    const send = item.sends.find((s) => s.name === asSaid.name);
     if (!send || !active()) return;
+    // As fast as its item lets it, whatever was said: a bullet, or anything else.
+    const shot = flownAs(asSaid, send.bullet);
     const born = clock;
     pending.add(`${by}:${shot.id}`);
     // In the colours whoever sent it chose for the item it came from.
     const tints = o.tintsOf?.(by === (o.me() ?? "") ? null : by) ?? {};
-    const inner = await o.items.sent(item, shot.name, tints);
+    // A bullet is too fast to be seen as a thing: nothing is fetched, and it is flown at once.
+    const inner = send.bullet ? new THREE.Group() : await o.items.sent(item, shot.name, tints);
     if (!active()) return void pending.delete(`${by}:${shot.id}`);
     // A model stands on its base. In the air it is carried by its middle, pointing the way it goes.
     inner.position.y -= send.size[1] / 2;
@@ -769,7 +851,8 @@ export function createPlay(o: PlayOptions): Play {
     const trailSeconds = send.trail ?? 0;
     // Its trail is the colour of the tint that has the thing's own name: a dart's, for a dart.
     const trailColor = tints[send.name] ?? item.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
-    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 ? makeTrail(trailColor) : null, trailSeconds, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
+    const thing: Thing = { by, shot, send, item, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
+    if (send.bullet && (o.tracers === "every" || (o.tracers !== "none" && shot.id % 4 === 0))) o.scene.add((thing.streak = createBulletStreak(tints[send.name])).mesh);
     things.push(thing);
     pending.delete(`${by}:${shot.id}`);
     // Its shape took a moment to fetch: it is flown on to where it would be by now, a little at a time, so that it
@@ -777,11 +860,16 @@ export function createPlay(o: PlayOptions): Play {
     const late = Math.min(PLAY_LIMITS.life, clock - born);
     while (thing.state === "flying" && things.includes(thing) && thing.t < late) fly(thing, Math.min(0.03, late - thing.t + 1e-6));
   };
+  /** Which way it goes, and how fast, at this moment of its flight. */
+  const goingAt = ({ shot, t }: Thing): THREE.Vector3 =>
+    shot.slows
+      ? new THREE.Vector3().fromArray(shotAt(shot, t + 1e-3)).sub(w.fromArray(shotAt(shot, t))).multiplyScalar(1e3)
+      : new THREE.Vector3(shot.velocity[0], shot.velocity[1] - GRAVITY * t, shot.velocity[2]);
   const stick = (thing: Thing, at: THREE.Vector3, onto: THREE.Object3D | null, on: string): void => {
     thing.object.position.copy(at);
-    const going = new THREE.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    const going = goingAt(thing);
     if (going.lengthSq() > 1e-6) thing.object.lookAt(w.copy(at).add(going));
-    if (onto) onto.attach(thing.object);
+    if (onto && !thing.shot.slows) onto.attach(thing.object);
     thing.state = "stuck";
     thing.on = on;
     thing.until = thing.t + thing.shot.stick;
@@ -816,7 +904,10 @@ export function createPlay(o: PlayOptions): Play {
    */
   const partOf = (thing: Thing, middle: THREE.Vector3): "head" | "body" => {
     const at = thing.landedAt ?? thing.t;
-    for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
+    // A bullet's flight in steps of five centimetres, two metres either side of where it struck.
+    const speed = thing.shot.slows ? Math.max(1, goingAt(thing).length()) : 0;
+    const [before, after, every] = speed ? [2 / speed, 2 / speed, 0.05 / speed] : [0.25, 0.1, 1 / 240];
+    for (let t = Math.max(0, at - before); t <= at + after; t += every) {
       if (v.fromArray(shotAt(thing.shot, t)).distanceTo(middle) <= HEAD_BALL.radius) return "head";
     }
     return "body";
@@ -831,7 +922,9 @@ export function createPlay(o: PlayOptions): Play {
     const hi = Math.max(lo, shape.feet.y + shape.height - PERSON_SHAPE.radius);
     const most = PERSON_SHAPE.radius + HIT_MARGIN.metres;
     const end = Math.min(PLAY_LIMITS.life, thing.t + HIT_MARGIN.seconds);
-    for (let t = 0; t <= end; t += 1 / 60) {
+    // Looked at often enough that it can't have gone by between two looks: a bullet, every half metre.
+    const every = thing.shot.slows ? 0.5 / hypot3(...thing.shot.velocity) : 1 / 60;
+    for (let t = 0; t <= end; t += every) {
       const [x, y, z] = shotAt(thing.shot, t);
       const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
       if (hypot3(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
@@ -861,6 +954,29 @@ export function createPlay(o: PlayOptions): Play {
     gone(thing);
   };
 
+  /** Marks and dust where bullets strike: made at the first. */
+  let strikes: Strikes | null = null;
+  /**
+   * The first thing on the straight way from `a` to `b` a bullet of this visitor's would strike: a shape of the world,
+   * someone in the room, or a body of the world's. How far along, and where; or null.
+   */
+  const firstOn = (a: THREE.Vector3, b: THREE.Vector3): { f: number; at: THREE.Vector3; hit: THREE.Intersection | null } | null => {
+    const way = b.clone().sub(a);
+    const length = way.length();
+    if (length < 1e-6) return null;
+    ray.set(a, way.clone().divideScalar(length));
+    ray.far = length;
+    const hit = o.deferred ? undefined : ray.intersectObjects(worldShapes(), false)[0];
+    let f = hit ? hit.distance / length : 1.0001;
+    let onWorld = !!hit;
+    const shapes = [...o.people().map(shapeOf), ...(bodies.size ? bodyShapes() : [])];
+    for (const shape of shapes) {
+      const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
+      if (t !== null && t < f) [f, onWorld] = [t, false];
+    }
+    return f > 1 ? null : { f, at: a.clone().addScaledVector(way, f), hit: onWorld ? hit! : null };
+  };
+
   const fly = (thing: Thing, dt: number): void => {
     const a = new THREE.Vector3().fromArray(shotAt(thing.shot, thing.t));
     const b = new THREE.Vector3().fromArray(shotAt(thing.shot, thing.t + dt));
@@ -888,7 +1004,10 @@ export function createPlay(o: PlayOptions): Play {
         first = hit.distance / length;
         done = () => {
           stick(thing, hit.point, hit.object, "world");
-          hear(thing.item, thing.send.lands, hit.point);
+          if (thing.shot.slows) {
+            const on = (strikes ??= createStrikes(o.scene)).hit(hit, step);
+            bulletEars()?.strikes(on, heardAt(hit.point));
+          } else hear(thing.item, thing.send.lands, hit.point);
           o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
           toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: hit.point.toArray() as [number, number, number], on: "world", object: hit.object, part: null, how: "flown" });
         };
@@ -943,17 +1062,29 @@ export function createPlay(o: PlayOptions): Play {
         };
       }
     }
+    // Someone else's, faster than sound, close by their head: it cracks right there, before the shot itself is heard.
+    if (thing.shot.slows && !thing.passed && thing.by !== me && o.sounds && !muted(thing.by)) {
+      const ears = o.camera.getWorldPosition(new THREE.Vector3());
+      const f = THREE.MathUtils.clamp(ears.clone().sub(a).dot(step) / (length * length || 1), 0, Math.min(1, first));
+      const near = a.clone().addScaledVector(step, f);
+      if (f > 0 && f < 1 && near.distanceTo(ears) < PASSING.near && length / dt > SOUND_SPEED && ears.distanceTo(w.fromArray(thing.shot.from)) > PASSING.from) {
+        thing.passed = true;
+        bulletEars()?.passes(heardAt(near));
+      }
+    }
     const before = thing.t;
     thing.t += dt;
     if (done) {
       // Where along this step it stopped: its trail ends there, and not a step further on.
       thing.landedAt = before + dt * Math.min(1, first);
+      // A bullet is over with it: what is left to see of its streak is seen from there.
+      if (thing.shot.slows) thing.t = thing.landedAt;
       return done();
     }
     thing.object.position.copy(b);
-    const going = new THREE.Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+    const going = goingAt(thing);
     thing.object.lookAt(w.copy(b).add(going));
-    if (thing.t > PLAY_LIMITS.life) gone(thing);
+    if (thing.shot.slows ? thing.t > BULLET_LIMITS.life || b.distanceTo(w.fromArray(thing.shot.from)) > BULLET_LIMITS.way : thing.t > PLAY_LIMITS.life) gone(thing);
   };
 
   // ---------------------------------------------------------------- this visitor's own item
@@ -1048,6 +1179,110 @@ export function createPlay(o: PlayOptions): Play {
     if (muzzle) from = muzzle;
     return { from, dir: wayTo(from, to, lift, spread) };
   };
+  /**
+   * A bullet's: where it leaves from and which way. Along the sight, and with a headset along the thing itself as it is
+   * held, it is sent `lift` above that line, so that it is on it again some way off (at 50 m, for the rifle). Aimed by
+   * the ring or a tap, it goes to what is there: the ring is beside the barrel, not over it.
+   */
+  const bulletAim = (bullet: ItemBullet, spread = bullet.spread): { from: THREE.Vector3; dir: THREE.Vector3 } => {
+    const tapped = pointed && wall() < pointed.until ? pointed.to : null;
+    const hand = o.aim?.();
+    const q = o.camera.getWorldQuaternion(new THREE.Quaternion());
+    const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
+    const muzzle = muzzleNow();
+    let from = muzzle ?? hand?.from.clone() ?? eyeNow.clone().add(new THREE.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
+    // A barrel put through a wall doesn't shoot what is behind it: from the shoulder to the muzzle first.
+    if (muzzle && model && item && !o.deferred) {
+      const inHand = model.worldToLocal(muzzle.clone());
+      const butt = model.localToWorld(new THREE.Vector3(inHand.x, inHand.y, item.size[2] / 2));
+      const wallAt = firstOn(butt, muzzle);
+      if (wallAt?.hit) from = wallAt.at.addScaledVector(muzzle.clone().sub(butt).normalize(), -0.02);
+    }
+    const ahead = (turn: THREE.Quaternion) => new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
+    if (hand || o.sighting?.()) {
+      const along = !hand ? ahead(q) : muzzle && model ? ahead(model.getWorldQuaternion(new THREE.Quaternion())) : hand.to.clone().sub(hand.from).normalize();
+      return { from, dir: wayTo(from, from.clone().add(along), bullet.lift, spread) };
+    }
+    const looks = tapped ? tapped.clone().sub(eyeNow).normalize() : ahead(q);
+    const to = tapped ?? firstOn(eyeNow, eyeNow.clone().addScaledVector(looks, 300))?.at ?? eyeNow.clone().addScaledVector(looks, 300);
+    // Something right before their eyes, nearer than the muzzle: straight on.
+    if (to.clone().sub(from).dot(looks) < 0.25) to.copy(from).add(looks);
+    // Sighted in at 50 m: nearer, it strikes where the ring is; farther, it falls away as it would.
+    const far = Math.min(50, Math.max(0.1, from.distanceTo(to)));
+    return { from, dir: wayTo(from, to, liftFor(bullet, far), spread) };
+  };
+  /** How far above something so far off a bullet is sent, in radians, to have fallen to it as it gets there. */
+  // ---------------------------------------------------------------- the lasers of what is held
+  const lasersSeen = new Map<string, { seen: LaserSeen; far: number; lands: boolean; at: number }>();
+  const bulletOf = (thing: Item | null | undefined): ItemBullet | null => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
+  /** What a laser's line meets: the way a bullet of the same thing would go now, with nothing thrown off, or straight on. */
+  const laserMeets = (one: HeldLamp): { to: THREE.Vector3; lands: boolean } => {
+    const thing = one.own ? item : (bodies.get(one.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === one.who)?.holding ?? ""));
+    const bullet = bulletOf(thing);
+    if (!bullet) {
+      const end = one.at.clone().addScaledVector(one.way, LASER.far);
+      const met = firstOn(one.at.clone(), end);
+      return { to: met?.at ?? end, lands: !!met };
+    }
+    // Someone else's goes the way what is drawn of it points.
+    const from0 = one.own ? null : (muzzleOn(thing!, one.model) ?? one.at.clone());
+    const { from, dir } = from0 ? { from: from0, dir: wayTo(from0, from0.clone().add(one.way), bullet.lift, 0) } : bulletAim(bullet, 0);
+    const shot: Shot = { id: 0, name: "", from: from.toArray(), velocity: dir.multiplyScalar(bullet.speed).toArray(), stick: 0, slows: bullet.slows } as Shot;
+    // Along its fall, in pieces: nearly straight for the first of them, where nearly all of them end.
+    let a = from;
+    for (const far of [60, 130, 210, LASER.far]) {
+      const b = new THREE.Vector3().fromArray(shotAt(shot, bulletTakes(bullet.speed, bullet.slows, far)));
+      const met = firstOn(a, b);
+      if (met) return { to: met.at, lands: true };
+      a = b;
+    }
+    return { to: a, lands: false };
+  };
+  let lasersTurn = 0;
+  let lasersTake = 0;
+  const drawLasers = (): void => {
+    // In a world drawn by another engine nothing here knows what a line meets: only the lens glows there.
+    if (!o.lamps || o.deferred) return;
+    const on = o.lamps.lasers.filter((x) => x.on && (x.own || !muted(x.who)));
+    const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
+    const near = on.length <= LASER.most ? on : [...on].sort((a, b) => Number(b.own) - Number(a.own) || a.at.distanceTo(eyeNow) - b.at.distanceTo(eyeNow)).slice(0, LASER.most);
+    for (const [who, one] of lasersSeen)
+      if (!near.some((x) => x.who === who)) {
+        one.seen.dispose();
+        lasersSeen.delete(who);
+      }
+    lasersTurn++;
+    const from = performance.now();
+    near.forEach((x, i) => {
+      let one = lasersSeen.get(x.who);
+      if (!one) lasersSeen.set(x.who, (one = { seen: createLaserSeen(o.scene), far: 0, lands: false, at: -1 }));
+      // This visitor's own is looked for in every picture; the others' by turns, and kept as far off in between.
+      const looks = x.own || one.at < 0 || (lasersTurn + i) % 3 === 0;
+      const to = new THREE.Vector3();
+      if (looks) {
+        const met = laserMeets(x);
+        to.copy(met.to);
+        Object.assign(one, { far: met.to.distanceTo(x.at), lands: met.lands, at: clock });
+      } else to.copy(x.at).addScaledVector(x.way, one.far);
+      one.seen.draw(x.at, to, one.lands, o.camera, isPresenting(), o.scene);
+    });
+    if (near.length) lasersTake += (performance.now() - from - lasersTake) * 0.05;
+  };
+  const liftFor = (bullet: ItemBullet, far: number): number => {
+    const t = bulletTakes(bullet.speed, bullet.slows, far);
+    return t < BULLET_LIMITS.life ? bulletAt(bullet.speed, bullet.slows, t).fall / far : bullet.lift;
+  };
+  /**
+   * The next thing's number. A bullet's says whether it glows, the same for everyone: every fourth of a magazine, and its
+   * last three, have one that four goes into.
+   */
+  const numberFor = (send: ItemSend, load: { left: number } | null | undefined, count: number): number => {
+    if (send.bullet && load) {
+      const glows = load.left <= 3 || (count - load.left) % 4 === 3;
+      while ((nextId % 4 === 0) !== glows) nextId++;
+    }
+    return nextId++;
+  };
   /** The way from `from` to `to`, sent `lift` above it and thrown off a little at random by up to `spread`. */
   const wayTo = (from: THREE.Vector3, to: THREE.Vector3, lift: number, spread: number): THREE.Vector3 => {
     const dir = to.clone().sub(from).normalize();
@@ -1118,12 +1353,15 @@ export function createPlay(o: PlayOptions): Play {
       return;
     }
     // How it flies: as its note says, where it says; what the script asked fills in the rest.
-    const { from, dir } = aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
-    const shot: Shot = { id: nextId++, name: ask.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(sends.speed ?? ask.speed).toArray() as Shot["velocity"], stick: sends.stick ?? ask.stick };
+    const bullet = sends.bullet;
+    const { from, dir } = bullet ? bulletAim(bullet) : aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
+    if (bullet) pointed = null;
+    const shot: Shot = { id: numberFor(sends, heldLoad, r?.count ?? 0), name: ask.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(bullet?.speed ?? sends.speed ?? ask.speed).toArray() as Shot["velocity"], stick: sends.stick ?? ask.stick, ...(bullet ? { slows: bullet.slows } : {}) };
     const said = buildShot(shot);
-    const read = said ? parseShot(said) : null;
+    const read = said ? parseShot(said, BULLET_LIMITS.speed) : null;
     if (!said || !read) return;
     sent++;
+    if (bullet) kickedAt = clock;
     // Flown here from the same words everyone else gets, so everyone sees the same flight.
     void launch(o.me() ?? "", item, read);
     if (o.me()) o.tell(said);
@@ -1255,6 +1493,24 @@ export function createPlay(o: PlayOptions): Play {
       return { id: body.id, body, feet: new THREE.Vector3(eyes.x, eyes.y - eye, eyes.z), height: eye + 0.12 };
     }));
 
+  /**
+   * The view climbs a little with a bullet's shot, and is back within a moment: only on a flat screen, and only for one
+   * who hasn't asked for stillness. In a headset the view is never moved; there the thing in hand kicks, by its own
+   * movement. It is put on for the one picture and taken off right after it, so nothing that steers the view ever sees it.
+   */
+  let kickedAt = -1e9;
+  const kick = (): void => {
+    const k = (clock - kickedAt) / BULLET_KICK.seconds;
+    if (k < 0 || k >= 1 || isPresenting() || o.deferred || !(o.theme?.().motion ?? true) || typeof queueMicrotask === "undefined") return;
+    const was = o.camera.rotation.x;
+    const kicked = was + BULLET_KICK.climbs * (k < 0.2 ? k / 0.2 : ((1 - k) / 0.8) ** 2);
+    o.camera.rotation.x = kicked;
+    queueMicrotask(() => {
+      const now = o.camera.rotation.x;
+      o.camera.rotation.x = now === kicked ? was : now - (kicked - was);
+    });
+  };
+
   const refreshOwn = (): void => {
     // The ring that says where a thing will go: only while something that sends things out is in hand.
     cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
@@ -1296,6 +1552,7 @@ export function createPlay(o: PlayOptions): Play {
       // What it sends out and what it sounds like are fetched now, so the first one isn't late.
       for (const s of next.sends) void o.items.sent(next, s.name);
       for (const name of Object.keys(next.sounds)) void soundOf(next, name);
+      readyBullets(next);
       moment("held");
       if (next.rounds.length) paintWords();
       if (!next.script || !o.scripts || !scriptAllowed(next.script.sha256)) return;
@@ -1419,7 +1676,8 @@ export function createPlay(o: PlayOptions): Play {
       // An item this world refuses does nothing here: what it sends out isn't taken, and nothing of it is played.
       if (!itemAllowed({ items: o.rule(), ...o.itemLists?.() }, person.holding)) return;
       const did = parseDid(said);
-      const shot = did ? null : parseShot(said);
+      // How fast it may be is its item's to say, which may not be read yet: `launch` holds it to that.
+      const shot = did ? null : parseShot(said, BULLET_LIMITS.speed);
       if (!did && !shot) return;
       if (shot) {
         // No more of them than anyone may send, and each only once.
@@ -1585,6 +1843,11 @@ export function createPlay(o: PlayOptions): Play {
           if (thing.until <= 0) gone(thing);
         }
       }
+      strikes?.update(dt);
+      kick();
+      // Where the lamps are with the kick in them, as they are drawn.
+      if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
+      drawLasers();
     },
     snapshot() {
       const clips = clipsSaid;
@@ -1613,6 +1876,7 @@ export function createPlay(o: PlayOptions): Play {
           };
         }),
         trails: things.flatMap((t) => {
+          if (t.streak?.mesh.visible) return [{ key: `${t.by}:${t.shot.id}`, color: "#ffb27a", width: t.streak.width, points: t.streak.points() }];
           const mesh = t.trail;
           if (!mesh || !mesh.visible) return [];
           // The streak is kept as two edges: its middle is between them, and how bright it is there is its colour's share.
@@ -1674,6 +1938,10 @@ export function createPlay(o: PlayOptions): Play {
         supply: Object.fromEntries([...supplies].map(([name, c]) => [name, { ...c }])),
         bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
         hits: { ...hitsSeen },
+        strikes: strikes ? { ...strikes.info } : null,
+        lasers: [...lasersSeen].map(([who, one]) => ({ who, lands: one.lands, at: one.seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: one.seen.dot.scale.x * 2 })),
+        lasersTake: Math.round(lasersTake * 1000) / 1000,
+        heard: bulletHeard ? [...bulletHeard.said] : [],
       };
     },
     on(_event, fn) {
@@ -1695,16 +1963,21 @@ export function createPlay(o: PlayOptions): Play {
       stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
       paintWords();
     },
+    clicked(what) {
+      if (active()) bulletEars()?.clicks(what);
+    },
     sentBy(pubkey) {
       return sentCount.get(pubkey) ?? 0;
     },
     bodyHolds(body, holding) {
       bodiesShaped = null;
+      o.lamps?.hold(body.id, holding ? body.held : null);
       if (!holding) return void bodies.delete(body.id);
       const r = holding.rounds[0];
       const e = { body, item: holding, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
       bodies.set(body.id, e);
       for (const s of holding.sends) void o.items.sent(holding, s.name);
+      readyBullets(holding);
       bodyMoment(e, "held");
     },
     sendFor(id, { at, name }) {
@@ -1731,9 +2004,10 @@ export function createPlay(o: PlayOptions): Play {
       // From the muzzle on what it holds, by the item's note: through the same words as any thing sent, so it flies as
       // every other does. Said to nobody: each page runs the world's bodies itself.
       const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
-      const dir = wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
-      const said = buildShot({ id: nextId++, name: send.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(send.speed ?? 12).toArray() as Shot["velocity"], stick: send.stick ?? 3 });
-      const read = said ? parseShot(said) : null;
+      const bullet = send.bullet;
+      const dir = bullet ? wayTo(from, at, liftFor(bullet, Math.max(0.1, from.distanceTo(at))), bullet.spread) : wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
+      const said = buildShot({ id: numberFor(send, load, r?.count ?? 0), name: send.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(bullet?.speed ?? send.speed ?? 12).toArray() as Shot["velocity"], stick: send.stick ?? 3, ...(bullet ? { slows: bullet.slows } : {}) });
+      const read = said ? parseShot(said, BULLET_LIMITS.speed) : null;
       if (!read) return false;
       void launch(id, e.item, read);
       countSent(id);
@@ -1751,6 +2025,9 @@ export function createPlay(o: PlayOptions): Play {
       box?.stop();
       for (const thing of [...things]) gone(thing);
       for (const b of bars.values()) b.sprite.removeFromParent();
+      strikes?.dispose();
+      for (const one of lasersSeen.values()) one.seen.dispose();
+      lasersSeen.clear();
       hud.removeFromParent();
     },
   };

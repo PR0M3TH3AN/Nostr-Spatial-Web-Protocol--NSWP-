@@ -47,8 +47,8 @@ describe("the rifle's file", () => {
     if (!read.ok) return;
     expect(file.length).toBeLessThan(MODEL_BUDGET.bytes / 4);
     expect(read.count.triangles).toBeLessThanOrEqual(8000);
-    expect(read.count.meshes).toBeLessThanOrEqual(18);
-    expect(read.count.materials).toBeLessThanOrEqual(5);
+    expect(read.count.meshes).toBeLessThanOrEqual(21);
+    expect(read.count.materials).toBeLessThanOrEqual(7);
     expect(read.count.texture).toBe(0);
   });
 
@@ -76,13 +76,32 @@ describe("the rifle's file", () => {
 
   it("has each thing that moves as a part of its own, by name, and every corner facing one way or another", () => {
     expect(json.nodes.map((n) => n.name)).toEqual(PART_NAMES);
-    for (const name of ["gun", "bolt", "handle", "trigger", "magazine", "follower", "rounds16", "rounds8", "rounds4", "rounds2", "rounds1", "flash", "casing"]) expect(PART_NAMES).toContain(name);
+    for (const name of ["gun", "bolt", "handle", "trigger", "magazine", "follower", "rounds16", "rounds8", "rounds4", "rounds2", "rounds1", "flashlight", "flashlight-lit", "laser", "laser-lit", "flash", "casing"]) expect(PART_NAMES).toContain(name);
     for (const mesh of json.meshes)
       for (const p of mesh.primitives) {
         const n = numbers(p.attributes.NORMAL!);
         for (let i = 0; i < n.length; i += 3) expect(Math.abs(Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) - 1)).toBeLessThan(0.01);
         expect(Math.max(...numbers(p.indices))).toBe(json.accessors[p.attributes.POSITION!]!.count - 1);
       }
+  });
+
+  it("has its lamp on the left of the front and its laser on the right, each turned about the middle of its lens, dark until it is on", () => {
+    const [lamp, laser] = ["flashlight", "laser"].map((name) => json.nodes.find((n) => n.name === name)!);
+    const muzzle = json.nodes.find((n) => n.name === "flash")!.translation;
+    expect(lamp!.translation[0]!).toBeLessThan(-0.03);
+    expect(laser!.translation[0]!).toBeGreaterThan(0.03);
+    for (const [name, one] of [["flashlight", lamp!], ["laser", laser!]] as const) {
+      const lit = json.nodes.find((n) => n.name === `${name}-lit`)!;
+      expect(lit.translation).toEqual(one.translation);
+      expect(lit.scale![0]).toBeLessThan(0.01);
+      expect(one.scale).toBeUndefined();
+      // Behind the muzzle, and nothing of it far before its lens.
+      expect(one.translation[2]!).toBeGreaterThan(muzzle[2]! + 0.15);
+      const z = numbers(json.meshes[one.mesh]!.primitives[0]!.attributes.POSITION!).filter((_, i) => i % 3 === 2);
+      expect(Math.min(...z)).toBeGreaterThan(-0.002);
+      // No clip moves either: they go with the rifle.
+      for (const clip of CLIP_NAMES) expect(ends(clip, name, "translation")).toBeNull();
+    }
   });
 
   it("has a clip for a shot, for a reload as long as the reload, and for each number left, the first eight enough for an older kit", () => {
@@ -163,7 +182,7 @@ describe("the rifle's description", () => {
   it("is one core takes whole, with nothing wrong and nothing to warn of", () => {
     expect(itemProblems(input)).toEqual({ errors: [], warnings: [] });
     expect(read.title).toBe("Rifle");
-    expect(read.sends[0]).toMatchObject({ name: "tracer", lands: "impact", strikes: "hit", tells: "tick", speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail });
+    expect(read.sends[0]).toMatchObject({ name: "tracer", lands: "impact", strikes: "hit", tells: "tick", speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail, bullet: SHOOTS.bullet });
     expect(read.effects).toEqual([{ of: "tracer", state: "health", take: 1 }]);
     expect(read.tints.map((t) => t.slot)).toEqual(["tracer"]);
   });

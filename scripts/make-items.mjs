@@ -451,11 +451,11 @@ for (const d of drafts) console.log(`${ready ? "ready to sign" : "draft"} ${d.d}
 // Its shape, its clips, where it is held and every number of how it shoots are rifle-model.mjs's; its sounds are
 // rifle-sounds.mjs's, kept in sites/items/sounds/rifle. This puts them together into what describes it.
 // It is a draft until its signed note (rifle.event.json) is beside the others; then it is written with them.
-const rifleSounds = Object.fromEntries(["equip", "unequip", "fire", "fire-2", "reload", "dry", "impact", "impact-2", "hit", "tick"].map((name) => [name, keep(readFileSync(join(out, "sounds", "rifle", `${name}.ogg`)), "ogg")]));
+const rifleSounds = Object.fromEntries(["equip", "unequip", "fire", "fire-2", "fire-3", "fire-4", "reload", "dry", "impact", "hit", "tick"].map((name) => [name, keep(readFileSync(join(out, "sounds", "rifle", `${name}.ogg`)), "ogg")]));
 const rifle = {
   d: "rifle",
   title: "Rifle",
-  summary: `A game rifle. ${SHOOTS.count} rounds, one shot for each press, then a reload. Its tracers leave a short streak of light.`,
+  summary: `A game rifle. ${SHOOTS.count} rounds, one shot for each press, then a reload. Every fourth round leaves a streak of light.`,
   model: keep(rifleGlb(), "glb"),
   size: RIFLE_SIZE,
   behaviors: ["holdable"],

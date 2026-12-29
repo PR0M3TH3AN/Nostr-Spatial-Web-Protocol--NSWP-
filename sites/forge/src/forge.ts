@@ -126,6 +126,8 @@ import { groundAhead } from "./voxel/ahead.js";
 import type { MeshAnswer } from "./voxel/worker.js";
 import { StrokeClock } from "./stroke-clock.js";
 import { HandButtons, shortWord, toolWord, type HandNow } from "./hand-buttons.js";
+import { HeldLight } from "./held-light.js";
+import { roomPlace } from "./room-light.js";
 
 type Mode = "off" | Stroke["op"];
 const brushColor = (mode: Mode) => mode === "erode" ? 0x69def1 : mode === "dig" ? 0xff9a3c : 0x8cff6a;
@@ -277,6 +279,9 @@ export class Forge {
     if (ch) this.displays.signals.send(ch, !this.fxSignal(ch), "impact");
   }
   readonly localEye=new THREE.Vector3();
+  /** The place's light on what a visitor holds: asked for here, before anything of an item is drawn. */
+  private readonly heldLight=roomPlace?new HeldLight():undefined;
+  private readonly heldLooks=new THREE.Vector3();
   private actionButtons = 0;
   private holdPointers = new Set<number>();
   private buttons(pressed: number, allowed: boolean) {
@@ -4494,6 +4499,7 @@ export class Forge {
         else if (this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible)
           rooms.render(this.blockout, this.fx, this.viewOnMap ? this.editorEye.target : this.localEye, this.group);
       }
+      this.heldLight?.follow(rooms.place,this.blockout.roomFill,this.localEye,camera.getWorldDirection(this.heldLooks),this.group);
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.before(this);
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps);
       this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);

@@ -164,6 +164,8 @@ export interface PresenceOptions {
   onStruck?: PlayOptions["onStruck"];
   /** Be told of every thing sent that comes to rest, on anything, and where on a person (`Landed`). */
   onLanded?: PlayOptions["onLanded"];
+  /** Which bullets glow as they fly here: every one, every fourth and a magazine's last three (left out), or none. */
+  tracers?: PlayOptions["tracers"];
   /** The world's own colour and whether things may move for the visitor, for what is drawn of how they are. */
   theme?: PlayOptions["theme"];
   /**
@@ -1492,6 +1494,8 @@ export function createPresence(d: PresenceOptions): Presence {
         ...(d.solid ? { solid: d.solid } : {}),
         ...(d.onStruck ? { onStruck: d.onStruck } : {}),
         ...(d.onLanded ? { onLanded: d.onLanded } : {}),
+        ...(d.tracers ? { tracers: d.tracers } : {}),
+        lamps,
         onChange: () => changed(),
       })
     : null;
@@ -2595,8 +2599,12 @@ export function createPresence(d: PresenceOptions): Presence {
     lamps,
     setLit(lit) {
       if (!mine) return;
+      const was = lamps.lit("");
       lamps.set("", lit);
-      wasLit.set(mine, lamps.lit(""));
+      const is = lamps.lit("");
+      if (is.lamp !== was.lamp) play?.clicked("switch");
+      if (is.laser !== was.laser) play?.clicked("laser");
+      wasLit.set(mine, is);
       sayLit();
       changed();
     },

@@ -423,6 +423,8 @@ export class Atmosphere {
     const layer=this.skyPreview?.uniforms;
     const climate=this.climate;
     const rainy=climate?.kind==="Rain" && !!climate.amount;
+    // How much of a laser's beam shows in what falls or blows here (packages/sdk/src/laser.ts).
+    this.scene.userData.nswpBeams=climate && climate.kind!=="Fog" ? Math.min(1,climate.amount/100) : 0;
     const wetFog=climate && !rainy && climate.kind!=="Fog" && !climate.fog && !layer?.stormLine.value.w ? 0 : fog;
     const u=this.uniforms;
     const airOn=!this.holdAir && !!d && !d.space && !submerged && !!(wetFog || rainy || layer?.valley.value.x || layer?.stormLine.value.w);

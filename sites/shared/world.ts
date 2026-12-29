@@ -27,7 +27,7 @@ import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, war
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
-import { createHeldLamps, createHeldLight, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions } from "nswp-sdk/three";
+import { createHeldLamps, createHeldLight, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions, type Lit } from "nswp-sdk/three";
 
 type V3 = [number, number, number];
 
@@ -281,8 +281,10 @@ export interface WorldKit {
   layItem(place: THREE.Object3D, item: string, opts?: LayItemOptions): LaidItem | null;
   /**
    * The lamps and the lasers on what people here hold (sdk held-lamp.ts): whose each is, whether it is on, and where it
-   * is and which way it points, brought up to date each frame before this world's own `update`. The kit makes their light
-   * (sdk held-light.ts); a world that makes it in its own way says `lampLight: false` and reads them here.
+   * is and which way it points, brought up to date each frame before this world's own `update`. The kit makes the lamps'
+   * light (sdk held-light.ts), and a world that makes it in its own way says `lampLight: false` and reads them here. The
+   * lasers' dots and beams are the kit's too (sdk laser.ts). One of this world's own bodies has them by its id:
+   * `kit.lamps.set("guard", { laser: true })`.
    */
   readonly lamps: HeldLamps;
   /**
@@ -410,6 +412,8 @@ export interface WorldConfig {
    * things offered here, and a scene may name a thing in the world as one of them (`kit.offerItem`).
    */
   itemsOffered?: string[];
+  /** Which bullets glow as they fly in this world: `every` one, every `fourth` and a magazine's last three (left out), or `none`. */
+  tracers?: "every" | "fourth" | "none";
   /**
    * This world's own lists of the items it takes (`items_only` and `items_refused` in its world.json, which its
    * announcement says too): each an item's coordinate or a maker's key. An item they refuse isn't drawn on anyone,
@@ -564,6 +568,8 @@ type TestHooks = {
   /** How far the view is tilted by dragging, in degrees: up is positive. */
   tilt?: () => number;
   itemUse?: () => void;
+  /** What is on of the lamp and the laser someone holds ("": this visitor), once turned as said. */
+  lit?: (who?: string, lit?: Partial<Lit>) => Lit;
   /**
    * One of the world's own bodies, as a game's code would stand one (`Play.bodyHolds`): a Docent at a place, facing a
    * way, holding an item by its coordinate; and it firing at a point (`Play.sendFor`). For trials.
@@ -2781,7 +2787,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.seating = () => ({ place: sitting.place && { seat: sitting.place.seat, place: sitting.place.place }, going: !!sitting.going, drop: Math.round(seatDrop * 1000) / 1000 });
   /** Things for sale, to this visitor: made below, once their Bag is. */
   let selling: Selling | null = null;
-  const presence = (presenceNow = createPresence({ lamps: heldLamps, paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
+  const presence = (presenceNow = createPresence({ lamps: heldLamps, ...(cfg.tracers ? { tracers: cfg.tracers } : {}), paid: paidShown, ownPaid: (item: string) => selling?.own(item) ?? null, showsBought, scene, camera, rig, renderer, controllers, arrival: () => ({ places: arrivalPlaces, canStand, moving: stillMoving, jump: (fn) => (input ? input.jump(fn) : fn()) }), seatAt: (x, z) => placesOf(seats.list).find((p) => hypot(p.at[0] - x, p.at[2] - z) <= SEAT_TAKEN_M + 0.1)?.at[1] ?? null, items, itemsRule: activeRule, itemLists, get itemScripts() { return activeRule() !== "none"; }, sounds, theme: () => ({ accent: controls.theme.accent, motion: controls.theme.motion }), labelColor: cfg.palette.text, look: () => arrival.look(), onLookChange: (fn) => arrival.onLook(fn), identity: () => hereAs(), looks: () => cfg.avatar ?? (isLocalHost(location.hostname) ? (window.__nswpTrial?.looks ?? null) : null), onChange: () => (refreshRoom(), itemControls?.refresh()), heldHold: () => trialHold, onLanded: (l) => {
     for (const fn of [...landedFns]) fn(l);
     if(cfg.localImpact && l.on==="world" && l.object && l.how==="flown" && l.by===(meNow()??"") && activeRule()!=="none")
       cfg.localImpact(l.object,new THREE.Vector3(...l.at));
@@ -3061,6 +3067,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.view = () => ({ fov: Math.round(camera.fov * 10) / 10, sighting: presence.sighting });
   hooks.play = () => presence.play?.info() ?? null;
   hooks.itemUse = () => presence.play?.use();
+  hooks.lit = (who = "", lit) => {
+    if (lit) who ? heldLamps.set(who, lit) : presence.setLit(lit);
+    return heldLamps.lit(who);
+  };
   // A world's own code giving what a visitor carries (`play.supply`, `play.refill`): for a trial, as a game would.
   hooks.moving = () => controls.moving();
   // A headset's throw, for a trial: how the last thing let go was thrown, and a small box to throw.

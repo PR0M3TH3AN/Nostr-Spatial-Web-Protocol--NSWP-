@@ -11,14 +11,14 @@ export function watch({ limits, refuse }) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined;
     const text = Object.fromEntries((parts.get(p) ?? []).map(([k, a]) => [k, sources.get(a) ?? ""]));
     const body = Object.fromEntries(["v", "f"].map(k => [k, (text[k] ?? "").replace(/\/\/.*$/gm, "").replace(/uniform [^;{]*;/g, " ")]));
-    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], size: (text.f ?? "").length };
+    const r = { name: /#define SHADER_NAME (.*)/.exec(text.f ?? "")?.[1] ?? "", v: 0, f: 0, t: 0, most: [], pictures: [], size: (text.f ?? "").length };
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS), block = n ? gl.getActiveUniforms(p, [...Array(n).keys()], gl.UNIFORM_BLOCK_INDEX) : [];
     for (let i = 0; i < n; i++) {
       // What lies in a uniform block has room of its own.
       if (block[i] >= 0) continue;
       const a = gl.getActiveUniform(p, i), base = a.name.split(/[[.]/)[0], word = new RegExp("\\b" + base + "\\b");
       const takes = plain.has(a.type) ? a.size : (rows[a.type] ?? 0) * a.size;
-      if (!takes) { r.t += a.size; continue; }
+      if (!takes) { r.t += a.size; r.pictures.push(a.name); continue; }
       for (const k of ["v", "f"]) if (word.test(body[k])) { r[k] += takes; if (k === "f" && a.size > 3) r.most.push([base, takes]); }
     }
     r.most.sort((x, y) => y[1] - x[1]);

@@ -126,7 +126,7 @@ describe("the Bag and a tried item", () => {
   const tab = async (me: string | null, host = "192.168.68.84") => {
     const actions = new Map<string, UiAction>();
     const said: string[] = [];
-    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t) } as unknown as Controls;
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), addSection: () => {}, say: (t: string) => void said.push(t), signal: () => {} } as unknown as Controls;
     const added: string[] = [];
     const bag = { items: () => [], looking: () => null, load: async () => [], canChange: () => true, canAdd: () => true, add: async (item: string) => (added.push(item), { ok: true, said: "Put in your bag." }), remove: async () => ({ ok: true, said: "" }), start: async () => ({ ok: true, said: "" }), tints: () => ({}), setTints: () => {}, onChange: () => () => {} } as unknown as Bag;
     const items = createItemStore({ trying: [mug], host: () => host, keep: null, query: (async () => ({ events: [], eose: [] })) as never });

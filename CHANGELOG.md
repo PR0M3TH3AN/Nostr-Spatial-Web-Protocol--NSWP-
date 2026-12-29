@@ -9,7 +9,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). No world offers it until its note is signed and `items_offered` names it.
 - **A held thing may have a lamp and a laser.** They are parts of its model named `flashlight` and `laser` (NSWP-17, "A lamp and a laser"). At a desk F and T
   turn them, and E uses things while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
-  front grip does. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light.
+  front grip does. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light. The kit
+  draws the laser (`packages/sdk/src/laser.ts`): a red dot where the thing's bullet would strike, and a beam that shows in fog. For rain or dust, say how
+  much of it shows with `scene.userData.nswpBeams`, 0 to 1. The rifle has both.
 - **A flashlight on a held thing lights the world, with moving shadows** (`packages/sdk/src/held-light.ts`, `createHeldLight`). Everything in its cone throws a
   shadow: walls, furniture, hands, other visitors, items. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
   somebody takes a thing with a lamp, so turning it on doesn't stop the picture, and off it costs nothing. A world on the shared page has it with nothing to do;
@@ -19,6 +21,16 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   draws the item where your scene says; a press on it, or a hand that takes it in a headset, holds it, and its place is empty until it is put away. At a desk
   with the mouse taken, that is a click or F with the middle dot on it, from within 2 m. Only
   what `items_offered` lists; for anything else it returns `null` and your scene stays as it was. Nothing to do for a world that doesn't use it.
+- **An item may send out a bullet** (NSWP-17, "A bullet"; core `bulletAt`, `shotAt`, `flownAs`; `packages/sdk/src/bullets.ts`). One word in its `sends`,
+  `bullet=<speed>,<slows>,<lift>,<spread>`: up to 1,000 m/s, slowed by the air, and falling as a real one does. Nothing is flown through, however slowly a page
+  draws. One sees a streak on every fourth round, a mark, and dust or sparks by what was struck: say what a mesh is with `mesh.userData.nswpMadeOf`
+  (`concrete`, `metal`, `wood`, `ground`, `water`, `glass`), or leave it to the kit. `tracers` in your world's settings shows the streak on every round, or on
+  none. The kit makes its sounds: what it strikes, the crack as it goes past, the case, and the shot from far off, late and dull. Darts, balls and every other item fly as before, to the byte. An older kit flies such an item at 40 m/s.
+- **What people hold takes the light of the place: `itemLight()`** (`packages/sdk/src/item-light.ts`). For a world whose rooms are lit by its own programs,
+  where a held thing was nearly black. Ask for it once as the world starts, and each frame write in six colors, one for each way the light comes from, and
+  the strongest lamp. Every item drawn there takes them, for a few numbers a frame. Nothing to do for a world lit by three's own lights.
+- **One short line after picking a thing up** (`item-controls.ts`, `bagging.ts`). It says how to use it, and goes after three seconds or at the first press.
+  Before, up to three long ones stood over what you had just picked up. What went wrong is still said.
 - **An item's model may have forty clips** (`packages/core/src/glb.ts`, `MODEL_CLIPS`; NSWP-17). It was eight, too few to show each round of a full magazine.
   Hats still keep eight. An older kit plays the first eight, so put `fire`, `reload` and the poses that matter most first.
 

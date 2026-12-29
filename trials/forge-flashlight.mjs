@@ -138,7 +138,7 @@ async function run(name, browser) {
     await page.waitForFunction(() => { let n = 0; window.__forge.theForge().kit.scene.traverseVisible((o) => { if (o.name === "forge-flashlight") n++; }); return n === 3; }, undefined, { timeout: 40_000 });
     await page.waitForTimeout(400); await shot("three-lamps");
     const list = await page.evaluate(() => window.__limits()), most = (k) => Math.max(0, ...list.map((r) => r[k])), over = list.filter((r) => r.over.length);
-    check(!over.length, `${name}: ${list.length} programs fit a Quest 3S (most: ${most("f")} of 224, ${most("v")} of 256, ${most("t")} of 16 pictures)${over.slice(0, 4).map((r) => `\n       ${r.over.join(" ")} ${r.f} ${r.v} ${r.t} ${r.name}`).join("")}`);
+    check(!over.length, `${name}: ${list.length} programs fit a Quest 3S (most: ${most("f")} of 224, ${most("v")} of 256, ${most("t")} of 16 pictures)${over.slice(0, 4).map((r) => `\n       ${r.over.join(" ")} ${r.f} ${r.v} ${r.t} ${r.name} ${r.t > 16 ? r.pictures.join(" ") : r.most.slice(0, 6).map((x) => x.join(" ")).join(", ")}`).join("")}`);
     check(!shaders.length, `${name}: no shader was turned down${shaders.length ? ": " + shaders[0] : ""}`);
   } catch (e) { check(false, `${name}: ${String(e.message).split("\n")[0]}`); for (const s of shaders.slice(0, 2)) console.log("       " + s); }
   await ctx.close();

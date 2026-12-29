@@ -29,7 +29,16 @@ export const SHOOTS = {
   perMinute: 700,
   count: 30,
   reload: 2.2,
-  /** Metres a second: the most anything may be sent at. */
+  /**
+   * As a bullet (protocol/17-items.md, "A bullet"): metres a second as it leaves; how much the air slows it; how far above
+   * the sight's line it is sent, in radians, so that it is on that line at 50 m, the barrel being 6.5 cm under it; and how
+   * far off its aim it may go, 3 cm at 100 m.
+   */
+  bullet: { speed: 920, slows: 0.03544, lift: 0.0016, spread: 0.0003 },
+  /**
+   * The numbers from here to `trail` are what an older kit flies it by, which knows nothing of bullets.
+   * Metres a second: the most anything but a bullet may be sent at.
+   */
   speed: 40,
   /** How far off its aim a shot may go, in radians either way. */
   spread: 0.004,
@@ -71,6 +80,9 @@ export const MATERIALS = {
   matte: { metal: 0, rough: 0.66 },
   "tint:tracer": { metal: 0, rough: 0.6, color: hex(TINTS.tracer), emit: hex(TINTS.tracer) },
   flash: { metal: 0, rough: 1, color: hex("#ffcf7a"), emit: hex("#ffd98f") },
+  // The lenses of the lamp and of the laser as they are when on: too bright to have a shade.
+  lamp: { metal: 0, rough: 1, color: hex("#eef5ff"), emit: hex("#f4f9ff") },
+  laser: { metal: 0, rough: 1, color: hex("#ff2a1c"), emit: hex("#ff3626") },
   // The glass of the sight: almost nothing, so that what is aimed at is seen through it.
   lens: { metal: 0, rough: 0.08, color: hex("#a9d6d2"), alpha: 0.09 },
 };
@@ -94,6 +106,9 @@ const FOLLOWER = finish("matte", "#a8552b", "#c0703f");
 const MARK = finish("tint:tracer", "#ffffff");
 const FLASH = finish("flash", "#ffffff");
 const LENS = finish("lens", "#ffffff");
+const RUBY = finish("steel", "#4a1210");
+const LAMP_LIT = finish("lamp", "#ffffff");
+const LASER_LIT = finish("laser", "#ffffff");
 
 // ---------------------------------------------------------------- shapes, in millimetres, as [u, v, x]
 /** One triangle, its corners turned so that it faces the way they say they do. `worn`: 0 the finish, 1 its edge. */
@@ -203,6 +218,11 @@ function solid(f, outline, from, to, { bevel = 1.2, steps = 1, plane = SIDE, end
 }
 /** A thing on the right side and the same on the left, between `near` and `far` from the middle. */
 const both = (f, outline, near, far, o) => [...solid(f, outline, near, far, o), ...solid(f, outline, -far, -near, o)];
+/** The same where nothing is seen of their inner side: no rounding and no face there. */
+const bothOutside = (f, outline, near, far, bevel) => [
+  ...solid(f, outline, near, far, { bevel: [0, bevel], ends: [false, true] }),
+  ...solid(f, outline, -far, -near, { bevel: [bevel, 0], ends: [true, false] }),
+];
 const rect = (a0, b0, a1, b1) => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
 /** One flat face, seen from one side only: a dark hollow, a pane. */
 const patch = (f, outline, d, side, plane = SIDE) => {
@@ -314,7 +334,7 @@ const SIGHT = 257;
 const barrel = [
   ...turned(IRON_DARK, [[300, 9], [450, 8.2]], ALONG(BORE), { sides: 12 }),
   // The brake: a sleeve with three cuts round it, and a bore one can look into.
-  ...turned(IRON, [[446, 8], [448, 11.4], [456, 12.6], [458, 12.6], [458, 9.2], [463, 9.2], [463, 12.6], [469, 12.6], [469, 9.2], [474, 9.2], [474, 12.6], [480, 12.6], [480, 9.2], [485, 9.2], [485, 12.6], [494, 12.6], [496, 11], [496, 6]], ALONG(BORE), { sides: 12 }),
+  ...turned(IRON, [[446, 8], [448, 11.4], [456, 12.6], [458, 12.6], [458, 9.2], [463, 9.2], [463, 12.6], [469, 12.6], [469, 9.2], [474, 9.2], [474, 12.6], [480, 12.6], [480, 9.2], [485, 9.2], [485, 12.6], [494, 12.6], [496, 11], [496, 6]], ALONG(BORE), { sides: 11 }),
   ...turned(HOLLOW, [[496, 6], [484, 5.2], [484, 0]], ALONG(BORE), { sides: 12 }),
   // The block over the barrel, and the front sight on it: a post between two ears, with a mark on its tip.
   ...solid(IRON, rounded([[-12, BORE - 14], [12, BORE - 14], [12, BORE + 16], [8, BORE + 25], [-8, BORE + 25], [-12, BORE + 16]], 3, 1), 312, 342, { bevel: 1.6, plane: FRONT }),
@@ -330,15 +350,36 @@ const handguard = [
   ...turned(SHIELD, [[8, 16.5], [306, 16.5]], ALONG(BORE), { sides: 12, turn: 15 }),
   ...solid(PAINT, rounded([[-21.5, 203], [21.5, 203], [21.5, 211], [14, 219.5], [-14, 219.5], [-21.5, 211]], [0.8, 0.8, 3, 3, 3, 3], 1), 14, 305, { bevel: 1.6, plane: FRONT }),
   ...solid(PAINT, rounded([[21.5, 181], [-21.5, 181], [-21.5, 173], [-13, 163.5], [13, 163.5], [21.5, 173]], [0.8, 0.8, 4, 4, 4, 4], 1), 14, 305, { bevel: 1.6, plane: FRONT }),
-  ...RIBS.flatMap((u) => both(PAINT, [[u, 180], [u + 10, 180], [u + 24, 204], [u + 14, 204]], 16.8, 21, { bevel: 0.9 })),
-  ...both(PAINT, [[14.5, 180], [22, 180], [36, 204], [14.5, 204]], 16.8, 21, { bevel: 0.9 }),
-  ...both(PAINT, [[286, 180], [304.5, 180], [304.5, 204], [300, 204]], 16.8, 21, { bevel: 0.9 }),
+  ...RIBS.flatMap((u) => bothOutside(PAINT, [[u, 180], [u + 10, 180], [u + 24, 204], [u + 14, 204]], 16.8, 21, 0.9)),
+  ...bothOutside(PAINT, [[14.5, 180], [22, 180], [36, 204], [14.5, 204]], 16.8, 21, 0.9),
+  ...bothOutside(PAINT, [[286, 180], [304.5, 180], [304.5, 204], [300, 204]], 16.8, 21, 0.9),
   // A ring at each end: the nut against the receiver, and the cap round the barrel.
-  ...turned(IRON, [[-1, 18], [-1, 24], [1, 25.6], [11, 25.6], [13, 24], [15, 24], [15, 17]], ALONG(BORE), { sides: 16 }),
+  ...turned(IRON, [[-1, 18], [-1, 24], [1, 25.6], [11, 25.6], [13, 24], [15, 24], [15, 17]], ALONG(BORE), { sides: 14 }),
   ...turned(IRON_DARK, [[303, 16], [304, 19.5], [308, 19.5], [310, 17.5], [310, 8]], ALONG(BORE), { sides: 14 }),
   // A pad underneath, where the other hand takes it.
   ...solid(POLYMER, rounded(rect(-11, 160, 11, 165), 1.5, 1), 86, 206, { bevel: 1.5, plane: FRONT }),
 ];
+
+// On the front of the fore-end, a short rail to each side: the lamp is clamped to the left one, the laser to the right.
+// Each is a part of its own, its middle in the middle of its lens, which is how the kit knows where it shines from
+// (packages/sdk/src/held-lamp.ts); beside each its lens as it glows, no size at all until it is on.
+const LAMP_LENS = [318, 192, -39];
+const LASER_LENS = [306, 197, 34];
+const sideRails = bothOutside(IRON_DARK, rect(232, 184, 296, 200), 20.5, 25.5, 0.8);
+const lamp = [
+  // The tail with its cap, the body, and the wider head with a bright bowl one looks into.
+  ...turned(IRON_DARK, [[222, 0], [222, 9], [224, 11], [236, 11], [237, 12.2], [286, 12.2], [294, 15.4], [317, 15.4], [319, 14.4], [319, 12.6]], ALONG(192, -39), { sides: 10 }),
+  ...turned(STEEL, [[319, 12.6], [308, 5], [306, 0]], ALONG(192, -39), { sides: 10 }),
+  ...solid(IRON, rounded(rect(248, 181.5, 272, 202.5), 2, 1), -34, -24.5, { bevel: 1 }),
+];
+const laser = [
+  ...solid(IRON_DARK, rounded(rect(24.5, 183, 43, 206), 3, 1), 240, 304, { bevel: 1.6, plane: FRONT }),
+  ...turned(IRON, [[303, 7.4], [307, 7.4], [307, 5], [305, 5]], ALONG(197, 34), { sides: 10 }),
+  ...turned(RUBY, [[305, 5], [305, 0]], ALONG(197, 34), { sides: 10 }),
+  ...solid(IRON, rounded(rect(254, 187, 268, 201), 2, 1), 42.6, 44, { bevel: 0.6 }),
+];
+const lampLit = turned(LAMP_LIT, [[317.4, 12], [318, 0]], ALONG(192, -39), { sides: 10 });
+const laserLit = turned(LASER_LIT, [[305.6, 4.8], [306.2, 0]], ALONG(197, 34), { sides: 8 });
 
 // The rail along the top, and its teeth: none under the sight, where they would never be seen.
 const TOOTH = [[-7.5, 223.5], [7.5, 223.5], [10.4, 226.4], [7.6, 229.6], [-7.6, 229.6], [-10.4, 226.4]];
@@ -367,7 +408,7 @@ const receiver = [
   ...solid(IRON, rounded(rect(-80.5, 107, 4, 115), 2.5, 1), -20.4, 20.4, { bevel: 1.8 }),
   ...patch(HOLLOW, rounded(rect(-71, -13.5, -4, 13.5), 2, 1), 106.8, -1, TOP),
   // Its pins, on both sides; on the left the selector and the catch for the bolt; on the right the magazine's button.
-  ...[[-10, 164, 3.4], [-104, 152, 2.6], [-128, 157, 2.6], [-176, 163, 3.4]].flatMap(([u, v, r]) => turned(IRON, [[-17, 0], [-17, r - 0.6], [-16.4, r], [16.4, r], [17, r - 0.6], [17, 0]], ACROSS(u, v), { sides: 10 })),
+  ...[[-10, 164, 3.4], [-104, 152, 2.6], [-128, 157, 2.6], [-176, 163, 3.4]].flatMap(([u, v, r]) => [-1, 1].flatMap((side) => turned(IRON, [[side * 17, 0], [side * 17, r - 0.6], [side * 16.4, r], [side * 14.8, r]].sort((a, b) => a[0] - b[0] || side * (b[1] - a[1])), ACROSS(u, v), { sides: 8 }))),
   ...turned(IRON, [[-18.2, 0], [-18.2, 5.6], [-17.4, 6.4], [-15, 6.4]], ACROSS(-146, 153), { sides: 10 }),
   ...solid(IRON, rounded([[-146, 148.8], [-120, 151], [-120, 156], [-146, 157.2]], 1.5, 1), -20, -17.2, { bevel: 0.8 }),
   ...solid(IRON, rounded([[-92, 146], [-82, 146], [-84, 171], [-91, 176], [-95, 170]], 2, 1), -18.4, -14.5, { bevel: 0.9 }),
@@ -416,7 +457,7 @@ const stock = [
   ...turned(IRON_DARK, [[-240, 14], [-198, 14]], ALONG(190), { sides: 12 }),
   ...turned(IRON, [[-208, 14], [-208, 17], [-207, 18], [-201, 18], [-200, 17], [-200, 14]], ALONG(190), { sides: 8 }),
   ...solid(PAINT, rounded(STOCK, [2, 2, 20, 14, 4, 3, 3, 4, 8], 2), -15.5, 15.5, { bevel: 5, steps: 2 }),
-  ...solid(RUBBER, rounded([[-386, 101], [-383, 96], [-371.5, 97], [-371.5, 215], [-383, 216], [-386, 211]], [2, 2, 1, 1, 2, 2], 1), -17, 17, { bevel: 3, steps: 2 }),
+  ...solid(RUBBER, rounded([[-386, 101], [-383, 96], [-371.5, 97], [-371.5, 215], [-383, 216], [-386, 211]], [2, 2, 1, 1, 2, 2], 1), -17, 17, { bevel: 3 }),
   ...solid(WOOD, rounded([[-360, 206], [-278, 206], [-272, 213], [-284, 225], [-350, 226], [-364, 214]], [2, 2, 4, 8, 8, 4], 2), -14, 14, { bevel: 5.5, steps: 2 }),
   // Three bands of cloth that tie the wood on.
   ...solid(LINEN, [[-302, 137], [-288.5, 144], [-290.5, 228], [-304.5, 228]], -17, 17, { bevel: 4, steps: 2 }),
@@ -527,13 +568,17 @@ const TINY = 0.001;
  * `hidden`: too small to see until a clip shows it, since a part can't be nothing at all.
  */
 const PARTS = [
-  { name: "gun", pivot: SHOULDER, shape: [...barrel, ...handguard, ...rail, ...receiver, ...grip, ...stock, ...sight] },
+  { name: "gun", pivot: SHOULDER, shape: [...barrel, ...handguard, ...sideRails, ...rail, ...receiver, ...grip, ...stock, ...sight] },
   { name: "bolt", under: "gun", pivot: [-70, 198, 14], shape: bolt },
   { name: "handle", under: "gun", pivot: [-196, 214, 0], shape: handle },
   { name: "trigger", under: "gun", pivot: TRIGGER_PIN, shape: trigger },
   { name: "magazine", under: "gun", pivot: [...BEND, 0], shape: magazine },
   { name: "follower", under: "magazine", pivot: [...BEND, 0], shape: follower },
   ...stacks.map((s) => ({ ...s, under: "magazine", pivot: [...BEND, 0] })),
+  { name: "flashlight", under: "gun", pivot: LAMP_LENS, shape: lamp },
+  { name: "flashlight-lit", under: "gun", pivot: LAMP_LENS, shape: lampLit, hidden: true },
+  { name: "laser", under: "gun", pivot: LASER_LENS, shape: laser },
+  { name: "laser-lit", under: "gun", pivot: LASER_LENS, shape: laserLit, hidden: true },
   { name: "flash", under: "gun", pivot: MUZZLE, shape: flash, hidden: true },
   { name: "casing", under: "gun", pivot: CASING, shape: casing, hidden: true },
 ];
@@ -849,7 +894,7 @@ export const HELD = {
 };
 /** How it shoots, in the description's own words. */
 export const NOTE = {
-  flight: { speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail },
+  flight: { speed: SHOOTS.speed, spread: SHOOTS.spread, lift: SHOOTS.lift, stick: SHOOTS.stick, trail: SHOOTS.trail, bullet: SHOOTS.bullet },
   rounds: [{ of: SHOOTS.sends, count: SHOOTS.count, reload: SHOOTS.reload, every: EVERY }],
   effects: [{ of: SHOOTS.sends, state: "health", take: SHOOTS.take }],
 };
