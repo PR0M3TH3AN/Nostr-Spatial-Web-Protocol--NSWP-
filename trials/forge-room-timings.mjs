@@ -1,5 +1,5 @@
-// The guard room's timing in a made-up headset, pressed by hand: the arch on the arm, "Close-up detail" with "Evening atmosphere" on
-// beside it, "Time each part". The figures go to a pretend BitPulse, and the lines still stand after the room is entered again.
+// The guard room's timing in a made-up headset, pressed by hand: the arch on the arm, then "Time each part" in the room as it opens, with
+// "Evening atmosphere" on beside it. The figures go to a pretend BitPulse, and the lines still stand after the room is entered again.
 // node --import tsx trials/forge-room-timings.mjs <quest-tour build> <pictures>, about four minutes. Nothing leaves this computer.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -73,8 +73,13 @@ try {
   const shot = (name) => page.screenshot({ path: pictures + "/room-timings-" + name + ".png" });
 
   await enter();
-  await by("Evening atmosphere");
-  await by("Close-up detail");
+  const on = () => ev(() => { const { evening, close } = window.__forge.theForge().group.userData; return [evening.on, close.on]; });
+  assert.deepEqual(await on(), [true, true], "The room opens with both on");
+  // One press each switches them off, and one more on again.
+  await by("Evening atmosphere"); await by("Close-up detail");
+  assert.deepEqual(await on(), [false, false]);
+  await by("Evening atmosphere"); await by("Close-up detail");
+  assert.deepEqual(await on(), [true, true]);
   await shot("1-before");
   await by("Time each part \u00b7 about 2 minutes");
   assert.deepEqual(await rows(), ["Stop timing the parts"], "While it runs nothing else of the two can be changed");

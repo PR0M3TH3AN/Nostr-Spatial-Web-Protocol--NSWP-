@@ -15,7 +15,7 @@ try {
   // Nothing of the room shows before all of it is there.
   await ctx.addInitScript(() => { const cover = document.createElement("style"); cover.id = "not-yet"; cover.textContent = "html::after{content:'Getting the room ready ...';position:fixed;inset:0;background:#111;color:#ddd;font:20px sans-serif;display:grid;place-items:center;z-index:2147483647}"; const put = () => (document.documentElement ? document.documentElement.append(cover) : setTimeout(put, 1)); put(); });
   const page = await ctx.newPage();
-  await page.goto(origin + "/?tour=guard");
+  await page.goto(origin + "/?tour=guard&extras=off");
   await page.waitForFunction(() => window.__nswpTest?.state["forge-tour"] === "guard", null, { timeout: 90000 });
   await page.evaluate(async (evening) => {
     const f = window.__forge.theForge(), rooms = f.blockout.coatings.shade.rooms, e = f.group.userData.evening, from = performance.now();

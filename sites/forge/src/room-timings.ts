@@ -76,7 +76,7 @@ export type RoomReport = NonNullable<ReturnType<typeof roomReport>>;
 
 const KEY = "forge:room-timings";
 /** The last run on this device. `nonce`: its report's, where it made one. */
-type Last = { at: number; beside: Beside; lines: string[]; nonce?: string; sent?: true; /** Why it isn't sent, where something changed on the way. */ why?: string };
+type Last = { at: number; beside: Beside; /** In its cheaper kind, as a headset opens it. */ cheaper?: true; lines: string[]; nonce?: string; sent?: true; /** Why it isn't sent, where something changed on the way. */ why?: string };
 type All = Partial<Record<RoomTest, Last>>;
 function readAll(): All {
   try {
@@ -93,6 +93,7 @@ export class RoomTiming implements Timekeeper {
   private last: Last | undefined;
   private result: Result | undefined;
   private beside: Beside = "off";
+  private cheaper = false;
   private inXR = false;
   private around: Around | undefined;
   private picture: Drawn | undefined;
@@ -101,12 +102,13 @@ export class RoomTiming implements Timekeeper {
   private session: { removeEventListener(what: string, then: () => void): void } | null = null;
   /** `other`: the name of the other one of the two, how it stands now, and its choices in one word. `lamps`: the shadows drawn now. */
   constructor(private readonly kit: WorldKit, private readonly forge: Pick<Forge, "inXR">, private readonly test: RoomTest,
-    private readonly other: { name: string; now(): Beside; choices(): string }, private readonly lamps: () => LampLight) {
+    private readonly other: { name: string; now(): Beside; cheaper?(): boolean; choices(): string }, private readonly lamps: () => LampLight) {
     this.last = readLast(test);
     this.result = kept().find((r) => r.body.nonce === this.last?.nonce);
   }
   begin() {
     this.beside = this.other.now();
+    this.cheaper = this.beside !== "off" && !!this.other.cheaper?.();
     this.inXR = this.forge.inXR;
     this.why = "";
     this.around = undefined;
@@ -140,7 +142,7 @@ export class RoomTiming implements Timekeeper {
     const why = this.inXR ? this.why : "";
     const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, hz: this.kit.editorXR?.()?.getSession()?.frameRate || null, turns }) : undefined;
     this.result = body && { own: true, body, load: null, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
-    this.last = { at: Date.now(), beside: this.beside, lines: [...lines], ...(body && { nonce: body.nonce }), ...(why && { why }) };
+    this.last = { at: Date.now(), beside: this.beside, ...(this.cheaper && { cheaper: true as const }), lines: [...lines], ...(body && { nonce: body.nonce }), ...(why && { why }) };
     this.write();
     if (this.result) keep(this.result);
     this.kit.controls.add();
@@ -169,8 +171,8 @@ export class RoomTiming implements Timekeeper {
   }
   /** When it was, and how the other one stood: what the lines are read by. */
   private head() {
-    const { at, beside } = this.last!;
-    return "Timed at " + clock(at) + " · " + this.other.name + (beside === "off" ? " off" : beside === "whole" ? " on" : " on, with your own choices");
+    const { at, beside, cheaper } = this.last!;
+    return "Timed at " + clock(at) + " · " + this.other.name + (beside === "off" ? " off" : beside === "whole" ? " on" : cheaper ? " on, the cheaper kind" : " on, with your own choices");
   }
   /** Above the button that starts it: where the result goes, and the one switch. */
   before(id: string, section: string, hidden: () => boolean): UiAction[] {

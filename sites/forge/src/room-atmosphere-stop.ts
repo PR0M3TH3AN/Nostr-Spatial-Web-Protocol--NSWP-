@@ -1,5 +1,5 @@
 // "Evening atmosphere" in the guard room's tour stop: the switches in Travel, and a timed run through the effects for a
-// headset. Off when one arrives, so that whoever times something else in this room gets it as it was.
+// headset. On when one arrives with the room's finished light (quest-stops.ts).
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
@@ -7,10 +7,10 @@ import { qualities, type Quality } from "./beam.js";
 import { cleanPattern, comforts, flickers, MAX_LETTERS, tooFast, type Comfort, type Flicker } from "./flicker.js";
 import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { masks, type Mask } from "./light-masks.js";
-import { evening, plain, RoomAtmosphere, type Setup } from "./room-atmosphere.js";
+import { evening, eveningCheaper, plain, RoomAtmosphere, type Setup } from "./room-atmosphere.js";
 import { drawnLight, drawnShadows, setLampShadows } from "./room-shadow-test.js";
 import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
-import { closeFull, type CloseStop } from "./close-room-stop.js";
+import { closeCheaper, closeFull, type CloseStop } from "./close-room-stop.js";
 
 const next = <V>(list: readonly V[], now: V) => list[(list.indexOf(now) + 1) % list.length]!;
 const flickerNames: Record<Flicker, string> = { steady: "Steady", tube: "Failing", candle: "Candle", pulse: "Slow pulse", own: "Your pattern" };
@@ -31,7 +31,7 @@ export const effectTurns: Readonly<Record<string, Setup>> = {
   "Window light": { ...dim, window: "full" },
   "Window light, cheaper": { ...dim, window: "light" },
   "All, with dust": { ...evening, deskLamp: true },
-  "All, cheaper": { ...evening, deskLamp: true, tube: "light", spot: "light", window: "light", dust: "light" },
+  "All, cheaper": { ...eveningCheaper, deskLamp: true },
 };
 const names = Object.keys(effectTurns), order = [...names, ...[...names].reverse()];
 export const settleS = 1, countS = 5;
@@ -67,8 +67,12 @@ export class AtmosphereStop {
   private load?: HeadsetLoad;
   constructor(private readonly make: () => RoomAtmosphere, private readonly say: (text: string) => void, private readonly eye: () => Parameters<RoomAtmosphere["frame"]>[0], private readonly still: () => boolean,
     /** What is timed is drawn in full, whatever a headset under strain would give up by itself. */
-    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">, private readonly keeper?: Timekeeper) {}
+    private readonly budget?: Pick<Forge["frameBudget"], "hold" | "release">, private readonly keeper?: Timekeeper,
+    /** Whether the close-up walls beside it are all there, if they are on. Coming in halfway, they would be counted as an effect. */
+    private readonly besideReady: () => boolean = () => true) {}
   get timing() { return this.at >= 0; }
+  /** Whether the room's light is the one that the switches ask for. Just switched off, the light of the day is still on its way. */
+  get inPlace() { return this.effects ? this.effects.settled : !this.on; }
   time() {
     if (this.timing) return this.stop("Stopped.");
     this.turns = []; this.lines = []; this.now = undefined; this.settled = this.waited = 0;
@@ -100,9 +104,9 @@ export class AtmosphereStop {
     if (this.closing) return;
     if (!this.now) {
       // A lamp turned up or down has its light on the walls put together again. That is no part of what an effect costs.
-      if (!this.effects?.settled) {
+      if (!this.effects?.settled || !this.besideReady()) {
         this.settled = 0;
-        if ((this.waited += dt) > patienceS) this.stop("The new shadows weren't ready in time, so nothing was timed.");
+        if ((this.waited += dt) > patienceS) this.stop("The room wasn't ready in time, so nothing was timed.");
         return;
       }
       if ((this.settled += dt) < settleS) return;
@@ -131,14 +135,16 @@ export class AtmosphereStop {
   }
 }
 
-export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseStop | undefined = () => undefined) {
+export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseStop | undefined = () => undefined, opens?: Readonly<Setup>) {
   const kept = new RoomTiming(kit, forge, "room-effects", { name: "Close-up detail", now: () => { const c = close(); return besideOf(!!c?.on, c?.setup ?? closeFull, closeFull); },
+    cheaper: () => besideOf(true, close()?.setup ?? closeFull, closeCheaper) === "whole",
     choices: () => { const c = close(); return c?.on ? JSON.stringify(c.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
   const stop = new AtmosphereStop(() => {
     const camera = kit.drawnWith?.camera;
     if (camera) RoomAtmosphere.show(camera);
     return new RoomAtmosphere(forge.group, forge.blockout, forge.fx);
-  }, (text) => kit.controls.say(text), () => forge.localEye, () => !kit.controls.theme.motion, forge.frameBudget, kept);
+  }, (text) => kit.controls.say(text), () => forge.localEye, () => !kit.controls.theme.motion, forge.frameBudget, kept, () => { const c = close(); return !c?.on || !!c.room?.ready(c.setup); });
+  if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
   const rooms = forge.blockout.coatings.shade.rooms;
   let asked = false;
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!close()?.timing, shown = () => !stop.on || busy();

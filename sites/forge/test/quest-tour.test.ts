@@ -107,3 +107,10 @@ it("arrives on the crowded map's open ground, with the test map itself unchanged
     expect(bundled.studio!.entities).toBeUndefined();
   } finally { read.mockRestore(); vi.unstubAllGlobals(); }
 });
+
+it("opens the guard room without its extras by the address, and no other stop", () => {
+  const stops = [{ ...tour[0]!, id: "guard" }, { ...tour[0]!, id: "cabin" }], at = (search: string) => tourAt({ pathname: "/", search }, stops);
+  expect(at("?tour=guard&extras=off")).toBe(stops[0]);
+  expect(at("?tour=guard&extras=on")).toBeUndefined();
+  expect(at("?tour=cabin&extras=off")).toBeUndefined();
+});

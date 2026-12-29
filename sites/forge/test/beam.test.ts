@@ -121,3 +121,26 @@ it("times each effect there and back, and puts the switches back", async () => {
   expect(effects.setup.mask).toBe("bars");
   expect(turnLines([])[0]).toContain("not timed");
 });
+it("waits with the first effect until the close-up walls beside it are all there", () => {
+  let there = false;
+  const effects = { settled: true, setup: { ...evening }, frame() {} };
+  const stop = new AtmosphereStop(() => effects as unknown as RoomAtmosphere, () => {}, () => v(0, 0, 0), () => false, undefined, undefined, () => there);
+  const counting = () => !!(stop as unknown as { now?: object }).now;
+  let now = performance.now();
+  stop.time();
+  for (let i = 0; i < 100; i++) stop.frame(now += 50);
+  expect(counting()).toBe(false);
+  there = true;
+  for (let i = 0; i < 40; i++) stop.frame(now += 50);
+  expect(counting()).toBe(true);
+});
+it("says when the light that its switch asks for is on the walls, also once it is off again", () => {
+  const effects = { settled: false, setup: { ...evening }, frame() {} }, stop = new AtmosphereStop(() => effects as unknown as RoomAtmosphere, () => {}, () => v(0, 0, 0), () => false);
+  expect(stop.inPlace).toBe(true);
+  stop.on = true;
+  expect(stop.inPlace).toBe(false);
+  effects.settled = true; stop.frame();
+  expect(stop.inPlace).toBe(true);
+  stop.on = false; effects.settled = false; stop.frame();
+  expect([effects.setup.lamps, stop.inPlace]).toEqual(["built", false]);
+});

@@ -1,7 +1,8 @@
 // The guard room's two timings from the last turn to BitPulse and back: what is sent, when nothing is, and what stands in Travel later.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { closeRows, CloseStop, closeTurns } from "../src/close-room-stop.js";
+import { closeCheaper, closeRows, CloseStop, closeTurns } from "../src/close-room-stop.js";
 import { atmosphereRows, effectTurns } from "../src/room-atmosphere-stop.js";
+import { eveningCheaper } from "../src/room-atmosphere.js";
 import { drawnLight } from "../src/room-shadow-test.js";
 import { kept } from "../src/outbox.js";
 import { besideOf, RoomTiming, type RoomTest, type TimedTurn } from "../src/room-timings.js";
@@ -28,10 +29,10 @@ const turns: TimedTurn[] = Array.from({ length: 20 }, (_, i) => ({ name: "Thing"
 const sent = () => post.mock.calls.map(([, init]) => JSON.parse(init.body as string));
 const soon = () => new Promise((done) => setTimeout(done));
 
-function room(test: RoomTest = "room-parts", beside: "off" | "whole" | "changed" = "off") {
+function room(test: RoomTest = "room-parts", beside: "off" | "whole" | "changed" = "off", cheaper = false) {
   const say = vi.fn(), forge = { inXR: true }, state = { timing: false, on: true }, around = { choices: "", lamps: "new", width: 1680 };
   const heard = new Map<string, () => void>(), session = { frameRate: 72, renderState: { layers: [{}] }, addEventListener: (what: string, then: () => void) => heard.set(what, then), removeEventListener: (what: string) => heard.delete(what) };
-  const timing = new RoomTiming({ controls: { say, add: vi.fn() }, editorXR: () => ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport: { z: around.width, w: 1760 } }] }) }) } as never, forge as never, test, { name: "Evening atmosphere", now: () => beside, choices: () => around.choices }, () => around.lamps as never);
+  const timing = new RoomTiming({ controls: { say, add: vi.fn() }, editorXR: () => ({ getSession: () => session, getCamera: () => ({ cameras: [{ viewport: { z: around.width, w: 1760 } }] }) }) } as never, forge as never, test, { name: "Evening atmosphere", now: () => beside, cheaper: () => cheaper, choices: () => around.choices }, () => around.lamps as never);
   const rows = [...timing.before("t", "travel", () => !state.on || state.timing), ...timing.after("t", "travel", () => state.timing)];
   const shown = () => rows.filter((r) => !r.hidden?.()).map((r) => (typeof r.label === "string" ? r.label : r.label()));
   const press = async (label: string) => { rows.find((r) => !r.hidden?.() && (typeof r.label === "string" ? r.label : r.label()) === label)!.act(); await soon(); };
@@ -204,4 +205,45 @@ it("holds both timings to ten things, and puts every other row of the two away w
   close.time();
   mood.time();
   expect(shown()).toEqual(["fg-evening-time"]);
+});
+
+function rowsOf(...opens: [] | [typeof eveningCheaper, typeof closeCheaper]) {
+  const rows: { id: string; label: string | (() => string); on?: () => boolean; hidden?: () => boolean; act(): void }[] = [];
+  const kit = { controls: { add: (...all: typeof rows) => void rows.push(...all), say: vi.fn(), theme: { motion: true } } };
+  const forge = { inXR: true, group: { userData: {} as Record<string, unknown> }, frameBudget: { hold: vi.fn(), release: vi.fn() }, blockout: { coatings: { shade: { rooms: { place: { ready: true } } } } } };
+  let close: ReturnType<typeof closeRows> | undefined;
+  const mood = atmosphereRows(kit as never, forge as never, () => close, opens[0]);
+  close = closeRows(kit as never, forge as never, () => mood, opens[1]);
+  const row = (id: string) => rows.find((r) => r.id === id)!, says = (id: string) => { const { label } = row(id); return typeof label === "string" ? label : label(); };
+  return { mood, close, row, says };
+}
+it("opens with both on in the kind the headset gets, says so in the rows, and one press switches each off", () => {
+  const w = rowsOf(eveningCheaper, closeCheaper);
+  expect([w.row("fg-evening").on!(), w.row("fg-close").on!()]).toEqual([true, true]);
+  expect(["fg-evening-tube", "fg-evening-spot", "fg-evening-window", "fg-evening-dust", "fg-close-quality", "fg-close-distance", "fg-close-mirror"].map(w.says))
+    .toEqual(["Tube light \u00b7 Cheaper", "Spotlight \u00b7 Cheaper", "Window light \u00b7 Cheaper", "Dust \u00b7 Cheaper", "Wall shading \u00b7 Cheaper", "Seen from \u00b7 75%", "Wet floor and glaze \u00b7 Off"]);
+  w.row("fg-evening").act(); w.row("fg-close").act();
+  expect([w.mood.on, w.close.on]).toEqual([false, false]);
+  const without = rowsOf();
+  expect([without.mood.on, without.close.on]).toEqual([false, false]);
+});
+
+it("doesn't call the cheaper kind that a headset opens with somebody's own choice, nor the whole of it", async () => {
+  const w = room("room-parts", "changed", true);
+  await w.run();
+  expect(sent()[0].beside).toBe("changed");
+  expect(w.shown()[2]).toMatch(/ \u00b7 Evening atmosphere on, the cheaper kind$/);
+  expect(room("room-parts").shown()[2]).toMatch(/on, the cheaper kind$/);
+});
+
+it("times the parts only once the evening that was just switched off has left the walls", () => {
+  const made = { why: "", damage: {}, ready: () => true, apply: vi.fn(), under: vi.fn(), frame: vi.fn() }, mood = { on: false, inPlace: false, timing: false, setup: eveningCheaper, held: undefined };
+  const stop = new CloseStop(() => made as never, vi.fn(), () => mood as never, () => ({}) as never), counting = () => !!(stop as unknown as { now?: object }).now;
+  let now = performance.now();
+  stop.time();
+  for (let i = 0; i < 100; i++) stop.frame(now += 50);
+  expect(counting()).toBe(false);
+  mood.inPlace = true;
+  for (let i = 0; i < 40; i++) stop.frame(now += 50);
+  expect(counting()).toBe(true);
 });

@@ -1,3 +1,4 @@
+import { HEADSET_BROWSERS } from "@nswp/core";
 import { campStop } from "./quest-camp.js";
 import { terrainStops } from "./quest-terrain.js";
 import { collections } from "./quest-collections.js";
@@ -13,6 +14,8 @@ export interface QuestScene {
   recipe: Recipe;
   stream?: BlossomTiles;
   beforeBuild?(kit: WorldKit, forge: Forge): void | Promise<void>;
+  /** Once it stands, before anybody sees it and before its shaders are made. */
+  dress?(kit: WorldKit, forge: Forge): void | Promise<void>;
   enter?(kit: WorldKit, forge: Forge): void | Promise<void>;
   frame?(dt: number): void;
 }
@@ -31,6 +34,8 @@ export interface QuestStop {
 declare const __questTour: boolean;
 const displays = typeof __questTour !== "undefined" && __questTour;
 
+/** The longest that the guard room, once built, waits for its walls' detail, ms. */
+const extrasWithin = 4000;
 const rifle = async () => {
   const reply = await fetch("/tour-rifle.json", {mode:"same-origin",credentials:"omit",redirect:"error"});
   if (!reply.ok) throw Error("The rifle on the desk could not be opened.");
@@ -45,16 +50,24 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     let shadows: import("./room-shadow-test.js").RoomShadowTest | undefined;
     let mood: import("./room-atmosphere-stop.js").AtmosphereStop | undefined;
     let close: import("./close-room-stop.js").CloseStop | undefined;
+    /** What the guard room opens with, begun before the room is built. */
+    let shapes: ReturnType<typeof import("./damage.js").shapesBeside> | undefined, sheets: Promise<void> | undefined;
     return {
       recipe: checked(await response.json()),
       ...(id === "guard" ? {
         // Live, baked or no lamp shadows, to compare in the headset too.
-        async enter(kit: WorldKit, forge: Forge) {
+        async dress(kit: WorldKit, forge: Forge) {
+          const extras = !!shapes, headset = HEADSET_BROWSERS.test(navigator.userAgent);
           if (!forge.blockout.placeLit) shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
-          // And the evening light: flicker, beams and dust, off until somebody switches it on.
-          mood = (await import("./room-atmosphere-stop.js")).atmosphereRows(kit, forge, () => close);
-          // And what walls, tiles and a wet floor show from close by.
-          close = (await import("./close-room-stop.js")).closeRows(kit, forge, () => mood);
+          // And the evening light: flicker, beams and dust. What walls, tiles and a wet floor show from close by. A headset's own browser gets their cheaper kinds.
+          const [evening, walls, { evening: all, eveningCheaper }] = await Promise.all([import("./room-atmosphere-stop.js"), import("./close-room-stop.js"), import("./room-atmosphere.js")]);
+          mood = evening.atmosphereRows(kit, forge, () => close, extras ? (headset ? eveningCheaper : all) : undefined);
+          close = walls.closeRows(kit, forge, () => mood, extras ? (headset ? walls.closeCheaper : walls.closeFull) : undefined, shapes && (() => shapes!));
+          if (!extras) return;
+          // Both are there in the first picture, not a moment after it. What takes too long comes in later by itself.
+          mood.frame(); close.frame();
+          await Promise.race([Promise.allSettled([shapes, sheets]), new Promise((late) => setTimeout(late, extrasWithin))]);
+          close.frame();
         },
         frame() { shadows?.frame(); mood?.frame(); close?.frame(); },
       } : {}),
@@ -68,9 +81,19 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
         // surfaces already respond to the headset frame budget in Forge.
         const rooms = forge.blockout.coatings.shade.rooms;
         // The light comes with the room. It is there before the first frame, so nothing about it changes as one walks in.
-        if (id === "guard" && (await import("./room-light.js")).roomPlace) {
-          rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", "built"));
-          forge.blockout.placeLit = rooms.place.show("built");
+        const { roomPlace, roomExtras } = await import("./room-light.js");
+        if (id === "guard" && roomPlace) {
+          if (roomExtras) {
+            const [{ shapesBeside }, { guardDamage }] = await Promise.all([import("./damage.js"), import("./close-room.js")]), { fine } = forge.blockout.coatings;
+            shapes = shapesBeside(guardDamage);
+            shapes.catch(() => { /* said where the damage is asked for */ });
+            fine?.closeUp(true);
+            sheets = fine?.begin();
+          }
+          // One of its two lights. The other is fetched when somebody changes the switch.
+          const light = roomExtras ? "evening" : "built";
+          rooms.place.add(await (await import("./place-load.js")).loadPlace("guard", light));
+          forge.blockout.placeLit = rooms.place.show(light);
         }
         rooms.enabled = rooms.bounce = true;
         forge.blockout.primeRoomDepth();
