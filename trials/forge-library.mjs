@@ -378,7 +378,9 @@ try{
   await enter("example=cabin-cuts");
   await open();
   const first=await rows();
-  assert.equal(new Set(await ev(()=>window.__forge.theForge().library.page.items.map(c=>c.section))).size,6,"the first page shows some of each section: "+first);
+  // Characters is a section of its own where the build places them.
+  const sections=await ev(()=>window.__forge.theForge().cast?.writable?7:6);
+  assert.equal(new Set(await ev(()=>window.__forge.theForge().library.page.items.map(c=>c.section))).size,sections,"the first page shows some of each section: "+first);
   if(!xr)result.layout=await layout(phone?2:4);else await pictured();
   await shot("front");
   if(device==="desk"){
