@@ -4,14 +4,15 @@ import {anchorRoom} from "./build-anchor.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
-import { roomFittings } from "./new-kinds.js";
+import { roomFittings, roundShapes } from "./new-kinds.js";
 import { setFittings,setPlaced } from "./room-pieces.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import { changeCut, putCut } from "./face-pen.js";
 import { faceCuts } from "./new-kinds.js";
 import { effectCommands, type EffectStep } from "./effect-list.js";
 import { particleEditor } from "./particle-switch.js";
-import { isRound, type FaceCut, type OutlineCut } from "./voxel/face-cuts.js";
+import { isRound, limits as faceLimits, type FaceCut, type OutlineCut } from "./voxel/face-cuts.js";
+import { archIn, tidy as tidyCut, type ArchTop } from "./voxel/shape-dots.js";
 /**
  * The workshop: what the open Forge page can carry out for somebody who isn't at its buttons, an agent for one. Only the
  * commands and their answers, plain JSON in metres. No way in from outside, and nothing here that saves to an account,
@@ -20,7 +21,7 @@ import { isRound, type FaceCut, type OutlineCut } from "./voxel/face-cuts.js";
  * The editor's own checks decide what may stand (`layout`, `validateClearance`, `checked`). This file only translates.
  */
 import { gridColors, construction, profiles } from "./catalog.js";
-import { finishFace, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
+import { finishCut, finishFace, sizeEntrance, type CutPart, type FinishChange, type Target } from "./room-material.js";
 import { patternsOnWalls, wallSlots } from "./voxel/skins.js";
 import { deletePiece } from "./delete-chosen.js";
 import { flora, footOf, isLow, realScale, species, type Species } from "./flora.js";
@@ -97,6 +98,9 @@ export const limits: Partial<Record<Kind, Record<string, [number, number]>>> = {
 };
 const reach = (k: string) => Object.entries(limits).flatMap(([kind, all]) => (all[k] ? [`${kind} ${all[k].join(" to ")}`] : [])).join(", ");
 
+/** The top of a door or a window. */
+const topFields = { top: pick(["flat", "round", "pointed", "circle"], "Left out it is flat. Only a window can be a circle."), rise: num("How much of the height is curve, for round and pointed. Left out it is a whole half circle, or as much as fits.") };
+const topOf = (o: Content) => ({ ...(o.top !== undefined && o.top !== "flat" ? { top: o.top } : {}), ...(o.rise !== undefined ? { rise: mm(o.rise) } : {}) }) as Pick<Opening, "top" | "rise">;
 /** Every field a piece can have, for which kinds, once. The schema, the checks and the words come from here. */
 const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   x: { on: kinds, ...num("The middle of the piece, metres. +X is right on the map.") },
@@ -123,10 +127,22 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   placed: {on:room,type:"array",maxItems:perRoom,description:"All placed pieces on this room. Empty removes them. Metres from local minimum X or Z and floor.",items:object({
     kind:pick(placedKinds,"Room piece"),on:pick(faces,"Wall. Steps use the entrance."),u:num("Horizontal centre. For rail use -1 or 1 for side, edge 0."),y:num("Height above floor. Steps use 0."),length:num("Required only for shelf, pipe and cable. 0.4 to 20 m.")
   },["kind","on","u","y"])},
+  ...(roundShapes.open?{doorTop:{on:room,...pick(["flat","round","pointed"],"The top of the entrance.")}}:{}),
   changeCut: {on:room,type:"integer",minimum:1,maximum:12,description:"Replace this shape (count from 1) with the single entry in cuts. Omit cuts to remove it."},
   cuts: { on:room, type:"array", minItems:1,maxItems:12,description:"Append inside face outlines, rectangular rooms only. Metres from local minimum X or Z and floor. Horizontal faces use X,Z. Alternate horizontal and vertical edges.",items:object({
     on:pick([...faces,"floor","ceiling"],"Face"),depth:num("Metres into room. Negative cuts into the face."),points:{type:"array",minItems:4,maxItems:24,items:spot("Corner in metres.")},
-  },["on","depth","points"]) },
+  },["on","depth","points"]),
+  ...(roundShapes.open?{description:"Append shapes on inside faces, rectangular rooms only: an arch, a circle or an outline. Metres from local minimum X or Z and floor. Horizontal faces use X,Z.",items:object({
+    on:pick([...faces,"floor","ceiling"],"Face"),depth:num("Metres into the room. Negative cuts into the face. Left out it goes right through."),
+    kind:pick(["arch","circle"],"Left out it is an outline and needs points. An arch or a circle needs x, y, w and h."),
+    x:num("Left edge along X or Z."),y:num("Lower edge above the floor. 0 stands on it."),w:num("Width."),h:num("Height with its curve."),
+    top:pick(["round","pointed","flat"],"Of an arch. round if left out."),rise:num("How much of an arch's height is curve. Left out it is a whole half circle, or as much as fits."),
+    points:{type:"array",minItems:3,maxItems:24,items:spot("Corner in metres. Edges may slant.")},
+    bends:{type:"array",maxItems:24,description:"Edges of an outline that bend.",items:{...spot("[edge, out]: the edge after corner 1, 2, … and how far its middle lies outside the straight line, inside when negative."),}},
+    surfaces:{type:"array",minItems:1,maxItems:2,description:"Materials of the shape. Left out it has the wall's.",items:object({
+      on:pick(["sides","front"],"Its inner sides, or the front of a shape that doesn't go through."),finish:pick(wallSlots,"World material."),color:{type:"string",description:"#rrggbb."},
+      pattern:pick(["plain",...patternsOnWalls],"Pattern over the material."),scale:{type:"integer",minimum:10,maximum:1000,description:"Percent."}},["on"])},
+  },["on"])}:{}) },
   surfaces: { on: room, type: "array", minItems: 1, maxItems: 50, description: "Change only the listed faces, in order. Give only the settings that change.", items: object({
     on: { type: ["string", "integer"], description: "Wall +X, -X, +Z, -Z, zero-based traced edge, floor or ceiling." },
     side: pick(["in", "out", "both"], "Required for walls only."), finish: pick(wallSlots, "World material."), color: { type:"string", description:"Face tint as #rrggbb." },
@@ -140,11 +156,12 @@ const fields: Record<string, Schema & { on: readonly Kind[] }> = {
   gone: { on: room, type: "array", items: { type: ["string", "integer"] }, description: "Sides without a wall: +X, -X, +Z, -Z. An empty list puts all walls back." },
   ...(buildEnabled?{through:{on:room,...object({
     wall:{type:["string","integer"]},offset:num("Meters from the wall center."),w:num("Width in meters."),h:num("Height in meters."),sill:num("Zero for a doorway, otherwise window sill in meters."),
+    ...(roundShapes.open?topFields:{}),
     replace:{type:"integer",minimum:1,description:"Opening number to change. Give only replace to remove it."}
   },[],"Use alone on change to fit a doorway or window through both touching walls. Give wall, offset, w, h and sill.")}}:{}),
   openings: { on: room, type: "array", description: "Windows and passages cut into the walls, all of them: this replaces the ones there. The wall with the entrance (door, +Z where none is named) takes a window only beside it: the wall has to be 3.3 m longer than twice the window's width. One 0.8 wide needs 4.9 m, at offset 1.6 or -1.6. On a shorter wall put it in another one.", items: object({
     wall: { type: ["string", "integer"], description: "+X, -X, +Z or -Z before turning. On a traced room the number of the side." },
-    offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage.") }, ["wall", "offset", "w", "h", "sill"]) },
+    offset: num("From the middle of the wall along +X or +Z, metres."), w: num("Width, metres."), h: num("Height, metres."), sill: num("Height of its lower edge above the floor. 0 is a passage."), ...(roundShapes.open ? topFields : {}) }, ["wall", "offset", "w", "h", "sill"]) },
   windows: { on: room, type: "boolean", description: "One window in each other wall, by the style." },
   trim: { on: room, type: "boolean", description: "Frames and edges, by the style." },
   roof: { on: room, ...pick(["none", "by style", ...roofStyles], "") },
@@ -231,7 +248,25 @@ const lamp = lantern(), lampHash = assetId(lamp);
 
 /** An outline on a face as the answers show it, in metres. */
 const shownCut = (c: FaceCut) => ({ on: c.on, depth: m(c.depth), ...(isRound(c) ? { kind: c.kind, x: m(c.at[0]), y: m(c.at[1]), w: m(c.size[0]), h: m(c.size[1]), ...(c.top ? { top: c.top, rise: m(c.rise!) } : {}) }
-  : { points: c.points.map(([x, y]) => [m(x), m(y)]), ...(c.bends ? { bends: c.bends.map(([edge, bow]) => [edge + 1, m(bow)]) } : {}) }) });
+  : { points: c.points.map(([x, y]) => [m(x), m(y)]), ...(c.bends ? { bends: c.bends.map(([edge, bow]) => [edge + 1, m(bow)]) } : {}) }),
+  ...(c.skins ? { surfaces: c.skins.map((k) => ({ on: k.on, finish: k.finish, ...(k.tint !== undefined ? { color: hex(k.tint) } : {}), pattern: k.pattern ?? k.cladding ?? "plain", scale: k.scale ?? 100 })) } : {}) });
+/** A shape as `build` takes it. */
+function cutFrom(q: Content, b: Block): FaceCut {
+  const on = q.on as FaceCut["on"], depth = q.depth === undefined ? -faceLimits(b, on).thickness : mm(q.depth);
+  let c: FaceCut;
+  if (q.kind !== undefined) {
+    if (![q.x, q.y, q.w, q.h].every(Number.isFinite) || q.points || q.bends) throw Error("An arch or a circle needs x, y, w and h, and no points.");
+    const a: Point = [mm(q.x), mm(q.y)], size: Point = [mm(q.w), mm(q.h)], arch = archIn(on, a, [a[0] + size[0], a[1] + size[1]], (q.top ?? "round") as ArchTop, depth);
+    if (q.kind === "circle" && (q.top !== undefined || q.rise !== undefined)) throw Error("A circle has no top and no rise.");
+    c = q.kind === "circle" ? { on, kind: "circle", at: a, size, sides: 48, depth, v: 1 } : q.rise === undefined ? arch : { ...arch, rise: mm(q.rise) };
+  } else {
+    if (!Array.isArray(q.points) || ["x", "y", "w", "h", "top", "rise"].some((k) => q[k] !== undefined)) throw Error("An outline needs points, and nothing of an arch.");
+    c = tidyCut({ on, points: (q.points as number[][]).map(([x, y]): Point => [mm(x), mm(y)]), depth, ...(q.bends ? { bends: (q.bends as number[][]).map(([edge, out]): [number, number] => [edge - 1, mm(out)]) } : {}) });
+  }
+  for (const { on: part, color, ...edit } of (q.surfaces ?? []) as ({ on: CutPart; color?: string } & FinishChange)[])
+    c = finishCut(b, c, part, { ...edit, ...(color !== undefined ? { tint: paintOf(color) } : {}) });
+  return c;
+}
 /** A piece as the answers show it: the fields that `build` takes, in metres. */
 function shown(what: What, v: Content, name: string, ground: Page["ground"], path?: string): Content {
   const c = v as unknown as Block & Lamp & Plant & Sign & Pose & { hash: string }, kind = kindOf(what, v), out: Content = { piece: name, kind };
@@ -285,7 +320,7 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
     kind,on,u:stair(kind)?u:mm(u),y:mm(y),...(length===undefined?{}:{length:mm(length)})
   })));
   if (has("fittings"))setFittings(b,set.fittings as Fitting[]);
-  if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
+  if (has("openings")) { const cuts = (set.openings as Content[]).map((o) => ({ wall: o.wall, offset: mm(o.offset), width: mm(o.w), sill: mm(o.sill), height: mm(o.h), ...topOf(o) }) as Opening); put("openings", cuts.length ? cuts : undefined); }
   if (has("roof")) { put("roof", set.roof === "none" ? undefined : true); put("roofStyle", set.roof === "none" || set.roof === "by style" ? undefined : set.roof); if (!b.roofStyle) delete b.roofPitch; }
   return buildEnabled&&old&&set.anchor==="world"?anchorRoom(old,b,"world"):b;
 }
@@ -419,9 +454,9 @@ export class Draft {
       const at=q.replace===undefined?-1:Number(q.replace)-1;
       if(q.replace!==undefined&&(!Number.isInteger(q.replace)||at<0))throw Error("Choose an opening number starting at one.");
       const remove=at>=0&&Object.keys(q).length===1;
-      if(Object.keys(q).some(k=>!["wall","w","h","offset","sill","replace"].includes(k))||
+      if(Object.keys(q).some(k=>!["wall","w","h","offset","sill","replace",...(roundShapes.open?["top","rise"]:[])].includes(k))||
          !remove&&![q.w,q.h,q.offset,q.sill].every(Number.isFinite))throw Error("Give wall, offset, w, h and sill.");
-      const o=remove?undefined:{wall:q.wall,width:mm(q.w),height:mm(q.h),sill:mm(q.sill),offset:mm(q.offset)} as Opening;
+      const o=remove?undefined:{wall:q.wall,width:mm(q.w),height:mm(q.h),sill:mm(q.sill),offset:mm(q.offset),...topOf(q)} as Opening;
       const {blocks,changed}=fitThrough(write(this.state),index,o,at);
       for(const i of changed)this.put("set","block",names[i],blocks[i] as unknown as Content,this.lists.block.get(names[i])!);
       return step.piece!;
@@ -440,16 +475,17 @@ export class Draft {
     const value = { ...of, ...(building ? (block(kind, old?.value as unknown as Block, set, y) as unknown as Content) : small(kind, old?.value, set, y, (x, z, at) => this.under(x, z, at + STEP))) };
     if(kind==="room" && (set.cuts||set.changeCut!==undefined)){
       const room=value as unknown as Block;
-      const cuts=((set.cuts??[]) as OutlineCut[]).map(({on,depth,points}):FaceCut=>({on,depth:mm(depth),points:points.map(([x,y])=>[mm(x),mm(y)])}));
+      const cuts=((set.cuts??[]) as (OutlineCut&Content)[]).map((c):FaceCut=>roundShapes.open?cutFrom(c,room):({on:c.on,depth:mm(c.depth),points:c.points.map(([x,y])=>[mm(x),mm(y)])}));
       if(set.changeCut!==undefined){
         if(typeof set.changeCut!=="number"||!old||cuts.length>1||set.cuts&&!cuts.length)throw Error("Choose one shape to change.");
         changeCut(room,set.changeCut-1,cuts[0]);
       }else for(const cut of cuts)putCut(room,cut);
     }
-    if (kind === "room" && (set.above || set.below || set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined)) {
+    if (kind === "room" && (set.above || set.below || set.surfaces || set.doorWidth !== undefined || set.doorHeight !== undefined || set.doorTop !== undefined)) {
       const s = write(this.state), index = old ? [...this.lists.block.keys()].indexOf(step.piece!) : s.blocks.length;
       s.blocks[index] = value as unknown as Block;
-      if (set.doorWidth !== undefined || set.doorHeight !== undefined) sizeEntrance(s, index, {
+      if (set.doorWidth !== undefined || set.doorHeight !== undefined || set.doorTop !== undefined) sizeEntrance(s, index, {
+        ...(set.doorTop !== undefined ? { doorTop: set.doorTop === "flat" ? undefined : set.doorTop as "round" | "pointed", doorRise: undefined } : {}),
         ...(set.doorWidth !== undefined ? { doorWidth: mm(set.doorWidth) } : {}),
         ...(set.doorHeight !== undefined ? { doorHeight: mm(set.doorHeight) } : {}),
       });
