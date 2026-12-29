@@ -150,7 +150,8 @@ skin("Laser eye", "Embers", [round(-293, 4, 6, 37, BORE + 4), round(-290, 4, 6, 
 box("Sight foot", "Iron", [0, BORE + 47, 74], [30, 14, 62], 4);
 for (const s of [-1, 1]) skin("Sight side", "Painted steel", [slab(48, 3, 246, 286, 2, s * 17), slab(76, 3, 246, 282, 2, s * 17)]);
 box("Sight roof", "Painted steel", [0, 286, 62], [40, 5, 32], 2);
-part("Sight pane", "Glass", "Box", [0, 265, 58], [30, 38, 2]);
+// Let 2 mm into the foot: a pane that only stands on it flickers there, for glass shows from behind too.
+part("Sight pane", "Glass", "Box", [0, 264, 58], [30, 40, 2]);
 skin("Sight knob", "Steel", [pin(18, 7, 243, 86, 8), pin(25, 7, 243, 86, 8)]);
 box("Back sight", "Iron", [0, BORE + 48, 166], [24, 16, 14], 3);
 

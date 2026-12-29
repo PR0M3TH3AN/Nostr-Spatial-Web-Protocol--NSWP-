@@ -324,6 +324,8 @@ Run `node --import tsx sites/forge/bench.mjs` to compare a full replay with a wa
 
 Run `npm run trial -- trials/forge-room.mjs` for the three-browser WebRTC trial with local stand-in relays. Verify host approval, author-specific undo, late replay, relighting, revocation and ending a session.
 
+**No two faces in one plane.** Two surfaces with different looks that lie less than about 2 mm apart flicker in a headset. Run `node --import tsx sites/forge/same-plane-scenes.ts` for a list of such spots, with places and sizes, in the tour's rooms, sample houses, the furniture and the rifle. It needs no browser. `test/same-plane.test.ts` fails when there is one. Set one of the two back or forward by 5 mm, or 1 mm on a small model.
+
 Run `node --import tsx sites/forge/bench-architecture.mjs` for repeatable CPU tests of 128 detailed rooms and 128 mixed sketches. This measures applying an accepted layout, then querying floor, clearance and picking. A separate loop exercises a path preview on a synthetic slope. The final case adds 32 fitted rooms and the full planting budget, reports visible plant counts, and times geometry changes separately from light or planting edits. It excludes hashing, save I/O, voxel work, UI, rendering and headset compositing.
 
 Before release, try a physical Quest 3S and a separate laptop signed in at the same origin. Check VR keyboard entry, grip tracking, hand tracking, comfort fade, doorway clearance, reconnect and a private Files round trip. Measure frame times with a dense sculpt and all four lights. Use the Alpha door in `sites/forge/door/`. The [live release procedure](doors.md) covers the editor and example doors. The separate NSWP listing was retired. The shared release does not deploy this site.

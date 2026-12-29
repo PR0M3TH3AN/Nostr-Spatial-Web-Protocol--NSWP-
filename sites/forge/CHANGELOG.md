@@ -24,6 +24,8 @@
 - **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
+- **Door frames, stairs and furniture no longer flicker.** Where two surfaces lay in exactly one plane, they flickered through each other as you moved, most of all in a headset. Trim around doorways and windows now stands 5 mm back from the edge, in your own rooms too. The door frames in the guard room's bunker, both staircases and eight pieces of furniture are put right as well.
+- **The rifle on the guard's desk is in one piece.** Its parts had slid out of place when it was laid on its side.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
 ## 28 December 2026
