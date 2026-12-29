@@ -117,6 +117,20 @@ async function measure(where, file, at) {
       const was = f.updateEffects.bind(f);
       f.updateEffects = (dt) => {
         if (m.on) { const h = f.lastHead; m.frames.push([performance.now(), f.groundOffset, h?.x ?? 0, h?.z ?? 0, f.respawns, f.dark.alpha]); }
+        if (m.on && m.near?.length) {
+          const drawn = new Map();
+          for (const mesh of b.planting.batches.values()) for (let i = 0, d = mesh.instanceMatrix.array; i < mesh.count; i++) drawn.set(Math.round(d[16 * i + 12] * 1000) + " " + Math.round(d[16 * i + 14] * 1000), d[16 * i + 13]);
+          let late = 0, moved = 0;
+          for (const p of m.near) {
+            const x = Math.round(p[0] * 1000), z = Math.round(p[1] * 1000), y = f.atRest(x, z) / 1000, now = drawn.get(x + " " + z);
+            p[3] ??= y;
+            if (Math.abs(y - p[3]) < 0.2) continue;
+            moved++;
+            if (now !== undefined && now > -900 && Math.abs(now - p[2] - (y - p[3])) > 0.15) late++;
+          }
+          if (moved) m.seen++;
+          if (late) m.late++;
+        }
         was(dt);
       };
     });
@@ -154,6 +168,13 @@ async function measure(where, file, at) {
               const x = h.x + side, z = h.z - ahead, y = f.footing(r, x, z, r.boundsMm[4] / 1000) ?? 0;
               return { id: ++id, op: height < 0 ? "dig" : "add", profile: { curve: "round", core: 10, height: Math.abs(height), noise: 0, scale: 2000 }, radiusMm, pointsMm: [[x, y, z].map((v) => Math.round(v * 1000))] };
             });
+            // The plants on what comes, as they are drawn: where each stands over the ground that is drawn.
+            const half = r.boundsMm[3], near = [];
+            for (const mesh of f.blockout.planting.batches.values()) for (let i = 0; i < mesh.count && near.length < 40; i++) {
+              const at = 16 * i, d = mesh.instanceMatrix.array, x = d[at + 12], z = d[at + 14];
+              if (d[at + 13] > -900 && made.some((s) => Math.hypot(s.pointsMm[0][0] / 1000 - x, s.pointsMm[0][2] / 1000 - z) < s.radiusMm / 2000)) near.push([x, z, d[at + 13]]);
+            }
+            m.near = near; m.late = 0; m.seen = 0; m.halfMm = half;
             const arrives = (edits) => f.takeIn({ ...f.world(), edits }, () => ({ steps: [], name() {}, carry: (s) => s, weave: (_, r) => r.studio, again() {}, strokes: (list) => list.map((s) => (edits.includes(s) ? s : undefined)), whose: () => "Somebody" }), true);
             let landed = asked;
             if (made.length) {
@@ -178,9 +199,11 @@ async function measure(where, file, at) {
               longest: Math.max(...after.map((s) => s.ms)), middle: after.map((s) => s.ms).sort((p, q) => p - q)[after.length >> 1], before: Math.max(...before.map((s) => s.ms)),
               up: Math.max(...after.map((s) => s.up)), down: Math.min(...after.map((s) => s.up)), fastest: Math.max(...after.map((s) => s.speed)),
               under: Math.min(0, ...off.map(([, d]) => d)), over: Math.max(0, ...off.map(([, d]) => d)), untilLevel: late ? late[0] : 0, end: off.at(-1)?.[1] ?? 0,
+              plants: m.near.length, late: m.late, seen: m.seen,
               jumps: after.filter((s) => Math.abs(s.up) > 0.1).map((s) => [s.up, s.dark]),
               respawns: all.at(-1)[4] - all[0][4], settles: f.settles - began, parts: { ...m.parts },
             };
+            m.near = undefined;
             // Taken out again, standing: also what "take back" of so much would cost.
             if (made.length) {
               Object.assign(m, { frames: [], parts: {}, on: true });
@@ -207,6 +230,7 @@ async function measure(where, file, at) {
         check(say + ": nobody ends up in the ground", turns.every((t) => t.end > -0.1), turns.map((t) => r3(t.end)));
         const jumps = turns.flatMap((t) => t.jumps);
         check(say + ": the feet jump only in the dark", jumps.every(([, dark]) => dark > 0.99) && (jumps.length > 0 || !name.includes("under them") && !name.includes("over their")), jumps.map((j) => j.map(r3)));
+        check(say + ": plants come up with their ground", turns.every((t) => !t.late), turns.map((t) => t.late + " of " + t.seen + " pictures, " + t.plants + " plants"));
         const parts = Object.entries(turns.reduce((sum, t) => { for (const [k, v] of Object.entries(t.parts)) sum[k] = Math.max(sum[k] ?? 0, v); return sum; }, {})).filter(([, v]) => v > 1).sort((p, q) => q[1] - p[1]).slice(0, 9);
         rows.push({ mode, name });
         console.log(say + "\n     longest picture " + turns.map((t) => r1(t.longest)).join(", ") + " ms (before: " + turns.map((t) => r1(t.before)).join(", ") + ", middle " + r1(of("middle")) + ") · landed after " + r1(of("landedMs")) + " ms"

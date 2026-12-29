@@ -1806,12 +1806,16 @@ export class Forge {
 
   /** The line in the hand stays on the table while the one before it comes in. Its plants stand on it again. */
   private liftPreviewed(): void {
+    this.liftOn(this.previews.keys(), this.atRest);
+  }
+  /** The plants on these pieces of ground stand on it as it is drawn now, until they are planted anew. */
+  private liftOn(pieces: Iterable<string>, rest?: (x: number, z: number) => number): void {
     const columns = new Set<number>();
-    for (const key of this.previews.keys()) {
+    for (const key of pieces) {
       const tile = this.tiles?.get(key) ?? this.tiles?.get(this.over.get(key) ?? "");
       if (tile) for (let i = tile.x / 8; i < (tile.x + tile.span) / 8; i++) for (let j = tile.z / 8; j < (tile.z + tile.span) / 8; j++) columns.add(i * 128 + j);
     }
-    this.blockout.planting.preview(columns, this.blockout.soil!, this.blockout.halfExtent, this.atRest);
+    this.blockout.planting.preview(columns, this.blockout.soil!, this.blockout.halfExtent, rest);
     this.blockout.followSoil();
   }
 
@@ -4003,6 +4007,8 @@ export class Forge {
     let saved = false;
     // The new ground is in the scene. The device writes it down now, and pictures are drawn meanwhile: the feet go by it already.
     if(kind!=="load"){this.standsOn=r;this.settleOnto(r);}
+    // Nobody drew this here, so no preview has lifted its plants yet.
+    if(theirs&&inTurn)this.liftOn(made.map(a=>a.key));
     if(kind!=="load")this.unkept=true;
     else if(!resizing){this.unwritten=false;this.keptAt=undefined;}
     if(kind!=="load")this.begun??=Date.now();
