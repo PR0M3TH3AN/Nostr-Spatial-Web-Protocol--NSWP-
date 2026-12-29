@@ -13,7 +13,7 @@ const titles = new Map([
   ["b9986ce94fa6fa90e816f84657042415c153008be8efd91a15c15c635d699de4", "Locker 11"],
   ["125d4cd959a154f68fd2803dc598f942afb0c2afd13fc4e402fc7379fbf68dc1", "Oak bed"],
   ["2a5917b10d69ed7e3bc78866ead720a90951a51bfc1978b6685fabcf86b98607", "Bookshelf"],
-  ["0015b5d387a1ddb373b766428e9c537c275aa604ffbc5d2443871ecf5c6fc03e", "Travelling trunk"],
+  ["0015b5d387a1ddb373b766428e9c537c275aa604ffbc5d2443871ecf5c6fc03e", "Traveling trunk"],
   ["4b34021f2f8c2a2b05d665b1b2040e6d76a67bf1444e26a4f885627dce629e07", "Steel bunk"],
   ["c96e3f726ac65d63c4be0dede0776d31d68888ab66b4f51dc20c8495346a33e9", "Field radio"],
   ["d0fa0feba77fa5aa0fa95a4069b34bd43bf13780b97f3a39411e5ad7502795fe", "Supply crate"],
