@@ -1,6 +1,26 @@
 # Studio selection · December 28 · codex/studio-select
 
-## Latest · ready for the Orchestrator’s browser run
+## Round 1 repairs · ready for independent recheck
+
+All eight findings were true on `b6aa9a574`. See `MENDS-1.md` for each reproduction, the red runs and the changes. The new `sites/forge/test/studio-select-guards.test.ts` passed 26/26 with the switch on. The selection and history changes are in `studio-bench.ts`, `studio-edit.ts` and `studio-shell.ts`. Visibility checks also touch `studio-select.ts` and `studio-select-view.ts`.
+
+- Delete stays within mesh mode. Reset respects hidden and locked geometry. Losing a trigger restores the old selection without consuming Redo or the oldest Undo. The tree and part controls leave mesh mode synchronously so Undo restores the right part and selection.
+- An opaque part blocks a pick or box behind it in solid view. See through also picks the back of a Plane. A finish or name change ends adjustment of the previous tool.
+- A new model invalidates pending numeric gestures, even for identical boxes. A queued workshop action checks the active bench, draft line and part before it can edit. Duplicate IDs still return the first answer.
+
+### Wiring for the repairs
+
+- `sites/forge/src/forge.ts:81,2956–2965` adds a type-only import and supplies the target check on the existing `studioMesh` callback. Keep this version of the callback when integrating. The earlier snippet below describes the kept commit.
+- `sites/forge/src/workshop.ts:42,545–554,593` uses `Page.studioMesh?: ((input: SelectCommand) => Answer) & { captureTarget?(): () => boolean }`. Capture once on enqueue of a fresh Studio command. Test after the world check and before dispatch. No change to the command schema, world bytes or build flag.
+- The Studio shell calls `Workbench.pickRow(row: Row, extend = false): void` for click and keyboard navigation. Keep that handler with the bench change. No asynchronous Object action before switching rows.
+
+### Checks after repairs
+
+**Run** — 80 tests passed in the Codex lane, one file at a time. Selection guards 26, existing selection 13, element widgets 6, layout 8 and Workshop 27. The first type check caught two private-field access errors in the snapshot fallback. After correction, `npx tsc -p sites --noEmit`, the 26 guard tests and `git diff --check` passed.
+
+**Read** — The added solid visibility check tests other visible opaque stand parts on a pick or on release of the selection rectangle. See through uses a private two-sided pick surface. No extra render pass or saved data. Many-part rectangle cost on Quest is unmeasured. No browser, live storage or headset run. The Orchestrator should get round 2 confirmation before the browser trial. The status below describes local implementation readiness.
+
+## Kept submission · before round 1
 
 Build Forge with `--studio-select` (off by default, excluded from standalone preview). Open Studio, choose New model or an editable Box or Plane. At a desk use Face, Edge or Point, Shift-click to add or remove, Select for box, loop, ring, grow, shrink, linked, all, none, invert, hide, show, lock and unlock. View has Wireframe and See through. In the headset open Edit mesh, then Select and view. Use Select more or A/X for several picks. Box select takes the next trigger or mouse drag. For a normal box the center has to be visible. See through also admits rear points and edges.
 

@@ -78,6 +78,7 @@ import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
 import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
+import type { SelectCommand } from "./studio-select-commands.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
 import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
@@ -2952,12 +2953,16 @@ export class Forge {
     const b=this.blockout;
     return {
       recipe:()=>this.recipe(),
-      studioMesh: input => {
+      studioMesh: Object.assign((input:SelectCommand) => {
         const bench=this.bench;
         if (!bench?.active || bench.saving || bench.importedHistory || bench.mesh || bench.transform.active || this.handles.dragging || this.playing || this.switching)
           return {ok:false,error:"Open a Studio part and finish any current drag first."};
         return bench.edit.command(input);
-      },
+      }, {captureTarget:()=>{
+        const bench=this.bench, line=bench?.draft.line, part=bench?.draft.part.id;
+        const active=!!bench?.active;
+        return ()=>active && bench===this.bench && bench?.draft.line===line && bench?.draft.part.id===part;
+      }}),
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },
       rehearsing:()=>this.landing?.keeps===false,

@@ -1,4 +1,4 @@
-import { choices, Neighborhood, PickBox, selecting, type Choice } from "./studio-select.js";
+import { blockedByPart, choices, Neighborhood, PickBox, selecting, type Choice } from "./studio-select.js";
 import { SelectionView } from "./studio-select-view.js";
 import type { SelectCommand } from "./studio-select-commands.js";
 import { packed, reshapeRegion, type Region, type FaceTool } from "./studio-regions.js";
@@ -22,6 +22,11 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { Operation, Subject } from "./transform-handles.js";
 
 type Pick = "Object" | Mode;
+type DistanceTool = { part:Part; step:Draft["past"][number] | undefined };
+type PickState = {
+  selected:Set<number>; index:number;
+  used?:DistanceTool; region?:DistanceTool & {spec:Region};
+};
 type Grab = {
   id: number;
   plane: T.Plane;
@@ -34,6 +39,7 @@ type Grab = {
   slots: number[];
   step?: Op;
   delta?: Point;
+  before?: PickState;
   /** The tool just used: this drag sets its distance. */
   tool?: { amount: number; from: number; read: (off: T.Vector3) => number };
 };
@@ -123,9 +129,8 @@ export class MeshEdit {
   private locked = new Set<number>();
   private separate = false;
   private armed = false;
-  private box?: {id:number; rect:PickBox; mesh:T.Mesh; add:boolean; part:Part};
-  private region?: { part:Part; spec:Region };
-  private pickedOnDown = false;
+  private box?: {id:number; rect:PickBox; mesh:T.Mesh; parts:readonly T.Mesh[]; add:boolean; part:Part};
+  private region?: PickState["region"];
   private graph?: Neighborhood;
   private neighbors() {
     const data=this.data();
@@ -133,9 +138,11 @@ export class MeshEdit {
     return this.graph;
   }
   private capture() {
-    const {partId,mode,index,adding,wireOn,through,separate,amount}=this;
+    const {partId,mode,adding,wireOn,through,separate,amount}=this;
+    const before=this.grab?.before;
+    const index=before?.index ?? this.index;
     const marked=[...this.d.selection.marked], extra=[...this.d.selection.extra];
-    const selected=[...this.selected], hidden=[...this.invisible], locked=[...this.locked], depth=this.d.selection.depth;
+    const selected=[...(before?.selected ?? this.selected)], hidden=[...this.invisible], locked=[...this.locked], depth=this.d.selection.depth;
     return () => {
       this.clearDrag();
       this.line=this.d.line; this.partId=partId; this.mode=mode; this.index=index; this.adding=adding;
@@ -145,7 +152,7 @@ export class MeshEdit {
       this.d.selection.marked=marked;
       this.d.selection.extra=extra;
       this.topology="";
-      this.armed=this.pickedOnDown=false;
+      this.armed=false;
       this.box=this.used=this.region=undefined;
     };
   }
@@ -183,30 +190,32 @@ export class MeshEdit {
     const mode=this.mode==="Vertex"?"point":this.mode.toLowerCase();
     return this.selected.size+" "+mode+(this.selected.size===1?"":"s")+" selected"+(this.locked.size?" · Locked points":"");
   }
-  beginBox(id:number,ray:T.Ray,mesh:T.Mesh,extend:boolean,camera?:T.Camera) {
+  beginBox(id:number,ray:T.Ray,mesh:T.Mesh,parts:readonly T.Mesh[],extend:boolean,camera?:T.Camera) {
     if (!this.boxing || this.dragging) return false;
     const center=mesh.getWorldPosition(new T.Vector3()), up=new T.Vector3(0,1,0);
     if(camera) up.applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()));
     const rect=new PickBox(ray,center,up,camera?.getWorldDirection(new T.Vector3()));
-    this.box={id,rect,mesh,add:extend||this.adding,part:this.d.part};
+    this.box={id,rect,mesh,parts,add:extend||this.adding,part:this.d.part};
     return true;
   }
   private finishBox(cancel:boolean) {
-    const {mesh,rect,part,add}=this.box!;
+    const {mesh,parts,rect,part,add}=this.box!;
     this.box=undefined;
     this.armed=false;
     if (!cancel && part===this.d.part) {
       const ids=new Set(add?this.selected:[]);
       const g=this.neighbors();
       this.centers(mesh).forEach((p,i)=>{
-        if (this.available(i) && rect.contains(p) && (this.through || rect.visible(p,mesh,t=>this.invisible.has(g.triangle[t])))) ids.add(i);
+        if (this.available(i) && rect.contains(p) && (this.through || rect.visible(p,mesh,parts,t=>this.invisible.has(g.triangle[t])))) ids.add(i);
       });
       this.replace(ids);
     }
     this.refresh();
   }
-  acceptsTriangle(triangle:number) {
-    return !this.invisible.has(this.neighbors().triangle[triangle]);
+  hit(ray:T.Raycaster, mesh:T.Mesh, parts:readonly T.Mesh[]) {
+    const hits=this.through && this.overlay ? this.overlay.throughHits(ray,mesh) : ray.intersectObject(mesh,false);
+    const hit=hits.find(h=>!this.invisible.has(this.neighbors().triangle[h.faceIndex??0]));
+    if (hit && (this.through || !blockedByPart(ray,parts,mesh,hit.distance))) return hit;
   }
   private useFaces(kind:FaceTool, amount:number, each=this.separate) {
     const p=this.d.part;
@@ -220,7 +229,7 @@ export class MeshEdit {
       const edits=packed(reshapeRegion(spec));
       this.d.change((_,part)=>{ part.shape="Box"; part.edits=edits; });
       this.topology="";
-      this.region={part:this.d.part,spec};
+      this.region={...this.distanceTarget(),spec};
       this.used=undefined;
     }
     this.amount=amount;
@@ -330,27 +339,36 @@ export class MeshEdit {
     this.topology = "";
     if (selecting && mode!=="Object" && supported(this.d.part) && !this.available(0)) this.replace(new Set(),false);
   }
+  leaveMesh() {
+    if (!this.editing) return;
+    if (selecting) this.remember();
+    this.enter("Object");
+  }
   get editing() {
     return this.mode !== "Object" && supported(this.d.part);
   }
   /** What is picked, so that the arrows on the model follow it. */
   get picked() {
-    return [this.partId, this.mode, ...this.selected].join();
+    return [this.d.line, this.partId, this.mode, ...this.selected].join();
   }
-  private used?: { part: number; count: number; op: string };
+  private used?: DistanceTool;
+  private distanceTarget(): DistanceTool {
+    return {part:this.d.part,step:this.d.past.at(-1)};
+  }
   /** The tool just used, for as long as nothing was done after it. A drag or a typed distance still changes it. */
   get tool() {
-    if (this.region?.part===this.d.part) {
+    const target=this.region ?? this.used;
+    if (!this.editing || target?.part!==this.d.part || target.step!==this.d.past.at(-1)) return;
+    if (this.region) {
       const {kind,ids,amount,size}=this.region.spec;
       return [kind,ids[0],amount,...size] as Op;
     }
-    const u = this.used, edits = this.d.part.edits, op = edits?.at(-1);
-    return this.editing && u && op && u.part === this.d.part.id && u.count === edits!.length && u.op === op[0] ? op : undefined;
+    return this.d.part.edits?.at(-1);
   }
   private use(op: Op) {
     this.apply(op);
     this.region=undefined;
-    this.used = { part: this.d.part.id, count: this.d.part.edits!.length, op: op[0] };
+    this.used = this.distanceTarget();
   }
   private withDistance(op: Op, amount: number) {
     const next = [...op] as Op;
@@ -359,23 +377,26 @@ export class MeshEdit {
   }
   private setDistance(amount: number) {
     const op = this.tool;
-    if (this.region?.part===this.d.part) {
+    if (op && this.region) {
       const spec={...this.region.spec,amount};
       const edits=packed(reshapeRegion(spec));
       this.d.amend((_,p)=>{p.edits=edits;});
-      this.region={part:this.d.part,spec};
+      this.region={...this.distanceTarget(),spec};
       this.amount=amount;
       this.refresh();
       return;
     }
     if (op) {
       this.d.amend((_, p) => { p.edits![p.edits!.length - 1] = this.withDistance(op, amount); });
+      this.used=this.distanceTarget();
       this.refresh();
     }
     this.amount = amount;
   }
   private hidden?: T.Mesh;
   private clearDrag() {
+    const g=this.grab;
+    if (g?.before && g.part===this.d.part) Object.assign(this,g.before);
     this.grab = undefined;
     if (!this.hidden) return;
     this.hidden.visible = true;
@@ -579,6 +600,15 @@ export class MeshEdit {
     if (fill.length) this.positions(this.face, fill);
     if (strokes.length) this.positions(this.highlight, strokes);
   }
+  /** A plain press previews its pick. Only release may spend an Undo slot. */
+  beginPick(id:number, ray:T.Ray, hit:T.Intersection, mesh:T.Mesh, extend:boolean) {
+    const before={selected:this.selected,index:this.index,used:this.used,region:this.region};
+    const toggled=this.select(mesh,hit,extend,ray);
+    this.draw(mesh);
+    if (toggled) return;
+    this.start(id,ray,hit,mesh);
+    if (this.grab && (before.selected!==this.selected || before.index!==this.index)) this.grab.before=before;
+  }
   select(mesh: T.Mesh, hit: T.Intersection, extend = false, ray?:T.Ray) {
     if (!this.editing) return false;
     if (this.partId !== this.d.part.id) this.enter(this.mode);
@@ -587,14 +617,12 @@ export class MeshEdit {
       const id=this.through && ray && (this.mode==="Vertex" || this.mode==="Edge")
         ? this.neighbors().through(this.mode,ray,mesh.matrixWorld,i=>this.available(i))
         : this.neighbors().hit(this.mode as Mode,hit.faceIndex??0,hit.point,mesh.matrixWorld);
-      this.pickedOnDown=false;
       if (id<0 || !this.available(id)) return true;
       const add=extend||this.adding;
       if (add || !this.selected.has(id)) {
         const next=new Set(add?this.selected:[]);
         if (next.has(id)) next.delete(id); else next.add(id);
-        this.replace(next);
-        this.pickedOnDown=!add;
+        this.replace(next,add);
       } else this.index=id;
       return add;
     }
@@ -712,20 +740,25 @@ export class MeshEdit {
     if (this.box && (id===undefined || id===this.box.id)) return this.finishBox(cancel);
     const g = this.grab;
     if (!g || (id !== undefined && g.id !== id)) return;
+    const {selected,index}=this;
     this.clearDrag();
     if (g.tool) {
       if (!cancel && g.part === this.d.part && g.tool.amount !== g.tool.from) {
         try { this.setDistance(g.tool.amount); }
         catch(e) { this.warn((e as Error).message); }
       }
-    } else if (!cancel && g.part === this.d.part && g.step && g.delta?.some(Boolean)) {
+    } else if (!cancel && g.part === this.d.part) {
       try {
-        this.apply(g.step,this.pickedOnDown);
+        if (g.step && g.delta?.some(Boolean)) this.apply(g.step);
+        else if (g.before) this.remember();
+        if (g.before) {
+          this.replace(selected,false);
+          this.index=index;
+        }
       } catch (e) {
         this.warn((e as Error).message);
       }
     }
-    this.pickedOnDown=false;
     this.refresh();
   }
   /** The mesh as it stands, in the one step that says it all. Only boxes made of four-sided faces have one. */
@@ -733,7 +766,7 @@ export class MeshEdit {
     if (this.d.part.shape !== "Box" || data.faces.some((f) => f.length !== 4)) return;
     return ["Mesh", data.points.length, ...data.points.flatMap((q, i) => targets?.get(i) ?? q), ...data.faces.flat()];
   }
-  private apply(op: Op, amend=false) {
+  private apply(op: Op) {
     const full = (this.d.part.edits?.length ?? 0) >= maxSteps ? this.whole(this.data()) : undefined;
     const edit=(_:unknown,p:Part) => {
       // The steps so far become one, and the work goes on.
@@ -741,7 +774,7 @@ export class MeshEdit {
       if ((p.edits?.length ?? 0) >= maxSteps) throw Error("This part has 48 edits. Undo or start another part.");
       (p.edits ??= []).push(op);
     };
-    if (amend) this.d.amend(edit); else this.d.change(edit);
+    this.d.change(edit);
   }
   actions(add: (row: UiAction) => void, notify: () => void, wrist = () => false) {
     const d = this.d;
@@ -752,6 +785,8 @@ export class MeshEdit {
         label: name,
         hidden: () => !visible(),
         act: () => {
+          // Controls can dispatch after the selection or its locks changed.
+          if (selecting && (this.dragging || !visible())) return;
           try {
             act();
             this.refresh();
@@ -785,7 +820,7 @@ export class MeshEdit {
         label: selecting && mode==="Vertex" ? "Point" : mode,
         hidden: () => !show(),
         act: () => {
-          if (selecting && this.mode===mode) return;
+          if (selecting && (this.dragging || this.mode===mode)) return;
           if (selecting) this.remember();
           this.enter(mode);
           this.refresh();
@@ -849,6 +884,7 @@ export class MeshEdit {
       on: () => this.adding,
       hidden: () => !this.editing,
       act: () => {
+        if (selecting && (this.dragging || !this.editing)) return;
         if (selecting) this.remember();
         this.adding = !this.adding;
         this.refresh();
@@ -883,21 +919,13 @@ export class MeshEdit {
         },
         () => multiple() && clear() && this.mode === "Vertex",
       );
-    add({
-      id: "fg-studio-mesh-step",
-      kind: "slider",
-      label: "Distance",
-      hidden: () => !this.editing,
-      slider: { max: () => 99, value: () => this.amount - 1, text: () => this.amount + " mm" },
-      act: (value) => {
-        const n = Number(value);
-        if (Number.isInteger(n) && n >= 0 && n <= 99) {
-          try { this.setDistance(n + 1); }
-          catch (error) { this.warn((error as Error).message); }
-          notify();
-        }
-      },
-    });
+    add(studioNumber({id:"fg-studio-mesh-step",label:"Distance",hidden:()=>!this.editing},
+      1,100," mm",()=>this.amount,mm=>{
+        if (this.dragging) return;
+        try { this.setDistance(mm); }
+        catch (error) { this.warn((error as Error).message); }
+        notify();
+      },{reset:()=>15,target:()=>this.picked}));
     add({
       id: "fg-studio-mesh-tool", kind: "line", hidden: () => wrist() || !this.tool,
       label: () => (toolNames[this.tool?.[0] ?? "Move"] ?? this.tool?.[0] ?? "") + " · Drag the face, or type a distance.",
@@ -946,7 +974,7 @@ export class MeshEdit {
       mm => {
         try { offset(mm); this.refresh(); }
         catch (error) { this.warn((error as Error).message); }
-      }, {relative:true, target:()=>[this.partId,this.axis,this.mode,...this.selected].join(",")}));
+      }, {relative:true, target:()=>[this.axis,this.picked].join(",")}));
     const snaps = [1,5,10];
     add(studioChoice({id:"fg-studio-mesh-grid",label:"Drag snap",hidden},
       snaps.map(n => n+" mm"), () => snaps.indexOf(this.snap), i => { this.snap = snaps[i]; notify(); }, true));
@@ -998,7 +1026,7 @@ export class MeshEdit {
         });
         this.enter("Object");
       },
-      () => !d.part.recipe && !!d.part.edits,
+      () => clear() && !d.part.recipe && !!d.part.edits,
     );
   }
 }

@@ -39,7 +39,7 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 export interface Page {
-  studioMesh?(input:SelectCommand): Answer;
+  studioMesh?: ((input:SelectCommand)=>Answer) & { captureTarget?():()=>boolean };
   /** Only a disposable local rehearsal can open the extra tools. */
   rehearsing?(): boolean;
   startPreview?(preview: Scene): void;
@@ -542,7 +542,16 @@ export class AgentWorkshop {
     const bad = wrong(input, known.inputSchema);
     if (bad) return no(bad);
     const i = structuredClone(input) as Content, builds = !!known.inputSchema.properties!.id && !i.try;
-    const opened = this.opened, start = () => (this.queue = this.queue.then(() => (opened === this.opened ? this.carryOut(tag, command, i) : { ok: false, error: "Another world was opened. Nothing was done.", otherWorld: true })).catch((e) => ({ ok: false, error: words(e) }))) as Promise<Answer>;
+    const opened = this.opened;
+    const start = () => {
+      // Capture once per new command, before another job can delay its turn.
+      const current = command==="studio_mesh" ? this.page.studioMesh?.captureTarget?.() : undefined;
+      return this.queue = this.queue.then(() => {
+        if (opened!==this.opened) return {ok:false,error:"Another world was opened. Nothing was done.",otherWorld:true};
+        if (current && !current()) return {ok:false,error:"The Studio model or part changed. Nothing was done."};
+        return this.carryOut(tag,command,i);
+      }).catch(e=>({ok:false,error:words(e)})) as Promise<Answer>;
+    };
     if (!builds) return start();
     // A message can arrive twice, also while the first is still being carried out.
     if (!i.id) return no("id is missing: " + again.description);

@@ -21,7 +21,7 @@ import { Parts } from "./studio-mesh.js";
 import { operations } from "./studio-solid.js";
 import { StudioSurface } from "./studio-surface.js";
 import { decodeDraft, Draft, draftKey, dimensions, finishes, forms, limit } from "./studio-model.js";
-import { also, blank, duplicate, erase, gather, NEW_MODEL, rename, rows } from "./studio-tree.js";
+import { also, blank, choose, duplicate, erase, gather, NEW_MODEL, rename, rows, type Row } from "./studio-tree.js";
 import { modelFileName, modelEnding, readModel, writeModel } from "./studio-file.js";
 import { replaceModel } from "./studio-place.js";
 import { cleanName, keepName, nameOf, NAME_FIRST } from "./studio-names.js";
@@ -446,21 +446,26 @@ export class Workbench {
   movePart(id:number,ray:T.Ray,fine:boolean){
     this.showTransform(this.transform.movePointer(id,ray,fine));
   }
+  // Leave mesh mode while the history snapshot can still see the old part.
+  pickRow(row: Row, extend=false) {
+    if (this.edit.dragging || this.transform.active) return;
+    this.edit.leaveMesh();
+    (extend ? also : choose)(this.draft,row);
+    this.update();
+  }
   pick(ray: T.Raycaster, id: number, extend=false, fine=false, enter=false) {
     if (this.mesh || this.preview || !this.view || this.edit.dragging || this.transform.active) return;
     this.view.parts.group.updateWorldMatrix(true,true);
     const parts = this.view.parts.meshes;
     if (selecting && this.edit.editing) {
       const mesh=parts[this.draft.index];
-      if (this.edit.beginBox(id,ray.ray,mesh,extend,id>=0?this.f.editorCamera??undefined:undefined)) return true;
-      const hit=ray.intersectObject(mesh,false).find(h=>this.edit.acceptsTriangle(h.faceIndex??0));
+      if (this.edit.beginBox(id,ray.ray,mesh,parts,extend,id>=0?this.f.editorCamera??undefined:undefined)) return true;
+      const hit=this.edit.hit(ray,mesh,parts);
       if (!hit) return;
-      const toggled=this.edit.select(mesh,hit,extend,ray.ray);
       // Picking does not change the document. Keep the current part buffers,
       // fitted view and surface instead of rebuilding the entire stand.
-      this.edit.draw(mesh);
+      this.edit.beginPick(id,ray.ray,hit,mesh,extend);
       this.kit.controls.add();
-      if (!toggled) this.edit.start(id,ray.ray,hit,mesh);
       return true;
     }
     const hit = ray.intersectObjects(parts, false)[0];
@@ -774,17 +779,20 @@ export class Workbench {
     add({id:"fg-studio-rename",kind:"field",holds:()=>d.part.name,does:"Rename it",label:()=>"Name of this part",hidden:()=>!leaf()||wrist(),
       act:v=>{ try { rename(d,v??""); this.update(); } catch(e) { this.f.warning((e as Error).message); } }});
     line("selected", () => "Active part · "+d.part.name + " #" + d.part.id + " · " + d.part.shape);
+    const switchPart=(index:number)=>{
+      if (index>=d.model.parts.length || this.edit.dragging) return;
+      if (selecting) this.edit.leaveMesh();
+      selection.depth=9;
+      d.index=index;
+    };
     add(studioNumber({id:"fg-studio-pick-part",label:"Part",hidden:wrist},
       0,limit-1,"",()=>d.index,i=>{
-        if (i >= d.model.parts.length) return;
-        selection.depth = 9;
-        d.index = i;
+        switchPart(i);
         this.update();
       },{choices:()=>d.model.parts.map(p=>p.name+" #"+p.id+" · "+p.shape)}));
     for (const direction of [-1, 1])
       button(direction < 0 ? "prev" : "next", direction < 0 ? "Previous" : "Next", () => {
-        selection.depth=9;
-        d.index = (d.index + direction + d.model.parts.length) % d.model.parts.length;
+        switchPart((d.index + direction + d.model.parts.length) % d.model.parts.length);
       }, wrist); // In a headset one points at a part.
     const finish = (i: number) => d.change((_, p) => {
       selection.depth = 9;
@@ -819,12 +827,8 @@ export class Workbench {
       () => duplicate(d),
       () => root()||d.model.parts.length + d.members.length > limit,
     );
-    button(
-      "delete",
-      "Remove",
-      () => erase(d),
-      () => root()||d.model.parts.length === d.members.length,
-    );
+    const cannotRemove = () => (selecting && this.edit.editing) || root() || d.model.parts.length === d.members.length;
+    button("delete", "Remove", () => { if (!cannotRemove()) erase(d); }, cannotRemove);
     button(
       "shape",
       () => "Shape · " + this.nextShape,

@@ -10,7 +10,7 @@ import { REPLACE_KEPT, type Workbench } from "./studio-bench.js";
 import { shapeIcon, studioIcons } from "./studio-icons.js";
 import { layout, ONLY_BOXES, type Layout, type Tool } from "./studio-layout.js";
 import { studioPanel, studioStyle } from "./studio-panel.js";
-import { also, choose, nest, rename, rows, type Row } from "./studio-tree.js";
+import { nest, rename, rows, type Row } from "./studio-tree.js";
 import { toolStroke } from "./tool-icons.js";
 
 const style = `
@@ -145,7 +145,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     }
     // A thing goes out under a name: the press opens the field for it, and says why.
     if (item.id === "fg-studio-public" && bench.unnamed) {
-      choose(bench.draft, rows(bench.draft.model, "")[0]);
+      bench.pickRow(rows(bench.draft.model, "")[0]);
       open.add("name");
       asksName = true;
     }
@@ -221,9 +221,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
   }
 
   function pick(row: Row, add: boolean) {
-    if (bench.edit.editing) c.run("fg-studio-mesh-Object");
-    (add ? also : choose)(bench.draft, row);
-    bench.update();
+    bench.pickRow(row,add);
   }
   function drawTree(l: Layout) {
     const old = tree.scrollTop;
@@ -260,7 +258,11 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
           dirty = true;
           if (!keep || input.value === was) return;
           if (!row.part) return void (bench.call(input.value) && bench.update());
-          try { choose(bench.draft, row); rename(bench.draft, input.value); bench.update(); }
+          try {
+            if (bench.draft.part.id!==row.part.id) bench.pickRow(row);
+            if (bench.draft.part.id!==row.part.id) return;
+            rename(bench.draft, input.value); bench.update();
+          }
           catch (e) { f.warning((e as Error).message); }
         };
         input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); };
@@ -315,8 +317,8 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     const head = el("header");
     head.append(el("strong", l.title), el("small", l.size));
     props.append(head);
-    const part = bench.draft.part.id, depth = bench.draft.selection.depth;
-    const same = () => !host.hidden && bench.draft.part.id === part && bench.draft.selection.depth === depth;
+    const line = bench.draft.line, part = bench.draft.part.id, depth = bench.draft.selection.depth;
+    const same = () => !host.hidden && bench.draft.line === line && bench.draft.part.id === part && bench.draft.selection.depth === depth;
     for (const fold of l.folds) {
       const box = el("details"), inside = el("div", "", "rows");
       box.open = open.has(fold.key) || !!fold.open && !closed.has("fold-" + fold.key);

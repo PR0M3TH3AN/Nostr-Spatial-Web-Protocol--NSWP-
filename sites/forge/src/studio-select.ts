@@ -112,6 +112,17 @@ export class Neighborhood {
   }
 }
 
+// Only stand parts can obscure a pick. The active mesh has its own face mask.
+export function blockedByPart(ray:T.Raycaster, parts:readonly T.Mesh[], active:T.Mesh, distance:number) {
+  return parts.some(part=>{
+    if (part===active || !part.visible) return false;
+    return ray.intersectObject(part,false).some(hit=>{
+      const mat=Array.isArray(part.material) ? part.material[hit.face?.materialIndex ?? 0] : part.material;
+      return mat?.visible && !mat.transparent && hit.distance < distance-.0001;
+    });
+  });
+}
+
 // A fixed rectangle in front of the item. Perspective projection from the
 // starting eye or controller keeps the rectangle on the same plane in XR.
 export class PickBox {
@@ -151,9 +162,9 @@ export class PickBox {
     const x = p.dot(this.right), y = p.dot(this.up);
     return x>=Math.min(0,this.x) && x<=Math.max(0,this.x) && y>=Math.min(0,this.y) && y<=Math.max(0,this.y);
   }
-  visible(point: T.Vector3, mesh: T.Mesh, hidden: (tri: number) => boolean) {
+  visible(point: T.Vector3, mesh: T.Mesh, parts:readonly T.Mesh[], hidden: (tri: number) => boolean) {
     const d = point.clone().sub(this.origin);
-    const ray = new T.Raycaster(this.origin,d.clone().normalize(),0,d.length()-.0001);
-    return !ray.intersectObject(mesh,false).some(h => !hidden(h.faceIndex ?? -1));
+    const distance=d.length(), ray = new T.Raycaster(this.origin,d.normalize(),0,distance-.0001);
+    return !ray.intersectObject(mesh,false).some(h => !hidden(h.faceIndex ?? -1)) && !blockedByPart(ray,parts,mesh,distance);
   }
 }

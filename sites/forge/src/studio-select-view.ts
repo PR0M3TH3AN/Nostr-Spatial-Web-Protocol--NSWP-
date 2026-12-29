@@ -30,6 +30,14 @@ export class SelectionView {
     this.mask.matrixAutoUpdate = false;
     root.add(this.border,this.centers,this.locks,this.vertices,this.frame,this.mask);
   }
+  // The drawn mask omits hidden faces, so raycast the original triangles
+  // with the mask's two-sided material to preserve their cage indices.
+  throughHits(ray:T.Raycaster, mesh:T.Mesh) {
+    const proxy=new T.Mesh(mesh.geometry,this.ghost);
+    proxy.matrixWorld.copy(mesh.matrixWorld);
+    proxy.layers.mask=mesh.layers.mask;
+    return ray.intersectObject(proxy,false);
+  }
   private set(node:T.Points|T.LineLoop, list:T.Vector3[]) {
     node.visible = !!list.length;
     if (!node.visible) return;
