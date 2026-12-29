@@ -19,7 +19,7 @@ mkdirSync(out, { recursive: true });
 setTimeout(() => { console.error("forge-story: over 6 minutes"); process.exit(2); }, 360000).unref();
 let bad = 0;
 const report = {}, check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (ok || got === undefined ? "" : "  " + JSON.stringify(got).slice(0, 600))); };
-const world = recipeText(normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast: cast.map((a) => ({ ...a, z: -2600 })), scenes: [lab], speakers } }));
+const world = recipeText(normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast: cast.map((a) => ({ ...a, z: 1000 })), scenes: [lab], speakers } }));
 check("the world asks for format 54", JSON.parse(world).format === 54, JSON.parse(world).format);
 const ways = { desk: { viewport: { width: 1280, height: 800 } }, phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, headset: { viewport: { width: 1280, height: 860 } } };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
