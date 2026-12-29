@@ -2,6 +2,7 @@
 
 ## Next
 
+- **In a headset, the menu stays on your arm.** What the Forge opens while no arm is up waits at your wrist, and a line says so. Entering VR, the menu has its words from the first picture and is never a blank white card.
 - **A particle editor, still switched off.** The Forge now opens, draws and keeps worlds with effects of their own (world format 48). The large panel to make them comes with a later release: the effect plays on the left, and everything it is made of stands on the right. Older worlds and their fires look and save as they did.
 - **Particles is always in sight.** It stands at the foot of the tools, above Settings, also when the Scene group is folded.
 - **Painted steel, rust, steel, iron and brass look real from close by.** In the furnished rooms, a locker's paint is glossy with fine scratches and flakes with a sharp edge, rust is matte and pitted, and steel is brushed. A computer shows it by itself. A headset opens without it, as it takes too much of a picture's time there. In the guard room, **Fine detail on things** under Travel switches it, and your choice stays on the device.
