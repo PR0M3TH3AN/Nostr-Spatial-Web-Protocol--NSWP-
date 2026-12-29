@@ -10,7 +10,7 @@ import {newRecipe,normalize} from "../src/voxel/recipe.js";
 import {studio} from "../src/voxel/studio.js";
 const pictures=vi.hoisted(()=>({browsed:0,left:0,seen:[] as unknown[]}));
 vi.mock("../src/character-level-render.js",()=>({ChrLevelRender:class{
-  browse(){pictures.browsed++;} leaveShelf(){pictures.left++;} clear(){} request(){} thumbnail(){} blocked(){} stats(){} ready(){return true;}
+  browse(){pictures.browsed++;} leaveShelf(){pictures.left++;} clear(){} request(){} thumbnail(){} blocked(){} stats(){} ready(){return true;} pins(){return [];}
   update(...a:unknown[]){pictures.seen.push(a[4]);} at(){return new T.Vector3(-3,0,0);} occupied=false;
 }}));
 afterEach(()=>{vi.restoreAllMocks();pictures.seen=[];});

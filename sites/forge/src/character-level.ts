@@ -1,4 +1,5 @@
 import * as T from "three";
+import { desktop } from "./panel-layout.js";
 import { sliderText } from "./slider-steps.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -7,6 +8,7 @@ import { sameAgain } from "./held-choice.js";
 import type { Operation, Subject } from "./transform-handles.js";
 import { chrBehavior, chrHeight, chrLevelCards, chrLimit, chrPeople, chrRadius, chrWrites, type ChrAnchor, type ChrBehavior, type ChrPerson } from "./character-level-data.js";
 import { chrApply, chrShare, ChrVisit, type ChrEdit } from "./character-level-edit.js";
+import { ChrBadges } from "./character-badges.js";
 import { chrHome, chrLand } from "./character-level-route.js";
 import type { ChrLevelRender } from "./character-level-render.js";
 
@@ -32,6 +34,7 @@ export class ChrLevel {
   private pause=0;
   private view?:ChrLevelRender;
   private eye=new T.Vector3();
+  private badges?:ChrBadges;
   private session=-1;
   private local?:ChrVisit;
   private readonly none:ChrAnchor[]=[];
@@ -168,11 +171,14 @@ export class ChrLevel {
     this.f.clearMap?.();
     this.refresh();
   }
-  get hint(){
+  /** Over the map. On a phone the choices lie behind a press on the character. */
+  get hint(){return this.words(!this.f.inXR&&!!globalThis.matchMedia&&!matchMedia(desktop).matches);}
+  private words(closed:boolean){
     if(this.choice)return this.choice.title+" · Press the ground to place. Drag to turn.";
     if(this.current){
       if(this.view?.blocked(this.current.id))return chrLabel(this.current)+" needs a clear spot. Drag it to dry ground.";
       const mode=this.behavior(this.current);
+      if(closed)return chrLabel(this.current)+" · Press it to choose what it does, or drag it.";
       return chrLabel(this.current)+" · "+(mode==="follow"?"Follows you on foot in Explore, just this visit.":
         mode==="roam"?"Drag it to move it, or its ring to walk farther.":"Drag it to move it.");
     }
@@ -190,6 +196,8 @@ export class ChrLevel {
     this.hit=0;
     const list=this.list;
     if(!list.length||!this.view)return;
+    // Over the map its pin is what one sees, and presses.
+    if((this.hit=this.badges?.hit(o,d)??0))return;
     const ray=new T.Ray(o,d),end=ground?o.distanceTo(ground):Infinity,at=new T.Vector3(),box=new T.Box3();
     let best=Infinity;
     for(const a of list){
@@ -392,22 +400,26 @@ export class ChrLevel {
     const {following}=this.visit, list=this.list;
     if(this.selected&&!this.current)this.select(0);
     if(!this.active&&!list.length&&!this.shown){
+      this.badges?.update([]);
       if(this.view?.occupied)this.view.clear();return;
     }
     if(!this.view){if((this.pause-=dt)<=0)this.load();return;}
     this.f.group.worldToLocal(this.eye.copy(this.kit.head));
     this.showRing();
+    const map=this.writable&&this.f.view.active&&!this.f.playing;
     this.view.update(dt,this.eye,following,this.preview??this.settling,
-      this.browsing?"moving":this.shown?"still":undefined,this.kit.drawnWith?.renderer);
+      this.browsing?"moving":this.shown||map?"still":undefined,this.kit.drawnWith?.renderer);
+    if(map)(this.badges??=new ChrBadges(this.f.group)).update(this.view.pins(this.active?this.selected:0),this.f.editorCamera);
+    else this.badges?.update([]);
   }
   stats(){return {active:this.active,tool:this.tool,selected:this.selected,preview:this.preview,ready:this.choice&&this.view?.ready(this.choice.who),
-    characters:this.list,...this.view?.stats()};}
+    characters:this.list,pins:this.badges?.shown??[],...this.view?.stats()};}
   actions(add:(a:UiAction)=>void){
     if(!this.writable)return;
     const closed=()=>!this.active,editing=()=>closed()||!this.current;
     const change=(values:Partial<ChrEdit>)=>this.apply({do:"change",character:this.selected,...values});
     add({id:"fg-cast-open",label:"Characters",hidden:()=>this.active||!!this.f.blockout.building,act:()=>this.open()});
-    add({id:"fg-cast-help",kind:"line",hidden:closed,label:()=>this.hint,act(){}});
+    add({id:"fg-cast-help",kind:"line",hidden:closed,label:()=>this.words(false),act(){}});
     add({id:"fg-cast-back",label:"All characters",hidden:()=>!this.active||this.browsing,act:()=>this.select(0)});
     for(const card of chrShelf)add({id:"fg-cast-"+card.id,kind:"tile",label:card.title,
       hidden:()=>!this.browsing,on:()=>this.choice===card,act:()=>this.choose(card),

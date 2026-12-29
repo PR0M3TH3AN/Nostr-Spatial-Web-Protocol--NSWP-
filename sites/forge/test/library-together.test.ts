@@ -10,7 +10,7 @@ import { bursts } from "../src/fx-data.js";
 
 vi.hoisted(() => { vi.stubGlobal("__forgeLibrary", true); vi.stubGlobal("__treeGenWrite", true); vi.stubGlobal("__forgeCast", true); });
 vi.mock("../src/character-level-render.js", () => ({ ChrLevelRender: class {
-  browse() {} leaveShelf() {} clear() {} request() {} update() {} thumbnail() {} blocked() {} stats() {} ready() { return true; } at() {}
+  browse() {} leaveShelf() {} clear() {} request() {} update() {} thumbnail() {} blocked() {} stats() {} ready() { return true; } pins() { return []; } at() {}
 } }));
 const { Forge } = await import("../src/forge.js"), { Coop, SAYS } = await import("../src/coop.js"), { pieces } = await import("../src/library-models.js");
 const { normalize } = await import("../src/voxel/recipe.js"), { assetId } = await import("../src/studio-assets.js"), { memory } = await import("./device-memory.js");

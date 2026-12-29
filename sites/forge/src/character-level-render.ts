@@ -1,10 +1,11 @@
 import * as T from "three";
 import { ChrActor } from "./character-course.js";
 import { ChrBatch } from "./character-draw.js";
+import type { ChrPin } from "./character-badges.js";
 import { ChrCards } from "./character-cards.js";
 import { chrExample } from "./character-examples.js";
 import { chrRequest } from "./character-quest.js";
-import { chrPeople,chrRadius,type ChrAnchor,type ChrPerson } from "./character-level-data.js";
+import { chrHeight,chrPeople,chrRadius,type ChrAnchor,type ChrPerson } from "./character-level-data.js";
 import { chrChanges,chrCircuit,chrContacts,chrGap,chrHome,chrLand,chrPath,chrRoam,chrSameWay,chrTrack,chrTravel,type ChrFloor,type ChrRoute } from "./character-level-route.js";
 import { chrSame } from "./character-level-edit.js";
 import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
@@ -306,6 +307,15 @@ export class ChrLevelRender {
   face(id:number,on:boolean){const v=this.members.find(v=>v.a.id===id);if(v)v.attentive=on;return !!v;}
   blocked(id:number){return this.members.some(v=>v.a.id===id&&v.hidden);}
   at(id:number){return this.members.find(v=>v.a.id===id&&!v.absent)?.pos;}
+  /** Where they stand, for the pins over the map (character-badges.ts). The one in hand has no number yet. */
+  pins(chosen:number):ChrPin[]{
+    const all=[...this.members.filter(v=>v.a.id!==this.ghost?.a.id),...this.preview?.group.visible&&this.ghost?[this.ghost]:[]];
+    // Also whoever is still looking for a way, or has no room: at their own place.
+    return all.map(v=>{
+      const p=v.absent?chrHome(v.a):v.pos;
+      return {id:v.a.id,x:p.x,y:p.y,z:p.z,tall:chrHeight(v.a),picture:this.thumbnail(chrPeople.indexOf(v.a.who),false),chosen:v===this.ghost||v.a.id===chosen};
+    });
+  }
   private pose(v:ChrTraveler, batch:ChrBatch, i:number, dt:number,eye:ChrPoint){
     const a=v.actor,p=v.pos,s=v.scale;
     a.root.x=p.x/s;a.root.y=p.y/s;a.root.z=p.z/s;a.root.yaw=p.yaw;

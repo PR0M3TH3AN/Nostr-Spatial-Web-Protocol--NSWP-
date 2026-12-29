@@ -240,6 +240,7 @@ try{
     const first=(await state()).characters[0];
     assert.equal(first.who,"villager");
     assert(Math.hypot(first.x/1000+3,first.z/1000-1)<.35,"it stands where it was put");
+    if(!xr)await until(id=>window.__forge.theForge().cast.stats().pins.includes(id),first.id);
     await shot("placed");
     const choices=async()=>{if(phone&&!await panel.isVisible())await tapDog();};
     await choices();await shot("choices");

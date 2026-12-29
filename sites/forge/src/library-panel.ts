@@ -148,6 +148,13 @@ export class Library {
   }
   back(){this.close();if(this.f.inXR){this.f.wrist.home();this.refresh();}}
   destinationPress(){if(this.destination){this.close();this.visit?.();}}
+  /** What one does with whatever is in hand now, on this device. A finger turns a character as it is put down. */
+  private putDown(title:string,character=false){
+    const {f}=this;
+    return title+" · "+(f.inXR?"The trigger puts it down, the stick turns it, "+releaseWord(f)+" puts it away.":
+      matchMedia("(pointer:coarse)").matches?"Tap to put it down. "+(character?"Drag":"Turn")+" turns it, "+(matchMedia(desktop).matches?releaseWord(f):"Done")+" puts it away.":
+      "Click to put it down. R turns it, Escape puts it away.");
+  }
   private async run(id:string){
     const action=this.byId.get(id);
     if(!action)throw Error("This tool is unavailable.");
@@ -184,13 +191,12 @@ export class Library {
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
         if(!this.hand.take(model,c.piece.scale,true))return;
-        this.kit.controls.say(c.title+" · "+(f.inXR?"The trigger puts it down, the stick turns it, "+releaseWord(f)+" puts it away.":
-          matchMedia("(pointer:coarse)").matches?"Tap to put it down. Turn turns it, "+(matchMedia(desktop).matches?releaseWord(f):"Done")+" puts it away.":"Click to put it down. R turns it, Escape puts it away."));
+        this.kit.controls.say(this.putDown(c.title));
       } else if(c.cast){
         if(!f.cast)return f.refuse("Characters couldn’t open. Try again.");
         // As with a model: this puts every other tool away, and this panel with it.
         if(!f.cast.chooseCard(c.cast))return;
-        this.kit.controls.say(f.cast.hint);
+        this.kit.controls.say(this.putDown(c.title,true));
       } else if(c.section==="Materials"){
         f.panel="build";
         if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){
