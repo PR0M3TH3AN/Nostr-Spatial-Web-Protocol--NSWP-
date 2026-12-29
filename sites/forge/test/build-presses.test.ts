@@ -31,6 +31,14 @@ it.each([false,true])("a pinch never cuts a doorway, a finger that stays put doe
   await settled();
   expect(cuts()).toEqual([0,0]);
   f.view.active=false;
+  // The second one lands on a note or a button.
+  send("pointerdown",wall,"touch",1);send("pointerdown",wall,"touch",2,60,{});
+  send("pointerup",wall,"touch",1);send("pointerup",wall,"touch",2,60,{});
+  // Or the first one did.
+  send("pointerdown",wall,"touch",1,60,{});send("pointerdown",wall,"touch",2);
+  send("pointerup",wall,"touch",2);send("pointerup",wall,"touch",1,60,{});
+  await settled();
+  expect(cuts()).toEqual([0,0]);
   // One that goes somewhere else.
   send("pointerdown",wall,"touch",3);send("pointermove",wall,"touch",3,40);send("pointermove",wall,"touch",3);send("pointerup",wall,"touch",3);
   await settled();

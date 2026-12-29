@@ -4622,6 +4622,8 @@ export class Forge {
     addEventListener(
       "pointerdown",
       (e) => {
+        // Also where the other finger is on a button.
+        tap = undefined;
         // A character's replies are up: the click is theirs, and what stands behind them is left alone.
         if(this.playing && this.camera && !this.inXR && !this.switching && !repliesUp() && !this.kit.editorCovered?.() &&
             e.button===0 && e.target===this.renderer?.domElement && this.displays.signals.holdMask){
@@ -4649,8 +4651,6 @@ export class Forge {
         if (e.button !== 0&&!orbit&&!pan) return;
         e.preventDefault();
         e.stopPropagation();
-        const alone = !editorPointers.size;
-        tap = undefined;
         editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if(handles.dragging){handles.cancel();return;}
@@ -4685,7 +4685,7 @@ export class Forge {
           }
         }
         if (e.pointerType==="touch" && this.blockout.tool==="select" && !this.blockout.penFace.mode && this.blockout.fitOpening?.preview) {
-          if (alone) tap = { id:e.pointerId, x:e.clientX, y:e.clientY };
+          if (e.isPrimary) tap = { id:e.pointerId, x:e.clientX, y:e.clientY };
           return;
         }
         const at = aim(e);
