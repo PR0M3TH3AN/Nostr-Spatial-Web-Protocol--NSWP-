@@ -1214,6 +1214,23 @@ export function createPlay(o: PlayOptions): Play {
     return { from, dir: wayTo(from, to, lift, spread) };
   };
   /**
+   * Where a bullet begins, of a thing with its muzzle there. A barrel put through a wall doesn't shoot what is behind it,
+   * and one past somebody nose to nose doesn't miss them: from the shoulder to the muzzle first, and it starts just
+   * before whichever of them comes first. `whose`: the body of the world's that holds it, which may meet this visitor too.
+   */
+  const outOfBarrel = (muzzle: THREE.Vector3, drawn: THREE.Object3D, thing: Item, whose = ""): THREE.Vector3 => {
+    const inHand = drawn.worldToLocal(muzzle.clone());
+    const butt = drawn.localToWorld(new THREE.Vector3(inHand.x, inHand.y, thing.size[2] / 2));
+    const way = muzzle.clone().sub(butt);
+    let f = firstOn(butt, muzzle, null, whose)?.f ?? null;
+    if (whose && o.me() && !muted(whose)) {
+      const mine = self();
+      const t = meetsPerson(butt.toArray(), muzzle.toArray(), mine.feet.toArray(), mine.height, PERSON_SHAPE.radius);
+      if (t !== null && (f === null || t < f)) f = t;
+    }
+    return f === null ? muzzle : butt.addScaledVector(way, f).addScaledVector(way.normalize(), -0.02);
+  };
+  /**
    * A bullet's: where it leaves from and which way. Along the sight, and with a headset along the thing itself as it is
    * held, it is sent `lift` above that line, so that it is on it again some way off (at 50 m, for the rifle). Aimed by
    * the ring or a tap, it goes to what is there: the ring is beside the barrel, not over it.
@@ -1225,14 +1242,7 @@ export function createPlay(o: PlayOptions): Play {
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
     const muzzle = muzzleNow();
     let from = muzzle ?? hand?.from.clone() ?? eyeNow.clone().add(new THREE.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
-    // A barrel put through a wall doesn't shoot what is behind it, and one past somebody nose to nose doesn't miss them:
-    // from the shoulder to the muzzle first, and it starts just before whichever of them comes first.
-    if (muzzle && model && item) {
-      const inHand = model.worldToLocal(muzzle.clone());
-      const butt = model.localToWorld(new THREE.Vector3(inHand.x, inHand.y, item.size[2] / 2));
-      const barred = firstOn(butt, muzzle);
-      if (barred) from = barred.at.addScaledVector(muzzle.clone().sub(butt).normalize(), -0.02);
-    }
+    if (muzzle && model && item) from = outOfBarrel(muzzle, model, item);
     const ahead = (turn: THREE.Quaternion) => new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
     if (hand || o.sighting?.()) {
       const along = !hand ? ahead(q) : muzzle && model ? ahead(model.getWorldQuaternion(new THREE.Quaternion())) : hand.to.clone().sub(hand.from).normalize();
@@ -2240,8 +2250,9 @@ export function createPlay(o: PlayOptions): Play {
       }
       // From the muzzle on what it holds, by the item's note: through the same words as any thing sent, so it flies as
       // every other does. Said to nobody: each page runs the world's bodies itself.
-      const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
       const bullet = send.bullet;
+      const muzzle = muzzleOn(e.item, e.body.held);
+      const from = muzzle && bullet ? outOfBarrel(muzzle, e.body.held!, e.item, id) : (muzzle ?? bodyAt(e.body));
       const dir = bullet ? wayTo(from, at, liftFor(bullet, Math.max(0.1, from.distanceTo(at))), bullet.spread) : wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
       const said = buildShot({ id: numberFor(send, load, r?.count ?? 0), name: send.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(bullet?.speed ?? send.speed ?? 12).toArray() as Shot["velocity"], stick: send.stick ?? 3, ...(bullet ? { slows: bullet.slows } : {}) });
       const read = said ? parseShot(said, BULLET_LIMITS.speed) : null;

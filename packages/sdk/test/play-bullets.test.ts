@@ -218,6 +218,35 @@ describe("a bullet", () => {
       }
   });
 
+  it("does so too out of the hand of a world's own body: this visitor or somebody else, and nobody through a wall its barrel stands in", async () => {
+    for (const whom of ["me", "another"])
+      for (const near of [0.3, 0.45, 0.6, 1.2, 4]) for (const walled of [false, true]) for (const beyond of [0, 8]) {
+        const x = whom === "me" ? 0 : 6;
+        const them = { pubkey: H("7"), head: new THREE.Vector3(6, 1.6, 0), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: "", held: null };
+        const item = rifle();
+        const s = await shooter({ item, extra: { people: () => [them] } });
+        // It stands before them and looks at them, its thing held as a visitor's is.
+        const guard = { id: "guard", head: new THREE.Object3D(), held: new THREE.Group() };
+        guard.head.position.set(x, 1.6, -near);
+        guard.held.position.set(x, 1.344, -near + 0.4);
+        guard.held.rotation.y = Math.PI;
+        s.scene.add(guard.head, guard.held);
+        if (walled) {
+          const between = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 0.002), new THREE.MeshStandardMaterial());
+          // Between its shoulder, 4 cm behind its eyes, and their shape, which begins 28 cm before their middle.
+          between.position.set(x, 1.5, near - 0.29 > 0 && near > 0.32 ? -0.3 : -near - 0.035);
+          s.scene.add(between);
+        }
+        s.scene.updateMatrixWorld(true);
+        s.play.bodyHolds(guard, item);
+        s.run(2);
+        expect(s.play.sendFor("guard", { at: new THREE.Vector3(x, 1.4, beyond) })).toBe(true);
+        s.run(0.05);
+        const on = s.landed[0]?.on ?? s.play.info().things[0]?.on;
+        expect(on, `${whom}, ${near} m, aimed ${beyond} m past them, ${walled ? "a wall between" : "nothing between"}`).toBe(walled ? "world" : whom === "me" ? H("9") : H("7"));
+      }
+  });
+
   it("goes to where the ring is when it isn't aimed, from beside the barrel, near and far", async () => {
     for (const wall of [2, 9, 45]) {
       const s = await shooter({ wall, sighting: false, at: [0.2, -0.4, -0.5] });
