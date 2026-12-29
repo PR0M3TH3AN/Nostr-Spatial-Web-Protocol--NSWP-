@@ -84,8 +84,8 @@ function look({ eye, to, turn }) {
         spot.x0 = Math.min(spot.x0, x); spot.x1 = Math.max(spot.x1, x); spot.y0 = Math.min(spot.y0, y); spot.y1 = Math.max(spot.y1, y);
         for (let v = Math.max(0, y - 2); v <= Math.min(ch - 1, y + 2); v++) for (let u = Math.max(0, x - 2); u <= Math.min(cw - 1, x + 2); u++) { const n = v * cw + u; if (!seen[n] && times[n] >= 2) { seen[n] = 1; list.push(n); } }
       }
-      // Taking turns goes both ways.
-      if (Math.min(spot.up, spot.down) > .15 * (spot.up + spot.down)) spots.push(spot);
+      // Taking turns goes both ways. A long slanted edge that passes many pixels at once came to 16 at most.
+      if (spot.up + spot.down >= 24 && Math.min(spot.up, spot.down) > .15 * (spot.up + spot.down)) spots.push(spot);
     }
     spots.sort((p, q) => q.up + q.down - p.up - p.down);
     const told = spots.slice(0, 6).map((s) => {
@@ -124,7 +124,7 @@ function look({ eye, to, turn }) {
       }
     };
     const b = f.blockout, blocks = b.state?.blocks ?? [], boxes = b.boxes, own = new Set([boxes, b.near?.mesh]), one = cam.matrixWorld.clone();
-    for (const [i, r] of (b.ranges ?? []).entries()) for (let k = r.start; k < r.end; k++) { boxes.getMatrixAt(k, one); if (Math.abs(one.determinant()) > 1e-12) tri(boxes.geometry, one.premultiply(boxes.matrixWorld), `${blocks[i]?.type ?? "piece"} ${i}, part ${k - r.start}`); }
+    for (const [i, r] of (b.ranges ?? []).entries()) for (let k = r.start; k < r.end; k++) { boxes.getMatrixAt(b.slots?.[k] ?? k, one); if (Math.abs(one.determinant()) > 1e-12) tri(boxes.geometry, one.premultiply(boxes.matrixWorld), `${blocks[i]?.type ?? "piece"} ${i}, part ${k - r.start}`); }
     for (const batch of f.fx?.models?.groups?.values() ?? []) for (const copy of batch.copies) for (const part of batch.parts.meshes) tri(part.geometry, one.multiplyMatrices(copy.matrix, part.matrix).premultiply(f.group.matrixWorld), `${batch.parts.meshes[0].name}'s model: ${part.name}`);
     scene.traverseVisible((o) => {
       if (!o.isMesh || own.has(o) || /^forge-object-/.test(o.name) || !o.layers.test(c.layers)) return;

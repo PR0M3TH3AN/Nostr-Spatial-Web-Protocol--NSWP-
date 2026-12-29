@@ -61,10 +61,13 @@ function stairs(out:Part[],f:Flight,upper:0|1,b:Block){
   const rail=(u:number,v:number,w:number,d:number,y:number,h:number)=>
     out.push({...box(u,v,rise+y,w,d,h),level:upper,accent:true,banister:true});
   for(const v of [lane-60,lane+width]){
-    for(const y of [420,940])rail(start-60,v,run+60,60,y,60);
+    // The lower rail passes through the posts, 5 mm inside their faces.
+    rail(start-55,v+5,run+50,50,420,60);
+    rail(start-60,v,run+60,60,940,60);
     for(const u of [start-60,start+run/2,start+run-60])rail(u,v,60,60,0,940);
   }
-  for(const h of [420,940])rail(start-60,lane,60,width,h,60);
+  rail(start-55,lane,50,width,420,60);
+  rail(start-60,lane,60,width,940,60);
   const step=rise/(count+1);
   for(const v of [lane-46,lane+width-2]){
     // Its ends stay 5 mm behind the first riser and the posts. In one plane they flicker.
