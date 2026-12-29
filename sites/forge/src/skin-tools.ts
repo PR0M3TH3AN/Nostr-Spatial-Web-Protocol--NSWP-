@@ -12,8 +12,10 @@ import type { UiAction } from "nswp-sdk/ui";
 import { baseColor, type appearance } from "./appearance-tools.js";
 import { original } from "./catalog.js";
 import type { Forge } from "./forge.js";
-import { faceCuts, wallMaterials } from "./new-kinds.js";
-import { finishFace, neighbor, ownEntrance, sidesOf, sizeEntrance, type FinishChange, type Target } from "./room-material.js";
+import { faceCuts, roundShapes, wallMaterials } from "./new-kinds.js";
+import { cutSkin, finishCut, finishFace, neighbor, ownEntrance, sidesOf, sizeEntrance, type CutPart, type FinishChange, type Target } from "./room-material.js";
+import { fullRise } from "./voxel/shape-dots.js";
+import { isRound, leastRise, type FaceCut } from "./voxel/face-cuts.js";
 import { sampleBall } from "./sample-ball.js";
 import { sliderStep } from "./slider-steps.js";
 import { entrance, front, hosts, standardDoor, widestDoor, type Host } from "./voxel/openings.js";
@@ -27,6 +29,8 @@ const surfaces: Record<WallSlot, string> = {
   soil: "Soil", sand: "Sand", accent: "Mineral", shore: "Shore", bed: "Lake bed", grass: "Grass",
 };
 const metres = (n: number) => n / 1000 + " m";
+/** The tops of doors and windows. */
+export const topNames = { flat: "Flat", round: "Round", pointed: "Pointed", circle: "Circle" };
 const nobody: Block = { type: "room", x: 0, y: 0, z: 0, w: 3000, d: 3000, h: 2500, thickness: 200, finish: "gray" };
 
 export type SkinTools = {
@@ -68,8 +72,12 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
     return on === undefined ? undefined : { on, side: "in" };
   }
   const target = (): Target => explicitTarget() ?? { on: wall(), side: "in" };
+  /** The chosen shape on a face. Materials go to it then. */
+  const shaped = () => roundShapes.open ? b.penFace?.selected : undefined;
+  let cutPart: CutPart = "sides";
+  const part = (): CutPart => cutPart === "front" && b.penFace.way !== "through" ? "front" : "sides";
   // The entrance's wall stands in where no face is chosen, but in Build it gets nothing that was meant for something else.
-  const unmeant = () => !buildEnabled ? undefined : b.penFace?.selected ? noMaterialYet : explicitTarget() ? undefined : "Press the wall, floor or ceiling you want first.";
+  const unmeant = () => shaped() || !buildEnabled ? undefined : b.penFace?.selected ? noMaterialYet : explicitTarget() ? undefined : "Press the wall, floor or ceiling you want first.";
   function choose(next: Target) {
     b.penFace.cancel();
     b.fitOpening=undefined;
@@ -81,20 +89,24 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
   }
   const hidden = () => {
     if (closed()) return true;
+    if (shaped()) return false;
     const { on } = target();
     return !isFlat(on) && room().gone?.includes(on) === true;
   };
   const mine = () => {
+    const shape = shaped();
+    if (shape) return shape.cut.skins?.find(k => k.on === part());
     const t = target();
     for (const side of sidesOf(t)) {
       const k = skinOf(room(), t.on, side);
       if (k) return k;
     }
   };
-  const shown = () => mine() ?? ownSkin(room(), target().on, sidesOf(target())[0]);
+  const shown = () => shaped() ? cutSkin(room(), shaped()!.cut, part()) : mine() ?? ownSkin(room(), target().on, sidesOf(target())[0]);
   const plain = () => hidden() || !!unmeant() || !mine();
   const apply = async (edit: FinishChange) => {
-    const why = unmeant();
+    const why = unmeant(), shape = shaped();
+    if (shape) return change(s => b.penFace.put(s, finishCut(s.blocks[shape.room], shape.cut, part(), edit)));
     return why ? f.refuse(why) : change(s => finishFace(s, b.pick!.index, target(), edit));
   };
 
@@ -103,28 +115,66 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
     add({
       id: "fg-skin-face-" + i, hidden: () => closed() || host() === undefined || !!room().gone?.includes(host()),
       label: () => wallName(room(), host()),
-      on: () => !unmeant() && target().on === host(),
+      on: () => !shaped() && !unmeant() && target().on === host(),
       act: () => choose({ on: host(), side: target().side ?? "in" }),
     });
   }
   for (const on of ["floor", "ceiling"] as const) add({
     id: "fg-skin-face-" + on, label: on === "floor" ? "Floor" : "Ceiling",
     hidden: () => closed() || (on === "ceiling" && !room().roof),
-    on: () => !unmeant() && target().on === on, act: () => choose({ on }),
+    on: () => !shaped() && !unmeant() && target().on === on, act: () => choose({ on }),
   });
   for (const side of ["in", "out", "both"] as const) add({
     id: "fg-skin-side-" + side, label: { in: "Inside", out: "Outside", both: "Both sides" }[side],
-    hidden: () => hidden() || !!unmeant() || isFlat(target().on), on: () => target().side === side,
+    hidden: () => hidden() || !!shaped() || !!unmeant() || isFlat(target().on), on: () => target().side === side,
     act: () => choose({ on: target().on, side }),
   });
   const noCut=()=>!faceCuts.open||noRoom()||!!room().sketch||!!room().loft;
-  for(const mode of ["Rectangle","Outline"] as const)add({
-    id:"fg-skin-draw-"+mode,label:mode,kind:"tile",picture:outlinePicture(mode),hidden:noCut,
-    on:()=>b.penFace.mode===mode,act:()=>{
-      b.fitOpening=undefined;
-      if(b.penFace.mode===mode)b.penFace.cancel();else b.penFace.arm(mode);
-      refresh();
-    },
+  const noShapes=()=>noCut()||!roundShapes.open;
+  const stepped=outlinePicture("Outline"),slanted=outlinePicture("Slanted");
+  for(const mode of ["Rectangle","Arch","Circle","Outline"] as const){
+    const picture=outlinePicture(mode);
+    add({
+      id:"fg-skin-draw-"+mode,label:mode,kind:"tile",picture:mode==="Outline"?()=>roundShapes.open?slanted():stepped():picture,
+      hidden:mode==="Arch"||mode==="Circle"?noShapes:noCut,
+      on:()=>b.penFace.mode===mode,act:()=>{
+        b.fitOpening=undefined;
+        if(b.penFace.mode===mode)b.penFace.stow();else b.penFace.arm(mode);
+        refresh();
+      },
+    });
+  }
+  const pen=b.penFace;
+  async function put(cut?:FaceCut){
+    if(cut)await change(s=>pen.put(s,cut));
+    refresh();
+  }
+  /** What is chosen, or what was drawn and has no depth yet. */
+  const inHand=()=>noShapes()?undefined:pen.selected?.cut??pen.drawn;
+  for(const way of ["in","through","out"] as const)add({
+    id:"fg-skin-draw-way-"+way,label:{in:"In",through:"Through",out:"Out"}[way],hidden:()=>!inHand(),
+    on:()=>pen.way===way,act:()=>put(pen.way===way?undefined:{...inHand()!,depth:pen.depthOf(way)}),
+  });
+  /** A drawn shape that something else is done to first goes right through. */
+  const deep=(cut?:FaceCut)=>cut&&!pen.selected?{...cut,depth:pen.depthOf("through")}:cut;
+  add({id:"fg-skin-draw-real",label:"Make it a real arch",hidden:()=>noShapes()||!pen.meant,act:()=>put(deep(pen.meant))});
+  for(const top of ["round","pointed","flat"] as const)add({
+    id:"fg-skin-draw-top-"+top,label:{round:"Round",pointed:"Pointed",flat:"Flat"}[top],hidden:()=>noShapes()||!pen.crown,
+    on:()=>pen.crown===top,act:()=>put(deep(pen.topped(top))),
+  });
+  const arch=()=>{const c=inHand();return c&&isRound(c)&&c.kind==="arch"&&c.top!=="flat"?c:undefined;};
+  sliderStep.set("fg-skin-draw-curve",5);
+  environment.slider("fg-skin-draw-curve","How round",()=>!arch(),
+    ()=>{const c=arch();return c?Math.round(c.rise!*100/fullRise(c.top!,...c.size)):100;},
+    n=>{const c=arch();return put(c&&deep({...c,rise:Math.max(leastRise,Math.min(c.size[1],Math.round(fullRise(c.top!,...c.size)*n/100)))}));},
+    ()=>{const c=arch();return c?Math.max(100,Math.min(200,Math.floor(c.size[1]*100/fullRise(c.top!,...c.size)))):100;},5,n=>n+"%");
+  add({id:"fg-skin-draw-close",label:"Close shape",hidden:()=>noShapes()||pen.unclosed<3,act:()=>{
+    try{pen.close();}catch(e){f.refuse((e as Error).message);}
+    refresh();
+  }});
+  for(const at of ["sides","front"] as const)add({
+    id:"fg-skin-draw-part-"+at,label:at==="sides"?"Inner sides":"Front",hidden:()=>noShapes()||!pen.selected||pen.way==="through"||closed(),
+    on:()=>part()===at,act:()=>{cutPart=at;refresh();},
   });
   for(const kind of fittings)add({
     id:"fg-fitting-"+kind,label:labels[kind],kind:"tile",picture:fittingPicture(kind),
@@ -246,7 +296,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
   let source: { state: Studio; index: number; target: Target; label: string } | undefined;
   function lineLabel() {
     const index = b.pick?.index, t = target();
-    if (index === undefined || hidden()) return "Line up with neighbor";
+    if (index === undefined || hidden() || shaped()) return "Line up with neighbor";
     if (source?.state === b.state && source.index === index && source.target.on === t.on && source.target.side === t.side)
       return source.label;
     const names = new Set<string>();
@@ -265,7 +315,7 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
     source = { state: b.state, index, target: t, label };
     return label;
   }
-  add({ id: "fg-skin-line", icon: "size", hidden, label: lineLabel, act: () => apply({ lineUp: true }) });
+  add({ id: "fg-skin-line", icon: "size", hidden: () => hidden() || !!shaped(), label: lineLabel, act: () => apply({ lineUp: true }) });
   for (const [key, label, reach, step, words] of [
     ["x", "Move across", 5000, 50, metres], ["y", "Move up or along", 5000, 50, metres],
     ["turn", "Turn pattern", 0, 5, (n: number) => n + "°"], ["scale", "Pattern size", 0, 10, (n: number) => n + "%"],
@@ -289,11 +339,16 @@ export function skinTools(f: Forge, { add, change, environment, wall, named: nam
       n => change(s => sizeEntrance(s, b.pick!.index, wide ? { doorWidth: n } : { doorHeight: n })),
       () => wide ? widestDoor(room(), front(room())) : (room().loft?.rise ?? room().h) - 250, wide ? 1000 : 2100, metres);
   }
+  const noDoorTop = () => !roundShapes.open || noDoor() || !!room().sketch || !!room().loft;
+  for (const top of ["flat", "round", "pointed"] as const) add({
+    id: "fg-room-wall-door-top-" + top, label: topNames[top], hidden: noDoorTop, on: () => (room().doorTop ?? "flat") === top,
+    act: () => change(s => sizeEntrance(s, b.pick!.index, { doorTop: top === "flat" ? undefined : top, doorRise: undefined })),
+  });
   add({
     id: "fg-room-wall-door-reset", label: "Standard entrance",
-    hidden: () => noDoor() || !(room().doorWidth || room().doorHeight),
-    act: () => change(s => sizeEntrance(s, b.pick!.index, { doorWidth: standardDoor.width, doorHeight: standardDoor.height })),
+    hidden: () => noDoor() || !(room().doorWidth || room().doorHeight || room().doorTop),
+    act: () => change(s => sizeEntrance(s, b.pick!.index, { doorWidth: standardDoor.width, doorHeight: standardDoor.height, doorTop: undefined, doorRise: undefined })),
   });
   // The Library must never paint the inspector's default wall.
-  return () => !closed() && !!explicitTarget() && !unmeant();
+  return () => !closed() && (!!shaped() || !!explicitTarget() && !unmeant());
 }

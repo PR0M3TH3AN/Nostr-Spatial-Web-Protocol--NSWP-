@@ -96,7 +96,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
-import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
+import { comingNext, roundShapes, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
@@ -2851,11 +2851,13 @@ export class Forge {
           await this.change(next);
           if(drawn&&this.refused.n===n&&this.blockout.state.blocks.length===next.blocks.length)roomDrawn(this);
           if(aside && this.refused.n===n)this.kit.controls.say(aside);
+          this.offerArch();
         }
         else if(this.blockout.pickedRock)this.kit.controls.add();
         // Pressed, not pulled: one wall of the room, or the room again.
         else if(this.blockout.tool==="select"&&this.blockout.selectedBlock?.type==="room"){
           if(this.library?.painting && await this.library.applyToRoom())return;
+          this.offerArch();
           if(this.inXR && this.blockout.penFace.hint)this.kit.controls.say(this.blockout.dimensions+" · "+this.blockout.penFace.hint.replace(" · Esc cancels",""));
           this.kit.controls.add();
         }
@@ -3966,6 +3968,8 @@ export class Forge {
   private async stepBack(built=false): Promise<void> {
     this.particles?.editor.cancel();
     if (this.landforms?.live || this.landforms?.rocks.drawing) return this.cancel();
+    // The last corner of an outline that is still open.
+    if(!built && this.blockout.penFace.back()){this.kit.controls.add();return;}
     if(!built && this.covers?.selected){this.covers.undo();this.kit.controls.add();return;}
     this.ending = null;
     if (this.bench?.active && this.bench.importedHistory) return this.bench.importedHistory.stepHistory(false);
@@ -6051,6 +6055,11 @@ export class Forge {
       e.stopPropagation(); e.preventDefault();
       // Two short drags in a row aren't a wish to walk.
       if(this.steers?.kept)return;
+      // Nor with a drawing tool in hand. There the second press closes an outline.
+      if(roundShapes.open&&(this.blockout.penFace.kept||this.blockout.penFace.selected)){
+        if(this.blockout.penFace.unclosed>2)this.closeOutline();
+        return;
+      }
       const at=aim(e);
       if(at)this.toggleView(false,at);
     },true);
@@ -6095,7 +6104,7 @@ export class Forge {
           else first = { target, at: performance.now() };
         }
         if (!mine(e))return;
-        const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey);
+        const orbit=this.view.active&&(e.button===2||e.button===0&&e.shiftKey&&!this.blockout.penFace.shifts);
         const pan=this.view.active&&(e.button===1 || spacePan && e.button===0);
         if (e.button !== 0&&!orbit&&!pan) return;
         e.preventDefault();
@@ -6139,6 +6148,8 @@ export class Forge {
           if (e.isPrimary) tap = { id:e.pointerId, x:e.clientX, y:e.clientY };
           return;
         }
+        this.blockout.penFace.even=e.shiftKey;
+        this.blockout.penFace.touch=e.pointerType==="touch";
         const at = aim(e);
         // A brush is chosen: a press on the view is a stroke, or is told why it isn't (never a walk, never nothing).
         e.stopPropagation();
@@ -6197,6 +6208,7 @@ export class Forge {
             return;
           }
         }
+        this.blockout.penFace.even=e.shiftKey;
         const at = aim(e);
         this.showBrush(at);
         if (this.hand !== "mouse") return;
@@ -6356,6 +6368,11 @@ export class Forge {
         this.kit.controls.run("forge-delete");
         return;
       }
+      if (e.code === "Enter" && !e.repeat && this.blockout.penFace.unclosed > 2) {
+        e.preventDefault();
+        this.closeOutline();
+        return;
+      }
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
         e.preventDefault();
         if (this.putAway()) return;
@@ -6372,6 +6389,18 @@ export class Forge {
     });
   }
 
+  private offered=new Set<string>();
+  /** Somebody drew an arch in steps or by hand: said once for each. */
+  private offerArch(){
+    const {meant}=this.blockout.penFace,key=meant&&JSON.stringify(meant);
+    if(!key||this.offered.has(key))return;
+    this.offered.add(key);
+    this.kit.controls.say("That looks like an arch. Press “Make it a real arch” for a smooth one.");
+  }
+  private closeOutline(){
+    try{this.blockout.penFace.close();this.offerArch();}catch(e){this.refuse((e as Error).message);}
+    this.kit.controls.add();
+  }
   private readonly brushUp=new THREE.Vector3(0,1,0);
   private readonly contactNormal=new THREE.Vector3();
   private paintNormal(x:number,y:number,z:number){
@@ -6629,6 +6658,7 @@ export class Forge {
         this.triggerWas[i] = held;
         continue;
       }
+      if (held && (this.hand === i || this.hand === undefined)) this.blockout.penFace.even = !!down?.[1]?.pressed;
       if (held && this.hand === i && this.landforms?.peak) o.y = this.landforms.hand(o.y);
       const wantsAim: boolean = this.hand === i || (this.hand === undefined && (held || talk || (!aimed && !overPalette && (this.editing || this.view.landing))));
       const at: THREE.Vector3 | null =

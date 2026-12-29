@@ -54,8 +54,10 @@ export class FacePen {
   top:ArchTop="round";
   /** Shift, or the grip in a headset: a line stays straight or at 45 degrees, a circle round. */
   even=false;
-  /** How small the map is shown. The dots stay as large for the hand. */
-  scale=1;
+  /** Where somebody looks from, in metres of the world. The dots look as large from afar. */
+  readonly eye=new Vector3();
+  /** A finger needs more room than a pointer. */
+  touch=false;
   private drag?:"draw"|"depth"|"move"|"edge"|"dot";
   private dot?:Dot;
   /** The dot under the pointer, where one was found by the last `reach`. */
@@ -121,7 +123,8 @@ export class FacePen {
     this.over=undefined;
     if(!roundShapes.open||!this.face||!this.selection||this.drag||this.mode==="Pull")return;
     const {b,on}=this.face;
-    let best=(this.radius*1.65)**2;
+    if(Math.abs(this.radius/this.shown-1)>.15)this.drawDots();
+    let best=(this.radius*(this.touch?3:1.65))**2;
     for(const dot of dotsOf(this.selection.cut)){
       const at=world(b,on,dot.at),d=ray.distanceSqToPoint(at);
       if(d<best&&at.sub(ray.origin).dot(ray.direction)>0){best=d;this.over=dot;}
@@ -137,12 +140,13 @@ export class FacePen {
     this.start.copy(at);
     return true;
   }
-  /** In mm, as large on the face as the other dots of the map, and small enough for the shape. */
+  /** Half a dot, in metres: as large as it looks well from there, and small enough for the shape. */
   private get radius(){
-    if(!this.shape)return .05;
-    const [u,v,U,V]=span(this.shape);
-    return Math.max(.035,Math.min(.4,.016/this.scale,Math.min(U-u,V-v)/7000));
+    if(!this.shape||!this.face)return .05;
+    const [u,v,U,V]=span(this.shape),far=world(this.face.b,this.face.on,[(u+U)/2,(v+V)/2]).distanceTo(this.eye);
+    return Math.max(.02,Math.min(far*.009,.4,this.corners.length?.4:Math.min(U-u,V-v)/7000));
   }
+  private shown=1;
   /** The arch somebody meant who drew this one in steps. */
   get meant(){
     const cut=this.selection?.cut??this.drawn;
@@ -238,7 +242,7 @@ export class FacePen {
   get drawing(){return !!this.drag;}
   get hint(){
     if(roundShapes.open){
-      if(this.drag==="dot")return this.dot!.does==="bend"?"Pull the edge into a curve · Back to the line makes it straight":"Drag · Hold Shift for "+(this.dot!.does==="corner"?"straight or 45°":"a round circle");
+      if(this.drag==="dot")return this.dot!.does==="bend"?"Pull the edge into a curve · Back to the line makes it straight":"Drag"+(this.dot!.does==="corner"?" · Hold Shift for straight or 45°":this.selection&&isRound(this.selection.cut)&&this.selection.cut.kind==="circle"?" · Hold Shift for a true circle":"");
       if(this.selection&&this.mode!=="Pull")return "Drag a dot to change it · Drag the middle to move it"+(this.mode?" · Drag beside it to draw another":"");
       if(!this.outside){
         if(this.corners.length)return "Press the next corner · Hold Shift for straight or 45° · "+(this.corners.length>2?"Press the first corner to close":"Esc cancels");
@@ -462,7 +466,7 @@ export class FacePen {
     const {over,dot}=this,cut=this.selection&&this.mode!=="Pull"?this.shape:undefined;
     this.dots.visible=roundShapes.open&&(!!cut||!!this.corners.length);
     if(!this.dots.visible)return;
-    const list=cut?dotsOf(cut):this.corners.map((at,i):Dot=>({at,does:"corner",i})),r=cut?this.radius:Math.max(.035,Math.min(.2,.016/this.scale)),hot=dot&&this.drag==="dot"?dot:over;
+    const list=cut?dotsOf(cut):this.corners.map((at,i):Dot=>({at,does:"corner",i})),r=this.shown=this.radius,hot=dot&&this.drag==="dot"?dot:over;
     let n=0;
     // The largest first, so that a corner lies over the middle of a short edge.
     for(const d of [...list].reverse())n=this.spot(d.at,d.does,n,r,cut?d.does===hot?.does&&d.i===hot.i:!d.i&&list.length>2);
@@ -561,10 +565,25 @@ export class FacePen {
     else{this.corners=all;this.open();}
     return s;
   }
-  /** What the chosen arch becomes with another top. */
-  topped(top:ArchTop){
-    const c=this.selection?.cut;
-    this.top=top;
-    return c&&isRound(c)&&c.kind==="arch"?withTop(c,top):undefined;
+  /** The top of the chosen arch, or of the next one. A plain rectangle on a wall becomes an arch with it. */
+  get crown():ArchTop|undefined{
+    const c=this.selection?.cut??this.drawn;
+    if(!c)return this.mode==="Arch"?this.top:undefined;
+    return isRound(c)?c.top:!flatFace(c.on)&&c.points.length===4&&straight(c)?"flat":undefined;
   }
+  /** What the chosen shape becomes with another top. */
+  topped(top:ArchTop):FaceCut|undefined{
+    const c=this.selection?.cut??this.drawn;
+    this.top=top;
+    if(!c||!this.crown||this.crown===top)return;
+    if(isRound(c))return withTop(c,top);
+    const [u,v,U,V]=span(c);
+    return {...archIn(c.on,[u,v],[U,V],top,c.depth),...(c.skins?{skins:c.skins}:{})};
+  }
+  /** Puts the drawing tool away. A chosen shape stays chosen. */
+  stow(){
+    if(this.selection&&!this.drag)this.mode=undefined;else this.cancel();
+  }
+  /** Shift is this pen's own while it is over a dot or an outline is open. */
+  get shifts(){return roundShapes.open&&(!!this.over||this.mode==="Outline"&&!!this.corners.length);}
 }

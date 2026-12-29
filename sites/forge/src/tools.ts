@@ -23,7 +23,7 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { highWater,newKinds,roomFittings } from "./new-kinds.js";
+import { highWater,newKinds,roomFittings,roundShapes } from "./new-kinds.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
@@ -38,7 +38,7 @@ import {highland,stones,soils,covers,deposits,type Geology} from "./geology.js";
 import {USER_ACTION,slots} from "./input-map.js";
 import {offered as actionsForSigns,fonts,styles,signs,button as activePanel,switches,type Sign} from "./signs.js";
 import { hudTools } from "./hud-tools.js";
-import { skinTools } from "./skin-tools.js";
+import { skinTools, topNames } from "./skin-tools.js";
 import { zoneTools } from "./zone-tools.js";
 import {catalog} from "./doors.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -46,7 +46,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { askWorldSigner } from "../../../packages/sdk/src/signer-ask.js";
 import { entrance } from "./entities.js";
 import type { Forge } from "./forge.js";
-import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, type Host } from "./voxel/openings.js";
+import { chosenCut, doorFits, entrance as entranceSize, hosts, front, placeOpening, riseOf, type Host, type Opening } from "./voxel/openings.js";
 import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
 import { studioKeys } from "./studio-keys.js";
@@ -461,6 +461,28 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
         else s.blocks[b.pick!.index].openings![i][key]=n;
       }),max,min,metres);
   }
+  const flatOnly=()=>cutHidden()||!roundShapes.open||!!b.selectedBlock?.sketch||!!b.selectedBlock?.loft;
+  const recut=(edit:(o:Opening)=>Opening)=>change(s=>{
+    const i=b.selectedBlock!.openings!.indexOf(cut()!),next=edit({...cut()!});
+    if(buildEnabled&&b.building)s.blocks=fitThrough(s,b.pick!.index,next,i).blocks;
+    else s.blocks[b.pick!.index].openings![i]=next;
+  });
+  for(const top of ["flat","round","pointed","circle"] as const)add({
+    id:"fg-room-wall-top-"+top,label:topNames[top],hidden:()=>flatOnly()||top==="circle"&&!cut()?.sill,
+    on:()=>(cut()?.top??"flat")===top,act:()=>recut(({top:_,rise:__,...o})=>{
+      if(top==="flat")return o;
+      if(top!=="circle")return {...o,top};
+      // As large as the window was in its smaller measure, around the same middle.
+      const size=Math.max(500,Math.min(o.width,o.height));
+      return {...o,top,width:size,height:size,sill:Math.max(300,o.sill+Math.round((o.height-size)/2))};
+    }),
+  });
+  const curved=()=>{const o=cut();return !flatOnly()&&o&&(o.top==="round"||o.top==="pointed")?o:undefined;};
+  const fullCurve=(o:Opening)=>riseOf({top:o.top},o.width,o.height);
+  sliderStep.set("fg-room-wall-curve",5);
+  environment.slider("fg-room-wall-curve","How round",()=>!curved(),
+    ()=>{const o=curved();return o?Math.round(riseOf(o,o.width,o.height)*100/fullCurve(o)):100;},
+    n=>recut(({rise:_,...o})=>n===100?o:{...o,rise:Math.max(20,Math.round(fullCurve(o)*n/100))}),100,5,n=>n+"%");
   add({id:"fg-room-wall-remove",icon:"room",hidden:cutHidden,
     label:()=>buildEnabled&&b.building&&cut()&&shared(b.state,b.pick!.index,cut()!)?"Remove from both rooms":"Remove opening",
     act:async()=>{

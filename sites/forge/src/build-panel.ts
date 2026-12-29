@@ -1,7 +1,7 @@
 import { buildEnabled,buildMode } from "./build-mode.js";
 import { shapeGuide } from "./shape-guide.js";
 import type { Forge } from "./forge.js";
-import { roomFittings, faceCuts, wallMaterials } from "./new-kinds.js";
+import { roomFittings, faceCuts, roundShapes, wallMaterials } from "./new-kinds.js";
 import type { Focus } from "./workspace.js";
 import { drawPlan, roomPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
@@ -131,6 +131,8 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
   }
   function show(id: string) {
     const tab = id.startsWith("fg-skin-draw-")?"Draw & pull":id.startsWith("fg-fitting-")?"Pieces":id.startsWith("fg-skin-") ? "Materials" : id.startsWith("fg-room-wall-") ? "Openings" : "Room";
+    // A chosen shape takes its material on its own page.
+    if(roundShapes.open&&page==="Draw & pull"&&b.penFace.selected&&/^fg-skin-(look|color|scale$|reset$)/.test(id))return true;
     return active ? page === tab : tab === "Room" || tab==="Openings" && !id.startsWith("fg-room-wall-plan-");
   }
   /** The dropdowns of a room at a desk, with what belongs to the open one inside it. `start`: the first node that is the page's. */
@@ -186,6 +188,7 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     }
     if(page==="Draw & pull"){
       heading.textContent=b.penFace.selected?"Shape · "+b.penFace.size:"Draw & pull";
+      if(roundShapes.open)return shapePage();
       const guide=document.createElement("section"),picture=document.createElement("canvas"),tip=document.createElement("p");
       guide.className="build-guide";picture.width=600;picture.height=176;
       shapeGuide(picture.getContext("2d")!,0,0,600);
@@ -194,6 +197,33 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
       grid(guide,named(/^fg-skin-draw-/),"build-two");
       guide.append(tip);main.append(guide);
       return;
+    }
+    /** One column: what to draw, what to do with it, and once one is chosen its top and its material. */
+    function shapePage() {
+      heading.textContent=b.penFace.selected?"Shape · "+b.penFace.size:"Draw & pull";
+      const guide=document.createElement("section"),tip=document.createElement("p"),chosen=!!b.penFace.selected;
+      tip.style.margin="6px 0";
+      const rows=[...main.querySelectorAll<HTMLElement>(".slider-row")];
+      const slider=(id:string)=>{const el=rows.find(r=>r.querySelector('[data-id="'+id+'"]'));if(el)guide.append(el);};
+      grid(guide,named(/^fg-skin-draw-(Rectangle|Arch|Circle|Outline)$/),"build-pieces");
+      tip.textContent=b.penFace.selected?"Drag a dot to change the shape, or its middle to move it."
+        :b.penFace.drawn?"Choose how deep it goes, or drag on the face."
+        :b.penFace.mode==="Arch"?"One drag across the wall, from the floor to the top."
+        :b.penFace.mode==="Outline"?"Press corner by corner, or draw the line in one go."
+        :"Choose a shape, then drag on a wall, the floor or the ceiling.";
+      guide.append(tip,...named(/^fg-skin-draw-(real|close)$/));
+      grid(guide,named(/^fg-skin-draw-way-/),"build-three");
+      grid(guide,named(/^fg-skin-draw-top-/),"build-three");
+      slider("fg-skin-draw-curve");
+      grid(guide,named(/^fg-skin-draw-(pull|delete)$/),"build-two");
+      if(chosen){
+        grid(guide,named(/^fg-skin-draw-part-/),"build-two");
+        grid(guide,named(/^fg-skin-look-/));
+        grid(guide,named(/^fg-skin-color-/));
+        slider("fg-skin-scale");
+        guide.append(...named(/^fg-skin-reset$/));
+      }
+      main.append(guide);
     }
     if(page==="Pieces"){
       heading.textContent="Room pieces";
@@ -249,9 +279,17 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     }
     grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
     grid(middle,named(/^fg-room-wall-existing-/),"build-three");
+    grid(middle,named(/^fg-room-wall-top-/),"build-two");
+    const curve=main.querySelector('[data-id="fg-room-wall-curve"]')?.closest(".slider-row");
+    if(curve)middle.append(curve);
     for(const key of ["width","height"]){
       const field=main.querySelector('[data-id="fg-room-wall-door-'+key+'"]')?.closest(".slider-row");
       if(field)middle.append(field);
+    }
+    const tops=named(/^fg-room-wall-door-top-/);
+    if(tops.length){
+      const title=document.createElement("strong");title.textContent="Entrance top";title.style.margin="6px 0 2px";middle.append(title);
+      grid(middle,tops,"build-three");
     }
     middle.append(...named(/^fg-room-wall-door-reset$/));
     grid(middle,named(/^fg-skin-color-/));

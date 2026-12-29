@@ -9,6 +9,7 @@ import { onlyFace, chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import { particlePages } from "./particle-tool.js";
 import type { Forge } from "./forge.js";
+import { roundShapes } from "./new-kinds.js";
 
 // The inspector and wrist run the same registered actions. Assign rows to pages
 // once, when registered, so opening the console needs no catalog or scene scans.
@@ -288,7 +289,7 @@ export class Wrist {
 
   get hint() {
     if (!this.f.inXR) return;
-    if(this.page?.key==="draw")return this.f.blockout.penFace.hint?.replace("Esc cancels","Back cancels") ?? "Choose a shape, then drag with the trigger on an inside face.";
+    if(this.page?.key==="draw")return this.f.blockout.penFace.hint?.replace("Esc cancels","Back cancels").replace("Hold Shift","Hold the grip") ?? "Choose a shape, then drag with the trigger on an inside face.";
     if(this.f.blockout.floorName)return this.f.blockout.floorName+" · Room details to show all floors";
     if (this.f.blockout.fitOpening)return this.f.blockout.fitOpening.hint??"Point at a wall to fit the opening";
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
@@ -464,6 +465,8 @@ export class Wrist {
     if (id === "fg-range-land")
       return this.direct==="Nature" || (!!this.page && this.page.rows.test("fg-land-" + f.blockout.layer));
     if (id.startsWith("fg-light-") && !f.blockout.selectedLight && f.blockout.tool !== "light") return false;
+    // A chosen shape takes its material on its own page.
+    if (roundShapes.open && this.page?.key==="draw" && f.blockout.penFace.selected && /^fg-skin-(look|color|scale$|reset$)/.test(id)) return true;
     // The model's name and its place on the account stand with the rest that says what is kept, not only on their own pages.
     if (!this.page && f.panel==="studio" && /^fg-studio-(name|sync)$/.test(id)) return true;
     return page === this.page;

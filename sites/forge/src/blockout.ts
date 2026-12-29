@@ -1979,14 +1979,13 @@ export class Blockout {
     this.hoverCopy = undefined;
     this.shapeHit=undefined;
     this.penFace.over=undefined;
+    this.penFace.eye.copy(this.ray.origin);
     if(!landing && this.penFace.selected && this.tool==="select"){
-      this.penFace.scale=this.model.scale.x;
       const dot=this.penFace.reach(this.ray,this.at);
       this.penFace.light();
       if(dot){this.hover={index:this.penFace.selected.room,light:false};return dot;}
     }
     if(!landing && this.penFace.editing){
-      this.penFace.scale=this.model.scale.x;
       const hit=this.penFace.project(this.ray,this.at);
       if(hit!==undefined)return hit;
     }

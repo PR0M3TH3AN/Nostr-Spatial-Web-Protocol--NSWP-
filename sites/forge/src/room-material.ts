@@ -1,6 +1,8 @@
 import { corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
+import { limits, type CutSkin, type FaceCut } from "./voxel/face-cuts.js";
 import { seam } from "./voxel/joints.js";
+import { coated } from "./voxel/shape-dots.js";
 import { front, hosts, type Host } from "./voxel/openings.js";
 import { basis, beside, isFlat, ownSkin, placing, placingLimits, putSkin, skinOf, type Flat, type Placing, type Side, type Skin } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
@@ -39,6 +41,38 @@ export function neighbor(s: Studio, index: number, on: Surface, side?: Side) {
   return all[(match + 1) % all.length];
 }
 
+/** A material after a change. */
+export function finished<K extends Omit<Skin, "on" | "side">>(from: K, edit: FinishChange): K {
+  const { x, y, turn, scale, ...look } = from, k = { ...look, ...placing({ x, y, turn, scale, ...edit }, true) } as K;
+  if (edit.finish) { k.finish = edit.finish; delete k.tint; }
+  if (edit.tint !== undefined) k.tint = edit.tint;
+  if (edit.pattern) {
+    delete k.pattern;
+    delete k.joint;
+    // Another material, so there is nothing to go on from: it begins at the face's own corner.
+    if (Math.max(Math.abs(k.x ?? 0), Math.abs(k.y ?? 0)) > placingLimits.x[1]) { delete k.x; delete k.y; }
+  }
+  if (edit.pattern === "plain") delete k.cladding;
+  else if (edit.pattern) k.cladding = edit.pattern;
+  return k;
+}
+
+/** The inner sides or the front of a shape, and what they have until they get a material of their own: the wall's. */
+export type CutPart = CutSkin["on"];
+export const cutSkin = (b: Block, c: FaceCut, part: CutPart): Omit<Skin, "on" | "side"> => {
+  const own = c.skins?.find(k => k.on === part);
+  if (own) { const { on: _, ...look } = own; return look; }
+  const { on: _on, side: _side, x: _x, y: _y, turn: _turn, ...look } = ownSkin(b, c.on, isFlat(c.on as Surface) ? undefined : "in");
+  return look;
+};
+export function finishCut(b: Block, c: FaceCut, part: CutPart, edit: FinishChange): FaceCut {
+  if (edit.lineUp) throw Error("A shape's material can't be lined up with a wall.");
+  if (edit.reset && Object.keys(edit).length > 1) throw Error("Reset a surface on its own.");
+  if (part === "front" && c.depth === -limits(b, c.on).thickness) throw Error("A hole has only its inner sides.");
+  placing(edit);
+  return coated(c, part, edit.reset ? undefined : finished(cutSkin(b, c, part), edit));
+}
+
 /** Resolve a single request on the caller's draft. Only the finished numbers travel to another builder. */
 export function finishFace(s: Studio, index: number, target: Target, edit: FinishChange) {
   const b = s.blocks[index], { on, side } = target;
@@ -53,26 +87,13 @@ export function finishFace(s: Studio, index: number, target: Target, edit: Finis
   placing(edit);
   let changed = false;
   for (const which of sidesOf(target)) {
-    let k = ownSkin(b, on, which);
+    let k: Skin = ownSkin(b, on, which);
     if (edit.lineUp) {
       const next = neighbor(s, index, on, which);
       if (!next) continue;
       const { x, y, turn, scale, ...look } = skinOf(b, on, which) ?? next.skin;
       k = { ...look, on, ...(which ? { side: which } : {}), ...next.placing };
-    } else {
-      const { x, y, turn, scale, ...look } = k;
-      k = { ...look, ...placing({ x, y, turn, scale, ...edit }, true) };
-      if (edit.finish) { k.finish = edit.finish; delete k.tint; }
-      if (edit.tint !== undefined) k.tint = edit.tint;
-      if (edit.pattern) {
-        delete k.pattern;
-        delete k.joint;
-        // Another material, so there is nothing to go on from: it begins at the face's own corner.
-        if (Math.max(Math.abs(k.x ?? 0), Math.abs(k.y ?? 0)) > placingLimits.x[1]) { delete k.x; delete k.y; }
-      }
-      if (edit.pattern === "plain") delete k.cladding;
-      else if (edit.pattern) k.cladding = edit.pattern;
-    }
+    } else k = finished(k, edit);
     putSkin(b, on, which, edit.reset ? undefined : k);
     changed = true;
   }
@@ -85,7 +106,7 @@ export function ownEntrance(s: Studio, index: number) {
     !s.joints?.some(pair => pair.includes(index) && seam(b, s.blocks[pair[0] === index ? pair[1] : pair[0]])?.face === w);
 }
 
-export function sizeEntrance(s: Studio, index: number, size: Pick<Block, "doorWidth" | "doorHeight">) {
+export function sizeEntrance(s: Studio, index: number, size: Pick<Block, "doorWidth" | "doorHeight" | "doorTop" | "doorRise">) {
   if (!ownEntrance(s, index)) throw Error("Choose a room with its own entrance. Shared passages keep their size.");
   Object.assign(s.blocks[index], size);
 }

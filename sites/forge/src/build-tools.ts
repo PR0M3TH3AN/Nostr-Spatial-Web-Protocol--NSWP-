@@ -3,6 +3,7 @@ import type { Forge } from "./forge.js";
 import type { ArmTool } from "./arm-workspace.js";
 import { libraryEnabled } from "./library-switch.js";
 import { roomLooks } from "./room-looks.js";
+import { roundShapes } from "./new-kinds.js";
 import { offered } from "./decal-data.js";
 import { canClip,corners } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
@@ -93,7 +94,10 @@ export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,i
     track(buildMode(f).stamps,label);buildMode(f).update();return;
   }
   if(f.blockout.selectedBlock?.type!=="room")return f.refuse("Select a room face first.");
-  if(f.blockout.penFace?.selected)return f.refuse(noMaterialYet);
+  if(f.blockout.penFace?.selected){
+    if(!roundShapes.open)return f.refuse(noMaterialYet);
+    return invoke("fg-skin-look-"+label.toLowerCase().replace(" ","-"));
+  }
   useTool(f,"Material",native);
   invoke("fg-skin-look-"+label.toLowerCase().replace(" ","-"));
 }
