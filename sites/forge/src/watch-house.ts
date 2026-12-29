@@ -3,6 +3,7 @@
  * times each, and what that did to the pictures. It runs in Bellwater, a large world of ours: never in one of the person's,
  * and nothing it builds goes to the device. The result stands on the panel and goes to BitPulse like the other tests'.
  */
+import { testSettings, type TestSettings } from "./test-settings.js";
 import type { WorldKit } from "../../shared/world.js";
 import { Builder } from "./builder.js";
 import { defaultEntrance, type Spawn } from "./entities.js";
@@ -185,7 +186,7 @@ const where = `It runs in Bellwater, a large world of ours. Start takes you ther
 export function houseTest(kit: WorldKit, f: Forge) {
   const c = kit.controls;
   let test: WatchHouse | undefined, asked = false, finished: Result | undefined;
-  let load = new HeadsetLoad();
+  let load = new HeadsetLoad(), lent: TestSettings | undefined;
   /** Waits until they stand there, the ground round them has its detail, and the pictures of the opening are over: those would count as "nothing built". */
   let coming: { x: number; z: number; until: number; calm: number; last: number; go(there: boolean): void } | undefined;
   const arrived = ({ x, z }: Spawn) => new Promise<boolean>((go) => { coming = { x: x / 1000, z: z / 1000, until: performance.now() + 30_000, calm: performance.now(), last: Infinity, go }; });
@@ -199,6 +200,9 @@ export function houseTest(kit: WorldKit, f: Forge) {
       if (here) land();
       else if (!await f.openBellwater?.({ x: PLACE[0], z: PLACE[1] + BEFORE, land })) return "Bellwater didn't open. Nothing was measured.";
       if (!spot) return "There is no clear, flat ground to stand on before the place. Nothing was measured.";
+      // Another map may have opened. Detail that gives way is part of what this one shows.
+      lent = testSettings(kit, f, { detail: false });
+      void lent.rate();
       if (!await arrived(spot)) return "You couldn't be set down before the place. Nothing was measured.";
       load.start();
       return;
@@ -218,9 +222,13 @@ export function houseTest(kit: WorldKit, f: Forge) {
     const mine = test = new WatchHouse(place, () => c.add()), xr = f.inXR;
     load = new HeadsetLoad();
     await mine.run();
-    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated", hz = place.hz();
+    // Read while they still hold, and theirs again before anything else can go wrong.
+    const settings = lent?.word, hz = place.hz();
+    void lent?.release();
+    lent = undefined;
+    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated";
     // Half in a headset and half on a screen says nothing of either.
-    const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures }) : undefined;
+    const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures, settings }) : undefined;
     if (body && test === mine) {
       finished = { own: true, body, load: worked, state: sharing.on ? "unconfirmed" : "off" };
       keep(finished);

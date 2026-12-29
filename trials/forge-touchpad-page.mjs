@@ -25,9 +25,10 @@ const worlds = { "/wide.json": recipeText(wide), "/near.json": recipeText(world)
 export let bad = 0;
 export const check = (n, ok, got) => { console.log(ok ? "ok  " : "FAIL", n, got === undefined ? "" : JSON.stringify(got).slice(0, 600)); if (!ok) bad++; };
 export const errors = [], shaders = [];
-export const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-export async function open(name, { dist = DIST, size = { width: 1600, height: 1000 } } = {}) {
+export const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"], ...(process.env.BARS ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}) });
+export async function open(name, { dist = DIST, size = { width: 1600, height: 1000 }, before } = {}) {
   const ctx = await browser.newContext({ viewport: size, serviceWorkers: "block" });
+  await before?.(ctx);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());

@@ -8,6 +8,7 @@ const names = {
   rooms: "FG_ROOMS", probes: "FG_PROBES",
   // These take something out, so that a material which doesn't ask has all of it.
   noMirrors: "FG_NO_MIRRORS", noMaps: "FG_NO_MAPS", noLines: "FG_NO_LINES", /** Holes from a finish's own picture. */ cut: "FG_OPACITY", /** The close-up detail's cheaper kind and no other. */ cheapClose: "FG_CHEAP_CLOSE",
+  /** What things show from close by (surface-things.ts): paint has another program than metal. */ paint: "FG_THING_PAINT", metal: "FG_THING_METAL",
 } as const;
 export type LightPart = keyof typeof names;
 type Parts = Record<"rooms" | "probes", boolean> & Partial<Record<LightPart, boolean>>;

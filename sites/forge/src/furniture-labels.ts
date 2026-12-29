@@ -65,5 +65,7 @@ const titles = new Map([
   ["1fbc8e6b438b9df7805549e844695e80b41f56708d2d022ccfc5f2e84dc9943d", "Framed picture"],
   ["907b31837c056732d05af2ec388967d75a052133b2a9fd471cd2e8f9816171e1", "Village signpost"],
   ["d84e5e28b3e3aa16dc8d84b93b8e67e0d833c3b6da0cf3db89c138356c9ad5a3", "Market stall"],
+  // Its logbook is bound in cloth
+  ["1b4fb0d4dc1e087624c4c827341d3a3651a889f1f2bd8eb698c2e6f97caea62a", "Steel desk"],
 ]);
 export const furnitureTitle = (hash: string) => titles.get(hash);

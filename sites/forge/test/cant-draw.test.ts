@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { newRecipe } from "../src/voxel/recipe.js";
 
 vi.hoisted(() => {
+  vi.stubGlobal("__roomFittings", true);
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 9 }) : () => pen), set: () => true });
   Object.assign(globalThis, { document: { hidden: true, baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) } });
 });
@@ -32,7 +33,9 @@ it("shows on every row that a part is off which the chip turned down", () => {
   const stop = closeRows(kit as never, f, () => undefined, { ...closeFull, mirror: "full" });
   rooms.reflections = rooms.enabled = rooms.bounce = true; guides.value = 1; f.previewMode.lighting = "indirect" as never;
   expect([row("fg-close-mirror"), row("fg-close-quality")]).toEqual(["Wet floor and glaze · Room and lamps", "Wall shading · Full"]);
-  for (const heard of programs.declined) heard(["noMirrors", "cheapClose", "noLines", "rooms", "probes"]);
+  coatings.fine!.things = true;
+  for (const heard of programs.declined) heard(["noMirrors", "cheapClose", "noLines", "rooms", "probes", "paint", "metal"]);
+  expect([coatings.fine!.things, row("fg-things")]).toEqual([false, "Fine detail on things · Off"]);
   expect([row("fg-close-mirror"), row("fg-close-quality")]).toEqual(["Wet floor and glaze · Off", "Wall shading · Cheaper"]);
   expect([rooms.reflections, rooms.enabled, rooms.bounce, guides.value, f.previewMode.lighting, stop.comes.cheaper]).toEqual([false, false, false, 0, "off", true]);
   expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/^This device's graphics chip can't draw this here: reflections of the room, .*It stays off\.$/));

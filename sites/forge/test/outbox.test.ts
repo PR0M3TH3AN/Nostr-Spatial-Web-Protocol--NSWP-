@@ -54,6 +54,13 @@ it("sends a test's own result to the address for those, and one an older Forge k
   expect(w.post.mock.calls.map(([url]) => String(url).split("/").at(-1))).toEqual(["diagnostics", "automatic"]);
 });
 
+it("keeps a result as large as BitPulse takes one, and none larger", () => {
+  const size = (n: number) => { const r = result(31), room = n - JSON.stringify({ ...r.body, more: "" }).length; return { ...r, body: { ...r.body, more: "x".repeat(room) } } as Result; };
+  expect(JSON.stringify(size(4096).body).length).toBe(4096);
+  expect([keep(size(4096)), kept().length]).toEqual([true, 1]);
+  expect(keep(size(4097))).toBe(false);
+});
+
 it("keeps a sculpting result too, under its own name", () => {
   const { map: _, keep: __, ...body } = result(3).body as unknown as Record<string, unknown>, group = { strokes: 3 };
   expect(keep({ own: true, body: { ...body, v: 7, small: group, large: group }, load: null, state: "refused" } as never)).toBe(true);
@@ -222,7 +229,7 @@ it("a press goes on through its list with sharing off, and leaves out what was r
 });
 
 it("reads nothing but whole results of ours from the browser", () => {
-  for (const odd of ["", "{", "3", "null", "[null,3]", JSON.stringify([result(1, "refused", { map: "nowhere" }), result(2, "refused", { keep: true }), result(3, "refused", { nonce: "x" }), result(4, "refused", { more: "x".repeat(3100) }), result(5, "else" as never)])]) {
+  for (const odd of ["", "{", "3", "null", "[null,3]", JSON.stringify([result(1, "refused", { map: "nowhere" }), result(2, "refused", { keep: true }), result(3, "refused", { nonce: "x" }), result(4, "refused", { more: "x".repeat(4100) }), result(5, "else" as never)])]) {
     stored.set(KEY, odd);
     expect(kept()).toEqual([]);
   }

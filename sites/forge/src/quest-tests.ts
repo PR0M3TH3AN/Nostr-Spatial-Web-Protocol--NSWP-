@@ -1,3 +1,4 @@
+import { testSettings, type TestSettings } from "./test-settings.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { arrive, carriedForMs, type Walk } from "./carried-test.js";
@@ -32,23 +33,26 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   let stage = tarn, placed = false, first: Group | undefined;
   /** This run's results, one for each part, and those still waiting for the one answer: BitPulse keeps the first copy it gets, so it has to be in it. */
   let finished: Result[] = [], unsaid: Result[] = [], timer: ReturnType<typeof setTimeout> | undefined;
-  /** Their own brush, and whether the frame-rate board was on: as it was, once the test is over. */
-  let own: { radiusM: number; height: number; board: boolean } | undefined;
-  const board = (on: boolean) => { if (kit.monitor && kit.monitor.active !== on) kit.monitor.toggle(); };
+  /** Their own brush, as it was, once the test is over. */
+  let own: { radiusM: number; height: number } | undefined;
+  /** The tests' own settings, both parts long. Detail gives way by itself here, as it does for everybody who draws. */
+  let settings: TestSettings | undefined;
+  const setAll = () => { if (settings) return settings.again(); settings = testSettings(kit, f, { detail: false }); void settings.rate(); };
+  const setBack = () => { void settings?.release(); settings = undefined; };
   /** The brush of this step. The test holds it there: everyone's figures are of the same two brushes. */
   function brush(size: keyof typeof brushes) {
-    own ??= { radiusM: f.radiusM, height: f.profile.height, board: !!kit.monitor?.active };
+    own ??= { radiusM: f.radiusM, height: f.profile.height };
     f.sizeHeld = true;
     f.profile.height = brushes[size].heightM * 1000;
     if (f.radiusM !== brushes[size].radiusM) f.resize(brushes[size].radiusM - f.radiusM);
   }
   function giveBack() {
+    setBack();
     if (!own) return;
     f.lightLines = false;
     f.sizeHeld = false;
     f.profile.height = own.height;
     f.resize(own.radiusM - f.radiusM);
-    board(own.board);
     own = undefined;
   }
   /** A place's own view of the map. Without one, the whole map as it was fitted. */
@@ -77,17 +81,17 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
   const rest = async () => { const was = load; load = undefined; return await was?.end() ?? null; };
   /** A part is over. Its result is written down at once, and goes with the one answer after both. */
   function done() {
-    const session = sessionOf(true) as "xr" | "xr-emulated", when = new Date(), said = answer, hz = kit.editorXR?.()?.getSession()?.frameRate ?? null;
+    const session = sessionOf(true) as "xr" | "xr-emulated", when = new Date(), said = answer, hz = kit.editorXR?.()?.getSession()?.frameRate ?? null, set = settings?.word;
     let made: (load: Result["load"]) => SculptReport | CrowdedReport | undefined;
     if (stage === tarn) {
       const small = first = figures.group(false), large = figures.group(true);
       lines = [toldOf("Close up", small), toldOf("Whole map", large)];
-      made = (load) => sculptReport({ ran: ranAs(session, when), load, session, hz, small, large, felt: said.felt });
+      made = (load) => sculptReport({ ran: ranAs(session, when), load, session, hz, small, large, felt: said.felt, settings: set });
     } else {
       const heapSmall = figures.group(false, "heapSmall"), heapLarge = figures.group(true, "heapLarge"), riverLarge = figures.group(true, "riverLarge");
       const beside = first && besideTarn(first, heapSmall);
       lines = [...lines, toldOf("Crowded, close up", heapSmall), toldOf("Wood with the river", riverLarge), toldOf("Crowded, further away", heapLarge), ...(beside ? [beside] : [])];
-      made = (load) => crowdedReport({ ran: ranAs(session, when), load, session, hz, heapSmall, heapLarge, riverLarge, felt: said.felt });
+      made = (load) => crowdedReport({ ran: ranAs(session, when), load, session, hz, heapSmall, heapLarge, riverLarge, felt: said.felt, settings: set });
     }
     void rest().then((load) => {
       const body = made(load);
@@ -262,6 +266,9 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     // Begun by a press on the page itself in the meantime.
     if (waiting && !f.testWaits) waiting = undefined;
     if (waiting) return begin(waiting, now);
+    // Out of VR their own settings are theirs, also in the middle of the test. Back in it, the test's hold again.
+    if (settings && !f.inXR) setBack();
+    else if (!settings && f.inXR && (phase === "near" || phase === "on")) setAll();
     // The headset is off between the two parts: the first result goes after its minute, as it does without the second.
     if (unsaid.length && phase !== "asked") {
       if (!f.inXR && !timer) hurry();
@@ -279,8 +286,8 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     } else if (phase === "fit" && settled() && f.view.active) {
       phase = "near";
       brush(stage.places[0]!.brush);
-      // The test reads its own figures: nothing hangs between them and the table.
-      board(false);
+      // With the frame-rate board off, too: the test reads its own figures, and nothing hangs between them and the table.
+      setAll();
       // A line must jump out, and show how far the ground trails behind the hand.
       f.lightLines = true;
       show(stage.places[0]!);

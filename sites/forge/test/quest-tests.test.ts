@@ -37,22 +37,23 @@ type Row = { id: string; section?: string; label: string | (() => string); hidde
 function world(here?: "bellwater640" | "palmbay640-2") {
   const rows = new Map<string, Row>(), said: string[] = [], signals: string[] = [];
   const monitor = { active: false, reading: { fps: 55, peakMs: 25 }, toggle() { this.active = !this.active; } };
+  const session = { frameRate: 90, supportedFrameRates: [72, 90], async updateTargetFrameRate(hz: number) { this.frameRate = hz; } };
   const kit = {
-    monitor, panel: vi.fn(), closeEditor: vi.fn(), editingBlocked: vi.fn(() => false),
+    monitor, editorXR: () => ({ getSession: () => session }), panel: vi.fn(), closeEditor: vi.fn(), editingBlocked: vi.fn(() => false),
     controls: {
       worldTile: null, worldMenu: vi.fn(), addSection: vi.fn(), say: (t: string) => said.push(t), signal: (t: string) => signals.push(t),
       add: (...all: Row[]) => all.forEach((a) => rows.set(a.id, a)),
     },
   };
   const forge = {
-    testWaits: undefined as undefined | string,
+    testWaits: undefined as undefined | string, recipe: () => forge, blockout: { planting: { lowPoly: true, middleLOD: false } },
     ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, startTest: vi.fn((_order: boolean, _size?: unknown) => true),
     panel: "", lowering: true, useShape: vi.fn(), toggleView: vi.fn(), openLantern: vi.fn(async () => true), leaveTest: vi.fn(),
     sculptTest: undefined as undefined | (() => void), strokeClock: new StrokeClock(), radiusM: 14, profile: { height: 400 }, resize: vi.fn((by: number) => { forge.radiusM += by; }),
   };
   const update = questTests(kit as never, forge as never, here);
   const shown = () => [...rows.values()].filter((r) => !r.hidden?.()).map((r) => typeof r.label === "string" ? r.label : r.label());
-  return { rows, said, signals, monitor, forge, kit, update, shown };
+  return { rows, said, signals, monitor, forge, kit, update, shown, session, trees: forge.blockout.planting };
 }
 
 /** Frames a second apart, from one moment to another. */
@@ -186,6 +187,24 @@ it("starts nothing on the wrong map, without a press, or for someone who enters 
   }
 });
 
+it("leaves their own settings to them out of VR and after the way back, and holds the test's again when they return", async () => {
+  const w = world(), theirs = { lowPoly: true, middleLOD: false }, set = { lowPoly: false, middleLOD: true };
+  w.forge.sculptTest!();
+  await vi.waitFor(() => { w.update(0); expect(w.forge.toggleView).toHaveBeenCalledWith(true); });
+  expect(w.trees).toEqual(theirs);
+  w.update(1);
+  w.update(1100);
+  expect(w.trees).toEqual(set);
+  w.forge.inXR = false;
+  w.update(1200);
+  expect(w.trees).toEqual(theirs);
+  w.forge.inXR = true;
+  w.update(1300);
+  expect(w.trees).toEqual(set);
+  w.rows.get("fg-sculpt-back")!.act();
+  expect(w.trees).toEqual(theirs);
+});
+
 it("sets the sculpting test up in one press, with its steps and its result in the menu", async () => {
   const w = world();
   expect([w.shown(), w.kit.controls.worldMenu.mock.calls.length]).toEqual([[], 0]);
@@ -199,7 +218,8 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   expect([w.forge.view.zoom.mock.calls, w.said.length]).toEqual([[[0, 8, 150, 0.012]], 1]);
   w.update(1100);
   expect([w.signals, w.said.at(-1), w.kit.closeEditor.mock.calls.length]).toEqual([[], expect.stringMatching(/^The green dome, about a hand wide, is your brush\. Hold the trigger/), 1]);
-  // Everyone draws with the same brush, which shows on the table, and nothing hangs in front of it.
+  // Everyone draws with the same settings and the same brush, which shows on the table, and nothing hangs in front of it.
+  expect([w.trees, w.session.frameRate]).toEqual([{ lowPoly: false, middleLOD: true }, 72]);
   expect([w.forge.radiusM, w.forge.profile.height, w.monitor.active]).toEqual([4.5, 2000, false]);
   expect(w.shown()).toEqual(["Step 1 of 2 · Close up · Draw three lines · 0 of 3", "Start over", goesWhere, "Share test results", "Back to your world"]);
   let now = 1101;
@@ -233,7 +253,9 @@ it("sets the sculpting test up in one press, with its steps and its result in th
   await Promise.resolve();
   // There is no Done to find: the question comes up on their wrist by itself.
   expect([w.signals, w.said.at(-1)]).toEqual([["show:forge-sculpt-test"], expect.stringMatching(/^All done\. One question on your wrist/)]);
-  // And their own brush and board are back.
+  // And their own settings, brush and board are back.
+  await vi.waitFor(() => expect(w.session.frameRate).toBe(90));
+  expect(w.trees).toEqual({ lowPoly: true, middleLOD: false });
   expect([w.forge.radiusM, w.forge.profile.height, w.monitor.active]).toEqual([14, 400, true]);
   const figures = [expect.stringMatching(/^Close up: 3 lines · finished after letting go 20 ms · lowest 50 /), expect.stringMatching(/^Whole map: 3 lines · /)];
   expect(w.shown()).toEqual(["How did the ground follow your hand?", "Instant", "A beat behind", "Laggy", ...figures, "Back to your world"]);

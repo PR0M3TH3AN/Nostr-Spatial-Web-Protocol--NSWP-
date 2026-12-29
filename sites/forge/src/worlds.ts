@@ -23,7 +23,7 @@ import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
 import { fernRoot } from "./fern.js";
 import { isTestMap, testMaps } from "./test-maps.js";
 import { deleteTestWorlds, testWorlds, type TestWorld } from "./test-worlds.js";
-import { endsHere, mayTest, NOTHING_PUBLIC, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
+import { askOnce, endsHere, mayTest, NOTHING_PUBLIC, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
@@ -56,6 +56,7 @@ import { Behind, type Lacking, Late, Newer, Since, Stuck, Unsigned, Unsure, Unta
 import { allThatMayGo, daysLeft, earlierMayGo, goneFrom, keptName, lessRoom, roomQuestion, thisDevice, type Kept, type Older } from "./older.js";
 import { getTagValue, isHex64, type NostrEvent } from "@nswp/core";
 import { allGone, deletionOf, downQuestion, downWords, earlierPublic, HEADSET_MOST, isDeletionOf, lookOut, nobodyReached, readDowns, sendDown, stillTold, stillTried, withDown, type Down, type Out } from "./take-down.js";
+import { isAside, ownerOf } from "./stroke-place.js";
 import { type From, makerName, Missing, readFrom, STILL_YOURS, stillThere, TakenDown, takenWords } from "./taken-down.js";
 import {
   checked,
@@ -2997,7 +2998,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let visit:Visit|undefined;
   /** How often the menu came up on this page. */
   let menus = 0;
-  c.onSignal((name) => { if (name === "menuOpen") menus++; });
+  // Whether the account may try the test further down.
+  const named = askOnce(mayTest, () => c.add());
+  c.onSignal((name) => { if (name === "menuOpen") menus++, named.opened(); });
+  f.worldsOpened = () => named.opened();
   /** What is open as a landscape is asked for makes room for it once it stands. One opened since stays: pressing My Worlds then isn't for nothing. */
   function menusNow() {
     const was = menus, list = !!f.worldsShown?.();
@@ -3294,6 +3298,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }finally{f.hydrating=false;}
   }
   f.builtIn=()=>void findBuilt().then(()=>c.add());
+  f.builtApart=(stream,home)=>{
+    if(stream!==f.stream)return f.builtIn!();
+    const {info}=stream.index;
+    twoTabs={stream,theirs:{root:info.root,name:info.name,home,...(stream.post?{post:stream.post}:{map:stream.map})}};
+    say(tabWords());
+    f.builtIn!();
+  };
   /** `exactly`: only with these strokes. Where another tab has put others in their place, nothing begins. */
   function editStream(exactly?:string){
     const stream=f.stream;
@@ -3310,6 +3321,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if(exactly!==undefined&&kept!==exactly)return;
       if(stream!==f.stream||!f.ready)throw Error("Landscape changed. Try again.");
       stream.home=home;
+      stream.stands=kept;
       try{await f.startRegionalEdit(strokes,mine);}
       // The tools didn't come out: next time it is asked anew whose strokes these are.
       catch(e){stream.home=from;throw e;}
@@ -3449,7 +3461,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function findBuilt() {
     const owner = who, own = localPrefix(owner), found: From[] = [];
     // Signed in, what was built on this device before that is there too, after their own.
-    for (const home of new Set([own, GUEST])) for (const root of await device.regions(home).catch(() => [])) {
+    for (const of of new Set([own, GUEST])) for (const { home, root } of [...(await device.regions(of).catch(() => [])).map((root) => ({ home: of, root })), ...await device.asides(of).catch(() => [])]) {
       const from = readFrom(root, await device.body(home + "regions:" + root + ":from").catch(() => null));
       if (from && (await strokesOf(root, home)).length) found.push(home === own ? from : { ...from, home });
     }
@@ -3460,7 +3472,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let apartAt = "";
   const builtApart = () => !!who && !!f.stream?.editing && f.stream.home === GUEST && apartAt === f.stream.index.info.root;
   const isOnScreen = (b: From) => b.root === f.stream?.index.info.root && (b.home ?? localPrefix(who)) === (f.stream.home ?? localPrefix(who));
-  const beforeSignIn = (b: From) => (who && b.home === GUEST ? " before you signed in" : "");
+  const beforeSignIn = (b: From) => (isAside(b.home) ? " in another tab" : "") + (who && b.home && ownerOf(b.home) === GUEST ? " before you signed in" : "");
+  /** Another tab built in the shared world on screen: where that stands. What is on screen has a place of its own since. */
+  let twoTabs: { stream: BlossomTiles; theirs: From } | undefined;
+  const tabApart = () => !!f.stream?.editing && f.stream === twoTabs?.stream && isAside(f.stream.home);
+  const canOpen = (b: From) => !!b.post || !!b.map;
+  const tabWords = () => "Another tab built in " + twoTabs!.theirs.name + ", too. Both are kept: what is on screen goes on in a place of its own." +
+    (canOpen(twoTabs!.theirs) ? "" : " Save a full copy to find it again later.");
   /**
    * They signed in with the tools out in a shared world. Where the account has built nothing there on this device, what is on
    * screen becomes the account's. Where it has, nothing goes over anything: what is on screen goes on in its own place, both
@@ -3493,6 +3511,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         // A stroke came in meanwhile: that one has to stand there first.
         if (JSON.stringify(stream.overlay) !== ours) continue;
         stream.home = home;
+        stream.stands = ours;
         if (stream.post) stream.postKept = to;
         await device.write(from, [[from + "last", (now) => (now === null || now === ours ? "[]" : now)]]);
         return void await findBuilt();
@@ -3529,12 +3548,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   async function openQuietly(from: From) {
     await load(async () => {
-      const doc = await fromPost(from.post, "The files of this world can't be loaded right now. What you built is still in this browser.");
+      const doc = from.post ? await fromPost(from.post, "The files of this world can't be loaded right now. What you built is still in this browser.") : await BlossomTiles.example(from.map);
       doc.stream.home = from.home ?? localPrefix(who);
       doc.stream.postKept = doc.stream.draftKey(doc.stream.home);
       return doc;
-    }, true);
-    const here = () => f.stream?.post?.id === from.post.id;
+    }, !from.map, false, from.map === "bellwater640" ? from.map : undefined);
+    const here = () => !!f.stream && f.stream.post?.id === from.post?.id && f.stream.map === from.map;
     // The list may be read again just now, and the ground is still coming in.
     if (!here() || !await whenFree(() => !busy && f.ready && !f.hydrating, here, () => false, 200)) return false;
     await f.editStream?.();
@@ -3737,7 +3756,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
         const post = e instanceof TakenDown ? e.post : undefined, d = post && getTagValue(post, "d");
         const [name] = await Promise.all([e instanceof TakenDown ? makerName(e.author) : "", findBuilt()]);
         if (post) await keepPost(post).catch(() => {});
-        const mine = built.find((b) => b.post.id === e.id) ?? built.find((b) => post && b.post.pubkey === post.pubkey && getTagValue(b.post, "d") === d);
+        const mine = built.find((b) => b.post?.id === e.id) ?? built.find((b) => post && b.post?.pubkey === post.pubkey && getTagValue(b.post, "d") === d);
         const root = post && getTagValue(post, "x"), child = root && living(rows, marks).find((r) => r.parent === root);
         const copy = child ? living(rows, marks).find((r) => r.world === child.world) : undefined;
         gone = {
@@ -3985,7 +4004,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   f.speedTest = () => void leaveFor("/?example=stress640", "Opening performance test…", "starting a performance test", "speed");
   f.leaveTest = () => void leaveFor("/", "Opening Forge…", "going back");
   // Worlds that save by themselves, for those who may try it (saving-test.ts). It says what it does before it does anything.
-  let tester: string | undefined, explains = false;
+  let explains = false;
   /** What earlier tests left in their files. Looked for when the row is pressed. */
   let tested: TestWorld[] = [], sureTested = false;
   // Just after a sign-in or a reload nobody has said yet whether the folder may be read: it looks again while the row stands open.
@@ -4001,28 +4020,28 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   };
   const mayTry = () => {
     const at = signed() ? who : null;
-    // Asked once for each account. A no counts too: the answer draws the list anew, and the list asks here again.
-    if (at && tester !== at && tester !== "asking " + at && tester !== "no " + at) {
-      tester = "asking " + at;
-      void mayTest(at).then((yes) => { if (tester === "asking " + at) tester = yes ? at : "no " + at, c.add(); }, () => {});
-    }
-    return !savingTest.who && !!at && tester === at;
+    return !savingTest.who && named.may(at);
   };
-  add({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => main() || !mayTry() || explains, act() { explains = true; tested = []; sureTested = false; c.add(); void lookTested(); } });
-  add({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => main() || !mayTry() || !explains, act() {} });
-  add({ id: "fg-saving-safe", kind: "line", label: SAYS.safe, hidden: () => main() || !mayTry() || !explains, act() {} });
-  add({ id: "fg-saving-vr", kind: "line", label: SAYS.vr, hidden: () => main() || !mayTry() || !explains || !f.inXR, act() {} });
-  add({ id: "fg-saving-stays", kind: "line", label: SAYS.stays, hidden: () => main() || !mayTry() || !explains, act() {} });
-  add({ id: "fg-saving-go", icon: "play", tone: "primary", label: SAYS.go, hidden: () => main() || !mayTry() || !explains, act: () => void leaveFor("/", "Opening the test…", "starting the test", () => startTest(who!)) });
-  add({ id: "fg-saving-no", icon: "close", label: SAYS.no, hidden: () => main() || !mayTry() || !explains, act() { explains = false; c.add(); } });
-  const hasTested = () => !main() && mayTry() && explains && tested.length > 0;
-  add({ id: "fg-saving-left", icon: "close", label: () => SAYS.remove(tested.length), hidden: () => !hasTested() || sureTested, act() { sureTested = true; c.add(); } });
-  add({ id: "fg-saving-sure", kind: "line", label: () => SAYS.sure(tested.length), hidden: () => !hasTested() || !sureTested, act() {} });
-  add({ id: "fg-saving-keep", icon: "check", label: SAYS.keep, hidden: () => !hasTested() || !sureTested, act() { sureTested = false; c.add(); } });
-  add({ id: "fg-saving-delete", icon: "close", tone: "warn", label: SAYS.yes, hidden: () => !hasTested() || !sureTested, act: () => run("Deleting the test worlds…", async () => {
-    try { await deleteTestWorlds(signer.own!, tested); tested = []; } finally { sureTested = false; void lookTested(); }
-    say(SAYS.gone);
-  }) });
+  const hasTested = () => mayTry() && explains && tested.length > 0;
+  const row = (a: Omit<UiAction, "section">): UiAction => ({ ...a, section: "my-worlds" });
+  // It stands with the other tests, in Dev Worlds (dev-menu.ts). A build without that page has it here.
+  const savingRows = [
+    row({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => !mayTry() || explains, act() { explains = true; tested = []; sureTested = false; c.add(); void lookTested(); } }),
+    row({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => !mayTry() || !explains, act() {} }),
+    row({ id: "fg-saving-safe", kind: "line", label: SAYS.safe, hidden: () => !mayTry() || !explains, act() {} }),
+    row({ id: "fg-saving-vr", kind: "line", label: SAYS.vr, hidden: () => !mayTry() || !explains || !f.inXR, act() {} }),
+    row({ id: "fg-saving-stays", kind: "line", label: SAYS.stays, hidden: () => !mayTry() || !explains, act() {} }),
+    row({ id: "fg-saving-go", icon: "play", tone: "primary", label: SAYS.go, hidden: () => !mayTry() || !explains, act: () => void leaveFor("/", "Opening the test…", "starting the test", () => startTest(who!)) }),
+    row({ id: "fg-saving-no", icon: "close", label: SAYS.no, hidden: () => !mayTry() || !explains, act() { explains = false; c.add(); } }),
+    row({ id: "fg-saving-left", icon: "close", label: () => SAYS.remove(tested.length), hidden: () => !hasTested() || sureTested, act() { sureTested = true; c.add(); } }),
+    row({ id: "fg-saving-sure", kind: "line", label: () => SAYS.sure(tested.length), hidden: () => !hasTested() || !sureTested, act() {} }),
+    row({ id: "fg-saving-keep", icon: "check", label: SAYS.keep, hidden: () => !hasTested() || !sureTested, act() { sureTested = false; c.add(); } }),
+    row({ id: "fg-saving-delete", icon: "close", tone: "warn", label: SAYS.yes, hidden: () => !hasTested() || !sureTested, act: () => run("Deleting the test worlds…", async () => {
+      try { await deleteTestWorlds(signer.own!, tested); tested = []; } finally { sureTested = false; void lookTested(); }
+      say(SAYS.gone);
+    }) }),
+  ];
+  if (!hasDevWorld()) for (const a of savingRows) add({ ...a, hidden: () => main() || !!a.hidden?.() });
   add({ id: "fg-saving-on", kind: "line", label: SAYS.on, hidden: () => main() || !savingTest.who, act() {} });
   add({ id: "fg-saving-end", icon: "close", label: SAYS.end, hidden: () => main() || !savingTest.who, act: () => void leaveFor("/", "Opening Forge…", "ending the test") });
   // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). The ones still of use are doors of the dev
@@ -4130,8 +4149,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const from = ofAccount()!;
     if (await openBuilt(from)) say("What you built in " + from.name + ". Save a full copy to use every tool.");
   } });
+  add({ id: "fg-guest-tab", kind: "line", icon: "save", hidden: () => main() || !tabApart(), act() {}, label: tabWords });
+  add({ id: "fg-guest-tab-open", icon: "folder", hidden: () => main() || !tabApart() || !canOpen(twoTabs!.theirs), label: "Open what the other tab built", act: async () => {
+    const from = twoTabs!.theirs;
+    if (await openBuilt(from)) say("What the other tab built in " + from.name + ". Save a full copy to use every tool.");
+  } });
   for (let i = 0; i < 8; i++) {
-    const at = () => built.filter((b) => !isOnScreen(b) && !(builtApart() && b === ofAccount()))[i];
+    const at = () => built.filter((b) => !isOnScreen(b) && !(builtApart() && b === ofAccount()) && !(tabApart() && b.root === twoTabs!.theirs.root && (b.home ?? localPrefix(who)) === twoTabs!.theirs.home))[i];
     add({ id: "fg-built-" + i, icon: "folder", label: () => "What you built in " + at()!.name + beforeSignIn(at()!), hidden: () => main() || !at(), act: async () => {
       const from = at()!;
       if (await openBuilt(from)) say("What you built in " + from.name + beforeSignIn(from) + ". Save a full copy to use every tool.");
@@ -5150,7 +5174,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // One way to everything we have made, as a list and as halls to walk (dev-menu.ts, dev-world.ts).
     { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev Worlds",
       hidden: () => tourOpen || !available() || !hasDevWorld(), act() { tourOpen = true; } },
-    ...devMenu(kit, { hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
+    ...devMenu(kit, { tests: savingRows, hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
       halls: () => depart("Dev Worlds", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
   );
   c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));

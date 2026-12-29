@@ -229,7 +229,7 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = location.search) {
-  const quick = search === "?tour=guard&costs=short", costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), () => mood.timing || close.timing, undefined,
+  const quick = /^\?tour=guard&costs=short\b/.test(search), costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), () => mood.timing || close.timing, undefined,
     () => (quick && !(forge.inXR && sessionOf(true) === "xr") ? short : pace));
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
   kit.controls.add(...costs.rows(/&costs=/.test(search)));
