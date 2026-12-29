@@ -173,6 +173,7 @@ export class TreeBatches {
     this.clearPreview(key);
     const material=this.base.clone();
     material.flatShading=false;
+    material.userData.twigs=true; // for the water's camera (mirror-capture.ts)
     material.onBeforeCompile=(shader,renderer)=>{
       this.base.onBeforeCompile(shader,renderer);
       shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>","#include <uv_vertex>"+leafVertex);

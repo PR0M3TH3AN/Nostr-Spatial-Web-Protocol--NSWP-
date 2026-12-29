@@ -3,6 +3,7 @@
 export const toolStroke = 1.65;
 export const toolbarInk = "#f4f4f4";
 export const toolPaths = {
+  Library:"M3 4h5v16H3zM8 6h5v14H8zM14 5l4-1 4 15-4 1zM3 9h5M8 16h5",
   Store:"M3 10l2-6h14l2 6c0 4-6 4-6 0 0 4-6 4-6 0 0 4-6 4-6 0M5 13v7h14v-7M10 20v-5h4v5",
   Heightmap:"M3 3v18h18M5 17c4 0 6-3 7-6s3-6 9-6M10 11h4m-2-2v4",
   Sky:"M6 19a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8zM3 3l2 2m5-4v2M1 8h2",
@@ -37,6 +38,7 @@ export const toolPaths = {
   Hints: "M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
   Signs: "M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",
   Volumes: "M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",
+  Characters: "M10 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6M3 7l7 6 7-6M10 13v3l-5 5m5-5 5 5M20 12v6m-3-3h6",
   Entities: "M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 11h16m-8 0v5m-5 6 5-6 5 6",
   Left: "M4 11a8 8 0 1 1 3 8M4 4v7h7",
   Right: "M20 11a8 8 0 1 0-3 8m3-15v7h-7",

@@ -1,6 +1,10 @@
+// First, so that it hears each key before anything else does.
+import "./library-keys.js";
+import {mirrorPage} from "./mirror-light.js";
 import { touchpadRow } from "./touchpad.js";
 import { desktop } from "./panel-layout.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
+import {chrDoor} from "./character-door.js";
 import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
@@ -71,6 +75,8 @@ const pump = location.pathname === "/" && new URLSearchParams(location.search).g
 declare const __chrExample:boolean;
 const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
+// The trial stand for reflections on water, only in a build that has them.
+const mirrorDemo=!visiting&&!route&&(mirrorPage==="1"||mirrorPage==="today");
 declare const __paintedModels: boolean;
 // Only the opt-in trial can deep-link to the bundled example.
 const tidekeeper = typeof __paintedModels !== "undefined" && __paintedModels &&
@@ -81,7 +87,7 @@ if (!visiting) addEventListener("keydown", e => {
   if (e.target instanceof Element && e.target.closest("#forge-welcome")) e.stopImmediatePropagation();
 }, true);
 resumeFullscreen(undefined, "manual");
-const phoneNotice = visiting || route ? undefined : mobileWelcome();
+const phoneNotice = visiting || route || mirrorDemo ? undefined : mobileWelcome();
 let firstVisit = phoneNotice;
 let forge: Forge | null = null;
 /** The test this page was opened for. Read once, so a page opened again starts nothing. */
@@ -285,6 +291,7 @@ void startWorld({
       })
       : source
       ? readLevel(source,visiting).then(({ recipe,stream }) => ({ recipe,stream, from: "recipe" as const, refused: undefined }))
+      : mirrorDemo ? import("./mirror-scene.js").then(m=>({recipe:m.mirrorScene(),from:"recipe" as const}))
       : opening(resumeRoot ? new URL("/?root=" + encodeURIComponent(resumeRoot), location.origin) : new URL(location.href));
     let loading = true;
     let tabletop = false;
@@ -293,15 +300,23 @@ void startWorld({
     let openExample = tidekeeper, waitForStudio = false;
     let showDirectory = route === "worlds";
     let stage = "world data";
+    let characters: ReturnType<typeof chrDoor> | undefined;
     // It loads at once, and goes on when the main door, the menu and the hands stand: a start behind the stars pauses.
     void load.finally(() => kit.stands)
       .then(async (o) => {
         stage = "scene";
         shutRows(kit.controls, () => !!forge?.away);
         forge = new Forge(kit, o.recipe, hands);
+        const made=forge;
+        characters=chrDoor(made,async()=>new (await import("./character-level.js")).ChrLevel(kit,made));
+        await characters.ready();
         if (!visiting && new URLSearchParams(location.search).get("landforms") === "1") {
           const { Landforms } = await import("./voxel/mountain-tool.js");
           forge.landforms = new Landforms(forge,()=>kit.controls.add());
+        }
+        if(mirrorDemo){
+          forge.prefix="forge:mirror:"+mirrorPage+":";
+          (await import("./mirror-scene.js")).materialStand(forge.group,forge.fx.probe,forge.blockout.water.sky);
         }
         forge.published = visiting;
         // Switchyard is a measured test course, and says so. Its lines are part of how it looks.
@@ -347,6 +362,7 @@ void startWorld({
             try { localStorage.setItem(shade, air.shadowsHere ? "1" : "0"); } catch { /* session only */ }
           },
         });
+        if (forge.reflections) kit.controls.add({ ...forge.reflections.row(), section: visiting ? "travel" : "world-settings" });
         kit.controls.add(roomLightRow(forge.blockout, visiting ? "travel" : "world-settings"));
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
@@ -360,7 +376,7 @@ void startWorld({
 
         kit.note("forge-open", { from: o.from, refused: o.refused });
         stage = "terrain";
-        if (!(await forge.build(!stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
+        if (!(await forge.build(!mirrorDemo && !stop && !source && o.from !== "recovery" && o.from !== "new",highlands,() => scene?.dress?.(kit, forge!)))) {
           if (forge.terrainUnavailable) stage = "terrain worker";
           throw Error("Initial terrain unavailable");
         }
@@ -561,9 +577,11 @@ void startWorld({
       get ground() { return forge?.ground; },
       shortcuts: () => !forge?.playing,
       leftFree: () => !forge?.pressMeant,
+      stickBusy: () => !!forge?.turnsModel,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
-      editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge&&(forge.view.active||forge.transitioning)),
+      editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge?.hasView),
+      holdsStep:()=>!!forge?.holdsStep,
       freeCursor: stop?.id==="landforms" ? () => true : visiting ? undefined : () => forge?.cursorFree ?? true,
       get hideFromPreview() {
         return forge?.previewExclusions() ?? [];
@@ -617,6 +635,7 @@ void startWorld({
         if (!visiting) forge.headsetFrame(dt);
         forge.buttonNames(dt);
         forge.follow(kit.head, dt);
+        characters?.update(dt);
         forge.updateDetail(kit.head,dt);
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);
@@ -638,6 +657,7 @@ void startWorld({
         b.weather.update(kit,dt,storm??(active?climate:undefined),b,forge.view.active||b.water.submerged,forge.groundOffset,storm?b.atmosphere.skyPreview?.streaks:undefined,forge.busyDrawing);
         b.atmosphere.update(dt,kit.controls.theme.motion,forge.view.active,b.water.submerged,
           b.weather.fog,b.weather.tint,!!active,b.wind.vector.value);
+        b.water.bedLight?.frame(b,forge.localEye);
         // The room can be ready while the arrival doors still cover the view.
         // Start the expedition, its wrist HUD and Mira together once inside.
         tests?.(performance.now());
@@ -653,4 +673,4 @@ void startWorld({
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
 if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
-if (!visiting && !route && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);
+if (!visiting && !mirrorDemo && !route && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

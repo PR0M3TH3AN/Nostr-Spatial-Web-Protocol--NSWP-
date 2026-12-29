@@ -250,6 +250,50 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   return { wrist, elbow, top, seen, out, edge, aside, tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 
+/**
+ * A bare hand's wrist, as WebXR's hand tracking gives it (the joint `wrist`): where it is, and its own y and z axes (unit).
+ * Its z points up the forearm, away from the fingers; its y out of the back of the hand; its x toward the thumb on a left
+ * hand, and away from it on a right one.
+ */
+export interface ArmWrist {
+  at: Vec3;
+  y: Vec3;
+  z: Vec3;
+}
+
+/**
+ * From a bare hand's wrist joint to the point on the forearm's middle that `armPlace` measures from: metres up the forearm,
+ * toward the back of the hand, and toward the thumb. COMPUTED, NOT MEASURED, and to be set on a headset. The joint is the
+ * middle of the wrist, so nothing to either side; and that point is 5.6 mm farther up the forearm than the wrist of the
+ * artist's hand on a controller (`FOREARM`: both in the grip's own space, their distance along `elbow`).
+ */
+export const WRIST_JOINT = { up: 0.0056, back: 0, thumb: 0 } as const;
+
+/**
+ * The grip a controller would have on the forearm of this bare hand, for `armPlace` and `palmUpNow`. A bare hand's own grip
+ * won't do: a controller's is turned 45° from the forearm it is held by, and a bare hand's isn't (iwer's hands, recorded on
+ * a Quest: placed by it, everything on the arm is 45° off the forearm, toward the little finger). The joint turns with the
+ * hand, so a bent wrist turns what is on the arm a little too, as it does with a controller.
+ */
+export function armGripFromWrist(wrist: ArmWrist, side: "left" | "right"): ArmGrip {
+  const elbow = armNorm(wrist.z, [0, 0, 1]);
+  const back = armAcross(wrist.y, elbow, [0, 1, 0]);
+  const x = armCross(back, elbow);
+  const thumb: Vec3 = side === "left" ? x : [-x[0], -x[1], -x[2]];
+  // The forearm's three ways in the grip's own space (against the palm, along y, along z), as `armPlace` finds them.
+  const e = FOREARM.elbow;
+  const whole = hypot3(e.back, e.y, e.z);
+  const [eb, ey, ez] = [e.back / whole, e.y / whole, e.z / whole];
+  const b = Math.sqrt(1 - eb * eb);
+  /** A way of the grip's, from its shares against the palm, along y and along z, in the room. */
+  const inRoom = (gb: number, gy: number, gz: number) =>
+    armOff(armOff(armOff([0, 0, 0], elbow, gb * eb + gy * ey + gz * ez), back, gb * b - ((gy * ey + gz * ez) * eb) / b), thumb, (gy * ez - gz * ey) / b);
+  const o = WRIST_JOINT;
+  const from = armOff(armOff(armOff(wrist.at, elbow, o.up), back, o.back), thumb, o.thumb);
+  const w = FOREARM.wrist;
+  return { at: armOff(from, inRoom(w.back, w.y, w.z), -1), palm: inRoom(-1, 0, 0), z: inRoom(0, 0, 1) };
+}
+
 /** The line said once, the first time a visitor is in a headset: how to find the menu. */
 export const FIND_ARM_LINE = "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu.";
 /** Where it is kept that it was said, so it is said once. */

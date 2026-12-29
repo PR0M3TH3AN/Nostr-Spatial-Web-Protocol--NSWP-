@@ -96,7 +96,8 @@ void startWorld({
       shortcuts:()=>!f?.playing,
       leftFree:()=>!f?.pressMeant,
       xrEditor:()=>!f||f.playing?undefined:f.view.active?"overview":f.editing?"tool":"idle",
-      editingCanvas:()=>!!f&&(f.view.active||f.transitioning),
+      editingCanvas:()=>!!f?.hasView,
+      holdsStep:()=>!!f?.holdsStep,
       freeCursor:()=>f?.cursorFree??true,
       canStand:(x,z)=>f?.canStand(x,z)??true,
       update(_t,dt){

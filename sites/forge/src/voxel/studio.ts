@@ -17,6 +17,7 @@ import {growth,specimenLimit,type Growth} from "../growth.js";
 import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,fitBodies,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
+import {chrRead,type ChrAnchor} from "../character-level-data.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {readRules,type PlayRule} from "../play-rules.js";
 import {readInputs,type Inputs} from "../input-map.js";
@@ -47,6 +48,8 @@ export interface Block {
   floors?: Storeys;
   loft?: Loft;
   openings?: Opening[];
+  /** The entrance's own top (format 52). */
+  doorTop?: "round"|"pointed"; doorRise?: number;
   /** Walls taken out of a room (see `readGone`). */
   gone?: Host[];
   /** Materials of single walls, the floor or the ceiling (see `readSkins`). */
@@ -272,6 +275,7 @@ export interface Studio {
   inputs?: Inputs;
   rules?: PlayRule[];
   game?: GameLayout;
+  cast?: ChrAnchor[];
   ranger?: Ranger;
   dive?: number; // Channel of refill stations, independent of meter visibility.
   wind?:WindSettings;
@@ -476,6 +480,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(inputs ? {inputs} : {}),
     ...(rules ? {rules} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
+    ...(s.cast !== undefined ? {cast:chrRead(s.cast,half)} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),
     ...(s.motion !== undefined ? {motion:readMotion(s.motion)} : {}),

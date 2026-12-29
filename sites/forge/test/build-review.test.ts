@@ -2,6 +2,7 @@ import {expect,it,vi} from "vitest";
 import {Vector3} from "three";
 import {buildPage,room} from "./build-page.js";
 import {buildMode,chooseMode} from "../src/build-mode.js";
+import {reuse} from "../src/build-tools.js";
 import {fitThrough} from "../src/build-openings.js";
 import {layout,studio,type Studio} from "../src/voxel/studio.js";
 import {newRecipe,normalize} from "../src/voxel/recipe.js";
@@ -125,6 +126,24 @@ it.each(["room","wall","floor"] as const)("two drags draw two pieces, with %s in
   await p.row("forge-delete").act();await p.settled();
   expect(b.state.blocks).toHaveLength(3);
 });
+it.each(["room","wall","floor"] as const)("Undo right after drawing takes the piece away, and %s stays in hand for the next one",async tool=>{
+  const p=await inBuild(),{f,b}=p,hand=()=>[buildMode(f).name,b.building,b.tool,b.pick,f.panel];
+  f.setMode("off",tool);
+  await draw(p,[-10,-10],[-5,-5]);await p.settled();
+  expect([b.state.blocks.length,b.pick?.index]).toEqual([3,2]);
+  await f.undo();await p.settled();
+  expect(b.state.blocks).toHaveLength(2);
+  expect(hand()).toEqual(["Build",true,tool,null,"build"]);
+  // Two rooms are left, and neither is what Delete takes now.
+  const left=b.state;
+  await p.row("forge-delete").act();await p.settled();
+  expect(b.state).toBe(left);
+  await f.redo();await p.settled();
+  expect(b.state.blocks).toHaveLength(3);
+  expect(hand()).toEqual(["Build",true,tool,null,"build"]);
+  await draw(p,[-10,-20],[-5,-15]);await p.settled();
+  expect([b.state.blocks.length,b.tool,b.pick?.index]).toEqual([4,tool,3]);
+});
 it("a press on a piece takes it and ends drawing, a press on the ground doesn't",async()=>{
   const p=await inBuild(),{f,b}=p,before=b.state;
   f.setMode("off","wall");
@@ -162,4 +181,64 @@ it("a finger that trembles takes the piece, also at the height of the eye, and a
   aim(from.clone().add(by),start.clone().add(by));f.extend(start.clone().add(by));
   await f.end();await p.settled();
   expect([b.tool,b.state.blocks.length]).toEqual(["wall",before+1]);
+});
+/** A room with a panel pulled from its west wall, an entrance on +Z and a window beside it. */
+async function pulled(){
+  const p=await inBuild(),{f,b}=p,s=structuredClone(b.state);
+  s.blocks[0]={...s.blocks[0],cuts:[{on:"-X",points:[[2000,500],[3000,500],[3000,1500],[2000,1500]],depth:200}],
+    openings:[{wall:"+Z",offset:-2150,width:700,sill:900,height:1000}]} as typeof s.blocks[0];
+  await f.change(s);await p.settled();
+  expect([b.state.blocks[0].cuts?.length,b.state.blocks[0].openings?.length]).toEqual([1,1]);
+  const refused=vi.spyOn(f,"refuse");
+  return {...p,refused,shape:()=>{b.pick={index:0,light:false};b.wallTarget=undefined;b.chooseFace();b.penFace.select(b.state.blocks[0],0,0);}};
+}
+it("a material goes to what is chosen and never to the entrance instead",async()=>{
+  const p=await pulled(),{f,b,refused}=p,tile="fg-skin-look-tile";
+  p.shape();
+  const before=b.state;
+  for(const row of [tile,"fg-skin-line"])await p.row(row).act();
+  reuse(f,"Materials","Tile",()=>{},id=>void p.row(id).act());
+  await p.settled();
+  expect(b.state).toBe(before);
+  expect(b.penFace.selected).toBeDefined();
+  expect(refused.mock.calls.map(c=>c[0])).toEqual(Array(3).fill("This piece can't take a material yet."));
+  // Only the room is chosen: no face is lit, and none gets it.
+  b.penFace.cancel();refused.mockClear();
+  await p.row(tile).act();await p.settled();
+  expect(b.state).toBe(before);
+  expect(refused.mock.calls[0]?.[0]).toMatch(/^Press the wall, floor or ceiling/);
+  expect([0,1,2,3].map(i=>p.row("fg-skin-face-"+i).on?.())).toEqual([false,false,false,false]);
+  // A wall that was pressed gets it, and only that one.
+  b.wallTarget={index:0,wall:"-X",cut:-1};
+  await p.row(tile).act();await p.settled();
+  expect(b.state.blocks[0].skins?.map(k=>k.on)).toEqual(["-X"]);
+});
+it("nothing is taken from the entrance's wall, or built on it, while something else is chosen",async()=>{
+  const p=await pulled(),{b}=p,before=b.state,shown=(id:string)=>{const h=p.row(id).hidden;return !(typeof h==="function"?h():h);};
+  for(const choose of [p.shape,()=>{b.penFace.cancel();},()=>{b.restoreFace({on:"floor"});}]){
+    choose();
+    for(const id of ["fg-room-wall-delete","fg-room-wall-extend","fg-room-wall-bay","fg-room-wall-recess"])await p.row(id).act();
+    await p.settled();
+    expect(b.state).toBe(before);
+    expect(shown("fg-room-wall-remove")).toBe(false);
+  }
+  b.restoreFace();b.wallTarget={index:0,wall:"+Z",cut:0};
+  expect(shown("fg-room-wall-remove")).toBe(true);
+  await p.row("fg-room-wall-delete").act();await p.settled();
+  expect(b.state.blocks[0].gone).toEqual(["+Z"]);
+});
+it("a drawing on a face that comes to nothing says so, and the next drag draws again",async()=>{
+  const p=await pulled(),{f,b,refused}=p,before=b.state,wall=(y:number,z:number)=>new Vector3(.2,4+y,z);
+  b.penFace.arm("Rectangle");
+  // Beside the chosen room.
+  b.hover={index:1,light:false};
+  expect(f.begin(new Vector3(20,4,20),"mouse")).toBe(false);
+  expect(refused.mock.calls.at(-1)?.[0]).toMatch(/inside/);
+  expect(b.penFace.mode).toBe("Rectangle");
+  // Too small to be anything.
+  b.hover={index:0,light:false};
+  expect(f.begin(wall(1,5),"mouse")).toBe(true);
+  await f.end();
+  expect(refused.mock.calls.at(-1)?.[0]).toMatch(/^Nothing was drawn/);
+  expect([b.penFace.mode,b.state]).toEqual(["Rectangle",before]);
 });

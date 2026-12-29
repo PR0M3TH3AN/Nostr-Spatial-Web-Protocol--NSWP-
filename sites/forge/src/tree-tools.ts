@@ -133,27 +133,34 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   const saveGarden=async(next:Garden)=>{
     if(JSON.stringify(garden())===JSON.stringify(next))return true;
     await change(s=>{s.paint={...(s.paint??original),garden:next};});
+    // While building together it is in once the host has said so.
+    if(f.team?.active)await f.team.settled();
     return Object.keys(next).every(k=>{
       const key=k as Species,actual=garden()[key];
       return JSON.stringify(growth(next[key]!,key))===JSON.stringify(growth(actual??{},key));
     });
   };
   let working=false;
-  async function choose(p:Choice){
-    if(!p||working)return;
+  async function choose(p:Choice, fromLibrary=false){
+    if(!p||working)return false;
     working=true;
     try{
-      if(donor){await write({[donor]:p.model});donor=undefined;show("shape");return;}
+      if(!fromLibrary&&donor){await write({[donor]:p.model});donor=undefined;show("shape");return true;}
       const {next,taken}=available(b.state,b.forestSow);
       const key=reserve(p,next,taken);
-      if(!p.kind&&!await saveGarden(next))return;
+      if(!p.kind&&!await saveGarden(next))return false;
+      if(fromLibrary){
+        if(!f.library?.active)return false;
+        donor=undefined;adding=false;
+      }
       if(adding){
         if(!weight.some(([k])=>k===key))weight.push([key,50]);
         adding=false;mix();show("mix");
       }else{
         plant(key);last="library";show("brush");
       }
-    }catch(e){f.refuse((e as Error).message);}
+      return true;
+    }catch(e){f.refuse((e as Error).message);return false;}
     finally{working=false;}
   }
   const preview=f.coverPreview;
@@ -167,7 +174,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
       },{kind:"tile",picture:()=>coverPicture(key),detail:"Paint cover · This visit only"});
   }
   for(let i=0;i<pageSize;i++){
-    row("result-"+i,()=>at(i)?.name??"",()=>picking()&&!!at(i),()=>choose(at(i)),{
+    row("result-"+i,()=>at(i)?.name??"",()=>picking()&&!!at(i),async()=>{await choose(at(i));},{
       kind:"tile",picture:()=>at(i)?pics.picture([[at(i),1]]):null,
       detail:()=>at(i)?.local?"In this world":at(i)?.family??""});
   }
@@ -438,5 +445,6 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     if(/^fg-plant-(mix$|weight-|real$|replant$)/.test(id))return brushing()&&wood()&&!b.forestSow;
     return brushing()&&/^fg-(size-terrain|range-plant|plant-(erase$|pick$|pose$|pad-|ground$|rejoin$|area-))/.test(id);
   };
-  return {visible,group:()=>shaping()&&group};
+  return {visible,group:()=>shaping()&&group,
+    fromLibrary(p: Choice){return choose(p,true);}};
 }

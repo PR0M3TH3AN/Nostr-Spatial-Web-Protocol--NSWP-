@@ -4,12 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { room } from "nswp-sdk";
 import { readValueWord } from "../../../packages/sdk/src/room-values.js";
 import { applyEdit, difference, rebase } from "../src/collaboration.js";
-import { Coop } from "../src/coop.js";
+import { Coop, SAYS } from "../src/coop.js";
 import { normalize, READS, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
 
 const T = 160000, me = "a".repeat(64), friend = "b".repeat(64), third = "c".repeat(64), session = "1".repeat(24), token = "2".repeat(24);
-const LINE = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
+const LINE = /^Guest · [abc]{6} needs to reload first\. Your change is kept, and goes in after that\.$/;
 const mountain = () => normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000, T], terrain: { baseMm: 60000, heightMm: 0 }, studio: studio(),
   edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[90000, 60000, 90000]], profile: { curve: "linear", core: 0, height: 9000, noise: 0, scale: 8000, pitchMm: 1000 } }] } as unknown as Recipe);
 const pond = (x: number, level: number) => ({ kind: "pond", natural: true, after: 0, radius: 6000, depth: 1500, points: [[x, 0, level]] }) as NonNullable<Studio["marks"]>[number];
@@ -51,13 +51,14 @@ async function hosting(...builders: [string, number[] | undefined][]) {
 }
 
 it("says which new formats this page reads", () => {
-  expect(READS).toEqual([47, 48, 49]);
+  // These tests read what the Library reads: 35 with models up to 4 m.
+  expect(READS).toEqual([35, 47, 48, 49, 50]);
 });
 
 it("says that everyone needs to reload before the first pond high up, and puts nothing into a world somebody can't read", async () => {
   const e = await hosting([friend, undefined]);
   e.team.propose(add(e.world(), pond(0, 60000))); await e.beat();
-  expect(e.said).toEqual([LINE]);
+  expect(e.said).toEqual([expect.stringMatching(LINE)]);
   expect([e.world().format, e.world().studio!.marks, e.f.root]).toEqual([5, undefined, e.start]);
   expect(e.told(friend).some((v) => v.name.startsWith("forge:op"))).toBe(false);
   // Everything else goes on as before.
@@ -78,7 +79,7 @@ it("puts the pond in by itself once they have reloaded, and sends it to them", a
 it("goes on without a word where every page reads it", async () => {
   const e = await hosting([friend, READS]);
   e.team.propose(add(e.world(), pond(0, 60000))); await e.beat();
-  expect(e.said).not.toContain(LINE); expect(e.world().format).toBe(49);
+  expect(e.said).not.toContainEqual(expect.stringMatching(LINE)); expect(e.world().format).toBe(49);
 });
 
 it("counts everybody: one older page among three is enough", async () => {
@@ -86,7 +87,7 @@ it("counts everybody: one older page among three is enough", async () => {
   await e.beat();
   expect((e.told(friend).at(-1)!.value as { reads?: number[] }).reads).toEqual([]);
   e.team.propose(add(e.world(), pond(0, 60000))); await e.beat();
-  expect([e.said, e.world().format]).toEqual([[LINE], 5]);
+  expect([e.said, e.world().format]).toEqual([[expect.stringMatching(LINE)], 5]);
   e.gone(third); await e.beat();
   expect(e.world().format).toBe(49);
 });
@@ -94,11 +95,11 @@ it("counts everybody: one older page among three is enough", async () => {
 it("keeps a builder's own pond while the host's page is the older one, and puts it into their copy when co-op ends", async () => {
   const e = await editor(); await e.act("team-accept");
   const mine = (e.told(friend)[0]!.value as { token: string; reads: number[] }), start = e.f.root;
-  expect(mine.reads).toEqual(READS);
+  expect(mine.reads).toEqual(SAYS);
   const board = { session, start, head: start, revision: 0, seats: [{ key: me, token: mine.token, from: 0, ack: 0, rejected: 0 }] };
   e.hears(friend, "forge:host", board); await e.settle(); e.said.length = 0;
   e.team.propose(add(e.world(), pond(0, 60000))); await e.beat();
-  expect(e.said).toEqual([LINE]); expect(e.told(friend).some((v) => v.name === "forge:edit")).toBe(false);
+  expect(e.said).toEqual([expect.stringMatching(LINE)]); expect(e.told(friend).some((v) => v.name === "forge:edit")).toBe(false);
   e.gone(friend); await e.settle();
   expect(e.world().studio!.marks).toHaveLength(1); expect([e.world().format, e.team.active, e.team.waits]).toEqual([49, false, false]);
 });

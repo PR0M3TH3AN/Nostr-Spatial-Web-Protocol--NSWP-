@@ -1,3 +1,4 @@
+import {mirrorOn} from "./mirror-light.js";
 import * as T from "three";
 import { heights, sides, type Card } from "./plant-card.js";
 import { leafMarked } from "./leaf-mark.js";
@@ -80,5 +81,8 @@ export function cardMaterial(card: Card, base: T.MeshLambertMaterial, red = fals
     if (red) shader.fragmentShader = leafMarked(shader.fragmentShader, "1.");
   };
   m.customProgramCacheKey = () => "forge-plant-card-rows" + (red ? "-red" : "");
+  // Let the water camera face the same atlas toward the bank, without
+  // changing the viewer's eye or making a second texture.
+  if(mirrorOn)Object.assign(m,{bankCard:{forgeCard:at,forgeBox:boxes,forgeRow:rows,forgeFit:fits}});
   return Object.assign(m, { show });
 }
