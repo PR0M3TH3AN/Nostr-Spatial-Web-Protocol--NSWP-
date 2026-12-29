@@ -1,8 +1,13 @@
 import {expect,it} from "vitest";
-import {buildPage,room} from "./build-page.js";
+import {buildPage,room,rooms} from "./build-page.js";
 import {layout,type Studio} from "../src/voxel/studio.js";
-import {normalize} from "../src/voxel/recipe.js";
+import {newRecipe,normalize} from "../src/voxel/recipe.js";
 import {sameAgain} from "../src/held-choice.js";
+import {applyEdit,difference} from "../src/collaboration.js";
+import {site} from "../src/fx-data.js";
+import {removeLastCopy} from "../src/fx-tools.js";
+import {assetId} from "../src/studio-assets.js";
+import {lantern} from "../src/studio-model.js";
 
 /** Three rooms, on the table as co-op has it, and what somebody else's edit does to them. */
 async function together(){
@@ -59,6 +64,56 @@ it("lights and effects are followed the same way",async()=>{
   expect(f.fx.current.x).toBe(2000);
   await p.theirs(s=>{s.effects!.shift();});
   expect(f.fx.selected).toBe(-1);
+});
+/** Two Forges on one world. What the friend does in theirs comes here as co-op sends it. */
+async function twoForges(s:Studio){
+  const world=normalize({...newRecipe(7),studio:layout(s)}),friend=await buildPage(world),me=await buildPage(world);
+  for(const {f} of [friend,me])Object.defineProperty(f.view,"active",{value:true,writable:true,configurable:true});
+  const hears=async(theirs:()=>unknown)=>{
+    const was=structuredClone(friend.b.state);
+    await theirs();await friend.settled();
+    const edit=difference(was,friend.b.state);
+    expect(await me.f.accept(normalize(applyEdit(me.f.recipe(),edit)),()=>true)).toBe(true);
+    expect(me.b.state).toEqual(friend.b.state);
+  };
+  return {friend,me,hears};
+}
+const models=()=>["one","two","three"].map((name,i)=>{
+  const model=lantern();model.parts[0].name=name;
+  return {hash:assetId(model),model,poses:[{x:i*2000,y:4000,z:1000,scale:100,yaw:0}]};
+});
+it("the timeline's copy stays the chosen one when a friend deletes a model",async()=>{
+  const {friend,me,hears}=await twoForges({...rooms(),models:models()}),{f,b}=me;
+  const solid=()=>b.state.models!.map(m=>[m.poses[0].x,m.poses[0].solid]);
+  f.fx.poseIndex=1;
+  await hears(()=>friend.f.change(removeLastCopy(friend.b.state,friend.b.state.models!.find(m=>m.poses[0].x===0)!)));
+  expect(f.fx.pose?.x).toBe(2000);
+  await me.row("fg-fx-copy-solid").act();await me.settled();
+  expect(solid()).toEqual([[2000,1],[4000,undefined]]);
+});
+it("no copy is chosen once a friend deleted that one",async()=>{
+  const {friend,me,hears}=await twoForges({...rooms(),models:models()});
+  me.f.fx.poseIndex=0;
+  await hears(()=>friend.f.change(removeLastCopy(friend.b.state,friend.b.state.models!.find(m=>m.poses[0].x===0)!)));
+  expect([me.f.fx.poseIndex,me.f.fx.pose]).toEqual([-1,undefined]);
+});
+it("Remove takes the chosen effect when a friend removed an earlier one",async()=>{
+  const effects=[1000,2000,3000].map(x=>({...site("Crate"),x,y:4000,z:4000}));
+  const {friend,me,hears}=await twoForges({...rooms(),effects}),{f,b}=me;
+  const remove=(index:number)=>hears(()=>{friend.f.fx.selected=index;return friend.row("fg-fx-remove").act();});
+  f.fx.selected=1;
+  await remove(0);
+  expect(f.fx.current.x).toBe(2000);
+  await me.row("fg-fx-remove").act();await me.settled();
+  expect(b.state.effects!.map(e=>e.x)).toEqual([3000]);
+});
+it("no effect is chosen once a friend removed that one",async()=>{
+  const effects=[1000,2000].map(x=>({...site("Crate"),x,y:4000,z:4000}));
+  const {friend,me,hears}=await twoForges({...rooms(),effects});
+  me.f.fx.selected=0;friend.f.fx.selected=0;
+  await hears(()=>friend.row("fg-fx-remove").act());
+  expect(me.f.fx.selected).toBe(-1);
+  expect(me.row("fg-fx-remove").hidden?.()).toBe(true);
 });
 it("two alike: the place it had wins, and nothing is never something",()=>{
   const a={x:1},b={x:2};
