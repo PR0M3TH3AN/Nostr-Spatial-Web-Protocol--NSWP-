@@ -95,26 +95,100 @@ async function change(work: (store: IDBObjectStore) => void, durability: IDBTran
 // What the small store refuses. It holds about five million characters for the whole site, and in a browser that has been
 // used for long, old drawings can fill it to the last one. Then everything else that is written there fails.
 const NEAR = "near:";
-/** `was`: what the small store held when it refused. If that has changed since, another page wrote there later. */
-type Spilled = { value: string; was: string | null };
+/**
+ * `was`: what the small store held when it refused. If that has changed since, another page wrote there later. `before`: what
+ * stood beside it earlier. Another page may still have moved one of those into the small store: that is older, not later.
+ */
+type Spilled = { value: string; was: string | null; before?: string[] };
 const spill = new Map<string, Spilled>();
+/** Whether nothing newer than this stands in the small store. */
+const holds = (s: Spilled, now: string | null) => now === s.was || (now !== null && !!s.before?.includes(now));
+const alike = (a?: Spilled, b?: Spilled) => !!a && !!b && a.value === b.value && (a.was ?? null) === (b.was ?? null);
 /** Whether this refusal says that there is no room left. */
 export const isFull = (e: unknown) => e instanceof DOMException && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
 let large = typeof indexedDB !== "undefined", refused = false, writing: Promise<unknown> = Promise.resolve();
-function put(key: string, s: Spilled | null) {
-  writing = writing.then(() => change((store) => void (s ? store.put(s, NEAR + key) : store.delete(NEAR + key)))).catch(() => {
-    if (!s) return;
+/** Keys this page has yet to write to the large store: what it knows of them is newer than what stands there. */
+const owed = new Map<string, number>();
+let changes = 0;
+/** Tells the other pages of this browser that something else stands beside the small store. */
+const pages = typeof BroadcastChannel !== "undefined" && typeof localStorage !== "undefined" ? new BroadcastChannel("forge-near") : undefined;
+if (pages) {
+  (pages as { unref?: () => void }).unref?.();
+  pages.onmessage = ({ data }) => { if (typeof data === "string") void learn(data); };
+}
+/** Another page wrote or moved this one: from now on this page goes on from there, not from what it read when it opened. */
+async function learn(key: string) {
+  const then = changes;
+  try {
+    const there = (await read(NEAR + key)) as unknown as Spilled | null;
+    // Its own change since then is newer, and what no store took stands nowhere but here.
+    if (changes !== then || owed.has(key) || !large) return;
+    if (typeof there?.value === "string") spill.set(key, there);
+    else spill.delete(key);
+  } catch {
+    /* It is compared once more before it is moved. */
+  }
+}
+/** One change after the other, in the order in which this page made them. */
+function queue(key: string, work: () => Promise<void>) {
+  changes++;
+  owed.set(key, (owed.get(key) ?? 0) + 1);
+  writing = writing.then(work).finally(() => {
+    const left = owed.get(key)! - 1;
+    if (left) owed.set(key, left);
+    else owed.delete(key);
+    pages?.postMessage(key);
+  });
+}
+function put(key: string, s: Spilled) {
+  queue(key, () => change((store) => void store.put(s, NEAR + key)).catch(() => {
     // Nowhere to keep it but this page.
     large = false;
     near.onLost?.();
+  }));
+}
+/** Takes exactly this one away. What another page has put in its place meanwhile stays. */
+function drop(key: string, s: Spilled) {
+  queue(key, () => change((store) => {
+    const there = store.get(NEAR + key);
+    there.onsuccess = () => { if (alike(there.result, s)) store.delete(NEAR + key); };
+  }).catch(() => {}));
+}
+/**
+ * Moves what stands beside the small store into it: only the version that stands there at that moment, looked at and taken
+ * away in one change, so that no page can put back an older one it had read before. Whether there was room.
+ */
+async function moveNear(key: string) {
+  let room = true, met: Spilled | undefined, gone = false;
+  await change((store) => {
+    const there = store.get(NEAR + key);
+    there.onsuccess = () => {
+      met = there.result;
+      if (!met) return;
+      if (holds(met, legacy(key))) {
+        try {
+          localStorage.setItem(key, met.value);
+        } catch {
+          room = false;
+          return;
+        }
+      }
+      gone = true;
+      store.delete(NEAR + key);
+    };
   });
+  // Written on this page while it looked: that is newer than both.
+  if (owed.get(key)! > 1) return room;
+  if (met && !gone) spill.set(key, met);
+  else spill.delete(key);
+  return room;
 }
 /** What stands beside the small store for this key, if nobody wrote there since. */
 function beside(key: string) {
   const s = spill.get(key);
-  if (s && legacy(key) !== s.was) {
+  if (s && !holds(s, legacy(key))) {
     spill.delete(key);
-    put(key, null);
+    drop(key, s);
     return;
   }
   return s;
@@ -131,35 +205,29 @@ export const near = {
   getItem: (key: string) => beside(key)?.value ?? legacy(key),
   setItem(key: string, value: string) {
     try {
+      const s = spill.get(key);
       localStorage.setItem(key, value);
-      if (spill.delete(key)) put(key, null);
+      if (s) spill.delete(key), drop(key, s);
     } catch (e) {
       if (!large || !isFull(e)) throw e;
       refused = true;
-      const s = { value, was: legacy(key) };
+      const old = beside(key), s: Spilled = { value, was: legacy(key), ...(old && { before: [old.value, ...(old.before ?? [])].slice(0, 8) }) };
       spill.set(key, s);
       put(key, s);
     }
   },
   removeItem(key: string) {
-    if (spill.delete(key)) put(key, null);
+    const s = spill.get(key);
+    if (s) spill.delete(key), drop(key, s);
     localStorage.removeItem(key);
   },
   key: (i: number) => (i < localStorage.length ? localStorage.key(i) : extra()[i - localStorage.length] ?? null),
   get length() { return localStorage.length + extra().length; },
   /** There may be room again. */
-  settle() {
-    for (const key of [...spill.keys()]) {
-      const s = beside(key);
-      if (!s) continue;
-      try {
-        localStorage.setItem(key, s.value);
-      } catch {
-        return;
-      }
-      spill.delete(key);
-      put(key, null);
-    }
+  async settle() {
+    let room = true;
+    for (const key of [...spill.keys()]) queue(key, async () => { if (room) room = await moveNear(key).catch(() => false); });
+    await writing;
   },
   /** Written as far as it goes. */
   get done() { return writing; },
@@ -172,9 +240,9 @@ async function load() {
     keys.forEach((k, i) => {
       const key = String(k).slice(NEAR.length), s = values[i] as Spilled;
       // Written here since the page opened: that is newer.
-      if (typeof s?.value === "string" && !spill.has(key)) spill.set(key, { value: s.value, was: s.was ?? null });
+      if (typeof s?.value === "string" && !spill.has(key) && !owed.has(key)) spill.set(key, { ...s, was: s.was ?? null });
     });
-    near.settle();
+    await near.settle();
   } catch {
     large = false;
   }
@@ -225,7 +293,7 @@ export async function moveOld(quiet: () => boolean, pause = () => new Promise<vo
       let mine = false;
       await turn(async () => { mine = true; await moveGroup(pairs); });
       if (!mine) return false;
-      near.settle();
+      await near.settle();
       await pause();
     }
     refused = false;

@@ -2,6 +2,7 @@
 
 ## Next
 
+- **A save that waits stays waiting, whatever another tab does.** With the Forge open in two tabs of a browser whose small storage is full, the idle tab could put an older list of waiting saves back over a newer one, and the newest save was no longer sent by itself. Now only the list that stands there at that moment is moved, and the tabs tell each other of a change.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
