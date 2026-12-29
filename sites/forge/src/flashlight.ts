@@ -121,12 +121,12 @@ export class Flashlight {
    * `main`: the visitor's own picture. `reach`: how far another's light goes before it meets a wall. `stands`: where this visitor's own is.
    * Without them, everywhere, and at its lens.
    */
-  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp) => T.Vector3) {
+  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Vector3) => T.Vector3) {
     // Where the hands are by now.
     held?.update();
     const lamps = allowed && held ? held.lamps : [], carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
     this.renderer = renderer; this.lamps = lamps;
-    const mine = carried && { on: carried.on, way: carried.way, at: main && carried.on && stands?.(carried) || carried.at };
+    const mine = carried && { on: carried.on, way: carried.way, at: main && carried.on && stands?.(carried, across.setFromMatrixPosition(camera.matrixWorld)) || carried.at };
     if (lamps.length && main) this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : theirs.length ? "all" : "own");
     else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
     const shining = theirs.filter(l => l.on), kind: Kind | undefined = shining.length && this.programs.has("all") ? "all" : mine?.on && this.programs.has("own") ? "own" : undefined;
@@ -136,7 +136,7 @@ export class Flashlight {
     for (const l of this.others) l.visible = kind === "all";
     if (kind) this.place(this.own, mine ?? shining[0]!, own ? this.power : 0, torch.far, own ? air : 0);
     if (kind === "all") {
-      const from = camera.getWorldPosition(across).clone();
+      const from = across.setFromMatrixPosition(camera.matrixWorld).clone();
       shining.sort((a, b) => a.at.distanceToSquared(from) - b.at.distanceToSquared(from));
       this.others.forEach((l, i) => { const lamp = main ? shining[i] : undefined; this.place(l, lamp ?? shining[0]!, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
     }
@@ -180,8 +180,10 @@ export class Flashlight {
 
 /** What of the Forge's world this reads. */
 interface Around { weather: { fog: number }; water: { submerged: boolean }; obstructed(a: T.Vector3, b: T.Vector3): boolean }
-/** How much of the light the air throws back, by the weather: a little dust there always is. */
-export const torchAir = (b: Pick<Around, "weather" | "water">) => b.water.submerged ? .2 : Math.min(.4, .0015 + b.weather.fog * 3);
+/** Of clear air a beam is next to nothing. A computer shows that bit, a headset saves the work. */
+const clear = onComputer() ? .0015 : 0;
+/** How much of the light the air throws back, by the weather. */
+export const torchAir = (b: Pick<Around, "weather" | "water">) => b.water.submerged ? .2 : Math.min(.4, clear + b.weather.fog * 3);
 
 /** How far another's light goes: it has no shadows, so it may not shine through the wall it points at. Looked up five times a second. */
 export function wallAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
@@ -200,20 +202,19 @@ export function wallAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
 }
 
 /**
- * Where this visitor's own light stands: at its lens, and with the front of the thing pushed into a wall, before that wall. Otherwise it
- * would shine on the wall's other side and the room would go dark.
+ * Where this visitor's own light stands: at its lens, and with the front of the thing pushed into a wall, before that wall, on the line from
+ * the eye to the lens. Otherwise it would shine on the wall's other side and the room would go dark.
  */
 export function beforeWall(b: Pick<Around, "obstructed">, model: T.Object3D) {
-  // From about where the hand is, along the thing.
-  const back = 1, room = .36, from = new T.Vector3(), to = new T.Vector3(), mid = new T.Vector3(), at = new T.Vector3();
-  return ({ at: lens, way }: Pick<HeldLamp, "at" | "way">) => {
-    model.worldToLocal(from.copy(lens).addScaledVector(way, -back)); model.worldToLocal(to.copy(lens));
-    // It leaves off a little before a point; the lens itself has to be clear.
-    model.worldToLocal(mid.copy(lens).addScaledVector(way, .06));
-    if (!b.obstructed(from, mid)) return lens;
+  const room = .36, hand = new T.Vector3(), from = new T.Vector3(), to = new T.Vector3(), mid = new T.Vector3(), at = new T.Vector3();
+  return ({ at: lens, way }: Pick<HeldLamp, "at" | "way">, eye: T.Vector3) => {
+    model.worldToLocal(from.copy(eye)); model.worldToLocal(to.copy(lens));
+    // From about where the hand is, along the thing: a post between the eye and the lens is none of its business. And from the eye.
+    model.worldToLocal(hand.copy(lens).addScaledVector(way, -1)); model.worldToLocal(mid.copy(lens).addScaledVector(way, .06));
+    if (!b.obstructed(hand, mid) || !b.obstructed(from, to)) return lens;
     let free = 0, wall = 1;
     for (let i = 0; i < 7; i++) { const half = (free + wall) / 2; if (b.obstructed(from, mid.lerpVectors(from, to, half))) wall = half; else free = half; }
-    return at.copy(lens).addScaledVector(way, Math.max(0, free * back - room) - back);
+    return at.copy(lens).sub(eye).multiplyScalar(Math.max(0, free - room / Math.max(room, lens.distanceTo(eye)))).add(eye);
   };
 }
 

@@ -61,8 +61,20 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     if (map) d.map = map;
     return d;
   };
-  /** Draws the depths of one thing where nobody looks: three makes the programs for that only by doing it. */
-  const rehearse = (renderer: THREE.WebGLRenderer, mesh: Drawn): void => {
+  const shining = (): THREE.Light[] => {
+    const lights: THREE.Light[] = [];
+    scene.traverseVisible((o) => void ((o as THREE.Light).isLight && lights.push(o as THREE.Light)));
+    return lights;
+  };
+  /** One stage for all: three keeps the number of lights with it from one drawing to the next. */
+  const stage = new THREE.Scene();
+  stage.matrixWorldAutoUpdate = false;
+  /**
+   * Draws the depths of one thing where nobody looks: three makes the programs for that only by doing it. It draws the
+   * depths before it counts the picture's lights, so their programs are named by the lights of the picture before. So
+   * first the lights as they are, then twice as they will be: the first picture of the new light, and every one after.
+   */
+  const rehearse = (renderer: THREE.WebGLRenderer, mesh: Drawn, plain: THREE.Light[]): void => {
     const layers = new THREE.Layers();
     layers.set(30);
     const none = { value: quiet };
@@ -70,21 +82,17 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       children: { value: [] }, castShadow: { value: true }, visible: { value: true }, frustumCulled: { value: false }, layers: { value: layers },
       onBeforeRender: none, onAfterRender: none, onBeforeShadow: none, onAfterShadow: none, ...(mesh.isInstancedMesh && { count: { value: 0 } }),
     }) as THREE.Mesh;
-    const lights: THREE.Light[] = [];
-    scene.traverseVisible((o) => void ((o as THREE.Light).isLight && lights.push(o as THREE.Light)));
+    const lights = shining();
     let drawn = false;
-    const stage = new THREE.Scene();
-    stage.children = [proxy, ...lights.map((l) => {
+    const actors = [proxy, ...lights.map((l) => {
       if (!l.castShadow) return l;
       const d = double(l);
       // One of them draws it, the others only have to be counted.
       const draws = !drawn && !(l as THREE.PointLight).isPointLight;
       drawn ||= draws;
       d.shadow.camera.layers.set(draws ? 30 : 31);
-      d.shadow.needsUpdate = true;
       return d;
     })];
-    stage.matrixWorldAutoUpdate = false;
     const eye = new THREE.PerspectiveCamera();
     eye.layers.set(31);
     const { xr, shadowMap } = renderer;
@@ -94,7 +102,11 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     shadowMap.enabled = shadowMap.autoUpdate = true;
     try {
       renderer.setRenderTarget((blank ??= new THREE.WebGLRenderTarget(1, 1)));
-      renderer.render(stage, eye);
+      for (const children of [plain, actors, actors]) {
+        stage.children = children;
+        for (const d of doubles.values()) d.shadow.needsUpdate = true;
+        renderer.render(stage, eye);
+      }
     } finally {
       stage.children = [];
       [xr.enabled, shadowMap.enabled, shadowMap.autoUpdate] = kept;
@@ -128,8 +140,9 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     });
     if (first) {
       for (const mesh of depths.values()) {
+        const plain = shining().map((l) => (l.castShadow ? double(l) : l));
         lit(kind, () => {
-          try { rehearse(renderer, mesh); } catch { /* made with the first light then, as without this */ }
+          try { rehearse(renderer, mesh, plain); } catch { /* made with the first light then, as without this */ }
         });
         yield;
       }

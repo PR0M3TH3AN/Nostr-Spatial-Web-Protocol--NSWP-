@@ -148,13 +148,15 @@ it("glows in a puddle where the light meets the wall, and not while it is off", 
 });
 
 it("stands before a wall its front was pushed into, and at its lens everywhere else", () => {
-  // A wall from two metres ahead on, as thick as it likes.
+  // A wall from two metres ahead on, as thick as it likes. The eye is a metre and a bit behind the lens.
   const wall = { obstructed: (a: T.Vector3, b: T.Vector3) => a.z > -2 && b.z < -2 }, stands = beforeWall(wall, new T.Group());
-  const lamp = (z: number) => ({ at: new T.Vector3(.1, 1, z), way: new T.Vector3(0, 0, -1) });
+  const lamp = (z: number) => ({ at: new T.Vector3(.1, 1, z), way: new T.Vector3(0, 0, -1) }), eye = new T.Vector3(0, 1.2, -1.2);
   const free = lamp(-1.5);
-  expect(stands(free)).toBe(free.at);
-  const { x, z } = stands(lamp(-2.3));
-  expect(x).toBeCloseTo(.1, 5); expect(z).toBeGreaterThan(-1.75); expect(z).toBeLessThan(-1.5);
-  // A post between the eye and the lens is none of its business: only what the thing itself goes through is.
-  expect(stands({ at: new T.Vector3(.1, 1, 5), way: new T.Vector3(0, 0, -1) }).z).toBe(5);
+  expect(stands(free, eye)).toBe(free.at);
+  const pushed = lamp(-2.3), at = stands(pushed, eye), toLens = pushed.at.clone().sub(eye).normalize();
+  expect(at.z).toBeGreaterThan(-1.8); expect(at.z).toBeLessThan(-1.5);
+  expect(at.clone().sub(eye).normalize().dot(toLens)).toBeCloseTo(1, 5);
+  // Held out past a corner: the wall stands between the eye and the lens, and nothing in the thing's own way.
+  const corner = { obstructed: (a: T.Vector3, b: T.Vector3) => a.x < 0 && b.x > 0 }, out = lamp(-1.5);
+  expect(beforeWall(corner, new T.Group())(out, new T.Vector3(-.2, 1.2, -1.2))).toBe(out.at);
 });

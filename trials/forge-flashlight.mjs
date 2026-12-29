@@ -128,6 +128,8 @@ async function run(name, browser) {
     await page.evaluate(() => { if (window.__xr) window.__xr.position.y = 1.5; window.__nswpTest.teleport(4.7, 6.4); window.__nswpTest.face(275, 0); });
     await page.waitForFunction(() => !!window.__forge.theForge().camera, undefined, { timeout: 10_000 });
     await page.evaluate(hands);
+    // The turn is in the next pictures.
+    await page.waitForTimeout(600);
     await hand("stand");
     await page.evaluate(() => window.__forge.theForge().frameBudget.hold());
     await page.waitForTimeout(4000);
