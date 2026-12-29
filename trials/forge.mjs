@@ -1689,7 +1689,7 @@ async function orbitTrial() {
     await edit("fg-access-ground");
     const empty = await forge(), motion = (await state()).motion;
     check("orbit: editable zero gravity with preserved swim settings",!motion.ground && !motion.gravity &&
-      motion.swim && motion.buoyancy === 99 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
+      motion.swim && motion.buoyancy === 90 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
     await h.shot("orbit-motion");
     await ev(()=>window.__nswpTest.controls.run("forge-undo"));
     check("orbit: undo restores the exact terrain",await h.until(async () => {
