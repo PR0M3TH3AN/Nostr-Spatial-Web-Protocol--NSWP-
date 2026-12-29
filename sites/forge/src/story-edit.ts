@@ -3,6 +3,7 @@ import type { SpeechVoice } from "nswp-sdk/three";
 import { chrPick, chrSession } from "./character-level-edit.js";
 import { chrLevelCards, chrWrites } from "./character-level-data.js";
 import { rangerPresets } from "./ranger.js";
+import { button } from "./signs.js";
 import { fitsScene, lineLimit, nameLimit, playable, sceneFull, sceneLimit, sceneOf, speakerLimit, speakerOf, starts, wrongWords, type Kept, type Line, type Scene, type Speaker, type Start } from "./story-data.js";
 import { studio, type Studio } from "./voxel/studio.js";
 import type { Answer, Page, Schema } from "./workshop.js";
@@ -128,13 +129,24 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
   return { value, made };
 }
 
+/** What can set a scene off, by the words on it: push buttons, then areas. One for each channel. */
+export function triggers(from?: Studio): { channel: number; title: string }[] {
+  const out = new Map<number, string>(), count = new Map<string, number>();
+  for (const s of from?.signs ?? []) if (button(s) && s.action !== "level" && s.action !== "benchmark" && !out.has(s.channel)) out.set(s.channel, s.text);
+  for (const z of from?.zones ?? []) {
+    const n = (count.get(z.kind) ?? 0) + 1;
+    count.set(z.kind, n);
+    if (z.channel && !out.has(z.channel)) out.set(z.channel, "Area · " + z.kind[0]!.toUpperCase() + z.kind.slice(1) + " " + n);
+  }
+  return [...out].map(([channel, title]) => ({ channel, title }));
+}
+
 /** The scenes as somebody else reads them, with the characters' numbers of this visit. */
 export function storyList(page: Page, from: Studio | undefined = page.recipe().studio): Answer {
   const visit = chrSession(page), cast = from?.cast ?? [], plays = new Set(playable(from ?? {}).map((s) => s.id));
   const speaker = (id: number) => (from?.speakers ?? []).map(speakerOf).find((p) => p?.id === id);
-  const signs = (from?.signs ?? []).filter((s) => s.channel).map((s) => ({ channel: s.channel, textFromWorld: s.text }));
   return {
-    ok: true, available: sceneLimit - (from?.scenes?.length ?? 0), signals: signs,
+    ok: true, available: sceneLimit - (from?.scenes?.length ?? 0), signals: triggers(from).map(({ channel, title }) => ({ channel, textFromWorld: title })),
     characters: cast.map((a) => { const p = speaker(a.id); return { character: visit.handle(a.id), who: a.who, ...(p ? { nameFromWorld: p.name, voice: voiceName(p.voice) ?? "own" } : {}) }; }),
     scenes: (from?.scenes ?? []).flatMap((v) => { const s = sceneOf(v); return s ? [{ scene: s.id, at: visit.handle(s.at), when: s.when, ...(s.channel ? { channel: s.channel } : {}), ...(plays.has(s.id) ? {} : { silent: true }),
       lines: s.lines.map((l) => ({ line: l.id, character: visit.handle(l.by), to: l.to === undefined ? 0 : visit.handle(l.to), textFromWorld: l.text })) }] : []; }),

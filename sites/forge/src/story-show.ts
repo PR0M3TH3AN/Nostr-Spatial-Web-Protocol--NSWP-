@@ -3,8 +3,10 @@ import type { WorldKit } from "../../shared/world.js";
 import { chrHeight, chrLevelCards, chrRadius, type ChrAnchor } from "./character-level-data.js";
 import type { Forge } from "./forge.js";
 import { radioFor } from "./ranger-radio.js";
-import { playable, speakerOf } from "./story-data.js";
+import { playable, speakerOf, type Scene } from "./story-data.js";
 import { earshot, StoryPlay } from "./story-play.js";
+import type { SpeechVoice } from "nswp-sdk/three";
+import type { Studio } from "./voxel/studio.js";
 import type { StoryVoice } from "./story-voice.js";
 import type { StoryWords } from "./story-words.js";
 import { sceneCues, WorldPlay, type Point } from "./world-play.js";
@@ -34,18 +36,50 @@ export class StoryShow {
     const studio = this.f.recipe().studio, scenes = studio ? playable(studio) : [];
     this.end();
     if (!studio || !scenes.length) return;
-    this.cast = studio.cast ?? [];
-    this.speakers = new Map((studio.speakers ?? []).flatMap((v) => { const s = speakerOf(v); return s ? [[s.id, s] as const] : []; }));
-    this.names = new Map(this.cast.map((a) => [a.id, this.speakers.get(a.id)?.name ?? chrLevelCards.find((c) => c.who === a.who)!.title]));
-    const at = (id: number) => (this.f.cast?.followed(id) ? "with" as const : this.where(id)), others = () => this.eyes;
     this.meet();
-    this.story = new StoryPlay(scenes, studio.speakers, (id) => this.where(id), others, (id) => this.cast.some((a) => a.id === id && a.mode === "follow"));
-    this.play = new WorldPlay(sceneCues(studio, at), this.story, (channel) => this.f.displays.signals.active(channel), others);
+    this.before = new Map();
+    this.still.clear();
+    const { at, others } = this.stage(studio, scenes);
+    this.play = new WorldPlay(sceneCues(studio, at), this.story!, (channel) => this.f.displays.signals.active(channel), others);
     this.bodies = [...new Set(scenes.map((s) => s.at))].map((id) => this.body(this.cast.find((a) => a.id === id)!));
     this.f.displays.greet(this.bodies);
     return this.play;
   }
+  private stage(studio: Studio, scenes: Scene[]) {
+    this.cast = studio.cast ?? [];
+    this.speakers = new Map((studio.speakers ?? []).flatMap((v) => { const s = speakerOf(v); return s ? [[s.id, s] as const] : []; }));
+    this.names = new Map(this.cast.map((a) => [a.id, this.speakers.get(a.id)?.name ?? chrLevelCards.find((c) => c.who === a.who)!.title]));
+    const at = (id: number) => (this.f.cast?.followed(id) ? "with" as const : this.where(id)), others = () => this.eyes;
+    this.story = new StoryPlay(scenes, studio.speakers, (id) => this.where(id), others, (id) => this.cast.some((a) => a.id === id && a.mode === "follow"));
+    return { at, others };
+  }
+  /** The recipe a scene is tried in while the world is built. */
+  private tried?: object;
+  get trying() { return !!this.tried; }
+  /** Once, where the maker stands, whatever sets it off. Their view stays theirs. Nothing of it is saved. */
+  attempt(id: number) {
+    const recipe = this.f.recipe(), scene = !this.f.playing && playable(recipe.studio ?? {}).find((s) => s.id === id);
+    this.end();
+    if (!scene) return this.kit.controls.say("This scene can’t be tried now.");
+    this.eyes = [];
+    this.before = new Map(this.still);
+    this.stage(recipe.studio!, [scene]);
+    this.story!.begin(0);
+    this.tried = recipe;
+    radioFor(this.kit, this.f).lent.trying = true;
+  }
+  stopTrying() { this.end(); }
+  /** One voice, for the maker who chooses it. */
+  hear(text: string, voice: SpeechVoice) {
+    if (this.f.playing || !this.kit.audio.canSpeak()) return;
+    this.end();
+    const { lent } = radioFor(this.kit, this.f);
+    lent.trying = true;
+    void lent.speak({ text, voice, mood: "neutral" }).catch(() => {});
+  }
   private end() {
+    if (this.tried || !this.f.playing) radioFor(this.kit, this.f).lent.trying = false;
+    this.tried = undefined;
     if (this.bodies.length) this.f.displays.greet([]);
     for (const b of this.bodies) { b.removeFromParent(); b.geometry.dispose(); (b.material as T.Material).dispose(); }
     this.bodies = [];
@@ -101,20 +135,35 @@ export class StoryShow {
   update(dt: number, eye: T.Vector3, camera: T.Camera | null, inside: boolean) {
     const { f, story, play } = this;
     if (f.cast && !f.cast.scenes) f.cast.scenes = { part: (id) => this.part(id), stood: (id) => this.still.get(id) ?? 0 };
+    if (this.tried) {
+      // It is over with the last line, or once the world is another one.
+      if (f.playing || f.recipe() !== this.tried || !story?.busy(story.scenes[0]!.at)) { this.end(); this.kit.controls.add(); return; }
+      this.eye.copy(eye);
+      if (f.view.active) f.group.worldToLocal(this.eye.copy(f.editorCamera.position));
+      const p = this.where(story.scenes[0]!.at);
+      if (p) story.step(dt, p);
+      return this.present(dt, this.eye, f.view.active ? f.editorCamera : camera, inside, p);
+    }
     if (!story || !play || f.mechanics.play !== play) {
       if (story && !f.playing) this.end();
       return;
     }
-    if (!this.shown && !this.coming && (this.pause -= dt) <= 0) void this.load();
     if ((this.look -= dt) <= 0) { this.look = 0.25; this.meet(); }
-    for (const { id } of this.cast) this.still.set(id, story.stood(id));
     for (const b of this.bodies) {
       const p = this.where(b.userData.id);
       b.visible = !!p && this.next(b.userData.id) !== undefined;
       if (p) b.position.set(p.x, p.y + b.userData.tall / 2, p.z);
     }
+    this.present(dt, eye, camera, inside);
+  }
+  private readonly eye = new T.Vector3();
+  /** What is read and heard. `from`: where one hears it, if that isn't where one looks from. */
+  private present(dt: number, eye: T.Vector3, camera: T.Camera | null, inside: boolean, from: Point = eye) {
+    const { f, play } = this, story = this.story!;
+    for (const { id } of this.cast) this.still.set(id, (this.before.get(id) ?? 0) + story.stood(id));
+    if (!this.shown && !this.coming && (this.pause -= dt) <= 0) void this.load();
     if (!this.shown) return;
-    const { words, voice, here } = this.shown, s = story.heard(eye), at = s && this.where(s.line.by);
+    const { words, voice, here } = this.shown, s = story.heard(from), at = s && this.where(s.line.by);
     if (s && at) {
       const top = at.y + this.tall(s.line.by), world = f.group.localToWorld(new T.Vector3(at.x, top - 0.1, at.z));
       camera?.getWorldDirection(this.forward);
@@ -123,8 +172,8 @@ export class StoryShow {
     } else words.hide();
     // A talk somebody opened themselves goes first.
     if (f.displays.talking()) return;
-    voice.say(s, s ? play.count(s.scene) : 0, s && story.scenes[s.scene]!.lines[s.index + 1]);
-    if (!s) {
+    voice.say(s, s && play ? play.count(s.scene) : 0, s && story.scenes[s.scene]!.lines[s.index + 1]);
+    if (!s && play) {
       const near = (id: number) => { const p = this.where(id); return !!p && Math.hypot(p.x - eye.x, p.z - eye.z) <= earshot; };
       const first = story.scenes.find((x, i) => !play.count(i) && near(x.at))?.lines[0];
       if (first && this.kit.audio.canSpeak() && this.kit.audio.context.state === "running") voice.prepare(first.by, first.text);
@@ -132,10 +181,12 @@ export class StoryShow {
   }
   /** Kept when the play is over, so that nobody who walks around jumps then. */
   private readonly still = new Map<number, number>();
+  /** What was tried while building counts here alone. In play everybody has the same. */
+  private before = new Map<number, number>();
   private part(id: number) {
     const { story } = this;
     if (!story?.busy(id)) return;
-    const to = story.looks(id, this.f.localEye);
+    const to = story.looks(id, this.tried && this.f.view.active ? this.eye : this.f.localEye);
     if (typeof to !== "number") return { look: to };
     const at = this.where(to);
     return { look: at && { x: at.x, y: at.y + this.tall(to) * 0.92, z: at.z } };

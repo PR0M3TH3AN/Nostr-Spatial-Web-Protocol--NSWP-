@@ -9,6 +9,8 @@ import type { Operation, Subject } from "./transform-handles.js";
 import { chrBehavior, chrHeight, chrLevelCards, chrLimit, chrPeople, chrRadius, chrWrites, type ChrAnchor, type ChrBehavior, type ChrPerson } from "./character-level-data.js";
 import { chrApply, chrShare, ChrVisit, type ChrEdit } from "./character-level-edit.js";
 import { ChrBadges } from "./character-badges.js";
+import { storyWrites } from "./story-edit.js";
+import { StoryTools } from "./story-tools.js";
 import { chrHome, chrLand } from "./character-level-route.js";
 import type { ChrLevelRender } from "./character-level-render.js";
 
@@ -64,7 +66,9 @@ export class ChrLevel {
   private pressed?:ChrAnchor;
   private last?:ChrAnchor;
   private width=1;
-  constructor(private kit:WorldKit,private f:Forge){}
+  /** What the chosen one says. */
+  readonly says?:StoryTools;
+  constructor(private kit:WorldKit,private f:Forge){if(storyWrites)this.says=new StoryTools(kit,f,()=>this.active?this.current:undefined);}
   private refresh=()=>this.kit.controls.add();
   private say=(s:string)=>this.kit.controls.say(s);
   private get list(){return this.f.recipe().studio?.cast??this.none;}
@@ -422,11 +426,11 @@ export class ChrLevel {
     characters:this.list,pins:this.badges?.shown??[],...this.view?.stats()};}
   actions(add:(a:UiAction)=>void){
     if(!this.writable)return;
-    const closed=()=>!this.active,editing=()=>closed()||!this.current;
+    const closed=()=>!this.active,editing=()=>closed()||!this.current||!!this.says?.open;
     const change=(values:Partial<ChrEdit>)=>this.apply({do:"change",character:this.selected,...values});
     add({id:"fg-cast-open",label:"Characters",hidden:()=>this.active||!!this.f.blockout.building,act:()=>this.open()});
-    add({id:"fg-cast-help",kind:"line",hidden:closed,label:()=>this.words(false),act(){}});
-    add({id:"fg-cast-back",label:"All characters",hidden:()=>!this.active||this.browsing,act:()=>this.select(0)});
+    add({id:"fg-cast-help",kind:"line",hidden:()=>closed()||!!this.says?.open,label:()=>this.words(false),act(){}});
+    add({id:"fg-cast-back",label:"All characters",hidden:()=>!this.active||this.browsing||!!this.says?.open,act:()=>this.select(0)});
     for(const card of chrShelf)add({id:"fg-cast-"+card.id,kind:"tile",label:card.title,
       hidden:()=>!this.browsing,on:()=>this.choice===card,act:()=>this.choose(card),
       picture:()=>this.view?.thumbnail(chrPeople.indexOf(card.who),card.shelf==="moving")??null});
@@ -448,6 +452,7 @@ export class ChrLevel {
     add({id:"fg-cast-size",label:"Size",kind:"slider",hidden:editing,slider:{
       value:()=>((this.preview??this.current)?.size??100)/5-10,max:()=>30,
       text:()=>((this.preview??this.current)?.size??100)+" %"},act:v=>change({size:large(Number(v))})});
+    this.says?.actions(add);
     add({id:"fg-cast-copy",label:"Copy",hidden:editing,act:()=>{
       const a=this.current;
       if(a)this.choose(chrShelf.find(c=>c.who===a.who)!,a);

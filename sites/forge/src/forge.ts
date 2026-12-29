@@ -390,7 +390,7 @@ export class Forge {
   private readonly floorCover=new FloorCover();
   private readonly horizon=new HorizonRender(this.group);
   readonly mechanics:Mechanics;
-  private readonly story:StoryShow;
+  readonly story:StoryShow;
   impact(object:THREE.Object3D,at:THREE.Vector3){
     if (!this.playing || this.switching || this.view.active || this.blockout.state.visitors?.items === "none") return;
     this.group.worldToLocal(at);
