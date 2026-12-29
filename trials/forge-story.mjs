@@ -19,7 +19,9 @@ mkdirSync(out, { recursive: true });
 setTimeout(() => { console.error("forge-story: over 6 minutes"); process.exit(2); }, 360000).unref();
 let bad = 0;
 const report = {}, check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (ok || got === undefined ? "" : "  " + JSON.stringify(got).slice(0, 600))); };
-const world = recipeText(normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast: cast.map((a) => ({ ...a, z: 1000 })), scenes: [lab], speakers } }));
+// Somebody of a person's height on the floor between them, so a picture shows how large everything is.
+const person = { id: 9, who: "villager", x: 0, y: 0, z: -400, turn: 0, size: 100, mode: "stay", ring: 3000 };
+const world = recipeText(normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast: [...cast.map((a) => ({ ...a, z: 1000 })), person], scenes: [lab], speakers } }));
 check("the world asks for format 54", JSON.parse(world).format === 54, JSON.parse(world).format);
 const ways = { desk: { viewport: { width: 1280, height: 800 } }, phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, headset: { viewport: { width: 1280, height: 860 } } };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
@@ -36,7 +38,7 @@ try {
     page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
     page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID|Content Security/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
     await page.goto(origin + "/?recipe=/lab.json");
-    await page.waitForFunction(() => { const f = window.__forge?.theForge?.(); return window.__nswpTest?.state?.["forge-ready"] && f?.ready && !f.refining && f.cast?.stats().members?.length === 2; });
+    await page.waitForFunction(() => { const f = window.__forge?.theForge?.(); return window.__nswpTest?.state?.["forge-ready"] && f?.ready && !f.refining && f.cast?.stats().members?.length === 3; });
     await page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ }).click({ timeout: 3000 }).catch(() => {});
     check(way + ": nothing is said while the world is only edited", await page.evaluate(() => !window.__forge.theForge().mechanics.play));
     // What is said is written down by the page itself, for each picture.
@@ -59,16 +61,16 @@ try {
     if (!await page.evaluate(() => window.__nswpTest.controls.run("fg-explore"))) throw Error("no Explore");
     const on = (i) => page.waitForFunction((i) => window.__said.at(-1).index === i && window.__said.at(-1).pictures > 45, i, { polling: 50 });
     // To compare: both, then by the head alone, then only the one that is always in view.
-    const only = (head, view) => page.evaluate(([head, view]) => {
+    const show = (head, view) => page.evaluate(([head, view]) => {
       const w = window.__forge.theForge().story.shown.words;
       for (const [m, on] of [[w.head, head], [w.ahead, view]]) on ? m.layers.set(0) : m.layers.disableAll();
       w.box.style.visibility = view ? "" : "hidden";
       return new Promise((r) => setTimeout(r, 150));
     }, [head, view]);
     await on(0); await page.screenshot({ path: join(out, way + "-1-both.png") });
-    await on(1); await only(true, false); await page.screenshot({ path: join(out, way + "-2-by-the-head.png") });
-    await on(2); await only(false, true); await page.screenshot({ path: join(out, way + "-3-in-view.png") });
-    await only(true, true);
+    await on(1); await show(true, false); await page.screenshot({ path: join(out, way + "-2-by-the-head.png") });
+    await on(2); await show(false, true); await page.screenshot({ path: join(out, way + "-3-in-view.png") });
+    await show(true, true);
     await page.waitForFunction(() => window.__said.some((r) => r.index === 3) && window.__said.at(-1).index === -1);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(out, way + "-4-after.png") });
