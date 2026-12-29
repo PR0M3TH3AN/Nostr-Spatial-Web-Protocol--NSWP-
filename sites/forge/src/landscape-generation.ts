@@ -1,13 +1,14 @@
 import { isIdentity, readCurve, type ElevationCurve } from "./voxel/elevation-curve.js";
 import { landscapeWorld, type TerrainChoice } from "./landscape-world.js";
 import type { MapSide } from "./map-size.js";
-import { biomePlants } from "./landscape-biomes.js";
+import { biomeGarden, biomePlants } from "./landscape-biomes.js";
 import { riverNetwork } from "./landscape-rivers.js";
 import { hillsHeight } from "./voxel/field.js";
 import { erosionSize, packErosion } from "./voxel/erosion-layer.js";
 import { oceanEnds } from "./ocean-start.js";
 import { hydraulic } from "./voxel/hydraulic.js";
 import { normalize } from "./voxel/recipe.js";
+import { original } from "./catalog.js";
 
 export type GenerationOptions={erosion:number; rivers:boolean; vegetation:boolean; curve?:ElevationCurve; sea?:number|null};
 
@@ -37,7 +38,12 @@ export function generateLandscape(seed:number,side:MapSide,kind:TerrainChoice,re
   }
   if(options.vegetation) {
     const plants=biomePlants(r);
-    if(plants.length)r.studio.plants=plants;
+    if(plants.length){
+      r.studio.plants=plants;
+      const used=new Set<string>(plants.map(p=>p.kind));
+      const garden=Object.fromEntries(Object.entries(biomeGarden(map.kind)).filter(([slot])=>used.has(slot)));
+      r.studio.paint={...(r.studio.paint??original),garden:{...r.studio.paint?.garden,...garden}};
+    }
   }
   return normalize(r);
 }

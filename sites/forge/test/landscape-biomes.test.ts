@@ -1,11 +1,15 @@
 import { expect, it } from "vitest";
-import { biomePlants } from "../src/landscape-biomes.js";
+import { createHash } from "node:crypto";
+import { biomeGarden, biomePlants, conifer } from "../src/landscape-biomes.js";
+import { generateLandscape } from "../src/landscape-generation.js";
+import { isLow } from "../src/flora.js";
+import { checkSlot } from "../src/tree-slots.js";
 import { landscapeWorld } from "../src/landscape-world.js";
 import { hillsHeight } from "../src/voxel/field.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
 import type { Plant } from "../src/voxel/studio.js";
 
-const tree=(p:Plant)=>p.kind==="pine" || p.kind==="oak";
+const tree=(p:Plant)=>!isLow(p.kind);
 
 it("plants stay editable, bounded and deterministic across all map sizes",()=>{
   expect(biomePlants(newRecipe(73))).toEqual([]);
@@ -29,12 +33,12 @@ it("favors distinct local planting mixes for the four regional terrains",()=>{
   const sample=(kind:"canyon"|"rockies"|"moor"|"fold")=>biomePlants(landscapeWorld(73,640,kind));
   const mountains=sample("rockies"),moor=sample("moor"),fold=sample("fold"),desert=sample("canyon");
   expect(mountains.filter(tree).length).toBeGreaterThan(50);
-  expect(mountains.some(p=>p.kind==="oak")).toBe(false);
+  expect(mountains.filter(tree).every(p=>conifer(p.kind,biomeGarden("rockies")))).toBe(true);
   expect(moor.filter(tree).length).toBeLessThan(moor.length/5);
   expect(moor.filter(p=>p.kind==="grass").length).toBeGreaterThan(moor.length/2);
-  expect(fold.filter(p=>p.kind==="oak").length).toBeGreaterThan(fold.length/3);
+  expect(fold.filter(p=>tree(p) && !conifer(p.kind,biomeGarden("fold"))).length).toBeGreaterThan(fold.length/3);
   expect(desert.length).toBeLessThan(moor.length);
-  expect(desert.some(p=>p.kind==="fern")).toBe(false);
+  expect(desert.every(p=>tree(p) || p.kind==="grass")).toBe(true);
 });
 
 it("rejects wet roots, bank shoulders, snow and cliffs without moving unaffected plants",()=>{
@@ -52,4 +56,22 @@ it("rejects wet roots, bank shoulders, snow and cliffs without moving unaffected
     return h>=r.studio!.sea!+400 && h<24000 &&
       Math.abs(hillsHeight(r,x-600,z)-h)<=450 && Math.abs(hillsHeight(r,x,z+600)-h)<=450;
   })).toBe(true);
+});
+
+// Taken from the Forge before new lands had plants of the library: each seed keeps its places, whatever grows there.
+const places={alpine:"d06833fae4ab",valley:"a068c19ad023",dunes:"cc146425c9c4",badlands:"90af6031882f",mesas:"413f4cb4768c",volcano:"598a33e9fc7b",
+  islands:"3444d4e5de81",fjords:"e91e0d28888c",canyon:"40edc81b354f",rockies:"1756125b8cb6",moor:"e500deea71ec",fold:"1987f580223e"} as const;
+it("plants the same places as before with kinds of the library, never with the oldest trees and ferns",()=>{
+  for(const [kind,hash] of Object.entries(places) as [keyof typeof places,string][]){
+    const plants=biomePlants(landscapeWorld(73,320,kind)),garden=biomeGarden(kind);
+    expect(createHash("sha256").update(JSON.stringify(plants.map(p=>[p.x,p.z]))).digest("hex").slice(0,12),kind).toBe(hash);
+    expect(plants.filter(p=>p.kind==="oak"||p.kind==="pine"||p.kind==="fern"),kind).toEqual([]);
+    for(const [slot,form] of Object.entries(garden))expect(()=>checkSlot(slot as Plant["kind"],form)).not.toThrow();
+  }
+});
+it("saves the designs that stand in a new land, and no others",()=>{
+  const r=generateLandscape(73,320,"islands",100,60,{erosion:0,rivers:false,vegetation:true});
+  const slots=[...new Set(r.studio!.plants!.map(p=>p.kind))].filter(k=>/^(tree|plant)[A-Z]$/.test(k)).sort();
+  expect(Object.keys(r.studio!.paint!.garden!).sort()).toEqual(slots);
+  expect(normalize(JSON.parse(JSON.stringify(r)))).toEqual(r);
 });

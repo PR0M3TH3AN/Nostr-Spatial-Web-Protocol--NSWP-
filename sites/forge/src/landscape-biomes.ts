@@ -5,6 +5,9 @@ import { valueNoise } from "./voxel/noise.js";
 import { inPond } from "./voxel/pond.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { Plant, Studio } from "./voxel/studio.js";
+import type { Growth } from "./growth.js";
+import { models } from "./tree-design.js";
+import { plants as lowSlots, trees as treeSlots, type Slot } from "./tree-slots.js";
 
 type Biome = {
   cover: number; // probability at a typical site in an open grove
@@ -27,6 +30,47 @@ const biomes:Record<LandformMap["kind"],Biome> = {
   moor:    {cover:.55, trees:.07, pine:1,   fern:.18, scale:67},
   fold:    {cover:.84, trees:.81, pine:.13, fern:.68, scale:122},
 };
+
+/** Designs of the plant library that suit a land, each with its share of the leafy trees, the conifers or the ferns. Grass is the meadow's blades. */
+type Mix = Record<"oak"|"pine"|"fern",readonly (readonly [design:number|"coconut"|"banana"|"swordfern",share:number])[]>;
+const mixes:Record<LandformMap["kind"],Mix> = {
+  alpine:{oak:[],pine:[[36,45],[31,30],[87,25]],fern:[[400,60],[227,40]]}, // Norway Spruce, European Larch, Swiss Stone Pine, Lady Fern, Alpine Rose
+  valley:{oak:[[0,40],[1,35],[291,25]],pine:[[5,100]],fern:[[401,55],[400,45]]}, // English Oak, Silver Birch, Field Maple, Scots Pine, Bracken, Lady Fern
+  dunes:{oak:[],pine:[],fern:[]},
+  badlands:{oak:[],pine:[[282,100]],fern:[]}, // Rocky Mountain Juniper
+  mesas:{oak:[],pine:[[282,60],[280,40]],fern:[]}, // Rocky Mountain Juniper, Ponderosa Pine
+  volcano:{oak:[[89,55],[80,45]],pine:[[61,100]],fern:[[392,60],[394,40]]}, // Mountain Birch, Lenga Beech, Paraná Pine, Western Sword Fern, Ostrich Fern
+  // The palms of old stay: they are the ones people like.
+  islands:{oak:[["coconut",78],["banana",22]],pine:[],fern:[["swordfern",70],[394,30]]}, // Ostrich Fern
+  fjords:{oak:[],pine:[[36,50],[5,50]],fern:[[400,55],[104,45]]}, // Norway Spruce, Scots Pine, Lady Fern, Common Heather
+  canyon:{oak:[[291,100]],pine:[[280,60],[282,40]],fern:[]}, // Field Maple, Ponderosa Pine, Rocky Mountain Juniper
+  rockies:{oak:[],pine:[[281,45],[37,35],[280,20]],fern:[[400,100]]}, // Subalpine Fir, Douglas Fir, Ponderosa Pine, Lady Fern
+  moor:{oak:[],pine:[[5,100]],fern:[[104,70],[401,30]]}, // Scots Pine, Common Heather, Bracken
+  fold:{oak:[[2,30],[216,35],[25,35]],pine:[[39,100]],fern:[[394,45],[400,55]]}, // Red Maple, Shagbark Hickory, European Beech, Eastern White Pine, Ostrich Fern, Lady Fern
+};
+/** The designs a new world of this kind keeps in its garden, in slots a maker can choose and shape like any other. */
+export function biomeGarden(kind:LandformMap["kind"]):Partial<Record<Slot,Growth>> {
+  const out:Partial<Record<Slot,Growth>>={},{oak,pine,fern}=mixes[kind];
+  // A tree in a slot is 10 m at 100 %, the kinds of old were 6 m: as tall as those, so the woods keep their size, shade and cost.
+  [...oak,...pine].forEach(([model],i)=>{if(typeof model==="number")out[treeSlots[i]]={model,height:Math.round(56+Math.min(16,models[model][2]/180))};});
+  fern.forEach(([model],i)=>{if(typeof model==="number")out[lowSlots[i]]={model,height:Math.max(38,Math.min(66,Math.round(models[model][2]*.58)))};});
+  return out;
+}
+/** The tropical kinds come in their real size, 14 m for a palm. Beside the other plants of a new land they stand lower. */
+const smaller:Partial<Record<Plant["kind"],number>>={coconut:.62,swordfern:.62};
+/** Whether it is drawn as a cone in the small picture of a world. */
+export const conifer=(kind:Plant["kind"],garden?:Partial<Record<Plant["kind"],Growth>>)=>kind==="pine"||
+  kind.startsWith("tree")&&/\b(Spruce|Fir|Pine|Larch|Juniper|Cedar|Redcedar|Cypress)\b/.test(models[garden?.[kind]?.model??0]?.[0]??"");
+/** Which design stands at a site. `at`: 0 to 1. */
+function chosen(mix:Mix,kind:"oak"|"pine"|"fern",at:number):Plant["kind"]|undefined {
+  const list=mix[kind];
+  let left=at*list.reduce((n,[,share])=>n+share,0);
+  const i=list.findIndex(([,share])=>(left-=share)<0);
+  if(i<0)return;
+  const [design]=list[i];
+  if(typeof design==="string")return design;
+  return kind==="fern"?lowSlots[i]:treeSlots[i+(kind==="pine"?mix.oak.length:0)];
+}
 
 // Keep roots back from the newly cut bank, including bends and
 // rounded endpoints. This needs only the marks, not a full water atlas.
@@ -57,7 +101,7 @@ function banks(r:Recipe) {
 export function biomePlants(r:Recipe):NonNullable<Studio["plants"]> {
   const map=r.terrain.map;
   if(!map || !r.studio || r.studio.motion?.ground===false)return [];
-  const biome=biomes[map.kind],half=r.boundsMm[3];
+  const biome=biomes[map.kind],mix=mixes[map.kind],half=r.boundsMm[3];
   const [side,budget]=half===320000?[88,2200]:half===160000?[52,1100]:[16,140];
   const spacing=half*2/side;
   const water=r.studio.sea, snow=r.studio.paint?.geology?.snow;
@@ -97,7 +141,9 @@ export function biomePlants(r:Recipe):NonNullable<Studio["plants"]> {
     const kind=tree?(random()<biome.pine?"pine":"oak"):(random()<biome.fern*(.5+sheltered)?"fern":"grass");
     const scale=Math.round(tree?biome.scale*(.74+.54*random())*(1-.32*altitude): (72+random()*104)*(.74+.35*sheltered));
     if(y+(tree?60:5)*scale>r.boundsMm[4])continue;
-    plants.push({kind,x,z,...(scale===100?{}:{scale})});
+    // Drawn last: a seed plants the same places, as large as ever, and only the species are new.
+    const design=kind==="grass"?kind:chosen(mix,kind,random())??kind, size=Math.round(scale*(smaller[design]??1));
+    plants.push({kind:design,x,z,...(size===100?{}:{scale:size})});
   }
   return plants;
 }
