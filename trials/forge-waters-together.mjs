@@ -108,6 +108,15 @@ try {
   check("a river reaches a sea that is twelve metres deep, and isn't refused", m?.kind === "river" && m.points.at(-1)[2] < -5000 && await d.water(-3, 0) === 0 && await d.ground(-3, 0) < 0, [m?.points.at(-1), await d.refused()]);
   check("its bed is written no lower than this build may", !!m && Math.min(...m.points.map((p) => p[2])) >= (OPEN ? -12100 : -8000));
   await pictures(d, "9-river-to-deep-sea", [0, 0], 26, [6, 12, 2, 40, -14]);
+  // Close to its mouth, with the eye half a metre above the sea. The brush is out of the picture.
+  const bare = await page.addStyleTag({ content: "body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}" });
+  await page.mouse.move(800, 5);
+  for (const [name, x, z, yaw] of [["mouth-from-the-side", -5, 5, -42], ["mouth-from-the-front", -8, .5, -90]]) {
+    await d.stand(x, z, 0, yaw, 6);
+    const eye = await ev(() => { const f = window.__forge.it(); f.walkingTarget = f.settle = null; f.groundOffset = .5 - f.lastHead.y; return f.lastHead.y; }); await page.waitForTimeout(700);
+    check("the eye is half a metre above the sea", Math.abs(await d.feet() + eye - .5) < .1, [await d.feet(), eye]); await d.pic("9-" + name);
+  }
+  await bare.evaluate((e) => e.remove());
 
   await d.load("/slope.json"); await tool("pond", "outline"); await d.stand(0, 17, 10, 0, -34);
   await draw(ring(0, 0, 6));
