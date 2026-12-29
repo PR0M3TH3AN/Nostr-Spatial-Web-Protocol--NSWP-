@@ -22,7 +22,8 @@ import { worldPictures } from "./world-pictures.js";
 import { isFull as noSpace, Closed, device, moveOld, near } from "./device.js";
 import { fernRoot } from "./fern.js";
 import { isTestMap, testMaps } from "./test-maps.js";
-import { endsHere, mayTest, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
+import { deleteTestWorlds, testWorlds, type TestWorld } from "./test-worlds.js";
+import { endsHere, mayTest, NOTHING_PUBLIC, ONLY_FOLDER, savingTest, SAYS, startTest } from "./saving-test.js";
 import {previewFor} from "./hud-tools.js";
 import { prepareParts, savePart } from "./release.js";
 import { PageReuse } from "./page-reuse.js";
@@ -3352,6 +3353,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** From the press itself: BitLogin's question may need a window of its own. */
   function takeDown() {
     if (busy) return c.say("Please wait for My Worlds.");
+    if (savingTest.who) return say(NOTHING_PUBLIC);
     const it = taking!, owner = who!, out = outs.get(it.world)!, posts = out.posts;
     let asked: Promise<NostrEvent | null> = Promise.resolve(null), over = false;
     const land = async (event: NostrEvent) => {
@@ -3728,6 +3730,9 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const sizeTest = () => main() || !(all || inBitBrowser()), speedTest = () => main() || !all && inBitBrowser();
   // Worlds that save by themselves, for those who may try it (saving-test.ts). It says what it does before it does anything.
   let tester: string | undefined, explains = false;
+  /** What earlier tests left in their files. Looked for when the row is pressed. */
+  let tested: TestWorld[] = [], sureTested = false;
+  const lookTested = async () => { const at = who; const all = await testWorlds(signer.own).catch(() => []); if (at === who) tested = all, c.add(); };
   const mayTry = () => {
     const at = signed() ? who : null;
     if (at && tester !== at && tester !== "asking " + at) {
@@ -3736,12 +3741,21 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return !savingTest.who && !!at && tester === at;
   };
-  add({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => main() || !mayTry() || explains, act() { explains = true; c.add(); } });
+  add({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => main() || !mayTry() || explains, act() { explains = true; tested = []; sureTested = false; c.add(); void lookTested(); } });
   add({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => main() || !mayTry() || !explains, act() {} });
   add({ id: "fg-saving-safe", kind: "line", label: SAYS.safe, hidden: () => main() || !mayTry() || !explains, act() {} });
   add({ id: "fg-saving-vr", kind: "line", label: SAYS.vr, hidden: () => main() || !mayTry() || !explains || !f.inXR, act() {} });
+  add({ id: "fg-saving-stays", kind: "line", label: SAYS.stays, hidden: () => main() || !mayTry() || !explains, act() {} });
   add({ id: "fg-saving-go", icon: "play", tone: "primary", label: SAYS.go, hidden: () => main() || !mayTry() || !explains, act: () => void leaveFor("/", "Opening the test…", "starting the test", () => startTest(who!)) });
   add({ id: "fg-saving-no", icon: "close", label: SAYS.no, hidden: () => main() || !mayTry() || !explains, act() { explains = false; c.add(); } });
+  const hasTested = () => !main() && mayTry() && explains && tested.length > 0;
+  add({ id: "fg-saving-left", icon: "close", label: () => SAYS.remove(tested.length), hidden: () => !hasTested() || sureTested, act() { sureTested = true; c.add(); } });
+  add({ id: "fg-saving-sure", kind: "line", label: () => SAYS.sure(tested.length), hidden: () => !hasTested() || !sureTested, act() {} });
+  add({ id: "fg-saving-keep", icon: "check", label: SAYS.keep, hidden: () => !hasTested() || !sureTested, act() { sureTested = false; c.add(); } });
+  add({ id: "fg-saving-delete", icon: "close", tone: "warn", label: SAYS.yes, hidden: () => !hasTested() || !sureTested, act: () => run("Deleting the test worlds…", async () => {
+    try { await deleteTestWorlds(signer.own!, tested); } finally { sureTested = false; await lookTested(); }
+    say(SAYS.gone);
+  }) });
   add({ id: "fg-saving-on", kind: "line", label: SAYS.on, hidden: () => main() || !savingTest.who, act() {} });
   add({ id: "fg-saving-end", icon: "close", label: SAYS.end, hidden: () => main() || !savingTest.who, act: () => void leaveFor("/", "Opening Forge…", "ending the test") });
   add({ id: "fg-tests", kind: "line", label: "Performance tests", hidden: main, act() {} });
@@ -4242,6 +4256,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     c.add();
   } });
   add({ id: "fg-delete", icon: "close", label: "Delete world…", hidden: () => none() || !!history, act() {
+    // Its mark for the other devices is a record the test doesn't sign.
+    if (savingTest.who && rows.some((r) => r.world === selected!.world && isFiled(r))) return say(SAYS.later);
     removing = true;
     askAbout(selected!.world);
     void lookPublic(selected!.world);

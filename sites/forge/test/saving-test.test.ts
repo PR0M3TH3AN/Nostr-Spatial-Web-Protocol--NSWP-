@@ -12,6 +12,13 @@ const factory = { open: (name: string) => {
   if (!name.startsWith(TEST)) return large.indexedDB.open();
   if (!apart.has(name)) apart.set(name, largeStore());
   return apart.get(name)!.indexedDB.open();
+}, deleteDatabase: (name: string) => {
+  // Only ever the test's own.
+  expect(name.startsWith(TEST)).toBe(true);
+  apart.delete(name);
+  const req: Record<string, any> = {};
+  setTimeout(() => req.onsuccess?.());
+  return req;
 } };
 /** A new page has the browser's own doors again, and runs saving-door.js before anything else, as the built page does. */
 const doors = async () => {
@@ -25,11 +32,14 @@ const doors = async () => {
 };
 await doors();
 let may = true;
+/** Another account that may, too. */
+const other = "ab".repeat(32);
+let both = false;
 const went: string[] = [];
 // The made-up account has the hash of one that may. The module itself is the real one, read anew by every page.
 vi.mock("../src/voxel/canonical.js", async (real) => {
   const it = await real<typeof import("../src/voxel/canonical.js")>();
-  return { ...it, sha256Hex: async (b: Uint8Array | string) => (may && b === "forge:saving-test:" + pubkey ? "c1bf33f5b66fbfa416332f4d579805aeaf208a33e1b240009a8c24fea1a32aeb" : it.sha256Hex(b)) };
+  return { ...it, sha256Hex: async (b: Uint8Array | string) => ((may && b === "forge:saving-test:" + pubkey) || (both && b === "forge:saving-test:" + other) ? "c1bf33f5b66fbfa416332f4d579805aeaf208a33e1b240009a8c24fea1a32aeb" : it.sha256Hex(b)) };
 });
 vi.mock("../src/opening.js", async (real) => ({ ...(await real<object>()), openForgePage: (path: string) => void went.push(path) }));
 const { newRecipe, normalize, recipeText, stateRoot } = await import("../src/voxel/recipe.js");
@@ -73,6 +83,7 @@ beforeEach(async () => {
   folder.reset();
   folder.yes = true;
   may = true;
+  both = false;
   went.length = 0;
   vi.spyOn(console, "warn").mockImplementation((...a) => { if (process.env.LOUD) console.log(...a); });
 }, 60_000);
@@ -177,6 +188,89 @@ test("another account signs in during the test: the Forge opens anew, without it
   expect(again).toBe(1);
   signer.pubkey = pubkey;
 }, 60_000);
+
+test("the account that pressed may try it, and so may the one that is signed in: it is still only for the one that pressed", async () => {
+  both = true;
+  const { mayTest, startTest } = await import("../src/saving-test.js");
+  expect([await mayTest(other), await mayTest(pubkey)]).toEqual([true, true]);
+  startTest(other);
+  let again = 0;
+  const real = URL.prototype as { reload?: () => void };
+  real.reload = () => { again++; };
+  try {
+    await (await visit()).until(() => false, 300);
+    expect([again, await switched(), account.signed.length]).toEqual([1, false, 0]);
+  } finally { delete real.reload; }
+}, 60_000);
+
+test("in the test the account signs the edits of a test world, and nothing else, whoever asks", async () => {
+  await start(await visit());
+  await visit();
+  const { Cloud, share, postAtlas } = await import("../src/cloud.js"), { savePublicFile } = await import("../src/release.js"), { goalBook } = await import("../src/goal-book.js"), { NOTHING_PUBLIC, ONLY_FOLDER } = await import("../src/saving-test.js");
+  const info = { root: await stateRoot(hills(1)), world: "0".repeat(24) };
+  const signs = vi.spyOn(signer, "sign"), files = vi.fn(), it = Object.assign(signer, { saveFile: files }) as never;
+  // A world's mark: a record of the account's own list.
+  await expect(new Cloud(it).decide({ world: info.world, at: Date.now(), name: "Hills" })).rejects.toThrow(ONLY_FOLDER);
+  await expect(share({ info, recipe: hills(1) } as never, it)).rejects.toThrow(NOTHING_PUBLIC);
+  await expect(postAtlas({ kind: 1, content: "", tags: [] }, it, () => true)).rejects.toThrow(NOTHING_PUBLIC);
+  await expect(savePublicFile({ slot: "atlas", hash: "a".repeat(64), bytes: 2 }, new Uint8Array(2), it, () => {})).rejects.toThrow(NOTHING_PUBLIC);
+  // Finished goals: kept on this device, as a guest's are.
+  const goals = goalBook("scope", 1, () => ({ run: "1", completedGoals: 1, cancelOffer() {} }) as never, () => {}, it);
+  await goals.run(true);
+  expect(goals.notice).toBe("Goals saved on this device.");
+  // And a dive's checkpoint.
+  const { journal } = await import("../src/journal.js");
+  const dive = journal({ author: "1".repeat(64), world: info.world, root: info.root }, () => ({ air: 8100, filters: 2, greeted: true, filled: true, marked: true, visible: true, warned: false, done: 1 }), () => {}, 1, true, () => {}, () => {}, it);
+  await dive.run(true);
+  expect(dive.status).toBe("Guest progress saved on this device.");
+  expect([account.asks, signs.mock.calls.length, files.mock.calls.length]).toEqual([[], 0, 0]);
+}, 60_000);
+
+test("once the test has ended, its worlds can be deleted from the row: theirs alone, and none comes back", async () => {
+  await start(await visit());
+  let page = await visit();
+  await draw(page, hills(4));
+  expect(await page.until(() => /^All saved/.test(said(page).line)), JSON.stringify([said(page), page.warned])).toBe(true);
+  const world = [...folder.worlds.keys()][0]!;
+  // In the test itself one can't be deleted alone, and it says where they all can.
+  await page.until(() => page.label("fg-tile-0") !== "");
+  await page.press("fg-tile-0");
+  await page.press("fg-delete");
+  expect([page.label("fg-delete-yes"), page.line()]).toEqual(["", expect.stringMatching(/deleted together, after the test/)]);
+
+  // Another world of theirs in the same folder, as every other visit writes one: the same but for what it needs.
+  const pack = await import("../src/stream-pack.js"), one = folder.files.get(folder.worlds.get(world)!.newest!)!, read = await pack.readList(one), { list } = read;
+  expect(list.needs).toBeGreaterThan(1_000_000);
+  const { parts } = await pack.readParts(one, read, async () => { throw Error("It is one file."); });
+  const ordinary = await pack.packVersion([...parts].map(([name, bytes]) => ({ name, bytes })), { is: list.is, from: [], holds: list.holds, needs: list.needs! - 1_000_000 });
+  const theirs = "c".repeat(24);
+  folder.worlds.set(theirs, { name: "Theirs", versions: [{ file: "theirs1", sha256: ordinary.hash, size: ordinary.size, at: 1, listed: true }], newest: "theirs1" });
+  folder.files.set("theirs1", ordinary.file);
+
+  await close();
+  page = await visit();
+  expect(await page.until(() => page.label("fg-saving") === row)).toBe(true);
+  const before = own();
+  await page.press("fg-saving");
+  expect(page.label("fg-saving-stays")).toMatch(/^What stays afterwards: the test worlds, .+one sealed record for each/);
+  expect(await page.until(() => page.label("fg-saving-left") !== "")).toBe(true);
+  expect(page.label("fg-saving-left")).toBe("Delete the test world…");
+  await page.press("fg-saving-left");
+  expect(page.label("fg-saving-sure")).toMatch(/In your files they go to the bin\. What the test kept on this device is gone for good\./);
+  await page.press("fg-saving-keep");
+  expect(folder.worlds.size).toBe(2);
+  await page.press("fg-saving-left");
+  // One file can't be taken away just now: it says so, and the next press does the rest.
+  folder.instead = (what) => (what.startsWith("remove:") ? { is: "unknown" } : undefined);
+  await page.press("fg-saving-delete");
+  expect(page.line() + page.warned.join()).toMatch(/Not all of them could be deleted/);
+  folder.instead = () => undefined;
+  await page.press("fg-saving-left");
+  await page.press("fg-saving-delete");
+  expect(page.line()).toMatch(/^The test worlds are deleted/);
+  expect([[...folder.worlds.keys()], page.label("fg-saving-left"), own() === before]).toEqual([[theirs], "", true]);
+  expect([...small.raw.keys()].filter((k) => String(k).startsWith(TEST))).toEqual([]);
+}, 90_000);
 
 test("another account is signed in before the page is built: it gets the Forge as it is for everybody", async () => {
   let page = await visit();

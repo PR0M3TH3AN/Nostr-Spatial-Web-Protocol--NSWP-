@@ -10,6 +10,7 @@ import { PaintedWorkbench } from "./mesh-bench-painted.js";
 import { paintedControls } from "./studio-painted-controls.js";
 import { cleanName, fileName } from "./studio-names.js";
 import type { PaintedModel } from "./painted-model.js";
+import { publishes } from "./saving-test.js";
 
 declare const __paintedModels: boolean;
 const palette = { Ivory:0xffecbb, Gold:0xd69238, Red:0xad3425, Sea:0x25858a, Ink:0x192633 };
@@ -154,6 +155,7 @@ export class PaintedBench extends PaintedWorkbench {
       if (publicItem && signer && review) {
         if (review.revision!==revision || review.who!==who || review.title!==title)
           throw Error("Account or model changed. Review the item again.");
+        publishes();
         const result=await publishItem(signer,review.item);
         if(!result.ok) throw Error(result.words);
         this.status="Published · "+result.event.id.slice(0,12);

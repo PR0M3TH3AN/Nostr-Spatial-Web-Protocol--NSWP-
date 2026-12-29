@@ -7,7 +7,9 @@
  * in the order they are imported in, and some of them read a store as they begin.
  */
 export const KEY = "forge:saving-test";
-const FRESH = 120_000, OWN = "forge-saving-test:", WHO = Symbol.for("forge:saving-test");
+/** Every name the test has in this browser begins with this. */
+export const OWN = "forge-saving-test:";
+const FRESH = 120_000, WHO = Symbol.for("forge:saving-test");
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 /** Read once as a page begins, and gone with that. */
 export function takeTest(store: Store, now = Date.now()): string | undefined {

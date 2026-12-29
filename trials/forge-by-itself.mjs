@@ -312,6 +312,18 @@ const parts = {
     check("row: and has the world from before, alone", (await until(() => shows(p, "fg-tile-0"), Boolean, 30_000)) !== "" && (await shows(p, "fg-tile-1")) === "", [await shows(p, "fg-tile-0"), await shows(p, "fg-tile-1")]);
     await openFirst(p);
     check("row: just as it was", (await until(() => lights(p), (l) => l === upTo(1), 60_000)) === upTo(1), await lights(p));
+    // What the test left can be taken away here, by BitLogin's own folder.
+    await row(p, "fg-saving")();
+    check("row: it finds what the test left", (await until(() => shows(p, "fg-saving-left"), Boolean, 40_000)) === "Delete the test world…", await shows(p, "fg-saving-left"));
+    await row(p, "fg-saving-left")();
+    await row(p, "fg-saving-delete")();
+    check("row: and deletes it", (await until(() => shows(p, "fg-saving-left").then((l) => l === ""), Boolean, 60_000)) === true);
+    await row(p, "fg-saving-no")();
+    await row(p, "fg-saving")();
+    await new Promise((r) => setTimeout(r, 6000));
+    const tidy = await store();
+    check("row: nothing of the test is left in the folder or in this browser", (await shows(p, "fg-saving-left")) === "" && !tidy.own && !tidy.names.some((n) => n.startsWith("forge-saving-test:")), [await shows(p, "fg-saving-left"), tidy.own, tidy.names]);
+    check("row: and the world from before still stands", tidy.kept.includes("forge:user:" + may) && (await shows(p, "fg-tile-0")) !== "" && before.every((id) => [...held.values()].some((e) => e.id === id)));
     await ctx.close();
   },
   /** One browser, two pages with the same world, and both build. */
