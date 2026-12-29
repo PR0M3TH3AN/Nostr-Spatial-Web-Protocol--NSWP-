@@ -15,6 +15,8 @@ export type Subject={
   axes:string;
   step:number;
   angle:number;
+  /** Scenery uses a screen-facing height grip and the yaw ring together. */
+  heightDot?:boolean;
   commit:(op:Operation,value:number)=>void;
   preview?:(op:Operation,value:number)=>void;
   restore?:()=>void;
@@ -75,6 +77,7 @@ function makeHandles(){
 
 export class TransformHandles {
   readonly root=new T.Group();
+  private dot?:T.BufferAttribute | T.InterleavedBufferAttribute;
   private art?:ReturnType<typeof makeHandles>;
   private reading?:T.Sprite;
   private label?:CanvasRenderingContext2D;
@@ -96,6 +99,8 @@ export class TransformHandles {
   private readonly along=new T.Vector3();
   /** How plainly each arrow is to be seen: 0 where one looks along it. */
   private readonly clear={x:1,y:1,z:1};
+  /** Where the size cube, or the height dot in its place, stands: from the middle, in arrow lengths. */
+  get corner(){return this.directions.size.clone().multiplyScalar(.84);}
   private readonly directions={x:new T.Vector3(),y:new T.Vector3(),z:new T.Vector3(),size:new T.Vector3()};
   private readonly last=new T.Vector3(Infinity,0,0);
   private readonly lastUp=new T.Vector3();
@@ -124,6 +129,7 @@ export class TransformHandles {
   private get grips(){
     const s=this.subject;
     if(!s)return "";
+    if (s.heightDot) return s.axes;
     const tool=this.usable;
     return tool?gripsFor(s.axes,tool):s.axes;
   }
@@ -182,13 +188,15 @@ export class TransformHandles {
       if(subject.basis)dir.applyAxisAngle(unit,subject.basis);
       this.clear[axis]=T.MathUtils.smoothstep(Math.sqrt(Math.max(0,1-dir.dot(this.normal)**2)),...endOn);
     }
-    // The scale cube belongs to no axis: it stands in a free corner of the screen.
+    // The scale cube belongs to no axis: it stands in a free corner of the screen. So does the height dot, straight up where that is free.
     const grips=this.grips,cube=this.directions.size;
     let free=-1;
-    for(const [x,y] of [[1,1],[-1,1],[1,-1],[-1,-1]]){
+    // From above, up and down is what the screen shows as such.
+    if(subject.heightDot){this.directions.y.copy(this.up);this.clear.y=1;}
+    for(const [x,y] of [...(subject.heightDot?[[0,Math.SQRT2]]:[]),[1,1],[-1,1],[1,-1],[-1,-1]]){
       const at=this.a.copy(this.right).multiplyScalar(x).addScaledVector(this.up,y).multiplyScalar(Math.SQRT1_2*.84);
       let room=1;
-      for(const axis of axes)if(allows(grips,axis)&&this.clear[axis]){
+      for(const axis of axes)if(allows(grips,axis)&&this.clear[axis]&&!(axis==="y"&&subject.heightDot)){
         // As the arrow lies on the screen.
         const tip=this.b.copy(this.directions[axis]).addScaledVector(this.normal,-this.directions[axis].dot(this.normal));
         const t=T.MathUtils.clamp(at.dot(tip)/tip.lengthSq(),0,1);
@@ -197,6 +205,7 @@ export class TransformHandles {
       if(room>free+.05){free=room;cube.copy(at).normalize();}
       if(free>.4)break;
     }
+    if(subject.heightDot)this.dot ??= new T.SphereGeometry(.145,6,4).toNonIndexed().attributes.position;
     const {mesh,base,spans}=this.art;
     const pos=mesh.geometry.attributes.position;
     for(const [op,[from,end]] of spans){
@@ -206,6 +215,10 @@ export class TransformHandles {
       for(let i=from;i<end;i++){
         const a=this.a.fromBufferAttribute(base,i);
         if(!enabled)a.setScalar(0);
+        else if(op==="y" && subject.heightDot){
+          if(i-from<this.dot!.count)a.fromBufferAttribute(this.dot!,i-from).addScaledVector(this.directions.size,.84);
+          else a.setScalar(0);
+        }
         else if(op==="size")a.addScaledVector(this.directions.size,.84);
         else a.applyQuaternion(this.q);
         pos.setXYZ(i,a.x,a.y,a.z);
@@ -248,13 +261,14 @@ export class TransformHandles {
       return d<reach;
     };
     for(const axis of axes){
-      if(!allows(grips,axis)||this.clear[axis]<.5)continue;
+      if(!allows(grips,axis)||this.clear[axis]<.5||(axis==="y"&&target.heightDot))continue;
       const dir=this.directions[axis];
       near(axis,this.a.copy(center).addScaledVector(dir,grab[0]*span),this.b.copy(center).addScaledVector(dir,grab[1]*span),beside);
     }
-    if(allows(grips,"size")){
+    const corner=target.heightDot?"y":"size";
+    if(allows(grips,corner)){
       this.a.copy(center).addScaledVector(this.directions.size,.84*span);
-      near("size",this.a,this.a,.18);
+      near(corner,this.a,this.a,.18);
     }
     if(allows(grips,"turn")){
       // From the side one ray meets the ring twice. The half in front is the bright one, so it is the one that is meant.
@@ -285,7 +299,7 @@ export class TransformHandles {
         this.plane.setFromNormalAndCoplanarPoint(this.normal,this.start);
       }else this.follow(this.directions[hit]);
       this.previous=this.edge?0:this.bearing();
-      this.guide!.visible=true;
+      this.guide!.visible=!target.heightDot;
       this.preview();
     }
     return true;

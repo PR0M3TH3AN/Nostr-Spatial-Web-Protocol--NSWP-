@@ -24,6 +24,7 @@ import { whole } from "./day-names.js";
 import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
 import { highWater,newKinds,roomFittings,roundShapes } from "./new-kinds.js";
+import { onTallMaps } from "./heights.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
 import { receivers } from "./play-rules.js";
@@ -908,6 +909,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       key==="heading"?359:100,0,v=>v+(key==="heading"?"°":"%"));
   const firstPlant=actions.length;
   const plantMenu=treeTools(f,add,environment.slider,change,plant,()=>c.add(),()=>{c.run("forge-delete");},words=>c.say(words));
+  f.plantMenu=plantMenu;
   const libraryRows=new Set(actions.slice(firstPlant));
   for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
@@ -1116,7 +1118,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     section=sectionName;
     environment.slider("fg-size-"+sectionName,"Plant size",()=>b.pickPlant||!!b.selectedPlant||b.tool==="plant"&&b.seed==="erase"||b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
       ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20,
-      n=>b.tool==="plant"&&b.seed!=="erase"&&!isLow(b.seed)?n+"% · "+Math.round(flora[b.seed].height*realScale(b.seed,n)/100)+" m":n+"%");
+      n=>b.tool==="plant"&&b.seed!=="erase"&&!isLow(b.seed)?n+"% · "+Math.round(flora[b.seed].height*realScale(b.seed,n)*(b.state.paint?.garden?.[b.seed]?.height??100)/1e4)+" m":n+"%");
   }
   section="nature";
   land("road","Roads");land("unroad","Erase road");
@@ -1188,6 +1190,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   skyEffectControls(f).forEach(add);
   tool("light", "Place light", "pin");
   tool("select", "Select", "look");
+  if (f.far) f.far.controls(f,add,()=>c.add());
+  else {
   const absent = () => !b.state.backdrop;
   add({ id: "fg-sky-help", kind: "line", hidden: () => !absent(), label: "3D skybox · Pick a save in My Worlds", act() {} });
   // The same values as the buttons these replace: even scales from 4× to 12×, turns in 15° steps.
@@ -1207,6 +1211,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   });
   add({ id: "fg-sky-clear", icon: "close", hidden: absent, label: "Remove skybox",
     act: () => change(s => { delete s.backdrop; }) });
+  }
   function lamp(k: "power" | "range" | "color", name: string, values: number[], fmt: (n: number) => string) {
     add({
       id: "fg-light-" + k,
@@ -1274,7 +1279,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const update=(patch:Partial<Sign>)=>{
     if(!panels.selected){
       const next={...panels.draft,...patch};
-      try{signs([{...next,id:"000000000000"}]);panels.draft=next;c.add();}
+      try{signs([{...next,id:"000000000000"}],onTallMaps);panels.draft=next;c.add();}
       catch(e){f.refuse((e as Error).message);}
       return;
     }

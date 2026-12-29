@@ -36,6 +36,7 @@ export class MirrorGround {
   // Only the vertices of a cut, once per tile. A walk rebuilds the groups from these.
   private packs=new WeakMap<T.BufferGeometry,Map<number,Pack>>();
   private near=new WeakSet<T.BufferGeometry>();
+  private here=new Set<T.BufferGeometry>();
   dispose(){
     for(const {mesh} of this.groups.values())mesh?.geometry.dispose();
     this.groups.clear();
@@ -112,6 +113,7 @@ export class MirrorGround {
     const wanted=new Map<string,Tile[]>(),out:T.Mesh[]=[];
     for(const m of ground){
       const g=m.geometry,box=g.boundingBox;
+      this.here.add(g);
       if(!m.visible||!g.drawRange.count||box&&box.max.y<level)continue;
       // Leave custom meshes and unusually large tiles as individual
       // draws. Never substitute the distant outline at the waterline.
@@ -125,8 +127,13 @@ export class MirrorGround {
     }
     // All at once for a place just come to, then one in each picture, the
     // ones that gain ground first: a tile between two of them is in both
-    // for a moment, never in neither.
-    const first=!this.groups.size;
+    // for a moment, never in neither. Tiles are replaced on edit, so where
+    // not one is left of those it holds, another world stands here now:
+    // none of its hills may stay in this one's water.
+    let first=true;
+    for(const {tiles} of this.groups.values())if(tiles.some(t=>this.here.has(t.g))){first=false;break;}
+    this.here.clear();
+    if(first)this.dispose();
     let next:string|undefined,gain=-Infinity;
     const renew=(key:string)=>{
       const tiles=wanted.get(key);

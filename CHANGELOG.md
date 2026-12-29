@@ -14,13 +14,17 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
   the same moment both stay.
 - **Forge: putting something down leaves the view where it was.**
+- **Our worlds: the doors of an arrival open late instead of never** (`sites/shared/arrival-wait.ts`, `packages/sdk/src/chamber.ts` `crossing.say`). A world that took
+  longer than 5 seconds to prepare its entrance, as on a slow headset, stayed shut for good. Now the sign says "Still getting ready…" and the doors open the moment it is ready.
+  "Unable to open this place" comes only when the world fails or after a minute, and even then a later readiness opens it. Back is in reach from the first of these lines on.
 
 ## 0.187.0
 
 - **The kit's plugin, cut for kit 0.187.0** (`plugins/bitportal-kit/`, version 0.187.0): changed since kit 0.186.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A place keeps its menu where the page before it didn't load** (`packages/sdk/src/ui/port-below.ts`, `client-frame.ts`, `menu-above.ts`, NSWP-02 "The client has the menu"). Where a page in a client's
   frame loaded without a word and the next one came up, as after "Try again", the client could take the second page's load for another page and stand there with no menu for it. It now asks who is in
-  the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do; both the client and the world need this kit.
+  the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do for a world; both the client and the world need this kit.
+  **For whoever builds a client:** that answer carries `again: true`. It must not be taken for an arrival or a reload: what the client remembers of the visit, such as the microphone being on, stays as it was.
 - **With bare hands, too, the headset's menu is on the arm** (`packages/sdk/src/console.ts`, `arm-up.ts` `armGripFromWrist`). Until now only a controller counted: with bare hands the arch and the menu floated in front. The forearm now comes from the hand's wrist joint. Hands at rest, which the headset doesn't see, count as there: nothing floats meanwhile, and a menu a page opens waits at the wrist. A menu open in front of the eyes stays there while a bare hand points; a palm turned up takes it. The place from the joint is worked out from the kit's own hands, and not yet set on a headset. `trials/stays-on-the-arm.mjs`, part G. Nothing to do for a world.
 - **Our worlds: being put somewhere else in one go takes nobody through a door** (`sites/shared/world.ts`). A recentered headset, going into VR or leaving it moves a visitor in one step, and a doorway in between counted as walked through.
 - **Our worlds: the picture fits the window again after VR** (`sites/shared/world.ts`), and after a page that was hidden while its window changed size.

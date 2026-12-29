@@ -384,6 +384,8 @@ export interface Crossing {
   readonly state: CrossingState;
   /** Begin the visit inside the room. It opens when the world is ready, and then goes. */
   arrive(opts: ArriveOptions): void;
+  /** Other words on the sign of an arrival that still waits: where they are, its address, a note. The doors stay as they are. */
+  say(lines: string[]): void;
   /**
    * Bring the room up round the visitor, with where they are going over the
    * doors. Resolves when it is shut: leave then. The address shown is this
@@ -892,6 +894,12 @@ export function createCrossing(o: CrossingOptions): Crossing {
       );
       hold = a.hold;
       enter("arriving");
+    },
+    say(lines) {
+      if (state !== "arriving") return;
+      if (!tunnel) return chamber?.say(lines);
+      dropSign();
+      words = lines;
     },
     leave(l) {
       if (tunnel) {

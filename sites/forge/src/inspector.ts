@@ -190,7 +190,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     workspace.hidden = !!kit.editorCovered?.() || !!document.pointerLockElement;
     if(studio)f.closeStudio();
   }
-  close.onclick = dismiss;
+  // While a plant is shaped, Done goes back to the brush with that plant in hand.
+  close.onclick = () => { if (host.dataset.plants && f.plantMenu?.leave()) update(); else dismiss(); };
   const text = (s: string) => {
     const p = document.createElement("p");
     p.textContent = s;
@@ -449,7 +450,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             });
             control.onblur = control.onpointercancel = restoreSky;
           }
-          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value)});
+          control.addEventListener("input",()=>{if(live)c.run(row.id,control.value);else f.plantMenu?.trying(row.id,control.valueAsNumber);});
           control.onchange=()=>{if(!live)c.run(row.id,control.value);update()};
           // While a number is being typed the panel stands still. It is drawn again once that is done.
           box.el.addEventListener("focusout",()=>queueMicrotask(update));
@@ -528,6 +529,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
           b.style.cssText = "display:inline-block;width:32%;margin:2px .6%;padding-inline:2px;text-align:center";
         if (row.on !== null) b.setAttribute("aria-pressed", String(row.on));
         if (riverChoice(row.id)) b.style.cssText="display:inline-block;width:31%;padding:5px 1px;text-align:center;margin:2px 1%;font-size:12px";
+        if(row.id.startsWith("fg-far-tile-"))b.style.cssText="display:inline-flex;flex-direction:column;width:31%;margin:2px 1%;padding:5px;vertical-align:top;overflow-wrap:anywhere";
         if(row.id.startsWith("fg-day-preset-"))b.style.cssText="display:inline-block;width:24%;margin:2px .5%;padding:5px 1px;text-align:center;font-size:12px";
         if(/^fg-day-(weather|orbit-body)-/.test(row.id))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%";
         if(row.id.startsWith("fg-cast-mode-"))b.style.cssText="display:inline-flex;justify-content:center;width:31%;padding-inline:2px;margin:2px 1%;font-size:12px";
@@ -658,8 +660,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
   }
   const held = heldPress(host, window, () => update());
   function update() {
-    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if(!host.hidden && dirty && draggingElevation(main)){dirty=false;return;}
+    if (held() || (fields.busy() && !host.hidden && previous === panelKey())) return;
     if (
       !host.hidden &&
       dirty &&

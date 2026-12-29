@@ -146,7 +146,7 @@ it("says it after the entrance leaves the next room's opening, and names Undo on
   await row("fg-room-wall-entrance").act();
   expect(said).toHaveBeenCalledWith(apart+undo);
   await f.undo();said.mockClear();
-  const team={active:true,blocked:false,propose:vi.fn(()=>{team.blocked=true;})};
+  const team={active:true,blocked:false,propose:vi.fn(()=>team.blocked=true)};
   Object.assign(f,{team});
   b.pick={index:0,light:false};
   selection(f)!.commit("z",400);

@@ -1,4 +1,6 @@
 // Optional, local, visit-only additions to the workshop. Each use goes through the same draft and the editor's layout check.
+import { farScenery } from "./far-switch.js";
+import { sceneryStep, placement as farPlacement } from "./far-workshop.js";
 import { lanternMarker, keepInView } from "./agent-lantern.js";
 import type { Figure } from "./builder.js";
 import { bartender } from "./agent-tavern.js";
@@ -177,6 +179,11 @@ export class Scene {
       shadows: { type: "boolean", description: "Sun shadows." }, weather: { type: "string", enum: ["Clear", ...fronts] },
       amount: integer(0, 100, "Weather strength."),
     };
+    if (farScenery) {
+      extra.scale = integer(4,12,"Far scenery scale.");
+      extra.snapshot = {type:"boolean", description:"Copy the open 64 m world as far scenery."};
+      extra.remove = {type:"boolean", description:"Remove far scenery."};
+    }
     Object.assign(step.set.properties!, extra);
   }
   // Landing checks building pieces, plants and Studio copies. Fixtures are a separate list.
@@ -202,6 +209,7 @@ export class Scene {
     return { rehearsal: true, firstPage, store:this.library.storeIds,
       cuts:!!this.commands.find(c=>c.name==="build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.cuts,
       fittings:!!this.commands.find(c=>c.name==="build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.fittings,
+      ...(farScenery && s.backdrop ? { scenery: farPlacement(s.backdrop) } : {}),
       sky: { hour: a ? a.minutes / 60 : null, clouds: a?.clouds, haze: a?.haze,
       ...(!a ? { color: hex(s.sky) } : {}), sun: s.sun, fill: s.fill, azimuth: s.azimuth, shadows: castsShadows(s), weather: s.climate?.kind ?? "Clear", amount: s.climate?.amount },
       firelight: s.paint?.effects?.shade?.fire ?? 100 };
@@ -269,6 +277,7 @@ export class Scene {
       return setting(d, "sounds", { ...woodlandSounds, ...sounds, [source.wind]: source.voice });
     }
     if (source.tool === "bartender") return bartender(d, set);
+    if (source.tool === "far-scenery") return setting(d,"backdrop",sceneryStep(d,set));
     if (source.tool === "sky") return sky(d, set);
     if (source.tool === "clear") return clearGrass(d, set);
     const { shadow, ...ordinary } = set;
