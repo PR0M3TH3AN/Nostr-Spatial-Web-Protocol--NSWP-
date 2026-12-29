@@ -322,6 +322,8 @@ export class PhysicsRoom {
       if (this.following && source !== "timeline") this.dirty |= (1 << (channel - 1)) & this.mask & ~this.outputs;
     });
   }
+  /** The ground under it changed within these rectangles, and it goes on. */
+  ground(boxes: readonly (readonly number[])[]) { this.sim?.ground(boxes); }
   receive(who: string, data: unknown) {
     if (!this.room || who === this.me || this.kit.jukeboxChannel() !== this.room) return;
     if (data === null) {
@@ -531,6 +533,7 @@ export class Mechanics {
     if (this.b.obstructed(eye, goal)) return this.drop();
     this.room?.aim(eye, goal);
   }
+  ground(boxes: readonly (readonly number[])[]) { this.room?.ground(boxes); }
   get boardCount() {
     return this.room?.boardCount ?? 0;
   }
