@@ -53,6 +53,10 @@ export class AtmosphereStop {
   effects?: RoomAtmosphere;
   /** What the switches say. It stays while the evening is off. */
   setup: Setup = { ...evening };
+  /** How the room opens on this device. */
+  comes: Readonly<Setup> = evening;
+  /** Off, as it opens here, or with something a person has switched. */
+  get beside() { return besideOf(this.on, this.setup, this.comes); }
   /** What a trial wants drawn in place of the switches. */
   held?: Setup;
   on = false;
@@ -137,8 +141,8 @@ export class AtmosphereStop {
   }
 }
 
-export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseStop | undefined = () => undefined, opens?: Readonly<Setup>) {
-  const kept = new RoomTiming(kit, forge, "room-effects", { name: "Close-up detail", now: () => { const c = close(); return besideOf(!!c?.on, c?.setup ?? closeFull, closeFull); },
+export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseStop | undefined = () => undefined, opens?: Readonly<Setup>, comes = opens ?? evening) {
+  const kept = new RoomTiming(kit, forge, "room-effects", { name: "Close-up detail", now: () => close()?.beside ?? "off",
     cheaper: () => besideOf(true, close()?.setup ?? closeFull, closeCheaper) === "whole",
     choices: () => { const c = close(); return c?.on ? JSON.stringify(c.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
   const stop = new AtmosphereStop(() => {
@@ -146,6 +150,7 @@ export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseSt
     if (camera) RoomAtmosphere.show(camera);
     return new RoomAtmosphere(forge.group, forge.blockout, forge.fx);
   }, (text) => kit.controls.say(text), () => forge.localEye, () => !kit.controls.theme.motion, forge.frameBudget, kept, () => { const c = close(); return !c?.on || !!c.room?.ready(c.setup); });
+  stop.comes = comes;
   if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
   const rooms = forge.blockout.coatings.shade.rooms;
   let asked = false;

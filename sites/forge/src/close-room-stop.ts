@@ -146,6 +146,10 @@ export class CloseStop {
   room?: CloseRoom;
   /** What the switches say. It stays while all of it is off. */
   setup: CloseSetup = { ...closeFull };
+  /** How the room opens on this device. */
+  comes: Readonly<CloseSetup> = closeFull;
+  /** Off, as it opens here, or with something a person has switched. */
+  get beside() { return besideOf(this.on, this.setup, this.comes); }
   /** What a trial wants drawn in place of the switches. */
   held?: CloseSetup;
   on = false;
@@ -234,11 +238,12 @@ const next = <V>(list: readonly V[], now: V) => list[(list.indexOf(now) + 1) % l
 const damageNames: Record<DamageMode, string> = { shapes: "Real shapes", flat: "Painted flat", off: "Off" };
 const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "Lamps only", off: "Off" };
 
-export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined, opens?: Readonly<CloseSetup>, shapes?: typeof shapesBeside) {
-  const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => { const m = mood(); return besideOf(!!m?.on, m?.setup ?? evening, evening); },
+export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined, opens?: Readonly<CloseSetup>, shapes?: typeof shapesBeside, comes = opens ?? closeFull) {
+  const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => mood()?.beside ?? "off",
     cheaper: () => besideOf(true, mood()?.setup ?? evening, eveningCheaper) === "whole",
     choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
   const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout, shapes), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
+  stop.comes = comes;
   if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });

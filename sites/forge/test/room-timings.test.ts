@@ -1,8 +1,8 @@
 // The guard room's two timings from the last turn to BitPulse and back: what is sent, when nothing is, and what stands in Travel later.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { closeCheaper, closeRows, CloseStop, closeTurns } from "../src/close-room-stop.js";
+import { closeCheaper, closeFull, closeRows, CloseStop, closeTurns } from "../src/close-room-stop.js";
 import { atmosphereRows, effectTurns } from "../src/room-atmosphere-stop.js";
-import { eveningCheaper } from "../src/room-atmosphere.js";
+import { evening, eveningCheaper } from "../src/room-atmosphere.js";
 import { drawnLight } from "../src/room-shadow-test.js";
 import { kept } from "../src/outbox.js";
 import { besideOf, RoomTiming, type RoomTest, type TimedTurn } from "../src/room-timings.js";
@@ -245,11 +245,28 @@ it("opens with both on in the kind the headset gets, says so in the rows, and on
 });
 
 it("doesn't call the cheaper kind that a headset opens with somebody's own choice, nor the whole of it", async () => {
-  const w = room("room-parts", "changed", true);
+  const w = room("room-parts", "whole", true);
   await w.run();
-  expect(sent()[0].beside).toBe("changed");
+  expect(sent()[0].beside).toBe("whole");
   expect(w.shown()[2]).toMatch(/ \u00b7 Evening atmosphere on, the cheaper kind$/);
   expect(room("room-parts").shown()[2]).toMatch(/on, the cheaper kind$/);
+});
+
+it.each([
+  ["a headset", eveningCheaper, closeCheaper, evening, closeFull],
+  ["a computer", evening, closeFull, eveningCheaper, closeCheaper],
+] as const)("calls the room as it opens on %s whole, and changed once a person has switched something", (_, light, detail, otherLight, otherDetail) => {
+  const w = rowsOf(light, detail);
+  expect([w.mood.beside, w.close.beside]).toEqual(["whole", "whole"]);
+  // Off and on again is still as it opens; the other device's kind is somebody's choice here.
+  w.row("fg-evening").act(); w.row("fg-close").act();
+  expect([w.mood.beside, w.close.beside]).toEqual(["off", "off"]);
+  w.row("fg-evening").act(); w.row("fg-close").act();
+  expect([w.mood.beside, w.close.beside]).toEqual(["whole", "whole"]);
+  w.row("fg-evening-dust").act(); w.row("fg-close-quality").act();
+  expect([w.mood.beside, w.close.beside]).toEqual(["changed", "changed"]);
+  Object.assign(w.mood.setup, otherLight); Object.assign(w.close.setup, otherDetail);
+  expect([w.mood.beside, w.close.beside]).toEqual(["changed", "changed"]);
 });
 
 it("times the parts only once the evening that was just switched off has left the walls", () => {

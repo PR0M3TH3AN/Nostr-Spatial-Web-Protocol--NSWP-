@@ -52,11 +52,10 @@ export class GuardCosts implements CostRoom {
   private readonly dark = new Color(0);
   private sky?: { was: Scene["background"] };
   private furniture = new Set<string>();
-  private readonly opened: string;
-  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop) { this.opened = this.choices(); }
+  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop) {}
   choices() { return JSON.stringify([this.mood.on && this.mood.setup, this.close.on && this.close.setup]); }
   /** With an effect switched off it isn't the room as it opens, whatever the address says. */
-  whole() { return this.mood.on && this.close.on && this.choices() === this.opened; }
+  whole() { return this.mood.beside === "whole" && this.close.beside === "whole"; }
   lamps() { return drawnLight(this.forge.blockout.coatings.shade.rooms); }
   lend(on: boolean) { this.mood.lent = on; }
   /** All that the Forge draws, and nothing of the menu or the hands. */

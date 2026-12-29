@@ -270,13 +270,14 @@ it("keeps a whole run beside the five results of other tests, and tries once mor
 it("puts the real guard room back exactly after every part, and hides nothing that belongs to another", async () => {
   const { guardScene } = await import("../bake-place-scene.js"), { scene, model, b } = await guardScene();
   model.name = "";
-  const mood = { on: true, setup: { ...eveningCheaper }, inPlace: true } as never as { held?: unknown; lent?: boolean }, close = { on: true, setup: { ...closeCheaper } } as { held?: unknown };
+  const mood = { on: true, setup: { ...eveningCheaper }, inPlace: true, beside: "whole" } as never as { held?: unknown; lent?: boolean; beside: string }, close = { on: true, setup: { ...closeCheaper }, beside: "whole" } as { held?: unknown };
   const costs = new GuardCosts({ group: model, blockout: b } as never, scene, mood as never, close as never), contacts = b.coatings.shade.contacts;
   const state = () => { const all: unknown[] = [scene.background, contacts.amount.value, mood.held, close.held]; scene.traverse((o: Object3D) => all.push(o.layers.mask, o.visible)); return all; };
   const was = state(), found = costs.parts();
   expect(contacts.amount.value).toBeGreaterThan(0);
   expect(found).toEqual(expect.arrayContaining(["grain", "joints", "relief", "damage", "window-light", "tube-light", "spotlight", "dust", "contact-shadows", "furniture", "small-pieces", "close-up", "evening", "nothing"]));
   expect(costs.whole()).toBe(true);
+  mood.beside = "changed"; expect(costs.whole()).toBe(false); mood.beside = "whole";
   const gone = (what: Part) => { costs.away(what); const names: string[] = []; model.traverse((o) => { if (o.layers.mask === 0 && o.visible) names.push(o.name); }); expect(costs.inPlace(), what).toBe(true); return names; };
   for (const part of every) { gone(part); costs.away("full"); expect(state(), part).toEqual(was); }
   // Straight from one part to the next, too.

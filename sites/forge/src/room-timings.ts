@@ -35,7 +35,7 @@ export type Timekeeper = { begin(): void; look(): void; halt(): void; end(turns:
 type Around = { other: string; lamps: LampLight; picture: string };
 
 const TURNS = 20, LINES = 10;
-/** Whether a set of choices is as it comes. */
+/** Whether a set of choices is as it comes: as the room opens on this device, the cheaper kinds on a headset. */
 export const besideOf = <S extends object>(on: boolean, now: S, comes: Readonly<S>): Beside =>
   !on ? "off" : (Object.keys(comes) as (keyof S)[]).every((k) => now[k] === comes[k]) ? "whole" : "changed";
 
@@ -76,7 +76,7 @@ export type RoomReport = NonNullable<ReturnType<typeof roomReport>>;
 
 const KEY = "forge:room-timings";
 /** The last run on this device. `nonce`: its report's, where it made one. */
-type Last = { at: number; beside: Beside; /** In its cheaper kind, as a headset opens it. */ cheaper?: true; lines: string[]; nonce?: string; sent?: true; /** Why it isn't sent, where something changed on the way. */ why?: string };
+type Last = { at: number; beside: Beside; /** In its cheaper kind, whoever chose that. */ cheaper?: true; lines: string[]; nonce?: string; sent?: true; /** Why it isn't sent, where something changed on the way. */ why?: string };
 type All = Partial<Record<RoomTest, Last>>;
 function readAll(): All {
   try {
@@ -172,7 +172,7 @@ export class RoomTiming implements Timekeeper {
   /** When it was, and how the other one stood: what the lines are read by. */
   private head() {
     const { at, beside, cheaper } = this.last!;
-    return "Timed at " + clock(at) + " · " + this.other.name + (beside === "off" ? " off" : beside === "whole" ? " on" : cheaper ? " on, the cheaper kind" : " on, with your own choices");
+    return "Timed at " + clock(at) + " · " + this.other.name + (beside === "off" ? " off" : cheaper ? " on, the cheaper kind" : beside === "whole" ? " on" : " on, with your own choices");
   }
   /** Above the button that starts it: where the result goes, and the one switch. */
   before(id: string, section: string, hidden: () => boolean): UiAction[] {
