@@ -211,7 +211,8 @@ export class Dynamics {
   }
   /**
    * The ground changed within these rectangles (west, north, east, south in mm) and nothing else did: all goes on as it is.
-   * What the ground came up into stands on it, and what stood on that comes along. What lost its ground falls.
+   * What the ground came up into stands on it, and what stood on that comes along. What lost its ground falls. What lay under
+   * the ground already, as in a cellar, stays there.
    */
   ground(boxes: readonly (readonly number[])[]) {
     const land = this.land;
@@ -228,18 +229,18 @@ export class Dynamics {
     land.collider = this.laid(n, heights);
     // The highest of the points round a box: it never begins inside a slope.
     const top = (x: number, z: number, r: number) => {
-      let y = -Infinity, moved = false;
+      let y = -Infinity, before = Infinity, moved = false;
       for (let i = at((x - r) * 1000, false); i <= at((x + r) * 1000, true); i++) for (let j = at((z - r) * 1000, false); j <= at((z + r) * 1000, true); j++) {
         moved ||= was.has(i * (n + 1) + j);
       }
-      if (moved) for (const [a, b] of [[0, 0], [-r, -r], [-r, r], [r, -r], [r, r]]) y = Math.max(y, this.between(x + a, z + b));
-      return { y, moved };
+      if (moved) for (const [a, b] of [[0, 0], [-r, -r], [-r, r], [r, -r], [r, r]]) y = Math.max(y, this.between(x + a, z + b)), before = Math.min(before, this.between(x + a, z + b, was));
+      return { y, before, moved };
     };
     const raised: { x: number; z: number; r: number; top: number }[] = [];
     for (const x of this.boxes.filter((b) => !b.broken).sort((a, b) => a.m.position.y - b.m.position.y)) {
       const p = x.m.position, size = x.m.scale, r = Math.hypot(size.x, size.z) / 2, e = this.turning.makeRotationFromQuaternion(x.m.quaternion).elements;
-      const half = (Math.abs(e[1]) * size.x + Math.abs(e[5]) * size.y + Math.abs(e[9]) * size.z) / 2, { y, moved } = top(p.x, p.z, r / Math.SQRT2);
-      if (!moved) continue;
+      const half = (Math.abs(e[1]) * size.x + Math.abs(e[5]) * size.y + Math.abs(e[9]) * size.z) / 2, { y, before, moved } = top(p.x, p.z, r / Math.SQRT2);
+      if (!moved || p.y < before) continue;
       const under = Math.max(y, ...raised.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + r).map((o) => o.top)), up = under - (p.y - half);
       if (up > 0 && Number.isFinite(up)) {
         p.y += up + 0.01;
@@ -251,9 +252,9 @@ export class Dynamics {
     this.supportChanged = true;
   }
   /** The height of its ground there, between the points. */
-  private between(x: number, z: number) {
+  private between(x: number, z: number, was?: ReadonlyMap<number, number>) {
     const { n, heights } = this.land!, u = T.MathUtils.clamp(x / 2 + n / 2, 0, n - 1e-6), v = T.MathUtils.clamp(z / 2 + n / 2, 0, n - 1e-6), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
-    const h = (k: number, l: number) => heights[k * (n + 1) + l];
+    const h = (k: number, l: number) => was?.get(k * (n + 1) + l) ?? heights[k * (n + 1) + l];
     return (1 - a) * ((1 - b) * h(i, j) + b * h(i, j + 1)) + a * ((1 - b) * h(i + 1, j) + b * h(i + 1, j + 1));
   }
   dispose() {
