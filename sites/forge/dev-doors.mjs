@@ -13,7 +13,7 @@ const NAME = 40, LINE = 86;
  * Throws on a stop with no hall, two doors with one address, or a door with no name, hall and line.
  */
 export function devDoors({ list, sites, stops, pictures = {} }) {
-  const wrong = (what) => { throw Error("Dev world: " + what); };
+  const wrong = (what) => { throw Error("Dev Worlds: " + what); };
   const halls = new Map(list.halls.map((h) => [h.id, h]));
   const listing = (w) => ({
     naddr: encodeNaddr({ kind: WORLD_KIND, pubkey: sites.publisher, identifier: w.d, relays: sites.relays.slice(0, 2) }),

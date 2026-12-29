@@ -90,7 +90,7 @@ void startWorld({
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
-  title: stop ? stop.name + " · Dev world" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  title: stop ? stop.name + " · Dev Worlds" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
   items: stop ? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
   ...(stop ? { comments: false as const } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
@@ -459,7 +459,7 @@ void startWorld({
               offered=false;
               if(visiting) openForgePage("/?example=stress640",current.inXR);
               else if(current.speedTest) current.speedTest();
-              else kit.controls.say("Open the Bellwater speed test from My Worlds → Dev world.");
+              else kit.controls.say("Open the Bellwater speed test from My Worlds → Dev Worlds.");
               kit.controls.add();
             }
           },{id:"fg-stay",section,hidden:()=>!offered,label:"Stay here",act(){

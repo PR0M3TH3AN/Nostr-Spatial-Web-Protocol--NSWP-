@@ -64,7 +64,7 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   // My Worlds has one row for all of it. It opens a page: the halls, and every door as a row.
   const plain = await open(flat, true);
   expect(await plain.until(() => plain.label("fg-dev"))).toBe(true);
-  expect(plain.label("fg-dev")).toBe("Dev world");
+  expect(plain.label("fg-dev")).toBe("Dev Worlds");
   // Never under a long list of worlds.
   const order = plain.order(), at = order.indexOf("fg-dev");
   for (const id of ["fg-count", "fg-tile-0", "fg-flat", "fg-prev"]) expect(order.indexOf(id), id).toBeGreaterThan(at);
@@ -72,7 +72,7 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   await plain.press("fg-dev");
   expect([plain.label("fg-dev"), plain.label("fg-dev-halls"), plain.label("dev-test-share")]).toEqual(["", "Walk through the halls", "Share test results"]);
   await plain.press("fg-tour-back");
-  expect([plain.label("fg-dev"), plain.label("fg-dev-halls")]).toEqual(["Dev world", ""]);
+  expect([plain.label("fg-dev"), plain.label("fg-dev-halls")]).toEqual(["Dev Worlds", ""]);
   // Its address opens the same page.
   const page = await open(flat, true, false, "?tour=worlds");
   expect(await page.until(() => page.label("fg-tour-back"))).toBe(true);
@@ -130,7 +130,7 @@ it("lists only built stops, keeps the draft before VR travel and reopens it once
   expect(await tests.until(() => takeDoor.mock.calls.length, 2000), tests.line()).toBe(true);
   expect(takeDoor).toHaveBeenCalledWith(expect.objectContaining({ label: "The Arcade", destination: made.doors.find((d: { id: string }) => d.id === "arcade")!.to }));
   await tests.press("dev-door-forge");
-  expect([tests.label("fg-dev"), assign.mock.calls.length]).toEqual(["Dev world", 3]);
+  expect([tests.label("fg-dev"), assign.mock.calls.length]).toEqual(["Dev Worlds", 3]);
 }, 15000);
 
 it("arrives on the crowded map's open ground, with the test map itself unchanged", async () => {

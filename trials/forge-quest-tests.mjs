@@ -396,7 +396,7 @@ try {
   check("the switch is as they left it, and nothing starts again", await ev(() => localStorage.getItem("forge:share-tests")) === "0" && !(await panels()).length);
   // Another page now, and the result is still there, with the build it was run on.
   const build = JSON.parse(first).build.slice(0, 8);
-  // At the foot of the tests, on the Dev world page.
+  // At the foot of the tests, on the Dev Worlds page.
   await shown("my-worlds"); await ev(() => window.__nswpTest.controls.run("fg-dev")); await page.waitForTimeout(400);
   const still = await row("dev-test-out-kept-0"); await scroll("Send again", "Find a door"); await pic("7-kept");
   check("after another page it stands beside the tests", still?.includes("Bellwater 640 m") && still.includes("build " + build) && still.endsWith("Not sent yet. Kept here. BitPulse doesn't take this result yet."), still);

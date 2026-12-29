@@ -130,7 +130,7 @@ function arriveAt() {
 }
 void startWorld({
   site: "forge-dev",
-  title: "Dev world",
+  title: "Dev Worlds",
   purpose: "Every world, room and test we've made. Walk through a door, or find one by name in Travel.",
   palette: { ground: NIGHT, accent: 0x36e08a, text: TEXT },
   environment: { skyline: false, constellations: false, dust: false },

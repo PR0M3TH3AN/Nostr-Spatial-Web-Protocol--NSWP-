@@ -48,7 +48,7 @@ export function worldsSheet(key:string):WorldSheet {
     rect(1,1,width-2,height-2,"#1d2022","#53585a");
     tab("tab:forge","Editor",16,98);tab("tab:world-settings","World Settings",124,179);
     const tour=items.has("fg-tour-back");
-    text(tour?"Dev world":editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
+    text(tour?"Dev Worlds":editor||gallery?"New world":"My Worlds",329,37,260,ink,24);
     tab("close","Done",1074,98);
     function pinned(id:string,x:number,y:number,w:number,h=49){
       const i=items.get(id);if(!i)return;

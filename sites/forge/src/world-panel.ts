@@ -136,7 +136,7 @@ export function worldPanel(kit: WorldKit, workspace: HTMLElement, wide: MediaQue
     heading.textContent = doorPanel?"Publish a door":"My Worlds";
     const tour=items.some(i=>i.id==="fg-tour-back");
     main.className=tour?"tour":gallery?"gallery":editor?"maker":"";
-    if(tour)heading.textContent="Dev world";
+    if(tour)heading.textContent="Dev Worlds";
     heading.textContent=editor||gallery?"New world":heading.textContent;
     // Keep the live model and its ancestors connected through control
     // changes and worker replies, including the interval before a drag.

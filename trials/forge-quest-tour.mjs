@@ -40,7 +40,7 @@ try {
   const ready = () => wait(() => window.__nswpTest?.state["forge-ready"]);
   const run = async id => assert.ok(await page.evaluate(id => window.__nswpTest.controls.run(id), id), id);
   const panel = page.getByLabel("Forge worlds", { exact: true });
-  const strip = page.getByRole("navigation", { name: "Dev world" });
+  const strip = page.getByRole("navigation", { name: "Dev Worlds" });
   const button = (parent, id) => parent.locator('[data-id="' + id + '"]');
   const wrist = async () => {
     await wait(() => window.__nswpTest.state.xr === "presenting");
@@ -90,7 +90,7 @@ try {
     await run("vr");
     await wrist();
   }
-  // The "Dev world" page of My Worlds, open by its address.
+  // The "Dev Worlds" page of My Worlds, open by its address.
   assert.ok(!reads.some(p => ["/pump-house.json", "/pump-dusk.json", "/woodland.json"].includes(p)));
   // The menu page finds a door by name, on the wrist as at a desk.
   if (!headset) {
@@ -116,7 +116,7 @@ try {
   if (headset) await press("fg-tour-all");
   else {
     await button(strip, "fg-tour-worlds").click();
-    await page.getByRole("button", { name: /All doors of the dev world/ }).click();
+    await page.getByRole("button", { name: /All doors of Dev Worlds/ }).click();
   }
   await wait(() => window.__nswpTest.controls.view().sections.some(s => s.items.some(i => i.id === "dev-door-ravine")));
   await run("dev-door-ravine");

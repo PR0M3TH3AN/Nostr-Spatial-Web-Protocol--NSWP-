@@ -4898,7 +4898,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   actions.push(...inputRows(f,false,()=>f.playing||!!confirm));
   add({ id: "fg-keep-it", icon: "previous", hidden: () => !takesAway(), act: back,
     label: () => (droppingGuests && !removing && !dropping && !taking && asideGuests().length !== 1 ? "Keep them" : "Keep it") });
-  // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in. "Dev world"
+  // The builder's own worlds come first in My Worlds; everything else keeps the order it is written in. "Dev Worlds"
   // stands ahead of them: in the plain menu it would else be under the whole list.
   const first = ["status", "again", "back", "undelete", "since", "undone", "taken", "details", "meta", "down", "waits", "lost", "login", "secure", "guest", "save", "as", "dev", "behind", "stayed", "count", "bring-yes", "tile", "before", "gone", "prev", "next", "built", "bring", "room", "browse", "tests", "test", "refresh", "bin", "missing", "further", "stop", "earlier", "draft"];
   const place = (a: UiAction) => {
@@ -4970,10 +4970,10 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   }
   actions.push(
     // One way to everything we have made, as a list and as halls to walk (dev-menu.ts, dev-world.ts).
-    { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev world",
+    { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev Worlds",
       hidden: () => tourOpen || !available() || !hasDevWorld(), act() { tourOpen = true; } },
     ...devMenu(kit, { hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
-      halls: () => depart("Dev world", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
+      halls: () => depart("Dev Worlds", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
   );
   c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
   let messages = signer.more.includes("messages");

@@ -24,9 +24,8 @@ it("has a door for every tour stop and every world of ours, each with a name, a 
   expect(halls).toHaveLength(HALLS);
   expect(new Set(halls.map((h: { color: string }) => h.color)).size).toBe(HALLS);
   const count = (id: string) => doors.filter((d) => d.hall === id).length;
-  expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 15, 14, 12]);
-  // Every hall can show all of its doors at once.
-  for (const h of halls) expect(count(h.id)).toBeLessThanOrEqual(16);
+  expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 16, 14, 12]);
+  // A hall may hold more doors than a headset stands at once (16): the nearest are lit, and the rest light up as one walks.
   expect(count("works")).toBeGreaterThan(0);
   for (const stop of tour) {
     const door = doors.find((d) => d.id === stop.id)!;

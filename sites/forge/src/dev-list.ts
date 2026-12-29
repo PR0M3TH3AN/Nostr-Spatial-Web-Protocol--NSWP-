@@ -1,6 +1,6 @@
 /**
  * Every door of the dev world, as the build wrote them down (dev-doors.mjs), and as one menu: by hall, and by name for
- * whoever would rather not walk. The dev world's Travel tab and the "Dev world" page of My Worlds both draw these rows.
+ * whoever would rather not walk. The dev world's Travel tab and the "Dev Worlds" page of My Worlds both draw these rows.
  */
 import type { HallDoor } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
@@ -55,7 +55,7 @@ export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], g
     redraw();
   };
   return [
-    { id: "dev-find", section, kind: "field", icon: "look", fits: "plain", does: "Find", about: "doors", label: "Find a door", holds: () => typed, act: (text) => look(text ?? "") },
+    { id: "dev-find", section, kind: "field", holds: () => typed, icon: "look", fits: "plain", does: "Find", about: "doors", label: "Find a door", act: (text) => look(text ?? "") },
     { id: "dev-all", section, icon: "list", label: () => "Show all " + doors.length + " doors", hidden: () => !typed, act: () => look("") },
     { id: "dev-none", section, kind: "line", label: () => "No door has “" + typed + "” in its name or line.", hidden: () => !typed || shown.size > 0, act() {} },
     ...halls.flatMap((hall): UiAction[] => {

@@ -34,6 +34,8 @@ const builtIn: QuestStop[] = [
     async load() { return { recipe: (await import("./ferry-trial.js")).ferryTrial() }; } },
   { id: "bunker", name: "Bunker", group: "Rooms", detail: "Guard room, lab and flooded vault",
     spawn: { ...defaultEntrance, z: 20000 }, load: bundled("example=bunker") },
+  { id: "cabin-cuts", name: "Cabin with cut walls", group: "Rooms", detail: "Openings and niches of any shape, cut into the walls",
+    spawn: { ...defaultEntrance, x: -2600, z: -1200, yaw: 335 }, load: bundled("example=cabin-cuts") },
   { id: "pump-house", name: "Pump House", group: "Rooms", detail: "Lights, switches and machinery", load: bundled("recipe=/pump-house.json") },
   { id: "pump-dusk", name: "Pump House at dusk", group: "Rooms", detail: "Evening lighting · Solo visit", load: bundled("recipe=/pump-dusk.json") },
   { id: "orchard", name: "Orchard", group: "Rooms", detail: "Cottage, stairs and garden path", load: bundled("recipe=/orchard.json") },
@@ -96,12 +98,12 @@ function position(current: QuestStop, stops: readonly QuestStop[]) {
 export function travelRows(current: QuestStop, go: Travel, rows: UiAction[] = [], stops = tour): UiAction[] {
   const { previous, next, count } = position(current, stops);
   let all = false;
-  // "Back to the dev world" is beside the door of the place one is in, however one came there.
+  // "Back to Dev Worlds" is beside the door of the place one is in, however one came there.
   const on = (stop: QuestStop) => () => { noteDevDoor(stop.id); go(tourPath(stop), stop.name); };
   return [
     { id: "fg-tour-position", section, kind: "line", label: `${count} · ${current.name}`, act() {} },
-    { id: "fg-tour-all", section, icon: "list", hidden: () => !rows.length, label: () => all ? "Close the list" : "All doors of the dev world", act() { all = !all; } },
-    { id: "fg-tour-dev", section, icon: "door", label: "Back to the dev world", hidden: () => !hasDevWorld(), act: () => go(DEV_WORLD, "Dev world") },
+    { id: "fg-tour-all", section, icon: "list", hidden: () => !rows.length, label: () => all ? "Close the list" : "All doors of Dev Worlds", act() { all = !all; } },
+    { id: "fg-tour-dev", section, icon: "door", label: "Back to Dev Worlds", hidden: () => !hasDevWorld(), act: () => go(DEV_WORLD, "Dev Worlds") },
     { id: "fg-tour-return", section, icon: "raise", label: "Back to Forge", act: () => go("/?tour=return", "Forge") },
     { id: "fg-tour-next", section, icon: "forward", label: "Next · " + next.name, act: on(next) },
     { id: "fg-tour-previous", section, icon: "previous", label: "Previous · " + previous.name, act: on(previous) },
@@ -113,7 +115,7 @@ export function travelRows(current: QuestStop, go: Travel, rows: UiAction[] = []
  * lock and VR, so this strip steps aside whenever one of those takes over. */
 export function deskTravel(kit: WorldKit, stop: QuestStop) {
   const host = document.createElement("nav");
-  host.setAttribute("aria-label", "Dev world");
+  host.setAttribute("aria-label", "Dev Worlds");
   host.hidden = true;
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -152,7 +154,7 @@ export function deskTravel(kit: WorldKit, stop: QuestStop) {
   const worlds = button("fg-tour-worlds", "Worlds · " + stop.name + " · " + count, "Worlds · " + count);
   worlds.append(Object.assign(document.createElement("small"), { textContent: stop.name }));
   button("fg-tour-next", "Next stop · " + next.name, "→");
-  if (hasDevWorld()) button("fg-tour-dev", "Back to the dev world", "Dev world");
+  if (hasDevWorld()) button("fg-tour-dev", "Back to Dev Worlds", "Dev Worlds");
   button("fg-tour-return", "Back to Forge");
   document.body.append(host);
   return () => {

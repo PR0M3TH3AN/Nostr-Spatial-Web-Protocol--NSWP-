@@ -246,7 +246,7 @@ function flat(big: string[], small: string[], steps: string[] = []) {
 }
 // What this visit has goes along: their client's main place and where they sign in.
 const leave = (label: string, to: string): Button => ({ label, quiet: true, act: () => openOwnPage(to, true) });
-const buttons: Button[] = [{ label: "Again", act: begin }, ...(hasDevWorld() ? [leave("Dev world", DEV_WORLD)] : []), leave("Back to Forge", back)];
+const buttons: Button[] = [{ label: "Again", act: begin }, ...(hasDevWorld() ? [leave("Dev Worlds", DEV_WORLD)] : []), leave("Back to Forge", back)];
 function end(big: string[], small: string[], steps: string[] = []) {
   phase = "over";
   run++;

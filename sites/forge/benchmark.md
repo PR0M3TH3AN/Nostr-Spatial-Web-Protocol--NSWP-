@@ -107,7 +107,7 @@ App time includes stalls during submission. It does not measure GPU execution di
 
 ## Send a matching Quest run with BitPulse
 
-In VR on the Quest, choose **My Worlds → Dev world → Speed test, Bellwater**. The map opens and the test begins by itself. The **Quest 3S test** station near the entrance and **View → Speed test · nine views** offer it too: read the movement notice and press **Start**.
+In VR on the Quest, choose **My Worlds → Dev Worlds → Speed test, Bellwater**. The map opens and the test begins by itself. The **Quest 3S test** station near the entrance and **View → Speed test · nine views** offer it too: read the movement notice and press **Start**.
 
 Stay still and look ahead through nine automatic jumps and turns. Open the menu to stop. The test uses detailed trees and full detail, hides the performance monitor and asks for 72 Hz, and puts your settings back afterwards. The answer is said at the end and leads the **Speed test** tab. The result goes by itself, and the tab then says **Done and sent. BitPulse has it** with a receipt. In BitBrowser, choose which Quest you have the first time. If it isn't taken, it is kept in this browser, and **Send again** sends the same report, also after a reload. Nothing is retried by itself. **Share test results** switches the sending off.
 
@@ -115,7 +115,7 @@ A result of **Speed test · this map** goes the same way from any of Forge's own
 
 ## Capture a matching Quest run locally
 
-1. On a Quest 3S, in VR, open **My Worlds → Dev world** on the same build.
+1. On a Quest 3S, in VR, open **My Worlds → Dev Worlds** on the same build.
 2. Choose **Speed test, Bellwater** only when comfortable with nine automatic teleports and turns. It begins by itself. Stay still and look ahead. Open the menu to stop and discard a run.
 3. After completion open the Forge's menu: the Speed test tab shows the result on the wrist, so a screenshot carries the numbers. First the answer (`Smooth: no. 48 FPS at the slowest view, forest. Graphics takes 19 ms a frame, and 72 FPS allows 13.9.`), then `worst view: <name> N FPS · p95 X ms · peak Y ms · work W ms · gpu G ms`, then one row per view in route order (`fires 71.9 FPS · p95 14.2 · peak 22.1 · work 6.3 · gpu 9.1 ms`), then where it ran (`2 eyes · 72 Hz · level 0 held · build abcd1234 · map 1234abcd · xr`). Work is the app's own time per frame, from the start of the world's frame to the end of the main render (median). The whole route runs at full detail (governor level 0, no effects' pressure, the full streamed reach), whatever the governor was at, and gives back what was there. In a browser that can read the graphics chip (BitBrowser), more lines say how busy it was, its clock, and how the picture was drawn.
 4. Tick **This is a Quest 3S** and choose **Save as a file**. `compare.mjs` pairs only files that say so. Copy it to your comparison machine. **Clear this result** clears the in-memory result. Downloaded files remain until deleted separately. The file keeps its older fields for `compare.mjs` and adds a `readout` object in the shape agreed with BitPulse (see [The readout file](#the-readout-file)).

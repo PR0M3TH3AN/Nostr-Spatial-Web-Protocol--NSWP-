@@ -219,7 +219,7 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     waiting = f.testWaits = undefined;
     drawFull();
     c.add();
-    c.say("The test didn't start: " + why + " " + (size ? "Start it again from My Worlds → Dev world." : "In VR, open the Forge menu and press Run the speed test."));
+    c.say("The test didn't start: " + why + " " + (size ? "Start it again from My Worlds → Dev Worlds." : "In VR, open the Forge menu and press Run the speed test."));
   }
   /** Begins the test once all is still. Never a silent wait: it says what it waits for, and gives up in the end. */
   function begin(test: Walk, now: number) {

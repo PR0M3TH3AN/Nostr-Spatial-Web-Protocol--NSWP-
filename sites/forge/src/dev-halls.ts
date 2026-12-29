@@ -178,7 +178,8 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     return { doors: o.doors.length, gates: sum((x) => x.gates), pictures: sum((x) => x.pictures), softs: sum((x) => x.softs), still: sum((x) => x.still),
       asking: false, state: "done", says: null, to: Math.max(...rows.map((r) => Math.ceil(r.doors.length / 2))), arriving: sum((x) => x.arriving),
       end: { at: 0, to: 0 }, walls: null, time: Math.max(0, ...all.map((x) => x.time)),
-      settled: rows.every((r, i) => (r.live?.info().gates ?? 0) === want[i]) };
+      // At the far end of a longer hall with an odd number of doors, one row holds a single door.
+      settled: rows.every((r, i) => { const stand = r.live?.info().gates ?? 0; return stand === want[i] || (stand === want[i]! - 1 && r.doors.length > stand && r.doors.length % 2 === 1); }) };
   };
   return {
     group, canStand,

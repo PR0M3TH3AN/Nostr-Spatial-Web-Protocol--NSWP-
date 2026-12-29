@@ -737,7 +737,7 @@ export function installBenchmark(
       },
     },
     {
-      id: "forge-route-dev", section: compare, icon: "door", label: "Back to the dev world", hidden: () => running || !map() || !hasDevWorld(),
+      id: "forge-route-dev", section: compare, icon: "door", label: "Back to Dev Worlds", hidden: () => running || !map() || !hasDevWorld(),
       act: () => openForgePage(DEV_WORLD, forge.inXR),
     },
     {

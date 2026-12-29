@@ -58,7 +58,7 @@ async function check(ctx, id) {
     assert.ok(!state.failed && state.ready && state.id === id, "Unexpected arrival " + JSON.stringify(state));
     if (["cabin","guard","lantern"].includes(id)) assert.equal(state.fallback,undefined, "Room landing failed: " + JSON.stringify(state.fallback));
     assert.ok(!state.saved && !state.editing, "Exhibit opened as an editable world");
-    await page.getByRole("navigation", { name: "Dev world" }).waitFor();
+    await page.getByRole("navigation", { name: "Dev Worlds" }).waitFor();
     await waitRow("fg-tour-return");
     await page.waitForTimeout(800);
     await shot("");

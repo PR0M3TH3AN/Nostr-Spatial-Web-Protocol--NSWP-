@@ -1,5 +1,5 @@
 /**
- * The "Dev world" page of My Worlds: a way into the halls, and every door of theirs as a row (dev-list.ts), so there is
+ * The "Dev Worlds" page of My Worlds: a way into the halls, and every door of theirs as a row (dev-list.ts), so there is
  * one list of all our test worlds and tests, to walk or to read. What a door does from inside the Forge is here too.
  */
 import type { UiAction } from "nswp-sdk/ui";
@@ -14,7 +14,7 @@ import { testNotes } from "./share-tests.js";
 
 /** Through a door: one of our own pages by its address, with the test it starts, and another world as any door goes there. */
 export function goThrough(kit: WorldKit, door: DevDoor, immersive: boolean) {
-  // "Back to the dev world" is beside this door, wherever one pressed it.
+  // "Back to Dev Worlds" is beside this door, wherever one pressed it.
   noteDevDoor(door.id);
   if (!door.to.path) return kit.takeDoor?.(kitDoor(door));
   if (door.test) carry(door.test);
@@ -24,7 +24,7 @@ export function goThrough(kit: WorldKit, door: DevDoor, immersive: boolean) {
 /** Out of a page of the Forge that is only visited: beside the door it was reached by, and to what was open. */
 export function waysOut(go: (path: typeof DEV_WORLD | ReturnType<typeof backToForge>) => void, home = backToForge): UiAction[] {
   return [
-    ...(hasDevWorld() ? [{ id: "back-to-dev", section: "travel", icon: "door", label: "Back to the dev world", act: () => go(DEV_WORLD) } satisfies UiAction] : []),
+    ...(hasDevWorld() ? [{ id: "back-to-dev", section: "travel", icon: "door", label: "Back to Dev Worlds", act: () => go(DEV_WORLD) } satisfies UiAction] : []),
     { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", act: () => go(home()) },
   ];
 }

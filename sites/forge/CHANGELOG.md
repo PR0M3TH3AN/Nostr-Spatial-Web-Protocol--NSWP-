@@ -2,8 +2,8 @@
 
 ## Next
 
-- **A dev world, with a door to everything we have made.** **My Worlds → Dev world** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
-  - Every place it leads to in the Forge has **Back to the dev world**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
+- **Dev Worlds, with a door to everything we have made.** **My Worlds → Dev Worlds** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
+  - Every place it leads to in the Forge has **Back to Dev Worlds**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
   - That now holds for a large streamed level too, with what you built on it. Before, you came back to an empty map.
   - The Forge leaves only once it can open exactly this again. If it can't, it stays and says why. What you left waits on this device exactly as it was on screen, until it is open again and kept. **My Worlds** shows **Open what you left again** for each one that never came back, up to five. At five, and for one that can't be opened, **Remove** stands beside it and asks once.
   - Once it is back, a copy of it stays for up to seven days, out of sight. If something else takes its place on this device, My Worlds offers it again by itself. What is on your screen is kept first, before one that waits is opened over it.
@@ -11,13 +11,13 @@
   - The first test that begins by itself shows what it sends, with the switch. It starts when you close the menu.
   - A test's page whose map doesn't load still has both ways out.
   - It stands where Quest tour stood. Links to the tour's places work as before.
-- **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in the dev world, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
+- **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in Dev Worlds, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
   - **View** shows no test and no test sample outside a test map's own page. **Performance monitor** is there, once: the second switch in World Settings is gone, and so is **Baked ground (test)**.
   - The sign tool no longer makes a Quest test button. Signs that are one keep working.
 - **A menu you open while a landscape loads stays open.** It closed as soon as the landscape stood.
 - **Recentering a headset never takes you through a door.** You could end up in another world if a door was in between.
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
-- **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
+- **The guard quarters open the way they are meant to look.** In Dev Worlds → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
   - In a headset the results go to BitPulse in pieces while it runs. It says so before you start, or why nothing can be sent.
@@ -51,7 +51,7 @@
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 - **Erode works coarser from far away.** Zoomed out it cuts wider channels without fine grain. Go closer and it works finer. For **Raise** and **Dig** the brush menu says how fine they are: **Detail 2 m · Zoom in for finer**. The choice between Auto, Landscape and Detail is gone.
 - **A sculpting brush keeps its size in your hand.** Zoom in and it covers a smaller piece of the world, its height with it; zoom out again and it's the same brush as before. On foot you have a brush of its own, and back at the table the table's. The first one at the table covers as much of a large map as of a small one. Roads, rivers and woods keep their width in meters.
-- **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
+- **"Window light" in Dev Worlds is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
 - **Door frames, stairs and furniture no longer flicker.** Where two surfaces lay in exactly one plane, they flickered through each other as you moved, most of all in a headset. Where two of your buildings stand wall to wall, trim that would lie inside the other's wall is no longer drawn. Every saved room opens as before, with the same openings. In the guard room, the edge of the broken plaster and the evening light on the tiles no longer flicker from three meters away. The door frames in the guard room's bunker, both staircases, their railings and eight pieces of furniture are put right as well.
@@ -64,7 +64,7 @@
 - **A calmer editor.** Choose something and a small toolbar beside the axes switches between **Move**, **Scale** and **Rotate** (M, S and R on the keyboard, and the arrow keys nudge). The buttons that stepped a move, a turn or a size are gone from every menu, in the headset too. Wall, Room, Floor and Path each have one short panel. Exact size, material and drawing aids wait in dropdowns. The tools at the left stand in one column with groups that fold, and **Particles** has its own place there.
 - **Type an exact value.** Every slider has its number beside its name, and you can type into it. In a headset the box marked 123 opens the number keys. The arrows at both ends of the sliders are gone.
 - **World or Studio.** A switch in the top bar says which one you work in. The world's name and whether it is saved stand beside it in small print. They ask for you only when something went wrong.
-- **Walls you can walk right up to.** In Quest tour → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
+- **Walls you can walk right up to.** In Dev Worlds → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
 - **Type which way your entrance faces.** Under Entities, **Facing** takes a number of degrees, also where you stand on the entrance and can't see its ring.
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
 - **The measuring grid is for building.** Whoever plays or visits a world no longer sees its thin lines on walls and ground. While you build they are there as before, also in a headset. Exploring your own world, you keep them for as long as its ground is the plain gray it came with. Switchyard keeps them: it is a measured test course.
@@ -73,7 +73,7 @@
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
 - **Rain that knows about roofs.** In a world with rain the ground gets wet and shows rings where drops land. It stays dry under a roof, and from indoors you see the rain through the windows.
-- **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
+- **Worlds → Dev Worlds** (then called Quest tour) lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
 - **Studio** has compact axis selectors, draggable numbers and sliders. Open Tidekeeper or import a supported painted GLB, select a part, adjust it, paint, undo and download your copy.
 
 - **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.

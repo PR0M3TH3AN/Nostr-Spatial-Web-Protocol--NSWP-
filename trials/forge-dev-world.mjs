@@ -2,7 +2,7 @@
 //   node --import tsx trials/forge-dev-world.mjs [desk|phone|headset] [halls|ways|away|menu|level|broken]
 // Six parts, each well under 200 seconds; without a name all six run. `halls`: the entrance, each hall and the list.
 // `ways`: through a door to a place of the Forge's, a test and the empty room, and back beside it. `away`: to worlds
-// elsewhere. `menu`: the "Dev world" page of My Worlds, and back to the drawing. `level`: the same with a streamed level.
+// elsewhere. `menu`: the "Dev Worlds" page of My Worlds, and back to the drawing. `level`: the same with a streamed level.
 // `broken`: a test's page whose map doesn't come still has both ways out; and the door to what the guard room costs.
 // No server, and nothing leaves the browser: the Forge's address is answered from its build, with its own headers, and
 // every other door's by a page that only says where it was asked to go. DIST selects the build, SHOTS where pictures go.
@@ -256,6 +256,8 @@ try {
   const editor = async () => {
     await page.goto(origin + "/");
     await wait(() => window.__nswpTest?.state["forge-ready"]);
+    // An empty map greets a phone with where building is best. Nothing else is in sight until that is pressed.
+    if (phone) await page.getByRole("button", { name: "Continue on mobile", exact: true }).tap();
   };
   const enter = async () => {
     if (!headset) return;
@@ -282,11 +284,11 @@ try {
     await wait(() => window.__nswpTest.controls.view().sections.find((s) => s.id === "my-worlds").items.some((i) => i.id === "fg-dev"));
     await page.waitForTimeout(1200);
     if (headset || phone) return;
-    // On a screen My Worlds shows in two places: the menu, where "Dev world" is in sight without scrolling, and the
+    // On a screen My Worlds shows in two places: the menu, where "Dev Worlds" is in sight without scrolling, and the
     // Forge's own panel, by "Worlds" in its toolbar.
-    const box = await page.locator("nswp-hud").getByText("Dev world", { exact: true }).first().boundingBox();
+    const box = await page.locator("nswp-hud").getByText("Dev Worlds", { exact: true }).first().boundingBox();
     await shot("my-worlds-menu");
-    assert.ok(box && box.y > 0 && box.y + box.height < 800, "Dev world is in sight in the menu: " + JSON.stringify(box));
+    assert.ok(box && box.y > 0 && box.y + box.height < 800, "Dev Worlds is in sight in the menu: " + JSON.stringify(box));
     if (walking) return;
     await page.keyboard.press("Escape");
     await page.getByLabel("Forge workspace").getByRole("button", { name: "Worlds", exact: true }).click();
@@ -340,7 +342,7 @@ try {
   await page.waitForTimeout(500);
   const falls = (await mine()).filter((i) => i.id.startsWith("dev-door-")).map((i) => i.id);
   assert.ok(falls.includes("dev-door-fern-falls") && falls.length < 8, falls.join());
-  // Through a door of the list: "Back to the dev world" stands beside it, and "Back to Forge" has the drawing.
+  // Through a door of the list: "Back to Dev Worlds" stands beside it, and "Back to Forge" has the drawing.
   await press("dev-door-fern-falls");
   await forge("/?tour=fern-falls");
   await run("back-to-dev");
@@ -367,7 +369,7 @@ try {
   await enter();
   await openMenu(true);
   if (headset || phone) await press("fg-dev");
-  else await page.locator("nswp-hud").getByRole("button", { name: "Dev world", exact: true }).click();
+  else await page.locator("nswp-hud").getByRole("button", { name: "Dev Worlds", exact: true }).click();
   await run("dev-door-ravine");
   await forge("/?tour=ravine");
   await run("back-to-forge");
@@ -378,13 +380,23 @@ try {
   }
 
   if (does("broken")) {
+  // Through the test's door, as one walks: opened by its address, a page has no headset session to take along.
   await page.route("**/bellwater640/**", (route) => route.abort());
-  await page.goto(origin + "/?example=stress640");
+  await through("speed-bellwater");
+  await page.waitForURL((u) => u.search === "?example=stress640");
   await wait(() => window.__nswpTest?.state["forge-error"]);
+  const inVR = async (where) => {
+    if (!headset) return;
+    assert.match(await ev(() => window.__came), /#nswp=/, "the session went along to " + where);
+    await wait(() => window.__nswpTest.state.xr === "presenting");
+  };
+  await inVR("the map that didn't come");
+  await shot("broken");
   const out = await rows("back-to-");
   assert.deepEqual(out, ["back-to-dev", "back-to-forge"]);
   await run("back-to-dev");
-  await dev();
+  await backAt("speed-bellwater");
+  await inVR("the halls");
   // The page said why it couldn't, as it should.
   errors.length = 0;
   // The guard room's costs: the door leads to the room with its Start on the bar.
