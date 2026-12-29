@@ -2,7 +2,6 @@ import * as T from "three";
 import type {Blockout} from "./blockout.js";
 import {cardPars,cardVertex} from "./plant-card-draw.js";
 import {MirrorGround} from "./mirror-ground.js";
-import {original} from "./catalog.js";
 
 export type Disc={x:number;z:number;radius:number};
 export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Disc[]}};
@@ -33,15 +32,54 @@ export function bankTarget(side:number){
 // colour premultiplied by coverage. Clear sky to transparent black so
 // bilinear and mip filtering soften the silhouette and colour together.
 type Surface="land"|"solid"|"leaf"|"card";
+// The ground's colours without their grain: which material a slope has, the
+// floor of the woods and what was painted by hand, from the very map the
+// ground itself reads (weathering.ts). Under a wood on a plain green hill
+// the dark feet of its trunks would stand out like battlements.
+const landInk=`
+      varying vec3 site;
+      uniform vec3 landCover,landEarth,landStone,landSand;
+      uniform vec4 landSlopes,landPlain;
+      uniform sampler2D landLayers;
+      uniform bool landPainted;
+      vec3 groundInk(){
+        vec3 ink=mix(mix(landCover,landEarth,1.-smoothstep(landSlopes.z,landSlopes.w,site.z)),
+          landStone,1.-smoothstep(landSlopes.x,landSlopes.y,site.z));
+        ink=mix(ink,landPlain.rgb,landPlain.a);
+        if(!landPainted)return ink;
+        ivec2 atlas=textureSize(landLayers,0);
+        bool paged=atlas.x!=256,large=atlas.y%130==20;
+        float width=paged?(large?640.:320.):64.;
+        float extent=1.-smoothstep(width*.5,width*.5+.25,max(abs(site.x),abs(site.y)));
+        vec2 cell=clamp((site.xy/width+.5)*(width*4.),vec2(.5),vec2(width*4.-.5)),pigment=cell+vec2(0.,256.);
+        bool hand=atlas.y>atlas.x;
+        if(paged){
+          ivec2 tile=ivec2(cell)/128;
+          vec4 slots=floor(texelFetch(landLayers,large?tile:ivec2(tile.x+10*tile.y,0),0)*255.+.5);
+          vec2 local=cell-vec2(tile)*128.+vec2(1.,large?21.:2.);
+          cell=slots.rg*130.+local;
+          pigment=slots.ba*130.+local;
+          hand=slots.b+slots.a>0.;
+        }
+        float needles=smoothstep(0.,1.,texture2D(landLayers,cell/vec2(atlas)).b*1.55)*smoothstep(.18,.65,site.z)*extent;
+        ink=mix(ink,mix(landEarth,vec3(.49,.245,.062),.46)*.8,.85*needles);
+        if(hand){
+          vec4 painted=texture2D(landLayers,pigment/vec2(atlas))*extent;
+          float total=dot(painted,vec4(1.));
+          ink=ink*max(0.,1.-total)+(painted.r*landCover+painted.g*landEarth+painted.b*landStone+painted.a*landSand)/max(1.,total);
+        }
+        return ink;
+      }`;
 function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
-  const card=kind==="card",map=card||kind==="leaf";
+  const card=kind==="card",map=card||kind==="leaf",land=kind==="land";
   return new T.ShaderMaterial({
     uniforms:{...light,dye:{value:new T.Color()},picture:{value:null}},
     side:T.DoubleSide,
     vertexShader:`
       ${stereo?"uniform mat4 pairVP[2]; uniform vec3 pairEye[2]; varying float insideEye;":""}
-      uniform vec3 toward,day,ambient,dye,rock,grass;
+      uniform vec3 toward,day,ambient,dye;
       varying float height;
+      ${land?"varying vec3 site;":""}
       varying vec3 radiance;
       varying vec2 vMapUv;
       ${card?cardPars:""}
@@ -64,7 +102,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         #endif
         n=mat3(modelMatrix)*n;
         n*=inversesqrt(max(.00001,dot(n,n)));
-        ${kind==="land"?"ink=mix(rock,grass,smoothstep(.52,.91,n.y));":""}
+        ${land?"ink=vec3(1.);site=vec3(position.xz,normal.y);":""}
         radiance=ink*(ambient+day*max(0.,dot(n,toward)));
         ${card?"radiance=ink*(ambient+day*.54);":""}
         height=(modelMatrix*q).y;
@@ -83,14 +121,16 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
       uniform sampler2D picture;
       uniform float clipLevel;
       ${stereo?"varying float insideEye;":""}
+      ${land?landInk:""}
       void main(){
         if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
         vec3 c=radiance;
         ${map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard; c*=tex.rgb;":""}
+        ${land?"c*=groundInk();":""}
         // A nearly horizontal strip of soil on the far side of a wave
         // can project over the entire horizon. Fade only the bottom of
         // terrain into the clear background, never a post or stone.
-        ${kind==="land"?"float cover=smoothstep(.003,.14,height-clipLevel); gl_FragColor=vec4(c*cover,cover);":"gl_FragColor=vec4(c,1.);"}
+        ${land?"float cover=smoothstep(.003,.14,height-clipLevel); gl_FragColor=vec4(c*cover,cover);":"gl_FragColor=vec4(c,1.);"}
       }`,
   });
 }
@@ -114,7 +154,8 @@ export class BankCamera {
     pairEye:{value:[new T.Vector3(),new T.Vector3()]},
     clipLevel:{value:-1e6},
     toward:{value:new T.Vector3()},day:{value:new T.Color()},ambient:{value:new T.Color()},
-    rock:{value:new T.Color()},grass:{value:new T.Color()},
+    landCover:{value:new T.Color()},landEarth:{value:new T.Color()},landStone:{value:new T.Color()},landSand:{value:new T.Color()},
+    landSlopes:{value:new T.Vector4()},landPlain:{value:new T.Vector4()},landLayers:{value:null as T.Texture|null},landPainted:{value:false},
   };
   private materials=new Map<string,T.ShaderMaterial>();
   constructor(target=new T.WebGLCubeRenderTarget(1)){
@@ -219,9 +260,23 @@ export class BankCamera {
     u.toward.value.subVectors(s.position,s.target.position).normalize();
     u.day.value.copy(s.color).multiplyScalar(Math.min(.98,s.intensity/Math.PI));
     u.ambient.value.copy(f.color).lerp(f.groundColor,.32).multiplyScalar(Math.min(.83,f.intensity/Math.PI));
-    const palette=b.state.paint??original;
-    u.rock.value.fromArray(palette.rock).multiplyScalar(.001);
-    u.grass.value.fromArray(palette.grass).multiplyScalar(.001);
+    // The middle of each material's grain in weathering.ts.
+    const g=b.pigments,own=g.kind.x<0;
+    u.landCover.value.copy(g.grass);
+    u.landEarth.value.copy(g.soil).multiplyScalar(.95);
+    u.landStone.value.copy(g.rock);
+    if(!own){
+      if(g.kind.z<.5)u.landCover.value.lerp(g.carpet,.36);else u.landCover.value.copy(g.carpet);
+      u.landCover.value.multiplyScalar(.97);
+      u.landEarth.value.copy(g.sediment).lerp(g.soil,.15).multiplyScalar(.9);
+      u.landStone.value.copy(g.bedrock).lerp(g.rock,.19).multiplyScalar(.9);
+    }
+    u.landSand.value.copy(g.sand).multiplyScalar(.98);
+    u.landSlopes.value.copy(g.slopes);
+    const plain=b.plainColor;
+    if(plain)u.landPlain.value.set(plain.r,plain.g,plain.b,1);else u.landPlain.value.w=0;
+    u.landLayers.value=g.layers.value;
+    u.landPainted.value=g.painted.value;
     for(const m of ground){
       const box=m.geometry.boundingBox;
       if(box&&box.distanceToPoint(this.camera.position)>range)continue;

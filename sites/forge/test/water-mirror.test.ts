@@ -251,6 +251,12 @@ it("borrows scenery in drawing space and restores the active face even on failur
   const box=b.captureObjects()[0],matrix=box.matrixWorld.clone();
   camera.face(renderer,target,3,site,b,model,[land]);
   const frame=draws[0];
+  // The ground has the floor of the woods and the paint of the real one, from the same map.
+  const inks=()=>(camera as unknown as {light:Record<string,{value:any}>}).light;
+  expect(inks().landLayers.value).toBe(b.pigments.layers.value);
+  expect(inks().landPainted.value).toBe(true);
+  expect(inks().landSlopes.value).toEqual(b.pigments.slopes);
+  expect(inks().landPlain.value.w).toBe(b.state.surface==="natural"?0:1);
   expect(frame.from).toEqual([site.x,site.y,site.z]);
   expect(frame.geo).toContain(box.geometry);
   expect(frame.geo).toContain(land.geometry);

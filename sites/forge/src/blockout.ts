@@ -47,6 +47,7 @@ import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, Sk
 import { settle, skinOf } from "./voxel/skins.js";
 import { baseColor } from "./appearance-tools.js";
 import { weathered,weatherTile } from "./weathering.js";
+import type { Pigments } from "./weathering.js";
 export { groundMaterial } from "./weathering.js";
 import {plantHeight,design,specimenLimit} from "./growth.js";
 import {roadAt,roadSide} from "./roads.js";
@@ -1050,7 +1051,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;land?:(p:Paint)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { pigments?:Pigments;coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;land?:(p:Paint)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
     // The ground was made before this building's shade was: from now on it changes with the walls.
@@ -1113,6 +1114,9 @@ export class Blockout {
   terrainMaterial(worn: boolean) {
     return this.state.surface === "natural" ? this.natural : worn || this.plan || this.surfacePaint ? this.wornGrid : this.ground;
   }
+  /** What the ground is painted from, and its one plain colour where it isn't natural ground. */
+  get pigments(){return this.natural.pigments??this.wornGrid.pigments;}
+  get plainColor(){return this.state.surface==="natural"?undefined:this.ground.color;}
   get drawing() {
     return !!this.start || this.penFace.drawing;
   }
