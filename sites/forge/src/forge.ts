@@ -848,7 +848,8 @@ export class Forge {
     const r=this.recipe();
     if (!this.tiles || this.woods || !r.studio?.paint) return;
     const ground=this.reader(r).top;
-    this.woods=groups.map(group=>{
+    // One planting for all of them: each has a worker, pictures and an allowance of whole trees of its own.
+    this.woods=[groups.flat()].map(group=>{
       const trees=new Planting(this.group,this.blockout.wind,this.localEye);
       trees.lowPoly=this.blockout.planting.lowPoly;
       trees.middleLOD=this.blockout.planting.middleLOD;
