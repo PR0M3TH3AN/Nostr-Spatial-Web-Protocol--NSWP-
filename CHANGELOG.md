@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
 - **Forge: inside a room, only what its openings show of the world outside is drawn** (`sites/forge/src/room-view.ts`). In every room with a roof and straight walls, the land, the plants, the water and the
   sky are left out of the picture where no door, window, passage or cut shows them from where the visitor stands, and looks through several rooms in a row are followed. The picture stays the same for both
   eyes. Openings count with room to spare on every side, a sliding door counts as open, and a wall changed by hand, by a friend or by an agent counts with the next picture. Shadows, light and reflections
