@@ -9,6 +9,7 @@ import { readDraft, type Model, type Part } from "./studio-model.js";
 import { canonical } from "./voxel/canonical.js";
 
 import {site,type Site} from "./fx-data.js";
+import { onTallMaps, usual, type Heights } from "./heights.js";
 import {track,type Track} from './timeline.js';
 export type Pose = { solid?:number; track?:Track;channel?:number; liftMm?:number; x: number; z: number; y: number; yaw: number; scale: number };
 export type Asset = { hash: string; model: Model; poses: Pose[] };
@@ -39,7 +40,7 @@ export function needsStudio35(asset: Asset) {
 export const modelBudget = 160000;
 // A manifest preflight uses placeholder coordinates. The real poses are
 // validated by layout() on each regional composition and the full revision.
-export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
+export function readAssets(input: Asset[],half=32000,preflight=false,at:Heights=usual): Asset[] {
   if (!Array.isArray(input) || !input.length || input.length > readVersions) throw Error("Use up to eight Studio versions per world.");
   let instances = 0,
     triangles = 0;
@@ -60,7 +61,7 @@ export function readAssets(input: Asset[],half=32000,preflight=false): Asset[] {
       ...(p.solid!==undefined ? {solid:integer(p.solid,0,1)}:{}),
       ...(p.liftMm!==undefined?{liftMm:integer(p.liftMm,-8000,24000)}:{}),
       x: integer(p.x, -half, half),
-      y: integer(p.y, -8000, 24000),
+      y: integer(p.y, at.low, at.high),
       z: integer(p.z, -half, half),
       yaw: integer(p.yaw, 0, 359),
       scale: integer(p.scale, 25, 400),
@@ -96,11 +97,12 @@ export function putModel(existing: Asset[] | undefined, model: Model, pose: Pose
   else versions[index] = { hash, model, poses: [...versions[index].poses, pose] };
   checkVersions(existing?.map(a => a.hash) ?? [], versions);
   checkPlacement(model);
-  return readAssets(versions,320000);
+  // Whose map it is isn't known here. layout() holds the pose to it.
+  return readAssets(versions,320000,false,onTallMaps);
 }
 
 // Never accept a separate, potentially misleading collision box from a recipe.
-export function fitBodies(effects: Site[], assets?: Asset[]) {
+export function fitBodies(effects: Site[], assets?: Asset[], at: Heights = usual) {
   const used = new Set<Pose>();
   for (const body of effects) {
     const ref = body.studioBody;
@@ -113,7 +115,7 @@ export function fitBodies(effects: Site[], assets?: Asset[]) {
     const {x,y,z,w,h,d} = bodyBounds(asset.model, p.scale);
     const angle = p.yaw * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
     body.x = integer(Math.round(p.x + x*c + z*s), -320000, 320000);
-    body.y = integer(Math.round(p.y + (p.liftMm ?? 0) + y), -8000, 24000);
+    body.y = integer(Math.round(p.y + (p.liftMm ?? 0) + y), at.low, at.high);
     body.z = integer(Math.round(p.z + z*c - x*s), -320000, 320000);
     Object.assign(body, {w,h,d,yaw:p.yaw});
   }

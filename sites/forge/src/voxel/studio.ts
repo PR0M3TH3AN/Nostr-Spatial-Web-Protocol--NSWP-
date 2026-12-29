@@ -34,6 +34,7 @@ import { entities, type Entity } from "../entities.js";
 import { visitorPolicy, type Policy } from "../policy.js";
 import { normalize, type Recipe } from "./recipe.js";
 import { endpoints, stairCount, validateSketch, type Sketch } from "./sketch.js";
+import { onTallMaps, usual } from "../heights.js";
 import { boundsOK, samePlane, toPlan, validateFrame, type Frame } from "./frame.js";
 import { links, sockets, type Joint } from "./joints.js";
 import {windSettings,windSounds,type WindSettings,type WindSounds} from "../wind-settings.js";
@@ -338,7 +339,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   // Lights and architecture move into that domain without growing the
   // reach of a source, the dimensions of a room or the size of a footing.
   if (tall && half!==160000 && half!==320000) throw Error("Unsupported landscape height.");
-  const bottom=tall ? -128000 : -8000, top=tall ? 384000 : 24000;
+  const at=tall ? onTallMaps : usual, bottom=at.low, top=at.high;
   const point=(o:Block|Lamp,extent=half)=>({
     x:n(o.x,-extent,extent), y:n(o.y,bottom,top), z:n(o.z,-extent,extent)
   });
@@ -450,18 +451,18 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       return {x:(left+right)/2,z:(front+back)/2};
     }),MAX_BLOCKS,"building brushes");
   }
-  const models=s.models===undefined?undefined:readAssets(s.models,half);
+  const models=s.models===undefined?undefined:readAssets(s.models,half,false,at);
   const palette=s.paint!==undefined?paint(s.paint):undefined;
   const rules=s.rules===undefined?undefined:readRules(s.rules);
-  const effects=sites(s.effects,half,s.effects&&s.effects.length>24?{...s,models,rules,paint:palette}:undefined);
-  if (effects) fitBodies(effects, models);
+  const effects=sites(s.effects,half,s.effects&&s.effects.length>24?{...s,models,rules,paint:palette}:undefined,at);
+  if (effects) fitBodies(effects, models, at);
   for(const {studioFace: face} of effects??[]) if(face){
     const asset=models?.find(a=>a.hash===face.hash);
     if(!asset?.poses[face.copy] || !asset.model.parts.some(p=>p.id===face.part))
       throw Error("Missing Studio paint surface.");
   }
-  const stickers=decals(s.decals);
-  const placed=entities(s.entities),panels=signs(s.signs),volumes=zones(s.zones);
+  const stickers=decals(s.decals,at);
+  const placed=entities(s.entities,at),panels=signs(s.signs,at),volumes=zones(s.zones,at);
   const planting=plants(s.plants,half), strokes=marks(s.marks,half);
   const waters=s.waters===undefined?undefined:ownWaters(s.waters,half);
   // Asset and entity readers accept all world sizes. Keep legacy worlds bounded.
