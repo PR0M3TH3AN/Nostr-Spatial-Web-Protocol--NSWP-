@@ -1,0 +1,21 @@
+/**
+ * Work that a wall's pixel is spared, each by itself, for the trial that holds it against the longer way (trials/forge-pixel-work.mjs).
+ * The picture is the same either way. Nobody switches these while a room is shown: the programs are made with them.
+ */
+export const pixelWork = {
+  /** A finish's numbers are read once for each corner of a wall instead of in every pixel. */ finishRows: false,
+  /** The same for the lamp of the room a wall stands in. */ lampRows: false,
+  /** The four points of a drawn tile around a pixel come in one read, and its smaller size is read only where it shows. */ tileReads: true,
+  /** What a place doesn't use goes out of its walls' programs (light-programs.ts): mirrors, */ mirrorsOut: true,
+  /** a finish's own pictures, */ mapsOut: true,
+  /** planning lines, */ linesOut: true,
+  /** and the dearer kind of close-up detail where the cheaper one is chosen. */ cheapOut: true,
+  /** Which way a wall's pattern runs on the screen is worked out once, for its holes, its grain and its finish, and nothing of it is kept
+   *  while the lamps are worked out. A chip draws fewer pixels at a time the more numbers each of them keeps. */ oneFrame: true,
+  /** Where a room's light was finished ahead of time, nobody asks the map of roofs how far inside a pixel is. */ fieldSkip: true,
+};
+
+/** What a wall's corners bring along with both, at most 18 vectors, and some to spare. */
+const needs = 24;
+/** A Quest or a computer hands about thirty vectors from corners to pixels, some phones fifteen. Those read in every pixel, as before. */
+export function cornersCarry(vectors: number | undefined) { pixelWork.finishRows = pixelWork.lampRows = (vectors ?? 0) >= needs; }

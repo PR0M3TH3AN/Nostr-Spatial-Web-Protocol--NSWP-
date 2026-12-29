@@ -80,7 +80,7 @@ export class CloseRoom {
   /** Nothing left to be worked out for this setup. */
   ready(s: CloseSetup) {
     const fine = this.b.coatings.fine!, probe = this.b.coatings.reflection!;
-    return (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || this.bare || (fine.on && fine.close.uniforms.closeSheets.value)) &&
+    return this.b.coatings.shade.programs.settled && (s.damage === "off" || !!this.damage || !!this.why) && (!(s.grain || s.depth || s.relief) || this.bare || (fine.on && fine.close.uniforms.closeSheets.value)) &&
       (s.mirror !== "full" || (probe.uniforms.roomAuto.value && probe.uniforms.roomMix.value >= 1));
   }
   apply(s: CloseSetup) {
@@ -88,6 +88,7 @@ export class CloseRoom {
     this.b.coatings.fine!.closeUp((this.b.coatings.fine!.kept = s.grain || s.depth || s.relief));
     close.set("micro", +s.grain); close.set("depth", +s.depth); close.set("lean", +s.relief);
     close.uniforms.closeCheap.value = s.cheaper;
+    this.b.coatings.shade.programs.touch();
     if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
       this.lampsOf = rooms.place.mood;
       closeLamps(rooms.place.beside, rooms.place.uniforms, this.b, this.lampsOf === eveningMood.name ? eveningMood : undefined);

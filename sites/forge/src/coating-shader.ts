@@ -6,10 +6,18 @@ import * as T from "three";
 import { slots, textures, type Finishes } from "./environment.js";
 
 import { FineWalls } from "./surface-detail.js";
+import { CloseUp } from "./surface-close.js";
 import { MaterialAtlas } from "./material-atlas.js";
+import { pixelWork } from "./pixel-work.js";
+import { without } from "./light-programs.js";
 
 // The preview is compiled into --fittings only. No world or URL can enable it.
 declare const __roomFittings: boolean;
+
+/** Where the tile's three sizes stand in the table with their neighbours: column and row. */
+const tileRows = [[0, 21], [0, 37], [8, 37]] as const;
+/** Ground mixes finishes within a face. A wall's face has one. */
+const cornerRows = (receiver: string) => pixelWork.finishRows && receiver !== "ground";
 
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
@@ -34,19 +42,37 @@ export class CoatingShader {
         grad=vec3(0.);
       }
     ` : "";
-    return (fine ? "{" : "if(coatOn||fgPack.x>=0.){") + normalBasis + smooth
-      + (fine ? this.fine!.normal : "") + normalResult;
+    const full = normalBasis + smooth + (fine ? this.fine!.normal : "") + normalResult;
+    return (fine ? "{" : "if(coatOn||fgPack.x>=0.){") + (fine && !dressed && this.fine!.oneFrame ? "\n" + without("noMaps",CloseUp.normal,full) : full);
   }
+  /** For the trial that times each kind of saving (pixel-work.ts). */
+  readonly work = pixelWork;
   shade=new Shade();
   readonly maps=new PackedMaps();
-  reflection?:LocalReflection;
+  private mirror?:LocalReflection;
+  get reflection(){return this.mirror;}
+  set reflection(probe:LocalReflection|undefined){
+    this.mirror=probe;
+    if(!probe)return;
+    probe.carried=()=>!this.shade.programs.shown.noMirrors;
+    probe.switched=()=>this.shade.programs.touch();
+  }
+  /** `lines`: whether a wall shows planning lines just now. */
+  constructor(lines=()=>true) {
+    this.shade.unused=()=>({
+      noMirrors:pixelWork.mirrorsOut && !this.shade.rooms.mirrors && !this.mirror?.placed,
+      noMaps:pixelWork.mapsOut && this.maps.uniforms.fgPack.value.x<0,
+      noLines:pixelWork.linesOut && !lines(),
+      cheapClose:pixelWork.cheapOut && !!this.fine?.close.uniforms.closeCheap.value,
+    });
+  }
   atlas = new MaterialAtlas();
   private knobs = slots.map(() => new T.Vector4());
   private freq = slots.map(() => new T.Vector2());
   private pattern = slots.map(() => new T.Vector4());
   private tint = slots.map(() => new T.Vector4());
   private light = slots.map(() => new T.Vector4());
-  private table = new T.DataTexture(new Float32Array(16 * 21 * 4), 16, 21, T.RGBAFormat, T.FloatType);
+  private table = new T.DataTexture(new Float32Array(16 * 45 * 4), 16, 45, T.RGBAFormat, T.FloatType);
   /** The visitor's tile, 16 by 16, and the same at half and at a quarter of the size. */
   private readonly tile = new Uint8Array(256);
   private code?: string;
@@ -92,6 +118,8 @@ export class CoatingShader {
     let level = Float32Array.from(this.tile, (v) => v / 255);
     for (let k = 0, n = 16; k < 3; k++, n >>= 1) {
       level.forEach((v, i) => { now[4 * ((5 + Math.floor(i / n)) * 16 + i % n) + k] = v; });
+      // Once more with its neighbours to the right, below and across, so that one read has all four.
+      level.forEach((v, i) => { const x = i % n, y = Math.floor(i / n), r = (x + 1) % n, d = (y + 1) % n; now.set([v, level[y * n + r]!, level[d * n + x]!, level[d * n + r]!], 4 * ((tileRows[k]![1] + y) * 16 + tileRows[k]![0] + x)); });
       const half = n >> 1, finer = level;
       level = Float32Array.from({ length: half * half }, (_, i) => { const at = 2 * Math.floor(i / half) * n + 2 * (i % half); return (finer[at]! + finer[at + 1]! + finer[at + n]! + finer[at + n + 1]!) / 4; });
     }
@@ -115,6 +143,20 @@ export class CoatingShader {
         }
         #include <opaque_fragment>`);
   }
+  /** After all else is set for a wall's corner: the numbers of the finish that its face has. `slot` finds it by `surfaceKind`, as the pixels do. */
+  rows(shader: T.WebGLProgramParametersWithUniforms, receiver: "building" | "traced", slot: string) {
+    if (!cornerRows(receiver)) return;
+    const at = "#include <project_vertex>";
+    if (!shader.vertexShader.includes(at)) throw Error("A wall's corners can't be given their finish.");
+    shader.vertexShader = "uniform highp sampler2D coatTable;\nflat varying vec4 coatKnobs,coatLight,coatPattern,coatTint;flat varying vec2 coatFreq;\n" + shader.vertexShader.replace(at, `{
+        ${slot}
+        // A door leaf has none of its own.
+        if(mod(surfaceKind,8.)>6.5)coatSlot=0;
+        coatKnobs=texelFetch(coatTable,ivec2(coatSlot,0),0);coatLight=texelFetch(coatTable,ivec2(coatSlot,1),0);
+        coatPattern=texelFetch(coatTable,ivec2(coatSlot,2),0);coatTint=texelFetch(coatTable,ivec2(coatSlot,3),0);coatFreq=texelFetch(coatTable,ivec2(coatSlot,4),0).xy;
+      }
+      ${at}`);
+  }
   bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground") {
     this.shade.bind(shader, undefined, receiver);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
@@ -131,24 +173,27 @@ export class CoatingShader {
       `
      ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
      uniform highp sampler2DArray fgMaps;
-     uniform vec4 fgPack;
-     // Each finish's numbers: knobs, light, pattern, tint, contrast. As uniforms they took 80 of the 224 vectors a headset has
+     ${without("noMaps","const vec4 fgPack=vec4(-1.,1.,0.,0.);","uniform vec4 fgPack;")}     // Each finish's numbers: knobs, light, pattern, tint, contrast. As uniforms they took 80 of the 224 vectors a headset has
      // for a whole fragment program, and the walls of a lit room no longer fitted there.
      // The tile a visitor drew is in the same picture, under them: a wall already uses as many pictures as it may.
      uniform highp sampler2D coatTable;
      float coatTileAt(vec2 uv,int level){
        int last=(16>>level)-1;
        vec2 q=uv*float(last+1)-.5,f=fract(q);
-       ivec2 a=ivec2(floor(q))&last,b=(a+1)&last;
-       vec4 t=vec4(texelFetch(coatTable,ivec2(a.x,5+a.y),0)[level],texelFetch(coatTable,ivec2(b.x,5+a.y),0)[level],texelFetch(coatTable,ivec2(a.x,5+b.y),0)[level],texelFetch(coatTable,ivec2(b.x,5+b.y),0)[level]);
+       ${pixelWork.tileReads ? `ivec2 a=(ivec2(floor(q))&last)+(level==0?ivec2(${tileRows[0]}):level==1?ivec2(${tileRows[1]}):ivec2(${tileRows[2]}));
+       vec4 t=texelFetch(coatTable,a,0);` : `       ivec2 a=ivec2(floor(q))&last,b=(a+1)&last;
+       vec4 t=vec4(texelFetch(coatTable,ivec2(a.x,5+a.y),0)[level],texelFetch(coatTable,ivec2(b.x,5+a.y),0)[level],texelFetch(coatTable,ivec2(a.x,5+b.y),0)[level],texelFetch(coatTable,ivec2(b.x,5+b.y),0)[level]);`}
        return mix(mix(t.x,t.y,f.x),mix(t.z,t.w,f.x),f.y);
      }
      float coatTile(vec2 uv,vec2 dx,vec2 dy){
        float level=clamp(log2(16.*max(max(length(dx),length(dy)),.0001)),0.,2.);
        int low=int(level);
+       ${pixelWork.tileReads ? "if(level<=0.)return coatTileAt(uv,0);" : ""}
        return mix(coatTileAt(uv,low),coatTileAt(uv,min(low+1,2)),level-float(low));
      }
-     vec4 coatRow(int kind,int slotId){return texelFetch(coatTable,ivec2(max(slotId,0),kind),0);}
+     ${cornerRows(receiver) ? `flat varying vec4 coatKnobs,coatLight,coatPattern,coatTint;flat varying vec2 coatFreq;
+     vec4 coatRow(int kind,int slotId){return kind==0?coatKnobs:kind==1?coatLight:kind==2?coatPattern:kind==3?coatTint:vec4(coatFreq,0.,0.);}` :
+     "vec4 coatRow(int kind,int slotId){return texelFetch(coatTable,ivec2(max(slotId,0),kind),0);}"}
      uniform vec3 coatSky;
      uniform sampler2D coatNoise;
      uniform bool coatOn;

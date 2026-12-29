@@ -517,7 +517,7 @@ it("puts the real guard room back exactly after every part, and hides nothing th
 }, 60_000);
 
 it("measures no wall damage that couldn't be made, and doesn't call that room whole", () => {
-  const blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine: { on: true, close: { uniforms: { closeSheets: { value: true } } } } } };
+  const blockout = { coatings: { shade: { contacts: { amount: { value: 1 } }, programs: { settled: true } }, fine: { on: true, close: { uniforms: { closeSheets: { value: true } } } } } };
   const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "" }) as CloseRoom;
   const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
   const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
@@ -538,7 +538,7 @@ it("measures no wall damage that couldn't be made, and doesn't call that room wh
 });
 
 it("measures no fine grain where the walls' pictures couldn't be made, and doesn't call that room whole", () => {
-  const fine = { on: false, state: "coming", close: { uniforms: { closeSheets: { value: false } } } }, blockout = { coatings: { shade: { contacts: { amount: { value: 1 } } }, fine, reflection: {} } };
+  const fine = { on: false, state: "coming", close: { uniforms: { closeSheets: { value: false } } } }, blockout = { coatings: { shade: { contacts: { amount: { value: 1 } }, programs: { settled: true } }, fine, reflection: {} } };
   const room = Object.assign(Object.create(CloseRoom.prototype), { b: blockout, why: "", damage: {} }) as CloseRoom;
   const close = Object.assign(Object.create(CloseStop.prototype), { on: true, setup: { ...closeCheaper }, comes: closeCheaper, room }) as CloseStop;
   const mood = Object.assign(Object.create(AtmosphereStop.prototype), { on: true, setup: { ...eveningCheaper }, comes: eveningCheaper, effects: { settled: true } }) as AtmosphereStop;
