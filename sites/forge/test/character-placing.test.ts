@@ -67,6 +67,8 @@ it("in a headset they look at the head, not at where the screen's camera was lef
   Object.defineProperty(p.f,"inXR",{get:()=>true,configurable:true});
   (p.c as any).kit.head.copy(p.f.group.localToWorld(new T.Vector3(-30,2,10)));
   p.c.chooseCard("mara");
+  // The head is read with each picture, once the drawing part is there.
+  await vi.waitFor(()=>expect(p.c.stats().ready).toBe(true));
   p.c.update(.02);
   p.c.hover(new T.Vector3(-10,0,10));
   expect(p.c.stats().preview!.turn).toBe(270);
