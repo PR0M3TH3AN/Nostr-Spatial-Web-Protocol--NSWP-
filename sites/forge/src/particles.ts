@@ -14,7 +14,7 @@ const turns = (f: FullLayer) => !!(f.tumble || f.spin || f.trail);
 const up = new T.Vector3(0, 1, 0);
 /**
  * Whether this layer looks like the ones the engine always had: a flame, or a soft round dot. Those are drawn by a smaller
- * shader. The one that can draw every look costs a close fire about half as much again.
+ * shader. The one that can draw every look costs a close fire about two thirds more on a laptop chip.
  */
 const plain = (f: FullLayer) => !turns(f) && (f.look === "Flame"
   ? f.ragged === 100 && (["glow", "wide", "tall", "sway", "heart", "heartTint"] as const).every((k) => f[k] === fireLook[k])
