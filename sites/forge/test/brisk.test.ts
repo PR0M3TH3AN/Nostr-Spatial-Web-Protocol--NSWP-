@@ -231,6 +231,7 @@ it("is never trapped, among walls, floors and solid volumes thrown down anywhere
       w.go(0.5, { x: speed * Math.cos(way), z: speed * Math.sin(way), dt, crouch: (t) => crouch && t > from });
       if (Math.abs(w.head.x) > 9 || w.head.z > 13 || w.head.z < -9) w.put(0, 12);
       expect(w.f.feet).toBeGreaterThan(COURSE_GROUND - 0.01);
+      expect(w.f.volumes.clear(w.head.x, w.f.feet, w.head.z, w.body.tall), `yard ${k}, step ${s}`).toBe(true);
     }
     w.go(1.5);
     expect(w.wayOut(), `yard ${k}`).toBeGreaterThan(0.3);
@@ -270,9 +271,12 @@ it("falls when a gate they stand on opens, though they stand still", async () =>
 });
 
 it("leaves a jump alone when something is changed in the middle of it", async () => {
-  const w = await walker(0);
+  // Off a crate, over lower ground.
+  const w = await walker(-6, 0);
+  w.put(-6, -1.2, 0.7);
+  w.go(0.1);
   w.body.jump();
-  w.go(0.2);
+  expect(w.go(0.35, { z: -3.6 }).z).toBeLessThan(-1.9);
   const settles = w.f.settles, s = w.f.blockout.state;
   await w.f.change({ ...s, blocks: [...s.blocks, at("floor", -20, -10, 2, 2, 0, 0.3)] });
   expect(w.f.settles).toBe(settles);

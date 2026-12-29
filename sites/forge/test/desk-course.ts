@@ -14,13 +14,14 @@ export const zone = (kind: Zone["kind"], x: number, z: number, w: number, d: num
 /**
  * A flat yard to try moving about in, for the unit tests and the browser trial: things side by side along x, each met
  * by walking north (-z) from z = 6. At x = 0 nothing; -6 a crate 0.7 m high; -10 one of 1.3 m; -14 one of 1.6 m;
- * 6 a passage 1 m high and 4 m long; 12 a thin wall 0.65 m high, which is no floor by name; 18 a thin wall 3 m high.
+ * 6 a passage 1 m high and 4 m long; 12 a thin wall 0.65 m high, which is no floor by name; 18 a thin wall 3 m high; 24 an
+ * unseen solid volume 1 m high.
  */
-export const course = () => normalize({ ...newRecipe(4), terrain: { heightMm: 0 }, edits: [], studio: layout({ ...studio(), surface: "natural", blocks: [
+export const course = () => normalize({ ...newRecipe(4), terrain: { heightMm: 0 }, edits: [], studio: { zones: [zone("boundary", 24, 0, 4, 2, 0, 1)], ...layout({ ...studio(), surface: "natural", blocks: [
   at("floor", -6, 0, 3, 3, 0, 0.7),
   at("floor", -10, 0, 3, 3, 0, 1.3),
   at("floor", -14, 0, 3, 3, 0, 1.6),
   at("floor", 6, 0, 3, 4, 1, 1.2),
   at("wall", 12, 0, 3, 0.1, 0, 0.65),
   at("wall", 18, 0, 3, 0.1, 0, 3),
-] }) });
+] }) } });

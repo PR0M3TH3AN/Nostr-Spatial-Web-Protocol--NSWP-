@@ -136,7 +136,12 @@ async function visit(mode, browser) {
       check(say + "looks 3.5 times closer with " + name + ", and back", near(closer(p), 3.5, .05) && near(q.fov, wide, .01), [+closer(p).toFixed(2), +closer(q).toFixed(2)]);
     }
   };
+  await ev(() => { window.__said = 0; let was = false; new MutationObserver(() => { const is = document.body.innerText.includes("Ctrl+W would close this tab."); if (is && !was) window.__said++; was = is; }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
   await speeds(""); await leaps(""); await looks("", false);
+  check("crouching on Ctrl tells once what Ctrl+W does", await ev(() => window.__said) === 1, await ev(() => window.__said));
+  await go(0, 30); await keyboard.down("AltLeft");
+  for (const key of ["KeyC", "ControlLeft"]) { await keyboard.down(key); await wait(700); const q = await now(); await keyboard.up(key); await wait(500); check("with Alt held " + key + " crouches as well", near(q.eye - q.feet, .75, .02), +(q.eye - q.feet).toFixed(2)); }
+  await keyboard.up("AltLeft");
   await go(0, 30); await keyboard.down("KeyZ"); await wait(600); await pic("zoomed");
   await ev(() => window.dispatchEvent(new Event("blur"))); await wait(500); check("a window left behind ends the closer look", near((await now()).fov, wide, .01)); await keyboard.up("KeyZ");
   await pic("standing");
@@ -150,6 +155,8 @@ async function visit(mode, browser) {
   c = await climb(-10, false); check("a jump alone doesn't get onto the ledge 1.3 m high", c.up < .1, c);
   c = await climb(-10, true); check("jump and crouch does, and the view never jumps", near(c.up, 1.3, .02) && near(c.eye, 1.6, .02) && c.fastest < 9, c); await ev(() => window.__nswpTest.face(-60, -15)); await wait(300); await pic("on-the-ledge");
   c = await climb(-14, true); check("nothing gets onto 1.6 m", c.up < .1, c);
+  await go(24, 3); await hold(["KeyW"], 1200); check("an unseen solid volume stops them", (await now()).z > 1.1, +(await now()).z.toFixed(2));
+  c = await climb(24, true); check("jump and crouch gets onto its top, not into it", near(c.up, 1, .02), c); await hold(["KeyW"], 1500); await wait(500); { const q = await now(); check("and they walk off it again", q.z < -1.2 && near(q.feet, COURSE_GROUND, .02), [+q.z.toFixed(2), +q.feet.toFixed(2)]); }
   await climb(-10, true); await film(); await hold(["KeyW"], 1400); const off = await filmed(); await wait(500);
   check("off its edge one falls to the ground", near((await now()).feet, COURSE_GROUND, .02) && Math.max(...off.map((p) => p.b.airborne ? 1 : 0)) === 1, +(await now()).feet.toFixed(2));
   await go(6, 3.2); await hold(["KeyW"], 1200); check("standing one doesn't fit under 1 m", (await now()).z > 1.9, +(await now()).z.toFixed(2));
@@ -177,6 +184,8 @@ async function visit(mode, browser) {
   const strokes = () => ev(() => window.__forge.it().strokes);
   check("building on foot is lively too", (await now()).b !== null);
   await film(); await keyboard.press("Space"); await wait(1000); const j = jumpOf(await filmed()); check("one can jump while building", near(j.high, .75, .03), j);
+  { await go(0, 30, 0, -25); const a = await now(); await film(); await keyboard.down("ControlLeft"); await wait(60); await keyboard.down("KeyA"); await wait(150); await keyboard.up("KeyA"); await keyboard.up("ControlLeft"); await wait(300); const l = await filmed(), b = await now();
+    check("a quick Ctrl shortcut on a walking key neither dips the view nor moves them", l.every((q) => q.eye - q.feet > 1.58) && Math.hypot(a.x - b.x, a.z - b.z) < .02, +Math.min(...l.map((q) => q.eye - q.feet)).toFixed(2)); }
   await ev(() => { const f = window.__forge.it(); f.lowering = false; f.useShape(); f.radiusM = 2; f.profile.height = 600; }); await wait(400);
   const had = await strokes(); await film(); await mouse.move(640, 520); await wait(200); await mouse.down(); await wait(700); const pressed = await now(); await mouse.up(); await until(async () => (await strokes()) > had); await settledWorld();
   check("the left button with a tool sculpts, and doesn't look closer", (await strokes()) === had + 1 && near(pressed.fov, wide, .01), [had, await strokes(), pressed.fov]); await pic("sculpted");
@@ -191,6 +200,10 @@ async function visit(mode, browser) {
   await keyboard.down("KeyZ"); await wait(500); const zAbove = await now(); await keyboard.up("KeyZ");
   check("from above the right button and Z don't look closer", near(orbit.fov, mapFov, .01) && near(zAbove.fov, mapFov, .01), [mapFov, orbit.fov, zAbove.fov]); await pic("above");
   await back(); p = await now(); check("and down again they stand on the ground", near(p.eye - p.feet, 1.6, .03) && !p.b?.airborne && near(p.fov, wide, .01), p);
+  await go(6, 3.2); await keyboard.down("KeyC"); await wait(700); await hold(["KeyW"], 2300); await keyboard.up("KeyC");
+  await ev(() => window.__forge.it().toggleView(true)); await until(() => ev(() => window.__forge.it().view.active && !window.__forge.it().transitioning)); await wait(600); await back(); await wait(500); p = await now();
+  { const roofed = p.z < 2 && p.z > -2 && Math.abs(p.x - 6) < 1.5 && p.feet < COURSE_GROUND + .5; check("from the map back under the passage they are low, not stuck in it", near(p.eye - p.feet, roofed ? .75 : 1.6, .03), [+p.x.toFixed(2), +p.z.toFixed(2), +p.feet.toFixed(2), +(p.eye - p.feet).toFixed(2)]);
+    const from = p; await hold(["KeyW"], 3600); await wait(500); p = await now(); check("and they walk out of it", Math.hypot(p.x - from.x, p.z - from.z) > 1.5 && near(p.eye - p.feet, 1.6, .03), [+p.z.toFixed(2), +(p.eye - p.feet).toFixed(2)]); }
   check("no page errors", !errors.length, errors); console.log("     the slowest picture took", Math.round(slowest * 1000), "ms");
   await ctx.close();
 }
