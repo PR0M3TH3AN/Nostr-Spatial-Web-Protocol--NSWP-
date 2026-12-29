@@ -231,6 +231,7 @@ export function buildPanel(f: Forge, host: HTMLElement, outer: HTMLElement, head
     left.append(diagram);
 
     grid(left,flats,"build-two");grid(left,sides,"build-three");
+    middle.append(...named(/^fg-skin-own$/));
     grid(middle,named(/^fg-skin-look-/));
     grid(middle,named(/^fg-room-wall-(window|passage|pair)$/),"build-three");
     grid(middle,named(/^fg-room-wall-existing-/),"build-three");

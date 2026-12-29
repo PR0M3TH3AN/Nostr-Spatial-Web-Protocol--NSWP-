@@ -2,13 +2,41 @@
 
 ## Next
 
+- **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
+  - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock, and from above it stops at the water. Choose something under water and it goes down there.
+  - Two fingers on a touchpad enlarge the world under the pointer, and never the page.
+  - Dragging the view keeps what you took under the pointer.
+  - **Fit**, or the F key, shows what you have chosen. Press it again for the whole map.
+  - A brush goes on getting smaller as you come closer.
+  - In a headset, spread your hands until the world is as large as life.
+- **Move and turn handles point where they move.** The arrows lie along the thing's own axes from every side, and the ring lies flat around it, its far half fainter. An arrow you would look along fades out until you turn the view a little. What you took stays under the pointer.
+- **Pieces with a look of their own, for reading only.** The Forge now opens worlds in which one path, wall, floor or room, or one face of a room, has its own pattern, joints, size and turn. Nothing in the menu makes them yet. An older Forge says that such a world needs a newer one.
+- **Tests that time the graphics start again in BitBrowser.** Drawing order, What costs what, Sun shadows and the smaller-picture test could stop at once with "This browser can't time graphics", though it can. If the times are only missing for a moment, the test now says that instead.
+- **Dev Worlds, with a door to everything we have made.** **My Worlds → Dev Worlds** opens one list of all our worlds, rooms, models, landscapes, games and tests, by hall, with **Find a door**. **Walk through the halls** on top opens the same as a place: a round room with five green halls, and a door for every entry of the list. It works in VR without leaving it.
+  - Every place it leads to in the Forge has **Back to Dev Worlds**, which puts you beside the door you took. **Back to Forge** is still there and opens the world you had open.
+  - That now holds for a large streamed level too, with what you built on it. Before, you came back to an empty map.
+  - The Forge leaves only once it can open exactly this again. If it can't, it stays and says why. What you left waits on this device exactly as it was on screen, until it is open again and kept. **My Worlds** shows **Open what you left again** for each one that never came back, up to five. At five, and for one that can't be opened, **Remove** stands beside it and asks once.
+  - Once it is back, a copy of it stays for up to seven days, out of sight. If something else takes its place on this device, My Worlds offers it again by itself. What is on your screen is kept first, before one that waits is opened over it.
+  - If another tab built on the same landscape meanwhile, both are kept: yours comes back as a copy.
+  - The first test that begins by itself shows what it sends, with the switch. It starts when you close the menu.
+  - A test's page whose map doesn't load still has both ways out.
+  - It stands where Quest tour stood. Links to the tour's places work as before.
+  - New among them, under **Rooms and models**: **Cabin with cut walls**, with a niche, a window bench and shelves drawn on the walls and pulled into shape.
+- **The tests have one place.** My Worlds has no list of performance tests any more. The ones still of use are doors in Dev Worlds, under **Games and tests**, with **Share test results** and any result that couldn't go yet at the foot. With `?tests=all` in the address every test still stands in My Worlds.
+  - **View** shows no test and no test sample outside a test map's own page. **Performance monitor** is there, once: the second switch in World Settings is gone, and so is **Baked ground (test)**.
+  - The sign tool no longer makes a Quest test button. Signs that are one keep working.
+- **A menu you open while a landscape loads stays open.** It closed as soon as the landscape stood.
+- **Recentering a headset never takes you through a door.** You could end up in another world if a door was in between.
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
-- **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
+- **Less work in every furnished room.** Furniture near you is drawn before the walls behind it, so what it hides is no longer painted first. Nothing looks different.
+- **The guard quarters open the way they are meant to look.** In Dev Worlds → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
   - The fine detail comes from a small file now, sooner on a headset. If it doesn't come, the headset makes it itself, and after three tries the menu says "Couldn't be made here" and offers another one. **Fine grain · On** is said only once it is drawn.
   - The evening light on the tiles stays whole as you move your head close to the wall.
+- **"What this room costs" counts against 72 pictures a second in BitBrowser.** That browser doesn't tell a page how fast the headset shows pictures, so the result was judged against 60. It now uses the rate BitBrowser asks the headset for, and sends it with the result. And a jump in the graphics chip's clock reading no longer changes the order of the list.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
   - In a headset the results go to BitPulse in pieces while it runs. It says so before you start, or why nothing can be sent.
+  - It always measures the room as it opens, whatever you have switched in it, so that two runs can be compared. **Time each part** and **Time each effect** do the same. Your own choices come back afterwards, also when you stop.
   - Take the headset off and the part you were at is measured again when you are back. After a crash, **Go on where it stopped** measures only what is missing, in the same headset at the same refresh rate. A start that measured nothing leaves the last list as it was.
 - **A full copy leaves other tabs alone.** Making a full copy of a large landscape could throw away what you had just built there in a second tab. It now stays where it is.
 - **A save that waits stays waiting, whatever another tab does.** With the Forge open in two tabs of a browser whose small storage is full, the idle tab could put an older list of waiting saves back over a newer one, and the newest save was no longer sent by itself. Now only the list that stands there at that moment is moved, and the tabs tell each other of a change. A list that no storage has room for stays on its page until there is room.
@@ -42,7 +70,7 @@
   - While your files don't answer, the world opens as this device or your account has it. A save then stays on this device until it's known that it goes over nothing newer.
 - **Erode works coarser from far away.** Zoomed out it cuts wider channels without fine grain. Go closer and it works finer. For **Raise** and **Dig** the brush menu says how fine they are: **Detail 2 m · Zoom in for finer**. The choice between Auto, Landscape and Detail is gone.
 - **A sculpting brush keeps its size in your hand.** Zoom in and it covers a smaller piece of the world, its height with it; zoom out again and it's the same brush as before. On foot you have a brush of its own, and back at the table the table's. The first one at the table covers as much of a large map as of a small one. Roads, rivers and woods keep their width in meters.
-- **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
+- **"Window light" in Dev Worlds is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
 - **Door frames, stairs and furniture no longer flicker.** Where two surfaces lay in exactly one plane, they flickered through each other as you moved, most of all in a headset. Where two of your buildings stand wall to wall, trim that would lie inside the other's wall is no longer drawn. Every saved room opens as before, with the same openings. In the guard room, the edge of the broken plaster and the evening light on the tiles no longer flicker from three meters away. The door frames in the guard room's bunker, both staircases, their railings and eight pieces of furniture are put right as well.
@@ -55,7 +83,7 @@
 - **A calmer editor.** Choose something and a small toolbar beside the axes switches between **Move**, **Scale** and **Rotate** (M, S and R on the keyboard, and the arrow keys nudge). The buttons that stepped a move, a turn or a size are gone from every menu, in the headset too. Wall, Room, Floor and Path each have one short panel. Exact size, material and drawing aids wait in dropdowns. The tools at the left stand in one column with groups that fold, and **Particles** has its own place there.
 - **Type an exact value.** Every slider has its number beside its name, and you can type into it. In a headset the box marked 123 opens the number keys. The arrows at both ends of the sliders are gone.
 - **World or Studio.** A switch in the top bar says which one you work in. The world's name and whether it is saved stand beside it in small print. They ask for you only when something went wrong.
-- **Walls you can walk right up to.** In Quest tour → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
+- **Walls you can walk right up to.** In Dev Worlds → Guard quarters, **Travel → Close-up detail** gives broken plaster, brick joints and bullet holes real depth.
 - **Type which way your entrance faces.** Under Entities, **Facing** takes a number of degrees, also where you stand on the entrance and can't see its ring.
 - **A room looks the same whichever way you came in.** Which lamps light it now depends on where you stand, not on where you were before.
 - **The measuring grid is for building.** Whoever plays or visits a world no longer sees its thin lines on walls and ground. While you build they are there as before, also in a headset. Exploring your own world, you keep them for as long as its ground is the plain gray it came with. Switchyard keeps them: it is a measured test course.
@@ -64,7 +92,7 @@
 - **The light in rooms can be switched off and on again.** Walls and furniture were drawn wrong once it came back.
 - **Digging a tunnel keeps up with you.** Several cuts one after the other no longer wait for the ground to be worked out again from the start: twelve in a row were done in about a third of a second on our test computer, where it took about five. The very first press on untouched ground still takes a moment.
 - **Rain that knows about roofs.** In a world with rain the ground gets wet and shows rings where drops land. It stays dry under a roof, and from indoors you see the rain through the windows.
-- **Worlds → Quest tour** lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
+- **Worlds → Dev Worlds** (then called Quest tour) lets you visit the pub, cabin, guard quarters, van, people and creatures, then compare materials, daylight, weather, fog and terrain. Next and Previous load one stop at a time. Back to Forge returns to your drawing.
 - **Studio** has compact axis selectors, draggable numbers and sliders. Open Tidekeeper or import a supported painted GLB, select a part, adjust it, paint, undo and download your copy.
 
 - **Forge panels** keep the top bar and tool rail in reach on desktop. Worlds, the plant library and the material workbench fill the space beside them. Choosing a plant returns to the slim brush controls.

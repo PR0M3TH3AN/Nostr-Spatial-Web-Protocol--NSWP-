@@ -14,13 +14,13 @@ export async function departForTour(
     checkAccount();
     if (!root || f.root !== root || f.prefix !== prefix || f.stream !== stream ||
         !f.ready || f.unfinished || f.placing || f.hydrating)
-      throw Error("Finish editing before leaving for the tour.");
-    if (f.team?.active || f.team?.blocked) throw Error("End co-op before leaving for the tour.");
-    if (f.pen.unsaved || f.pen.book?.draft) throw Error("Finish your comment before leaving for the tour.");
-    if (f.bench && !f.bench.safeToRefresh) throw Error("Save your Studio model before leaving for the tour.");
-    if (saving()) throw Error("Finish saving in My Worlds before leaving for the tour.");
+      throw Error("Finish editing before leaving.");
+    if (f.team?.active || f.team?.blocked) throw Error("End co-op before leaving.");
+    if (f.pen.unsaved || f.pen.book?.draft) throw Error("Finish your comment before leaving.");
+    if (f.bench && !f.bench.safeToRefresh) throw Error("Save your Studio model before leaving.");
+    if (saving()) throw Error("Finish saving in My Worlds before leaving.");
     if (stream?.editing && (f.unkept || (read(stream.draftKey(prefix) + "last") ?? "[]") !== JSON.stringify(stream.overlay)))
-      throw Error("Save a full copy of the landscape before leaving for the tour.");
+      throw Error("Save a full copy of the landscape before leaving.");
   }
   check();
   await preserve();
