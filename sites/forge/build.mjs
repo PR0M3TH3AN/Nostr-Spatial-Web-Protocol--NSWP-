@@ -107,7 +107,7 @@ if (!preview && process.argv.includes("--with-runner")) {
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
 const common = {
-  define: { __forgeLayers: JSON.stringify(layers), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
+  define: { __forgeLayers: JSON.stringify(layers), __forgeCast: JSON.stringify(process.argv.includes("--cast")), __actingTry: JSON.stringify(process.argv.includes("--acting")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")) },
   bundle: true,

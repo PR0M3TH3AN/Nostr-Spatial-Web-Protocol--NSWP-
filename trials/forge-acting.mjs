@@ -1,0 +1,148 @@
+// Acting for a character, in a made-up headset: a wave and a hand-over, acted with moved controllers, come out on two bodies.
+// After building with --quest-tour --acting: node trials/forge-acting.mjs <dist> <out>. No server, no login; every host but the page is refused.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { extname, join, resolve, sep } from "node:path";
+import { chromium } from "playwright-core";
+import { ROOT, GRAPHICS, SEALED, fulfill, siteRules } from "./lib.mjs";
+
+const [distArg = join(ROOT, "sites/forge/dist"), outArg = join(ROOT, ".shots/acting")] = process.argv.slice(2);
+const dist = resolve(distArg), out = resolve(outArg), origin = "https://forge.bitblocks.network", headers = siteRules(dist), errors = [], report = { emulated: true };
+mkdirSync(out, { recursive: true });
+setTimeout(() => { console.error("forge-acting: over 4 minutes"); process.exit(2); }, 240000).unref();
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".ogg": "audio/ogg", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+let bad = 0;
+const check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (ok ? "" : "  " + JSON.stringify(got)?.slice(0, 500))); };
+
+const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
+  await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") + "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
+  await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
+  await ctx.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (["blob:", "data:"].includes(url.protocol)) return route.continue();
+    const file = resolve(dist, "." + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""));
+    if (url.origin !== origin || !file.startsWith(dist + sep) || !existsSync(file)) return route.abort();
+    return fulfill(route, { headers: headers(url.pathname), contentType: types[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(60000);
+  page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
+  page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(m.text().slice(0, 300)); });
+  await page.goto(origin + "/?tour=acting", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__acting);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: join(out, "0-desk.png") });
+  await page.evaluate(() => { window.__xr.position.set(0, 1.64, 0); window.__nswpTest.controls.run("vr"); });
+  await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting");
+  await page.waitForTimeout(1500);
+
+  // The hands of whoever wears it: where the palm is, which way the fingers and the thumb go. In the headset's own space, where -z is ahead.
+  await page.evaluate(() => {
+    const mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+    const back = (q) => [-q[0], -q[1], -q[2], q[3]], turn = (q, v) => mul(mul(q, [...v, 0]), back(q)).slice(0, 3);
+    /** The turn whose y goes from the fingers to the wrist, and whose z goes away from the thumb. */
+    const grip = (f, t) => {
+      const y = f.map((v) => -v), z = t.map((v) => -v), x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]];
+      const m = [x, y, z], w = Math.sqrt(Math.max(0, 1 + x[0] + y[1] + z[2])) / 2;
+      if (w > 1e-3) return [(m[1][2] - m[2][1]) / (4 * w), (m[2][0] - m[0][2]) / (4 * w), (m[0][1] - m[1][0]) / (4 * w), w];
+      const i = x[0] >= y[1] && x[0] >= z[2] ? 0 : y[1] >= z[2] ? 1 : 2, j = (i + 1) % 3, k = (i + 2) % 3, s = Math.sqrt(1 + m[i][i] - m[j][j] - m[k][k]), q = [0, 0, 0, 0];
+      q[i] = s / 2; q[j] = (m[i][j] + m[j][i]) / (2 * s); q[k] = (m[i][k] + m[k][i]) / (2 * s); q[3] = (m[j][k] - m[k][j]) / (2 * s);
+      return q;
+    };
+    const offsets = {};
+    window.__hand = (side, at, f, t, closed = 0) => {
+      const c = window.__xr.controllers[side], o = offsets[side], q = mul(grip(f, t), back(o.q)), p = turn(q, o.p);
+      c.quaternion.set(...q); c.position.set(...at.map((v, i) => v - p[i])); c.updateButtonValue("squeeze", closed);
+    };
+    window.__measure = async () => {
+      for (const side of ["left", "right"]) { const c = window.__xr.controllers[side]; c.position.set(side === "left" ? -.2 : .2, 1, -.2); c.quaternion.set(0, 0, 0, 1); }
+      await new Promise((r) => setTimeout(r, 500));
+      const all = window.__nswpTest.xrSpaces();
+      for (const i of [0, 1]) { const [ray, held] = [all[2 * i], all[2 * i + 1]], side = ray.position.x < 0 ? "left" : "right"; offsets[side] = { q: held.quaternion.toArray(), p: held.position.toArray().map((v, k) => v - ray.position.toArray()[k]) }; }
+      return offsets;
+    };
+    const rest = () => window.__hand("left", [-.25, .85, -.05], [0, -1, 0], [0, 0, -1]);
+    const ease = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), unit = (v) => { const n = Math.hypot(...v); return v.map((x) => x / n); };
+    /** The thumb's way, square to the fingers. */
+    const square = (t, f) => { const d = t[0] * f[0] + t[1] * f[1] + t[2] * f[2]; return unit(t.map((v, i) => v - d * f[i])); };
+    window.__moves = {
+      wave(t) {
+        rest();
+        const up = ease(t / .7) * (1 - ease((t - 3.2) / .7)), s = up * Math.sin(2 * Math.PI * 1.6 * (t - .7)) * .32;
+        const f = unit(mix([0, -1, -.01], [Math.sin(s), Math.cos(s), -.3], up));
+        window.__hand("right", mix([.25, .85, -.05], [.38 + s * .25, 1.68, -.28], up), f, square(mix([0, 0, -1], [-1, 0, 0], up), f));
+      },
+      give(t, box) {
+        rest();
+        const reach = ease(t / .9), out = ease((t - 1.3) / .8), home = ease((t - 2.9) / .8);
+        const at = mix(mix(mix([.25, .85, -.05], box, reach), [.12, 1.22, -.5], out), [.25, .85, -.05], home), flat = Math.min(reach * 2, 1) * (1 - home);
+        const f = unit(mix([0, -1, 0], [0, 0, -1], flat));
+        window.__hand("right", at, f, square(mix([0, .01, -1], [-1, 0, 0], flat), f), t > 1 && t < 2.5 ? 1 : 0);
+      },
+    };
+  });
+  report.offsets = await page.evaluate(() => window.__measure());
+  const spots = await page.evaluate(() => ({ hands: window.__nswpTest.xrHands(), things: window.__acting.things() }));
+  report.spots = spots;
+  const box = spots.things[0].at.map((v, i) => v - spots.hands.floor[i]);
+  report.box = box;
+  await page.evaluate(() => window.__moves.wave(1.05));
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: join(out, "1-mirror.png") });
+  const mirror = await page.evaluate(() => window.__acting.palms());
+  check("while nothing is acted they copy: the arm across from the raised one goes up, the other hangs", mirror.every(([right, left]) => left.at[1] > 0.05 && right.at[1] < -0.2 * right.length), mirror);
+
+  for (const [n, name] of [["2", "wave"], ["3", "give"]]) {
+    await page.evaluate((id) => window.__nswpTest.controls.run("fg-act-" + id), name);
+    // The one who acts: from the word "Now" on, moved for each picture the headset draws.
+    const seen = await page.evaluate(async ([name, box]) => {
+      const a = window.__acting, from = a.elapsed();
+      let pictures = 0;
+      while (a.going()) {
+        window.__moves[name](Math.max(0, a.elapsed() - from - 3), box);
+        pictures++;
+        await new Promise((r) => setTimeout(r, 12));
+        if (a.elapsed() - from > 12) return { stuck: true };
+      }
+      return { pictures };
+    }, [name, box]);
+    const take = await page.evaluate(() => window.__acting.take());
+    report[name] = { ...seen, frames: take?.frames.length, held: take?.held, eye: take?.eye };
+    writeFileSync(join(out, name + ".json"), JSON.stringify(take ?? null));
+    check(name + ": four seconds are kept, with both hands in every one", take?.frames.length > 118 && take.frames.every((f) => f.hands[0] && f.hands[1]), report[name]);
+    if (name === "give") check("give: the case is taken with the right hand, and let go", take?.held?.hand === 0 && take.held.from > 0.7 && take.held.from < 1.4 && take.held.to > 2.3 && take.held.to < 2.9, take?.held);
+    else {
+      const up = take.frames.slice(36, 90).map((f) => f.hands[0]);
+      check("wave: the hand is up beside the head, fingers up, thumb toward the head", up.every((h) => h.at[1] > 1.5 && h.fingers[1] > 0.8 && h.thumb[0] > 0.8), up[20]);
+    }
+    // One whole time through as it plays: what the palms do, and a picture from each part of it.
+    await page.waitForFunction(() => window.__acting.at() < 0.2);
+    const rows = await page.evaluate(async () => { const rows = []; let last = -1; for (;;) { const t = window.__acting.at(); if (t < last || rows.length > 2000) return rows; if (t !== last) rows.push({ t, palms: window.__acting.palms(), things: window.__acting.things() }); last = t; await new Promise((r) => requestAnimationFrame(r)); } });
+    const inside = rows.filter((r) => r.t > 0.4 && r.t < 3.9);
+    report[name].shortMm = Math.round(1000 * Math.max(...inside.flatMap((r) => r.palms.map(([right]) => right.short))));
+    // The same way relative to each body's own arm.
+    const apart = Math.max(...inside.map((r) => { const [a, b] = r.palms.map(([right]) => right.at.map((v) => v / right.length)); return Math.hypot(...a.map((v, i) => v - b[i])); }));
+    report[name].apart = Math.round(apart * 1000) / 1000;
+    let fastest = 0;
+    for (let i = 1; i < rows.length; i++) rows[i].palms.forEach(([right], b) => { const p = rows[i - 1].palms[b][0].at; fastest = Math.max(fastest, Math.hypot(...right.at.map((v, k) => v - p[k])) / Math.max(rows[i].t - rows[i - 1].t, 1 / 90)); });
+    report[name].fastest = Math.round(fastest * 10) / 10;
+    check(name + ": both bodies do the same, each in its own arms", apart < 0.12, apart);
+    check(name + ": no hand jumps", fastest < 6, fastest);
+    if (name === "give") {
+      const held = rows.filter((r) => r.t > take.held.from + 0.1 && r.t < take.held.to - 0.1).map((r) => r.things.slice(1));
+      check("give: each body carries a case, up and forward", held.length > 5 && held.every((h) => h.every((x) => x.on)) && held.at(-1).every((x, i) => x.at[2] > held[0][i].at[2] + 0.1), [held[0], held.at(-1)]);
+    }
+    for (const [k, t] of (name === "wave" ? [0.5, 1.2, 1.5, 1.8, 3.6] : [0.6, 1.15, 1.8, 2.4, 3.3]).entries()) {
+      await page.waitForFunction((t) => { const at = window.__acting.at(); return at >= t && at < t + 0.25; }, t, { polling: 16 });
+      await page.screenshot({ path: join(out, `${n}-${name}-${k}.png`) });
+    }
+  }
+  check("no fault on the page", !errors.length, errors);
+} catch (e) { bad++; console.error(String(e).slice(0, 600)); } finally {
+  writeFileSync(join(out, "report.json"), JSON.stringify({ ...report, errors }, null, 1));
+  console.log(JSON.stringify(report));
+  await browser.close();
+}
+console.log(bad ? bad + " wrong" : "all right");
+process.exit(bad ? 1 : 0);

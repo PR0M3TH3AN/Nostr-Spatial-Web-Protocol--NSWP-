@@ -33,6 +33,7 @@ export interface QuestStop {
 
 declare const __questTour: boolean;
 declare const __guardCull: boolean;
+declare const __actingTry: boolean;
 const displays = typeof __questTour !== "undefined" && __questTour;
 
 /** The longest that the guard room, once built, waits for its walls' detail, ms. */
@@ -121,6 +122,9 @@ export const joinedStops: readonly QuestStop[] = displays ? [
     async load(){return (await import("./quest-models.js")).cast();} },
   { id:"tidekeeper", name:"Tidekeeper", detail:"Turn the painted harbor compass", group:"Models",
     async load(){return (await import("./quest-tidekeeper.js")).tidekeeperScene();} },
+  ...(typeof __actingTry !== "undefined" && __actingTry ? [{ id: "acting", name: "Act for a character", detail: "Wave or hand something over, and see two characters do it", group: "Tests" as const,
+    spawn: { id: "main-entrance", kind: "spawn" as const, x: 0, z: 1300, yaw: 0 },
+    async load() { return (await import("./act-stop.js")).actStop(); } }] : []),
   ...collections,
   ...terrainStops,
   campStop,
