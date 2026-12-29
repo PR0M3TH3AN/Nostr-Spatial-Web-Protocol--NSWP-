@@ -960,10 +960,12 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (how === "torn") c.add();
     }, 4000);
   }
+  /** Nothing is being made, but for strokes that wait until somebody steps aside: what is there is saved without them. */
+  const calm = () => f.ready || !!f.waitsAside;
   /** Pressed while the list is read, or a stroke is still made: it goes ahead right after, instead of not at all. */
   async function soon(act: () => unknown) {
     const owner = who, world = active?.world, until = Date.now() + 15_000;
-    if (await whenFree(() => !busy && f.ready, () => owner === who && active?.world === world && Date.now() < until, () => false, 200)) return act();
+    if (await whenFree(() => !busy && calm(), () => owner === who && active?.world === world && Date.now() < until, () => false, 200)) return act();
     c.say("Please wait for My Worlds.");
   }
   /** Worlds changed on two devices: what this browser remembers of them (both.ts). */
@@ -1962,7 +1964,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   /** The edits since the version, into their place in the account. */
   async function sendRecord(world: string) {
     const owner = who!, on = writer.on(owner, world);
-    if (busy || sending || waiting || !f.ready || !on || active?.world !== world) return;
+    if (busy || sending || waiting || !calm() || !on || active?.world !== world) return;
     const sent: { is?: Awaited<ReturnType<Cloud["keepEdits"]>> } = {}, work = alone(owner, async () => {
       const at = await versionHere(world);
       if (!at?.doc.made || await stampOf(at.doc.recipe, at.doc.made) !== on) return;
@@ -2004,13 +2006,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // What this device couldn't keep is on screen alone: nothing opens over that.
     if (f.unwritten || writer.unkept.length || !lasting) return;
     const at = await versionHere(world);
-    if (!at || !lasting || f.unfinished) return;
+    if (!at || !lasting || (f.unfinished && !f.waitsAside)) return;
     const recipe = f.recipe();
     await lookAfter(at.row, at.doc, { recipe, made: lasting.names.table(recipe) });
   }
   /** What is on screen becomes a version on this device, as with a press on Save, and goes on its way. No message, no window, and no menu that closes. */
   async function makeVersion(world: string): Promise<boolean> {
-    const owner = who!, ready = () => !busy && !sending && !waiting && f.ready && !f.hydrating && !f.unfinished && !f.placing && !f.team?.blocked;
+    const owner = who!, ready = () => !busy && !sending && !waiting && calm() && !f.hydrating && (!f.unfinished || !!f.waitsAside) && !f.placing && !f.team?.blocked;
     if (!ready() || (active?.world ?? "") !== world) return false;
     let done!: () => void;
     versioning = new Promise<void>((yes) => (done = yes));

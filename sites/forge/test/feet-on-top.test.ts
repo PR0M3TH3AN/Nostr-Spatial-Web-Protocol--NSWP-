@@ -199,3 +199,148 @@ it("one cut, one way down, however long the device writes", async () => {
   const down = steps.slice(1).map((y, i) => steps[i]! - y);
   expect(down.slice(1).every((d, i) => d >= down[i]! - 1e-6)).toBe(true);
 });
+const far = (id: number): Stroke => ({ ...stroke("add", 300, id), pointsMm: [[-20000, 4000, -20000]] });
+
+it("two strokes drawn while one lands, then both wait: one Undo lets go of one", async () => {
+  await roof(2.7);
+  let go!: () => void;
+  vi.spyOn(device, "write").mockImplementationOnce(() => new Promise((g) => { go = () => g(undefined as never); }));
+  const first = draws([far(1)]);
+  while (!go) await pause(5);
+  // Drawn while the first one is written down.
+  void draws([far(1), far(2)]);
+  void draws([far(1), far(2), stroke("add", 1200, 3)]);
+  go();
+  await tick(10);
+  await f.undo();
+  await first;
+  expect(f.recipe().edits.map((e) => e.id)).toEqual([1, 2]);
+});
+it("a second stroke elsewhere while the first waits: Undo lets go of the second alone", async () => {
+  await roof(2.7);
+  const w = draws([stroke("add", 1200, 1)]);
+  await tick(4);
+  void draws([stroke("add", 1200, 1), far(2)]);
+  await tick(4);
+  void f.undo();
+  await tick(8);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+  expect(f.recipe().edits.map((e) => e.id)).toEqual([1]);
+});
+it("stepped aside and back: Undo lets go of the last alone", async () => {
+  await roof(2.7);
+  const here = at.clone();
+  const w = draws([stroke("add", 1200, 1)]);
+  await tick(4);
+  void draws([stroke("add", 1200, 1), far(2)]);
+  await tick(4);
+  const jobs = (f as unknown as { jobs: { prepare(...a: unknown[]): Promise<unknown> } }).jobs, run = jobs.prepare.bind(jobs);
+  vi.spyOn(jobs, "prepare").mockImplementationOnce(async (...a) => { const made = await run(...a); at.copy(here); f.follow(at, 0.02); return made; });
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await tick(20);
+  void f.undo();
+  await tick(8);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+  expect(f.recipe().edits.map((e) => e.id)).toEqual([1]);
+});
+it("the overview lets it land, and nobody is inside anything on the way back", async () => {
+  await roof(2.7);
+  const w = draws([stroke("add", 1200, 1)]);
+  await tick(4);
+  f.view.active = true;
+  await w;
+  expect(f.recipe().edits).toHaveLength(1);
+});
+
+it("without a floor above them, too: one Undo takes one of the two", async () => {
+  let go!: () => void;
+  vi.spyOn(device, "write").mockImplementationOnce(() => new Promise((g) => { go = () => g(undefined as never); }));
+  const first = draws([far(1)]);
+  while (!go) await pause(5);
+  void draws([far(1), far(2)]);
+  void draws([far(1), far(2), stroke("add", 1200, 3)]);
+  void f.undo();
+  go();
+  await first;
+  expect([f.recipe().edits.map((e) => e.id), f.canRedo]).toEqual([[1, 2], true]);
+});
+/** The drawing a reload would open. */
+const kept = () => { const root = device.getItem(f.prefix + "last"); return (JSON.parse(device.getItem(f.prefix + root)!) as { edits: Stroke[] }).edits.map((e) => e.id); };
+const says = () => { const said: string[] = []; (f as unknown as { kit: { controls: { say(line: string): void } } }).kit.controls.say = (line) => said.push(line); return said; };
+it("what waits is on the device already: a closed tab opens with it, as if it had landed", async () => {
+  await roof(2.7);
+  const w = draws([stroke("add", 1200)]);
+  await tick(6);
+  expect([f.recipe().edits.length, kept()]).toEqual([0, [1]]);
+  const early = device.getItem(f.prefix + "last"), text = device.getItem(f.prefix + early);
+  void draws([stroke("add", 1200), far(2)]);
+  await tick(12);
+  expect(kept()).toEqual([1, 2]);
+  void f.undo();
+  await tick(12);
+  expect(kept()).toEqual([1]);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+  // The very same drawing, to the letter.
+  expect([f.root, device.getItem(f.prefix + f.root)]).toEqual([early, text]);
+});
+it("the last one that waits is let go: the device has the drawing without it again, and Redo has the stroke", async () => {
+  await draws([far(1)]);
+  await roof(2.7);
+  const w = draws([...f.recipe().edits, stroke("add", 1200, 2)]);
+  await tick(6);
+  expect(kept()).toEqual([1, 2]);
+  await f.undo();
+  await w;
+  expect([f.recipe().edits.map((e) => e.id), kept(), device.getItem(f.prefix + "last") === f.root, f.canRedo]).toEqual([[1], [1], true, true]);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await f.redo();
+  expect(f.recipe().edits.map((e) => e.id)).toEqual([1, 2]);
+});
+it("Undo and Redo while they wait: each stroke comes back, in its order", async () => {
+  await roof(2.7);
+  const w = draws([stroke("add", 1200, 1), far(2), far(3)]);
+  await tick(4);
+  void f.undo(); void f.undo();
+  await tick(6);
+  expect(f.canRedo).toBe(true);
+  void f.redo(); void f.redo();
+  expect(f.canRedo).toBe(false);
+  await tick(12);
+  expect(kept()).toEqual([1, 2, 3]);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+  expect(f.recipe().edits.map((e) => e.id)).toEqual([1, 2, 3]);
+});
+it("the rest of the world can be saved while a stroke waits, and the stroke stays on the device after that", async () => {
+  await draws([far(1)]);
+  await roof(2.7);
+  const before = f.root, w = draws([...f.recipe().edits, stroke("add", 1200, 2)]);
+  await tick(6);
+  expect([f.ready, f.waitsAside, f.snapshot().root, f.snapshot().recipe.edits.map((e) => e.id)]).toEqual([false, true, before, [1]]);
+  // A save writes what it saved as the open drawing.
+  await device.write(f.prefix, [[f.prefix + "last", before!]]);
+  await tick(12);
+  expect(kept()).toEqual([1, 2]);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+  expect([f.ready, f.waitsAside, f.recipe().edits.length]).toEqual([true, false, 2]);
+});
+it("it says again what waits and the way out, not only once", async () => {
+  await roof(2.7);
+  const said = says(), now = vi.spyOn(performance, "now");
+  const w = draws([stroke("add", 1200)]);
+  await tick(6);
+  expect(said).toHaveLength(1);
+  const late = performance.now() + 5000;
+  now.mockImplementation(() => late);
+  await tick(12);
+  expect(said.slice(1)).toEqual(["1 change waits until you step aside. Undo lets it go."]);
+  void draws([stroke("add", 1200), far(2)]);
+  await tick(12);
+  expect(said.slice(2)).toEqual(["2 changes wait until you step aside. Undo lets the last one go."]);
+  at.x = 14; at.z = 14; f.follow(at, 0.02);
+  await w;
+});

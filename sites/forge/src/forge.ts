@@ -81,7 +81,7 @@ import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
-import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
+import { newRecipe, LIMITS, normalizeEdits, landscapePitch, landscapeBounds, formatNeeded, recipeText, strokeFrame, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
 import { groundMaterial, Blockout, type Tool } from "./blockout.js";
 import { waterName } from "./water-choice.js";
 import { picturesFor } from "./leaf-pictures.js";
@@ -608,12 +608,15 @@ export class Forge {
   readonly displays:Displays;
   readonly volumes:Volumes;
   prefix = "forge:";
-  get ready() {
-    return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.pending && !this.stroke && this.building === null && !this.switching;
+  get ready() { return !this.pending && this.still; }
+  private get still() {
+    return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.stroke && this.building === null && !this.switching;
   }
+  /** Ready but for strokes that wait until somebody steps aside: what is there can be saved without them. */
+  get waitsAside() { return !!this.aside?.waits && this.still; }
   snapshot() {
     if(this.stream)throw Error("Open Worlds and save a full copy first.");
-    if (!this.ready || !this.root) throw Error("Finish sculpting first.");
+    if (!(this.ready || this.waitsAside) || !this.root) throw Error("Finish sculpting first.");
     return {
       root: this.root,
       recipe: checked(this.recipe()),
@@ -3060,7 +3063,10 @@ export class Forge {
     }
     if (this.building !== null) return;
     if (this.switching || !this.built || this.stroke || !this.requested) return;
-    this.requested-=this.landforms?.stride(this.displayed.history,this.requested)??1;
+    // Drawn, and not there yet: the last one of those goes first, or its group, and the others go on.
+    const history = this.pending ? this.drainHistory : this.displayed.history;
+    this.requested-=this.landforms?.stride(history,this.requested)??1;
+    if (this.aside?.waits) this.clearPreviews();
     await this.schedule(this.displayed.history);
   }
 
@@ -3080,7 +3086,7 @@ export class Forge {
     }
     if (this.building !== null) return;
     if (this.switching || !this.built || this.stroke || this.requested >= this.historyLength) return;
-    this.requested+=this.landforms?.stride(this.displayed.history,this.requested,true)??1;
+    this.requested+=this.landforms?.stride(this.pending ? this.drainHistory : this.displayed.history,this.requested,true)??1;
     await this.schedule(this.displayed.history);
   }
 
@@ -3100,7 +3106,7 @@ export class Forge {
     this.historyLength = history.length;
     this.drainHistory = history;
     this.commitQueued = commit;
-    this.pending = this.drain().finally(() => {
+    this.pending = this.drain().finally(() => this.noneWaits()).finally(() => {
       this.pending = null;
       this.commitQueued = false;
       this.baseCache = undefined;
@@ -3136,12 +3142,10 @@ export class Forge {
       let from = Math.min(this.strokes, cursor);
       while (from && this.recipe().edits[from-1] !== r.edits[from-1]) from--;
       if (!(await this.replace(r, history, [], kind, true, () => true, false, from))) {
-        const why = this.heldBack;
-        this.heldBack = undefined;
-        if (!why) return;
-        if (why === "again") this.commitQueued ||= commit;
-        // Another press while it waited: a stroke that isn't there yet is let go, whole.
-        else if (commit) this.requested = Math.min(this.requested, this.strokes), this.historyLength = this.displayed.history.length, this.drainHistory = this.displayed.history, this.clearPreviews();
+        if (!this.heldBack) return;
+        // They stood in its way, or pressed something meanwhile: what is wanted now is read anew.
+        this.heldBack = false;
+        this.commitQueued ||= commit;
         continue;
       }
       // A committed swap clears every preview. Show the stroke still being
@@ -3151,6 +3155,9 @@ export class Forge {
       if (this.previews.size && !this.lost) this.liftPreviewed();
       else this.preview({ ...st.s, pointsMm: st.s.pointsMm.slice() });
     }
+    // Let go before they were ever there: Redo has them.
+    const { recipe, history } = this.displayed;
+    if (this.drainHistory !== history && recipe.edits.every((s, i) => s === this.drainHistory[i])) this.displayed = { ...this.displayed, history: this.drainHistory };
   }
 
   get canUndo(): boolean {
@@ -3168,6 +3175,7 @@ export class Forge {
     if (this.bench?.active) return !!this.bench.draft.future.length;
     if(this.pen.enabled) return !!this.pen.book?.canRedo;
     if (this.team?.active) return false;
+    if (this.aside?.waits) return this.requested < this.historyLength;
     return this.cursor < this.changes.length || this.strokes < this.displayed.history.length;
   }
   get strokes(): number {
@@ -3225,8 +3233,7 @@ export class Forge {
     // Before any work, and before the grid is read that this work belongs to.
     if (kind !== "load" && !this.roomOn(r, previous)) {
       if (strokeFrom === undefined) return this.refuse(NO_ROOM + " Step aside and try again."), false;
-      if (!(await this.stepsAside(r, previous, kind))) return false;
-      this.heldBack = "again";
+      await this.stepsAside(r, previous, kind);
       return false;
     }
     if (strokeFrom !== undefined) {
@@ -3351,7 +3358,7 @@ export class Forge {
       // Where they stand now, after all that waiting. From here on it is one picture.
       if (kind !== "load" && !this.roomOn(r, previous)) {
         this.dropFinished();
-        if (strokeFrom !== undefined) this.heldBack = "again";
+        if (strokeFrom !== undefined) this.heldBack = true;
         else this.refuse(NO_ROOM + " Step aside and try again.");
         return false;
       }
@@ -3790,19 +3797,61 @@ export class Forge {
     // Something is in their way already, and it isn't the ground's doing.
     return !this.blockout.bodyClear(h.x, from, h.z, h.y) || JSON.stringify(r.studio?.blocks ?? []) !== JSON.stringify(before.studio?.blocks ?? []);
   }
-  /** Why `replace` let go of a stroke, an Undo or a Redo that is to go on: they are in its way again, or pressed something else. */
-  private heldBack?: "again" | "pressed";
-  /** Waits until there is room for them. False: they pressed something else meanwhile, and this one is no longer wanted. */
-  private async stepsAside(r: Recipe, previous: Recipe, kind: Change): Promise<boolean> {
-    const wanted = this.requested;
-    this.kit.controls.say(NO_ROOM + (kind === "commit" ? " Step aside and your stroke lands. Undo lets it go." : " Step aside and it goes on."));
+  /** `replace` let go of a stroke, an Undo or a Redo that is to be tried again: they stood in its way. */
+  private heldBack = false;
+  /** What waits until they step aside: whether it does just now, what was said of it and when, and the drawing with it that the device has. */
+  private aside?: { waits: boolean; said: string; at: number; of?: Recipe; root?: string; for?: string };
+  /** Until there is room for them, or they want something else. Meanwhile the device has the drawing with it, so that a closed tab brings it back. */
+  private async stepsAside(r: Recipe, previous: Recipe, kind: Change): Promise<void> {
+    const wanted = this.requested, history = this.drainHistory, aside = this.aside ??= { waits: true, said: "", at: 0 };
+    aside.waits = true;
     this.note();
-    while (!this.roomOn(r, previous)) {
-      await new Promise((go) => setTimeout(go, 100));
-      if (this.recipe() !== previous) return false;
-      if (this.requested < wanted || (kind !== "commit" && this.requested !== wanted)) { this.heldBack = "pressed"; return false; }
+    this.kit.controls.add();
+    try {
+      do {
+        const n = wanted - this.strokes, now = performance.now(), more = n > 0 && !!aside.said, line = more ? (n === 1 ? "1 change waits" : n + " changes wait") + " until you step aside. Undo lets " + (n === 1 ? "it" : "the last one") + " go."
+          : NO_ROOM + (kind === "commit" ? " Step aside and your stroke lands. Undo lets it go." : " Step aside and it goes on.");
+        // At once, again when that has gone by, and now and then for as long as it lasts.
+        if (!aside.said || now - aside.at > (aside.said.startsWith(NO_ROOM) ? 4000 : 20_000) || (more && !aside.said.startsWith(NO_ROOM) && aside.said !== line)) aside.said = line, aside.at = now, this.kit.controls.say(line);
+        await this.keepAlso(r, aside);
+        await new Promise((go) => setTimeout(go, 100));
+      } while (this.recipe() === previous && this.requested === wanted && this.drainHistory === history && !this.roomOn(r, previous));
+      this.heldBack = this.recipe() === previous;
+    } finally { aside.waits = false; }
+  }
+  /** Written down as the open drawing before it lands. A save of what is there writes its own over it: then once more. */
+  private async keepAlso(r: Recipe, aside: NonNullable<Forge["aside"]>) {
+    try {
+      if (this.stream) {
+        if (!this.stream.editing) return;
+        const key = this.stream.draftKey(this.prefix), overlay = JSON.stringify(r.edits.filter((s) => s.id >= this.stream!.nextId));
+        if (aside.root !== overlay) await device.write(key, [[key + "last", overlay]]), aside.root = overlay;
+        return;
+      }
+      const from = this.goesOnFrom?.(), goes = (from?.world ?? "") + (from?.root ?? "");
+      if (aside.of === r && aside.for === goes && device.getItem(this.prefix + "last") === aside.root) return;
+      // As it will be once it is there: a stroke can widen the world, or need a newer form.
+      const boundsMm = landscapeBounds(r.boundsMm, r.edits, !!r.terrain.map), format = formatNeeded(r.studio, r.edits, r.terrain, boundsMm[3]), { format: _, ...rest } = r;
+      const text = recipeText({ ...rest, boundsMm, ...(format ? { format } : {}) }), root = await sha256Hex(text);
+      await writeDrawing(device, this.prefix, root, text, this.begun, from);
+      Object.assign(aside, { of: r, root, for: goes });
+    } catch {
+      if (!this.unwritten) this.notWritten();
+      this.unwritten = true;
     }
-    return true;
+  }
+  /** Nothing waits any more. Where the last of it was let go, the device has the drawing as it is again. */
+  private async noneWaits() {
+    const aside = this.aside, stream = this.stream;
+    this.aside = undefined;
+    if (!aside?.root) return;
+    try {
+      if (stream) {
+        const key = stream.draftKey(this.prefix), overlay = JSON.stringify(stream.overlay);
+        if (stream.editing && overlay !== aside.root) await device.write(key, [[key + "last", overlay]]);
+      } else if (this.root && this.root !== aside.root && device.getItem(this.prefix + "last") === aside.root)
+        await writeDrawing(device, this.prefix, this.root, recipeText(this.recipe()), this.begun, this.goesOnFrom?.());
+    } catch { this.notWritten(); }
   }
 
   /** Out of rock at their eye, onto the first place above with room to stand. */
