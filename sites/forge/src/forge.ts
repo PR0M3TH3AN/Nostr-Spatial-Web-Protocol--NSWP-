@@ -173,7 +173,7 @@ const EYE_CLEAR = 0.3;
 /** The same in the livelier way of moving, where a crouch or a fall takes the eye down past a bulge: this near is in it. */
 const EYE_CLOSE = 0.1;
 /** Up out of rock by more than this (m) is no way for somebody who only jumped at a cliff. */
-const OUT_MOST = 1.5;
+const OUT_MOST = 0.6;
 /** How far above the ground under it a sign hangs (m), and where each stands (the recipe's frame, m: x, z). */
 const SIGN_LIFT = 1.7;
 export const WELCOME_AT: [number, number] = [-1.6, -3];
@@ -1390,7 +1390,7 @@ export class Forge {
       this.stood.set(x, z);
       const base = this.walkingTarget ?? this.groundOffset;
       if (this.blockout.stairHeight(this.lastFoot && { x: this.lastFoot.x, z: this.lastFoot.y }, base, x, z) !== undefined) return 0;
-      const y = this.footing(r, x, z, base + 1.6, base + SLAB_STEP);
+      const y = this.footing(r, x, z, base + 1.6, base + SLAB_STEP) ?? this.footing(r, x, z, base + AIR_SLOPE, base + AIR_SLOPE);
       this.perched = y !== null && y < base - .02 && this.ground.holds!(base - this.groundOffset - .05);
       if (y === null || this.perched) return 0;
       if (y < base - .5) return y - this.groundOffset;
@@ -1416,9 +1416,9 @@ export class Forge {
     },
   };
   /** Room for a body with its feet at `y` and its eye `tall` over them, for somebody stepping there `from` beside it. */
-  private roomFor(x: number, y: number, z: number, tall: number, from: THREE.Vector3 | null | undefined = this.lastHead) {
+  private roomFor(x: number, y: number, z: number, tall: number, from: THREE.Vector3 | null | undefined = this.lastHead, air = EYE_CLEAR) {
     return this.clearOfTrees(x, y, z, tall, from) && this.fx.clear(x, y, z, tall) && this.displays.clear(x, y, z, tall) &&
-      this.volumes.clear(x, y, z, tall) && this.blockout.bodyClear(x, y, z, tall, from) && this.eyeClear(this.recipe(), x, y + tall, z);
+      this.volumes.clear(x, y, z, tall) && this.blockout.bodyClear(x, y, z, tall, from) && this.eyeClear(this.recipe(), x, y + tall, z, air);
   }
   /** Down from the top of a wall, where the usual way of moving has no floor: onto the nearest free place beside it. */
   private stepDown(r: Recipe, h: THREE.Vector3) {
@@ -4005,20 +4005,23 @@ export class Forge {
     if (performance.now() < this.backUntil) return false;
     const air = this.lively!.airborne, at = air ? this.feet : this.walkingTarget ?? this.groundOffset, tall = this.tall;
     const from = air ? at : this.blockout.stairHeight(this.lastHead, at, x, z) ?? at;
-    const floor = this.footing(r, x, z, from + (air ? AIR_SLOPE : STEP_UP), from + (air ? AIR_STEP : SLAB_STEP));
+    // Under a roof of rock lower than a step they can climb, the ground is looked for from lower down.
+    const floor = (air ? null : this.footing(r, x, z, from + STEP_UP, from + SLAB_STEP)) ?? this.footing(r, x, z, from + AIR_SLOPE, from + (air ? AIR_STEP : AIR_SLOPE));
     if (floor === null) return false;
-    const free = (y: number) => this.roomFor(x, y, z, tall);
+    // Crouched down beside a bulge the eye may be nearer to it than a step would take them: away from there is always open.
+    const h = this.kit.head, near = this.eyeClear(r, h.x, this.feet + tall, h.z) ? EYE_CLEAR : EYE_CLOSE;
+    const free = (y: number) => this.roomFor(x, y, z, tall, this.lastHead, near);
     // In the air, stepping off an edge, or along the top of a wall, their feet stay as high as they are.
-    if (air || floor < from - .5) return free(Math.max(floor, from)) && this.fallClear(r, x, z, floor + tall, from + tall);
+    if (air || floor < from - .5) return free(Math.max(floor, from)) && this.fallClear(r, x, z, floor + tall, from + tall, near);
     // The view eases to the new height: the eye needs air on the way there as well.
-    const eased = (y: number) => this.fallClear(r, x, z, Math.min(y, this.groundOffset) + tall, Math.max(y, this.groundOffset) + tall);
+    const eased = (y: number) => this.fallClear(r, x, z, Math.min(y, this.groundOffset) + tall, Math.max(y, this.groundOffset) + tall, near);
     return free(floor) && eased(floor) || floor < from - .02 && free(from) && eased(from);
   }
 
   /** No rock at the eye all the way down there: a cliff that comes out below would have them inside it as they fall. */
-  private fallClear(r: Recipe, x: number, z: number, low: number, high: number) {
-    for (let y = high; y > low; y -= FALL_LOOK) if (!this.eyeClear(r, x, y, z)) return false;
-    return this.eyeClear(r, x, low, z);
+  private fallClear(r: Recipe, x: number, z: number, low: number, high: number, air: number) {
+    for (let y = high; y > low; y -= FALL_LOOK) if (!this.eyeClear(r, x, y, z, air)) return false;
+    return this.eyeClear(r, x, low, z, air);
   }
 
   private clearOfTrees(x: number, y: number, z: number, height: number, from?: THREE.Vector3 | null) {
@@ -4200,8 +4203,10 @@ export class Forge {
   /** Whether anything was built in this visit. */
   get worked() { return this.changes.length > 0 || this.strokes > this.openedWith; }
   /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
+  /** How tall they stood as they went up to the map: crouched in a passage, they fit there again. */
+  private leftTall = Infinity;
   private arriveBy(h: THREE.Vector3, explore: boolean) {
-    const r = this.recipe(), high = r.boundsMm[4] / 1000, head = this.lastHead?.y ?? 1.6;
+    const r = this.recipe(), high = r.boundsMm[4] / 1000, head = Math.min(this.lastHead?.y ?? 1.6, this.leftTall);
     const last = explore ? lastBuilt(r, this.changes.slice(0, this.cursor), this.openedWith) : undefined;
     const built = last && last.mark !== this.lookedAt ? last : undefined;
     const look = (x: number, z: number) => {
@@ -4271,6 +4276,7 @@ export class Forge {
       level = y;
     }
     this.switching = true;
+    if (!this.view.active) this.leftTall = this.lively?.tall ?? Infinity;
     this.note();
     this.settle = null;
     this.walkingTarget = null;

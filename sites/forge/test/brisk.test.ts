@@ -291,9 +291,13 @@ it("comes back from the map crouched where there is no room to stand", async () 
   const w = await walker(6, 2.6);
   w.go(0.5, { crouch: true });
   expect(w.go(1.9, { z: -1.2, crouch: true }).z).toBeLessThan(1.6);
-  // The map gives them back the place they left.
+  // The map gives them back the place they left, though the page had them stand up as it faded.
+  w.f.camera = new THREE.PerspectiveCamera();
+  w.f.toggleView(true);
+  w.f.lastHead!.y = 1.6;
   expect((w.f as unknown as { arriveBy(h: THREE.Vector3, explore: boolean): object }).arriveBy(w.f.lastHead!, false)).toMatchObject({ x: w.f.lastHead!.x, y: COURSE_GROUND, z: w.f.lastHead!.z, moved: false });
-  w.kit.plantBody();
+  w.f.toggleView(false);
+  expect(w.f.view.active).toBe(false);
   w.now.on = false;
   w.body.plant();
   w.now.on = true;
@@ -361,4 +365,33 @@ it("jumps at an overhanging cliff without ever being put on top of it", async ()
   w.head.z = -17;
   w.f.follow(w.head, 1 / 60);
   expect(w.f.respawns).toBe(1);
+}, 60_000);
+
+it("goes away from a bulge it crouched down beside", async () => {
+  const w = await walker(0, 4, true, checked(woodland() as never));
+  w.put(-7.8, -13.66);
+  w.go(0.6, { crouch: true });
+  expect(w.f.eyeClear(w.f.recipe(), w.head.x, w.f.feet + 0.75, w.head.z)).toBe(false);
+  expect(w.f.respawns).toBe(0);
+  expect(w.go(1, { x: -1.2, crouch: true }).x).toBeLessThan(-8.4);
+}, 30_000);
+
+it("gets out again from under the cliff, wherever the leaps took them", async () => {
+  const w = await walker(0, 4, true, checked(woodland() as never));
+  for (const x of [0, -7, 5]) {
+    w.put(x, x ? -11 : 4, x ? w.f.groundBelow(w.f.recipe(), x, -11, 23)! - COURSE_GROUND : 0);
+    for (let i = 0; i < 6; i++) {
+      w.body.jump();
+      w.go(0.95, { z: -6.5, crouch: (t) => t > 0.06 && t < 0.62 });
+    }
+    w.go(1);
+    const from = w.head.clone();
+    let far = 0;
+    for (let i = 0; i < 8 && far < 1; i++) {
+      w.go(1.2, { x: 1.2 * Math.cos((i * Math.PI) / 4), z: 1.2 * Math.sin((i * Math.PI) / 4), crouch: true });
+      far = Math.max(far, Math.hypot(w.head.x - from.x, w.head.z - from.z));
+    }
+    expect(far, `from ${from.x} ${from.z}`).toBeGreaterThan(0.5);
+    expect(w.f.respawns).toBe(0);
+  }
 }, 60_000);
