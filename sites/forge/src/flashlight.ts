@@ -125,12 +125,12 @@ export class Flashlight {
    * `main`: the visitor's own picture. `reach`: how far another's light goes before it meets a wall. `stands`: where this visitor's own is.
    * Without them, everywhere, and at its lens.
    */
-  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Vector3) => T.Vector3) {
+  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Matrix4, byEye: boolean) => Pick<HeldLamp, "at" | "way">) {
     // Where the hands are by now.
     held?.update();
     const lamps = allowed && held ? held.lamps : [], carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
     this.renderer = renderer; this.lamps = lamps;
-    const mine = carried && { on: carried.on, way: carried.way, at: main && carried.on && stands?.(carried, across.setFromMatrixPosition(camera.matrixWorld)) || carried.at };
+    const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || { at: carried.at, way: carried.way }) };
     if (lamps.length && main) this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : theirs.length ? "all" : "own");
     else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
     const shining = theirs.filter(l => l.on), kind: Kind | undefined = shining.length && this.programs.has("all") ? "all" : mine?.on && this.programs.has("own") ? "own" : undefined;
@@ -223,6 +223,51 @@ export function beforeWall(b: Pick<Around, "obstructed">, model: T.Object3D) {
   };
 }
 
+type Height = (x: number, z: number) => number;
+/** Meters. `side`, `down`: where the light starts, from the eye. As far as `far` it looks for what is looked at. `room`: how much it keeps to a wall. */
+const SEEN = { side: .28, down: .21, near: .8, far: torch.far, room: .12 };
+/**
+ * Where this visitor's own light stands and points. In a headset that is the lamp in the hand, and the hand moves it about. At a desk and on
+ * a phone the thing is held still before the eye, and its lens is no good place: with the sights up it is on the line of sight, where a light
+ * hides every shadow behind what throws it, and before a table or a shelf it is inside of it. So the light starts 35 cm to the lower right of
+ * the eye, nearer where there is no room, and its middle meets what is looked at.
+ */
+export function besideEye(b: Pick<Around, "obstructed"> & { soil?: Height; terrain?: Height; amongBlocks?(at: T.Vector3): boolean }, model: T.Object3D) {
+  const before = beforeWall(b, model), eye = new T.Vector3(), ahead = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3(), start = new T.Vector3(), out = { at: new T.Vector3(), way: new T.Vector3() };
+  const from = new T.Vector3(), to = new T.Vector3(), mid = new T.Vector3(), end = new T.Vector3();
+  let seen = 0, was = 0, inside = false;
+  const buried = (p: T.Vector3) => p.y < ((b.soil ?? b.terrain)?.(p.x * 1000, p.z * 1000) ?? -Infinity) / 1000;
+  // The ground is in the way of who stands out on it. A room may be dug into a hill, and the ground's height knows nothing of that.
+  const blocked = (c: T.Vector3) => { model.worldToLocal(from.copy(eye)); model.worldToLocal(to.copy(c)); return b.obstructed(from, to) || (!inside && buried(to)); };
+  /** How much of the way from the eye to there is free. */
+  const free = (c: T.Vector3, looks: number) => {
+    if (!blocked(c)) return 1;
+    let clear = 0, wall = 1;
+    for (let i = 0; i < looks; i++) { const half = (clear + wall) / 2; if (blocked(mid.lerpVectors(eye, c, half))) wall = half; else clear = half; }
+    return clear;
+  };
+  return (lamp: Pick<HeldLamp, "at" | "way">, view: T.Matrix4, byEye: boolean): Pick<HeldLamp, "at" | "way"> => {
+    eye.setFromMatrixPosition(view);
+    if (!byEye) { seen = 0; return { at: before(lamp, eye), way: lamp.way }; }
+    model.worldToLocal(from.copy(eye));
+    inside = !!b.amongBlocks?.(from) || buried(from);
+    view.extractBasis(right, up, ahead); right.normalize(); up.normalize(); ahead.normalize().negate();
+    const { at, way } = out;
+    start.copy(right).multiplyScalar(SEEN.side).addScaledVector(up, -SEEN.down);
+    const far = start.length(), room = far + SEEN.room;
+    start.divideScalar(far);
+    at.copy(eye).addScaledVector(start, Math.max(0, room * free(end.copy(eye).addScaledVector(start, room), 6) - SEEN.room));
+    // The middle meets the crosshair on what is looked at. It gets there a little after the eye, not in one jump.
+    const now = performance.now(), whole = Math.max(SEEN.near, SEEN.far * free(end.copy(eye).addScaledVector(ahead, SEEN.far), 9));
+    seen = seen && now - was < 500 ? seen * Math.exp(Math.log(whole / seen) * (1 - Math.exp((was - now) / 90))) : whole;
+    was = now;
+    way.copy(eye).addScaledVector(ahead, seen).sub(at).normalize();
+    // Turned aside, as while it is reloaded, the light goes along with the thing for a part of the way.
+    way.lerp(lamp.way, .5 * (1 - T.MathUtils.smoothstep(ahead.dot(lamp.way), .82, .96))).normalize();
+    return out;
+  };
+}
+
 /** Where this visitor's own light meets a wall, as a thing that glows there: for water that shows the room (wet-floor.ts). Asked by who draws it. */
 export const torchSpot: { find?: () => Glow | undefined } = {};
 export function spotAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
@@ -235,7 +280,7 @@ export function spotAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
     if (!b.obstructed(from, to.copy(from).addScaledVector(way, wall))) return undefined;
     for (let i = 0; i < 9; i++) { const half = (free + wall) / 2; if (b.obstructed(from, to.copy(from).addScaledVector(way, half))) wall = half; else free = half; }
     to.copy(from).addScaledVector(way, wall);
-    glow.thick = Math.max(.02, wall * Math.tan(torch.half) * .55); glow.strength = at.w * .14 / (wall * wall + 1.2);
+    glow.thick = Math.max(.02, wall * Math.tan(torch.half) * .34); glow.strength = at.w * .14 / (wall * wall + 1.2);
     return glow;
   };
 }

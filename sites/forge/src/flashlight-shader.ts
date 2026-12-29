@@ -7,12 +7,13 @@ import "./shadow-edge.js";
 import { onComputer } from "./computer.js";
 
 /** Metres and radians. `half`: the cone's half angle. `margin`: how much wider its depth picture is than the light. */
-export const torch = { half: Math.PI / 8, margin: 1.07, near: .1, far: 20, /** The light begins this far ahead of the lens, so that what it is mounted on stays out of it. */ starts: [.2, .34] as const, tile: { computer: 1024, headset: 512 } };
+export const torch = { half: 34 * Math.PI / 180, margin: 1.07, near: .1, far: 20, /** The light begins this far ahead of the lens, so that what it is mounted on stays out of it. */ starts: [.2, .34] as const, tile: { computer: 1024, headset: 512 } };
 /** What `decay` says: with the shadows of the tile, or without any. */
 export const OWN = -1, OTHERS = -2;
 const fine = onComputer(), wide = Math.tan(torch.half), f = (n: number) => n.toFixed(6);
-/** A shadow's edge: how many points of the tile lie between two looks, and how far off its surface a point is held, in points. */
-const taps = fine ? { step: 2.3, off: 3 } : { step: 1.9, off: 1.8 };
+/** A shadow's edge: how many points of the tile lie between two looks, and how far the farthest of them reaches, in points: at a slant a
+ *  point has to be held that far off its surface, or the surface throws ripples on itself. */
+const taps = fine ? { step: 2.3, off: 3.8 } : { step: 1.9, off: 1.9 };
 /** Right before the lens it would burn out everything: a lens isn't a point. Square metres. */
 const near2 = "1.2";
 const looks = (map: string) => fine
@@ -27,11 +28,12 @@ float fgSunShare(sampler2DShadow map){ivec2 size=textureSize(map,0);return float
 `;
 
 const shape = `
-// A bright middle, a wide even light round it, a faint ring as a real reflector throws, a soft edge. Warmer towards the edge.
+// A bright middle of some 30 degrees that falls off without an edge, a weak spill round it that runs out to nothing, and a hint of the ring
+// a real reflector throws between them. Warmer towards the edge.
 vec3 fgTorchShape(float r){
-  float ring=(r-.76)*18.;
-  float light=(.27+.07*exp(-ring*ring))*(1.-smoothstep(.82,1.,r))+.88*exp(-8.*r*r);
-  return light*mix(vec3(.93,.97,1.),vec3(1.,.95,.86),smoothstep(.45,1.,r));
+  float ring=(r-.46)*13.,out2=max(0.,1.-r*r);
+  float light=(.17+.02*exp(-ring*ring))*out2*out2+.92*exp(-9.4*r*r)*min(1.,out2*4.);
+  return light*mix(vec3(.93,.97,1.),vec3(1.,.95,.86),smoothstep(.3,.9,r));
 }
 // By the square of the distance, and none is left at the end of its reach. Another's may end sooner, at a wall.
 float fgTorchLeft(float far2,float reach){float t=far2*${f(1 / torch.far ** 2)};t=max(0.,1.-t*t);return t*t*(1.-smoothstep(.72,1.,far2/(reach*reach)));}
@@ -54,9 +56,9 @@ float fgTorchSeen(vec3 p,vec3 way,vec3 face){
   fgTorchAxes(way,side,top);
   ivec2 size=textureSize(${map},0);
   float z=dot(p,way),points=float(size.x-size.y);
-  // Off the surface by what the looks reach along a slope: less where it is lit from straight ahead.
-  float slope=1.-clamp(dot(face,-normalize(p)),0.,1.);
-  p+=face*(.002+(${f(taps.off)}*(.35+.65*slope))*2.*z*${f(wide * torch.margin)}/points);
+  // Off the surface by what the looks reach along a slope: next to nothing where it is lit from straight ahead.
+  float straight=dot(face,normalize(p)),slope=sqrt(max(0.,1.-straight*straight));
+  p+=face*(.002+${f(taps.off)}*min(1.,slope+.15)*2.*z*${f(wide * torch.margin)}/points);
   z=dot(p,way);
   vec3 at=fgTorchPlace(p,way,side,top,z);
   vec2 q=at.xy,r=${f(taps.step)}/vec2(size);
@@ -89,6 +91,8 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
     if(z<.03)continue;
     float seen=shaded?texture(${map},fgTorchPlace(p,way,side,top,z)):1.;
     // The part of 1/d² that the spacing doesn't have, less of it within a hand of the lens: a beam that is brightest there draws the eye away from what it lights.
+    // This visitor's own, which on a computer starts beside the eye: seen from about where the lens is held.
+    if(shaded)seen*=${fine ? "smoothstep(.45,1.3,z)" : "1."};
     sum+=fgTorchShape(sqrt(max(0.,far2-z*z))/(z*${f(wide)}))*(seen*fgTorchLeft(far2,reach)*far2/(far2+.06));
   }
   return color*sum*(part/off*thick);
@@ -191,11 +195,8 @@ export function torchLoop(chunk: string) {
   return chunk.slice(0, from) + `
 		#ifdef FG_TORCH
 		if ( spotLight.decay < 0.0 ) {
-			#ifdef FLAT_SHADED
+			// The face that is really there: a smooth thing's normals are bent, and so are a leaf's.
 			vec3 torchFace = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
-			#else
-			vec3 torchFace = normalize( vNormal );
-			#endif
 			if ( dot( torchFace, vViewPosition ) < 0.0 ) torchFace = - torchFace;
 			#ifndef FG_TORCH_AHEAD
 			#define FG_TORCH_AHEAD 0.

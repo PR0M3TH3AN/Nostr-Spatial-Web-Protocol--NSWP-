@@ -88,6 +88,8 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
   let bodies: { mesh: THREE.Mesh; turned: boolean; depth: THREE.Material | null }[] = [];
   const depths: [THREE.Mesh, THREE.Material | undefined][] = [];
   const sides: THREE.Material[] = [];
+  /** Of what throws a shadow anyway. Which sides do is said by the material: a shelf made of a wall's must not turn the wall's face on, which would then lie in its own shadow. */
+  let theirOwn = new Set<THREE.Material>();
   let looked = -Infinity;
   /** What was gone through, and how many it held, with the last of them: a thing that comes into the scene throws its shadow at once. */
   let held: [THREE.Object3D, number, THREE.Object3D | undefined][] = [];
@@ -112,6 +114,7 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
     if (m.isMesh && !rules.leave?.(m)) {
       const solid = m.castShadow || isSolid(m) || (!!rules.also?.(m) && isSolid(m, true)), depth = (solid && rules.depth?.(m)) || null;
       if (solid && (!m.castShadow || depth)) bodies.push({ mesh: m, turned: !m.castShadow, depth });
+      else if (m.castShadow) for (const x of Array.isArray(m.material) ? m.material : [m.material]) theirOwn.add(x);
     }
     if (o.children.length) held.push([o, o.children.length, o.children.at(-1)]);
     for (const c of o.children) look(c);
@@ -129,6 +132,7 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
         looked = now;
         bodies = [];
         held = [];
+        theirOwn = new Set();
         look(scene);
       }
       const own = new Set<THREE.Object3D>();
@@ -138,7 +142,7 @@ export function castingBodies(scene: THREE.Scene, rules: CastingRules = {}): Cas
         if (own.has(mesh)) continue;
         if (turned && !mesh.castShadow) turn(mesh);
         // A blanket or a leaf has no other side that three would draw instead.
-        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m.shadowSide === null) (m.shadowSide = THREE.DoubleSide), sides.push(m);
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m.shadowSide === null && !theirOwn.has(m)) (m.shadowSide = THREE.DoubleSide), sides.push(m);
         if (depth) depths.push([mesh, mesh.customDepthMaterial]), (mesh.customDepthMaterial = depth);
       }
     },

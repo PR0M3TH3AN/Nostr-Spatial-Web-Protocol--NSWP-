@@ -92,6 +92,17 @@ it("lets hands and visitors throw a shadow in this light alone, and never what t
   expect(now()).toEqual([false, false, true]);
 });
 
+it("has both sides of a thin thing throw a shadow, and leaves a wall alone that is made of the same as a shelf", () => {
+  const w = world(), wall = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()), shelf = new THREE.Mesh(new THREE.BoxGeometry(), wall.material), blanket = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial());
+  wall.castShadow = true;
+  w.scene.add(shelf, wall, blanket);
+  const bodies = castingBodies(w.scene);
+  bodies.lend([]);
+  expect([shelf.castShadow, blanket.castShadow, wall.material.shadowSide, blanket.material.shadowSide]).toEqual([true, true, null, THREE.DoubleSide]);
+  bodies.back();
+  expect([shelf.castShadow, blanket.castShadow, wall.castShadow, blanket.material.shadowSide]).toEqual([false, false, true, null]);
+});
+
 it("is brightest in the middle, warm and gone at the edge, with a faint ring between", () => {
   const g = (r: number) => lampProfile(r)[1];
   expect(g(0)).toBeGreaterThan(3 * g(0.6));
