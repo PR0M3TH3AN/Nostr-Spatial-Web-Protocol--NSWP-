@@ -1,7 +1,7 @@
 // The guard room's switches for "What this room costs": each takes one part of the full room away and puts it back exactly.
 // Shapes are hidden by their layers, which changes no shader and nothing about the rest. The effects go through their own
 // stops, as their rows do. What stands for good in one draw with the room itself (the bunker's other rooms) can't go alone.
-import { Box3, InstancedMesh, Matrix4, Object3D, Vector3 } from "three";
+import { Box3, Color, InstancedMesh, Matrix4, Object3D, Vector3, type Scene } from "three";
 import type { Forge } from "./forge.js";
 import { closeNone, type CloseSetup, type CloseStop } from "./close-room-stop.js";
 import type { Setup } from "./room-atmosphere.js";
@@ -48,9 +48,12 @@ export class GuardCosts implements CostRoom {
   private now: Away = "full";
   private readonly masks = new Map<Object3D, number>();
   private shade: number | undefined;
+  /** Behind nothing at all the sky's own color would fill both eyes, and the evening's is bright. */
+  private readonly dark = new Color(0);
+  private sky?: { was: Scene["background"] };
   private furniture = new Set<string>();
   private readonly opened: string;
-  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Object3D, private readonly mood: AtmosphereStop, private readonly close: CloseStop) { this.opened = this.choices(); }
+  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop) { this.opened = this.choices(); }
   choices() { return JSON.stringify([this.mood.on && this.mood.setup, this.close.on && this.close.setup]); }
   /** With an effect switched off it isn't the room as it opens, whatever the address says. */
   whole() { return this.mood.on && this.close.on && this.choices() === this.opened; }
@@ -114,7 +117,9 @@ export class GuardCosts implements CostRoom {
       this.forge.blockout.atmosphere.invalidate();
     }
     if (this.shade !== undefined) { contacts.amount.value = this.shade; this.shade = undefined; }
+    if (this.sky) { if (this.scene.background === this.dark) this.scene.background = this.sky.was; this.sky = undefined; }
     if (what === "full") return;
+    if (what === "nothing") { this.sky = { was: this.scene.background }; this.scene.background = this.dark; }
     this.each((o) => { if (this.hides(what, o)) { this.masks.set(o, o.layers.mask); o.layers.mask = 0; } });
     // The soft shade in corners belongs to it: a sum in the walls' own shader that a number switches off.
     if (what === "contact-shadows") { this.shade = contacts.amount.value; contacts.amount.value = 0; }
@@ -124,7 +129,7 @@ export class GuardCosts implements CostRoom {
     return (!close.room || close.room.ready(wanted)) && mood.inPlace;
   }
   inPlace() {
-    let all = true;
+    let all = (this.now === "nothing") === (this.scene.background === this.dark);
     this.each((o) => { if (this.hides(this.now, o) !== (this.masks.has(o) && o.layers.mask === 0)) all = false; });
     return all;
   }

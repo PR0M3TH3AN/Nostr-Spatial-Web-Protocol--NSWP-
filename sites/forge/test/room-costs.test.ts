@@ -1,6 +1,6 @@
 // "What this room costs": the order of its turns, the pieces that go, what a stop or somebody leaving does, and going on after a crash.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Object3D } from "three";
+import { Color, type Object3D } from "three";
 import { closeCheaper } from "../src/close-room-stop.js";
 import { eveningCheaper } from "../src/room-atmosphere.js";
 import { keep, kept, ranAs, type Result } from "../src/outbox.js";
@@ -52,7 +52,7 @@ it("takes each part away there and back, with the full room first, after every f
 it("holds each part against the full rooms beside it, at one clock, dearest first", () => {
   const said = whatItCosts([[turn("full", 20), turn("window-light", 18), turn("furniture", 30, { MHz: 272.5 }), turn("full", 20.4)]], 72);
   expect(said.costs.map((c) => [c.part, +c.ms.toFixed(2), Math.round(c.percent)])).toEqual([["furniture", 5.2, 26], ["window-light", 2.2, 11]]);
-  expect(costLines(said)).toEqual({ list: ["Furniture and the rifle · 5.2 ms · 26%", "Window light · 2.2 ms · 11%"], ends: ["The graphics chip is what's slow here."] });
+  expect(costLines(said)).toEqual({ list: ["Furniture and the rifle, without their shadows · 5.2 ms · 26%", "Window light · 2.2 ms · 11%"], ends: ["The graphics chip is what's slow here."] });
   expect(costLines(whatItCosts([[turn("full", 20), turn("dust", 20), turn("full", 21.2)]], 72)).ends).toContain("This run was uneven, please try it once more.");
   expect(whatItCosts([[turn("full", 5, { cpuMs: 21 }), turn("dust", 5), turn("full", 5, { cpuMs: 21 })]], 72).holds).toBe("processor");
   expect(whatItCosts([[turn("full", 9, { frames: 361 }), turn("dust", 9), turn("full", 9, { frames: 361 })]], 72).holds).toBe("nothing");
@@ -272,7 +272,7 @@ it("puts the real guard room back exactly after every part, and hides nothing th
   model.name = "";
   const mood = { on: true, setup: { ...eveningCheaper }, inPlace: true } as never as { held?: unknown; lent?: boolean }, close = { on: true, setup: { ...closeCheaper } } as { held?: unknown };
   const costs = new GuardCosts({ group: model, blockout: b } as never, scene, mood as never, close as never), contacts = b.coatings.shade.contacts;
-  const state = () => { const all: unknown[] = [contacts.amount.value, mood.held, close.held]; scene.traverse((o: Object3D) => all.push(o.layers.mask, o.visible)); return all; };
+  const state = () => { const all: unknown[] = [scene.background, contacts.amount.value, mood.held, close.held]; scene.traverse((o: Object3D) => all.push(o.layers.mask, o.visible)); return all; };
   const was = state(), found = costs.parts();
   expect(contacts.amount.value).toBeGreaterThan(0);
   expect(found).toEqual(expect.arrayContaining(["grain", "joints", "relief", "damage", "window-light", "tube-light", "spotlight", "dust", "contact-shadows", "furniture", "small-pieces", "close-up", "evening", "nothing"]));
@@ -291,10 +291,16 @@ it("puts the real guard room back exactly after every part, and hides nothing th
   expect(gone("contact-shadows")).toEqual(["studio-contact"]);
   expect(contacts.amount.value).toBe(0);
   expect(gone("window-light")).toEqual([]);
-  expect([mood.held, contacts.amount.value]).toEqual([{ ...eveningCheaper, window: "off" }, was[0]]);
+  expect([mood.held, contacts.amount.value]).toEqual([{ ...eveningCheaper, window: "off" }, was[1]]);
   gone("nothing");
+  // Black, not the evening sky's bright color. What somebody else puts there meanwhile stays.
+  expect((scene.background as Color).getHex()).toBe(0);
+  expect(was[0]).not.toBe(scene.background);
   let drawn = 0;
   model.traverse((o) => { if ((o as { material?: unknown }).material && o.layers.mask) drawn++; });
   expect(drawn).toBe(0);
+  const other = (scene.background = new Color(0x123456));
+  expect(costs.inPlace()).toBe(false);
   costs.away("full");
+  expect(scene.background).toBe(other);
 }, 60_000);

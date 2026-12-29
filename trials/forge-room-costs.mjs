@@ -36,24 +36,39 @@ try {
   const ready = () => page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.costs);
   const wear = async () => { await ready(); await ev(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); }); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting"); };
   const shot = (name) => page.screenshot({ path: `${pictures}/costs-${mode}-${name}.png` });
-  /** A picture of the menu on this test's own tab: on the arm in a headset, opened by hand on a screen. */
+  /** A picture of the menu on this test's own tab: on the arm in a headset; on a screen as a person gets there, by the arch and BitPortal's half of the menu. */
   const menu = async (name) => {
-    const hud = page.locator("nswp-hud"), tab = hud.getByRole("tab", { name: "What this room costs" }).first();
+    const hud = page.locator("nswp-hud"), tab = hud.getByRole("tab", { name: "What this room costs", exact: true });
     if (vr) await ev(() => { const l = window.__xr.controllers.left; l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); window.__nswpTest.controls.signal("show:room-costs"); });
-    else {
-      if (!(await tab.isVisible())) await hud.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 8000 });
+    else if (!(await tab.isVisible())) {
+      const kits = hud.getByRole("tab", { name: "BitPortal's menu", exact: true });
+      if (!(await kits.isVisible())) await hud.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 8000 });
+      await page.waitForTimeout(500);
+      if (await kits.isVisible()) await kits.click({ timeout: 8000 });
       await tab.click({ timeout: 8000 });
     }
     await page.waitForTimeout(1200);
     await shot(name);
     if (!vr) await page.keyboard.press("Escape");
   };
+  /** The brightest channel beside the middle of the picture and of each eye. */
+  const brightest = async (picture) => {
+    const other = await ctx.newPage();
+    try {
+      return await other.evaluate(async (from) => {
+        const image = new Image(); image.src = "data:image/png;base64," + from; await image.decode();
+        const c = document.createElement("canvas"); c.width = image.width; c.height = image.height;
+        const g = c.getContext("2d"); g.drawImage(image, 0, 0);
+        return [.5, .25, .75].map((x) => Math.max(...g.getImageData(Math.round(image.width * x) - 30, Math.round(image.height / 2) - 30, 1, 1).data.slice(0, 3)));
+      }, picture.toString("base64"));
+    } finally { await other.close(); }
+  };
   /** What stands, how it is hidden and which numbers the walls get: the same before and after, or something was not put back. */
   const room = () => ev(() => {
     const f = window.__forge.theForge(), { close, evening } = f.group.userData, all = [];
     f.group.traverse((o) => { if (o.material) all.push(o.name + ":" + o.layers.mask); });
     const fine = f.blockout.coatings.fine;
-    return JSON.stringify([all.sort(), close.held ?? null, evening.held ?? null, close.on, evening.on, evening.lent, f.blockout.coatings.shade.contacts.amount.value, fine.on, fine.kept, fine.close.on, close.room.damage.mode, f.frameBudget.holding, !!f.sceneFrame]);
+    return JSON.stringify([all.sort(), f.kit.scene.background?.uuid ?? f.kit.scene.background?.getHex?.() ?? null, close.held ?? null, evening.held ?? null, close.on, evening.on, evening.lent, f.blockout.coatings.shade.contacts.amount.value, fine.on, fine.kept, fine.close.on, close.room.damage.mode, f.frameBudget.holding, !!f.sceneFrame]);
   });
 
   const from = Date.now(), said = () => Math.round((Date.now() - from) / 1000) + " s";
@@ -81,7 +96,10 @@ try {
   await run("fg-costs-now");
   assert.ok((await rows()).some((l) => l.startsWith("Stop measuring")));
   await until((c) => c.phase === "count" && c.name === "furniture", "furniture away"); await shot("2-furniture-away");
-  await until((c) => c.phase === "count" && c.name === "nothing", "nothing drawn"); await shot("3-nothing");
+  await until((c) => c.phase === "count" && c.name === "nothing", "nothing drawn"); const nothing = await shot("3-nothing");
+  const light = await brightest(nothing);
+  console.log("with nothing drawn the brightest is", light.join(", "), "of 255");
+  assert.ok(Math.max(...light) <= 8, "The picture with nothing drawn is black");
   const whole = await until((c) => !c.running, "the end");
   assert.equal(whole.at, whole.order.length, "All turns: " + JSON.stringify(await rows()));
   await page.waitForTimeout(1500);
@@ -96,6 +114,7 @@ try {
   const after = await rows();
   console.log("after\n  " + after.join("\n  "));
   assert.ok(whole.list.length >= 16 && after.includes(whole.list[0]), "The list stands in the menu");
+  if (!vr) assert.equal(await page.locator("nswp-hud").getByRole("tab", { name: "What this room costs", exact: true }).getAttribute("aria-selected"), "true", "The menu opens on the list by itself");
   await menu("4-list");
   if (vr) {
     let first = 0;
@@ -122,6 +141,11 @@ try {
   await page.waitForTimeout(800);
   assert.equal((await costs()).running, false);
   assert.equal(await room(), was, "The room as it was after a stop");
+  // Also with nothing drawn: the sky's own color comes back.
+  await ev(() => window.__forge.theForge().group.userData.costs.room.away("nothing")); await page.waitForTimeout(400);
+  assert.notEqual(await room(), was);
+  await ev(() => window.__forge.theForge().group.userData.costs.room.away("full"));
+  assert.equal(await room(), was, "The room as it was after nothing");
   await open(); await ready();
   assert.ok((await rows()).some((l) => l.startsWith("Go on where it stopped")), "It can go on in another page");
   assert.deepEqual(errors, []);
