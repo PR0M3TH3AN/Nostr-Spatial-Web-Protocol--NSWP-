@@ -413,7 +413,8 @@ await part("cost", async () => {
     for (let i = 0; i < 2 && !(await v.ev((c) => window.__nswpTest.hold(c), TRIED))?.ok; i++);
     await running(v);
     await v.ev(() => { window.__nswpTest.face(0, -1.5); window.__nswpTest.lit("", { laser: true }); });
-    await v.page.waitForTimeout(8000);
+    // The highlands go on making their land for a while.
+    await v.page.waitForTimeout(16000);
     // How long finding it takes in each picture, standing still and turning a quarter round in a second; and how far the
     // dot is from the middle of the view meanwhile, in degrees, where it has something to lie on.
     const still = (await v.play()).lasersTake;
@@ -436,7 +437,19 @@ await part("cost", async () => {
       };
       requestAnimationFrame(next);
     }));
-    said(`cost: ms a picture at ${url}`, { still, turning: (await v.play()).lasersTake, "degrees off, turning 90 a second": trail });
+    // One and the same sum, once a picture: how much slower than itself a page is here, by what else the machine does.
+    const sum = await v.ev(async () => {
+      const took = [];
+      for (let i = 0; i < 80; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const t = performance.now();
+        for (let k = 0, x = 0; k < 3e4; k++) x = Math.sin(x + k);
+        took.push(performance.now() - t);
+      }
+      took.sort((a, b) => a - b);
+      return { least: took[0], usual: took[40], "9 in 10": took[72], most: took[79] };
+    });
+    said(`cost: ms a picture at ${url}`, { "the same sum": sum, still, turning: (await v.play()).lasersTake, "degrees off, turning 90 a second": trail });
     await v.ev(() => window.__nswpTest.face(0, -1.5));
     const tool = await v.ctx.newCDPSession(v.page);
     await tool.send("Profiler.enable");

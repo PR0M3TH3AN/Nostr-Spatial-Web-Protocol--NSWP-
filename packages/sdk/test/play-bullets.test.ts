@@ -50,7 +50,7 @@ vi.spyOn(performance, "now").mockImplementation(() => now);
 afterEach(() => void (now += 60_000));
 
 /** A visitor at the middle, looking along -z, the barrel 6.5 cm under their eye; and what the room was told. */
-const shooter = async (o: { item?: Item; wall?: number; thick?: number; sighting?: boolean; extra?: object; at?: [number, number, number] } = {}) => {
+const shooter = async (o: { item?: Item; wall?: number; thick?: number; sighting?: boolean; extra?: object; also?: THREE.Object3D[]; at?: [number, number, number] } = {}) => {
   allowScript(H("c"));
   const scene = new THREE.Scene();
   const rig = new THREE.Group();
@@ -65,6 +65,7 @@ const shooter = async (o: { item?: Item; wall?: number; thick?: number; sighting
   wall.name = "wall";
   wall.position.set(0, 0, -(o.wall ?? 20) - (o.thick ?? 0.02) / 2);
   if (o.wall) scene.add(wall);
+  if (o.also) scene.add(...o.also);
   scene.updateMatrixWorld(true);
   const told: string[] = [];
   const landed: { at: [number, number, number]; on: string }[] = [];
@@ -491,6 +492,21 @@ describe("the laser", () => {
     s.scene.updateMatrixWorld(true);
     s.run(0.6);
     expect(s.play.info().lasers.map((l) => [l.lands, Math.round(l.at[2])])).toEqual([[true, -59], [true, -59], [true, -59], [true, -59]]);
+  });
+
+  it("is found also where making the world's shapes ready takes a slow page longer than its list of them holds", async () => {
+    const { lamps, thing } = withLaser();
+    const also = Array.from({ length: 150 }, (_, i) => new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12).translate(0, 500 + i, 0), new THREE.MeshStandardMaterial()));
+    const clock = vi.mocked(performance.now);
+    let looked = 0;
+    // Each look at the clock is 0.4 ms later: two or three of them a picture, at twenty pictures a second.
+    clock.mockImplementation(() => now + 0.4 * looked++);
+    const s = await shooter({ item: rifle(), wall: 20, also, extra: { lamps } });
+    thing(s.model);
+    lamps.set("", { laser: true });
+    s.run(9, 20);
+    clock.mockImplementation(() => now);
+    expect(s.play.info().lasers).toMatchObject([{ who: "", lands: true }]);
   });
 
   it("is as thin where it passes close by as anywhere: one dot of the screen, not a band", async () => {

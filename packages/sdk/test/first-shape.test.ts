@@ -91,13 +91,40 @@ it("asks three about a few of a big land's triangles, not all of them, and meets
   expect(firstShape([ground], ray)).toBeDefined();
   each.mockRestore();
   expect(asked).toBeGreaterThan(0);
-  expect(asked).toBeLessThan(4000);
+  expect(asked).toBeLessThan(20);
   const balls = copies(3);
   ray.set(new THREE.Vector3(0, 500, 0), new THREE.Vector3(0, 0, -1));
   expect(firstShape([balls], ray)).toBeUndefined();
   balls.setMatrixAt(2, new THREE.Matrix4().setPosition(0, 500, -40));
   balls.instanceMatrix.needsUpdate = true;
   expect(firstShape([balls], ray)).toMatchObject({ instanceId: 2, object: balls });
+});
+
+it("is the same of points kept as small whole numbers, and through the very corners and edges of what is there", () => {
+  const packed = land(60);
+  const flat = packed.geometry.toNonIndexed();
+  const p = flat.attributes.position!;
+  flat.setAttribute("position", new THREE.BufferAttribute(Int16Array.from(p.array, (x) => Math.round((x / 100) * 32767)), 3, true));
+  const small = new THREE.Mesh(flat, new THREE.MeshBasicMaterial());
+  small.scale.set(100, 140, 80);
+  small.updateMatrixWorld();
+  const at = new THREE.Vector3();
+  let met = 0;
+  for (const [mesh, q] of [[packed, packed.geometry.attributes.position!], [small, flat.attributes.position!]] as const)
+    for (let i = 0; i < 300; i++) {
+      // Straight at a corner, or at the middle of an edge.
+      const n = Math.floor(chance() * (q.count / 3)) * 3;
+      at.fromBufferAttribute(q, n);
+      if (i % 2) at.lerp(new THREE.Vector3().fromBufferAttribute(q, n + 1), 0.5);
+      at.applyMatrix4(mesh.matrixWorld);
+      const from = new THREE.Vector3(at.x + chance() * 20 - 10, at.y + 3 + chance() * 20, at.z + chance() * 20 - 10);
+      ray.set(from, at.clone().sub(from).normalize());
+      ray.far = 200;
+      const theirs = ray.intersectObject(mesh, false)[0];
+      expect(firstShape([mesh], ray)?.distance).toEqual(theirs?.distance);
+      met += Number(!!theirs);
+    }
+  expect(met).toBeGreaterThan(500);
 });
 
 it("may be got ready a little at a time, and is the same half ready", () => {

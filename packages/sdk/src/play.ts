@@ -728,6 +728,8 @@ export function createPlay(o: PlayOptions): Play {
   let solidsReady = 0;
   /** Whether all of a list was gone through once: no laser is looked for before, so that its dot isn't first seen behind a wall. */
   let solidsMade = false;
+  /** Whether the last picture did some of that. */
+  let readied = false;
   const worldShapes = (): THREE.Object3D[] => {
     if (clock - solidsAt < 1.5) return solids;
     solidsAt = clock;
@@ -2057,10 +2059,16 @@ export function createPlay(o: PlayOptions): Play {
       const lasersOn = !!o.lamps?.lasers.some((x) => x.on);
       let busy = false;
       if (!o.deferred && (lasersOn || item?.sends.length)) {
-        if (clock - solidsAt > (lasersOn ? 1.5 : 10)) worldShapes(), (busy = true);
-        else if (solidsReady < solids.length) (solidsReady = readyShapes(solids, solidsReady, 1)), (busy = !solidsMade);
-        else solidsMade = true;
+        // Not before the last list was gone through: on a slow page there would be no end to it.
+        if (clock - solidsAt > (lasersOn && solidsReady >= solids.length ? 1.5 : 10)) worldShapes(), (busy = true);
+        // Once all of it was ready: a little of what has changed, in every other picture, and a laser in the ones between.
+        else if (solidsReady < solids.length) {
+          busy = !solidsMade || !readied;
+          if (busy) solidsReady = readyShapes(solids, solidsReady, solidsMade ? 0.3 : 1);
+        }
+        solidsMade ||= solidsReady >= solids.length;
       }
+      readied = busy;
       kick();
       // Where the lamps are with the kick in them, as they are drawn.
       if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
