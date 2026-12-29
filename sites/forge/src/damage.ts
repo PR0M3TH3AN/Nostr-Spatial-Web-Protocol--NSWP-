@@ -321,7 +321,7 @@ export class RoomDamage {
           #ifdef FG_PLACE
           // With the light finished ahead of time: the room's main lamp, where it reaches the wall.
           if(fgPlaceHit){
-            vec4 lamp=fgPlaceLamp[fgPlaceRoom];
+            vec4 lamp=fgPlaceLamp(fgPlaceRoom);
             vec3 way=normalize(mat3(viewMatrix)*transpose(mat3(fgRoomInverse))*(lamp.xyz-fgRoomP));
             float shine=pow(max(0.,dot(normal,normalize(way+v))),2600.)*smoothstep(.05,.3,fgPlacePart);
             outgoingLight+=(1.-min(outgoingLight,vec3(1.)))*(1.-exp(-shine*lamp.w*2.))*dmgGloss*dmgShine;

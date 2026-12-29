@@ -51,7 +51,7 @@ export function buildingProgram(material:T.Material){
     shader.uniforms.buildingTiles={value:buildingTiles()};
     shader.fragmentShader=shader.fragmentShader
       .replace("uniform sampler2D forgeTile;","uniform highp sampler2DArray buildingTiles;")
-      .replace("uniform sampler2D coatTile,coatNoise;","uniform sampler2D coatTile;")
+      .replace("uniform sampler2D coatNoise;","")
       .replaceAll(/texture2D\(forgeTile,([^)]*)\)/g,"texture(buildingTiles,vec3($1,0.))")
       .replaceAll(/texture2D\(coatNoise,([^)]*)\)/g,"texture(buildingTiles,vec3($1,1.))")
       .replaceAll(/textureGrad\(coatNoise,([^,]*),/g,"textureGrad(buildingTiles,vec3($1,1.),");

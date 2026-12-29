@@ -216,7 +216,7 @@ it("uses one extra building sampler on boxes and traces, never on terrain, and r
     const names=(source:string)=>[...source.matchAll(/uniform (?:highp )?sampler\w+ ([^;]+);/g)].flatMap(m=>m[1].split(","));
     expect(names(v).sort()).toEqual(["skinRows","woodField"]);
     expect(names(f).sort()).toEqual(["contactMap","roomField","fgProbes","roomCube","roomPrior",
-      "fgRoomDepth","fgRoomFlux","fgMaps","coatTile","coatStack","buildingTiles","fineSheet"].sort());
+      "fgRoomDepth","fgRoomFlux","fgMaps","coatTable","coatStack","buildingTiles","fineSheet"].sort());
     expect(f).not.toMatch(/forgeTile|coatNoise/);
     const shadows=2; // one directional, one spot
     expect(names(f).length+shadows).toBe(14);
