@@ -394,6 +394,34 @@ await part("looks", async () => {
   }
 });
 
+// Only when asked for by its name, of a page built with NSWP_MINIFY=0: which functions the looks for a laser's dot spend their time in.
+if (process.argv.includes("cost")) await part("cost", async () => {
+  for (const url of [GUARD, "https://forge.localhost/?example=highlands"]) {
+    const v = await visit(url, { trial: trying });
+    await v.until(() => v.ev(() => window.__nswpTest.state["forge-ready"]), 90000);
+    for (let i = 0; i < 2 && !(await v.ev((c) => window.__nswpTest.hold(c), TRIED))?.ok; i++);
+    await running(v);
+    await v.ev(() => { window.__nswpTest.face(0, -1.5); window.__nswpTest.lit("", { laser: true }); });
+    await v.page.waitForTimeout(8000);
+    const tool = await v.ctx.newCDPSession(v.page);
+    await tool.send("Profiler.enable");
+    await tool.send("Profiler.setSamplingInterval", { interval: 200 });
+    await tool.send("Profiler.start");
+    await v.page.waitForTimeout(4000);
+    const { profile } = await tool.send("Profiler.stop");
+    const byId = new Map(profile.nodes.map((n) => [n.id, n])), self = new Map(), spent = new Map();
+    profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000));
+    const walk = (n, path) => {
+      const here = n.callFrame.functionName || `(${n.callFrame.lineNumber}:${n.callFrame.columnNumber})`, on = path || here === "drawLasers" ? [...(path ?? []), here] : null;
+      if (on) spent.set(on.slice(-3).join(" < "), (spent.get(on.slice(-3).join(" < ")) ?? 0) + (self.get(n.id) ?? 0));
+      for (const id of n.children ?? []) walk(byId.get(id), on);
+    };
+    walk(profile.nodes[0], null);
+    said(`cost: ms in 4 s under drawLasers at ${url}`, { all: Math.round([...spent.values()].reduce((a, b) => a + b, 0)), look: (await v.play()).lasersTake, by: [...spent].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([k, ms]) => `${k}: ${ms.toFixed(1)}`) });
+    await v.done("cost");
+  }
+});
+
 await part("phone", async () => {
   const v = await visit(GUARD, { trial: trying, phone: true });
   if (await byTheDesk(v)) {
