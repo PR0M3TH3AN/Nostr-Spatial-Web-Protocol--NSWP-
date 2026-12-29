@@ -1203,12 +1203,13 @@ export function createPlay(o: PlayOptions): Play {
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
     const muzzle = muzzleNow();
     let from = muzzle ?? hand?.from.clone() ?? eyeNow.clone().add(new THREE.Vector3(0.14, -0.12, -0.35).applyQuaternion(q));
-    // A barrel put through a wall doesn't shoot what is behind it: from the shoulder to the muzzle first.
-    if (muzzle && model && item && !o.deferred) {
+    // A barrel put through a wall doesn't shoot what is behind it, and one past somebody nose to nose doesn't miss them:
+    // from the shoulder to the muzzle first, and it starts just before whichever of them comes first.
+    if (muzzle && model && item) {
       const inHand = model.worldToLocal(muzzle.clone());
       const butt = model.localToWorld(new THREE.Vector3(inHand.x, inHand.y, item.size[2] / 2));
-      const wallAt = firstOn(butt, muzzle);
-      if (wallAt?.hit) from = wallAt.at.addScaledVector(muzzle.clone().sub(butt).normalize(), -0.02);
+      const barred = firstOn(butt, muzzle);
+      if (barred) from = barred.at.addScaledVector(muzzle.clone().sub(butt).normalize(), -0.02);
     }
     const ahead = (turn: THREE.Quaternion) => new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
     if (hand || o.sighting?.()) {

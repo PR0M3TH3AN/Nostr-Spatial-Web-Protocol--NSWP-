@@ -196,6 +196,26 @@ describe("a bullet", () => {
     expect(-s.landed[0]!.at[2]).toBeCloseTo(0.6, 2);
   });
 
+  it("reaches somebody nose to nose, whose shape the muzzle is past, and nobody through a wall between", async () => {
+    for (const sighting of [true, false])
+      for (const near of [0.3, 0.45, 0.6, 1.2]) for (const walled of [false, true]) {
+        const them = { pubkey: H("7"), head: new THREE.Vector3(0, 1.6, -near), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: "", held: null };
+        const s = await shooter({ wall: 9, sighting, extra: { people: () => [them] } });
+        if (walled) {
+          const between = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 0.002), new THREE.MeshStandardMaterial());
+          // Between the shoulder, 4 cm behind their eyes, and the other's shape, which begins 28 cm before their middle.
+          between.position.set(0, 1.5, 0.29 - near > 0 ? 0.035 : 0.3 - near);
+          s.scene.add(between);
+          between.updateMatrixWorld(true);
+          s.run(2);
+        }
+        s.fire();
+        s.run(0.05);
+        const on = s.play.info().things[0]?.on ?? s.landed[0]?.on;
+        expect(on, `${near} m, ${sighting ? "aimed" : "by the ring"}, ${walled ? "a wall between" : "nothing between"}`).toBe(walled ? "world" : H("7"));
+      }
+  });
+
   it("goes to where the ring is when it isn't aimed, from beside the barrel, near and far", async () => {
     for (const wall of [2, 9, 45]) {
       const s = await shooter({ wall, sighting: false, at: [0.2, -0.4, -0.5] });
