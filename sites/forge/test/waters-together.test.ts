@@ -158,6 +158,10 @@ it.each(table)("a %s into %s, on ground at %d m, on a map of twice %d m", (kind,
   w.dig(sea ? -2 : -1.5, .5, 2.5, .5);
   expect(rules.seam(w, ...joint), "no dry seam after digging").toEqual([]);
   expect(rules.bank(look(w), w), "below its bank after digging").toEqual([]);
+  if (!pond) return;
+  // And right at the shore, half of it on land.
+  w.dig(1, w.last.enclosed ? 9 : 3.5, 2.5, 1);
+  expect(rules.bank(look(w), w), "below its bank after digging at the shore").toEqual([]);
 });
 
 it("draws a river that stops just short of lower water on into it, and leaves one further off alone", () => {
