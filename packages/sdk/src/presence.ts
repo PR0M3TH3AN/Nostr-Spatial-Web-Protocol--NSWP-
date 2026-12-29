@@ -1495,6 +1495,7 @@ export function createPresence(d: PresenceOptions): Presence {
         ...(d.onStruck ? { onStruck: d.onStruck } : {}),
         ...(d.onLanded ? { onLanded: d.onLanded } : {}),
         ...(d.tracers ? { tracers: d.tracers } : {}),
+        lamps,
         onChange: () => changed(),
       })
     : null;

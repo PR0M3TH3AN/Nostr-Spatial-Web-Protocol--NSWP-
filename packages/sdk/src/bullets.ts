@@ -21,7 +21,7 @@ export const MADE_OF = ["concrete", "metal", "wood", "ground", "water", "glass"]
 export type MadeOf = (typeof MADE_OF)[number];
 
 /** The share of the light that comes through a scene's fog from so far off. */
-const throughFog = (fog: THREE.Scene["fog"], far: number): number => {
+export const throughFog = (fog: THREE.Scene["fog"], far: number): number => {
   if (!fog) return 1;
   if ((fog as THREE.FogExp2).isFogExp2) return Math.exp(-(((fog as THREE.FogExp2).density * far) ** 2));
   return 1 - THREE.MathUtils.smoothstep(far, (fog as THREE.Fog).near, (fog as THREE.Fog).far);
@@ -114,9 +114,11 @@ export function createBulletStreak(chosen?: string): BulletStreak {
 const NAMES: [RegExp, MadeOf][] = [
   [/water|sea|river|pond/i, "water"],
   [/glass|window|pane/i, "glass"],
-  [/metal|steel|iron|pipe|locker|radiator/i, "metal"],
-  [/wood|plank|timber|crate|tree|bark/i, "wood"],
-  [/grass|soil|dirt|earth|ground|terrain|sand|mud|snow/i, "ground"],
+  [/concrete|plaster|brick|stone|rock|porcelain|tile/i, "concrete"],
+  [/metal|steel|iron|brass|rust|enamel|pipe|locker|radiator/i, "metal"],
+  [/wood|plank|timber|crate|tree|bark|\boak|walnut/i, "wood"],
+  // What is soft takes one as the ground does.
+  [/grass|soil|dirt|earth|ground|terrain|sand|mud|snow|cloth|linen/i, "ground"],
 ];
 /**
  * What was struck: as the thing says (`userData.nswpMadeOf`, on it or on what it stands in), else by what its material
@@ -129,9 +131,10 @@ export function madeOf(hit: Pick<THREE.Intersection, "object" | "face"> & Partia
     if ((MADE_OF as readonly unknown[]).includes(kind)) return kind as MadeOf;
   }
   const material = struckMaterial(hit);
-  if (material && (material.metalness ?? 0) > 0.6) return "metal";
+  for (const words of [material?.name, hit.object.name]) if (words) for (const [word, kind] of NAMES) if (word.test(words)) return kind;
+  // With a picture of it the number says nothing: it is 1 for the picture to take from.
+  if (material && !material.metalnessMap && (material.metalness ?? 0) > 0.6) return "metal";
   if (material?.transparent && material.opacity < 0.7) return "glass";
-  for (const [word, kind] of NAMES) if (word.test(`${material?.name ?? ""} ${hit.object.name}`)) return kind;
   return "concrete";
 }
 const struckMaterial = (hit: Pick<THREE.Intersection, "object" | "face">): THREE.MeshStandardMaterial | null => {

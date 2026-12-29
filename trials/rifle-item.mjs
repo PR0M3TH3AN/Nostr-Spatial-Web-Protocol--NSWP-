@@ -184,6 +184,9 @@ await part("desk", async () => {
     check("desk: thirty rounds", (await v.words()) === FULL, await v.words());
     const seen = [];
     for (let i = 0; i < 3; i++) { await click(); if (!i) await v.shot("desk-4-firing"); await v.page.waitForTimeout(220); seen.push(await v.words()); }
+    const shown = await v.play();
+    said("desk: what the shots struck, and what was heard", { strikes: shown.strikes, heard: shown.heard });
+    check("desk: heard: the shot, what it struck, its case", ["shot", "case"].every((x) => shown.heard.some((h) => h.startsWith(x))) && shown.heard.includes(shown.strikes?.last), shown.heard);
     check("desk: each press fires one, counted", JSON.stringify(seen) === JSON.stringify([1, 2, 3].map((n) => `${SHOOTS.count - n} / ${SHOOTS.count}`)), seen);
     await v.ev(() => window.__nswpTest.sight(true));
     await v.page.waitForTimeout(900);
@@ -192,6 +195,21 @@ await part("desk", async () => {
     await v.shot("desk-6-aimed-firing");
     await v.ev(() => window.__nswpTest.sight(false));
     await v.page.waitForTimeout(700);
+    // Its laser and its lamp, by their keys: the dot where the ring is, and over the last hit along the sights.
+    await v.page.keyboard.press("t");
+    await v.page.waitForTimeout(500);
+    check("desk: T turns the laser on, with its dot on what is ahead", (await v.ev(() => window.__nswpTest.lit())).laser && (await v.play()).lasers[0]?.lands === true, (await v.play()).lasers);
+    await v.shot("desk-6b-laser");
+    await v.ev(() => window.__nswpTest.sight(true));
+    await v.page.waitForTimeout(900);
+    await v.shot("desk-6c-laser-aimed");
+    await v.ev(() => window.__nswpTest.sight(false));
+    await v.page.keyboard.press("f");
+    await v.page.waitForTimeout(700);
+    const both = await v.ev(() => window.__nswpTest.lit());
+    check("desk: F turns the flashlight on, and the laser stays", both.lamp && both.laser, both);
+    await v.shot("desk-6d-both");
+    said("desk: ms a picture to find where the laser ends", (await v.play()).lasersTake);
     await reloading(v, "desk", () => v.page.keyboard.press("r"));
     // As fast as anybody can press: what the shared limits let through, and that no round is lost to a refused press.
     const before = await v.play(), t0 = Date.now();
@@ -202,6 +220,7 @@ await part("desk", async () => {
     await v.until(async () => { if (/Reload/.test((await v.words()) ?? "")) return true; await v.ev(() => window.__nswpTest.itemUse()); return false; }, 30000, 60);
     check("desk: empty, it reloads by itself", /Reload/.test((await v.words()) ?? ""), await v.words());
     await v.ev(() => window.__nswpTest.hold(""));
+    check("desk: put away, its laser is gone", (await v.play()).lasers.length === 0, (await v.play()).lasers);
     check("desk: put away, it lies on the desk again", !!(await v.until(() => lies(v), 5000)), await v.play());
     await v.ev(() => window.__nswpTest.face(2, 0));
     await look(38);
@@ -230,6 +249,13 @@ await part("phone", async () => {
     await fire.tap();
     await v.page.waitForTimeout(300);
     check("phone: a tap fires one", (await v.words()) === `${SHOOTS.count - 1} / ${SHOOTS.count}`, await v.words());
+    const lamps = v.page.getByRole("button", { name: /^(Off|Light)$/ }).first();
+    check("phone: one button for its lamp and laser", !!(await v.until(() => lamps.isVisible(), 3000)), null);
+    await lamps.tap();
+    await v.page.waitForTimeout(400);
+    const lit = await v.ev(() => window.__nswpTest.lit());
+    check("phone: a tap on it turns the flashlight on first", lit.lamp && !lit.laser, lit);
+    await v.shot("phone-2b-lamp");
     await reload.tap();
     await v.page.waitForTimeout(800);
     await v.shot("phone-3-reloading");
@@ -294,6 +320,12 @@ await part("headset", async () => {
     await v.shot("headset-3-in-the-right-hand");
     check("headset: the trigger fires one", !!(await fireAt(v, () => v.pressKey("right", "trigger"))), await v.play());
     await v.shot("headset-4-fired");
+    // The free hand on its front grip: each press of that hand's trigger goes one round further.
+    const front = await v.ev(() => { const g = window.__nswpTest.thing("laser")?.local; if (g) window.__xr.controllers.left.position.set(g[0] - 0.03, g[1] - 0.05, g[2] + 0.19); return g; });
+    await v.page.waitForTimeout(500);
+    const round = [], sentWas = (await v.play()).sent;
+    for (let i = 0; i < 4; i++) { await v.pressKey("left", "trigger"); await v.page.waitForTimeout(250); const l = await v.ev(() => window.__nswpTest.lit()); round.push([l.lamp, l.laser].map(Number).join("")); if (i === 1) await v.shot("headset-4b-laser"); }
+    check("headset: the front hand's trigger goes round light, laser, both, off, and fires nothing", round.join() === "10,01,11,00" && (await v.play()).sent === sentWas, { round, front });
     // Up to the eye, once its tag has gone: the eye on the sights' line, a hand's width ahead of the stock's end, and the free
     // hand under the fore-end. The rifle is where the hand's ray says; its body's origin is read, and the hand moved by the rest.
     await v.until(async () => (await v.ev(() => window.__nswpTest.heldTag()?.k ?? 0)) === 0, 30000);
@@ -370,6 +402,9 @@ await part("others", async () => {
   const [ax, az] = await ada.ev(() => window.__nswpTest.where());
   const seen = await ben.until(() => ben.ev((k) => { const p = window.__nswpTest.roomInfo().find((p) => p.pubkey === k); return p?.holding || p?.held ? p : null; }, me), 40000);
   said("others: Ada as Ben's page has her", seen && { holding: seen.holding, held: seen.held });
+  await ada.ev(() => window.__nswpTest.lit("", { laser: true, lamp: true }));
+  const other = await ben.until(() => ben.ev((k) => { const l = window.__nswpTest.lit(k); return l.laser && l.lamp ? window.__nswpTest.play().lasers : null; }, me), 8000);
+  check("others: Ben sees her laser and lamp on", other?.length === 1, other);
   const look = async (dx, dz, yaw, pitch, name) => { await ben.ev(([x, z, a, p]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(a, p); }, [ax + dx, az + dz, yaw, pitch]); await ben.page.waitForTimeout(1500); await ben.shot(name); };
   await look(1.7, -0.2, 90, -10, "others-1-from-the-right");
   await look(-1.7, -0.2, 270, -10, "others-2-from-the-left");
@@ -389,7 +424,9 @@ await part("others", async () => {
   await ada.until(async () => (await ada.words())?.startsWith(FULL), 6000);
   const middle = () => ada.ev(([a, p]) => window.__nswpTest.face(a, p), [(Math.atan2(-(bx - ax), 4) * 180) / Math.PI, (Math.atan2(1.15 - 1.6, 4) * 180) / Math.PI]);
   await middle();
+  await ada.ev(() => window.__nswpTest.lit("guard-1", { laser: true }));
   await ada.page.waitForTimeout(500);
+  said("others: the lasers Ada sees, hers and the body's", (await ada.play()).lasers);
   await ada.shot("others-5-a-body-with-it");
   const struck = async () => (await ada.play()).landings.filter((l) => l.on === "guard-1");
   await ada.ev(() => window.__nswpTest.sight(true));

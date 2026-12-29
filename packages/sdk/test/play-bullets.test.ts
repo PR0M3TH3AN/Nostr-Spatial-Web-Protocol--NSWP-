@@ -16,7 +16,8 @@ vi.mock("../src/item-box.js", () => ({
   },
 }));
 const { allowScript, createPlay, BULLET_KICK } = await import("../src/play.js");
-const { createStrikes, madeOf, STRIKES } = await import("../src/bullets.js");
+const { createHeldLamps } = await import("../src/held-lamp.js");
+const { createStrikes, dotAt, madeOf, STRIKES } = await import("../src/bullets.js");
 
 const H = (c: string) => c.repeat(64);
 const BULLET = { speed: 920, slows: 0.03544, lift: 0.0016, spread: 0 };
@@ -227,6 +228,78 @@ describe("what is heard of it", () => {
   });
 });
 
+describe("the laser", () => {
+  const withLaser = () => {
+    const lamps = createHeldLamps();
+    const thing = (model: THREE.Object3D, who = "") => {
+      const [part, glow] = ["laser", "laser-lit"].map((name) => Object.assign(new THREE.Object3D(), { name }));
+      part!.position.set(0.034, 0.196, -0.25);
+      glow!.position.copy(part!.position);
+      model.add(part!, glow!);
+      lamps.hold(who, model);
+    };
+    return { lamps, thing };
+  };
+
+  it("has its dot where the bullet goes, at every distance, aimed by the sight or by the ring; never thinner than 1.5 dots", async () => {
+    for (const sighting of [true, false])
+      for (const wall of [3, 12, 50, 100, 200]) {
+        const { lamps, thing } = withLaser();
+        const s = await shooter({ wall, sighting, extra: { lamps } });
+        thing(s.model);
+        s.run(0.05);
+        expect(s.play.info().lasers).toEqual([]);
+        lamps.set("", { laser: true });
+        s.run(0.05);
+        const [seen] = s.play.info().lasers;
+        s.fire();
+        s.run(0.5);
+        const struck = s.landed[0]!.at;
+        // The dot lies a little toward the eye from it.
+        for (const i of [0, 1]) expect(Math.abs(seen!.at[i]! - struck[i]!), `${wall} m`).toBeLessThan(0.02 + wall * 1e-4);
+        expect(seen!.lands).toBe(true);
+        expect(seen!.wide).toBeGreaterThanOrEqual(0.003 - 1e-9);
+        expect(seen!.wide).toBeCloseTo(Math.max(0.003, wall * dotAt(s.camera, false) * 1.5), 2);
+        lamps.set("", { laser: false });
+        s.run(0.05);
+        expect(s.play.info().lasers).toEqual([]);
+      }
+  });
+
+  it("points nowhere at the open sky: a beam and no dot; and it isn't a thing a bullet meets", async () => {
+    const { lamps, thing } = withLaser();
+    const s = await shooter({ extra: { lamps } });
+    thing(s.model);
+    lamps.set("", { laser: true });
+    s.run(2);
+    expect(s.play.info().lasers).toMatchObject([{ who: "", lands: false }]);
+    s.fire();
+    s.run(0.5);
+    expect(s.landed).toEqual([]);
+  });
+
+  it("is seen on what someone else holds, along what is drawn of it, and not once they are muted; four of them at most", async () => {
+    const { lamps, thing } = withLaser();
+    const item = rifle();
+    let muted = false;
+    const people = Array.from({ length: 6 }, (_, i) => ({ pubkey: H(String(i + 1)), head: new THREE.Vector3(i * 2, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() }));
+    const s = await shooter({ item, wall: 9, extra: { lamps, people: () => people, itemsMuted: () => muted } });
+    for (const p of people) {
+      p.held.position.set(p.head.x, 1.2, -1.6);
+      s.scene.add(p.held);
+      thing(p.held, p.pubkey);
+      lamps.set(p.pubkey, { laser: true });
+    }
+    s.run(0.2);
+    const seen = s.play.info().lasers;
+    expect(seen.map((x) => x.who)).toEqual(people.slice(0, 4).map((p) => p.pubkey));
+    seen.forEach((x, i) => expect([Math.round(x.at[0] * 10) / 10, Math.round(x.at[2])]).toEqual([i * 2, -9]));
+    muted = true;
+    s.run(0.05);
+    expect(s.play.info().lasers).toEqual([]);
+  });
+});
+
 describe("where it strikes", () => {
   const hitOn = (mesh: THREE.Mesh) => {
     mesh.updateMatrixWorld(true);
@@ -239,6 +312,9 @@ describe("where it strikes", () => {
     expect(madeOf(hitOn(box(plain())))).toBe("concrete");
     expect(madeOf(hitOn(box(new THREE.MeshStandardMaterial({ metalness: 0.9 }))))).toBe("metal");
     expect(madeOf(hitOn(box(plain(), "Wooden crate")))).toBe("wood");
+    // A picture of how metal it is leaves its number at 1: what it is called says more.
+    const pictured = (name: string) => new THREE.MeshStandardMaterial({ name, metalness: 1, metalnessMap: new THREE.Texture() });
+    expect(["Plaster", "Oak", "Painted steel", "Cloth", ""].map((name) => madeOf(hitOn(box(pictured(name)))))).toEqual(["concrete", "wood", "metal", "ground", "concrete"]);
     expect(madeOf(hitOn(box(new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }))))).toBe("glass");
     const said = box(plain(), "steel door");
     said.userData.nswpMadeOf = "ground";

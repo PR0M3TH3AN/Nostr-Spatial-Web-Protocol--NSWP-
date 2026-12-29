@@ -1,0 +1,130 @@
+/**
+ * How a laser on something held is seen: a red dot on what its line meets, and its beam, which in clear air is next to
+ * nothing and shows in fog, dust and rain. It lights nothing: the dot is laid on what is there. Which lasers are on and
+ * where their lenses are is held-lamp.ts's; what a line meets, play.ts's.
+ *
+ * A world with weather its fog doesn't say (rain, dust in the air) says how much of a beam shows there itself, from 0
+ * to 1: `scene.userData.nswpBeams`.
+ */
+import * as THREE from "three";
+import { dotAt, throughFog } from "./bullets.js";
+
+/** How wide the dot is close by, in metres, and the least it may be, in dots of the screen; how far one is looked for. */
+export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, clear: 0.02, most: 4 } as const;
+
+const ROUND = 16;
+/** Of a dot, from its middle out: how far, how white and how much of it is there. */
+const RINGS = [
+  [0, 0.75, 1],
+  [0.7, 0.25, 1],
+  [1, 0, 0.8],
+  [1.5, 0, 0.16],
+  [3.4, 0, 0],
+] as const;
+const RED = [1, 0.035, 0.02] as const;
+
+export interface LaserSeen {
+  readonly dot: THREE.Mesh;
+  readonly beam: THREE.Mesh;
+  /** From its lens to what it meets, or as far as `LASER.far` with `lands` false: then no dot. */
+  draw(lens: THREE.Vector3, to: THREE.Vector3, lands: boolean, camera: THREE.PerspectiveCamera, presenting: boolean, scene: THREE.Scene): void;
+  hide(): void;
+  dispose(): void;
+}
+
+let dotShape: THREE.BufferGeometry | null = null;
+function roundDot(): THREE.BufferGeometry {
+  if (dotShape) return dotShape;
+  const at: number[] = [];
+  const color: number[] = [];
+  const index: number[] = [];
+  RINGS.forEach(([far, white, there], r) => {
+    for (let k = 0; k < ROUND; k++) {
+      const a = (k / ROUND) * Math.PI * 2;
+      at.push(Math.cos(a) * far, Math.sin(a) * far, 0);
+      color.push(...RED.map((c) => c + (1 - c) * white), there);
+      if (!r) continue;
+      const [p, q] = [(r - 1) * ROUND, r * ROUND];
+      const n = (k + 1) % ROUND;
+      index.push(p + k, q + k, q + n, p + k, q + n, p + n);
+    }
+  });
+  dotShape = new THREE.BufferGeometry();
+  dotShape.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+  dotShape.setAttribute("color", new THREE.Float32BufferAttribute(color, 4));
+  dotShape.setIndex(index);
+  return dotShape;
+}
+
+const unseenByRays = <M extends THREE.Mesh>(mesh: M): M => {
+  mesh.frustumCulled = false;
+  mesh.userData.nswpNoHit = true;
+  mesh.raycast = () => {};
+  mesh.visible = false;
+  return mesh;
+};
+
+export function createLaserSeen(scene: THREE.Scene): LaserSeen {
+  const ink = { vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: false } as const;
+  const dot = unseenByRays(new THREE.Mesh(roundDot(), new THREE.MeshBasicMaterial({ ...ink })));
+  // Over what it lies on, and over the marks there.
+  dot.renderOrder = 6;
+  const shape = new THREE.BufferGeometry();
+  // Along it: its lens, half a metre on, and its end; across it: nothing, its middle, nothing.
+  const position = new THREE.BufferAttribute(new Float32Array(9 * 3), 3);
+  const color = new THREE.BufferAttribute(new Float32Array(9 * 3), 3);
+  shape.setAttribute("position", position);
+  shape.setAttribute("color", color);
+  shape.setIndex([0, 1].flatMap((i) => [0, 1].flatMap((k) => [i * 3 + k, i * 3 + k + 1, i * 3 + k + 3, i * 3 + k + 1, i * 3 + k + 4, i * 3 + k + 3])));
+  const beam = unseenByRays(new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ ...ink, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
+  scene.add(dot, beam);
+  const [eye, p, side, way] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  return {
+    dot,
+    beam,
+    draw(lens, to, lands, camera, presenting, world) {
+      camera.getWorldPosition(eye);
+      const one = dotAt(camera, presenting);
+      const far = eye.distanceTo(to);
+      dot.visible = lands;
+      if (lands) {
+        // A little toward the eye, so that it lies on what it lies on, whichever way that faces.
+        dot.position.copy(to).addScaledVector(p.copy(eye).sub(to).normalize(), Math.min(0.02, 0.002 + far * 0.0008));
+        dot.lookAt(eye);
+        dot.scale.setScalar(Math.max(LASER.dot, far * one * LASER.least) / 2);
+        (dot.material as THREE.MeshBasicMaterial).opacity = throughFog(world.fog, far);
+      }
+      // As much of it as the air throws back: by how much of the light ten metres of it take.
+      const said = Number(world.userData.nswpBeams) || 0;
+      const air = Math.min(1, LASER.clear + (1 - throughFog(world.fog, 10)) * 2.5 + said * 0.5) * 0.6;
+      beam.visible = true;
+      way.copy(to).sub(lens);
+      const length = way.length();
+      [0, Math.min(0.5, length / 2) / (length || 1), 1].forEach((f, i) => {
+        p.copy(lens).addScaledVector(way, f);
+        const off = p.distanceTo(eye);
+        const wide = Math.max(LASER.beam, off * one * 1.2);
+        side.copy(eye).sub(p).cross(way).normalize().multiplyScalar(wide);
+        // One dot wide at the least, and then as much fainter as it is thinner than that.
+        const bright = air * Math.min(1, (LASER.beam / wide) * 3) * (i === 2 && !lands ? 0 : throughFog(world.fog, off));
+        for (const k of [-1, 0, 1]) {
+          const at = i * 3 + k + 1;
+          position.setXYZ(at, p.x + side.x * k, p.y + side.y * k, p.z + side.z * k);
+          const b = k ? 0 : bright;
+          color.setXYZ(at, RED[0] * b, RED[1] * b, RED[2] * b);
+        }
+      });
+      position.needsUpdate = color.needsUpdate = true;
+    },
+    hide() {
+      dot.visible = beam.visible = false;
+    },
+    dispose() {
+      dot.removeFromParent();
+      beam.removeFromParent();
+      (dot.material as THREE.Material).dispose();
+      shape.dispose();
+      (beam.material as THREE.Material).dispose();
+    },
+  };
+}

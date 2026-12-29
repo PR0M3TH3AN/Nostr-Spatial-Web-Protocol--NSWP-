@@ -95,7 +95,7 @@ export function createHeldLamps(): HeldLamps {
   const turn = (one: OneLamp | undefined, on: boolean | undefined): boolean => {
     if (!one || on === undefined || one.on === on) return false;
     one.on = on;
-    one.glow?.scale.setScalar(on ? 1 : 0);
+    if (one.glow) one.glow.scale.setScalar((one.glow.visible = on) ? 1 : 0);
     return true;
   };
   const drop = (list: OneLamp[], who: string): boolean => {
@@ -110,7 +110,7 @@ export function createHeldLamps(): HeldLamps {
     const part = model.getObjectByName(name);
     if (!part) return false;
     const glow = model.getObjectByName(name + LAMP_PARTS.lit) ?? null;
-    glow?.scale.setScalar(0);
+    if (glow) (glow.visible = false), glow.scale.setScalar(0);
     const one: OneLamp = { who, own: who === "", on: false, at: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1), model, part, glow };
     if (one.own) list.unshift(one);
     else list.push(one);

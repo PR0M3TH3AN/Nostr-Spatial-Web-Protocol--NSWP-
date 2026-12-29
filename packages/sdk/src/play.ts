@@ -51,6 +51,8 @@ import {
   type Shot,
 } from "@nswp/core";
 import * as THREE from "three";
+import type { HeldLamp, HeldLamps } from "./held-lamp.js";
+import { createLaserSeen, LASER, type LaserSeen } from "./laser.js";
 import { createBulletHeard, PASSING, SHOT_CARRIES, SOUND_SPEED, type BulletHeard } from "./bullet-heard.js";
 import { BULLET_STREAK, createBulletStreak, createStrikes, madeOf, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
 import { allowScript, mayHold, scriptAllowed } from "./hold.js";
@@ -170,6 +172,8 @@ export interface PlayOptions {
    * out), or none. The others are seen by their flash and by what they strike.
    */
   tracers?: Tracers;
+  /** The lamps and lasers on what is held here (held-lamp.ts): the lasers' dots and beams are drawn from it. */
+  lamps?: HeldLamps;
   /** Be told when this visitor's state changes, or what their item shows. */
   onChange?: () => void;
   /** Whether they are in a headset now: there, a thing goes where the hand points, and no ring is drawn. */
@@ -286,6 +290,10 @@ export interface PlayInfo {
   hits: { kept: number; dropped: number; late: number; again: number; away: number; muted: number; unknown: number };
   /** Marks left where bullets struck, bits thrown off, and what was struck last. Null before the first. */
   strikes: { marks: number; bits: number; last: MadeOf | null } | null;
+  /** The lasers that are on: whose, whether it meets anything, where its dot is and how wide. */
+  lasers: { who: string; lands: boolean; at: [number, number, number]; wide: number }[];
+  /** Milliseconds that looking for what the lasers meet takes in a picture, on average. */
+  lasersTake: number;
   /** The last sounds played of bullets, the kit's by their names and an item's own as "shot". */
   heard: string[];
 }
@@ -1176,9 +1184,8 @@ export function createPlay(o: PlayOptions): Play {
    * held, it is sent `lift` above that line, so that it is on it again some way off (at 50 m, for the rifle). Aimed by
    * the ring or a tap, it goes to what is there: the ring is beside the barrel, not over it.
    */
-  const bulletAim = (bullet: ItemBullet): { from: THREE.Vector3; dir: THREE.Vector3 } => {
+  const bulletAim = (bullet: ItemBullet, spread = bullet.spread): { from: THREE.Vector3; dir: THREE.Vector3 } => {
     const tapped = pointed && wall() < pointed.until ? pointed.to : null;
-    pointed = null;
     const hand = o.aim?.();
     const q = o.camera.getWorldQuaternion(new THREE.Quaternion());
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
@@ -1194,7 +1201,7 @@ export function createPlay(o: PlayOptions): Play {
     const ahead = (turn: THREE.Quaternion) => new THREE.Vector3(0, 0, -1).applyQuaternion(turn);
     if (hand || o.sighting?.()) {
       const along = !hand ? ahead(q) : muzzle && model ? ahead(model.getWorldQuaternion(new THREE.Quaternion())) : hand.to.clone().sub(hand.from).normalize();
-      return { from, dir: wayTo(from, from.clone().add(along), bullet.lift, bullet.spread) };
+      return { from, dir: wayTo(from, from.clone().add(along), bullet.lift, spread) };
     }
     const looks = tapped ? tapped.clone().sub(eyeNow).normalize() : ahead(q);
     const to = tapped ?? firstOn(eyeNow, eyeNow.clone().addScaledVector(looks, 300))?.at ?? eyeNow.clone().addScaledVector(looks, 300);
@@ -1202,9 +1209,65 @@ export function createPlay(o: PlayOptions): Play {
     if (to.clone().sub(from).dot(looks) < 0.25) to.copy(from).add(looks);
     // Sighted in at 50 m: nearer, it strikes where the ring is; farther, it falls away as it would.
     const far = Math.min(50, Math.max(0.1, from.distanceTo(to)));
-    return { from, dir: wayTo(from, to, liftFor(bullet, far), bullet.spread) };
+    return { from, dir: wayTo(from, to, liftFor(bullet, far), spread) };
   };
   /** How far above something so far off a bullet is sent, in radians, to have fallen to it as it gets there. */
+  // ---------------------------------------------------------------- the lasers of what is held
+  const lasersSeen = new Map<string, { seen: LaserSeen; far: number; lands: boolean; at: number }>();
+  const bulletOf = (thing: Item | null | undefined): ItemBullet | null => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
+  /** What a laser's line meets: the way a bullet of the same thing would go now, with nothing thrown off, or straight on. */
+  const laserMeets = (one: HeldLamp): { to: THREE.Vector3; lands: boolean } => {
+    const thing = one.own ? item : (bodies.get(one.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === one.who)?.holding ?? ""));
+    const bullet = bulletOf(thing);
+    if (!bullet) {
+      const end = one.at.clone().addScaledVector(one.way, LASER.far);
+      const met = firstOn(one.at.clone(), end);
+      return { to: met?.at ?? end, lands: !!met };
+    }
+    // Someone else's goes the way what is drawn of it points.
+    const from0 = one.own ? null : (muzzleOn(thing!, one.model) ?? one.at.clone());
+    const { from, dir } = from0 ? { from: from0, dir: wayTo(from0, from0.clone().add(one.way), bullet.lift, 0) } : bulletAim(bullet, 0);
+    const shot: Shot = { id: 0, name: "", from: from.toArray(), velocity: dir.multiplyScalar(bullet.speed).toArray(), stick: 0, slows: bullet.slows } as Shot;
+    // Along its fall, in pieces: nearly straight for the first of them, where nearly all of them end.
+    let a = from;
+    for (const far of [60, 130, 210, LASER.far]) {
+      const b = new THREE.Vector3().fromArray(shotAt(shot, bulletTakes(bullet.speed, bullet.slows, far)));
+      const met = firstOn(a, b);
+      if (met) return { to: met.at, lands: true };
+      a = b;
+    }
+    return { to: a, lands: false };
+  };
+  let lasersTurn = 0;
+  let lasersTake = 0;
+  const drawLasers = (): void => {
+    // In a world drawn by another engine nothing here knows what a line meets: only the lens glows there.
+    if (!o.lamps || o.deferred) return;
+    const on = o.lamps.lasers.filter((x) => x.on && (x.own || !muted(x.who)));
+    const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
+    const near = on.length <= LASER.most ? on : [...on].sort((a, b) => Number(b.own) - Number(a.own) || a.at.distanceTo(eyeNow) - b.at.distanceTo(eyeNow)).slice(0, LASER.most);
+    for (const [who, one] of lasersSeen)
+      if (!near.some((x) => x.who === who)) {
+        one.seen.dispose();
+        lasersSeen.delete(who);
+      }
+    lasersTurn++;
+    const from = performance.now();
+    near.forEach((x, i) => {
+      let one = lasersSeen.get(x.who);
+      if (!one) lasersSeen.set(x.who, (one = { seen: createLaserSeen(o.scene), far: 0, lands: false, at: -1 }));
+      // This visitor's own is looked for in every picture; the others' by turns, and kept as far off in between.
+      const looks = x.own || one.at < 0 || (lasersTurn + i) % 3 === 0;
+      const to = new THREE.Vector3();
+      if (looks) {
+        const met = laserMeets(x);
+        to.copy(met.to);
+        Object.assign(one, { far: met.to.distanceTo(x.at), lands: met.lands, at: clock });
+      } else to.copy(x.at).addScaledVector(x.way, one.far);
+      one.seen.draw(x.at, to, one.lands, o.camera, isPresenting(), o.scene);
+    });
+    if (near.length) lasersTake += (performance.now() - from - lasersTake) * 0.05;
+  };
   const liftFor = (bullet: ItemBullet, far: number): number => {
     const t = bulletTakes(bullet.speed, bullet.slows, far);
     return t < BULLET_LIMITS.life ? bulletAt(bullet.speed, bullet.slows, t).fall / far : bullet.lift;
@@ -1292,6 +1355,7 @@ export function createPlay(o: PlayOptions): Play {
     // How it flies: as its note says, where it says; what the script asked fills in the rest.
     const bullet = sends.bullet;
     const { from, dir } = bullet ? bulletAim(bullet) : aim(sends.lift ?? ask.lift, sends.spread ?? ask.spread);
+    if (bullet) pointed = null;
     const shot: Shot = { id: numberFor(sends, heldLoad, r?.count ?? 0), name: ask.name, from: from.toArray() as Shot["from"], velocity: dir.multiplyScalar(bullet?.speed ?? sends.speed ?? ask.speed).toArray() as Shot["velocity"], stick: sends.stick ?? ask.stick, ...(bullet ? { slows: bullet.slows } : {}) };
     const said = buildShot(shot);
     const read = said ? parseShot(said, BULLET_LIMITS.speed) : null;
@@ -1781,6 +1845,9 @@ export function createPlay(o: PlayOptions): Play {
       }
       strikes?.update(dt);
       kick();
+      // Where the lamps are with the kick in them, as they are drawn.
+      if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
+      drawLasers();
     },
     snapshot() {
       const clips = clipsSaid;
@@ -1872,6 +1939,8 @@ export function createPlay(o: PlayOptions): Play {
         bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
         hits: { ...hitsSeen },
         strikes: strikes ? { ...strikes.info } : null,
+        lasers: [...lasersSeen].map(([who, one]) => ({ who, lands: one.lands, at: one.seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: one.seen.dot.scale.x * 2 })),
+        lasersTake: Math.round(lasersTake * 1000) / 1000,
         heard: bulletHeard ? [...bulletHeard.said] : [],
       };
     },
@@ -1902,6 +1971,7 @@ export function createPlay(o: PlayOptions): Play {
     },
     bodyHolds(body, holding) {
       bodiesShaped = null;
+      o.lamps?.hold(body.id, holding ? body.held : null);
       if (!holding) return void bodies.delete(body.id);
       const r = holding.rounds[0];
       const e = { body, item: holding, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
@@ -1956,6 +2026,8 @@ export function createPlay(o: PlayOptions): Play {
       for (const thing of [...things]) gone(thing);
       for (const b of bars.values()) b.sprite.removeFromParent();
       strikes?.dispose();
+      for (const one of lasersSeen.values()) one.seen.dispose();
+      lasersSeen.clear();
       hud.removeFromParent();
     },
   };

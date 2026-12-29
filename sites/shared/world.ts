@@ -27,7 +27,7 @@ import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, war
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
-import { createHeldLamps, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions } from "nswp-sdk/three";
+import { createHeldLamps, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions, type Lit } from "nswp-sdk/three";
 
 type V3 = [number, number, number];
 
@@ -282,7 +282,8 @@ export interface WorldKit {
   /**
    * The lamps and the lasers on what people here hold (sdk held-lamp.ts): whose each is, whether it is on, and where it
    * is and which way it points, brought up to date each frame before this world's own `update`. Read it to make their
-   * light; the kit makes none of its own yet.
+   * light; the kit makes none of its own yet. The lasers' dots and beams are the kit's (sdk laser.ts). One of this
+   * world's own bodies has them too, by its id: `kit.lamps.set("guard", { laser: true })`.
    */
   readonly lamps: HeldLamps;
   /**
@@ -564,6 +565,8 @@ type TestHooks = {
   /** How far the view is tilted by dragging, in degrees: up is positive. */
   tilt?: () => number;
   itemUse?: () => void;
+  /** What is on of the lamp and the laser someone holds ("": this visitor), once turned as said. */
+  lit?: (who?: string, lit?: Partial<Lit>) => Lit;
   /**
    * One of the world's own bodies, as a game's code would stand one (`Play.bodyHolds`): a Docent at a place, facing a
    * way, holding an item by its coordinate; and it firing at a point (`Play.sendFor`). For trials.
@@ -3060,6 +3063,10 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.view = () => ({ fov: Math.round(camera.fov * 10) / 10, sighting: presence.sighting });
   hooks.play = () => presence.play?.info() ?? null;
   hooks.itemUse = () => presence.play?.use();
+  hooks.lit = (who = "", lit) => {
+    if (lit) who ? heldLamps.set(who, lit) : presence.setLit(lit);
+    return heldLamps.lit(who);
+  };
   // A world's own code giving what a visitor carries (`play.supply`, `play.refill`): for a trial, as a game would.
   hooks.moving = () => controls.moving();
   // A headset's throw, for a trial: how the last thing let go was thrown, and a small box to throw.
