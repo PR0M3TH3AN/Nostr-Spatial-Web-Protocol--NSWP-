@@ -1,7 +1,7 @@
 // The first shape a ray meets is the one three's own caster says, whatever is asked first.
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
-import { firstShape } from "../src/first-shape.js";
+import { firstShape, readyShapes } from "../src/first-shape.js";
 
 const real = THREE.Ray.prototype.intersectTriangle;
 let seed = 7;
@@ -98,6 +98,22 @@ it("asks three about a few of a big land's triangles, not all of them, and meets
   balls.setMatrixAt(2, new THREE.Matrix4().setPosition(0, 500, -40));
   balls.instanceMatrix.needsUpdate = true;
   expect(firstShape([balls], ray)).toMatchObject({ instanceId: 2, object: balls });
+});
+
+it("may be got ready a little at a time, and is the same half ready", () => {
+  const world = [land(150), copies(20), land(90)];
+  ray.set(new THREE.Vector3(3, 9, 5), new THREE.Vector3(0.3, -0.12, -1).normalize());
+  ray.far = 300;
+  const theirs = ray.intersectObjects(world, false)[0]!;
+  let [ready, turns] = [0, 0];
+  while (ready < world.length && turns < 1000) {
+    ready = readyShapes(world, ready, 0);
+    if (!turns++) expect(ready).toBe(0);
+    else if (turns === 3) expect(firstShape(world, ray)).toMatchObject({ distance: theirs.distance, faceIndex: theirs.faceIndex });
+  }
+  expect(turns).toBeGreaterThan(5);
+  expect(turns).toBeLessThan(200);
+  expect(firstShape(world, ray)).toMatchObject({ distance: theirs.distance, faceIndex: theirs.faceIndex });
 });
 
 it("leaves out what is behind the likely one, and sees a shape whose points have moved", () => {

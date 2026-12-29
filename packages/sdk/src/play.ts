@@ -52,7 +52,7 @@ import {
 } from "@nswp/core";
 import * as THREE from "three";
 import type { HeldLamp, HeldLamps } from "./held-lamp.js";
-import { firstShape } from "./first-shape.js";
+import { firstShape, readyShapes } from "./first-shape.js";
 import { createLaserSeen, LASER, type LaserSeen } from "./laser.js";
 import { createBulletHeard, PASSING, SHOT_CARRIES, SOUND_SPEED, type BulletHeard } from "./bullet-heard.js";
 import { BULLET_STREAK, createBulletStreak, createStrikes, madeOf, type BulletStreak, type MadeOf, type Strikes, type Tracers } from "./bullets.js";
@@ -295,7 +295,7 @@ export interface PlayInfo {
   strikes: { marks: number; bits: number; last: MadeOf | null } | null;
   /** The lasers that are on: whose, whether it meets anything, where its dot is and how wide. */
   lasers: { who: string; lands: boolean; at: [number, number, number]; wide: number }[];
-  /** Milliseconds one look for what a laser meets takes: usually, and the longest. One in every few pictures. */
+  /** Milliseconds one look for what a laser meets took, of the last thirty-one: the middle one, and the longest. One in every few pictures. */
   lasersTake: { usual: number; most: number };
   /** The last sounds played of bullets, the kit's by their names and an item's own as "shot". */
   heard: string[];
@@ -704,6 +704,8 @@ export function createPlay(o: PlayOptions): Play {
   // ---------------------------------------------------------------- the shapes of the world
   let solids: THREE.Object3D[] = [];
   let solidsAt = -1e9;
+  /** How many of them a ray can go through quickly (`readyShapes`), counted anew with every list of them. */
+  let solidsReady = 0;
   const worldShapes = (): THREE.Object3D[] => {
     if (clock - solidsAt < 1.5) return solids;
     solidsAt = clock;
@@ -722,6 +724,7 @@ export function createPlay(o: PlayOptions): Play {
     };
     walk(o.scene);
     solids = found;
+    solidsReady = 0;
     return solids;
   };
   const floorUnder = (at: THREE.Vector3): number => {
@@ -1273,8 +1276,9 @@ export function createPlay(o: PlayOptions): Play {
     }
     return { to: a, hit: null, lands: false };
   };
-  /** Milliseconds one look takes: on average, and the longest. */
-  const lasersTake = { usual: 0, most: 0 };
+  /** Milliseconds the last looks took. */
+  const lasersTook: number[] = [];
+  const LOOKS_KEPT = 31;
   let lasersTurn = 0;
   const drawLasers = (): void => {
     // In a world drawn by another engine nothing here knows what a line meets: only the lens glows there.
@@ -1306,9 +1310,8 @@ export function createPlay(o: PlayOptions): Play {
       if (fresh || x === looks) {
         const from = performance.now();
         const met = laserMeets(x, thing, one.on);
-        const took = performance.now() - from;
-        lasersTake.usual += (took - lasersTake.usual) * (lasersTake.usual ? 0.05 : 1);
-        lasersTake.most = Math.max(lasersTake.most, took);
+        lasersTook.push(performance.now() - from);
+        if (lasersTook.length > LOOKS_KEPT) lasersTook.shift();
         to = met.to;
         const normal = met.hit?.face ? met.hit.face.normal.clone().transformDirection(met.hit.object.matrixWorld) : null;
         const flat = normal && new THREE.Plane().setFromNormalAndCoplanarPoint(normal, to);
@@ -1907,6 +1910,12 @@ export function createPlay(o: PlayOptions): Play {
         }
       }
       strikes?.update(dt);
+      // Before the first shot or the first look for a laser's dot: a millisecond a picture, until all of it is ready.
+      // What has come into the world since is looked for now and then.
+      if (!o.deferred && item?.sends.length) {
+        if (clock - solidsAt > 10) worldShapes();
+        if (solidsReady < solids.length) solidsReady = readyShapes(solids, solidsReady, 1);
+      }
       kick();
       // Where the lamps are with the kick in them, as they are drawn.
       if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
@@ -2003,7 +2012,7 @@ export function createPlay(o: PlayOptions): Play {
         hits: { ...hitsSeen },
         strikes: strikes ? { ...strikes.info } : null,
         lasers: [...lasersSeen].map(([who, one]) => ({ who, lands: one.lands, at: one.seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: one.seen.dot.scale.x * 2 })),
-        lasersTake: { usual: Math.round(lasersTake.usual * 100) / 100, most: Math.round(lasersTake.most * 100) / 100 },
+        lasersTake: { usual: Math.round(([...lasersTook].sort((a, b) => a - b)[lasersTook.length >> 1] ?? 0) * 100) / 100, most: Math.round(Math.max(0, ...lasersTook) * 100) / 100 },
         heard: bulletHeard ? [...bulletHeard.said] : [],
       };
     },

@@ -14,8 +14,6 @@ import * as THREE from "three";
 const SHAPE_SMALL = 200;
 /** Triangles in one run. */
 const RUN_TRIANGLES = 64;
-/** Triangles put into runs for one ray, at most: the rest wait for the next ray, and are asked whole for this one. */
-const RUNS_A_RAY = 30_000;
 
 type ShapePoints = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 interface ShapeRuns {
@@ -26,6 +24,8 @@ interface ShapeRuns {
   /** Six numbers a run, its least corner and its greatest; and the same of the whole. */
   boxes: Float64Array;
   whole: Float64Array;
+  /** How many of those numbers are worked out: all of them, or it isn't ready. */
+  made: number;
 }
 interface ShapeCopies {
   version: number;
@@ -43,24 +43,37 @@ const oneCopy = new THREE.Mesh();
 const copyAt = new THREE.Matrix4();
 const versionOf = (a: ShapePoints): number => (a as THREE.BufferAttribute).version ?? (a as THREE.InterleavedBufferAttribute).data?.version ?? 0;
 
-/** The runs of a shape as it is now, or null where they aren't made yet. */
+/** The runs of a shape as it is now, ready or not, or null where they aren't begun. */
 function runsOf(geometry: THREE.BufferGeometry, position: ShapePoints): ShapeRuns | null {
   const { index } = geometry;
   const known = runsKnown.get(geometry);
   return known && known.position === position && known.index === index && known.of[0] === versionOf(position) && known.of[1] === (index?.version ?? -1) && known.of[2] === position.count && known.of[3] === (index?.count ?? -1) ? known : null;
 }
 
-function makeRuns(geometry: THREE.BufferGeometry, position: ShapePoints): ShapeRuns {
+/** The runs of a shape, made as far as `until` says: none of them is of use before all are. */
+function makeRuns(geometry: THREE.BufferGeometry, position: ShapePoints, until = Infinity): ShapeRuns {
   const { index } = geometry;
   const count = index?.count ?? position.count;
   const step = RUN_TRIANGLES * 3;
-  const boxes = new Float64Array(Math.ceil(count / step) * 6);
-  const whole = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+  let runs = runsOf(geometry, position);
+  if (!runs) {
+    runs = { position, index, of: [versionOf(position), index?.version ?? -1, position.count, index?.count ?? -1], boxes: new Float64Array(Math.ceil(count / step) * 6), whole: new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), made: 0 };
+    runsKnown.set(geometry, runs);
+  }
+  const { boxes, whole } = runs;
   // Straight from the numbers where they lie plainly, which is nearly always: several times as quick.
   const plain = !(position as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !position.normalized && !(position as THREE.Float16BufferAttribute & { isFloat16BufferAttribute?: boolean }).isFloat16BufferAttribute;
   const [points, size, order] = [position.array, position.itemSize, index?.array];
-  for (let at = 0, b = 0; at < count; at += step, b += 6) {
-    let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let b = runs.made; b < boxes.length; b += 6) {
+    // The clock is looked at now and then, not for each.
+    if ((b / 6) % 32 === 31 && performance.now() > until) return runs;
+    const at = (b / 6) * step;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let z0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    let z1 = -Infinity;
     for (let i = at, end = Math.min(count, at + step); i < end; i++) {
       const p = order ? order[i]! : i;
       const x = plain ? points[p * size]! : position.getX(p);
@@ -75,15 +88,40 @@ function makeRuns(geometry: THREE.BufferGeometry, position: ShapePoints): ShapeR
     }
     // A hair wider, so that a ray along a flat one isn't lost to rounding.
     const hair = 1e-6 * (1 + Math.max(x1 - x0, y1 - y0, z1 - z0));
-    boxes.set([x0 - hair, y0 - hair, z0 - hair, x1 + hair, y1 + hair, z1 + hair], b);
+    boxes[b] = x0 - hair;
+    boxes[b + 1] = y0 - hair;
+    boxes[b + 2] = z0 - hair;
+    boxes[b + 3] = x1 + hair;
+    boxes[b + 4] = y1 + hair;
+    boxes[b + 5] = z1 + hair;
     for (let k = 0; k < 3; k++) {
       whole[k] = Math.min(whole[k]!, boxes[b + k]!);
       whole[k + 3] = Math.max(whole[k + 3]!, boxes[b + k + 3]!);
     }
+    runs.made = b + 6;
   }
-  const made: ShapeRuns = { position, index, of: [versionOf(position), index?.version ?? -1, position.count, index?.count ?? -1], boxes, whole };
-  runsKnown.set(geometry, made);
-  return made;
+  return runs;
+}
+
+/** Whether three's own answer for a shape can be had by its runs: not of one that moves in itself, nor of one with a way of its own to be met. */
+const inRuns = (mesh: THREE.Mesh): boolean =>
+  !!mesh.geometry?.attributes.position && (mesh.raycast === THREE.Mesh.prototype.raycast || mesh.raycast === THREE.InstancedMesh.prototype.raycast) && !(mesh as THREE.SkinnedMesh).isSkinnedMesh && !mesh.geometry.morphAttributes.position?.length;
+
+/**
+ * Make the runs of these shapes a little at a time, so that the first ray through a big world isn't the one that pays
+ * for them all: from the `from`th on, for so many milliseconds. Gives how many are ready.
+ */
+export function readyShapes(shapes: readonly THREE.Object3D[], from: number, ms: number): number {
+  const until = performance.now() + ms;
+  for (let i = from; i < shapes.length; i++) {
+    const mesh = shapes[i] as THREE.Mesh;
+    if (!inRuns(mesh)) continue;
+    const position = mesh.geometry.attributes.position as ShapePoints;
+    if ((mesh.geometry.index?.count ?? position.count) < SHAPE_SMALL * 3) continue;
+    const runs = makeRuns(mesh.geometry, position, until);
+    if (runs.made < runs.boxes.length || performance.now() > until) return runs.made < runs.boxes.length ? i : i + 1;
+  }
+  return shapes.length;
 }
 
 /** How far along `shapeRay` (whose way is as long as a metre of the world is there) a box begins, 0 from inside it, or -1. */
@@ -155,7 +193,6 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
     const t = Math.min(ray.far, Math.max(0, cx * d.x + cy * d.y + cz * d.z));
     return (cx - d.x * t) ** 2 + (cy - d.y * t) ** 2 + (cz - d.z * t) ** 2 <= r2;
   };
-  let made = 0;
   const near: { run: number; at: number }[] = [];
   /** A mesh by its runs, the nearest first. */
   const askRuns = (mesh: THREE.Mesh): void => {
@@ -163,12 +200,7 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
     const triangles = (mesh.geometry.index?.count ?? position.count) / 3;
     if (triangles < SHAPE_SMALL) return ask(mesh);
     let runs = runsOf(mesh.geometry, position);
-    if (!runs) {
-      // However big it is, one is made: else the biggest never would be.
-      if (made && made + triangles > RUNS_A_RAY) return ask(mesh);
-      made += triangles;
-      runs = makeRuns(mesh.geometry, position);
-    }
+    if (!runs || runs.made < runs.boxes.length) runs = makeRuns(mesh.geometry, position);
     intoShape(ray, mesh.matrixWorld);
     if (entersAt(runs.whole, 0, ray.far) < 0) return;
     near.length = 0;
@@ -195,13 +227,10 @@ export function firstShape(shapes: readonly THREE.Object3D[], ray: THREE.Raycast
   const askShape = (shape: THREE.Object3D): void => {
     if (!shape.layers.test(ray.layers)) return;
     const mesh = shape as THREE.InstancedMesh;
-    const position = mesh.geometry?.attributes.position as ShapePoints | undefined;
-    const copied = mesh.isInstancedMesh && mesh.raycast === THREE.InstancedMesh.prototype.raycast;
-    // One that moves in itself, or has its own way to be met, is asked as it is.
-    if (!position || (!copied && mesh.raycast !== THREE.Mesh.prototype.raycast) || (shape as THREE.Object3D as THREE.SkinnedMesh).isSkinnedMesh || mesh.geometry.morphAttributes.position?.length) return ask(shape);
+    if (!inRuns(mesh)) return ask(shape);
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     const ball = mesh.geometry.boundingSphere!;
-    if (!copied) return passes(mesh.matrixWorld, ball) ? askRuns(mesh) : undefined;
+    if (!mesh.isInstancedMesh) return passes(mesh.matrixWorld, ball) ? askRuns(mesh) : undefined;
     const { spheres } = copiesOf(mesh, ball);
     intoShape(ray, mesh.matrixWorld);
     const { x: ox, y: oy, z: oz } = shapeRay.origin;

@@ -17,6 +17,7 @@ vi.mock("../src/item-box.js", () => ({
 }));
 const { allowScript, createPlay, BULLET_KICK } = await import("../src/play.js");
 const { createHeldLamps } = await import("../src/held-lamp.js");
+const { createLaserSeen, LASER } = await import("../src/laser.js");
 const { createStrikes, dotAt, madeOf, STRIKES } = await import("../src/bullets.js");
 
 const H = (c: string) => c.repeat(64);
@@ -264,6 +265,26 @@ describe("the laser", () => {
         s.run(0.05);
         expect(s.play.info().lasers).toEqual([]);
       }
+  });
+
+  it("is as thin where it passes close by as anywhere: one dot of the screen, not a band", async () => {
+    const seen = createLaserSeen(new THREE.Scene());
+    const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 3000);
+    camera.position.set(0, 1.6, 0);
+    camera.updateMatrixWorld();
+    // From somebody 6 m off, past the eye at a metre, and on for 300 m.
+    seen.draw(new THREE.Vector3(1, 1.4, -6), new THREE.Vector3(1, 1.4, 294), false, camera, false, new THREE.Scene());
+    const at = seen.beam.geometry.attributes.position as THREE.BufferAttribute;
+    const point = (i: number) => new THREE.Vector3().fromBufferAttribute(at, i);
+    // How wide it is drawn where it passes: between the two sections on either side of there.
+    const wide = (z: number) => {
+      for (let i = 0; i + 5 < at.count; i += 3) {
+        const [a, b] = [point(i + 1).z, point(i + 4).z];
+        if (z >= a && z <= b && b > a) return THREE.MathUtils.lerp(point(i).distanceTo(point(i + 2)), point(i + 3).distanceTo(point(i + 5)), (z - a) / (b - a));
+      }
+      return NaN;
+    };
+    for (const z of [-5, -2, 0, 1, 3, 20]) expect(wide(z), `${z}`).toBeLessThan(2 * Math.max(LASER.beam, Math.hypot(1.02, z) * dotAt(camera, false) * 1.2) * 1.5);
   });
 
   it("points nowhere at the open sky: a beam and no dot; and it isn't a thing a bullet meets", async () => {

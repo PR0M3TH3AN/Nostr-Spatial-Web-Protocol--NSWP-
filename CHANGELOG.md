@@ -21,7 +21,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   the laser's dot can't be seen. Nothing to do for a world on the kit's own page.
 - **An item may send out a bullet** (NSWP-17, "A bullet"; core `bulletAt`, `shotAt`, `flownAs`; `packages/sdk/src/bullets.ts`). One word in its `sends`,
   `bullet=<speed>,<slows>,<lift>,<spread>`: up to 1,000 m/s, slowed by the air, and falling as a real one does. Nothing is flown through, however slowly a page
-  draws. One sees a streak on every fourth round, a mark, and dust or sparks by what was struck: say what a mesh is with `mesh.userData.nswpMadeOf`
+  draws. One sees a streak on every fourth round, a mark (a share lighter or darker than what it is on, so it suits any light), and dust or sparks by what was struck: say what a mesh is with `mesh.userData.nswpMadeOf`
   (`concrete`, `metal`, `wood`, `ground`, `water`, `glass`), or leave it to the kit. `tracers` in your world's settings shows the streak on every round, or on
   none. The kit makes its sounds: what it strikes, the crack as it goes past, the case, and the shot from far off, late and dull. Darts, balls and every other item fly as before, to the byte. An older kit flies such an item at 40 m/s.
 - **What people hold takes the light of the place: `itemLight()`** (`packages/sdk/src/item-light.ts`). For a world whose rooms are lit by its own programs,

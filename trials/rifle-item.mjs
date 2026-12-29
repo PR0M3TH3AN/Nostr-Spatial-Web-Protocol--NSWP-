@@ -567,7 +567,7 @@ await part("others", async () => {
   const seen = await ben.until(() => ben.ev((k) => { const p = window.__nswpTest.roomInfo().find((p) => p.pubkey === k); return p?.holding || p?.held ? p : null; }, me), 40000);
   said("others: Ada as Ben's page has her", seen && { holding: seen.holding, held: seen.held });
   await ada.ev(() => window.__nswpTest.lit("", { laser: true, lamp: true }));
-  const other = await ben.until(() => ben.ev((k) => { const l = window.__nswpTest.lit(k); return l.laser && l.lamp ? window.__nswpTest.play().lasers : null; }, me), 8000);
+  const other = await ben.until(() => ben.ev((k) => { const l = window.__nswpTest.lit(k); const seen = window.__nswpTest.play().lasers; return l.laser && l.lamp && seen.length ? seen : null; }, me), 8000);
   check("others: Ben sees her laser and lamp on", other?.length === 1, other);
   const look = async (dx, dz, yaw, pitch, name) => { await ben.ev(([x, z, a, p]) => { window.__nswpTest.teleport(x, z); window.__nswpTest.face(a, p); }, [ax + dx, az + dz, yaw, pitch]); await ben.page.waitForTimeout(1500); await ben.shot(name); };
   await look(1.7, -0.2, 90, -10, "others-1-from-the-right");
