@@ -416,6 +416,43 @@ describe("the laser", () => {
     }
   });
 
+  it("costs no more turned on and off all the time, nor while the nearest of many change, than left on; and is drawn again once it is found", async () => {
+    // How often anything is asked of the wall in two seconds.
+    const looks = async (each: (i: number, s: Awaited<ReturnType<typeof shooter>>, lamps: ReturnType<typeof createHeldLamps>, people: { head: THREE.Vector3 }[]) => void, n = 1) => {
+      const { lamps, thing } = withLaser();
+      const item = rifle();
+      const people = Array.from({ length: n }, (_, i) => ({ pubkey: H(String(i + 1)), head: new THREE.Vector3(i * 2, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() }));
+      const s = await shooter({ item, wall: 20, extra: { lamps, people: () => people } });
+      for (const p of people) {
+        p.held.position.set(p.head.x, 1.2, -1.6);
+        s.scene.add(p.held);
+        thing(p.held, p.pubkey);
+        lamps.set(p.pubkey, { laser: true });
+      }
+      s.run(0.5);
+      const asked = vi.spyOn(s.wall, "raycast");
+      for (let i = 0; i < 120; i++) each(i, s, lamps, people), s.run(1e-3, 60);
+      return { asked: asked.mock.calls.length, s, lamps };
+    };
+    const steady = await looks(() => {});
+    expect(steady.asked).toBeGreaterThan(20);
+    for (const every of [1, 2, 3, 5]) {
+      const flapping = await looks((i, _, lamps) => void lamps.set(H("1"), { laser: Math.floor(i / every) % 2 > 0 }));
+      expect(flapping.asked, `on and off every ${every}`).toBeLessThanOrEqual(steady.asked);
+      flapping.lamps.set(H("1"), { laser: true });
+      flapping.s.run(0.2);
+      expect(flapping.s.play.info().lasers).toMatchObject([{ who: H("1"), lands: true }]);
+      flapping.lamps.set(H("1"), { laser: false });
+      flapping.s.run(1e-3);
+      expect(flapping.s.play.info().lasers).toEqual([]);
+    }
+    const many = await looks(() => {}, 5);
+    // Each picture another of the five is the farthest.
+    const changing = await looks((i, _s, _l, people) => people.forEach((p, k) => p.head.setX(k === i % 5 ? 50 : k)), 5);
+    expect(changing.asked).toBeLessThanOrEqual(many.asked);
+    expect(changing.s.play.info().lasers.length).toBeLessThanOrEqual(LASER.most);
+  });
+
   it("is as thin where it passes close by as anywhere: one dot of the screen, not a band", async () => {
     const seen = createLaserSeen(new THREE.Scene());
     const camera = new THREE.PerspectiveCamera(70, 1.6, 0.05, 3000);

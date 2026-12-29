@@ -1242,7 +1242,10 @@ export function createPlay(o: PlayOptions): Play {
   /** How far above something so far off a bullet is sent, in radians, to have fallen to it as it gets there. */
   // ---------------------------------------------------------------- the lasers of what is held
   interface LaserNow {
-    seen: LaserSeen;
+    /** The lens it is of, as it is held now. */
+    lamp: HeldLamp;
+    /** What it is drawn with: only while it is on, one of the nearest, and found since it was last hidden. */
+    seen: LaserSeen | null;
     far: number;
     lands: boolean;
     /** Pictures until it is looked for again. */
@@ -1255,7 +1258,19 @@ export function createPlay(o: PlayOptions): Play {
     /** Whether nothing stands between this visitor's eyes and the dot of their own: it is looked for from the thing, which sees round an edge. */
     clear: boolean;
   }
+  /**
+   * One for each thing held here whose laser was drawn, and kept while it is held, on or off: turned off and on again,
+   * or now among the nearest and now not, it is looked for no sooner than if it had stayed.
+   */
   const lasersSeen = new Map<string, LaserNow>();
+  /** What the hidden ones were drawn with, for the next: never more in all than are drawn at once. */
+  const lasersSpare: LaserSeen[] = [];
+  const hideLaser = (one: LaserNow): void => {
+    if (!one.seen) return;
+    one.seen.hide();
+    lasersSpare.push(one.seen);
+    one.seen = null;
+  };
   const bulletOf = (thing: Item | null | undefined): ItemBullet | null => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
   /**
    * The line a laser is looked for along: this visitor's own, at a desk by the ring, from their eyes, since what they
@@ -1320,19 +1335,22 @@ export function createPlay(o: PlayOptions): Play {
     const on = o.lamps.lasers.filter((x) => x.on && (x.own || !muted(x.who)));
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
     const near = on.length <= LASER.most ? on : [...on].sort((a, b) => Number(b.own) - Number(a.own) || a.at.distanceTo(eyeNow) - b.at.distanceTo(eyeNow)).slice(0, LASER.most);
-    for (const [who, one] of lasersSeen)
-      if (!near.some((x) => x.who === who)) {
-        one.seen.dispose();
-        lasersSeen.delete(who);
-      }
+    const lamps = new Map(o.lamps.lasers.map((x) => [x.who, x]));
+    for (const [who, one] of lasersSeen) {
+      const lamp = lamps.get(who);
+      if (!lamp || lamp !== one.lamp || !near.includes(lamp)) hideLaser(one);
+      if (lamp) one.lamp = lamp;
+      else lasersSeen.delete(who);
+      one.wait--;
+    }
+    for (const x of near) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, wait: 0, flat: null, on: null, off: new THREE.Vector3(), clear: false });
     // At most one of them is looked for in a picture, and each only every few: in between its dot moves over what it was on.
-    const waits = near.filter((x) => (lasersSeen.get(x.who)?.wait ?? 0) <= 0);
+    const waits = near.filter((x) => lasersSeen.get(x.who)!.wait <= 0);
     const looks = waits.length ? waits[lasersTurn++ % waits.length] : null;
     for (const x of near) {
-      let one = lasersSeen.get(x.who);
-      const fresh = !one;
-      if (!one) lasersSeen.set(x.who, (one = { seen: createLaserSeen(o.scene), far: 0, lands: false, wait: 0, flat: null, on: null, off: new THREE.Vector3(), clear: false }));
-      one.wait--;
+      const one = lasersSeen.get(x.who)!;
+      // Not drawn before it is found, when its turn comes.
+      if (!one.seen && x !== looks) continue;
       const thing = x.own ? item : (bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? ""));
       let to: THREE.Vector3;
       const line = laserLine(x, thing);
@@ -1341,7 +1359,7 @@ export function createPlay(o: PlayOptions): Play {
         const at = flat ? line.intersectPlane(flat, new THREE.Vector3()) : null;
         return at && Math.abs(at.distanceTo(line.origin) - far) < 0.5 + far * 0.3 ? at : line.at(far, new THREE.Vector3());
       };
-      if (fresh || x === looks) {
+      if (x === looks) {
         const from = performance.now();
         const met = laserMeets(x, thing, one.on);
         lasersTook.push(performance.now() - from);
@@ -1353,6 +1371,7 @@ export function createPlay(o: PlayOptions): Play {
         // What the line leaves out (the fall, and a muzzle beside the eye) is the same a picture later.
         Object.assign(one, { far, flat, lands: met.lands, wait: laserWait(lookUsual(), pictureEvery), on: met.hit?.object ?? null, off: to.clone().sub(along(flat, far)) });
       } else to = along(one.flat, one.far).add(one.off);
+      one.seen ??= lasersSpare.pop() ?? createLaserSeen(o.scene);
       one.seen.draw(x.at, to, one.lands, o.camera, isPresenting(), o.scene);
       // In a picture between two looks for the dot itself, so that no picture pays for both.
       if (x.own && one.lands && one.wait === 1 && !isPresenting()) one.clear = !firstOn(eyeNow, one.seen.dot.position, one.on);
@@ -1630,7 +1649,7 @@ export function createPlay(o: PlayOptions): Play {
   /** Whether this visitor sees the dot of their own laser on a flat screen now. */
   const ownDotSeen = (): boolean => {
     const one = item && !isPresenting() ? lasersSeen.get("") : null;
-    if (!one?.lands || !one.clear || !one.seen.dot.visible) return false;
+    if (!one?.seen || !one.lands || !one.clear) return false;
     // Nearly gone in the fog is not seen.
     if ((one.seen.dot.material as THREE.MeshBasicMaterial).opacity < 0.2) return false;
     const { x, y, z } = one.seen.dot.position.clone().project(o.camera);
@@ -2080,7 +2099,7 @@ export function createPlay(o: PlayOptions): Play {
         bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
         hits: { ...hitsSeen },
         strikes: strikes ? { ...strikes.info } : null,
-        lasers: [...lasersSeen].map(([who, one]) => ({ who, lands: one.lands, at: one.seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: one.seen.dot.scale.x * 2 })),
+        lasers: [...lasersSeen].flatMap(([who, { seen, lands }]) => (seen ? [{ who, lands, at: seen.dot.position.toArray().map((x) => Math.round(x * 1000) / 1000) as [number, number, number], wide: seen.dot.scale.x * 2 }] : [])),
         lasersTake: { usual: Math.round(lookUsual() * 100) / 100, most: Math.round(Math.max(0, ...lasersTook) * 100) / 100, each: Math.round((lasersEach.reduce((a, b) => a + b, 0) / (lasersEach.length || 1)) * 100) / 100, longest: Math.round(Math.max(0, ...lasersEach) * 100) / 100 },
         heard: bulletHeard ? [...bulletHeard.said] : [],
       };
@@ -2171,7 +2190,8 @@ export function createPlay(o: PlayOptions): Play {
       for (const thing of [...things]) gone(thing);
       for (const b of bars.values()) b.sprite.removeFromParent();
       strikes?.dispose();
-      for (const one of lasersSeen.values()) one.seen.dispose();
+      lasersSeen.forEach(hideLaser);
+      for (const seen of lasersSpare.splice(0)) seen.dispose();
       lasersSeen.clear();
       hud.removeFromParent();
     },
