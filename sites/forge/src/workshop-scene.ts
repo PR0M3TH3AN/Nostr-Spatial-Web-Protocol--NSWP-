@@ -10,6 +10,7 @@ import { fronts, noon, slots, type Slot } from "./environment.js";
 import { behaviors, lighting, site, type Site } from "./fx-data.js";
 import { design } from "./growth.js";
 import { applyMaterial } from "./material-library.js";
+import { sharedBy } from "./material-links.js";
 import { castShadows, castsShadows } from "./solar.js";
 import { HELD, NEAR_M } from "./around.js";
 import type { State } from "./workshop-records.js";
@@ -248,6 +249,11 @@ export class Scene {
     if ("material" in source) {
       const p = { ...paint(d) };
       applyMaterial(p, set.slot as Slot, source.material);
+      // The building materials are shared. Whoever wanted one piece only should know it became all of them.
+      if (set.slot === "gray" || set.slot === "orange") {
+        const { pieces } = sharedBy({ blocks: [...d.lists.block.values()] as unknown as Studio["blocks"], surface: d.lists.rest.get("surface")?.is as Studio["surface"] }, set.slot);
+        if (pieces > 1) d.notes.push(`${set.slot} is shared: this changed all ${pieces} ${set.slot} pieces. For one piece only, change its own finish, color or cladding.`);
+      }
       if (!["water","deep","gray","orange"].includes(String(set.slot))) setting(d, "surface", "natural");
       return setting(d, "paint", p);
     }

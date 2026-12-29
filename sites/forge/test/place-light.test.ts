@@ -83,6 +83,15 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   expect(place.show("built")).toBe(true);
   const crate = new T.Object3D(); crate.position.set(-6.7, .35, -6.9); crate.scale.setScalar(.7);
   place.frame({} as never, { fixtures: new Map([[0, crate]]), list: [{ kind: "Crate" }], models: undefined } as never);
+  // The walls' programs read the rooms' numbers off the book's first line. It goes out again when one of them changes, and only then.
+  const book = place.uniforms.fgPlaceBook.value!, line = (kind: number, i: number) => [...(book.image.data as unknown as Float32Array).slice(4 * (16 * kind + i), 4 * (16 * kind + i) + 4)], sent = book.version;
+  place.send();
+  expect(book.version).toBe(sent);
+  expect(line(5, 5).slice(0, 2)).toEqual([0, 1]);
+  expect(line(6, 0)[0]).toBeCloseTo(-6.7);
+  place.beside[2]!.set(1, 2, 3, 7);
+  place.send();
+  expect([book.version, line(8, 2)]).toEqual([sent + 1, [1, 2, 3, 7]]);
   const moves = [...place.uniforms.fgPlaceMoves.value];
   expect(moves.filter((_, i) => i & 1).reduce((a, b) => a + b, 0)).toBe(1);
   expect(moves[2 * 5 + 1]).toBe(1);

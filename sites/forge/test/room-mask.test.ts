@@ -105,3 +105,20 @@ it("changes the shader only in the guard room's tour stop", async () => {
   expect(await pars("?tour=guard")).toBe(false);
   expect(await pars("?tour=guard&light=old")).toBe(true);
 });
+
+it("opens the guard room with its evening and close-up walls, and without them only where the address says so", async () => {
+  const opens = async (search: string) => {
+    vi.resetModules();
+    vi.unstubAllGlobals();
+    vi.stubGlobal("__questTour", true); vi.stubGlobal("location", { pathname: "/", search });
+    const { roomPlace, roomExtras, roomLightPars } = await import("../src/room-light.js"), { roomDisplay } = await import("../src/studio-limits.js"), { placePars } = await import("../src/place-light.js");
+    return [roomPlace, roomExtras, roomLightPars === placePars, roomDisplay];
+  };
+  expect(await opens("?tour=guard")).toEqual([true, true, true, true]);
+  // The same room and the same finished light, for a trial that switches things on by itself.
+  expect(await opens("?tour=guard&extras=off")).toEqual([true, false, true, true]);
+  expect(await opens("?tour=guard&costs=1")).toEqual(await opens("?tour=guard"));
+  expect(await opens("?tour=guard&light=old")).toEqual([false, false, false, true]);
+  expect(await opens("?tour=cabin&extras=off")).toEqual([false, false, false, false]);
+  vi.unstubAllGlobals();
+});
