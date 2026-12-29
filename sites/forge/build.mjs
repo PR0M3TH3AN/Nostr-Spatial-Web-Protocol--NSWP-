@@ -39,7 +39,7 @@ const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const paintedTrial = process.argv.includes("--painted-models");
 const tour = !preview && (process.argv.includes("--with-runner") || process.argv.includes("--quest-tour"));
 // A build to try the rifle in before its item is signed for good: `--rifle-to-try=https://<where it will stand>`. Never for the live Forge.
-const rifleAt = process.argv.find((a) => a.startsWith("--rifle-to-try="))?.slice(16);
+const rifleAt = process.argv.find((a) => a.startsWith("--rifle-to-try="))?.slice("--rifle-to-try=".length);
 if (rifleAt !== undefined && (!tour || new URL(rifleAt).origin !== rifleAt || new URL(rifleAt).protocol !== "https:" || rifleAt === "https://forge.bitblocks.network")) throw Error("--rifle-to-try needs --quest-tour and the https address of a preview, without a path");
 const paintedModels = paintedTrial || tour;
 const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : rifleAt ? join(root, ".shots", "forge-rifle-to-try") : join(dir, "dist");

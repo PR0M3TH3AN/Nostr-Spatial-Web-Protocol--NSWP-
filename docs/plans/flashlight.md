@@ -100,3 +100,13 @@ leaves that lie one behind the other. That was 5.4 of 7.5 ms in the woodland. Cl
   nothing pressed) and 48 ms in the headset (50 with nothing pressed).
 - **Most in one program,** with three lamps lit, in 35 places (17 of them last checked before main was joined): 203 of 224 fragment vectors (cabin), 92 of 256 vertex vectors
   (Bellwater), 16 of 16 pictures (the guard room with everything on, and daylight).
+
+## To hold it before its item is signed
+
+`node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --library --build-mode --rifle-to-try=https://<the preview's address>` builds into `.shots/forge-rifle-to-try`.
+The rifle lies on the guard quarters' desk (`/?tour=guard`), to pick up, fire, reload and light. The item is signed as it is built, by a key made
+for that build and forgotten, and lies in the build's own files with its model, script and sounds. The kit checks it as it checks one from a relay; it is
+only asked for in the page first (`sites/shared/item-notes.ts`). No relay is asked about it. At any other address than the one named, and
+in every other build, the rifle on the desk is only to look at. `trials/forge-rifle-to-try.mjs` tries it at a desk and in a simulated headset.
+
+- A new build has a new key, so a rifle kept in a bag from an older one is gone. It can't be taken into other worlds: they don't know it.
