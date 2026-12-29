@@ -12,6 +12,8 @@ import { bareBulb, spotCan } from "./small-lamps.js";
 
 export type Setup = { lamps: "evening" | "built"; flicker: Flicker; typed: string; comfort: Comfort; tube: Quality; spot: Quality; mask: Mask; window: Quality; dust: Quality; /** How much one sees of the shafts in the air, percent. What they light and their dust stay as they are. */ shafts: number; /** Keeps the desk's own lamp lit while the tube's shine is off. For timing: a lamp that is turned up or down takes a second to settle, and costs the same either way. */ deskLamp: boolean };
 export const evening: Readonly<Setup> = { lamps: "evening", flicker: "tube", typed: "mmamammmmammamamaaamammma", comfort: "gentle", tube: "full", spot: "full", mask: "leaves", window: "full", dust: "full", shafts: 25, deskLamp: false };
+/** All of it in its cheaper kind: what a headset opens the room with. */
+export const eveningCheaper: Readonly<Setup> = { ...evening, tube: "light", spot: "light", window: "light", dust: "light" };
 /** The room as it is built, with none of this. */
 export const plain: Readonly<Setup> = { ...evening, lamps: "built", flicker: "steady", tube: "off", spot: "off", window: "off", dust: "off" };
 
@@ -99,7 +101,7 @@ export class RoomAtmosphere {
     const { mood } = this;
     if (place.mood === mood || place.show(mood) || this.fetching) return;
     this.fetching = true;
-    void import("./place-load.js").then(l => l.loadPlace("guard", mood)).then(file => { place.add(file); this.fetching = false; }, () => {});
+    void import("./place-load.js").then(l => l.loadPlace("guard", mood)).then(file => { place.add(file); this.fetching = false; }, () => { setTimeout(() => { this.fetching = false; }, 5000); });
   }
   /**
    * The evening turns the room's lamps down in the drawing itself, so that the light they throw back from the walls goes

@@ -1,5 +1,5 @@
-// The guard room's timing in a made-up headset, pressed by hand: the arch on the arm, "Close-up detail" with "Evening atmosphere" on
-// beside it, "Time each part". The figures go to a pretend BitPulse, and the lines still stand after the room is entered again.
+// The guard room's timing in a made-up headset, pressed by hand: the arch on the arm, then "Time each part" in the room as it opens, with
+// "Evening atmosphere" on beside it. The figures go to a pretend BitPulse, and the lines still stand after the room is entered again.
 // node --import tsx trials/forge-room-timings.mjs <quest-tour build> <pictures>, about four minutes. Nothing leaves this computer.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -47,6 +47,14 @@ try {
       await aim(at); await page.waitForTimeout(150);
       still = was && Math.hypot(...at.map((v, k) => v - was[k])) < .002 ? still + 1 : 0; was = at;
     }
+    // A row half under the menu's lower edge has a place but takes no ray: scroll on until the ray holds it.
+    const held = () => ev(() => window.__nswpTest.console.sheet?.state.forward?.startsWith("sheet:act:") ?? false);
+    for (let i = 0; i < 6 && words !== "Menu" && !(await held()); i++) {
+      await ev(() => window.__xr.controllers.right.updateAxes("thumbstick", 0, .6)); await page.waitForTimeout(200);
+      await ev(() => window.__xr.controllers.right.updateAxes("thumbstick", 0, 0)); await page.waitForTimeout(500);
+      const at = await spot(words); if (!at) return false;
+      await aim(at); await page.waitForTimeout(400);
+    }
     await pull(); return true;
   };
 
@@ -73,8 +81,13 @@ try {
   const shot = (name) => page.screenshot({ path: pictures + "/room-timings-" + name + ".png" });
 
   await enter();
-  await by("Evening atmosphere");
-  await by("Close-up detail");
+  const on = () => ev(() => { const { evening, close } = window.__forge.theForge().group.userData; return [evening.on, close.on]; });
+  assert.deepEqual(await on(), [true, true], "The room opens with both on");
+  // One press each switches them off, and one more on again.
+  await by("Evening atmosphere"); await by("Close-up detail");
+  assert.deepEqual(await on(), [false, false]);
+  await by("Evening atmosphere"); await by("Close-up detail");
+  assert.deepEqual(await on(), [true, true]);
   await shot("1-before");
   await by("Time each part \u00b7 about 2 minutes");
   assert.deepEqual(await rows(), ["Stop timing the parts"], "While it runs nothing else of the two can be changed");
@@ -94,7 +107,7 @@ try {
   assert.ok(body.turns.every((t) => t.length === 6 && t[3] === null && t[4] === null && t[5] === 0));
   const stood = (all) => all.slice(all.findIndex((l) => l.startsWith("Timed at ")));
   assert.equal(stood(after).length, 12, "When, ten lines, and what became of them");
-  assert.match(stood(after)[0], /^Timed at .+ \u00b7 Evening atmosphere on$/);
+  assert.match(stood(after)[0], /^Timed at .+ \u00b7 Evening atmosphere on, the cheaper kind$/);
   assert.match(stood(after)[11], /^Done and sent\. BitPulse has it/);
   await enter();
   assert.deepEqual(stood(await rows()), stood(after), "The same lines after the room is entered again");
