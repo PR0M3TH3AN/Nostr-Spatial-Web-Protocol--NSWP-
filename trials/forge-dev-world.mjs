@@ -27,7 +27,12 @@ try {
   const ctx = await browser.newContext({ serviceWorkers: "block", ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } }) });
   if (headset) await ctx.addInitScript(readFileSync(join(ROOT, "node_modules/iwer/build/iwer.min.js"), "utf8") +
     "; window.__xr=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true}); window.__xr.installRuntime({forceInstall:true});");
-  await ctx.addInitScript(() => { window.__came = location.href; });
+  await ctx.addInitScript(() => {
+    window.__came = location.href;
+    // What the page heard of the walking key, for a walk that goes nowhere.
+    window.__keys = [];
+    for (const kind of ["keydown", "keyup"]) addEventListener(kind, (e) => window.__keys.push(kind + " " + e.code + (e.repeat ? " again" : "") + " " + Math.round(performance.now())), true);
+  });
   const errors = [], went = [];
   await ctx.route("**/*", (route) => {
     const url = new URL(route.request().url());
@@ -145,7 +150,10 @@ try {
     await settled(i);
     await page.waitForTimeout(1200);
     const came = await ev(() => window.__came + performance.timeOrigin);
-    assert.ok(await walk(async () => went.length > was || (await ev(() => window.__came + performance.timeOrigin).catch(() => "")) !== came || (await ev(() => window.__nswpTest.state.leaving).catch(() => true))), "walks through " + door.name);
+    const walked = await walk(async () => went.length > was || (await ev(() => window.__came + performance.timeOrigin).catch(() => "")) !== came || (await ev(() => window.__nswpTest.state.leaving).catch(() => true)));
+    if (!walked) await shot("stuck-" + id);
+    assert.ok(walked, "walks through " + door.name + (walked ? "" : ": from " + [x, z].map((n) => n.toFixed(2)) + ", " + await ev(() => JSON.stringify({
+      at: window.__nswpTest.where(), yaw: window.__nswpTest.headLook().yaw, dev: window.__nswpTest.state.dev, xr: window.__nswpTest.state.xr, focus: document.hasFocus() + " " + document.activeElement?.tagName, keys: window.__keys.slice(-8) }))));
   };
   const backAt = async (id) => {
     await dev();
@@ -184,6 +192,9 @@ try {
   assert.equal(await page.locator('a[href="/dev/"]').count(), 1);
   await anew();
   await backAt("empty-room");
+  // On from there on foot, into another hall and out of our pages.
+  await through("grove");
+  await page.waitForURL((u) => u.origin !== origin);
   }
   if (does("away")) {
   // A world of ours with its listing, ones with only an address, another maker's page and the main place: all by the
