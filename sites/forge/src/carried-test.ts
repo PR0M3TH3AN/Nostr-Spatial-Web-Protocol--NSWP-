@@ -1,4 +1,4 @@
-// A press on a test under My Worlds → Performance tests, carried to the page of the map it stands on.
+// A press on a test in the dev world, its halls or its menu page, carried to the page of the map it stands on.
 export type Walk = "speed" | "order" | "size" | "nature" | "costs" | "shadows";
 export type Test = Walk | "sculpting";
 const carried = "forge:quest-test";

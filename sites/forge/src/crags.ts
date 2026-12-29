@@ -609,6 +609,10 @@ export class Crags {
     }
     return true;
   }
+  /** Whether this place is inside a stone, or within `room` metres of it. */
+  holds(at:T.Vector3,room:number):boolean{
+    return !!this.mesh?.visible&&this.pieces.some(p=>p.solid&&p.box.distanceToPoint(at)<=room&&this.top(p,at.x,at.z)>at.y-room);
+  }
   find(mark:number,id:number){
     return this.pieces.find(p=>p.stone.mark===mark&&p.stone.id===id);
   }

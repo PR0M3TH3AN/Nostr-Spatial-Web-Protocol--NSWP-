@@ -16,6 +16,7 @@ import { evening, eveningCheaper, type RoomAtmosphere } from "./room-atmosphere.
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { besideOf, loadOfTurn, newTurn, RoomTiming, type TimedTurn, type Timekeeper } from "./room-timings.js";
 import { drawnLight } from "./room-shadow-test.js";
+import { guardOpening } from "./room-opening.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
@@ -178,7 +179,7 @@ export class CloseStop {
     this.at = 0;
     this.budget?.hold();
     this.keeper?.begin();
-    this.say("Timing each part, about two minutes. Stand an arm's length from the broken wall over the desk and look at it.");
+    this.say("Timing each part in the room as it opens, about two minutes. Stand an arm's length from the broken wall over the desk and look at it.");
   }
   private stop(why: string) {
     void this.load?.end();
@@ -248,8 +249,8 @@ const mirrorNames: Record<WetMode, string> = { full: "Room and lamps", light: "L
 export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereStop | undefined, opens?: Readonly<CloseSetup>, shapes?: typeof shapesBeside, comes = opens ?? closeFull) {
   const kept = new RoomTiming(kit, forge, "room-parts", { name: "Evening atmosphere", now: () => mood()?.beside ?? "off",
     cheaper: () => besideOf(true, mood()?.setup ?? evening, eveningCheaper) === "whole",
-    choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
-  const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout, shapes), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
+    choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms), guardOpening(kit, forge, mood, () => stop));
+  const stop: CloseStop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout, shapes), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
   stop.comes = comes;
   if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
   const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();

@@ -309,7 +309,7 @@ it("releases the hold when a local run is stopped", async () => {
 });
 
 /** A BitBrowser whose graphics take 10 ms, and `cost` hundredths of a millisecond more for each loop of the added load. */
-function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } = {}) {
+function stepped(o: { gpu?: boolean; silent?: number; vr?: object | null; cost?: () => number } = {}) {
   vi.spyOn(loadTest, "offered").mockReturnValue(true);
   const run = setup(72), calls: string[] = [], ground = new TerrainMesh(new BufferGeometry());
   run.kit.scene.add(ground);
@@ -328,9 +328,12 @@ function stepped(o: { gpu?: boolean; vr?: object | null; cost?: () => number } =
     if (what === "step") return { frameParts: { frames: 360, frameMs: pair(1390), pageMs: pair(600), commandsMs: pair(300), copyMs: pair(20), askMs: pair(10), waitMs: pair(200), more: 1 } };
     return { load: { seconds: 90 }, vr: o.vr === undefined ? vr : o.vr };
   };
+  let silent = o.silent ?? 0;
   const gpuTime = (s: number) => {
     if (open) return Promise.resolve(null);
     open = true;
+    // As BitBrowser: two whole one-second readings have to fit, and now and then none comes at all.
+    if (s < 3 || silent-- > 0) return new Promise((done) => setTimeout(() => { open = false; done(null); }, s * 1000 + 400));
     // Ground last saves 2 ms.
     const gpuMs = 1000 + Math.round(loops() * (o.cost?.() ?? 1)) - 200 * ground.renderOrder;
     return new Promise((done) => setTimeout(() => { open = false; done({ gpuMs, gpuMHz: 492, gpuPct: 87, stale: 3, seconds: s - 1, route: "base", width: 1680, height: 1760, samples: 4 }); }, s * 1000 + 400));
@@ -405,7 +408,7 @@ it("compares three drawing orders by itself, with one reading of the headset, an
   vi.spyOn(w.forge.testClock.gpu, "take").mockImplementation(() => { seen.push(w.ground.renderOrder + "" + far.renderOrder); return take(); });
   w.forge.displays.comparison!(true);
   expect(said(w.item("-about-0") as never)).toMatch(/^Two places, each drawn in three orders, twice\. About 2 minutes/);
-  expect(said(w.item("-about-2") as never)).toMatch(/^When a test ends, its result goes to BitPulse by itself/);
+  expect(said(w.item("-about-2") as never)).toMatch(/^A test's result goes to BitPulse by itself/);
   w.press("-start");
   await vi.advanceTimersByTimeAsync(125000);
   expect([w.running(), w.showing()]).toEqual([false, true]);
@@ -429,6 +432,18 @@ it("says why there is no answer about the drawing order: no graphics time, or st
   await vi.advanceTimersByTimeAsync(10000);
   expect([none.running(), said(none.item("-status") as never)]).toEqual([false, "Drawing order stopped · discarded · This browser can't time graphics. Use BitBrowser"]);
   expect(none.forge.benchmarkLanding).not.toHaveBeenCalled();
+  // The browser can, but nothing comes: a panel was up, say. That is another sentence, and one missing answer alone stops nothing.
+  const quiet = stepped({ silent: 2 });
+  quiet.forge.displays.comparison!(true);
+  quiet.press("-start");
+  await vi.advanceTimersByTimeAsync(12000);
+  expect([quiet.running(), said(quiet.item("-status") as never)]).toEqual([false, "Drawing order stopped · discarded · No graphics times came. Close other panels, then start again"]);
+  const once = stepped({ silent: 1 });
+  once.forge.displays.comparison!(true);
+  once.press("-start");
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(once.running()).toBe(true);
+  once.press();
   const cut = stepped();
   cut.forge.displays.comparison!(true);
   cut.press("-start");
