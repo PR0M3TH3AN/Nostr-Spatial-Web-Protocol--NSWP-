@@ -554,6 +554,7 @@ void startWorld({
       get ground() { return forge?.ground; },
       shortcuts: () => !forge?.playing,
       leftFree: () => !forge?.pressMeant,
+      stickBusy: () => !!forge?.turnsModel,
       xrEditor: () => stop?.id==="landforms" ? "tool" : visiting || !forge || forge.playing ? undefined :
         forge.view.active ? "overview" : forge.editing ? "tool" : "idle",
       editingCanvas:()=>stop?.id==="landforms"||(!visiting&&!!forge&&(forge.view.active||forge.transitioning)),

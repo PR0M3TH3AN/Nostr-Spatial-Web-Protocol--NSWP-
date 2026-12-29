@@ -316,6 +316,8 @@ export interface WorldHandle {
   editingCanvas?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
   xrEditor?(): "overview" | "tool" | "idle" | undefined;
+  /** In a headset, a stick turns something they hold just now: it doesn't turn or move them as well. */
+  stickBusy?(): boolean;
   jumpEnabled?(): boolean;
   /**
    * A livelier way of moving at a desk, asked for by name (nswp-sdk, brisk.ts). Asked every frame, so a world may want
@@ -2608,7 +2610,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     onJump: () => { if (handle.jumpEnabled?.() !== false) jump.jump(); },
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
-    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
+    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview" || !!handle.stickBusy?.(),
   });
   toHold.begin(input);
   hooks.input = () => input!.info();

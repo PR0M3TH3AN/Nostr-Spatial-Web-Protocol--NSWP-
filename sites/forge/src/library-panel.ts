@@ -156,8 +156,8 @@ export class Library {
         if(full)return f.refuse(full);
         // Taking it in hand puts every other tool away, and this panel with it.
         if(!this.hand.take(model,c.piece.scale,true))return;
-        this.kit.controls.say(c.title+" · "+(f.inXR?"The trigger puts it down. "+releaseWord(f)+" puts it away.":
-          matchMedia("(pointer:coarse)").matches?"Tap to put it down. "+(matchMedia(desktop).matches?releaseWord(f):"Done")+" puts it away.":"Click to put it down. R turns it, Escape puts it away."));
+        this.kit.controls.say(c.title+" · "+(f.inXR?"The trigger puts it down, the stick turns it, "+releaseWord(f)+" puts it away.":
+          matchMedia("(pointer:coarse)").matches?"Tap to put it down. Turn turns it, "+(matchMedia(desktop).matches?releaseWord(f):"Done")+" puts it away.":"Click to put it down. R turns it, Escape puts it away."));
       } else if(c.section==="Materials"){
         f.panel="build";
         if(this.hasSurface() && !this.byId.get(c.action)?.hidden?.()){

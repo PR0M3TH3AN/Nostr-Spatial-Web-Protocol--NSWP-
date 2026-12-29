@@ -287,6 +287,18 @@ export class Forge {
   visitLibraryExamples?: () => void;
   store?: import("./store-panel.js").Store;
   modelInHand?: import("./model-in-hand.js").ModelInHand;
+  /** The stick that turns a model in hand: on foot the one that turns the person otherwise. */
+  private get turnSide(){return !this.view.active && this.kit.comfort?.moveHand==="right" ? "left" : "right";}
+  private sideways(src:unknown){return heardPad(this.renderer?.xr.getSession(), src as Parameters<typeof heardPad>[1])?.axes[2] ?? 0;}
+  private turnHeld(palette:boolean,src:{handedness:string}|undefined|null){
+    if(!palette && src?.handedness===this.turnSide && this.modelInHand?.held)this.modelInHand.turn(this.sideways(src));
+  }
+  /** On foot with a model in hand that stick turns the model, and the person stays as they are. */
+  get turnsModel(){
+    if(!this.inXR || this.view.active || !this.modelInHand?.held || this.kit.editingBlocked?.() || this.kit.editorPaletteOpen?.())return false;
+    const src=this.hands.find(h=>h?.handedness===this.turnSide);
+    return !!src && Math.abs(this.sideways(src))>.1;
+  }
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
   studioShell=false;
@@ -5881,9 +5893,7 @@ export class Forge {
     for (let slot = 0; slot < 2; slot++) {
       const i = slot === 0 ? first : 1 - first;
       const src = this.hands[i], down = this.pressing(src);
-      // On foot the stick turns the person, and what they hold turns with them.
-      if(!palette && src?.handedness==="right" && this.modelInHand?.held && this.view.active)
-        this.modelInHand.turn(heardPad(this.renderer?.xr.getSession(), src as Parameters<typeof heardPad>[1])?.axes[2] ?? 0);
+      this.turnHeld(palette,src);
       const held = !!down?.[0]?.pressed;
       // Writing a comment, A or X is held to say it.
       const lower = !!down?.[4]?.pressed, talk = lower && this.repeatSize[i] === 0 && lines[src?.handedness as "left" | "right"]?.lower?.does === "speak";

@@ -216,7 +216,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       /* The tools that are away while one is in hand come back with this one. */
       nav [data-tool=Library]{order:-2}
-      :host([data-in-hand]) nav [data-tool=Clear]{order:-1;background:#eee;color:#181818;font-weight:650}
+      :host([data-in-hand]) nav [data-tool=Turn]{order:-1}
+      :host([data-in-hand]) nav [data-tool=Clear]{order:-2;background:#eee;color:#181818;font-weight:650}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
     @media not all and ${wide.media}{
@@ -573,8 +574,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     f.panel = "build";
     c.run("fg-cutaway");
   });
-  const turn = button("Turn", () => c.run("fg-turn"));
-  turn.title = "Rotate the selected room’s doorway";
+  // A model in hand turns by an eighth, for whoever has no R key. Else it is the door of a chosen room.
+  const turn = button("Turn", () => f.modelInHand?.held ? f.modelInHand.turnBy(45) : c.run("fg-turn"));
   const release = button("Clear", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
   const guide = button("XYZ", () => c.run("forge-reference"), () => f.showScale);
@@ -863,7 +864,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !wide.matches && !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
-    turn.hidden = b.selectedBlock?.type !== "room";
+    const turnsHeld = !!f.modelInHand?.held && !wide.matches;
+    turn.hidden = !turnsHeld && b.selectedBlock?.type !== "room";
+    turn.title = turnsHeld ? "Turn the model in hand" : "Rotate the selected room’s doorway";
     label(turn, "Turn door");
     scale = f.group.scale.x;
     lastUndo = f.canUndo;

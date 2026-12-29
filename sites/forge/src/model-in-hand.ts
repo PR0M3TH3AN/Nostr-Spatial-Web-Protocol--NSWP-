@@ -49,12 +49,17 @@ export class ModelInHand {
     if (Math.abs(axis) < .3) this.turned = false;
     if (Math.abs(axis) > .7 && !this.turned) {
       this.turned = true;
-      const by = Math.sign(axis) * 15;
-      this.extra = (this.extra + by) % 360;
-      placing.yaw = (placing.yaw + by + 360) % 360;
-      if (this.brush) this.aim(this.brush);
+      this.turnBy(Math.sign(axis) * 15);
     }
     return true;
+  }
+  /** In degrees, one to the next copy as well. */
+  turnBy(by: number) {
+    const placing = this.f.placing;
+    if (!this.shown || !placing) return;
+    this.extra = (this.extra + by) % 360;
+    placing.yaw = (placing.yaw + by + 360) % 360;
+    if (this.brush) this.aim(this.brush);
   }
   drop() {
     if (this.shown) {

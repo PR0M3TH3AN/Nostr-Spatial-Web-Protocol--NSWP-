@@ -50,7 +50,31 @@ it("names the button that puts a model away as that button is called where one s
   view(true);
   expect(await take()).toMatch(/Pan puts it away\.$/);
   vi.stubGlobal("matchMedia",(q:string)=>({matches:q==="(pointer:coarse)"}));
-  expect(await take(false)).toBe("Trestle table · Tap to put it down. Done puts it away.");
+  expect(await take(false)).toBe("Trestle table · Tap to put it down. Turn turns it, Done puts it away.");
+});
+
+it("turns the model on foot with the stick that turns the person otherwise, 15 degrees a push, and the person stays",async()=>{
+  const {f,take,comfort}=await hand(), axes={left:[0,0,0,0],right:[0,0,0,0]};
+  const hands=(["left","right"] as const).map(handedness=>({handedness,gamepad:{axes:axes[handedness],buttons:[]}}));
+  Object.assign(f,{hands});
+  const push=(side:"left"|"right",x:number)=>{axes[side][2]=x;(f as unknown as {turnHeld(palette:boolean,src:object):void}).turnHeld(false,hands[side==="left"?0:1]!);return f.turnsModel;};
+  axes.right[2]=1;
+  expect(f.turnsModel).toBe(false); // Nothing in hand: the stick is theirs.
+  axes.right[2]=0;
+  await take();
+  const yaw=f.placing!.yaw;
+  expect([push("right",1),push("right",1),f.placing!.yaw]).toEqual([true,true,yaw+15]);
+  expect(push("right",0)).toBe(false);
+  push("right",1);
+  expect(f.placing!.yaw).toBe(yaw+30);
+  push("right",0);
+  // The other stick goes on walking.
+  expect([push("left",1),f.placing!.yaw]).toEqual([false,yaw+30]);
+  push("left",0);comfort.moveHand="right";
+  expect([push("left",-1),f.placing!.yaw]).toEqual([true,yaw+15]);
+  // A press on Turn, on a phone.
+  f.modelInHand!.turnBy(45);
+  expect(f.placing!.yaw).toBe(yaw+60);
 });
 
 it("takes a table in hand with one press, puts it down with a second and away with one Undo, on foot",async()=>{
