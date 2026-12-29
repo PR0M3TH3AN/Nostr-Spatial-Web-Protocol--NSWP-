@@ -8,9 +8,9 @@ import { device } from "./device.js";
 import { checked, MAX_BYTES } from "./library.js";
 import { needsNewer, newerWords, stateRoot, newRecipe, type Recipe } from "./voxel/recipe.js";
 
-/** The next rooms, furniture and Studio models, to walk through and measure before they come here. An address of its own:
- *  it has no account, and what is tried there never touches a world kept here. */
-export const newRooms = "https://nswp-forge-preview.vercel.app/";
+/** What is in the works, to walk through and measure before it comes here: the first of its doors (dev-doors.json). A site
+ *  of its own: it has no account, and what is tried there never touches a world kept here. */
+export const newRooms = "https://nswp-forge-preview.vercel.app/?tour=next-valley";
 
 // Shortcuts to our own pages. Carry only the headset request, never editor links or invitations.
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
