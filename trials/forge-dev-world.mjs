@@ -388,14 +388,16 @@ try {
   if (does("works")) {
   const works = of("works").filter((d) => d.to.url?.startsWith(preview + "/?tour="));
   assert.ok(works.length > 0, "doors to what is in the works");
+  const { airlock, signer } = JSON.parse(readFileSync(join(ROOT, "sites/sites.json"), "utf8"));
+  const visit = { airlock, signer, main: { title: "Cyberspace", url: new URL("/cyberspace", airlock).href } };
   // The first and the last of them, a room, and one that is the editor itself.
   for (const id of new Set([works[0].id, "next-lamps", "next-build", works.at(-1).id])) {
     const { url } = works.find((d) => d.id === id).to;
     await through(id);
     await page.waitForURL((u) => ![origin, preview].includes(u.origin));
     assert.ok(decodeURIComponent(decodeURIComponent(page.url())).includes(url), id + " went to " + page.url());
-    // The Airlock isn't here to send them on: this goes where it was told to, as it would.
-    await page.goto(headset ? buildArrivalUrl(url, { immersive: true }) : url);
+    // The Airlock isn't here to send them on: this goes where it was told to, as it would, with what an Airlock says.
+    await page.goto(headset ? buildArrivalUrl(url, { ...visit, immersive: true }) : url);
     await wait(() => window.__nswpTest?.state["forge-ready"]);
     if (headset) await wait(() => window.__nswpTest.state.xr === "presenting");
     assert.equal(await ev(() => window.__nswpTest.state["forge-tour"]), id);
@@ -403,6 +405,8 @@ try {
     await shot("works-" + id);
     await run("back-to-forge");
     await backAt(id);
+    // In VR an arrival says all a visit has: what it leaves out, the tab forgets. The way to the main place and the signer are kept.
+    if (headset) assert.deepEqual(await ev(() => [sessionStorage["nswp:return-airlock"], JSON.parse(sessionStorage["nswp:main-place"] ?? "null"), sessionStorage["nswp:signer"]]), [visit.airlock, visit.main, visit.signer], "the visit after " + id);
     await shot("works-" + id + "-back");
   }
   }
