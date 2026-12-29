@@ -2102,7 +2102,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let joined: { world: string; root: string; before: Recipe; until: number } | undefined;
   const joinedNow = () => (joined && active?.world === joined.world && f.root === joined.root && Date.now() < joined.until ? joined : undefined);
   /** Undo: this world is as it was here, as a change of its own that can be undone, too. The one put together stays among its earlier versions. */
-  /** What somebody else did in the open world on this visit. `NEW_FOR` after it came in the line beside the name says so. */
+  /** What somebody else did in the open world on this visit. For `NEW_FOR` the small line under the name says whose it is. */
   const NEW_FOR = 120_000;
   let came: { root: string | null; back: Back | undefined } | undefined, cameAt = 0;
   function cameIn(): (Back & { new?: boolean }) | undefined {

@@ -44,12 +44,19 @@ it("put there and taken away again: nothing to take back", () => {
   expect(goesBack(none(), [edit(["add", "light", "b-1", v]), edit(["cut", "light", "b-1", v])])).toEqual({ steps: [], count: 0, stay: 0 });
 });
 
+it("the settings a world gets with its first piece aren't something they did, and stay", () => {
+  const lamp = c({ x: 1 }), theirs = [edit(...Object.entries({ sky: 0x637184, fill: 115, sun: 195, azimuth: 45, elevation: 50, surface: "gray" }).map(([k, is]): RecordStep => ["add", "rest", k, c({ is })]), ["add", "light", "b-1", lamp])];
+  expect(goesBack(after(none(), theirs[0]!.steps), theirs)).toEqual({ steps: [["cut", "light", "b-1", lamp]], count: 1, stay: 0 });
+  const dark = [edit(["add", "rest", "sun", c({ is: 20 })])];
+  expect(goesBack(after(none(), dark[0]!.steps), dark).steps).toEqual([["set", "rest", "sun", c({ is: 195 }), c({ is: 20 })]]);
+});
+
 const base = { name: "Island", account: true, built: true, kept: true, self: { waits: false, at: 1 } } as Standing;
 it("says whose it is, how many go and why others stay, and has no dead button", () => {
   const who = { name: "Claude", kind: "agent" as const }, goes = { who, key: "agent Claude", is: "goes" as const, count: 3, stay: 2, steps: [] };
   expect(takeBackWords(goes)).toBe("Take back 3 changes by Claude. Undo brings them back. 2 stay, since they were changed or built on afterwards.");
   const said = standing({ ...base, came: { ...goes, new: true } });
-  expect([said.line, said.presses.at(-1), pressWords("take-back", said)]).toEqual(["New from Claude", "take-back", "Take back what Claude did"]);
+  expect([said.since, said.presses.at(-1), pressWords("take-back", said)]).toEqual(["New from Claude", "take-back", "Take back what Claude did"]);
   expect(takeBackLabel({ name: "You", kind: "person" })).toBe("Take back what your other device did");
   expect(standing({ ...base, came: { who, key: "", is: "older" } }).presses).toEqual(["older"]);
   // Where work may be lost, or a choice waits, that comes alone.

@@ -157,7 +157,7 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   // Beside whatever else there is to say, but never where work may be lost or a choice waits.
   if (s.came && !said.warn && !said.two && !s.arrived) {
     const press: Press = s.came.is === "goes" ? "take-back" : "older";
-    if (s.came.new) said.line = "New from " + whose(s.came.who);
+    if (s.came.new) said.since ??= "New from " + whose(s.came.who);
     said.more = (said.more ? said.more + " " : "") + takeBackWords(s.came);
     said.presses = [...said.presses, press];
     if (press === "take-back") said.called = { [press]: takeBackLabel(s.came.who) };

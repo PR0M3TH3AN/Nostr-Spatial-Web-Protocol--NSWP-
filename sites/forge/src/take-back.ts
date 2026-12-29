@@ -2,6 +2,7 @@
  * "Take back what <name> did": the steps that put the world back as it stood before somebody's edits, as far as nothing was
  * built on them since. A piece goes back only while it still is as they left it, and while nothing that stays holds on to it.
  */
+import { studio } from "./voxel/studio.js";
 import { same, type Author, type Content } from "./workshop-names.js";
 import { copied, put, type EditRecord, type Lists, type RecordStep, type What } from "./workshop-records.js";
 
@@ -18,6 +19,8 @@ function holdsOn(what: What, c: Content): [What, string][] {
     ...(["studioBody", "studioFace"] as const).flatMap((k): [What, string][] => (c[k] ? [["thing", (c[k] as { copy: string }).copy]] : [])),
   ];
 }
+/** What a world has from its first piece on, and can't be without: with that piece it came along, and nobody chose it. */
+const begins = Object.entries(studio()).filter(([, v]) => !Array.isArray(v)), first = new Map(begins.map(([k, is]) => [k, { is } as Content]));
 const alike = (a?: Content, b?: Content) => a === b || (!!a && !!b && same(a, b));
 
 /** `edits`: theirs, in the order they were made. */
@@ -26,13 +29,13 @@ export function goesBack(now: Lists, edits: readonly EditRecord[]): GoesBack {
   for (const e of edits) for (const step of e.steps) {
     const [op, what, name, value] = step;
     if (what === "model") { models.set(name, value); continue; }
-    const from = op === "set" ? step[4] : op === "cut" ? value : undefined, key = what + " " + name, had = theirs.get(key);
+    const from = op === "set" ? step[4] : op === "cut" ? value : what === "rest" ? first.get(name) : undefined, key = what + " " + name, had = theirs.get(key);
     // Changed by somebody else between two of theirs: only what they did after that can go.
-    theirs.set(key, { what, name, was: had && alike(had.is, from) ? had.was : from, is: op === "cut" ? undefined : value });
+    theirs.set(key, { what, name, was: had && alike(had.is, from) ? had.was : from, is: op === "cut" ? (what === "rest" ? first.get(name) : undefined) : value });
   }
   const all = [...theirs.values()].filter((p) => !alike(p.was, p.is));
   // Ground isn't taken back here: what was drawn over it would change its shape.
-  let going = all.filter((p) => p.what !== "stroke" && alike(now[p.what].get(p.name), p.is) && (p.what !== "thing" || !p.was || now.model.has(p.was.hash as string) || models.has(p.was.hash as string)));
+  let going = all.filter((p) => p.what !== "stroke" && alike(now[p.what].get(p.name) ?? (p.what === "rest" ? first.get(p.name) : undefined), p.is) && (p.what !== "thing" || !p.was || now.model.has(p.was.hash as string) || models.has(p.was.hash as string)));
   for (;;) {
     const then = copied(now);
     for (const s of steps(going, models, now)) put(then, s);
