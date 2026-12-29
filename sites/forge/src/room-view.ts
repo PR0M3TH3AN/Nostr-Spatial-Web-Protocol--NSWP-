@@ -1,0 +1,312 @@
+// From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
+// or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
+import * as T from "three";
+import { viewCentre } from "./editor-eye.js";
+import { envelope } from "./voxel/storeys.js";
+import { TerrainMesh, ViewInstances, worldBounds } from "./visibility.js";
+import type { Blockout } from "./blockout.js";
+
+type Axis = "x" | "y" | "z";
+const axes = ["x", "y", "z"] as const;
+type Walls = Blockout["roomGeometry"];
+/** A hole in one side of a room, as a rectangle. */
+export type Hole = { axis: Axis; far: boolean; min: T.Vector3; max: T.Vector3; /** The room behind it: undefined until asked for, null for the open. */ next?: Cell | null };
+/** A room as a box, a little way into its walls, and every hole in the box. Whoever looks out of it looks through one of them. */
+export type Cell = { box: T.Box3; /** Top of its floor. */ floor: number; holes: Hole[]; block: number };
+/** What can be seen through one opening: inside all of the planes and, where another closed room lies behind it, touching that room. */
+type Region = { planes: T.Vector4[]; room?: Cell };
+
+/** Metres behind the inner face where a side is looked at: the first that is closed, for niches and grooves aren't holes. */
+const depths = [.02, .05, .1, .15, .2, .25];
+/** Room around an opening, so that both eyes and a step to the side see nothing arrive late. */
+const spare = .1, turn = .15;
+/** Rooms in a row that are looked through. What lies behind more of them is drawn. */
+const deep = 3;
+/** Milliseconds a picture may spend on finding out what stands in a room. The rest is drawn, and its turn comes with the next. */
+const budget = .5;
+
+type Rect = readonly [number, number, number, number];
+/** The parts of a rectangle that none of the others covers, each in one piece with what it touches. */
+export function uncovered([u0, v0, u1, v1]: Rect, by: readonly Rect[]): Rect[] {
+  const some = by.filter((r) => r[0] < u1 && r[2] > u0 && r[1] < v1 && r[3] > v0);
+  // To the millimetre, as rooms are built: two parts side by side leave no slit.
+  const mm = (n: number, a: number, b: number) => Math.round(Math.min(b, Math.max(a, n)) * 1000);
+  const ups = some.map((r) => [mm(r[0], u0, u1), mm(r[1], v0, v1), mm(r[2], u0, u1), mm(r[3], v0, v1)] as const);
+  const cuts = (a: number, b: number, k: 0 | 1) => [...new Set([mm(a, a, b), mm(b, a, b), ...ups.flatMap((r) => [r[k], r[k + 2]!])])].sort((x, y) => x - y);
+  const U = cuts(u0, u1, 0), V = cuts(v0, v1, 1), us = U.map((n) => n / 1000), vs = V.map((n) => n / 1000), nu = us.length - 1, nv = vs.length - 1, open = new Uint8Array(nu * nv).fill(1);
+  const iu = new Map(U.map((n, i) => [n, i])), iv = new Map(V.map((n, i) => [n, i]));
+  for (const r of ups) for (let j = iv.get(r[1])!, end = iv.get(r[3])!, from = iu.get(r[0])!, to = iu.get(r[2])!; j < end; j++) open.fill(0, j * nu + from, j * nu + to);
+  const out: Rect[] = [];
+  for (let k = 0; k < open.length; k++) if (open[k]) {
+    const one = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number], todo = [k];
+    open[k] = 0;
+    while (todo.length) {
+      const c = todo.pop()!, i = c % nu, j = (c - i) / nu;
+      one[0] = Math.min(one[0], us[i]!); one[1] = Math.min(one[1], vs[j]!); one[2] = Math.max(one[2], us[i + 1]!); one[3] = Math.max(one[3], vs[j + 1]!);
+      for (const [x, y] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]] as const) if (x >= 0 && y >= 0 && x < nu && y < nv && open[y * nu + x]) { open[y * nu + x] = 0; todo.push(y * nu + x); }
+    }
+    out.push(one);
+  }
+  return out;
+}
+
+/** Whether a frame stands square to the axes, so that its boxes stay boxes. */
+const square = (m: T.Matrix4) => [0, 1, 2, 4, 5, 6, 8, 9, 10].every((i) => { const n = Math.abs(m.elements[i]!); return n < 1e-6 || Math.abs(n - 1) < 1e-6; });
+
+/** The rooms of a world and their holes, each worked out when somebody first stands in it. Made anew with every change of the walls. */
+export class Rooms {
+  private readonly cells = new Map<number, Cell>();
+  /** How many rooms may still be worked out for this picture. Behind an opening whose room has to wait, all of the world is drawn. */
+  may = Infinity;
+  constructor(readonly walls: Walls, private readonly blocks: Blockout["state"]["blocks"]) {}
+  /** The air of a room between its walls, in its own frame. Only a room with a roof and straight walls has one. */
+  private air(i: number) {
+    const b = this.blocks[i];
+    if (!b || b.type !== "room" || b.sketch) return;
+    const { x, y, z, w, h, d, thickness: t } = envelope(b);
+    return new T.Box3(new T.Vector3(x + t, y, z + t).divideScalar(1000), new T.Vector3(x + w - t, y + h, z + d - t).divideScalar(1000));
+  }
+  /** Every part that stays where it is and hides what is behind it, in the frame of a room, as far as it stands square to it. */
+  private solids(frame: number, near: T.Box3) {
+    const { parts, plans } = this.walls, into = plans[frame]!.inverse, m = new T.Matrix4(), out: T.Box3[] = [];
+    const reach = near.clone().applyMatrix4(plans[frame]!.matrix).expandByScalar(.01);
+    for (const plan of plans) {
+      if (!plan.bounds.intersectsBox(reach) || !square(m.multiplyMatrices(into, plan.matrix))) continue;
+      for (let i = plan.start; i < plan.end; i++) {
+        const p = parts[i]!;
+        // A door counts as open, trim may be left out of the picture, and a flight of stairs isn't the box around it.
+        if (!p.sliding && !p.detail && !p.optional && !p.ramp && !p.stringer) out.push(p.box.clone().applyMatrix4(m));
+      }
+    }
+    return out;
+  }
+  private cell(frame: number, block: number, air: T.Box3, from?: Hole): Cell {
+    const box = air.clone(), solids = this.solids(frame, air.clone().expandByScalar(.4)), sides: { axis: Axis; far: boolean; at: number }[] = [];
+    const cover = (axis: Axis, at: number, b: T.Box3) => {
+      const [u, v] = axes.filter((a) => a !== axis) as [Axis, Axis];
+      return uncovered([b.min[u], b.min[v], b.max[u], b.max[v]], solids.filter((s) => s.min[axis] < at - .001 && s.max[axis] > at + .001).map((s) => [s.min[u], s.min[v], s.max[u], s.max[v]]));
+    };
+    for (const axis of axes) for (const far of [false, true]) {
+      if (from && axis === from.axis && far !== from.far) { box[far ? "max" : "min"][axis] = (from.far ? from.max : from.min)[axis]; continue; }
+      const face = air[far ? "max" : "min"][axis];
+      let at = face, least = Infinity;
+      for (const n of depths) {
+        const here = face + (far ? n : -n), left = cover(axis, here, air).reduce((sum, r) => sum + (r[2] - r[0]) * (r[3] - r[1]), 0);
+        if (left < least - 1e-6) { least = left; at = here; }
+        if (!left) break;
+      }
+      sides.push({ axis, far, at });
+      box[far ? "max" : "min"][axis] = at;
+    }
+    const holes = sides.flatMap(({ axis, far, at }) => {
+      const [u, v] = axes.filter((a) => a !== axis) as [Axis, Axis];
+      return cover(axis, at, box).map((r): Hole => {
+        const min = new T.Vector3(), max = new T.Vector3();
+        min[axis] = max[axis] = at; min[u] = r[0]; min[v] = r[1]; max[u] = r[2]; max[v] = r[3];
+        return { axis, far, min, max };
+      });
+    });
+    return { box, floor: air.min.y, holes, block };
+  }
+  /** The room whose air this point is in, by at least the width of a hand. The point is in the frame of the walls. */
+  at(eye: T.Vector3, last = -1): Cell | undefined {
+    const { plans } = this.walls, p = new T.Vector3();
+    const inside = (i: number) => {
+      if (!plans[i]?.bounds.containsPoint(eye)) return false;
+      const air = this.air(i);
+      return !!air && air.expandByScalar(-spare).containsPoint(p.copy(eye).applyMatrix4(plans[i]!.inverse));
+    };
+    const i = inside(last) ? last : plans.findIndex((_, i) => inside(i));
+    if (i < 0) return;
+    const known = this.cells.get(i);
+    if (known || this.may < 1) return known;
+    this.may--;
+    const cell = this.cell(i, i, this.air(i)!);
+    this.cells.set(i, cell);
+    return cell;
+  }
+  /** The closed room that a hole opens into, in the frame of the first one, or null for the open. */
+  behind(frame: number, hole: Hole): Cell | null {
+    if (hole.next !== undefined) return hole.next;
+    const { plans } = this.walls, into = plans[frame]!.inverse, m = new T.Matrix4(), at = hole.min[hole.axis], [u, v] = axes.filter((a) => a !== hole.axis) as [Axis, Axis];
+    for (let i = 0; i < plans.length; i++) {
+      const air = i === frame ? undefined : this.air(i);
+      if (!air || !square(m.multiplyMatrices(into, plans[i]!.matrix))) continue;
+      air.applyMatrix4(m);
+      const gap = hole.far ? air.min[hole.axis] - at : at - air.max[hole.axis];
+      if (gap < 0 || gap > 1) continue;
+      // Whoever comes through the hole is then in that room, wherever they came through it. The floor's own edge may lie a little lower.
+      if (hole.min[u] < air.min[u] - .021 || hole.max[u] > air.max[u] + .021 || hole.min[v] < air.min[v] - .021 || hole.max[v] > air.max[v] + .021) continue;
+      if (this.may < 1) return null;
+      this.may--;
+      return (hole.next = this.cell(frame, i, air, hole));
+    }
+    return (hole.next = null);
+  }
+}
+
+/** The four sides of what is seen through a rectangle, and the rectangle's own plane. */
+function through(eye: T.Vector3, h: Hole): T.Vector4[] {
+  const a = h.axis, at = h.min[a], s = h.far ? 1 : -1, reach = Math.max(.02, s * (at - eye[a])), out: T.Vector4[] = [], plane = (n: Record<Axis, number>, c: number) => out.push(new T.Vector4(n.x, n.y, n.z, c));
+  for (const u of axes) if (u !== a) for (const [edge, side] of [[h.max[u] + spare, 1], [h.min[u] - spare, -1]] as const) {
+    const n = { x: 0, y: 0, z: 0 };
+    n[a] = side * s * (edge - eye[u]); n[u] = -side * reach;
+    plane(n, -n[a] * eye[a] - n[u] * eye[u]);
+  }
+  const n = { x: 0, y: 0, z: 0 };
+  n[a] = s;
+  plane(n, -s * at + .01);
+  return out;
+}
+const beyond = ({ min, max }: T.Box3, planes: readonly T.Vector4[]) => {
+  for (const p of planes) if (p.x * (p.x > 0 ? max.x : min.x) + p.y * (p.y > 0 ? max.y : min.y) + p.z * (p.z > 0 ? max.z : min.z) + p.w < 0) return true;
+  return false;
+};
+
+/** All that the openings of a room show from one place, in the direction one looks. */
+export function regions(rooms: Rooms, cell: Cell, eye: T.Vector3, looksAt: (hole: T.Box3) => boolean) {
+  const out: Region[] = [], frame = cell.block, box = new T.Box3();
+  const walk = (from: Cell, planes: T.Vector4[], passed: number[]) => {
+    for (const h of from.holes) {
+      box.set(h.min, h.max);
+      if (beyond(box.expandByScalar(spare), planes)) continue;
+      if (!looksAt(box.expandByScalar(turn * box.distanceToPoint(eye)))) continue;
+      const next = rooms.behind(frame, h), all = [...planes, ...through(eye, h)];
+      if (!next || passed.includes(next.block) || passed.length >= deep) { out.push({ planes: all }); continue; }
+      out.push({ planes: all, room: next });
+      walk(next, all, [...passed, next.block]);
+    }
+  };
+  walk(cell, [], [cell.block]);
+  return out;
+}
+
+/** What is known of a thing until its shape or its place changes: its bounds in the frame of the room, and which rooms it stands in. */
+type Known = { cell: Cell; geometry: T.BufferGeometry; shape: number; count: number; at: T.Matrix4; box: T.Box3; on: Map<Cell, boolean> };
+/** Goes up with every change of the corners or of the copies. */
+const shape = (o: T.Mesh) => o instanceof ViewInstances ? o.instanceMatrix.version : (o.geometry.getAttribute("position") as T.BufferAttribute).version + (o.geometry.index?.version ?? 0);
+
+/** What surrounds the visitor on all sides, however large it is drawn. */
+const sky = /^forge-(daylight|skybox)$/, sea = /^forge-(water|ocean|sea)$/;
+
+/** Ours alone: `outside=all` in the address draws everything again. Where something is missing from a picture, one look with it tells whether this is why. */
+export const drawsAll = (search = typeof location === "undefined" ? "" : location.search) => new URLSearchParams(search).get("outside") === "all";
+
+export class RoomView {
+  /** Off: everything is sent as before. */
+  enabled = !drawsAll();
+  /** How many things the last picture left out, and in which room the visitor stands. */
+  readonly stats = { left: 0, room: -1, openings: 0 };
+  private rooms?: Rooms;
+  private readonly hidden: T.Object3D[] = [];
+  /** What the chip has had once. The first time something is sent as ever, so that a glance at the window doesn't bring all of it at once. */
+  private readonly sent = new WeakMap<T.BufferGeometry, T.Material | T.Material[]>();
+  private readonly known = new WeakMap<T.Mesh, Known>();
+  private until = 0;
+  private readonly eye = new T.Vector3();
+  private readonly into = new T.Matrix4();
+  private readonly from = new T.Matrix4();
+  private readonly m = new T.Matrix4();
+  private readonly box = new T.Box3();
+  private readonly view = new T.Frustum();
+  private readonly views = new T.FrustumArray();
+  private passes?: T.WebGLRenderer["shadowMap"];
+
+  /** Once per picture for the eyes, when all else is settled. `scene`: where the sky hangs; `model`: the world. */
+  begin(renderer: T.WebGLRenderer, scene: T.Object3D, model: T.Object3D, camera: T.Camera, b: Pick<Blockout, "roomGeometry" | "state" | "solidRoomWalls" | "groundCutaway">) {
+    this.end();
+    this.stats.left = this.stats.openings = 0;
+    this.stats.room = -1;
+    if (!this.enabled || !b.solidRoomWalls || b.groundCutaway) return;
+    const walls = b.roomGeometry;
+    if (this.rooms?.walls.parts !== walls.parts || this.rooms.walls.plans !== walls.plans) this.rooms = new Rooms(walls, b.state.blocks);
+    // One a picture, so that a step through a door doesn't stutter.
+    this.rooms.may = 1;
+    viewCentre(camera, this.eye);
+    const cell = this.rooms.at(this.eye.applyMatrix4(this.into.copy(model.matrixWorld).invert()), this.last);
+    this.last = cell?.block ?? -1;
+    if (!cell) return;
+    this.restoreBeforeShadows(renderer);
+    const plan = walls.plans[cell.block]!, view = (camera as T.ArrayCamera).isArrayCamera ? this.views.setFromArrayCamera(camera as T.ArrayCamera)
+      : this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    this.eye.applyMatrix4(plan.inverse);
+    this.from.multiplyMatrices(model.matrixWorld, plan.matrix);
+    const seen = regions(this.rooms, cell, this.eye, (h) => view.intersectsBox(this.box.copy(h).applyMatrix4(this.from))), open = seen.some((r) => !r.room);
+    this.stats.room = cell.block;
+    this.stats.openings = seen.length;
+    this.until = performance.now() + budget;
+    const leave = (o: T.Mesh) => {
+      if (this.sent.get(o.geometry) !== o.material) { if (!o.frustumCulled || o.intersectsFrustum(view)) this.sent.set(o.geometry, o.material); return; }
+      o.visible = false;
+      this.hidden.push(o);
+    };
+    for (const home of [scene, model]) for (const o of home.children as T.Mesh[]) {
+      if (!o.visible || !o.isMesh || o.children.length) continue;
+      if (sky.test(o.name)) { if (!open) leave(o); }
+      // All else has its place in the world. Whatever hangs beside it is drawn.
+      else if (home !== model) continue;
+      else if (o instanceof TerrainMesh) { if (!((o.userData.members as T.Mesh[] | undefined) ?? [o]).some((m) => this.shows(m, cell, seen))) leave(o); }
+      else if (o instanceof ViewInstances) { if (o.frustumCulled && !this.shows(o, cell, seen)) leave(o); }
+      else if (!open && sea.test(o.name) && !this.reaches(o, cell)) leave(o);
+    }
+    this.stats.left = this.hidden.length;
+  }
+  private last = -1;
+  end() {
+    for (const o of this.hidden) o.visible = true;
+    this.hidden.length = 0;
+  }
+  /** three has its list of what to draw before it turns to the shadows: from there on everything is back, for them and whatever else asks. */
+  private restoreBeforeShadows(renderer: T.WebGLRenderer) {
+    const { shadowMap } = renderer;
+    if (this.passes === shadowMap) return;
+    this.passes = shadowMap;
+    const render = shadowMap.render;
+    shadowMap.render = (...args) => { this.end(); render.apply(shadowMap, args); };
+  }
+  private look(o: T.Mesh, cell: Cell): Known {
+    const old = this.known.get(o), count = o instanceof ViewInstances ? o.count : 0;
+    if (old && old.cell === cell && old.geometry === o.geometry && old.shape === shape(o) && old.count === count && old.at.equals(o.matrix)) return old;
+    // Room and thing both stand in the world, which may itself shift under the visitor. That changes nothing between them.
+    const m = this.m.multiplyMatrices(this.rooms!.walls.plans[cell.block]!.inverse, o.matrix), g = o.geometry, box = new T.Box3();
+    if (o instanceof ViewInstances) { if (!o.boundingSphere) o.computeBoundingSphere(); o.boundingSphere!.getBoundingBox(box).applyMatrix4(m); }
+    else { if (!g.boundingBox) g.computeBoundingBox(); worldBounds(box, g.boundingBox!, m); }
+    const now = { cell, geometry: g, shape: shape(o), count, at: o.matrix.clone(), box, on: new Map<Cell, boolean>() };
+    this.known.set(o, now);
+    return now;
+  }
+  /** Water that may stand in the room itself, waves and all. */
+  private reaches(o: T.Mesh, cell: Cell) {
+    this.box.copy(this.look(o, cell).box);
+    this.box.min.y -= 3; this.box.max.y += 3;
+    return this.box.intersectsBox(cell.box);
+  }
+  private shows(o: T.Mesh, cell: Cell, seen: readonly Region[]) {
+    const known = this.look(o, cell), { box } = known;
+    if (this.touches(o, known, cell)) return true;
+    for (const r of seen) if (!beyond(box, r.planes) && (!r.room || this.touches(o, known, r.room))) return true;
+    return false;
+  }
+  /** Whether any of it stands in a room, and not only around it or below its floor. */
+  private touches(o: T.Mesh, { box, on: rooms, cell }: Known, room: Cell): boolean {
+    if (!box.intersectsBox(room.box)) return false;
+    const known = rooms.get(room);
+    if (known !== undefined) return known;
+    if (performance.now() > this.until) return true;
+    const { min, max } = room.box, floor = room.floor + .002, m = this.m.multiplyMatrices(this.rooms!.walls.plans[cell.block]!.inverse, o.matrix), e = m.elements;
+    let on = false;
+    if (o instanceof ViewInstances) on = o.some((s) => room.box.intersectsSphere(s.applyMatrix4(m)));
+    else {
+      const at = o.geometry.getAttribute("position"), index = o.geometry.index, p = at.array, n = index?.count ?? at.count, low = [0, 0, 0], high = [0, 0, 0];
+      for (let i = 0; i < n && !on; i += 3) {
+        for (let k = 0; k < 3; k++) {
+          const v = 3 * (index ? index.array[i + k]! : i + k), x = p[v]!, y = p[v + 1]!, z = p[v + 2]!;
+          for (let a = 0; a < 3; a++) { const c = e[a]! * x + e[4 + a]! * y + e[8 + a]! * z + e[12 + a]!; if (!k || c < low[a]!) low[a] = c; if (!k || c > high[a]!) high[a] = c; }
+        }
+        on = high[1]! > floor && low[1]! < max.y && high[0]! > min.x && low[0]! < max.x && high[2]! > min.z && low[2]! < max.z;
+      }
+    }
+    rooms.set(room, on);
+    return on;
+  }
+}

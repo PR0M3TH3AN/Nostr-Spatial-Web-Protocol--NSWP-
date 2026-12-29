@@ -4,6 +4,12 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: inside a room, only what its openings show of the world outside is drawn** (`sites/forge/src/room-view.ts`). In every room with a roof and straight walls, the land, the plants, the water and the
+  sky are left out of the picture where no door, window, passage or cut shows them from where the visitor stands, and looks through several rooms in a row are followed. The picture stays the same for both
+  eyes. Openings count with room to spare on every side, a sliding door counts as open, and a wall changed by hand, by a friend or by an agent counts with the next picture. Shadows, light and reflections
+  still have the whole world. Whoever stands outside, right at a wall, in a doorway, at the table or in the overview gets all of it, as do rooms with traced walls or without a roof. With `outside=all` in the
+  address everything is drawn as before. `trials/forge-room-view.mjs` walks
+  through every such room of a world and holds the picture with and without this against each other.
 - **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
   lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
   or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. "What this room costs" ends its list with which of the two this device does. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.
