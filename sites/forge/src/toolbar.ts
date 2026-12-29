@@ -750,7 +750,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   /** The kit's menu, which says the notes: they keep off an open panel (game.ts). */
   let notes = document.querySelector("nswp-hud");
   let busy = false;
-  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget, lastSteer: Steer | undefined;
+  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget, lastSteer: Steer | undefined, lastFit: string | undefined;
   let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
@@ -837,7 +837,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       const reading=lightViews[probeView]+" · "+f.previewMode.lightReadout+key;
       if(lightLegend.textContent!==reading)lightLegend.textContent=reading;
     }
-    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || lastWall !== f.blockout.wallTarget || lastSteer !== f.steering.kept || scale !== f.group.scale.x)) return;
+    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || lastWall !== f.blockout.wallTarget || lastSteer !== f.steering.kept || lastFit !== f.blockout.fitOpening?.hint || scale !== f.group.scale.x)) return;
     if (dirty) updateDisplay();
     dirty = false;
     drawing = b.drawing;
@@ -883,6 +883,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastWall = f.blockout.wallTarget;
+    lastFit = f.blockout.fitOpening?.hint;
     lastSteer = f.steering.kept;
     lastRedo = f.canRedo;
     bag.hidden = !f.exploring || !kit.gameItems?.();

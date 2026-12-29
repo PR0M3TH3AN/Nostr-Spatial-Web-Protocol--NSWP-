@@ -31,8 +31,8 @@ try{
   const apart=async name=>{
     const {seen,over}=await page.evaluate(()=>{
       const seen={},over=[];
-      for(const root of [...document.querySelectorAll("*")].map(el=>el.shadowRoot).filter(Boolean))
-        for(const key of [".top",".told",".bm.recent",".bm.bar",".steer",".options","output",".says:not(.sheet>*)"])for(const el of root.querySelectorAll(key)){
+      for(const root of [document,...[...document.querySelectorAll("*")].map(el=>el.shadowRoot).filter(Boolean)])
+        for(const key of [".top",".told",".bm.recent",".bm.bar",".steer",".options","output",'[aria-label="Forge inspector"]',".says:not(.sheet>*)"])for(const el of root.querySelectorAll(key)){
           const {left,top,right,bottom}=el.getBoundingClientRect();
           if(right>left&&bottom>top&&el.checkVisibility({opacityProperty:true,visibilityProperty:true}))seen[key]=[left,top,right,bottom].map(Math.round);
         }
@@ -276,6 +276,8 @@ try{
       return {depth:b.opening.scale.z,shown:b.opening.visible,hint:b.fitOpening?.hint};
     });
     assert.ok(frame.shown&&frame.depth>.4&&/both walls/.test(frame.hint),JSON.stringify(frame));
+    // The line below says what the frame shows, before the press.
+    if(!xr)assert.match(await dock.locator("output").textContent(),/both walls/);
     await shot("07-"+key+"-frame");
     if(xr){await trigger(1);await trigger(0);}
     else{await page.mouse.down();await wait(100);await page.mouse.up();}

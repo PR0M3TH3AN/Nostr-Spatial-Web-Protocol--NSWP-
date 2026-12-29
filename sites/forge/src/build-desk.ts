@@ -74,12 +74,12 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       .bm:not(.menu){position:fixed;box-sizing:border-box;box-shadow:0 3px 10px #0002}
       .bm.rack{left:var(--edge);top:var(--below);bottom:var(--edge);width:168px}
       .bm.bar,.bm.recent{left:184px;right:16px;width:fit-content;max-width:calc(100vw - 210px)}
-      :host([data-beside]) :is(.bm.bar,.bm.recent){max-width:calc(100vw - 212px - var(--side))}
+      :host([data-beside]) :is(.bm.bar,.bm.recent,.told){max-width:calc(100vw - 212px - var(--side))}
       .bm.bar{top:var(--below)}
       .bm.recent{bottom:58px}
       :host([data-bm]) output{left:184px;transform:none;max-width:calc(100vw - 320px);white-space:nowrap}
       :host([data-bm]) output span{overflow:hidden;text-overflow:ellipsis}
-      :host([data-bm]) .told{bottom:calc(66px + var(--strip,50px))}
+      :host([data-bm]) .told{left:184px;transform:none;bottom:calc(66px + var(--strip,50px))}
       /* The bar has the first row to itself. */
       :host([data-bm]) .options{left:184px;top:calc(var(--below) + 52px)}
       :host([data-bm]) .steer{top:calc(var(--below) + 52px)}
