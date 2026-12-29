@@ -3,6 +3,7 @@ import * as T from "three";
 import { allTiles, closeSheets, closeSlice, closeTiles, fineSheets, sheetBytes } from "../src/close-tiles.js";
 import { fineTiles, side } from "../src/surface-tiles.js";
 import { damageShape, looks, sectors } from "../src/damage-shapes.js";
+import { safeGap } from "../same-plane.js";
 import { damageLists, faceAxes, overDamage, RoomDamage } from "../src/damage.js";
 import { guardDamage } from "../src/close-room.js";
 import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
@@ -277,4 +278,27 @@ it("finds the place in a light's patch where it puts that over the damage", () =
   overDamage(m); overDamage(m);
   expect(m.vertexShader.length).toBeGreaterThan(was.length);
   expect(m.vertexShader.match(/vec4 over=/g)).toHaveLength(1);
+});
+
+it("keeps the parts of a broken place in their order where all of it lies flat, and the light above the tiles", () => {
+  const coat = { fine: new FineWalls(), reflection: new LocalReflection(), shade: { programs, bind(s: { vertexShader: string }) { s.vertexShader += "roomP=position;\n       contactP=position+normal*.32;"; } } };
+  const d = new RoomDamage([{ kind: "chip", at: [0, 1.5, 0], normal: [0, 0, 1], size: [.2, .2], seed: 5 }], coat as never), shader = { uniforms: {}, vertexShader: T.ShaderLib.lambert.vertexShader, fragmentShader: T.ShaderLib.lambert.fragmentShader };
+  const mesh = d.group.children.find((o) => o.name === "forge-damage") as T.Mesh;
+  (mesh.material as T.Material).onBeforeCompile(shader as never, {} as never);
+  const [, base, low, high, slope] = /mvPosition\)\.xyz\*\(([\d.]+)-clamp\(dmgLift,([-\d.]+),([-\d.]+)\)\*([\d.]+)\)/.exec(shader.vertexShader)!.map(Number) as [number, number, number, number, number];
+  // How much nearer than the wall, in meters, for somebody `far` meters straight in front of it.
+  const nearer = (lift: number, far: number) => Math.max(0, lift) + far * (1 - base + Math.min(high, Math.max(low, lift)) * slope);
+  for (const far of [3, 3.6]) {
+    // The wall, the bricks, the under coat and the torn edge's top.
+    const order = [-.019, -.007, 0].map((lift) => nearer(lift, far));
+    expect(order[0]).toBeGreaterThan(safeGap(far));
+    expect(order[1]! - order[0]!).toBeGreaterThan(safeGap(far));
+    expect(order[2]! - order[1]!).toBeGreaterThan(safeGap(far));
+    expect(nearer(-.05, far)).toBeGreaterThan(safeGap(far));
+  }
+  const pool = { vertexShader: "gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);", userData: {} } as unknown as T.ShaderMaterial;
+  overDamage(pool);
+  const [, off, share] = /position\+normal\*([\d.]+),1\.\)\)\.xyz\*([\d.]+)/.exec(pool.vertexShader)!.map(Number) as [number, number, number];
+  // Tiles stand 7.5 mm out, and lean a little.
+  for (const far of [.5, 3, 5, 10]) expect(off + far * (1 - share) - nearer(.0081, far)).toBeGreaterThan(safeGap(far));
 });

@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
 - **"What this room costs" in the guard quarters.** One press in Travel takes one part of the room away after another, the wall detail, the lights, the furniture, the land outside, and measures how much faster it runs without it, in about five minutes. Then a list stands in the menu, dearest first, and one sentence on what holds the headset back.
@@ -15,6 +16,7 @@
   - A bend too tight for the width gets rounder instead of being refused.
   - Where a path can't go on, for instance over a hole in the ground, what you drew stays and one line says why.
   - Start at the end of a path and it goes on from there, without a step or a gap, and looks like the one before it. It joins the end you let go at, too, if both run the same way.
+- **A step that is built under you leaves you room.** When an agent builds a floor that lifts you while something hangs low over your head, it now asks you to step back first and waits.
 - **A material for this piece only.** Gray, Orange, Boards, Stone, Panels and a color of its own change the chosen wall, room, floor or path and nothing else. The shared material has its own button below, and it says how much it changes: **Change all 6 orange pieces**. The same on the wrist, and a building agent is told, too.
 - **No grid lines on a real material.** Once gray or orange has a pattern, a picture or paint of its own, the measured lines are gone from it, while building and while walking. What is still plain keeps them.
 - **Worlds that save by themselves, still switched off.** The Forge can now put what you build into your account while you go on building. Nothing of it runs yet: it is tried out first, and until then **Save to account** works as it did.
@@ -39,6 +41,9 @@
 - **"Window light" in the Quest tour is a finished room.** Plaster walls, a board floor and a real ceiling, where the drawing grid was. The cabin an agent builds has a boarded ceiling and wooden beams too.
 - **The guard room's two timings send themselves,** like the other tests: **Time each part** and **Time each effect**. The same **Share test results** switch turns that off. Their ten lines say whether the evening atmosphere was on, and they still stand in Travel when you come back to the room.
 - **A building agent no longer calls warm lamplight on wood too orange.** Orange lamps are still called so.
+- **Door frames, stairs and furniture no longer flicker.** Where two surfaces lay in exactly one plane, they flickered through each other as you moved, most of all in a headset. Where two of your buildings stand wall to wall, trim that would lie inside the other's wall is no longer drawn. Every saved room opens as before, with the same openings. In the guard room, the edge of the broken plaster and the evening light on the tiles no longer flicker from three meters away. The door frames in the guard room's bunker, both staircases, their railings and eight pieces of furniture are put right as well.
+- **The rifle on the guard's desk is in one piece.** Its parts had slid out of place when it was laid on its side.
+- **The Pump House's front wall no longer shows jumping stripes.** They came from a reflection zone that ends right in the wall's face. This helps your own worlds with reflection zones as well.
 - **Getting ready for terrain materials by slope and height.** This Forge can open and draw a world whose ground is mixed from up to eight materials, each at its own slopes and heights. The panel to make them comes with the next one, so that nobody is left with a world an open page can't read.
 
 ## 28 December 2026
