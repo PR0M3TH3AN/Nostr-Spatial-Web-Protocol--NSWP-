@@ -13,7 +13,7 @@ export function cantDraw(f: Pick<Forge, "blockout" | "previewMode">, say: (text:
   const b = f.blockout, { rooms, programs } = b.coatings.shade;
   programs.declined.add((parts) => {
     if (parts.includes("noMirrors")) rooms.reflections = false;
-    if (parts.includes("rooms") && !b.placeLit) rooms.enabled = rooms.bounce = false;
+    if (parts.includes("rooms") && !b.placeLit) rooms.refuse();
     if (parts.includes("noLines")) b.guides.value = 0;
     if (parts.includes("probes")) f.previewMode.lighting = "off";
     if ((parts.includes("paint") || parts.includes("metal")) && b.coatings.fine) refuseThings(b.coatings.fine);

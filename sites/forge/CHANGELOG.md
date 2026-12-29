@@ -2,6 +2,7 @@
 
 ## Next
 
+- **A room never stands black while its light is on the way.** On a slow or busy device, the light that fills a room could come too late and was then left out for the whole visit. Now it comes on whenever it is ready, and one that gets lost is asked for again. Until then the room has plain light.
 - **Painted steel, rust, steel, iron and brass look real from close by.** In the furnished rooms, a locker's paint is glossy with fine scratches and flakes with a sharp edge, rust is matte and pitted, and steel is brushed. A computer shows it by itself. A headset opens without it, as it takes too much of a picture's time there. In the guard room, **Fine detail on things** under Travel switches it, and your choice stays on the device.
 - **The logbook on the steel desk is bound in cloth.** A desk that already stands in a world stays as it is.
 - **A finished stroke holds up the picture less in a large world.** The shade of the woods, the rivers' beds and the spray of the falls were all worked out in the picture in which the new ground came. Now the shade follows within a moment, the beds are cut beside the page, and the spray is made anew only where the ground under it moved.
