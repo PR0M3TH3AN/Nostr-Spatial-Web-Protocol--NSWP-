@@ -100,6 +100,12 @@ try {
     await page.waitForTimeout(2500);
     await count(hall + ", far end");
     if (i === 1) await shot("hall-" + hall + "-end");
+    // Part of the way in, where the signs of the doors further on must not stand on one another.
+    if (of(hall).length > 8) {
+      await ev(([x, z]) => window.__nswpTest.teleport(x, z), fromHall(i, 0, -FIRST - SPACING * 1.4));
+      await page.waitForTimeout(1200);
+      await shot("hall-" + hall + "-inside");
+    }
   }
 
   // The list: every door by hall, and by name.

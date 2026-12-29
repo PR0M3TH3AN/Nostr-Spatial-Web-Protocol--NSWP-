@@ -30,6 +30,14 @@ export function fromHall(hall: number, x: number, z: number): [number, number] {
   return [Math.sin(a) * RADIUS + x * Math.cos(a) - z * Math.sin(a), -Math.cos(a) * RADIUS + x * Math.sin(a) + z * Math.cos(a)];
 }
 
+/** A sign says all it has to within `FULL` meters along the hall (the two nearest pairs, from the mouth), its name alone within `NAME`. */
+export const FULL = 6.8, NAME = 9.25;
+/** 2: the name and its line. 1: the name. 0: nothing, where signs would stand on one another. Kept a little past its edge. */
+export function signLevel(far: number, was: 0 | 1 | 2): 0 | 1 | 2 {
+  const past = (edge: number, level: number) => far <= edge + (was >= level ? 0.15 : 0);
+  return past(FULL, 2) ? 2 : past(NAME, 1) ? 1 : 0;
+}
+
 /** Along a hall's floor, from a little before its mouth to its last arch. */
 export function onHallFloor(hall: number, doors: number, x: number, z: number) {
   const [out, along] = inHall(hall, x, z);

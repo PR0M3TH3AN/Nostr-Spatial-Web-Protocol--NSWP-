@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { decodeNaddr } from "@nswp/core";
 import { HALL_DOORS_MOST } from "nswp-sdk/three";
 import { devDoors } from "../dev-doors.mjs";
-import { atDoor, ENTRY, FLOOR, fromHall, HALLS, hallAt, inHall, onHallFloor, shares } from "../src/dev-plan.js";
+import { atDoor, ENTRY, FLOOR, fromHall, HALLS, hallAt, inHall, onHallFloor, shares, signLevel, FULL, SPACING } from "../src/dev-plan.js";
 import { found } from "../src/dev-list.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "../src/dev-way.js";
 import { signWords } from "../src/dev-halls.js";
@@ -111,6 +111,21 @@ it("remembers a door by its name, once, and never an address", () => {
   vi.stubGlobal("location", Object.assign(new URL("https://forge.bitblocks.network/dev/"), { assign: vi.fn() }));
   for (const path of ["https://elsewhere.example/", "//elsewhere.example/", "/\\elsewhere.example"]) expect(() => openOwnPage(path, false), path).toThrow("Not a page of ours");
   expect(location.assign).not.toHaveBeenCalled();
+});
+
+it("shows only the signs near enough to stand clear of one another", () => {
+  // As the kit hangs them: 1.25 m over the eyes; the words of a whole sign reach 0.24 m up and down, a name alone 0.1 m.
+  const reach = [0, 0.1, 0.24];
+  for (let near = 0.4; near < 2.9; near += 0.05) {
+    const rows = [0, 1, 2, 3, 4, 5].map((i) => near + i * SPACING).map((far) => ({ far, level: signLevel(far, 0) }));
+    expect(rows.filter((r) => r.level === 2).length).toBeGreaterThanOrEqual(2);
+    expect(rows.filter((r) => r.level === 1).length).toBeLessThanOrEqual(1);
+    rows.slice(1).forEach((r, i) => {
+      if (r.level) expect((1.25 + reach[r.level]!) / r.far, near + " " + i).toBeLessThan((1.25 - reach[rows[i]!.level]!) / rows[i]!.far);
+    });
+  }
+  expect(signLevel(FULL + 0.1, 0)).toBe(1);
+  expect(signLevel(FULL + 0.1, 2)).toBe(2);
 });
 
 it("writes a sign in a name and at most two more rows", () => {

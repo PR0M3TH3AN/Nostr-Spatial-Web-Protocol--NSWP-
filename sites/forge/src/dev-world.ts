@@ -166,10 +166,13 @@ void startWorld({
     const toForge: UiAction = { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", hotbar: true, short: "Forge", act: () => leave("/?tour=return") };
     controls.add(toForge, ...doorRows(halls, doors, (door) => kit.takeDoor?.(hall.asHallDoor(door)), () => controls.add(toForge)));
     kit.note("dev-doors", doors);
+    let welcome: THREE.Sprite | undefined;
     if (back) controls.say("Back from " + back.name + ".");
     return {
       update() {
         board.visible = !renderer?.xr.isPresenting && innerWidth < innerHeight && hall.active < 0;
+        // Looking back from inside a hall, the entrance's sign would stand behind the doors' names.
+        if ((welcome ??= kit.standing?.().signs[0])) welcome.visible = hall.active < 0;
         const { gates, pictures, softs, settled } = hall.info();
         kit.note("dev", { active: hall.active, gates, pictures, softs, settled, back: back?.id ?? null });
       },

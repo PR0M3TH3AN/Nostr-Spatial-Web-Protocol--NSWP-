@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { createDoorHall, HALL_DOORS_MOST, HALL_WALL_X, HALL_WALLS_PAST_END, setLabelText,
   type DoorHall, type HallDevice, type HallDoor } from "nswp-sdk/three";
 import { createGlowWalls, wireFrameGeometry } from "nswp-sdk/home";
-import { BACK, endOf, FIRST, fromHall, hallAt, onHallFloor, RADIUS, shares, SIDE, SPACING, turnOf } from "./dev-plan.js";
+import { BACK, endOf, FIRST, fromHall, hallAt, inHall, onHallFloor, RADIUS, shares, SIDE, signLevel, SPACING, turnOf } from "./dev-plan.js";
 
 export interface DevDoor {
   id: string; hall: string; name: string; line: string;
@@ -98,15 +98,30 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
   };
   group.add(arches);
 
-  const watchers = new Set<() => void>(), signed = new WeakSet<THREE.Object3D>();
+  const watchers = new Set<() => void>();
   const changed = () => { for (const fn of [...watchers]) fn(); };
-  /** The kit's sign names a door's address too. Here it says what there is to see. */
-  const letter = (live: DoorHall) => {
+  /**
+   * The kit's signs name a door's address too, and further down a hall they stand on one another. Here one says what
+   * there is to see, and only near enough to be read: whole, then the name alone, then nothing (`signLevel`), each
+   * faded into the next as one walks.
+   */
+  type Said = { sign: THREE.Sprite; words: [string, string]; level: 0 | 1 | 2; ink: number };
+  const said = new WeakMap<THREE.Object3D, Said>();
+  const letter = (live: DoorHall, hall: number, head: THREE.Vector3, dt: number) => {
+    const along = inHall(hall, head.x, head.z)[1];
     for (const gate of live.gates()) {
-      if (signed.has(gate.group)) continue;
-      signed.add(gate.group);
-      const door = live.doorOf(gate), sign = gate.group.children.find((c): c is THREE.Sprite => (c as THREE.Sprite).isSprite);
-      if (door && sign) setLabelText(sign, signWords(door.label, door.why ?? ""));
+      let s = said.get(gate.group);
+      if (!s) {
+        const door = live.doorOf(gate), sign = gate.group.children.find((c): c is THREE.Sprite => (c as THREE.Sprite).isSprite);
+        if (!door || !sign) continue;
+        said.set(gate.group, (s = { sign, words: [door.label, signWords(door.label, door.why ?? "")], level: 0, ink: 0 }));
+      }
+      const want = hall === active ? signLevel(Math.abs(along - gate.group.position.z), s.level) : 0, step = o.motion() ? dt * 5 : 1;
+      if (s.level !== want && (s.ink -= step) <= 0) s.level = want;
+      if (s.level === want) s.ink = want ? Math.min(1, Math.max(0, s.ink) + step) : 0;
+      if (s.level) setLabelText(s.sign, s.words[s.level - 1]!);
+      s.sign.visible = s.ink > 0;
+      s.sign.material.opacity = Math.max(0, s.ink);
     }
   };
   let active = -1, disposed = false;
@@ -127,7 +142,7 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
     }));
     // Its own end stands where its fed doors end. Ours stands where the hall does.
     live.group.getObjectByName("hall-beyond")!.visible = false;
-    live.onGates(() => { letter(live); changed(); });
+    live.onGates(changed);
     r.place.add(live.group);
   };
   const empty = (i: number) => {
@@ -168,7 +183,11 @@ export function createDevHalls(o: { halls: readonly DevHall[]; doors: readonly D
         const grows = [active, 2, 1, 3, 0, 4].find((i) => i >= 0 && rows[i]!.given < want[i]!);
         if (grows !== undefined) fill(grows, want[grows]!);
       }
-      for (const r of rows) { r.walls.update(dt); r.live?.update(dt, head); }
+      rows.forEach((r, i) => {
+        r.walls.update(dt);
+        r.live?.update(dt, head);
+        if (r.live) letter(r.live, i, head, dt);
+      });
       round.update(dt);
       drawArches();
     },
