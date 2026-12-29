@@ -159,6 +159,8 @@ const STEP_UP = 1.2;
 const SLAB_STEP = 0.501;
 /** In the livelier way of moving: how much higher than their feet a slope, or a floor, may be come down on (m). */
 const AIR_SLOPE = 0.35;
+/** How far apart (m) the eye's room is looked at down a fall. */
+const FALL_LOOK = 0.1;
 const AIR_STEP = 0.05;
 /** And how fast the ground under a walk is caught up with: a sprint climbs four metres in a second. */
 const BRISK_EASE = 18;
@@ -168,6 +170,10 @@ const SETTLE_S = 0.3;
 const DOWN_S = 0.3, DOWN_MOST_S = 1.8;
 /** Air kept round the eye (m): the eye and a point this far each way along each axis. The camera's near plane is 0.05 m. */
 const EYE_CLEAR = 0.3;
+/** The same in the livelier way of moving, where a crouch or a fall takes the eye down past a bulge: this near is in it. */
+const EYE_CLOSE = 0.1;
+/** Up out of rock by more than this (m) is no way for somebody who only jumped at a cliff. */
+const OUT_MOST = 1.5;
 /** How far above the ground under it a sign hangs (m), and where each stands (the recipe's frame, m: x, z). */
 const SIGN_LIFT = 1.7;
 export const WELCOME_AT: [number, number] = [-1.6, -3];
@@ -1429,6 +1435,29 @@ export class Forge {
       }, [x, z]);
       return;
     }
+  }
+  /** The last place they stood free, in the livelier way of moving (x, the ground, z), and until when they go back there. */
+  private readonly lastFree = new THREE.Vector3(NaN, 0, 0);
+  private backUntil = 0;
+  private noteFree(head: THREE.Vector3, body: { tall: number; airborne: boolean }) {
+    if (body.airborne || this.switching || this.settle || Math.hypot(head.x - this.lastFree.x, head.z - this.lastFree.z) < .25) return;
+    if (this.roomFor(head.x, this.groundOffset, head.z, body.tall)) this.lastFree.set(head.x, this.groundOffset, head.z);
+  }
+  /** Rock at the eye by a jump or a fall at a cliff: back to where they last stood, not up onto it. False for ground raised over them. */
+  private backOut(r: Recipe, h: THREE.Vector3, headY: number, tall: number) {
+    if (performance.now() < this.backUntil) return true;
+    const { x, y, z } = this.lastFree;
+    if (this.stroke || !this.kit.editView || !(this.clearAbove(r, h.x, h.z, headY, tall) > this.feet + OUT_MOST) || !this.roomFor(x, y, z, tall, null)) return false;
+    this.backUntil = performance.now() + 1000;
+    this.kit.editView(() => {
+      this.kit.plantBody?.();
+      this.resetMotion();
+      this.groundOffset = y;
+      this.group.position.y = -y;
+      this.lastFoot = this.walkingTarget = this.settle = null;
+      this.backUntil = 0;
+    }, [x, z]);
+    return true;
   }
   private wasBrisk = false;
   /** The terrain's height at the visitor's feet (m, the recipe's frame): the group sits this far down. */
@@ -3860,7 +3889,9 @@ export class Forge {
     const headY = head.y + this.groundOffset;
     if (this.previewField && !this.eyeClear(this.previewField, head.x, headY, head.z)) this.clearPreviews();
     // Rock at the eye, or nearer it than EYE_CLEAR (a stroke over them, a dig leaving a wall at their face): up out of it.
-    if (!this.eyeClear(r, head.x, headY, head.z)) {
+    // In the livelier way the eye goes down past a bulge as they crouch beside a cliff: only rock right at it counts.
+    if (!this.eyeClear(r, head.x, headY, head.z, body ? EYE_CLOSE : EYE_CLEAR)) {
+      if (body && this.backOut(r, head, headY, body.tall)) return;
       this.lastRespawn = {
         headMm: [Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)],
         f: this.sample(r, Math.round(head.x * 1000), Math.round(headY * 1000), Math.round(head.z * 1000)),
@@ -3939,6 +3970,7 @@ export class Forge {
         }
       }
     }
+    if (body) this.noteFree(head, body);
     this.group.position.y = -this.groundOffset;
     if(this.playing&&!this.switching)this.volumes.step(head.x,this.feet,head.z);
     this.placeSigns();
@@ -3970,14 +4002,23 @@ export class Forge {
 
   /** The same in the livelier way of moving: from where the feet are, in the air too, for as tall as they stand now. */
   private canStandBrisk(r: Recipe, x: number, z: number): boolean {
+    if (performance.now() < this.backUntil) return false;
     const air = this.lively!.airborne, at = air ? this.feet : this.walkingTarget ?? this.groundOffset, tall = this.tall;
     const from = air ? at : this.blockout.stairHeight(this.lastHead, at, x, z) ?? at;
     const floor = this.footing(r, x, z, from + (air ? AIR_SLOPE : STEP_UP), from + (air ? AIR_STEP : SLAB_STEP));
     if (floor === null) return false;
     const free = (y: number) => this.roomFor(x, y, z, tall);
     // In the air, stepping off an edge, or along the top of a wall, their feet stay as high as they are.
-    if (air || floor < from - .5) return free(Math.max(floor, from));
-    return free(floor) || floor < from - .02 && free(from);
+    if (air || floor < from - .5) return free(Math.max(floor, from)) && this.fallClear(r, x, z, floor + tall, from + tall);
+    // The view eases to the new height: the eye needs air on the way there as well.
+    const eased = (y: number) => this.fallClear(r, x, z, Math.min(y, this.groundOffset) + tall, Math.max(y, this.groundOffset) + tall);
+    return free(floor) && eased(floor) || floor < from - .02 && free(from) && eased(from);
+  }
+
+  /** No rock at the eye all the way down there: a cliff that comes out below would have them inside it as they fall. */
+  private fallClear(r: Recipe, x: number, z: number, low: number, high: number) {
+    for (let y = high; y > low; y -= FALL_LOOK) if (!this.eyeClear(r, x, y, z)) return false;
+    return this.eyeClear(r, x, low, z);
   }
 
   private clearOfTrees(x: number, y: number, z: number, height: number, from?: THREE.Vector3 | null) {
@@ -3986,8 +4027,7 @@ export class Forge {
   }
 
   /** Air at (x, y, z) (the recipe's frame, m) and EYE_CLEAR from it each way along each axis. */
-  eyeClear(r: Recipe, x: number, y: number, z: number): boolean {
-    const c = EYE_CLEAR;
+  eyeClear(r: Recipe, x: number, y: number, z: number, c = EYE_CLEAR): boolean {
     for (const [dx, dy, dz] of [
       [0, 0, 0],
       [c, 0, 0],

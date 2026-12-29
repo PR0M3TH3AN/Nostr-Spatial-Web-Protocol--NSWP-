@@ -7,6 +7,8 @@ import { defaultMotion } from "../src/motion.js";
 import type { MeshAnswer, MeshJob } from "../src/voxel/worker.js";
 import { newRecipe, normalize } from "../src/voxel/recipe.js";
 import { bunker } from "../src/bunker.js";
+import { checked } from "../src/library.js";
+import { woodland } from "../woodland.mjs";
 import { at, course, COURSE_GROUND, yard, zone } from "./desk-course.js";
 
 class Workers {
@@ -289,6 +291,8 @@ it("comes back from the map crouched where there is no room to stand", async () 
   const w = await walker(6, 2.6);
   w.go(0.5, { crouch: true });
   expect(w.go(1.9, { z: -1.2, crouch: true }).z).toBeLessThan(1.6);
+  // The map gives them back the place they left.
+  expect((w.f as unknown as { arriveBy(h: THREE.Vector3, explore: boolean): object }).arriveBy(w.f.lastHead!, false)).toMatchObject({ x: w.f.lastHead!.x, y: COURSE_GROUND, z: w.f.lastHead!.z, moved: false });
   w.kit.plantBody();
   w.now.on = false;
   w.body.plant();
@@ -329,3 +333,32 @@ it("sets off what their feet reach in a jump", async () => {
   w.go(0.3);
   expect(step.mock.lastCall![1]).toBeGreaterThan(COURSE_GROUND + 0.6);
 });
+
+it("jumps at an overhanging cliff without ever being put on top of it", async () => {
+  const recipe = checked(woodland() as never);
+  for (const dt of [1 / 60, 1 / 30]) {
+    const w = await walker(1, -12, true, recipe);
+    w.put(1, -12, w.f.groundBelow(w.f.recipe(), 1, -12, 23)! - COURSE_GROUND);
+    let high = w.f.feet;
+    for (let i = 0; i < 4; i++) {
+      w.body.jump();
+      for (let t = 0; t < 0.95; t += dt) {
+        w.go(dt, { z: -6.5, crouch: t > 0.06 && t < 0.62, dt });
+        high = Math.max(high, w.f.feet);
+      }
+    }
+    expect(w.f.respawns).toBe(0);
+    expect(high).toBeLessThan(10);
+  }
+  // In rock all the same, by whatever way: back to where they last stood, not up 17 m. Ground raised over that place too lifts them.
+  const w = await walker(1, -12, true, recipe), ground = w.f.groundBelow(w.f.recipe(), 1, -12, 23)!;
+  w.put(1, -12, ground - COURSE_GROUND);
+  w.go(0.1);
+  w.head.z = -17;
+  w.f.follow(w.head, 1 / 60);
+  expect([w.head.x, w.head.z, w.f.groundOffset, w.f.respawns]).toEqual([1, -12, ground, 0]);
+  (w.f as unknown as { lastFree: THREE.Vector3 }).lastFree.set(1, ground, -17);
+  w.head.z = -17;
+  w.f.follow(w.head, 1 / 60);
+  expect(w.f.respawns).toBe(1);
+}, 60_000);
