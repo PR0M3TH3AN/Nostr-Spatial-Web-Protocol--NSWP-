@@ -12,10 +12,13 @@ const chrCastIds = ["dog", "spider", "villager", "child", "mara", "tobin"] as co
 
 // Each id is requested only once. The figure worker transfers its buffers
 // and retains the modelling code off the page for the whole sequence.
-async function chrRequest(worker: Worker, id: string) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+export async function chrRequest(worker: Worker, id: string, signal?: AbortSignal) {
+  let timer: ReturnType<typeof setTimeout> | undefined, cancel: (()=>void) | undefined;
   try {
     return await new Promise<ChrFigure>((resolve, reject) => {
+      signal?.throwIfAborted();
+      cancel=()=>reject(signal?.reason);
+      signal?.addEventListener("abort",cancel,{once:true});
       timer = setTimeout(() => reject(Error("Timed out loading " + id)), 20000);
       worker.onmessage = ({ data }: MessageEvent<{ result?: ChrFigure; error?: string }>) => {
         if (data?.result?.id === id) resolve(data.result);
@@ -25,6 +28,7 @@ async function chrRequest(worker: Worker, id: string) {
       worker.postMessage(id);
     });
   } finally {
+    if(cancel)signal?.removeEventListener("abort",cancel);
     clearTimeout(timer);
     worker.onmessage = worker.onerror = worker.onmessageerror = null;
   }

@@ -2,13 +2,14 @@ import { buildEnabled } from "./build-mode.js";
 import { drawInBuild, gridName } from "./build-tools.js";
 import { buildDesk } from "./build-desk.js";
 import { desktop, frame } from "./panel-layout.js";
+import { libraryEnabled } from "./library-switch.js";
 import { storeEnabled } from "./store-switch.js";
 import { isSlot,title as treeName } from "./tree-design.js";
 import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
 import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { toolLabels, topGroups } from "./workspace.js";
+import { releaseWord, toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
 import { onlyFace, chosen } from "./delete-chosen.js";
@@ -44,6 +45,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
   const axes = compass(), grips = transformToolbar(f), steer = viewButtons(f);
+  // On a phone the panel lies over the map.
+  f.clearMap=()=>{if(!wide.matches)sheet.dismiss();};
   f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open(forTool,palette);
@@ -219,7 +222,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       hr{width:1px;border:0;border-left:1px solid var(--line);flex:none}
       button{min-width:52px;min-height:45px;justify-content:center;flex-direction:column;gap:2px;font-size:11px}
       /* The tools that are away while one is in hand come back with this one. */
-      :host([data-in-hand]) nav [data-tool=Clear]{order:-1;background:#eee;color:#181818;font-weight:650}
+      nav [data-tool=Library]{order:-2}
+      :host([data-in-hand]) nav [data-tool=Turn]{order:-1}
+      :host([data-in-hand]) nav [data-tool=Clear]{order:-2;background:#eee;color:#181818;font-weight:650}
       output{min-height:0;padding:5px 9px;font-size:11px} strong{display:inline;margin-right:7px}
     }
     @media not all and ${wide.media}{
@@ -298,8 +303,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     f.panel = t === "light" ? "lighting" : "build";
     c.run("fg-" + f.panel + "-" + t);
   };
+  if(libraryEnabled)button("Library",()=>{sheet.dismiss();c.run("fg-tab-library");});
   button("Worlds", () => typeof __forgePreview!=="undefined"&&__forgePreview ? f.openWorlds?.() : worlds.open(), () => worlds.shown);
-  if(storeEnabled)button("Store",()=>{sheet.dismiss();c.run("fg-tab-store");});
+  if(storeEnabled&&!libraryEnabled)button("Store",()=>{sheet.dismiss();c.run("fg-tab-store");});
   const full = button("Fullscreen", () => c.run("fullscreen"));
   const enterVR = button("VR", () => c.run("vr"));
   full.hidden = enterVR.hidden = true;
@@ -510,6 +516,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     sheet.open();
   },()=>f.blockout.tool==="zone");
   volume.title="Invisible boundaries, audio, triggers and level doors";
+  if(f.cast?.writable)button("Characters",()=>{f.cast?.open();sheet.open(true);},()=>!!f.cast?.active);
   const entities = button("Entities",
     ()=>{f.panel="entities"; c.run("fg-spawn");sheet.open(true);},()=>f.blockout.tool==="spawn");
   entities.title="Spawn, effects, decals, glass and animation";
@@ -576,8 +583,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     f.panel = "build";
     c.run("fg-cutaway");
   });
-  const turn = button("Turn", () => c.run("fg-turn"));
-  turn.title = "Rotate the selected room’s doorway";
+  // A model in hand turns by an eighth, for whoever has no R key. Else it is the door of a chosen room.
+  // A finger shows nothing before it taps, so the turn is said.
+  const turn = button("Turn", () => {
+    if (!f.modelInHand?.held) return c.run("fg-turn");
+    f.modelInHand.turnBy(45);
+    c.say("Turned by 45°. Tap to put it down.");
+  });
   const release = button("Clear", () => c.run("fg-release"));
   release.title = "Put the tool away (Escape)";
   const guide = button("XYZ", () => c.run("forge-reference"), () => f.showScale);
@@ -740,7 +752,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     } else {
       // The chosen thing hears the arrow keys, and M, S and R choose its widgets.
       const grip = e.shiftKey ? undefined : toolKeys[e.code], it = f.handles.source;
-      if (!gripsNow(f) || f.placing || f.store?.active) return;
+      if (!gripsNow(f) || f.placing || f.store?.active || f.library?.active) return;
       if (grip) { if (!e.repeat) f.setTransformTool(grip); }
       else {
         const doing = f.handles.usable, change = !f.bench?.active && it && doing && f.editorCamera ? keyStep(e.code, e.shiftKey, doing, it, screenRight(f.editorCamera, f.group)) : undefined;
@@ -765,6 +777,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
+    if(f.library?.active)f.library.frame(covered || greeting || browsing);
     if(f.store?.active && !f.inXR && (covered || greeting || browsing || f.playing || f.transitioning)) f.store.close();
     const inspecting = sheet.update(covered || greeting || browsing || f.exploring);
     if (f.fullPanel && (covered || greeting || browsing || f.inXR || f.playing || f.exploring)) f.fullPanel.close();
@@ -885,8 +898,13 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !wide.matches && !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
-    turn.hidden = b.building||b.selectedBlock?.type !== "room";
-    label(turn, "Turn door");
+    // A model in hand turns first. In Build the door is turned in its panel.
+    const turnsHeld = !!f.modelInHand?.held && !wide.matches;
+    turn.hidden = !turnsHeld && (b.building || b.selectedBlock?.type !== "room");
+    turn.title = turnsHeld ? "Turn the model in hand" : "Rotate the selected room’s doorway";
+    label(turn, turnsHeld ? "Turn" : "Turn door");
+    const turnShape = turnsHeld ? toolPaths.Rotate : toolPaths.Turn, turnPath = turn.querySelector("path")!;
+    if (turnPath.getAttribute("d") !== turnShape) turnPath.setAttribute("d", turnShape);
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastWall = f.blockout.wallTarget;
@@ -898,7 +916,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     label(explore, f.exploring ? "Edit" : "Explore");
     label(view, f.view.active ? "Ground" : "Overview");
     const inHand = !wide.matches && !f.exploring && (f.editing || f.view.landing);
-    label(release, inHand ? "Done" : f.view.active ? "Pan" : "Clear");
+    label(release, inHand ? "Done" : releaseWord(f));
     if (host.hasAttribute("data-in-hand") !== inHand) {
       host.toggleAttribute("data-in-hand", inHand);
       if (inHand) nav.scrollLeft = 0;
@@ -928,9 +946,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const tool = b.tool ?? f.mode, touch = currentForm() === "touch" || !wide.matches;
     const help = f.handles.hint ? f.handles.hint+" · Release to apply · Escape cancels" :
       f.handles.hovering ? (f.handles.hovering==="turn"?"Turn":f.handles.hovering==="size"?"Scale":"Move "+f.handles.hovering.toUpperCase())+" · Drag, then hold Shift for precision" :
+      f.placing ? touch ? "Tap to put it down" : "Click to put it down · Escape puts it away" :
       (touch?b.penFace.hint?.replace(" · Esc cancels",""):b.penFace.hint) ?? (b.fitOpening?b.fitOpening.hint??"Point at the wall to fit the opening":undefined) ?? sheet.buildHint() ?? (tool==="select"&&b.selectedBlock?.type==="room"&&!b.wallTarget?"Press one of its walls for doors, windows and finishes":undefined) ?? (f.bench?.active ? (f.bench.edit.editing ? "Ctrl-click to add · Drag selection · Shift for precision" : f.bench.stamp ? "Click a top or side face to stamp" : f.bench.draft.members.length > 1 ? "Drag to move · Double-click to enter · Wheel or pinch to zoom" : f.bench.moving ? "Drag a part · Shift for precision · Drag background to turn" : "Select a part · Drag to turn · Scroll to zoom") : busy ? "Updating view…" : f.exploring ? (f.displays.interactive && !touch && performance.now() - f.arrivedAt > WALK_WORDS_MS ? (f.displays.inputs.desktop??"E / F")+" or click to use · Esc to edit" : walkWords(touch, performance.now() - f.arrivedAt)) : f.placing?"Click to place a copy · Esc to finish" :
       f.elevation.paintingRegion ? "Drag to paint · Space + drag to pan · Finish painting to adjust the curve" :
       f.elevation.active ? "Heightmap preview · Apply to keep changes · Close to discard" :
+      f.cast?.active ? f.cast.hint :
       f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :
       f.view.landing ? "Choose open ground to walk there." :
       tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
@@ -949,7 +969,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         f.handles.usable==="scale" ? "Gold pulls a side · Mint sets the height · The cube scales it all" : f.handles.usable==="rotate" ? "Drag the ring to turn · Shift for single degrees" :
         "Drag it, or an arrow · Shift for fine steps") :
-      tool === "select" ? (b.pick ? "Drag a widget · Shift for fine steps" : "Pick a brush or a light.") :
+      tool === "select" ? (b.pick || b.selectedCopy ? "Drag a widget · Shift for fine steps" : "Pick a piece, a light or a model.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :

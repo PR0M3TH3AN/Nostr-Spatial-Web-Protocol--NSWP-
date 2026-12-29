@@ -1,7 +1,7 @@
 import { buildView } from "./build-view.js";
 import {decalPicture} from "./build-choices.js";
 import {choices} from "./catalog.js";
-import { buildMode,chooseMode,modes,parts,type Workspace } from "./build-mode.js";
+import { buildMode,drawsPieces,chooseMode,modes,parts,type Workspace } from "./build-mode.js";
 import { gridName,partTool,projection,rack,recent,reuse,symbols,tabs,toolOn,useTool } from "./build-tools.js";
 import { roomLooks } from "./room-looks.js";
 import { toolPaths } from "./tool-icons.js";
@@ -46,6 +46,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       :host([data-bm]) nav :is(.mode-pick,.drawer-toggle){order:-2;min-height:44px}
       /* Undo is among the first four, also with "Done" there. */
       :host([data-bm]) nav [data-tool=Undo]{order:-1}
+      /* It stands in the drawer among Build's tools. */
+      :host([data-bm]) nav [data-tool=Library]{display:none}
       /* Four a row, and a strip stops at whole buttons. */
       :host([data-bm]) nav,.bm.bar,.bm.recent{--across:4;scroll-snap-type:x mandatory;scroll-padding:0 6px}
       .bm.rack{--across:4}
@@ -89,7 +91,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       :host([data-bm]) .steer{top:calc(var(--below) + 52px)}
       :host([data-bm]) [data-id=forge-building][data-apart]{top:calc(var(--below) + 106px)}
       .bm.plan{left:184px;top:calc(var(--below) + 112px)}
-      @media(max-width:1030px){.bm.bar{gap:0}.bm.bar button{padding:0 5px}.bm.bar button:is(:nth-child(5),:nth-child(8)){margin-left:3px}}
+      @media(max-width:1080px){.bm.bar [data-build^="Grid"] span{display:none}.bm.bar{gap:0}.bm.bar button{padding:0 5px}.bm.bar button:is(:nth-child(5),:nth-child(8)){margin-left:3px}}
     }
   `;
   function box(cls:string){
@@ -142,6 +144,8 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
         if(s.name!==name||f.inXR)return;
         const saved=s.panel[name];
         if(f.elevation?.open)sheet.open(false,"Heightmap");
+        // A phone keeps the ground in sight for what is drawn there.
+        else if(!wide.matches&&(drawsPieces(f)||b.tool==="light"))sheet.dismiss();
         else if(page==="Materials"&&b.selectedBlock&&b.selectedBlock.type!=="room")sheet.open(true,"Surfaces");
         else if(tool||name==="Build"&&!saved)sheet.open(true);
         else if(saved?.shown)sheet.open(false,saved.focus);
@@ -251,7 +255,10 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     }
     for(const part of parts)bar.append(button(part,()=>{setDrawer(false);partTool(f,part);},b.tool==="select"&&s.part===part));
     for(const tool of ["move","scale","rotate"] as const)bar.append(button(tool[0].toUpperCase()+tool.slice(1),()=>{setDrawer(false);f.setTransformTool(tool);},tool===f.gripTool));
-    const grid=button(gridName(b),()=>gridMenu(grid),!b.free);grid.setAttribute("aria-haspopup","true");bar.append(grid);
+    const grid=button(gridName(b),()=>gridMenu(grid),!b.free);grid.setAttribute("aria-haspopup","true");
+    // In a narrow window its size stands in the menu and in the line at the foot only, or View has no room.
+    const size=document.createElement("span");size.textContent=grid.textContent!.slice(4);
+    grid.setAttribute("aria-label",grid.textContent!);grid.replaceChildren("Grid",size);bar.append(grid);
     bar.append(button(f.view.active?"Stand inside":"On the table",()=>{setDrawer(false);buildView(f,f.view.active);}));
     const views=button("View ▾",()=>viewMenu(views));views.setAttribute("aria-haspopup","true");bar.append(views);
     const view=shownPlan();
@@ -281,7 +288,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     const active=s.name==="Build"&&!f.exploring&&!f.playing&&!f.inXR;
     drawer.hidden=!active||wide.matches;
     if((!active||b.drawing)&&host.hasAttribute("data-tools-open"))setDrawer(false);
-    const stamp=[s.name,s.revision,s.page,f.view.active,b.pick?.index,b.tool,f.panel,f.gripTool,b.free,b.snap,active,wide.matches].join("/");
+    const stamp=[s.name,s.revision,!!f.library?.active,s.page,f.view.active,b.pick?.index,b.tool,f.panel,f.gripTool,b.free,b.snap,active,wide.matches].join("/");
     if(stamp===last&&(!shownPlan()||state===b.state))return;
     last=stamp;state=b.state;
     const name=s.name;

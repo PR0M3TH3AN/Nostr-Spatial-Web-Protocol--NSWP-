@@ -23,7 +23,7 @@ function capture(f:Forge){
   const b=f.blockout;
   return {mode:f.mode,tool:b.tool,panel:f.panel,pick:b.pick&&{...b.pick},wall:b.wallTarget&&{...b.wallTarget},layer:b.layer,
     hit:b.materialTarget,choice:b.chosenFace,pen:b.penFace?.bookmark?.(),height:f.elevation?.bookmark?.(),
-    object:b.selectedBlock??b.selectedLight,wrist:f.wrist.at};
+    object:b.selectedBlock??b.selectedLight,model:b.selectedCopy&&{...b.copy!,pose:b.selectedCopy},wrist:f.wrist.at};
 }
 export class BuildMode {
   constructor(private f:Forge){}
@@ -79,6 +79,7 @@ export class BuildMode {
     if(f.busyDrawing)return;
     f.panel="build";
     if(b.tool!=="select")f.setMode("off","select");
+    f.library?.reset();f.modelInHand?.drop();
     f.placing=undefined;
     this.part=part;
     b.penFace?.cancel();b.fitOpening=undefined;
@@ -151,13 +152,16 @@ export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
   const spot=s.spots[name];
   f.panel=spot?.panel??(b.building?"build":"terrain");
   if(spot)b.layer=spot.layer;
-  f.setMode(spot?.mode??"off",spot?spot.tool:b.building?(entry?.pick||facing(f)?"select":"room"):null,spot?.panel==="comments");
+  f.setMode(spot?.mode??"off",spot?spot.tool:b.building?(entry?.pick||entry?.model||facing(f)?"select":"room"):null,spot?.panel==="comments");
   const from=spot??(b.building?entry:undefined),pick=from?.pick;
   const target=pick&&(pick.light?b.state.lights:b.state.blocks)[pick.index];
   // An intervening paint edit can replace the room object without
   // changing the selected geometry. Never fall back to the next brush.
   const geometry=(item:unknown)=>JSON.stringify(item,(key,v)=>key==="skins"?undefined:v);
   b.pick=pick&&target&&(target===from.object||geometry(target)===geometry(from.object))?pick:null;
+  // A chosen model goes along too, as long as it stands as it did.
+  const model=b.pick?undefined:from?.model,pose=model&&b.state.models?.find(a=>a.hash===model.hash)?.poses[model.copy];
+  b.copy=model&&b.tool==="select"&&JSON.stringify(pose)===JSON.stringify(model.pose)?{hash:model.hash,copy:model.copy}:undefined;
   const wall=from?.wall;
   if(b.pick && wall?.index===b.pick.index &&
      (b.selectedBlock?.gone?.includes(wall.wall) || wall.cut>=0 &&

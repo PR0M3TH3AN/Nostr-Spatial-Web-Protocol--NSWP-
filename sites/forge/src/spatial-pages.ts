@@ -11,7 +11,8 @@ import { toPlan } from "./voxel/frame.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
 import type { Studio, Mark, Block, Lamp, Plant } from "./voxel/studio.js";
 import { isHex64 } from "@nswp/core";
-import { decodeDraft, type Model } from "./studio-model.js";
+import { readVersions } from "./studio-limits.js";
+import { readDraft, type Model } from "./studio-model.js";
 import { assetId, modelTriangles, readAssets, type Asset, type Pose } from "./studio-assets.js";
 import { decorative, type Site } from "./fx-data.js";
 
@@ -180,7 +181,7 @@ export function detachModels(scene:Omit<Scene,"assets"> & {assets?:Definition[]}
   return {...scene,layered:true as const,assets};
 }
 export function readDefinition(a:Reference,value:unknown) {
-  const model=decodeDraft(JSON.stringify(value));
+  const model=readDraft(JSON.stringify(value),true).model;
   if(assetId(model)!==a.hash||modelTriangles(model)!==a.triangles)invalid();
   return model;
 }
@@ -222,7 +223,7 @@ export function readScene(value:unknown,seed:number,versions?:number):Scene {
   }
   if(s.assets===undefined)return scene;
   const pinned=base.studio?.models??[];
-  if(!base.studio||!Array.isArray(s.assets)||!s.assets.length||s.assets.length+pinned.length>8)invalid();
+  if(!base.studio||!Array.isArray(s.assets)||!s.assets.length||s.assets.length+pinned.length>readVersions)invalid();
   if(scene.layered){
     // Reserve *all* copies, including absent ones, before opening a subset.
     // Recompute each triangle count against its hash-pinned model on load.

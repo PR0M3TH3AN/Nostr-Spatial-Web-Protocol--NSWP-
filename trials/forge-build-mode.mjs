@@ -322,7 +322,7 @@ try{
   if(!xr){
     // From the narrowest desk on: every button of the bar there, and where a strip goes on its edge is soft.
     result.widths=[];
-    for(const width of [941,1024,1211,1440]){
+    for(const width of [941,1024,1080,1081,1211,1440]){
       await page.setViewportSize({width,height:width===1440?900:800});
       await page.evaluate(()=>window.__forge.theForge().kit.controls.say("A short notice"));
       await shot("07-table-"+width);
@@ -428,6 +428,12 @@ try{
     // The plan opened at the desk stays closed here.
     const plan=dock.locator(".bm.plan");
     assert.equal(await plan.isVisible(),false);
+    // The longest word the grid can have fits its place as well.
+    const snap=value=>page.evaluate(v=>{const f=window.__forge.theForge(),had=f.blockout.snap;f.blockout.snap=v;f.note();return had;},value);
+    const usual=await snap(250);await settle();
+    assert.equal(await dock.locator('.bm.bar [data-build="Grid 0.25 m"]').count(),1);
+    assert.deepEqual(await cut(),[]);
+    await snap(usual);await settle();
     assert.deepEqual(await cut(),[]);
     assert.equal(await strips.first().isVisible()&&await strips.last().isVisible(),true);
     await drawer.click();
@@ -442,7 +448,8 @@ try{
     assert.ok(result.rack.across===4&&result.rack.bottom<812&&result.rack.tools===14,JSON.stringify(result.rack));
     await rack.locator('[data-build="Wall"]').click();
     await settle();
-    await dismiss();
+    // Nothing lies over the ground one is about to draw on.
+    assert.equal(await panel.isVisible(),false);
     assert.equal(await rack.isVisible(),false);
     const center=()=>page.evaluate(()=>{
       const f=window.__forge.theForge(),hit=document.elementFromPoint(187,406);
@@ -456,19 +463,19 @@ try{
     await page.mouse.down();
     await page.waitForTimeout(160);
     hits.push(await center());
-    const drawn=()=>page.evaluate(()=>{const b=window.__forge.theForge().blockout;return [b.state.blocks.length,b.tool];}),had=await drawn();
-    await page.mouse.move(280,430,{steps:6});
-    await page.mouse.move(187,406,{steps:2});
-    await page.mouse.move(280,430,{steps:6});
+    const drawn=()=>page.evaluate(()=>{const f=window.__forge.theForge(),b=f.blockout,{x,z}=f.standing;return [b.state.blocks.length,b.tool,b.pick?.index,[x,z]];}),had=await drawn();
+    await page.mouse.move(194,407,{steps:3});
+    await page.mouse.move(187,406);
     hits.push(await center());
     await page.mouse.up();
     await settle();
-    const wall=await drawn();
-    result.portrait=[...hits,had,wall];
-    // Drawn or refused, the wall tool stays in hand.
-    assert.equal(wall[1],"wall");
+    const pressed=await drawn();
+    result.portrait=[...hits,had,pressed];
+    // A press on a piece, by a finger that trembles, draws nothing and takes that piece.
+    assert.deepEqual([pressed[0],pressed[1],pressed[2]>=0],[had[0],"select",true]);
     assert.deepEqual(hits,["canvas","canvas","canvas"]);
     await shot("09-drawing");
+    await dismiss();
     await dock.locator('[data-build="View ▾"]').click();
     await dock.locator('.bm.menu [data-build="Top"]').click();
     assert.equal(await plan.isVisible(),true);
@@ -477,7 +484,8 @@ try{
     await told.evaluate(el=>el.style.removeProperty("display"));
     assert.ok(result.seen[".told"]&&result.seen[".says:not(.sheet>*)"]&&result.seen[".bm.recent"],JSON.stringify(result.seen));
     // Two fingers move the view and cut nothing. One that taps cuts as it lets go.
-    if(wall[0]>had[0])await page.evaluate(()=>window.__forge.theForge().undo());
+    // The window cut at the desk stands where the finger will tap.
+    await page.evaluate(()=>window.__forge.theForge().undo());
     await settle();
     await page.evaluate(()=>{const f=window.__forge.theForge();f.setMode("off","select");f.blockout.pick={index:0,light:false};f.blockout.highlight();});
     await drawer.click();
@@ -539,6 +547,18 @@ try{
     assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.handles.focus),"Face");
     await page.setViewportSize({width:375,height:812});
     await settle();
+    // A drag draws, and the tool stays in hand.
+    await dismiss();
+    await drawer.click();
+    await rack.locator('[data-build="Wall"]').click();
+    await settle();
+    assert.equal(await panel.isVisible(),false);
+    const start=await drawn();
+    await page.mouse.move(100,600);await page.mouse.down();await wait(160);
+    await page.mouse.move(280,640,{steps:8});await page.mouse.up();await settle();
+    const end=await drawn();
+    result.wall=[start,end];
+    assert.deepEqual(end.slice(0,3),[start[0]+1,"wall",start[0]]);
     // This device remembers it.
     await page.reload();
     await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"],null,{timeout:50000});
