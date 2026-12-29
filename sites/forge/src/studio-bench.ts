@@ -1,3 +1,4 @@
+import { zoomed, type Steer } from "./view-steer.js";
 import { studioChoice, studioNumber } from "./studio-controls.js";
 import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
@@ -519,6 +520,26 @@ export class Workbench {
       this.drag = undefined;
       this.kit.controls.add();
     }
+  }
+  private turned = 0;
+  /** From the buttons in the corner and a touchpad: as a drag of the mouse does it. */
+  steer(kind: Steer, dx: number, dy: number) {
+    if (this.mesh) return this.mesh.steer(kind, dx, dy);
+    if (this.transform.active || this.edit.dragging || this.drag) return;
+    if (kind === "zoom") this.zoom = T.MathUtils.clamp(this.zoom * zoomed(dx, dy), .2, 5);
+    else if (kind === "move") {
+      const unit = 1 / (Math.max(1, Math.min(window.innerWidth, window.innerHeight)) * 1.9);
+      this.offset.x += dx * unit;
+      this.offset.y -= dy * unit;
+    } else {
+      // Whole degrees: what is left over goes to the next step.
+      const all = this.turned + dx * .5, whole = Math.trunc(all);
+      this.turned = all - whole;
+      this.yaw = ((this.yaw + whole) % 360 + 360) % 360;
+      this.pitch = T.MathUtils.clamp(this.pitch + dy * .008, -Math.PI / 2 - lean, Math.PI / 2 - lean);
+    }
+    this.pose();
+    this.kit.controls.add();
   }
   wheel(delta: number) {
     if (this.mesh) return this.mesh.wheel(delta);

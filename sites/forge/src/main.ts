@@ -1,3 +1,5 @@
+import { touchpadRow } from "./touchpad.js";
+import { desktop } from "./panel-layout.js";
 import { markBeside } from "./press-beside.js";
 import { sceneBenchmark } from "./scene-benchmark.js";
 import {gameInterface} from "./game.js";
@@ -324,6 +326,7 @@ void startWorld({
           },
         });
         kit.controls.add({ ...forge.handButtons.row(), section: visiting ? "travel" : "world-settings" });
+        if (!visiting) kit.controls.add(touchpadRow("world-settings", () => !!forge?.inXR || !matchMedia(desktop).matches));
         const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({

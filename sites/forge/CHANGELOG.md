@@ -2,6 +2,9 @@
 
 ## Next
 
+- **Get around without a mouse.** Three buttons stand in the corner of the view: move, zoom and turn. Hold one and drag, and the view follows until you let go. Click one, and every drag in the view does it, until you click it again, press Escape or choose a tool. They are in the Studio too.
+  - Two fingers sliding on a touchpad turn the view, and with Space held they move it. Spreading them still zooms. World Settings has a row to let them zoom instead.
+  - A mouse works as it did.
 - **Come as close as you like.** Every step of the wheel, and every pinch, brings what is under the pointer nearer by the same share, from the whole map down to 15 cm from a brick, and back the same way. The camera no longer stops wherever it happened to be.
   - Close by, turn the view as low as the ground, and look up from under a bridge. It doesn't go through the ground, a wall or a rock, and from above it stops at the water. Choose something under water and it goes down there.
   - Two fingers on a touchpad enlarge the world under the pointer, and never the page.

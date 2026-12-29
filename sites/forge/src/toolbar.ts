@@ -11,6 +11,8 @@ import { chosen } from "./delete-chosen.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
+import type { Steer } from "./view-steer.js";
+import { steerWords, viewButtons, viewButtonStyle } from "./view-buttons.js";
 import { gripsNow, keyStep, toolKeys, transformStyle, transformToolbar } from "./transform-toolbar.js";
 import { screenRight } from "./overview.js";
 import { toolPaths, toolStroke, toolbarInk } from "./tool-icons.js";
@@ -35,7 +37,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
 
   const wide = matchMedia(desktop);
   const sheet=makeInspector(kit,f,host,wide);
-  const axes = compass(), grips = transformToolbar(f);
+  const axes = compass(), grips = transformToolbar(f), steer = viewButtons(f);
   f.openInspector=(palette,forTool=false)=>{
     if (kit.editorCovered?.()||document.pointerLockElement) kit.editMenu?.("forge");
     else sheet.open(forTool,palette);
@@ -221,7 +223,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       .inspector{left:auto;right:10px;transform:none;width:212px;max-height:calc(100dvh - 92px);overflow:auto}
     }
     @media(max-width:940px) and (max-height:440px){:host{top:10px;max-height:64px}output{display:none}}
-  ` + transformStyle(wide.media) + keptStyle(wide.media) + `
+  ` + transformStyle(wide.media) + viewButtonStyle(wide.media) + keptStyle(wide.media) + `
     @media ${wide.media}{:host([data-agent]) .options,:host([data-agent]) .where{max-width:calc(100vw - var(--side) - 450px)}}
     @media(max-width:940px) and (max-height:440px){:host([data-agent]){max-height:124px}:host([data-agent][data-kept=warn]){max-height:172px}}
   `;
@@ -625,7 +627,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     sheet.open();
   });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
-  shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, views, legend, lightLegend);
+  shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, steer.box, views, legend, lightLegend);
   const strip = [...nav.childNodes];
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
@@ -721,7 +723,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   /** The kit's menu, which says the notes: they keep off an open panel (game.ts). */
   let notes = document.querySelector("nswp-hud");
   let busy = false;
-  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget;
+  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget, lastSteer: Steer | undefined;
   let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
@@ -749,6 +751,10 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (host.hasAttribute("data-axes") !== flat) host.toggleAttribute("data-axes", flat);
     grips.update(!hidden && !expanded && !f.inXR && !f.playing && !f.exploring && !f.transitioning);
     if (host.hasAttribute("data-grips") !== !grips.box.hidden) host.toggleAttribute("data-grips", !grips.box.hidden);
+    steer.update(wide.matches && !hidden && !expanded && f.steering.free);
+    const beside = !!f.bench?.active || inspecting || layering || !inspector.hidden;
+    if (host.hasAttribute("data-beside") !== beside) host.toggleAttribute("data-beside", beside);
+    if (host.hasAttribute("data-steers") !== !steer.box.hidden) host.toggleAttribute("data-steers", !steer.box.hidden);
     if (!views.hidden && (hidden || f.playing || f.transitioning || f.inXR)) togglePreview(false);
     // The Stop action belongs inside a full sheet and beside a slim one.
     const near = browsing ? worlds.header : inspecting && (expanded || !wide.matches) ? sheet.header : nav;
@@ -799,7 +805,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       const reading=lightViews[probeView]+" · "+f.previewMode.lightReadout+key;
       if(lightLegend.textContent!==reading)lightLegend.textContent=reading;
     }
-    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || lastWall !== f.blockout.wallTarget || scale !== f.group.scale.x)) return;
+    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || lastWall !== f.blockout.wallTarget || lastSteer !== f.steering.kept || scale !== f.group.scale.x)) return;
     if (dirty) updateDisplay();
     dirty = false;
     drawing = b.drawing;
@@ -844,6 +850,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastWall = f.blockout.wallTarget;
+    lastSteer = f.steering.kept;
     lastRedo = f.canRedo;
     bag.hidden = !f.exploring || !kit.gameItems?.();
     host.toggleAttribute("data-explore", f.exploring);
@@ -917,7 +924,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (metrics.textContent !== info) metrics.textContent = info;
     const importedHint = f.bench?.active && f.bench.importedHistory?.editHint;
     const cue = importedHint || (drawing && b.alignment.label ? b.alignment.label + (b.alignment.mode==="Magnet" ? " · Aligned" : " · Guide") : help);
-    const shownCue = touch ? fingerWords(cue) : cue;
+    const steers = f.steering.kept;
+    const shownCue = steers ? steerWords[steers] + " · Esc when done" : touch ? fingerWords(cue) : cue;
     if (hint.textContent !== shownCue) hint.textContent = shownCue;
   };
 }
