@@ -3,7 +3,7 @@ import { covers, hash, holds, newer, numberOf, stampOf, type Made } from "./last
 import type { Document, Entry, Library } from "./library.js";
 import { deviceEdits } from "./stream-device.js";
 import { inOrder, type Slot } from "./stream-edits.js";
-import { withEdits } from "./stream-state.js";
+import { withEdits, type Told } from "./stream-state.js";
 import { Closed } from "./device.js";
 import { Late, Stuck, Unsure } from "./sending.js";
 import { Lasting } from "./stream-state.js";
@@ -19,7 +19,7 @@ export type Base = { recipe: Recipe; made?: Made };
  * have a table that isn't here (`isUnsure`), and may be saved. `tell`: something else to say when it opens. `apart`: it is shut
  * for edits that don't go onto it, and `otherSide` may find what they do go onto.
  */
-export type Opened = Base & { kept?: Base; edits?: EditRecord[]; shut?: string; lacks?: string; tell?: string; apart?: true };
+export type Opened = Base & { kept?: Base; edits?: EditRecord[]; told?: Told; shut?: string; lacks?: string; tell?: string; apart?: true };
 
 /**
  * The edits that aren't in this version yet. Ones made on a version this one doesn't come from can't be put onto it, nor
@@ -36,7 +36,7 @@ export async function missing(edits: readonly EditRecord[], { recipe, made, come
   return { edits: left, stamp };
 }
 /** The version with every edit since, each once. Nothing where there is none. */
-export async function newest(base: Base & { comes?: readonly string[] }, ...sets: readonly EditRecord[][]): Promise<(Required<Base> & { edits: EditRecord[] }) | undefined> {
+export async function newest(base: Base & { comes?: readonly string[] }, ...sets: readonly EditRecord[][]): Promise<(Required<Base> & { edits: EditRecord[]; told: Told }) | undefined> {
   const { edits, stamp } = await missing(inOrder(...sets), base);
   if (!edits.length) return;
   try {

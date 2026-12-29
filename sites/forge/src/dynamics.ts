@@ -160,7 +160,7 @@ export class Dynamics {
             .setTranslation(p.x, p.y, p.z)
             .setRotation(q),
         );
-    });
+    }, 0); // The rest comes as triangles from installSurfaces.
     for (const [id, m] of fx.fixtures) {
       const s = fx.list[id],
         dyn = s.kind === "Crate";
@@ -306,6 +306,7 @@ export class Dynamics {
     const top = (a: number, b: number) => (this.b.water?.surfaceLevel(Math.round(a * 1000), Math.round(b * 1000)) ?? -Infinity) / 1000;
     let wet = 0;
     const middle = this.b.water ? top(p.x, p.z) : -Infinity;
+    this.b.water?.ripples?.body(x,p.x,p.y-tall/2,p.z,Math.max(size.x,size.z),tall,body.mass());
     if (middle + 1 > p.y - tall) {
       const v = body.linvel(), spin = body.angvel(), mass = body.mass(), lift = -this.world.gravity.y * (s.buoyancy ?? 165) * 0.01;
       if (!x.wet && x.old.y < -0.8 && middle > p.y - tall / 2) this.fx.hit(new T.Vector3(p.x, middle, p.z), up, "Water");

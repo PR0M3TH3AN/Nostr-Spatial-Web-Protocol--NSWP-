@@ -1,3 +1,7 @@
+import {BedLight,bedLightBuild,bedLightPars,bedLightApply} from "./bed-light.js";
+import {Ripples} from "./ripples.js";
+import {rippleBuild,ripplePars} from "./ripple-shader.js";
+import {rainRingsGLSL} from "./rain-film.js";
 import { Crags } from "./crags.js";
 import { Ribbons } from "./ribbons.js";
 import { Spray } from "./spray.js";
@@ -19,9 +23,12 @@ import { SeaGrid } from "./sea-grid.js";
 import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
+import { waterMirrorLight, waterMirrorPars } from "./mirror-light.js";
 import { weatherTile } from "./weathering.js";
 
 export class Water {
+  readonly bedLight=bedLightBuild?new BedLight():undefined;
+  readonly ripples=rippleBuild?new Ripples(this):undefined;
   readonly coast:Coast;
   readonly spray:Spray;
   readonly crags:Crags;
@@ -138,6 +145,8 @@ export class Water {
         waterColor: { value: this.world.tint },
         depthColor: { value: this.world.deep },
         grain: { value: weatherTile() },
+        ...this.ripples?.uniforms,
+        ...this.bedLight?.uniforms,
       },
       vertexShader: `
       attribute vec4 current;
@@ -238,7 +247,7 @@ export class Water {
       uniform vec3 waterColor,depthColor,optics;
       #endif
       uniform vec4 basin,stream,surface,sunlight;
-      uniform vec2 froth;
+      uniform vec2 froth;${waterMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}${bedLightPars}
       #ifdef SEA
       ${reachGLSL}
       #endif
@@ -297,7 +306,9 @@ export class Water {
         float outside=max(abs(p.x),abs(p.z))-waterSpan*.5;
         if(ocean&&outside>0.)coast=vec2(mix(max(coast.x,.09),1.,smoothstep(0.,30.,outside)),min(1.,coast.y+outside/7.97));
         vec3 v=normalize(eye);
-        vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));
+        ${rippleBuild?`vec3 rings=rippleNormal(p,length(fwidth(p.xz)))*(1.-cascade);
+        vec3 facet=normalize(vec3((a.r-b.g)*surface.x+rings.x,1.,(b.r-a.g)*surface.x+rings.y));`:
+        "vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));"}
         vec3 r=reflect(-v,facet);
         float rim=1.-clamp(abs(dot(v,facet)),0.,1.);
         rim*=rim;
@@ -330,7 +341,16 @@ export class Water {
         float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
         vec3 light=ambientTint;
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
-        c=mix(c,sky,mirror)+skyTint*spec;
+        ${waterMirrorLight}c=mix(c,sky,mirror)+skyTint*spec;${rippleBuild?`
+        // Open sky has nothing to bend. A ring's far side catches the light
+        // sky low down, and one looks into the water through its near side.
+        if(!submerged){
+          vec2 sunward=sunlight.w<0.?vec2(0.):sunlight.xz;
+          float lit=(dot(rings.xy,sunward*.5-v.xz/max(.2,length(v.xz)))-.3*length(rings.xy))*(1.-smoothstep(.04,.16,length(fwidth(p.xz))));
+          lit*=(.62-.4*smoothstep(.55,.95,v.y))*smoothstep(.001,.007,abs(lit))/(.045+abs(lit));
+          c=mix(c,lit>0.?skyTint:depthColor*light*.25,lit>0.?lit*.85:-lit);
+          mirror=max(mirror,abs(lit));
+        }`:""}
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
         float lace=.5*a.r+.3*b.g+.2*b.r;
         float streak=smoothstep(.31,.81,lace);
@@ -376,8 +396,8 @@ export class Water {
           float bubbles=texture2D(grain,p.xz*.72+vec2(.12,.09)*riverTime).r;
           foam=max(foam,smoothstep(.12,.91,landing+.56*(bubbles-.5))*(.52+.48*streak));
         }
-        foam=clamp(foam,0.,1.);
-        c=mix(c,vec3(.91,.99,1.)*light,foam);
+        ${rippleBuild?"foam=max(foam,rings.z);":""}foam=clamp(foam,0.,1.);
+        ${bedLightApply(rippleBuild)}c=mix(c,vec3(.91,.99,1.)*light,foam);
         if(submerged)c=mix(c,depthColor*light,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
@@ -442,6 +462,8 @@ export class Water {
   private comes = false;
   /** There is a sea, and its builder asked for waves that come in. */
   private get rolling() { return !!this.rollingMesh?.visible; }
+  // A wave moves through the mirror. Its height never moves the camera.
+  get rollingLevel(){return this.rolling?this.base.uniforms.still.value as number:undefined;}
   private setRolling(half: number, endless: boolean) {
     const sea = !this.comes ? undefined : this.plan?.sea ?? this.sea, own = this.base;
     if (!!own.defines.SEA !== (sea !== undefined)) { if (sea === undefined) delete own.defines.SEA; else own.defines.SEA = 1; own.needsUpdate = true; for (const m of this.parts.values()) m.dispose(); this.parts.clear(); }
@@ -452,7 +474,7 @@ export class Water {
       this.rollingMesh?.material.dispose();
       this.grid = new SeaGrid(FINEST, reach);
       const u = this.base.uniforms;
-      const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
+      const material = new T.ShaderMaterial({ side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true, defines: own.defines.FG_MIRROR ? { FG_MIRROR: 1 } : {},
         uniforms: { ...u, levels: { value: this.grid.levels }, still: u.still, edge: { value: half } },
         vertexShader: seaVertex(this.grid.levels.length), fragmentShader: seaFragment });
       const mesh = this.rollingMesh ??= new T.Mesh(this.grid.geometry, material);
@@ -467,6 +489,14 @@ export class Water {
   private horizon = new T.Mesh(new T.BufferGeometry(),this.base);
   get submerged() {
     return this.underwater;
+  }
+  /** Whether this water shows the trees and the shore around it, or the sky alone. Without them its programs are those of a water that never could. */
+  mirrors(on:boolean){
+    for(const m of [this.base,...this.parts.values(),...(this.rollingMesh?[this.rollingMesh.material]:[])]){
+      if(!!m.defines.FG_MIRROR===on)continue;
+      if(on)m.defines.FG_MIRROR=1;else delete m.defines.FG_MIRROR;
+      m.needsUpdate=true;
+    }
   }
   reflectSky(uniforms:Record<string,T.IUniform>){for(const m of [this.base,...this.parts.values()])Object.assign(m.uniforms,uniforms);if(this.rollingMesh)Object.assign(this.rollingMesh.material.uniforms,uniforms);}
   constructor(private group: T.Group, wind: Wind) {
@@ -513,6 +543,7 @@ export class Water {
     }
     this.horizon.position.y = (oceanMm ?? 0) / 1000;
     this.plan = plan;
+    this.ripples?.invalidate();
     this.base.uniforms.waterSpan.value=(plan?.half??32000)/500;
     this.mesh.visible = !!plan?.wet;
     // The lakes at the sea's level are where they were until the ground was looked at again (settle).

@@ -43,6 +43,7 @@ export class StormRain {
     const u=Math.round((x+r*Math.sin(this.angle))*1000), w=Math.round((z+r*Math.cos(this.angle))*1000);
     const ground=b.soil(u,w)??-Infinity;
     const water=b.water.visible?b.water.surfaceLevel(u,w):-Infinity;
+    if(water>ground && b.water.ripples?.covers(u/1000,w/1000))return count;
     if(water<=ground && this.wetTime<1.25)return count;
     const level=Math.max(water,ground)/1000;
     if(level<y-4 || level>y-.25 || !Number.isFinite(level))return count;

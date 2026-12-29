@@ -1,6 +1,6 @@
 import * as T from "three";
 import type {Block} from "./voxel/studio.js";
-import type {Part} from "./voxel/architecture.js";
+import type { BoxPart } from "./voxel/architecture.js";
 
 // Smoothly collapse the extra faces before exchanging index lists.
 export function detailWeight(distance:number){
@@ -75,7 +75,7 @@ export function bevelBox(compact=false){
   return g;
 }
 
-export function edgeRadius(b:Block,p:Part){
+export function edgeRadius(b:Block,p:BoxPart){
   if(p.stringer||p.landing||p.glow)return 0;
   const thin=Math.min(p.w,p.h,p.d);
   if(p.banister)return .28*thin;
