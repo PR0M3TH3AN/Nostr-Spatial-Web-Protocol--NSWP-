@@ -177,7 +177,18 @@ export class Overview {
     this.grain = m.scale.x;
     m.updateMatrixWorld();
   }
-  frameFloor(camera:THREE.Camera,b:Block,level:number,xr:boolean,narrow:boolean,head?:THREE.Vector3){
+  frameBuilding(camera:THREE.Camera,b:TableBounds,xr:boolean,narrow:boolean,head?:THREE.Vector3){
+    if(!xr){
+      this.active=true;
+      return this.frameFloor(camera,b,0,false,narrow);
+    }
+    this.fit(camera,true,head);
+    const p=toPlan(b.frame,b.x+b.w/2,b.z+b.d/2);
+    this.place(new THREE.Vector3(p.x,b.y,p.z).multiplyScalar(.001),
+      this.model.localToWorld(new THREE.Vector3(0,4,0)),600/Math.max(b.w,b.d,b.h));
+    this.model.updateMatrixWorld();
+  }
+  frameFloor(camera:THREE.Camera,b:TableBounds,level:number,xr:boolean,narrow:boolean,head?:THREE.Vector3){
     if(!this.active)return;
     this.fit(camera,xr,head);
     const m=this.model,centre=toPlan(b.frame,b.x+b.w/2,b.z+b.d/2);
@@ -303,3 +314,5 @@ export class Overview {
     this.model.updateMatrixWorld();
   }
 }
+
+export type TableBounds=Pick<Block,"frame"|"x"|"y"|"z"|"w"|"d"|"h">;

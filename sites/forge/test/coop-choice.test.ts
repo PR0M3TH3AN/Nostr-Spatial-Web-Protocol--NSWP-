@@ -1,4 +1,5 @@
 import {expect,it} from "vitest";
+import {Vector3} from "three";
 import {buildPage,room,rooms} from "./build-page.js";
 import {layout,type Studio} from "../src/voxel/studio.js";
 import {newRecipe,normalize} from "../src/voxel/recipe.js";
@@ -173,7 +174,7 @@ it("a piece that Undo and Redo change stays the chosen one",async()=>{
     await step();
   }
 });
-it("an opening and a drawn shape are followed in their wall, and Delete never takes the one beside them",async()=>{
+it("an opening is followed in its wall, and Delete takes neither the wall nor the one beside it once it is gone",async()=>{
   const cut=(offset:number)=>({wall:"+X" as const,offset,width:800,height:1000,sill:900}),p=await alone({blocks:[{...room(0),openings:[-2000,0,2000].map(cut)}]}),{b}=p;
   await p.change(s=>{s.blocks[0].openings!.shift();});
   p.f.setMode("off","select");
@@ -184,10 +185,32 @@ it("an opening and a drawn shape are followed in their wall, and Delete never ta
   expect(b.wallTarget).toEqual({index:0,wall:"+X",cut:1});
   await p.undo();
   b.wallTarget={index:0,wall:"+X",cut:0};
+  expect(p.row("forge-delete").hidden?.()).toBe(false);
   await p.redo();
-  expect(b.wallTarget).toEqual({index:0,wall:"+X",cut:-1});
+  // The panel of its wall stays, and Delete has nothing to take: not the wall, and not the one beside it.
+  const left=b.state,del=p.row("forge-delete"),nothing=async()=>{
+    expect([b.pick,b.wallTarget?.wall,del.hidden?.()]).toEqual([{light:false,index:0},"+X",true]);
+    await del.act();await p.settled();
+    expect(b.state).toBe(left);
+  };
+  await nothing();
+  await p.undo();await p.redo();
+  expect([b.pick,del.hidden?.()]).toEqual([{light:false,index:0},true]);
+  // Pressed again, it is there to be taken.
+  b.wallTarget={index:0,wall:"+X",cut:0};
+  expect(del.hidden?.()).toBe(false);
 });
-it("a drawn shape is followed on its wall, and the room isn't chosen in its place",async()=>{
+it("a wall that was chosen without an opening stays the choice when Undo brings one back",async()=>{
+  const p=await alone({blocks:[{...room(0),openings:[{wall:"+X",offset:0,width:800,height:1000,sill:900}]}]}),{b}=p;
+  await p.change(s=>{delete s.blocks[0].openings;});
+  p.f.setMode("off","select");
+  b.pick={light:false,index:0};b.wallTarget={index:0,wall:"+X",cut:0};
+  await p.undo();
+  expect(b.wallTarget).toEqual({index:0,wall:"+X",cut:-1});
+  expect(p.row("forge-delete").label).toBeTypeOf("function");
+  expect((p.row("forge-delete").label as ()=>string)()).toBe("Delete wall");
+});
+it("a drawn shape is followed on its wall, and Delete never takes the room in its place",async()=>{
   const shape=(x:number)=>({on:"+X" as const,points:[[x,900],[x+600,900],[x+600,1500],[x,1500]] as [number,number][],depth:-100}),p=await alone({blocks:[{...room(0),cuts:[1000,3000,5000].map(shape)}]}),{b}=p;
   const start=()=>b.penFace.selected&&b.state.blocks[0].cuts![b.penFace.selected.index].points[0][0];
   await p.change(s=>{s.blocks[0].cuts!.shift();});
@@ -204,7 +227,12 @@ it("a drawn shape is followed on its wall, and the room isn't chosen in its plac
   await p.undo();
   pick(0);
   await p.redo();
-  expect([start(),b.pick]).toEqual([undefined,null]);
+  expect([start(),b.pick,p.row("forge-delete").hidden?.()]).toEqual([undefined,{light:false,index:0},true]);
+  // The same room pressed once more, by a hand that kept still.
+  p.f.setMode("off","select");
+  expect(p.row("forge-delete").hidden?.()).toBe(true);
+  b.hover=b.pick;b.begin(new Vector3(3,5,4));
+  expect((p.row("forge-delete").label as ()=>string)()).toBe("Delete room");
 });
 it("a step in co-op that is one's own lets go of what it takes away",()=>{
   const a={x:1},b={x:2},c={x:3};
@@ -213,4 +241,13 @@ it("a step in co-op that is one's own lets go of what it takes away",()=>{
   expect(sameAgain([a,b],[b,c],0,true)).toBe(-1);
   expect(sameAgain([a,b],[c,b],0,true)).toBe(0);
   expect(sameAgain([b],[a,b],0,true)).toBe(1);
+});
+it("a wall that a step takes out of the room's outline leaves Delete nothing",async()=>{
+  const traced=(...points:[number,number][])=>({...room(0),w:8000,d:8000,sketch:{entrance:0,points}}),p=await alone({blocks:[traced([0,0],[8000,0],[8000,8000],[0,8000])] as never}),{b}=p;
+  await p.change(s=>{s.blocks[0]=traced([0,0],[8000,0],[8000,3000],[3000,3000],[3000,8000],[0,8000]) as never;});
+  p.f.setMode("off","select");
+  b.pick={light:false,index:0};b.wallTarget={index:0,wall:5,cut:-1};
+  expect(p.row("forge-delete").hidden?.()).toBe(false);
+  await p.undo();
+  expect([b.pick,p.row("forge-delete").hidden?.()]).toEqual([{light:false,index:0},true]);
 });

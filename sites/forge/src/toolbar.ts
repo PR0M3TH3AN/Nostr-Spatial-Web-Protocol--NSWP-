@@ -1,3 +1,6 @@
+import { buildEnabled } from "./build-mode.js";
+import { drawInBuild, gridName } from "./build-tools.js";
+import { buildDesk } from "./build-desk.js";
 import { desktop, frame } from "./panel-layout.js";
 import { storeEnabled } from "./store-switch.js";
 import { isSlot,title as treeName } from "./tree-design.js";
@@ -5,10 +8,10 @@ import type { forgeWelcome } from "./welcome.js";
 import { currentForm, fullscreenState } from "nswp-sdk/three";
 import { walkWords, WALK_WORDS_MS } from "./arriving.js";
 import { bands, previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { topGroups } from "./workspace.js";
+import { toolLabels, topGroups } from "./workspace.js";
 import { railStyle, toolRail } from "./tool-rail.js";
 import { foldStyle, keepFolded } from "./top-fold.js";
-import { chosen } from "./delete-chosen.js";
+import { onlyFace, chosen } from "./delete-chosen.js";
 import { belowTools } from "./below-tools.js";
 import { fingerWords } from "./finger-words.js";
 import { compass } from "./compass.js";
@@ -291,6 +294,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     for (const update of states) update();
   };
   const tool = (t: Tool) => {
+    if (drawInBuild(f, t)) return;
     f.panel = t === "light" ? "lighting" : "build";
     c.run("fg-" + f.panel + "-" + t);
   };
@@ -591,6 +595,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   for(const el of nav.querySelectorAll("button")){
     if(["Select","Nature","Wall","Room","Path","Floor","Light"].includes(el.textContent??""))el.classList.add("other-tool");
   }
+  const walls = buttons.get("Room")!;
+  label(walls, walls.title = toolLabels.Room ?? "Room");
   const resume = document.createElement("div");
   resume.className = "resume";
   resume.hidden = true;
@@ -637,7 +643,23 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   });
   const kept = keptBar(host, () => f.keeping, (words) => c.say(words));
   shadow.append(style, resume, nav, kept.box, kept.card, kept.told, meter, inspector, axes.canvas, grips.box, steer.box, views, legend, lightLegend);
-  const strip = [...nav.childNodes];
+  // With Build, one row leads to all three.
+  const strip = [...nav.childNodes].filter(el => !buildEnabled || el !== buttons.get("Wall") && el !== buttons.get("Floor"));
+  const builder=buildEnabled?buildDesk(f,kit,host,shadow,wide,sheet,buttons):undefined;
+  // What stands at the lower edge, for the notes above it (game.ts).
+  const lower=new ResizeObserver(()=>{
+    if(builder)host.style.setProperty("--strip",builder.strip.offsetHeight+"px");
+    const clear=Math.max(...[kept.told,builder?.strip].map(el=>{
+      const r=el?.getBoundingClientRect();
+      return r?.height&&r.top>innerHeight/2?innerHeight-r.top+8:0;
+    }));
+    document.documentElement.style.setProperty("--forge-lower",clear+"px");
+    const hud=document.querySelector("nswp-hud");
+    if(clear>0)hud?.setAttribute("data-forge-lower",builder?.strip.offsetHeight?"strip":"");
+    else hud?.removeAttribute("data-forge-lower");
+  });
+  lower.observe(kept.told);
+  if(builder)lower.observe(builder.strip);
   const topSize = new ResizeObserver(entries => {
     const height = entries[0]?.borderBoxSize[0]?.blockSize;
     if (!height) return;
@@ -652,7 +674,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     unfold = undefined;
     column = undefined;
     if (!wide.matches) {
-      nav.replaceChildren(...strip);
+      nav.replaceChildren(...strip);builder?.mount(nav);
       nav.after(kept.box);
       return;
     }
@@ -685,7 +707,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     for (const [name, keys] of topGroups) group(top, name, name === "View" ? [...keys, "Fullscreen", "VR"] : keys);
     column = toolRail(rail, (key) => buttons.get(key)!, () => innerHeight - (parseFloat(getComputedStyle(host).getPropertyValue("--top-height")) || 46) - 36);
     for (const key of [align, hints, trace, connect, turn, inside, pattern, strength]) options.append(key);
-    nav.replaceChildren(top, rail, options);
+    nav.replaceChildren(top, rail, options);builder?.mount(nav);
     topSize.observe(top,{box:"border-box"});
     unfold = keepFolded(host, top, (name) => buttons.get(name as Shortcut));
   }
@@ -735,10 +757,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
   /** The kit's menu, which says the notes: they keep off an open panel (game.ts). */
   let notes = document.querySelector("nswp-hud");
   let busy = false;
-  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget, lastSteer: Steer | undefined;
+  let dirty = true, selectionSize = "", scale = 0, drawing = false, lastUndo = false, lastRedo = false, lastWall: typeof f.blockout.wallTarget, lastSteer: Steer | undefined, lastFit: string | undefined;
   let previousArrival = f.arrival, justArrived = false, root = f.root, unwritten = false;
   c.subscribe(() => { dirty = true; });
   return () => {
+    builder?.afterRelease();
     const covered = !!kit.editorCovered?.() || !!document.pointerLockElement;
     const greeting = !!welcome?.(f.inXR || f.playing || !!kit.crossingActive?.() || f.busyDrawing);
     const browsing = typeof __forgePreview!=="undefined"&&__forgePreview ? !!f.worldsShown?.() : worlds.update(covered, greeting);
@@ -760,6 +783,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       (f.inXR ? !kit.editingBlocked?.() : !hidden);
     axes.update(showAxes ? f.editorCamera : null, f.group, f.inXR, kit.gameArm?.());
     if (host.hidden !== hidden) { host.hidden = hidden; dirty = true; }
+    if(!hidden)builder?.sync();
     const flat = showAxes && !f.inXR;
     if (host.hasAttribute("data-axes") !== flat) host.toggleAttribute("data-axes", flat);
     grips.update(!hidden && !expanded && !f.inXR && !f.playing && !f.exploring && !f.transitioning);
@@ -820,7 +844,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       const reading=lightViews[probeView]+" · "+f.previewMode.lightReadout+key;
       if(lightLegend.textContent!==reading)lightLegend.textContent=reading;
     }
-    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || lastWall !== f.blockout.wallTarget || lastSteer !== f.steering.kept || scale !== f.group.scale.x)) return;
+    if (!(dirty || b.drawing || drawing || lastUndo !== f.canUndo || lastRedo !== f.canRedo || lastWall !== f.blockout.wallTarget || lastSteer !== f.steering.kept || lastFit !== f.blockout.fitOpening?.hint || scale !== f.group.scale.x)) return;
     if (dirty) updateDisplay();
     dirty = false;
     drawing = b.drawing;
@@ -845,11 +869,11 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     light.hidden=!wide.matches && (spawn || !!room || drawingTool || b.tool==="path");
     const joins = room && !b.selectedBlock?.sketch && !drawing ? faces.map((_,i) => i).filter(i =>
       connection(b.state,b.pick!.index,faces[i])?.target !== undefined) : [];
-    align.hidden = !b.tool || b.tool === "light" || b.tool==="plant" || b.tool==="land";
+    align.hidden = b.building || !b.tool || b.tool === "light" || b.tool==="plant" || b.tool==="land";
     label(align, b.free ? "Free" : "Snap");
     singleJoin = joins.length === 1 ? joins[0] : -1;
     connect.hidden = singleJoin === -1;
-    world.hidden = studio.hidden = !wide.matches;
+    world.hidden = studio.hidden = buildEnabled||!wide.matches;
     effects.hidden = !wide.matches && !f.particles;
     kits.hidden = !wide.matches && !room;
     pattern.hidden = f.mode !== "erode";
@@ -861,11 +885,12 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     smooth.hidden = raise.hidden = erode.hidden = dig.hidden = !wide.matches && !!b.tool && b.tool !== "light";
     inside.hidden = !f.view.active || !b.hasRoof;
     label(inside, b.roofs.cutaway ? "Roofs" : "Inside");
-    turn.hidden = b.selectedBlock?.type !== "room";
+    turn.hidden = b.building||b.selectedBlock?.type !== "room";
     label(turn, "Turn door");
     scale = f.group.scale.x;
     lastUndo = f.canUndo;
     lastWall = f.blockout.wallTarget;
+    lastFit = f.blockout.fitOpening?.hint;
     lastSteer = f.steering.kept;
     lastRedo = f.canRedo;
     bag.hidden = !f.exploring || !kit.gameItems?.();
@@ -885,9 +910,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if (undo.disabled === lastUndo) undo.disabled = !lastUndo;
     if (redo.disabled === lastRedo) redo.disabled = !lastRedo;
     const it = chosen(f);
-    remove.disabled = !it;
-    remove.hidden = !wide.matches && !it;
-    remove.title = it ? "Delete the " + it.name + " (Delete key)" : "Choose something with Select first, then delete it";
+    remove.disabled = !it && !onlyFace(f);
+    remove.hidden = !wide.matches && remove.disabled;
+    remove.title = it ? "Delete the " + it.name + " (Delete key)" : onlyFace(f) ? "Choose the whole room to delete it" : "Choose something with Select first, then delete it";
     refresh();
     column?.follow();
     host.toggleAttribute("data-studio", f.panel === "studio" && wide.matches);
@@ -917,6 +942,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       b.sketching ? (tool==="room" || tool==="floor" ? "Trace the perimeter · Release to close" :
         tool==="path" ? "Draw a path · Select to reshape" : "Sweep a curve · Select to reshape") :
       tool === "select" && b.handles.clipping ? "Drag a coral corner to clip · Esc cancels" :
+      tool === "select" && !drawing && b.nothingLeft ? "What you chose is gone · Press a wall or the room to choose it" :
       tool === "select" && !drawing && b.wallTarget && b.wallTarget.index === b.pick?.index && b.selectedBlock?.type === "room" ?
         b.selectedBlock.gone?.includes(b.wallTarget.wall) ? "This wall is gone · Undo restores it · Surfaces → Openings to rebuild" :
         b.wallTarget.cut < 0 ? "Delete takes only this wall · Press it again for the whole room" : "Surfaces → Openings to adjust this wall" :
@@ -935,7 +961,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       f.shaping && !f.spherical && f.curve === "level" ? "Drag to level at the first point’s height" :
       tool !== "off" ? (f.view.active ? "Drag to sculpt · Shift + wheel for size · Space + drag to pan" : "Drag to sculpt. Scroll for radius.") :
       f.displays.interactive && !f.playing ? touch?"Explore to test switches · Tap to use":"Explore (F2) to test switches · "+(f.displays.inputs.desktop??"E / F")+" or click to use" : f.view.active && touch ? "Drag to move · Pinch to zoom · Twist to turn" : f.view.active ? "Pan · Wheel or pinch to zoom · Right drag to orbit · Double-click to walk" : f.exploring?"Space to jump · Use or tap people and doors":touch?"Drag to look · Tap to select":f.brisk?"Drag to look · WASD to walk · Shift to sprint · Ctrl or C to crouch · Hold right mouse or Z to look closer":"Drag to look. WASD to walk.");
-    const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?(isSlot(b.seed)?treeName(b.seed,b.selectedPlant?.form??b.state.paint?.garden?.[b.seed]):b.seed)+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
+    const measure = spawn ? drawing ? f.arrival?.message : "Player spawn" : b.dimensions || (b.tool==="land"?b.layer==="river"&&b.riverMode==="rock"?"Rocks":b.layer==="river"&&b.riverMode==="layer"?"Layer · "+b.radius/500+" m wide":b.roadActive?"Road · "+b.radius/500+" m wide":b.layer+" · "+b.radius/1000+" m":b.tool==="plant"?(isSlot(b.seed)?treeName(b.seed,b.selectedPlant?.form??b.state.paint?.garden?.[b.seed]):b.seed)+" · "+b.plantRadius/1000+" m"+(b.seed==="erase"?"":" · "+b.plantScale+"%"):f.mode === "off" ? b.building ? gridName(b) : b.free ? "Free" : "Snap " + b.snap / 1000 + " m" : (f.shaping&&f.form?f.form+" · ":"Radius ") + f.radiusM + " m");
     const info = f.bench?.active ? "Studio · " + selectionSize : f.team?.summary || (f.exploring ? "Explore" : (f.view.active ? "1∶" + Math.round(1 / scale) + " · " : "") + measure);
     if (metrics.textContent !== info) metrics.textContent = info;
     const importedHint = f.bench?.active && f.bench.importedHistory?.editHint;

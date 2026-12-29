@@ -66,6 +66,26 @@ export class ElevationEditor {
     else if(r.studio?.motion?.ground===false)this.warning="Enable ground in Settings first.";
     else this.draft=new ElevationDraft(r);
   }
+  bookmark(){
+    const {draft,painting}=this;
+    if(!this.open||!draft)return;
+    return ()=>{
+      const now=this.f.recipe();
+      // Apply uses the current recipe as its base. A Build edit must never
+      // be replaced with the layout from before the mode switch.
+      if(now!==draft.source && JSON.stringify(now.terrain)!==JSON.stringify(draft.source.terrain)){
+        this.f.refuse("The ground changed. Check the heightmap before applying.");
+      }
+      this.open=true;
+      this.generation++;
+      this.draft=now===draft.source || !now.terrain.map ? draft : Object.assign(new ElevationDraft(now),{
+        layers:draft.layers,global:draft.global,selected:draft.selected,radius:draft.radius,
+        sea:draft.sea===draft.source.studio?.sea?now.studio?.sea:draft.sea
+      });
+      this.painting=painting;
+      this.update();
+    };
+  }
   close(){
     if(!this.open)return;
     this.open=false;
