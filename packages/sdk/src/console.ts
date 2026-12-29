@@ -860,6 +860,9 @@ export function createConsole(
       }
       // Floating, the arch steps aside while the menu is open.
       if (open && !armGrip) arch.mesh.visible = false;
+      // Opened before the headset's first frame, the menu has nothing on it yet: nothing is painted while the group is hidden,
+      // and it stood there blank and white until it was next looked over. So it is painted in the frame it comes up in.
+      if (!group.visible) sinceRead = 1;
       group.visible = true;
       said.update(dt, head, facing, group, true, besideMenu(onForearm) ?? besideBoard());
 
