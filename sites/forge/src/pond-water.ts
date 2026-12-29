@@ -24,7 +24,8 @@ export function pondLevel(line: Mark["points"], radius: number, ground: Height, 
         if (Number.isFinite(y) || (ring === line && !k)) low = Math.min(low, Math.max((Number.isFinite(y) ? y : h) - 65, water(a, b)));
       }
     });
-  return Math.min(24000, Math.max(-7000, Math.round(low)));
+  // On a small map the ground itself ends at -8 m. On a tall one a pond too low or too high is refused, not moved.
+  return low < -8065 ? Math.round(low) : Math.max(-7000, Math.round(low));
 }
 
 /**

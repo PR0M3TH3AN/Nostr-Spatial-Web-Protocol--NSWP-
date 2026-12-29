@@ -28,3 +28,10 @@ export const faceCuts: { open: boolean } = { open: true };
 /** Formats 33 and 34 are read everywhere. Only --fittings enables new pieces. */
 declare const __roomFittings:boolean;
 export const roomFittings={open:typeof __roomFittings!=="undefined"&&__roomFittings};
+/**
+ * Water at the height of the ground on tall maps, above 24 m or below -8 m (format 49). Until this Forge is the one we
+ * would go back to, a pond or a river up there is refused, and digs nothing.
+ */
+export const highWater: { open: boolean } = { open: false };
+/** Ponds that open into the water they touch, and whose bank slopes up into a hillside (format 49). Closed for one release as well. */
+export const openBanks: { open: boolean } = { open: false };

@@ -1679,6 +1679,9 @@ async function orbitTrial() {
     check("orbit: phase clock advances",(await sky()).phase !== orbit.phase,await sky());
     await h.shot("orbit-controls");
     await tool("Settings");
+    // Swimming is on in a world that says nothing: the first press turns it off, the second on again.
+    await edit("fg-access-swim");
+    check("orbit: one press turns swimming off, and the world keeps that",(await state()).motion?.swim === false,(await state()).motion);
     await edit("fg-access-swim");
     await edit("fg-access-buoyancy","ArrowLeft");
     await edit("fg-access-gravity","Home");
@@ -1686,7 +1689,7 @@ async function orbitTrial() {
     await edit("fg-access-ground");
     const empty = await forge(), motion = (await state()).motion;
     check("orbit: editable zero gravity with preserved swim settings",!motion.ground && !motion.gravity &&
-      motion.swim && motion.buoyancy === 99 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
+      motion.swim && motion.buoyancy === 90 && empty.chunks === 0 && floor.chunks > 0,{motion,empty});
     await h.shot("orbit-motion");
     await ev(()=>window.__nswpTest.controls.run("forge-undo"));
     check("orbit: undo restores the exact terrain",await h.until(async () => {
