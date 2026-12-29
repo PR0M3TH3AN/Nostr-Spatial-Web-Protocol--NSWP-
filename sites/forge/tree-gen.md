@@ -92,7 +92,7 @@ Omit the commit to reproduce the current pin. Check the vendor manifest, third-p
 `src/old-plants.ts` holds the table: for oak, pine, fern and sword fern two to four designs each. `Planting` puts them on an instance as it is placed (`dress`), so a recipe, its garden and its slots are never touched. Long grass is the meadow of `src/grass.ts`, taller. `lookOf` gives nothing for palms and other tropical plants, and for an oak in Classic, Low-poly or Painterly.
 
 - **Choice:** by the number a place gives its leaves' shade (`pickOf`), which comes of the place where the plant first stood. A neighbor changes nothing, and every device chooses the same.
-- **Lighter than a design a maker picks** (`Stand`): 4,700 triangles for a tree and 900 for a fern at most, twigs as pictures with many small leaves, pictures from 23 m on.
+- **Lighter than a design a maker picks** (`Stand`): 4,700 triangles for a tree and 900 for a fern at most, pictures from 23 m on.
 - **Ready-made:** the build grows each design once (`stands` in `tree-start.mjs`) and writes `plant-<name>-<hash>.bin`, plus `plants-start-<hash>.bin` with all far pictures. The worker only stretches, leans and tints them. Roots, thin foliage and a season need the plant grown on the device, and until then its plain picture stands there.
 - **If a design can't come,** the old plant is drawn. A build without the packs, such as a unit test, draws the old ones, too.
 - **The furnished rooms of the tour keep their old trees outside** (`roomDisplay`).
@@ -100,3 +100,12 @@ Omit the commit to reproduce the current pin. Check the vendor manifest, third-p
 To change a design, edit the table and build. Compare two builds with `node trials/forge-plants.mjs <dist> <out> [desk|headset] [place …]`. `TIME=1` measures graphics time, old and new in one page, and `MOVE=1` counts long frames and missing plants on a walk.
 
 `node --import tsx sites/forge/levels.mjs` lists every level of ours against what the Forge can do. Run it at each release: a level that still has the oldest kinds has a species nobody chose.
+
+## A leaf's true size
+
+`leaf-lengths.json` has the length of a middling leaf in centimetres for every tree offered by name; a needle tree has its needle there, and what is painted as one leaf is a small shoot with needles. A new tree
+needs its row: `test/leaf-size.test.ts` names those without one.
+
+A tree's leaves are flat pieces that show a twig. `leaf-size.ts` writes into each piece's texture coordinates which twig it shows and how often that repeats at scale 1, and the vertex shader multiplies by the size
+the plant was placed in. So one shape serves every size and no leaf grows with its tree. Anything else that reads these coordinates has to unpack them (`unpackLeaf`), as the far picture does. An exported file gets one twig
+per piece (`plainLeaves`), because other programs don't know the packing, so its leaves are not true to size on a tall tree.

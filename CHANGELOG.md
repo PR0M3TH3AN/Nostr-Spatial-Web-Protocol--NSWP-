@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: a leaf keeps its true size, however tall the tree** (`sites/forge/src/leaf-size.ts`, `leaf-lengths.json`). To save triangles a few leaves were blown up, and a tall tree stretched them once more: a
+  banyan had leaves almost as long as a person. Now a flat piece shows a twig with many leaves, repeated as often as its size in metres asks, so a taller tree has more leaves and not larger ones, near, at
+  middle distance and in the far picture. No more pictures, and fewer triangles than before. The true length is in a table for every tree offered by name, for needles too. "Leaf size" stays the maker's
+  choice; 100 % is true. Saved designs keep their bytes and look different. Ferns, grass, flowers and trees overgrown with other plants are as before. `trials/forge-leaf-size.mjs` takes the pictures.
 - **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
 - **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
   walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
