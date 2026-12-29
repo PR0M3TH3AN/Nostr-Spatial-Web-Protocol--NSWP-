@@ -4,7 +4,7 @@ import {anchorRoom} from "./build-anchor.js";
 import type { Angle } from "./agent-review.js";
 import {excavation,putFloors} from "./floor-tools.js";
 import {kinds as placedKinds,perRoom,stair,type Placement} from "./voxel/placed.js";
-import { roomFittings } from "./new-kinds.js";
+import { roomFittings, tooHigh } from "./new-kinds.js";
 import { setFittings,setPlaced } from "./room-pieces.js";
 import { fittings,type Fitting } from "./voxel/fittings.js";
 import { changeCut, putCut } from "./face-pen.js";
@@ -868,6 +868,8 @@ export class AgentWorkshop {
       }
       if (this.scene && excavation(r, draft)) return "Excavation is unavailable in a disposable rehearsal.";
       this.checkWorld();
+      const high = restored ? undefined : tooHigh(draft, r.studio);
+      if (high) return high;
       const asked = this.page.check?.(draft);
       if (asked) return await asked;
       const studio=layout(draft,r.boundsMm[3],r.boundsMm[4]>24000);

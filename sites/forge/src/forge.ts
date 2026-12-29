@@ -93,7 +93,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
-import { comingNext, tooNew, waterJoins } from "./new-kinds.js";
+import { comingNext, tooHigh, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
 import { canMend, mended, mendWords } from "./water-mend.js";
@@ -3177,6 +3177,8 @@ export class Forge {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
     if (!this.ready) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
+    const high = tooHigh(value, this.blockout.state);
+    if (high) return this.refuse(high);
     validateClearance(value, this.blockout.state);
     let remains=false;
     const dug=excavation(this.recipe(),value,()=>{remains=true;});

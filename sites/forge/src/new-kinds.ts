@@ -1,5 +1,6 @@
 import { formatNeeded } from "./voxel/recipe.js";
 import type { Studio } from "./voxel/studio.js";
+import { beyondUsual, onTallMaps, usual, type Heights } from "./heights.js";
 
 /**
  * The grown plants and the rolling sea. For one release only our own Palm Bay had them, so that the Forge we would go
@@ -35,3 +36,17 @@ export const roomFittings={open:typeof __roomFittings!=="undefined"&&__roomFitti
 export const highWater: { open: boolean } = { open: true };
 /** Ponds that open into the water they touch, and whose bank slopes up into a hillside. Format 49, closed for one release as well. */
 export const openBanks: { open: boolean } = { open: true };
+/**
+ * Models, effects, decals, signs, volumes and the entrance above 24 m or below -8 m on tall maps (format 51). Closed for one release,
+ * so that the Forge we would go back to reads it: only --any-height opens it.
+ */
+declare const __anyHeight: boolean;
+export const anyHeight = { open: typeof __anyHeight !== "undefined" && __anyHeight };
+const can = { model: "Models can stand", effect: "Effects can stand", decal: "Decals can be", sign: "Signs and buttons can hang", volume: "Doors and volumes can reach", entrance: "The entrance can be" };
+/** Why a change that puts something so high or so low waits for the next release. A world that has such things already takes more of them. */
+export function tooHigh(next: Studio, was?: Studio): string | undefined {
+  const there = anyHeight.open || beyondUsual(was) ? undefined : beyondUsual(next);
+  return there && can[there.what] + (there.low ? " no lower than -8 m for now." : " up to 24 m high for now.");
+}
+/** Between which heights the tools offer to put things in this world. */
+export const heightsFor = (tall: boolean, s?: Studio): Heights => tall && (anyHeight.open || beyondUsual(s)) ? onTallMaps : usual;

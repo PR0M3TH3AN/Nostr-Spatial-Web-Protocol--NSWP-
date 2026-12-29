@@ -109,7 +109,8 @@ const layers = process.argv.includes("--layers");
 const common = {
   define: { __forgeLayers: JSON.stringify(layers), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
-    __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")) },
+    __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
+    __anyHeight: JSON.stringify(process.argv.includes("--any-height")) },
   bundle: true,
   format: "esm",
   target: "es2022",
