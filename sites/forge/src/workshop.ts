@@ -39,7 +39,7 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 export interface Page {
-  studioMesh?: ((input:SelectCommand)=>Answer) & { captureTarget?():()=>boolean };
+  studioMesh?: ((input:SelectCommand)=>Answer) & { captureTarget?(input:SelectCommand):()=>boolean };
   /** Only a disposable local rehearsal can open the extra tools. */
   rehearsing?(): boolean;
   startPreview?(preview: Scene): void;
@@ -545,7 +545,7 @@ export class AgentWorkshop {
     const opened = this.opened;
     const start = () => {
       // Capture once per new command, before another job can delay its turn.
-      const current = command==="studio_mesh" ? this.page.studioMesh?.captureTarget?.() : undefined;
+      const current = command==="studio_mesh" ? this.page.studioMesh?.captureTarget?.(i as SelectCommand) : undefined;
       return this.queue = this.queue.then(() => {
         if (opened!==this.opened) return {ok:false,error:"Another world was opened. Nothing was done.",otherWorld:true};
         if (current && !current()) return {ok:false,error:"The Studio model or part changed. Nothing was done."};

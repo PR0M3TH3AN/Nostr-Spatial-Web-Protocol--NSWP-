@@ -117,7 +117,7 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
   new ResizeObserver(place).observe(list, { box: "border-box" });
 
   const closed = new Set<string>(), open = new Set<string>();
-  let dirty = true, shown: Layout | undefined, dragged: Row | undefined, renaming = "";
+  let dirty = true, shown: Layout | undefined, dragged: {row: Row; current: () => boolean} | undefined, renaming = "";
   const run = (id: string, value?: string, file?: File) => { closeMenu(); return c.run(id, value, file); };
   const fields = studioPanel(props, (id, value) => { c.run(id, value); }, () => { dirty = true; });
   c.subscribe(() => { dirty = true; });
@@ -224,6 +224,8 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     bench.pickRow(row,add);
   }
   function drawTree(l: Layout) {
+    const model = bench.draft.model, lineId = bench.draft.line;
+    const current = () => bench.draft.model === model && bench.draft.line === lineId;
     const old = tree.scrollTop;
     tree.replaceChildren();
     let hiddenBelow = Infinity;
@@ -256,8 +258,9 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
           if (renaming !== row.key) return;
           renaming = "";
           dirty = true;
-          if (!keep || input.value === was) return;
+          if (!keep || input.value === was || lineId !== bench.draft.line) return;
           if (!row.part) return void (bench.call(input.value) && bench.update());
+          if (!bench.draft.hasPart(row.part)) return;
           try {
             if (bench.draft.part.id!==row.part.id) bench.pickRow(row);
             if (bench.draft.part.id!==row.part.id) return;
@@ -290,17 +293,17 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
       };
       // Dropped on a group a row goes into it, on a part beside that part, on the model out to the top.
       line.draggable = row.kind !== "model" && renaming !== row.key;
-      line.ondragstart = e => { dragged = row; e.dataTransfer?.setData("text/plain", row.label); };
+      line.ondragstart = e => { dragged = {row, current}; e.dataTransfer?.setData("text/plain", row.label); };
       line.ondragend = () => { dragged = undefined; };
-      line.ondragover = e => { if (dragged && dragged !== row) { e.preventDefault(); line.dataset.drop = ""; } };
+      line.ondragover = e => { if (dragged && dragged.row !== row) { e.preventDefault(); line.dataset.drop = ""; } };
       line.ondragleave = () => { delete line.dataset.drop; };
       line.ondrop = e => {
         e.preventDefault();
         delete line.dataset.drop;
         const from = dragged;
         dragged = undefined;
-        if (!from || from === row) return;
-        try { nest(bench.draft, from, row.path); bench.update(); }
+        if (!from?.current() || !current() || from.row === row) return;
+        try { nest(bench.draft, from.row, row.path); bench.update(); }
         catch (error) { f.warning((error as Error).message); }
       };
       tree.append(line);
@@ -317,8 +320,8 @@ export function studioShell(kit: WorldKit, f: Forge, bench: Workbench) {
     const head = el("header");
     head.append(el("strong", l.title), el("small", l.size));
     props.append(head);
-    const line = bench.draft.line, part = bench.draft.part.id, depth = bench.draft.selection.depth;
-    const same = () => !host.hidden && bench.draft.line === line && bench.draft.part.id === part && bench.draft.selection.depth === depth;
+    const selection = bench.draft.selectionKey;
+    const same = () => !host.hidden && bench.draft.selectionKey === selection;
     for (const fold of l.folds) {
       const box = el("details"), inside = el("div", "", "rows");
       box.open = open.has(fold.key) || !!fold.open && !closed.has("fold-" + fold.key);

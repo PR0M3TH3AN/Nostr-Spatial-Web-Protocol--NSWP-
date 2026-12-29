@@ -108,7 +108,7 @@ export class Workbench {
   readonly transform = new PartTransform();
   moving=false;
   stamp?:import("./fx-data.js").Burst;
-  private lastPick?:{id:number;time:number};
+  private lastPick?:{key:string;time:number};
   private waitForRelease=false;
   readonly edit = new MeshEdit(this.draft,()=>this.update(),text=>this.f.warning(text));
   view?: Turntable;
@@ -313,12 +313,14 @@ export class Workbench {
     this.pose();
   }
   private selectionStart = this.draft.part;
+  private selectionKey = this.draft.partKey;
   private selectionDepth = -1;
   private draw() {
     if (this.mesh) return;
     const d = this.draft;
-    if (this.selectionStart.id !== d.part.id || this.selectionDepth !== d.selection.depth) {
+    if (this.selectionKey !== d.partKey || this.selectionDepth !== d.selection.depth) {
       this.selectionStart = d.part;
+      this.selectionKey = d.partKey;
       this.selectionDepth = d.selection.depth;
     }
     const v = this.view;
@@ -448,6 +450,7 @@ export class Workbench {
   }
   // Leave mesh mode while the history snapshot can still see the old part.
   pickRow(row: Row, extend=false) {
+    if (row.part && !this.draft.hasPart(row.part)) return;
     if (this.edit.dragging || this.transform.active) return;
     this.edit.leaveMesh();
     (extend ? also : choose)(this.draft,row);
@@ -464,7 +467,7 @@ export class Workbench {
       if (!hit) return;
       // Picking does not change the document. Keep the current part buffers,
       // fitted view and surface instead of rebuilding the entire stand.
-      this.edit.beginPick(id,ray.ray,hit,mesh,extend);
+      this.edit.beginPick(id,ray.ray,hit,mesh,extend,parts);
       this.kit.controls.add();
       return true;
     }
@@ -474,8 +477,8 @@ export class Workbench {
     const was = this.draft.index;
     this.draft.index = parts.indexOf(mesh);
     const now=performance.now();
-    const twice=this.lastPick?.id===this.draft.part.id&&now-this.lastPick.time<380;
-    this.lastPick={id:this.draft.part.id,time:now};
+    const twice=this.lastPick?.key===this.draft.partKey&&now-this.lastPick.time<380;
+    this.lastPick={key:this.draft.partKey,time:now};
     if((enter||twice)&&!extend&&!this.stamp&&!this.edit.editing)this.draft.selection.enter(this.draft.part);
     if(this.stamp&&hit.face&&!this.edit.editing){
       const point=mesh.worldToLocal(hit.point.clone()).multiplyScalar(1000);
@@ -667,7 +670,7 @@ export class Workbench {
     for(const ratio of [.9,1.1])button("group-scale-"+(ratio<1?"down":"up"),()=>scope()+(ratio<1?" −10%":" +10%"),
       ()=>d.transform(scaled(ratio)),()=>this.edit.editing);
     add(studioNumber({id:"fg-studio-adjust-uniform",label:"Scale by",hidden:()=>wrist() || this.edit.editing || !!this.repeat?.active},
-      10,400,"%",()=>100,n=>transform(scaled(n/100)),{ relative:true,
+      10,400,"%",()=>100,n=>transform(scaled(n/100)),{ relative:true, target:()=>d.selectionKey,
         preview:n=>this.previewNumber(n===null ? null : scaled(n/100)) }));
     line("solid-info",()=>d.part.recipe?"Live "+d.part.recipe[0]+" · Expand to edit faces":"Mark a cutter. Select another closed, axis-aligned box mesh.");
     button("solid-tool",()=>"Use #"+d.part.id+" as cutter",()=>{selection.depth=9;selection.marked=[d.part.id];},()=>d.part.shape!=="Box"||!!d.part.recipe||this.edit.editing);
@@ -856,6 +859,7 @@ export class Workbench {
         label: k.length === 1 ? "Position " + k.toUpperCase() : k[0].toUpperCase() + k.slice(1),
         hidden: () => (k.length>1&&k!=="yaw"&&!leaf())||k === "depth" && d.part.shape === "Plane",
       }, lo, hi, k === "yaw" ? "°" : " mm", () => d.part[k], n => transform({...d.part,[k]:n}), {
+        target: () => d.selectionKey,
         reset: () => this.selectionStart[k],
         preview: n => this.previewNumber(n === null ? null : {...d.part,[k]:n}),
       }));

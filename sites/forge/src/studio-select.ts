@@ -95,20 +95,20 @@ export class Neighborhood {
     }
     return nearest;
   }
-  // Restrict a click to the hit polygon. Cost is independent of mesh size.
-  hit(mode: Mode, triangle: number, at: T.Vector3, matrix: T.Matrix4) {
+  // Find the nearest candidate on the hit polygon, then check that exact point once.
+  hit(mode: Mode, triangle: number, at: T.Vector3, matrix: T.Matrix4, visible?: (point:T.Vector3)=>boolean) {
     const f = this.triangle[triangle];
     if (f === undefined) return -1;
     if (mode === "Face") return f;
     const point = (i: number) => new T.Vector3(...this.data.points[i]).multiplyScalar(.001).applyMatrix4(matrix);
-    let nearest = -1, best = Infinity;
+    let nearest = -1, best = Infinity, snapped:T.Vector3|undefined;
     for (const i of mode === "Vertex" ? this.data.faces[f] : this.sides[f]) {
       const p = mode === "Vertex" ? point(i) :
         new T.Line3(point(this.edges[i][0]),point(this.edges[i][1])).closestPointToPoint(at,true,new T.Vector3());
       const d = p.distanceToSquared(at);
-      if (d < best) { nearest = i; best = d; }
+      if (d < best) { nearest = i; best = d; snapped = p; }
     }
-    return nearest;
+    return snapped && visible && !visible(snapped) ? -1 : nearest;
   }
 }
 
@@ -163,8 +163,14 @@ export class PickBox {
     return x>=Math.min(0,this.x) && x<=Math.max(0,this.x) && y>=Math.min(0,this.y) && y<=Math.max(0,this.y);
   }
   visible(point: T.Vector3, mesh: T.Mesh, parts:readonly T.Mesh[], hidden: (tri: number) => boolean) {
-    const d = point.clone().sub(this.origin);
-    const distance=d.length(), ray = new T.Raycaster(this.origin,d.normalize(),0,distance-.0001);
-    return !ray.intersectObject(mesh,false).some(h => !hidden(h.faceIndex ?? -1)) && !blockedByPart(ray,parts,mesh,distance);
+    return visibleFrom(this.origin,point,mesh,parts,hidden);
   }
+}
+
+// The pointer can hit an exposed patch while the snapped vertex or nearest
+// point on its edge is behind something. Solid clicks and boxes agree here.
+export function visibleFrom(origin:T.Vector3, point:T.Vector3, mesh:T.Mesh, parts:readonly T.Mesh[], hidden:(tri:number)=>boolean) {
+  const d = point.clone().sub(origin);
+  const distance=d.length(), ray = new T.Raycaster(origin,d.normalize(),0,distance-.0001);
+  return !ray.intersectObject(mesh,false).some(h => !hidden(h.faceIndex ?? -1)) && !blockedByPart(ray,parts,mesh,distance);
 }

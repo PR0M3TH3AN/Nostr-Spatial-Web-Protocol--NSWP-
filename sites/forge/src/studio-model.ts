@@ -187,6 +187,23 @@ export class Draft {
   /** Which model it is, however much it is edited: a new or opened one gets the next number, and undo gives the old one back. */
   line = 0;
   private lines = 0;
+  // Undo can rewind model.next. Keep creation identity on the actual parts
+  // held by each snapshot, outside the drawing, with a counter Undo never rewinds.
+  private births = new WeakMap<Part, number>();
+  private serial = 0;
+  private birth(part: Part) {
+    let id = this.births.get(part);
+    if (id === undefined) this.births.set(part, id = ++this.serial);
+    return id;
+  }
+  get partKey() { return this.line + "/" + this.birth(this.part); }
+  get selectionKey() {
+    return [this.partKey, this.selection.depth, ...this.members.map(part => this.birth(part))].join(",");
+  }
+  hasPart(part: Part) {
+    const now = this.model.parts.find(p => p.id === part.id);
+    return !!now && this.birth(now) === this.birth(part);
+  }
   readonly selection = new Selection();
   get members() {
     return this.selection.members(this.model, this.part);
@@ -283,10 +300,17 @@ export class Draft {
   }
   change(edit: (model: Model, part: Part) => number | void) {
     const next = structuredClone(this.model);
+    // Track the cloned objects across reordering or removal. A replacement,
+    // even one with exactly the same fields, has no entry here.
+    const origins = new Map(next.parts.map((part, i) => [part, this.model.parts[i]]));
     const i = edit(next, next.parts[this.index]);
     const raw = JSON.stringify(next);
     if (raw === JSON.stringify(this.model)) return;
     const checked = decodeDraft(raw);
+    checked.parts.forEach((part, index) => {
+      const source = origins.get(next.parts[index]);
+      if (source) this.births.set(part, this.birth(source));
+    });
     this.step();
     this.model = checked;
     this.index = i ?? this.index;

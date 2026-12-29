@@ -2958,10 +2958,11 @@ export class Forge {
         if (!bench?.active || bench.saving || bench.importedHistory || bench.mesh || bench.transform.active || this.handles.dragging || this.playing || this.switching)
           return {ok:false,error:"Open a Studio part and finish any current drag first."};
         return bench.edit.command(input);
-      }, {captureTarget:()=>{
-        const bench=this.bench, line=bench?.draft.line, part=bench?.draft.part.id;
-        const active=!!bench?.active;
-        return ()=>active && bench===this.bench && bench?.draft.line===line && bench?.draft.part.id===part;
+      }, {captureTarget:(input:SelectCommand)=>{
+        const bench=this.bench, part=bench?.draft.partKey;
+        const active=!!bench?.active, distance=input.action==="distance" ? bench?.edit.distanceOperation : undefined;
+        return ()=>active && bench===this.bench && bench.draft.partKey===part &&
+          (distance===undefined || bench.edit.distanceOperation===distance);
       }}),
       skyEffect: async (key,on) => { const answer = await previewSkyEffect(this,key,on); this.refreshActions(); return answer; },
       cloudShadows: async on => { const answer = await previewCloudShadows(this, on); this.refreshActions(); return answer; },

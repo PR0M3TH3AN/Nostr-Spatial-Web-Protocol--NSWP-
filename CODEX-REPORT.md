@@ -1,5 +1,24 @@
 # Studio selection · December 28 · codex/studio-select
 
+## Round 2 · mends on 61eff52ee
+
+All three findings were true. The incoming report was present without followup.test.ts. Reproductions are in `sites/forge/test/studio-select-guards.test.ts`. See the local `MENDS-2.md` for red runs and fixes per finding. The shared Git exclude list hides MENDS files from ordinary status.
+
+- A delayed mesh command or pending number no longer follows a part number that Undo freed for a new part. Normal edits and history keep the identity of the same part. Numeric object transforms and stale tree rows have the same protection.
+- Pending Distance belongs to the exact tool invocation. A second Inset on the same face invalidates it. Consecutive amendments to the same operation still take one Undo.
+- A solid drag checks the point or closest position on the edge before selection. The rectangle uses the same visibility rule. See through stays explicit.
+
+### Wiring for round 2
+
+- `sites/forge/src/forge.ts:2961–2965` captures the bench and local part key, plus the operation for Distance. `workshop.ts:42,548` passes the request to `Page.studioMesh.captureTarget?(input: SelectCommand): () => boolean` once per new command. Duplicate IDs use the existing cache.
+- `studio-model.ts` keeps identities on the draft with a weak map, copying them across validated changes. No serial or metadata in the drawing. `studio-shell.ts` checks the same selection and discards stale part renames and tree drops. `studio-bench.ts` checks stale part rows, double clicks, reset values and transform fields, and supplies the stand meshes to picks.
+- `studio-edit.ts` binds numbers to their target, including the Distance operation, and checks visibility at the snap. `studio-select.ts` keeps the closest point and shares the visibility ray with the rectangle. One additional ray for solid vertex or edge presses. No per-frame visibility work or render pass added.
+
+### Checks for round 2
+**Run** · Final small lane passes totaled 103 distinct tests, one file and worker at a time. Studio selection guards 47, selection 13, controls 7, model 9 and Workshop 27. Site type check and `git diff --check` passed. Rebuilt red cases and fixture corrections are recorded in `MENDS-2.md`.
+
+**Read** · No browser, network, real headset, build or full suite. Stand-ins exercised field focus, input and blur, delayed commands, clicks and drags. Native tree rename and drop behavior, physical controllers and Quest timing await a browser or device. Independent recheck comes before a browser run.
+
 ## Round 1 repairs · ready for independent recheck
 
 All eight findings were true on `b6aa9a574`. See `MENDS-1.md` for each reproduction, the red runs and the changes. The new `sites/forge/test/studio-select-guards.test.ts` passed 26/26 with the switch on. The selection and history changes are in `studio-bench.ts`, `studio-edit.ts` and `studio-shell.ts`. Visibility checks also touch `studio-select.ts` and `studio-select-view.ts`.

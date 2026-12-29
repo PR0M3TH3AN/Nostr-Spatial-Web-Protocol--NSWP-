@@ -1,4 +1,4 @@
-import { blockedByPart, choices, Neighborhood, PickBox, selecting, type Choice } from "./studio-select.js";
+import { visibleFrom, blockedByPart, choices, Neighborhood, PickBox, selecting, type Choice } from "./studio-select.js";
 import { SelectionView } from "./studio-select-view.js";
 import type { SelectCommand } from "./studio-select-commands.js";
 import { packed, reshapeRegion, type Region, type FaceTool } from "./studio-regions.js";
@@ -22,7 +22,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { Operation, Subject } from "./transform-handles.js";
 
 type Pick = "Object" | Mode;
-type DistanceTool = { part:Part; step:Draft["past"][number] | undefined };
+type DistanceTool = { operation:number; part:Part; step:Draft["past"][number] | undefined };
 type PickState = {
   selected:Set<number>; index:number;
   used?:DistanceTool; region?:DistanceTool & {spec:Region};
@@ -88,7 +88,7 @@ export class MeshEdit {
       depthWrite: false,
     }),
   );
-  private partId = -1;
+  private partKey = "";
   private line = -1;
   private mode: Pick = "Object";
   private index = 0;
@@ -138,14 +138,14 @@ export class MeshEdit {
     return this.graph;
   }
   private capture() {
-    const {partId,mode,adding,wireOn,through,separate,amount}=this;
+    const {partKey,mode,adding,wireOn,through,separate,amount}=this;
     const before=this.grab?.before;
     const index=before?.index ?? this.index;
     const marked=[...this.d.selection.marked], extra=[...this.d.selection.extra];
     const selected=[...(before?.selected ?? this.selected)], hidden=[...this.invisible], locked=[...this.locked], depth=this.d.selection.depth;
     return () => {
       this.clearDrag();
-      this.line=this.d.line; this.partId=partId; this.mode=mode; this.index=index; this.adding=adding;
+      this.line=this.d.line; this.partKey=partKey; this.mode=mode; this.index=index; this.adding=adding;
       this.selected=new Set(selected); this.invisible=new Set(hidden); this.locked=new Set(locked);
       this.wireOn=wireOn; this.through=through; this.separate=separate; this.amount=amount;
       this.d.selection.depth=depth;
@@ -326,13 +326,13 @@ export class MeshEdit {
     if (selecting) {
       this.armed=false;
       this.used=this.region=undefined;
-      if (this.partId!==this.d.part.id || mode==="Object") {
+      if (this.partKey!==this.d.partKey || mode==="Object") {
         this.invisible.clear();
         this.locked.clear();
       }
     }
     this.line = this.d.line;
-    this.partId = this.d.part.id;
+    this.partKey = this.d.partKey;
     this.mode = mode;
     this.adding = false;
     this.choose(0, false);
@@ -349,11 +349,17 @@ export class MeshEdit {
   }
   /** What is picked, so that the arrows on the model follow it. */
   get picked() {
-    return [this.d.line, this.partId, this.mode, ...this.selected].join();
+    return [this.d.partKey, this.mode, ...this.selected].join();
   }
   private used?: DistanceTool;
-  private distanceTarget(): DistanceTool {
-    return {part:this.d.part,step:this.d.past.at(-1)};
+  // Consecutive distance changes amend one operation. Starting the same tool
+  // again on the same selection creates a different destination for the field.
+  private operations = 0;
+  get distanceOperation() {
+    return this.tool ? (this.region ?? this.used)!.operation : 0;
+  }
+  private distanceTarget(operation = ++this.operations): DistanceTool {
+    return {operation,part:this.d.part,step:this.d.past.at(-1)};
   }
   /** The tool just used, for as long as nothing was done after it. A drag or a typed distance still changes it. */
   get tool() {
@@ -381,14 +387,14 @@ export class MeshEdit {
       const spec={...this.region.spec,amount};
       const edits=packed(reshapeRegion(spec));
       this.d.amend((_,p)=>{p.edits=edits;});
-      this.region={...this.distanceTarget(),spec};
+      this.region={...this.distanceTarget(this.region.operation),spec};
       this.amount=amount;
       this.refresh();
       return;
     }
     if (op) {
       this.d.amend((_, p) => { p.edits![p.edits!.length - 1] = this.withDistance(op, amount); });
-      this.used=this.distanceTarget();
+      this.used=this.distanceTarget(this.used!.operation);
       this.refresh();
     }
     this.amount = amount;
@@ -479,7 +485,7 @@ export class MeshEdit {
   }
   /** What the arrows, the ring and the cube on the model take hold of. */
   subject(parent: T.Object3D, mesh: T.Mesh): Subject | undefined {
-    if (!this.selected.size || this.boxing || !this.editing || this.dragging || this.partId !== this.d.part.id) return;
+    if (!this.selected.size || this.boxing || !this.editing || this.dragging || this.partKey !== this.d.partKey) return;
     const selection = this.picked;
     const part = this.d.part, data = this.data(), slots = this.group(data), yaw = (part.yaw * Math.PI) / 180;
     const box = new T.Box3().setFromPoints(slots.map((i) => v(data.points[i]).multiply(mesh.scale)));
@@ -536,7 +542,7 @@ export class MeshEdit {
       this.overlay?.clear();
       this.clearDrag();
       if (!supported(this.d.part) || (selecting && this.line!==this.d.line)) this.enter("Object");
-      else if (this.partId !== this.d.part.id) this.enter(this.mode);
+      else if (this.partKey !== this.d.partKey) this.enter(this.mode);
     }
     this.root.visible = this.editing;
     if (!this.editing) return;
@@ -601,22 +607,24 @@ export class MeshEdit {
     if (strokes.length) this.positions(this.highlight, strokes);
   }
   /** A plain press previews its pick. Only release may spend an Undo slot. */
-  beginPick(id:number, ray:T.Ray, hit:T.Intersection, mesh:T.Mesh, extend:boolean) {
+  beginPick(id:number, ray:T.Ray, hit:T.Intersection, mesh:T.Mesh, extend:boolean, parts:readonly T.Mesh[]) {
     const before={selected:this.selected,index:this.index,used:this.used,region:this.region};
-    const toggled=this.select(mesh,hit,extend,ray);
+    const toggled=this.select(mesh,hit,extend,ray,parts);
     this.draw(mesh);
     if (toggled) return;
     this.start(id,ray,hit,mesh);
     if (this.grab && (before.selected!==this.selected || before.index!==this.index)) this.grab.before=before;
   }
-  select(mesh: T.Mesh, hit: T.Intersection, extend = false, ray?:T.Ray) {
+  select(mesh: T.Mesh, hit: T.Intersection, extend = false, ray?:T.Ray, parts:readonly T.Mesh[] = []) {
     if (!this.editing) return false;
-    if (this.partId !== this.d.part.id) this.enter(this.mode);
+    if (this.partKey !== this.d.partKey) this.enter(this.mode);
     const c = this.data();
     if (selecting) {
+      const g=this.neighbors();
       const id=this.through && ray && (this.mode==="Vertex" || this.mode==="Edge")
-        ? this.neighbors().through(this.mode,ray,mesh.matrixWorld,i=>this.available(i))
-        : this.neighbors().hit(this.mode as Mode,hit.faceIndex??0,hit.point,mesh.matrixWorld);
+        ? g.through(this.mode,ray,mesh.matrixWorld,i=>this.available(i))
+        : g.hit(this.mode as Mode,hit.faceIndex??0,hit.point,mesh.matrixWorld,
+            ray ? point=>visibleFrom(ray.origin,point,mesh,parts,t=>this.invisible.has(g.triangle[t])) : undefined);
       if (id<0 || !this.available(id)) return true;
       const add=extend||this.adding;
       if (add || !this.selected.has(id)) {
@@ -925,7 +933,7 @@ export class MeshEdit {
         try { this.setDistance(mm); }
         catch (error) { this.warn((error as Error).message); }
         notify();
-      },{reset:()=>15,target:()=>this.picked}));
+      },{reset:()=>15,target:()=>this.picked + "/" + this.distanceOperation}));
     add({
       id: "fg-studio-mesh-tool", kind: "line", hidden: () => wrist() || !this.tool,
       label: () => (toolNames[this.tool?.[0] ?? "Move"] ?? this.tool?.[0] ?? "") + " · Drag the face, or type a distance.",
