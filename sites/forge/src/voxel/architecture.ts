@@ -1,3 +1,6 @@
+import {buildFloors,stairPlan} from "./storeys.js";
+import {fitRoom,type Fitting,type Run} from "./fittings.js";
+import {shapeRoom} from "./face-cuts.js";
 import { entrance, fitted, readEntrance, stairWidth, standardDoor } from "./openings.js";
 import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
@@ -7,11 +10,18 @@ import { faces, pieces, stairCount, type Block, type Studio, type Face } from ".
 import { seam, sockets, opposite, type Sockets } from "./joints.js";
 
 export type Part = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & {
+  fitting?: Fitting;
+  slide?: number;
   support?: boolean;
   accent?: boolean;
   detail?: boolean;
   glow?: boolean;
   upper?: boolean;
+  level?: -1|0|1;
+  landing?:boolean;
+  banister?:boolean;
+  nosing?:boolean;
+  stringer?:{across:boolean;slope:number};
   ramp?: { axis: "x" | "z"; positive: boolean; rise: number; lead?: number };
 };
 export const MAX_PARTS = 80;
@@ -19,17 +29,29 @@ export const MAX_PARTS = 80;
 // One room has at most 1 slab, 4 × (4 wall fragments + 4 trim pieces),
 // 1 ceiling, up to 24 decorative pieces and 15 steps. No overlapping cutters or boolean meshes.
 export function architecture(b: Block, cuts: Sockets = {}): Part[] {
+  const runs:Run[]=[];
+  const shell=roomParts(b,cuts,runs);
+  const parts=b.cuts?shapeRoom(b,shell,MAX_PARTS):shell;
+  if(b.fittings)fitRoom(b,runs,parts,MAX_PARTS);
+  return b.floors?buildFloors(b,parts,MAX_PARTS,upper=>roomParts(upper,{},[],true)):parts;
+}
+export function wallRuns(b:Block,cuts:Sockets){
+  const runs:Run[]=[];
+  roomParts(b,cuts,runs);
+  return runs;
+}
+function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false){
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
-  if (!b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
+  if (!b.fittings && !b.placed && !b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));
   const { x, y, z, w, d, h, thickness: t } = b;
   const style = roomStyle(b);
   const out: Part[] = [];
   const base = Math.max(t, b.base ?? t);
-  out.push({ x, y: y - base, z, w, h: base, d, support: true });
+  if(!upper)out.push({ x, y: y - base, z, w, h: base, d, support: true });
   const front = b.door ?? "+Z";
   for (const side of faces) {
     const across = side.endsWith("X"), sign = side[0] === "+" ? 1 : -1;
@@ -50,9 +72,13 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
     const passage = linked || side === front;
     const door = linked ? standardDoor : entrance(b);
     const center = linked ? cuts[side]! - start : width / 2;
-    const manual=fitted(b,side,width,t+250,linked);
+    const bayWidth=Math.min(span-600,side==="-Z"?2600:1800);
+    const aboveWindow=side==="-Z"||side===front||b.openings?.some(o=>o.wall===side)||b.windows;
+    const manual=upper ? (aboveWindow?[{width:bayWidth,center:width/2,sill:850,head:2200}]:[])
+      : fitted(b,side,width,t+250,linked);
     const bays=manual??(passage||b.windows?[{center,width:passage?door.width:Math.min(style.window,span-600),
       sill:passage?0:style.sill,head:passage?door.height:style.head}]:[]);
+    if(b.fittings||b.placed)runs.push({side,bays,linked});
     let cursor=inset;
     for (const [i,bay] of bays.entries()) {
       const {width:opening,sill,head,center}=bay;
@@ -62,6 +88,12 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
       if(i===bays.length-1)add(end,0,width-outset-end,h);
       add(a,head,opening,h-head);
       add(a,0,opening,sill);
+      if(upper){
+        add(a-65,sill,65,head-sill,55,-t-55,true);
+        add(end,sill,65,head-sill,55,-t-55,true);
+        add(a-65,sill-55,opening+130,55,105,-t-105,true);
+        add(a-65,head,opening+130,65,60,-t-60,true);
+      }
       if (b.trim && !linked) {
         const trim = style.trim;
         add(a-trim, sill, trim, head-sill, 60, 0, true);
@@ -69,7 +101,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
         add(a-trim, head, opening+trim*2, trim, 80, 0, true);
         if (sill) {
           add(a-trim, sill-trim, opening+trim*2, trim, 110, 0, true);
-          if (b.profile === "timber" || b.profile === "civic") {
+          if ((!upper || side===front) && (b.profile === "timber" || b.profile === "civic")) {
             add(center-23, sill, 46, head-sill, 60,-35,true);
             add(a,sill+(head-sill)*0.64,opening,46,55,-40,true);
           }
@@ -99,7 +131,7 @@ export function architecture(b: Block, cuts: Sockets = {}): Part[] {
           }
           add(start,0,width-outset-start,180,90,0,true);
         }
-        if (b.profile === "civic" && passage) add(center-door.width/2-350,door.height+50,door.width+700,125,550,0,true);
+        if (!upper && b.profile === "civic" && passage) add(center-door.width/2-350,door.height+50,door.width+700,125,550,0,true);
       }
     }
     }
@@ -172,7 +204,7 @@ export function toggleConnection(s: Studio, index: number, face: Face) {
 
 // Run only on release or an explicit command. Decorative trim has no collider.
 export function validateClearance(s: Studio, previous?: Studio) {
-  if (!s.joints?.length && !s.blocks.some(b => b.steps || b.loft)) return;
+  if (!s.joints?.length && !s.blocks.some(b => b.steps || b.loft || b.floors)) return;
   const ports = sockets(s.blocks, s.joints);
   // A previously accepted building may already have trim or columns in
   // its stair clearance. Check every new or changed pair, including changes
@@ -180,7 +212,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
   const kept = new Set<number>();
   if (previous) {
     // A material on a wall takes no room.
-    const key = (b: Block, socket: Sockets) => JSON.stringify([b.skins ? { ...b, skins: undefined } : b, socket]);
+    const key = (b: Block, socket: Sockets) => JSON.stringify([b.skins || b.look ? { ...b, skins: undefined, look: undefined } : b, socket]);
     const old = sockets(previous.blocks, previous.joints);
     const counts = new Map<string, number>();
     previous.blocks.forEach((b,i) => {
@@ -241,6 +273,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
   }
   for (let i=0; i<s.blocks.length; i++) {
     const room = s.blocks[i];
+    for(const dir of ["above","below"] as const)if(room.floors?.[dir])clear(stairPlan(room,dir).space,i);
     if (room.loft) for(const space of stairClearance(room)) clear(space,i);
     if (!room.steps) continue;
     for (const p of parts[i]) if (p.support && p.y < room.y && p.y + p.h < room.y) {
@@ -275,6 +308,10 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
   delete wing.openings;
   delete wing.gone;
   delete wing.skins;
+  delete wing.cuts;
+  delete wing.floors;
+  delete wing.fittings;
+  delete wing.placed;
   delete wing.doorWidth;
   delete wing.doorHeight;
   if(wing.loft){wing.h-=wing.loft.rise;delete wing.loft;}

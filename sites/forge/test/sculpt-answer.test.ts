@@ -24,14 +24,15 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 type Row = { id: string; label: string | (() => string); hidden?: () => boolean; act(): void };
 /** Someone who has just drawn their six lines. `crowd`: the crowded map opens too; without it the question is in front of them. */
-async function drawn(crowd = false) {
+async function drawn(crowd = false, eye?: { width: number }) {
   const rows = new Map<string, Row>(), clock = new StrokeClock();
   const kit = {
     closeEditor: vi.fn(), editingBlocked: () => false,
+    ...(eye && { editorXR: () => ({ getSession: () => ({ frameRate: 72, renderState: { layers: [{ fixedFoveation: 0 }] } }), getFoveation: () => 1, getCamera: () => ({ cameras: [{ viewport: { z: eye.width, w: 1760 } }] }) }) }),
     controls: { worldTile: null, worldMenu: vi.fn(), addSection: vi.fn(), say: vi.fn(), signal: vi.fn(), add: (...all: Row[]) => all.forEach((a) => rows.set(a.id, a)) },
   };
   const forge = {
-    ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, lowering: false, useShape: vi.fn(), toggleView: vi.fn(),
+    tileSmoothing: true, ready: true, inXR: true, transitioning: false, busyDrawing: false, view: { active: true, zoom: vi.fn() }, lowering: false, useShape: vi.fn(), toggleView: vi.fn(),
     openLantern: vi.fn(async () => true), openCrowded: vi.fn(async () => crowd && forge.ready), leaveTest: vi.fn(), sculptTest: undefined as undefined | (() => void), strokeClock: clock, radiusM: 14, profile: { height: 400 },
     resize: (by: number) => { forge.radiusM += by; },
   };
@@ -106,20 +107,12 @@ it("sends nothing with sharing off, and one press sends it with the answer in it
   expect(sent()).toMatchObject([{ felt: "laggy" }]);
 });
 
-it("sends one with both answers where the browser doesn't name the Quest, in either order", async () => {
+it("goes with the answer alone where the browser doesn't name the Quest, as an assumed Quest 3S", async () => {
   vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 BitBrowser/1.5-2026-12-22-overlap Wolvic/1.5-2026-12-22-overlap Safari/537.36" });
-  const first = await drawn();
-  await vi.advanceTimersByTimeAsync(5 * answerMs);
-  await first.press("instant");
-  expect(post).not.toHaveBeenCalled();
-  await first.press("quest-is-quest_3s");
-  expect(sent()).toMatchObject([{ felt: "instant", ran: { device: "quest_3s", deviceFrom: "person" } }]);
-  kept.clear();
-  const second = await drawn();
-  await second.press("quest-is-quest_3s");
-  expect(post).toHaveBeenCalledTimes(1);
-  await second.press("laggy");
-  expect(sent()[1]).toMatchObject({ felt: "laggy", ran: { device: "quest_3s" } });
+  const w = await drawn();
+  await w.press("instant");
+  expect(sent()).toMatchObject([{ felt: "instant", ran: { device: "quest_3s", deviceFrom: null } }]);
+  expect(w.says("status")).toMatch(/^Done and sent\./);
 });
 
 const waits = "The result goes to BitPulse with your answer, or without one after a minute.";
@@ -149,6 +142,19 @@ it("goes on with a crowded map by itself, and one answer goes with both results"
   ]);
   expect([sent().length, first.nonce === second.nonce, w.says("status")]).toEqual([2, false, expect.stringMatching(/^Done and sent\./)]);
   expect(JSON.parse(kept.get("forge:unsent-tests")!)).toEqual([]);
+});
+
+it("says how each part's picture was drawn, and leaves it out of the part in which it changed", async () => {
+  const eye = { width: 1680 }, w = await drawn(true, eye), group = { width: 1680, height: 1760, samples: 4, route: "projection", backend: null, foveationAsked: 100, tileSmoothing: true };
+  for (let i = 0; i < 3; i++) w.line();
+  eye.width = 1200;
+  w.line();
+  await w.press("stop");
+  await w.press("instant");
+  const [first, second] = sent();
+  expect(first).toMatchObject({ v: 7, ...group });
+  expect(second.v).toBe(13);
+  for (const k of Object.keys(group)) expect(second).not.toHaveProperty(k);
 });
 
 it("counts what was drawn when they stop, and sends no second result where nothing was", async () => {
@@ -208,7 +214,7 @@ it("loses nothing when the page closes, they go back or begin again in the secon
   expect([again.says("step"), again.forge.openLantern.mock.calls.length]).toEqual(["Step 1 of 2 · Close up · Draw three lines · 0 of 3", 2]);
 });
 
-it("sends both with one press where sharing is off, and names the Quest for both", async () => {
+it("sends both with one press where sharing is off, and both as an assumed Quest 3S", async () => {
   kept.set("forge:share-tests", "0");
   const off = await drawn(true);
   off.line();
@@ -223,8 +229,7 @@ it("sends both with one press where sharing is off, and names the Quest for both
   const w = await drawn(true);
   w.line();
   await w.press("stop");
-  await w.press("quest-is-quest_3s");
-  expect(post).not.toHaveBeenCalled();
   await w.press("instant");
-  expect(sent()).toMatchObject([{ v: 7, felt: "instant", ran: { device: "quest_3s" } }, { v: 13, felt: "instant", ran: { device: "quest_3s" } }]);
+  const ran = { device: "quest_3s", deviceFrom: null };
+  expect(sent()).toMatchObject([{ v: 7, felt: "instant", ran }, { v: 13, felt: "instant", ran }]);
 });

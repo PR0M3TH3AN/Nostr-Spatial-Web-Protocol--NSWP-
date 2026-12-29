@@ -2,7 +2,7 @@ import { Matrix4 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HeadsetLoad, loadOf } from "../src/headset-load.js";
 import { orderViews, threeWays, waysSent } from "../src/ground-order.js";
-import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, viewAngles, visitLine, watchVR, type Measured } from "../src/speed-report.js";
+import { chipLine, DrawnRun, drawnLine, knownRate, orderReport, pictureNow, rateOf, speedAllowed, speedReport, stepsReport, SpeedShare, viewAngles, visitLine, watchVR, type Measured } from "../src/speed-report.js";
 import { loadSteps, loadTest, loadViews, type Steps } from "../src/added-load.js";
 import type { Ran } from "../src/ran.js";
 import { sentBefore } from "../src/outbox.js";
@@ -110,6 +110,20 @@ function says(...answers: (object | null)[]) {
   return gpuTime;
 }
 const answer = { gpuMs: 2380, gpuMHz: 492, gpuPct: 87.4, stale: 3, route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" };
+
+it("asks for enough seconds that the browser can answer about the picture", async () => {
+  vi.useFakeTimers();
+  try {
+    // Only whole seconds inside the call count, one fewer than were asked for, and under two of them it says null.
+    const gpuTime = vi.fn((seconds: number) => new Promise((done) => setTimeout(done, seconds * 1000 + 600, seconds - 1 < 2 ? null : answer)));
+    vi.stubGlobal("nswp", { can: (n: string) => n === "gpuTime", gpuTime });
+    const said = pictureNow(xr({ z: 1680, w: 1760 }), false);
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await said).toMatchObject({ route: "base", width: 1680, height: 1760, samples: 4, backend: "opengles" });
+    // Beside a turn of five seconds, and answered within it.
+    expect(gpuTime.mock.calls[0]![0]).toBeLessThan(5);
+  } finally { vi.useRealTimers(); }
+});
 /** One view as the tests run it: asked as its frames start to count, read once they have. */
 async function view(run: DrawnRun, seconds = 6) {
   run.start(seconds);
@@ -281,7 +295,7 @@ it("stops where the picture changes size between views", async () => {
 const sample = { test: "bellwater640" };
 const forge = () => ({ ready: true, published: true, performanceSample: sample as { test: string } | undefined, stream: {}, busyDrawing: false });
 
-it("allows only an unchanged public map on Forge's own page", () => {
+it("allows only an unchanged public map, on Forge's own page or in BitPortal", () => {
   const f = forge();
   expect(speedAllowed(f as never, sample)).toBe(true);
   expect(speedAllowed(f as never, { ...sample })).toBe(false);
@@ -300,6 +314,9 @@ it("allows only an unchanged public map on Forge's own page", () => {
   expect(speedAllowed(f as never, sample)).toBe(true);
   vi.stubGlobal("window", { top: {} });
   expect(speedAllowed(f as never, sample)).toBe(false);
+  // Inside our own BitPortal, and nothing around that.
+  const inside = (...above: string[]) => { vi.stubGlobal("location", Object.assign(new URL("https://forge.bitblocks.network/?example=stress640"), { ancestorOrigins: above })); return speedAllowed(f as never, sample); };
+  expect([inside("https://bitportal.network"), inside("https://example.com"), inside("https://bitportal.network", "https://example.com")]).toEqual([true, false, false]);
 });
 
 function sharing(...statuses: number[]) {
@@ -323,22 +340,17 @@ function sharing(...statuses: number[]) {
 const unsent = () => JSON.parse(kept.get("forge:unsent-tests") ?? "[]") as { body: { nonce: string; map: string }; state: string }[];
 const inbox = "https://collect.relay.bitblocks.network/v1/automatic";
 
-it("sends once, by itself, as soon as it is known which Quest it ran on, and shows the receipt", async () => {
+it("sends once, by itself, as soon as the test ends, and shows the receipt", async () => {
   vi.stubGlobal("navigator", { userAgent: bitAgent });
   const { offer, shown, press, label, post, body } = sharing(204, 204);
   expect([shown(), sentBefore()]).toEqual([[], false]);
   await offer(views, { ...plain, load: loadOf(worked)! }, sample);
-  // BitBrowser never names the Quest, and BitPulse refuses its graphics figures without it.
-  expect(post).not.toHaveBeenCalled();
-  expect(label("ran")).toMatch(/^BitBrowser 1\.5 \(2026-12-21-engine\) · engine 150 · headset not named · /);
-  expect(shown().slice(0, 5)).toEqual(["status", "is-quest_3s", "is-quest_3", "is-quest_2", "is-quest_pro"]);
-  expect(label("status")).toBe("Done. Not sent yet. Kept here. Which Quest is this? Your browser doesn't say. The result goes as soon as you choose.");
-  await press("is-quest_3s");
-  expect(kept.get("forge:speed-quest")).toBe("quest_3s");
+  // BitBrowser doesn't name the Quest. Nobody is asked: it is taken for a 3S, and the result says that nobody said so.
+  expect(label("ran")).toMatch(/^BitBrowser 1\.5 \(2026-12-21-engine\) · engine 150 · Quest 3S, assumed · /);
   const sent = JSON.parse(body(0)), { seconds, ...rest } = worked;
   expect(post.mock.calls[0]).toEqual([inbox, expect.objectContaining({ keepalive: true, credentials: "omit", referrerPolicy: "no-referrer" })]);
-  // A person's run is never marked as ours, and what the headset said of itself is in it once the headset is known.
-  expect(sent).toMatchObject({ v: 4, synthetic: false, keep: false, ran: { browser: "bitbrowser", device: "quest_3s", deviceFrom: "person" }, load: { seconds, ...rest } });
+  // A person's run is never marked as ours, and what the headset said of itself is in it.
+  expect(sent).toMatchObject({ v: 4, synthetic: false, keep: false, ran: { browser: "bitbrowser", device: "quest_3s", deviceFrom: null }, load: { seconds, ...rest } });
   expect(label("status")).toBe("Done and sent. BitPulse has it · " + sent.nonce.slice(0, 10));
   // On this device alone: that it happened, not when or what.
   expect([sentBefore(), kept.get("forge:speed-sent"), unsent()]).toEqual([true, "1", []]);
@@ -396,22 +408,22 @@ it("sends nothing from a frame, another address or an unseen visit", async () =>
   }
 });
 
-it("asks for the headset only where a result can't go without it, and lets them correct it for the next one", async () => {
+it("lets them correct the headset for the next one, where the browser may not know it", async () => {
   const at = async (userAgent: string, session: Readout["session"] = "xr") => {
     vi.stubGlobal("navigator", { userAgent });
     const { offer, shown, label } = sharing(204);
     await offer({ ...views, session }, plain, sample);
-    return [shown().includes("is-quest_3s"), shown().includes("quest"), label("ran").match(/Quest [^,·]+, as [^·]+|a computer|headset not named/)?.[0].trim()];
+    return [shown().includes("quest"), label("ran").match(/Quest [^,·]+, as[^·]+|a computer|headset not named/)?.[0].trim()];
   };
   const meta = (model: string) => "Mozilla/5.0 (X11; Linux x86_64; " + model + ") OculusBrowser/158.0.0.43 Chrome/158.0.0.0 VR";
-  expect(await at(meta("Quest 3S"))).toEqual([false, false, "Quest 3S, as the browser says"]);
-  expect(await at(meta("Quest 3"))).toEqual([false, true, "Quest 3, as the browser says"]);
-  expect(await at(bitAgent)).toEqual([true, false, "headset not named"]);
+  expect(await at(meta("Quest 3S"))).toEqual([false, "Quest 3S, as the browser says"]);
+  expect(await at(meta("Quest 3"))).toEqual([true, "Quest 3, as the browser says"]);
+  expect(await at(bitAgent)).toEqual([true, "Quest 3S, assumed"]);
   kept.set("forge:speed-quest", "quest_3s");
-  expect(await at(bitAgent)).toEqual([false, true, "Quest 3S, as you said"]);
-  expect(await at(meta("Quest 3"))).toEqual([false, true, "Quest 3S, as you said"]);
-  expect(await at(meta("Quest 2"))).toEqual([false, false, "Quest 2, as the browser says"]);
-  expect(await at("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36")).toEqual([false, false, "a computer"]);
+  expect(await at(bitAgent)).toEqual([true, "Quest 3S, as you said"]);
+  expect(await at(meta("Quest 3"))).toEqual([true, "Quest 3S, as you said"]);
+  expect(await at(meta("Quest 2"))).toEqual([false, "Quest 2, as the browser says"]);
+  expect(await at("Mozilla/5.0 (X11; Linux x86_64) Chrome/146.0.0.0 Safari/537.36")).toEqual([false, "a computer"]);
   vi.stubGlobal("navigator", { userAgent: bitAgent });
   const { offer, press, label, body } = sharing(204, 204);
   await offer(views, plain, sample);

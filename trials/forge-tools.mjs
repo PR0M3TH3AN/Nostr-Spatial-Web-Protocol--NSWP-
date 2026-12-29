@@ -1,0 +1,71 @@
+// The Forge's own controls, as a hand uses them. The tools at the left of a wide screen stand in groups, and only the groups there is
+// room for are open. The Build tools' panel keeps what is seldom needed in dropdowns. Sliders have no arrows: they are dragged, stepped
+// with the arrow keys or typed. A move, a turn and a size are widgets, and the arrow keys once something is chosen.
+
+/** Through the menu of the three modes, where the build has one. */
+async function mode(dock, name) {
+  await dock.locator(".mode-pick").click({ timeout: 5000 });
+  await dock.locator('.bm.menu [data-build="' + name + '"]').click({ timeout: 5000 });
+}
+
+/** Opens the group of tools that holds this one, if it is shut. A phone has no groups, and neither has an older Forge.
+ *  With a menu of modes, World's row "Walls and rooms" leads to Wall, Room and Floor, and what Build hasn't stands in World.
+ *  True: the tool is in hand already. */
+export async function reveal(dock, name) {
+  await dock.first().waitFor({ state: "attached" });
+  const pick = dock.locator(".mode-pick");
+  if (await pick.count() && !await dock.getByRole("button", { name, exact: true }).count()) {
+    const build = await pick.getAttribute("data-build") === "Build";
+    if (!build && ["Wall", "Room", "Floor"].includes(name)) {
+      await unfold(dock, "Room");
+      await dock.getByRole("button", { name: "Walls and rooms", exact: true }).click({ timeout: 5000 });
+      return name === "Room";
+    }
+    if (build && !await dock.locator('.bm.rack [data-build="' + name + '"]').count()) await mode(dock, "World");
+  }
+  await unfold(dock, name);
+}
+
+async function unfold(dock, name) {
+  const fold = dock.locator('.rail section[data-shut]:has([data-tool="' + name + '"]) .fold');
+  if (await fold.count()) await fold.first().click({ timeout: 5000 });
+}
+
+/** Presses a tool, wherever it stands. */
+export async function pressTool(dock, name, options = { timeout: 5000 }) {
+  if (await reveal(dock, name)) return;
+  await dock.locator('[data-tool="' + name + '"]:visible, .bm.rack [data-build="' + name + '"]:visible').first().click(options);
+}
+
+/** The same on the wrist: the labels to press for a tool, one after the other. */
+export async function wristWay(page, name) {
+  const has = (label) => page.evaluate((label) => !!window.__nswpTest.console.sheet.whereIs(label), label);
+  if (["Wall", "Room", "Floor"].includes(name) && await has("Walls and rooms")) return name === "Room" ? ["Walls and rooms"] : ["Walls and rooms", name];
+  return !await has(name) && await has("Build ▾") ? ["Build ▾", "World", name] : [name];
+}
+
+/** To World or Studio at a desk: through the menu of the three modes where the build has one, else by its own button. */
+export async function goTo(page, name) {
+  const dock = page.getByLabel("Forge workspace", { exact: true });
+  if (await dock.locator(".mode-pick").count()) return mode(dock, name);
+  await page.getByRole("button", { name, exact: true }).first().click({ timeout: 5000 });
+}
+
+/** Opens a dropdown of the Build tools' panel: "Size and angle", "Material" or "Drawing aids". */
+export async function openPart(panel, title) {
+  const part = panel.locator('details[data-section="' + title + '"]');
+  if (await part.getAttribute("open", { timeout: 5000 }) === null) await part.locator("summary").click({ timeout: 5000 });
+}
+
+/** A page of a chosen room: a dropdown at a desk, a tab on a phone. */
+export async function roomPage(panel, name, phone = false) {
+  if (phone) return panel.locator(".build-tabs").getByText(name, { exact: true }).tap({ timeout: 5000 });
+  const fold = panel.locator('.folds [data-page="' + name + '"]');
+  if (await fold.getAttribute("aria-expanded", { timeout: 5000 }) !== "true") await fold.click({ timeout: 5000 });
+}
+
+/** Move, scale or rotate: the small toolbar beside the axes, then its key on the chosen thing. */
+export async function transform(page, dock, grip, key) {
+  await dock.locator('[data-grip="' + grip + '"]').click({ timeout: 5000 });
+  if (key) await page.keyboard.press(key);
+}

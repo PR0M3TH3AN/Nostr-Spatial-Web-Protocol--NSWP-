@@ -6,7 +6,7 @@
  * The version itself is the drawing under its hash as ever, with its names in it (lasting-table.ts), so this device has all
  * of a world by itself: no entry only points at a file elsewhere. Each page adds under a tag of its own, so two tabs never
  * write the same key. A Forge from before looks for drawings under `forge:` and for `near:`, and neither counts, shows nor
- * clears what stands here. `forge-file:<owner>:<hash>` is kept free for files on their way out.
+ * clears what stands here. `forge-file:<owner>:<world>` is a file on its way out (stream-outbox.ts).
  */
 import { covers, numberOf, type Made, holds } from "./lasting-table.js";
 import { device } from "./device.js";

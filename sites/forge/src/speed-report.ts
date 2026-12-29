@@ -6,11 +6,12 @@ import { costSent, type CostPart } from "./costs.js";
 import { shadowsSent, type ShadowPart } from "./shadow-test.js";
 import { sizeSent, type SizePart } from "./size-test.js";
 import { HeadsetLoad, soon, type Load } from "./headset-load.js";
-import { here, inBitBrowser, loadLine, namedQuest, quests, ranLine, type Quest, type Ran } from "./ran.js";
+import { here, inBitBrowser, loadLine, quests, ranLine, type Quest, type Ran } from "./ran.js";
 import type { UiAction } from "nswp-sdk/ui";
+import { settingsTaken } from "./test-settings.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { asksQuest, canSend, forget, keep, named, personsQuest, questButtons, questUnknown, ranAs, send, sentBefore, setQuest, status, unseen, type Result } from "./outbox.js";
+import { asksQuest, atHome, canSend, forget, keep, nextQuest, ranAs, send, sentBefore, status, unseen, type Result } from "./outbox.js";
 import { sharing } from "./share-tests.js";
 import { publicSampleUrl, speedMaps, type Sample } from "./stress-share.js";
 import { emulatedXR, type Readout, type ReadoutRow } from "./test-readout.js";
@@ -61,14 +62,19 @@ export function watchVR(xr?: XR) {
     if (session) began.set(session, performance.now());
   });
 }
-let runs = 0;
-function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
-  const session = xr?.getSession(), state = session?.renderState as XRRenderState | undefined;
+/** How much softer the page asks for the edges of the view just now, 0 to 100; null where the browser has no such setting. */
+export function askedFoveation(xr?: XR) {
+  const state = xr?.getSession()?.renderState as XRRenderState | undefined;
   const layer = (state?.layers?.[0] ?? state?.baseLayer) as { fixedFoveation?: number | null } | null | undefined;
   const asked = typeof layer?.fixedFoveation === "number" ? (xr!.getFoveation?.() ?? null) : null;
+  return asked === null ? null : whole(asked * 100, 100);
+}
+let runs = 0;
+function visitNow(xr: XR | undefined, tileSmoothing: boolean): Visit {
+  const session = xr?.getSession();
   const since = session ? began.get(session) : undefined;
   return {
-    foveationAsked: asked === null ? null : whole(asked * 100, 100),
+    foveationAsked: askedFoveation(xr),
     vrMinutes: since === undefined ? null : Math.min(240, Math.max(0, Math.floor((performance.now() - since) / 60000))),
     runInVisit: Math.min(99, ++runs),
     tileSmoothing,
@@ -132,6 +138,10 @@ export async function graphicsFigures(seconds: number, emulated = emulatedXR()) 
     MHz: whole(said.gpuMHz, 2000, 1), busy: whole(said.gpuPct, 100), seconds: whole(said.seconds, 60),
   };
 }
+/** Whether this browser times graphics at all. One that does can still have nothing to say: a panel was up, or another reading was open. */
+export const timesGraphics = () => (globalThis as { nswp?: { can?: (what: string) => unknown } }).nswp?.can?.("gpuTime") === true;
+/** So many seconds always hold the two whole readings that an answer needs. Two seconds hardly ever do. */
+export const askS = 4;
 export const graphicsTime = async (seconds: number, emulated = emulatedXR()) => (await graphicsFigures(seconds, emulated))?.gpuMs ?? null;
 
 /**
@@ -153,6 +163,32 @@ function same(was: Drawn | undefined, now: Drawn): Drawn {
   if (!was) return now;
   for (const k of ["route", "width", "height"] as const) if (was[k] !== null && now[k] !== null && was[k] !== now[k]) throw Error("Drawing changed");
   return { ...now, ...known(was) };
+}
+
+/** What the browser itself says of the picture, with its graphics figures. */
+function toldOf(said: NonNullable<Said>): Drawn {
+  const samples = oneOf([1, 2, 4] as const, said.samples), resolve = oneOf(["inPlace", "copy"] as const, said.resolve);
+  return {
+    route: oneOf(["base", "projection"] as const, said.route),
+    width: whole(said.width, 8192, 1),
+    height: whole(said.height, 8192, 1),
+    samples,
+    backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
+    // One sample leaves nothing to smooth.
+    ...(resolve && samples !== 1 && { resolve }),
+  };
+}
+/** Only seconds wholly inside the call count, and under two of them the browser says null: one second alone was never answered. */
+const wordSeconds = 4;
+/** What the browser itself says of the picture over the next four seconds, or null. It has one such reading open at a time. */
+export async function pictureSaid(emulated = emulatedXR()): Promise<Partial<Drawn> | null> {
+  const said = emulated ? null : await soon(ask(wordSeconds), wordSeconds * 1000 + 3000);
+  return said && known(toldOf(said));
+}
+/** The picture as it is drawn now, once: what the browser says of it goes before what the page can tell. */
+export async function pictureNow(xr?: XR, emulated = emulatedXR()): Promise<Drawn> {
+  const page = drawnNow(xr), said = page.route ? await pictureSaid(emulated) : null;
+  return { ...page, ...said };
 }
 
 /** Gathers what drew a run, view by view. A picture that changes size or layer half way makes it two tests, so it stops. */
@@ -200,18 +236,7 @@ export class DrawnRun {
     this.asked = undefined;
     this.paired = pairedOf(said);
     this.page = same(this.page, page);
-    if (said) {
-      const samples = oneOf([1, 2, 4] as const, said.samples), resolve = oneOf(["inPlace", "copy"] as const, said.resolve);
-      this.told = same(this.told, {
-        route: oneOf(["base", "projection"] as const, said.route),
-        width: whole(said.width, 8192, 1),
-        height: whole(said.height, 8192, 1),
-        samples,
-        backend: oneOf(["opengles", "vulkan", "other"] as const, said.backend),
-        // One sample leaves nothing to smooth.
-        ...(resolve && samples !== 1 && { resolve }),
-      });
-    }
+    if (said) this.told = same(this.told, toldOf(said));
     this.chips.push(said && {
       // Hundredths of a millisecond, as it says them.
       gpuMs: typeof said.gpuMs === "number" ? within(said.gpuMs / 100, 600) : null, busy: whole(said.gpuPct, 100), MHz: whole(said.gpuMHz, 2000), stale: whole(said.stale, 4000), seconds: whole(said.seconds, 60),
@@ -266,6 +291,11 @@ export function knownRate(reported: number | null, gaps: ArrayLike<number>[], se
   const seen = session === "desktop-flat" ? null : rateOf(gaps);
   if (seen !== null) return { hz: seen, hzSource: "measured" };
   return session === "xr" && inBitBrowser({ ...here(), agent }) && !/\bQuest (2|Pro)\b/.test(agent) ? { hz: 72, hzSource: "declared" } : { hz: null, hzSource: null };
+}
+/** The headset's rate before a room test begins. Its own pictures say nothing of it: a room at 24 a second shows no single refresh. */
+export function rateBefore(xr: XR | undefined, session: Readout["session"]) {
+  const { hz, hzSource } = knownRate(xr?.getSession()?.frameRate || null, [], session);
+  return { hz, hzSource: hzSource === "declared" ? hzSource : ("session" as const) };
 }
 
 const layers = { base: "base layer", projection: "projection layer" }, drivers = { opengles: "OpenGL ES", vulkan: "Vulkan", other: "another driver" };
@@ -327,6 +357,7 @@ export function speedReport(r: Readout, more: Measured, choice: { ran: Ran; keep
     // Both only as BitBrowser said them. Left out, they read as "not known".
     ...(headset && resolve && { resolve }),
     ...(headset && typeof more.overlap === "boolean" && { overlapFrames: more.overlap }),
+    ...(settingsTaken.send && r.settings && { settings: r.settings }),
     viewAngles: more.angles ?? null,
     foveationAsked: more.visit.foveationAsked,
     tileSmoothing: more.visit.tileSmoothing,
@@ -407,11 +438,11 @@ export type OrderReport = NonNullable<ReturnType<typeof orderReport>>;
 export type SpeedReport = NonNullable<ReturnType<typeof speedReport>>;
 export type StepsReport = NonNullable<ReturnType<typeof stepsReport>>;
 /**
- * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page.
+ * May a finished test of this map be sent? Only an unchanged public map, on Forge's own page or in BitPortal.
  */
 export function speedAllowed(forge: Forge, sample?: Sample) {
   if (!sample || sample !== forge.performanceSample || !forge.ready || forge.busyDrawing || forge.hydrating ||
-    forge.team?.active || forge.bench?.active || forge.stream?.editing || window.top !== window || unseen()) return false;
+    forge.team?.active || forge.bench?.active || forge.stream?.editing || !atHome() || unseen()) return false;
   const href = emulatedXR() ? location.href.replace(/[?&]xr=emulate$/, "") : location.href;
   if (sample.test === "fern-falls") return !forge.published && href === "https://forge.bitblocks.network/";
   return publicSampleUrl(href, sample.test, forge.published, speedMaps);
@@ -421,7 +452,7 @@ export class SpeedShare {
   private run?: { readout: Pick<Readout, "session">; when: Date };
   private result?: Result;
   constructor(private readonly kit: WorldKit, private readonly forge: Forge) {}
-  /** A test ran to its end. Its result goes at once, or as soon as they have said which Quest it is. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
+  /** A test ran to its end. Its result goes at once. `orders`: the drawing-order test's steps, null where they say nothing. `answer` is the test's own, said again with what came of sending: one line shows at a time. */
   offer(readout: Readout, more: Measured, sample?: Sample, answer = "", orders?: Order[] | null, sizes?: SizePart[], costs?: CostPart[], shadows?: ShadowPart[]) {
     this.clear();
     if (!speedAllowed(this.forge, sample)) return;
@@ -431,7 +462,7 @@ export class SpeedShare {
     const body = closed ? undefined : shadows ? shadowReport(readout, more, shadows, { ran }) : costs ? costReport(readout, more, costs, { ran }) : sizes ? sizeReport(readout, more, sizes, { ran }) : orders !== undefined ? orderReport(readout, more, orders, { ran }) : more.steps ? stepsReport(readout, more, { ran }) : speedReport(readout, more, { ran, keep: false });
     this.run = run;
     if (!body) return;
-    const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" });
+    const result: Result = (this.result = { own: true, body, load: sizes ? null : more.load, state: sharing.on ? "unconfirmed" : "off" });
     keep(result);
     if (result.state === "unconfirmed") this.send(answer && answer + " ");
   }
@@ -449,24 +480,15 @@ export class SpeedShare {
     forget((r) => r.body.nonce === nonce);
     this.clear();
   }
-  /** The result waits for them to say which Quest it is. */
-  get asking() {
-    return this.result?.state === "asks";
-  }
   /** What a run ran in, as it would be sent. */
   ran(run: { readout: Pick<Readout, "session">; when: Date } | undefined = this.run) {
     return ranAs(run?.readout.session, run?.when);
   }
-  /** What came of it, the question and Send again: the first things to read under the answer. */
+  /** What came of it, and Send again: the first things to read under the answer. */
   rows(section: string, id: string, hidden: () => boolean): UiAction[] {
     const off = () => hidden() || !this.result;
     return [
       { id: id + "-share-status", section, kind: "line", hidden: off, label: () => (this.result ? status(this.result) : ""), act() {} },
-      ...questButtons(id + "-share", section, () => off() || !this.asking, (quest) => {
-        named(this.result!, quest);
-        this.kit.controls.add();
-        if (sharing.on) this.send();
-      }),
       {
         id: id + "-share-send", section, act: () => this.send(),
         label: () => (this.result?.state === "off" ? "Send this one" : "Send again"),
@@ -488,11 +510,10 @@ export class SpeedShare {
         (this.result?.body.v === 5 ? " And how the headset was set, how old your hands and head were when shown, and where each step's frames went." : ""), () => this.result!.body.v === 9),
       line("-share-when", () => "It goes by itself when a test ends, unless you switch sharing off or your browser asks not to be tracked. Cloudflare sees your IP. BitPulse deletes it after 90 days, and its backups after up to 30 more."),
       {
-        id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !asksQuest(this.run.readout.session) || !personsQuest() && !namedQuest(),
+        id: id + "-share-quest", section, hidden: () => hidden() || !this.run || !asksQuest(this.run.readout.session),
         label: () => "Headset: " + quests[this.ran().device as Quest] + " · change it for the next test",
         act: () => {
-          const all = Object.keys(quests) as Quest[];
-          setQuest(all[(all.indexOf(this.ran().device as Quest) + 1) % all.length]);
+          nextQuest(this.ran().device as Quest);
           this.kit.controls.add();
         },
       },

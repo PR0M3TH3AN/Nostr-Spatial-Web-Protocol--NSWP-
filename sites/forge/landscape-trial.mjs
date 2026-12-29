@@ -6,6 +6,7 @@ import { GRAPHICS, SEALED, siteRules } from "../../trials/lib.mjs";
 import { join, extname } from "node:path";
 import { readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { reveal } from "../../trials/forge-tools.mjs";
 
 const dir = fileURLToPath(new URL(".", import.meta.url)),
   dist = join(dir, "dist"),
@@ -141,6 +142,7 @@ try {
   });
   await run("fg-explore");
   const button = (name) => page.getByLabel("Forge workspace").getByRole("button", { name, exact: true });
+  await reveal(page.getByLabel("Forge workspace"), "Nature");
   await button("Nature").click();
   await shot("tools");
   await page

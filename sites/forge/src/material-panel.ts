@@ -1,4 +1,4 @@
-import { stepped } from "./slider-steps.js";
+import { sliderRow } from "./slider-steps.js";
 // The left rail stays put while the selected channel scrolls. Actions and
 // current values still come from the same controls as the wrist.
 export const materialStyles = `
@@ -33,10 +33,8 @@ export const materialStyles = `
  .properties button:is([data-id^=fg-mat-pick-],[data-id^=fg-mat-starter-]){display:inline-block;vertical-align:middle;width:48%;margin:3px 1%;padding:7px 5px;font-size:12px}
  .properties button[data-id^=fg-mat-l-pick-]{border-left:3px solid #777}
  .properties button[data-id=fg-mat-l-map]{display:flex;align-items:center;gap:6px}
- .properties .hsv{display:grid;grid-template-columns:32px 1fr 48px;gap:8px;align-items:center;margin:10px 0}
- .hsv input{appearance:none;width:100%;cursor:ew-resize;border-radius:4px}
- .hsv input::-webkit-slider-thumb{appearance:none;width:6px;height:20px;border:1px solid #222;border-radius:2px;background:white;box-shadow:0 0 0 1px #fff}
- .hsv output{text-align:right}
+ .hsv input[type=range]{appearance:none;width:100%;cursor:ew-resize;border-radius:4px}
+ .hsv input[type=range]::-webkit-slider-thumb{appearance:none;width:6px;height:20px;border:1px solid #222;border-radius:2px;background:white;box-shadow:0 0 0 1px #fff}
  .properties details{margin-top:14px;border-top:1px solid #474747;padding:12px 0}
  .properties summary{cursor:pointer;color:#ddd}
  @media(max-width:620px){
@@ -61,20 +59,14 @@ function colorEditor(input: HTMLInputElement, slot: string) {
   const box = document.createElement("div");
   const tracks = ["Hue", "Saturation", "Brightness"].map((name, i) => {
     const label = document.createElement("label"),
-      range = document.createElement("input"),
-      out = document.createElement("output");
-    label.className = "hsv";
+      range = document.createElement("input");
+    label.textContent = name;
     range.type = "range";
     range.max = i ? "100" : "360";
     range.value = String(hsv[i]);
     range.setAttribute("aria-label", name);
-    const value = () => {
-      out.value = range.value + (i ? "%" : "°");
-    };
-    value();
     range.oninput = () => {
       hsv[i] = range.valueAsNumber;
-      value();
       draw();
       const [h, s, v] = hsv;
       input.value =
@@ -90,14 +82,13 @@ function colorEditor(input: HTMLInputElement, slot: string) {
     };
     range.onchange = () => {
       pendingHue.set(slot, hsv[0]);
-      range.blur();
       input.dispatchEvent(new Event("change"));
     };
-    // The label names the track itself, not the step button that now comes first.
-    range.id = "hsv-" + slot + "-" + i;
+    range.id = range.dataset.id = "hsv-" + slot + "-" + i;
     label.htmlFor = range.id;
-    label.append(["H", "S", "B"][i], stepped(range, name), out);
-    box.append(label);
+    const row = sliderRow({ label, range, name, show: (v) => v + (i ? "%" : "°") }).el;
+    row.classList.add("hsv");
+    box.append(row);
     return range;
   });
   function draw() {

@@ -67,7 +67,7 @@ async function person(browser, device, account = true, more = () => {}) {
       await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); await page.waitForTimeout(1200);
       await me.wrist();
     },
-    wrist: (section = "forge") => ev((section) => { window.__nswpTest.console.setOpen(true); window.__nswpTest.controls.signal("show:" + section); }, section),
+    wrist: (section = "forge") => ev((section) => { window.__nswpTest.console.setOpen(true, "here"); window.__nswpTest.controls.signal("show:" + section); }, section),
     async light(...all) {
       for (const n of all) {
         await until(() => ev(() => window.__forge.theForge().ready));
@@ -139,7 +139,7 @@ async function two(device, browser) {
     await until(here.said, (s) => /this device/.test(s?.two?.[0].small ?? ""));
     if (xr) await here.wrist();
     await press("Go on with the one on screen", "fg-kept-go-on-this");
-    const going = "Going on with this one. The other is in My Worlds, Harbor, Version history.";
+    const going = "Going on with this one. The other is in My Worlds, Harbor, Earlier versions.";
     check(name("Go on with this one: it says where the other is"), await here.told(going) && (await here.said())?.presses.join() === "undo-choice", await here.said());
     if (xr) await here.wrist();
     await here.picture("3-chosen");
@@ -164,7 +164,7 @@ async function two(device, browser) {
     kept.relay = (_url, t, e) => t === "EVENT" && e.kind === 37304 && !!kept.waits;
     kept.waits = true;
     await here.light(8); await ev(() => window.__forge.theForge().keeping.press("save"));
-    await until(here.note, (s) => /goes on by itself|Safe on this device/.test(s), 30000); await here.page.waitForTimeout(20000);
+    await until(here.note, (s) => /goes on by itself|Kept on this device/.test(s), 30000); await here.page.waitForTimeout(20000);
     await ev(() => { window.__offline = true; }); await here.ctx.setOffline(true);
     kept.waits = false;
     await there.run("fg-refresh"); await there.page.waitForTimeout(1500);

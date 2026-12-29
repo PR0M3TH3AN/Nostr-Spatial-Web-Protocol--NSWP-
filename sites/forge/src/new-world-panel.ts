@@ -51,7 +51,7 @@ main.maker{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(355px,1fr)
 @media(min-width:821px) and (max-width:1140px){.maker article .terrain{grid-template-columns:1fr}}
 .maker article .terrain .adjust{min-width:0}
 .maker article .terrain .adjust label{min-height:20px}
-.maker article .terrain .adjust .slider-steps{min-width:0}
+.maker article .terrain .adjust .slider-row{min-width:0}
 .maker article .switches:empty{display:none}
 .maker .adjust input{min-width:0}
 .maker [data-id=fg-new-elevation-graph]{max-height:clamp(200px,30dvh,315px);object-fit:fill}
@@ -61,9 +61,9 @@ main.maker{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(355px,1fr)
 .maker section input:not([type=range]){font-variant-numeric:tabular-nums;width:calc(100% - 52px)}
 .maker .adjust{display:grid;grid-template-columns:1fr auto;gap:0 4px;align-items:center}
 .maker .adjust label{font-size:14px;color:#eee;margin:4px 0;font-variant-numeric:tabular-nums;grid-column:1/-1}
-.maker .adjust .slider-steps{grid-column:1}
+.maker .adjust .slider-row{grid-column:1}
 .maker .adjust button,.maker .switches button{min-width:44px;text-align:center}
-.maker .adjust>button{grid-column:2;grid-row:2}
+.maker .adjust>button{grid-column:2;align-self:end}
 .maker [data-id$="-reset"]:not([data-id=fg-new-elevation-reset],[data-id=fg-seed-reset]){background:none;color:#a8bcb9;font-size:20px}
 .maker .switches{margin-top:10px}
 .maker .switches [role=switch]{flex:1;background:transparent;white-space:nowrap;padding:5px}
@@ -123,8 +123,8 @@ export function arrangeMaker(main:HTMLElement,c:Controls,scroll:number){
   function adjust(parent:HTMLElement,id:string){
     const control=main.querySelector<HTMLInputElement>('input[data-id="'+id+'"]');
     if(!control)return;
-    const box=group(parent,"adjust"),track=control.closest<HTMLElement>(".slider-steps")!;
-    box.append(track.previousElementSibling!,track);
+    const box=group(parent,"adjust"),track=control.closest<HTMLElement>(".slider-row")!;
+    box.append(track);
     move(box,id+"-reset");
   }
   const top=group(left);

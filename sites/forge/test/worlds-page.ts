@@ -3,6 +3,7 @@
 import { vi } from "vitest";
 import { finalizeEvent, getConversationKey, getPublicKey, getTagValue, openSave, saveAddress, sealSave, type Filter, type NostrEvent } from "@nswp/core";
 import type { Recipe } from "../src/voxel/recipe.js";
+import { madeUpFolder } from "./own-folder.js";
 
 const key = crypto.getRandomValues(new Uint8Array(32)), site = "https://forge.bitblocks.network";
 export const pubkey = getPublicKey(key), conversationKey = getConversationKey(key, pubkey);
@@ -21,12 +22,14 @@ export const account = {
   read: (slot: string) => { const e = account.db.get(saveAddress(conversationKey, site, slot)!); return e && openSave(e, { conversationKey, world: site, pubkey })!.data; },
   reset() { account.db.clear(); account.asked.length = account.signed.length = account.asks.length = 0; account.slow = false; account.answer = undefined; account.says = () => "ok"; account.hide = account.silent = account.refuse = account.lost = () => false; },
 };
+/** Their own folder at BitLogin, which they haven't allowed unless a test says so. */
+export const folder = madeUpFolder();
 let heardOf: (() => void)[] = [];
 /** BitLogin's first answer, where a test lets it take a moment. */
 export const first: { answer?: Promise<void> } = {};
 const signerOf = () => ({
   whenAnswered: async (_ms: number) => first.answer,
-  state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange(f: () => void) { heardOf.push(f); }, vr: [] as string[], sign: async () => null, propose: async (note: { kind: number; content: string; tags?: string[][] }) => (net.propose ? net.propose(note) : null),
+  own: folder.own, useOwnFiles() {}, state: "unlocked", pubkey, guest: false, device: false, more: [] as string[], onChange(f: () => void) { heardOf.push(f); }, vr: [] as string[], sign: async () => null, propose: async (note: { kind: number; content: string; tags?: string[][] }) => (net.propose ? net.propose(note) : null),
   find: async (slot: string) => account.lost(slot) ? null : saveAddress(conversationKey, site, slot), open: async (e: NostrEvent) => openSave(e, { conversationKey, world: site, pubkey }),
   save: async (slot: string, data: string) => (account.asks.push(slot), account.refuse(slot)) ? null : (account.signed.push(slot), finalizeEvent(sealSave({ conversationKey, world: site, slot, data, now: ++clock })!, key)),
 });
@@ -71,20 +74,24 @@ export async function open(start: Recipe, guest = false, offer = false, search =
   const f: any = {
     ready: true, prefix: "forge:", strokes: 0, playing: false, exploring: false, panel: "", mapSide: 64, performanceSample: undefined, stream: undefined, hydrating: false, unfinished: false, placing: undefined, team: undefined, inXR: false,
     blockout: { state: {} }, issues: nothing({}), wrist: nothing({}), mechanics: nothing({}), view: {}, pen: nothing({ unsaved: false, enabled: false, speaking: false, book: undefined, reviews: nothing({}) }),
-    get root() { return state.root; }, recipe: () => state.recipe, snapshot: () => ({ root: state.root, recipe: state.recipe, thumb: thumbnail([]) }),
+    get root() { return state.root; }, recipe: () => state.recipe, world: () => state.recipe, groundWaits: undefined as string | undefined, show: async () => {}, snapshot: () => ({ root: state.root, recipe: state.recipe, thumb: thumbnail([]) }),
     async load(recipe: Recipe, prefix: string) { state.recipe = recipe; state.root = await stateRoot(recipe); f.strokes = recipe.edits.length; f.prefix = prefix; },
     openSample() {}, mapNamed() {}, arrivePublished() {}, inspectEntrance() {}, explore() {}, setMode() {}, closeWorlds: undefined, warning: (text: string) => void warned.push(text), refuse: (text: string) => void warned.push(text),
   };
   // BitLogin's own row is the kit's: it is there, and asks them.
-  const controls = nothing({ run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
-  myWorlds({ controls, editMenu() {}, closeEditor() {} } as any, f, undefined, offer);
+  const told: ((name: string) => void)[] = [];
+  const controls = nothing({ onSignal: (f: (name: string) => void) => void told.push(f), signal: (name: string) => { for (const f of told) f(name); }, run: (id: string) => id === "signer", add: (...a: any[]) => void actions.push(...a.filter((x) => x?.id)), addSection: (s: any) => void actions.push({ ...s, id: "section-" + s.id }), say: (text: string) => void said.push(text) });
+  const kit: any = { controls, editMenu() {}, closeEditor() {} };
+  myWorlds(kit, f, undefined, offer);
   const label = (id: string) => { const a = actions.find((x) => x.id === id); return !a || a.hidden?.() ? "" : String(typeof a.label === "function" ? a.label() : a.label); };
   const page = {
     /** Every line and button the panel shows now. */
     all: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.()).map((a) => label(a.id)).filter(Boolean),
+    /** Every row of My Worlds in its order, shown now or not. */
+    order: () => actions.filter((a) => a.section === "my-worlds").map((a) => String(a.id)),
     /** The guest signs in with BitLogin while the page stays open. */
     signIn() { signer.guest = false; for (const f of heardOf) f(); },
-    said, warned, f, label, online: () => heard.online!(), root: () => state.root,
+    said, warned, f, kit, label, online: () => heard.online!(), /** The page is hidden, or closed. */ leaves: () => heard.pagehide!(), root: () => state.root,
     /** The bright one of the panel's buttons, or several. */
     bright: () => actions.filter((a) => a.section === "my-worlds" && !a.hidden?.() && (typeof a.tone === "function" ? a.tone() : a.tone) === "primary").map((a) => label(a.id)),
     line: () => String(actions.find((x) => x.id === "section-my-worlds").note()),

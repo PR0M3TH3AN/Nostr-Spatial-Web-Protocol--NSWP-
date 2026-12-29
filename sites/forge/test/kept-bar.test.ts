@@ -1,7 +1,7 @@
 // The card beside the world's name, with both versions of a world that was changed on two devices.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { keptBar } from "../src/kept-bar.js";
-import { standing, type Press, type Standing } from "../src/standing.js";
+import { keptBar, PAUSE_MS, TOLD_MS } from "../src/kept-bar.js";
+import { onlyHere, standing, type Press, type Standing } from "../src/standing.js";
 
 const heard: Record<string, (e: unknown) => void> = {};
 /** As much of an element as the card uses. */
@@ -64,4 +64,52 @@ it("closes by a press on the name, and like any card where nobody compares", () 
   c.s.two = undefined; c.draw(); vi.advanceTimersByTime(11_000); c.draw();
   c.s.two = two; c.draw();
   expect(c.open()).toBe(false);
+});
+it("tells somebody without an account once, by a small line at a desk and by a note in a headset, and never opens the card", () => {
+  for (const xr of [false, true]) {
+    let untold = true;
+    const s: Standing = { name: "Harbor", account: false, built: true, kept: true }, said: string[] = [], pressed: Press[] = [];
+    const it = keptBar(element(), () => ({ said: () => standing(s), press: (p) => void pressed.push(p), untold: () => untold, tell: () => { untold = false; return onlyHere("Harbor"); }, picture: () => null, part: () => undefined }), (w) => said.push(w));
+    const line = it.told as any, look = (at: number, busy = false) => it.pause(busy, !xr, xr, at);
+    it.draw();
+    look(1000); look(1000 + PAUSE_MS - 1, true); look(2000 + PAUSE_MS);
+    expect([line.hidden, said.length]).toEqual([true, 0]);
+    look(2001 + 2 * PAUSE_MS);
+    expect([line.hidden, said, it.card.hidden]).toEqual(xr ? [true, [onlyHere("Harbor")], true] : [false, [], true]);
+    if (xr) continue;
+    expect(line.textContent).toBe("Harbor is only in this browser, which may forget it.|Make this your account");
+    look(2002 + 2 * PAUSE_MS + TOLD_MS);
+    expect(line.hidden).toBe(true);
+    // The bar isn't in sight.
+    untold = true;
+    it.pause(false, false, false, 100_000); it.pause(false, false, false, 200_000);
+    expect(line.hidden).toBe(true);
+  }
+});
+it("asks in one line with both answers, and goes once the answer is there", () => {
+  let untold = true;
+  const s: Standing = { name: "Harbor", account: true, built: true, kept: true, ask: "now" }, pressed: Press[] = [];
+  const it = keptBar(element(), () => ({ said: () => standing(s), press: (p) => void pressed.push(p), untold: () => untold, tell: () => { untold = false; return standing(s).more; }, picture: () => null, part: () => undefined }), () => {});
+  const line = it.told as any;
+  it.draw(); it.pause(false, true, false, 1000); it.pause(false, true, false, 1000 + PAUSE_MS);
+  expect([line.hidden, line.textContent, it.card.hidden]).toEqual([false, "Harbor is only on this device. Let it save by itself?|Save by itself|Not now", true]);
+  line.children[2].onclick();
+  expect([line.hidden, pressed]).toEqual([true, ["not-now"]]);
+  // Answered elsewhere, or saved meanwhile.
+  line.hidden = false; s.ask = "later";
+  it.draw();
+  expect(line.hidden).toBe(true);
+});
+it("does not say the line while the card with the same words is up", () => {
+  let untold = true;
+  const s: Standing = { name: "Harbor", account: false, built: true, kept: true };
+  const it = keptBar(element(), () => ({ said: () => standing(s), press: () => {}, untold: () => untold, tell: () => { untold = false; return onlyHere("Harbor"); }, picture: () => null }), () => {});
+  const line = it.told as any, look = (at: number) => it.pause(false, true, false, at);
+  it.draw(); (it.bar as any).onclick();
+  look(1000); look(1000 + PAUSE_MS);
+  expect([it.card.hidden, line.hidden, untold]).toEqual([false, true, true]);
+  // It has its pause once the card is closed.
+  (it.bar as any).onclick();
+  look(9000); look(9000 + PAUSE_MS);
+  expect([it.card.hidden, line.hidden, untold]).toEqual([true, false, false]);
 });

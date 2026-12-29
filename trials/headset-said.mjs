@@ -74,7 +74,9 @@ try {
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await page.goto(`${WORLD}/`, { timeout: 60000 });
   await until(() => ev(() => window.__nswpTest?.state?.ready === true && window.__nswpTest?.crossing?.() === "none"), 60000);
-  await ev(() => window.__nswpTest.controls.onSay(() => void (window.__saidAt = performance.now())));
+  // Every line said, and when: the kit's one-time hint for the menu waits for a line to go and then comes at once, so
+  // "nothing is said" isn't the end of the line asked about.
+  await ev(() => window.__nswpTest.controls.onSay((text) => void (window.__lines ??= []).push({ text, at: performance.now() })));
   await ev(() => window.__nswpTest.hud.setOpen(true, "look"));
   const enter = page.locator("nswp-hud").getByRole("button", { name: /Enter VR/ }).first();
   await until(() => enter.isVisible(), 10000);
@@ -127,11 +129,13 @@ try {
   check("low in view: wholly below the middle", !!up && up.said.y[1] < -0.15, up?.said);
   await page.screenshot({ path: join(SHOTS, "headset-said-1-closed.png") });
   // By the page's own clock, from when the words were said to when they are gone.
-  const gone = await until(() => ev(() => (window.__nswpTest.console.saying ? null : (performance.now() - window.__saidAt) / 1000)), 12000);
+  const gone = await until(() => ev((broken) => (window.__nswpTest.console.saying === broken ? null : (performance.now() - window.__lines.findLast((l) => l.text === broken).at) / 1000), BROKEN), 12000);
   const lasted = gone;
   // The desk's strip keeps it 4.2 s and 0.07 s for each letter past sixty.
   const keeps = 4.2 + 0.07 * Math.max(0, BROKEN.length - 60);
   check("gone after as long as the desk's strip keeps it", !!gone && lasted > keeps - 1.5 && lasted < keeps + 2, { lasted, keeps });
+  const lines = await ev(() => window.__lines.map((l) => [+(l.at / 1000).toFixed(2), l.text.slice(0, 60)]));
+  console.log(`lasted ${gone ? lasted.toFixed(2) : "over 12"} s of ${keeps.toFixed(2)}; every line said so far, in seconds since the page began: ${JSON.stringify(lines)}`);
   await ev(() => window.__nswpTest.breakWorldUpdate(false));
 
   // ---- The menu open: a row of the People tab pressed with the trigger says its words, under the menu.

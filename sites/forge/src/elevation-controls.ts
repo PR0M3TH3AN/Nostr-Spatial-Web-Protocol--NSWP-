@@ -1,5 +1,5 @@
 import type { Controls, UiAction, UiItemView } from "nswp-sdk/ui";
-import { sliderStep, stepped } from "./slider-steps.js";
+import { showing, sliderRow, sliderStep, sliderText } from "./slider-steps.js";
 import { curveValue, identityCurve, type ElevationCurve } from "./voxel/elevation-curve.js";
 
 type Options = {
@@ -77,6 +77,7 @@ export function elevationControls(add:(a:UiAction)=>void,options:Options) {
     show:(v:number)=>string,apply:(v:number)=>void,step=1){
     const row=id(name);
     sliderStep.set(row,step);
+    sliderText.set(row,v=>show(v+limits()[0]));
     add({id:row,label,hidden,kind:"slider",slider:{
       value:()=>value()-limits()[0],max:()=>limits()[1]-limits()[0],text:()=>show(value()),
     },act(input){
@@ -230,21 +231,19 @@ export function elevationRow(main:HTMLElement,row:UiItemView,c:Controls,worldEdi
     control.type="range";control.min="0";control.max=String(slider.max());
     control.value=control.defaultValue=String(slider.value());
     control.disabled=slider.max()===0;
-    control.style.cssText="cursor:ew-resize;padding:0;accent-color:#6ae5cc;width:100%;height:24px";
-    const read=()=>{
-      const value=slider.text?.()??control.value;
-      label.textContent=row.label+" · "+value;
-      control.setAttribute("aria-valuetext",value);
-    };
-    read();
+    control.style.cssText="cursor:ew-resize;padding:0;accent-color:#6ae5cc;height:24px";
+    label.textContent=row.label;
+    const box=sliderRow({label,range:control,name:row.label,show:showing(row.id,slider),step:sliderStep.get(row.id)});
     control.oninput=()=>{
-      drags.set(main,()=>{read();sync()});
+      drags.set(main,()=>{
+        // The curve may allow less than was asked: a point stays between its neighbours.
+        control.value=String(slider.value());
+        box.draw();sync();
+      });
       c.run(row.id,control.value);
     };
     control.onblur=control.onchange=control.onpointerup=control.onpointercancel=finish;
-    const track=stepped(control,row.label,sliderStep.get(row.id));
-    if(control.disabled)for(const step of track.querySelectorAll("button"))step.disabled=true;
-    main.append(label,track);
+    main.append(box.el);
     return true;
   }
   if(!isElevationGraph(row.id)||!row.picture)return false;

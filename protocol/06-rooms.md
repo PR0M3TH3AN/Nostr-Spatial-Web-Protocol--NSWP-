@@ -23,10 +23,11 @@ instead, and it travels with them.
   Under a client, its first word is waited for first (up to 1.5 seconds),
   since it says how they are seen and whether they arrive unseen.
 - **While a join is on its way** (an arrival's, which can take a few seconds,
-  or Join pressed), the room's keys stand on the bar already: Join says
-  "Joining…", and it, Mic and Chat are faint and do nothing when pressed
-  until the room is joined. The bar keeps its size, so nothing on it moves
-  under a press.
+  Join pressed, or the page taking them from one room to another), the room's
+  keys stand on the bar already: Join says "Joining…", and it, Mic and Chat
+  are faint, and a press on them only says that the room is still being
+  joined. Every key keeps its place and its number until the room is joined
+  or the join has failed.
 - **"Arrive unseen"** is the visitor's setting (`unseen`,
   [NSWP-11](11-the-visitors-console.md)). On, they arrive out of the room,
   and Join is where it always is. Their own client says it both ways in its
@@ -330,7 +331,11 @@ world").
 - **Nobody outruns a run.** However a visitor moves (keys, a mouse, a
   finger on a phone, a headset's sticks or its steps), they cover ground no
   faster than someone running. The reference kit walks at 2.4 m a second and
-  runs at 1.75 times that, 4.2 m a second, and nothing is faster:
+  runs at 1.75 times that, 4.2 m a second, and nothing is faster at the
+  kit's own pace. A world may set a faster pace of its own for a flat screen,
+  the same for everyone at one; the reference kit has one such pace, whose
+  sprint is 6.5 m a second. A headset's steps keep the price below in every
+  world:
   - On a flat screen a press on the floor is a walk to that spot, a few
     metres off at most, on a phone as at a desk. It is never a jump, whether
     or not the visitor has asked for less motion.

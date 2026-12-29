@@ -145,7 +145,7 @@ try {
   await page.evaluate(() => { for (const side of ["left", "right"]) { const c = window.__xr.controllers[side]; c.position.y = 0.6; } });
 
   // ---- Open: the flat menu's sheet, every tab the flat menu has, and the bar under it.
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await until(async () => (await said()).open, 8000);
   await page.waitForTimeout(700);
   const flatTabs = await page.evaluate(() => window.__nswpTest.controls.view().sections.map((s) => s.label));
@@ -323,7 +323,7 @@ try {
   await trigger("right");
   check("Close, pressed, puts it away", (await said()).open === false, await said());
   // ---- A row that takes a file: out of VR for a moment, the browser's chooser, and back.
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   await until(async () => (await said()).open, 8000);
   await page.waitForTimeout(500);
   const kinds2 = await tabAt("Kinds");

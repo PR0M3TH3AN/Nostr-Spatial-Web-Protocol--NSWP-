@@ -1,6 +1,6 @@
 // What a speed test ran in: the browser, the headset, the kit and the day, in BitPulse's names and order. The kit is
 // getting one reader of this for every app (0.173.1), which takes this one's place. Only what the browser says of
-// itself or the person answers: a value nobody gave is null, never a guess.
+// itself or the person answers: a value nobody gave is null. The one thing assumed is the headset, and it says so.
 import { KIT_VERSION, whichBitBrowser } from "@nswp/core";
 import { loadFigures, type Load } from "./headset-load.js";
 
@@ -16,7 +16,7 @@ export type Ran = {
   /** BitBrowser's own build, by its day and tag. */
   browserBuild: string | null;
   device: Quest | "desktop" | "unspecified";
-  /** Who said which device. */
+  /** Who said which device. Null with a Quest: nobody did, and it is taken for the one most people have (assumed). */
   deviceFrom: "browser" | "person" | null;
   /** The headset's software version. No browser gives a page this yet: "Android 10" is what every Chromium says. */
   os: string | null;
@@ -71,7 +71,10 @@ export function namedQuest(agent = here().agent): Quest | null {
   return model ? (("quest_" + model.toLowerCase()) as Quest) : null;
 }
 
-export function whatRan(o: { emulated: boolean; person: Quest | null; now?: Date }, page = here()): Ran {
+/** What a headset in BitBrowser is taken for, where neither the browser nor the person says. */
+export const assumed: Quest = "quest_3s";
+/** `headset`: it ran in a real headset's session. */
+export function whatRan(o: { emulated: boolean; person: Quest | null; headset?: boolean; now?: Date }, page = here()): Ran {
   const { agent } = page, named = namedQuest(agent), what = o.emulated ? behind(page) : browserOf(page);
   const build = what.browser === "bitbrowser" ? /\bBitBrowser\/[\d.]+-(20\d\d-\d\d-\d\d(?:[a-z]{1,2}|-[a-z]{1,12})?)(?![\w-])/.exec(agent)?.[1] ?? null : null;
   // A made-up headset is the computer it is made up on. The Quest's own browser runs on headsets only.
@@ -80,6 +83,8 @@ export function whatRan(o: { emulated: boolean; person: Quest | null; now?: Date
     : o.person ? ([o.person, o.person === named ? "browser" : "person"] as const)
     : named ? ([named, "browser"] as const)
     : computer ? (["desktop", "browser"] as const)
+    // A computer's BitBrowser has no such session, and a headset on Windows is no Quest by itself.
+    : o.headset && what.browser === "bitbrowser" && !/\b(Windows NT|Macintosh|CrOS)\b/.test(agent) ? ([assumed, null] as const)
     : (["unspecified", null] as const);
   return { ...what, browserBuild: build, device, deviceFrom, os: null, kit: KIT_VERSION, day: (o.now ?? new Date()).toISOString().slice(0, 10) };
 }
@@ -89,7 +94,7 @@ export function ranLine(r: Ran) {
   return [
     browsers[r.browser] + (r.browserVersion ? " " + r.browserVersion : "") + (r.browserBuild ? " (" + r.browserBuild + ")" : ""),
     r.engineVersion === null ? "" : "engine " + r.engineVersion,
-    r.device === "unspecified" ? "headset not named" : r.device === "desktop" ? "a computer" : quests[r.device] + (r.deviceFrom === "person" ? ", as you said" : ", as the browser says"),
+    r.device === "unspecified" ? "headset not named" : r.device === "desktop" ? "a computer" : quests[r.device] + (r.deviceFrom === "person" ? ", as you said" : r.deviceFrom === null ? ", assumed" : ", as the browser says"),
     r.os ? "headset software " + r.os : "",
     r.kit ? "kit " + r.kit : "",
     r.day,

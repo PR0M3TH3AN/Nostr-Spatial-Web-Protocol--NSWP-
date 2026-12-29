@@ -6,6 +6,92 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 - **BitBrowser on a computer is read as a computer** (core `whichBitBrowser`). In a headset its text always says Wolvic too. Without that a page starts as at a
   desk, with a mouse, and the fault log and the Forge's tests name a computer. No such version is out yet, and nothing changes in a headset.
+- **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
+  and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
+  of plants go in for everyone, and whoever has to reload first is named.
+- **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
+  at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
+  to nothing, and the line says what to press first.
+- **Forge: a level with characters in it opens.** This release reads and keeps them; placing them follows in a later one.
+- **Forge, building together: Delete takes what was chosen,** also after a friend has put down or taken away something else, and two effects placed at
+  the same moment both stay.
+- **Forge: putting something down leaves the view where it was.**
+
+## 0.187.0
+
+- **The kit's plugin, cut for kit 0.187.0** (`plugins/bitportal-kit/`, version 0.187.0): changed since kit 0.186.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **A place keeps its menu where the page before it didn't load** (`packages/sdk/src/ui/port-below.ts`, `client-frame.ts`, `menu-above.ts`, NSWP-02 "The client has the menu"). Where a page in a client's
+  frame loaded without a word and the next one came up, as after "Try again", the client could take the second page's load for another page and stand there with no menu for it. It now asks who is in
+  the frame after such a load (`{ nswp: "here", ask: true }`), and a world on the kit answers and describes itself again. Nothing to do for a world; both the client and the world need this kit.
+  **For whoever builds a client:** that answer carries `again: true`. It must not be taken for an arrival or a reload: what the client remembers of the visit, such as the microphone being on, stays as it was.
+- **With bare hands, too, the headset's menu is on the arm** (`packages/sdk/src/console.ts`, `arm-up.ts` `armGripFromWrist`). Until now only a controller counted: with bare hands the arch and the menu floated in front. The forearm now comes from the hand's wrist joint. Hands at rest, which the headset doesn't see, count as there: nothing floats meanwhile, and a menu a page opens waits at the wrist. A menu open in front of the eyes stays there while a bare hand points; a palm turned up takes it. The place from the joint is worked out from the kit's own hands, and not yet set on a headset. `trials/stays-on-the-arm.mjs`, part G. Nothing to do for a world.
+- **Our worlds: being put somewhere else in one go takes nobody through a door** (`sites/shared/world.ts`). A recentered headset, going into VR or leaving it moves a visitor in one step, and a doorway in between counted as walked through.
+- **Our worlds: the picture fits the window again after VR** (`sites/shared/world.ts`), and after a page that was hidden while its window changed size.
+- **The headset's menu has its words from its first frame** (`packages/sdk/src/console.ts`). Opened as a visitor goes into VR, as the Forge's is, it stood before them as a blank white card for up to 0.3 seconds.
+- **A livelier way of moving at a desk, for a world that asks for it** (`packages/sdk/src/brisk.ts`, docs/controls-kit.md "A brisk world"). `feel: () => "brisk"`
+  walks and sprints quicker, jumps higher, crouches lower, climbs onto things by crouching in the air, walks slowly with Alt and looks closer with the right
+  mouse button or Z. Every number is in one table, `BRISK`. A world with floors of its own gives them with `ground`, and one with deep water says `swims` while it moves
+  them up and down in it. Nothing to do for a world: one that doesn't
+  ask, a phone and a headset move as before.
+- **Nobody outruns a run, said more exactly** (NSWP-06). The kit's own pace stays 4.2 m a second at most. A world may set a faster one of its own for a flat
+  screen, as a brisk world does (6.5). A headset's step keeps its price.
+- **Somebody crouched no longer sinks into the floor for others** (`createPresence({ floor })`). A world that says how high its floor is sees their feet stay on
+  it. The kit's world page does. No new word in the room.
+- **Forge: inside a room, only what its openings show of the world outside is drawn** (`sites/forge/src/room-view.ts`). In every room with a roof and straight walls, the land, the plants, the water and the
+  sky are left out of the picture where no door, window, passage or cut shows them from where the visitor stands, and looks through several rooms in a row are followed. The picture stays the same for both
+  eyes. Openings count with room to spare on every side, a sliding door counts as open, and a wall changed by hand, by a friend or by an agent counts with the next picture. Shadows, light and reflections
+  still have the whole world. Whoever stands outside, right at a wall, in a doorway, at the table or in the overview gets all of it, as do rooms with traced walls or without a roof. With `outside=all` in the
+  address everything is drawn as before. `trials/forge-room-view.mjs` walks
+  through every such room of a world and holds the picture with and without this against each other.
+- **In a headset the menu stays with the arm** (`packages/sdk/src/console.ts`, `ON_THE_WRIST` in `arm-up.ts`). What a page opens while no wrist is up no longer
+  stands in the air: it waits at the wrist with the line "It's on your wrist.", and is there on its tab as a wrist comes up. That line comes before what is
+  being said, such as the note from arriving, which is back afterwards for the time it had left (`said-line.ts`). With a wrist up the menu is on that arm at
+  once. While a trigger is held on the menu, the menu stands still, a second at the most. An arm the
+  headset loses for a moment keeps its menu where it was; after half a second it is put away, as with an arm that goes down. Without any hand or controller nothing changes. Nothing to do for a
+  world; one that wants the menu in front of the eyes says `console.setOpen(true, "here")`.
+- **Forge: a wall asks its tables of numbers once a corner, not once a pixel** (`sites/forge/src/pixel-work.ts`, `coating-shader.ts`, `place-light.ts`). What a wall's finish is made of and which
+  lamp lights its room are the same all over a piece of wall. They are read at its corners now and handed on, and a drawn tile's four points come in one read. A pixel of a wall reads these tables one
+  or two times where it was seven to seventeen. Phones that can't hand on that many numbers read them as before. "What this room costs" ends its list with which of the two this device does. `trials/forge-pixel-work.mjs` holds the picture with and without each saving against each other.
+- **Forge: a wall's program leaves out what its place has no use for** (`sites/forge/src/light-programs.ts`, `coating-shader.ts`, `shade.ts`): reflections, a finish's own pictures, planning lines, and the
+  dearer kind of close-up detail where the cheaper one is chosen. A lit wall then uses 14 pictures of the 16 a headset allows. Switched on later, the other program is made beside the page and the old one
+  draws on until it is there; a room takes its reflection picture only then, so it still comes up gently. Planning lines stay once they were drawn. A chip that turns the longer
+  program down keeps the walls it has: the row that asked for it says that it is off, and it isn't tried again on that visit. Before, a room's light that a chip had no space for took the walls with it.
+  A finish whose own picture has holes makes one program instead of two. Where a room's light was finished ahead of time, its walls
+  no longer ask the map of roofs how far inside they are. `trials/forge-wall-parts.mjs` switches each on and off in a headset.
+- **Forge: a wall keeps fewer numbers while its pixel is worked out** (`sites/forge/src/surface-close.ts`, `surface-detail.ts`, `coating-shader.ts`): which way its pattern runs on the screen was worked out
+  for the holes, for the grain and for the finish, and most of it kept until the lamps were done. It is worked out once now, and what a hole does to the lamp is one number before the light is read. A graphics
+  chip draws fewer pixels at a time the more numbers each of them holds on to, so the whole wall gains, not only its close-up detail. The picture is the same to a rounding of the last digit in a few pixels.
+
+## 0.186.0
+
+- **The kit's plugin, cut for kit 0.186.0** (`plugins/bitportal-kit/`, version 0.186.0): changed since kit 0.185.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
+- **VR has its place on the bar from the start** (`packages/sdk/src/vr-place.ts`, `three.ts`). A browser can take a second or more to say whether a headset
+  can be used. Where it said yes on this device last time, and in a headset's own browser, VR stands on the bar meanwhile, dimmed, and says so when pressed, so
+  the buttons after it keep their places and numbers. A computer without a headset is shown no place that then goes. Nothing to do for a world.
+- **A client's menu stays up when the page below only changes its address** (`packages/sdk/src/ui/port-below.ts`, NSWP-02 "The client has the menu"). A page
+  that goes to another address of its own without loading says `here` with `again: true`, and its tabs and buttons stand until it describes others. Nothing to do
+  for a world: the kit says `here` by itself, once for each page. A client's own page that says it by hand adds the word.
+- **What the bar covers is told also where it was gone for less than a drawn frame** (`packages/sdk/src/ui/bar-cover.ts`). A menu taken out of the page's
+  layout and put back at once, and measured just then, could go on covering nothing. Nothing to do.
+- **The bar's buttons stay still while you change rooms** (`packages/sdk/src/room-controls.ts`, `presence.ts`). Every button keeps its place and its number
+  through any join, also one the page itself begins with `presence.join`. Mic and Chat are dimmed until the room is joined and say so when pressed; only where a
+  join fails do they go. New to read: `presence.joining`. Nothing to do for a world.
+- **A menu whose bar isn't laid out yet covers nothing** (`packages/sdk/src/ui/bar-cover.ts`). For a moment after it was mounted, `cover()`, the `cover` event
+  and `--nswp-cover-bottom` gave the view's whole height, so a page that keeps its picture clear of the bar moved it far up and back. The right number is told
+  as soon as the bar has a size, also to a world whose client draws the menu (`covers`), and a world's own page hears it as the client says it. Nothing to do.
+- **Forge: saving by itself, switched off** (`sites/forge/src/stream-saver.ts`, `stream-pace.ts`, `stream-outbox.ts`). Edits go into one record of the account that is
+  written over, and versions into the person's own folder, one file each; at most six sends in ten minutes. `streamed.open` stays false, so
+  no page writes any of it yet. The saved form is the one the release before reads. The question, the words and
+  Undo for two devices are there behind the same switch. Already to be seen: "Kept on this device" for "Safe on this device", "Earlier versions"
+  for "Version history", and a guest hears once more on the next visit that only this browser has the world. Nothing to do for a world.
+- **In a headset, letting go of the trigger presses only what was there when you pulled it** (`packages/sdk/src/menu-aim.ts`, `console.ts`). A menu that
+  came up while a trigger or a pinch was held, another page of it, a list a world put in its place, or a panel that has just come takes nothing from that
+  release. Nor does a question of BitLogin's that came in another's place. The next pull counts at once, and so does one on a row whose words changed meanwhile. A menu just opened takes no ray before its first
+  frame, when it stands in its place. Nothing to do for a world on the kit's page. A page of its own that asks `menus.down` and `menus.up` has it too.
+  A menu or panel of its own with several pages can say which is up (`Aimable.onPage`), and hands over the same object each time.
+
+- **Forge tunnel sculpting.** Fast successive cuts reuse the existing ground while earlier edits finish. Workers reuse brush calculations across stacked blocks and skip unreachable heights when checking shores and plant roots. Interrupted preloads can resume while the brush rests. Preloading stays switched off.
+
 - **The Tour and the Arcade keep daily counts,** so we can see where people stop: whether a visit starts, which stop or how many lanterns it reaches, whether it finishes and in what time, whether it goes on through a door, and in a headset how many pictures came in time. Only totals for a day, from fixed words: never who, where somebody stood, or that two counts belong together. A new visitor finds a small board by the arrival that says so, with **OK**, **Turn off** and **Read it all**, and nothing goes before it was shown. It makes no sound, stands in front of no door, not the Tour's guide and not its first ring, and goes by itself once it has been in view for a while; that is neither a yes nor a no. Whoever was told anywhere on bitblocks.network isn't told again. One switch covers all of bitblocks.network: **Daily counts** in the menu's View tab. With Do Not Track or Global Privacy Control on, nothing is counted unless the visitor turns that switch on. A door is counted when the page really goes (`onLeave` in `sites/shared/world.ts`). No other world counts, and a world made with the kit has nothing to do. Not yet tried on a Quest.
 
 ## 0.185.0
@@ -116,6 +202,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   are kept and shown as with a world changed on two devices, and a press says which one goes on. A guest's edits come along into the account. This Forge
   only reads such edits; nothing writes them yet (`sites/forge/src/stream-open.ts`).
 - **Forge: always clear which world is open, which one is being saved, and where it is.** Beside the map stand the world's picture, its name and one of four lines: Only on this device, New changes only on this device, Saving to your account, In your account, each with its own sign. A bar shows how far a save is instead of a count, and a different world that is still being saved has a line and a bar of its own. My Worlds says the same at every world and marks the one that is open; opening and deleting name the world, and Undo stands there right after deleting.
+- **Forge: it reads worlds whose newest version is in the person's own folder** (`sites/forge/src/stream-own.ts`), through the kit's `worldSigner().own`.
+  Such a version opens with the edits of this device and of the account on top, two that came apart are the known choice between two sides, and no save goes
+  over one that has more. Without the person's yes for the folder nothing is asked and nothing changes. The Forge doesn't ask for that yes yet, and nothing
+  writes such versions: this release only has to be out before one does. It also reads worlds that are held to their packed size
+  (number 26 at the beginning of a private save). The form is in `sites/forge/storage.md`. Tried with a made-up folder, not with BitLogin's.
 - **Forge: finished and still shut: each change goes to this device as an edit, in one write with the drawing.** Strokes, walls, plants, Undo, Redo and
   what an agent builds, each under its own author. The first save of a changed world makes its names. Nothing of it is written yet
   (`sites/forge/src/stream-writer.ts`, `streamed.open`).
