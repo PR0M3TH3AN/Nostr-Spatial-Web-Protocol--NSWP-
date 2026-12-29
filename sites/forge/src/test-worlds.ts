@@ -14,6 +14,8 @@ import { readList } from "./stream-pack.js";
 /** Their files, the oldest first: with only some of them taken away the newest is still there, and says whose the rest is. */
 export type TestWorld = { world: string; files: string[] };
 type Folder = Pick<OwnFiles, "allowed" | "list" | "get" | "remove">;
+/** The large stores a test makes: the Forge's own, and the one for things people carry. Asked for by name where a browser doesn't list them. */
+const LARGE = ["forge-device", "nswp-items"];
 const silent = () => Error("Your files can't be read just now. Try again in a moment.");
 
 /** Not to be read, also while it isn't said yet whether they allowed it: it throws, so that nobody takes that for none. */
@@ -42,5 +44,7 @@ export async function deleteTestWorlds(own: Folder, all: TestWorld[]) {
   }
   for (const key of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? "")) if (key.startsWith(OWN)) localStorage.removeItem(key);
   // Held open by a tab that is still in the test, it goes when that one is closed.
-  await new Promise<void>((done) => { const gone = indexedDB.deleteDatabase(OWN + "forge-device"); gone.onsuccess = gone.onerror = gone.onblocked = () => done(); });
+  const stores = await indexedDB.databases?.().catch(() => []) ?? [];
+  for (const name of new Set([...LARGE.map((n) => OWN + n), ...stores.flatMap((d) => (d.name?.startsWith(OWN) ? [d.name] : []))]))
+    await new Promise<void>((done) => { const gone = indexedDB.deleteDatabase(name); gone.onsuccess = gone.onerror = gone.onblocked = () => done(); });
 }

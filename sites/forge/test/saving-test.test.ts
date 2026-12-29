@@ -251,6 +251,8 @@ test("once the test has ended, its worlds can be deleted from the row: theirs al
   page = await visit();
   expect(await page.until(() => page.label("fg-saving") === row)).toBe(true);
   const before = own();
+  // What people carry has a large store of its own, also in the test.
+  apart.set(TEST + "nswp-items", largeStore());
   // Just after a reload nobody has said yet whether the folder may be read: it goes on looking.
   folder.yes = false;
   await page.press("fg-saving");
@@ -275,6 +277,7 @@ test("once the test has ended, its worlds can be deleted from the row: theirs al
   expect(page.line()).toMatch(/^The test worlds are deleted/);
   expect([[...folder.worlds.keys()], page.label("fg-saving-left"), own() === before]).toEqual([[theirs], "", true]);
   expect([...small.raw.keys()].filter((k) => String(k).startsWith(TEST))).toEqual([]);
+  expect([...apart.keys()]).toEqual([]);
 }, 90_000);
 
 test("another account is signed in before the page is built: it gets the Forge as it is for everybody", async () => {
