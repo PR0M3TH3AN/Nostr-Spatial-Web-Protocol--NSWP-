@@ -50,19 +50,44 @@ it("shows a leaf at the maker's own size where they chose one", () => {
   // Another number of leaves may be on the picture, so compare what the picture stands for.
   expect(share(ask(200))).toBeGreaterThan(share(ask(100)) * 1.3);
 }, 60000);
+/** The stems on one quad, `a` twigs wide and `b` long: points of its plan, and which of them are reached from the foot along the stems. */
+function stems(a: number, b: number) {
+  const code = (n: number) => Math.round(n * 32), u = 2 * (1 + 1 + 4 * code(a)), v = -(.001 + 2 * code(b)), low = unpackLeaf(u, v), high = unpackLeaf(u + 1, v - 1);
+  const fine = 48, w = Math.ceil((high.x - low.x) * fine), h = Math.ceil(high.y * fine), wood = new Uint8Array(w * h), leaves = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const hit = leafAt(low.x + (x + .5) / fine, (y + .5) / fine, low);
+    if (!hit) continue;
+    leaves[x + y * w] = 1;
+    // Field 1 begins at .5. A twig's own stem runs up its middle.
+    if (hit === "stem" || Math.abs((hit[0] - .5) * 2 - .5) < .06) wood[x + y * w] = 1;
+  }
+  const next: number[] = [];
+  for (let x = 0; x < w; x++) for (let y = 0; y < fine * .35; y++) if (wood[x + y * w] && Math.abs(x - w / 2) < fine * .3) { wood[x + y * w] = 2; next.push(x + y * w); }
+  while (next.length) { const at = next.pop()!; for (const dx of [-2, -1, 0, 1, 2]) for (const dy of [-2, -1, 0, 1, 2]) { const x = at % w + dx, q = at + dx + dy * w; if (x >= 0 && x < w && wood[q] === 1) { wood[q] = 2; next.push(q); } } }
+  const count = (list: Uint8Array, n: number) => list.reduce((sum, k) => sum + Number(k === n), 0);
+  return { loose: count(wood, 1) / (count(wood, 1) + count(wood, 2)), full: count(leaves, 1) / (w * h) };
+}
+it("every twig on a quad grows from its foot: none hovers beside the branch", () => {
+  for (const [a, b] of [[1, 1], [1.2, 3], [1.3, 1.3], [1.6, 2], [1.9, 2.7], [2.2, 2], [2.6, 5.6], [3.4, 3.6], [4.1, 5.5], [5.2, 9]]) {
+    const { loose, full } = stems(a, b);
+    expect(loose, `${a} x ${b} loose`).toBeLessThan(.02);
+    // And there are enough of them: a crown stays a crown.
+    expect(full, `${a} x ${b} full`).toBeGreaterThan(.45);
+  }
+});
 it("never cuts a twig across its leaves, and unpacks a quad for other programs", () => {
   for (const k of [1, 1.2, 1.49, 1.5, 1.9, 2.3, 7.4]) {
-    const code = Math.round(k * 32), end = unpackLeaf(2 * (1 + 2 + 4 * code) + 1, -(.001 + 2 * code + 1)), begin = unpackLeaf(2 * (1 + 2 + 4 * code), -(.001 + 2 * code));
+    // One shoot, twig after twig.
+    const code = Math.round(k * 32), end = unpackLeaf(2 * (1 + 2 + 4 * 32) + 1, -(.001 + 2 * code + 1)), begin = unpackLeaf(2 * (1 + 2 + 4 * 32), -(.001 + 2 * code));
     expect(end.field).toBe(2);
     expect(end.y % 1 < .21 || end.y % 1 > .99, String(k)).toBe(true);
     expect(k / end.y).toBeGreaterThan(.72); expect(k / end.y).toBeLessThan(1.28);
-    // What is over is shared by both sides.
-    expect((begin.x + end.x) % 1).toBeCloseTo(0, 3);
+    // Its stem is in the quad's middle.
+    expect(begin.x + end.x).toBeCloseTo(0, 3);
   }
   const uv = Float32Array.from([2 * (1 + 3 + 4 * 80) + .25, -(.001 + 2 * 70 + .5)]);
   plainLeaves(uv);
   expect(uv[0]).toBeCloseTo(.625, 3); expect(uv[1]).toBeCloseTo(-.751, 3);
-  expect(leafAt(1.25, 0.5, 1)[0]).toBeCloseTo(.875, 3);
 });
 it("keeps the twig's size in a design the build made ready", () => {
   const grown = growPlant({ key: "", kind: "treeA", form: { model: 0 }, stand: { limit: 4700 } });

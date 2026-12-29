@@ -109,6 +109,8 @@ A tree's leaves are flat pieces that show a twig. `leaf-size.ts` writes into eac
 the plant was placed in. So one shape serves every size and no leaf grows with its tree. Anything else that reads these coordinates has to unpack them (`unpackLeaf`), as the far picture does. An exported file gets one twig
 per piece (`plainLeaves`), because other programs don't know the packing, so its leaves are not true to size on a tall tree.
 
+A piece wide enough isn't covered in rows like wallpaper: all but the middle row would hover beside the branch, and the piece's straight edge would show. The shader lays the twigs out as a shoot, with a dark stem from the foot, a twig at its tip and twigs off to both sides, still one picture lookup for each point. A narrow piece is one shoot, twig after twig; a very long one (a willow's) hangs in strands. `leafAt` in the same file does the same for the far pictures and the tests: "every twig on a quad grows from its foot".
+
 Thinning straightens a limb, so what grew on its curve would hover beside it. `tree-wood.ts` puts every branch and every twig back on what carries it, near and at middle distance. The middle shape (`middleTree`) saves on
 the trunk and keeps the limbs and a banyan's hanging roots, with fewer sides; a twig nothing reaches is left out there. `crown-light.ts` gives a crown its lit side and its dark side.
 

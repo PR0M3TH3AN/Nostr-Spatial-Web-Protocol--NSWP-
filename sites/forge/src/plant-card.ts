@@ -1,6 +1,6 @@
 // A far plant is a picture of the near one, so it can never look like a different plant. The pictures are taken from
 // eight sides at three heights and drawn on one upright card. No graphics card is needed to take them.
-import { leafAt, unpackLeaf } from "./leaf-size.js";
+import { leafAt, stemTone, unpackLeaf } from "./leaf-size.js";
 export const sides = 8;
 /** Degrees above level: standing on the ground, on a hill, over the editor's table, and straight down on it. */
 export const heights = [6, 36, 68, 90] as const;
@@ -87,11 +87,14 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
             if (d <= depth[at]) continue;
             let light = shade * gain;
             if (leaf && uv) {
-              let tu,tv;
+              let tu,tv,bark=wood;
               if(leaf.treeAtlas&&!wood){
                 // The repeated twigs of leaf-size.ts, unpacked at the corners as the graphics chip does.
                 const l=corners[0],m=corners[1],o=corners[2];
-                [tu,tv]=leafAt(a*l.x+b*m.x+c*o.x,a*l.y+b*m.y+c*o.y,l.field);
+                const hit=leafAt(a*l.x+b*m.x+c*o.x,a*l.y+b*m.y+c*o.y,l);
+                if(!hit)continue;
+                bark=hit==="stem";
+                [tu,tv]=bark?[8*(a*l.x+b*m.x+c*o.x),a*l.y+b*m.y+c*o.y]:hit as [number,number];
               }else{
                 tu=a*uv[i*2]+b*uv[j*2]+c*uv[k*2];
                 tv=a*uv[i*2+1]+b*uv[j*2+1]+c*uv[k*2+1];
@@ -99,7 +102,7 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
               if(leaf.treeAtlas){
                 // Interpolate before repeating bark in both directions.
                 // Leaves stay in the second half even at a zero coordinate.
-                if(wood){tu-=Math.floor(tu);tv=(tv-Math.floor(tv))*.5;}
+                if(bark){tu-=Math.floor(tu);tv=(tv-Math.floor(tv))*.5;}
                 else tv=.5+.5*tv;
               }else tv=along(tv);
               const s = Math.min(leaf.width - 1, Math.max(0, Math.floor(tu*leaf.width)));
@@ -107,6 +110,7 @@ export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Le
               const q = (s + r * leaf.width) * 4;
               if (leaf.data[q + 3] < cut) continue;
               for (let n = 0; n < 3; n++) tint[n] = leaf.treeAtlas ? linear[leaf.data[q+n]] : leaf.data[q+n]/255;
+              if (bark && !wood) light *= stemTone;
             }
             depth[at] = d;
             for (let n = 0; n < 3; n++) rgb[at * 3 + n] = light * tint[n] * (a * color[i * 3 + n] + b * color[j * 3 + n] + c * color[k * 3 + n]);

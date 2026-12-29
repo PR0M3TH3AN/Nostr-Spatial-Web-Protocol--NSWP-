@@ -57,20 +57,50 @@ export function trueLeaves(mesh: Mesh, from: number, { twig, fields }: Twigs) {
  * Whole twigs, and up to a fifth more: the foot of a twig's picture and its two sides are bare, so no leaf is cut, and none is ever more than a
  * quarter too large or too small. Where the quad is smaller than a twig, a part of one: a sapling has fewer leaves, not smaller ones.
  */
-const repeats = (k: number, scale: number) => { const n = k / steps * scale, whole = Math.floor(n + .5); return n < 1 ? Math.max(.2, n) : Math.max(whole, Math.min(n, whole + .2)); };
-/** One corner, as the shader unpacks it: where it is on the repeated picture, and in which field. */
-export function unpackLeaf(u: number, v: number, scale = 1): { x: number; y: number; field: number } {
-  if (u < 2) return { x: u, y: -.001 - v, field: -1 };
-  const a = Math.floor(u / 2), b = Math.floor((-.001 - v) / 2 + 1e-5), code = a - 1;
-  const across = repeats(Math.floor(code / 4), scale);
-  // The part of a twig comes from its middle, where the stem is, and what is over goes to both sides.
-  return { x: (u - 2 * a) * across + (across < 1 ? .5 - across / 2 : 1 - (across % 1) / 2), y: Math.max(0, -.001 - v - 2 * b) * repeats(b, scale), field: code % 4 };
+const repeats = (n: number) => { const whole = Math.floor(n + .5); return n < 1 ? Math.max(.2, n) : Math.max(whole, Math.min(n, whole + .2)); };
+/** How light the stem of a shoot is beside the bark. */
+export const stemTone = .4;
+/**
+ * How the twigs lie on a quad. Side by side in rows, as a wallpaper, only the middle row would grow from the branch: the others hover, and the quad's
+ * straight edge shows. So a quad wide enough is a shoot as it grows: a stem from the foot, a twig at its tip and twigs off to both sides, one behind the
+ * other where there is room for two. No point is looked up twice, and every twig sits on the stem. A narrow quad is one shoot, twig after twig,
+ * and a very long one (a willow's) hangs in strands.
+ */
+const strands = (a: number, b: number) => a < 1.25 || b < 1 || b > 2.5 * a;
+export type Shoot = { /** From the middle, in widths of a twig. */ x: number; /** From the foot, in lengths of one. */ y: number; field: number; /** How many quarters wide, or how many strands. */ a: number; /** How many quarters long; 0 for strands. */ b: number };
+/** One corner, as the shader unpacks it: where it is on the quad, in which field, and how large the quad is. */
+export function unpackLeaf(u: number, v: number, scale = 1): Shoot {
+  if (u < 2) return { x: u, y: -.001 - v, field: -1, a: 0, b: 0 };
+  const cu = Math.floor(u / 2), cv = Math.floor((-.001 - v) / 2 + 1e-5), code = cu - 1;
+  const a = Math.min(60, Math.floor(code / 4) * scale / steps), b = Math.min(60, cv * scale / steps), plain = strands(a, b);
+  return {
+    x: (u - 2 * cu - .5) * Math.max(.2, a), y: Math.max(0, -.001 - v - 2 * cv) * (plain ? repeats(b) : b), field: code % 4,
+    a: plain ? Math.max(1, Math.min(31, Math.floor(a + .5))) : Math.floor(Math.min(a, 7.75) * 4), b: plain ? 0 : Math.floor(Math.min(b, 15.75) * 4),
+  };
 }
-/** From there to a point of the leaf picture, 0 to 1. Every second twig is turned over, so that a row of them doesn't show. */
-export function leafAt(x: number, y: number, field: number): [number, number] {
+/** From there to a point of the leaf picture, 0 to 1. "stem": wood. Nothing: no leaf here. Every second twig is turned over, so that a row of them doesn't show. */
+export function leafAt(x: number, y: number, { field, a, b }: Pick<Shoot, "field" | "a" | "b">): [number, number] | "stem" | undefined {
   if (field < 0) return [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))];
-  const i = Math.floor(x), j = Math.floor(y), s = (i + j) % 2 ? 1 - (x - i) : x - i;
-  return [(field % 2 + Math.max(.006, Math.min(.994, s))) / 2, (Math.floor(field / 2) + Math.max(.006, Math.min(.994, y - j))) / 2];
+  let s: number, t: number, odd: number;
+  if (!b) {
+    const col = Math.floor(x + a / 2), row = Math.floor(y);
+    if (col < 0 || col >= a) return;
+    s = x + a / 2 - col; t = y - row; odd = col + row;
+  } else {
+    const half = sprayWidth * a / 4, n = Math.max(1, Math.floor(half / .76 + .1)), g = Math.max(.8, Math.min(1.2, half / (.8 * n), b / 4 / 1.43));
+    const sine = Math.min(.8, half / g / n), cosine = Math.sqrt(1 - sine * sine), gap = 2 * sprayWidth / sine, top = b / 4 / g - 1;
+    const px = x * 2 * sprayWidth / g, py = y / g, off = px < 0 && top > 1 ? .3 : 0, out = Math.abs(px);
+    if (out < .012 && py < top + .1) return "stem";
+    const down = (top - py + out * cosine / sine) / gap - off;
+    if (down < 0) { s = px / (2 * sprayWidth) + .5; t = py - top; odd = 0; if (s < 0 || s > 1 || t < 0 || t > 1) return; }
+    else {
+      const k = Math.floor(down), foot = top - (k + .5 + off) * gap, along = out * sine + (py - foot) * cosine, j = Math.floor(along);
+      if (j < 0 || j >= n || j > k || foot < -.3) return;
+      s = k + .5 - down + .5; t = along - j; odd = k + j + (px < 0 ? 1 : 0);
+    }
+  }
+  if (odd % 2) s = 1 - s;
+  return [(field % 2 + Math.max(.006, Math.min(.994, s))) / 2, (Math.floor(field / 2) + Math.max(.006, Math.min(.994, t))) / 2];
 }
 /** Back to one twig on each quad, for a file of another program. */
 export function plainLeaves(uv: Float32Array) {
@@ -81,37 +111,71 @@ export function plainLeaves(uv: Float32Array) {
   }
 }
 
-/** After `#include <uv_vertex>`. A larger plant shows more twigs, by its own scale. No varying is added: the field goes with u, 64 apart. */
+/**
+ * After `#include <uv_vertex>`. A larger plant shows more twigs, by its own scale. No varying is added: the field and the quad's width go with u, its
+ * length with v, 64 apart.
+ */
 export const leafVertex = `
   if (uv.y < 0. && uv.x >= 2.) {
     float leafCode = floor(uv.x * .5), leafAlong = floor((-.001 - uv.y) * .5 + .00001), leafScale = 1.;
     #ifdef USE_INSTANCING
       leafScale = length(instanceMatrix[1].xyz);
     #endif
-    vec2 leafIn = vec2(uv.x - 2. * leafCode, max(0., -.001 - uv.y - 2. * leafAlong));
-    vec2 leafMany = vec2(floor((leafCode - 1.) * .25), leafAlong) * leafScale / ${steps}.;
-    vec2 leafWhole = floor(leafMany + .5);
-    leafMany = mix(max(leafMany, .2), max(leafWhole, min(leafMany, leafWhole + .2)), step(1., leafMany));
-    vMapUv = vec2(leafIn.x * leafMany.x + (leafMany.x < 1. ? .5 - .5 * leafMany.x : 1. - .5 * fract(leafMany.x)) + 64. * (1. + mod(leafCode - 1., 4.)), -.001 - leafIn.y * leafMany.y);
+    vec2 leafIn = vec2(uv.x - 2. * leafCode - .5, max(0., -.001 - uv.y - 2. * leafAlong));
+    vec2 leafMany = min(vec2(60.), vec2(floor((leafCode - 1.) * .25), leafAlong) * leafScale / ${steps}.), leafSize = floor(min(leafMany, vec2(7.75, 15.75)) * 4.);
+    if (leafMany.x < 1.25 || leafMany.y < 1. || leafMany.y > 2.5 * leafMany.x) {
+      float leafWhole = floor(leafMany.y + .5);
+      leafSize = vec2(clamp(floor(leafMany.x + .5), 1., 31.), 0.);
+      if (leafMany.y >= 1.) leafMany.y = max(leafWhole, min(leafMany.y, leafWhole + .2));
+    }
+    leafMany = max(leafMany, .2);
+    vMapUv = vec2(leafIn.x * leafMany.x + 32. + 64. * (1. + mod(leafCode - 1., 4.) + 4. * leafSize.x), -.001 - leafIn.y * leafMany.y - 64. * leafSize.y);
   }
 `;
-/** In place of the map's own lookup: bark in the lower half of the atlas, leaves in the upper. `oneLeaf`: no twig, so its back is a leaf's back. */
+/**
+ * In place of the map's own lookup: bark in the lower half of the atlas, leaves in the upper. `oneLeaf`: no twig, so its back is a leaf's back.
+ * The same steps as `leafAt`; a point without a leaf goes by its alpha.
+ */
 export const leafFragment = `
-  bool blade = vMapUv.y < 0., oneLeaf = blade && vMapUv.x < 32.;
+  bool blade = vMapUv.y < 0., oneLeaf = blade && vMapUv.x < 32., leafStem = false;
   vec2 tile, tileStep = vec2(1., .5);
+  float leafShown = 1.;
   if (blade) {
     tile = vec2(vMapUv.x, -.001 - vMapUv.y);
-    float field = floor(tile.x / 64.) - 1.;
-    if (field >= 0.) {
-      tile.x -= 64. * (field + 1.);
-      vec2 cell = floor(tile);
-      tile -= cell;
-      if (mod(cell.x + cell.y, 2.) > .5) tile.x = 1. - tile.x;
+    float code = floor(tile.x / 64.) - 1.;
+    if (code >= 0.) {
+      float field = mod(code, 4.), odd, wide = floor(code * .25), high = floor(tile.y / 64. + .0001);
+      vec2 at = vec2(tile.x - 64. * (code + 1.) - 32., tile.y - 64. * high);
+      if (high < .5) {
+        at.x += .5 * wide;
+        vec2 cell = floor(at);
+        leafShown = step(0., cell.x) * step(cell.x, wide - .5);
+        tile = at - cell; odd = cell.x + cell.y;
+      } else {
+        float wing = ${sprayWidth} * .25 * wide, n = max(1., floor(wing / .76 + .1)), g = clamp(min(wing / (.8 * n), high * .25 / 1.43), .8, 1.2);
+        float sine = min(.8, wing / g / n), cosine = sqrt(1. - sine * sine), gap = ${2 * sprayWidth} / sine, top = high * .25 / g - 1.;
+        at *= vec2(${2 * sprayWidth}, 1.) / g;
+        float off = at.x < 0. && top > 1. ? .3 : 0., out1 = abs(at.x), down = (top - at.y + out1 * cosine / sine) / gap - off;
+        leafStem = out1 < .012 && at.y < top + .1;
+        if (down < 0.) {
+          tile = vec2(at.x / ${2 * sprayWidth} + .5, at.y - top); odd = 0.;
+          leafShown = step(abs(tile.x - .5), .5) * step(abs(tile.y - .5), .5);
+        } else {
+          float k = floor(down), foot = top - (k + .5 + off) * gap, along = out1 * sine + (at.y - foot) * cosine, j = floor(along);
+          leafShown = step(0., j) * step(j, min(n - .5, k + .5)) * step(-.3, foot);
+          tile = vec2(k + 1. - down, along - j); odd = k + j + (at.x < 0. ? 1. : 0.);
+        }
+      }
+      if (mod(odd, 2.) > .5) tile.x = 1. - tile.x;
       tile = .5 * (vec2(mod(field, 2.), floor(field * .5)) + clamp(tile, .006, .994));
       tileStep = vec2(.5, .25);
+      if (leafStem) { tile = fract(at * vec2(8., 1.)); leafShown = 1.; }
     } else tile = clamp(tile, .002, .998);
   } else tile = fract(vMapUv);
-  tile.y = (blade ? .5 : 0.) + .5 * clamp(tile.y, .002, .998);
+  tile.y = (blade && !leafStem ? .5 : 0.) + .5 * clamp(tile.y, .002, .998);
   // Gradients must be taken before wrapping, or each seam reads the coarsest mip.
   diffuseColor *= textureGrad(map, tile, dFdx(vMapUv) * tileStep, dFdy(vMapUv) * tileStep);
+  // Young wood is dark, a birch's too.
+  if (leafStem) diffuseColor.rgb *= ${stemTone};
+  diffuseColor.a *= leafShown;
 `;
