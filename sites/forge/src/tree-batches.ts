@@ -6,6 +6,7 @@ import { pictureLimit, type Far } from "./plant-cards.js";
 import { isSlot } from "./tree-slots.js";
 import type { Request, Result } from "./tree-worker.js";
 import type { Species } from "./flora.js";
+import { leafMarked } from "./leaf-mark.js";
 import type { Growth } from "./growth.js";
 declare const __treeVersion:string;
 type Entry = {
@@ -17,6 +18,13 @@ type Entry = {
   material: T.MeshLambertMaterial;
   far: { card: Result["card"]; material: ReturnType<typeof cardMaterial> };
 };
+
+/** Whether its leaves, the second half of its picture, are more red than green. */
+export function redLeaves(atlas:Uint8Array){
+  let red=0,green=0;
+  for(let i=atlas.length/2;i<atlas.length;i+=4)if(atlas[i+3]>128){red+=atlas[i];green+=atlas[i+1];}
+  return red>green*.98;
+}
 
 /** One job per distinct design. Keep the worker asleep in older worlds and
  * coalesce slider changes. Only the meshes and maps of live designs survive. */
@@ -176,6 +184,8 @@ export class TreeBatches {
         #include <normal_fragment_begin>
         if(blade && !gl_FrontFacing){normal=-normal;diffuseColor.rgb*=vec3(.84,.90,.68);}
       `);
+      // Bark and leaves are told apart by the mesh, so an autumn crown is one, too.
+      shader.fragmentShader=leafMarked(shader.fragmentShader,"float(blade)");
     };
     const n=Math.sqrt(atlas.length/8);
     material.map=new T.DataTexture(atlas,n,n*2);
@@ -197,7 +207,7 @@ export class TreeBatches {
     const solid=geometry(shape,flex);
     // A hand-painted design key may span thousands of characters. Append
     // the batch suffix once per design rather than once per instance.
-    this.ready.set(key,{midKey:key+"@middle",middle:middle&&geometry(middle,middle.flex),shapeKey:key+"@shape",pictureKey:key+"@picture",solid,material,far:{card,material:cardMaterial(card,this.base)}});
+    this.ready.set(key,{midKey:key+"@middle",middle:middle&&geometry(middle,middle.flex),shapeKey:key+"@shape",pictureKey:key+"@picture",solid,material,far:{card,material:cardMaterial(card,this.base,redLeaves(atlas))}});
     this.arrived.add(key);
   }
 }
