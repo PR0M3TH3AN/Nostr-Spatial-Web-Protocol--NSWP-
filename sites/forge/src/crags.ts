@@ -12,7 +12,7 @@ import type { Mark,StoneType } from "./voxel/studio.js";
 type Bed = (x:number,z:number,ceiling:number)=>number;
 type Stone = {mark:number;id:number;x:number;z:number;scale:number};
 type Cluster = {box:T.Box3; far:boolean};
-type Piece = {stone:Stone;box:T.Box3;solid:boolean;visible:boolean;start:number;end:number;cluster:Cluster;coarse:Uint16Array};
+type Piece = import("./rock-levels.js").Level & {stone:Stone;solid:boolean;visible:boolean;cluster:Cluster;base?:number};
 
 // Use the same positions, wetness and normals at both distances. Sample the
 // shoulder as well as the crown so the facets don't turn into pointed cones.
@@ -40,7 +40,7 @@ const SHINGLE=.3;
 const BODY=.23, STEP=.501;
 const rim=[[0,0],...Array.from({length:8},(_,i)=>[BODY*Math.cos(i*Math.PI/4),BODY*Math.sin(i*Math.PI/4)])];
 // Keep the original batch budget. Spend it mostly on large silhouettes.
-const triangleLimit=9792;
+export const triangleLimit=9792;
 const rockColors:Record<StoneType,number[]>={
   granite:[0x99908a,0x867c78,0x928987,0xaaa39b], slate:[0x495362,0x515866,0x53606c],
   basalt:[0x33373c,0x454143,0x383c41], sandstone:[0xb87852,0xcf966a,0xab7352],
@@ -232,6 +232,9 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
   if(span<100)return;
   // At a mouth the banks stand further apart, and its rocks are small ones in the shallows: the opening stays in sight.
   const open=widening(m);
+  // A river that comes down into other water (`joins` 2, new with that): what stands there holds on to the ground, at its
+  // fall too, or goes down to the foot of it. Falls of every other river keep the ledges they have.
+  const held=m.joins===2;
   const radius=Math.min(3000,m.radius);
   const stops=Math.min(51,Math.max(1,Math.ceil(span/Math.max(510,radius*.67))));
   // Start with prominent drops so a long, calm upstream reach cannot
@@ -295,7 +298,7 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
     const wide=size*scale/100, tall=ledge*scale/100;
     let seated=h;
     if(plan){
-      const radius=wide*.62, shape=foot(wide,state,f.stone);
+      const radius=wide*(held?.85:.62), shape=foot(wide,state,f.stone), half=shape.half*(held?1.3:1);
       const rim=(angle:number,out:number)=>{
         const sample=bed(x+Math.cos(angle)*out,z+Math.sin(angle)*out,h+wide);
         return Number.isFinite(sample) ? Math.min(h,sample) : h;
@@ -305,15 +308,21 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
         const median=[...feet].sort((a,b)=>a-b)[1];
         seated=Math.max(median,h-tall*.48);
         // At a waterfall the ledges are meant to stand out over the drop, and a small stone sits well enough on three points.
-        if(edit || p.slope>.6 || wide<450)break;
+        if(edit || !held && (p.slope>.6 || wide<450))break;
         around.push(yaw+Math.PI/2,yaw-Math.PI/2,yaw+Math.PI);
-        feet.push(rim(around[3],shape.half),rim(around[4],shape.half),rim(around[5],radius));
+        feet.push(rim(around[3],half),rim(around[4],half),rim(around[5],radius));
         // Where the ground beside it was dug lower than its foot reaches, it would hang in the air: it slides down to that
         // side, and where it finds no hold it is gone. A stone that was set by hand stays where it is.
-        const low=Math.min(...feet);
-        if(low>=seated-tall*shape.deep-hangs)break;
-        if(tries===3){seated=NaN;break;}
+        let low=Math.min(...feet);
         const down=around[feet.indexOf(low)];
+        // Down a fall it would stick out of the cliff with nothing under it but its middle. There it goes on down until it
+        // stands on level ground, or in the water at the foot.
+        if(held)low=Math.min(...feet.map((y,i)=>{
+          const out=i===3||i===4?half:radius,at=plan.level(Math.round(x+Math.cos(around[i])*out),Math.round(z+Math.sin(around[i])*out));
+          return at===DRY?y:Math.max(y,at);
+        }));
+        if(low>=seated-(held?tall*.25:tall*shape.deep+hangs))break;
+        if(tries===(held?12:3)){seated=NaN;break;}
         x=Math.round(x+Math.cos(down)*radius);z=Math.round(z+Math.sin(down)*radius);
         h=bed(x,z,h+wide);
         if(!Number.isFinite(h)){seated=NaN;break;}
@@ -321,10 +330,10 @@ function* grow(batch:Batch,m:Mark,mark:number,plan:Landscape|undefined,bed:Bed,p
       if(!Number.isFinite(seated) || Math.max(Math.abs(x),Math.abs(z))>plan.half)continue;
     }
     // Along a joined river no rock stands half inside a larger one, where it looked like a plate stuck to its side.
-    if(!edit && m.joins && p.slope<=.6 && batch.pieces.some(({box:{min,max}})=>max.x-min.x>.002*wide &&
+    if(!edit && m.joins && (held || p.slope<=.6) && batch.pieces.some(({box:{min,max}})=>max.x-min.x>.002*wide &&
       ((x*.001-(min.x+max.x)/2)/(max.x-min.x))**2+((z*.001-(min.z+max.z)/2)/(max.z-min.z))**2<.125))continue;
     // Along a calm river nothing stands on less than its own width. At a waterfall the ledges are to jut out, as ever.
-    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random,plan&&p.slope<=.6?(a,b)=>bed(a,b,h+wide):undefined,f.stone);
+    batch.add({mark,id,x,z,scale},h,seated,level,wide,tall,yaw,random,plan&&(held || p.slope<=.6)?(a,b)=>bed(a,b,h+wide):undefined,f.stone);
   }
 }
 
@@ -350,7 +359,15 @@ export class Crags {
   private b=new T.Vector3();
   private c=new T.Vector3();
   private scratch=new T.Vector3();
-  constructor(private group:T.Group){}
+  chosen?:Crags;
+  get triangles(){return this.specimen ? (this.mesh?.visible?this.mesh.geometry.drawRange.count/3:0) : this.full.length/3;}
+  private order:Piece[]=[];
+  private room=triangleLimit;
+  constructor(private group:T.Group,private specimen?:{
+    finish:()=>T.MeshPhongMaterial;
+    levels:typeof import("./rock-levels.js").levels;
+    moveVertices:typeof import("./rock-levels.js").moveVertices;
+  }){}
   // Resolve contacts with the staged triangle surface while the prior scene is still live.
   *stage(marks:Mark[],plan:Landscape|undefined,bed:Bed){
     const batch=new Batch(plan?108:72);
@@ -409,7 +426,7 @@ export class Crags {
       if(this.mesh)this.mesh.visible=false;
       return;
     }
-    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),slate());
+    const mesh=this.mesh??=new T.Mesh(new T.BufferGeometry(),this.specimen?.finish()??slate());
     if(!mesh.parent){
       this.group.add(mesh);
       // Three supplies the union of the XR eyes before uploading the index.
@@ -434,11 +451,62 @@ export class Crags {
     });
     if(this.eye)this.viewer(this.eye);
   }
+  moveSpecimen(stone:Stone,xyz:Float32Array,ix:number[]){
+    const piece=this.find(-1,stone.id);
+    if(!this.specimen||!this.mesh||piece?.base===undefined)return false;
+    const g=this.mesh.geometry;
+    this.specimen.moveVertices(g,piece.base,xyz,ix);
+    this.last=undefined;
+    piece.stone=stone;
+    piece.box.setFromArray(xyz);
+    this.worldBox.makeEmpty();
+    for(const p of this.pieces)this.worldBox.union(p.box);
+    this.worldBox.getBoundingSphere(g.boundingSphere!);
+    return true;
+  }
+  // Chosen pieces share the outcrop contact and picking code. Keep
+  // terrain positions and stone-local texture coordinates separate.
+  specimens(parts: {stone:Stone; xyz:Float32Array; local:number[]; indices:number[]; middle:number[]; far:number[]; shade:number[]; tint:number; kind:number}[],room=triangleLimit) {
+    const batch=new Batch(parts.length), local:number[]=[];
+    this.room=room;
+    for(const {stone,xyz,local:source,indices,shade,tint,middle,far,kind} of parts) {
+      const base=batch.xyz.length/3,start=batch.indices.length;
+      const color=new T.Color(tint), box=new T.Box3().setFromArray(xyz);
+      for(const v of xyz)batch.xyz.push(v);
+      for(const v of source)local.push(v);
+      for(const w of shade){batch.color.push(w*color.r,w*color.g,w*color.b);batch.wet.push(kind);}
+      for(const i of indices)batch.indices.push(i+base);
+      const cluster={box,far:false};
+      batch.pieces.push({stone,base,box,solid:true,visible:true,start,end:batch.indices.length,cluster,tier:1,
+        middle:Uint16Array.from(middle,i=>i+base),coarse:Uint16Array.from(far,i=>i+base)});
+    }
+    const full=new Uint16Array(batch.indices);
+    let geometry:T.BufferGeometry|undefined;
+    if(full.length){
+      geometry=new T.BufferGeometry();
+      geometry.setAttribute("position",new T.Float32BufferAttribute(batch.xyz,3));
+      geometry.setAttribute("specimenPosition",new T.Float32BufferAttribute(local,3));
+      geometry.setAttribute("color",new T.Float32BufferAttribute(batch.color,3));
+      geometry.setAttribute("rockKind",new T.Float32BufferAttribute(batch.wet,1));
+      geometry.setIndex(new T.BufferAttribute(full.slice(),1).setUsage(T.DynamicDrawUsage));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+    }
+    this.rebuild([],undefined,()=>NaN,{geometry,contacts:[],pieces:batch.pieces,clusters:[],full});
+    if(this.mesh)this.mesh.name="forge-chosen-rocks";
+    if(geometry)this.repack(geometry);
+  }
   // One opaque draw, even for mixed distances. Only repack the index buffer
   // on a visibility change or after the 5 m hysteresis band.
-  viewer(eye:T.Vector3){
+  viewer(eye:T.Vector3,room=this.room){
+    if(this.chosen)this.chosen.viewer(eye,Math.max(0,triangleLimit-this.triangles));
     (this.eye??=new T.Vector3()).copy(eye);
     if(!this.mesh?.visible)return;
+    if(this.specimen){
+      this.room=room;
+      if(this.specimen.levels(this.pieces,eye,room,this.order))this.repack(this.mesh.geometry);
+      return;
+    }
     let changed=false;
     for(let i=0;i<this.clusters.length;i++){
       const cluster=this.clusters[i];
@@ -453,7 +521,10 @@ export class Crags {
     let n=0;
     for(const p of this.pieces){
       if(!p.visible)continue;
-      if(p.cluster.far){
+      if(p.tier===1){
+        index.array.set(p.middle!,n);
+        n+=p.middle!.length;
+      }else if(p.cluster.far||p.tier===2){
         index.array.set(p.coarse,n);
         n+=p.coarse.length;
       }else{
@@ -492,11 +563,12 @@ export class Crags {
     }
     return nearest<Infinity?Math.sqrt(nearest):undefined;
   }
-  support(x:number,z:number,ceiling:number){
-    const top=Number.isFinite(ceiling)?ceiling:32000;
+  support(x:number,z:number,ceiling:number):number{
+    const top=Number.isFinite(ceiling)?ceiling:this.specimen?500000:32000;
     this.vertical.origin.set(x*.001,top*.001,z*.001);
     const d=this.trace(this.vertical,false);
-    return d===undefined?-Infinity:top-d*1000;
+    const h=d===undefined?-Infinity:top-d*1000;
+    return this.chosen?Math.max(h,this.chosen.support(x,z,ceiling)):h;
   }
   // The drawn stone's own top over one point (m), or -Infinity beside it. The full
   // shape at every distance, so what stops a body never changes with the view.
@@ -520,8 +592,8 @@ export class Crags {
     return top;
   }
   /** The highest stone one can stand on over (x, z), no higher than `limit` (m), or -Infinity. */
-  floor(x:number,z:number,limit:number){
-    let floor=-Infinity;
+  floor(x:number,z:number,limit:number):number{
+    let floor=this.chosen?.floor(x,z,limit)??-Infinity;
     if(this.mesh?.visible)for(const p of this.pieces){
       if(!p.solid)continue;
       const top=this.top(p,x,z);
@@ -530,7 +602,8 @@ export class Crags {
     return floor;
   }
   /** Whether a body with its feet at (x, feet, z) is clear of every stone too high to step onto (m). */
-  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null){
+  clear(x:number,feet:number,z:number,height:number,from?:{x:number;z:number}|null):boolean{
+    if(this.chosen&&!this.chosen.clear(x,feet,z,height,from))return false;
     if(!this.mesh?.visible)return true;
     for(const p of this.pieces){
       const {min,max}=p.box;
@@ -544,6 +617,10 @@ export class Crags {
       return false;
     }
     return true;
+  }
+  /** Whether this place is inside a stone, or within `room` metres of it. */
+  holds(at:T.Vector3,room:number):boolean{
+    return !!this.mesh?.visible&&this.pieces.some(p=>p.solid&&p.box.distanceToPoint(at)<=room&&this.top(p,at.x,at.z)>at.y-room);
   }
   find(mark:number,id:number){
     return this.pieces.find(p=>p.stone.mark===mark&&p.stone.id===id);

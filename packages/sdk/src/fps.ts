@@ -26,6 +26,7 @@ import { VISITOR_DEFAULTS } from "@nswp/core";
 import type * as THREE from "three";
 import { aimScale, lookScale } from "./desk.js";
 import { plainPress } from "./means.js";
+import { briskPress, type Brisk } from "./brisk.js";
 import { startingForm } from "./form.js";
 import { headsetBrowser } from "./headset-browser.js";
 import { clientPanelOpen, onClientSignIn } from "./client-frame.js";
@@ -108,6 +109,13 @@ export const DESK_WORDS = {
   nowIntense: "Intense: the mouse looks round. W, A, S, D walk, Shift runs, Space jumps, F uses what is in front of you, and Escape brings up this menu.",
   nowCasual: "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift runs and Space jumps.",
 } as const;
+/** The same two, in a brisk world (brisk.ts), whose keys do more. */
+export const BRISK_WORDS = {
+  nowIntense:
+    "Intense: the mouse looks round. W, A, S, D walk, Shift sprints, Alt walks slowly. Space jumps, Ctrl or C crouches: do both to climb onto things. E or F uses what is in front of you. Hold the right mouse button or Z to look closer. Escape brings up this menu.",
+  nowCasual:
+    "Casual: click where you want to stand, twice to run there, and drag to look round. W, A, S, D walk, Shift sprints, Alt walks slowly. Space jumps, Ctrl or C crouches: do both to climb onto things. Hold the right mouse button or Z to look closer.",
+} as const;
 /**
  * A way of moving that needs a mouse is not offered where there isn't one, or to a visitor who arrived using
  * their fingers on a device that has both (form.ts).
@@ -183,7 +191,9 @@ export interface FpsOptions {
    * F, or a click: use what the middle of the view points at. The click that takes the mouse is one too, so a press is
    * never lost; what must be meant (spending, signing, leaving) asks `takingMouse()` and waits for the next click.
    */
-  onUse(): void;
+  onUse(by: "click" | "key"): void;
+  /** The livelier way of moving, while a world asks for it (brisk.ts): it walks them, and slows the mouse as they look closer. */
+  brisk?(): Pick<Brisk, "look" | "walk"> | null;
   /** Walking pace, in metres a second. */
   speed?: number;
   /** Crouched now (crouch.ts): walking goes at `CROUCH_PACE` of a walk, with no run. */
@@ -326,7 +336,7 @@ export function createFps(o: FpsOptions): Fps {
     // With the panel up the mouse turns nothing, whoever has the pointer (see `onLock`).
     // A character's replies are up and the mouse is still free: it points at them, and the view stays.
     if (!active() || panelUp() || !(looking() || (free(e) && !repliesUp()))) return;
-    const next = lookAfter(o.rig.rotation.y, pitch, e.movementX, e.movementY, LOOK_SPEED * lookScale() * aimScale());
+    const next = lookAfter(o.rig.rotation.y, pitch, e.movementX, e.movementY, LOOK_SPEED * lookScale() * aimScale() * (o.brisk?.()?.look ?? 1));
     o.rig.rotation.y = next.yaw;
     pitch = next.pitch;
     o.camera.rotation.x = pitch;
@@ -335,7 +345,7 @@ export function createFps(o: FpsOptions): Fps {
     // With the client's panel up, a press on what shows of the view beside it is not a press in the world.
     if (!active() || e.button !== 0 || panelUp()) return;
     // Under a character's replies a click uses nothing: it is theirs (talk.ts), or takes the mouse.
-    if (looking()) return repliesUp() ? undefined : o.onUse();
+    if (looking()) return repliesUp() ? undefined : o.onUse("click");
     // The first click takes the pointer, and uses what is in the middle of the view as every click after it does: the
     // dot was on it, and a press that only took the mouse was a press lost (BitPortal's search lectern, 2026-12-21).
     // A game with its own pause screen keeps its first click for that. Over the menu a click is the menu's.
@@ -343,7 +353,7 @@ export function createFps(o: FpsOptions): Fps {
       mouseClick = !clicked;
       clicked = true;
       try {
-        if (!repliesUp()) o.onUse();
+        if (!repliesUp()) o.onUse("click");
       } finally {
         mouseClick = false;
       }
@@ -411,7 +421,8 @@ export function createFps(o: FpsOptions): Fps {
       if (e.code.startsWith("Arrow")) e.preventDefault();
       return;
     }
-    if (e.code === "KeyF" && !e.repeat && plainPress(e)) o.onUse();
+    const brisk = !!o.brisk?.();
+    if ((e.code === "KeyF" || (brisk && e.code === "KeyE")) && !e.repeat && (brisk ? briskPress(e) : plainPress(e))) o.onUse("key");
   };
   const onKeyUp = (e: KeyboardEvent) => {
     const which = heldKey(e.code);
@@ -494,6 +505,10 @@ export function createFps(o: FpsOptions): Fps {
     }
   };
 
+  const wordsNow = (intense: boolean): string => {
+    const words = o.brisk?.() ? BRISK_WORDS : DESK_WORDS;
+    return intense ? words.nowIntense : words.nowCasual;
+  };
   o.controls.add({
     id: "fps",
     section: "moving",
@@ -506,7 +521,7 @@ export function createFps(o: FpsOptions): Fps {
       setEnabled(!enabled);
       // These words say it too.
       if (enabled) noteTold();
-      o.controls.say(enabled ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
+      o.controls.say(wordsNow(enabled));
     },
   });
 
@@ -519,7 +534,7 @@ export function createFps(o: FpsOptions): Fps {
     asking = false;
     setEnabled(intense);
     if (intense) noteTold();
-    o.controls.say(intense ? DESK_WORDS.nowIntense : DESK_WORDS.nowCasual);
+    o.controls.say(wordsNow(intense));
   };
   o.controls.addSection({ id: "how-you-move-desk", label: "How you move", icon: "step", note: () => (asking ? "You can change this whenever you like, in Moving." : "") });
   o.controls.add(
@@ -569,6 +584,11 @@ export function createFps(o: FpsOptions): Fps {
       }
       o.dom.style.cursor = aiming ? "none" : "";
       if (o.hud?.open) return true;
+      const brisk = o.brisk?.();
+      if (brisk) {
+        brisk.walk(dt, held, o.rig.rotation.y);
+        return true;
+      }
       const crouched = o.crouched?.() ?? false;
       const [dx, dz] = strideOf(crouched ? { ...held, sprint: false } : held, o.rig.rotation.y, (o.speed ?? 2.4) * (crouched ? CROUCH_PACE : 1), dt);
       if (!dx && !dz) return true;

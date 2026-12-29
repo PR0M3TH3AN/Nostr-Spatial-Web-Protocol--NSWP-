@@ -29,14 +29,14 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 type Row = { id: string; label: string | (() => string); hidden?: () => boolean; act(): void };
-function world(o: { root?: string; size?: number; inXR?: boolean; spot?: boolean; opens?: boolean } = {}) {
+function world(o: { root?: string; size?: number; inXR?: boolean; spot?: boolean; opens?: boolean; wide?: () => number } = {}) {
   const rows = new Map<string, Row>(), said: string[] = [], restore = vi.fn();
   const forge = {
-    recipe: () => ({ boundsMm: [0, 0, 0, o.size ?? 32000, 0, 0] }), root: o.root ?? "mine", inXR: o.inXR ?? true, ready: true, settling: false, standing: undefined as undefined | { x: number; z: number },
+    blockout: { planting: { lowPoly: true, middleLOD: false } }, recipe: () => ({ boundsMm: [0, 0, 0, o.size ?? 32000, 0, 0] }), root: o.root ?? "mine", inXR: o.inXR ?? true, ready: true, tileSmoothing: true, settling: false, standing: undefined as undefined | { x: number; z: number },
     arriveAt: vi.fn((places: Iterable<Spawn>) => (o.spot === false ? undefined : [...places][0])), undoMark: () => restore, leaveTest: vi.fn(), houseTest: undefined as undefined | (() => void),
     openBellwater: vi.fn(async (a: { land(): boolean }) => { if (o.opens === false) return false; a.land(); return true; }),
   };
-  const kit = { editorXR: () => ({ getSession: () => ({ frameRate: 72 }) }), controls: { say: (t: string) => said.push(t), signal: vi.fn(), addSection: vi.fn(), add: (...all: Row[]) => all.forEach((a) => rows.set(a.id, a)) } };
+  const kit = { editorXR: () => ({ getSession: () => ({ frameRate: 72, renderState: { layers: [{ fixedFoveation: 0 }] } }), getFoveation: () => 1, getCamera: () => ({ cameras: [{ viewport: { z: o.wide?.() ?? 1680, w: 1760 } }] }) }), controls: { say: (t: string) => said.push(t), signal: vi.fn(), addSection: vi.fn(), add: (...all: Row[]) => all.forEach((a) => rows.set(a.id, a)) } };
   const update = houseTest(kit as never, forge as never);
   const shown = () => Object.fromEntries([...rows.values()].filter((r) => !r.hidden?.()).map((r) => [r.id.replace("fg-house-", ""), typeof r.label === "string" ? r.label : r.label()]));
   const pass = async (ms: number) => { for (const end = time + ms; time < end; ) { time += 100; update(time); await new Promise((r) => setImmediate(r)); } };
@@ -69,11 +69,14 @@ it("tells first, opens the world before the place on a press, and measures only 
   expect(w.shown().now).toBe("One moment…");
   await w.pass(1000);
   expect(w.shown().now).toMatch(/^Nothing is built for 20 seconds, 1 of 3/);
+  expect(w.forge.blockout.planting).toEqual({ lowPoly: false, middleLOD: true });
   await w.pass(130_000);
   expect(ran.filter((c) => c === "take_back")).toHaveLength(3);
   expect([ran.at(-1), w.restore.mock.calls.length, w.forge.arriveAt.mock.calls.length]).toEqual(["gone", 1, 1]);
+  expect(w.forge.blockout.planting).toEqual({ lowPoly: true, middleLOD: false });
   const [body] = sent();
   expect(body).toMatchObject({ v: 11, project: "forge", test: "house", map: "bellwater640", session: "xr", hz: 72, without: { rate: 100 }, with: { rate: 100 }, pieces: [{ part: "in place", times: 7, ms: 6050, most: 1235 }, { part: "plants", times: 40, ms: 5000, most: 200 }] });
+  expect(body).toMatchObject({ width: 1680, height: 1760, samples: 4, route: "projection", backend: null, foveationAsked: 100, tileSmoothing: true });
   expect(JSON.stringify(body).length).toBeLessThan(3072);
   // What the receiver holds it to.
   expect(new Set(body.pieces.map((p: { part: string }) => p.part)).size).toBe(body.pieces.length);
@@ -81,6 +84,17 @@ it("tells first, opens the world before the place on a press, and measures only 
   expect(w.shown().status).toMatch(/^Done and sent\./);
   expect(w.shown()["result-0"]).toMatch(/^No answer: only \d+ pictures without building/);
   expect(w.shown()["result-3"]).toBe("Longest pieces of building work in ms: in place 12.3, plants 2.0.");
+});
+
+it("says nothing of the picture where it changed while the house went up", async () => {
+  const w = world({ wide: () => (time > 60_000 && time < 70_000 ? 1200 : 1680) }), [first] = views(PLACE);
+  w.forge.houseTest!();
+  w.press("start");
+  w.forge.standing = { x: first!.x / 1000, z: first!.z / 1000 };
+  await w.pass(135_000);
+  const [body] = sent();
+  expect(body.v).toBe(11);
+  for (const k of ["width", "height", "samples", "route", "backend", "foveationAsked", "tileSmoothing"]) expect(body).not.toHaveProperty(k);
 });
 
 it("in Bellwater itself nobody is moved before they press Start", async () => {

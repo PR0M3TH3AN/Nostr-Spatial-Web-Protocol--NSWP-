@@ -20,8 +20,12 @@ export function pageRules(framers) {
     "form-action 'none'",
     `frame-ancestors 'self' ${framers.join(" ")}`,
   ].join("; ");
+  const policy="connect-src 'self' blob:; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'none'; object-src 'none'";
+  const common=page.split(";").map(s=>s.trim()).filter(s=>/^(default-src|script-src|worker-src|style-src|base-uri|form-action) /.test(s));
   return {
     page,
+    previewAssets:policy,
+    preview:[...common,policy,"frame-ancestors 'none'"].join("; "),
     /** Where visitors' items are drawn: their models lie wherever their makers keep them. */
     carried: page.replace(/connect-src [^;]+/, connectSrc({ world: true, carries: true })),
     /** The Empty room sends nothing, and may ask no address for anything. */

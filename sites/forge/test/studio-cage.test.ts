@@ -368,7 +368,7 @@ it("respects position snap, precision, cancellation and limits during whole-part
   expect(g.hands(d.part, table, new T.Vector3(0.008, 0, 0), null, false)?.x).toBe(10);
   g.hands(d.part, table, new T.Vector3(0.008, 0, 0), null, true);
   expect(g.hands(d.part, table, new T.Vector3(0.048, 0, 0), null, true)?.x).toBe(14);
-  expect(g.hands(d.part, table, new T.Vector3(15, 0, 0), null, true)?.x).toBe(400);
+  expect(g.hands(d.part, table, new T.Vector3(25, 0, 0), null, true)?.x).toBe(2000);
   g.finish(d, true);
   expect(d.past.length).toBe(0);
 });

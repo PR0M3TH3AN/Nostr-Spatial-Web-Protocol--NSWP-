@@ -1,8 +1,9 @@
 /**
- * "Watch a house go up", under My Worlds → Performance tests: 20 seconds without building, 20 with a house going up, three
+ * "Watch a house go up", under My Worlds with `?tests=all`: 20 seconds without building, 20 with a house going up, three
  * times each, and what that did to the pictures. It runs in Bellwater, a large world of ours: never in one of the person's,
  * and nothing it builds goes to the device. The result stands on the panel and goes to BitPulse like the other tests'.
  */
+import { testSettings, type TestSettings } from "./test-settings.js";
 import type { WorldKit } from "../../shared/world.js";
 import { Builder } from "./builder.js";
 import { defaultEntrance, type Spawn } from "./entities.js";
@@ -12,7 +13,8 @@ import { houseReport } from "./house-report.js";
 import { houseVerdict } from "./house-verdict.js";
 import type { Figure } from "./landing.js";
 import { checked } from "./library.js";
-import { canSend, keep, named, questButtons, questUnknown, ranAs, send, status, type Result } from "./outbox.js";
+import { canSend, keep, ranAs, send, status, type Result } from "./outbox.js";
+import { PictureWatch } from "./run-picture.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { sessionOf } from "./test-readout.js";
 import { stateRoot } from "./voxel/recipe.js";
@@ -185,7 +187,7 @@ const where = `It runs in Bellwater, a large world of ours. Start takes you ther
 export function houseTest(kit: WorldKit, f: Forge) {
   const c = kit.controls;
   let test: WatchHouse | undefined, asked = false, finished: Result | undefined;
-  let load = new HeadsetLoad();
+  let load = new HeadsetLoad(), lent: TestSettings | undefined, picture: PictureWatch | undefined;
   /** Waits until they stand there, the ground round them has its detail, and the pictures of the opening are over: those would count as "nothing built". */
   let coming: { x: number; z: number; until: number; calm: number; last: number; go(there: boolean): void } | undefined;
   const arrived = ({ x, z }: Spawn) => new Promise<boolean>((go) => { coming = { x: x / 1000, z: z / 1000, until: performance.now() + 30_000, calm: performance.now(), last: Infinity, go }; });
@@ -199,8 +201,12 @@ export function houseTest(kit: WorldKit, f: Forge) {
       if (here) land();
       else if (!await f.openBellwater?.({ x: PLACE[0], z: PLACE[1] + BEFORE, land })) return "Bellwater didn't open. Nothing was measured.";
       if (!spot) return "There is no clear, flat ground to stand on before the place. Nothing was measured.";
+      // Another map may have opened. Detail that gives way is part of what this one shows.
+      lent = testSettings(kit, f, { detail: false });
+      void lent.rate();
       if (!await arrived(spot)) return "You couldn't be set down before the place. Nothing was measured.";
       load.start();
+      picture = new PictureWatch(kit.editorXR?.(), f.tileSmoothing);
       return;
     },
     come() {
@@ -216,13 +222,19 @@ export function houseTest(kit: WorldKit, f: Forge) {
     asked = false;
     finished = undefined;
     const mine = test = new WatchHouse(place, () => c.add()), xr = f.inXR;
-    load = new HeadsetLoad();
+    const reading = load = new HeadsetLoad();
     await mine.run();
-    const worked = await load.end(), session = sessionOf(true) as "xr" | "xr-emulated", hz = place.hz();
+    // Read while they still hold, and theirs again before anything else can go wrong.
+    const settings = lent?.word, hz = place.hz(), seen = picture;
+    seen?.look();
+    picture = undefined;
+    void lent?.release();
+    lent = undefined;
+    const worked = await reading.end(), session = sessionOf(true) as "xr" | "xr-emulated";
     // Half in a headset and half on a screen says nothing of either.
-    const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures }) : undefined;
+    const body = mine.whole && xr && f.inXR ? houseReport({ ran: ranAs(session), load: worked, session, hz, without: mine.without, with: mine.with, figures: mine.figures, settings, picture: seen?.shown(reading.vr) }) : undefined;
     if (body && test === mine) {
-      finished = { own: true, body, load: worked, state: questUnknown() ? "asks" : sharing.on ? "unconfirmed" : "off" };
+      finished = { own: true, body, load: worked, state: sharing.on ? "unconfirmed" : "off" };
       keep(finished);
     }
     c.add();
@@ -247,7 +259,6 @@ export function houseTest(kit: WorldKit, f: Forge) {
     line("now", () => test?.phase === "with" ? `A house goes up, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : test?.phase === "without" ? `Nothing is built for 20 seconds, ${test.turn} of ${TURNS}. Stay where you are and look at the place.` : "One moment…", idle),
     { id: "fg-house-stop", section: tab, icon: "close", label: "Stop", hidden: idle, act: () => test?.stop() },
     line("status", () => (finished ? status(finished) : ""), () => !result()),
-    ...questButtons("fg-house-quest", tab, () => !result() || finished!.state !== "asks", (quest) => { named(finished!, quest); c.add(); if (sharing.on) void deliver(finished!); }),
     { id: "fg-house-send", section: tab, label: () => (finished?.state === "off" ? "Send this one" : "Send again"), hidden: () => !result() || !canSend(finished!), act: () => void deliver(finished!) },
     ...[0, 1, 2, 3, 4].map((i) => line("result-" + i, () => (done() ? test!.lines()[i] ?? "" : ""), () => !done() || !test!.lines()[i])),
     { id: "fg-house-again", section: tab, label: "Start over", hidden: () => !done(), act: begin },
@@ -260,6 +271,7 @@ export function houseTest(kit: WorldKit, f: Forge) {
       coming.last = time;
       if (time - coming.calm > CALM_MS || time > coming.until) { const { go } = coming; coming = undefined; go(there); }
     }
+    picture?.frame(now);
     test?.frame(now);
   };
 }

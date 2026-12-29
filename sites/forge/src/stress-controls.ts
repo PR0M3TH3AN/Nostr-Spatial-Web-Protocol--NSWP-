@@ -7,6 +7,7 @@ import { eligible, StressShare, maps, type MapKey } from "./stress-share.js";
 import type { StressPulse } from "./stress-pulse.js";
 import { sceneArea } from "./stress-run.js";
 import { saveJSON } from "./test-readout.js";
+import { switchedNow } from "./test-settings.js";
 
 import type { AdaptiveReading } from "./stress-diagnostics.js";
 
@@ -142,7 +143,8 @@ export function installSharing(
     );
   };
 
-  const section = "view";
+  // View has nothing of this but on a stress map's own page (the owner, decision 487).
+  const section = pulse ? "view" : "travel";
   const report = "forge-report";
   const open = () => {
     if (!share.busy) share.review();
@@ -167,7 +169,7 @@ export function installSharing(
     () =>
       "One virtual position, mode, preview and scale at the slowest frame. Peak app CPU time, sampled GPU time and JS heap when available.",
     () => "Cloudflare sees your IP. Encrypted for 167 hours plus up to 30 days in backups. No identity or route.",
-    () => "Review before sending. Open View to stop or discard.",
+    () => "Review before sending. Open Report to stop or discard.",
   ];
   controls.addSection?.({ id: report, label: "Report", icon: "vr" });
   const entry = (id: string, section: string) => ({
@@ -181,6 +183,9 @@ export function installSharing(
   const value = (n: number | null, unit: string) => (n === null ? "unavailable" : n + " " + unit);
   // Reuse formatted strings while the wrist UI lays out the same result.
   const formatted = new WeakMap<object, string[]>();
+  /** The walk measures the Forge as they have it, so its review says what isn't as everyone sees it. Read here only, never sent. */
+  let switched: string[] = [];
+  const own = () => (forge ? switchedNow(kit, forge) : []);
   const lines = () => {
     const b = share.body;
     if (!b) return [];
@@ -207,6 +212,7 @@ export function installSharing(
       ...Object.entries(b.areas).map(
         ([name, a]) => name + " · " + value(a!.fps, "FPS") + " · Peak " + value(a!.peakMs, "ms"),
       ),
+      switched.length ? "Not as most people have it, and only said here · " + switched.join(", ") : "Settings as most people have them",
     ];
     formatted.set(b, reviewRows);
     return reviewRows;
@@ -214,10 +220,10 @@ export function installSharing(
   const leave = () => {
     share.cancel();
     controls.add();
-    controls.signal("show:view");
+    controls.signal("show:" + section);
   };
   controls.add(
-    entry("forge-pulse-share", section),
+    ...(pulse ? [entry("forge-pulse-share", section)] : []),
     entry("forge-pulse-quick", "travel"),
     ...(!forge?.published ? [entry("forge-pulse-settings", "world-settings")] : []),
     ...disclosure.map((label, i) => ({
@@ -247,13 +253,14 @@ export function installSharing(
       act() {
         if (!monitor.active) monitor.toggle();
         if (!monitor.active) return;
+        switched = own();
         share.start();
         controls.add();
         kit.closeEditor?.();
-        controls.say("Recording locally. Return to View to review or discard.");
+        controls.say("Recording locally. Open Report to review or discard.");
       },
     },
-    ...Array.from({ length: 14 }, (_, i) => ({
+    ...Array.from({ length: 15 }, (_, i) => ({
       id: "forge-pulse-result-" + i,
       section: report,
       kind: "line" as const,
@@ -269,7 +276,7 @@ export function installSharing(
       act() {
         void share.confirm();
         controls.add();
-        controls.signal("show:view");
+        controls.signal("show:" + section);
       },
     },
     {
@@ -386,6 +393,5 @@ export function installSharing(
   }
   if(forge && diagnostics?.sideM===640 && forge.published)
     benchmark=installBenchmark(kit,forge,()=>share.busy,saveJSON);
-  share.aside=()=>share.busy || !!benchmark?.showing();
   return share;
 }
