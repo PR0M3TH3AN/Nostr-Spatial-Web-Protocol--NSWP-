@@ -29,6 +29,7 @@ const deep = recipes.normalize({ seed: 4, boundsMm: [-T, -128000, -T, T, 384000,
 const worlds = {
   "/deep-sea.json": recipes.recipeText(deep),
   "/coast.json": recipes.recipeText(recipes.normalize({ seed: 4, terrain: { baseMm: 6000, heightMm: 0 }, edits: coast, studio: { ...studio(), ...look, sea: SEA } })),
+  "/hill.json": recipes.recipeText(high(40000, .5)), "/rivers.json": recipes.recipeText(high(60000, .15)),
   "/slope.json": recipes.recipeText(high(4000, .5)), "/mountain.json": recipes.recipeText(high(60000, .5)),
   ...(BEFORE ? {} : { "/high-lake.json": recipes.recipeText(high(60000, .15, lake)) }),
 };
@@ -44,7 +45,8 @@ async function bedLine(v, where, pic) {
   const line = v.page.getByText(BED, { exact: true }).first();
   check("in deep water in Edit, the line shows " + where, await v.until(() => line.isVisible(), 8000)); await v.pic(pic);
   const button = v.page.getByRole("button", { name: "Explore", exact: true }).first();
-  check("and a button is called Explore " + where, await v.until(async () => { await button.scrollIntoViewIfNeeded({ timeout: 1000 }); return button.isVisible(); }, 5000));
+  // Not only on the page: its middle is what a finger or the mouse would press there.
+  check("and a button called Explore is in sight " + where, await v.until(() => button.evaluate((e) => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return x > 0 && y > 0 && x < innerWidth && y < innerHeight && !!e.getRootNode().elementFromPoint(x, y)?.closest("button")?.isSameNode(e); }), 5000)); await v.pic(pic + "-explore");
   check("one walks on the bed", !await v.swimming());
   check("it counts as said once it stood there " + where, await v.until(() => v.ev(() => localStorage.getItem("forge-bed-told") === "1"), 6000));
 }
@@ -140,6 +142,24 @@ try {
   if (OPEN) check("a pond high on a mountain lies at the ground there", Math.abs((await d.marks())[0]?.points[0][2] - here) < 5000, [(await d.marks())[0]?.points[0], here]);
   else { check("a pond high on a mountain is refused and nothing is dug", await d.text() === before && await d.ground(0, 0) === here, here); check("in plain words", /too high here\. For now, ponds and rivers work up to 24 m\./.test(await d.refused()), await d.refused()); }
   await pictures(d, "4-mountain", [0, 0], 30, [-12, 10, 3, -50, -8]);
+
+  if (OPEN && !BEFORE) {
+    await d.load("/hill.json"); await tool("pond", "outline"); await d.stand(24, 17, 10, 0, -34);
+    const at = await d.ground(24, 0); await draw(ring(24, 0, 6)); m = (await d.marks()).at(-1);
+    check("a lake halfway up a mountain, at sixty metres", m?.kind === "pond" && Math.abs(m.points[0][2] - at) < 5000, [m?.points[0], at]);
+    await pictures(d, "12-mountain-lake", [24, 0], 30, [24, 8, 0, 20, -14]);
+    const bare = await page.addStyleTag({ content: "body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}" });
+    await d.stand(-10, 6, 0, -80, 18); await d.pic("12-mountain-lake-from-below"); await bare.evaluate((e) => e.remove());
+
+    await d.load("/rivers.json"); await tool("river"); await d.stand(0, 17, 12, 0, -36);
+    await draw(line([14, 5], [-14, 5])); await draw(line([10, -8], [-4, 4.4]));
+    const two = await d.marks(), end = two.at(-1)?.points.at(-1);
+    check("two rivers are drawn, high up", two.length === 2 && two.every((p) => p.kind === "river" && p.points[0][2] > 50000), [await d.refused(), end]);
+    // From inside the one to inside the other, every place on the way is under water.
+    const way = await ev(() => { const f = window.__forge.it(), at = []; for (let i = 0; i <= 14; i++) { const x = -2 - 2 * i / 14, z = 2.7 + 2.3 * i / 14; at.push(Math.round(f.blockout.water.waterLevel(x * 1000, z * 1000) - f.blockout.soil(x * 1000, z * 1000))); } return at; });
+    check("no bank is left standing where they meet", way.every((deep) => deep > 0), way);
+    await pictures(d, "13-rivers-meet", [-3, 4], 22, [-9, 9, 1.2, -55, -14]);
+  }
 
   if (!BEFORE) {
     await d.load("/high-lake.json");
