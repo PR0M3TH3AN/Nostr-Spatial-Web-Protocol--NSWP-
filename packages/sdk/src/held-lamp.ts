@@ -27,8 +27,9 @@ export const LAMP_PARTS = { lamp: "flashlight", laser: "laser", lit: "-lit" } as
 
 /** The keys of the two at a desk, while the thing in hand has one; F goes on using things with anything else in hand. */
 export const LAMP_KEYS = { lamp: "KeyF", laser: "KeyT", use: "KeyE" } as const;
-/** What a button says is on. */
-export const litWords = (lit: Lit): string => (lit.lamp && lit.laser ? "Both" : lit.lamp ? "Light" : lit.laser ? "Laser" : "Off");
+/** What the one button for them says: "Light: on", "Laser: on", "Both: on", and with nothing on the first it would turn on, "Light: off". */
+export const litWords = (lit: Lit, has: Lit): string =>
+  lit.lamp || lit.laser ? `${lit.lamp && lit.laser ? "Both" : lit.lamp ? "Light" : "Laser"}: on` : `${has.lamp ? "Light" : "Laser"}: off`;
 
 /** One lamp, or one laser, on something held. */
 export interface HeldLamp {

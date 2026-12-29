@@ -452,7 +452,7 @@ await part("phone", async () => {
     await fire.tap();
     await v.page.waitForTimeout(300);
     check("phone: a tap fires one", (await v.words()) === `${SHOOTS.count - 1} / ${SHOOTS.count}`, await v.words());
-    const lamps = v.page.getByRole("button", { name: /^Light and laser/ }).first();
+    const lamps = v.page.getByRole("button", { name: /^(Light|Laser|Both): (on|off)$/ }).first();
     check("phone: one button for its lamp and laser", !!(await v.until(() => lamps.isVisible(), 3000)), null);
     await lamps.tap();
     await v.page.waitForTimeout(400);

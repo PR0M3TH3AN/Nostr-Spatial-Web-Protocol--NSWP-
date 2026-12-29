@@ -30,7 +30,7 @@ export interface PadButtons {
   fire: string;
   reload: string;
   crouch: string;
-  /** What is on of the held thing's lamp and laser ("Light", "Off"), where it has one. */
+  /** What is on of the held thing's lamp and laser ("Light: on", "Laser: off"), where it has one. */
   light?: string;
 }
 
@@ -58,7 +58,7 @@ const CSS = `
   button.down { background: rgba(var(--accent-rgb), 0.45); }
   button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   .fire { width: ${PAD_SIZES.fire}px; height: ${PAD_SIZES.fire}px; background: rgba(var(--accent-rgb), 0.28); }
-  .reload, .crouch, .light { width: ${PAD_SIZES.small}px; height: ${PAD_SIZES.small}px; font-size: 12px; }
+  .reload, .crouch, .light { width: ${PAD_SIZES.small}px; height: ${PAD_SIZES.small}px; font-size: 12px; line-height: 1.15; }
   .sight { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
     border: 2px solid var(--ink); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.45); box-sizing: border-box; pointer-events: none; }
   [hidden] { display: none !important; }
@@ -224,7 +224,6 @@ export function createTouchPad(o: { fire(down: boolean): void; reload(): void; c
       label(reload, buttons.reload);
       label(crouch, buttons.crouch);
       label(light, buttons.light ?? "");
-      if (buttons.light) light.setAttribute("aria-label", `Light and laser: ${buttons.light}`);
       // The sight shows where Fire goes; with nothing to fire there is nothing to aim.
       sightEl.hidden = !buttons.fire;
       layOut();

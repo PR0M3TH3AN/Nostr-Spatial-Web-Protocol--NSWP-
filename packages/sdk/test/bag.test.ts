@@ -412,6 +412,28 @@ describe("the Bag tab", () => {
     expect(held).toBe(BOOK);
     expect(m.said.at(-1)).toBe("Held. It isn't kept: no bag is kept on this visit.");
   });
+
+  it("says once of a thing that fires that it isn't kept: with no bag, and with one their client keeps", async () => {
+    for (const [who, words] of [[null, "It isn't kept: no bag is kept on this visit."], [me, "Your bag isn't changed from here: it is kept by your own client."]] as const) {
+      const { bag } = set({ had: bagEvent([LANTERN]), readOnly: true });
+      const m = menu();
+      let held = "";
+      const items = { known: () => ({ does: { use: "Fire" } }), describe: async () => null } as unknown as Parameters<typeof addBagControls>[1]["items"];
+      const bagging = addBagControls(m.controls, { bag, items, me: () => who, rule: () => "allowed", holding: () => held, hold: async (item) => ((held = item), { ok: true, said: "Held." }), offered: () => [BOOK] });
+      await bag.load();
+      bagging.refresh();
+      const unkept: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        await m.press(`bag-offer-${maker.slice(0, 8)}-old-book`);
+        expect(held).toBe(BOOK);
+        unkept.push(m.said.filter((t) => t === words).length);
+        await m.press(`bag-offer-${maker.slice(0, 8)}-old-book`);
+        expect(held).toBe("");
+      }
+      // How it is pressed is said by its own line, so "Held." isn't.
+      expect(unkept).toEqual([1, 1, 1]);
+    }
+  });
 });
 
 describe("fetching an item", () => {

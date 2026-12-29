@@ -39,7 +39,7 @@ const THUMB_CSS = `
     button:active, button.down { background: rgba(var(--accent-rgb), 0.45); }
     button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     .first { width: ${THUMB_FIRST}px; height: ${THUMB_FIRST}px; bottom: 0; background: rgba(var(--accent-rgb), 0.28); }
-    .second, .light { width: ${THUMB_SECOND}px; height: ${THUMB_SECOND}px; font-size: 12px; } .second { top: 0; } .light { bottom: 0; }
+    .second, .light { width: ${THUMB_SECOND}px; height: ${THUMB_SECOND}px; font-size: 12px; line-height: 1.15; } .second { top: 0; } .light { bottom: 0; }
     .right .light { left: -6px; } .left .light { right: -6px; }
     .right .first { right: 0; } .right .second { left: 0; }
     .left .first { left: 0; } .left .second { right: 0; }
@@ -148,7 +148,6 @@ export function createThumbPresses(o: { use(): void; second(): void; light?(): v
       second.setAttribute("aria-label", does.second);
       light.textContent = does.light ?? "";
       light.hidden = !does.light;
-      light.setAttribute("aria-label", `Light and laser: ${does.light ?? ""}`);
       // The sight shows where the first press goes; with no first press there is nothing to aim.
       sightEl.hidden = !does.use;
       host.style.display = "block";

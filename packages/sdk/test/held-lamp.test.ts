@@ -78,12 +78,11 @@ it("keeps this visitor's own first, and the same list and vectors from picture t
 it("goes round light, laser, both and off, leaving out what a thing hasn't got", () => {
   const round = (has: { lamp: boolean; laser: boolean }, n: number) => {
     let lit = { lamp: false, laser: false };
-    return Array.from({ length: n }, () => litWords((lit = nextLit(lit, has))));
+    return Array.from({ length: n }, () => litWords((lit = nextLit(lit, has)), has));
   };
-  expect(round({ lamp: true, laser: true }, 5)).toEqual(["Light", "Laser", "Both", "Off", "Light"]);
-  expect(round({ lamp: true, laser: false }, 3)).toEqual(["Light", "Off", "Light"]);
-  expect(round({ lamp: false, laser: true }, 3)).toEqual(["Laser", "Off", "Laser"]);
-  expect(round({ lamp: false, laser: false }, 2)).toEqual(["Off", "Off"]);
+  expect(round({ lamp: true, laser: true }, 5)).toEqual(["Light: on", "Laser: on", "Both: on", "Light: off", "Light: on"]);
+  expect(round({ lamp: true, laser: false }, 3)).toEqual(["Light: on", "Light: off", "Light: on"]);
+  expect(round({ lamp: false, laser: true }, 3)).toEqual(["Laser: on", "Laser: off", "Laser: on"]);
 });
 
 it("has no lamp where nobody makes its light: only the laser is offered, turned on and gone round", () => {

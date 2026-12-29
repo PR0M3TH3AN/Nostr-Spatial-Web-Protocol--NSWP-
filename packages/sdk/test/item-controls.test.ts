@@ -282,7 +282,7 @@ describe("a thing in hand with a lamp and a laser", () => {
   });
   it("goes round them by one press, and says which is on", () => {
     const s = withLamps({ lamp: true, laser: true });
-    expect([1, 2, 3, 4].map(() => (s.item.lamps(), s.item.lampWords()))).toEqual(["Light", "Laser", "Both", "Off"]);
+    expect([1, 2, 3, 4].map(() => (s.item.lamps(), s.item.lampWords()))).toEqual(["Light: on", "Laser: on", "Both: on", "Light: off"]);
     s.item.dispose();
   });
 });

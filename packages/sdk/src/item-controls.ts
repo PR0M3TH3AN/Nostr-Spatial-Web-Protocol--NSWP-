@@ -107,7 +107,7 @@ export function addItemControls(controls: Controls, o: ItemControlsOptions): Ite
     refresh();
     return true;
   };
-  const lampWords = (): string => (hasLamps().lamp || hasLamps().laser ? litWords(o.lamps!.lit()) : "");
+  const lampWords = (): string => (hasLamps().lamp || hasLamps().laser ? litWords(o.lamps!.lit(), hasLamps()) : "");
   const thumbs = createThumbPresses({ use: () => useIt(), second: () => o.play()?.second(), light: () => void nextLamps() });
   /**
    * How what is held is pressed on a touch screen: under the thumb, and how they walk. With the kit's own stick and
