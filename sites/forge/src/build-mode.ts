@@ -79,6 +79,7 @@ export class BuildMode {
     if(f.busyDrawing)return;
     f.panel="build";
     if(b.tool!=="select")f.setMode("off","select");
+    f.placing=undefined;
     this.part=part;
     b.penFace?.cancel();b.fitOpening=undefined;
     if(part!=="Face"){b.wallTarget=undefined;b.chooseFace?.();}
@@ -144,7 +145,7 @@ export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
     studio?.();
     return s.update();
   }
-  if(s.name==="Studio")f.closeStudio();
+  if(s.name==="Studio")f.closeStudio(false);
   s.place=name;
   b.building=name==="Build";
   const spot=s.spots[name];
@@ -178,6 +179,13 @@ export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
   s.desk?.restore(name);
   s.update();
 }
+/** Studio closes by itself (its ×, Escape, the wrist, a thing that goes into the world): as if they had chosen the mode they came from. */
+export function leaveStudio(f:Forge){
+  const s=buildMode(f);
+  if(s.held||f.transitioning||f.playing||f.placing||!s.spots[s.place])return false;
+  chooseMode(f,s.place);
+  return f.panel!=="studio";
+}
 // Only after a completed room or Build brush gesture (never on load or Undo).
 export function roomDrawn(f:Forge){
   const b=f.blockout,s=buildMode(f);
@@ -188,5 +196,10 @@ export function roomDrawn(f:Forge){
     s.place="Build";
   }
   b.building=true;
-  s.select("Object");
+  // The tool stays in hand for the next piece. The new one is chosen, and its dots wait for Select: there a drag pulls, here it draws.
+  s.part="Object";s.page=s.request=undefined;
+  if(b.handles)b.handles.focus="Object";
+  s.update();
 }
+/** Whether a drag in Build draws a wall, a room or a floor. */
+export const drawsPieces=(f:Forge)=>buildEnabled&&!!f.blockout.building&&["room","wall","floor"].includes(f.blockout.tool??"");

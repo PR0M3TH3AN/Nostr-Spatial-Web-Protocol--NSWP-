@@ -70,7 +70,8 @@ export class Handles {
   }
   /** `tool`: only the beads that go with it. Move keeps the points of a drawn line, scale has the sides and the top, rotate none. */
   show(b: Block | undefined, scale: number, canTurn = true, tool?: TransformTool, path: { index: number; block: Block }[] = [], persistent = false) {
-    const pulls = persistent || !tool || tool === "scale", points = pulls || tool === "move";
+    const turning = tool === "rotate" && this.focus !== "Edge" && this.focus !== "Point";
+    const pulls = !turning && persistent || !tool || tool === "scale", points = pulls || tool === "move";
     this.hover = -1;
     this.sides.length = this.beads.length = 0;
     this.mesh.visible = !!b;

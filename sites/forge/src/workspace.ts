@@ -13,6 +13,8 @@ export const railGroups = [
   ["Finish", ["Surfaces", "Materials"]],
   ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Particles", "Settings"]],
 ] as const;
+/** What a tool is called where its name alone doesn't say enough: World's one way to all that is built. */
+export const toolLabels:Partial<Record<string,string>>=buildEnabled?{Room:"Walls and rooms"}:{};
 export type Focus = "Heightmap" | "Water" | "Nature" | "Paint" | "Materials" | "Surfaces" | "Sky" | "Settings";
 // Place active stream controls ahead of global sea and wave settings.
 // Both surfaces receive the same actions and use the same ordering.

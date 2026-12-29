@@ -1,10 +1,11 @@
 import {buildEnabled} from "./build-mode.js";
+import {drawInBuild} from "./build-tools.js";
 import {buildArmActions} from "./build-arm.js";
 import { armWorkspace, type ArmTool } from "./arm-workspace.js";
 import { previewModes, lightViews, lightControls, lightKeys, lightLabel, type PreviewMode } from "./editor-preview.js";
-import { railGroups, topGroups } from "./workspace.js";
+import { railGroups, toolLabels, topGroups } from "./workspace.js";
 import type { UiAction } from "nswp-sdk/ui";
-import { chosen } from "./delete-chosen.js";
+import { onlyFace, chosen } from "./delete-chosen.js";
 import { illustrated, priority } from "./wrist-art.js";
 import { particlePages } from "./particle-tool.js";
 import type { Forge } from "./forge.js";
@@ -141,6 +142,7 @@ export class Wrist {
         return;
       }
       if(name==="Heightmap" && f.elevation?.open && this.page?.key==="heightmap")return;
+      if (name === "Room" && drawInBuild(f, "room")) return;
       f.closeStudio();
       f.particles?.close();
       if (name === "World") return this.home();
@@ -192,12 +194,12 @@ export class Wrist {
     const keys:ArmTool[] = [...topGroups,...railGroups].flatMap(([,keys]) => [...keys]);
     const actions: UiAction[] = keys.filter(k => !["Worlds","Settings","Jump","Bag"].includes(k)).map(name=>({
       id:"arm-"+name.toLowerCase(), section:"forge",
-      label:name,
+      label:toolLabels[name]??name,
       // Delete takes only a press on the button itself, every other tool one just beside it too.
       careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
-        (name==="Delete" && !chosen(f)) || (name==="Undo" && !f.canUndo && !this.groundUndo?.(false)) || (name==="Redo" && !f.canRedo),
+        (name==="Delete" && !chosen(f) && !onlyFace(f)) || (name==="Undo" && !f.canUndo && !this.groundUndo?.(false)) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
     }));
     const unavailable = () => !f.inXR || f.playing || this.focused || large();

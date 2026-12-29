@@ -12,6 +12,7 @@ import {strips} from "./voxel/face-cuts.js";
 import {faceCuts} from "./new-kinds.js";
 import {FacePen} from "./face-pen.js";
 import { touched, type Target } from "./room-material.js";
+import { sameAgain } from "./held-choice.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
@@ -1876,6 +1877,7 @@ export class Blockout {
   private readonly contact=new THREE.Vector3();
   readonly faceNormal=new THREE.Vector3();
   readonly aimDir=new THREE.Vector3();
+  private readonly aimFrom=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
@@ -1895,6 +1897,7 @@ export class Blockout {
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
+    this.aimFrom.copy(o);
     this.faceNormal.set(0,1,0);
     this.hover = null;
     this.shapeHit=undefined;
@@ -2108,6 +2111,7 @@ export class Blockout {
       this.highlight();
       return false;
     }
+    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone(), from: this.aimFrom.clone() } : undefined;
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
@@ -2374,7 +2378,13 @@ export class Blockout {
     }
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError);
   }
+  /** The piece a drawing tool was pressed on, as long as the hand hasn't gone on from there. */
+  pressed?: { index: number; at: THREE.Vector3; from: THREE.Vector3 };
   move(at: THREE.Vector3) {
+    // A hand is never quite still. Far off or along the ray a tremble is metres, so what counts is also how far it looks from there.
+    const p=this.pressed;
+    if(p && p.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x) && at.distanceTo(p.from)>.05 &&
+      p.at.clone().sub(p.from).angleTo(at.clone().sub(p.from))>.012)this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
@@ -2681,6 +2691,27 @@ export class Blockout {
   restoreFace(hit?:Target,choice?:Target){
     this.contactFace=this.pick&&hit?{pick:this.pick,target:hit}:undefined;
     this.chooseFace(choice);
+  }
+  /** Taken before somebody else's edit stands. What it gives back finds what is chosen again afterwards, or chooses nothing. */
+  holdChoice(own=false){
+    const {pick,wallTarget:wall,contactFace:face,chosenFace,pickedRock:rock,state:was}=this,shape=this.penFace.selected;
+    return ()=>{
+      const now=this.state;
+      if(rock){
+        const mark=sameAgain(was.marks,now.marks,rock.mark,own);
+        this.pickedRock=mark<0?undefined:{...rock,mark};
+      }
+      if(!pick)return;
+      const index=pick.light?sameAgain(was.lights,now.lights,pick.index,own):sameAgain(was.blocks,now.blocks,pick.index,own);
+      if(index===pick.index&&this.pick===pick)return;
+      this.pick=index<0?null:{...pick,index};
+      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index}:undefined;
+      this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
+      this.chooseFace(this.pick?chosenFace:undefined);
+      if(!this.pick)this.fitOpening=undefined;
+      if(this.pick&&shape)this.penFace.select(now.blocks[index],index,shape.index);
+      this.highlight();
+    };
   }
   /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};

@@ -189,8 +189,11 @@ try{
   await shot("02-room");
   await press("Tower",()=>panel.locator('[data-id="fg-room-card-look-tower"]').click());
   assert.equal((await data()).style,"tower");
-  await press("Rotate");
+  await press("Move");
   assert.ok((await data()).dots>=5);
+  // Turning has the ring to itself.
+  await press("Rotate");
+  assert.equal((await data()).dots,0);
   await press("View ▾");
   await press("Top");
   await shot("03-turn");
@@ -224,18 +227,19 @@ try{
     const {x,y,z}=f.standing??{};
     return {table:f.view.active,at:[x,y,z],look:[d.x,d.y,d.z]};
   });
-  const studioAndBack=async()=>{
+  const studioAndBack=async menu=>{
     await switchMode("Build","Studio");
     await page.waitForFunction(()=>window.__forge.theForge().bench?.active);
     await shot("06-studio");
     assert.equal((await here()).table,true);
-    if(xr)await switchMode("Studio","Build");
+    // Once through the menu, which lies over Studio's own panels, and once by its key.
+    if(xr||menu)await switchMode("Studio","Build");
     else{await page.keyboard.press("Shift+2");await settle();}
     await wait(600);await settle();
   };
   const stood=await here();
   assert.equal(stood.table,false);
-  await studioAndBack();
+  await studioAndBack(true);
   const back=await here();
   assert.equal(back.table,false,"Studio left them at the table");
   for(const key of ["at","look"])back[key].forEach((v,i)=>assert.ok(Math.abs(v-stood[key][i])<.02,key+" "+JSON.stringify([stood,back])));
@@ -250,6 +254,8 @@ try{
     const f=window.__forge.theForge(),s=structuredClone(f.blockout.state);
     s.blocks.push({type:"room",x:-11000,y:100,z:-5600,w:6000,d:6200,h:3000,thickness:200,
       finish:"gray",roof:true,windows:true});
+    const {aboveSoil,...lamp}=s.lights[0];
+    s.lights.push({...lamp,x:-8000,y:2600,z:-2500});
     await f.change(s);
   });
   await settle();
@@ -316,9 +322,9 @@ try{
   if(!xr){
     // From the narrowest desk on: every button of the bar there, and where a strip goes on its edge is soft.
     result.widths=[];
-    for(const width of [941,1024,1211,1440]){
+    for(const width of [941,1024,1080,1081,1211,1440]){
       await page.setViewportSize({width,height:width===1440?900:800});
-      await page.evaluate(()=>window.__forge.theForge().kit.controls.say("Selection cleared"));
+      await page.evaluate(()=>window.__forge.theForge().kit.controls.say("A short notice"));
       await shot("07-table-"+width);
       const row=await dock.evaluate(async el=>{
         const [bar,strip,told,says,view]=[".bm.bar",".bm.recent",".told",".says",'[data-build="View ▾"]'].map(key=>(key===".says"?document.querySelector("nswp-hud"):el).shadowRoot.querySelector(key));
@@ -340,9 +346,38 @@ try{
   result.scale=await table.evaluate(check=>check(true));
   await switchMode("World","Build");
   await table.evaluate(check=>check(true));
+  // World keeps one row for what moved to Build. It leads here with the room tool in hand.
+  const byRow=async name=>{
+    const row=dock.getByRole("button",{name:"Walls and rooms",exact:true});
+    if(xr)await point("Walls and rooms");
+    else if(!await row.isVisible())await dock.locator('.rail section:has([data-tool="Room"]) .fold').click();
+    await shot(name);
+    await press("Walls and rooms",()=>row.click());
+    assert.deepEqual([(await data()).mode,await page.evaluate(()=>window.__forge.theForge().blockout.tool)],["Build","room"]);
+  };
+  const chosen=(await data()).selected;
+  await switchMode("Build","World");await byRow("06-world-row");
+  await press("Object");
+  assert.equal((await data()).selected,chosen);
+  if(!xr){
+    // One switch for the grid: its size, and Off.
+    const grid=()=>page.evaluate(()=>{const b=window.__forge.theForge().blockout;return [b.free,b.snap];}),was=await grid();
+    const choose=async name=>{await dock.locator('.bm.bar [data-build^="Grid"]').click();await dock.locator('.bm.menu [data-build="'+name+'"]').click();await settle();};
+    assert.equal(await dock.getByRole("button",{name:/^(Snap|Free)$/}).count(),0);
+    await choose("Off");assert.equal((await grid())[0],true);
+    await choose("0.25 m");assert.deepEqual(await grid(),[false,250]);
+    assert.equal(await dock.locator('.bm.bar [data-build="Grid 0.25 m"]').count(),1);
+    await choose(was[1]/1000+" m");assert.deepEqual(await grid(),was);
+  }
   // Whoever came from the table comes back to it, and a tool in hand says how to reach a wall.
   await studioAndBack();
   assert.equal((await here()).table,true);
+  // Studio's own ways out give back what was chosen as well.
+  const held=()=>page.evaluate(()=>{const f=window.__forge.theForge(),b=f.blockout;return [f.panel,b.building,b.tool,b.pick?.index];}),had=await held();
+  await switchMode("Build","Studio");
+  await page.evaluate(()=>window.__forge.theForge().closeStudio());
+  await wait(600);await settle();
+  assert.deepEqual(await held(),had);
   await press("Doors & windows");
   await press("Doorway",()=>panel.locator('[data-id="fg-room-wall-passage"]').click());
   assert.match(await page.evaluate(()=>window.__forge.theForge().blockout.fitOpening?.hint),/press Stand inside$/);
@@ -384,9 +419,21 @@ try{
       return bad;
     });
     await shot("08-closed");
+    // Undo stands in the bar without scrolling it sideways.
+    const undoStands=async()=>{
+      const [bar,button]=await Promise.all([dock.locator("nav").boundingBox(),dock.locator("[data-tool=Undo]").boundingBox()]);
+      assert.ok(button.width>30&&button.x>=bar.x&&button.x+button.width<=bar.x+bar.width+1,JSON.stringify([bar,button]));
+    };
+    await undoStands();
     // The plan opened at the desk stays closed here.
     const plan=dock.locator(".bm.plan");
     assert.equal(await plan.isVisible(),false);
+    // The longest word the grid can have fits its place as well.
+    const snap=value=>page.evaluate(v=>{const f=window.__forge.theForge(),had=f.blockout.snap;f.blockout.snap=v;f.note();return had;},value);
+    const usual=await snap(250);await settle();
+    assert.equal(await dock.locator('.bm.bar [data-build="Grid 0.25 m"]').count(),1);
+    assert.deepEqual(await cut(),[]);
+    await snap(usual);await settle();
     assert.deepEqual(await cut(),[]);
     assert.equal(await strips.first().isVisible()&&await strips.last().isVisible(),true);
     await drawer.click();
@@ -401,7 +448,8 @@ try{
     assert.ok(result.rack.across===4&&result.rack.bottom<812&&result.rack.tools===14,JSON.stringify(result.rack));
     await rack.locator('[data-build="Wall"]').click();
     await settle();
-    await dismiss();
+    // Nothing lies over the ground one is about to draw on.
+    assert.equal(await panel.isVisible(),false);
     assert.equal(await rack.isVisible(),false);
     const center=()=>page.evaluate(()=>{
       const f=window.__forge.theForge(),hit=document.elementFromPoint(187,406);
@@ -415,14 +463,19 @@ try{
     await page.mouse.down();
     await page.waitForTimeout(160);
     hits.push(await center());
+    const drawn=()=>page.evaluate(()=>{const f=window.__forge.theForge(),b=f.blockout,{x,z}=f.standing;return [b.state.blocks.length,b.tool,b.pick?.index,[x,z]];}),had=await drawn();
     await page.mouse.move(194,407,{steps:3});
     await page.mouse.move(187,406);
     hits.push(await center());
     await page.mouse.up();
     await settle();
-    result.portrait=hits;
+    const pressed=await drawn();
+    result.portrait=[...hits,had,pressed];
+    // A press on a piece, by a finger that trembles, draws nothing and takes that piece.
+    assert.deepEqual([pressed[0],pressed[1],pressed[2]>=0],[had[0],"select",true]);
     assert.deepEqual(hits,["canvas","canvas","canvas"]);
     await shot("09-drawing");
+    await dismiss();
     await dock.locator('[data-build="View ▾"]').click();
     await dock.locator('.bm.menu [data-build="Top"]').click();
     assert.equal(await plan.isVisible(),true);
@@ -431,6 +484,7 @@ try{
     await told.evaluate(el=>el.style.removeProperty("display"));
     assert.ok(result.seen[".told"]&&result.seen[".says:not(.sheet>*)"]&&result.seen[".bm.recent"],JSON.stringify(result.seen));
     // Two fingers move the view and cut nothing. One that taps cuts as it lets go.
+    // The window cut at the desk stands where the finger will tap.
     await page.evaluate(()=>window.__forge.theForge().undo());
     await settle();
     await page.evaluate(()=>{const f=window.__forge.theForge();f.setMode("off","select");f.blockout.pick={index:0,light:false};f.blockout.highlight();});
@@ -465,6 +519,7 @@ try{
     await page.setViewportSize({width:812,height:375});
     await settle();
     await shot("11-side-closed");
+    await undoStands();
     assert.deepEqual(await cut(),[]);
     await drawer.click();
     await shot("12-side-open");
@@ -492,6 +547,18 @@ try{
     assert.equal(await page.evaluate(()=>window.__forge.theForge().blockout.handles.focus),"Face");
     await page.setViewportSize({width:375,height:812});
     await settle();
+    // A drag draws, and the tool stays in hand.
+    await dismiss();
+    await drawer.click();
+    await rack.locator('[data-build="Wall"]').click();
+    await settle();
+    assert.equal(await panel.isVisible(),false);
+    const start=await drawn();
+    await page.mouse.move(100,600);await page.mouse.down();await wait(160);
+    await page.mouse.move(280,640,{steps:8});await page.mouse.up();await settle();
+    const end=await drawn();
+    result.wall=[start,end];
+    assert.deepEqual(end.slice(0,3),[start[0]+1,"wall",start[0]]);
     // This device remembers it.
     await page.reload();
     await page.waitForFunction(()=>window.__nswpTest?.state?.["forge-ready"],null,{timeout:50000});
@@ -506,6 +573,9 @@ try{
     await settle();
     assert.equal(await plan.isVisible(),false);
     assert.equal(await page.evaluate(()=>localStorage.getItem("forge:phone-plan")),null);
+    await dock.locator(".mode-pick").click();await dock.locator('.bm.menu [data-build="World"]').click();await settle();
+    for(const name of ["Wall","Room","Floor"])assert.equal(await dock.getByRole("button",{name,exact:true}).count(),0,name);
+    await byRow("08-phone-world-row");
   }
   result.cost=[before,entered,after].map(({mode,dots,draws,triangles})=>({mode,dots,draws,triangles}));
   assert.deepEqual(result.errors,[]);

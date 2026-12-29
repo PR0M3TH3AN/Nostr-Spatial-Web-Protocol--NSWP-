@@ -2,6 +2,7 @@
 
 ## Next
 
+- **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
 - **Studio puts you back where you stood.** Open it on foot, and you are back in the same spot, looking the same way, whichever way you leave it. What you had selected or in hand is still there.
 - **Notes stay above what stands at the lower edge.** They no longer lie on the line about your account.
 - **Plainer words where a door or window doesn't fit.** The Forge says what is in the way and what to do: "This doorway is too close to the corner of the room. Move it toward the middle of the wall." A building agent still gets the wall and the number.

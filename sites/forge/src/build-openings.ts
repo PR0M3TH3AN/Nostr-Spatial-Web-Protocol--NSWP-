@@ -1,5 +1,6 @@
 // A pair is two ordinary fitted openings. Match their outside planes in
 // world millimeters. Rectangles count from +X/+Z, traces follow their rim.
+import { canonical } from "./voxel/canonical.js";
 import { connected, toPlan } from "./voxel/frame.js";
 import { corners } from "./voxel/face-edit.js";
 import { entrance, front, hosts, OpeningError, readOpenings, wallLength, type Host, type Opening } from "./voxel/openings.js";
@@ -81,6 +82,8 @@ function mate(s:Studio,i:number,o:Opening){
     if(slot>=0||required(q,other.opening))return {...other,slot};
   }catch{ /* An ambiguous opening has no single mate. */ }
 }
+/** Whether taking this opening out takes the next room's as well. */
+export const shared=(s:Studio,i:number,o:Opening)=>(mate(s,i,o)?.slot??-1)>=0;
 /** Whether another room has an opening right behind this one, though the two no longer match. */
 function behind(s:Studio,index:number,o:Opening){
   const b=s.blocks[index],a=openingFrame(b,o),bottom=b.y+o.sill;
@@ -161,6 +164,22 @@ export function fitThrough(s:Studio,index:number,next?:Opening,replace=-1,previe
   return {blocks,changed,other:pair?.index,left:!next&&alone&&behind(s,index,old!)};
 }
 
+/** The same window as wide as there is room for around its middle, down to 0.6 m. Whatever else is wrong with it stays an error. */
+export function widest(s:Studio,index:number,o:Opening){
+  const at=(width:number)=>({opening:{...o,width},...fitThrough(s,index,{...o,width},-1,true)});
+  try{return at(o.width);}
+  catch(e){
+    if(!o.sill||!(e instanceof OpeningError))throw e;
+    let low=600,high=o.width,best;
+    try{best=at(low);}catch{throw e;}
+    while(high-low>50){
+      const middle=Math.round((low+high)/100)*50;
+      try{best=at(middle);low=middle;}catch{high=middle;}
+    }
+    return best;
+  }
+}
+
 export type OpeningTool=((wall:Host|undefined,at:Vector3,room?:number)=>void)&{
   hint?:string;id?:string;
   project?:(ray:Ray,best:number,at:Vector3)=>boolean;
@@ -172,7 +191,15 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
   const b=f.blockout;
   if(b.fitOpening?.id===kind){b.fitOpening=undefined;return;}
   if(!b.pick||!b.selectedBlock)return;
-  let pick=b.pick;
+  let pick=b.pick,held=b.selectedBlock;
+  /** Whether the frame's room is still the chosen one, also where somebody else's edit moved it to another place in the list. */
+  const mine=()=>{
+    const room=b.selectedBlock;
+    if(!b.pick||!room)return false;
+    if(b.pick!==pick&&(room.type!=="room"||canonical(room)!==canonical(held)))return false;
+    pick=b.pick;held=room;
+    return true;
+  };
   function propose(index:number,o:Opening){
     const room=b.state.blocks[index];
     if(!o.sill&&!o.offset&&o.wall===front(room))return {...o,...entrance(room)};
@@ -185,16 +212,20 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
     }
     return o;
   };
-  let state:Studio|undefined,last:Opening|undefined,shown=-1,depth=0,error="";
+  let state:Studio|undefined,last:Opening|undefined,shown=-1,depth=0,error="",resting:ReturnType<typeof setTimeout>|undefined;
   const tool:OpeningTool=(wall,at,index=pick.index)=>{
-    if(!f.ready||pick!==b.pick||wall===undefined)return f.refuse("Point at a wall of a room.");
+    if(!f.ready||!mine()||wall===undefined)return f.refuse("Point at a wall of a room.");
     if(index!==pick.index){
-      b.pick=pick={index,light:false};b.wallTarget=undefined;b.chooseFace();b.highlight();
+      b.pick=pick={index,light:false};b.wallTarget=undefined;b.chooseFace();b.highlight();mine();
     }
     const room=b.state.blocks[index],o=propose(index,pointedOpening(room,wall,at,kind==="passage"));
     const n=room.openings?.filter(k=>k.wall===wall).length??0;
-    void change(s=>{s.blocks=fitThrough(s,index,o).blocks;}).then(()=>{
-      if(b.pick!==pick || b.tool!=="select" || !b.building)return;
+    void change(s=>{
+      let fits=o;
+      try{fits=widest(s,index,o).opening;}catch{ /* Said below, in the same words. */ }
+      s.blocks=fitThrough(s,index,fits).blocks;
+    }).then(()=>{
+      if(b.pick!==pick || !mine() || b.tool!=="select" || !b.building)return;
       if(b.selectedBlock?.openings?.filter(k=>k.wall===wall).length===n+1)focus(wall,n);
     });
   };
@@ -203,7 +234,7 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
   let edges:ReturnType<typeof span>[]=[],owner:Block|undefined;
   tool.project=({origin:p,direction:d},best,at)=>{
     const room=b.selectedBlock;
-    if(!room||pick!==b.pick)return false;
+    if(!room||!mine())return false;
     if(room!==owner){
       owner=room;
       edges=hosts(room).filter(w=>!room.gone?.includes(w)).map(w=>span(room,w));
@@ -228,14 +259,15 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
   const hint=()=>"Point at a wall to fit the "+noun+(f.view?.active?", or press Stand inside":"");
   tool.hint=hint();
   tool.preview=(wall,at,box,index=pick.index)=>{
-    if(pick!==b.pick||wall===undefined||!b.selectedBlock){box.visible=false;last=undefined;tool.hint=hint();return;}
+    if(!mine()||wall===undefined){box.visible=false;clearTimeout(resting);last=undefined;tool.hint=hint();return;}
     const room=b.state.blocks[index],raw=pointedOpening(room,wall,at,kind==="passage");
     // Recheck only when crossing the 5 cm grid or changing the drawing.
     if(state===b.state&&last&&shown===index&&same(last,raw)&&box.visible)return;
-    const o=propose(index,raw);
+    let o=propose(index,raw);
     state=b.state;last=raw;shown=index;depth=0;error="";
     try{
-      const {other}=fitThrough(state,index,o,-1,true);
+      const {other,opening}=widest(state,index,o);
+      o=opening;
       if(other!==undefined)depth=state.blocks[other].thickness;
     }catch(e){error=(e as Error).message;}
     const a=openingFrame(room,o),shift=(depth-room.thickness)/2;
@@ -244,7 +276,14 @@ export function armFrame(f:Forge,kind:"window"|"passage",change:(edit:(s:Studio)
     box.scale.set(o.width,o.height,room.thickness+depth+20).multiplyScalar(.001);
     box.material.color.setHex(error?0xff6548:0x91ffcf);
     box.visible=true;
-    tool.hint=error||"Press to cut the "+noun+(depth?" through both walls":"");
+    clearTimeout(resting);
+    // The stairs and the other rooms' ways are too much to go over at each step of the pointer: once, where it rests.
+    if(!error)resting=setTimeout(()=>{
+      if(b.fitOpening!==tool||state!==b.state||last!==raw||!box.visible)return;
+      try{fitThrough(state!,index,o);}
+      catch(e){tool.hint=error=(e as Error).message;box.material.color.setHex(0xff6548);}
+    },150);
+    tool.hint=error||(o.width<raw.width?o.width/1000+" m fits here · ":"")+"Press to cut the "+noun+(depth?" through both walls":"");
   };
   b.fitOpening=tool;
 }

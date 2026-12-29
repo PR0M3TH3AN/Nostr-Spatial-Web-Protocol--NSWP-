@@ -1,7 +1,7 @@
 import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
-import { buildEnabled, buildMode, resetBuild, roomDrawn } from "./build-mode.js";
+import { buildEnabled, buildMode, drawsPieces, leaveStudio, resetBuild, roomDrawn } from "./build-mode.js";
 import { separated } from "./build-openings.js";
 import { anchorTransform } from "./build-anchor.js";
 import { GrassCovers } from "./grass-covers.js";
@@ -23,7 +23,7 @@ import type { Author } from "./workshop-names.js";
 import { begunBefore } from "./library.js";
 import type { Keeping } from "./kept-bar.js";
 import { NOT_WRITTEN } from "./standing.js";
-import { chosen } from "./delete-chosen.js";
+import { onlyFace, chosen } from "./delete-chosen.js";
 import { isTestMap } from "./test-maps.js";
 import { landscapeTexture } from "./voxel/forms.js";
 import { ElevationEditor } from "./elevation-tools.js";
@@ -296,8 +296,9 @@ export class Forge {
   fullPanel?:{close():void};
   bench?: import("./studio-bench.js").Workbench &
     Partial<Pick<import("./painted-model-bench.js").PaintedBench, "importedHistory" | "brushPointer" | "dragPaint" | "openModel">>;
-  closeStudio() {
-    if (this.panel !== "studio") return;
+  /** `back`: to the mode they came from, with what they had chosen and in hand there. */
+  closeStudio(back = true) {
+    if (this.panel !== "studio" || buildEnabled && back && leaveStudio(this)) return;
     this.panel = "terrain";
     this.bench?.frame();
     this.kit.controls.add();
@@ -460,7 +461,9 @@ export class Forge {
   placing?:{model:Model;yaw:number;scale:number;loose:boolean};
   placeModel(model:Model,yaw:number,scale:number,loose=false){
     if(!this.view.active||!this.ready)return this.refuse("Open the overview and finish the current edit first.");
-    this.setMode("off");
+    // In Studio nothing was in hand. What was before it comes back, and waits behind the thing to place.
+    if(buildEnabled&&this.panel==="studio")this.closeStudio();
+    else this.setMode("off");
     this.placing={model,yaw,scale,loose};
     this.kit.controls.say("Point and press to place copies. Pan or put the tool away to finish.");
     if (!this.inXR) this.kit.closeEditor?.();
@@ -2161,7 +2164,8 @@ export class Forge {
       }
       else {
         if (this.blockout.pick) this.panel = this.blockout.pick.light ? "lighting" : "build";
-        if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
+        if(buildEnabled&&this.blockout.building&&this.blockout.penFace.mode)this.refuse("Draw on an inside face of the chosen room.");
+        else if(this.blockout.selectedBlock?.type!=="room")this.kit.controls.say(this.blockout.selectedBlock?.type ?? (this.blockout.selectedLight ? "Point light" : "Selection cleared"));
         this.kit.controls.add();
       }
       this.note();
@@ -2653,6 +2657,14 @@ export class Forge {
           if(this.fx.selected>=0)effects[this.fx.selected]=stroke;else effects.push(stroke);
           await this.change({...this.blockout.state,effects});return;
         }
+        const {pressed}=this.blockout;
+        if(pressed&&drawsPieces(this)){
+          // Pressed, not drawn: they want that piece.
+          this.blockout.cancel();
+          this.blockout.pick={index:pressed.index,light:false};
+          buildMode(this).select("Object");
+          return;
+        }
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) {
           const {aside}=this.blockout,n=this.refused.n;
@@ -3128,8 +3140,7 @@ export class Forge {
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
-    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
-    const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
+    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,again=this.holdChoice();
     this.switching=true;
     try{
       if(this.playing&&this.playedOn===undefined)this.playedOn=this.root;
@@ -3182,10 +3193,7 @@ export class Forge {
         if(this.changes.length>128)this.changes.shift();
         this.cursor=this.changes.length;
       }
-      if(pick){
-        const at=of(s).findIndex(o=>canonical(o)===chosen);
-        if(at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
-      }
+      again();
       this.seen?.(s,false,this.restoredLayout);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
@@ -3267,14 +3275,13 @@ export class Forge {
           if(this.playing)this.playedOn??=this.root;
         }
         const stale=beforeSwap?.();if(stale)return stale;
-        // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
-        const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
+        const again=this.holdChoice();
         const n=this.refused.n, before=this.recipe();
         this.builds=by;
         try{await this.change(s);}finally{this.builds=undefined;}
         if(this.recipe()!==before){
           this.fx.poseIndex=-1;
-          if(pick && at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
+          again();
           return;
         }
         return this.refused.n===n ? undefined : this.refused.why;
@@ -3283,10 +3290,18 @@ export class Forge {
       watch:seen=>{this.seen=seen;},
     };
   }
+  /** In co-op: whose edit goes in now. */
+  private accepting?: "own" | "theirs";
+  /** Taken before an edit that isn't the person's own, to find what they chose again once it stands. */
+  private holdChoice(own=false){
+    const finds=[this.blockout.holdChoice(own),this.fx.holdChoice(own)];
+    return ()=>{for(const find of finds)find();};
+  }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
-  async accept(r: Recipe, valid: () => boolean) {
+  async accept(r: Recipe, valid: () => boolean, own = false) {
     if (this.stream || !this.ready || !this.view.active || !valid()) return false;
     this.switching = true;
+    this.accepting = own ? "own" : "theirs";
     try {
       const old = this.recipe().edits;
       const dirty = new Set<string>();
@@ -3302,6 +3317,7 @@ export class Forge {
       this.requested = this.historyLength = r.edits.length;
       return true;
     } finally {
+      this.accepting = undefined;
       this.switching = false;
       this.note();
     }
@@ -3833,6 +3849,7 @@ export class Forge {
       return false;
     }
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
+    const again=kind!=="load"&&(this.accepting||this.othersWork)?this.holdChoice(this.accepting==="own"):undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
@@ -3850,6 +3867,7 @@ export class Forge {
       for (const worn of [false, true]) this.blockout.atmosphere.cloudGround(this.blockout.terrainMaterial(worn));
       for (const mesh of this.meshes.values()) mesh.material = this.blockout.terrainMaterial(mesh.userData.worn);
     } else if (kind === "commit") this.changes.splice(this.cursor);
+    again?.();
     if(!interfaceOnly || previous.studio?.models!==r.studio?.models)this.objects.apply(r.studio?.models,(x,z,from)=>
       this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),r.studio?.effects);
     const ms = performance.now() - start;
@@ -5095,7 +5113,7 @@ export class Forge {
     this.elevation.close();
     this.store?.reset();
     this.placing=undefined;
-    this.closeStudio();
+    this.closeStudio(false);
     this.cancel();
     this.landforms?.rocks.close();
     if(this.stream && (tool||comments||(!this.stream.editing&&mode!=="off")))return this.editStream?.();
@@ -5560,7 +5578,7 @@ export class Forge {
     const release = (e: PointerEvent) => {
       if(handles.owns(e.pointerId)){
         this.syncHandles();
-        handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.()||this.blockout.building&&document.elementFromPoint(e.clientX,e.clientY)!==this.renderer?.domElement);
+        handles.end(e.pointerId,e.type==="pointercancel"||!!this.kit.editorCovered?.());
       }
       this.steers?.up(e.pointerId);
       this.bench?.release(e.pointerId,e.type==="pointercancel");
@@ -5584,7 +5602,7 @@ export class Forge {
         tap = undefined;
         if (this.hand !== "mouse") return;
         e.stopPropagation();
-        const over=(this.blockout.penFace.drawing||this.blockout.building) && document.elementFromPoint(e.clientX,e.clientY);
+        const over=this.blockout.penFace.drawing && document.elementFromPoint(e.clientX,e.clientY);
         if (this.kit.editorCovered?.() || (over && over!==this.renderer?.domElement)) this.cancel();
         else {
           if(this.blockout.penFace.drawing){const at=aim(e);if(at)this.extend(at);}
@@ -5702,14 +5720,16 @@ export class Forge {
         return;
       }
       // Backspace too: a Mac's own key for this. Never while a stroke is being drawn, and never twice for one press.
-      if ((e.code === "Delete" || e.code === "Backspace") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.inXR && chosen(this)) {
+      if ((e.code === "Delete" || e.code === "Backspace") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.inXR && (chosen(this) || onlyFace(this))) {
         e.preventDefault();
         this.kit.controls.run("forge-delete");
         return;
       }
       if (e.code === "Escape" && !e.repeat && (this.editing || this.view.landing)) {
         e.preventDefault();
-        this.setMode("off");
+        if (this.placing && this.blockout.building && this.blockout.tool) this.placing = undefined;
+        else if (drawsPieces(this)) { this.cancel(); buildMode(this).select("Object"); }
+        else this.setMode("off");
         this.kit.controls.add();
         return;
       }
@@ -5925,7 +5945,7 @@ export class Forge {
         // or start a new one by dragging off a slider with the trigger down.
         this.handles.end(-1-i,true);
         if (this.hand === i) {
-          if (this.blockout.penFace.drawing||this.blockout.building) {if(!held)this.cancel();}
+          if (this.blockout.penFace.drawing) {if(!held)this.cancel();}
           else void this.end();
         }
         if(this.bench?.brushPointer===-1-i)this.bench.release(-1-i);
