@@ -1,6 +1,7 @@
 // One library for everything that can go into a level: from opening it to the thing standing there, and one Undo.
 // node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --library --library-destination
-// node trials/forge-library.mjs <dist> <out> desk|phone|headset
+// node trials/forge-library.mjs <dist> <out> desk|phone|headset [models]
+// With "models": put models down, open the world again, and choose, move and delete one of them. And the 65th.
 import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {join,resolve} from "node:path";
@@ -8,13 +9,13 @@ import {chromium} from "playwright-core";
 import {GRAPHICS,SEALED,releaseRead} from "./lib.mjs";
 import {headset,origin,serveForge} from "./forge-seat-page.mjs";
 
-const [dist,out,device]=process.argv.slice(2);
+const [dist,out,device,part]=process.argv.slice(2);
 assert.ok(dist&&out&&["desk","phone","headset"].includes(device),"Expected <dist> <out> desk|phone|headset");
 mkdirSync(out,{recursive:true});
 const xr=device==="headset",phone=device==="phone",start=Date.now();
 /** `ways`: what was pressed for each thing, from the editor until it stood in the level. */
 const result={device,errors:[],pictures:[],ways:{}};
-const file=name=>join(out,"library-"+device+"-"+name);
+const file=name=>join(out,"library-"+device+"-"+(part?part+"-":"")+name);
 const record=()=>writeFileSync(file("results.json"),JSON.stringify({...result,ms:Date.now()-start},null,2));
 const deadline=setTimeout(()=>{result.errors.push("Over 115 seconds");record();process.exit(2);},115000);
 let browser;
@@ -183,6 +184,131 @@ try{
     if(!xr)result.gaze={...result.gaze,[name]:[looked,await gaze()]};
   }
 
+  /** Everything about models that stand in a level, as somebody does it by hand. */
+  async function models(){
+    const poses=()=>ev(()=>(window.__forge.theForge().blockout.state.models??[]).flatMap(a=>a.poses).map(p=>[p.x,p.z,p.yaw,p.scale]));
+    const mode=()=>ev(()=>{const f=window.__forge.theForge();return f.mode+" "+(f.blockout.tool??"");});
+    const spots=[[-4.1,0,-1.6],[-3.4,0,-1.0]];
+    await enter("example=cabin-cuts");
+    /** Down at the floor, with the mouse or the head. */
+    const down=()=>xr?ev(()=>{const a=16*Math.PI/180;window.__xr.quaternion.set(-Math.sin(a),0,0,Math.cos(a));}):look();
+    await down();
+    await open();
+    if(!xr){
+      const typing=await ev(()=>document.querySelector('[aria-label="Forge Library"]').shadowRoot.activeElement?.type==="search");
+      assert.equal(typing,!phone,"the search has the keys at a desk, and leaves a phone's keyboard down");
+    }
+    if(device==="desk"){
+      // Keys: what is typed goes into the search and nowhere else, and Escape closes the Library, not what lies under it.
+      const was=await mode();
+      await page.keyboard.press("b");await page.keyboard.press("e");
+      assert.equal(await panel.getByRole("searchbox").inputValue(),"be");
+      await panel.getByRole("button",{name:"Models",exact:true}).focus();
+      await page.keyboard.press("b");await page.keyboard.press("Delete");
+      assert.equal(await mode(),was,"no key reached the level");
+      await page.keyboard.press("Escape");await settle();
+      assert.equal(await ev(()=>!!window.__forge.theForge().library?.active),false);
+      await open();
+    }
+    if(xr){
+      // The menu put away with the Library on it: the trigger works in the level again.
+      await ev(()=>window.__nswpTest.controls.signal("hide:forge"));
+      await page.waitForFunction(()=>!window.__forge.theForge().library.active);
+      await open();
+    }
+    await press("Models");await press("Oak seat");
+    result.said=await ev(()=>window.__nswpTest.state.said??window.__nswpTest.console?.said??null);
+    const start=await poses();
+    const yaw=()=>ev(()=>window.__forge.theForge().placing.yaw),first=await yaw();
+    if(phone){assert.equal((await key("Turn").textContent()).trim(),"Turn");await hit(key("Turn"));await settle();assert.equal(await yaw(),(first+45)%360,"Turn turns what is in hand");await shot("in-hand");}
+    if(device==="desk"){await page.keyboard.press("r");assert.equal(await yaw(),(first+15)%360);}
+    if(xr){
+      const heading=()=>ev(()=>{const f=window.__forge.theForge();let top=f.group,cam=null;while(top.parent)top=top.parent;
+        top.traverse(o=>{if(!cam&&o.isPerspectiveCamera&&o.parent&&o.parent!==top)cam=o;});return cam.parent.rotation.y;});
+      const facing=await heading();
+      for(let i=0;i<2;i++){
+        await ev(()=>window.__xr.controllers.right.updateAxes("thumbstick",1,0));await page.waitForTimeout(400);
+        await ev(()=>window.__xr.controllers.right.updateAxes("thumbstick",0,0));await page.waitForTimeout(300);
+      }
+      assert.equal(await yaw(),(first+30)%360,"two pushes are thirty degrees");
+      assert.ok(Math.abs(await heading()-facing)<.001,"and the person stays as they are");
+      await lower();
+    }
+    for(const at of spots)await place(at);
+    assert.equal((await poses()).length,start.length+2,"two seats stand there");
+    const kept=await poses();
+    await shot("two-placed");
+    // Put away, and opened again.
+    if(xr)await workspace();
+    await press("Clear",true);
+    await page.waitForTimeout(1500);
+    await enter("resume=1");
+    assert.deepEqual(await poses(),kept,"both are there after the reload");
+    await down();
+    if(xr)await workspace();
+    await press("Select",true);await lower();
+    await place([spots[1][0],.25,spots[1][2]]);
+    const chosenNow=()=>ev(()=>window.__forge.theForge().blockout.copy?.copy);
+    assert.equal(await chosenNow(),kept.length-start.length-1,"the second one is chosen, not the first");
+    await page.waitForFunction(()=>window.__forge.theForge().handles.visible);
+    await shot("chosen");
+    // Along the floor by its arrow, one step of the grid.
+    const grip=way=>ev(([op,by])=>{
+      const f=window.__forge.theForge(),h=f.handles,s=h.source;
+      return f.group.worldToLocal(s.parent.localToWorld(s.center.clone().addScaledVector(h.directions[op],h.span*.7+by))).toArray();
+    },way);
+    const clear=await ev(()=>({...window.__forge.theForge().handles.clear})),axis=clear.x>clear.z?"x":"z";
+    const from=await grip([axis,0]),to=await grip([axis,.55]),i=kept.length-1;
+    if(xr){
+      await aim(from);
+      await ev(()=>window.__xr.controllers.right.updateButtonValue("trigger",1));await page.waitForTimeout(250);
+      await aim(to);await releaseRead(page,"right");
+    }else{
+      const at=p=>ev(p=>{const f=window.__forge.theForge(),b=f.renderer.domElement.getBoundingClientRect(),v=f.group.localToWorld(f.camera.position.clone().set(...p)).project(f.camera);
+        return [b.left+(v.x+1)*b.width/2,b.top+(1-v.y)*b.height/2];},p),a=await at(from),b=await at(to);
+      if(phone){
+        const c=await ctx.newCDPSession(page),touch=(type,p)=>c.send("Input.dispatchTouchEvent",{type,touchPoints:p?[{x:p[0],y:p[1]}]:[]});
+        await touch("touchStart",a);for(let k=1;k<=6;k++){await touch("touchMove",[a[0]+(b[0]-a[0])*k/6,a[1]+(b[1]-a[1])*k/6]);await page.waitForTimeout(40);}
+        await touch("touchEnd");
+      }else{await page.mouse.move(...a);await page.waitForTimeout(150);await page.mouse.down();await page.mouse.move(...b,{steps:6});await page.waitForTimeout(100);await page.mouse.up();}
+    }
+    await settle();
+    const moved=await poses();
+    assert.notDeepEqual(moved[i],kept[i],"it moved");
+    assert.deepEqual(moved.slice(0,i),kept.slice(0,i),"and nothing else did");
+    result.moved=[kept[i],moved[i]];
+    await shot("moved");
+    await undo();
+    assert.deepEqual(await poses(),kept,"one Undo puts it back");
+    if(xr)await workspace();
+    await press("Delete",true);
+    assert.deepEqual(await poses(),kept.slice(0,i),"only that one is gone");
+    await lower();await shot("deleted");
+    await undo();
+    assert.deepEqual(await poses(),kept,"one Undo brings it back");
+    // 63 more go in at once, and the next press by hand is the 65th.
+    await ev(async()=>{
+      const f=window.__forge.theForge(),s=structuredClone(f.blockout.state),a=s.models.at(-1),n=64-s.models.reduce((k,m)=>k+m.poses.length,0);
+      for(let k=0;k<n;k++)a.poses.push({...a.poses[0],x:9000+700*(k%8),z:9000+700*Math.floor(k/8)});
+      await f.change(s);
+    });
+    await settle();
+    const full=await poses();
+    assert.equal(full.length,64);
+    if(!xr)await look();
+    await ev(()=>{const f=window.__forge.theForge();window.__model=f.blockout.state.models.at(-1).model;f.setMode("off");f.placeModel(window.__model,0,100,false,true);});
+    await lower();
+    await place(spots[0]);
+    result.full=await ev(()=>window.__forge.theForge().refused?.why);
+    assert.equal(result.full,"This level holds 64 models already. Remove one first.");
+    assert.equal((await poses()).length,64);
+    await shot("full");
+  }
+  if(part==="models"){
+    await models();
+    assert.deepEqual(result.errors,[]);
+    result.passed=true;
+  }else{
   await enter("example=cabin-cuts");
   await open();
   const first=await rows();
@@ -269,6 +395,7 @@ try{
   else await page.getByRole("button",{name:"Walk through the halls",exact:true}).first().waitFor({state:"visible"});
   assert.deepEqual(result.errors,[]);
   result.passed=true;
+  }
 }catch(e){
   result.failure=String(e.stack??e);
   process.exitCode=1;
