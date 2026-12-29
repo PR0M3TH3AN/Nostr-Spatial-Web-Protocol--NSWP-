@@ -1,5 +1,6 @@
 import type { WorldButton, WorldSheet } from "nswp-sdk/ui";
 import type { Library } from "./library-panel.js";
+import { keysGoTo } from "./library-keys.js";
 import { plantGroups, sections, type Card } from "./library-list.js";
 
 const tabs=["All",...sections];
@@ -75,17 +76,17 @@ export function desktopLibrary(l:Library){
   root.querySelector("header button")!.addEventListener("click",()=>l.close());
   prev.onclick=()=>l.move(-1);next.onclick=()=>l.move(1);
   host.addEventListener("click",e=>{if(e.composedPath()[0]===host)l.close();});
-  host.onkeydown=e=>{
-    if(e.code!=="Backquote"&&e.code!=="F11")e.stopPropagation();
-    if(e.key==="Escape"){e.preventDefault();l.close();}
-    if(e.key==="Tab"){
-      const list=[...root.querySelectorAll<HTMLElement>("button:not([hidden]),input")].filter(n=>!n.closest("[hidden]"));
-      const first=list[0],last=list[list.length-1];
-      if(root.activeElement===(e.shiftKey?first:last)){e.preventDefault();(e.shiftKey?last:first).focus();}
-    }
-  };
+  keysGoTo({close:()=>l.close(),has:e=>e.composedPath().includes(host),tab(back,inside){
+    const list=[...root.querySelectorAll<HTMLElement>("button:not([hidden]),input")].filter(n=>!n.closest("[hidden]"));
+    const first=list[0],last=list[list.length-1];
+    if(inside&&root.activeElement!==(back?first:last))return false;
+    (back?last:first).focus();
+    return true;
+  }});
   document.body.append(host);
-  choices[0].focus();
+  // At a desk one can type at once. On a phone that would bring the keyboard up over the pictures.
+  if(matchMedia("(pointer:coarse)").matches)choices[0].focus();
+  else search.focus();
   function paint(){
     const {items,total,recent}=l.page;
     if(search.value!==state.query)search.value=state.query;
@@ -132,6 +133,7 @@ export function desktopLibrary(l:Library){
     main.scrollTop=state.scroll;
   }
   return {paint,close(){
+    keysGoTo();
     state.scroll=main.scrollTop;host.remove();opener?.focus({preventScroll:true});
   }};
 }
