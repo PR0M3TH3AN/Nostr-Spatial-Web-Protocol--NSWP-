@@ -217,6 +217,46 @@ describe("on a touch screen, with something in hand that does something", () => 
   });
 });
 
+describe("a thing in hand with a lamp and a laser", () => {
+  const withLamps = (has: { lamp: boolean; laser: boolean }) => {
+    vi.stubGlobal("document", { pointerLockElement: {}, addEventListener: () => {}, removeEventListener: () => {} });
+    const keys: ((e: unknown) => void)[] = [];
+    vi.stubGlobal("addEventListener", (type: string, fn: (e: unknown) => void) => void (type === "keydown" && keys.push(fn)));
+    vi.stubGlobal("removeEventListener", (_type: string, fn: (e: unknown) => void) => void keys.splice(keys.indexOf(fn), 1));
+    const actions = new Map<string, UiAction>();
+    const controls = { add: (...xs: UiAction[]) => xs.forEach((x) => actions.set(x.id, x)), remove: (id: string) => void actions.delete(id), say: () => {}, onSignal: () => () => {}, setHeldSide: () => {}, theme: DEFAULT_THEME } as unknown as Controls;
+    let [lit, used] = [{ lamp: false, laser: false }, 0];
+    const play = { does: { use: "Fire", second: "Reload" }, use: () => {}, second: () => {} } as unknown as Play;
+    const item = addItemControls(controls, { play: () => play, holdingHand: () => 1, lamps: { has: () => has, lit: () => lit, set: (l) => void (lit = { ...lit, ...l }), use: () => void used++ } });
+    /** Pressed: whether anyone after this one would hear it. */
+    const key = (code: string) => {
+      let goesOn = true;
+      for (const fn of [...keys]) if (goesOn) fn({ code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, target: null, stopImmediatePropagation: () => void (goesOn = false) });
+      return goesOn;
+    };
+    return { item, actions, key, lit: () => lit, used: () => used, keys };
+  };
+
+  it("has them on F and T, and uses things with E", () => {
+    const s = withLamps({ lamp: true, laser: true });
+    expect([s.key("KeyF"), s.lit(), s.key("KeyT"), s.lit()]).toEqual([false, { lamp: true, laser: false }, false, { lamp: true, laser: true }]);
+    expect([s.key("KeyE"), s.used(), s.key("KeyF"), s.lit()]).toEqual([false, 1, false, { lamp: false, laser: true }]);
+    s.item.dispose();
+    expect([s.keys.length, s.actions.has("item-lamp"), s.actions.has("item-laser")]).toEqual([0, false, false]);
+  });
+  it("leaves F, T and E to everyone else where the thing has neither", () => {
+    const s = withLamps({ lamp: false, laser: false });
+    expect([s.key("KeyF"), s.key("KeyT"), s.key("KeyE"), s.used(), s.item.lamps(), s.item.lampWords()]).toEqual([true, true, true, 0, false, ""]);
+    expect(s.actions.get("item-lamp")!.hidden!()).toBe(true);
+    s.item.dispose();
+  });
+  it("goes round them by one press, and says which is on", () => {
+    const s = withLamps({ lamp: true, laser: true });
+    expect([1, 2, 3, 4].map(() => (s.item.lamps(), s.item.lampWords()))).toEqual(["Light", "Laser", "Both", "Off"]);
+    s.item.dispose();
+  });
+});
+
 describe("the thumb buttons on a site with strict rules", () => {
   it("are styled by a constructed stylesheet, never an inline <style> a strict content security policy refuses", async () => {
     const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { readFileSync(path: URL, encoding: string): string };

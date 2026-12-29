@@ -7,6 +7,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 - **The rifle, an item to pick up, fire and carry between worlds, not signed yet** (`scripts/rifle-model.mjs`, `rifle-sounds.mjs`, `sites/items/drafts.json`).
   Our own design, held in two hands: thirty rounds, one shot for each press, a small bright tracer, and a reload of 2.2 seconds you can see. The magazine shows
   what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). No world offers it until its note is signed and `items_offered` names it.
+- **A held thing may have a lamp and a laser.** They are parts of its model named `flashlight` and `laser` (NSWP-17, "A lamp and a laser"). At a desk F and T
+  turn them, and E uses things while a thing with a lamp is in hand; on a phone one button goes round them; in a headset the trigger of the hand on the
+  front grip does. The others in the room see what is on. `kit.lamps` says where each is and which way it points, for a world that makes the light.
 - **Lay an item in your world for visitors to pick up: `kit.layItem(place, item)`** (`packages/sdk/src/laid-item.ts`, docs/a-game-with-items.md). The kit
   draws the item where your scene says; a press on it, or a hand that takes it in a headset, holds it, and its place is empty until it is put away. At a desk
   with the mouse taken, that is a click or F with the middle dot on it, from within 2 m. Only

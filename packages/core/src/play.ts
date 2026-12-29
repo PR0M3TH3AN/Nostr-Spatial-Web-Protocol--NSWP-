@@ -198,6 +198,22 @@ export function parseTints(text: unknown): Record<string, string> | null {
   return out;
 }
 
+/** What is on, of a held thing's own lamp and laser (protocol/17-items.md, "A lamp and a laser"). */
+export interface Lit {
+  lamp: boolean;
+  laser: boolean;
+}
+/** As its holder says it to a room: "lit:lamp,laser", "lit:lamp", "lit:laser", and "lit:" for both off. */
+export function buildLit(lit: Lit): string {
+  return `lit:${[lit?.lamp ? "lamp" : "", lit?.laser ? "laser" : ""].filter(Boolean).join(",")}`;
+}
+/** Read it. Null for anything that isn't one of those four. */
+export function parseLit(text: unknown): Lit | null {
+  if (typeof text !== "string" || !/^lit:(lamp|laser|lamp,laser)?$/.test(text)) return null;
+  const on = text.slice(4).split(",");
+  return { lamp: on.includes("lamp"), laser: on.includes("laser") };
+}
+
 /**
  * What someone wears on their head, as they say it to a room (protocol/17-items.md, "Worn things"): the hat's
  * coordinate and the colours they chose for it, as a held thing's are said: "wear:37303:<maker>:party

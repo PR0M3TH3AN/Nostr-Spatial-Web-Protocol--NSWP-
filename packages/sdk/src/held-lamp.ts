@@ -13,10 +13,18 @@
  * The list is the same one all the time, and so are the things in it: nothing is made for a picture. `at` and `way` are
  * written over each time; keep a copy if you keep them.
  */
+import type { Lit } from "@nswp/core";
 import * as THREE from "three";
+
+export type { Lit };
 
 /** The parts of a model this looks for, by name. */
 export const LAMP_PARTS = { lamp: "flashlight", laser: "laser", lit: "-lit" } as const;
+
+/** The keys of the two at a desk, while the thing in hand has one; F goes on using things with anything else in hand. */
+export const LAMP_KEYS = { lamp: "KeyF", laser: "KeyT", use: "KeyE" } as const;
+/** What a button says is on. */
+export const litWords = (lit: Lit): string => (lit.lamp && lit.laser ? "Both" : lit.lamp ? "Light" : lit.laser ? "Laser" : "Off");
 
 /** One lamp, or one laser, on something held. */
 export interface HeldLamp {
@@ -32,10 +40,15 @@ export interface HeldLamp {
   /** What is drawn of the thing it is on: not for its own light to fall on, nor to throw a shadow in it. */
   readonly model: THREE.Object3D;
 }
-/** What is on, of the thing in one person's hand. */
-export interface Lit {
-  lamp: boolean;
-  laser: boolean;
+/** What the front hand's trigger and a phone's one button go round: the lamp, the laser, both, off. */
+export function nextLit(now: Lit, has: Lit): Lit {
+  const round = [
+    { lamp: true, laser: false },
+    { lamp: false, laser: true },
+    { lamp: true, laser: true },
+    { lamp: false, laser: false },
+  ].filter((lit) => (has.lamp || !lit.lamp) && (has.laser || !lit.laser));
+  return round[(round.findIndex((lit) => lit.lamp === now.lamp && lit.laser === now.laser) + 1) % round.length]!;
 }
 export interface HeldLamps {
   /** Every lamp in a hand here, on or off; this visitor's own first. The same list each time. */

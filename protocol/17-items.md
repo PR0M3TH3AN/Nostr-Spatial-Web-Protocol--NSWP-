@@ -258,6 +258,8 @@ What a thing is, is said once by its maker, in an addressable note
   material in the item's models named `tint:<name>` (or `tint_<name>`,
   for a tool that won't write a colon) takes that colour, and
   a part that glows, glows in it. See "A holder's own colours".
+- **A lamp and a laser** are parts of the model by name, with no tag. See
+  "A lamp and a laser".
 - **`grip`**, **`carry`** and **`muzzle`** say where it is held from, how
   it is carried, and where what it sends leaves it. See "Where it is held
   from".
@@ -525,6 +527,7 @@ What is said in a room, on the connection poses use, each once:
 | `did:sound,<name>` or `did:clip,<name>` | The item in their hand made one of its sounds, or played one of its animations |
 | `st:health,<value>,<full>` | How they are |
 | `tint:<name>=<rrggbb>,…` | The colours they chose for what they hold. Said when they take it up, when they change them, and to whoever comes in later |
+| `lit:lamp,laser`, `lit:lamp`, `lit:laser` or `lit:` | What is on of its lamp and its laser ("A lamp and a laser"). Said when they take it up, when they turn one on or off, and to whoever comes in later while one is on |
 
 A reader takes a thing sent out only from someone who holds an item that
 says it sends that thing, only if it starts where they stand, and no more
@@ -722,6 +725,26 @@ blaster's accent, and the colour of its darts.
   it is kept for that place on that device, over what the bag says.
 - **It is only ever a colour.** Nothing about how bright, how large or how
   loud anything is can be chosen this way.
+
+## A lamp and a laser
+
+A thing one holds may have a lamp, a laser, or both: parts of its own model,
+known by their names. No tag says so, and a kit that doesn't know them draws
+the thing with both off.
+
+- **`flashlight`** and **`laser`** are nodes of the model. The origin of each
+  is in the middle of its lens, and its front (-z, as the model's is) is the
+  way it shines.
+- **`flashlight-lit`** and **`laser-lit`** are the lenses as they glow. Their
+  maker makes them no size at all (a scale of 0); a renderer shows them full
+  size while the thing is on.
+- **Both begin off.** Turning them on is the holder's, by the kit's own keys
+  and buttons: the item's script is not asked and not told.
+- **What is on is said to the room** (`lit:`, above), and everyone draws it
+  from the part's own place.
+
+In the kit, `kit.lamps` (`packages/sdk/src/held-lamp.ts`) says each frame which
+held things have one, whether it is on, where it is and which way it points.
 
 ## A visitor's bag
 

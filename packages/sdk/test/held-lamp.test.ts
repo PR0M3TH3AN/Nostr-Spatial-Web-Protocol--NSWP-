@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
-import { createHeldLamps, lampsOn } from "../src/held-lamp.js";
+import { createHeldLamps, lampsOn, litWords, nextLit } from "../src/held-lamp.js";
 
 /** A held thing with a lamp on its left and a laser on its right, each with its glowing lens at no size. */
 const thing = (...names: string[]) => {
@@ -73,4 +73,15 @@ it("keeps this visitor's own first, and the same list and vectors from picture t
   const { at, way } = own!;
   lamps.update();
   expect(lamps.lamps === list && own!.at === at && own!.way === way).toBe(true);
+});
+
+it("goes round light, laser, both and off, leaving out what a thing hasn't got", () => {
+  const round = (has: { lamp: boolean; laser: boolean }, n: number) => {
+    let lit = { lamp: false, laser: false };
+    return Array.from({ length: n }, () => litWords((lit = nextLit(lit, has))));
+  };
+  expect(round({ lamp: true, laser: true }, 5)).toEqual(["Light", "Laser", "Both", "Off", "Light"]);
+  expect(round({ lamp: true, laser: false }, 3)).toEqual(["Light", "Off", "Light"]);
+  expect(round({ lamp: false, laser: true }, 3)).toEqual(["Laser", "Off", "Laser"]);
+  expect(round({ lamp: false, laser: false }, 2)).toEqual(["Off", "Off"]);
 });

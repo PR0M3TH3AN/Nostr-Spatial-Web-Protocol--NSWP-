@@ -9,9 +9,10 @@
 import { heardPad } from "./hands-off.js";
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
+import { createHeldLamps, type HeldLamps, type Lit } from "./held-lamp.js";
 import { createRoomMic, setSpeakRoomOfPage } from "./speak-room.js";
 import * as THREE from "three";
-import { hypot, bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
+import { buildLit, parseLit, hypot, bubbleSeconds, canBeWorn, docentScreens, emojiOnly, FACE_EMOJI_MS, buildTints, cleanItemsRule, itemAllowed, type ItemLists, cleanTints, ENTRY_CLEAR, itemCoordinate, isTryingItem, parseTints, pickEntryPlace, type EntryPlace, type Item, decodeLook, spawnOffset, type Pose, type Transform } from "@nswp/core";
 import { createFigure, type Figure, type FigureStyle } from "./figure.js";
 import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
@@ -63,6 +64,8 @@ const ARRIVING_SECONDS = 6;
  * where it pinches (between the thumb's and index's tips).
  */
 export const SWAP_REACH = 0.06;
+/** How near the front grip of what the other hand holds a free hand is on it, in metres: its trigger is the lamp's then. */
+export const FRONT_REACH = 0.16;
 
 export interface PresenceOptions {
   /**
@@ -110,6 +113,8 @@ export interface PresenceOptions {
    * (protocol/17-items.md). Left out, nothing anyone holds is drawn.
    */
   items?: Items | null;
+  /** The lamps and lasers on held things (held-lamp.ts), where the page made the list itself; left out, it is made here. */
+  lamps?: HeldLamps;
   /**
    * What this world does with items: "none", "allowed" or "play". Asked each time. Left out, allowed, as a world
    * that says nothing is. With no `items` to fetch them with, it is always none: nothing could be drawn.
@@ -424,6 +429,16 @@ export interface Presence {
   setTints(tints: Record<string, string>): void;
   /** The colours chosen for what is in hand now. */
   readonly tints: Record<string, string>;
+  /** The lamps and the lasers on what anyone here holds, kept in step each frame: whoever makes their light reads this. */
+  readonly lamps: HeldLamps;
+  /**
+   * Turn the lamp or the laser of what is in hand on or off (protocol/17-items.md, "A lamp and a laser"). The room is
+   * told. What the thing hasn't got stays off; each thing begins with both off, and once put away and taken up again
+   * in this visit it has on what it had.
+   */
+  setLit(lit: Partial<Lit>): void;
+  /** Whether that controller is the free hand's, on the front grip of what the other hand holds, in a headset. */
+  onFront(hand: number): boolean;
   /** The hat this visitor wears on their head, by its coordinate, or "". */
   readonly wearing: string;
   /**
@@ -759,6 +774,8 @@ interface Avatar {
   held?: THREE.Object3D;
   /** The colours they say they chose for it. */
   tints?: Record<string, string>;
+  /** What they say is on of its lamp and laser. */
+  lit?: Lit;
   /** When they first appeared here, in milliseconds (`performance.now()`): a size said soon after is theirs at once. */
   madeAt?: number;
   /** The floor they stood on when last seen standing at their size (their head less their eye height): what they sit over. */
@@ -1124,6 +1141,20 @@ export function createPresence(d: PresenceOptions): Presence {
     // An unsigned item tried here is the builder's alone: nothing of it is said to the room.
     if (mine && !isTryingItem(mine)) session?.tellPlay(buildTints(mineTints));
   };
+  /** Someone said what is on of what they hold: kept, since it may come before what they hold is drawn. */
+  const heardLit = (a: Avatar | undefined, said: string): void => {
+    const lit = parseLit(said);
+    if (!a || !lit) return;
+    a.lit = lit;
+    lamps.set(a.member.pubkey, lit);
+  };
+  /** What was on of each thing this visitor had in hand, by its coordinate: on again when it is taken up again. */
+  const lamps = d.lamps ?? createHeldLamps();
+  const wasLit = new Map<string, Lit>();
+  const sayLit = (): void => {
+    const has = lamps.has("");
+    if (mine && (has.lamp || has.laser) && !isTryingItem(mine)) session?.tellPlay(buildLit(lamps.lit("")));
+  };
   /** An item whose script this visitor was just asked about: a second press lets it run. */
   const askedScript = { sha: "" };
   const itemMutes = new Set<string>();
@@ -1314,6 +1345,8 @@ export function createPresence(d: PresenceOptions): Presence {
     // Put in the hand anew: at a desk and on a phone `placeMine` only does that when the hand changes.
     inHand = -2;
     placeMine();
+    lamps.hold("", model);
+    lamps.set("", wasLit.get(item) ?? {});
     await play?.held(described, model);
   };
   // ---- A world's own thing, held as a Bag item is (`holdOwn`; docs/backlog/worlds-own-held-things.md). In a headset
@@ -1493,10 +1526,14 @@ export function createPresence(d: PresenceOptions): Presence {
   const showHeld = async (a: Avatar | undefined, item: string) => {
     if (!a) return;
     // Their colours were for what they held before: what they hold now comes as its maker made it, until they say.
-    if (a.heldItem !== item) delete a.tints;
+    if (a.heldItem !== item) {
+      delete a.tints;
+      delete a.lit;
+    }
     a.heldItem = item;
     a.held?.removeFromParent();
     delete a.held;
+    lamps.hold(a.member.pubkey, null);
     if (isDocent(a.figure)) a.figure.hold(null);
     // Nothing of anyone's is fetched or drawn where the world has no items, or the visitor has turned them off.
     if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
@@ -1511,6 +1548,8 @@ export function createPresence(d: PresenceOptions): Presence {
     // They may have said their colours while it was being fetched.
     if (a.tints) applyTints(model, described, a.tints);
     a.held = model;
+    lamps.hold(a.member.pubkey, model);
+    if (a.lit) lamps.set(a.member.pubkey, a.lit);
     placeHeld(a);
     closeHandsOf(a);
   };
@@ -2056,6 +2095,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (!a) return;
     avatars.delete(pubkey);
     clearTimeout(a.faceTimer);
+    lamps.hold(pubkey, null);
     play?.left(pubkey);
     a.audio?.disconnect();
     stopTune(a);
@@ -2315,8 +2355,9 @@ export function createPresence(d: PresenceOptions): Presence {
     s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
     // A proof shown beside a paid thing: what they hold or wear is looked at again.
     s.on("proofs", (m) => regatePaid(avatars.get(m.pubkey)));
-    s.on("play", (m, said) => (said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said)));
+    s.on("play", (m, said) => (said.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said) : said.startsWith("lit:") ? heardLit(avatars.get(m.pubkey), said) : play?.heard(m.pubkey, said)));
     sayTints();
+    sayLit();
     s.on("look", (m, look) => {
       const a = avatars.get(m.pubkey);
       if (a) dress(a, look);
@@ -2512,6 +2553,7 @@ export function createPresence(d: PresenceOptions): Presence {
         mineModel = null;
         inHand = -2;
         endSight();
+        lamps.hold("", null);
         void play?.held(null, null);
         session?.setHolding("");
         sayProofs();
@@ -2540,12 +2582,32 @@ export function createPresence(d: PresenceOptions): Presence {
       session?.setHolding(told(item));
       sayProofs();
       sayTints();
+      lamps.hold("", model);
+      lamps.set("", wasLit.get(item) ?? {});
+      sayLit();
       await play?.held(described, model);
       return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
       };
       const result = holdTurn.then(turn, turn);
       holdTurn = result.then(() => changed(), () => changed());
       return result;
+    },
+    lamps,
+    setLit(lit) {
+      if (!mine) return;
+      lamps.set("", lit);
+      wasLit.set(mine, lamps.lit(""));
+      sayLit();
+      changed();
+    },
+    onFront(i) {
+      const described = mine ? d.items?.known(mine) : null;
+      const front = described && mineModel && ownHeld ? howHeld(described).grips[1] : null;
+      if (!front || i < 0 || i === hand()) return false;
+      const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+      const grip = handed === "left" || handed === "right" ? gripOf(handed) : null;
+      if (!grip) return false;
+      return mineModel!.localToWorld(new THREE.Vector3(...front.at)).distanceTo(grip.getWorldPosition(new THREE.Vector3())) <= FRONT_REACH;
     },
     get wearing() {
       return myHat?.item ?? "";
@@ -3031,6 +3093,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const plan = docentPlan(docents.map((x) => x.far));
       docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i]!.level, plan[i]!.moves, plan[i]!.onScreen));
       tendModels(dt);
+      lamps.update();
       play?.update(dt);
     },
     drawn() {
