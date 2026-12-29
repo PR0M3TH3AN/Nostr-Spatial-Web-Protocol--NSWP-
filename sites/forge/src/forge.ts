@@ -695,6 +695,8 @@ export class Forge {
   /** What was done, for the device to write down beside the drawing: by hand, or by `by`. */
   private tell(r: Recipe, by?: Author) { const built = this.tellBuilt(); return built?.r === r ? built.beside : this.beside?.(r, by); }
   private builds?: Author;
+  /** A command's change goes in, an agent's or one from the person's own rows, which has no author. */
+  private commanded=false;
   /** Drawings with a later change on them that is on its way to the device with its edit, and whether it got there. */
   private readonly passed = new WeakMap<Recipe, Promise<boolean>>();
   private readonly dotRay = new THREE.Ray();
@@ -3507,8 +3509,8 @@ export class Forge {
         }
         const stale=beforeSwap?.();if(stale)return stale;
         const n=this.refused.n, before=this.recipe();
-        this.builds=by;
-        try{await this.change(s,visit);}finally{this.builds=undefined;}
+        this.builds=by;this.commanded=true;
+        try{await this.change(s,visit);}finally{this.builds=undefined;this.commanded=false;}
         if(this.recipe()!==before)return;
         return this.refused.n===n ? undefined : this.refused.why;
       },
@@ -4393,7 +4395,7 @@ export class Forge {
       this.mechanics.ground([...chunkColumns(keys,half)].map(c=>{const x=c%n*COLUMN-half,z=Math.floor(c/n)*COLUMN-half;return [x,z,x+COLUMN,z+COLUMN];}));
     }
     this.blockout.maxHeightM=r.boundsMm[4]/1000;
-    const again=kind!=="load"&&(this.accepting||this.othersWork||this.builds||this.takesBack)?this.holdChoice(this.accepting==="own"):kind==="load"?this.holdOpen():undefined;
+    const again=kind!=="load"&&(this.accepting||this.othersWork||this.commanded||this.takesBack)?this.holdChoice(this.accepting==="own"):kind==="load"?this.holdOpen():undefined;
     if(interfaceOnly)this.blockout.state=r.studio!;
     else if (kind === "load" || kind === "layout") {
       if (kind === "load") {
