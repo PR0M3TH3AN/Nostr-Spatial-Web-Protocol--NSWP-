@@ -1,4 +1,3 @@
-import { toPlan } from "./voxel/frame.js";
 import { lineUp,onFace,worldBasis } from "./voxel/skins.js";
 import type { Block,Studio } from "./voxel/studio.js";
 
@@ -14,7 +13,9 @@ export function anchorRoom(before:Block, after:Block, anchor:Anchor):Block {
   // Quantize absolute orientations before subtracting. Otherwise the
   // rounded steps of a closed turn can add up to a nonzero rotation.
   const delta=Math.round((after.frame?.angle??0)/100)-Math.round((before.frame?.angle??0)/100);
-  const pivot=toPlan(before.frame,before.x+before.w/2,before.z+before.d/2);
+  // Connected rooms turn around one pivot. A point per room would pull their
+  // patterns apart by the part of a degree a placing can't hold.
+  const pivot=after.frame??before.frame??before;
   const fixed:[number,number,number]=[pivot.x,before.y,pivot.z];
   return {...after,skins:after.skins.map(k=>{
     const old=before.skins!.find(p=>p.on===k.on&&p.side===k.side);

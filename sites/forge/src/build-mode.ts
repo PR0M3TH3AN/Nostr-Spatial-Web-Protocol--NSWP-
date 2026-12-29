@@ -146,7 +146,6 @@ export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
   if(b.pick && b.selectedBlock && from?.pen && !from.pen(b.selectedBlock,b.pick.index)){
     b.pick=null;b.wallTarget=undefined;b.restoreFace?.();
   }
-  spot?.height?.();
   if(b.handles){b.handles.focus=b.building?s.part:undefined;b.handles.clip=undefined;}
   if(b.building){
     s.request=s.page??(!spot&&b.selectedBlock?.type==="room"?"Room":undefined);
@@ -154,6 +153,8 @@ export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
   }
   b.highlight();
   if(f.inXR){if(spot?.wrist||b.building||f.editing)f.wrist.open(spot?.wrist);else f.wrist.home();}
+  // After the wrist: its open and home both close the heightmap.
+  spot?.height?.();
   s.desk?.restore(name);
   s.update();
 }

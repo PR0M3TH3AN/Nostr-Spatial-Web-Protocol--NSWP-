@@ -376,3 +376,86 @@ it("resumes the painted region over a newer layout, leaving the layout intact",(
 },landscapeWorld(3,64,"dunes")));
 
 import {landscapeWorld} from "../src/landscape-world.js";
+
+it.each([false,true])("comes back to the painted region on the wrist, trigger still held: %s",held=>liveCabin(f=>{
+  Object.defineProperty(f,"inXR",{value:true});
+  f.view.active=true;
+  const e=f.elevation,w=f.wrist,s=buildMode(f),rows:UiAction[]=[];
+  e.actions(r=>rows.push(r));
+  const all=[...w.rows(...rows),...w.shortcuts(rows,()=>false)];
+  const press=(id:string)=>{
+    const row=all.find(r=>r.id===id)!;
+    expect(row.hidden?.(),id).not.toBe(true);
+    row.act();
+  };
+  const mode=(name:string)=>{press("arm-b-mode");press("arm-b-"+name);};
+  press("arm-heightmap");press("fg-elevation-new");
+  expect(e.begin(new T.Vector3(1,0,1),0)).toBe(true);
+  e.extend(new T.Vector3(9,0,2));
+  if(held)mode("Build");
+  expect(s.name).toBe("World");
+  e.end();
+  const points=structuredClone(e.draft!.local!.strokes);
+  expect(points).toHaveLength(5);
+  if(held)s.afterRelease();else mode("Build");
+  expect(s.name).toBe("Build");expect(e.open).toBe(false);
+  mode("World");
+  expect(s.name).toBe("World");expect(w.at).toBe("heightmap");
+  try{
+    expect(e.paintingRegion).toBe(true);
+    expect(e.draft?.local?.strokes).toEqual(points);
+  }finally{e.close();}
+  // Leaving by the wrist's own buttons still puts the draft away.
+  press("arm-heightmap");press("fg-elevation-new");
+  w.home();
+  expect(e.open).toBe(false);expect(e.draft).toBeUndefined();
+},landscapeWorld(3,64,"dunes")));
+
+import {anchorTransform} from "../src/build-anchor.js";
+import {toPlan} from "../src/voxel/frame.js";
+it.each([9000,49,1234])("a group turned to %i hundredths keeps its lined-up floorboards together",angle=>{
+  const r=lakeside(),start=r.studio!;
+  // How far the boards of the two rooms miss each other in the doorway, in mm.
+  const gap=(s:typeof start)=>{
+    const door=toPlan(s.blocks[0].frame,1000,-2500);
+    const [a,b]=s.blocks.slice(0,2).map(p=>{
+      const k=p.skins!.find(k=>k.on==="floor")!;
+      return patternAt(k,onFace(worldBasis(p,"floor"),[door.x,p.y,door.z])).map(n=>n*10*(k.scale??100));
+    });
+    return Math.hypot(a[0]-b[0],a[1]-b[1]);
+  };
+  const turned=(s:typeof start,to:number)=>{
+    const next=structuredClone(s);
+    expect(rotate(next,0,to)).toContain(1);
+    return normalize({...r,studio:anchorTransform(s,next,"world")}).studio!;
+  };
+  expect(gap(start)).toBeLessThan(1);
+  // Each room's place is rounded to whole millimeters, once per turn.
+  expect(gap(turned(start,angle))).toBeLessThan(Math.SQRT2);
+  expect(gap(turned(turned(start,777),angle))).toBeLessThan(2*Math.SQRT2);
+});
+
+import {createControls} from "nswp-sdk/three";
+import {authoring} from "../src/tools.js";
+import type {WorldKit as Kit} from "../../shared/world.js";
+it("opens Studio from Build on foot, once the view has faded over to the map",()=>liveCabin(async f=>{
+  const kit=(f as unknown as {kit:Kit}).kit,controls=createControls({title:"Forge"});
+  vi.stubGlobal("window",new EventTarget());
+  Object.assign(document,{addEventListener(){}});
+  let arrive=()=>{};
+  Object.assign(kit,{controls,editView:(change:()=>void)=>{arrive=change;}});
+  authoring(kit,f,[]);
+  const s=buildMode(f),studio=()=>{controls.run("fg-tab-studio");};
+  chooseMode(f,"Build");
+  expect(f.view.active).toBe(false);
+  chooseMode(f,"Studio",studio);
+  await vi.waitFor(()=>expect(f.transitioning).toBe(true));
+  expect(s.name).toBe("Build");
+  arrive();
+  expect(f.view.active).toBe(true);expect(s.name).toBe("Studio");
+  await vi.waitFor(()=>expect(f.bench).toBeDefined());
+  chooseMode(f,"Build");expect(s.name).toBe("Build");
+  // From the map there is nothing to wait for.
+  chooseMode(f,"Studio",studio);
+  await vi.waitFor(()=>expect(s.name).toBe("Studio"));
+}));

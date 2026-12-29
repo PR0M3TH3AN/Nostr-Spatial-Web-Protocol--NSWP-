@@ -169,11 +169,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       act() {
         if (panel === "studio") {
           if (!f.ready) return f.refuse("Finish editing the ground first.");
-          if (!f.view.active) f.toggleView(true);
-          if (!f.view.active) return;
-          f.setMode("off");
-          f.panel = panel;
-          if (!f.bench) void openStudio();
+          const enter = () => {
+            f.setMode("off");
+            f.panel = panel;
+            if (!f.bench) void openStudio();
+            c.add();
+          };
+          // On foot the view fades first, so the map is there only some frames later.
+          if (f.view.active) enter(); else f.toggleView(true, undefined, false, enter);
           return;
         }
         if (panel === "comments") {
