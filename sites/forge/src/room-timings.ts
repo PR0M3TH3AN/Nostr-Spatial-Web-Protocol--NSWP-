@@ -12,7 +12,8 @@ import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
 import { drawnNow, pictureNow, rateBefore, type Drawn } from "./speed-report.js";
 import { vrOf } from "./added-load.js";
-import type { RoomOpening } from "./room-opening.js";
+import type { RoomOpening, Taken } from "./room-opening.js";
+import { settingsTaken } from "./test-settings.js";
 import type { LampLight } from "./room-shadow-test.js";
 
 export type RoomTest = "room-parts" | "room-effects";
@@ -47,7 +48,7 @@ function rowOf(t: TimedTurn, tells: boolean) {
   return [t.frames, hundredths(t.seconds), hundredths(t.longestMs), gpu ? hundredths(t.gpuMs!) : null, MHz >= 1 && MHz <= 2000 ? MHz : null, gpu ? Math.min(10, Math.max(0, Math.round(t.readings))) : 0] as const;
 }
 /** What is sent: figures in the order the turns ran, never where somebody stood or looked. */
-export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight; picture: Drawn; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; hzSource?: "session" | "declared"; turns: readonly TimedTurn[] }, build = runningBuild()) {
+export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight; picture: Drawn; ran: Ran; session: "xr" | "xr-emulated"; hz: number | null; hzSource?: "session" | "declared"; settings?: Taken; turns: readonly TimedTurn[] }, build = runningBuild()) {
   if (!build || !/^[0-9a-f]{32}$/.test(build) || o.turns.length !== TURNS || o.turns.some((t) => !t.frames)) return;
   const told = o.turns.map((t) => t.overlap).filter((v) => typeof v === "boolean"), overlap = told.length && told.every((v) => v === told[0]) ? told[0]! : null;
   const hz = o.hz !== null && Number.isFinite(o.hz) && o.hz > 0 && o.hz <= 500 ? Math.round(o.hz) : null;
@@ -66,6 +67,7 @@ export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight
     map: "guard" as const,
     hz,
     refreshSource: hz === null ? null : o.hzSource ?? ("session" as const),
+    ...(settingsTaken.send && o.settings && { settings: o.settings }),
     beside: o.beside,
     lamps: o.lamps,
     picture: [o.picture.width, o.picture.height, o.picture.samples, o.picture.route, o.picture.resolve ?? null, overlap] as const,
@@ -96,6 +98,7 @@ export class RoomTiming implements Timekeeper {
   private beside: Beside = "off";
   private cheaper = false;
   private inXR = false;
+  private settings: Taken | undefined;
   private around: Around | undefined;
   private picture: Drawn | undefined;
   /** What changed on the way, in words. One run says something only of one state of the room. */
@@ -104,13 +107,14 @@ export class RoomTiming implements Timekeeper {
   /** `other`: the name of the other one of the two, how it stands now, and its choices in one word. `lamps`: the shadows drawn now. */
   constructor(private readonly kit: WorldKit, private readonly forge: Pick<Forge, "inXR">, private readonly test: RoomTest,
     private readonly other: { name: string; now(): Beside; cheaper?(): boolean; choices(): string }, private readonly lamps: () => LampLight,
-    /** Both of the two, and all else that a row can change, as the room opens while it is timed. */ private readonly opening?: Pick<RoomOpening, "lend" | "stands">) {
+    /** Both of the two, and all else that a row can change, as the room opens while it is timed. */ private readonly opening?: Pick<RoomOpening, "lend" | "stands" | "word">) {
     this.last = readLast(test);
     this.result = kept().find((r) => r.body.nonce === this.last?.nonce);
   }
   begin() {
     this.halt();
     this.opening?.lend(true);
+    this.settings = this.opening?.word;
     this.beside = this.other.now();
     this.cheaper = this.beside !== "off" && !!this.other.cheaper?.();
     this.inXR = this.forge.inXR;
@@ -128,6 +132,7 @@ export class RoomTiming implements Timekeeper {
   private readonly away = () => { this.why ||= "The headset was taken off or showed its own menu"; };
   look() {
     if (this.opening?.stands() === false) this.why ||= "Something in the menu was switched";
+    if (this.opening?.word === "partly") this.settings = "partly";
     const { width, height, route } = drawnNow(this.kit.editorXR?.());
     const now: Around = { other: this.other.choices(), lamps: this.lamps(), picture: [width, height, route].join() }, was = (this.around ??= now);
     if (was.other !== now.other) this.why ||= this.other.name + " changed";
@@ -145,7 +150,7 @@ export class RoomTiming implements Timekeeper {
     // Half in a headset and half on a screen says nothing of either.
     if (this.inXR && !this.forge.inXR) this.why ||= "VR was left";
     const why = this.inXR ? this.why : "";
-    const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, ...rateBefore(this.kit.editorXR?.(), session), turns }) : undefined;
+    const body = this.inXR && !why && this.around ? roomReport({ test: this.test, beside: this.beside, lamps: this.around.lamps, picture: this.picture!, ran: ranAs(session), session, ...rateBefore(this.kit.editorXR?.(), session), settings: this.settings, turns }) : undefined;
     this.result = body && { own: true, body, load: null, state: sharing.on ? "unconfirmed" : "off" };
     this.last = { at: Date.now(), beside: this.beside, ...(this.cheaper && { cheaper: true as const }), lines: [...lines], ...(body && { nonce: body.nonce }), ...(why && { why }) };
     this.write();
