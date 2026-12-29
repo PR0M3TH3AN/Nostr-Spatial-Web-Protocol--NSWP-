@@ -1,6 +1,7 @@
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
 import {Surroundings} from "./surroundings.js";
+import {mirrorThings} from "./mirror-light.js";
 import { GrassCovers } from "./grass-covers.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {excavation,FloorCover} from "./floor-tools.js";
@@ -1556,7 +1557,7 @@ export class Forge {
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
     if(this.fx.probe.outside){
-      this.material.coating.reflection=this.fx.probe;
+      if(mirrorThings)this.material.coating.reflection=this.fx.probe;
       this.surroundings=new Surroundings(this.blockout,this.group,this.fx.probe);
     }
     this.mechanics=new Mechanics(kit,this.fx,this.blockout);
