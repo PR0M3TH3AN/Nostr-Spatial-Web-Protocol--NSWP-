@@ -1,0 +1,298 @@
+// "What this room costs": the order of its turns, the pieces that go, what a stop or somebody leaving does, and going on after a crash.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Object3D } from "three";
+import { closeCheaper } from "../src/close-room-stop.js";
+import { eveningCheaper } from "../src/room-atmosphere.js";
+import { keep, kept, type Result } from "../src/outbox.js";
+import { CostRun, type CostPage } from "../src/room-costs.js";
+import { freshHex, ranHere, roomCosts, type RunHead } from "../src/room-costs-body.js";
+import { closedAt, costLines, leftAfter, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "../src/room-costs-plan.js";
+import { RoomCosts } from "../src/room-costs-stop.js";
+import { GuardCosts, type CostRoom } from "../src/room-costs-switches.js";
+import { sharing } from "../src/share-tests.js";
+
+vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), runningBuild: () => "b".repeat(32) }));
+vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
+
+const every: Part[] = ["grain", "joints", "relief", "damage", "window-light", "tube-light", "spotlight", "dust", "marks", "contact-shadows", "furniture", "small-pieces", "outside", "close-up", "evening", "nothing"];
+const stored = new Map<string, string>();
+let answer: number | "none" = 204;
+const post = vi.fn(async (_to: string, _init: RequestInit) => { if (answer === "none") throw Error("offline"); return { status: answer }; });
+const ours = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 BitBrowser/1.5-2026-12-28 Safari/537.36";
+function page(agent = ours, more: object = {}) {
+  const top = {};
+  for (const [name, what] of Object.entries({
+    fetch: post, window: Object.assign(top, { top }), location: new URL("https://forge.bitblocks.network/?tour=guard"), navigator: { userAgent: agent, ...more },
+    document: { hidden: false, addEventListener() {}, removeEventListener() {} },
+    localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) },
+  })) vi.stubGlobal(name, what);
+}
+beforeEach(() => { stored.clear(); post.mockClear(); answer = 204; sharing.on = true; page(); });
+afterEach(() => vi.unstubAllGlobals());
+const sent = () => post.mock.calls.map(([, init]) => JSON.parse(init.body as string));
+const soon = () => new Promise((done) => setTimeout(done));
+
+const turn = (name: Away, gpuMs: number | null = 20, more: Partial<CostTurn> = {}): CostTurn => ({ name, frames: 210, seconds: 5.01, longestMs: 43, gpuMs, MHz: gpuMs === null ? null : 545, readings: gpuMs === null ? 0 : 5, cpuMs: 6.4, draws: 412, triangles: 1_830_000, programs: 61, ...more });
+
+it("takes each part away there and back, with the full room first, after every four parts and last", () => {
+  const order = turnsOf(thereAndBack(every));
+  expect(order).toHaveLength(41);
+  expect(order.filter((n) => n === "full")).toHaveLength(9);
+  expect(order.slice(0, 7)).toEqual(["full", "grain", "joints", "relief", "damage", "full", "window-light"]);
+  expect(order.map((n, i) => (n === "full" ? i : -1)).filter((i) => i >= 0)).toEqual([0, 5, 10, 15, 20, 25, 30, 35, 40]);
+  expect(order).toEqual([...order].reverse());
+  for (const part of every) expect(order.filter((n) => n === part)).toHaveLength(2);
+  expect(turnsOf(["grain", "dust"])).toEqual(["full", "grain", "dust", "full"]);
+  expect(turnsOf([])).toEqual([]);
+  // Only what stands between two full rooms counts; the rest is measured again.
+  expect([0, 1, 4, 6, 9, 11].map((n) => closedAt(order, n))).toEqual([0, 0, 0, 6, 6, 11]);
+  expect(leftAfter(order, 36)).toEqual(["damage", "relief", "joints", "grain"]);
+});
+
+it("holds each part against the full rooms beside it, at one clock, dearest first", () => {
+  const said = whatItCosts([[turn("full", 20), turn("window-light", 18), turn("furniture", 30, { MHz: 272.5 }), turn("full", 20.4)]], 72);
+  expect(said.costs.map((c) => [c.part, +c.ms.toFixed(2), Math.round(c.percent)])).toEqual([["furniture", 5.2, 26], ["window-light", 2.2, 11]]);
+  expect(costLines(said)).toEqual({ list: ["Furniture and the rifle · 5.2 ms · 26%", "Window light · 2.2 ms · 11%"], ends: ["The graphics chip is what's slow here."] });
+  expect(costLines(whatItCosts([[turn("full", 20), turn("dust", 20), turn("full", 21.2)]], 72)).ends).toContain("This run was uneven, please try it once more.");
+  expect(whatItCosts([[turn("full", 5, { cpuMs: 21 }), turn("dust", 5), turn("full", 5, { cpuMs: 21 })]], 72).holds).toBe("processor");
+  expect(whatItCosts([[turn("full", 9, { frames: 361 }), turn("dust", 9), turn("full", 9, { frames: 361 })]], 72).holds).toBe("nothing");
+  // Without graphics time it is the time between pictures, and says so.
+  const plain = whatItCosts([[turn("full", null), turn("nothing", null, { frames: 361 }), turn("full", null)]], 72);
+  expect([plain.by, plain.holds]).toEqual(["frame", "graphics"]);
+  expect(costLines(plain).ends.at(-1)).toMatch(/doesn't tell graphics time/);
+});
+
+const head = (): RunHead => ({ run: freshHex(), planned: 41, map: "guard", whole: true, lamps: "finished", picture: { width: 1680, height: 1760, samples: 4, route: "projection", backend: null } as never, overlap: false, ran: ranHere("xr"), session: "xr", hz: 72 });
+it("makes a piece of exactly BitPulse's fields, and none of what can't be right", () => {
+  const body = roomCosts(head(), 6, [turn("grain", 22.104), turn("full", 22.2, { longestMs: 43.004 })])!;
+  expect(Object.keys(body)).toEqual("v project test synthetic nonce ran load session build map hz refreshSource run first planned room lamps picture turns".split(" "));
+  expect(body).toMatchObject({ v: 16, project: "forge", test: "room-costs", synthetic: false, load: null, map: "guard", first: 6, planned: 41, room: "whole", lamps: "finished", picture: [1680, 1760, 4, "projection", null, false] });
+  expect(body.turns).toEqual([["grain", 210, 501, 4300, 2210, 545, 5, 640, 412, 1830000, 61], ["full", 210, 501, 4300, 2220, 545, 5, 640, 412, 1830000, 61]]);
+  // Nobody said which headset: ours counts as a Quest 3S, and says that nobody said so. Only in a real headset.
+  expect(body.ran).toMatchObject({ browser: "bitbrowser", device: "quest_3s", deviceFrom: null });
+  expect(roomCosts({ ...head(), session: "xr-emulated" }, 0, [turn("full")])!.turns[0]!.slice(4, 7)).toEqual([null, null, 0]);
+  expect(roomCosts(head(), 40, [turn("full"), turn("full")])).toBeUndefined();
+  expect(roomCosts(head(), 0, [turn("full", 20, { seconds: .5 })])).toBeUndefined();
+  expect(roomCosts(head(), 0, [])).toBeUndefined();
+  expect(roomCosts(head(), 0, [turn("full")], "" as never)).toBeUndefined();
+  page("Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36");
+  expect(roomCosts(head(), 0, [turn("full")])!.turns[0]!.slice(4, 7)).toEqual([null, null, 0]);
+});
+
+/** A room of names and a page of one's own clock. */
+function stage(parts: Part[] = every) {
+  const log: Away[] = [], state = { xr: true, picture: "1680", interruptions: 0, seen: true, programs: 61, ready: true, lent: false, held: false, away: "full" as Away, choices: "a" };
+  let hear: Parameters<CostPage["listen"]>[0], now = 1000;
+  const room: CostRoom = { map: "guard", parts: () => parts, away: (what) => { state.away = what; log.push(what); }, ready: () => state.ready, inPlace: () => true, whole: () => state.choices === "a", choices: () => state.choices, lamps: () => "finished", lend: (on) => { state.lent = on; } };
+  const p: CostPage = {
+    inXR: () => state.xr, picture: () => state.picture, interruptions: () => state.interruptions, seen: () => state.seen, programs: () => state.programs, listen: (f) => { hear = f; }, hold: (on) => { state.held = on; }, graphics: () => null,
+    load: () => ({ end: async () => ({ load: { gpuMs: [state.away === "full" ? 2200 : 2000, 2300], gpuMHz: [545, 545], seconds: 5 } as never, overlap: true }) }),
+  };
+  /** Pictures until this is so. */
+  const until = async (so: () => boolean) => { for (let i = 0; i < 60000; i++) { if (so()) return; now += 100; hear?.(now, 400, 1e6, 6); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); } throw Error("It never came to that"); };
+  return { log, state, room, page: p, until, get heard() { return !!hear; }, get now() { return now; }, skip(ms: number) { now += ms; } };
+}
+
+it("shows every state once before it counts, then counts each turn, and leaves the room as it was", async () => {
+  const s = stage(), run = new CostRun(s.room, s.page, thereAndBack(every), () => {}), end = run.start();
+  expect([s.state.lent, s.state.held]).toEqual([true, true]);
+  await s.until(() => !run.running);
+  const { turns, why, order } = await end;
+  expect(why).toBe("");
+  expect(turns.map((t) => t.name)).toEqual(order);
+  expect(s.log.slice(0, 18)).toEqual(["full", "full", ...every]);
+  expect(turns[0]).toMatchObject({ frames: 50, seconds: 5, longestMs: 100, gpuMs: 22, MHz: 545, readings: 5, cpuMs: 6, draws: 400, triangles: 1e6, programs: 61 });
+  expect([s.state.away, s.state.lent, s.state.held, s.heard, run.overlap]).toEqual(["full", false, false, false, true]);
+});
+
+it("puts the room back whichever part is away when it is stopped", async () => {
+  for (let i = 0; i < 41; i++) {
+    const s = stage(), run = new CostRun(s.room, s.page, thereAndBack(every), () => {}), end = run.start();
+    await s.until(() => run.at === i && s.state.away === run.order[i]);
+    run.stop();
+    expect([(await end).why, s.state.away, s.state.lent, s.state.held, s.heard]).toEqual(["Stopped.", "full", false, false, false]);
+  }
+});
+
+it("does a turn again that somebody left, once, and ends the second time", async () => {
+  const s = stage(), run = new CostRun(s.room, s.page, thereAndBack(every), () => {}), end = run.start();
+  await s.until(() => run.at === 7 && s.state.away === run.order[7]);
+  // Taken off: nothing is counted, and the room stands whole until they are back.
+  s.state.interruptions++; s.state.seen = false;
+  run.watch(s.now);
+  expect([s.state.away, run.at, run.running]).toEqual(["full", 7, true]);
+  s.skip(20_000); s.state.seen = true; s.state.interruptions++;
+  await s.until(() => run.at === 8);
+  expect(run.turns.map((t) => t.name)).toEqual(run.order.slice(0, 8));
+  expect(run.turns.every((t) => t.longestMs === 100)).toBe(true);
+  await s.until(() => s.state.away === run.order[8]);
+  s.state.xr = false; run.watch(s.now); s.state.xr = true;
+  // It warms up again first, and somebody who leaves then has spoiled nothing.
+  const back = s.now;
+  await s.until(() => s.now - back > 2000 && s.log.slice(-2).join() === "full," + run.order[8]);
+  expect(run.at).toBe(8);
+  s.state.interruptions++; run.watch(s.now);
+  expect((await end).why).toBe("It was interrupted twice in the same place.");
+  expect(run.closed).toHaveLength(6);
+});
+
+it("ends when nobody comes back, when the picture stays another one, and when the room isn't ready", async () => {
+  for (const [spoil, why] of [[(s: ReturnType<typeof stage>) => { s.state.xr = false; }, "Nobody came back to it."], [(s: ReturnType<typeof stage>) => { s.state.picture = "1400"; }, "Nobody came back to it."], [(s: ReturnType<typeof stage>) => { s.state.ready = false; }, "The room wasn't ready in time."]] as const) {
+    const s = stage(), run = new CostRun(s.room, s.page, thereAndBack(every), () => {}), end = run.start();
+    await s.until(() => run.at === 2 && s.state.away === run.order[2]);
+    spoil(s);
+    await s.until(() => !run.running);
+    expect([(await end).why, s.state.away]).toEqual([why, "full"]);
+  }
+});
+
+it("begins a turn again when a shader was made while it counted, and names the parts that need another", async () => {
+  const s = stage(["grain", "close-up"]), away = s.room.away, seen = new Set<Away>();
+  s.room.away = (what) => { away(what); if (what === "close-up" && !seen.has(what)) { seen.add(what); s.state.programs += 3; } };
+  const run = new CostRun(s.room, s.page, thereAndBack(["grain", "close-up"]), () => {}), end = run.start();
+  await s.until(() => run.at === 1);
+  await s.until(() => s.log.at(-1) === "grain");
+  for (let i = 0; i < 20; i++) await s.until(() => s.now % 200 < 101);
+  s.state.programs++;
+  await s.until(() => !run.running);
+  const { made, turns, why } = await end;
+  expect([made, why, turns.length]).toEqual([["close-up"], "", 6]);
+  expect(turns.every((t) => t.frames === 50)).toBe(true);
+});
+
+/** The stop's rows, on the stage above. */
+function stop(s = stage(), xr = true) {
+  const say = vi.fn(), signal = vi.fn(), session = { frameRate: 72, visibilityState: "visible", renderState: { layers: [{}] }, addEventListener() {}, removeEventListener() {} };
+  s.state.xr = xr;
+  const kit = { controls: { say, signal, add: vi.fn() }, editorXR: () => ({ getSession: () => (xr ? session : null), getCamera: () => ({ cameras: [{ viewport: { z: 1680, w: 1760 } }] }) }) };
+  const costs = new RoomCosts(kit as never, { ready: true, inXR: xr, group: { visible: true } } as never, s.room, () => false, s.page), rows = costs.rows();
+  const shown = () => rows.filter((r) => !r.hidden?.()).map((r) => (typeof r.label === "string" ? r.label : r.label()));
+  return { s, costs, say, signal, shown };
+}
+
+it("sends eight pieces without a gap while it runs, and shows the list at the end", async () => {
+  const w = stop();
+  expect(w.shown().slice(0, 2)).toEqual([expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "What this room costs · about 4 minutes"]);
+  const end = w.costs.start()!;
+  await w.s.until(() => w.costs.run!.at === 7);
+  await soon();
+  expect(sent()).toHaveLength(1);
+  expect(w.shown()[0]).toBe("Stop measuring · 8 of 41");
+  await w.s.until(() => !w.costs.running);
+  await end; await soon();
+  const all = sent();
+  expect(all.map((b) => [b.first, b.turns.length])).toEqual([[0, 6], [6, 5], [11, 5], [16, 5], [21, 5], [26, 5], [31, 5], [36, 5]]);
+  expect(all.flatMap((b) => b.turns.map((t: unknown[]) => t[0]))).toEqual(turnsOf(thereAndBack(every)));
+  for (const same of ["run", "planned", "room", "lamps", "build", "hz", "map"]) expect(new Set(all.map((b) => JSON.stringify(b[same]))).size, same).toBe(1);
+  expect(new Set(all.map((b) => JSON.stringify(b.picture)))).toEqual(new Set([JSON.stringify([1680, 1760, 4, "projection", null, true])]));
+  expect(new Set(all.map((b) => b.nonce)).size).toBe(8);
+  expect(all.every((b) => JSON.stringify(b).length < 3072)).toBe(true);
+  expect(kept()).toEqual([]);
+  expect(w.costs.list).toHaveLength(16);
+  expect(w.shown()).toEqual(expect.arrayContaining(["Fine grain · 2.0 ms · 9%", "The graphics chip is what's slow here.", expect.stringMatching(/^BitPulse has all of it so far/)]));
+  expect(w.signal).toHaveBeenCalledWith("show:room-costs");
+  // The room is entered again: another page, the same device.
+  expect(stop().costs.list).toEqual(w.costs.list);
+});
+
+it("offers to go on after a crash with only what is missing, under a new run number", async () => {
+  const w = stop();
+  void w.costs.start();
+  await w.s.until(() => w.costs.run!.at === 38);
+  await soon();
+  const before = sent();
+  expect(before.reduce((n, b) => n + b.turns.length, 0)).toBe(36);
+  // The page is gone. Another one opens.
+  const again = stop();
+  expect(again.shown()).toContain("Go on where it stopped · about 1 minute");
+  // Not with other choices: that would be another room.
+  again.s.state.choices = "b";
+  expect(again.costs.left).toEqual([]);
+  again.s.state.choices = "a";
+  const end = again.costs.start(true)!;
+  expect(again.costs.run!.order).toEqual(["full", "damage", "relief", "joints", "grain", "full"]);
+  await again.s.until(() => !again.costs.running);
+  await end; await soon();
+  const last = sent().at(-1);
+  expect([last.first, last.planned, last.turns.length]).toEqual([0, 6, 6]);
+  expect(last.run).not.toBe(before[0].run);
+  expect(again.costs.list).toHaveLength(16);
+  expect([again.costs.left, stop().costs.left]).toEqual([[], []]);
+  expect(again.shown()).toContainEqual(expect.stringMatching(/^Measured at .+ · in 2 goes$/));
+});
+
+it("runs without sending where nothing may go, and says so before the start", async () => {
+  page(ours, { doNotTrack: "1" });
+  const w = stop();
+  expect(w.shown()[0]).toMatch(/^Your browser asks not to be tracked, so nothing is sent\./);
+  const end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running);
+  await end;
+  expect([post.mock.calls.length, w.costs.list.length]).toEqual([0, 16]);
+  page(); vi.stubGlobal("window", { top: {} });
+  expect(stop().shown()[0]).toBe("Nothing can be sent from here to BitPulse, because the Forge is open inside another page. The list stands here either way.");
+  page(); sharing.on = false;
+  expect(stop().shown()[0]).toMatch(/^Sharing test results is off/);
+  sharing.on = true;
+  // On a screen nothing goes, whatever it measures.
+  const desk = stop(stage(), false), over = desk.costs.start()!;
+  await desk.s.until(() => !desk.costs.running);
+  await over;
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("keeps a whole run beside the five results of other tests, and tries once more at the end", async () => {
+  const other = (n: number): Result => ({ own: true, load: null, state: "unconfirmed", body: { v: 15, project: "forge", test: "room-parts", nonce: String(n).padStart(32, "0"), build: "a".repeat(32), ran: { day: "2026-12-28" }, turns: [] } as never });
+  for (let n = 1; n <= 5; n++) keep(other(n));
+  answer = "none";
+  const w = stop(), end = w.costs.start()!;
+  await w.s.until(() => !w.costs.running);
+  await end; await soon();
+  expect(kept().filter((r) => r.body.v === 16)).toHaveLength(8);
+  expect(kept().filter((r) => r.body.v === 15)).toHaveLength(5);
+  expect(w.shown()).toContain("BitPulse has 0 of 8 pieces. The rest is kept here.");
+  // An older result isn't pushed out by the pieces, and they not by newer results.
+  for (let n = 6; n <= 9; n++) keep(other(n));
+  expect([kept().filter((r) => r.body.v === 16).length, kept().filter((r) => r.body.v === 15).length]).toEqual([8, 5]);
+  answer = 204;
+  const good = stop(), then = good.costs.start()!;
+  await good.s.until(() => good.costs.run!.at === 3);
+  answer = "none";
+  await good.s.until(() => good.costs.run!.at === 12); await soon();
+  answer = 204;
+  await good.s.until(() => !good.costs.running);
+  await then; await soon(); await soon();
+  expect(good.shown()).toContainEqual(expect.stringMatching(/^BitPulse has all of it so far/));
+});
+
+it("puts the real guard room back exactly after every part, and hides nothing that belongs to another", async () => {
+  const { guardScene } = await import("../bake-place-scene.js"), { scene, model, b } = await guardScene();
+  model.name = "";
+  const mood = { on: true, setup: { ...eveningCheaper }, inPlace: true } as never as { held?: unknown; lent?: boolean }, close = { on: true, setup: { ...closeCheaper } } as { held?: unknown };
+  const costs = new GuardCosts({ group: model, blockout: b } as never, scene, mood as never, close as never), contacts = b.coatings.shade.contacts;
+  const state = () => { const all: unknown[] = [contacts.amount.value, mood.held, close.held]; scene.traverse((o: Object3D) => all.push(o.layers.mask, o.visible)); return all; };
+  const was = state(), found = costs.parts();
+  expect(contacts.amount.value).toBeGreaterThan(0);
+  expect(found).toEqual(expect.arrayContaining(["grain", "joints", "relief", "damage", "window-light", "tube-light", "spotlight", "dust", "contact-shadows", "furniture", "small-pieces", "close-up", "evening", "nothing"]));
+  expect(costs.whole()).toBe(true);
+  const gone = (what: Part) => { costs.away(what); const names: string[] = []; model.traverse((o) => { if (o.layers.mask === 0 && o.visible) names.push(o.name); }); expect(costs.inPlace(), what).toBe(true); return names; };
+  for (const part of every) { gone(part); costs.away("full"); expect(state(), part).toEqual(was); }
+  // Straight from one part to the next, too.
+  for (const part of every) gone(part);
+  costs.away("full");
+  expect(state()).toEqual(was);
+  expect(gone("grain")).toEqual([]);
+  expect(close.held).toEqual({ ...closeCheaper, grain: false });
+  expect(new Set(gone("small-pieces"))).toEqual(new Set(["forge-room-pieces"]));
+  // The locker, the drawers, the bunk, the things on the desk and the desk. Lamps that hang in other rooms too stay.
+  expect(new Set(gone("furniture")).size).toBe(5);
+  expect(gone("contact-shadows")).toEqual(["studio-contact"]);
+  expect(contacts.amount.value).toBe(0);
+  expect(gone("window-light")).toEqual([]);
+  expect([mood.held, contacts.amount.value]).toEqual([{ ...eveningCheaper, window: "off" }, was[0]]);
+  gone("nothing");
+  let drawn = 0;
+  model.traverse((o) => { if ((o as { material?: unknown }).material && o.layers.mask) drawn++; });
+  expect(drawn).toBe(0);
+  costs.away("full");
+}, 60_000);

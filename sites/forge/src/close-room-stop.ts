@@ -240,7 +240,7 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
     choices: () => { const m = mood(); return m?.on ? JSON.stringify(m.setup) : ""; } }, () => drawnLight(forge.blockout.coatings.shade.rooms));
   const stop = new CloseStop(() => new CloseRoom(forge.group, forge.blockout, shapes), (text) => kit.controls.say(text), mood, () => forge.localEye, forge.frameBudget, kept);
   if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
-  const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing, shown = () => !stop.on || busy();
+  const section = "travel", s = stop.setup, busy = () => stop.timing || !!mood()?.timing || !!mood()?.lent, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void): UiAction => ({ id: "fg-close-" + id, section, label, hidden: shown, act });
   const onOff = (id: "grain" | "depth" | "relief", name: string) => choice(id, () => `${name} · ${s[id] ? "On" : "Off"}`, () => { s[id] = !s[id]; });
   kit.controls.add(

@@ -63,6 +63,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           const [evening, walls, { evening: all, eveningCheaper }] = await Promise.all([import("./room-atmosphere-stop.js"), import("./close-room-stop.js"), import("./room-atmosphere.js")]);
           mood = evening.atmosphereRows(kit, forge, () => close, extras ? (headset ? eveningCheaper : all) : undefined);
           close = walls.closeRows(kit, forge, () => mood, extras ? (headset ? walls.closeCheaper : walls.closeFull) : undefined, shapes && (() => shapes!));
+          if (forge.blockout.placeLit) (await import("./room-costs-stop.js")).guardCosts(kit, forge, mood, close);
           if (!extras) return;
           // Both are there in the first picture, not a moment after it. What takes too long comes in later by itself.
           mood.frame(); close.frame();

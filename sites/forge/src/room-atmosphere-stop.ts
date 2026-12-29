@@ -56,6 +56,8 @@ export class AtmosphereStop {
   /** What a trial wants drawn in place of the switches. */
   held?: Setup;
   on = false;
+  /** While "What this room costs" measures the room, nobody else changes it. */
+  lent = false;
   lines: string[] = [];
   private turns: Turn[] = [];
   private at = -1;
@@ -147,7 +149,7 @@ export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseSt
   if (opens) { stop.on = true; Object.assign(stop.setup, opens); }
   const rooms = forge.blockout.coatings.shade.rooms;
   let asked = false;
-  const section = "travel", s = stop.setup, busy = () => stop.timing || !!close()?.timing, shown = () => !stop.on || busy();
+  const section = "travel", s = stop.setup, busy = () => stop.timing || stop.lent || !!close()?.timing, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void, more: Partial<UiAction> = {}): UiAction => ({ id: "fg-evening-" + id, section, label, hidden: shown, act, ...more });
   kit.controls.add(
     { id: "fg-evening", section, label: "Evening atmosphere", on: () => stop.on, hidden: busy, act: () => {

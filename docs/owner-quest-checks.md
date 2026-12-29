@@ -3162,7 +3162,12 @@ that release isn't there yet.
    the window, the bulb flickers and the lamp over the desk shines.
 3. Turn your left palm up and press the arch, the tile next to your hand. The menu opens on **Travel**.
 
-**Everything at once (if there is time for one run only, this one):** press nothing else first. Stand about two steps back, with the broken wall, the desk and the
+**What slows the room (about five minutes, the one that matters most, once the release has it):** press nothing else first. Stand about two steps back, with the
+broken wall, the desk and the window in view, scroll down in **Travel** and press **What this room costs · about 5 minutes**. Stand still. Parts of the room go away
+and come back, and twice in the middle all of it is gone for a few seconds: that is right. At the end the menu opens on a list, dearest first. It sends itself while it runs.
+If the headset crashes, open the room again and press **Go on where it stopped**. `/?tour=guard&costs=1` opens the room with a **Start** button on the bar.
+
+**Both effects, if there is time for one more run:** press nothing else first. Stand about two steps back, with the broken wall, the desk and the
 window in view, scroll down and press **Time each effect · about 2 minutes**. Keep still until it says **Done**. The line **All, cheaper** is the evening the room opens with,
 **All, with dust** is the full one, and **None of them** is the dim room. The wall depth stays on in all of them.
 

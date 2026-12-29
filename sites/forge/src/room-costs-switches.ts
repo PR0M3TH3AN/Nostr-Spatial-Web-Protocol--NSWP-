@@ -1,0 +1,131 @@
+// The guard room's switches for "What this room costs": each takes one part of the full room away and puts it back exactly.
+// Shapes are hidden by their layers, which changes no shader and nothing about the rest. The effects go through their own
+// stops, as their rows do. What stands for good in one draw with the room itself (the bunker's other rooms) can't go alone.
+import { Box3, InstancedMesh, Matrix4, Object3D, Vector3 } from "three";
+import type { Forge } from "./forge.js";
+import { closeNone, type CloseSetup, type CloseStop } from "./close-room-stop.js";
+import type { Setup } from "./room-atmosphere.js";
+import type { AtmosphereStop } from "./room-atmosphere-stop.js";
+import type { Away, Part } from "./room-costs-plan.js";
+import { drawnLight, type LampLight } from "./room-shadow-test.js";
+import { TerrainMesh } from "./visibility.js";
+
+/** What a tour stop gives to be measured. Another stop brings its own. */
+export interface CostRoom {
+  /** The stop's own id, as BitPulse knows it. */ map: "guard" | "cabin" | "lantern";
+  /** The parts that stand here now and can be taken away. */ parts(): Part[];
+  /** Takes one part away, and puts back all that was away before. */ away(what: Away): void;
+  /** Nothing is on its way any more. Cheap enough for every frame. */ ready(): boolean;
+  /** Everything stands as `away` left it, also what was built since. */ inPlace(): boolean;
+  /** Whether it is as it opens, and the visitor's choices in one word. */ whole(): boolean; choices(): string;
+  lamps(): LampLight;
+  /** Nobody changes the room by its rows while it is measured. */ lend(on: boolean): void;
+}
+
+type Drawable = Object3D & { material?: unknown };
+/** The inside of the guard room, metres, with its walls. */
+const INSIDE = new Box3(new Vector3(2.4, -.2, 3.9), new Vector3(7.6, 3.1, 8.1));
+const named = (o: Object3D, ...names: string[]) => names.includes(o.name);
+const isObject = (o: Object3D): o is InstancedMesh => o.name.startsWith("forge-object-") && o instanceof InstancedMesh;
+const isOutside = (o: Object3D) => o instanceof TerrainMesh || o.name.startsWith("chunk ") || o.userData.formKey !== undefined ||
+  /^forge-(terrain|sea$|water$|ocean$|horizon|cover-|crags|chosen-rocks|strand|weather|skybox|daylight)/.test(o.name);
+
+/** Objects of which every copy stands in the room. A lamp that hangs in other rooms too is no furniture of this one. */
+export function insideOnly(root: Object3D, room = INSIDE) {
+  const at = new Matrix4(), p = new Vector3(), all = new Map<string, boolean>();
+  root.traverse((o) => {
+    if (!isObject(o)) return;
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, at);
+      all.set(o.name, (all.get(o.name) ?? true) && room.containsPoint(p.setFromMatrixPosition(at)));
+    }
+  });
+  return new Set([...all].filter(([, inside]) => inside).map(([name]) => name));
+}
+
+export class GuardCosts implements CostRoom {
+  readonly map = "guard" as const;
+  private now: Away = "full";
+  private readonly masks = new Map<Object3D, number>();
+  private shade: number | undefined;
+  private furniture = new Set<string>();
+  private readonly opened: string;
+  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Object3D, private readonly mood: AtmosphereStop, private readonly close: CloseStop) { this.opened = this.choices(); }
+  choices() { return JSON.stringify([this.mood.on && this.mood.setup, this.close.on && this.close.setup]); }
+  /** With an effect switched off it isn't the room as it opens, whatever the address says. */
+  whole() { return this.mood.on && this.close.on && this.choices() === this.opened; }
+  lamps() { return drawnLight(this.forge.blockout.coatings.shade.rooms); }
+  lend(on: boolean) { this.mood.lent = on; }
+  /** All that the Forge draws, and nothing of the menu or the hands. */
+  private each(f: (o: Drawable) => void) {
+    const draws = (o: Drawable) => { if (o.material) f(o); };
+    this.forge.group.traverse(draws);
+    for (const o of this.scene.children) if (o !== this.forge.group && o.name.startsWith("forge-")) o.traverse(draws);
+  }
+  private hides(what: Away, o: Object3D) {
+    switch (what) {
+      case "nothing": return true;
+      case "marks": return named(o, "forge-decals", "forge-spray", "forge-ribbons");
+      case "contact-shadows": return named(o, "studio-contact");
+      case "furniture": return this.furniture.has(o.name);
+      case "small-pieces": return named(o, "forge-room-pieces", "forge-cable");
+      case "outside": return isOutside(o);
+      default: return false;
+    }
+  }
+  parts(): Part[] {
+    const { mood, close } = this, m = mood.setup, c = close.setup;
+    this.furniture = insideOnly(this.forge.group);
+    const stands = (what: Part) => { let any = false; this.each((o) => { any ||= o.visible && this.hides(what, o); }); return any; };
+    return [
+      ...(close.on ? ([c.grain && "grain", c.depth && "joints", c.relief && "relief", c.damage !== "off" && "damage", c.mirror !== "off" && "reflections"] as const) : []),
+      ...(mood.on ? ([m.window !== "off" && "window-light", m.tube !== "off" && "tube-light", m.spot !== "off" && "spotlight", m.dust !== "off" && [m.window, m.tube, m.spot].some((q) => q !== "off") && "dust"] as const) : []),
+      ...(["marks", "contact-shadows", "furniture", "small-pieces", "outside"] as const).filter(stands),
+      ...(close.on ? (["close-up"] as const) : []), ...(mood.on ? (["evening"] as const) : []), "nothing" as const,
+    ].filter((p): p is Part => !!p);
+  }
+  private closeFor(what: Away): CloseSetup | undefined {
+    const s = this.close.setup;
+    if (what === "grain") return { ...s, grain: false };
+    if (what === "joints") return { ...s, depth: false };
+    if (what === "relief") return { ...s, relief: false };
+    if (what === "damage") return { ...s, damage: "off" };
+    if (what === "reflections") return { ...s, mirror: "off" };
+    return what === "close-up" ? closeNone : undefined;
+  }
+  /** The room's lamps stay turned down as they are: with them the light on all walls would be another picture, which is no cost of the effects. */
+  private moodFor(what: Away): Setup | undefined {
+    const s = this.mood.setup;
+    if (what === "window-light") return { ...s, window: "off" };
+    if (what === "tube-light") return { ...s, tube: "off" };
+    if (what === "spotlight") return { ...s, spot: "off" };
+    if (what === "dust") return { ...s, dust: "off" };
+    return what === "evening" ? { ...s, window: "off", tube: "off", spot: "off", dust: "off", flicker: "steady" } : undefined;
+  }
+  away(what: Away) {
+    const { contacts } = this.forge.blockout.coatings.shade;
+    this.now = what;
+    this.close.held = this.closeFor(what);
+    this.mood.held = this.moodFor(what);
+    if (this.masks.size) {
+      for (const [o, mask] of this.masks) o.layers.mask = mask;
+      this.masks.clear();
+      // A shadow drawn in the meantime would lack what was away.
+      this.forge.blockout.atmosphere.invalidate();
+    }
+    if (this.shade !== undefined) { contacts.amount.value = this.shade; this.shade = undefined; }
+    if (what === "full") return;
+    this.each((o) => { if (this.hides(what, o)) { this.masks.set(o, o.layers.mask); o.layers.mask = 0; } });
+    // The soft shade in corners belongs to it: a sum in the walls' own shader that a number switches off.
+    if (what === "contact-shadows") { this.shade = contacts.amount.value; contacts.amount.value = 0; }
+  }
+  ready() {
+    const { close, mood } = this, wanted = close.held ?? (close.on ? close.setup : closeNone);
+    return (!close.room || close.room.ready(wanted)) && mood.inPlace;
+  }
+  inPlace() {
+    let all = true;
+    this.each((o) => { if (this.hides(this.now, o) !== (this.masks.has(o) && o.layers.mask === 0)) all = false; });
+    return all;
+  }
+}

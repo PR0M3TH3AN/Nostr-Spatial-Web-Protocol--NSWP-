@@ -117,6 +117,7 @@ it("opens the guard room with its evening and close-up walls, and without them o
   expect(await opens("?tour=guard")).toEqual([true, true, true, true]);
   // The same room and the same finished light, for a trial that switches things on by itself.
   expect(await opens("?tour=guard&extras=off")).toEqual([true, false, true, true]);
+  expect(await opens("?tour=guard&costs=1")).toEqual(await opens("?tour=guard"));
   expect(await opens("?tour=guard&light=old")).toEqual([false, false, false, true]);
   expect(await opens("?tour=cabin&extras=off")).toEqual([false, false, false, false]);
   vi.unstubAllGlobals();
