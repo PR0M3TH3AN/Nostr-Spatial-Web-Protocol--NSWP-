@@ -2274,8 +2274,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let came: { at: Recipe; back: Back | undefined } | undefined, cameAt = 0;
   function cameIn(): (Back & { new?: boolean }) | undefined {
     if (!lasting || !active || lasting.world !== active.world) return;
-    // While some of it waits at their feet, that has its own line.
-    if (f.holds) return;
+    // While some of it waits at their feet, that has its own line. In a game and in a room the drawing can't be exchanged.
+    if (f.holds || f.playing || f.team?.active) return;
     if (came?.at !== f.world() && !f.busyDrawing) came = { at: f.world(), back: lasting.names.back(f.world()) };
     const back = came?.back;
     if (!back || (back.is === "older" && rows.filter((r) => r.world === active!.world).length < 2)) return;

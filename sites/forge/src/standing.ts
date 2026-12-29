@@ -159,7 +159,7 @@ export function standing(s: Standing, now = Date.now(), locale?: string): Said {
   said.where ??= whereOf(said.line);
   if (s.also) said.also = s.also;
   // Beside whatever else there is to say, but never where work may be lost or a choice waits.
-  if (s.came && !said.warn && !said.two && !s.arrived) {
+  if (s.came && !said.warn && !said.two && !s.arrived && !s.ground) {
     const press: Press = s.came.is === "goes" ? "take-back" : "older";
     if (s.came.new) said.since ??= "New from " + whose(s.came.who);
     said.more = (said.more ? said.more + " " : "") + takeBackWords(s.came);
