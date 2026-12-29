@@ -9,14 +9,15 @@
 import * as THREE from "three";
 import { dotAt, throughFog } from "./bullets.js";
 
-/** How wide the dot is close by, in metres, and the least it may be, in dots of the screen; how far one is looked for;
- * the most that are drawn, and the pictures from one look for its dot to the next: more of them where a look takes long,
- * so that it comes to about `cost` milliseconds a picture, but never more than `apart` milliseconds of them. */
-export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, clear: 0.02, most: 4, looks: 3, cost: 0.5, apart: 125 } as const;
+/** How wide the dot is close by, in metres, and the least it may be, in dots of the screen; how far one is looked for,
+ * and somebody else's, and in what pieces, one a picture; the most that are drawn, and the pictures from where one search
+ * for its dot begins to where the next does: more of them where a search takes long, so that it comes to about `cost`
+ * milliseconds a picture, but never more than `apart` milliseconds of them, or than it has pieces. */
+export const LASER = { dot: 0.003, least: 1.5, beam: 0.0016, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.5, apart: 125 } as const;
 
-/** Pictures until the next look, where one takes `look` milliseconds and a picture comes every `picture`. */
-export const laserWait = (look: number, picture: number): number =>
-  Math.max(LASER.looks, Math.min(Math.ceil(look / LASER.cost), Math.floor(LASER.apart / Math.max(1, picture))));
+/** Pictures until the next search begins, where one takes `search` milliseconds in all and a picture comes every `picture`. */
+export const laserWait = (search: number, picture: number): number =>
+  Math.max(LASER.looks, Math.min(Math.ceil(search / LASER.cost), Math.floor(LASER.apart / Math.max(1, picture))));
 
 const ROUND = 16;
 /** Of a dot, from its middle out: how far, how white and how much of it is there. */

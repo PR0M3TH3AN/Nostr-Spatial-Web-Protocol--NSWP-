@@ -375,7 +375,7 @@ describe("the laser", () => {
         s.run(0.05);
         expect(s.play.info().lasers).toEqual([]);
         lamps.set("", { laser: true });
-        s.run(0.05);
+        s.run(0.2);
         const [seen] = s.play.info().lasers;
         s.fire();
         s.run(0.5);
@@ -451,6 +451,46 @@ describe("the laser", () => {
     const changing = await looks((i, _s, _l, people) => people.forEach((p, k) => p.head.setX(k === i % 5 ? 50 : k)), 5);
     expect(changing.asked).toBeLessThanOrEqual(many.asked);
     expect(changing.s.play.info().lasers.length).toBeLessThanOrEqual(LASER.most);
+  });
+
+  it("is looked for one piece of its way a picture, of all of them together, somebody else's to 60 m only; its last dot stays meanwhile", async () => {
+    const { lamps, thing } = withLaser();
+    const item = rifle();
+    const people = [0, 1, 2].map((i) => ({ pubkey: H(String(i + 1)), head: new THREE.Vector3(3 + i * 2, 1.6, -1), body: new THREE.Object3D(), over: new THREE.Object3D(), holding: item.id, held: new THREE.Group() }));
+    const s = await shooter({ item, wall: 200, sighting: false, extra: { lamps, people: () => people } });
+    for (const p of people) {
+      p.held.position.set(p.head.x, 1.2, -1.6);
+      s.scene.add(p.held);
+      thing(p.held, p.pubkey);
+      lamps.set(p.pubkey, { laser: true });
+    }
+    thing(s.model);
+    lamps.set("", { laser: true });
+    s.scene.updateMatrixWorld(true);
+    let [asked, farthest] = [0, 0];
+    const real = THREE.Mesh.prototype.raycast;
+    s.wall.raycast = function (ray, met) {
+      asked++;
+      farthest = Math.max(farthest, ray.far);
+      real.call(this, ray, met);
+    };
+    let [found, lost, most] = [false, 0, 0];
+    for (let i = 0; i < 240; i++) {
+      asked = 0;
+      s.run(1e-3, 60);
+      most = Math.max(most, asked);
+      const own = s.play.info().lasers.find((l) => l.who === "");
+      if (own?.lands && Math.round(own.at[2]) === -200) found = true;
+      else if (found) lost++;
+    }
+    expect([found, lost, most]).toEqual([true, 0, 1]);
+    expect(farthest).toBeLessThanOrEqual(LASER.far - 210 + 1);
+    // Theirs, held a little before them, ends short of the wall: a beam and no dot.
+    expect(s.play.info().lasers.filter((l) => l.who).map((l) => l.lands)).toEqual([false, false, false]);
+    s.wall.position.z = -59;
+    s.scene.updateMatrixWorld(true);
+    s.run(0.6);
+    expect(s.play.info().lasers.map((l) => [l.lands, Math.round(l.at[2])])).toEqual([[true, -59], [true, -59], [true, -59], [true, -59]]);
   });
 
   it("is as thin where it passes close by as anywhere: one dot of the screen, not a band", async () => {

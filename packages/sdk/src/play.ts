@@ -297,7 +297,10 @@ export interface PlayInfo {
   strikes: { marks: number; bits: number; last: MadeOf | null } | null;
   /** The lasers that are on: whose, whether it meets anything, where its dot is and how wide. */
   lasers: { who: string; lands: boolean; at: [number, number, number]; wide: number }[];
-  /** Milliseconds one look for what a laser meets took, of the last thirty-one: the middle one, and the longest. One in every few pictures. */
+  /**
+   * Milliseconds one piece of a search for what a laser meets took, of the last thirty-one: the middle one, and the
+   * longest; one at most in a picture. And all that is done for lasers in a picture, of the last 240: the mean, and the longest.
+   */
   lasersTake: { usual: number; most: number };
   /** The last sounds played of bullets, the kit's by their names and an item's own as "shot". */
   heard: string[];
@@ -1248,8 +1251,13 @@ export function createPlay(o: PlayOptions): Play {
     seen: LaserSeen | null;
     far: number;
     lands: boolean;
-    /** Pictures until it is looked for again. */
-    wait: number;
+    /** The search for it that is under way, and how many milliseconds that took so far. */
+    search: Generator<void, LaserMet> | null;
+    took: number;
+    /** In which picture the last search began, how many are left till the next may, and when a piece of it was last looked along. */
+    began: number;
+    every: number;
+    asked: number;
     /** The flat its dot was last found on, and the thing that is of: in between, the dot moves over it. */
     flat: THREE.Plane | null;
     on: THREE.Object3D | null;
@@ -1266,6 +1274,7 @@ export function createPlay(o: PlayOptions): Play {
   /** What the hidden ones were drawn with, for the next: never more in all than are drawn at once. */
   const lasersSpare: LaserSeen[] = [];
   const hideLaser = (one: LaserNow): void => {
+    one.search = null;
     if (!one.seen) return;
     one.seen.hide();
     lasersSpare.push(one.seen);
@@ -1284,54 +1293,97 @@ export function createPlay(o: PlayOptions): Play {
     const ahead = one.own && !isPresenting() ? new THREE.Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion())) : one.way.clone();
     return new THREE.Ray(from, bullet ? wayTo(from, from.clone().add(ahead), bullet.lift, 0) : ahead);
   };
-  /** What a laser's line meets: where a bullet of the same thing would strike now, with nothing thrown off, or straight on. */
-  const laserMeets = (one: HeldLamp, thing: Item | null | undefined, likely: THREE.Object3D | null): { to: THREE.Vector3; hit: THREE.Intersection | null; lands: boolean } => {
+  interface LaserMet {
+    /** Its line as it was when the search began, where it ends, on what, and whether that is anything. */
+    line: THREE.Ray;
+    to: THREE.Vector3;
+    hit: THREE.Intersection | null;
+    lands: boolean;
+    clear: boolean;
+  }
+  /** The first thing along a way in pieces, one piece for each time it is asked to go on. */
+  function* firstAlong(way: readonly THREE.Vector3[], likely: THREE.Object3D | null, whose: string): Generator<void, ReturnType<typeof firstOn>> {
+    for (let i = 1; i < way.length; i++) {
+      yield;
+      const met = firstOn(way[i - 1]!, way[i]!, likely, whose);
+      if (met) return met;
+    }
+    return null;
+  }
+  /** The ends of a laser's pieces, as far as `far`. */
+  const laserPieces = (far: number): number[] => [...LASER.pieces.filter((x) => x < far), far];
+  const straightOn = (from: THREE.Vector3, way: THREE.Vector3, far: number): THREE.Vector3[] => [0, ...laserPieces(far)].map((x) => from.clone().addScaledVector(way, x));
+  /**
+   * What a laser's line meets: where a bullet of the same thing would strike now, with nothing thrown off, or straight
+   * on. A search over several pictures, a piece of the way in each (`next`), along where the line was when it began.
+   * Somebody else's is looked for less far, for what it costs (`LASER.others`): past that it has no dot.
+   */
+  function* laserSearch(one: HeldLamp, thing: Item | null | undefined, likely: THREE.Object3D | null): Generator<void, LaserMet> {
     const bullet = bulletOf(thing);
     const line = laserLine(one, thing);
-    const end = line.at(LASER.far, new THREE.Vector3());
-    if (!bullet) {
-      const met = firstOn(line.origin, end, likely, one.who);
-      return { to: met?.at ?? end, hit: met?.hit ?? null, lands: !!met };
+    const flatOwn = one.own && !isPresenting();
+    const byRing = flatOwn && !o.sighting?.();
+    const far = one.own ? LASER.far : LASER.others;
+    let way = straightOn(line.origin, line.direction, far);
+    let under: ReturnType<typeof firstOn> = null;
+    if (bullet) {
+      let from = line.origin;
+      let dir = line.direction;
+      // By the ring: a bullet goes from the muzzle to what is under it.
+      if (byRing) {
+        from = muzzleOn(thing!, one.model) ?? one.at.clone();
+        under = yield* firstAlong(way, likely, one.who);
+        const to = under?.at.clone() ?? way.at(-1)!;
+        if (to.clone().sub(from).dot(line.direction) < 0.25) to.copy(from).add(line.direction);
+        dir = wayTo(from, to, liftFor(bullet, Math.min(50, Math.max(0.1, from.distanceTo(to)))), 0);
+        likely = under?.hit?.object ?? likely;
+      }
+      const shot: Shot = { id: 0, name: "", from: from.toArray(), velocity: dir.clone().multiplyScalar(bullet.speed).toArray(), stick: 0, slows: bullet.slows };
+      // Along its fall, in pieces: nearly straight for the first of them, where nearly all of them end.
+      way = [from];
+      for (const piece of laserPieces(far)) {
+        // No further than the bullet itself goes: the air may stop it, or its time run out, before that.
+        const takes = Math.min(BULLET_LIMITS.life, bulletTakes(bullet.speed, bullet.slows, piece));
+        way.push(new THREE.Vector3().fromArray(shotAt(shot, takes)));
+        if (takes >= BULLET_LIMITS.life) break;
+      }
     }
-    let from = line.origin;
-    let dir = line.direction;
-    // By the ring: a bullet goes from the muzzle to what is under it.
-    if (one.own && !isPresenting() && !o.sighting?.()) {
-      from = muzzleOn(thing!, one.model) ?? one.at.clone();
-      const to = firstOn(line.origin, end, likely)?.at ?? end;
-      if (to.clone().sub(from).dot(line.direction) < 0.25) to.copy(from).add(line.direction);
-      dir = wayTo(from, to, liftFor(bullet, Math.min(50, Math.max(0.1, from.distanceTo(to)))), 0);
+    const met = yield* firstAlong(way, likely, one.who);
+    const end = way.at(-1)!;
+    // Looked for no farther, its beam still goes on as far as anyone's.
+    if (!met) return { line, to: one.own ? end : end.clone().addScaledVector(line.direction, LASER.far - far), hit: null, lands: false, clear: false };
+    let clear = false;
+    if (flatOwn) {
+      // The dot lies a little before it, toward their eyes. Where they looked straight at it, nothing stands between.
+      const eye = o.camera.getWorldPosition(new THREE.Vector3());
+      const off = met.at.clone().sub(eye);
+      const long = off.length();
+      clear = (byRing && !bullet) || (under && under.at.distanceTo(met.at) < 0.02) || !(yield* firstAlong(straightOn(eye, off.divideScalar(long || 1), Math.max(0, long - 0.02)), met.hit?.object ?? null, one.who));
     }
-    const shot: Shot = { id: 0, name: "", from: from.toArray(), velocity: dir.clone().multiplyScalar(bullet.speed).toArray(), stick: 0, slows: bullet.slows };
-    // Along its fall, in pieces: nearly straight for the first of them, where nearly all of them end.
-    let a = from;
-    for (const far of [60, 130, 210, LASER.far]) {
-      // No further than the bullet itself goes: the air may stop it, or its time run out, before that.
-      const takes = Math.min(BULLET_LIMITS.life, bulletTakes(bullet.speed, bullet.slows, far));
-      const b = new THREE.Vector3().fromArray(shotAt(shot, takes));
-      const met = firstOn(a, b, likely, one.who);
-      if (met) return { to: met.at, hit: met.hit, lands: true };
-      a = b;
-      if (takes >= BULLET_LIMITS.life) break;
-    }
-    return { to: a, hit: null, lands: false };
-  };
+    return { line, to: met.at, hit: met.hit, lands: true, clear };
+  }
   /** Milliseconds all of it took in each of the last pictures, for a trial. */
   const lasersEach: number[] = [];
-  /** Milliseconds the last looks took. */
+  /** Milliseconds the last pieces of a search took. */
   const lasersTook: number[] = [];
   const LOOKS_KEPT = 31;
   const lookUsual = (): number => [...lasersTook].sort((a, b) => a - b)[lasersTook.length >> 1] ?? 0;
   /** Milliseconds from one picture to the next, evened out, and when the last one was. */
   let pictureEvery = 16;
   let pictureAt = 0;
-  let lasersTurn = 0;
+  let picture = 0;
+  /** Where a line is on the flat its dot was last found on; along one nearly edge on, or off it, as far off as it was. */
+  const laserAlong = (line: THREE.Ray, flat: THREE.Plane | null, far: number): THREE.Vector3 => {
+    const at = flat ? line.intersectPlane(flat, new THREE.Vector3()) : null;
+    return at && Math.abs(at.distanceTo(line.origin) - far) < 0.5 + far * 0.3 ? at : line.at(far, new THREE.Vector3());
+  };
   const drawLasers = (): void => {
     // In a world drawn by another engine nothing here knows what a line meets: only the lens glows there.
     if (!o.lamps || o.deferred || (!o.lamps.lasers.length && !lasersSeen.size)) return;
     const nowMs = performance.now();
     pictureEvery += (Math.min(100, Math.max(1, nowMs - pictureAt)) - pictureEvery) * 0.1;
     pictureAt = nowMs;
+    picture++;
     const on = o.lamps.lasers.filter((x) => x.on && (x.own || !muted(x.who)));
     const eyeNow = o.camera.getWorldPosition(new THREE.Vector3());
     const near = on.length <= LASER.most ? on : [...on].sort((a, b) => Number(b.own) - Number(a.own) || a.at.distanceTo(eyeNow) - b.at.distanceTo(eyeNow)).slice(0, LASER.most);
@@ -1341,40 +1393,43 @@ export function createPlay(o: PlayOptions): Play {
       if (!lamp || lamp !== one.lamp || !near.includes(lamp)) hideLaser(one);
       if (lamp) one.lamp = lamp;
       else lasersSeen.delete(who);
-      one.wait--;
     }
-    for (const x of near) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, wait: 0, flat: null, on: null, off: new THREE.Vector3(), clear: false });
-    // At most one of them is looked for in a picture, and each only every few: in between its dot moves over what it was on.
-    const waits = near.filter((x) => lasersSeen.get(x.who)!.wait <= 0);
-    const looks = waits.length ? waits[lasersTurn++ % waits.length] : null;
+    for (const x of near) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, search: null, took: 0, began: -1e9, every: 0, asked: 0, flat: null, on: null, off: new THREE.Vector3(), clear: false });
+    const thingOf = (x: HeldLamp): Item | null | undefined => (x.own ? item : (bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? "")));
+    // One piece of one search in a picture, for all of them together, and each begins only every few: in between, and
+    // while it is under way, its dot moves over what it was on. The one that waited longest goes first.
+    let next: LaserNow | null = null;
     for (const x of near) {
       const one = lasersSeen.get(x.who)!;
-      // Not drawn before it is found, when its turn comes.
-      if (!one.seen && x !== looks) continue;
-      const thing = x.own ? item : (bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? ""));
-      let to: THREE.Vector3;
-      const line = laserLine(x, thing);
-      /** Where the line is on the flat it was last found on; along one nearly edge on, or off it, as far off as it was. */
-      const along = (flat: THREE.Plane | null, far: number): THREE.Vector3 => {
-        const at = flat ? line.intersectPlane(flat, new THREE.Vector3()) : null;
-        return at && Math.abs(at.distanceTo(line.origin) - far) < 0.5 + far * 0.3 ? at : line.at(far, new THREE.Vector3());
-      };
-      if (x === looks) {
-        const from = performance.now();
-        const met = laserMeets(x, thing, one.on);
-        lasersTook.push(performance.now() - from);
-        if (lasersTook.length > LOOKS_KEPT) lasersTook.shift();
-        to = met.to;
-        const normal = met.hit?.face ? met.hit.face.normal.clone().transformDirection(met.hit.object.matrixWorld) : null;
+      if ((one.search || picture - one.began >= one.every) && (!next || one.asked < next.asked)) next = one;
+    }
+    if (next) {
+      const from = performance.now();
+      next.asked = picture;
+      if (!next.search) {
+        next.search = laserSearch(next.lamp, thingOf(next.lamp), next.on);
+        Object.assign(next, { began: picture, took: 0 });
+        next.search.next();
+      }
+      const { done, value: met } = next.search.next();
+      const took = performance.now() - from;
+      next.took += took;
+      lasersTook.push(took);
+      if (lasersTook.length > LOOKS_KEPT) lasersTook.shift();
+      if (done) {
+        const { line, to, hit, lands, clear } = met;
+        const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
         const flat = normal && new THREE.Plane().setFromNormalAndCoplanarPoint(normal, to);
         const far = to.distanceTo(line.origin);
         // What the line leaves out (the fall, and a muzzle beside the eye) is the same a picture later.
-        Object.assign(one, { far, flat, lands: met.lands, wait: laserWait(lookUsual(), pictureEvery), on: met.hit?.object ?? null, off: to.clone().sub(along(flat, far)) });
-      } else to = along(one.flat, one.far).add(one.off);
-      one.seen ??= lasersSpare.pop() ?? createLaserSeen(o.scene);
-      one.seen.draw(x.at, to, one.lands, o.camera, isPresenting(), o.scene);
-      // In a picture between two looks for the dot itself, so that no picture pays for both.
-      if (x.own && one.lands && one.wait === 1 && !isPresenting()) one.clear = !firstOn(eyeNow, one.seen.dot.position, one.on);
+        Object.assign(next, { search: null, far, flat, lands, clear, every: laserWait(next.took, pictureEvery), on: hit?.object ?? null, off: to.clone().sub(laserAlong(line, flat, far)) });
+        next.seen ??= lasersSpare.pop() ?? createLaserSeen(o.scene);
+      }
+    }
+    for (const x of near) {
+      const { seen, flat, far, off, lands } = lasersSeen.get(x.who)!;
+      // Not drawn before it is found.
+      seen?.draw(x.at, laserAlong(laserLine(x, thingOf(x)), flat, far).add(off), lands, o.camera, isPresenting(), o.scene);
     }
   };
   const liftFor = (bullet: ItemBullet, far: number): number => {
