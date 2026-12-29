@@ -279,6 +279,12 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
   while (n < a.length && a[n] === b[n]) n++;
   return n;
 }
+/** Where the piece at this place of one list is in another: -1 when it isn't there. Of several that are alike, the same one of them. */
+function again(was:readonly object[],at:number,now:readonly object[]):number{
+  if(at<0||!was[at]||was[at]===now[at])return was[at]?at:-1;
+  const it=canonical(was[at]),alike=(all:readonly object[])=>all.flatMap((o,i)=>canonical(o)===it?[i]:[]),same=alike(now);
+  return same[Math.min(alike(was).indexOf(at),same.length-1)]??-1;
+}
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
 export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** `r`'s layout with these steps in it, where they aren't on screen. `was`: the one before it. */ weave(was: Recipe, r: Recipe, steps: readonly RecordStep[], by?: Author): Studio | undefined; /** The same layout made anew: its pieces have the names of these. */ again(from: Studio, to: Studio): void; /** Who made these. */ whose(list: readonly Stroke[], steps?: readonly RecordStep[]): string };
 export type Arrival = { x: number; z: number; land(): boolean };
@@ -3135,6 +3141,24 @@ export class Forge {
     const b=this.blockout,pose=this.fx.poseIndex<0?undefined:this.fx.pose;
     return [b.selectedBlock,b.pick?.light?b.state.lights[b.pick.index]:undefined,b.selectedPlant,b.state.signs?.find(s=>s.id===this.displays.selected),pose].filter(o=>!!o) as object[];
   }
+  /**
+   * Somebody else's change goes in. What this person has chosen is known by its place in a list, and the lists may be others
+   * now: the same piece stays chosen, or none is. Never the one that took its place, which the next Delete would take.
+   */
+  private keepsChoice(change:()=>void){
+    const b=this.blockout,{state:was,pick,pickedRock:rock}=b,at=this.fx.poseIndex,of=(s:Studio):object[]=>pick?.light?s.lights:s.blocks,things=(s:Studio)=>(s.models??[]).flatMap(m=>m.poses.map(p=>({...p,of:m.hash})));
+    change();
+    const now=b.state;
+    if(pick){
+      const index=again(of(was),pick.index,of(now));
+      if(index!==pick.index||!b.pick){b.pick=index<0?null:{...pick,index};b.wallTarget=undefined;b.highlight();}
+    }
+    if(rock){
+      const mark=again(was.marks??[],rock.mark,now.marks??[]);
+      b.pickedRock=mark<0?undefined:{...rock,mark};
+    }
+    if(at>=0)this.fx.poseIndex=again(things(was),at,things(now));
+  }
   /** The landing's way into this page. Made when a builder comes. */
   landingSite(theirs=false): Site<Prepared> {
     const b=this.blockout;
@@ -3238,8 +3262,7 @@ export class Forge {
   }
   /** A landing takes its place: first all that is stood on and walked into, together; then the rest, a step in a picture. */
   private *installLanding(r:Recipe,a:Landed,answers:MeshAnswer[],{meshes,maps,cover,hideHeat}:Prepared,branch:boolean):Generator<string,void>{
-    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0,{pick}=b;
-    const of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks,chosen=pick&&was?canonical(of(was)[pick.index]):"";
+    const b=this.blockout,before=this.displayed,was=before.recipe.studio,s=r.studio!,moved=a.keys.length>0;
     // One built here while something waits near their feet.
     const by=branch?this.lands:undefined,whole=this.due&&!this.taken?this.wholeOf(r,this.line(),by):undefined;
     this.switching=true;
@@ -3253,7 +3276,7 @@ export class Forge {
         }
         this.stats.chunks=this.meshes.size;
       }
-      b.apply(s,!a.scene,cover??({contacts:a.contacts} as RegionCover),maps.structures);
+      this.keepsChoice(()=>b.apply(s,!a.scene,cover??({contacts:a.contacts} as RegionCover),maps.structures));
       if(a.scene){
         this.skybox.apply(r,s.atmosphere?b.water.sky:undefined);
         this.fx.apply(false);
@@ -3297,10 +3320,6 @@ export class Forge {
         if(this.changes.length>128)this.changes.shift();
         this.cursor=this.changes.length;
       }
-      if(pick){
-        const at=of(s).findIndex(o=>canonical(o)===chosen);
-        if(at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
-      }
       this.seen?.(s,false,this.restoredLayout);
       if(this.lastHead)this.follow(this.lastHead,0);
       this.settleOnto(r);
@@ -3319,7 +3338,6 @@ export class Forge {
         }
       }
       if(a.built||moved||was?.models!==s.models){
-        this.fx.poseIndex=-1;
         // Things that move or have physics are pinned as they are; a change to one of those is drawn afresh.
         const tied=(s.models??[]).some(m=>m.poses.some(p=>p.track)||s.effects?.some(e=>e.studioFace?.hash===m.hash||e.studioBody?.hash===m.hash))&&!!a.change.models;
         const work=this.objects.placing(s.models,(x,z,from)=>this.groundBelow(r,x,z,from)??this.groundBelow(r,x,z,r.boundsMm[4]/1000,from),s.effects,!tied,maps.models);
@@ -3382,16 +3400,10 @@ export class Forge {
           if(this.playing)this.playedOn??=this.root;
         }
         const stale=beforeSwap?.();if(stale)return stale;
-        // What is chosen by hand is known by its place in the list. It stays chosen, or nothing is.
-        const {pick}=b, of=(t:Studio):object[]=>pick?.light?t.lights:t.blocks, at=pick ? of(s).indexOf(of(b.state)[pick.index]) : -1;
         const n=this.refused.n, before=this.recipe();
         this.builds=by;
         try{await this.change(s);}finally{this.builds=undefined;}
-        if(this.recipe()!==before){
-          this.fx.poseIndex=-1;
-          if(pick && at!==pick.index){b.pick=at<0?null:{...pick,index:at};b.wallTarget=undefined;b.highlight();}
-          return;
-        }
+        if(this.recipe()!==before)return;
         return this.refused.n===n ? undefined : this.refused.why;
       },
       kept:()=>this.displayed.saved,
@@ -4263,7 +4275,8 @@ export class Forge {
         this.blockout.chosenWater=undefined;
         this.blockout.oneWater=false;
       }
-      this.blockout.apply(r.studio ?? studio());
+      const changes=()=>this.blockout.apply(r.studio ?? studio());
+      if(kind==="layout"&&(this.othersWork||this.builds))this.keepsChoice(changes);else changes();
       if (kind === "load") this.blockout.wind.reset(r.seed);
       this.skybox.apply(r,r.studio?.atmosphere?this.blockout.water.sky:undefined);
       this.terrainBatches.dirty=true;
@@ -4410,7 +4423,9 @@ export class Forge {
     if(kind==="commit"||kind==="undo"||kind==="redo")this.blockout.followSoil();
     // What is painted on the ground, and its effects, once more in a picture of their own.
     if(inTurn)await this.betweenPictures();
+    const {selected,list}=this.fx;
     this.fx.apply(kind==="load",false,touched);
+    if(kind==="layout"&&(this.othersWork||this.builds))this.fx.selected=again(list,selected,this.fx.list);
     this.displays.equipment(this.fx);
     await breathe?.();
     this.stickers.apply(this.blockout,kind!=="layout"||recut);
