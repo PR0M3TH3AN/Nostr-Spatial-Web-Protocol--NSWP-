@@ -39,10 +39,10 @@ try {
   await page.evaluate(() => window.__forge.theForge().frameBudget.hold());
   await page.waitForTimeout(4000);
   const all = await page.evaluate(() => {
-    const f = window.__forge.theForge(), r = f.renderer, gl = r.getContext(), ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), { work } = f.blockout.coatings, keys = Object.keys(work), seen = new Set();
+    const f = window.__forge.theForge(), r = f.renderer, gl = r.getContext(), ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), { work, shade } = f.blockout.coatings, keys = Object.keys(work), seen = new Set();
     let now = keys.join();
     /** The next pictures are drawn with these savings and no others. The first time makes the programs. */
-    const use = (names) => { now = names.join(); for (const k of keys) work[k] = names.includes(k);
+    const use = (names) => { now = names.join(); for (const k of keys) work[k] = names.includes(k); shade.programs.now();
       const ms = new Set(); f.kit.scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.isMaterial) ms.add(m); });
       for (const m of ms) { if (!seen.has(m)) { seen.add(m); const k = m.customProgramCacheKey; m.customProgramCacheKey = function () { return k.call(this) + "@" + now; }; } m.needsUpdate = true; } };
     window.__work = (kinds, rounds, keep) => new Promise((done, fail) => { const draw = r.render, late = setTimeout(() => { r.render = draw; fail(Error("no main picture")); }, 60000);

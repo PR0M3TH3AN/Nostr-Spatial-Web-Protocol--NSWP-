@@ -8,6 +8,7 @@ import { slots, textures, type Finishes } from "./environment.js";
 import { FineWalls } from "./surface-detail.js";
 import { MaterialAtlas } from "./material-atlas.js";
 import { pixelWork } from "./pixel-work.js";
+import { without } from "./light-programs.js";
 
 // The preview is compiled into --fittings only. No world or URL can enable it.
 declare const __roomFittings: boolean;
@@ -47,7 +48,23 @@ export class CoatingShader {
   readonly work = pixelWork;
   shade=new Shade();
   readonly maps=new PackedMaps();
-  reflection?:LocalReflection;
+  private mirror?:LocalReflection;
+  get reflection(){return this.mirror;}
+  set reflection(probe:LocalReflection|undefined){
+    this.mirror=probe;
+    if(!probe)return;
+    probe.carried=()=>!this.shade.programs.shown.noMirrors;
+    probe.switched=()=>this.shade.programs.touch();
+  }
+  /** `lines`: whether a wall shows planning lines just now. */
+  constructor(lines=()=>true) {
+    this.shade.unused=()=>({
+      noMirrors:pixelWork.mirrorsOut && !this.shade.rooms.mirrors && !this.mirror?.placed,
+      noMaps:pixelWork.mapsOut && this.maps.uniforms.fgPack.value.x<0,
+      noLines:pixelWork.linesOut && !lines(),
+      cheapClose:pixelWork.cheapOut && !!this.fine?.close.uniforms.closeCheap.value,
+    });
+  }
   atlas = new MaterialAtlas();
   private knobs = slots.map(() => new T.Vector4());
   private freq = slots.map(() => new T.Vector2());
@@ -155,8 +172,7 @@ export class CoatingShader {
       `
      ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
      uniform highp sampler2DArray fgMaps;
-     uniform vec4 fgPack;
-     // Each finish's numbers: knobs, light, pattern, tint, contrast. As uniforms they took 80 of the 224 vectors a headset has
+     ${without("noMaps","const vec4 fgPack=vec4(-1.,1.,0.,0.);","uniform vec4 fgPack;")}     // Each finish's numbers: knobs, light, pattern, tint, contrast. As uniforms they took 80 of the 224 vectors a headset has
      // for a whole fragment program, and the walls of a lit room no longer fitted there.
      // The tile a visitor drew is in the same picture, under them: a wall already uses as many pictures as it may.
      uniform highp sampler2D coatTable;

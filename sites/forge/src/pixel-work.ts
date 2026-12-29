@@ -6,6 +6,11 @@ export const pixelWork = {
   /** A finish's numbers are read once for each corner of a wall instead of in every pixel. */ finishRows: false,
   /** The same for the lamp of the room a wall stands in. */ lampRows: false,
   /** The four points of a drawn tile around a pixel come in one read, and its smaller size is read only where it shows. */ tileReads: true,
+  /** What a place doesn't use goes out of its walls' programs (light-programs.ts): mirrors, */ mirrorsOut: true,
+  /** a finish's own pictures, */ mapsOut: true,
+  /** planning lines, */ linesOut: true,
+  /** and the dearer kind of close-up detail where the cheaper one is chosen. */ cheapOut: true,
+  /** Where a room's light was finished ahead of time, nobody asks the map of roofs how far inside a pixel is. */ fieldSkip: true,
 };
 
 /** What a wall's corners bring along with both, at most 18 vectors, and some to spare. */

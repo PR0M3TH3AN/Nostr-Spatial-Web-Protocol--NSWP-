@@ -21,7 +21,9 @@ const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 25
 export class Shade {
   readonly probes=new LightingProbes();
   readonly rooms = new RoomLight();
-  readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked}));
+  readonly programs = new LightPrograms(()=>({rooms:this.rooms.needed,probes:this.probes.asked,...this.unused()}));
+  /** What the walls can go without just now. Whoever knows says so (coating-shader.ts). */
+  unused:()=>{noMirrors?:boolean;noMaps?:boolean;noLines?:boolean;cheapClose?:boolean}=()=>({});
   readonly contacts = new Contacts();
   readonly wood = new WoodShade();
   private side=256;
@@ -253,7 +255,13 @@ export class Shade {
          }
        }
        ${rooms ? "float fgRoomCanopy=1.,fgRoomBeam=0.;" : ""}
-       if(${active}roomOn){
+       ${rooms && pixelWork.fieldSkip ? `#ifdef FG_PLACE
+       // Finished ahead of time, a room says itself that it is one, and how much of the sun is left in it.
+       bool fgAsk=!(fgRoomOn && fgPlaceK>=0 && fgRoomFade>=1.);
+       #else
+       const bool fgAsk=true;
+       #endif` : "const bool fgAsk=true;"}
+       if(${active}roomOn && fgAsk){
          vec4 field=texture2D(roomField,roomP.xz/roomWidth+.5);
          vec2 story;
          // Blend premultiplied heights only among covered texels. Empty

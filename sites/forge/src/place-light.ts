@@ -8,6 +8,7 @@ import type { Workshop } from "./fx.js";
 import { bodyPitch, placeLow, placeRooms, placeSpan } from "./place-bake.js";
 import { type PlaceBook, type PlaceFile } from "./place-file.js";
 import { roomStride } from "./room-depth.js";
+import { without } from "./light-programs.js";
 
 /** Strong light is bent from here on, so that a wall beside a lamp keeps its colour. */
 export const placeSoft = .62;
@@ -99,8 +100,10 @@ void fgSharePiece(vec3 origin,vec3 p,vec3 n){fgPiecePlaced(origin,p,n);fgPlaceLa
 export const placePars = `
 #define FG_PLACE
 uniform mat4 fgRoomInverse;
-uniform bool fgRoomOn,fgRoomIndirect,fgRoomDay,fgRoomCapture;
-uniform float fgRoomFade;
+uniform bool fgRoomOn,fgRoomIndirect;
+// The sun is in the picture.
+const bool fgRoomDay=false;
+${without("noMirrors","const bool fgRoomCapture=false;","uniform bool fgRoomCapture;")}uniform float fgRoomFade;
 flat varying int fgPlaceK,fgPlaceRoom;
 flat varying vec4 fgPlaceA,fgPlaceB;
 uniform mediump sampler2DArray fgPlaceWalls;

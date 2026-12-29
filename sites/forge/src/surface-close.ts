@@ -1,4 +1,5 @@
 import * as T from "three";
+import { without } from "./light-programs.js";
 import { closeSlice, closeSpan } from "./close-tiles.js";
 
 // A wall from within arm's reach, on top of the fine sheets (surface-detail.ts):
@@ -34,8 +35,7 @@ export class CloseUp {
   get reach() { return this.uniforms.closeRange.value[1]! / 1.7; }
 
   static readonly solids = `
-uniform bool closeCheap;
-// What the eye's ray meets below a flat surface. q: from the hole's middle to where the ray goes in. s: how far the ray moves
+${without("cheapClose","const bool closeCheap=true;","uniform bool closeCheap;")}// What the eye's ray meets below a flat surface. q: from the hole's middle to where the ray goes in. s: how far the ray moves
 // along the surface for each metre down. Gives where it ends, and how deep, or a depth below 0 if it goes in beside the hole.
 vec3 closeCone(vec2 q,vec2 s,float top,float narrow,float deep){
   if(dot(q,q)>=top*top)return vec3(0.,0.,-1.);

@@ -41,6 +41,7 @@ import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
 import {CoatingShader,layerGLSL} from "./coating-shader.js";
+import { without } from "./light-programs.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
 import { settle, skinOf } from "./voxel/skins.js";
 import { baseColor } from "./appearance-tools.js";
@@ -144,8 +145,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
     shader.fragmentShader =
       (building ? "uniform sampler2D forgeTile; varying float surfaceKind;\n" : "") +
       `
-      uniform float showGuides;
-      uniform ${building ? "vec2" : "float"} plainLook;
+      ${without("noLines","const float showGuides=0.;","uniform float showGuides;")}      uniform ${building ? "vec2" : "float"} plainLook;
       varying vec3 coord;
       varying vec3 axis;
       float ruled(vec2 uv,float width){
@@ -200,7 +200,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
     if(fine?.close.on)fine.close.lean(shader);
   };
   coat?.maps.use(mat);
-  coat?.shade.programs.own(mat,"rooms","probes");
+  coat?.shade.programs.own(mat,"rooms","probes","noMirrors","noMaps","noLines","cheapClose");
   shade?.programs.own(mat,"probes");
   skins?.users.push(mat);
   mat.customProgramCacheKey = function() {
@@ -283,12 +283,13 @@ export class Blockout {
     this.lines.value = this.guides.value && (building || this.measured) ? 1 : 0;
     const {finishes}=this.state.paint ?? original,plain=(slot:Finish)=>+(!!this.measured || !isReal(finishes?.[slot]));
     this.plain.value.set(plain("gray"),plain("orange"));
+    this.cladding.shade.programs.touch();
     this.plainGround.value=this.state.surface==="orange" ? this.plain.value.y : this.plain.value.x;
   }
   /** Which of the two shared materials, gray and orange, still has its plain planning look, and whether the ground's has. */
   private readonly plain = { value:new THREE.Vector2(1,1) };
   private readonly plainGround = { value:1 };
-  private cladding=new CoatingShader();
+  private cladding=new CoatingShader(()=>!!this.lines.value);
   /** Materials of single walls, floors and ceilings. */
   readonly skins=new SkinTable();
   get materialAtlas(){return this.cladding.atlas;}
@@ -1207,6 +1208,7 @@ export class Blockout {
       this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
       this.cladding.shade.set(palette.effects?.shade);
       this.cladding.maps.set(palette.effects?.pack);
+      this.cladding.shade.programs.touch();
       this.cladding.apply(palette,this.water.sky);
       this.planting.grass.paint(palette);
       this.natural.paint?.(palette,s.wind?.heading,this.water.sky);
