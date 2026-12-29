@@ -93,11 +93,12 @@ async function plan(r){
   const light=(x,z,height,power,range,color="#ffdeb1")=>build.push({do:"place",kind:"light",set:{x,z,y:y+height,power,range,color}});
   for(const {asset,set} of steps)if(asset==="light")build.push({do:"place",kind:"light",set});
   // Window bays and the guest room over the yard.
+  // The posts start 1 cm under the room's own trim: undersides in one plane flicker.
   for(const z of [-3.8,3.8]){
-    for(const x of [4.14,5.87,9.13,10.86])box(x,z,0,.16,6,.26);
+    for(const x of [4.14,5.87,9.13,10.86])box(x,z,-.01,.16,6.01,.26);
     for(const height of [2.87,5.78])box(7.5,z,height,7.24,.2,.27);
   }
-  for(const z of [-3.69,-1.5,1.5,3.69])box(11,z,0,.24,6,.18);
+  for(const z of [-3.69,-1.5,1.5,3.69])box(11,z,-.01,.24,6.01,.18);
   // Guests’ ledgers kept on the back shelf beside Mara.
   for(const [x,h,color] of [[1.98,.34,"#754534"],[2.12,.29,"#345754"],[2.26,.35,"#995b3b"]])
     box(x,-4.16,1.467,.14,h,.21,color);
@@ -197,7 +198,7 @@ export async function wayfarer(){
     const fence=village.fence();
     for(const side of [-1,1]){
       for(const dx of [1.86,3.92,5.98])put(fence,side*dx,12.52,0,0);
-      for(const z of [11.48,9.42,7.36])put(fence,side*6.95,z,90,0);
+      for(const z of [11.48,9.42,7.36])put(fence,side*6.95,z,90,0,true,5); // 5 mm up: at the corner two caps meet.
     }
     put(village.gate(),-.9,11.715,90,.015);
     const done=checked({...r,studio:s});

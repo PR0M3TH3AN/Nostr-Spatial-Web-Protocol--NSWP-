@@ -71,21 +71,27 @@ class Eye {
   private clip = new T.Matrix4();
   private transform = new T.Matrix4();
   private volume = new T.Frustum();
-  private sphere = new T.Sphere();
+  private readonly different: T.Plane[] = [];
   private magnification = 1;
-  set(camera: T.Camera, model: T.Matrix4) {
+  set(camera: T.Camera, model: T.Matrix4, first?: Eye) {
     this.transform.multiplyMatrices(camera.matrixWorldInverse, model);
     this.clip.multiplyMatrices(camera.projectionMatrix, this.transform);
     this.volume.setFromProjectionMatrix(this.clip, camera.coordinateSystem, camera.reversedDepth);
+    // Recheck every plane unless it passed for this very sphere in the
+    // other eye. Off-axis projections can differ on all six planes.
+    this.different.length = 0;
+    if (first) for (let i = 0; i < 6; i++) {
+      const plane = this.volume.planes[i];
+      if (!plane.equals(first.volume.planes[i])) this.different.push(plane);
+    }
     const projection = camera.projectionMatrix.elements;
     this.magnification = Math.abs(projection[0] * projection[5]);
   }
   // Conservative billboard bounds and a little head-turn margin. Return
   // projected area in NDC (four units for a whole screen), or -1 offscreen.
-  area(p: T.Vector3, width: number, fire: boolean) {
-    this.sphere.center.copy(p);
-    this.sphere.radius = width * (fire ? 2.5 : 0.72) + 0.15;
-    if (!this.volume.intersectsSphere(this.sphere)) return -1;
+  area(p: T.Vector3, width: number, fire: boolean, radius: number, passed: boolean) {
+    const planes = passed ? this.different : this.volume.planes;
+    for (let i = 0; i < planes.length; i++) if (planes[i].distanceToPoint(p) < -radius) return -1;
     const m = this.transform.elements;
     const depth = Math.max(0.001, -(m[2]*p.x + m[6]*p.y + m[10]*p.z + m[14]));
     const size = Math.min(0.24, width * this.scale / depth);
@@ -130,7 +136,7 @@ export class Particles {
     for (let i = 0; i < Math.min(2, cameras?.length ?? 1); i++) {
       const eye = this.eyes[this.eyeCount++];
       eye.scale = scale;
-      eye.set(cameras?.[i] ?? camera, this.mesh.matrixWorld);
+      eye.set(cameras?.[i] ?? camera, this.mesh.matrixWorld, i ? this.eyes[0] : undefined);
     }
   }
   get live() { return this.active; }
@@ -313,8 +319,9 @@ export class Particles {
       }
       s.width = (f.start + (f.end - f.start) * t) * 0.001 * s.scale;
       let cost = this.eyeCount ? -1 : 0;
+      const fire = s.hard < 0, radius = s.width * (fire ? 2.5 : 0.72) + 0.15;
       for (let j = 0; j < this.eyeCount; j++)
-        cost = Math.max(cost, this.eyes[j].area(s.p, s.width, s.hard < 0));
+        cost = Math.max(cost, this.eyes[j].area(s.p, s.width, fire, radius, cost >= 0));
       if (cost >= 0) {
         area += cost;
         this.candidates[eligible++] = alive;
