@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BrushInHand, channelScale, coarseErosion, drawnPitch, firstAtTable, shownErosion, shownPitch, smallestShown, tablePitch } from "../src/brush-in-hand.js";
+import { coarseWriter, erodesCoarsely } from "../src/coarse-writer.js";
 import { patterns } from "../src/catalog.js";
 
 const free = (_: string, v: number) => v;
@@ -101,6 +102,17 @@ describe("an Erode that only cuts what is seen", () => {
   it("is as coarse as the picture for channels and beds, and never for scree, water at work or worn color", () => {
     expect(patterns.filter((p) => coarseErosion(p, false))).toEqual(["runoff", "strata", "gullies"]);
     expect(patterns.filter((p) => coarseErosion(p, true))).toEqual([]);
+  });
+  it("opens each kind alone: Runoff and Strata so far", () => {
+    const { open, erosion } = coarseWriter;
+    expect(erosion).toEqual(["runoff", "strata"]);
+    try {
+      coarseWriter.open = true; coarseWriter.erosion = ["strata", "scree"];
+      expect(patterns.filter((p) => erodesCoarsely(p, false))).toEqual(["strata"]);
+      expect(erodesCoarsely("strata", true)).toBe(false);
+      coarseWriter.open = false;
+      expect(erodesCoarsely("strata", false)).toBe(false);
+    } finally { coarseWriter.open = open; coarseWriter.erosion = erosion; }
   });
   it("is as fine as ever at one's own size", () => {
     expect(drawnPitch()).toBe(250);

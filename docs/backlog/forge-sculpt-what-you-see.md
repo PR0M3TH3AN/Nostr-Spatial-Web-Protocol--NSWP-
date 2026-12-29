@@ -64,7 +64,7 @@ detail, and nothing else does.
 ### A rounder grain for Erode (28 December 2026): right after the writer, before other small terrain rows
 
 This is the way to what Adam wants from Erode: "Not super fine detail terrain being edited that the user would need to zoom allthe way in to player
-scale to see." Until then Erode from above goes on making fine ground, and the writer opens with Raise, Dig and landforms.
+scale to see." The writer opens with Raise, Dig, landforms, Runoff and Strata. Until then the other kinds of Erode go on making fine ground from above.
 
 All four kinds pass the figures: 99 of 100 places on foot are within 6 % of the brush's height of what was drawn, and the drawn points agree exactly. But
 figures don't say how it looks. The channels are at most six points wide and Scree's grain only about two, so the ground follows the map's
@@ -74,7 +74,9 @@ axes. In Scree that is a maze of straight ridges, where today's fine Scree is ro
 - Turned away from the map's axes, so that no ridge follows the grid.
 - A new way to read a stroke, so a format number of its own, read one release before it is written.
 - Judged by eye first: `trials/forge-erode-by-eye.mjs`, fine beside coarse on Bellwater's ground, from the overview and standing in the middle of it.
-- A kind that shows no straight lines may join earlier; the switch is `coarseWriter.erosion`.
+- A kind that shows no straight lines may join earlier; `coarseWriter.erosion` names those that have.
+- Seen on 29 December 2026, one stroke 4 m high on one slope (today's fine Erode drawn twice for it): Runoff and Strata look on foot like the fine
+  ones, so they joined. Gullies' banks are straighter than the fine ones, so it waits for the rounder grain, with Scree. Not tried in a headset.
 
 ## Ready when
 

@@ -1,5 +1,6 @@
 // Erode as fine as today beside Erode as coarse as the picture, on Bellwater's ground with its materials and a low sun: from the
 // overview, and at eye height in the middle of it. For a person to judge: figures say how far two grounds differ, not how one looks.
+// HEIGHT=4000 for a deeper one: fine strokes stop at 2 m today, so there it is drawn twice, as a person would.
 // DIST=<a built Forge> SHOTS=<folder> node --import tsx trials/forge-erode-by-eye.mjs [runoff strata gullies scree]. No server, no login.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -27,14 +28,14 @@ for (let x = -230000; x <= 230000; x += 10000) for (let z = -230000; z <= 230000
   if (!spot || off < spot.off) spot = { x, z, off, fall, near: Math.round(near) };
 }
 console.log("on an open slope at", JSON.stringify(spot));
-const RADIUS = 17250, HEIGHT = 2000, PITCH = 1000, worlds = new Map(), stand = new Map();
+const RADIUS = 17250, HEIGHT = Number(process.env.HEIGHT ?? 2000), DEEP = HEIGHT === 2000 ? "" : `-${HEIGHT / 1000}m`, PITCH = 1000, worlds = new Map(), stand = new Map();
 for (const kind of kinds) {
   const made = {};
   for (const how of ["fine", "coarse"]) {
     // What each makes from the overview with the brush's usual feature size of 2 m.
-    const profile = { curve: "round", core: 30, height: HEIGHT, ...(how === "fine" ? shownErosion(2000, 0, PITCH, RADIUS) : { scale: channelScale(2000, PITCH, RADIUS), noise: 0, pitchMm: PITCH }) };
+    const profile = { curve: "round", core: 30, height: how === "fine" ? Math.min(2000, HEIGHT) : HEIGHT, ...(how === "fine" ? shownErosion(2000, 0, PITCH, RADIUS) : { scale: channelScale(2000, PITCH, RADIUS), noise: 0, pitchMm: PITCH }) };
     const points = [-12000, -4000, 4000, 12000].map((x) => [spot.x + x, bare(spot.x + x, spot.z), spot.z]);
-    const r = recipes.normalize({ ...land, edits: [...land.edits, { id: 900, op: "erode", pattern: kind, strength: 2, shapeOnly: true, radiusMm: RADIUS, pointsMm: points, profile }] });
+    const r = recipes.normalize({ ...land, edits: [...land.edits, ...Array.from({ length: how === "fine" ? Math.ceil(HEIGHT / 2000) : 1 }, (_, i) => ({ id: 900 + i, op: "erode", pattern: kind, strength: 2, shapeOnly: true, radiusMm: RADIUS, pointsMm: points, profile }))] });
     worlds.set(`/erode-${kind}-${how}.json`, recipes.recipeText(r)); made[how] = fieldReader(r).top;
     console.log(kind, how, "format", r.format ?? "-", JSON.stringify(profile));
   }
@@ -64,7 +65,7 @@ try {
       body: url.pathname === "/app.js" ? swap(readFileSync(on, "utf8"), /groundHere:\(\)=>([\w$]+)\?\./, "it:()=>$1,$&") : readFileSync(on) });
   });
   for (const kind of kinds) for (const how of ["fine", "coarse"]) {
-    const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), name = `erode-eye-${kind}-${how}`;
+    const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a), name = `erode-eye-${kind}-${how}${DEEP}`;
     page.on("pageerror", (e) => errors.push(name + " " + String(e).slice(0, 200)));
     page.on("console", (m) => { if (/THREE\.WebGLProgram|shader error|GL_INVALID/i.test(m.text())) errors.push(name + " " + m.text().slice(0, 200)); });
     const until = async (f, ms) => { for (const end = Date.now() + ms; ; await page.waitForTimeout(150)) { const g = await ev(f).catch(() => null); if (g || Date.now() > end) return g; } };

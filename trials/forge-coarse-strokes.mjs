@@ -23,7 +23,7 @@ byHand.push({ id: 8, op: "add", radiusMm: 64000, pointsMm: [[-200000, 6000, 2000
 const base = recipes.newRecipe(4, 640), world = recipes.normalize({ ...base, terrain: { ...base.terrain, baseMm: 6000, heightMm: 3000 }, edits: byHand, studio: { ...studio(), surface: "natural" } });
 const FINE = !!process.env.FINE;
 const { coarseWriter } = await import(join(root, "sites/forge/src/coarse-writer.ts")), { coarseErosion } = await import(join(root, "sites/forge/src/brush-in-hand.ts"));
-const coarse = (kind) => coarseWriter.erosion && coarseErosion(kind, false);
+const coarse = (kind) => coarseWriter.erosion.includes(kind) && coarseErosion(kind, false);
 
 const browser = await pw.chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 // The page's own engine, for this trial only.
