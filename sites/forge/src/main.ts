@@ -88,7 +88,7 @@ void startWorld({
   quiet: !level && !stop,
   roomPresence: !!level || pump,
   title: stop ? stop.name + " · Quest tour" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
-  items: stop ? "none" : level?.items ?? "allowed",
+  items: stop ? stop.items ?? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
   ...(stop ? { comments: false as const } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),
   localImpact:(object,at)=>forge?.impact(object,at),

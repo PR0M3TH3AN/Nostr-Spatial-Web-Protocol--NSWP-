@@ -2,6 +2,7 @@
 
 ## Next
 
+- **The rifle on the desk in the guard quarters can be picked up,** once its item is signed and the Forge offers it. Press it, or take it with either hand in a headset: it is yours to aim, fire, reload and carry into other worlds. The desk is empty while you have it, and it lies there again when you put it away. Until then the one you see there is only to look at, as before.
 - **Less work in every picture.** Fire, sparks and smoke are checked once instead of twice for two eyes that look the same way, the ground under a person who stands still isn't worked out anew, and in a big building only the rooms nearby are asked where the floor is. Nothing looks or behaves differently.
 - **The guard quarters open the way they are meant to look.** In Quest tour → Guard quarters the evening light, the flickering bulb and the broken walls with real depth are there as you arrive. A headset gets their cheaper kinds. **Evening atmosphere** and **Close-up detail** in Travel still switch each off with one press.
   - In a slow headset the walls no longer lose their fine detail a few seconds after you arrive while **Close-up detail** is on.
