@@ -7,6 +7,7 @@ import { apply } from "../src/effect-commands.js";
 import { EffectEditor, empty, withOwn } from "../src/effect-editor.js";
 import { starters } from "../src/effect-starters.js";
 import { styleOf } from "../src/effect-style.js";
+import { floors, layerNumbers, looks, shapes } from "../src/effect-fields.js";
 import { effectTools } from "../src/fx-tools.js";
 import { preset, site, type OwnEffect, type Site } from "../src/fx-data.js";
 import { particleEditor } from "../src/particle-switch.js";
@@ -118,6 +119,10 @@ it("finds the placed effect that is pointed at", async () => {
   expect(f.fx.pick(ray(eye, [2, 0.4, 0]))).toBe(1);
   expect(f.fx.pick(ray([1, 3, 3], [1, 0, 3]))).toBe(2);
   expect(f.fx.pick(ray(eye, [-2, 0, 0]))).toBe(-1);
+  // A patch that lies in front of a fire doesn't hide it.
+  await f.change(world([], [at(0, 0), { ...site("Paint"), x: -1000, y: 0, z: 500, path: [[2000, 0, 0]] }]));
+  expect(f.fx.pick(ray(eye, [0, 0.1, 0]))).toBe(0);
+  await f.undo();
   expect(f.fx.pick(ray([0, 3, -3], [0, 0, -3]))).toBe(-1);
   // Behind a wall it isn't there to press.
   expect(f.fx.pick(ray(eye, [0, 0.1, 0]), new THREE.Vector3(0, 1.2, 4))).toBe(-1);
@@ -179,4 +184,28 @@ it("keeps Particles in sight at the foot of the tools, whatever is folded", () =
   toolRail(rail, (key) => { if (!buttons.has(key)) buttons.set(key, document.createElement("button")); return buttons.get(key)!; }, () => 500);
   const last = [...(rail as unknown as { children: { children: unknown[] }[] }).children].at(-1)!;
   expect([...last.children]).toEqual([buttons.get("Particles"), buttons.get("Settings")]);
+});
+it("plays a stranger's effects at the ends of every range, in numbers that can be drawn and without holding up the page", async () => {
+  let seed = 9;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, end = <T,>(all: readonly T[]) => all[Math.floor(random() * all.length)];
+  const old = { rate: [1, 576], life: [100, 20000], speed: [0, 8000], spread: [0, 100], gravity: [-16, 16], drag: [0, 100], wind: [0, 100], start: [5, 1200], end: [0, 1200], opacity: [0, 100], seed: [0, 255], tint: [0, 0xffffff], fade: [0, 0xffffff] };
+  const layer = (at: (range: readonly number[]) => number) => ({ ...empty, ...Object.fromEntries([...Object.entries(old), ...Object.entries(layerNumbers)].map(([k, range]) => [k, at(range)])), shape: end(shapes), look: end(looks), floor: end(floors) });
+  const kinds = [() => layer((r) => r[0]), () => layer((r) => r[1]), ...Array.from({ length: 6 }, () => () => layer((r) => r[Math.floor(random() * 2)]))];
+  const { f } = await forge(), camera = new THREE.PerspectiveCamera(90, 1, 0.05, 100);
+  camera.position.set(0, 1.6, 3); camera.updateMatrixWorld();
+  let most = 0;
+  for (const kind of kinds) {
+    const own = Array.from({ length: 6 }, (_, i) => ({ ...kind(), id: i + 1, name: "E" + i, also: Array.from({ length: 5 }, kind) })) as unknown as OwnEffect[];
+    await f.change(world(own, Array.from({ length: 24 }, (_, i) => (i % 3 ? at(i * 300 - 3600, 0, { own: 1 + (i % 6) }) : { ...site("Paint"), own: 1 + (i % 6), x: i * 300 - 3600, y: 0, z: 0, w: 32000, path: Array.from({ length: 80 }, (_, k) => [k * 100, 0, k % 2 * 200]) }))));
+    const g = f.fx.batch.mesh.geometry, from = performance.now();
+    for (let i = 0; i < 150; i++) f.fx.tick(1 / 30, null, camera.position, false, false, () => false, undefined, camera);
+    expect((performance.now() - from) / 150).toBeLessThan(60);
+    expect([f.fx.list.length, f.recipe().format]).toEqual([24, 48]);
+    most = Math.max(most, f.fx.batch.live);
+    for (const key of ["centerFX", "pigment", "diameter"]) {
+      const a = g.getAttribute(key), part = (a.array as Float32Array).slice(0, f.fx.batch.count * a.itemSize);
+      expect(part.every(Number.isFinite), key).toBe(true);
+    }
+  }
+  expect(most).toBeGreaterThan(500);
 });

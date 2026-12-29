@@ -33,6 +33,10 @@ Small hooks elsewhere: `forge.ts` (two fields, one line in `updateEffects`), `to
 
 Not checked: a real browser, a real graphics card, a Quest, a phone. The gate's browser trial was not run, so the gate as a whole has not passed. Frame time on a Quest is not measured. The fill budget and the particle limit are as they were.
 
+## Joined with the Forge of 29 December 2026
+
+That Forge writes format 49 for water high up and reads no 48. A world that needs both says 48, so an older page refuses it by name. In co-op, a page that can't read 48 gets a change of a built-in effect in the words it knows, and an effect of one's own waits until everybody has reloaded. Tests: `particles-joined`, `particle-live`.
+
 ## The world format is 48
 
 An effect with new settings needs a number, so that an older Forge refuses the world by name and doesn't lose them. 37 to 45 are never used and stay refused. A world whose effects have only what they had before keeps its older number and its bytes.

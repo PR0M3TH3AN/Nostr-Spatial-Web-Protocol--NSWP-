@@ -184,7 +184,7 @@ export class Workshop {
   /** Which placed effect a ray in the model's own meters meets: where it stands, or what rises from there. `end`: where the ray meets the world. */
   pick(ray: T.Ray, end?: T.Vector3 | null) {
     const far = end ? ray.origin.distanceTo(end) + 0.6 : Infinity, met = new T.Vector3();
-    let found = -1, first = Infinity;
+    let found = -1, best = 1;
     for (const [i, s] of this.nodes.entries()) {
       if (s.kind !== "Emitter" && s.kind !== "Paint") continue;
       const from = this.paintOrigin(i) ?? pos(s), line = [from];
@@ -198,8 +198,9 @@ export class Workshop {
       const wide = s.kind === "Paint" ? T.MathUtils.clamp(s.w / 2000, 0.25, 0.6) : 0.25;
       for (let k = 0; k < Math.max(1, line.length - 1); k++) {
         const off = ray.distanceSqToSegment(line[k], line[Math.min(k + 1, line.length - 1)], met), away = met.distanceTo(ray.origin);
-        // From far off it is still some pixels wide.
-        if (away < first && away <= far && off <= Math.max(wide, away * 0.012) ** 2) { first = away; found = i; }
+        // From far off it is still some pixels wide. Where two stand in each other, the one that was pressed closer to its middle.
+        const miss = off / Math.max(wide, away * 0.012) ** 2;
+        if (away <= far && miss < best) { best = miss; found = i; }
       }
     }
     return found;

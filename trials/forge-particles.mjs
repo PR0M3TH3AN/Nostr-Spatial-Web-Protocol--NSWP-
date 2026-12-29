@@ -67,6 +67,11 @@ try {
     check("desk: opening it changes nothing", (await effects(page)).root === start);
     await page.waitForTimeout(1500);
     await shot("desk-1-fire");
+    // By daylight the edges of the preview show.
+    await panel.getByRole("combobox", { name: "Backdrop" }).selectOption("Day");
+    await page.waitForTimeout(400);
+    await shot("desk-1-fire-by-day");
+    await panel.getByRole("combobox", { name: "Backdrop" }).selectOption("Dark");
     // The fire's color, typed as it is shown, and its height with the slider and a mouse.
     await type(panel, "First color as a number", "#2f6bff");
     const blue = await until(() => effects(page), (e) => e.kit?.recipes?.Fire?.tint === 0x2f6bff);
@@ -169,6 +174,9 @@ try {
     await page.getByRole("button", { name: "Particles", exact: true }).first().tap();
     await page.waitForTimeout(1500);
     await shot("phone-1-fire");
+    await panel.getByRole("combobox", { name: "Backdrop" }).selectOption("Day");
+    await page.waitForTimeout(400);
+    await shot("phone-1-fire-by-day");
     check("phone: nothing is wider than the screen", await panel.evaluate((h) => h.shadowRoot.querySelector(".side").scrollWidth <= 390));
     await panel.getByRole("button", { name: "Candle", exact: true }).tap();
     await type(panel, "First color as a number", "#40ff70");

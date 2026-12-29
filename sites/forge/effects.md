@@ -130,8 +130,8 @@ Press **Particles** in the left menu. The preview takes the left side: drag to l
 
 1. Choose **Fire** to see how it is made: flames, one ember with every eighth flame and one puff of smoke with every sixteenth, a light, a heat shimmer and its sound. The eye beside a layer hides it in the preview only.
 2. Drag a slider or type a number. Each change is one Undo step. Double-click a setting's name to put it back. Sections you seldom need start closed.
-3. **Make a copy** or **New** gives an effect of your own, which you can name. A default effect you change is changed in this world only, and **Back to the original** undoes all of it.
-4. **Place in the world** puts the effect in your hand. Tap once for each. **Paint a patch** paints it over the ground or a wall. Later, select a placed effect and choose **Edit** under **Particles**.
+3. **Make a copy** or **New effect** gives an effect of your own, which you can name. A new one starts as a small glowing cloud. Changing a ready-made one, such as Candle, makes an effect of your own from it, called “Candle 2”, and the ready-made one stays as it was. A default effect you change is changed in this world only, and **Back to the original** undoes all of it.
+4. **Place in the world** puts the effect in your hand. Tap once for each. **Paint a patch** paints it over the ground or a wall. Later, press a placed effect with **Select** to take it in hand. Its own few settings and **Edit** come first, and **All effect tools** shows the rest.
 
 The bar under the name shows how much of a headset's view the effect fills from 2 metres. Wide, see-through particles cost the most. **Light** and **Fine** leave room for others, two **Heavy** ones near each other are thinned out, and Forge leaves some particles out of one that is **Too heavy**.
 
@@ -139,7 +139,7 @@ A world holds up to 24 effects of its own, each with up to six layers. The Impac
 
 **Restore studio paint** keeps your own designs. **Use effects** and **Paint world** keep them too, and a kit stamp follows the design it came with. In a version without the particle panel, an older world skips any custom effects it cannot keep in its current format. Forge tells you when that happens.
 
-When you build together, a change sends the edited effect. If the panel says the effect is too large to change together, end co-op to edit it. Undo or closing the panel cancels an unfinished drag.
+When you build together, a change sends the edited effect. Two people can change different settings of one effect at the same time. While somebody’s page can’t read effects of your own yet, they are kept and go in once that page has reloaded. If the panel says the effect is too large to change together, end co-op to edit it. Undo or closing the panel cancels an unfinished drag.
 
 ## Paint a fire and blow it out
 
