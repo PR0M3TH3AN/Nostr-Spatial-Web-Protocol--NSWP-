@@ -21,6 +21,7 @@ import { waterHeight } from "./landscape.js";
  */
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
+import type { NostrEvent } from "@nswp/core";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
@@ -69,6 +70,12 @@ const highlands = stress || palmBay || location.pathname==="/" && new URLSearchP
 const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
 declare const __chrExample:boolean;
 const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
+/**
+ * The rifle on the guard quarters' desk, to pick up before its item is published: only in a build made with `--rifle-to-try=<origin>`, and
+ * there only at that address. It carries the item signed by a key made for that build and thrown away. Every other build has null here.
+ */
+declare const __rifleToTry:NostrEvent|null;
+const toTry=typeof __rifleToTry!=="undefined" && __rifleToTry && stop?.id==="guard" && __rifleToTry.tags.some(t=>t[0]==="model" && new URL(t[1]).origin===location.origin) ? __rifleToTry : null;
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
 declare const __paintedModels: boolean;
 // Only the opt-in trial can deep-link to the bundled example.
@@ -96,6 +103,7 @@ void startWorld({
   quiet: !level && !stop,
   roomPresence: !!level || pump,
   title: stop ? stop.name + " · Dev Worlds" : testMap ? testMaps[testMap].name+" · BitPulse" : pump ? "Pump House · Forge" : stress ? "Bellwater · BitPulse stress test" : highlands ? "Bellwater Pass · Forge" : level?.name ?? "The Forge · Alpha",
+  ...(toTry ? { itemNotes: [toTry], itemsOffered: [`${toTry.kind}:${toTry.pubkey}:rifle`] } : {}),
   items: stop ? stop.items ?? "none" : level?.items ?? "allowed",
   // The editor has comments of its own (comment-send.ts). In a published world the kit's row stands under Travel.
   ...(stop ? { comments: false as const } : visiting ? { comments: visitedCard() } : { comments: false as const, leavingCosts: () => forge?.leavingCosts?.() ?? false }),

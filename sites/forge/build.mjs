@@ -38,8 +38,11 @@ const trialStore = trialFittings && process.argv.includes("--store");
 const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const paintedTrial = process.argv.includes("--painted-models");
 const tour = !preview && (process.argv.includes("--with-runner") || process.argv.includes("--quest-tour"));
+// A build to try the rifle in before its item is signed for good: `--rifle-to-try=https://<where it will stand>`. Never for the live Forge.
+const rifleAt = process.argv.find((a) => a.startsWith("--rifle-to-try="))?.slice(16);
+if (rifleAt !== undefined && (!tour || new URL(rifleAt).origin !== rifleAt || new URL(rifleAt).protocol !== "https:" || rifleAt === "https://forge.bitblocks.network")) throw Error("--rifle-to-try needs --quest-tour and the https address of a preview, without a path");
 const paintedModels = paintedTrial || tour;
-const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : join(dir, "dist");
+const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : rifleAt ? join(root, ".shots", "forge-rifle-to-try") : join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (paintedModels) {
@@ -53,6 +56,7 @@ if (tour) {
   // The guard bunker's light, finished ahead of time (bake-place.ts).
   cpSync(join(dir,"places"),join(out,"places"),{recursive:true});
 }
+const rifleToTry = rifleAt ? (await import("./rifle-to-try.mjs")).rifleToTry(root, out, rifleAt) : null;
 const shelfIndex = trialFittings ? (await import("./store-pictures.mjs")).shelfPictures(out) : {};
 // Same-origin, content-addressed benchmark. Build once, load only on demand.
 // Bundle the pure recipe path so the standard node build needs no TS loader.
@@ -175,7 +179,7 @@ await build({
   plugins: process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
     ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : [],
   }),
-  define: { ...common.define, __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { ...common.define, __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __rifleToTry: JSON.stringify(rifleToTry), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
