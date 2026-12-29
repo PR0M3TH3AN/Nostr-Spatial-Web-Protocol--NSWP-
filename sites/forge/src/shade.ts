@@ -8,6 +8,7 @@ import { inWood, WoodShade, woodPars, woodVertex } from "./wood-shade.js";
 import { LightPrograms, carries } from "./light-programs.js";
 import * as T from "three";
 import {contains,type Point} from "./voxel/sketch.js";
+import { pixelWork } from "./pixel-work.js";
 
 // R and G encode floor and ceiling in recipe metres. B is roof coverage and
 // A is soft canopy density. Cap spacing at 1.25 m on larger maps, up
@@ -117,11 +118,12 @@ export class Shade {
     if(!carries(shader,"rooms"))return;
     this.captureDepth(shader);
     const vary = "varying vec3 fgRoomP,fgRoomN; varying float fgCeiling;\n";
-    shader.vertexShader = vary + roomShares + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+    const lamps = pixelWork.lampRows ? "\n#define FG_LAMPS\n" : "";
+    shader.vertexShader = vary + lamps + roomShares + shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
       fgRoomN=normalize(mat3(instanceMatrix)*normal);
       fgCeiling=step(normal.y,-.99);${roomShares?"\n      fgSharePlane(fgRoomP,fgRoomN);":""}`);
-    shader.fragmentShader = vary + roomLightPars + "uniform vec2 roomShade;\n" + roomRadiancePars + shader.fragmentShader
+    shader.fragmentShader = vary + lamps + roomLightPars + "uniform vec2 roomShade;\n" + roomRadiancePars + shader.fragmentShader
       .replace("#include <lights_fragment_begin>",roomLightChunk(forgeLighting))
       .replace("#include <aomap_fragment>",`
         if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
@@ -170,6 +172,8 @@ export class Shade {
     const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = receiver !== "loose" && carries(shader,"probes");
     const active = receiver==="loose" ? "(fgRoomOn||fgRoomIndirect)&&" : "";
     if (rooms) this.captureDepth(shader);
+    // Furniture has as many corners as pixels: there it is read as before.
+    const lamps = receiver !== "loose" && pixelWork.lampRows ? "\n#define FG_LAMPS\n" : "";
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     this.hand(shader);
     shader.vertexShader =
@@ -183,7 +187,7 @@ export class Shade {
          return normalize(axes*(n/max(d,vec3(.00000001))));
        }
       ` +
-      (rooms ? roomShares : "") +
+      (rooms ? lamps + roomShares : "") +
       (receiver==="loose" ? "uniform mat4 fgRoomInverse; uniform bool fgRoomOn,fgRoomIndirect;\n" : "") +
       shader.vertexShader.replace(
         receiver==="loose" ? "#include <project_vertex>" : "#include <begin_vertex>",
@@ -233,7 +237,7 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = (probes ? probeUniforms : "") + woodPars + (rooms ? roomLightPars : "") +
+    shader.fragmentShader = (probes ? probeUniforms : "") + woodPars + (rooms ? lamps + roomLightPars : "") +
       "varying vec3 roomP,contactP;uniform highp sampler3D contactMap;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec2 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars : "") + shader.fragmentShader
         .replace(

@@ -35,7 +35,7 @@ void fgPlaceAir(vec3 p,vec3 n){
   fgPlaceRoom=fgPlaceOn?fgPlaceIn(p+n*.06):-1;
   fgPlaceK=fgPlaceRoom<0?-1:7;
 }
-void fgSharePlane(vec3 p,vec3 n){
+void fgPlanePlaced(vec3 p,vec3 n){
   fgPlaceAir(p,n);
   if(!fgPlaceOn)return;
   #ifdef USE_INSTANCING
@@ -67,7 +67,7 @@ void fgSharePlane(vec3 p,vec3 n){
     near=off;fgPlaceK=k+(entry.z>0.?3:0);fgPlaceA=at;fgPlaceB=of;
   }
 }
-void fgSharePiece(vec3 origin,vec3 p,vec3 n){
+void fgPiecePlaced(vec3 origin,vec3 p,vec3 n){
   fgPlaceAir(p,n);
   if(!fgPlaceOn||origin.x>1e8)return;
   ivec3 cell=ivec3(floor(origin*20.+fgPlaceHash.x));
@@ -77,6 +77,22 @@ void fgSharePiece(vec3 origin,vec3 p,vec3 n){
   fgPlaceK=6;fgPlaceA=fgPlacePage(fgPlaceAt.z+2*slot+1);
   fgPlaceRoom=int(of.w)-1;
 }
+// Few corners and many pixels: a wall's corners bring the numbers of their room's lamp along.
+#ifdef FG_LAMPS
+flat varying vec4 fgLampNow,fgLampBeside;
+flat varying vec2 fgLampMoves;
+void fgPlaceLamps(){
+  fgLampNow=fgLampBeside=vec4(0.);fgLampMoves=vec2(0.);
+  if(fgPlaceRoom<0)return;
+  fgLampNow=texelFetch(fgPlaceBook,ivec2(${4 * tableWide}+fgPlaceRoom,0),0);
+  fgLampMoves=texelFetch(fgPlaceBook,ivec2(${5 * tableWide}+fgPlaceRoom,0),0).xy;
+  fgLampBeside=texelFetch(fgPlaceBook,ivec2(${8 * tableWide}+fgPlaceRoom,0),0);
+}
+#else
+void fgPlaceLamps(){}
+#endif
+void fgSharePlane(vec3 p,vec3 n){fgPlanePlaced(p,n);fgPlaceLamps();}
+void fgSharePiece(vec3 origin,vec3 p,vec3 n){fgPiecePlaced(origin,p,n);fgPlaceLamps();}
 `;
 
 /** Stands in for the live rooms' own names in shade.ts, and reads the picture. */
@@ -95,8 +111,17 @@ uniform vec3 fgPlaceWide,fgPlacePiece,fgPlaceDeep;
 uniform highp sampler2D fgPlaceBook;
 vec4 fgPlaceRow(int kind,int i){return texelFetch(fgPlaceBook,ivec2(kind*${tableWide}+i,0),0);}
 // The room's main lamp, and how bright it is just now. Beside it the strongest of the others.
+#ifdef FG_LAMPS
+flat varying vec4 fgLampNow,fgLampBeside;
+flat varying vec2 fgLampMoves;
+vec4 fgPlaceLamp(int room){return fgLampNow;}
+vec4 fgPlaceBeside(int room){return fgLampBeside;}
+vec2 fgPlaceMoves(int room){return fgLampMoves;}
+#else
 vec4 fgPlaceLamp(int room){return fgPlaceRow(4,room);}
 vec4 fgPlaceBeside(int room){return fgPlaceRow(8,room);}
+vec2 fgPlaceMoves(int room){return fgPlaceRow(5,room).xy;}
+#endif
 const float fgRoomSlab=0.;
 const int fgPaneCount=0;
 const vec3 fgRoomAxis=vec3(0.,1.,0.);
@@ -169,7 +194,7 @@ if(fgPlaceHit){
   // Grooves and planks turn the light a little. Of the main lamp's part all of it, of the rest half.
   float relief=clamp(1.+(bent-facing)/max(facing,.35),.35,1.7),part=fgPlacePart;
   float now=lamp.w;
-  ivec2 list=ivec2(fgPlaceRow(5,fgPlaceRoom).xy);
+  ivec2 list=ivec2(fgPlaceMoves(fgPlaceRoom));
   if(list.y>0&&part>.004)now*=fgPlaceMoving(lamp.xyz,fgRoomP,list);
   vec3 light=fgPlaceLight*(part*now*relief+(1.-part)*(.5+.5*relief));
   #ifdef STANDARD

@@ -195,6 +195,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
         #include <normal_fragment_maps>
         ${coat.wallNormal(!!fine,!!preview?.coats.key(this))}
         ${applyNormal}}`);
+    if(building)coat?.rows(shader,traced ? "traced" : "building",skins?.on ? slotGLSL : "int coatSlot=surfaceKind>=8.?8:7;");
     preview?.coats.bind(this,shader);
     if(fine?.close.on)fine.close.lean(shader);
   };
