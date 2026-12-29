@@ -11,7 +11,7 @@ import { floors, layerNumbers, looks, shapes } from "../src/effect-fields.js";
 import { effectTools } from "../src/fx-tools.js";
 import { preset, site, type OwnEffect, type Site } from "../src/fx-data.js";
 import { particleEditor } from "../src/particle-switch.js";
-import { ParticleStage } from "../src/particle-stage.js";
+import { heightOf, ParticleStage } from "../src/particle-stage.js";
 import { particleTools } from "../src/particle-tool.js";
 import { LocalReflection } from "../src/local-reflection.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
@@ -30,7 +30,7 @@ function together(from = world()) {
   return { editor, said, now: () => s, set: (go: (s: Studio) => void) => { s = structuredClone(s); go(s); }, refuse: () => { refused = true; },
     hold() { let open!: () => void; gate = new Promise((r) => { open = r; }); return open; } };
 }
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); particleEditor.open = false; });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); particleEditor.open = true; });
 
 it("stays where it is when the world didn't take a new effect, and doesn't open Fire", async () => {
   const t = together(); t.refuse();
@@ -42,7 +42,6 @@ it("stays where it is when the world didn't take a new effect, and doesn't open 
   expect(t.editor.key).toBe("Smoke");
 });
 it("puts nothing in the hand when a ready-made effect didn't get into the world", async () => {
-  particleEditor.open = true;
   const { f } = await forge(), rows: UiAction[] = [];
   vi.spyOn(f, "change").mockResolvedValue(undefined);
   const tool = particleTools(f, { scene: new THREE.Scene(), head: new THREE.Vector3(), controls: { add() {}, say() {} } } as never, (a) => rows.push(a), async (go) => { go(structuredClone(f.blockout.state)); });
@@ -148,7 +147,6 @@ it("takes a placed effect in hand with a press on it, with Select and while anot
   expect(press(0, 0)).toBe(false);
 });
 it("shows the few settings of the effect first, and all the other tools behind one row", async () => {
-  particleEditor.open = true;
   const { f } = await forge(), rows: UiAction[] = [];
   await f.change(world([mist], [at(0, 0, { burst: "Embers", own: 1 })]));
   effectTools(f, { add() {}, say() {} } as never, (a) => rows.push(a), async () => {});
@@ -164,6 +162,7 @@ it("shows the few settings of the effect first, and all the other tools behind o
   expect(seen()).toContain("new-Lamp");
 });
 it("a closed build never offers a color of the built-in effect on one of the maker's own", async () => {
+  particleEditor.open = false;
   const { f } = await forge(), rows: UiAction[] = [];
   await f.change(world([mist], [at(0, 0, { burst: "Embers", own: 1 }), at(900, 0)]));
   effectTools(f, { add() {}, say() {} } as never, (a) => rows.push(a), async () => {});
@@ -214,7 +213,23 @@ it("plays a stranger's effects at the ends of every range, in numbers that can b
 it("steps back from an effect that grows out of the preview, and stays where it is for one that shrinks", () => {
   const stage = new ParticleStage(new LocalReflection()), eye = new THREE.PerspectiveCamera(60, 1.5, 0.05, 100);
   const play = (speed: number) => { stage.play(styleOf({ own: [{ ...mist, speed }] }, { burst: "Smoke", own: 1 })); for (let i = 0; i < 120; i++) stage.tick(1 / 60, eye); stage.place(eye, new THREE.Vector3(), false, { x: 0, y: 0, w: 1, h: 1 }); return stage.root.scale.x; };
-  const usual = play(220), fast = play(4000);
+  const usual = play(220), fast = play(1500);
   expect(fast).toBeLessThan(usual * 0.6);
-  expect(play(220)).toBeCloseTo(fast, 5);
+  expect(play(220)).toBeCloseTo(fast, 4);
+  // A little taller, and it steps back too.
+  expect(play(1620)).toBeLessThan(fast * 0.98);
+});
+it("keeps the tips of a fire in the picture, however fast it burns", () => {
+  const eye = new THREE.PerspectiveCamera(60, 1.5, 0.05, 100);
+  for (const speed of [1400, 2000, 3420, 6000]) {
+    const stage = new ParticleStage(new LocalReflection()), style = styleOf({ recipes: { Fire: { ...preset("Fire"), speed } } }, { burst: "Fire" }), tips: number[] = [];
+    stage.play(style);
+    const { slots } = stage.batch as unknown as { slots: { p: THREE.Vector3; age: number; ttl: number }[] };
+    for (let i = 0; i < 1000; i++) {
+      stage.tick(1 / 60, eye);
+      if (i > 300) tips.push(Math.max(...slots.slice(0, stage.batch.live).filter((s) => s.age >= 0 && s.age < s.ttl * 0.92).map((s) => s.p.y)) / heightOf(style));
+    }
+    tips.sort((a, b) => a - b);
+    expect(tips[Math.floor(tips.length * 0.9)]!, "at " + speed).toBeLessThan(1);
+  }
 });

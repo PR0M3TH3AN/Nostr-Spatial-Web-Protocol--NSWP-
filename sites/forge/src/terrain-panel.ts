@@ -1,4 +1,5 @@
 import type { Forge } from "./forge.js";
+import { notesAbove } from "./full-panel.js";
 import { hue, terrainStyle } from "./terrain-panel-style.js";
 import { heightAt, TerrainEditor, whereText } from "./terrain-editor.js";
 import { groundMaterialOf, groundMaterials, materialGroups } from "./terrain-library.js";
@@ -577,6 +578,7 @@ export function terrainPanel(editor: TerrainEditor, wide: { matches: boolean; me
     else dismiss();
   });
   document.body.append(host);
+  notesAbove(host, "top");
   return {
     host, dismiss,
     get open() { return !host.hidden; },

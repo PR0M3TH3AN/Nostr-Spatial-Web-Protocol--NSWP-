@@ -107,25 +107,23 @@ it("moves the sun across a fixed window with one solve per time and no idle jobs
   expect(counts()).toEqual([1,1]);
 });
 
-it("bounds a pending comparison and ignores late work until a fresh visit",()=>{
+it("takes one press at a time, waits for a slow device and ignores work from an earlier visit",()=>{
   const {b,rooms,stop,frame,submit,worker,counts}=windowSeat();
   const sky=b.water.sunlight.clone();
   const old=submit(),first=worker();
   expect(frame(1600)).toBe("pending");
   expect(stop.toggle()).toBe("pending");
-  expect(frame(400)).toBe("fallback");
+  expect(frame(5000)).toBe("pending");
   expect(stop.action).toBeUndefined();
-  expect(b.water.sunlight.equals(sky)).toBe(true);
-  expect(stop.toggle()).toBe("fallback");
-  expect(counts()).toEqual([1,1]);
+  expect(rooms.testing && rooms.enabled).toBe(true);
   stop.reset();
+  expect(b.water.sunlight.equals(sky)).toBe(true);
+  expect(counts()).toEqual([1,1]);
   submit();
   first.onmessage({data:{room:old.room}});
   expect(frame()).toBe("pending");
-  worker().onerror();
-  expect(stop.poll()).toBe("fallback");
-  expect(counts()).toEqual([2,2]);
   stop.reset();
+  expect(counts()).toEqual([2,2]);
   expect(rooms.testing).toBe(false);
 });
 

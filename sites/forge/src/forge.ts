@@ -33,7 +33,7 @@ import type { AgentGuest } from "./agent-guest.js";
 import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
-import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
+import {briskPress,handsOff,heardPad,noteWorld,repliesUp,startingForm,type BriskGround} from "nswp-sdk/three";
 import {SWIM_DEEP,VerticalMotion,motionOf} from "./motion.js";
 import {BedLine,Swimming,firstSwim} from "./swimming.js";
 import {keepStrokes} from "./stroke-place.js";
@@ -170,6 +170,13 @@ const STEP_UP = 1.2;
 const REACH = [[0, 0], ...[0.5, 1].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos(i * Math.PI / 4), far * Math.sin(i * Math.PI / 4)]))] as [number, number][];
 // Keep the terrain slope allowance separate from the thickest walkable construction step.
 const SLAB_STEP = 0.501;
+/** In the livelier way of moving: how much higher than their feet a slope, or a floor, may be come down on (m). */
+const AIR_SLOPE = 0.35;
+/** How far apart (m) the eye's room is looked at down a fall. */
+const FALL_LOOK = 0.1;
+const AIR_STEP = 0.05;
+/** And how fast the ground under a walk is caught up with: a sprint climbs four metres in a second. */
+const BRISK_EASE = 18;
 const NO_ROOM = "The ground would push you into what is above you.";
 /** How long a standing visitor takes to settle onto ground an edit changed under them (s): one eased move. */
 const SETTLE_S = 0.3;
@@ -177,6 +184,10 @@ const SETTLE_S = 0.3;
 const DOWN_S = 0.3, DOWN_MOST_S = 1.8;
 /** Air kept round the eye (m): the eye and a point this far each way along each axis. The camera's near plane is 0.05 m. */
 const EYE_CLEAR = 0.3;
+/** The same in the livelier way of moving, where a crouch or a fall takes the eye down past a bulge: this near is in it. */
+const EYE_CLOSE = 0.1;
+/** Up out of rock by more than this (m) is no way for somebody who only jumped at a cliff. */
+const OUT_MOST = 0.6;
 /** How far above the ground under it a sign hangs (m), and where each stands (the recipe's frame, m: x, z). */
 const SIGN_LIFT = 1.7;
 export const WELCOME_AT: [number, number] = [-1.6, -3];
@@ -275,7 +286,7 @@ export class Forge {
   declare chrUpdate?: (dt: number) => void;
   /** The Studio branch says that its own tools are on the screen: the world's sheet then stays shut in Studio. */
   studioShell=false;
-  /** The particle editor (particle-tool.ts), and what opens it, on one effect if that is given. Only in a build with --particles. */
+  /** The particle editor (particle-tool.ts), and what opens it, on one effect if that is given. Not in a build with --no-particles. */
   particles?: import("./particle-tool.js").ParticleTool;
   openParticles?:(effect?:import("./effect-editor.js").Key)=>void;
   /** The full-size panel over the view, if one is open (full-panel.ts). */
@@ -390,6 +401,9 @@ export class Forge {
     const table=this.view.active && this.camera;
     this.viewOnMap=!!table && this.editorEye.update(table,this.group,this.recipe().terrain.baseMm/1000,this.view.side/2,this.blockout.soil);
     const eye=table?this.editorEye.position:this.localEye;
+    // All the way in, trees in the narrow view are as good as nearer. Not on the way, or every frame would choose again.
+    const closer=this.kit.closerLook?.()??1;
+    this.blockout.planting.closer=closer>3?closer:1;
     const budget=this.frameBudget;
     if(!this.inXR || !this.playing)budget.reset();
     if(budget.level!==this.terrainLoad){
@@ -411,6 +425,7 @@ export class Forge {
     if(this.woods)for(const trees of this.woods){
       trees.lowPoly=this.blockout.planting.lowPoly;
       trees.middleLOD=this.blockout.planting.middleLOD;
+      trees.closer=this.blockout.planting.closer;
       trees.viewer(head.x,head.z,false,head.y,eye,dt,this.camera);
     }
     this.blockout.planting.viewer(head.x,head.z,this.view.active,head.y,eye,dt,this.camera);
@@ -899,6 +914,7 @@ export class Forge {
         this.kit.editView!(()=>{
           clearTimeout(timer);
           if(expired || !valid()){resolve(false);return false;}
+          this.kit.plantBody?.();
           const old=this.groundOffset;
           this.groundOffset=ground;
           if(!this.canStand(x,z)){this.groundOffset=old;resolve(false);return false;}
@@ -1393,6 +1409,118 @@ export class Forge {
   get root(): string | null {
     return this.displayed.root;
   }
+  /**
+   * The livelier way of moving at a desk (nswp-sdk, brisk.ts): on foot, exploring or building. A game whose maker set
+   * its own gravity keeps that. While they swim it is on, and rests. The kit leaves phones and headsets out of it.
+   */
+  get brisk() { return !this.view.active && motionOf(this.recipe().studio).gravity === 100; }
+  /** How they are held in it, or null while it isn't on. */
+  private get lively() { return this.kit?.briskBody?.() ?? null; }
+  /** The visitor's feet (m, the recipe's frame), in the air too, and their eye over them: standing, unless they crouch. */
+  get feet() { return this.groundOffset + (this.lively?.feet ?? 0); }
+  private get tall() {
+    const body = this.lively;
+    return body ? body.down ? body.tall : Math.max(body.tall, 1.6) : this.lastHead?.y ?? 1.6;
+  }
+  /** Whether the last press on the view used something or went to a tool: it doesn't look closer then. */
+  pressMeant = false;
+  /** Keys held with a letter that leave it to the browser. Alt walks slowly in the livelier way, and Ctrl may crouch. */
+  private heldAway(e: KeyboardEvent) { return this.lively ? !briskPress(e) : e.altKey || e.ctrlKey || e.metaKey; }
+  /** Where they stood when the floor under them was last looked for, and whether what holds them there is no floor. */
+  private readonly stood = new THREE.Vector2(NaN, NaN);
+  private perched = false;
+  /** The floors and ceilings of this landscape, for the livelier way of moving: heights from `groundOffset`. */
+  readonly ground: BriskGround = {
+    floor: feet => {
+      const { x, z } = this.kit.head, r = this.seenGround, at = this.groundOffset + feet;
+      if (!this.built || this.opening || this.view.active) return feet;
+      if (this.lively?.airborne) {
+        this.stood.set(NaN, NaN);
+        const y = this.footing(r, x, z, at + AIR_SLOPE, at + AIR_STEP) ?? this.footing(r, x, z, at + STEP_UP, at + AIR_STEP);
+        return y === null ? feet : Math.max(y, this.fx.platform(x, z, at + .2, null) ?? y) - this.groundOffset;
+      }
+      // Standing still, on a floor being shaped or settling onto one: nothing drops them, but a gate that opens under them.
+      if (this.stroke || this.settle) return 0;
+      const still = this.stood.x === x && this.stood.y === z;
+      if (still && (!this.perched || this.ground.holds!(-.05))) return 0;
+      this.stood.set(x, z);
+      const base = this.walkingTarget ?? this.groundOffset;
+      if (this.blockout.stairHeight(this.lastFoot && { x: this.lastFoot.x, z: this.lastFoot.y }, base, x, z) !== undefined) return 0;
+      const y = this.footing(r, x, z, base + 1.6, base + SLAB_STEP) ?? this.footing(r, x, z, base + AIR_SLOPE, base + AIR_SLOPE);
+      this.perched = y !== null && y < base - .02 && this.ground.holds!(base - this.groundOffset - .05);
+      if (y === null || this.perched) return 0;
+      if (y < base - .5) return y - this.groundOffset;
+      if (still) this.walkingTarget = y;
+      return 0;
+    },
+    // The eyes stay a hand's width over the water one wades in, however low they crouch. On a deeper bed they are under it anyway.
+    lowest: () => {
+      const { x, z } = this.kit.head, at = this.groundOffset, level = this.blockout.water.waterLevel(x * 1000, z * 1000) / 1000;
+      return level > at + .5 && level < at + 1.6 && this.openWater(this.seenGround, x, z, level, at) ? level + .1 - at : 0;
+    },
+    fits: (feet, tall) => this.roomFor(this.kit.head.x, this.groundOffset + feet, this.kit.head.z, tall),
+    holds: feet => {
+      const { x, z } = this.kit.head, y = this.groundOffset + feet;
+      return !this.blockout.bodyClear(x, y, z, 0) || !this.fx.clear(x, y, z, .1) || !this.displays.clear(x, y, z, .1) || !this.volumes.clear(x, y, z, .1) || !this.clearOfTrees(x, y, z, .1);
+    },
+    land: feet => {
+      if (!feet) return;
+      this.groundOffset += feet;
+      this.settle = this.walkingTarget = null;
+      const { x, z } = this.kit.head;
+      (this.lastFoot ??= new THREE.Vector2()).set(x, z);
+      if (this.view.active) return;
+      this.group.position.y = -this.groundOffset;
+      // Come down on rising ground: the last of it is walked up, not jumped to.
+      const y = this.built ? this.footing(this.seenGround, x, z, this.groundOffset + AIR_SLOPE, this.groundOffset + AIR_STEP) : null;
+      if (y !== null && y > this.groundOffset) this.walkingTarget = y;
+    },
+  };
+  /** Room for a body with its feet at `y` and its eye `tall` over them, for somebody stepping there `from` beside it. */
+  private roomFor(x: number, y: number, z: number, tall: number, from: THREE.Vector3 | null | undefined = this.lastHead, air = EYE_CLEAR) {
+    return this.clearOfTrees(x, y, z, tall, from) && this.fx.clear(x, y, z, tall) && this.displays.clear(x, y, z, tall) &&
+      this.volumes.clear(x, y, z, tall) && this.blockout.bodyClear(x, y, z, tall, from) && this.eyeClear(this.seenGround, x, y + tall, z, air);
+  }
+  /** Down from the top of a wall, where the usual way of moving has no floor: onto the nearest free place beside it. */
+  private stepDown(r: Recipe, h: THREE.Vector3) {
+    const tall = h.y, up = this.groundOffset;
+    for (let far = .2; far < 6; far += .2) for (let i = 0; i < 16; i++) {
+      const x = h.x + far * Math.cos(i * Math.PI / 8), z = h.z + far * Math.sin(i * Math.PI / 8);
+      if (!withinWalkArea(x * 1000, z * 1000, r.boundsMm[3])) continue;
+      const y = this.footing(r, x, z, up + .1, up + .05);
+      if (y === null || !this.roomFor(x, y, z, tall, null)) continue;
+      this.kit.editView?.(() => {
+        this.groundOffset = y;
+        this.group.position.y = -y;
+        this.lastFoot = null;
+      }, [x, z]);
+      return;
+    }
+  }
+  /** The last place they stood free, in the livelier way of moving (x, the ground, z), and until when they go back there. */
+  private readonly lastFree = new THREE.Vector3(NaN, 0, 0);
+  private backUntil = 0;
+  private noteFree(head: THREE.Vector3, body: { tall: number; airborne: boolean }) {
+    if (body.airborne || this.switching || this.settle || Math.hypot(head.x - this.lastFree.x, head.z - this.lastFree.z) < .25) return;
+    if (this.roomFor(head.x, this.groundOffset, head.z, body.tall)) this.lastFree.set(head.x, this.groundOffset, head.z);
+  }
+  /** Rock at the eye by a jump or a fall at a cliff: back to where they last stood, not up onto it. False for ground raised over them. */
+  private backOut(r: Recipe, h: THREE.Vector3, headY: number, tall: number) {
+    if (performance.now() < this.backUntil) return true;
+    const { x, y, z } = this.lastFree;
+    if (this.stroke || !this.kit.editView || !(this.clearAbove(r, h.x, h.z, headY, tall) > this.feet + OUT_MOST) || !this.roomFor(x, y, z, tall, null)) return false;
+    this.backUntil = performance.now() + 1000;
+    this.kit.editView(() => {
+      this.kit.plantBody?.();
+      this.resetMotion();
+      this.groundOffset = y;
+      this.group.position.y = -y;
+      this.lastFoot = this.walkingTarget = this.settle = null;
+      this.backUntil = 0;
+    }, [x, z]);
+    return true;
+  }
+  private wasBrisk = false;
   /** The terrain's height at the visitor's feet (m, the recipe's frame): the group sits this far down. */
   groundOffset = 0;
   private readonly vertical = new VerticalMotion();
@@ -1410,19 +1538,36 @@ export class Forge {
   }
   private swimming?: Swimming;
   private bedLine?: BedLine;
+  /** Whether they swim now: the livelier way of moving rests meanwhile. */
+  get swimsNow() { return !!this.swimming?.on; }
+  /** Whether nothing lies between feet at this height and the surface over them: a cellar isn't a lake. */
+  private openWater(r: Recipe, x: number, z: number, level: number, feet: number) {
+    const top = this.footing(r, x, z, level + .05);
+    return top !== null && top < feet + .5;
+  }
+  /** The eye over their feet when they were last seen swimming. */
+  private swamTall = 1.6;
+  /** They fell in with this very picture, and were moved for it already. */
+  private fellIn = false;
+  /** The floor a swimmer finds at (x, z): higher than a step where they climb out. */
+  private swimFloor(r: Recipe, x: number, z: number) {
+    const at = this.groundOffset, swim = this.swimming!;
+    return this.footing(r, x, z, at + swim.reach(at, STEP_UP), at + swim.reach(at, SLAB_STEP));
+  }
+  /** At the edge of something to climb out onto: nothing to stand on is over them here, that they would be lifted through. */
+  private openEdge(r: Recipe, x: number, z: number, floor: number | null) {
+    const top = this.swimming!.highest;
+    return this.footing(r, x, z, top, top) === floor;
+  }
   /** Whether up and down are the visitor's own now: in deep water, and in a world with other gravity. */
   get customMotion() {
     return motionOf(this.recipe().studio).gravity !== 100 || !!this.swimming?.on;
   }
   /** Looks whether deep water takes the visitor, or lets go of them. Everywhere else they walk as ever. */
   private swims(r: Recipe, head: THREE.Vector3): boolean {
-    const m = motionOf(r.studio), s = this.swimming ??= new Swimming(), feet = this.groundOffset;
+    const m = motionOf(r.studio), s = this.swimming ??= new Swimming(), feet = this.feet;
     const able = m.swim && m.ground && m.gravity === 100, wet = this.playing && able;
-    // Nothing lies between them and the surface: a cellar isn't a lake.
-    const open = (level: number) => {
-      const top = this.footing(r, head.x, head.z, level + .05);
-      return top !== null && top < feet + .5;
-    };
+    const open = (level: number) => this.openWater(r, head.x, head.z, level, feet);
     if (this.kit) (this.bedLine ??= new BedLine()).look(performance.now(), this.kit.controls, () => {
       const level = !this.playing && able ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
       return level - feet >= SWIM_DEEP && open(level);
@@ -1433,6 +1578,14 @@ export class Forge {
     else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => open(s.level))) {
       s.on = true;
       this.vertical.reset();
+      const body = this.lively;
+      if (body) {
+        // In with the speed they have, and from where their feet are. The water slows them, and brings them up.
+        this.swamTall = body.tall;
+        this.vertical.enter(body.speed);
+        this.fellIn = body.airborne;
+        if (body.airborne) this.kit.plantBody?.();
+      }
       firstSwim(words => this.kit.controls.say(words), this.inXR ? "headset" : startingForm() === "touch" ? "touch" : "desk");
     }
     return s.on;
@@ -1521,6 +1674,7 @@ export class Forge {
     private readonly hands: readonly (XRInputSource | null)[] = [null, null],
   ) {
     if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewLanding=height=>{
+      this.kit.plantBody?.();
       this.view.exit(height);
       this.groundOffset=height;
       this.lastHead=this.lastFoot=this.walkingTarget=this.settle=null;
@@ -1556,7 +1710,7 @@ export class Forge {
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : undefined);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
-      if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||
+      if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||this.heldAway(e)||
         e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
       if (this.customMotion && (e.code === "Space" || e.code === "KeyQ") &&
           !e.composedPath().some(el => el instanceof HTMLElement && el.matches("button,[role=button]"))) {
@@ -2862,7 +3016,7 @@ export class Forge {
   get standing() {
     const h=this.lastHead;
     if(this.view.active||!h)return;
-    return Object.assign(this.here,{x:h.x,y:this.groundOffset,z:h.z,head:h.y});
+    return Object.assign(this.here,{x:h.x,y:this.feet,z:h.z,head:h.y+this.groundOffset-this.feet});
   }
   /** The pieces they have in hand or selected. */
   held(): object[] {
@@ -3683,6 +3837,7 @@ export class Forge {
     const ms = performance.now() - start;
     this.generationMs=Math.round(ms);
     if (kind === "load") {
+      this.kit.plantBody?.();
       this.settle = null;
       this.walkingTarget = null;
       this.lastFoot = null;
@@ -3977,16 +4132,25 @@ export class Forge {
    * under their feet, once: up in the same picture, down eased over SETTLE_S. One move for each edit, never the ground
    * followed while they stand.
    */
-  private settleOnto(r: Recipe): void {
+  private settleOnto(r: Recipe, leaving = false): void {
     if (this.view.active) return;
     const h = this.lastHead;
-    if (!h) return;
+    const body = this.lively;
+    // A swimmer is held by the water, and one in the air by nothing: the ground meets them on their way (`follow`).
+    if (!h || this.swimsNow || body?.airborne) return;
     const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
     // On the way down to it already: one descent for one change, however long the device takes to write it down.
     if (to !== null && to < this.groundOffset && [this.settle?.to, this.walkingTarget].some((t) => typeof t === "number" && Math.abs(t - to) < 0.005)) return;
     this.settle = null;
     this.walkingTarget = null;
-    if (to === null && this.built && !this.eyeClear(r, h.x, h.y + this.groundOffset, h.z)) {
+    this.stood.set(NaN, NaN);
+    // On the top of a wall, which is no floor: nothing they changed elsewhere takes them down into it.
+    if ((leaving || body) && to !== null && to < this.groundOffset - .02 &&
+        (this.ground.holds!(-.05) || !this.roomFor(h.x, to, h.z, this.tall))) {
+      if (leaving && !this.customMotion) this.stepDown(r, h);
+      return;
+    }
+    if (to === null && this.built && !this.eyeClear(r, h.x, h.y + this.groundOffset, h.z, body ? EYE_CLOSE : EYE_CLEAR)) {
       this.comeUp(r, h, h.y + this.groundOffset);
       this.group.position.y = -this.groundOffset;
     }
@@ -4100,8 +4264,10 @@ export class Forge {
       offset: this.groundOffset,
       stroking: this.stroke ? { ...this.stroke.s, pointsMm: this.stroke.s.pointsMm.slice() } : null,
     };
+    const tall = this.lively?.tall ?? head.y;
+    this.kit.plantBody?.();
     this.resetMotion();
-    this.groundOffset = this.clearAbove(r, head.x, head.z, headY, head.y);
+    this.groundOffset = this.clearAbove(r, head.x, head.z, headY, tall);
     this.walkingTarget = null;
     this.respawns++;
     this.settle = null;
@@ -4124,21 +4290,26 @@ export class Forge {
     if (!this.lastHead) this.lastHead = head.clone();
     else this.lastHead.copy(head);
     if (!this.built) return;
-    const r = this.seenGround;
+    const r = this.seenGround, body = this.lively;
+    // A headset put on, or a maker's own way of moving begun, in the middle of a jump: down onto the ground.
+    if (this.wasBrisk && !body) this.settleOnto(r, true);
+    this.wasBrisk = !!body;
     const headY = head.y + this.groundOffset;
     if (this.previewField && !this.eyeClear(this.previewField, head.x, headY, head.z)) this.clearPreviews();
     // Rock at the eye, or nearer it than EYE_CLEAR (a stroke over them, a dig leaving a wall at their face): up out of it.
-    if (!this.eyeClear(r, head.x, headY, head.z)) {
+    // In the livelier way the eye goes down past a bulge as they crouch beside a cliff: only rock right at it counts.
+    if (!this.eyeClear(r, head.x, headY, head.z, body ? EYE_CLOSE : EYE_CLEAR)) {
+      if (body && this.backOut(r, head, headY, body.tall)) return;
       this.comeUp(r, head, headY);
     } else if ((this.swims(r, head) || this.customMotion) && this.playing) {
-      const m = motionOf(r.studio), swim = this.swimming!;
-      let floor = this.footing(r,head.x,head.z,this.groundOffset + swim.reach(this.groundOffset, STEP_UP),this.groundOffset + swim.reach(this.groundOffset, SLAB_STEP));
+      const m = motionOf(r.studio), swim = this.swimming!, tall = body?.tall ?? head.y;
+      let floor = this.swimFloor(r, head.x, head.z);
       if (swim.on) {
         // A lean over the shore lifts nobody out of the water.
         if (this.inXR && !swim.carried && floor !== null && floor > this.groundOffset) floor = this.groundOffset;
         if (swim.leaves(floor)) {
           // Higher than a step, as at a jetty: up along it first, still in the water.
-          if (floor !== null && floor > this.groundOffset + STEP_UP) {
+          if (floor !== null && floor > this.groundOffset + (body ? SLAB_STEP : STEP_UP)) {
             this.groundOffset = Math.min(floor, this.groundOffset + 4 * dt);
             this.group.position.y = -this.groundOffset;
             this.placeSigns();
@@ -4148,28 +4319,43 @@ export class Forge {
           swim.stop();
           this.settle = null;
           this.walkingTarget = floor;
+          // The water has gone from under them: they fall (`ground`).
+          if (body) {
+            if (!(floor! > this.groundOffset - .5)) this.walkingTarget = null;
+            this.stood.set(NaN, NaN);
+          }
           (this.lastFoot ??= new THREE.Vector2()).set(head.x, head.z);
           this.group.position.y = -this.groundOffset;
           this.placeSigns();
           return;
         }
+        swim.edge = !!body && this.rising && this.openEdge(r, head.x, head.z, floor);
       }
       const water = !m.swim || !m.ground ? -Infinity : this.inXR && swim.on ? swim.level : this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
       const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
       const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
       const up = !blocked && (this.inXR ? !!left?.[4]?.pressed || !!primary : this.rising || this.tap || this.touchStroke > 0);
-      const down = !blocked && (this.inXR ? !!left?.[1]?.pressed : this.diving || this.touchStroke < 0);
+      const down = !blocked && (this.inXR ? !!left?.[1]?.pressed : this.diving || !!this.kit.crouchDives?.() || this.touchStroke < 0);
       this.touchStroke = Math.sign(this.touchStroke) * Math.max(0,Math.abs(this.touchStroke)-dt);
       this.tap = false;
       // No invisible floor in space. The limits of the editable volume bound free flight.
       const lower = floor ?? (m.gravity ? this.groundOffset : r.boundsMm[1]/1000);
-      const y = this.vertical.step(m,dt,this.groundOffset,lower,water,up,down);
-      if (y <= r.boundsMm[4]/1000 - 2 && this.eyeClear(r,head.x,y+head.y,head.z) &&
-          this.blockout.bodyClear(head.x,y,head.z,head.y,head) && this.fx.clear(head.x,y,head.z,head.y) &&
-          this.volumes.clear(head.x,y,head.z,head.y) && this.displays.clear(head.x,y,head.z,head.y)) {
+      // Out of a crouch their legs go down, and the view stays where it is.
+      const legs = body ? Math.max(0, tall - this.swamTall) : 0;
+      this.swamTall = tall;
+      const y = this.vertical.step(m,this.fellIn?0:dt,Math.max(Math.min(lower,this.groundOffset),this.groundOffset-legs),lower,water,up,down);
+      this.fellIn = false;
+      const air = body && !this.eyeClear(r,head.x,this.groundOffset+tall,head.z) ? EYE_CLOSE : EYE_CLEAR;
+      if (y <= r.boundsMm[4]/1000 - 2 && this.eyeClear(r,head.x,y+tall,head.z,air) &&
+          this.blockout.bodyClear(head.x,y,head.z,tall,head) && this.fx.clear(head.x,y,head.z,tall) &&
+          this.volumes.clear(head.x,y,head.z,tall) && this.displays.clear(head.x,y,head.z,tall)) {
         this.groundOffset = y;
       } else this.vertical.stop();
+      this.walkingTarget = this.settle = null;
+    } else if (body?.airborne) {
+      // The kit has them until they land (`ground`).
+      (this.lastFoot ??= new THREE.Vector2()).set(head.x, head.z);
       this.walkingTarget = this.settle = null;
     } else {
       const foot = (this.lastFoot ??= new THREE.Vector2(head.x, head.z));
@@ -4182,8 +4368,11 @@ export class Forge {
         this.groundOffset=deck;this.walkingTarget=null;this.settle=null;
       }else if (moved && !this.stroke) {
         this.settle = null;
-        const target=stair??this.groundOffset;
+        const target=stair??(body?this.walkingTarget:null)??this.groundOffset;
         this.walkingTarget = this.footing(r, head.x, head.z, target+head.y, target + SLAB_STEP);
+        // On the top of a wall, which is no floor: they stay up on it. Off an edge the kit lets them fall (`ground`).
+        if (body && this.walkingTarget !== null && this.walkingTarget < target - .02 &&
+            (this.walkingTarget < target - .5 || !this.roomFor(head.x, this.walkingTarget, head.z, this.tall))) this.walkingTarget = target;
       }
       // Keep easing to the last step after releasing movement. Never sample a new
       // destination while stationary or leave the visitor floating at an edge.
@@ -4193,7 +4382,7 @@ export class Forge {
           this.groundOffset = this.walkingTarget;
           this.walkingTarget = null;
         } else if(stair!==undefined&&distance>.35)this.groundOffset=this.walkingTarget;
-        else this.groundOffset += delta * Math.min(1, dt * (stair===undefined?6:14));
+        else this.groundOffset += delta * (body ? 1 - Math.exp(-BRISK_EASE * dt) : Math.min(1, dt * (stair===undefined?6:14)));
       } else if (this.settle) {
         const st = this.settle;
         st.t = Math.min(1, st.t + dt / Math.min(DOWN_MOST_S, SETTLE_S + DOWN_S * Math.max(0, st.from - st.to)));
@@ -4208,8 +4397,9 @@ export class Forge {
         }
       }
     }
+    if (body) this.noteFree(head, body);
     this.group.position.y = -this.groundOffset;
-    if(this.playing&&!this.switching)this.volumes.step(head.x,this.groundOffset,head.z);
+    if(this.playing&&!this.switching)this.volumes.step(head.x,this.feet,head.z);
     this.placeSigns();
   }
 
@@ -4225,14 +4415,41 @@ export class Forge {
       const e=this.districtExit;
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
+    const swims = this.swimsNow, body = this.lively;
+    if (body && !swims) return this.canStandBrisk(r, x, z);
     const target=this.blockout.stairHeight(this.lastHead,this.groundOffset,x,z)??this.groundOffset;
     const floor = this.footing(r, x, z, target + (this.swimming?.reach(target, STEP_UP) ?? STEP_UP), target + (this.swimming?.reach(target, SLAB_STEP) ?? SLAB_STEP));
+    const tall = this.tall, air = body && !this.eyeClear(r, this.kit.head.x, this.groundOffset + body.tall, this.kit.head.z) ? EYE_CLOSE : EYE_CLEAR;
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
     return (
-      ground !== null && this.clearOfTrees(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.fx.clear(x,ground,z,this.lastHead?.y??1.6) && this.volumes.clear(x,ground,z,this.lastHead?.y??1.6) && this.displays.clear(x,ground,z,this.lastHead?.y??1.6) && this.blockout.bodyClear(x, ground, z, this.lastHead?.y ?? 1.6, this.lastHead) && this.eyeClear(r, x, ground + (this.lastHead?.y ?? 1.6), z)
+      ground !== null && this.clearOfTrees(x, ground, z, tall, this.lastHead) && this.fx.clear(x,ground,z,tall) && this.volumes.clear(x,ground,z,tall) && this.displays.clear(x,ground,z,tall) && this.blockout.bodyClear(x, ground, z, tall, this.lastHead) && this.eyeClear(r, x, ground + tall, z, air)
     );
+  }
+
+  /** The same in the livelier way of moving: from where the feet are, in the air too, for as tall as they stand now. */
+  private canStandBrisk(r: Recipe, x: number, z: number): boolean {
+    if (performance.now() < this.backUntil) return false;
+    const air = this.lively!.airborne, at = air ? this.feet : this.walkingTarget ?? this.groundOffset, tall = this.tall;
+    const from = air ? at : this.blockout.stairHeight(this.lastHead, at, x, z) ?? at;
+    // Under a roof of rock lower than a step they can climb, the ground is looked for from lower down.
+    const floor = (air ? null : this.footing(r, x, z, from + STEP_UP, from + SLAB_STEP)) ?? this.footing(r, x, z, from + AIR_SLOPE, from + (air ? AIR_STEP : AIR_SLOPE));
+    if (floor === null) return false;
+    // Crouched down beside a bulge the eye may be nearer to it than a step would take them: away from there is always open.
+    const h = this.kit.head, near = this.eyeClear(r, h.x, this.feet + tall, h.z) ? EYE_CLEAR : EYE_CLOSE;
+    const free = (y: number) => this.roomFor(x, y, z, tall, this.lastHead, near);
+    // In the air, stepping off an edge, or along the top of a wall, their feet stay as high as they are.
+    if (air || floor < from - .5) return free(Math.max(floor, from)) && this.fallClear(r, x, z, floor + tall, from + tall, near);
+    // The view eases to the new height: the eye needs air on the way there as well.
+    const eased = (y: number) => this.fallClear(r, x, z, Math.min(y, this.groundOffset) + tall, Math.max(y, this.groundOffset) + tall, near);
+    return free(floor) && eased(floor) || floor < from - .02 && free(from) && eased(from);
+  }
+
+  /** No rock at the eye all the way down there: a cliff that comes out below would have them inside it as they fall. */
+  private fallClear(r: Recipe, x: number, z: number, low: number, high: number, air: number) {
+    for (let y = high; y > low; y -= FALL_LOOK) if (!this.eyeClear(r, x, y, z, air)) return false;
+    return this.eyeClear(r, x, low, z, air);
   }
 
   private clearOfTrees(x: number, y: number, z: number, height: number, from?: THREE.Vector3 | null) {
@@ -4241,8 +4458,7 @@ export class Forge {
   }
 
   /** Air at (x, y, z) (the recipe's frame, m) and EYE_CLEAR from it each way along each axis. */
-  eyeClear(r: Recipe, x: number, y: number, z: number): boolean {
-    const c = EYE_CLEAR;
+  eyeClear(r: Recipe, x: number, y: number, z: number, c = EYE_CLEAR): boolean {
     for (const [dx, dy, dz] of [
       [0, 0, 0],
       [c, 0, 0],
@@ -4564,9 +4780,11 @@ export class Forge {
   arrivedAt = -Infinity;
   /** Whether anything was built in this visit. */
   get worked() { return this.changes.length > 0 || this.strokes > this.openedWith; }
+  /** How tall they stood as they went up to the map: crouched in a passage, they fit there again. */
+  private leftTall = Infinity;
   /** Where Explore puts them down (arriving.ts), or nothing where there is no ground at all. */
   private arriveBy(h: THREE.Vector3, explore: boolean) {
-    const r = this.seenGround, high = r.boundsMm[4] / 1000, head = this.lastHead?.y ?? 1.6;
+    const r = this.seenGround, high = r.boundsMm[4] / 1000, head = Math.min(this.lastHead?.y ?? 1.6, this.leftTall);
     const last = explore ? lastBuilt(r, this.changes.slice(0, this.cursor), this.openedWith) : undefined;
     const built = last && last.mark !== this.lookedAt ? last : undefined;
     const look = (x: number, z: number) => {
@@ -4636,6 +4854,7 @@ export class Forge {
       level = y;
     }
     this.switching = true;
+    if (!this.view.active) this.leftTall = this.lively?.tall ?? Infinity;
     this.note();
     this.settle = null;
     this.walkingTarget = null;
@@ -4644,6 +4863,7 @@ export class Forge {
     this.cancel();
     if (enter) this.exploring = false;
     const change = () => {
+      this.kit.plantBody?.();
       this.resetMotion();
       const sizes=this.brushSizes(), was=this.view.active ? this.view.grain : undefined;
       if (enter) {
@@ -4788,6 +5008,7 @@ export class Forge {
     this.setMode("off");
     this.switching=true;
     const enter=()=>{
+      this.kit.plantBody?.();
       this.view.exit(y/1000);
       this.resetMotion();
       this.groundOffset=y/1000;
@@ -5179,6 +5400,7 @@ export class Forge {
           if(document.pointerLockElement!==canvas)point.set((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height);
           this.ray.setFromCamera(point,this.camera);
           if(this.displays.pointerHold(this.ray,e.pointerId)){
+            this.pressMeant=true;
             this.holdPointers.add(e.pointerId);
             canvas.setPointerCapture(e.pointerId);
             e.preventDefault(); e.stopPropagation();
@@ -5188,6 +5410,7 @@ export class Forge {
         if (this.playing && this.camera && !this.inXR && !this.switching && !repliesUp() && e.button === 0 && e.pointerType === "mouse" && e.target === this.renderer?.domElement) {
           this.ray.setFromCamera(middle, this.camera);
           const target = this.kit.editorCovered?.() ? undefined : this.displays.clicked(this.ray);
+          this.pressMeant = !!target;
           if (document.pointerLockElement === this.renderer!.domElement) this.displays.click(target);
           else first = { target, at: performance.now() };
         }
@@ -5413,7 +5636,7 @@ export class Forge {
         return;
       }
       // Quiet HUD worlds own their keys. Delegate to the one kit jump, including its landing and sounds.
-      if (e.code === "Space" && !e.ctrlKey && !e.altKey && !e.metaKey && this.playing && !this.view.active && !this.editing &&
+      if (e.code === "Space" && !this.heldAway(e) && (this.playing && !this.editing || this.lively) && !this.view.active &&
           !this.switching && !this.hand && !(target instanceof HTMLElement && target.closest("button,[role=button]"))) {
         e.preventDefault();
         if (!e.repeat) this.kit.controls.run("jump");

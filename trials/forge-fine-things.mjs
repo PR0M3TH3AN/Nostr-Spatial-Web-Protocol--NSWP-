@@ -9,6 +9,8 @@
 // parts     what each part of the shader takes: it is drawn without one of them at a time
 // savings   each way to make it cheaper, by itself: graphics time as below, one view and one group of them at a time (VIEWS, GROUPS, SECONDS)
 // kinds     a picture of each of those
+// soft      wood and cloth, in the cabin and the guard quarters: a picture of each without it, in the headset's short kind and in full
+// softtime  graphics time of the same three there, as `savings` (VIEWS, SECONDS)
 // time      graphics time by A, B, B, A in one page, 1680 x 1760 for each of two eyes, with the layer and without it
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -33,12 +35,21 @@ const looks = {
   "iron-and-steel-latch": [[6.27, 1.09, 4.90], [6.49, 1.03, 5.07]], "bunk-steel": [[4.95, 1.30, 5.62], [5.25, 1.18, 5.35]],
   "desk-edge": [[6.12, .92, 6.55], [6.34, .75, 6.40]], "locker-plate": [[6.24, 1.74, 4.93], [6.50, 1.70, 4.93]], "old-brass": [[6.24, 1.0, 6.14], [6.40, .80, 6.19]], "rust-foot": [[6.10, .34, 4.95], [6.50, .10, 4.93]], "room": [[4.4, 1.6, 7.2], [6.6, 1.15, 5.4]],
 };
+/** Wood and cloth, by the room they are in: the eye, and what it looks at. The table's top is at y .75, oak with ends of walnut. */
+const soft = {
+  cabin: { stand: [[1.2, 4.2], [-2.0, -.9]], spots: { "table": { at: [3.57, .75, -2.95], from: [-.40, .85, -.10] }, "board": { at: [2.75, .75, -2.62], from: [.15, .85, .5] } },
+    looks: { "table-slant": [[2.9, .93, -2.35], [3.45, .75, -2.70]], "table-end": [[3.80, .86, -2.02], [3.65, .72, -2.29]], "chair": [[2.95, 1.12, -1.25], [3.22, .80, -1.70]], "stool-and-rack": [[4.05, 1.35, -1.75], [4.50, 1.15, -2.05]], "room": [[1.4, 1.6, -1.0], [3.3, .6, -2.6]] } },
+  // Lamplight. The bar's top is at y 1.19: oak, and a rail of walnut along its front.
+  lantern: { stand: [[1, 3], [-.9, .6]], spots: { "bar": { at: [2.0, 1.19, -1.53], from: [.10, .60, .75] } }, looks: { "bar-slant": [[1.45, 1.33, -1.10], [2.0, 1.18, -1.60]], "bar-front": [[1.8, 1.15, -1.0], [2.0, .95, -1.55]], "room": [[2.2, 1.72, .5], [1.9, .9, -1.7]] } },
+  guard: { stand: [[3.4, 6], [4.7, 7.3]], spots: { "log-cover": { at: [6.74, .79, 5.90], from: [-.60, .75, .28] }, "blanket": { at: [4.75, 1.48, 4.95], from: [.12, .72, .68] } },
+    looks: { "blanket-slant": [[4.5, 1.62, 5.55], [4.85, 1.45, 5.00]], "blanket-low": [[4.6, .95, 5.75], [4.75, .50, 5.15]], "room": [[5.9, 1.6, 7.0], [4.6, .9, 4.9]] } },
+};
 const eyeOf = ({ at, from }, away) => { const n = Math.hypot(...from); return at.map((v, i) => v + from[i] / n * away); };
 let bad = 0;
 const check = (good, text) => { console.log((good ? "ok   " : "FAIL ") + text); if (!good) bad++; };
 
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
-async function room({ vr = false, view = { width: 1000, height: 750 }, scale = 1 } = {}) {
+async function room({ vr = false, view = { width: 1000, height: 750 }, scale = 1, tour = "guard" } = {}) {
   const ctx = await browser.newContext({ viewport: view, deviceScaleFactor: scale, serviceWorkers: "block", ...(vr && { userAgent: QUEST }) });
   if (vr) await headset(ctx);
   await ctx.routeWebSocket(/^wss?:\/\//, (ws) => ws.close());
@@ -46,14 +57,17 @@ async function room({ vr = false, view = { width: 1000, height: 750 }, scale = 1
   const page = await ctx.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (!/KHR_parallel_shader_compile/.test(m.text()) && /THREE\.WebGL|shader error|GL_INVALID|CONTEXT_LOST_WEBGL/i.test(m.text())) errors.push(m.text().slice(0, 1500)); });
-  await page.goto(origin + "/?tour=guard");
-  await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.close, null, { timeout: 90000 });
+  await page.goto(origin + "/?tour=" + tour);
+  await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"], null, { timeout: 90000 });
+  // The other rooms hand the Forge out under another name, and have neither the evening nor the walls' rows.
+  await page.evaluate((stand) => { window.__forge.theForge ??= window.__forge.it; window.__stand = stand; }, soft[tour].stand);
+  if (tour === "guard") await page.waitForFunction(() => window.__forge.theForge().group.userData.close, null, { timeout: 90000 });
   if (vr) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", null, { timeout: 30000 }); }
-  await page.waitForFunction(() => window.__nswpTest.state["forge-fine"]?.state === "drawn", null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__nswpTest.state["forge-fine"]?.state === "drawn" || (!window.__forge.theForge().group.userData.close && window.__forge.theForge().blockout.coatings.fine?.state === "drawn"), null, { timeout: 60000 });
   await page.evaluate(async () => {
     const f = window.__forge.theForge(), e = f.group.userData.evening;
     // Nothing may move between two pictures: a steady bulb, no dust.
-    e.held = { ...e.setup, flicker: "steady", dust: "off" };
+    if (e) e.held = { ...e.setup, flicker: "steady", dust: "off" };
     f.frameBudget.hold();
     const own = f.renderer.render;
     // The eye goes where a trial wants it, for this one picture only.
@@ -84,7 +98,7 @@ async function room({ vr = false, view = { width: 1000, height: 750 }, scale = 1
 /** One picture with the eye there. The visitor stands near by, so that what is near is there in full. */
 async function shoot(page, eye, to, file, fov) {
   const url = await page.evaluate(async ({ eye, to, fov }) => {
-    window.__nswpTest.teleport(Math.min(6, Math.max(3.4, eye[0])), Math.min(7.3, Math.max(4.7, eye[2])));
+    const [x, z] = window.__stand; window.__nswpTest.teleport(Math.min(x[1], Math.max(x[0], eye[0])), Math.min(z[1], Math.max(z[0], eye[2])));
     window.__eye = { eye, to, fov };
     for (let i = 0; i < 6; i++) await new Promise((next) => requestAnimationFrame(next));
     return new Promise((done) => { window.__want = done; });
@@ -94,8 +108,8 @@ async function shoot(page, eye, to, file, fov) {
   return bytes;
 }
 /** In the page: draws both ways from any place, without a frame of the visitor's own in between. */
-async function bench(page) {
-  await shoot(page, [5.6, 1.3, 5.6], [6.6, 1.1, 5.2]);
+async function bench(page, [eye, to] = [[5.6, 1.3, 5.6], [6.6, 1.1, 5.2]]) {
+  await shoot(page, eye, to);
   return page.evaluate(() => {
     const f = window.__forge.theForge(), R = f.renderer, gl = R.getContext(), fine = f.blockout.coatings.fine, scene = window.__scene, cam = window.__cam.clone(false);
     const was = [R.domElement.width, R.domElement.height, R.getPixelRatio()], range = [fine.uniforms.fineRange.value.x, fine.uniforms.fineRange.value.y];
@@ -126,7 +140,7 @@ async function kinds(page) {
     window.__things(true);
     const materials = new Set(), shapes = new Map();
     window.__scene.traverse((o) => {
-      for (const m of [o.material].flat()) if (m?.defines?.FG_THING_PAINT || m?.defines?.FG_THING_METAL) materials.add(m);
+      for (const m of [o.material].flat()) if (Object.keys(m?.defines ?? {}).some((k) => k.startsWith("FG_THING_"))) materials.add(m);
       if (o.isMesh && o.parent?.name.startsWith("forge-object-") && o.geometry.index) shapes.set(o.geometry, null);
     });
     // Put on last is drawn first in this build. Backwards it is the order from before.
@@ -166,6 +180,31 @@ async function kinds(page) {
 }
 /** The eye for a headset's picture. */
 const headsetViews = { "50 cm": [eyeOf(spots["locker-door"], .5), spots["locker-door"].at], "20 cm": [eyeOf(spots["locker-door"], .2), spots["locker-door"].at], "middle of the room": [[5, 1.6, 6], [6.6, 1.0, 5.6]] };
+/** Graphics time of each of `names` against "off" just before and after it, 1680 x 1760 for each of two eyes. */
+async function measured(page, [eye, to], names, seconds) {
+  return page.evaluate(async ({ eye, to, names, seconds }) => {
+    const b = window.__bench, k = window.__kinds, gl = b.gl, ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), rows = Object.fromEntries(names.map((n) => [n, []])), base = [];
+    const two = () => { for (const side of [-.032, .032]) { b.look(eye, to, 90, side); b.draw(); } };
+    const once = async (name) => {
+      k.set(name); two();
+      const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); two(); two(); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.flush();
+      for (let i = 0; i < 500 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++) await new Promise((next) => setTimeout(next, 0));
+      const ms = gl.getParameter(ext.GPU_DISJOINT_EXT) ? NaN : gl.getQueryParameter(q, gl.QUERY_RESULT) / 2e6; gl.deleteQuery(q); return ms;
+    };
+    b.size(1680, 1760);
+    try {
+      for (const name of names) { k.set(name); two(); two(); gl.finish(); }
+      const until = performance.now() + seconds * 1000;
+      while (performance.now() < until) for (const name of names) { const a = await once("off"), x = await once(name), y = await once(name), z = await once("off"); rows[name].push((x + y - a - z) / 2); base.push(a, z); }
+    } finally { k.set("full"); b.back(); }
+    const sorted = (x) => x.filter(Number.isFinite).sort((p, q) => p - q), at = (x, q) => +x[Math.floor(q * (x.length - 1))].toFixed(2);
+    return { base: at(sorted(base), .5), ...Object.fromEntries(Object.entries(rows).map(([n, x]) => { const s = sorted(x); return [n, { more: at(s, .5), from: at(s, .25), to: at(s, .75), n: s.length }]; })) };
+  }, { eye, to, names, seconds });
+}
+function tellRows(title, rows, names) {
+  console.log(`     ${title}: ${rows.base.toFixed(2)} ms without it; more than that:`);
+  for (const name of names) console.log(`       ${name.padEnd(26)}${rows[name].more.toFixed(2).padStart(6)}   (half between ${rows[name].from.toFixed(2)} and ${rows[name].to.toFixed(2)}, ${rows[name].n} rounds)`);
+}
 const chosen = (list, env) => (process.env[env] ? process.env[env].split(";") : list);
 const jobsOf = {
   async savings() {
@@ -174,27 +213,9 @@ const jobsOf = {
     await kinds(page);
     for (const view of chosen(Object.keys(headsetViews), "VIEWS")) for (const group of chosen(Object.keys(groups), "GROUPS")) {
       const [eye, to] = headsetViews[view];
-      const rows = await page.evaluate(async ({ eye, to, names, seconds }) => {
-        const b = window.__bench, k = window.__kinds, gl = b.gl, ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), rows = Object.fromEntries(names.map((n) => [n, []])), base = [];
-        const two = () => { for (const side of [-.032, .032]) { b.look(eye, to, 90, side); b.draw(); } };
-        const once = async (name) => {
-          k.set(name); two();
-          const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); two(); two(); gl.endQuery(ext.TIME_ELAPSED_EXT); gl.flush();
-          for (let i = 0; i < 500 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); i++) await new Promise((next) => setTimeout(next, 0));
-          const ms = gl.getParameter(ext.GPU_DISJOINT_EXT) ? NaN : gl.getQueryParameter(q, gl.QUERY_RESULT) / 2e6; gl.deleteQuery(q); return ms;
-        };
-        b.size(1680, 1760);
-        try {
-          for (const name of names) { k.set(name); two(); two(); gl.finish(); }
-          const until = performance.now() + seconds * 1000;
-          while (performance.now() < until) for (const name of names) { const a = await once("off"), x = await once(name), y = await once(name), z = await once("off"); rows[name].push((x + y - a - z) / 2); base.push(a, z); }
-        } finally { k.set("full"); b.back(); }
-        const sorted = (x) => x.filter(Number.isFinite).sort((p, q) => p - q), at = (x, q) => +x[Math.floor(q * (x.length - 1))].toFixed(2);
-        return { base: at(sorted(base), .5), ...Object.fromEntries(Object.entries(rows).map(([n, x]) => { const s = sorted(x); return [n, { more: at(s, .5), from: at(s, .25), to: at(s, .75), n: s.length }]; })) };
-      }, { eye, to, names: groups[group], seconds });
+      const rows = await measured(page, [eye, to], groups[group], seconds);
       (result[view] ??= {})[group] = rows;
-      console.log(`     ${view}, ${group}: ${rows.base.toFixed(2)} ms without it; more than that:`);
-      for (const name of groups[group]) console.log(`       ${name.padEnd(26)}${rows[name].more.toFixed(2).padStart(6)}   (half between ${rows[name].from.toFixed(2)} and ${rows[name].to.toFixed(2)}, ${rows[name].n} rounds)`);
+      tellRows(`${view}, ${group}`, rows, groups[group]);
     }
     const missed = await page.evaluate(() => [...window.__kinds.missed]), asked = chosen(Object.keys(groups), "GROUPS").flatMap((g) => groups[g]);
     check(!missed.some((n) => asked.includes(n)), "savings: each change found its place" + (missed.length ? "; not used or not found: " + missed.join(", ") : ""));
@@ -214,6 +235,34 @@ const jobsOf = {
     check(!(await page.evaluate(() => window.__kinds.missed.size)), "kinds: each change found its place");
     check(!errors.length, "kinds: no shader was turned down" + (errors.length ? ": " + errors[0] : ""));
     await close();
+  },
+  async soft() {
+    for (const [tour, { spots, looks }] of Object.entries(soft)) {
+      const { page, errors, close } = await room({ tour });
+      await shoot(page, ...looks.room);
+      await kinds(page);
+      const views = { ...Object.fromEntries(Object.entries(spots).flatMap(([name, spot]) => [.2, .5, .8].map((away) => [`${name}-${away * 100}cm`, [eyeOf(spot, away), spot.at]]))), ...looks };
+      for (const name of ["off", "lean", "full"]) {
+        await page.evaluate((name) => window.__kinds.set(name), name);
+        for (const [view, [eye, to]] of Object.entries(views)) await shoot(page, eye, to, `soft-${tour}-${view}-${name}`, 60);
+      }
+      check(!errors.length, `soft, ${tour}: no shader was turned down` + (errors.length ? ": " + errors[0] : ""));
+      await close();
+    }
+  },
+  async softtime() {
+    const seconds = +(process.env.SECONDS ?? 40), names = ["off", "lean", "full"], result = {};
+    for (const [tour, { spots, looks }] of Object.entries(soft)) {
+      const views = Object.fromEntries([...Object.entries(spots).flatMap(([name, spot]) => [.5, .2].map((away) => [`${tour}, ${name}, ${away * 100} cm`, [eyeOf(spot, away), spot.at]])), [`${tour}, middle of the room`, looks.room]]), mine = chosen(Object.keys(views), "VIEWS").filter((v) => views[v]);
+      if (!mine.length) continue;
+      const { page, errors, close } = await room({ tour }), told = await bench(page, looks.room);
+      check(!/swiftshader|llvmpipe|software/i.test(told.chip), "drawn by the graphics chip: " + told.chip);
+      await kinds(page);
+      for (const view of mine) { result[view] = await measured(page, views[view], names, seconds); tellRows(view, result[view], names); }
+      check(!errors.length, `softtime, ${tour}: no shader was turned down` + (errors.length ? ": " + errors[0] : ""));
+      await close();
+    }
+    writeFileSync(join(out, `softtime-${Date.now()}.json`), JSON.stringify(result, null, 1));
   },
   async pictures() {
     const { page, errors, close } = await room();
@@ -299,7 +348,7 @@ const jobsOf = {
         "no run": (s) => s.replace("if(film*mid>.1)", "if(false)"), "near never": (s) => s.replace("if(thingNear>0.){", "if(thingNear>99.){").replace("if(thingGlow>0.)", "if(false)"),
       };
       window.__things(true);
-      const materials = new Set(); window.__scene.traverse((o) => { for (const m of [o.material].flat()) if (m?.defines?.FG_THING_PAINT || m?.defines?.FG_THING_METAL) materials.add(m); });
+      const materials = new Set(); window.__scene.traverse((o) => { for (const m of [o.material].flat()) if (Object.keys(m?.defines ?? {}).some((k) => k.startsWith("FG_THING_"))) materials.add(m); });
       let now = "all"; const same = new Set();
       for (const m of materials) {
         const compile = m.onBeforeCompile, key = m.customProgramCacheKey;
