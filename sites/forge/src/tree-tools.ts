@@ -3,7 +3,7 @@ import {specimenKey} from "./voxel/studio.js";
 import {coverPictures} from "./grass-sprigs.js";
 import {covers,type Cover} from "./grass-covers.js";
 import {portraits} from "./plant-pictures.js";
-import {matches,existing,available,reserve,usedPlants,families,library,type Choice} from "./plant-shelf.js";
+import {matches,existing,available,named,ownDesign,reserve,usedPlants,families,library,type Choice} from "./plant-shelf.js";
 import type {Garden} from "./growth.js";
 import fernFalls from "../examples/fern-falls.wood.json" with {type:"json"};
 import forestRecipes from "../examples/forest-recipes.json" with {type:"json"};
@@ -78,14 +78,19 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   let mode:Page="brush",last:Page="library",category="All",query="",page=0,adding=false,turn=0;
   let found:Choice[]=[],weight:[Species,number][]=[],mixName="";
   const pageSize=24;
-  const pics=portraits(()=>{if(f.inXR&&active()){b.plantPictureRevision++;refresh();}});
+  const pics=portraits(()=>{if(f.inXR&&active()){b.plantPictureRevision++;refresh();}},()=>{b.plantPictureRevision++;});
   const at=(i:number)=>found[page*pageSize+i];
   const selectedKind=()=>b.seed==="erase"?"oak":b.seed;
-  const one=()=>existing(selectedKind(),form());
-  const current=()=>existing(selectedKind(),garden()[selectedKind()]);
+  const designed=(k:Species)=>({...existing(k,garden()[k]),name:named(k,garden())});
+  const one=()=>!selected()||mode==="shape"&&group?designed(selectedKind()):existing(selectedKind(),form());
+  const current=()=>designed(selectedKind());
+  const planted=(k:Species)=>usedPlants(b.state,b.forestSow).has(k);
   const wood=()=>b.tool==="land"&&b.layer==="forest";
   const search=()=>{
-    const local=Array.from(usedPlants(b.state),k=>({...existing(k,garden()[k]),local:true}));
+    // What stands in the world, and what somebody shaped and hasn't planted yet.
+    const here=usedPlants(b.state);
+    for(const k of slots)if(ownDesign(garden()[k]))here.add(k);
+    const local=Array.from(here,k=>({...designed(k),local:true}));
     found=matches(query,category,local);
     if(donor)found=found.filter(p=>p.model!==undefined&&p.family==="tree");
     if(page*pageSize>=found.length)page=0;
@@ -176,16 +181,16 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   for(let i=0;i<pageSize;i++){
     row("result-"+i,()=>at(i)?.name??"",()=>picking()&&!!at(i),async()=>{await choose(at(i));},{
       kind:"tile",picture:()=>at(i)?pics.picture([[at(i),1]]):null,
-      detail:()=>at(i)?.local?"In this world":at(i)?.family??""});
+      detail:()=>at(i)?.local?planted(at(i).kind!)?"In this world":"Your variation":at(i)?.family??""});
   }
   for(const [key,label,delta] of [["back","Previous",-1],["next","More plants",1]] as const)
     row("page-"+key,label,()=>picking()&&(delta<0?page>0:(page+1)*pageSize<found.length),()=>{page+=delta;search();});
 
   row("preview",()=>preview.selected?covers[preview.selected].name:wood()?mixName||"Forest":one().name,
     ()=>shaping()||editingMix()||brushing()&&!b.pickPlant&&b.seed!=="erase",()=>{turn=(turn+1)%8;refresh();},{
-      kind:"tile",picture:()=>preview.selected?coverPicture(preview.selected):editingMix()||wood()?mixPicture():pics.picture([[one(),1]],false,turn)});
+      kind:"tile",picture:()=>preview.selected?coverPicture(preview.selected):editingMix()||wood()?mixPicture():shaping()?pics.shaping(one(),turn):pics.picture([[one(),1]],false,turn)});
   row("turn","Turn preview",shaping,()=>{turn=(turn+1)%8;refresh();});
-  row("done","Back to brush",()=>shaping()||inMenu()&&mode==="season",()=>open("brush"));
+  row("done",()=>shaping()?"Plant "+one().name:"Back to brush",()=>shaping()||inMenu()&&mode==="season",()=>open("brush"),{tone:"primary"});
   const paintingCover=()=>brushing()&&!!preview.selected;
   row("cover-note","This visit only · left out of saves",paintingCover,()=>{},{kind:"line"});
   for(const [key,label,min,max] of [["height","Height",30,180],["thickness","Thickness",25,180],["dryness","Dryness",0,100]] as const)
@@ -199,10 +204,21 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   row("new-group","Start a variation",()=>paintable()&&!selected()&&isSlot(b.seed),async()=>{
     const {next,taken}=available(b.state,b.forestSow);
     const pool=isLow(slot())?plants:trees;
-    const key=pool.find(k=>k!==slot()&&!next[k])??pool.find(k=>k!==slot()&&!taken.has(k));
-    if(!key)return f.refuse("Every plant design is in use. Remove a planting or shape one plant instead.");
-    next[key]={...form(),seed:((form().seed??359)+1)%1000};
+    // One after its own, so that the numbers in their names stay as they are.
+    const later=pool.slice(pool.indexOf(slot() as never)+1);
+    const key=later.find(k=>!next[k])??pool.find(k=>k!==slot()&&!next[k])??pool.find(k=>k!==slot()&&!taken.has(k));
+    if(!key)return f.refuse("Every plant design is in use. Remove a planting or a variation, or shape one plant instead.");
+    // Another tree each time, also when several are begun from the same one.
+    const grown=new Set(pool.filter(k=>next[k]&&idOf(k,next[k])===id()).map(k=>next[k]!.seed??359));
+    let seed=((form().seed??359)+1)%1000;
+    while(grown.has(seed))seed=(seed+1)%1000;
+    next[key]={...form(),seed};
     if(await saveGarden(next)){plant(key);group=true;tab="Shape";show("shape");}
+  });
+  row("forget",()=>"Remove "+current().name+" from the shelf",()=>paintable()&&!selected()&&isSlot(b.seed)&&ownDesign(garden()[slot()])&&!planted(slot()),async()=>{
+    const next={...garden()};
+    delete next[slot()];
+    if(await saveGarden(next)){plant(isLow(slot())?"plantA":"treeA");open("library");}
   });
   row("shape-one","Shape this one",()=>paintable()&&!!selected(),()=>{group=false;tab="Shape";show("shape");});
   row("shape-all",()=>selected()?"Shape all of these":"Shape plants",paintable,()=>{
@@ -305,8 +321,14 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     axis=a;refresh();
   },{on:()=>axis===a});
   const limbNames={span:"Length",at:"Attach height",angle:"Direction",rise:"Rise",arch:"Arch",width:"Thickness",shoots:"Shoots"};
+  // While a slider is held only the picture follows it. The world changes once it is let go.
+  const tries=new Map<string,(n:number)=>void>();
+  const tried=(id:string,key:string,min:number)=>tries.set(id,n=>{
+    if(shaping())pics.shaping({...one(),form:{...form(),[key]:n+min}},turn);
+  });
   for(const key of Object.keys(limbSettings) as (keyof typeof limbSettings)[]){
     const [min,max,base]=limbSettings[key];
+    tries.set("fg-plant-axis-"+key,n=>{if(shaping())pics.shaping({...one(),form:{...form(),[`${axis}${key}`]:n+min}},turn);});
     slider("fg-plant-axis-"+key,limbNames[key],()=>limbClosed()||key!=="span"&&!form()[`${axis}span`],
       ()=>form()[`${axis}${key}`]??base,n=>write({[`${axis}${key}`]:n}),max,min,
       n=>!n&&key==="span"?"Off":n+(key==="angle"?"°":key==="shoots"?"":"%"));
@@ -316,6 +338,7 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
   for(const [group,items] of Object.entries(groups))for(const [name,text] of Object.entries(items)){
     const k=name as keyof typeof growthRanges;
     const [min,max,base]=growthRanges[k];
+    tried("fg-plant-tg-"+k,k,min);
     slider("fg-plant-tg-"+k,text,()=>!setting() || group!==tab || (k==="day"&&!seasons.includes(id())) || (treeOnly.includes(group)&&isLow(slot())) ||
       (group==="Site"&&k!=="years"&&!form().years) || (k==="stubLength"&&!form().stubs) || (k==="hostScale"&&!form().epiphytes),
       ()=>form()[k]??Math.max(min,base),n=>write({[k]:n}),k==="roots"?100:max,min,
@@ -446,5 +469,9 @@ export function treeTools(f:Forge,add:(a:UiAction)=>void,slider:Parameters<typeo
     return brushing()&&/^fg-(size-terrain|range-plant|plant-(erase$|pick$|pose$|pad-|ground$|rejoin$|area-))/.test(id);
   };
   return {visible,group:()=>shaping()&&group,
+    /** A slider's place while it is still held. False: this one isn't tried out. */
+    trying(id:string,value:number){const t=tries.get(id);t?.(value);return !!t;},
+    /** "Done" while a plant is shaped goes back to the brush, with that plant in hand. */
+    leave(){if(!shaping()&&!editingMix())return false;open("brush");return true;},
     fromLibrary(p: Choice){return choose(p,true);}};
 }

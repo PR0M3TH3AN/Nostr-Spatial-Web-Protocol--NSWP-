@@ -5,6 +5,7 @@ import { leafAt, leafQuads, plainLeaves, unpackLeaf } from "../src/leaf-size.js"
 import { toWood, footOf, treeAxes, tubesOf } from "../src/tree-wood.js";
 import { models } from "../src/tree-design.js";
 import { buildPlant, growPlant } from "../src/tree-worker.js";
+import { filled } from "../src/plant-pictures.js";
 import { packGrown, readGrown } from "../src/stand-pack.js";
 import type { Growth } from "../src/growth.js";
 // @ts-expect-error Unmodified upstream JS.
@@ -95,4 +96,15 @@ it("lets no branch and no twig hover, near and at middle distance", () => {
       leafQuads(s, end, (corners) => expect(toWood(footOf(s.position, s.uv, corners), wood).gap, name).toBeLessThan(.02));
     }
   }
+});
+it("the picture of a plant ends at its foot and its top, so that the person beside it has the right size", () => {
+  const ask = { key: "x", kind: "treeA" as const, form: { model: 0, height: 60 }, preview: true };
+  const card = buildPlant(ask, true).card, [u, v, w, h] = card.rows[0];
+  const x0 = Math.round(u * card.width), y0 = Math.round(v * card.height), width = 8 * Math.round(w * card.width), height = Math.round(h * card.height);
+  const shown = (y: number) => { for (let x = 0; x < width; x++) if (card.data[4 * (y * card.width + x0 + x) + 3] > 40) return true; return false; };
+  const cut = filled(card.data, card.width, x0, y0, width, height);
+  // This crown is wide: a sixth of the rows is empty.
+  expect(cut.height).toBeLessThan(height * .9);
+  expect([shown(cut.from), shown(cut.from + cut.height - 1), shown(cut.from - 1), shown(cut.from + cut.height)]).toEqual([true, true, false, false]);
+  expect(filled(new Uint8Array(64), 4, 0, 0, 4, 4)).toEqual({ from: 0, height: 4 });
 });

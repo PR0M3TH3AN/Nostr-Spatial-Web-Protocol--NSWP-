@@ -72,6 +72,13 @@ export async function openPart(panel, title) {
   if (await part.getAttribute("open", { timeout: 5000 }) === null) await part.locator("summary").click({ timeout: 5000 });
 }
 
+/** Presses a row of the Studio at a desk that waits in its fold "More". */
+export async function inMore(studio, id) {
+  const more = studio.locator("details", { has: studio.page().locator("summary", { hasText: /^More$/ }) });
+  if (await more.getAttribute("open", { timeout: 5000 }) === null) await more.locator("summary").click({ timeout: 5000 });
+  await more.locator('[data-id="' + id + '"]').click({ timeout: 5000 });
+}
+
 /** A page of a chosen room: a dropdown at a desk, a tab on a phone. */
 export async function roomPage(panel, name, phone = false) {
   if (phone) return panel.locator(".build-tabs").getByText(name, { exact: true }).tap({ timeout: 5000 });

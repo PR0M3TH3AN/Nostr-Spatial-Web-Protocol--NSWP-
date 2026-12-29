@@ -89,7 +89,8 @@ export { SCHEMA } from "./strokes.js";
  *      one yet. A low plant may also be 5 to 400 % high (30 to 180 before). Every Forge that reads 53 reads all below it but 51.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 54, so that saying 46 never hides one of them.
+// of them holds something this editor doesn't know. New features go on from 56, so that saying 46 never hides one of them: 53 (winter trees)
+// is read here, 54 (scenes of a story) and 55 (free shapes) are given away already, each to its own reader.
 export const FORMAT = 53;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format === 51 || format > FORMAT;
 /**

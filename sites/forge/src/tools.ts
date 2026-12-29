@@ -881,6 +881,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       key==="heading"?359:100,0,v=>v+(key==="heading"?"°":"%"));
   const firstPlant=actions.length;
   const plantMenu=treeTools(f,add,environment.slider,change,plant,()=>c.add(),()=>{c.run("forge-delete");},words=>c.say(words));
+  f.plantMenu=plantMenu;
   const libraryRows=new Set(actions.slice(firstPlant));
   for(const kind of [...species.filter(k=>!isSlot(k)),"erase"] as const) add({
     id:"fg-plant-"+kind,icon:kind==="erase"?"close":"raise",
@@ -1089,7 +1090,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     section=sectionName;
     environment.slider("fg-size-"+sectionName,"Plant size",()=>b.pickPlant||!!b.selectedPlant||b.tool==="plant"&&b.seed==="erase"||b.tool!=="plant" && !(b.tool==="land"&&b.layer==="forest"),
       ()=>b.plantScale,async n=>{b.plantScale=n;c.add();},250,20,
-      n=>b.tool==="plant"&&b.seed!=="erase"&&!isLow(b.seed)?n+"% · "+Math.round(flora[b.seed].height*realScale(b.seed,n)/100)+" m":n+"%");
+      n=>b.tool==="plant"&&b.seed!=="erase"&&!isLow(b.seed)?n+"% · "+Math.round(flora[b.seed].height*realScale(b.seed,n)*(b.state.paint?.garden?.[b.seed]?.height??100)/1e4)+" m":n+"%");
   }
   section="nature";
   land("road","Roads");land("unroad","Erase road");
