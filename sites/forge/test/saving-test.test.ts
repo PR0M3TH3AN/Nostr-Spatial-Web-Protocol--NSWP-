@@ -150,6 +150,39 @@ test("a question that failed is put again when the menu is next opened, and no s
   expect([it.may("a"), out.length, drawn.mock.calls.length]).toEqual([true, 2, 1]);
 });
 
+test("where the Forge has Dev Worlds it stands there, under Games and tests, and My Worlds is without it", async () => {
+  vi.stubGlobal("__devWorld", { halls: [{ id: "worlds", name: "Worlds", color: "#888" }, { id: "tests", name: "Games and tests", color: "#888" }],
+    doors: [{ id: "van", hall: "worlds", name: "Van", line: "", to: { path: "/van" } }, { id: "speed", hall: "tests", name: "Speed test", line: "", to: { path: "/speed" } }] });
+  try {
+    let page = await visit();
+    const about = () => page.all().filter((l) => /save by themselves|(start|end) the test/i.test(l));
+    await page.until(() => false, 300);
+    expect([page.label("fg-dev"), about()]).toEqual(["Dev Worlds", []]);
+    await page.press("fg-dev");
+    expect(await page.until(() => page.label("fg-saving") === row)).toBe(true);
+    const all = page.all(), at = (l: RegExp) => all.findIndex((x) => l.test(x));
+    expect(at(/^Van/)).toBeLessThan(at(/^Games and tests/));
+    expect(at(/^Games and tests/)).toBeLessThan(all.indexOf(row));
+    expect(all.indexOf(row)).toBeLessThan(at(/^Speed test/));
+    await page.press("fg-saving");
+    expect(page.label("fg-saving-safe")).toMatch(/^Your own worlds aren't shown there/);
+    await page.press("fg-tour-back");
+    expect(about()).toEqual([]);
+    await page.press("fg-dev");
+    await page.press("fg-saving-go");
+    expect(await page.until(() => went.length > 0)).toBe(true);
+    // In the test itself My Worlds says that it is on, and ends it.
+    page = await visit();
+    expect([await switched(), page.label("fg-saving-on") !== "", page.label("fg-saving-end")]).toEqual([true, true, "End the test"]);
+    may = false;
+    await close();
+    page = await visit();
+    await page.press("fg-dev");
+    await page.until(() => false, 200);
+    expect([about(), page.label("dev-hall-tests")]).toEqual([[], "Games and tests · 1"]);
+  } finally { vi.stubGlobal("__devWorld", null); }
+}, 60_000);
+
 test("only the accounts named in the Forge may: no other key's hash is among them", async () => {
   may = false;
   const { mayTest } = await import("../src/saving-test.js");

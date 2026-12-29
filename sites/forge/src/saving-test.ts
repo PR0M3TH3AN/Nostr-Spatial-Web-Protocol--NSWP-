@@ -1,6 +1,6 @@
 /**
- * Worlds that save by themselves, tried on one device before anybody has it: My Worlds has a row for it, shown to the
- * accounts below and to nobody else. The press opens the Forge anew, and for that one visit `streamed.open` is on. A
+ * Worlds that save by themselves, tried on one device before anybody has it: Dev Worlds has a row for it under Games and tests,
+ * shown to the accounts below and to nobody else. The press opens the Forge anew, and for that one visit `streamed.open` is on. A
  * reload, or the next visit, is without it.
  *
  * That visit can't touch anything from before. Its page has one door to what this browser keeps, and behind it stands only
@@ -73,7 +73,7 @@ export const SAYS = {
   go: "Start the test", no: "Not now",
   on: "Test: worlds save by themselves here. Only worlds made in this test are shown. They stay in your files, and starting the test again shows them.",
   end: "End the test",
-  later: "Test worlds are deleted together, after the test: My Worlds, More, and there the test's row.",
+  later: "Test worlds are deleted together, after the test: My Worlds, Dev Worlds, and there the row under Games and tests.",
   remove: (n: number) => (n === 1 ? "Delete the test world…" : "Delete the " + n + " test worlds…"),
   sure: (n: number) => (n === 1 ? "Delete the test world?" : "Delete the " + n + " test worlds?") + " In your files they go to the bin. What the test kept on this device is gone for good. Your own worlds stay as they are.",
   yes: "Delete them", keep: "Keep them",

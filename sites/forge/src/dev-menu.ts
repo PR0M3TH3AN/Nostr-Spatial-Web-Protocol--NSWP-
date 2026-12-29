@@ -29,15 +29,15 @@ export function waysOut(go: (path: typeof DEV_WORLD | ReturnType<typeof backToFo
   ];
 }
 
-/** `go`: a door was pressed. `halls`: to the halls themselves. `back`: this page is done. */
-export function devMenu(kit: WorldKit, o: { hidden(): boolean; go(door: DevDoor): void; halls(): void; back(): void }): UiAction[] {
+/** `tests`: rows of their own for the hall of tests. `go`: a door was pressed. `halls`: to the halls themselves. `back`: this page is done. */
+export function devMenu(kit: WorldKit, o: { tests?: UiAction[]; hidden(): boolean; go(door: DevDoor): void; halls(): void; back(): void }): UiAction[] {
   const section = "my-worlds", { halls, doors } = devWorld();
   const rows: UiAction[] = [
     { id: "fg-dev-halls", section, icon: "door", tone: "primary", label: "Walk through the halls", act: o.halls },
     { id: "fg-tour-back", section, icon: "previous", label: "Back to My Worlds", act: o.back },
     ...doorRows(halls, doors, o.go, () => kit.controls.add(), { section,
       // What goes where when a test ends, and its switch; at the end, results that couldn't go yet, only while there are any.
-      head: { tests: testNotes(kit, section) }, foot: { tests: outboxRows(kit, "dev-test-out", section, () => false) } }),
+      head: { tests: [...testNotes(kit, section), ...o.tests ?? []] }, foot: { tests: outboxRows(kit, "dev-test-out", section, () => false) } }),
   ];
   return rows.map((row) => ({ ...row, hidden: () => o.hidden() || !!row.hidden?.() }));
 }
