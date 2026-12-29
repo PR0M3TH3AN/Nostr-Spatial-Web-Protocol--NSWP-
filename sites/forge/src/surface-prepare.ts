@@ -6,10 +6,17 @@ type Linked = {
   usedTimes?:number;
   getUniforms():unknown;
 };
-function frame(renderer:T.WebGLRenderer) {
+export function frame(renderer:T.WebGLRenderer) {
   return new Promise<void>(done => {
     const session=renderer.xr.getSession();
-    if(!session){window.requestAnimationFrame(()=>done());return;}
+    if(!session){
+      // A headset gives the page itself no more pictures once VR has begun. One asked for just before would come when VR is over.
+      const xr=renderer.xr as Partial<Pick<T.WebXRManager,"addEventListener"|"removeEventListener">>;
+      const go=()=>{xr.removeEventListener?.("sessionstart",go);done();};
+      xr.addEventListener?.("sessionstart",go);
+      window.requestAnimationFrame(go);
+      return;
+    }
     // A session can close while its next frame is pending.
     const finish=()=>{
       session.removeEventListener?.("end",finish);
@@ -20,11 +27,16 @@ function frame(renderer:T.WebGLRenderer) {
   });
 }
 
+/** The graphics chip turned a program down. What is drawn with it would be gone, so nobody may go on without this preparation. */
+export class Refused extends Error {}
+/** How long a preparation may stand still, and how long all of it may take, ms. One program of a lit wall takes a headset seconds. */
+export const patience={still:10_000,whole:60_000};
+
 // Get driver reflection data into the context cache before Three builds its
 // setters. Three's getUniforms() itself is synchronous and includes attributes.
 // Never replace context methods or mutate Three's private uniform tables.
 function* reflection(gl:WebGLRenderingContext, program:WebGLProgram) {
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error("Surface program did not link.");
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Refused("Surface program did not link.");
   yield "link status";
   gl.getProgramInfoLog(program);
   yield "program log";
@@ -75,13 +87,33 @@ export class SurfacePreparation {
     }
   }
 
-  async stage(source:(()=>T.DataArrayTexture|undefined) | null, valid:()=>boolean,
+  /** Fails when it stands still for too long: a picture or a program that never comes would leave it waiting for good. */
+  async stage(source:(()=>T.DataArrayTexture|undefined) | null, wanted:()=>boolean,
     publish:()=>void, include?:(material:T.Material)=>boolean) {
+    const held:T.Material[]=[],began=performance.now();
+    let moved=began,over=false,timer:ReturnType<typeof setInterval>|undefined;
+    const late=new Promise<never>((_,fail)=>{
+      timer=setInterval(()=>{
+        const now=performance.now();
+        if(now-moved>patience.still || now-began>patience.whole)fail(Error("It took too long to prepare. Try again."));
+      },500);
+    });
+    try {
+      await Promise.race([late,this.work(source,()=>!over && wanted(),()=>{publish();clearInterval(timer);},held,()=>{moved=performance.now();},include)]);
+    } finally {
+      over=true;
+      clearInterval(timer);
+      for(const material of held)material.dispose();
+    }
+  }
+
+  private async work(source:(()=>T.DataArrayTexture|undefined) | null, valid:()=>boolean,
+    publish:()=>void, held:T.Material[], moves:()=>void, include?:(material:T.Material)=>boolean) {
     const {renderer,scene,camera}=this.view!;
-    const held:T.Material[]=[];
     this.steps.length=0;
     let layer=0,picture=0;
     const record=(task:string,start:number)=>{
+      moves();
       this.steps.push({task,ms:performance.now()-start,frame:picture});
     };
     // Worker and linker start together. Send at most one layer alongside
@@ -95,63 +127,61 @@ export class SurfacePreparation {
       renderer.initTexture(sheet);
       record("upload "+layer++,start);
     };
-    try {
-      for(const [live,object] of this.drawn()) {
-        if(include && !include(live))continue;
-        await frame(renderer);
-        if(!valid())return;
-        picture++;
-        const start=performance.now();
-        const copy=live.clone();
-        this.dress(copy,live);
-        this.copies.set(copy,live);
-        held.push(copy);
-        const proxy=Object.create(object,{material:{value:copy},children:{value:[]}});
-        const compiled=renderer.compileAsync(proxy,camera,scene);
-        record(copy.customProgramCacheKey(),start);
-        await compiled;
-        if(!valid())return;
-        const {currentProgram:linked}=renderer.properties.get(copy) as {currentProgram?:Linked};
-        if(linked?.program && (linked.usedTimes ?? 1)===1){
-          const parts=reflection(renderer.getContext(),linked.program);
-          let done=false;
-          while(!done){
-            await frame(renderer);
-            if(!valid())return;
-            picture++;
-            const begin=performance.now();
-            do {
-              const query=performance.now(),step=parts.next();
-              if(step.done){done=true;break;}
-              record(step.value,query);
-              if(step.value==="link status" || step.value==="program log")break;
-            } while(performance.now()-begin<1.25);
-            if(performance.now()-begin<2)upload();
-          }
-        }
-        await frame(renderer);
-        if(!valid())return;
-        picture++;
-        const startLocations=performance.now();
-        linked?.getUniforms();
-        record("locations",startLocations);
-      }
-      while(source && layer<(source()?.image.depth ?? Infinity)){
-        await frame(renderer);
-        if(!valid())return;
-        picture++;
-        upload();
-      }
+    for(const [live,object] of this.drawn()) {
+      if(include && !include(live))continue;
       await frame(renderer);
       if(!valid())return;
       picture++;
       const start=performance.now();
-      publish();
-      record("publish",start);
+      const copy=live.clone();
+      this.dress(copy,live);
+      this.copies.set(copy,live);
+      held.push(copy);
+      const proxy=Object.create(object,{material:{value:copy},children:{value:[]}});
+      const compiled=renderer.compileAsync(proxy,camera,scene);
+      record(copy.customProgramCacheKey(),start);
+      await compiled;
+      if(!valid())return;
+      const {currentProgram:linked}=renderer.properties.get(copy) as {currentProgram?:Linked};
+      if(linked?.program && (linked.usedTimes ?? 1)===1){
+        const parts=reflection(renderer.getContext(),linked.program);
+        let done=false;
+        while(!done){
+          await frame(renderer);
+          if(!valid())return;
+          picture++;
+          const begin=performance.now();
+          do {
+            const query=performance.now(),step=parts.next();
+            if(step.done){done=true;break;}
+            record(step.value,query);
+            if(step.value==="link status" || step.value==="program log")break;
+          } while(performance.now()-begin<1.25);
+          if(performance.now()-begin<2)upload();
+        }
+      }
       await frame(renderer);
-      await frame(renderer);
-    } finally {
-      for(const material of held)material.dispose();
+      if(!valid())return;
+      picture++;
+      const startLocations=performance.now();
+      linked?.getUniforms();
+      record("locations",startLocations);
     }
+    while(source && layer<(source()?.image.depth ?? Infinity)){
+      await frame(renderer);
+      if(!valid())return;
+      picture++;
+      // Waiting for the pictures, which have a time of their own.
+      moves();
+      upload();
+    }
+    await frame(renderer);
+    if(!valid())return;
+    picture++;
+    const start=performance.now();
+    publish();
+    record("publish",start);
+    await frame(renderer);
+    await frame(renderer);
   }
 }
