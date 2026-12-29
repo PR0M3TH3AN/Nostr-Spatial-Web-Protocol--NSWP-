@@ -1352,16 +1352,18 @@ export class Forge {
    * its own gravity or swimming keeps that. The kit leaves phones and headsets out of it.
    */
   get brisk() { return !this.view.active && !this.customMotion; }
+  /** How they are held in it, or null while it isn't on. */
+  private get lively() { return this.kit?.briskBody?.() ?? null; }
   /** The visitor's feet (m, the recipe's frame), in the air too, and their eye over them: standing, unless they crouch. */
-  get feet() { return this.groundOffset + (this.kit.briskBody?.()?.feet ?? 0); }
+  get feet() { return this.groundOffset + (this.lively?.feet ?? 0); }
   private get tall() {
-    const body = this.kit.briskBody?.();
+    const body = this.lively;
     return body ? body.down ? body.tall : Math.max(body.tall, 1.6) : this.lastHead?.y ?? 1.6;
   }
   /** Whether the last press on the view used something or went to a tool: it doesn't look closer then. */
   pressMeant = false;
   /** Keys held with a letter that leave it to the browser. Alt walks slowly in the livelier way, and Ctrl may crouch. */
-  private heldAway(e: KeyboardEvent) { return this.kit.briskBody?.() ? !briskPress(e) : e.altKey || e.ctrlKey || e.metaKey; }
+  private heldAway(e: KeyboardEvent) { return this.lively ? !briskPress(e) : e.altKey || e.ctrlKey || e.metaKey; }
   /** Where they stood when the floor under them was last looked for. */
   private readonly stood = new THREE.Vector2(NaN, NaN);
   /** The floors and ceilings of this landscape, for the livelier way of moving: heights from `groundOffset`. */
@@ -1369,7 +1371,7 @@ export class Forge {
     floor: feet => {
       const { x, z } = this.kit.head, r = this.recipe(), at = this.groundOffset + feet;
       if (!this.built || this.opening || this.view.active) return feet;
-      if (this.kit.briskBody?.()?.airborne) {
+      if (this.lively?.airborne) {
         this.stood.set(NaN, NaN);
         const y = this.footing(r, x, z, at + AIR_SLOPE, at + AIR_STEP) ?? this.footing(r, x, z, at + STEP_UP, at + AIR_STEP);
         return y === null ? feet : Math.max(y, this.fx.platform(x, z, at + .2, null) ?? y) - this.groundOffset;
@@ -3790,7 +3792,7 @@ export class Forge {
   private settleOnto(r: Recipe): void {
     if (this.view.active) return;
     const h = this.lastHead;
-    if (!h || this.kit.briskBody?.()?.airborne) return;
+    if (!h || this.lively?.airborne) return;
     this.settle = null;
     this.walkingTarget = null;
     const to = this.footing(r, h.x, h.z, this.groundOffset + h.y, this.groundOffset + SLAB_STEP);
@@ -3821,7 +3823,7 @@ export class Forge {
     else this.lastHead.copy(head);
     if (!this.built) return;
     const r = this.recipe();
-    const body = this.kit.briskBody?.();
+    const body = this.lively;
     // A headset put on, or a maker's own way of moving begun, in the middle of a jump: down onto the ground.
     if (this.wasBrisk && !body) this.settleOnto(r);
     this.wasBrisk = !!body;
@@ -3925,7 +3927,7 @@ export class Forge {
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
     const r = this.recipe();
-    if (this.kit.briskBody?.()) return this.canStandBrisk(r, x, z);
+    if (this.lively) return this.canStandBrisk(r, x, z);
     const target=this.blockout.stairHeight(this.lastHead,this.groundOffset,x,z)??this.groundOffset;
     const floor = this.footing(r, x, z, target + STEP_UP, target + SLAB_STEP);
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
@@ -3938,7 +3940,7 @@ export class Forge {
 
   /** The same in the livelier way of moving: from where the feet are, in the air too, for as tall as they stand now. */
   private canStandBrisk(r: Recipe, x: number, z: number): boolean {
-    const air = this.kit.briskBody!()!.airborne, at = air ? this.feet : this.walkingTarget ?? this.groundOffset, tall = this.tall;
+    const air = this.lively!.airborne, at = air ? this.feet : this.walkingTarget ?? this.groundOffset, tall = this.tall;
     const from = air ? at : this.blockout.stairHeight(this.lastHead, at, x, z) ?? at;
     const floor = this.footing(r, x, z, from + (air ? AIR_SLOPE : STEP_UP), from + (air ? AIR_STEP : SLAB_STEP));
     if (floor === null) return false;
@@ -4911,7 +4913,7 @@ export class Forge {
         return;
       }
       // Quiet HUD worlds own their keys. Delegate to the one kit jump, including its landing and sounds.
-      if (e.code === "Space" && !this.heldAway(e) && (this.playing && !this.editing || !!this.kit.briskBody?.()) && !this.view.active &&
+      if (e.code === "Space" && !this.heldAway(e) && (this.playing && !this.editing || this.lively) && !this.view.active &&
           !this.switching && !this.hand && !(target instanceof HTMLElement && target.closest("button,[role=button]"))) {
         e.preventDefault();
         if (!e.repeat) this.kit.controls.run("jump");

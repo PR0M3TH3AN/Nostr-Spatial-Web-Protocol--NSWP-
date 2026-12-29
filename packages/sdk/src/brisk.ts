@@ -344,7 +344,7 @@ export const briskPress = (e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "altKe
 const ALT_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyE", "KeyF", "KeyC", "KeyZ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 const WALKING = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 /** Keys that go with a held Ctrl and still leave it crouch. Any other makes it a shortcut. */
-const WITH_CROUCH = new Set([...WALKING, "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "Space", "KeyE", "KeyF", "KeyC"]);
+const WITH_CROUCH = new Set(["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "Space", "KeyE", "KeyF", "KeyC"]);
 
 export interface BriskOptions {
   controls: Controls;
@@ -445,7 +445,7 @@ export function createBrisk(o: BriskOptions): Brisk {
       return e.preventDefault();
     }
     if (e.altKey && !e.ctrlKey && !e.metaKey && ALT_KEYS.has(e.code)) e.preventDefault();
-    if ((e.ctrlKey || e.metaKey) && !WITH_CROUCH.has(e.code)) shortcut = true;
+    if ((e.ctrlKey || e.metaKey) && !WALKING.has(e.code) && !WITH_CROUCH.has(e.code)) shortcut = true;
     // Z with Ctrl is Undo.
     if (e.code === "KeyZ" && !e.repeat && !e.ctrlKey && !e.metaKey && !o.covered()) zoom.hold("key", true);
   };
