@@ -231,6 +231,19 @@ function tidy(points: Point[], held: Held, gap: number) {
   while (out.length > first && distance(last(out), tail[0]) < gap) out.pop();
   return [...out, ...tail];
 }
+/**
+ * Right behind a joint the hand's tremble shows: a point a little beside the way on would swing the path out and straight back again.
+ * It goes, if the path without it stays as near to it as the hand can tell.
+ */
+function calm(points: Point[], width: number) {
+  const out = [...points], turn = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+  while (out.length > 4) {
+    const [at, on, p, next] = out, long = distance(on, next);
+    if (turn(at, on, p) * turn(on, p, next) >= 0 || distance(on, p) > 3 * width || Math.abs(turn(on, p, next)) > (long * width) / 2) break;
+    out.splice(2, 1);
+  }
+  return out;
+}
 /** Without the last points that lie this near, but never without its first `keep`. */
 function clearing(points: Point[], keep: number, at: Point, near: number) {
   let n = points.length;
@@ -292,6 +305,7 @@ export function layPath(points: Point[], rules: Rules, held: Held = {}): Laid {
     apart = false;
     const on: Point = [joint.at[0] + joint.reach[0], joint.at[1] + joint.reach[1]];
     rest = tidy([joint.at, on, ...clearing(rest.slice(joint.from + 1).reverse(), held.end ? 2 : 1, joint.at, clear!).reverse()], { start: true, end: held.end }, Math.max(LEAST, width * 0.05));
+    if (!held.end) rest = calm(rest, width);
     start = true;
   }
   level(blocks);
@@ -528,7 +542,7 @@ export class PathPen {
       const reach = distance(joint.at, joint.on);
       const on = points.slice(1).filter((p, i, all) => i === all.length - 1 || distance(p, joint.at) > reach + gap);
       if (!on.length || distance(last(on), joint.on) < LEAST) return;
-      pts = [joint.at, joint.on, ...on];
+      pts = calm([joint.at, joint.on, ...on], width);
     }
     const lay = (strict: boolean) => layPath(pts, { ...rules, strict, room: rules.room - this.done.length }, { start: !!joint });
     let laid = lay(true);

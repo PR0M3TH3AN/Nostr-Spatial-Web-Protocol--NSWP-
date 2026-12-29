@@ -135,3 +135,22 @@ it("takes two paths drawn end to end for two", () => {
   const a = layPath([[0, 0], [10 * m, 0]], rules()).blocks[0], b = layPath([[10 * m, 0], [30 * m, 4000]], rules()).blocks[0];
   expect(whole([a, b])).toHaveLength(2);
 });
+
+it("doesn't swing out and back behind a joint when a hand draws bends on a small picture of the map", () => {
+  // From the whole-map view a pixel is 65 cm, and the hand's points lie on that grid.
+  const px = 645, grid = (v: number) => Math.round((v * m) / px) * px || 0;
+  const turn = (a: Point, b: Point, c: Point) => Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]));
+  let joints = 0;
+  for (const [out, every] of [[5, 40], [4, 50], [8, 60]]) for (let phase = 0; phase < 6; phase++) {
+    const line = Array.from({ length: 601 }, (_, i): Point => [grid(i / 2 - 150), grid(out * Math.sin((i / 2 / every + phase / 6) * 2 * Math.PI))]);
+    const { pen } = drawn(line, {}, 0.0031);
+    joined(pen.blocks);
+    for (const b of pen.blocks.slice(1)) {
+      const [at, on, p, next] = knots(b), there = turn(at, on, p), back = next ? turn(on, p, next) : 0;
+      joints++;
+      // Out by more than 15 degrees and back again within two widths of the joint.
+      expect(there * back < 0 && Math.min(Math.abs(there), Math.abs(back)) > 0.26 && distance(on, p) < 2 * width).toBe(false);
+    }
+  }
+  expect(joints).toBeGreaterThan(100);
+});

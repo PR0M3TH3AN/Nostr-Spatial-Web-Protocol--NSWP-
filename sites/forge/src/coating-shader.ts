@@ -46,17 +46,12 @@ export class CoatingShader {
   private pattern = slots.map(() => new T.Vector4());
   private tint = slots.map(() => new T.Vector4());
   private light = slots.map(() => new T.Vector4());
-  private tile = new T.DataTexture(new Uint8Array(256), 16, 16, T.RedFormat);
+  private table = new T.DataTexture(new Float32Array(16 * 21 * 4), 16, 21, T.RGBAFormat, T.FloatType);
+  /** The visitor's tile, 16 by 16, and the same at half and at a quarter of the size. */
+  private readonly tile = new Uint8Array(256);
   private code?: string;
   private active = { value: false };
   private sky = { value: new T.Color() };
-  constructor() {
-    this.tile.wrapS = this.tile.wrapT = T.RepeatWrapping;
-    this.tile.magFilter = T.LinearFilter;
-    this.tile.minFilter = T.LinearMipMapLinearFilter;
-    this.tile.generateMipmaps = true;
-    this.tile.needsUpdate = true;
-  }
   apply(p: Finishes, horizon?: T.Color) {
     this.fine?.coats.clear();
     this.fine?.apply(p);
@@ -86,13 +81,23 @@ export class CoatingShader {
         +(on || !!stack),
       );
     });
-    if (p.tile !== this.code) {
-      this.code = p.tile;
-      if (p.tile) {
-        for (let i = 0; i < 256; i++) this.tile.image.data![i] = parseInt(p.tile[i]!, 16) * 17;
-        this.tile.needsUpdate = true;
-      }
+    if (p.tile && p.tile !== this.code) for (let i = 0; i < 256; i++) this.tile[i] = parseInt(p.tile[i]!, 16) * 17;
+    this.code = p.tile;
+    this.send();
+  }
+  /** The finishes' numbers as the shaders read them. Goes to the graphics chip only when one has changed. */
+  private send() {
+    const now = new Float32Array(this.table.image.data!.length);
+    [this.knobs, this.light, this.pattern, this.tint, this.freq].forEach((list, row) => list.forEach((v, i) => v.toArray(now, 4 * (row * 16 + i))));
+    let level = Float32Array.from(this.tile, (v) => v / 255);
+    for (let k = 0, n = 16; k < 3; k++, n >>= 1) {
+      level.forEach((v, i) => { now[4 * ((5 + Math.floor(i / n)) * 16 + i % n) + k] = v; });
+      const half = n >> 1, finer = level;
+      level = Float32Array.from({ length: half * half }, (_, i) => { const at = 2 * Math.floor(i / half) * n + 2 * (i % half); return (finer[at]! + finer[at + 1]! + finer[at + n]! + finer[at + n + 1]!) / 4; });
     }
+    if (now.every((v, i) => v === this.table.image.data![i])) return;
+    (this.table.image.data as unknown as Float32Array).set(now);
+    this.table.needsUpdate = true;
   }
   // Gates use the orange paint slot. Respect its existing reflection
   // and roughness settings without changing the fixture's base paint.
@@ -115,14 +120,9 @@ export class CoatingShader {
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
       coatReady: { value: this.atlas.ready },
-      coatTile: { value: this.tile },
       coatNoise: { value: grain },
       coatOn: this.active,
-      coatK: { value: this.knobs },
-      coatL: { value: this.light },
-      coatPattern: { value: this.pattern },
-      coatTint: { value: this.tint },
-      coatFreq: { value: this.freq },
+      coatTable: { value: this.table },
       coatSky: this.sky,
     });
     // Only gridMaterial installs the preview uniforms before binding.
@@ -132,17 +132,31 @@ export class CoatingShader {
      ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
      uniform highp sampler2DArray fgMaps;
      uniform vec4 fgPack;
-     uniform vec4 coatK[${slots.length}],coatL[${slots.length}];
+     // Each finish's numbers: knobs, light, pattern, tint, contrast. As uniforms they took 80 of the 224 vectors a headset has
+     // for a whole fragment program, and the walls of a lit room no longer fitted there.
+     // The tile a visitor drew is in the same picture, under them: a wall already uses as many pictures as it may.
+     uniform highp sampler2D coatTable;
+     float coatTileAt(vec2 uv,int level){
+       int last=(16>>level)-1;
+       vec2 q=uv*float(last+1)-.5,f=fract(q);
+       ivec2 a=ivec2(floor(q))&last,b=(a+1)&last;
+       vec4 t=vec4(texelFetch(coatTable,ivec2(a.x,5+a.y),0)[level],texelFetch(coatTable,ivec2(b.x,5+a.y),0)[level],texelFetch(coatTable,ivec2(a.x,5+b.y),0)[level],texelFetch(coatTable,ivec2(b.x,5+b.y),0)[level]);
+       return mix(mix(t.x,t.y,f.x),mix(t.z,t.w,f.x),f.y);
+     }
+     float coatTile(vec2 uv,vec2 dx,vec2 dy){
+       float level=clamp(log2(16.*max(max(length(dx),length(dy)),.0001)),0.,2.);
+       int low=int(level);
+       return mix(coatTileAt(uv,low),coatTileAt(uv,min(low+1,2)),level-float(low));
+     }
+     vec4 coatRow(int kind,int slotId){return texelFetch(coatTable,ivec2(max(slotId,0),kind),0);}
      uniform vec3 coatSky;
-     uniform vec4 coatPattern[${slots.length}],coatTint[${slots.length}];
-     uniform vec2 coatFreq[${slots.length}];
-     uniform sampler2D coatTile,coatNoise;
+     uniform sampler2D coatNoise;
      uniform bool coatOn;
      uniform highp sampler2DArray coatStack;
      uniform float coatReady[${slots.length}];
      float coatDetail(vec2 uv, vec4 k,int slotId){
-       vec4 m=coatPattern[slotId];
-       vec2 freq=coatFreq[slotId];
+       vec4 m=coatRow(2,slotId);
+       vec2 freq=coatRow(4,slotId).xy;
        uv=mat2(m.x,m.y,-m.y,m.x)*uv*k.y+vec2(17.,41.)*m.z;
        if(m.w>0.)uv+=(texture2D(coatNoise,uv*.097).rg-.5)*m.w*2.;
        vec2 dx=dFdx(uv),dy=dFdy(uv);
@@ -150,7 +164,7 @@ export class CoatingShader {
        if(footprint>=.32)return 0.;
        vec2 g=${preview ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
-       if(k.x>11.5)f=textureGrad(coatTile,uv,dx,dy).r;
+       if(k.x>11.5)f=coatTile(uv,dx,dy);
        else if(k.x>10.5){
          float board=fract(floor(uv.y*4.)*.618);
          vec2 cut=.5-abs(fract(vec2(uv.x+board,uv.y*4.))-.5);
@@ -194,11 +208,11 @@ export class CoatingShader {
 function layerSource(near="") { return `
   vec4 finishLight=vec4(0.);
   if(coatOn){
-    vec4 k=coatK[coatSlot];
-    finishLight=coatL[coatSlot];
+    vec4 k=coatRow(0,coatSlot);
+    finishLight=coatRow(1,coatSlot);
     finishLight.yz*=coatWeight;
     float detail=(k.z>0.||k.w>0.)?coatDetail(coatUV,k,coatSlot)*coatWeight:0.;
-    ${near}vec4 tint=coatTint[coatSlot];
+    ${near}vec4 tint=coatRow(3,coatSlot);
     diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
     diffuseColor.rgb*=1.+detail*k.z;
     forgeHeight+=detail*k.w;
@@ -240,13 +254,13 @@ export function ownPattern(shader: T.WebGLProgramParametersWithUniforms) {
     if (code.split(from).length !== 2) throw Error("The material shader changed: " + from);
     code = code.replace(from, () => to);
   };
-  put("vec4 m=coatPattern[slotId];", "vec4 m=ownLook.w>.5?vec4(1.,0.,0.,0.):coatPattern[slotId];");
-  put("vec2 freq=coatFreq[slotId];", "vec2 freq=ownLook.w>.5?vec2(1.,0.):coatFreq[slotId];");
+  put("vec4 m=coatRow(2,slotId);", "vec4 m=ownLook.w>.5?vec4(1.,0.,0.,0.):coatRow(2,slotId);");
+  put("vec2 freq=coatRow(4,slotId).xy;", "vec2 freq=ownLook.w>.5?vec2(1.,0.):coatRow(4,slotId).xy;");
   put("if(footprint>=.32)return 0.;", "ownNear=1.-smoothstep(.045,.32,footprint);\n       if(footprint>=.32)return 0.;");
-  put("  if(coatOn){\n    vec4 k=coatK[coatSlot];\n    finishLight=coatL[coatSlot];", `  bool ownOne=ownLook.w>.5;
+  put("  if(coatOn){\n    vec4 k=coatRow(0,coatSlot);\n    finishLight=coatRow(1,coatSlot);", `  bool ownOne=ownLook.w>.5;
   if(coatOn||ownOne){
-    vec4 k=ownOne?vec4(floor(ownLook.w-.5),1.,1.,.0054):coatK[coatSlot];
-    finishLight=ownOne?vec4(.68,.12,0.,1.):coatL[coatSlot];
+    vec4 k=ownOne?vec4(floor(ownLook.w-.5),1.,1.,.0054):coatRow(0,coatSlot);
+    finishLight=ownOne?vec4(.68,.12,0.,1.):coatRow(1,coatSlot);
     if(ownOne)stackWeight=0.;`);
   put("diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);\n    diffuseColor.rgb*=1.+detail*k.z;", `if(ownOne){
       float mean=ownMeans[int(k.x+.5)];

@@ -4,10 +4,11 @@
 // DIST=<folder> another build, LIVE=<folder> an older build that has to open the same drawing, SHOTS=<folder> pictures. About two minutes. Sealed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { chromium } from "playwright-core";
 import { piecesOf, whole as paths } from "../sites/forge/src/voxel/long-path.ts";
 import { newRecipe, normalize as checked, recipeText } from "../sites/forge/src/voxel/recipe.ts";
-import { rail, sides, worldPoint } from "../sites/forge/src/voxel/sketch.ts";
+import { knots, rail, sides, worldPoint } from "../sites/forge/src/voxel/sketch.ts";
 import { footprint, studio } from "../sites/forge/src/voxel/studio.ts";
 import { openPart, pressTool } from "./forge-tools.mjs";
 import { original } from "../sites/forge/src/catalog.ts";
@@ -56,7 +57,9 @@ async function open(name, { dist = DIST, headset = false } = {}) {
   check("ready: " + name + (dist === DIST ? "" : " in the older Forge"), await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 60000)); await settled();
   const dock = page.getByLabel("Forge workspace"), panel = page.getByLabel("Forge inspector", { exact: true });
   const above = async (x, z, wide) => {
-    await ev(([x, z, wide]) => { const f = window.__forge.it(); if (!f.view.active) f.toggleView(true); f.view.fit(f.camera, false); f.view.zoom(x, f.blockout.soil(x * 1000, z * 1000) / 1000, z, f.view.model.scale.x * 640 / wide, [0, 4, 0]); }, [x, z, wide]);
+    // Opening the view from above takes a moment, and frames the whole map when it is done.
+    await ev(() => { const f = window.__forge.it(); if (!f.view.active) f.toggleView(true); }); await until(() => ev(() => { const f = window.__forge.it(); return f.view.active && !f.switching; }), 8000); await settled();
+    await ev(([x, z, wide]) => { const f = window.__forge.it(); f.view.fit(f.camera, false); f.view.zoom(x, f.blockout.soil(x * 1000, z * 1000) / 1000, z, f.view.model.scale.x * 640 / wide, [0, 4, 0]); }, [x, z, wide]);
     await page.waitForTimeout(500); await settled();
   };
   const spot = (x, z) => ev(([x, z]) => { const f = window.__forge.it(), V = f.camera.position.constructor, y = f.blockout.soil(Math.round(x * 1000), Math.round(z * 1000)) / 1000; f.group.updateMatrixWorld(true); const v = f.group.localToWorld(new V(x, y, z)).project(f.camera), c = document.querySelector("canvas").getBoundingClientRect(); return [c.left + (v.x + 1) / 2 * c.width, c.top + (1 - v.y) / 2 * c.height]; }, [x, z]);
@@ -102,7 +105,7 @@ try {
     for (const [name, line] of Object.entries(lines)) {
       const was = await d.blocks(), got = await d.draw(line, () => d.pic("1-drawing-" + n)), now = await d.blocks();
       const j = joints(now, was.length), last = now[piecesOf(now, was.length).at(-1)];
-      const end = worldPoint(last, last.sketch.points.at(-1)).map((v) => v / 1000);
+      const end = worldPoint(last, knots(last).at(-1)).map((v) => v / 1000);
       check("from above: " + name, now.length > was.length && j.pieces === now.length - was.length && Math.hypot(end[0] - line.at(-1)[0], end[1] - line.at(-1)[1]) < 1, { ...got, ...j, end });
       check("  no gap and no step at its joints", j.gap <= 1 && j.step === 0, j);
       check("  no picture over 50 ms while drawing", got.longest <= 50, got.longest);
@@ -123,7 +126,7 @@ try {
         await d.stand(x - 5, z + (k ? 0 : 0), -90, -14); await d.pic("4-joint-on-foot-" + name);
       }
       // On foot, at full size: a winding path over the ground in front of one.
-      await d.stand(-30, 50, -90, -9); await d.tool("Path"); await d.panel.getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
+      await d.stand(-30, 50, -90, -9); if (await d.ev(() => window.__forge.it().blockout.tool) !== "path") await d.tool("Path"); await d.panel.getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
       const was = (await d.blocks()).length, foot = Array.from({ length: 50 }, (_, i) => [-25 + i, 50 + 1.6 * Math.sin(i / 5)]), got = await d.draw(foot, () => d.pic("5-drawing-on-foot")), b = await d.blocks();
       check("on foot, at full size", b.length > was, { ...got, ...joints(b, was) }); await d.pic("6-drawn-on-foot");
       await d.run("forge-undo");
@@ -151,14 +154,14 @@ try {
     await d.ctx.close();
     if (kept) for (const dist of [DIST, ...(LIVE ? [LIVE] : [])]) {
       const o = await open("/kept.json", { dist });
-      check("opened again, every piece is the same" + (dist === DIST ? "" : " in the older Forge"), JSON.stringify(await o.blocks()) === JSON.stringify(JSON.parse(worlds["/kept.json"]).studio.blocks));
+      check("opened again, every piece is the same" + (dist === DIST ? "" : " in the older Forge"), isDeepStrictEqual(await o.blocks(), JSON.parse(worlds["/kept.json"]).studio.blocks));
       await o.above(-20, 22, 60); await o.pic(dist === DIST ? "10-opened-again" : "11-in-the-older-forge"); await o.ctx.close();
     }
   }
   if (wants("lines")) {
     // Brick on the shared orange: no planning lines on the path, in the editor or on a walk. The plain gray wall and ground keep theirs.
     const wall = { ...footprint("wall", [-4, 4, 14], [8, 4, 14], 500, 3000, 200, "gray") };
-    const bricks = checked({ ...land, edits: [{ ...land.edits[0], pointsMm: [[60000, 4000, -30000], [100000, 4000, -30000]], profile: { ...land.edits[0].profile, height: 9000 } }], studio: { ...land.studio, surface: "gray", blocks: [wall], paint: { ...original, finishes: { orange: { pattern: "brick", mix: 70, color: 0x8a4b32, tint: 0x2f2a26, bump: 30 } } } } });
+    const bricks = checked({ ...land, edits: [{ ...land.edits[0], pointsMm: [[60000, 4000, -30000], [100000, 4000, -30000]], profile: { ...land.edits[0].profile, height: 9000 } }], studio: { ...land.studio, surface: "gray", blocks: [wall], paint: { ...original, finishes: { orange: { pattern: "brick", scale: 150, mix: 70, color: 0x8a4b32, tint: 0x2f2a26, bump: 30 } } } } });
     worlds["/bricks.json"] = recipeText(bricks);
     const d = await open("/bricks.json"), { page } = d;
     await d.above(20, 8, 90); await d.tool("Path"); await d.run("fg-path-width", "3"); await d.run("fg-coat-orange"); await d.panel.getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
@@ -200,8 +203,8 @@ try {
     await v.ev(() => { const l = window.__xr.controllers.left; l.position.set(.17, 1.24, -.43); l.quaternion.set(-.270598, -.653281, .270598, .653281); }); await v.page.waitForTimeout(1200);
     const say = () => v.ev(() => window.__nswpTest.console.describe()), press = async (l) => { const ok = await v.ev((l) => window.__nswpTest.console.pressLabelled(l), l); await v.page.waitForTimeout(600); await v.settled(); return ok; };
     for (let i = 0; i < 3 && !(await say()).open; i++) await press("Forge");
-    await v.pic("12-wrist"); console.log("     wrist:", JSON.stringify(await say()).slice(0, 900));
-    check("its page for the chosen thing's material opens", await press("Selected material") || await press("Material")); await v.pic("13-wrist-material");
+    await press("Build"); await v.pic("12-wrist"); { const said = JSON.stringify((await say()).lines); check("the wrist measures the whole path", /path · [235]\d\d/.test(said), said); } console.log("     wrist:", JSON.stringify(await say()).slice(0, 900));
+    check("its page for the chosen thing's material opens", await press("Selected material ›")); await v.pic("13-wrist-material");
     const shown = JSON.stringify(await say()); check("the wrist says how many the shared one changes", /Change all \d+ orange pieces/.test(shown), shown.slice(0, 900));
     check("Stone on the wrist", await press("Stone")); const now = await v.blocks(), mine = piecesOf(all, orange);
     check("it goes on this path only", mine.every((i) => now[i].cladding === "stone") && now.every((p, i) => mine.includes(i) || JSON.stringify(p) === JSON.stringify(all[i])), mine.length); await v.pic("14-wrist-stone");

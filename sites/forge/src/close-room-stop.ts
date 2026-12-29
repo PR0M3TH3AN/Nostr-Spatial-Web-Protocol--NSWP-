@@ -85,7 +85,8 @@ export class CloseRoom {
     close.uniforms.closeCheap.value = s.cheaper;
     if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
       this.lampsOf = rooms.place.mood;
-      closeLamps(close.uniforms.closeLamps.value, rooms.place.uniforms, this.b, this.lampsOf === eveningMood.name ? eveningMood : undefined);
+      closeLamps(rooms.place.beside, rooms.place.uniforms, this.b, this.lampsOf === eveningMood.name ? eveningMood : undefined);
+      rooms.place.send();
     }
     if (close.reach !== far) close.reach = far;
     if (s.damage !== "off" && !this.damage) this.make();
