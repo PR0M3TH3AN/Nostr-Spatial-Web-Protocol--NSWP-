@@ -38,11 +38,13 @@ const trialStore = trialFittings && process.argv.includes("--store");
 const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const paintedTrial = process.argv.includes("--painted-models");
 const tour = !preview && (process.argv.includes("--with-runner") || process.argv.includes("--quest-tour"));
-// A build to try the rifle in before its item is signed for good: `--rifle-to-try=https://<where it will stand>`. Never for the live Forge.
+// A build to try the rifle in before its item is signed for good: `--rifle-to-try=https://<a preview>/<folder>/`. It stands beside what that
+// address has already, in a folder of its own (rifle-to-try.mjs). Never for the live Forge.
 const rifleAt = process.argv.find((a) => a.startsWith("--rifle-to-try="))?.slice("--rifle-to-try=".length);
-if (rifleAt !== undefined && (!tour || new URL(rifleAt).origin !== rifleAt || new URL(rifleAt).protocol !== "https:" || rifleAt === "https://forge.bitblocks.network")) throw Error("--rifle-to-try needs --quest-tour and the https address of a preview, without a path");
+const rifleFolder = /^https:\/\/(?!forge\.bitblocks\.network\/)[a-z0-9.-]+\/([a-z0-9-]+)\/$/.exec(rifleAt ?? "")?.[1];
+if (rifleAt !== undefined && (!tour || !rifleFolder)) throw Error("--rifle-to-try needs --quest-tour, and https://<a preview>/<folder>/");
 const paintedModels = paintedTrial || tour;
-const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : rifleAt ? join(root, ".shots", "forge-rifle-to-try") : join(dir, "dist");
+const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : rifleAt ? join(root, ".shots", "forge-rifle-to-try", rifleFolder) : join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (paintedModels) {
@@ -464,6 +466,7 @@ if (doors) await devPage({ dir, root, out, common, list: doors });
 headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK), ...keepForGood(out, "walls", SHEETS), ...(doors ? keepForGood(out, "dev/chunks", CHUNK) : []));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
+if (rifleAt) headers.splice(0, headers.length, ...(await import("./rifle-to-try.mjs")).beside(out, rifleFolder, headers));
 for (const page of doors ? [html, join(out, "dev/index.html")] : [html]) writeFileSync(page, stampPage(readFileSync(page, "utf8"), KIT_VERSION, headers));
 stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);

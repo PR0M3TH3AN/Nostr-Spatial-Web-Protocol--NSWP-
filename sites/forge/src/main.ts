@@ -63,7 +63,14 @@ import { countPublicVisit } from "./usage.js";
 import { company } from "./company.js";
 
 const level = doorAt(location.pathname);
-const route = tourAt(location);
+/**
+ * The rifle on the guard quarters' desk, to pick up before its item is published: only in a build made with `--rifle-to-try=<address>`, and
+ * there only at that address, which is always that room. It carries the item signed by a key made for that build and thrown away.
+ * Every other build has null here.
+ */
+declare const __rifleToTry:{at:string,note:NostrEvent}|null;
+const toTry=typeof __rifleToTry!=="undefined" && __rifleToTry && location.origin+location.pathname===__rifleToTry.at ? __rifleToTry.note : null;
+const route = tourAt(toTry ? {pathname:"/",search:"?tour=guard"} : location);
 const stop = typeof route === "object" ? route : undefined;
 // Bundled, read-only rendering trial. Never take expanded bounds from guest data.
 const testMap=testMapAt(location);
@@ -74,12 +81,6 @@ const highlands = stress || palmBay || location.pathname==="/" && new URLSearchP
 const pump = location.pathname === "/" && new URLSearchParams(location.search).get("example") === "pump-dusk";
 declare const __chrExample:boolean;
 const chrVisit=typeof __chrExample!=="undefined" && __chrExample && location.pathname==="/" && new URLSearchParams(location.search).get("example")==="characters";
-/**
- * The rifle on the guard quarters' desk, to pick up before its item is published: only in a build made with `--rifle-to-try=<origin>`, and
- * there only at that address. It carries the item signed by a key made for that build and thrown away. Every other build has null here.
- */
-declare const __rifleToTry:NostrEvent|null;
-const toTry=typeof __rifleToTry!=="undefined" && __rifleToTry && stop?.id==="guard" && __rifleToTry.tags.some(t=>t[0]==="model" && new URL(t[1]).origin===location.origin) ? __rifleToTry : null;
 const visiting=!!level || highlands || pump || chrVisit || !!stop;
 declare const __paintedModels: boolean;
 // Only the opt-in trial can deep-link to the bundled example.

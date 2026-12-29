@@ -103,10 +103,12 @@ leaves that lie one behind the other. That was 5.4 of 7.5 ms in the woodland. Cl
 
 ## To hold it before its item is signed
 
-`node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --library --build-mode --rifle-to-try=https://<the preview's address>` builds into `.shots/forge-rifle-to-try`.
-The rifle lies on the guard quarters' desk (`/?tour=guard`), to pick up, fire, reload and light. The item is signed as it is built, by a key made
-for that build and forgotten, and lies in the build's own files with its model, script and sounds. The kit checks it as it checks one from a relay; it is
-only asked for in the page first (`sites/shared/item-notes.ts`). No relay is asked about it. At any other address than the one named, and
-in every other build, the rifle on the desk is only to look at. `trials/forge-rifle-to-try.mjs` tries it at a desk and in a simulated headset.
+`node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --library --build-mode --rifle-to-try=https://<a preview>/<folder>/` builds into
+`.shots/forge-rifle-to-try`: the folder, to lie beside what that preview has already, and a `vercel.json` with the rules for it (each starts with the folder's
+name; they go after the preview's own). `https://<a preview>/<folder>/` is the guard quarters, with the rifle on the desk to pick up, fire, reload and light. The slash at
+the end is needed. The item is signed as it is built, by a key made for that build and forgotten, and lies in the build's own files with its model, script and sounds. The
+kit checks it as it checks one from a relay; it is only asked for in the page first (`sites/shared/item-notes.ts`). No relay is asked about it. At any other
+address than the one named, and in every other build, the rifle on the desk is only to look at. `trials/forge-rifle-to-try.mjs` tries it at a desk and in a
+simulated headset.
 
 - A new build has a new key, so a rifle kept in a bag from an older one is gone. It can't be taken into other worlds: they don't know it.
