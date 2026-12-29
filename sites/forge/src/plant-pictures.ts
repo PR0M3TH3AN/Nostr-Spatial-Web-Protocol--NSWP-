@@ -1,6 +1,9 @@
 import {isLow} from "./flora.js";
 import type {Card} from "./plant-card.js";
 import type {Choice} from "./plant-shelf.js";
+import {lookOf,readyGrown} from "./old-plants.js";
+import {plantStart} from "./tree-start.js";
+import {roomDisplay} from "./studio-limits.js";
 import {isSlot,designHeight} from "./tree-design.js";
 declare const __plantShelf:string;
 
@@ -50,7 +53,9 @@ export function portraits(refresh:()=>void){
     const [key,p]=entry;
     queue.delete(key);
     window.clearTimeout(timer);
-    const old=!!p.kind&&!isSlot(p.kind);
+    // An old kind shows what stands in the world for it (old-plants.ts): the first of its designs, or the meadow's blades.
+    const look=p.kind&&!isSlot(p.kind)&&plantStart&&!roomDisplay?lookOf(p.kind,p.kind+JSON.stringify(p.form??{}),p.form,0):undefined;
+    const old=!!p.kind&&!isSlot(p.kind)&&!look?.plant,blades=old&&!!plantStart&&!roomDisplay&&(p.kind==="grass"||p.kind==="longgrass");
     if(classic!==old)stop();
     classic=old;busy=key;
     function finish(card?:Card){
@@ -80,7 +85,8 @@ export function portraits(refresh:()=>void){
       worker.onmessage=e=>finish(e.data.card);
       worker.onerror=()=>{stop();finish();};
       timer=window.setTimeout(()=>{stop();finish();},8000);
-      worker.postMessage({key,kind:p.kind??(p.family==="tree"?"treeA":"plantA"),form:p.form??(p.model===undefined?{}:{model:p.model,height:designHeight(p.model)}),preview:true,tile:128,above:32});
+      if(look?.plant)worker.postMessage({key,kind:look.kind,form:look.form,stand:look.plant.stand,preview:true,...(readyGrown(look.form)?{pack:plantStart!.packs[look.plant.name]}:{})});
+      else worker.postMessage({key,...(blades?{blades}:{}),kind:p.kind??(p.family==="tree"?"treeA":"plantA"),form:(blades?look?.form:undefined)??p.form??(p.model===undefined?{}:{model:p.model,height:designHeight(p.model)}),preview:true,tile:128,above:32});
     }catch{stop();finish();}
   }
   function draw(missing:Set<string>,g:CanvasRenderingContext2D,p:Choice,x:number,y:number,size:number,turn=0,front=false){

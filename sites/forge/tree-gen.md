@@ -86,3 +86,17 @@ npm run test:forge -- --maxWorkers=1 sites/forge/test/tree-*.test.ts
 ```
 
 Omit the commit to reproduce the current pin. Check the vendor manifest, third-party license, frozen catalog prefix, growth stages, adapter option ordering and geometry fingerprints from every category. Review newly added models before extending the format bound in `tree-slots.ts`. Repeat the browser trial above and compare close, middle, far and overhead views. A fingerprint change needs investigation before a new rule can ship.
+
+## The oldest kinds, drawn from the library
+
+`src/old-plants.ts` holds the table: for oak, pine, fern and sword fern two to four designs each. `Planting` puts them on an instance as it is placed (`dress`), so a recipe, its garden and its slots are never touched. Long grass is the meadow of `src/grass.ts`, taller. `lookOf` gives nothing for palms and other tropical plants, and for an oak in Classic, Low-poly or Painterly.
+
+- **Choice:** by the number a place gives its leaves' shade (`pickOf`), which comes of the place where the plant first stood. A neighbor changes nothing, and every device chooses the same.
+- **Lighter than a design a maker picks** (`Stand`): 4,700 triangles for a tree and 900 for a fern at most, twigs as pictures with many small leaves, pictures from 23 m on.
+- **Ready-made:** the build grows each design once (`stands` in `tree-start.mjs`) and writes `plant-<name>-<hash>.bin`, plus `plants-start-<hash>.bin` with all far pictures. The worker only stretches, leans and tints them. Roots, thin foliage and a season need the plant grown on the device, and until then its plain picture stands there.
+- **If a design can't come,** the old plant is drawn. A build without the packs, such as a unit test, draws the old ones, too.
+- **The furnished rooms of the tour keep their old trees outside** (`roomDisplay`).
+
+To change a design, edit the table and build. Compare two builds with `node trials/forge-plants.mjs <dist> <out> [desk|headset] [place …]`. `TIME=1` measures graphics time, old and new in one page, and `MOVE=1` counts long frames and missing plants on a walk.
+
+`node --import tsx sites/forge/levels.mjs` lists every level of ours against what the Forge can do. Run it at each release: a level that still has the oldest kinds has a species nobody chose.

@@ -588,8 +588,9 @@ export class Planting {
       // Let a crown straddling the camera plane keep its detail.
       const away=along < -2.5*tall*p.size;
       p.distance=(away?1000:0)+range*seen/(tall*p.size)*(p.detail===2?.86:1);
-      const near=p.distance<(p.kind==="oak"||p.plant?.stand.twigs?oakNear:treeNear);
-      const mid=custom && this.extended && p.distance<treeNear*(p.detail===1?2.45:2.15);
+      const near=p.distance<(p.kind==="oak"||p.plant?oakNear:treeNear);
+      // There are whole woods of the designs that stand in for the oldest kinds: they are pictures from sooner on.
+      const mid=custom && this.extended && p.distance<treeNear*(p.plant?(p.detail===1?1.5:1.3):p.detail===1?2.45:2.15);
       const close=!this.simple && (near || mid);
       p.near=near;
       // Keep the same radius and peripheral overlap. In a dense mixed

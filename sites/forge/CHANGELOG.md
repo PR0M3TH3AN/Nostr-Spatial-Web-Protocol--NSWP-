@@ -2,6 +2,11 @@
 
 ## Next
 
+- **The new trees, ferns and grass stand in every world.** Old oaks and pines, ferns, sword ferns, grass and long grass are drawn from the plant library now: four kinds of leafy tree, four conifers and four ferns, mixed by where each plant stands, and a meadow of real blades that bend in the wind.
+  - Your saved worlds don't change. Every plant keeps its place, height, width, lean and tint, and is still an oak or a pine to choose and shape. Everybody sees the same tree in the same spot.
+  - Palms, bananas and bamboo stay as they were, and so does an oak you made Classic, Low-poly or Painterly.
+  - Plants are there sooner when a world opens, because their shapes come ready-made with the Forge.
+  - Want the old ones back? **Low-poly trees · This device** shows them.
 - **In a headset, a stroke of your own that would bury you lifts you out through one short black picture,** and you stand on the new ground.
 - **Building together: Delete takes only what you chose.** When somebody else took out or changed a room before yours in the drawing, the next room was chosen in its place, and Delete removed that one. Now yours stays chosen, or nothing is. The same goes for a light, an effect and the copy on the timeline.
 - **The sculpting test and "Watch a house go up" say how the picture was drawn.** As the speed tests do: how wide and high for each eye, and how its edges were smoothed. So a result is compared only with others drawn the same way.
