@@ -2,9 +2,10 @@ import { room as channels, type RoomSession } from "nswp-sdk";
 import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/room-values.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { editBytes, applyEdit, compatible, COATED, newWords, plainWords, rebase, soloEffect, undoStroke, wordsIn, type Edit, type RecordOfEdit } from "./collaboration.js";
-import { READS, stateRoot, wideModels } from "./voxel/recipe.js";
-import type { Studio } from "./voxel/studio.js";
+import { editBytes, applyEdit, COATED, difference, newWords, plainWords, rebase, soloEffect, undoStroke, wordsIn, type Edit, type RecordOfEdit } from "./collaboration.js";
+import { onto, whys, whyWords, type Why } from "./coop-join.js";
+import { READS, stateRoot, wideModels, type Recipe } from "./voxel/recipe.js";
+import { studio, type Studio } from "./voxel/studio.js";
 
 const offer = "forge:host",
   request = "forge:join",
@@ -13,9 +14,10 @@ const hex = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{64}
 const epoch = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f]{24}$/.test(s);
 const count = (x: unknown): x is number => Number.isSafeInteger(x) && Number(x) >= 0;
 const nonce = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
-type Ask = { host: string; session: string; token: string; start: string; seen: number; reads?: number[] };
+type Ask = { host: string; session: string; token: string; start: string; seen: number; reads?: number[]; more?: number };
 type Proposal = { session: string; token: string; base: number; root: string; request: number; edit: Edit };
-type Seat = { key: string; token: string; from: number; ack: number; rejected: number };
+/** `why`: of the last one that was refused (`whys`). `told`: how far its edits have been sent, and when. */
+type Seat = { key: string; token: string; from: number; ack: number; rejected: number; why?: number; more?: boolean; told?: number; at?: number };
 type Board = { session: string; start: string; head: string; revision: number; seats: Seat[]; reads?: number[]; behind?: string[] };
 type Invitation = { session: string; host: string };
 export function editInvite(text: string, origin: string): Invitation | undefined {
@@ -40,7 +42,13 @@ type Live = {
   joined: boolean;
   sent: number;
   pending?: Proposal;
+  /** The world that `pending` was made in, and how often it came too late. */
+  made?: { from: Recipe; late: number };
+  /** The host's: the world as it was before each edit, for one that was made in it. */
+  worlds: Recipe[];
 };
+/** What was pressed while something else was on its way: it goes out next, in order. */
+type Waiting = { edit: Edit; from: Recipe; late: number } | { undo: true };
 const current = (s: Live) => s.offset + s.records.length;
 const validBoard = (b: Board) =>
   b &&
@@ -83,6 +91,9 @@ const touches = (e: Edit) => {
 /** What still waits when the page closes stays on this device, for the world as it was then. */
 const WAITS = "forge-coop-waits";
 const offerKey = (i: number) => "forge:op-" + i;
+class Refused extends Error { constructor(readonly why: Why) { super(whyWords[why]); } }
+/** A seat as its builder is told of it. */
+const toldOf = ({ key, token, from, ack, rejected, why }: Seat) => ({ key, token, from, ack, rejected, ...(why === undefined ? {} : { why }) });
 
 // Latest-value transport, no assumption of reliable or ordered delivery. The host keeps the
 // accepted log and repeats the first missing record for each participant until acknowledged.
@@ -94,8 +105,16 @@ export class Coop {
   private connecting = false;
   private asks = new Map<string, Ask>();
   private queue = new Map<string, Proposal>();
-  private inbox = new Map<string, RecordOfEdit>();
+  private inbox = new Map<number, RecordOfEdit>();
+  private out: Waiting[] = [];
+  /** What was to be said within a second of the last one of its name: at that second, as it is then. */
+  private owed = new Map<string, { name: string; to: string; make: () => object | undefined }>();
+  private later?: ReturnType<typeof setTimeout>;
+  private retry?: ReturnType<typeof setTimeout>;
+  private pale?: ReturnType<typeof setTimeout>;
   private working = false;
+  /** What goes in just now is one's own. */
+  private ownGoesIn = false;
   private pulse = 0;
   /** What each builder's page reads, by key. */
   private reads = new Map<string, number[]>();
@@ -133,15 +152,18 @@ export class Coop {
         this.send();
       }
       if (s.pending && seat.rejected === s.pending.request) {
-        const { edit } = s.pending;
-        s.pending = undefined;
+        const { edit, base } = s.pending, made = s.made!, why = whys[seat.why ?? -1];
+        s.pending = s.made = undefined;
         const late = this.tooNew(this.said(edit));
         if (late) this.keep(edit, late);
-        else this.show("Edit refused or overlapped another edit. Try again.");
+        // A host from before this one takes nothing that was made a moment too early: again, once that is in.
+        else if (!why && base < b.revision && made.late < 5) this.out.unshift({ edit, from: made.from, late: made.late + 1 });
+        else this.show(why ? whyWords[why] : "Edit refused or overlapped another edit. Try again.");
       }
       if (current(s) === b.revision && b.head !== f.root && !this.working)
         return this.stop("Revision mismatch. Reopen the host’s save.");
       void this.drain();
+      this.flush();
     });
     hear(request, (who, value) => {
       const s = this.live,
@@ -157,6 +179,7 @@ export class Coop {
       if (p && p.token !== a.token) this.drop(who);
       this.reads.set(who, reading(a.reads));
       if (p && p.token === a.token) {
+        p.more = a.more === 1;
         if (a.seen >= p.from && a.seen <= current(s) && a.seen > p.ack) {
           p.ack = a.seen;
           this.send();
@@ -191,21 +214,17 @@ export class Coop {
     for (let i = 0; i < 3; i++)
       hear(offerKey(i), (who, v) => {
         const s = this.live,
-          frame = v as { session: string; token: string; op: RecordOfEdit };
+          frame = v as { session: string; token: string; op: RecordOfEdit; more?: RecordOfEdit[] };
         if (
           !s ||
           who !== s.host ||
           !frame ||
           frame.session !== s.session ||
-          frame.token !== s.token ||
-          !count(frame.op?.seq) ||
-          frame.op.seq > 128 ||
-          !count(frame.op.request) ||
-          !hex(frame.op?.by) ||
-          !hex(frame.op?.root)
+          frame.token !== s.token
         )
           return;
-        this.inbox.set(who, frame.op);
+        for (const op of [frame.op, ...(Array.isArray(frame.more) ? frame.more.slice(0, 128) : [])])
+          if (count(op?.seq) && op.seq <= 128 && op.seq > current(s) && count(op.request) && hex(op.by) && hex(op.root)) this.inbox.set(op.seq, op);
         void this.drain();
       });
     const section = "forge";
@@ -263,7 +282,7 @@ export class Coop {
       },
     );
     for (let i = 0; i < 3; i++) {
-      const waiting = () => this.waiting()[i],
+      const waiting = () => this.asking()[i],
         peer = () => this.live?.seats[i];
       addTeam(
         {
@@ -288,7 +307,7 @@ export class Coop {
     setInterval(() => this.tick(), 1500);
     addEventListener("pagehide", () => { this.remember(); this.stop("Co-op ended.", false); });
     // A phone may close a page in the background without another word.
-    globalThis.document?.addEventListener?.("visibilitychange", () => { if (document.hidden) this.remember(); else if (this.kept.length) this.forget(); });
+    globalThis.document?.addEventListener?.("visibilitychange", () => { if (document.hidden) this.remember(); else if (this.kept.length || this.waiting.length) this.forget(); });
 
   }
   get active() {
@@ -307,11 +326,17 @@ export class Coop {
           ? "Awaiting host"
           : (this.hosting ? "Hosting · " + (1 + s.seats.length) + " editors" : "Co-op") + " · Revision " + current(s);
   }
+  /** Something is still on its way, one's own or theirs. Building goes on meanwhile. */
   get blocked() {
     const s = this.live;
-    return (
-      !!s && (!s.joined || !!s.pending || this.working || (!this.hosting && this.board?.revision !== current(s)))
-    );
+    return !!s && (!s.joined || !!s.pending || this.working || !!this.out.length);
+  }
+  /** They aren't in yet: nothing can be built here with the others. */
+  get outside() { return !!this.live && !this.live.joined; }
+  /** What one has built and the others don't have yet, with the world each was made in. */
+  get waiting(): { edit: Edit; from: Recipe }[] {
+    const s = this.live;
+    return [...(s?.pending && s.made ? [{ edit: s.pending.edit, from: s.made.from }] : []), ...this.out.flatMap((o) => ("edit" in o ? [o] : []))];
   }
   get removable() {
     const s = this.live;
@@ -326,7 +351,7 @@ export class Coop {
           key.slice(0, 6)
       : "";
   }
-  private waiting() {
+  private asking() {
     return [...this.asks.keys()].filter((k) => this.member(k)).slice(0, 3);
   }
   private member(key: string) {
@@ -343,6 +368,10 @@ export class Coop {
   settled(): Promise<void> { return this.blocked ? new Promise((done) => { this.after.push(done); }) : Promise.resolve(); }
   private refresh() {
     if (!this.blocked) for (const done of this.after.splice(0)) done();
+    clearTimeout(this.pale);
+    // On the host's page it is in at once, as a rule.
+    if (this.hosting && this.waiting.length) this.pale = setTimeout(() => this.f.showWaiting?.(this.waiting), 60);
+    else this.f.showWaiting?.(this.waiting);
     this.f.note();
     this.kit.controls.add();
   }
@@ -397,6 +426,7 @@ export class Coop {
       last: Date.now(),
       joined: !invite,
       sent: 0,
+      worlds: [],
     };
     this.f.setMode("off");
     this.show(invite ? "Waiting for host approval." : "Copy an invite and approve each builder here.");
@@ -417,7 +447,7 @@ export class Coop {
     if (format > 46 && !reads.includes(format) || wide && !reads.includes(35) || said)
       return this.show(this.name(who) + " needs to reload first.");
     this.asks.delete(who);
-    s.seats.push({ key: who, token: a.token, from, ack: from, rejected: 0 });
+    s.seats.push({ key: who, token: a.token, from, ack: from, rejected: 0, more: a.more === 1 });
     this.send();
     this.show("Approved " + this.name(who));
   }
@@ -436,6 +466,13 @@ export class Coop {
   private stop(message: string, land = true) {
     const s = this.live;
     if (!s) return;
+    // What the others never got goes into one's own copy.
+    this.kept.push(...this.ownWaiting());
+    this.out.length = 0;
+    this.owed.clear();
+    clearTimeout(this.later);
+    clearTimeout(this.retry);
+    this.later = this.retry = undefined;
     this.live = undefined;
     this.board = undefined;
     this.sent.clear();
@@ -453,10 +490,12 @@ export class Coop {
     // Not for what goes in itself: a page closed at that moment would put it in a second time.
     if (from === this.left && !this.landing) this.left = to;
   }
+  private ownWaiting() { return this.waiting.filter((w) => !("remove" in w.edit)).map(({ edit, from }) => ({ edit, was: from.studio })); }
   private remember() {
-    if (!this.kept.length) return;
+    const all = [...this.kept, ...this.ownWaiting()];
+    if (!all.length) return;
     // As they would go in now: the world this is for is told by its root.
-    const now = this.f.recipe().studio, edits = this.kept.map((k) => rebase(k.edit, k.was, now)).filter((e) => e);
+    const now = this.f.recipe().studio, edits = all.map((k) => rebase(k.edit, k.was, now)).filter((e) => e);
     try { localStorage.setItem(WAITS, JSON.stringify({ root: this.f.root === this.left && this.f.asideRoot || (this.live ? this.f.root : this.left), edits })); } catch { /* Nothing more can be done as a page closes. */ }
   }
   private forget() { try { localStorage.removeItem(WAITS); } catch { /* There is nothing to forget. */ } }
@@ -513,11 +552,17 @@ export class Coop {
   }
   /** Undo, while something of theirs still waits. */
   takeBack() {
-    if (!this.kept.pop()) return false;
+    const last = this.out.at(-1);
+    if (this.live?.joined && this.blocked && (!last || "undo" in last)) {
+      // It is with the others already: it goes once it is in.
+      this.out.push({ undo: true });
+      return true;
+    }
+    if (!this.out.pop() && !this.kept.pop()) return false;
     this.show("Taken back.");
     return true;
   }
-  get waits() { return this.kept.length > 0; }
+  get waits() { return this.kept.length + this.out.length > 0 || !!this.live?.pending; }
   /** What waits goes in once every page here reads it. */
   private release() {
     const next = this.kept[0];
@@ -555,32 +600,69 @@ export class Coop {
     if (!s) return;
     // Direct only, including acknowledgements. Pending and revoked peers
     // must never receive a board, another seat's token or an edit.
-    const say = (name:string, data:object, to:string) => {
-      const key = name + to, now = Date.now();
-      if (now - (this.sent.get(key) ?? 0) < VALUE_EVERY_MS) return;
-      const json=valueJson(data);
-      if (json && this.member(to)) {
-        this.sent.set(key, now);
-        s.room.tellValue(valueWord(++this.pulse,name,json),to);
-      }
-    };
     if (this.hosting) {
-      s.seats.forEach((seat, i) => {
-        say(offer, { session: s.session, start: s.start, head: this.f.root, revision: current(s), seats:[seat], reads: this.everyone(), behind: this.behind(SAYS) },seat.key);
-        const op = s.records[seat.ack];
-        if (op) say(offerKey(i), { session: s.session, token: seat.token, op },seat.key);
-      });
+      for (const seat of s.seats) {
+        this.say(offer, seat.key, () => ({ session: s.session, start: s.start, head: s.records.at(-1)?.root ?? s.start, revision: current(s), seats: [toldOf(seat)], reads: this.everyone(), behind: this.behind(SAYS) }));
+        this.tell(seat);
+      }
     } else {
-      say(request, {
+      this.say(request, s.host, () => ({
         host: s.host,
         session: s.session,
         token: s.token,
         start: s.entry,
         seen: current(s),
         reads: SAYS,
-      }, s.host);
-      if (s.pending) say(proposal, s.pending, s.host);
+        more: 1,
+      }));
+      if (s.pending) this.say(proposal, s.host, () => s.pending);
     }
+  }
+  /** One value of each name in a second is all the room lets through. A later one goes at that second, and never none. */
+  private say(name: string, to: string, make: () => object | undefined) {
+    const key = name + to, now = Date.now(), wait = (this.sent.get(key) ?? 0) + VALUE_EVERY_MS - now;
+    if (wait > 0) {
+      this.owed.set(key, { name, to, make });
+      this.plan();
+      return;
+    }
+    this.owed.delete(key);
+    const data = make(), json = data && valueJson(data);
+    if (json && this.member(to)) {
+      this.sent.set(key, now);
+      this.live!.room.tellValue(valueWord(++this.pulse, name, json), to);
+    }
+  }
+  private plan() {
+    clearTimeout(this.later);
+    this.later = undefined;
+    if (!this.owed.size) return;
+    const next = Math.min(...[...this.owed.keys()].map((key) => (this.sent.get(key) ?? 0) + VALUE_EVERY_MS));
+    this.later = setTimeout(() => {
+      const now = Date.now();
+      for (const [key, { name, to, make }] of [...this.owed]) if ((this.sent.get(key) ?? 0) + VALUE_EVERY_MS <= now) this.say(name, to, make);
+      this.plan();
+    }, Math.max(1, next - Date.now()));
+  }
+  /** The first edits this builder doesn't have yet, as many as go into one word, on whichever of the three names is free. */
+  private tell(seat: Seat) {
+    const s = this.live!, now = Date.now();
+    // On its way, and not long enough to be lost.
+    const under = () => (seat.told ?? 0) > seat.ack && ((seat.told ?? 0) >= current(s) || !seat.more) && Date.now() - (seat.at ?? 0) < VALUE_EVERY_MS;
+    if (!s.records[seat.ack] || under()) return;
+    const to = seat.key, names = [0, 1, 2].map(offerKey), due = (n: string) => (this.sent.get(n + to) ?? 0) + VALUE_EVERY_MS;
+    const name = names.reduce((a, b) => (due(b) < due(a) ? b : a));
+    // Owed on a name already: it takes along what came since.
+    if (due(name) > now && names.some((n) => this.owed.has(n + to))) return;
+    this.say(name, to, () => {
+      const op = s.records[seat.ack], more: RecordOfEdit[] = [];
+      if (!op || !s.seats.includes(seat) || under()) return;
+      const frame = { session: s.session, token: seat.token, op, ...(seat.more ? { more } : {}) };
+      if (seat.more) for (const next of s.records.slice(seat.ack + 1)) { more.push(next); if (!valueJson(frame)) { more.pop(); break; } }
+      seat.told = op.seq + more.length;
+      seat.at = Date.now();
+      return frame;
+    });
   }
   private tick() {
     const s = this.live;
@@ -594,35 +676,111 @@ export class Coop {
     this.send();
     this.release();
     void this.drain();
+    this.flush();
     if (this.after.length) this.refresh();
   }
-  propose(edit: Edit) {
+  /** Again in a moment: a hand is still drawing here, or something is just going in. */
+  private soon() {
+    this.retry ??= setTimeout(() => { this.retry = undefined; void this.drain(); this.flush(); }, 40);
+  }
+  /** `from`: the world it was made in. Whether it is on its way, or waits until it can go. */
+  propose(edit: Edit, from: Recipe = this.f.recipe()): boolean {
     const s = this.live;
-    if (!s || this.blocked) return this.show("Wait for the host to confirm the current edit.");
+    if (!s) return false;
+    if (!s.joined) { this.show("The host hasn't let you in yet."); return false; }
+    this.wait(edit, from);
+    this.flush();
+    this.refresh();
+    return true;
+  }
+  /** It counts from where one's earlier ones leave the world, though they aren't in yet: what is moved twice ends where it was put last. */
+  private wait(edit: Edit, from: Recipe) {
+    if ("patch" in edit && !edit.patch.length) return;
+    // The one that is just going in is part of what is on screen by then.
+    const pending = from !== this.f.recipe() && this.ownGoesIn ? this.live!.pending?.edit : undefined;
+    let left = from;
+    for (const w of this.waiting) if (w.edit !== pending) {
+      const e = onto(w.edit, w.from, left, true);
+      if (typeof e !== "string") try { left = applyEdit(left, e); } catch { /* Told when its turn comes. */ }
+    }
+    if (left !== from) {
+      const e = onto(edit, from, left, true);
+      // Taken away twice, or pressed twice for the same: once is enough.
+      if (e === "gone" || typeof e !== "string" && "patch" in e && !e.patch.length) return;
+      if (typeof e !== "string") { edit = e; from = left; }
+    }
+    this.out.push({ edit, from, late: 0 });
+  }
+  /** Sends what waits, several at once where they fit. */
+  private flush() {
+    const s = this.live;
+    if (!s || !this.out.length) return;
+    if (!s.joined || s.pending || this.working) return;
+    let sum: Edit | undefined, world = this.f.recipe(), late = 0;
+    const now = world, small = (e: Edit) => new TextEncoder().encode(JSON.stringify(e)).length <= editBytes;
+    while (this.out.length) {
+      const w = this.out[0]!;
+      if ("undo" in w) {
+        if (sum) break;
+        this.out.shift();
+        const remove = undoStroke(s.records, s.room.self.pubkey);
+        if (remove === undefined) { this.show("Co-op undo needs an independent stroke of yours."); continue; }
+        sum = { remove };
+        break;
+      }
+      if (sum && !("patch" in w.edit)) break;
+      const edit = onto(w.edit, w.from, world);
+      if (typeof edit === "string") {
+        // Too large together with the ones before it: alone.
+        if (sum) break;
+        this.out.shift();
+        this.show(whyWords[edit]);
+        continue;
+      }
+      if ("patch" in edit && !edit.patch.length) { this.out.shift(); continue; }
+      if (!sum) {
+        this.out.shift();
+        sum = edit;
+        late = w.late;
+        if (!("patch" in edit) || !small(edit) || this.tooNew(this.said(edit))) break;
+      } else {
+        try {
+          const all = difference(now.studio ?? studio(), applyEdit(world, edit).studio ?? studio());
+          if (!small(all) || this.tooNew(this.said(all))) break;
+          this.out.shift();
+          sum = all;
+        } catch { break; }
+      }
+      try { world = applyEdit(now, sum); } catch { break; }
+    }
+    if (sum) this.dispatch(sum, late);
+    this.refresh();
+  }
+  private dispatch(edit: Edit, late: number) {
+    const s = this.live!;
     if (current(s) >= 128) return this.show("Save and start another session after 128 edits.");
     const fits = (e: Edit) => new TextEncoder().encode(JSON.stringify(e)).length <= editBytes, words = this.said(edit);
     if (!fits(edit)) return this.show(tooLong(edit));
-    const late = this.tooNew(words);
-    if (late) return this.keep(edit, late);
+    const needs = this.tooNew(words);
+    if (needs) return this.keep(edit, needs);
     if (!fits(words)) return this.show(soloEffect);
-    edit = words;
     const req = Math.max(s.sent, current(s)) + 1;
-    const p = { session: s.session, token: s.token, base: current(s), root: this.f.root!, request: req, edit };
     s.sent = req;
-    s.pending = p;
+    s.pending = { session: s.session, token: s.token, base: current(s), root: this.f.root!, request: req, edit: words };
+    s.made = { from: this.f.recipe(), late };
     if (this.hosting) {
-      this.queue.set(s.host, p);
+      this.queue.set(s.host, s.pending);
       void this.drain();
     } else this.send();
-    this.refresh();
   }
   private async drain() {
     const s = this.live;
-    if (!s || this.working || !s.joined || !this.f.ready) return;
+    if (!s || this.working || !s.joined) return;
     const host = this.hosting;
     const first = this.queue.entries().next().value;
-    const received = this.inbox.get(s.host);
-    if (host ? !first : received?.seq !== current(s) + 1) return;
+    const received = this.inbox.get(current(s) + 1);
+    if (host ? !first : !received) return;
+    if (!this.f.ready) return this.soon();
     this.working = true;
     const who = host ? first![0] : received!.by;
     const p = host ? first![1] : undefined;
@@ -641,15 +799,21 @@ export class Coop {
         if (p!.base > current(s) || p!.root !== (p!.base ? s.records[p!.base - 1]?.root : s.start))
           throw Error("Stale revision.");
         if (s.records.length >= 128) throw Error("Save and start another session after 128 edits.");
-      } else this.inbox.clear();
-      const edit = p?.edit ?? received!.edit;
+      } else this.inbox.delete(received!.seq);
+      const was = this.f.recipe();
+      let edit = p?.edit ?? received!.edit;
       if ("remove" in edit && (host || !s.offset) && undoStroke(s.records, who) !== edit.remove)
         throw Error("Only your independent strokes can be undone.");
       if (JSON.stringify(edit).length > editBytes) throw Error("Edit too large.");
-      const result = applyEdit(this.f.recipe(), edit);
+      // Made while somebody else's came in: the same change in the world as it is now.
+      if (p && p.base < current(s)) {
+        const now = onto(edit, s.worlds[p.base]!, was);
+        if (typeof now === "string") throw new Refused(now);
+        edit = now;
+      }
+      const result = applyEdit(was, edit);
       const late = p && this.tooNew(edit);
       if (late) throw Error(needReload(this.late(late)));
-      if (p && !compatible(edit, s.records.slice(p.base))) throw Error("Overlapping edits. Try again.");
       const root = await stateRoot(result);
       if (!host && received!.root !== root) throw Error("Different result.");
       if (!valid()) return;
@@ -660,27 +824,35 @@ export class Coop {
         root,
         edit: "stroke" in edit ? { stroke: result.edits.at(-1)! } : edit,
       };
+      // One that no line can carry would leave the others waiting for good.
+      if (host && !valueJson({ session: s.session, token: s.token, op: accepted })) throw Error("Edit too large.");
+      this.ownGoesIn = who === s.room.self.pubkey;
       if (!(await this.f.accept(result, valid, who === s.room.self.pubkey))) throw Error("Could not apply this edit.");
       if (!valid()) return;
       s.records.push(accepted);
+      if (host) s.worlds.push(was);
       if (who === s.room.self.pubkey && s.pending?.request === accepted.request) {
-        s.pending = undefined;
+        s.pending = s.made = undefined;
       }
       this.status = "Revision " + current(s) + " · " + (who === s.room.self.pubkey ? "You" : this.name(who));
     } catch (e) {
       if (!valid()) return;
       if (!host) return this.stop("Update rejected. Reopen the host’s save.");
-      if (seat) seat.rejected = p!.request;
-      else {
-        s.pending = undefined;
-        this.show((e as Error).message);
+      const why = e instanceof Refused ? e.why : undefined;
+      if (seat) {
+        seat.rejected = p!.request;
+        seat.why = whys.indexOf(why ?? "other");
+      } else {
+        s.pending = s.made = undefined;
+        this.show(why ? whyWords[why] : (e as Error).message);
       }
     } finally {
       this.working = false;
       if (this.live === s) {
         this.send();
+        this.flush();
         this.refresh();
-        if (host && this.queue.size) void this.drain();
+        void this.drain();
       }
     }
   }

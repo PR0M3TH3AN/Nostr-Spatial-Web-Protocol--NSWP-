@@ -1,3 +1,4 @@
+import { Shadows } from "./coop-shadow.js";
 import { desktop } from "./panel-layout.js";
 import { fingersTurn, ScrollKind, spreads } from "./touchpad.js";
 import { ViewSteer, type Steer } from "./view-steer.js";
@@ -335,8 +336,8 @@ export class Forge {
       !!this.team?.active||!!this.stream||this.view.landing||(!this.inXR&&!!this.kit.editorCovered?.()));
     if(!this.handles.source&&!this.bench?.active&&(this.playing||!b.tool||
       (b.tool==="land"&&!b.rockMode&&b.layer!=="road")))return;
-    this.handles.sync(this,this.playing||this.switching||!this.built||!!this.opening||!!this.pending||
-      !!this.team?.blocked||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
+    this.handles.sync(this,this.playing||this.switching&&!this.goesIn||!this.built||!!this.opening||!!this.pending||
+      !!this.team?.outside||!!this.stream||!!this.placing||this.view.landing||this.pen.enabled||this.elevation.open||
       (!this.inXR&&!!this.kit.editorCovered?.()));
   }
   library?: import("./library-panel.js").Library;
@@ -618,7 +619,7 @@ export class Forge {
   treePen?: import("./tree-sketch-tools.js").TreePen;
   private building: number | "mouse" | null = null;
   private get hand() {
-    return this.elevation.hand ?? this.pen.hand ?? this.building ?? this.stroke?.hand;
+    return this.elevation.hand ?? this.pen.hand ?? this.building ?? this.stroke?.hand ?? this.early?.hand;
   }
   /** Something somebody built is kept on this device: the drawing in front of them, or a world on their shelf. */
   get keptHere(): boolean {
@@ -780,6 +781,37 @@ export class Forge {
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() { return !this.pending && this.still; }
+  /** In co-op an edit is just going in, one's own or somebody else's. */
+  private get goesIn() { return !!this.team?.active && !!this.accepting; }
+  /** That world. Its things are on screen a moment before it is the open one, while the device writes it down. */
+  private going?: Recipe;
+  /** The world whose things are on screen: what a press now is meant for. */
+  get onScreen(): Recipe { const g=this.going; return g?.studio && g.studio===this.blockout.state ? g : this.recipe(); }
+  /** A press or a line that began just then. It is done as soon as that is in, at the place it was meant for. */
+  private early?: {hand:number|"mouse";path:{at:THREE.Vector3;ray:THREE.Ray}[];ended?:boolean};
+  private keepPress(at:THREE.Vector3) {
+    const {path}=this.early!;
+    if(path.length<240)path.push({at:at.clone(),ray:this.pointed.clone()});
+  }
+  private doEarly() {
+    const h=this.early;
+    if(!h)return;
+    this.early=undefined;
+    const now=this.pointed.clone(),again=({ray}:{ray:THREE.Ray})=>this.hit(ray.origin.clone(),ray.direction.clone()),[first,...rest]=h.path,at=again(first!);
+    // Something else is there by now: nothing is done to that instead.
+    if(!at||at.distanceTo(first!.at)>.5)this.refuse("What you pointed at just changed. Press again.");
+    else if(this.begin(at,h.hand)){
+      for(const p of rest)this.extend(again(p)??p.at);
+      if(h.ended)void this.end();
+    }
+    this.pointed.copy(now);
+  }
+  private shadows?: import("./coop-shadow.js").Shadows;
+  /** What one built and the others don't have yet stands there pale. */
+  showWaiting(all: import("./coop-shadow.js").Waits[]) {
+    if(!all.length&&!this.shadows)return;
+    (this.shadows??=new Shadows(this.group)).show(all);
+  }
   private get still() {
     return !this.handles.dragging && this.elevation.hand === undefined && this.pen.hand === undefined && this.built && !this.opening && !this.stroke && this.building === null && !this.switching && !this.due?.counts;
   }
@@ -2207,7 +2239,7 @@ export class Forge {
   private takeEffect(at: THREE.Vector3 | null): boolean {
     const { fx, blockout: b } = this, ground = fx.current.kind === "Paint" && fx.selected < 0;
     if (b.tool === "effect" ? fx.testing || fx.anchor || ground : b.tool !== "select" || b.penFace.mode || b.fitOpening) return false;
-    if (!fx.choose || !this.ready || this.stream || this.team?.blocked || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
+    if (!fx.choose || !this.ready&&!this.goesIn || this.stream || this.team?.outside || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
     const o = this.group.worldToLocal(this.pointed.origin.clone()), d = this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
     const found = fx.pick(new THREE.Ray(o, d), at);
     // A picture on a model is part of it: a press there takes the model.
@@ -2221,10 +2253,10 @@ export class Forge {
     if(this.elevation.open)return this.elevation.begin(at,hand);
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
-    if (this.team?.blocked) return (this.refuse("Waiting for co-op to sync."), false);
+    if (this.team?.outside) return (this.refuse("The host hasn't let you in yet."), false);
     if(this.cast?.active){if(this.ready&&this.cast.begin(at))this.building=hand;return this.building===hand;}
     if(this.placing){
-      if(!this.ready)return false;
+      if(!this.ready&&!this.goesIn)return false;
       try{
         const {model,yaw,scale,loose}=this.placing;
         const state=this.blockout.state;
@@ -2246,6 +2278,12 @@ export class Forge {
         (this.blockout.tool === "land" || this.blockout.tool === "plant" || this.mode !== "off")) {
       this.refuse("Enable ground terrain in Settings to use this brush.");
       return false;
+    }
+    if(this.goesIn&&(this.blockout.tool||this.mode!=="off")){
+      if(this.early)return false;
+      this.early={hand,path:[]};
+      this.keepPress(at);
+      return true;
     }
     if (this.landforms?.rocks.active) {
       if(!this.ready || this.team?.active || this.stream || this.building!==null)return false;
@@ -2480,6 +2518,7 @@ export class Forge {
   }
 
   extend(at: THREE.Vector3): void {
+    if(this.early){if(!this.early.ended)this.keepPress(at);return;}
     if(this.elevation.hand!==undefined)return this.elevation.extend(at);
     if(this.pen.enabled) return this.pen.move(at);
     if(this.fx.stroke)return this.fx.paint(at);
@@ -2754,6 +2793,7 @@ export class Forge {
   }
 
   cancel(): void {
+    this.early=undefined;
     this.handles.cancel();
     this.covers?.cancel();
     this.cast?.cancel();
@@ -2778,6 +2818,7 @@ export class Forge {
   }
 
   async end(): Promise<void> {
+    if(this.early){this.early.ended=true;return;}
     if(this.elevation.hand!==undefined)return this.elevation.end();
     if(this.pen.enabled) return this.pen.end();
     if (this.building !== null) {
@@ -3173,9 +3214,10 @@ export class Forge {
     }
   }
 
-  async change(value: Studio, visit?:(redo:boolean)=>void) {
+  async change(value: Studio, visit?:(redo:boolean)=>void, from=this.onScreen) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
-    if (!this.ready) return this.refuse("Finish the current edit first.");
+    // In co-op it waits its turn (coop.ts), also while somebody else's is just going in.
+    if (!this.ready&&!this.team?.active) return this.refuse("Finish the current edit first.");
     if (tooNew(value) && !tooNew(this.blockout.state)) return this.refuse(comingNext);
     validateClearance(value, this.blockout.state);
     let remains=false;
@@ -3193,12 +3235,10 @@ export class Forge {
       }
       return;
     }
-    const {pick,state}=this.blockout,apart=this.blockout.building&&pick&&!pick.light&&!!state.blocks[pick.index]&&separated(state,value,pick.index);
+    const {pick}=this.blockout,state=this.team?.active?from.studio??studio():this.blockout.state,apart=this.blockout.building&&pick&&!pick.light&&!!state.blocks[pick.index]&&separated(state,value,pick.index);
     if (this.team?.active){
-      const free=!this.team.blocked;
-      this.team.propose(difference(state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)));
-      // On its way, if it went. In co-op Undo may not reach it.
-      if(apart&&free&&this.team.blocked)this.kit.controls.say("The openings no longer line up.");
+      // On its way, or in line. In co-op Undo may not reach it.
+      if(this.team.propose(difference(state,layout(value,this.blockout.halfExtent,this.blockout.maxHeightM>24)),from)&&apart)this.kit.controls.say("The openings no longer line up.");
       return;
     }
     const before = this.recipe().studio;
@@ -3515,6 +3555,7 @@ export class Forge {
     if (this.stream || this.due || !this.ready || !this.view.active || !valid()) return false;
     this.switching = true;
     this.accepting = own ? "own" : "theirs";
+    this.going = r;
     try {
       const old = this.recipe().edits;
       const dirty = new Set<string>();
@@ -3530,8 +3571,9 @@ export class Forge {
       this.requested = this.historyLength = r.edits.length;
       return true;
     } finally {
-      this.accepting = undefined;
+      this.accepting = this.going = undefined;
       this.switching = false;
+      this.doEarly();
       this.note();
     }
   }
@@ -3927,8 +3969,9 @@ export class Forge {
     if(this.pen.enabled && !built) return this.pen.undo();
     if (this.team?.active) {
       if (this.team.takeBack()) return;
-      if (!this.ready || !this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
-      return this.team.propose({ remove: this.team.removable });
+      if (!this.team.removable) return this.refuse("Co-op undo needs an independent stroke of yours.",{tool:"history",operation:"undo"});
+      this.team.propose({ remove: this.team.removable });
+      return;
     }
     const edit = this.changes[this.cursor - 1];
     if (edit && this.requested === edit.at) {
