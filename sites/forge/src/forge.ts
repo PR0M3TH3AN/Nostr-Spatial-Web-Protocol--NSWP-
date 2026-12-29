@@ -2728,7 +2728,7 @@ export class Forge {
    * builder's own copy until they save.
    */
   async mendWater(to?:Recipe):Promise<boolean>{
-    await this.allIn();
+    if(this.due)await this.allIn();
     const source=this.recipe();
     if(this.due || !this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
       this.refuse("Finish the current edit first.");
@@ -2765,7 +2765,7 @@ export class Forge {
   get steps(){return this.cursor;}
   /** Another drawing takes this one's place, in the same world and as one step of Undo. False: it couldn't. */
   async exchange(next:Recipe):Promise<boolean>{
-    await this.allIn();
+    if(this.due)await this.allIn();
     const source=this.recipe();
     if(this.due || !this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
       this.refuse("Finish the current edit first.");
@@ -2803,7 +2803,7 @@ export class Forge {
   }
   /** Undo and Redo of such a step: the very strokes come back, and what could be redone after them. */
   private async exchangeBack(to:Recipe,later:Stroke[],theirs:Stroke[]=[]){
-    if(!await this.allIn())return false;
+    if(this.due&&(!await this.allIn()||!this.ready))return false;
     this.switching=true;
     try{const {line,others}=this.apart(to.edits,theirs);return await this.wholly(to,line.concat(later),others);}
     finally{this.switching=false;this.note();this.kit.controls.add();}
@@ -2812,13 +2812,13 @@ export class Forge {
   async resizeMap(side: MapSide, replay = false) {
     const reject = (why:string) => this.refuse(why,{tool:"world"});
     if (side === this.mapSide) return true;
+    if (this.due && !await this.allIn()) return reject("Step aside first. Somebody changed the ground here.");
     if (this.stream || this.hydrating || this.team?.active || this.team?.blocked)
       return reject("Save a full local copy and end co-op before resizing.");
     if (!this.ready || this.playing || this.busyDrawing || this.placing || this.bench?.active || this.pen.enabled)
       return reject("Finish the current tool and return to the editor before resizing.");
     if (!this.view.active && side < this.mapSide && Math.max(Math.abs(this.kit.head.x), Math.abs(this.kit.head.z)) >= side/2 - .5)
       return reject("Return to the map overview before shrinking past your position.");
-    if (!await this.allIn()) return reject("Step aside first. Somebody changed the ground here.");
     const before = this.mapSide;
     this.switching = true;
     try {
@@ -3150,7 +3150,8 @@ export class Forge {
   }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
   async accept(r: Recipe, valid: () => boolean) {
-    if (this.stream || !this.ready || !this.view.active || !valid() || !await this.allIn()) return false;
+    // `r` was worked out from what is on screen: never over something that isn't there yet.
+    if (this.stream || this.due || !this.ready || !this.view.active || !valid()) return false;
     this.switching = true;
     try {
       const old = this.recipe().edits;
@@ -3311,7 +3312,11 @@ export class Forge {
     // What was undone is made anew when it is redone: after all there is.
     let id=Math.max(0,...[got.edits,shown].map(all=>all.at(-1)?.id??0));
     const later=d.history.slice(n).map(s=>({...s,id:++id})),history=line.concat(later),was=new Map(d.history.map((s,i)=>[s,i<n?now[i]:later[i-n]]));
-    this.landforms?.regroup(was);
+    // What Undo takes back in one press stays one: a mountain is several strokes. One that lost a stroke is none any more.
+    const forms=this.landforms,at=(i:number,redo:boolean)=>forms?.stride(d.history,i,redo)??1;
+    const again=(from:number,size:number)=>{const now=d.history.slice(from,from+size).map(s=>was.get(s));if(size>1&&now.every(s=>!!s))forms!.group(now as Stroke[]);};
+    for(let i=n,size;i>0;i-=size){size=at(i,false);again(i-size,size);}
+    for(let i=n,size;i<d.history.length;i+=size){size=at(i,true);again(i,size);}
     const edits=woven(line,shown),same=edits.length===d.recipe.edits.length&&edits.every((s,i)=>s.id===d.recipe.edits[i]!.id),recipe={...d.recipe,edits};
     if(this.blockout.planted===d.recipe)this.blockout.planted=recipe;
     const stood=this.tops.get(d.recipe);
@@ -3443,8 +3448,10 @@ export class Forge {
       if(dark||due.steps||this.mayCome(false))void this.bring(dark);else this.lookDue();
     },250);
   }
+  /** Something others did is part of the world and isn't on screen yet. */
+  get holds(){return !!this.due;}
   /** Everything of the others' on screen, also where they stand. False: there is no room for them on it. */
-  private async allIn(){
+  async allIn(){
     if(this.due)await this.bring(true);
     return !this.due;
   }

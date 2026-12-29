@@ -310,6 +310,51 @@ it("a whole-world step while something waits: it comes first, and Undo of the st
   await same(); all();
 }, 30_000);
 
+it("another map size or a shared session while something waits: nothing of it is lost", async () => {
+  const { f, draws, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  // Worked out from what is on screen, without the hill: that can't take its place.
+  f.view.active = true;
+  const before = f.recipe();
+  expect(await f.accept(normalize({ ...before, edits: [...before.edits, { ...hill(-20, -10), id: 9 } as Stroke] }), () => true)).toBe(false);
+  await same();
+  expect(f.holds).toBe(true);
+  expect(await f.resizeMap(320)).toBe(true);
+  expect([f.holds, f.recipe().edits.length, shown(FEET) > flat + 1]).toEqual([false, 2, true]);
+  all();
+  await f.undo();
+  expect([f.recipe().boundsMm[3], f.recipe().edits.length, shown(FEET) > flat + 1]).toEqual([32000, 2, true]);
+  await same(); all();
+}, 60_000);
+
+it("a stroke of their own that buries them comes in the dark, too, and they stand on it", async () => {
+  const { f, draw, shown, kit, same } = await pair({ headset: true });
+  const flat = shown(FEET);
+  let dark = 0;
+  kit.editView = (go) => { dark++; go(); };
+  await draw(hill(-20, 20));
+  expect(dark).toBe(0);
+  await draw(hill(...FEET, 2000)); await draw(hill(...FEET, 2000));
+  expect([dark > 0, shown(FEET) > flat + 1.7]).toEqual([true, true]);
+  for (let i = 0; i < 60; i++) f.follow(new THREE.Vector3(FEET[0], 1.6, FEET[1]), 0.05);
+  expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
+  await same();
+}, 30_000);
+
+it("a page opened again while something waits has all of it", async () => {
+  const { f, draws, takes, counts, shown } = await pair({ headset: true });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(counts(FEET)).toBeGreaterThan(shown(FEET) + 1);
+  // What a new page reads: the last drawing's own words.
+  const root = device.getItem(f.prefix + "last")!, words = JSON.parse((await device.body(f.prefix + root))!) as Recipe;
+  expect([root, words.edits.length]).toEqual([f.root, 2]);
+  const again = f.footing(normalize(words), ...FEET, 20)!;
+  expect(again).toBeCloseTo(counts(FEET), 3);
+}, 30_000);
+
 it("it was taken back again before it landed: nothing is left that waits", async () => {
   const { f, draws, undoes, takes, same, shown, all } = await pair({ headset: true });
   const flat = shown(FEET);

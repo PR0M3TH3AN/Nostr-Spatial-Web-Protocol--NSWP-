@@ -865,7 +865,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // The tools are out, and nothing is built yet. It stands here and not in a message: that would still be up once the copy is open.
     if (f.stream?.editing && !f.stream.overlay.length) return { name: f.stream.index.info.name, line: author && makers.get(author) ? "Made by " + makers.get(author) : "A shared world", more: ON_SHARED, presses: ["full-copy"], warn: false };
     if (theirs) return theirs.maker ? standing({ ...theirs, account: signed(), built: true, kept: true }) : { name: theirs.name, line: "", more: "Yours once you change it.", presses: [], warn: false };
-    const built = !!f.stream || !!active || !untouched(f.recipe());
+    const built = !!f.stream || !!active || !untouched(f.world());
     // Those of this world that went to the account, up to the one that is open.
     const sent = active && signed() ? rows.filter((r) => r.world === active!.world && (r.event || isFiled(r))) : [];
     const open = (of: Entry[]) => of.find((r) => r.root === root) ?? (root === together ? of.find((r) => r.root === active!.root) : undefined);
@@ -1338,7 +1338,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       if (saidNow.has("guest " + world)) return false;
       heardHere ??= toldHere();
       if ((heardHere[world] ?? 0) >= 2) return false;
-      const r = f.recipe();
+      const r = f.world();
       if (r !== lookedAt) bare = untouched(lookedAt = r);
       return !bare || !!active || !!f.stream;
     },
@@ -2981,7 +2981,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function preserveDraft(owner: string | null, root: string | null, tour = false) {
     check(owner);
     if (!f.ready || root !== f.root) throw Error("Landscape changed. Open again when ready.");
-    if (!f.stream && (f.strokes || f.recipe().studio || (tour && !untouched(f.recipe()))) && root !== active?.root && root !== together && !rows.some((r) => r.root === root)) {
+    if (!f.stream && (f.world().edits.length || f.world().studio || (tour && !untouched(f.world()))) && root !== active?.root && root !== together && !rows.some((r) => r.root === root)) {
       const draft = snapshot();
       // A guest drawing must not be silently promoted to an account save.
       const lib = new Library(device, f.prefix === "forge:" ? null : owner);
@@ -3829,7 +3829,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       f.team?.active?"End co-op before changing worlds.":
       asksBack() && asksBack()!.world===active?.world?"Return to Your worlds to answer the question about this save.":"",
     unsaved:()=>f.stream ? !!f.stream.overlay.length :
-      !untouched(f.recipe()) && (f.saveState().kept==="none" || (noRoom.has(f.root??"") && f.saveState().kept!=="account")),
+      !untouched(f.world()) && (f.saveState().kept==="none" || (noRoom.has(f.root??"") && f.saveState().kept!=="account")),
     save:()=>f.saveNow(),
     create:recipe=>load(async()=>({recipe})),
   });
