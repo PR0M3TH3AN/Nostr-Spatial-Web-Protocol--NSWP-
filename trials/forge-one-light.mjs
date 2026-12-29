@@ -170,9 +170,10 @@ try {
     console.log(name, JSON.stringify(report[name]), l.errors.slice(0, 3));
     await l.ctx.close();
   }
-  if (what === "bunk") for (const [path, address] of [["finished", "/?tour=guard"], ["live", "/?example=pump-dusk"]]) {
+  if (what === "bunk") for (const [path, address] of [["finished", "/?tour=guard"], ["live", "/?example=pump-dusk"], ["cabin", "/?tour=cabin"]]) {
     // The same room as a world of somebody's own: the finished light belongs to the tour's address only.
-    const l = await openLevel(address, path === "live" ? { recipe: JSON.parse(readFileSync(join(site, "tour-guard.json"), "utf8")) } : {}), views = { bunk: from([4.7, 7.3], [4.2, 4.9], -4), wall: from([3.2, 6.6], [4.8, 4.9], -8) };
+    if (only.length && !only.includes(path)) continue;
+    const l = await openLevel(address, path === "live" ? { recipe: JSON.parse(readFileSync(join(site, "tour-guard.json"), "utf8")) } : {}), views = path === "cabin" ? { shelf: await l.ev(() => { const k = window.__nswpTest; return [...k.where().slice(0, 2), k.heading() - 25, 0]; }) } : { bunk: from([4.7, 7.3], [4.2, 4.9], -4), wall: from([3.2, 6.6], [4.8, 4.9], -8) };
     const ways = path === "finished" ? { "": {} } : { "room-field": { probes: false, bounce: true }, both: { probes: true, bounce: true }, probes: { probes: true, bounce: false }, neither: { probes: false, bounce: false }, "as-opened": { probes: true, bounce: false, shadows: false } };
     report[path] = { level: await l.ev(() => { const { studio, ...rest } = window.__one.level(); return rest; }) };
     for (const [view, at] of Object.entries(views)) {
