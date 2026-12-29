@@ -52,7 +52,7 @@ async function hosting(...builders: [string, number[] | undefined][]) {
 
 it("says which new formats this page reads", () => {
   // These tests read what the Library reads: 35 with models up to 4 m.
-  expect(READS).toEqual([35, 47, 48, 49, 50]);
+  expect(READS).toEqual([35, 47, 48, 49, 50, 52]);
 });
 
 it("says that everyone needs to reload before the first pond high up, and puts nothing into a world somebody can't read", async () => {
