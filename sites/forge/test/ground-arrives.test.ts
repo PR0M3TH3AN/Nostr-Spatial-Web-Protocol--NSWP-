@@ -355,6 +355,29 @@ it("a page opened again while something waits has all of it", async () => {
   expect(again).toBeCloseTo(counts(FEET), 3);
 }, 30_000);
 
+it("a mountain of several strokes is still taken back and put back in one press after others' work came", async () => {
+  const { f, draws, draw, takes, same } = await pair();
+  const { Landforms } = await import("../src/voxel/mountain-tool.js");
+  f.landforms = new Landforms(f, () => {});
+  for (const x of [-20, -14, -8]) await draw(hill(x, 20));
+  f.landforms.group(f.recipe().edits.slice(-3) as Stroke[]);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(f.recipe().edits.length).toBe(5);
+  await f.undo();
+  expect(f.recipe().edits.length).toBe(2);
+  await same();
+  // Also while it is undone.
+  draws(hill(0, 0));
+  expect(await takes()).toBeUndefined();
+  expect(f.recipe().edits.length).toBe(3);
+  await f.redo();
+  expect(f.recipe().edits.length).toBe(6);
+  await same();
+  await f.undo();
+  expect(f.recipe().edits.length).toBe(3);
+}, 30_000);
+
 it("it was taken back again before it landed: nothing is left that waits", async () => {
   const { f, draws, undoes, takes, same, shown, all } = await pair({ headset: true });
   const flat = shown(FEET);
