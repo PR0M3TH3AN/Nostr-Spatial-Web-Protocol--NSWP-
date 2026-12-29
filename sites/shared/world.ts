@@ -23,7 +23,7 @@ import { Captions, type JukeboxChannel, type Performer } from "nswp-sdk/music";
 import { keptJukeboxChannel, type JukeboxRoom } from "./jukebox-channel.js";
 import { VISITOR_DEFAULTS, hypot, pressOf, doorLit, floorFar, PRESS, type PressHit, type PressWay, itemsOffered, offeredCoordinate, itemAllowed, checkDestination, checkPreviewBytes, cleanItemsRule, encodeNaddr, isLocalHost, ITEM_RULES, WORLD_KIND, worldOffers, type Achievement, type Board, type ItemsRule, type ItemInput, type Meaning, type MenuState, type Offer, ENTRY_PLACES_ROOMS, entryPlaces, type EntryPointSpec, type ItemLists, generatedLook, type Look, type ReceiptIssuer, SELLING_OPEN, doorGlowOf } from "@nswp/core";
 import { halfViewOf, itemInReach, addBench, createAlloy, createEnvironment, createGlowWalls, type GlowWalls, type GlowWallsOptions, createHalo, createPortalGate, leadsToMainPlace, mainDoorSetting, mainDoorTries, centrepieceSetting, createSeats, createSolids, DOOR_GLOW_FADE_S, freePlace, frontOf, MeshBuilder, metalTone, placesOf, PORTAL_HEIGHT, PORTAL_WIDTH, routeTo, throughDoorway, SEAT_NEAR_M, SEAT_TAKEN_M, seatWords, type Alloy, type EnvironmentOptions, type Footprint, type PortalGate, type Seat, type SeatPlace } from "nswp-sdk/home";
-import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldPublish, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor, pauseForStars, starsHeld, warmedInPieces, type Selling, stepAlong } from "nswp-sdk/three";
+import { createEarlyGrabs, createPortalWalk, type Contact, type DoorSurface, warmPrograms, addTalk, type Talk, type TalkView, worldPublish, worldSaves, arriveImmersive, floorIsClear as floorClearOf, hereAs, addDoorControls, createControls, type Controls, type ControlsMoving, type MenuDoor, addGateControls, worldGate, type PaidGate, addBagControls, addItemControls, type ItemControls, createBag, createItems, createDoorRatings, worldPersonLines, addAchievementControls, addCameraControls, addPanelControls, addRoomControls, addScoreControls, createAchievements, createScores, type Achievements, signerNamed, worldPeople, worldSigner, type Scores, lookScale, createFps, takingMouse, type Fps, addSoundControls, addWavlakeControls, createSounds, type SoundTheme, addJump, createFloorMarks, createDragLook, createDocent, addLookEditor, howHeld, type DocentFigure, HELD_HOLD, type ViewHold, createStepPace, createStroll, currentForm, KEY_TURN, reachOf, RUN, TAP_REACH, addViewControls, capturePanorama, createConsole, createCrossing, type CrossingCard, createPanels, createPresence, viewCovers, createStay, createXrInput, createFrameGuard, WORLD_PART_STOPPED, createTouchPad, createCrouch, CROUCH_DROP, CROUCH_EASE_S, CROUCH_PACE, createDoorHall, followHall, type DoorHall, type HallPage, padMeanings, offerItemFor, createItemLayer, type LaidItem, type LayItemOptions, worldBagAdd, createSelling, type SellingSigner, createCancelled, createPaidShown, showsBought, onBoughtChange, type CancelledSource, type TouchPad, MEAN_REACH, type MeantThing, worldPlay, type WorldPlay, type Landed, type Play, type PanelContent, type PanelPlace, type Panels, type GrabOptions, type XrInput, decodePanorama, pictureAverage, ripplePortal, textSprite, DOOR_STAYED, fromDoorway, stepOutOfDoor, type Camera, type XrConsole, type LookBeside, checkHallDoor, pauseForStars, starsHeld, warmedInPieces, type Selling, stepAlong } from "nswp-sdk/three";
 import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
@@ -269,6 +269,15 @@ export interface WorldKit {
    * leaves a room whose things it offered).
    */
   offerItem(thing: THREE.Object3D, item: string): boolean;
+  /**
+   * Lay an item this world offers somewhere for visitors to pick up (sdk laid-item.ts): `place` is an object of your
+   * scene's, and the item stands on the middle of its base there, its front toward -z. It is drawn as itself; a press on
+   * it, or a hand that takes it in a headset, holds it as its tile in the Bag does; and its place is empty for a visitor
+   * who has it in hand, until they put it away. `item` is its coordinate, or its own name alone (`"rifle"`). Null, and
+   * nothing said, where this world's `itemsOffered` doesn't list it. `drawn` is told once its files have come and it is
+   * there: put away what stood in for it then. The page looks after it each frame; `remove()` takes it away for good.
+   */
+  layItem(place: THREE.Object3D, item: string, opts?: LayItemOptions): LaidItem | null;
   /**
    * A hall of doors this world stands (`createDoorHall`): the page follows it (`followHall`). Its doorways are walked
    * into, aimed at and listed in a menu section of their own (`section`, "Doors here" unless named), as this world's
@@ -1062,6 +1071,23 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let cameToSee = "";
   let pressOffered: (item: string) => Promise<void> = async () => {};
   const offerItem = offerItemFor(controls, { offered: () => itemsHere, press: (item) => pressOffered(item) });
+  const laidItems = createItemLayer({
+    items,
+    offered: () => itemsHere,
+    holding: () => presenceNow?.holding ?? "",
+    press: (item) => pressOffered(item),
+    offerItem,
+    grabbable: (object, options) => toHold.grabbable(object, options),
+    letGo: (object) => toHold.letGo(object),
+    hands: {
+      side: () => presenceNow?.heldSide ?? "right",
+      of: (slot) => {
+        const hand = input?.info().slots[slot]?.hand;
+        return hand === "left" || hand === "right" ? hand : null;
+      },
+      swap: () => presenceNow?.swapHands(),
+    },
+  });
   const worldsPlay: WorldPlay | null = itemsRule === "play" ? worldPlay(() => playNow, { items, listen: (fn) => void landedFns.add(fn), me: () => meNow() }) : null;
   // What no one walks through, and where one may sit (docs/plans/seats.md): one list each for this page, which its
   // walking asks (`canStand`, below).
@@ -1124,7 +1150,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   // Whether the world's one mesh is built: a bench asked for after it is drawn into a mesh of its own.
   let builderBuilt = false;
   /** The room's presence, once it is made (after the world builds): `kit.say` and `kit.heard` go to it. */
-  let presenceNow: { say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
+  let presenceNow: { readonly holding: string; readonly heldSide: "left" | "right"; swapHands(): void; say(name: string, value: unknown, options?: { roomOnly?: boolean }): boolean; heard(name: string, fn: (k: string, v: unknown) => void): () => void } | null = null;
   const heardLater: { name: string; fn: (k: string, v: unknown) => void; stop?: () => void; gone?: boolean }[] = [];
   let pendingLanding: (() => void) | undefined;
   /** Characters that talk (`kit.talk`), moved each frame; and the visitor's stories, in their saves, once asked for. */
@@ -1328,6 +1354,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       };
     },
     offerItem: (thing, item) => offerItem(thing, item),
+    layItem: (place, item, opts) => laidItems.lay(place, item, opts),
     say: (name, value, options) => presenceNow?.say(name, value, options) ?? false,
     heard: (name, fn) => {
       if (presenceNow) return presenceNow.heard(name, fn);
@@ -3500,6 +3527,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         }
       }
       presence.update(dt);
+      laidItems.update();
     });
     guard("the place", () => {
       environment.update(t);

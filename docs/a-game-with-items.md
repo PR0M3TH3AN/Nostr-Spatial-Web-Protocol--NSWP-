@@ -86,6 +86,18 @@ nowhere:
   room whose things it offered. Under a client that writes the bag (BitPortal's shell), the
   client does, as before ([NSWP-17](../protocol/17-items.md), "A world
   putting one thing it offers in the bag").
+- **Lay it there to be picked up,** in this repository's worlds:
+  `kit.layItem(place, item)`, where `place` is an object of your scene's (a
+  spot on a desk) and `item` is the coordinate, or its own name alone
+  (`"rifle"`). The kit draws the item there from its own checked files,
+  standing on the middle of its base with its front toward -z; turn `place`
+  to lay it on its side. A press on it, or a hand that takes it in a
+  headset, holds it, in the hand that took it. While a visitor has it in
+  hand their place is empty, and it lies there again once they put it away.
+  Each visitor picks up their own. Where `items_offered` doesn't list the
+  item it returns `null` and says nothing, so keep a stand-in and put it
+  away in `drawn`: `kit.layItem(place, "rifle", { drawn })`. The Forge's
+  guard quarters do this (`sites/forge/src/guard-dressing.ts`).
 
 The Arcade's Lantern Run (`sites/arcade/src/main.ts`) is a whole game made
 this way.

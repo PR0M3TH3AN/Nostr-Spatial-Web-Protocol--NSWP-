@@ -786,6 +786,8 @@ last, keeps everything else and signs (`bagAdd`; BitLogin's
   or on the thing in the world (`kit.offerItem`), holds it and adds it in
   the same press, where no client writes the bag. Under a client that does
   (BitPortal's shell), the client writes it as before.
+  `kit.layItem` lays an item a world offers somewhere in its scene, drawn
+  from its own files, to be picked up there with the same press or by hand.
 
 ### Guests
 

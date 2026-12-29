@@ -4,6 +4,15 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **The rifle, an item to pick up, fire and carry between worlds, not signed yet** (`scripts/rifle-model.mjs`, `rifle-sounds.mjs`, `sites/items/drafts.json`).
+  Our own design, held in two hands: thirty rounds, one shot for each press, a small bright tracer, and a reload of 2.2 seconds you can see. The magazine shows
+  what is left. Its rate, spread and rounds stand in one place (`SHOOTS`). No world offers it until its note is signed and `items_offered` names it.
+- **Lay an item in your world for visitors to pick up: `kit.layItem(place, item)`** (`packages/sdk/src/laid-item.ts`, docs/a-game-with-items.md). The kit
+  draws the item where your scene says; a press on it, or a hand that takes it in a headset, holds it, and its place is empty until it is put away. Only
+  what `items_offered` lists; for anything else it returns `null` and your scene stays as it was. Nothing to do for a world that doesn't use it.
+- **An item's model may have forty clips** (`packages/core/src/glb.ts`, `MODEL_CLIPS`; NSWP-17). It was eight, too few to show each round of a full magazine.
+  Hats still keep eight. An older kit plays the first eight, so put `fire`, `reload` and the poses that matter most first.
+
 ## 0.186.0
 
 - **The kit's plugin, cut for kit 0.186.0** (`plugins/bitportal-kit/`, version 0.186.0): changed since kit 0.185.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
