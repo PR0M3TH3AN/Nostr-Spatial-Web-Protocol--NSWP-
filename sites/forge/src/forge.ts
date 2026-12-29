@@ -240,6 +240,7 @@ function woven(line: Stroke[], others?: readonly Stroke[]): Stroke[] {
 }
 const renumbered = new WeakMap<Stroke, Stroke>();
 const alike = (a: readonly Stroke[], b: readonly Stroke[]) => a.length === b.length && a.every((s, i) => s === b[i]);
+const atFeet = (s: Stroke, { x, z }: { x: number; z: number }) => { const b = strokeBox(s); return b[0] <= x * 1000 + NEAR && b[3] >= x * 1000 - NEAR && b[2] <= z * 1000 + NEAR && b[5] >= z * 1000 - NEAR; };
 /** The same world with these strokes: they can widen it upwards, or need a newer form. */
 function grounded(r: Recipe, edits: Stroke[]): Recipe {
   const { format: _, ...rest } = r, boundsMm = landscapeBounds(r.boundsMm, edits, !!r.terrain.map), format = formatNeeded(r.studio, edits, r.terrain, boundsMm[3]);
@@ -252,7 +253,7 @@ function shared(a: readonly Stroke[], b: readonly Stroke[]) {
   return n;
 }
 /** Others' steps, how one of the person's own layouts from before is told with them in it, and what names the pieces in those. */
-export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[] };
+export type Theirs = { steps: RecordStep[]; name(layouts: readonly (Studio | undefined)[]): void; carry(s: Studio | undefined, steps: readonly RecordStep[]): Studio | undefined; /** These strokes as they are now: with another number, or gone. */ strokes(list: readonly Stroke[]): (Stroke | undefined)[]; /** Who made these. */ whose?(list: readonly Stroke[]): string };
 export type Arrival = { x: number; z: number; land(): boolean };
 const FLOOR_ONLY="Under ground, Smooth works on the floor for now, not on walls and ceilings.", NARROW="It is too narrow here for Smooth. Try the middle of the floor.",
   THIN="The ground over this cave is too thin for Smooth.", SMALLER="There is a cave below. The brush got smaller, so the cave stays as it is.";
@@ -530,7 +531,7 @@ export class Forge {
     if(this.changes.length>128)this.changes.shift();
     this.cursor=this.changes.length;
   }
-  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[] } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
+  private readonly changes: ({at:number;rocks:(redo:boolean)=>void} | {at:number;mend:true;before:Recipe;after:Recipe} | {at:number;from:number;whole:true;before:Recipe;after:Recipe;later?:Stroke[];others?:[Stroke[],Stroke[]]} | {at:number;elevation:true;before:ElevationState;after:ElevationState} | { at: number; before?: Studio; after: Studio; theirs?: RecordStep[] } | { at:number; resize:true; before:MapSide; after:MapSide })[] = [];
   private cursor = 0;
   readonly view = new Overview(this.group);
   private turning = false;
@@ -701,7 +702,8 @@ export class Forge {
   async load(recipe: Recipe, prefix: string, valid = () => true, stream?:BlossomTiles) {
     if (!this.ready) throw Error("Finish sculpting first.");
     if (this.team?.active) throw Error("End co-op before opening a different world.");
-    const r = checked(recipe);
+    // The open world once more: with what waits near their feet.
+    const r = checked(recipe === this.recipe() ? this.world() : recipe);
     this.covers?.clear();
     this.pen.leaving();
     this.guest?.leaving();
@@ -2512,6 +2514,38 @@ export class Forge {
     return this.finishStroke(st);
   }
 
+  /** Recomputes a stroke from its original pointer heights, once the ground under it is the one it goes into. */
+  private readAnew(st: NonNullable<Forge["stroke"]>) {
+    if(landscapeWriter.open){
+      if(!this.project(this.recipe(),st))throw Error("The touched surface changed. Try again.");
+    }else if(st.sourceY){
+      const r=this.recipe(),g=this.reader(r),{top}=g;
+      for(const [i,p] of st.s.pointsMm.entries()){
+        if(st.under){
+          p[1]=smoothTarget(floorOf(g,p[0],st.sourceY[i],p[2]),p[0],st.sourceY[i],p[2],st.s.radiusMm);
+          st.s.radiusMm=Math.min(st.s.radiusMm,room(g,p[0],p[1],p[2],st.s.radiusMm));
+          if(st.s.radiusMm<=0)throw Error("It is too narrow here for Smooth.");
+          continue;
+        }
+        p[1]=i && st.s.profile?.curve==="level" ? st.s.pointsMm[0][1] :
+          Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],smoothTarget(top,p[0],st.sourceY[i],p[2],st.s.radiusMm)));
+        if(st.s.op!=="smooth")continue;
+        // The cave below may have been too coarse to see while it was drawn.
+        const near=this.caveBelow(g,p[0],p[1],p[2],st.s.radiusMm,st.s.profile ? reachDown(st.s.radiusMm) : st.s.radiusMm+500);
+        if(near===undefined)continue;
+        delete st.s.profile;
+        st.s.radiusMm=clearOf(near,st.s.radiusMm);
+        if(st.s.radiusMm<=0)throw Error(THIN);
+      }
+    }
+  }
+  /** Whether a stroke meets ground that others changed and that isn't on screen yet. */
+  private meetsDue(s: Stroke): boolean {
+    const due=this.due;
+    if(!due)return false;
+    const r=this.recipe(),shown=new Set(this.displayed.others),to=new Set(due.others),wide=STROKE_MARGIN_MM+(physical(s.pattern)?2*s.radiusMm:0),b=liftedBox(r,s);
+    return [...due.others.filter(o=>!shown.has(o)),...[...shown].filter(o=>!to.has(o))].some(o=>{const c=liftedBox(due.r,o);return c[0]<=b[3]+wide&&c[3]>=b[0]-wide&&c[2]<=b[5]+wide&&c[5]>=b[2]-wide;});
+  }
   private async finishStroke(st: NonNullable<Forge["stroke"]>,live?:import("./voxel/mountain-tool.js").Pass) {
     this.stroke = null;
     this.ending = st;
@@ -2538,34 +2572,20 @@ export class Forge {
         const stage=await stream.stage(focus,st.s);
         await this.swapRegion(focus,stage,()=>this.stream===stream);
         if(!stream.covers(st.s))throw Error("Incomplete ground.");
-        // A preview may have sampled a coarse proxy. Recompute from the original
-        // pointer heights once, after the whole neighbourhood is available.
-        if(landscapeWriter.open){
-          if(!this.project(this.recipe(),st))throw Error("The touched surface changed. Try again.");
-        }else if(st.sourceY){
-          const r=this.recipe(),g=this.reader(r),{top}=g;
-          for(const [i,p] of st.s.pointsMm.entries()){
-            if(st.under){
-              p[1]=smoothTarget(floorOf(g,p[0],st.sourceY[i],p[2]),p[0],st.sourceY[i],p[2],st.s.radiusMm);
-              st.s.radiusMm=Math.min(st.s.radiusMm,room(g,p[0],p[1],p[2],st.s.radiusMm));
-              if(st.s.radiusMm<=0)throw Error("It is too narrow here for Smooth.");
-              continue;
-            }
-            p[1]=i && st.s.profile?.curve==="level" ? st.s.pointsMm[0][1] :
-              Math.max(r.boundsMm[1],Math.min(r.boundsMm[4],smoothTarget(top,p[0],st.sourceY[i],p[2],st.s.radiusMm)));
-            if(st.s.op!=="smooth")continue;
-            // The cave below may have been too coarse to see while it was drawn.
-            const near=this.caveBelow(g,p[0],p[1],p[2],st.s.radiusMm,st.s.profile ? reachDown(st.s.radiusMm) : st.s.radiusMm+500);
-            if(near===undefined)continue;
-            delete st.s.profile;
-            st.s.radiusMm=clearOf(near,st.s.radiusMm);
-            if(st.s.radiusMm<=0)throw Error(THIN);
-          }
-        }
+        // A preview may have sampled a coarse proxy.
+        this.readAnew(st);
       }catch(e){
         this.refuse("Stroke unchanged. Could not verify the adjacent regions. "+String(e),{tool:"terrain",operation:"load",disposition:"failure"});
         return;
       }finally{this.switching=false;this.note();}
+    }
+    // Others changed the ground right here, and it waits: it comes first, and the stroke is worked out on it.
+    if(this.meetsDue(st.s)){
+      this.switching=true;
+      this.clearPreviews();
+      try{await this.allIn();this.readAnew(st);}
+      catch(e){this.refuse((e as Error).message);return;}
+      finally{this.switching=false;this.note();}
     }
     const r = this.editBase();
     if(physical(st.s.pattern) && !st.s.skin){
@@ -2658,7 +2678,8 @@ export class Forge {
   get mapSide() { return this.recipe().boundsMm[3] / 500 as MapSide; }
 
   async applyElevation(source:Recipe,target:ElevationState,replay=false):Promise<boolean>{
-    if(!this.ready || this.busyDrawing || this.playing || this.stream || this.team?.active || this.team?.blocked ||
+    if(this.due && source===this.recipe() && await this.allIn())source=this.recipe();
+    if(this.due || !this.ready || this.busyDrawing || this.playing || this.stream || this.team?.active || this.team?.blocked ||
        this.hydrating || source!==this.recipe() || source.district || !source.terrain.map){
       this.refuse("Open a local heightmap and finish the current edit first.");
       return false;
@@ -2674,7 +2695,7 @@ export class Forge {
       const r={...validated,edits:source.edits};
       const keys=this.mapSide===64?candidateChunks(r).map(keyOf):[];
       const valid=()=>this.recipe()===source && !this.team?.active && !this.team?.blocked && !this.stream;
-      if(!await this.replace(r,replay?this.displayed.history:r.edits,keys,"load",true,valid,true))return false;
+      if(!await this.replace(r,replay?this.displayed.history:this.line(),keys,"load",true,valid,true))return false;
       if(!replay){
         this.changes.splice(this.cursor);
         this.changes.push({at:this.strokes,elevation:true,
@@ -2700,8 +2721,9 @@ export class Forge {
    * builder's own copy until they save.
    */
   async mendWater(to?:Recipe):Promise<boolean>{
+    await this.allIn();
     const source=this.recipe();
-    if(!this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
+    if(this.due || !this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
       this.refuse("Finish the current edit first.");
       return false;
     }
@@ -2712,8 +2734,8 @@ export class Forge {
       // A replay puts back the exact stroke objects: the history drain detects branches by reference.
       const edits=to?.edits, valid=checked(next), r=edits ? {...valid,edits} : valid;
       const keys=this.mapSide===64?candidateChunks(r).map(keyOf):[];
-      const history=edits ? edits.concat(this.displayed.history.slice(source.edits.length)) : r.edits;
-      if(!await this.replace(r,history,keys,"load",true,()=>this.recipe()===source,true))return false;
+      const {line,others}=this.apart(r.edits),history=edits ? line.concat(this.displayed.history.slice(this.strokes)) : line;
+      if(!await this.replace(r,history,keys,"load",true,()=>this.recipe()===source,true,undefined,undefined,others))return false;
       if(!to){
         this.changes.splice(this.cursor);
         this.changes.push({at:this.strokes,mend:true,before:source,after:r});
@@ -2736,18 +2758,19 @@ export class Forge {
   get steps(){return this.cursor;}
   /** Another drawing takes this one's place, in the same world and as one step of Undo. False: it couldn't. */
   async exchange(next:Recipe):Promise<boolean>{
+    await this.allIn();
     const source=this.recipe();
-    if(!this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
+    if(this.due || !this.ready || this.busyDrawing || this.playing || this.placing || this.stream || this.hydrating || this.team?.active || this.team?.blocked || source.district){
       this.refuse("Finish the current edit first.");
       return false;
     }
     if(next.boundsMm.join()!==source.boundsMm.join()){this.refuse("The map had another size then. Open it from My Worlds.");return false;}
     this.switching=true;
     try{
-      const r=checked(next);
-      if(!await this.wholly(r,r.edits,()=>this.recipe()===source))return false;
+      const r=checked(next),{line,others}=this.apart(r.edits),was=this.displayed.others??[],from=this.strokes;
+      if(!await this.wholly(r,line,others,()=>this.recipe()===source))return false;
       this.changes.splice(this.cursor);
-      this.changes.push({at:r.edits.length,from:source.edits.length,whole:true,before:source,after:r});
+      this.changes.push({at:line.length,from,whole:true,before:source,after:r,others:[was,others]});
       if(this.changes.length>128)this.changes.shift();
       this.cursor=this.changes.length;
       return true;
@@ -2760,15 +2783,22 @@ export class Forge {
       this.kit.controls.add();
     }
   }
-  private async wholly(r:Recipe,history:Stroke[],valid=()=>true){
-    if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true))return false;
+  /** The strokes of a whole world: those Undo goes through, and those that others made here since. */
+  private apart(edits:Stroke[],theirs=this.displayed.others??[]):{line:Stroke[];others:Stroke[]}{
+    if(!theirs.length)return {line:edits,others:[]};
+    const has=new Map(theirs.map(s=>[s.id,canonical(s)])),is=(s:Stroke)=>has.get(s.id)===canonical(s);
+    return {line:edits.filter(s=>!is(s)),others:edits.filter(is)};
+  }
+  private async wholly(r:Recipe,history:Stroke[],others:Stroke[],valid=()=>true){
+    if(!await this.replace(r,history,this.mapSide===64?candidateChunks(r).map(keyOf):[],"load",true,valid,true,undefined,undefined,others))return false;
     this.requested=this.strokes;
     return true;
   }
   /** Undo and Redo of such a step: the very strokes come back, and what could be redone after them. */
-  private async exchangeBack(to:Recipe,later:Stroke[]){
+  private async exchangeBack(to:Recipe,later:Stroke[],theirs:Stroke[]=[]){
+    if(!await this.allIn())return false;
     this.switching=true;
-    try{return await this.wholly(to,to.edits.concat(later));}
+    try{const {line,others}=this.apart(to.edits,theirs);return await this.wholly(to,line.concat(later),others);}
     finally{this.switching=false;this.note();this.kit.controls.add();}
   }
 
@@ -2781,6 +2811,7 @@ export class Forge {
       return reject("Finish the current tool and return to the editor before resizing.");
     if (!this.view.active && side < this.mapSide && Math.max(Math.abs(this.kit.head.x), Math.abs(this.kit.head.z)) >= side/2 - .5)
       return reject("Return to the map overview before shrinking past your position.");
+    if (!await this.allIn()) return reject("Step aside first. Somebody changed the ground here.");
     const before = this.mapSide;
     this.switching = true;
     try {
@@ -2788,8 +2819,9 @@ export class Forge {
       // old boundary. Restore that exact boundary and keep future strokes.
       const r = replay ? checked({...this.recipe(), boundsMm: newRecipe(this.recipe().seed, side).boundsMm})
         : resizedMap(this.recipe(), side);
+      const { line, others } = this.apart(r.edits);
       const keys = side === 64 ? candidateChunks(r).map(keyOf) : [];
-      if (!await this.replace(r, replay ? this.displayed.history : r.edits, keys, "load", true, () => true, true)) return false;
+      if (!await this.replace(r, replay ? this.displayed.history : line, keys, "load", true, () => true, true, undefined, undefined, others)) return false;
       if (!replay) {
         this.changes.splice(this.cursor);
         this.changes.push({at:this.strokes, resize:true, before, after:side});
@@ -2924,7 +2956,12 @@ export class Forge {
       install:(r,a,answers,made,branch)=>this.installLanding(r,a,answers,made,branch),
       write:async(root,text)=>{
         const at=this.displayed,due=this.due;
-        if(due)return this.writeDue(due);
+        if(due){
+          // One built here while something waits near their feet.
+          const r=this.wholeOf(at.recipe,this.line()),all=recipeText(r);
+          if(all!==due.text)Object.assign(due,{r,text:all,root:await sha256Hex(all)});
+          return this.writeDue(due);
+        }
         // Somebody drew on it before it came to this: what they drew has it in it, and is the later one.
         const later=at.root!==root,passed=this.passed.get(at.recipe);
         if(passed){at.saved=await passed;return;}
@@ -3103,7 +3140,7 @@ export class Forge {
   }
   // One atomic swap after host approval and hash verification. Mesh only changed stroke bounds.
   async accept(r: Recipe, valid: () => boolean) {
-    if (this.stream || !this.ready || !this.view.active || !valid()) return false;
+    if (this.stream || !this.ready || !this.view.active || !valid() || !await this.allIn()) return false;
     this.switching = true;
     try {
       const old = this.recipe().edits;
@@ -3114,7 +3151,7 @@ export class Forge {
         const stroke = longer.find((s, i) => s.id !== shorter[i]?.id)!;
         for (const chunk of chunksTouched(r, stroke, !!this.tiles)) dirty.add(keyOf(chunk));
       }
-      if (!(await this.replace(r, r.edits, [...dirty], dirty.size ? "commit" : "layout", true, valid))) return false;
+      if (!(await this.replace(r, r.edits, [...dirty], dirty.size ? "commit" : "layout", true, valid, false, undefined, undefined, null))) return false;
       this.cursor = 0;
       this.changes.length = 0;
       this.requested = this.historyLength = r.edits.length;
@@ -3182,7 +3219,7 @@ export class Forge {
     theirs.name(own.filter(o=>!o.done).flatMap(({e})=>[e.before,e.after]));
     for(const {e} of own)e.theirs=[...e.theirs??[],...theirs.steps];
     // Whatever is written down from this moment on is all of it. The strokes are sorted once the layout stands.
-    this.due={others:[],r:got,root,text,since:performance.now()};
+    this.due={others:[],r:got,root,text,since:this.due?.since??performance.now()};
     this.taken=()=>{this.taken=undefined;this.sortStrokes(theirs,got,root,text);};
     return undefined;
   }
@@ -3194,7 +3231,8 @@ export class Forge {
       return takes();
     };
     try{
-      const said=await landing.land(next,false,stands);
+      // At their press also where they stand: then at once, in the dark (`darkens`).
+      const said=pressed&&!this.mayStand(next)?false:await landing.land(next,false,stands);
       if(said!==false)return said;
       // Light, sky, water and what is cut into the ground: at once, as when they change it themselves.
       const held=site.held(next);
@@ -3216,7 +3254,11 @@ export class Forge {
    * What counts as part of the world and isn't all on screen yet. `others`: the strokes of others as they will stand; those on
    * screen are `displayed.others`. `r`, `text`, `root`: the whole world with them, its words and their hash.
    */
-  private due?:{others:Stroke[];r:Recipe;root:string;text:string;since:number;looked?:{x:number;z:number;xr:boolean;r:Recipe}};
+  private due?:{others:Stroke[];r:Recipe;root:string;text:string;since:number;by?:string;told?:boolean;looked?:string;still?:{x:number;z:number;at:number}};
+  /** Whose ground waits near their feet, once it isn't just for a moment. Nobody named: "". */
+  get groundWaits():string|undefined{
+    return this.due&&this.inXR&&performance.now()-this.due.since>2000?this.due.by??"":undefined;
+  }
   /** The layout of an arrival is just going in: done as it stands. */
   private taken?:()=>void;
   private brings?:{pressed:boolean};
@@ -3249,7 +3291,7 @@ export class Forge {
     this.drainHistory=history;
     const all=alike(shown,others);
     this.displayed={...d,recipe:all?{...recipe,edits:got.edits}:recipe,history,others:shown,...(all?{root,text}:same?{}:{root:null,text:undefined})};
-    this.due=all?undefined:{others,r:grounded({...d.recipe,studio:got.studio},got.edits),root,text,since:performance.now()};
+    this.due=all?undefined:{others,r:got,root,text,since:this.due!.since,by:theirs.whose?.(others.filter(s=>!shown.includes(s)))};
   }
   /** Writes down all that counts, as the open drawing. */
   private async writeDue({r,root,text}:{r:Recipe;root:string;text:string}){
@@ -3280,13 +3322,14 @@ export class Forge {
     const {pressed}=this.brings!,due=this.due,d=this.displayed;
     this.brings=undefined;
     if(!due)return;
-    const next=this.mayCome(pressed),r=next&&grounded(d.recipe,woven(this.line(),next));
+    const unkept=this.unkept,next=this.mayCome(pressed),r=next&&grounded(d.recipe,woven(this.line(),next));
     if(!r)return;
     this.othersWork=true;
     try{
       if(!await this.replace(r,d.history,[],"redo",false,()=>this.due===due,false,shared(d.recipe.edits,r.edits),undefined,next))return;
     }finally{this.othersWork=false;}
     this.displayed.saved=d.saved;
+    this.unkept=unkept;
     if(alike(next,due.others)){Object.assign(this.displayed,{root:due.root,text:due.text});this.due=undefined;}
   }
   /** Others' strokes as they may stand on screen now. Nothing: no more than there are. */
@@ -3296,24 +3339,33 @@ export class Forge {
     const may=(others:Stroke[])=>!at||this.maySee(grounded(was,woven(line,others)),was,pressed);
     if(may(to))return to;
     const here=new Set(shown),there=new Set(to),cut=shown.filter(s=>!there.has(s)),all=[...cut,...to.filter(s=>!here.has(s))].sort((a,b)=>a.id-b.id);
-    const x=at!.x*1000,z=at!.z*1000,near=(s:Stroke)=>{const b=strokeBox(s);return b[0]<=x+NEAR&&b[3]>=x-NEAR&&b[2]<=z+NEAR&&b[5]>=z-NEAR;};
-    const go=new Set(all.filter(s=>!near(s))),as=()=>[...shown.filter(s=>there.has(s)||!go.has(s)),...to.filter(s=>go.has(s))].sort((a,b)=>a.id-b.id);
+    const go=new Set(all.filter(s=>!atFeet(s,at!))),as=()=>[...shown.filter(s=>there.has(s)||!go.has(s)),...to.filter(s=>go.has(s))].sort((a,b)=>a.id-b.id);
     // One far off can still move the bed of a river that runs by their feet: then each is asked by itself, as those close by are.
     if(go.size&&!may(as()))go.clear();
-    for(const s of all.slice(0,64))if(!go.has(s)){go.add(s);if(!may(as()))go.delete(s);}
+    for(const s of all.slice(0,8))if(!go.has(s)){go.add(s);if(!may(as()))go.delete(s);}
     return go.size?as():undefined;
   }
-  /** While something waits near their feet: looked at again when they have moved, or left the headset. */
+  /**
+   * While something waits near their feet: looked at again whenever they have come nearer to a part of it or away from one, or
+   * left the headset. Somebody who stands still with a menu open gets it, too, in the dark.
+   */
   private lookDue(){
     clearTimeout(this.lookingDue);
     if(!this.due)return;
     this.lookingDue=setTimeout(()=>{
-      const due=this.due,h=this.lastHead,seen=due?.looked;
+      const due=this.due,at=this.standing;
       if(!due)return;
-      const x=h?.x??0,z=h?.z??0,xr=this.inXR&&!this.view.active,r=this.recipe();
-      if(!this.ready||(seen&&seen.r===r&&seen.xr===xr&&Math.hypot(x-seen.x,z-seen.z)<0.1))return this.lookDue();
-      due.looked={x,z,xr,r};
-      if(this.mayCome(false))void this.bring();else this.lookDue();
+      if(!this.ready)return this.lookDue();
+      if(this.groundWaits!==undefined&&!due.told){due.told=true;this.kit.controls.add();}
+      const shown=new Set(this.displayed.others),to=new Set(due.others),wait=[...due.others.filter(s=>!shown.has(s)),...[...shown].filter(s=>!to.has(s))];
+      // Two metres on, also where the same strokes are near: the ground of one isn't changed all over its box.
+      const looked=[this.displayed.revision,!!at&&this.inXR,...at?[Math.round(at.x/2),Math.round(at.z/2),...wait.map(s=>+atFeet(s,at))]:[]].join(" ");
+      const now=performance.now(),still=due.still;
+      if(!at||!still||Math.hypot(at.x-still.x,at.z-still.z)>0.05)due.still=at&&{x:at.x,z:at.z,at:now};
+      const dark=!!at&&this.inXR&&!!still&&due.still===still&&now-still.at>2000&&!!this.kit.editingBlocked?.()&&!!this.kit.comfort?.fade;
+      if(!dark&&looked===due.looked)return this.lookDue();
+      due.looked=looked;
+      if(dark||this.mayCome(false))void this.bring(dark);else this.lookDue();
     },250);
   }
   /** Everything of the others' on screen, also where they stand. False: there is no room for them on it. */
@@ -3394,7 +3446,7 @@ export class Forge {
     if (edit && this.requested === edit.at) {
       if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor--;edit.rocks(false);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepWith(edit,"before")))) this.cursor--;
+      if (this.ready && (await ("whole" in edit ? (edit.later=this.displayed.history.slice(edit.at),this.exchangeBack(edit.before,[],edit.others?.[0])) : "mend" in edit ? this.mendWater(edit.before) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.before,true) : "resize" in edit ? this.resizeMap(edit.before, true) : this.stepWith(edit,"before")))) this.cursor--;
       return;
     }
     if (this.building !== null) return;
@@ -3418,7 +3470,7 @@ export class Forge {
     if (edit && this.requested === ("whole" in edit ? edit.from : edit.at)) {
       if (this.letting) await this.pending;
       if("rocks" in edit){if(this.ready){this.cursor++;edit.rocks(true);this.note();}return;}
-      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepWith(edit,"after")))) this.cursor++;
+      if (this.ready && (await ("whole" in edit ? this.exchangeBack(edit.after,edit.later??[],edit.others?.[1]) : "mend" in edit ? this.mendWater(edit.after) : "elevation" in edit ? this.applyElevation(this.recipe(),edit.after,true) : "resize" in edit ? this.resizeMap(edit.after, true) : this.stepWith(edit,"after")))) this.cursor++;
       return;
     }
     if (this.building !== null) return;
@@ -3722,6 +3774,7 @@ export class Forge {
         stream.checkOverlay(overlay);
         if(overlay.length)root=await sha256Hex(canonical([root,overlay]));
       }
+      if (kind !== "load") await this.darkens(r);
       // Where they stand now, after all that waiting. From here on it is one picture.
       if (kind !== "load" && !this.roomOn(r, previous)) {
         this.dropFinished();
@@ -4146,8 +4199,28 @@ export class Forge {
       this.lastSettle = { ms: 0, frames: 0, m: Math.round((to - this.groundOffset) * 1000) / 1000 };
       this.groundOffset = to;
       this.group.position.y = -to;
+    } else if (this.darkFor === r) {
+      this.groundOffset = to;
+      this.group.position.y = -to;
     } else this.settle = { from: this.groundOffset, to, t: 0, ms: 0, frames: 0 };
     this.settles++;
+  }
+  /** This ground came while their picture was dark. */
+  private darkFor?: Recipe;
+  /**
+   * In a headset nobody is thrown up or let down in plain sight: where this ground moves their feet by more than a step in a
+   * stair, or buries them, the picture is dark for the moment it changes. A stroke of their own does it only where it buries them.
+   */
+  private async darkens(r: Recipe): Promise<void> {
+    const h = this.standing;
+    if (!h || !this.inXR || !this.built || !this.kit.editView) return;
+    const to = this.footing(r, h.x, h.z, h.y + h.head, h.y + SLAB_STEP), buried = to === null && !this.eyeClear(r, h.x, h.y + h.head, h.z);
+    if (!buried && !(this.othersWork && to !== null && Math.abs(to - h.y) > 0.1)) return;
+    await new Promise<void>((go) => {
+      // Taken off meanwhile, no picture comes, and it needn't be dark.
+      const late = setTimeout(go, 1500);
+      this.kit.editView!(() => { clearTimeout(late); this.darkFor = r; go(); });
+    });
   }
 
   /** The top of the ground under the visitor's feet now (m, the recipe's frame), or null in rock: for a trial. */
@@ -4220,8 +4293,7 @@ export class Forge {
       const { prefix } = aside, from = this.prefix === prefix ? this.goesOnFrom?.() : aside.from, goes = (from?.world ?? "") + (from?.root ?? "");
       if (aside.of === r && aside.for === goes && device.getItem(prefix + "last") === aside.root) return;
       // As it will be once it is there: a stroke can widen the world, or need a newer form.
-      const boundsMm = landscapeBounds(r.boundsMm, r.edits, !!r.terrain.map), format = formatNeeded(r.studio, r.edits, r.terrain, boundsMm[3]), { format: _, ...rest } = r;
-      const text = recipeText({ ...rest, boundsMm, ...(format ? { format } : {}) }), root = await sha256Hex(text);
+      const all = this.due ? this.wholeOf(r, this.drainHistory.slice(0, r.edits.length - (this.displayed.others?.length ?? 0))) : grounded(r, r.edits), text = recipeText(all), root = await sha256Hex(text);
       await writeDrawing(device, prefix, root, text, this.begun, from);
       Object.assign(aside, { of: r, root, for: goes, from });
     } catch {
@@ -4238,7 +4310,7 @@ export class Forge {
       if (stream) {
         if (stream.editing && JSON.stringify(stream.overlay) !== aside.root) await this.keepIn(stream, aside.prefix);
       } else if (this.root && this.root !== aside.root && device.getItem(aside.prefix + "last") === aside.root)
-        await writeDrawing(device, aside.prefix, this.root, recipeText(this.recipe()), this.begun, this.prefix === aside.prefix ? this.goesOnFrom?.() : aside.from);
+        await writeDrawing(device, aside.prefix, this.root, recipeText(this.world()), this.begun, this.prefix === aside.prefix ? this.goesOnFrom?.() : aside.from);
     } catch { this.notWritten(); }
   }
 
@@ -4893,11 +4965,14 @@ export class Forge {
     // Loading another preview resets the terrain redo tail and the point at
     // which this visit started. Keep those alongside the layout steps.
     const visit=typeof __forgePreview!=="undefined"&&__forgePreview ?
-      {later:this.displayed.history.slice(strokes),openedWith:this.openedWith}:undefined;
+      {later:this.displayed.history.slice(strokes),openedWith:this.openedWith,others:this.due?.others??this.displayed.others??[]}:undefined;
     return () => {
-      if (this.root !== root || this.strokes !== strokes) return;
+      if (this.root !== root || this.strokes !== strokes + (this.displayed.others ? 0 : visit?.others.length ?? 0)) return;
       if(visit){
-        this.displayed.history=this.recipe().edits.concat(visit.later);
+        const {line,others}=this.apart(this.recipe().edits,visit.others);
+        if(others.length)this.displayed.others=others;
+        this.requested=line.length;
+        this.displayed.history=line.concat(visit.later);
         this.historyLength=this.displayed.history.length;
         this.openedWith=visit.openedWith;
       }

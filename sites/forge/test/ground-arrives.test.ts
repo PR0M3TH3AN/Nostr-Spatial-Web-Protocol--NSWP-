@@ -55,14 +55,14 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   vi.stubGlobal("Worker", Workers);
   const pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : () => pen), set: () => true });
   vi.stubGlobal("document", { baseURI: "https://forge.test/", createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => pen }) });
-  const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {} }, sound() {}, note() {} };
+  const said: string[] = [], head = new THREE.Vector3(at[0], 1.6, at[1]), kit = { scene: new THREE.Scene(), head, editView: (c: () => void) => c(), sign: () => new THREE.Sprite(), controls: { say: (t: string) => said.push(t), add() {} }, sound() {}, note() {} } as { editView(c: () => void): void };
   const start = normalize({ seed: 7, terrain: { heightMm: 0 }, boundsMm: newRecipe(7, 64).boundsMm, studio: { ...studio(), lights: [lamp(1000)] }, edits: before.map((s, i) => ({ ...s, id: i + 1 })) });
   const f = new Forge(kit as never, start), inside = f as unknown as Inside;
   await f.build();
   f.view.active = false;
   f.follow(head, 0.01);
   for (let i = 0; i < 50; i++) f.follow(head, 0.05);
-  Object.defineProperty(f, "inXR", { get: () => headset });
+  Object.defineProperty(f, "inXR", { get: () => headset, configurable: true });
   const version = f.recipe(), made = (await Lasting.open(version, undefined, YOU, true, world)).table(version), root = f.root!, writer = new Writer();
   const names = await Lasting.open(version, made, YOU, true), theirs = await Lasting.open(version, made, YOU, true);
   writer.goOn(names, null, world, names.on, made);
@@ -75,7 +75,7 @@ async function pair({ headset = false, before = [hill(0, -20)], at = FEET as rea
   const merged = async () => (await newest({ recipe: version, made }, await ours(), edits))!;
   const elsewhere = (r: object) => { far = normalize({ ...far, ...r }); edits.push(theirs.change(far, theirs.on)!); };
   const tops = (r: Recipe, [x, z]: readonly [number, number]) => f.footing(r, x, z, 20)!;
-  return { f, inside, own, said, head, merged, elsewhere,
+  return { f, kit, inside, own, said, head, merged, elsewhere,
     /** The other device draws, or takes its last stroke back. */
     draws: (...s: Omit<Stroke, "id">[]) => elsewhere({ edits: [...far.edits, ...s.map((s, i) => ({ ...s, id: (far.edits.at(-1)?.id ?? 0) + 1 + i }))] }),
     undoes: () => elsewhere({ edits: far.edits.slice(0, -1) }),
@@ -191,5 +191,132 @@ it("on a screen the ground under them lands at once, and they stand on it", asyn
   expect(await takes()).toBeUndefined();
   expect(shown(FEET)).toBeGreaterThan(flat + 1);
   expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
+  await same(); all();
+}, 30_000);
+
+const soon = (yes: () => boolean) => vi.waitFor(() => { if (!yes()) throw Error("not yet"); }, { timeout: 5000, interval: 20 });
+it("in a headset only the spot at their feet waits, and it lands by itself once they are away from it", async () => {
+  const { f, draws, takes, walk, same, shown, counts, all } = await pair({ headset: true });
+  const flat = shown(FEET), stood = f.groundOffset;
+  draws(hill(...FEET), hill(...AWAY));
+  expect(await takes()).toBeUndefined();
+  expect([shown(AWAY) > flat + 1, shown(FEET), f.groundOffset, counts(FEET) > flat + 1]).toEqual([true, flat, stood, true]);
+  await same();
+  // A step to and fro: still within reach.
+  walk([20.5, 20]);
+  await new Promise((go) => setTimeout(go, 700));
+  expect(shown(FEET)).toBe(flat);
+  walk([20, 0]);
+  await soon(() => shown(FEET) > flat + 1);
+  expect(f.groundOffset).toBeCloseTo(stood, 2);
+  await same(); all();
+}, 30_000);
+
+it("a press brings it where they stand, in the dark, with their feet on top and never a picture from inside", async () => {
+  const { f, draws, takes, same, shown, all, kit } = await pair({ headset: true });
+  const flat = shown(FEET), dark: number[] = [], inside: (number | null)[] = [];
+  // Higher than their head.
+  draws(hill(...FEET, 2000));
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBe(flat);
+  kit.editView = (go) => { dark.push(f.groundOffset); go(); };
+  // Whenever a picture could be drawn: where their feet are, over the ground that is seen then.
+  let looks = true;
+  const look = () => { const top = f.groundHere(); if (top === null || top > f.groundOffset + 0.01) inside.push(top); if (looks) setImmediate(look); };
+  look();
+  await f.bring(true);
+  looks = false;
+  expect([dark.length, inside, shown(FEET) > flat + 1.9]).toEqual([1, [], true]);
+  expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
+  await same(); all();
+}, 30_000);
+
+it("their own stroke at a spot that waits is worked out with it", async () => {
+  const { f, draws, draw, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBe(flat);
+  await draw(hill(FEET[0] + 3, FEET[1]));
+  // Both are there, theirs first, and it counts for every device alike.
+  expect(f.recipe().edits.map((s) => s.pointsMm[0]![0])).toEqual([0, FEET[0] * 1000, (FEET[0] + 3) * 1000]);
+  await same(); all();
+  await f.undo();
+  expect(shown(FEET)).toBeGreaterThan(flat + 1);
+  await same();
+}, 30_000);
+
+it("while a spot waits, whatever else they do is saved with it, and Undo and Redo stay theirs", async () => {
+  const { f, draws, draw, takes, same, shown, walk, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  await draw(hill(-20, 20));
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  await draw(hill(-20, 0));
+  expect([shown(FEET), f.recipe().edits.length, f.world().edits.length]).toEqual([flat, 3, 4]);
+  await same();
+  await f.change({ ...f.recipe().studio!, lights: [lamp(1000), lamp(5000)] });
+  await same();
+  await f.undo(); await same();
+  await f.undo(); await same();
+  await f.undo(); await same();
+  expect([f.recipe().edits.length, f.world().edits.length, shown(FEET)]).toEqual([1, 2, flat]);
+  await f.redo(); await same();
+  draws(hill(0, 0));
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBe(flat);
+  await same();
+  walk(AWAY);
+  await soon(() => shown(FEET) > flat + 1);
+  await same(); all();
+  await f.redo(); await f.redo();
+  expect([f.recipe().edits.length, f.recipe().studio!.lights.length]).toEqual([5, 2]);
+  await same(); all();
+}, 30_000);
+
+it("the same while they try the world, and out of the headset it lands at once", async () => {
+  const { f, draws, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  Object.defineProperty(f, "playing", { get: () => true, configurable: true });
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBe(flat);
+  await same();
+  Object.defineProperty(f, "inXR", { get: () => false });
+  await soon(() => shown(FEET) > flat + 1);
+  expect(f.groundOffset).toBeCloseTo(shown(FEET), 2);
+  await same(); all();
+}, 30_000);
+
+it("a whole-world step while something waits: it comes first, and Undo of the step leaves it there", async () => {
+  const { f, draws, draw, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  await draw(hill(-20, 20));
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBe(flat);
+  const now = f.world();
+  expect(await f.exchange({ ...now, edits: [...now.edits, { ...hill(-20, -10), id: 9 } as Stroke] })).toBe(true);
+  expect([f.recipe().edits.length, shown(FEET) > flat + 1]).toEqual([4, true]);
+  await same(); all();
+  await f.undo();
+  expect([f.recipe().edits.length, shown(FEET) > flat + 1]).toEqual([3, true]);
+  await same();
+  await f.undo();
+  expect([f.recipe().edits.length, shown(FEET) > flat + 1]).toEqual([2, true]);
+  await same();
+  await f.redo(); await f.redo();
+  expect(f.recipe().edits.length).toBe(4);
+  await same(); all();
+}, 30_000);
+
+it("it was taken back again before it landed: nothing is left that waits", async () => {
+  const { f, draws, undoes, takes, same, shown, all } = await pair({ headset: true });
+  const flat = shown(FEET);
+  draws(hill(...FEET));
+  expect(await takes()).toBeUndefined();
+  undoes();
+  expect(await takes()).toBeUndefined();
+  expect(shown(FEET)).toBe(flat);
   await same(); all();
 }, 30_000);
