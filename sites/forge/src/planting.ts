@@ -446,7 +446,7 @@ export class Planting {
   }
   viewer(x: number, z: number, overview: boolean, y = 1.6, local?: T.Vector3,dt=0,camera?:T.Camera|null) {
     this.fadeClock.value+=dt;
-    if (!this.instances.length && !this.grassTrial?.sample && !this.going.length) return;
+    if (!this.instances.length && !this.grassTrial?.sample && !this.going.length && !this.shading) return;
     // Both eyes use the same local head position. This also accounts for the
     // model's orientation and scale when grabbing the table or zooming in.
     if (local) this.head.copy(local);
