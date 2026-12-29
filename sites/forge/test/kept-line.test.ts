@@ -39,11 +39,18 @@ test("a guest: nothing built, built, and the whole sentence once in this browser
   for (let i = 0; i < 50; i++) expect(page.f.keeping.untold()).toBe(true);
   expect(read.mock.calls.length + words.mock.calls.length).toBeLessThanOrEqual(1);
   read.mockRestore(), words.mockRestore();
-  expect(page.f.keeping.tell()).toBe("Only in this browser, which may forget it. Make this your account to keep it.");
+  expect(page.f.keeping.tell()).toMatch(/^[A-Z][a-z]+day (morning|afternoon|evening|night) is only in this browser, which may forget it\. Make this your account to keep it\.$/);
   expect([page.f.keeping.untold(), page.f.keeping.tell()]).toEqual([false, ""]);
-  page = await open(empty, true);
-  await page.draw(strokes(2));
-  expect(page.f.keeping.untold()).toBe(false);
+  // Once more at the next visit, for whoever missed it, and no more after that.
+  for (const again of [true, false]) {
+    page = await open(empty, true);
+    await page.draw(strokes(2));
+    expect(page.f.keeping.untold()).toBe(again);
+    if (again) expect(page.f.keeping.tell()).toContain("which may forget it");
+  }
+  // A drawing begun later is another one.
+  page.f.begun = 5;
+  expect(page.f.keeping.untold()).toBe(true);
 }, 30_000);
 
 test("signed in: only here, saved, drawn on since, and back again by undo", async () => {
@@ -215,7 +222,7 @@ test("kept as a world of its own while no relay shows a single record: it isn't 
   account.silent = (f) => !!f.ids;
   page.f.keeping.press("keep-own");
   expect(await page.until(() => line(page)![0] === "Island copy")).toBe(true);
-  expect(await page.until(() => /^Safe on this device\. Still sending Island copy to your account\./.test(page.line())), page.line()).toBe(true);
+  expect(await page.until(() => /^Kept on this device\. Still sending Island copy to your account\./.test(page.line())), page.line()).toBe(true);
   expect(line(page)).toEqual(["Island copy", "Only on this device", "save"]);
   const pieces = () => account.signed.filter((s) => s.startsWith("fg-v-")).length, sent = pieces();
   account.silent = () => false;

@@ -1,11 +1,14 @@
 import { expect, it } from "vitest";
-import { Group, Scene, Vector3, Points, Mesh, LineSegments, PointLight } from "three";
+import {type Material, Group, Scene, Vector3, Points, Mesh, LineSegments, PointLight } from "three";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { validateClearance } from "../src/voxel/architecture.js";
 import { highlands } from "../src/highlands.js";
 import { knots, rail } from "../src/voxel/sketch.js";
 import { fieldReader } from "../src/voxel/field.js";
 import { normalize } from "../src/voxel/recipe.js";
+import type { Studio } from "../src/voxel/studio.js";
+import { original } from "../src/catalog.js";
+import type { FinishLayer } from "../src/environment.js";
 
 function editor(){
   const model=new Group(), b=new Blockout(new Scene(),model,groundMaterial());
@@ -48,7 +51,7 @@ it("keeps intentional bends and explains missing support without changing the sc
     return b.finishDrag();
   };
   const state=b.state;
-  expect(draw).toThrow(/Follow terrain/);
+  expect(draw).toThrow(/Follow the ground/);
   expect(b.state).toBe(state);
   b.follow=false;
   const path=draw().blocks.at(-1)!;
@@ -90,6 +93,49 @@ it("keeps light guides out of play while the lights themselves still illuminate 
   b.viewer(eye,false,false);
   expect(guides.visible).toBe(false);
   expect(model.children.some(o=>o instanceof PointLight && o.intensity>0)).toBe(true);
+});
+
+it("draws the measured lines while somebody builds, and for a visitor only where they belong to the world",()=>{
+  const {b}=editor();
+  // What each kind of surface is told: boxes, traced walls and bare ground.
+  const all=b as unknown as {ground:Mesh["material"];boxes:Mesh},told=[all.ground,all.boxes.material].map(m=>{
+    const shader={uniforms:{},vertexShader:"",fragmentShader:""} as unknown as Parameters<Material["onBeforeCompile"]>[0];
+    (m as Material).onBeforeCompile(shader,undefined as never);
+    return shader.uniforms.showGuides;
+  });
+  const shown=(building:boolean)=>{b.measure(building);return told.map(u=>u.value);};
+  const before=JSON.stringify(b.state);
+  expect(shown(true)).toEqual([1,1]);
+  expect(shown(false)).toEqual([0,0]);
+  b.measured=true;
+  expect(shown(false)).toEqual([1,1]);
+  // Whoever builds can still switch them off, and finds them as they were after a walk.
+  b.measured=false;b.guides.value=0;
+  expect(shown(true)).toEqual([0,0]);
+  b.guides.value=1;
+  expect([shown(false),shown(true)]).toEqual([[0,0],[1,1]]);
+  expect(JSON.stringify(b.state)).toBe(before);
+});
+
+it("draws the measured lines only on what is still plain, and leaves Switchyard its own",()=>{
+  const {b}=editor(),of=b as unknown as {ground:Mesh["material"];boxes:Mesh;state:Studio},told=[of.boxes.material,of.ground].map(m=>{
+    const shader={uniforms:{},vertexShader:"",fragmentShader:""} as unknown as Parameters<Material["onBeforeCompile"]>[0];
+    (m as Material).onBeforeCompile(shader,undefined as never);
+    return shader.uniforms.plainLook;
+  });
+  const shown=(orange:FinishLayer,surface="gray")=>{
+    of.state={...b.state,surface:surface as Studio["surface"],paint:{...original,finishes:{orange}}};
+    b.measure(true);
+    const {x,y}=told[0].value;
+    return [x,y,told[1].value];
+  };
+  expect(shown({color:0x885522,rough:20})).toEqual([1,1,1]);
+  expect(shown({pattern:"brick",mix:60},"orange")).toEqual([1,0,0]);
+  expect(shown({pattern:"brick",mix:60})).toEqual([1,0,1]);
+  // A pattern turned all the way down shows nothing, so the piece is as plain as before.
+  expect(shown({pattern:"brick",mix:0,bump:0})).toEqual([1,1,1]);
+  b.measured=true;
+  expect(shown({pattern:"brick",mix:60},"orange")).toEqual([1,1,1]);
 });
 
 it("allows precise hands to keep a subtle freehand bend without changing the saved geometry of prior paths",()=>{

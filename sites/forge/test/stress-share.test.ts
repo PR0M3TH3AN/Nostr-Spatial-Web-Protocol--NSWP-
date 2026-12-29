@@ -203,9 +203,9 @@ it("aborts a hung request and ignores late replies after leaving VR", async () =
   await vi.advanceTimersByTimeAsync(10000);
   expect(share.state).toBe("local");
   expect(notify.mock.calls.map(([message]) => message)).toEqual([
-    "Report ready. Open View to review and send.",
+    "Report ready. Open Report to review and send.",
     "Delivery unconfirmed. No automatic retry.",
-    "Report ready. Open View to review and send.",
+    "Report ready. Open Report to review and send.",
   ]);
   expect(fetch).toHaveBeenCalledTimes(2);
 });

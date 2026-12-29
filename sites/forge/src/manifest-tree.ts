@@ -1,3 +1,4 @@
+import { readVersions } from "./studio-limits.js";
 import { systems } from "./resident-systems.js";
 import { layerLabel } from "./stream-layers.js";
 import { hintProblem, isHex64 } from "@nswp/core";
@@ -45,7 +46,7 @@ export function readTree(parts:Pin[],edits:number,layered=false){
   const extras=models+resident+horizon;
   if(horizon>(layered?1:0))fail();
   if(parts.length<(resident&&!models?1:2)+extras || parts.length>17+extras ||
-    resident>(layered?systems.length:0)||models>(layered?8:0))fail();
+    resident>(layered?systems.length:0)||models>(layered?readVersions:0))fail();
   const head=parts[0];
   if(head?.slot!=="scene" || head.region || head.system!==undefined || head.subtree || head.bytes>MAX_BYTES || head.decoded>MAX_BYTES || head.layered!==(layered?true:undefined))fail();
   const checked:Pin[]=[{slot:"scene",...file(head),...(layered?{layered:true}:{})}];

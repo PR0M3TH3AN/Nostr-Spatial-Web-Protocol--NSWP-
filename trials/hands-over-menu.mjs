@@ -258,7 +258,7 @@ try {
     return compare(withMenu, without, lit);
   };
 
-  await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+  await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
   check("its console comes up, floating", await until(async () => (await page.evaluate(() => window.__nswpTest.console.describe())).open, 10000), null);
   await page.waitForTimeout(900);
   const set = await setUp();
@@ -360,7 +360,7 @@ try {
     // Turned palm up, as trials/one-hud.mjs turns it: a quarter turn about the forward line, x (out of a left palm) to up.
     await page.evaluate(() => window.__xr.controllers.left.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2));
     const arch = await until(async () => ((await page.evaluate(() => window.__nswpTest.console.describe().arm)) === "left" ? true : null), 6000);
-    if (arch) await page.evaluate(() => window.__nswpTest.console.setOpen(true));
+    if (arch) await page.evaluate(() => window.__nswpTest.console.setOpen(true, "here"));
     const up = await until(async () => { const d = await page.evaluate(() => window.__nswpTest.console.describe()); return d.open && d.mount === "wrist" ? d : null; }, 6000);
     check("the left wrist raised brings the arch onto it, and the menu opened then is on the wrist", !!arch && !!up, await page.evaluate(() => { const d = window.__nswpTest.console.describe(); return { arm: d.arm, open: d.open, mount: d.mount }; }));
     if (up) {

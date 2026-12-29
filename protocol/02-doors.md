@@ -663,6 +663,35 @@ pages, and a world takes them only from the page directly above it.
   version of these words it speaks. A world that leaves it out draws its
   own console, as before. The lower of the two sides' versions is the one
   spoken, and each side ignores what it doesn't know.
+- a page that goes to another address of its own **without loading** (a
+  client's own room, whose places share a page) says `here` once more with
+  `again: true`: `{ nswp: "here", at, menu: 1, again: true }`. The client
+  answers as to any `here`, and keeps the console it draws as it is until
+  the page describes another, so no key goes or moves. It is taken only
+  from the page the console is drawn for, on the same origin, with no load
+  of the frame since; otherwise, and by a client that doesn't know the
+  word, it is taken as a new page's `here`.
+- the client, after a load of the frame at which it let go of the console it
+  drew: `{ nswp: "here", ask: true }`, to whichever page is there. Nothing
+  tells it which page a `here` came from, so where one page loaded without a
+  word, the next one's `here` can be taken for that load, and its own load
+  then drops it. A page that has said its `here` answers with it again
+  (`again: true`), says its colours again, and describes itself whole as if
+  for the first time. A page that hasn't said it yet doesn't answer: its own
+  is still to come. A page answers once in its life, and only after its own
+  load: it loads once, so more questions change nothing. The question holds
+  nothing of the visitor, and a page takes it only from the page directly
+  above it.
+- so `again: true` has one meaning in both: "the page that is up says where
+  it is". With no load of the frame since the page's last `here`, what the
+  client has of it stands. After a load at which the client let go of it, it
+  has nothing to keep, takes the word as a first `here`, and the description
+  that follows brings all of it back.
+- that is about the console alone. **A client must not take `again: true` for
+  an arrival or a reload**: the page was there already and only says where it
+  is. What the client remembers of the visit stays as it was, such as whether
+  the visitor's microphone was on or which room they had joined. It tells a
+  new page by a load of the frame and by a `here` without `again`.
 - the client, in answer: `{ nswp: "menu", has: true, v: 1, settings }`,
   and, in this first word only, `room: { joined: true, mic: true }` where
   its own record says the visitor came with their microphone on ("Staying
@@ -734,7 +763,8 @@ pages, and a world takes them only from the page directly above it.
   matters clear of it: a caption, a thing being looked at, an interface
   of its own. The four edges are how far the menu reaches in from each
   edge of the world's view, for what is always there (a bar, the marks);
-  all four are always said, 0 where nothing is covered. `sheet`, there
+  all four are always said, 0 where nothing is covered. A part not laid
+  out yet covers nothing, and is said once it has a size. `sheet`, there
   only while the sheet is up, is its box: `{ x, y, width, height }`, from
   the view's top left. The sheet is said as a box and never as an edge,
   so that a view moved clear of the edges stays still as the sheet comes

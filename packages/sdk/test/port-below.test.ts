@@ -79,6 +79,61 @@ describe("a round being played, above a world", () => {
   });
 });
 
+describe("a page that goes to another address of its own without loading", () => {
+  const again = (c: ReturnType<typeof make>, origin?: string, menu: number | null = 1) => c.from({ nswp: "here", at: "/other", again: true, ...(menu ? { menu } : {}) }, origin);
+  const bar = (c: ReturnType<typeof make>) => c.below.port.view().hotbar.map((i) => [i.key, i.id]);
+  const ROOM = `${WORLDS}room-join`;
+  const up = () => {
+    const c = make();
+    c.load();
+    c.here();
+    c.from({ nswp: "menu", world: described() });
+    expect(bar(c).map(([, id]) => id)).toContain(ROOM);
+    return c;
+  };
+
+  it("keeps its tabs and keys where they are, at every change told, and is answered as before", () => {
+    const c = up();
+    const [keys, tabs] = [bar(c), c.below.port.view().sections.map((s) => s.id)];
+    const seen: unknown[] = [];
+    c.below.port.subscribe(() => void seen.push(bar(c)));
+    c.sent.length = 0;
+    again(c);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const s of seen) expect(s).toEqual(keys);
+    expect(c.below.port.view().sections.map((s) => s.id)).toEqual(tabs);
+    expect(c.words()[0]).toMatchObject({ has: true, v: 1 });
+    // A press meanwhile reaches the page.
+    c.below.port.run(ROOM);
+    expect(c.words().at(-1)).toMatchObject({ press: "room-join" });
+    // What it describes next takes the place of it.
+    c.from({ nswp: "menu", world: { ...described(), title: "The other place" } });
+    expect(c.below.world?.title).toBe("The other place");
+  });
+
+  it("is dropped at the next load, as any page's", () => {
+    const c = up();
+    again(c);
+    c.from({ nswp: "menu", world: { ...described(), title: "The other place" } });
+    expect(bar(c).map(([, id]) => id)).toContain(ROOM);
+    c.load();
+    expect(bar(c).map(([, id]) => id)).not.toContain(ROOM);
+  });
+
+  it("counts only from the page the menu is drawn for, with no load since, speaking the menu's words", () => {
+    for (const other of [
+      (c: ReturnType<typeof make>) => again(c, "https://elsewhere.example"),
+      (c: ReturnType<typeof make>) => again(c, undefined, null),
+      (c: ReturnType<typeof make>) => c.here(),
+      (c: ReturnType<typeof make>) => (c.load(), again(c)),
+    ]) {
+      const c = up();
+      other(c);
+      expect(bar(c).map(([, id]) => id)).not.toContain(ROOM);
+    }
+  });
+});
+
 describe("the client's own record of the room, in its first word", () => {
   it("is said once to each page that speaks the menu, asked with that page's origin and path, and only as both words", () => {
     const asked: { origin: string; path: string }[] = [];

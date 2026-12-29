@@ -3,6 +3,7 @@ import { ROOT, HOST, GRAPHICS, SEALED, siteRules, fulfill, SHOTS } from "./lib.m
 import { join, extname } from "node:path";
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { reveal } from "./forge-tools.mjs";
 const pw = await import(ROOT + "/node_modules/playwright-core/index.mjs");
 const site = "https://" + HOST + ":4399",
   dist = join(ROOT, "sites/forge/dist");
@@ -77,11 +78,13 @@ try {
   };
   const dock = page.getByLabel("Forge workspace"),
     sheet = page.getByLabel("Forge inspector");
-  const click = (parent, name) =>
-    parent
+  const click = async (parent, name) => {
+    if (parent === dock && typeof name === "string") await reveal(dock, name);
+    await parent
       .getByRole("button", { name, exact: typeof name === "string" })
       .first()
       .click();
+  };
   const equip = async () => {
     const result = await page.evaluate(async (coord) => {
       const h = window.__nswpTest.hold;
