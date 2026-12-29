@@ -27,7 +27,7 @@ people were here.
 ## How it is ready
 
 - **Terrain → Valley and foothills** makes such a world in one press, different with each seed, and all of it can be changed.
-- One place in the Quest tour shows it finished, at the edge of the bunker level.
+- One place in Dev Worlds shows it finished, at the edge of the bunker level.
 - It holds 72 pictures a second on a Quest 3S, measured there.
 - Beside the photograph, somebody who knows the place says: that's it.
 

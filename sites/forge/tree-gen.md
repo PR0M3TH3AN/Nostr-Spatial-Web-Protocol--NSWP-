@@ -4,7 +4,7 @@
 
 ## Compare Fern Falls on Quest
 
-Open My Worlds, then Fern Falls under Performance tests. The map opens in Play. In My Worlds run Mid-range LOD on, then off. Stand at the same spawn and look toward the falls for both runs. Wait for the result before starting the next one. Each test waits for the eight designs, settles, then records 30 seconds. The test temporarily uses detailed trees and baked ground and restores the previous settings even when stopped. The Share test results switch applies to both runs. Editing invalidates the comparison until the original map is reopened.
+Open the Forge with `?tests=all`, then My Worlds and Fern Falls under Performance tests. The map opens in Play. In My Worlds run Mid-range LOD on, then off. Stand at the same spawn and look toward the falls for both runs. Wait for the result before starting the next one. Each test waits for the eight designs, settles, then records 30 seconds. The test temporarily uses detailed trees and baked ground and restores the previous settings even when stopped. The Share test results switch applies to both runs. Editing invalidates the comparison until the original map is reopened.
 
 ## Try the preview
 

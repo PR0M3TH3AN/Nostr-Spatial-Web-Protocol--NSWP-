@@ -11,7 +11,7 @@ import { freshHex, roomCosts, type RunHead } from "../src/room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, thereAndBack, turnsOf, whatItCosts, type Away, type CostTurn, type Part } from "../src/room-costs-plan.js";
 import { RoomCosts } from "../src/room-costs-stop.js";
 import { GuardCosts, type CostRoom } from "../src/room-costs-switches.js";
-import { sharing } from "../src/share-tests.js";
+import { goesWhere, sharing, told } from "../src/share-tests.js";
 
 vi.mock("nswp-sdk/three", async (real) => ({ ...(await real<object>()), runningBuild: () => "b".repeat(32) }));
 vi.mock("nswp-sdk/menu", () => ({ arrivesUnseen: () => false }));
@@ -237,7 +237,7 @@ it("leaves the rate open in a browser that doesn't say", async () => {
 
 it("sends eight pieces without a gap while it runs, and shows the list at the end", async () => {
   const w = stop();
-  expect(w.shown().slice(0, 3)).toEqual([expect.stringMatching(/Twice the whole room goes dark for a few seconds/), expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "What this room costs · about 4 minutes"]);
+  expect(w.shown().slice(0, 3)).toEqual([expect.stringMatching(/Twice the whole room goes dark for a few seconds/), goesWhere, "What this room costs · about 4 minutes"]);
   const end = w.costs.start()!;
   await w.s.until(() => w.costs.run!.at === 7);
   await soon();
@@ -431,7 +431,7 @@ it("shows what goes where before the first start from the bar in a headset, and 
   const w = stop(stage(), true, 72, true);
   w.press("fg-costs-now");
   expect([w.costs.running, w.signal.mock.lastCall, w.say.mock.lastCall]).toEqual([false, ["show:room-costs"], ["Read first what is sent and where. Then press Start."]]);
-  expect(w.shown()).toEqual(expect.arrayContaining([expect.stringMatching(/^While it runs, the results go to BitPulse in pieces/), "Share test results"]));
+  expect(w.shown()).toEqual(expect.arrayContaining([goesWhere, "Share test results"]));
   w.press("fg-costs-now");
   expect(w.costs.running).toBe(true);
   // Pressed again it stops, and from now on one press begins, on a later visit too.
@@ -451,6 +451,28 @@ it("shows what goes where before the first start from the bar in a headset, and 
   sharing.on = true; stored.clear();
   const desk = stop(stage(), false, 72, true);
   desk.press("fg-costs-now"); expect(desk.costs.running).toBe(true); desk.costs.stop();
+});
+
+it("is one notice with the tests that begin by themselves: whoever has seen either isn't shown it again", () => {
+  told.now();
+  const w = stop(stage(), true, 72, true);
+  w.press("fg-costs-now");
+  expect([w.costs.running, w.signal.mock.calls]).toEqual([true, []]);
+  expect(w.say.mock.lastCall![0]).toMatch(/ Its result goes to BitPulse\.$/);
+  w.costs.stop();
+  // And the other way round.
+  stored.clear();
+  const bar = stop(stage(), true, 72, true);
+  expect(told.before).toBe(false);
+  bar.press("fg-costs-now");
+  expect([told.before, bar.costs.running]).toEqual([true, false]);
+  // Inside another site nothing goes: nothing to show, and nothing said of BitPulse.
+  stored.clear(); vi.stubGlobal("window", { top: {} });
+  const away = stop(stage(), true, 72, true);
+  away.press("fg-costs-now");
+  expect([away.costs.running, told.before]).toEqual([true, false]);
+  expect(away.say.mock.lastCall![0]).not.toContain("BitPulse");
+  away.costs.stop();
 });
 
 /** Nobody switches anything. */

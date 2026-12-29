@@ -212,7 +212,7 @@ export function validateClearance(s: Studio, previous?: Studio) {
   const kept = new Set<number>();
   if (previous) {
     // A material on a wall takes no room.
-    const key = (b: Block, socket: Sockets) => JSON.stringify([b.skins ? { ...b, skins: undefined } : b, socket]);
+    const key = (b: Block, socket: Sockets) => JSON.stringify([b.skins || b.look ? { ...b, skins: undefined, look: undefined } : b, socket]);
     const old = sockets(previous.blocks, previous.joints);
     const counts = new Map<string, number>();
     previous.blocks.forEach((b,i) => {
