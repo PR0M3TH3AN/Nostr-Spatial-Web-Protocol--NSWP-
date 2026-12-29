@@ -38,7 +38,7 @@ const landscapes = ["orchard", "grass", "landforms", "layers", "split-falls", "f
 const closer = {
   guard: [
     ["rifle on the desk", [6.05, 1.35, 6.12], [6.5, .79, 6.14]], ["lab door frame", [.35, 1.6, -8.75], [1.24, 1.45, -7.9]],
-    ["outer door frame", [.3, 1.6, 9], [-.75, 1.5, 7.97]],
+    ["outer door frame", [.3, 1.6, 9], [-.75, 1.5, 7.97]], ["tiles in the evening light", [6.2, 1.5, 7.5], [5.82, 1.32, 4.3]],
   ],
   lantern: [["doorway to the snug", [2.9, 1.7, .45], [4.1, 1.3, -.75]], ["stairs", [6.2, 1.7, 1.2], [5.5, .5, 2.6]]],
   cabin: [["stairs down", [.5, 1.7, -3.6], [-.4, .1, -3.1]], ["head of the stairs", [.4, 4.7, -1.95], [-.4, 3.3, -1.4]]],
@@ -140,7 +140,7 @@ function look({ eye, to, turn }) {
     for (const [i, r] of (b.ranges ?? []).entries()) for (let k = r.start; k < r.end; k++) { boxes.getMatrixAt(b.slots?.[k] ?? k, one); if (Math.abs(one.determinant()) > 1e-12) tri(boxes.geometry, one.premultiply(boxes.matrixWorld), `${blocks[i]?.type ?? "piece"} ${i}, part ${k - r.start}`); }
     for (const batch of f.fx?.models?.groups?.values() ?? []) for (const copy of batch.copies) for (const part of batch.parts.meshes) tri(part.geometry, one.multiplyMatrices(copy.matrix, part.matrix).premultiply(f.group.matrixWorld), `${batch.parts.meshes[0].name}'s model: ${part.name}`);
     scene.traverseVisible((o) => {
-      if (!o.isMesh || own.has(o) || /^forge-object-/.test(o.name) || !o.layers.test(c.layers)) return;
+      if (!o.isMesh || /^forge-beam/.test(o.name) || own.has(o) || /^forge-object-/.test(o.name) || !o.layers.test(c.layers)) return;
       let name = o.name; for (let q = o.parent; !name && q; q = q.parent) name = q.name && "in " + q.name; name ||= "a mesh without a name";
       if (o.isInstancedMesh) { if (o.count > 4000) return; for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, one); if (Math.abs(one.determinant()) > 1e-12) tri(o.geometry, one.premultiply(o.matrixWorld), name + " " + k); } }
       else if ((o.geometry.index?.count ?? o.geometry.attributes.position?.count ?? 0) < 3e6) tri(o.geometry, o.matrixWorld, name);
