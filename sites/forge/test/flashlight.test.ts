@@ -87,6 +87,18 @@ it("draws its tile beside the sun's part, which is left as it is", () => {
   expect([r.sun.shadow.map === plain, r.spots(), r.sun.shadow.autoUpdate, r.sun.shadow.needsUpdate]).toEqual([true, 0, false, true]);
 });
 
+it("lets a character of the world throw a shadow in its light, and leaves what the world keeps without one", () => {
+  const r = room(false);
+  const someone = new T.SkinnedMesh(new T.BoxGeometry(), new T.MeshPhongMaterial()), grass = new T.Mesh(new T.BoxGeometry(), new T.MeshLambertMaterial());
+  r.world.add(new T.Group().add(someone), grass);
+  r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
+  r.frame(60);
+  r.pass();
+  expect([someone.castShadow, grass.castShadow]).toEqual([true, false]);
+  r.light.undo(r.renderer);
+  expect([someone.castShadow, grass.castShadow]).toEqual([false, false]);
+});
+
 it("borrows the sampler of a sun that throws no shadow, and gives it back", () => {
   const r = room(false);
   r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });

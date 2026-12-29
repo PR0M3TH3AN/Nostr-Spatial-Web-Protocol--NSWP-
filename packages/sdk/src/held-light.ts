@@ -62,16 +62,19 @@ export interface CastingBodies {
   lend(lamps: readonly HeldLamp[]): void;
   back(): void;
 }
-/** What stands in a scene without throwing a shadow of its own: hands, visitors, items. `but` is left as it is, with all in it. */
+/**
+ * What stands in a scene without throwing a shadow of its own: hands, visitors, items. What is in `but` has been told whether it throws one
+ * (grass doesn't), and is left as it is. Only what has bones, a character, is lent one there too.
+ */
 export function castingBodies(scene: THREE.Scene, but?: THREE.Object3D): CastingBodies {
   const lent: THREE.Object3D[] = [];
   let bodies: THREE.Mesh[] = [];
   let looked = -Infinity;
-  const look = (o: THREE.Object3D): void => {
-    if (o === but) return;
-    const m = o as THREE.Mesh;
-    if (m.isMesh && !m.castShadow && (Array.isArray(m.material) ? m.material : [m.material]).every((x) => isLit(x) && !x.transparent && x.depthWrite)) bodies.push(m);
-    o.children.forEach(look);
+  const look = (o: THREE.Object3D, told: boolean): void => {
+    told ||= o === but;
+    const m = o as THREE.SkinnedMesh;
+    if (m.isMesh && !m.castShadow && (!told || m.isSkinnedMesh) && (Array.isArray(m.material) ? m.material : [m.material]).every((x) => isLit(x) && !x.transparent && x.depthWrite)) bodies.push(m);
+    for (const c of o.children) look(c, told);
   };
   const turn = (o: THREE.Object3D): void => {
     o.castShadow = !o.castShadow;
@@ -84,7 +87,7 @@ export function castingBodies(scene: THREE.Scene, but?: THREE.Object3D): Casting
       if (now - looked > 500) {
         looked = now;
         bodies = [];
-        look(scene);
+        look(scene, false);
       }
       const held = new Set<THREE.Object3D>();
       for (const lamp of lamps) if (lamp.own) lamp.model.traverse((o) => void held.add(o));

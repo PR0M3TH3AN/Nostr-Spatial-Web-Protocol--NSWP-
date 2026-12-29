@@ -153,10 +153,20 @@ async function run(name, browser) {
     await hand("hold"); await hand("aim", 0);
     await page.waitForFunction(() => window.__hand.ready(), undefined, { timeout: 40_000 });
     const off = await shot("off");
-    await page.evaluate(() => { window.__gaps.length = 0; });
-    await hand("on", true); await page.waitForTimeout(700);
-    const gaps = await page.evaluate(() => window.__gaps.slice().sort((a, b) => b - a)), usual = gaps[gaps.length >> 1];
-    check(gaps[0] <= Math.max(LONGEST, usual * 2.5), `${name}: at the first press the longest picture took ${gaps[0]?.toFixed(0)} ms (usual here: ${usual?.toFixed(0)})`);
+    // The longest picture depends on what else the computer does, and taking a picture of the page holds it up too. So the same time
+    // without a press is measured first, and what must never happen, a program made at the press, is counted.
+    const longest = async (press) => {
+      await page.waitForTimeout(1200);
+      const had = await page.evaluate(() => { window.__gaps.length = 0; return window.__forge.theForge().renderer.info.programs.length; });
+      if (press) await hand("on", true);
+      await page.waitForTimeout(700);
+      const { gaps, programs } = await page.evaluate(() => ({ gaps: window.__gaps.slice().sort((a, b) => b - a), programs: window.__forge.theForge().renderer.info.programs.length }));
+      return { most: gaps[0], usual: gaps[gaps.length >> 1], made: programs - had };
+    };
+    const calm = await longest(false), first = await longest(true);
+    check(first.made === 0, `${name}: nothing had to be made at the first press (${first.made} programs)`);
+    if (calm.most > LONGEST) console.log(`     ${name}: this computer is too busy to time the first press: ${first.most.toFixed(0)} ms, and ${calm.most.toFixed(0)} with nothing pressed`);
+    else check(first.most <= LONGEST, `${name}: at the first press the longest picture took ${first.most.toFixed(0)} ms (nothing pressed: ${calm.most.toFixed(0)}, usual here: ${first.usual.toFixed(0)})`);
     let was;
     for (const turn of [0, 10]) {
       await hand("aim", turn); await page.waitForTimeout(250);
