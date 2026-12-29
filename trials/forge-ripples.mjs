@@ -84,14 +84,17 @@ function install(bed){
     if(!amount)b.atmosphere.rain.reset();
     await settle();
   };
-  const stand=async(x,z,y=3.39,pitch=-23)=>{
-    ticks=null;foot=y;
-    t.teleport(x,z);
+  const turn=pitch=>{
     t.face(0,pitch);
     if(f.inXR){
       const angle=pitch*Math.PI/360;
       window.__xr.quaternion.set(Math.sin(angle),0,0,Math.cos(angle));
     }
+  };
+  const stand=async(x,z,y=3.39,pitch=-23)=>{
+    ticks=null;foot=y;
+    t.teleport(x,z);
+    turn(pitch);
     await settle();
     ticks=0;
     return w.status;
@@ -300,7 +303,7 @@ function install(bed){
     }
     return samples;
   };
-  window.pond={w,stand,halfLake,advance,wade,dip,passer,differs,clean,untilStill,weather,compare,frame,sky,sun,cloud,walkBack,
+  window.pond={w,stand,look:async pitch=>{turn(pitch);await advance(1);},halfLake,advance,wade,dip,passer,differs,clean,untilStill,weather,compare,frame,sky,sun,cloud,walkBack,
     still:async()=>{quiet=true;await advance(1);quiet=false;await advance(1);},
     status:()=>({...w.status,...(bed?{sun:net.uniforms.bedSun.value.toArray(),shade:net.uniforms.bedShade.value.toArray(),
       boxes:net.uniforms.bedCover.value.toArray(),phase}:{}),eye:f.localEye.toArray(),plane:f.surroundings.plane.status})};
@@ -359,6 +362,7 @@ try{
     await ev(install,bed);
     await ev(()=>window.pond.weather(0));
     if(bed){
+      await ev(()=>window.pond.clean());
       const sun=(on,phase)=>ev(([on,time])=>window.pond.sun(on,time),[on,phase]);
       await ev(async()=>{const p=window.pond;await p.sky(720);await p.stand(14.5,17,3.52,-55);await p.still();});
       check("dark control",await sun(false,1)===0);
@@ -422,7 +426,7 @@ try{
       }
       await ev(()=>window.pond.advance(300));
       check("gone after some seconds",(await at("after",0,3)).changed<.005);
-      await ev(async()=>{const p=window.pond;await p.stand(-14,17,3.39,-32);await p.wade();await p.advance(12);});
+      await ev(async()=>{const p=window.pond;await p.stand(-14,17,3.39,-32);await p.wade();await p.advance(24);await p.look(-52);});
       await at("own-legs",0,3);
       await ev(async()=>{const p=window.pond;await p.untilStill();await p.stand(-14,17,3.39,-40);await p.dip();await p.advance(20);});
       await at("own-hand",0,3);

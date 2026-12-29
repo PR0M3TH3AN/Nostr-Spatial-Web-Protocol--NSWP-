@@ -57,7 +57,7 @@ export class RippleContacts {
       if(enters && down>1.1)splash?.(id,x,z,h);
       const scale=Math.min(1.6,.45+Math.sqrt(Math.max(0,mass))*.12);
       // Each step throws a ring of its own. The wake between them stays low.
-      emit(x,z,Math.min(.64,Math.max(.125,width*.66)),Math.min(.075,scale*(enters?.03*speed:steps?.045*Math.min(1.3,Math.sqrt(lateral)):.0022*lateral)));
+      emit(x,z,Math.min(.5,Math.max(.11,width*.45)),Math.min(.075,scale*(enters?.03*speed:steps?.045*Math.min(1.3,Math.sqrt(lateral)):.0022*lateral)));
     }
   }
 }

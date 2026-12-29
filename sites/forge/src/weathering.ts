@@ -8,6 +8,10 @@ import {LandLayers,landGLSL,landHeadGLSL} from "./terrain-shader.js";
 import * as T from "three";
 import { waters, cliffAngle, regionPaint, type Paint } from "./catalog.js";
 
+declare const __bedLight:boolean;
+// Where real light plays on the bottom (bed-light.ts), nothing is painted there.
+const bedLit=typeof __bedLight!=="undefined"&&__bedLight;
+
 // One shared, mipmapped data tile for turf, grit and bedding. Built on first
 // use. Filtering wraps even at negative coordinates and across chunk edges.
 let tile: T.DataTexture | undefined;
@@ -391,7 +395,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
           // Dry and pale at the top, dark where the water has just been.
           bank*=mix(1.08,.56,smoothstep(-.26,-.01,fringe));
           bank=mix(bank,strata*.82,.28*smoothstep(.62,.83,turf.g+.17*bed.r));
-          vec3 shore=mix(bank,silt*(.85+.32*glint),smoothstep(-.18,.48,fringe));
+          vec3 shore=mix(bank,silt*(${bedLit?".92":".85+.32*glint"}),smoothstep(-.18,.48,fringe));
           diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck)*laid);
         }
         if(hasPaint){

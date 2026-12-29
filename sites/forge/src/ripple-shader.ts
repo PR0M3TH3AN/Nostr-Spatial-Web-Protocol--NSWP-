@@ -71,7 +71,7 @@ float drop(vec2 p,float level){
   float k=max(0.,1.-dot(r,r));
   if(k<=0.)return 0.;
   if(roofed(roof,roofCenter,vec3(site.x,level,site.y))||!open(site,p))return 0.;
-  return k*k*.016;
+  return k*k*.008;
 }
 void main(){
   vec2 cell=gl_FragCoord.xy,p=grid.xy+cell*grid.z;
@@ -130,11 +130,11 @@ vec3 rippleNormal(vec3 p,float pixels){
   float rate=rippleRain.y;
   // The youngest rings, too fine for the map. Beyond it they are all there is.
   // Two layers, turned and sized differently, leave no rows to see.
-  float paint=min(1.,rate*1.6)*(1.-.4*weight)*(1.-smoothstep(.012,.045,pixels));
+  float paint=min(rate*6.,.35+.65*rate)*(1.-.4*weight)*(1.-smoothstep(.012,.045,pixels));
   if(paint>.001 && (rippleCover.z<.5 || !roofed(rippleRoof,rippleCover.xy,p))){
     vec2 other=vec2(at.x*.8+at.y*.6,at.y*.8-at.x*.6);
-    vec2 more=rainRings(other*1.7,rippleRain.x,rate,5.).xy;
-    tilt+=(rainRings(at*2.3,rippleRain.x,rate,0.).xy+vec2(more.x*.8-more.y*.6,more.y*.8+more.x*.6))*(.16*paint);
+    vec2 more=rainRings(other*1.9,rippleRain.x,rate,5.).xy;
+    tilt+=(rainRings(at*1.3,rippleRain.x,rate,0.).xy+vec2(more.x*.8-more.y*.6,more.y*.8+more.x*.6))*(.3*paint);
   }
   return vec3(tilt,foam);
 }

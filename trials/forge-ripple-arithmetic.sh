@@ -140,8 +140,8 @@ int main(int argc,char**argv){
     glGetProgramiv(q,GL_LINK_STATUS,&ok);assert(ok);
     glUseProgram(q);
     glUniform1i(glGetUniformLocation(q,"rippleRoof"),1);
-    glUniform2f(glGetUniformLocation(q,"rippleRain"),3.4,1);
-    auto rings=[&](float x,float on){
+    auto rings=[&](float x,float on,float rate=1){
+      glUniform2f(glGetUniformLocation(q,"rippleRain"),3.4,rate);
       glUniform3f(glGetUniformLocation(q,"rippleCover"),x,0,on);
       glDrawArrays(GL_TRIANGLES,0,3);
       vector<float> rgba(128*128*4);
@@ -149,9 +149,9 @@ int main(int argc,char**argv){
       double sum=0;for(int i=0;i<128*128;i++)sum+=abs(rgba[4*i])+abs(rgba[4*i+1]);
       return sum;
     };
-    double sky=rings(40,1),roof=rings(0,1),unknown=rings(0,0);
-    cout<<"painted rings under the sky "<<sky<<", a roof "<<roof<<", unknown "<<unknown<<endl;
-    if(!(sky>0)||roof!=0||unknown!=sky)return 5;
+    double sky=rings(40,1),roof=rings(0,1),unknown=rings(0,0),light=rings(40,1,.36),dry=rings(40,1,0);
+    cout<<"painted rings under the sky "<<sky<<", a roof "<<roof<<", unknown "<<unknown<<", light rain "<<light<<", dry "<<dry<<endl;
+    if(!(sky>0)||roof!=0||unknown!=sky||dry!=0||!(light>0&&light<sky))return 5;
   }
   if(argc==2){
     // Same 4 m square, real RG16F heights. False colour of the two

@@ -341,7 +341,16 @@ export class Water {
         float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
         vec3 light=ambientTint;
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
-        ${waterMirrorLight}c=mix(c,sky,mirror)+skyTint*spec;
+        ${waterMirrorLight}c=mix(c,sky,mirror)+skyTint*spec;${rippleBuild?`
+        // Open sky has nothing to bend. A ring's far side catches the light
+        // sky low down, and one looks into the water through its near side.
+        if(!submerged){
+          vec2 sunward=sunlight.w<0.?vec2(0.):sunlight.xz;
+          float lit=(dot(rings.xy,sunward*.5-v.xz/max(.2,length(v.xz)))-.3*length(rings.xy))*(1.-smoothstep(.04,.16,length(fwidth(p.xz))));
+          lit*=5./(1.+9.*abs(lit));
+          c=mix(c,lit>0.?skyTint:depthColor*light*.25,lit>0.?lit*.85:-lit);
+          mirror=max(mirror,abs(lit));
+        }`:""}
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
         float lace=.5*a.r+.3*b.g+.2*b.r;
         float streak=smoothstep(.31,.81,lace);
