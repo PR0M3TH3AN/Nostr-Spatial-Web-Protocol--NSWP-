@@ -4007,21 +4007,26 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     }
     return !savingTest.who && !!at && tester === at;
   };
-  add({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => main() || !mayTry() || explains, act() { explains = true; tested = []; sureTested = false; c.add(); void lookTested(); } });
-  add({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => main() || !mayTry() || !explains, act() {} });
-  add({ id: "fg-saving-safe", kind: "line", label: SAYS.safe, hidden: () => main() || !mayTry() || !explains, act() {} });
-  add({ id: "fg-saving-vr", kind: "line", label: SAYS.vr, hidden: () => main() || !mayTry() || !explains || !f.inXR, act() {} });
-  add({ id: "fg-saving-stays", kind: "line", label: SAYS.stays, hidden: () => main() || !mayTry() || !explains, act() {} });
-  add({ id: "fg-saving-go", icon: "play", tone: "primary", label: SAYS.go, hidden: () => main() || !mayTry() || !explains, act: () => void leaveFor("/", "Opening the test…", "starting the test", () => startTest(who!)) });
-  add({ id: "fg-saving-no", icon: "close", label: SAYS.no, hidden: () => main() || !mayTry() || !explains, act() { explains = false; c.add(); } });
-  const hasTested = () => !main() && mayTry() && explains && tested.length > 0;
-  add({ id: "fg-saving-left", icon: "close", label: () => SAYS.remove(tested.length), hidden: () => !hasTested() || sureTested, act() { sureTested = true; c.add(); } });
-  add({ id: "fg-saving-sure", kind: "line", label: () => SAYS.sure(tested.length), hidden: () => !hasTested() || !sureTested, act() {} });
-  add({ id: "fg-saving-keep", icon: "check", label: SAYS.keep, hidden: () => !hasTested() || !sureTested, act() { sureTested = false; c.add(); } });
-  add({ id: "fg-saving-delete", icon: "close", tone: "warn", label: SAYS.yes, hidden: () => !hasTested() || !sureTested, act: () => run("Deleting the test worlds…", async () => {
-    try { await deleteTestWorlds(signer.own!, tested); tested = []; } finally { sureTested = false; void lookTested(); }
-    say(SAYS.gone);
-  }) });
+  const hasTested = () => mayTry() && explains && tested.length > 0;
+  const row = (a: Omit<UiAction, "section">): UiAction => ({ ...a, section: "my-worlds" });
+  // It stands with the other tests, in Dev Worlds (dev-menu.ts). A build without that page has it here.
+  const savingRows = [
+    row({ id: "fg-saving", icon: "save", label: SAYS.row + "…", hidden: () => !mayTry() || explains, act() { explains = true; tested = []; sureTested = false; c.add(); void lookTested(); } }),
+    row({ id: "fg-saving-what", kind: "line", label: SAYS.what, hidden: () => !mayTry() || !explains, act() {} }),
+    row({ id: "fg-saving-safe", kind: "line", label: SAYS.safe, hidden: () => !mayTry() || !explains, act() {} }),
+    row({ id: "fg-saving-vr", kind: "line", label: SAYS.vr, hidden: () => !mayTry() || !explains || !f.inXR, act() {} }),
+    row({ id: "fg-saving-stays", kind: "line", label: SAYS.stays, hidden: () => !mayTry() || !explains, act() {} }),
+    row({ id: "fg-saving-go", icon: "play", tone: "primary", label: SAYS.go, hidden: () => !mayTry() || !explains, act: () => void leaveFor("/", "Opening the test…", "starting the test", () => startTest(who!)) }),
+    row({ id: "fg-saving-no", icon: "close", label: SAYS.no, hidden: () => !mayTry() || !explains, act() { explains = false; c.add(); } }),
+    row({ id: "fg-saving-left", icon: "close", label: () => SAYS.remove(tested.length), hidden: () => !hasTested() || sureTested, act() { sureTested = true; c.add(); } }),
+    row({ id: "fg-saving-sure", kind: "line", label: () => SAYS.sure(tested.length), hidden: () => !hasTested() || !sureTested, act() {} }),
+    row({ id: "fg-saving-keep", icon: "check", label: SAYS.keep, hidden: () => !hasTested() || !sureTested, act() { sureTested = false; c.add(); } }),
+    row({ id: "fg-saving-delete", icon: "close", tone: "warn", label: SAYS.yes, hidden: () => !hasTested() || !sureTested, act: () => run("Deleting the test worlds…", async () => {
+      try { await deleteTestWorlds(signer.own!, tested); tested = []; } finally { sureTested = false; void lookTested(); }
+      say(SAYS.gone);
+    }) }),
+  ];
+  if (!hasDevWorld()) for (const a of savingRows) add({ ...a, hidden: () => main() || !!a.hidden?.() });
   add({ id: "fg-saving-on", kind: "line", label: SAYS.on, hidden: () => main() || !savingTest.who, act() {} });
   add({ id: "fg-saving-end", icon: "close", label: SAYS.end, hidden: () => main() || !savingTest.who, act: () => void leaveFor("/", "Opening Forge…", "ending the test") });
   // One press runs a test and sends its result (quest-tests.ts, share-tests.ts). The ones still of use are doors of the dev
@@ -5149,7 +5154,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     // One way to everything we have made, as a list and as halls to walk (dev-menu.ts, dev-world.ts).
     { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev Worlds",
       hidden: () => tourOpen || !available() || !hasDevWorld(), act() { tourOpen = true; } },
-    ...devMenu(kit, { hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
+    ...devMenu(kit, { tests: savingRows, hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
       halls: () => depart("Dev Worlds", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
   );
   c.add(...actions.sort((a, b) => place(a) - place(b)).map((a) => shutRow(a, () => !!shutIn)));
