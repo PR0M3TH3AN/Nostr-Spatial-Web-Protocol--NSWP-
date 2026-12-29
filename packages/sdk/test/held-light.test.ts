@@ -116,23 +116,36 @@ it("makes the other program again for a material that has changed its own", () =
 it("has the depths of each kind of thing drawn beforehand, with the lights as they are and as they will be", () => {
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(), lamp = new THREE.SpotLight(), box = new THREE.BoxGeometry();
   lamp.visible = false;
-  lamp.castShadow = true;
   const leaves = new THREE.MeshLambertMaterial({ alphaTest: 0.5, map: new THREE.Texture() });
   scene.add(sun, lamp, new THREE.Mesh(box, new THREE.MeshLambertMaterial()), new THREE.Mesh(box, new THREE.MeshLambertMaterial()), new THREE.Mesh(box, leaves));
-  const drawn: { lights: number; casting: number; depths: number; seen: number }[] = [];
+  const made = new Set<string>(), depth = new Map<unknown, THREE.MeshDepthMaterial>(), known = new Map<unknown, number>();
+  let state = "none yet", sunDrawn = 0, seen = 0;
   const renderer = {
     shadowMap: { enabled: false, autoUpdate: true }, xr: { enabled: false }, properties: { get: () => ({}) }, compile() {}, setRenderTarget() {}, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
-    // What three does: a light its camera can't see is none, and without one that throws a shadow no depths are drawn.
+    // As three does it. A light its camera can't see is none, and without one that throws a shadow no depths are drawn. They are drawn
+    // before the lights are counted, and a program is only looked for when the material says that it has changed.
     render(stage: THREE.Scene, eye: THREE.Camera) {
-      const seen = stage.children.filter((o) => o.layers.test(eye.layers)), lights = seen.filter((o) => (o as THREE.Light).isLight) as THREE.SpotLight[];
-      const casting = lights.filter((l) => l.castShadow);
-      const depths = casting.flatMap((l) => stage.children.filter((o) => (o as THREE.Mesh).isMesh && o.castShadow && o.layers.test(l.shadow.camera.layers)));
-      drawn.push({ lights: lights.length, casting: casting.length, depths: depths.length, seen: seen.length - lights.length });
+      const there = stage.children.filter((o) => o.layers.test(eye.layers)), lights = there.filter((o) => (o as THREE.Light).isLight) as THREE.SpotLight[], casting = lights.filter((l) => l.castShadow);
+      seen += there.length - lights.length;
+      for (const l of casting) {
+        if ((l as THREE.Light) === sun) sunDrawn++;
+        for (const o of stage.children as THREE.Mesh[]) {
+          if (!o.isMesh || !o.castShadow || !o.layers.test(l.shadow.camera.layers)) continue;
+          const kind = o.material === leaves ? "leaves" : "whole", m = depth.get(kind) ?? new THREE.MeshDepthMaterial();
+          depth.set(kind, m);
+          o.onBeforeShadow(renderer, o, eye, l.shadow.camera, o.geometry, m, null as never);
+          if (known.get(m) === m.version) continue;
+          known.set(m, m.version);
+          made.add(kind + " with " + state);
+        }
+      }
+      state = lights.length + " lights, " + casting.length + " shadows";
     },
   } as unknown as THREE.WebGLRenderer;
-  const ready = createLitReady<"own">(scene, (_, run) => { lamp.visible = true; try { run(); } finally { lamp.visible = false; } });
+  // The new light has its shadow in the sun's picture, so the sun throws one while it shines, and none now.
+  const ready = createLitReady<"own">(scene, (_, run) => { lamp.visible = sun.castShadow = true; try { run(); } finally { lamp.visible = sun.castShadow = false; } });
   for (let i = 0; i < 20; i++) ready.step(renderer, new THREE.PerspectiveCamera(), "own");
-  const before = { lights: 1, casting: 0, depths: 0, seen: 0 }, on = { lights: 2, casting: 1, depths: 1, seen: 0 };
-  // Two kinds: whole things, and those with holes in them.
-  expect(drawn).toEqual([before, on, on, before, on, on]);
+  // The first picture of the light finds the lights of the one before it. After that it finds its own.
+  expect([...made].sort()).toEqual(["leaves with 1 lights, 0 shadows", "leaves with 2 lights, 1 shadows", "whole with 1 lights, 0 shadows", "whole with 2 lights, 1 shadows"]);
+  expect([sunDrawn, seen]).toEqual([0, 0]);
 });

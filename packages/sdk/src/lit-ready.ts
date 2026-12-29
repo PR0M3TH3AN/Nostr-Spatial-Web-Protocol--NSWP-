@@ -91,7 +91,10 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     const none = { value: quiet };
     const proxy = Object.create(mesh, {
       children: { value: [] }, castShadow: { value: true }, visible: { value: true }, frustumCulled: { value: false }, layers: { value: layers },
-      onBeforeRender: none, onAfterRender: none, onBeforeShadow: none, onAfterShadow: none, ...(mesh.isInstancedMesh && { count: { value: 0 } }),
+      onBeforeRender: none, onAfterRender: none, onAfterShadow: none,
+      // three doesn't look for another program for depths when only the lights have changed. This makes it look.
+      onBeforeShadow: { value: (...a: unknown[]) => void ((a[5] as THREE.Material).needsUpdate = true) },
+      ...(mesh.isInstancedMesh && { count: { value: 0 } }),
     }) as THREE.Mesh;
     const lights = shining();
     let drawn = false;
@@ -153,7 +156,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     });
     if (first) {
       for (const mesh of depths.values()) {
-        const plain = shining().map((l) => (l.castShadow ? double(l) : l));
+        // As they are now: while the light shines, one of them may throw a shadow that throws none yet.
+        const plain = shining().map((l) => (l.castShadow ? double(l) : (Object.create(l, { castShadow: { value: false } }) as THREE.Light)));
         lit(kind, () => {
           try { rehearse(renderer, mesh, plain); } catch { /* made with the first light then, as without this */ }
         });
