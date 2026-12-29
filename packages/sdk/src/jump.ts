@@ -20,6 +20,7 @@
  */
 import { hasMouse } from "./fps.js";
 import { plainPress } from "./means.js";
+import { briskPress, type Brisk } from "./brisk.js";
 import type { Controls } from "./ui/model.js";
 
 /** How high a jump lifts a visitor, in metres. */
@@ -97,6 +98,8 @@ export interface AddJumpOptions {
   busy?(): boolean;
   /** Worlds can reserve jump for play mode. */
   enabled?(): boolean;
+  /** The livelier way of moving, while a world asks for it (brisk.ts): the jump is its own. */
+  brisk?(): Pick<Brisk, "jump"> | null;
 }
 
 /**
@@ -107,6 +110,7 @@ export interface AddJumpOptions {
  */
 export function addJump(controls: Controls, o: AddJumpOptions): Jump {
   const jump = createJump({ onJump: () => (o.sounds?.jumped ? o.sounds.jumped() : o.sounds?.play("step")), onLand: () => (o.sounds?.landed ? o.sounds.landed() : o.sounds?.play("land")) });
+  const go = () => (o.brisk?.() ?? jump).jump();
   const typing = (e: KeyboardEvent) => {
     const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
     return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
@@ -116,14 +120,14 @@ export function addJump(controls: Controls, o: AddJumpOptions): Jump {
     const keys = controls.view().keys;
     return keys.menu === null && !keys.hotbar;
   };
-  const ours = (e: KeyboardEvent) => e.code === "Space" && plainPress(e) && !typing(e) && !o.hud?.open && !o.presenting() && o.enabled?.() !== false && !o.busy?.() && !claimed();
+  const ours = (e: KeyboardEvent) => e.code === "Space" && (o.brisk?.() ? briskPress(e) : plainPress(e)) && !typing(e) && !o.hud?.open && !o.presenting() && o.enabled?.() !== false && !o.busy?.() && !claimed();
   const onKey = (e: KeyboardEvent) => {
     if (!ours(e)) return;
     // Space also presses whatever button was last used, and scrolls a page. Here it is a jump and nothing else.
     e.preventDefault();
     const active = document.activeElement as HTMLElement | null;
     if (active && active !== document.body && (active.tagName === "BUTTON" || active.shadowRoot)) active.blur();
-    if (!e.repeat) jump.jump();
+    if (!e.repeat) go();
   };
   const onKeyUp = (e: KeyboardEvent) => {
     if (ours(e)) e.preventDefault();
@@ -139,7 +143,7 @@ export function addJump(controls: Controls, o: AddJumpOptions): Jump {
     // With a keyboard it is Space. Without one, it is kept at hand.
     hotbar: !hasMouse(),
     hidden: () => o.presenting() || o.enabled?.() === false,
-    act: () => { if (o.enabled?.() !== false) jump.jump(); },
+    act: () => { if (o.enabled?.() !== false) go(); },
   });
   const dispose = jump.dispose;
   jump.dispose = () => {

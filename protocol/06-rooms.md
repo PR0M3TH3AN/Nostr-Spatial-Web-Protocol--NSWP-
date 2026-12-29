@@ -331,7 +331,11 @@ world").
 - **Nobody outruns a run.** However a visitor moves (keys, a mouse, a
   finger on a phone, a headset's sticks or its steps), they cover ground no
   faster than someone running. The reference kit walks at 2.4 m a second and
-  runs at 1.75 times that, 4.2 m a second, and nothing is faster:
+  runs at 1.75 times that, 4.2 m a second, and nothing is faster at the
+  kit's own pace. A world may set a faster pace of its own for a flat screen,
+  the same for everyone at one; the reference kit has one such pace, whose
+  sprint is 6.5 m a second. A headset's steps keep the price below in every
+  world:
   - On a flat screen a press on the floor is a walk to that spot, a few
     metres off at most, on a phone as at a desk. It is never a jump, whether
     or not the visitor has asked for less motion.

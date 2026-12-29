@@ -1,6 +1,6 @@
 // These are shortcuts for visible game controls, never signals. Avoid M
-// (kit menu), T (chat), movement, and E/F/H/J/K (world actions).
-export const gameKeys = {menu:"L",inventory:"I",map:"N",craft:"C",toolbar:"B"} as const;
+// (kit menu), T (chat), movement, C (crouch), Z (look closer) and E/F/H/J/K (world actions).
+export const gameKeys = {menu:"L",inventory:"I",map:"N",craft:"X",toolbar:"B"} as const;
 export function gameKey(id:string, slot = -1){
   if(slot >= 0) return slot<9 ? String(slot+1) : "";
   return Object.hasOwn(gameKeys,id) ? gameKeys[id as keyof typeof gameKeys] : "";

@@ -6,7 +6,7 @@ export const plantStyle=`
 :host([data-plants]) main{padding:14px 20px 20px}
 @media(max-width:940px){
 :host([data-plants=library]),:host([data-plants=forests]),:host([data-plants=mix]),:host([data-plants=shape]){
- inset:5dvh 0 auto;margin:auto;width:min(1180px,91vw);height:90dvh;max-height:none}
+ inset:5dvh 0 auto;margin:auto;width:min(1180px,91vw);height:min(90dvh,95dvh - var(--notice-space,0px) - max(8px,env(safe-area-inset-bottom)));max-height:none}
 :host([data-plants=season]){top:12dvh;width:min(408px,90vw)}
 :host([data-plants=brush]){width:268px;right:14px;top:68px;bottom:auto;max-height:calc(100dvh - 84px)}
 }
@@ -48,7 +48,7 @@ export const plantStyle=`
 :host([data-plants=brush]) .pcontrols>button:where(:not([data-id=fg-plant-preview],[data-id=fg-plant-back])){margin:2px;width:calc(50% - 4px);font-size:12px;text-align:center}
 @media(max-width:820px){
 :host([data-plants]) header{padding-right:68px}
-:host([data-plants]:not([data-plants=brush])){inset:2dvh 0 auto;width:96vw;margin:auto;height:95dvh;max-height:95dvh}
+:host([data-plants]:not([data-plants=brush])){inset:2dvh 0 auto;width:96vw;margin:auto;height:min(95dvh,98dvh - var(--notice-space,0px) - max(8px,env(safe-area-inset-bottom)));max-height:95dvh}
 :host([data-plants]) main{padding:10px}
 :host([data-plants]) .pbar{gap:5px}
 :host([data-plants]) .pbar button{padding:6px 9px;font-size:13px}

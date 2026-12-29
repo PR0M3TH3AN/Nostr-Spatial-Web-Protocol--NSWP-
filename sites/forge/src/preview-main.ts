@@ -89,7 +89,12 @@ void startWorld({
     });
     return {
       prepareArrival:()=>loaded,
-      jumpEnabled:()=>!!f?.playing&&!f.usingPrimary&&!f.customMotion,
+      jumpEnabled:()=>!!f&&(f.playing||!!kit.briskBody?.())&&!f.usingPrimary&&!f.customMotion,
+      feel:()=>f?.brisk?"brisk":undefined,
+      swims: () => !!f?.swimsNow,
+      get ground(){return f?.ground;},
+      shortcuts:()=>!f?.playing,
+      leftFree:()=>!f?.pressMeant,
       xrEditor:()=>!f||f.playing?undefined:f.view.active?"overview":f.editing?"tool":"idle",
       editingCanvas:()=>!!f&&(f.view.active||f.transitioning),
       freeCursor:()=>f?.cursorFree??true,
