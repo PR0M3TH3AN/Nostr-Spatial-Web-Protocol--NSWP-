@@ -4,6 +4,7 @@ import type { Forge } from "./forge.js";
 import { arrive, carriedForMs, type Walk } from "./carried-test.js";
 import { HeadsetLoad } from "./headset-load.js";
 import { canSend, goesByItself, keep, ranAs, send, status, type Result } from "./outbox.js";
+import { PictureWatch, type RunPicture } from "./run-picture.js";
 import { besideTarn, brushes, crowd, SculptGuide, StrokeFigures, tarn, told as toldOf, type Group } from "./sculpt-guide.js";
 import { crowdedReport, feels, sculptReport, type CrowdedReport, type Felt, type SculptReport } from "./sculpt-report.js";
 import { costPages, costsBefore, goneS } from "./costs.js";
@@ -77,24 +78,28 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
     c.add();
     if (open && !f.inXR) c.say("Press VR. The sculpting test starts when you're in.");
   }
+  /** How this part's picture is drawn. */
+  let picture: PictureWatch | undefined;
   /** BitBrowser goes on reading the headset until it is told to stop. */
   const rest = async () => { const was = load; load = undefined; return await was?.end() ?? null; };
   /** A part is over. Its result is written down at once, and goes with the one answer after both. */
   function done() {
-    const session = sessionOf(true) as "xr" | "xr-emulated", when = new Date(), said = answer, hz = kit.editorXR?.()?.getSession()?.frameRate ?? null, set = settings?.word;
-    let made: (load: Result["load"]) => SculptReport | CrowdedReport | undefined;
+    const session = sessionOf(true) as "xr" | "xr-emulated", when = new Date(), said = answer, hz = kit.editorXR?.()?.getSession()?.frameRate ?? null, set = settings?.word, seen = picture, reading = load;
+    seen?.look();
+    picture = undefined;
+    let made: (load: Result["load"], picture?: RunPicture) => SculptReport | CrowdedReport | undefined;
     if (stage === tarn) {
       const small = first = figures.group(false), large = figures.group(true);
       lines = [toldOf("Close up", small), toldOf("Whole map", large)];
-      made = (load) => sculptReport({ ran: ranAs(session, when), load, session, hz, small, large, felt: said.felt, settings: set });
+      made = (load, picture) => sculptReport({ ran: ranAs(session, when), load, session, hz, small, large, felt: said.felt, settings: set, picture });
     } else {
       const heapSmall = figures.group(false, "heapSmall"), heapLarge = figures.group(true, "heapLarge"), riverLarge = figures.group(true, "riverLarge");
       const beside = first && besideTarn(first, heapSmall);
       lines = [...lines, toldOf("Crowded, close up", heapSmall), toldOf("Wood with the river", riverLarge), toldOf("Crowded, further away", heapLarge), ...(beside ? [beside] : [])];
-      made = (load) => crowdedReport({ ran: ranAs(session, when), load, session, hz, heapSmall, heapLarge, riverLarge, felt: said.felt, settings: set });
+      made = (load, picture) => crowdedReport({ ran: ranAs(session, when), load, session, hz, heapSmall, heapLarge, riverLarge, felt: said.felt, settings: set, picture });
     }
     void rest().then((load) => {
-      const body = made(load);
+      const body = made(load, seen?.shown(reading?.vr));
       // Begun again in the meantime: this one is over all the same, and goes.
       if (!body) return;
       const r: Result = { own: true, body, load, state: sharing.on ? "unconfirmed" : "off" }, mine = said === answer;
@@ -300,8 +305,10 @@ export function questTests(kit: WorldKit, f: Forge, here?: TestMap, came = arriv
       guide = new SculptGuide(figures, (text) => c.say(text), stage);
       guide.begin(now);
       (load = new HeadsetLoad()).start();
+      picture = new PictureWatch(kit.editorXR?.(), f.tileSmoothing);
       c.add();
     } else if (phase === "on" && f.inXR && !f.transitioning && !kit.crossingActive?.()) {
+      picture?.frame(now);
       // Not `settled()`: the editor is not ready while a line is drawn, nor while its ground is finished.
       // An open menu stops the clock of the hints, not the test.
       if (kit.editingBlocked?.()) return guide.rest(now);

@@ -1,3 +1,5 @@
+import {buildEnabled,buildMode} from "./build-mode.js";
+import {anchorTransform} from "./build-anchor.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {treeGenWrite} from "./tree-tools.js";
 import * as T from "three";
@@ -123,12 +125,40 @@ export function selection(f:Forge):Subject|undefined{
         try{
           const next=structuredClone(s);
           apply(next,op,value);
+          if(buildEnabled&&b.building&&tool==="select")anchorTransform(s,next,buildMode(f).anchor);
           const road=b.selectedRoad,index=road?s.marks!.indexOf(road):-1;
           void f.change(next).then(()=>{
             if(index>=0&&b.state!==s&&b.tool===tool)b.resumeRoad(index);
           }).catch(e=>f.refuse(e.message));
         }catch(e){f.refuse((e as Error).message);}
       }};
+  }
+  // A placed model, chosen with Select or in the list of what moves.
+  function copy(j:number,k:number){
+    const a=s.models![j],pose=a.poses[k],matrix=f.objects?.placement(a.hash,k),box=f.objects?.frame?.(a.hash,k);
+    const at=matrix?new T.Vector3().setFromMatrixPosition(matrix):xyz(pose.x,pose.y+(pose.liftMm??0),pose.z);
+    return subject(at,box?.size??new T.Vector3().setScalar(pose.scale/200),all,pose.yaw*rad,(n,op,v)=>{
+      const q=n.models![j].poses[k];
+      if(op==="y"){q.liftMm=(q.liftMm??0)+v;if(!q.liftMm)delete q.liftMm;}
+      else if(op==="turn")q.yaw=wrap(q.yaw+v);
+      else if(op==="size"){
+        const to=T.MathUtils.clamp(round(pose.scale*v),25,400);
+        if(to===pose.scale)throw Error(v>1?"This model can't be larger.":"This model can't be smaller.");
+        resizeCopy(n,j,k,to/pose.scale);
+      }else{
+        // What hangs on a wall, or stands on another model, keeps its height.
+        const under=f.restsAt(q.x/1000,q.z/1000,q.y/1000),stood=under!==undefined&&Math.abs(under*1000-q.y)<150;
+        q[op]+=v;
+        if(!stood)return;
+        // It stands on what is there: a step up, a slope, the floor below.
+        const y=f.restsAt(q.x/1000,q.z/1000,q.y/1000);
+        if(y!==undefined)q.y=round(y*1000);
+      }
+    },box?box.center.y-at.y:0);
+  }
+  if(tool==="select"&&b.selectedCopy){
+    const c=b.copy!;
+    return copy(s.models!.findIndex(a=>a.hash===c.hash),c.copy);
   }
   if(tool==="select"||tool==="light"){
     const i=b.pick?.index,light=b.selectedLight,p=b.selectedBlock;
@@ -208,18 +238,8 @@ export function selection(f:Forge):Subject|undefined{
   const fx=f.fx,i=fx.selected,p=s.effects?.[i],ref=p?.studioBody;
   let slot=fx.propSelection?.()??fx.poseIndex;
   for(const [j,a] of (s.models??[]).entries()){
-    const k=slot>=0?slot:ref?.hash===a.hash?ref.copy:-1,pose=a.poses[k];
-    if(pose){
-      const matrix=fx.models?.placement(a.hash,k);
-      const at=matrix?new T.Vector3().setFromMatrixPosition(matrix):xyz(pose.x,pose.y+(pose.liftMm??0),pose.z);
-      return subject(at,new T.Vector3().setScalar(pose.scale/200),all,pose.yaw*rad,(n,op,v)=>{
-        const q=n.models![j].poses[k];
-        if(op==="y")q.liftMm=(q.liftMm??0)+v;
-        else if(op==="turn")q.yaw=wrap(q.yaw+v);
-        else if(op==="size")resizeCopy(n,j,k,v);
-        else q[op]+=v;
-      });
-    }
+    const k=slot>=0?slot:ref?.hash===a.hash?ref.copy:-1;
+    if(a.poses[k])return copy(j,k);
     if(slot>=0)slot-=a.poses.length;
   }
   if(!p||ref)return;
@@ -258,7 +278,7 @@ export class EditorHandles extends TransformHandles {
           break;
         case "select":
           // A room grip in front of a face must not take either press of a cut.
-          if(!b.handles.clipping&&!b.penFace?.editing&&!b.penFace?.selected)key=b.pick;
+          if(!b.handles.clipping&&!b.penFace?.editing&&!b.penFace?.selected)key=b.pick??b.copy;
           break;
         case "light":if(!b.handles.clipping)key=b.pick;break;
         case "spawn":key=f.arrival??b.state.entities??b;break;

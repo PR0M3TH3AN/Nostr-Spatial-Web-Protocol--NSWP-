@@ -3,6 +3,7 @@
 // Append --tour to desk to traverse the read-only exhibit as well.
 // One local build, no account and no online assets. Headset uses the emulated
 // wrist's registered actions. Hardware grip, latency and frame time need Quest.
+import { goTo } from "./forge-tools.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -66,7 +67,7 @@ try {
   } else {
     const start=page.getByRole("button",{name:"Start creating"});
     if(await start.isVisible())await start.click();
-    await page.getByRole("button",{name:"Studio",exact:true}).click();
+    await goTo(page,"Studio");
   }
   await page.waitForFunction(()=>!!window.__forge.theForge().bench?.view);
   const draft=()=>page.evaluate(()=>JSON.stringify(window.__forge.theForge().bench.draft.model));

@@ -29,6 +29,7 @@ import previews from "../previews/index.json";
 import sites from "../sites.json";
 import { cutAcross } from "./cut-across.js";
 import { createHeldLamps, createHeldLight, createItemLayer, type HeldLamps, type LaidItem, type LayItemOptions, type Lit } from "nswp-sdk/three";
+import { stepHeld } from "./held-step.js";
 
 type V3 = [number, number, number];
 
@@ -333,8 +334,12 @@ export interface WorldHandle {
   freeCursor?(): boolean;
   /** Model editors own pointer motion and navigation while orbiting a tabletop. */
   editingCanvas?(): boolean;
+  /** What they stand on is being changed: no walk goes on meanwhile. The view, a crouch and the closer look stay theirs. */
+  holdsStep?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
   xrEditor?(): "overview" | "tool" | "idle" | undefined;
+  /** In a headset, a stick turns something they hold just now: it doesn't turn or move them as well. */
+  stickBusy?(): boolean;
   jumpEnabled?(): boolean;
   /**
    * A livelier way of moving at a desk, asked for by name (nswp-sdk, brisk.ts). Asked every frame, so a world may want
@@ -2691,7 +2696,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     onJump: () => { if (handle.jumpEnabled?.() !== false) jump.jump(); },
     // While a ray rests on the menu, a stick scrolls it and doesn't also walk or turn them.
-    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview",
+    sticksTaken: () => xrConsole.scrolling || crossing.holding || handle.xrEditor?.() === "overview" || !!handle.stickBusy?.(),
   });
   toHold.begin(input);
   hooks.input = () => input!.info();
@@ -3866,10 +3871,8 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       guard("walking and looking", () => {
         // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
         const activeFps = fps!.update(dt);
-        if(handle.editingCanvas?.()){
-          stroll.stop();
-          keys.clear();
-          dragLook.update(dt,{walking:false,active:false});
+        if (stepHeld(handle, () => { stroll.stop(); keys.clear(); }, dragLook, dt)) {
+          // An editor is at work.
         } else if (activeFps) {
           pointer.set(0, 0);
           dragLook.update(dt, { walking: false, active: false });

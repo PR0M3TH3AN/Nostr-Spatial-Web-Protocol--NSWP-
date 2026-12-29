@@ -1,3 +1,6 @@
+import type { PlacedModels } from "./studio-instances.js";
+import { canonical } from "./voxel/canonical.js";
+import { highlightPair } from "./build-openings.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -11,6 +14,7 @@ import {strips} from "./voxel/face-cuts.js";
 import {faceCuts} from "./new-kinds.js";
 import {FacePen} from "./face-pen.js";
 import { touched, type Target } from "./room-material.js";
+import { sameAgain } from "./held-choice.js";
 import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
@@ -246,6 +250,8 @@ class PlantGrid {
   }
 }
 
+/** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
+const offWall = .1;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
@@ -998,6 +1004,7 @@ export class Blockout {
   finish: Finish = construction[0].settings.finish;
   light = { color: 0xffdda0, power: 55, range: 8000 };
   lightHeight = 2000;
+  building=false;
   pick: { light: boolean; index: number } | null = null;
   private startedOnSoil=false;
   private start: number[] | null = null;
@@ -1046,6 +1053,28 @@ export class Blockout {
   private readonly tmp = new THREE.Vector3();
   private readonly at = new THREE.Vector3();
   hover: typeof this.pick = null;
+  /** The placed models, for a press with Select. */
+  models?: Pick<PlacedModels, "pick" | "frame">;
+  private hoverCopy?: { hash: string; copy: number };
+  /** The placed model that is chosen: its version and which copy of it. */
+  copy?: { hash: string; copy: number };
+  /** Whether a press here would choose a placed model. */
+  get overModel() { return !!this.hoverCopy; }
+  /** The pose of the chosen model, while Select is in hand. */
+  get selectedCopy() {
+    const c = this.tool === "select" ? this.copy : undefined;
+    return c && this.state.models?.find((a) => a.hash === c.hash)?.poses[c.copy];
+  }
+  /** After an edit the same copy stays chosen, though another one went out of the list or came back into it. */
+  private keepCopy(before: Studio, now: Studio) {
+    const c = this.copy;
+    if (!c) return;
+    const was = before.models?.find((a) => a.hash === c.hash)?.poses ?? [], poses = now.models?.find((a) => a.hash === c.hash)?.poses ?? [];
+    if (was === poses) return;
+    const same = canonical(was[c.copy] ?? null), alike = (p?: object) => canonical(p ?? null) === same;
+    const at = alike(poses[c.copy]) ? c.copy : poses.findIndex(alike);
+    this.copy = at >= 0 ? { ...c, copy: at } : poses.length === was.length ? { ...c } : undefined;
+  }
   private lastScale = 0;
   constructor(
     private scene: THREE.Scene,
@@ -1195,6 +1224,7 @@ export class Blockout {
     if(slice)this.showLevel();
     this.near.restore();
     this.detailSample.invalidate();
+    this.keepCopy(this.state, s);
     this.state = s;
     this.flights=[];
     for(const b of s.blocks)for(const dir of ["above","below"] as const)
@@ -1329,6 +1359,7 @@ export class Blockout {
   }
   viewer(eye:THREE.Vector3, overview = false, editor = overview,dt=1/60) {
     this.settle();
+    this.frameCopy();
     if(this.slice&&(!overview||this.pick?.index!==this.slice.index||this.pick.light))this.showLevel();
     if(this.doors.length&&!overview)this.slideDoors(eye,dt);
     this.lightGuides.group.visible=editor;
@@ -1674,7 +1705,7 @@ export class Blockout {
   }
   private handleSetup() {
     const linked = this.state.joints?.some(pair => pair.includes(this.pick?.index ?? -1));
-    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips, this.selectedBlock && isPath(this.selectedBlock) ? this.chosenPieces.map(index=>({index,block:this.state.blocks[index]})) : undefined);
+    this.handles.show(this.tool === "select" ? this.selectedBlock : undefined, this.model.scale.x, !linked, this.grips, this.selectedBlock && isPath(this.selectedBlock) ? this.chosenPieces.map(index=>({index,block:this.state.blocks[index]})) : undefined, this.building);
   }
   private flights:{b:Block;flight:ReturnType<typeof stairPlan>}[]=[];
   // A headset checks the whole line of a step before moving the head.
@@ -1878,6 +1909,7 @@ export class Blockout {
   private readonly contact=new THREE.Vector3();
   readonly faceNormal=new THREE.Vector3();
   readonly aimDir=new THREE.Vector3();
+  private readonly aimFrom=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
   aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
@@ -1897,8 +1929,10 @@ export class Blockout {
     if((this.tool==="plant"||this.tool==="land") && !landing)return terrain;
     this.ray.set(o, d);
     this.aimDir.copy(d);
+    this.aimFrom.copy(o);
     this.faceNormal.set(0,1,0);
     this.hover = null;
+    this.hoverCopy = undefined;
     this.shapeHit=undefined;
     if(!landing && this.penFace.editing){
       const hit=this.penFace.project(this.ray,this.at);
@@ -1925,7 +1959,7 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || this.hiddenFloor(i) || (this.groundCutaway && this.colliders[i].upper) || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -1942,7 +1976,7 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light"?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
@@ -1969,18 +2003,35 @@ export class Blockout {
           }
         }
       }
+      // Drawing on a face and fitting a door or window go before a model that stands there.
+      const model = this.penFace.mode || this.fitOpening ? undefined : this.models?.pick(this.ray, Math.sqrt(best));
+      if (model) {
+        best = o.distanceToSquared(model.at);
+        this.hoverCopy = { hash: model.hash, copy: model.copy };
+        this.hover = null;
+        this.shapeHit = undefined;
+        hit = this.at.copy(model.at);
+      }else if(this.fitOpening?.project?.(this.ray,best,this.at)){
+        hit=this.at;this.hover=this.pick;
+      }
       // The editor icons have a fixed screen size even at tabletop scale.
       const radius=Math.max(hit ? .115 : .3,Math.min(4,.012/this.model.scale.x));
-      for (let i = 0; i < this.state.lights.length; i++) {
+      if(!this.fitOpening?.preview)for (let i = 0; i < this.state.lights.length; i++) {
         if(!this.bulbs[i].visible)continue;
         const p = this.bulbs[i].position;
         const dist = o.distanceToSquared(p);
         if (dist < best && this.ray.distanceSqToPoint(p) < radius*radius) {
           best = dist;
           this.hover = { index: i, light: true };
+          this.hoverCopy = undefined;
           hit = this.at.copy(p);
         }
       }
+    }
+    if(!landing && this.fitOpening?.preview){
+      const room=hit?this.roomToFit():undefined;
+      this.pane.visible=this.threshold.visible=false;
+      this.fitOpening.preview(room===undefined?undefined:this.wallAt(room,hit!),this.at,this.opening,room);
     }
     return hit;
   }
@@ -2025,7 +2076,17 @@ export class Blockout {
     this.wallTarget=undefined;
     this.highlight();
   }
-  fitOpening?: ((wall:Host|undefined,at:THREE.Vector3)=>void)&{hint?:string;id?:string};
+  private fitting?:import("./build-openings.js").OpeningTool;
+  get fitOpening(){return this.fitting;}
+  set fitOpening(value:import("./build-openings.js").OpeningTool|undefined){
+    if(this.fitting?.preview)this.opening.visible=false;
+    this.fitting=value;
+  }
+  /** The room a frame in hand would go to: the chosen one, or in Build whichever one points at. */
+  private roomToFit(){
+    const {hover,pick}=this;
+    if(pick && hover && !hover.light && (hover.index===pick.index || this.fitOpening?.preview && this.state.blocks[hover.index].type==="room"))return hover.index;
+  }
   begin(at: THREE.Vector3) {
     if(this.tool==="select" && this.penFace.mode){
       if(!this.pick||!this.selectedBlock)return false;
@@ -2034,8 +2095,8 @@ export class Blockout {
       return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp,this.aimDir);
     }
     if(this.tool==="select" && this.fitOpening){
-      const fit=this.fitOpening;this.fitOpening=undefined;
-      fit(this.pick && this.hover && !this.hover.light && this.hover.index===this.pick.index?this.wallAt(this.pick.index,at):undefined,at);
+      const fit=this.fitOpening,room=this.roomToFit();if(!fit.preview)this.fitOpening=undefined;
+      fit(room===undefined?undefined:this.wallAt(room,at),at,room);
       return false;
     }
     if(this.rockMode){
@@ -2051,6 +2112,7 @@ export class Blockout {
     }
     if (this.tool === "select") {
       if(this.shapeHit&&!this.hover?.light){
+        this.copy=undefined;
         const {room,index}=this.shapeHit;
         this.pick={index:room,light:false};
         this.wallTarget=this.contactFace=undefined;
@@ -2061,6 +2123,7 @@ export class Blockout {
       this.penFace.cancel();
       const selected = this.selectedBlock;
       const hit = this.hover;
+      this.chooseFace();
       this.contactFace = hit && !hit.light ? {
         pick: hit, target: touched(this.state.blocks[hit.index], at, this.wallAt(hit.index, at)),
       } : undefined;
@@ -2082,15 +2145,17 @@ export class Blockout {
         this.pending = this.selectedBlock;
         return true;
       }
+      this.copy = this.hoverCopy;
       const again = !!this.hover && !this.hover.light && !this.pick?.light && this.pick?.index === this.hover.index;
       this.pick = this.hover;
       // Pointed at, the whole piece is chosen. A room that is chosen already gives the wall one points at, and that wall gives the room again.
       const was = this.wallTarget;
       this.wallTarget = undefined;
-      if (again) this.chooseWall(this.wallAt(this.hover!.index, at), was);
+      if (again||this.building&&this.handles.focus==="Face"&&this.selectedBlock?.type==="room") this.chooseWall(this.wallAt(this.hover!.index, at), was);
       this.highlight();
       return false;
     }
+    this.pressed = this.hover && !this.hover.light ? { index: this.hover.index, at: at.clone(), from: this.aimFrom.clone() } : undefined;
     this.pick = null;
     this.workPlane = undefined;
     this.sharedEdge = undefined;
@@ -2357,7 +2422,13 @@ export class Blockout {
     }
     this.drawLine(pts,y+0.08,closed && pts.length>=3,!this.traceError);
   }
+  /** The piece a drawing tool was pressed on, as long as the hand hasn't gone on from there. */
+  pressed?: { index: number; at: THREE.Vector3; from: THREE.Vector3 };
   move(at: THREE.Vector3) {
+    // A hand is never quite still. Far off or along the ray a tremble is metres, so what counts is also how far it looks from there.
+    const p=this.pressed;
+    if(p && p.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x) && at.distanceTo(p.from)>.05 &&
+      p.at.clone().sub(p.from).angleTo(at.clone().sub(p.from))>.012)this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
@@ -2393,6 +2464,9 @@ export class Blockout {
     if (this.tool==="path" || this.sketching) { this.sample(at); return; }
     if (this.tool === "light") {
       this.target.copy(at).addScaledVector(up, this.lightHeight * 0.001);
+      // Pressed on a wall it stands before it. In the wall's own face it lights the wall in blocks: the stones and grooves
+      // drawn there lie a little behind that face, which then shades them, one step of its shadow map and not the next.
+      if (this.hover && Math.abs(this.faceNormal.y) < .5) this.target.addScaledVector(this.faceNormal, offWall);
       this.outline.visible=false;
       this.lightGuides.select(this.target,this.light,true);
       return;
@@ -2552,6 +2626,20 @@ export class Blockout {
     }
     this.outline.visible = true;
   }
+  private framed = false;
+  /** The frame round the chosen model, where it is now. */
+  private frameCopy() {
+    const c = this.selectedCopy && this.copy, box = c && this.models?.frame(c.hash, c.copy);
+    if (!box) {
+      if (this.framed) { this.framed = false; this.highlight(); }
+      return;
+    }
+    this.framed = true;
+    this.outline.position.copy(box.center);
+    this.outline.rotation.y = box.yaw;
+    this.outline.scale.copy(box.size).clampScalar(0.02, Infinity);
+    this.outline.visible = true;
+  }
   private orientOutline(b: Block) {
     boxOf(b).getCenter(this.outline.position).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.outline.rotation.y = -radians(b.frame);
@@ -2652,6 +2740,47 @@ export class Blockout {
   }
   private contactFace?: { pick: NonNullable<Blockout["pick"]>; target?: Target };
   get materialTarget() { return this.contactFace?.pick === this.pick ? this.contactFace?.target : undefined; }
+  // A menu choice supersedes the ray only until the next pick or wall.
+  private faceChoice?:{pick:Blockout["pick"];wall:Blockout["wallTarget"];target:Target};
+  get chosenFace(){
+    const c=this.faceChoice;
+    return c && c.pick===this.pick && c.wall===this.wallTarget ? c.target : undefined;
+  }
+  chooseFace(target?:Target){
+    this.faceChoice=target?{pick:this.pick,wall:this.wallTarget,target}:undefined;
+  }
+  restoreFace(hit?:Target,choice?:Target){
+    this.contactFace=this.pick&&hit?{pick:this.pick,target:hit}:undefined;
+    this.chooseFace(choice);
+  }
+  /** Taken before somebody else's edit stands. What it gives back finds what is chosen again afterwards, or chooses nothing. */
+  holdChoice(own=false){
+    const {pick,wallTarget:wall,contactFace:face,chosenFace,pickedRock:rock,copy,state:was}=this,shape=this.penFace.selected;
+    return ()=>{
+      const now=this.state;
+      // Their own edit has found its copy already, or let it go (keepCopy).
+      if(copy&&!own){
+        const poses=(s:Studio)=>s.models?.find(a=>a.hash===copy.hash)?.poses;
+        const at=sameAgain(poses(was),poses(now),copy.copy);
+        this.copy=at<0?undefined:{...copy,copy:at};
+        this.highlight();
+      }
+      if(rock){
+        const mark=sameAgain(was.marks,now.marks,rock.mark,own);
+        this.pickedRock=mark<0?undefined:{...rock,mark};
+      }
+      if(!pick)return;
+      const index=pick.light?sameAgain(was.lights,now.lights,pick.index,own):sameAgain(was.blocks,now.blocks,pick.index,own);
+      if(index===pick.index&&this.pick===pick)return;
+      this.pick=index<0?null:{...pick,index};
+      this.wallTarget=this.pick&&wall?.index===pick.index?{...wall,index}:undefined;
+      this.contactFace=this.pick&&face?.pick===pick?{pick:this.pick,target:face.target}:undefined;
+      this.chooseFace(this.pick?chosenFace:undefined);
+      if(!this.pick)this.fitOpening=undefined;
+      if(this.pick&&shape)this.penFace.select(now.blocks[index],index,shape.index);
+      this.highlight();
+    };
+  }
   /** One wall of the chosen room and which of its openings, -1 for the wall itself. */
   wallTarget?:{index:number;wall:Host;cut:number};
   /** A press on a room that is chosen already. It moves the room, or chooses one wall of it where nothing moved. */
@@ -2707,6 +2836,7 @@ export class Blockout {
     this.opening.position.set(a[0]+dx*(.5+along),b.y+(cut?.sill??0)+height/2,a[1]+dz*(.5+along))
       .multiplyScalar(.001).applyMatrix4(this.transform(b.frame,this.previewFrame));
     this.opening.scale.set(cut?.width??length,height,b.thickness+20).multiplyScalar(.001);
+    if(this.building&&cut)highlightPair(this.state,target.index,cut,this.opening);
     this.pane.position.copy(this.opening.position);
     this.pane.rotation.copy(this.opening.rotation);
     this.pane.scale.copy(this.opening.scale);

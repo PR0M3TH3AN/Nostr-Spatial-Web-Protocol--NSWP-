@@ -6,6 +6,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill, releaseRead } from "./lib.mjs";
+import { reveal } from "./forge-tools.mjs";
 import { simulateAccount, kept } from "./forge-private.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.bitblocks.network", shots = process.env.SHOTS;
@@ -55,6 +56,7 @@ async function visit(mode, browser) {
   const bar = page.getByLabel("Forge workspace"), press = async (what) => {
     // Walking by keys takes the mouse, and the bar steps aside. The browser's Escape gives it back, and that is the way back to the map too.
     if (what === "Edit" && await ev(() => !!document.pointerLockElement)) return ev(() => document.exitPointerLock());
+    if (what === "Room" && await reveal(bar, what)) return;
     const b = bar.getByRole("button", { name: what, exact: true }); return phone ? b.tap() : b.click(); };
   const words = () => ev(() => { const h = document.querySelector('[aria-label="Forge workspace"]'); return [...(h.shadowRoot ?? h).querySelectorAll("output")].map((o) => o.textContent).join(" "); });
   const welcome = page.locator("#forge-welcome[open]");

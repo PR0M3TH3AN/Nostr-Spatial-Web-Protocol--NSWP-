@@ -1,5 +1,5 @@
 // The Forge's top bar and its column of tools in windows from 941 to 1440 px wide, in a browser whose scroll bars take room: nothing in
-// the bar is cut off or scrolls, also while a save needs a press. And a page that becomes wider is filled at once, also when it draws nothing.
+// the bar is cut off or scrolls, also while a save needs a press. The line of help below is never a narrow column. And a page that becomes wider is filled at once, also when it draws nothing.
 // BARS=1 node --import tsx trials/forge-bar-widths.mjs      (after building Forge; DIST=<folder> for another build). About a minute.
 process.env.BARS = "1";
 const trial = await import("./forge-touchpad-page.mjs"), { browser, check, errors, open } = trial;
@@ -28,6 +28,23 @@ for (const above of [false, true]) {
     }
     check("nothing scrolls sideways, " + (above ? "from above" : "on foot") + (save ? ", while a save needs a press" : ""), !red.length, red);
   }
+}
+// The line below the picture, with a long name and a long hint, with nothing chosen and with a path chosen: the hint is three lines at most
+// and covers neither the axes nor Move, Scale and Rotate.
+const help = `(() => { const root = [...document.querySelectorAll("*")].map((e) => e.shadowRoot).find((r) => r?.querySelector("output strong")); return { root, out: root.querySelector("output") }; })()`;
+for (const chosen of [false, true]) {
+  await ev((on) => { const f = window.__forge.it(); f.setMode("off", "select"); f.blockout.pick = on ? { index: 0, light: false } : null; f.blockout.highlight(); }, chosen); await page.waitForTimeout(400);
+  const red = [];
+  for (const width of sizes) {
+    await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(80);
+    const g = await page.evaluate(`(() => {
+      const { root, out } = ${help}, o = out.cloneNode(true), box = (e) => e.getBoundingClientRect(); out.style.display = "none"; out.after(o);
+      o.querySelector("strong").textContent = "1∶200 · Silver Birch · 12.4 m"; o.querySelector("span").textContent = "Editing one Silver Birch · Choose a species to plant again";
+      const b = box(o), hint = box(o.querySelector("span")), beside = [".grips", ".compass", ".rail"].map((q) => root.querySelector(q)).filter((e) => e?.offsetWidth).filter((e) => { const r = box(e); return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top; }).map((e) => e.className);
+      o.remove(); out.style.display = ""; return { hint: [hint.width, hint.height].map(Math.round), wide: Math.round(b.width), beside, grips: !!root.querySelector(".grips")?.offsetWidth }; })()`);
+    if (g.hint[1] > 51 || g.beside.length || g.grips !== chosen) red.push([width, g]);
+  }
+  check("the line of help is no column and covers nothing" + (chosen ? ", with a path chosen" : ""), !red.length, red);
 }
 if (process.env.PICS) for (const w of process.env.PICS.split(",").map(Number)) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(500); await pic("bar-" + w); }
 await page.setViewportSize({ width: 1211, height: 330 }); await page.waitForTimeout(300);

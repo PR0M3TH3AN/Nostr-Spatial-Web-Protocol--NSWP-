@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 vi.hoisted(() => { (globalThis as Record<string, unknown>).__particles = true; });
 import { controls } from "../src/effect-editor.js";
 import { Particles } from "../src/particles.js";
@@ -17,6 +17,7 @@ function bench() {
   return { ...b, effect, list: () => b.run("effects") as Promise<Answer & { own: { effect: string; name: string }[]; placed: { placed: string; effect: string; x: number; z: number; turn?: number }[] }> };
 }
 
+afterEach(() => { vi.restoreAllMocks(); });
 it("offers every setting of the panel, in the unit the panel shows", () => {
   const list = commands.find((c) => c.name === "effect")!, set = list.inputSchema.properties!.steps.items!.properties!.set.properties!;
   expect(Object.keys(set).sort()).toEqual(controls.map((c) => c.id).sort());
@@ -37,6 +38,8 @@ it("changes the fire's color and height, and one Undo brings each back", async (
 });
 
 it("makes an effect, places, paints, moves, turns, copies and deletes it, and says what is there", async () => {
+  // Its number is drawn by chance. Here the lowest free one, which is the hardest case.
+  vi.spyOn(Math, "random").mockReturnValue(0);
   const b = bench();
   const first = await b.effect({ do: "make", name: "Marsh light" }, { do: "set", effect: "Marsh light", set: { shape: "Box", area: 2, glow: 80, "light.power": 20 } }, { do: "place", effect: "Marsh light", x: 2, z: 3 });
   expect(first).toMatchObject({ ok: true, effects: [{ effect: "own-1", name: "Marsh light" }] });

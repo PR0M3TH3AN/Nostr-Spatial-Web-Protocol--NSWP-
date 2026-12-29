@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, extname, normalize, resolve } from "node:path";
 import { chromium, devices } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
+import { reveal } from "./forge-tools.mjs";
 
 const dist = resolve(process.env.DIST ?? join(ROOT, "sites/forge/dist")), origin = "https://forge.test", SHOTS = process.env.SHOTS;
 setTimeout(() => { console.error("forge-go-on: over 4 minutes"); process.exit(2); }, 240000).unref();
@@ -40,7 +41,7 @@ async function visit(how, has = []) {
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + ".png") }); };
   const room = async (x) => {
     const had = (await forge()).blocks;
-    await dock.getByRole("button", { name: "Room", exact: true }).click(); await page.waitForTimeout(250);
+    await reveal(dock, "Room"); await dock.getByRole("button", { name: "Room", exact: true }).click(); await page.waitForTimeout(250);
     await page.mouse.move(x, 380); await page.mouse.down(); await page.mouse.move(x + 100, 460, { steps: 6 }); await page.waitForTimeout(100); await page.mouse.up();
     await until(forge, (f) => f.ready && f.saved && f.blocks > had); await dock.getByRole("button", { name: "Select", exact: true }).click();
   };

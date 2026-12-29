@@ -277,6 +277,10 @@ let saidHereAt: number | null = null;
 let menuHearer: ((word: unknown) => void) | null = null;
 /** Those that came before anything listened: a client answers a `here` at once, and a world is still starting. */
 let menuUnheard: unknown[] = [];
+/** Told as the page above asks whether this page is still there: it has forgotten all this page described. */
+let askHearer: (() => void) | null = null;
+/** This page has answered that question: a page loads once, so it is asked for once. */
+let answeredAsk = false;
 let met = false;
 const watchers = new Set<() => void>();
 /** Whether the page above asked, in its last word about the screen, for the mouse to be left free (mouse-free.ts). */
@@ -360,6 +364,10 @@ export function hearClientMenu(fn: ((word: unknown) => void) | null): void {
   menuUnheard = [];
   for (const word of waiting) fn(word);
 }
+/** Be told, after this page's `here` has gone again, that the page above asked for it: one listener, as above. */
+export function hearClientAsk(fn: (() => void) | null): void {
+  askHearer = fn;
+}
 /** Say one of the menu's words to the page above. Nothing about the visitor is ever in one. */
 export function sayToClient(word: Record<string, unknown>): void {
   if (framed()) say({ ...word, nswp: "menu" });
@@ -415,6 +423,17 @@ const secureOrigin = (address: unknown): string | null => {
   }
 };
 
+/** Where this page is, and the menu's words it speaks. `again` as the answer to a client that asked for it. */
+const sayHere = (again = false): void => {
+  let at = "/";
+  try {
+    at = `${location.pathname}${location.search}`.slice(0, 300);
+  } catch {
+    /* the root, then */
+  }
+  say({ nswp: "here", at, ...(menuSpoken ? { menu: menuSpoken } : {}), ...(again ? { again: true } : {}) });
+};
+
 /**
  * Say this place has come up, and listen for what the client says of the screen. Once a page; does nothing for a
  * world opened as a page of its own.
@@ -449,6 +468,17 @@ export function meetClient(): void {
       if (failed) for (const fn of watchers) fn();
       return;
     }
+    // The page above let go of what it had of this frame at a load, and can't tell whether this page is the one it had.
+    // Answered once in this page's life, and only once it has loaded: that load is the only one of the frame's it can be
+    // asked for, so nothing asked before it or again after makes it say anything. Nor before its own `here` has gone.
+    if (said.nswp === "here" && (said as { ask?: unknown }).ask === true) {
+      if (saidHereAt === null || answeredAsk || (typeof document !== "undefined" && document.readyState !== "complete")) return;
+      answeredAsk = true;
+      sayHere(true);
+      if (lookSaid) say(JSON.parse(lookSaid) as Record<string, unknown>);
+      askHearer?.();
+      return;
+    }
     if (said.nswp !== "screen" || typeof said.holds !== "boolean") return;
     const was = `${holds}${filled}${signInAt}`;
     screenSpoken = true;
@@ -463,18 +493,12 @@ export function meetClient(): void {
     mouseWord = free;
     for (const fn of mouseWatchers) fn();
   });
-  let at = "/";
-  try {
-    at = `${location.pathname}${location.search}`.slice(0, 300);
-  } catch {
-    /* the root, then */
-  }
   // Said once the files loaded with this one have all run, and not a moment later: one of them may be the world's
   // end of the menu's port, which says as it loads that this page speaks the menu's words (`speakMenu`). `here` is
-  // said once only: a client takes a second as the next page's.
+  // said once only, unless the client asks: it takes a second as the next page's.
   const hello = () => {
     saidHereAt = performance.now();
-    say({ nswp: "here", at, ...(menuSpoken ? { menu: menuSpoken } : {}) });
+    sayHere();
     // The world's colours, if its controls said them before `here` could go.
     if (lookWaiting) {
       const waiting = lookWaiting;
@@ -568,6 +592,8 @@ export function resetClientFrame(): void {
   panelFailed = false;
   menuPlace = null;
   menuHearer = null;
+  askHearer = null;
+  answeredAsk = false;
   menuUnheard = [];
   watchers.clear();
   panelWatchers.clear();
