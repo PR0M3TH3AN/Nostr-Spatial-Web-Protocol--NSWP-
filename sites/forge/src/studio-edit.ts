@@ -1,4 +1,4 @@
-import { studioChoice, studioNumber } from "./studio-controls.js";
+import { studioChoice, studioNumber, type StudioSlider } from "./studio-controls.js";
 import * as T from "three";
 import { furniture, maxFaces } from "./studio-limits.js";
 import { editedGeometry } from "./studio-mesh.js";
@@ -85,7 +85,8 @@ export class MeshEdit {
   private adding = false;
   private topology = "";
   private readonly marker = new T.Matrix4();
-  private amount = 15;
+  /** A distance somebody set, and on what. Everywhere else the tools start with one that fits. */
+  private own?: { on: string; mm: number };
   private axis = 1;
   private snap = 1;
   private grab?: Grab;
@@ -149,6 +150,28 @@ export class MeshEdit {
     const u = this.used, edits = this.d.part.edits, op = edits?.at(-1);
     return this.editing && u && op && u.part === this.d.part.id && u.count === edits!.length && u.op === op[0] ? op : undefined;
   }
+  /** The shortest edge that what is picked touches, in millimetres. */
+  private get thin() {
+    const data = this.data(), p = this.d.part, size = [p.width, p.height, p.depth], slots = new Set(this.group(data));
+    return Math.min(...elements(data, "Edge").filter((e) => e.some((i) => slots.has(i)))
+      .map(([a, b]) => Math.hypot(...data.points[a].map((n, k) => ((n - data.points[b][k]) * size[k]) / 1000))));
+  }
+  /** What a tool starts with: 15 mm, on something thin no more than a quarter of its thinnest side. */
+  private get fitting() {
+    return Math.max(1, Math.min(15, Math.floor(this.thin / 4)));
+  }
+  /** The distance of the tool just used, else what the next one will take. */
+  private get amount() {
+    const op = this.tool, own = this.own;
+    if (op) return Number(op[distances[op[0]]!]);
+    if (!this.editing) return own?.mm ?? 15;
+    return own && (own.on === this.picked || own.mm * 2 < this.thin) ? own.mm : this.fitting;
+  }
+  /** The same once more, or what still fits after the cut before it. */
+  private next(kind: "Extrude" | "Inset" | "Bevel" | "Chamfer") {
+    const mm = this.amount;
+    return kind !== "Extrude" && this.tool && mm * 2 >= this.thin ? this.fitting : mm;
+  }
   private use(op: Op) {
     this.apply(op);
     this.used = { part: this.d.part.id, count: this.d.part.edits!.length, op: op[0] };
@@ -164,7 +187,7 @@ export class MeshEdit {
       this.d.amend((_, p) => { p.edits![p.edits!.length - 1] = this.withDistance(op, amount); });
       this.refresh();
     }
-    this.amount = amount;
+    this.own = { on: this.picked, mm: amount };
   }
   private hidden?: T.Mesh;
   private clearDrag() {
@@ -582,7 +605,8 @@ export class MeshEdit {
       kind: "slider",
       label: "Distance",
       hidden: () => !this.editing,
-      slider: { max: () => 99, value: () => this.amount - 1, text: () => this.amount + " mm" },
+      slider: { max: () => 99, value: () => this.amount - 1, text: () => this.amount + " mm",
+        studio: { min: 1, unit: " mm", reset: () => this.editing ? this.fitting : 15, target: () => this.picked } } as StudioSlider,
       act: (value) => {
         const n = Number(value);
         if (Number.isInteger(n) && n >= 0 && n <= 99) {
@@ -652,7 +676,7 @@ export class MeshEdit {
     );
     if (furniture) button(
       "chamfer", () => "Bevel all edges · " + this.amount + " mm",
-      () => this.use(["Chamfer", this.amount, d.part.width, d.part.height, d.part.depth]),
+      () => this.use(["Chamfer", this.next("Chamfer"), d.part.width, d.part.height, d.part.depth]),
       () => this.editing && d.part.shape === "Box" && !d.part.edits,
     );
     const face = () => this.editing && this.mode === "Face" && !multiple();
@@ -661,7 +685,7 @@ export class MeshEdit {
         kind,
         kind,
         () => {
-          this.use([kind, this.index, this.amount, d.part.width, d.part.height, d.part.depth]);
+          this.use([kind, this.index, this.next(kind), d.part.width, d.part.height, d.part.depth]);
         },
         () => face() && (kind !== "Bevel" || this.data().faces.length > 1),
       );

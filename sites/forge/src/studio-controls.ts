@@ -101,7 +101,7 @@ export function studioSlider(id: string, slider: StudioSlider): StudioSlider {
   const match = /^(-?\d+)(.*)$/.exec(label);
   const min = match ? Number(match[1]) - slider.value() : 0;
   const defaults: Record<string,number> = {
-    zoom:100, orbit:28, scale:100, turn:0, "mesh-step":15,
+    zoom:100, orbit:28, scale:100, turn:0,
     "group-repeat-copies":1, "group-repeat-gap":0,
   };
   const reset = defaults[id.slice(10)];

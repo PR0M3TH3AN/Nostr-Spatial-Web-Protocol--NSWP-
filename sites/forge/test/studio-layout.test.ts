@@ -44,7 +44,7 @@ it("shows mesh tools in the face, edge and point modes and says what a waiting t
   expect(tool(look(), "Group")).toMatchObject({ why: expect.stringContaining("Ctrl") });
   run("mesh-Face");
   expect(look().shelf.map(g => g.title)).toEqual(["Mesh"]);
-  expect(look().folds.map(f => f.key)).toEqual(["transform", "finish"]);
+  expect(look().folds.map(f => f.key)).toEqual(["tool", "transform", "finish"]);
   run("mesh-Extrude");
   expect(look().folds[0]).toMatchObject({ key: "tool", title: "Extrude", open: true });
   run("mesh-Edge");
@@ -110,6 +110,56 @@ it("says in the face, edge and point modes that a finish is for the whole part, 
   expect(d.model.parts.slice(-2).map(p => p.finish)).toEqual(["Brass", "Iron"]);
   run("mesh-Object");
   expect(fold()).toBe("Finish");
+});
+
+it("shows the distance before a tool is pressed, and starts it so that the first press works", () => {
+  const { look, run, d, said, items } = fixture();
+  const field = () => look().folds.find(f => f.key === "tool")?.items.find(i => i.id === "fg-studio-mesh-step")?.slider?.text!();
+  const shape = (width: number, height: number, depth: number) => { run("mesh-Object"); run("new-Box"); d.change((_, p) => { Object.assign(p, { width, height, depth }); }); run("mesh-Face"); };
+  shape(60, 60, 60);
+  expect(look().folds[0]).toMatchObject({ key: "tool", title: "Extrude, Inset, Bevel", open: true });
+  expect(field()).toBe("15 mm");
+  run("mesh-Bevel");
+  expect(d.part.edits![0].slice(0, 3)).toEqual(["Bevel", 0, 15]);
+  expect(look().folds[0].title).toBe("Bevel");
+  // Again: what still fits on the smaller face.
+  run("mesh-Bevel");
+  expect(d.part.edits).toHaveLength(2);
+  // A shelf board, 20 mm thick, and a strip. Every face of them takes each tool at the first press.
+  for (const size of [[600, 20, 300], [40, 8, 200]] as const) for (const kind of ["Inset", "Bevel", "Extrude"]) for (let face = 0; face < 6; face++) {
+    shape(...size);
+    for (let i = 0; i < face; i++) run("mesh-next");
+    expect(field()).toBe(Math.min(...size) / 4 + " mm");
+    run("mesh-" + kind);
+    expect(d.part.edits, kind + " " + face).toHaveLength(1);
+    d.remove();
+  }
+  // Set before the press, it is what the press takes.
+  shape(60, 60, 60);
+  run("mesh-step", "7");
+  expect(field()).toBe("8 mm");
+  run("mesh-Inset");
+  expect(d.part.edits![0].slice(0, 3)).toEqual(["Inset", 0, 8]);
+  // Extruding goes on by the same distance.
+  shape(60, 60, 60);
+  run("mesh-step", "29"); run("mesh-Extrude"); run("mesh-Extrude");
+  expect(d.part.edits!.map(e => e[2])).toEqual([30, 30]);
+  // On something it can't fit, the start value takes its place.
+  shape(200, 20, 200);
+  expect(field()).toBe("5 mm");
+  expect(said).toEqual([]);
+  expect(items().find(i => i.id === "fg-studio-mesh-step")!.label).toBe("Distance");
+});
+
+it("offers Bevel all edges only in a build that has it", async () => {
+  const { bench, items, run } = fixture();
+  run("new-Box"); run("mesh-Face");
+  expect(tool(layout(items(), bench.draft, ""), "Bevel all edges")).toBeDefined();
+  vi.stubGlobal("__roomFittings", false);
+  vi.resetModules();
+  const plain = await import("../src/studio-layout.js");
+  expect(tool(plain.layout(items(), bench.draft, ""), "Bevel all edges")).toBeUndefined();
+  expect(tool(plain.layout(items(), bench.draft, ""), "Bevel")).toBeDefined();
 });
 
 it("draws each tool with an icon of its own", () => {
