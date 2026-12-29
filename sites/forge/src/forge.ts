@@ -31,7 +31,8 @@ import { HELD } from "./around.js";
 import type { Builder } from "./builder.js";
 import { EditorErrors, type Context as IssueContext } from "./editor-errors.js";
 import {handsOff,heardPad,noteWorld,repliesUp,startingForm} from "nswp-sdk/three";
-import {VerticalMotion} from "./motion.js";
+import {VerticalMotion,motionOf} from "./motion.js";
+import {Swimming,firstSwim} from "./swimming.js";
 import type { TerrainEditor } from "./terrain-editor.js";
 import { RegionMaps, RegionStage } from "./region-stage.js";
 import { firstShaders, warmLights } from "./first-shaders.js";
@@ -1362,9 +1363,26 @@ export class Forge {
     this.touchStroke = 0;
     this.rising = this.diving = this.tap = false;
   }
+  private swimming?: Swimming;
+  /** Whether up and down are the visitor's own now: in deep water, and in a world with other gravity. */
   get customMotion() {
-    const m = this.recipe().studio?.motion;
-    return !!m && (m.gravity !== 100 || m.swim);
+    return motionOf(this.recipe().studio).gravity !== 100 || !!this.swimming?.on;
+  }
+  /** Looks whether deep water takes the visitor, or lets go of them. Everywhere else they walk as ever. */
+  private swims(r: Recipe, head: THREE.Vector3): boolean {
+    const m = motionOf(r.studio), s = this.swimming ??= new Swimming(), feet = this.groundOffset;
+    const wet = this.playing && m.swim && m.ground && m.gravity === 100;
+    s.look(head, this.kit?.gamePosition?.(), wet ? this.blockout.water.waterLevel(head.x*1000, head.z*1000)/1000 : -Infinity, feet, this.walkingTarget === null, !!this.inXR);
+    if (!wet) s.stop();
+    else if (!s.on && s.enters(m, feet, this.inXR, !!this.inXR && !!this.pressing(this.hands.find(h => h?.handedness === "left"))?.[4]?.pressed, () => {
+      const top = this.footing(r, head.x, head.z, s.level + .05);
+      return top !== null && top < feet + .5;
+    })) {
+      s.on = true;
+      this.vertical.reset();
+      firstSwim(words => this.kit.controls.say(words), this.inXR ? "headset" : startingForm() === "touch" ? "touch" : "desk");
+    }
+    return s.on;
   }
   respawns = 0;
   /** Times a visitor standing still was settled onto ground an edit changed under them. */
@@ -1498,7 +1516,7 @@ export class Forge {
           section: "moving", hotbar: true, icon: "step",
           label: direction > 0 ? "Rise / jump" : "Descend",
           hidden: () => !this.playing || !this.customMotion || this.inXR ||
-            (direction < 0 && !!this.recipe().studio?.motion?.gravity && !this.recipe().studio?.motion?.swim),
+            (direction < 0 && !!motionOf(this.recipe().studio).gravity && !motionOf(this.recipe().studio).swim),
           act: () => this.moveVertically(direction),
         });
       }
@@ -3994,10 +4012,31 @@ export class Forge {
     // Rock at the eye, or nearer it than EYE_CLEAR (a stroke over them, a dig leaving a wall at their face): up out of it.
     if (!this.eyeClear(r, head.x, headY, head.z)) {
       this.comeUp(r, head, headY);
-    } else if (this.playing && this.customMotion) {
-      const m = r.studio!.motion!;
-      const floor = this.footing(r,head.x,head.z,this.groundOffset + STEP_UP,this.groundOffset + SLAB_STEP);
-      const water = m.swim && m.ground ? this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000 : -Infinity;
+    } else if ((this.swims(r, head) || this.customMotion) && this.playing) {
+      const m = motionOf(r.studio), swim = this.swimming!;
+      let floor = this.footing(r,head.x,head.z,this.groundOffset + swim.reach(this.groundOffset, STEP_UP),this.groundOffset + swim.reach(this.groundOffset, SLAB_STEP));
+      if (swim.on) {
+        // A lean over the shore lifts nobody out of the water.
+        if (this.inXR && !swim.carried && floor !== null && floor > this.groundOffset) floor = this.groundOffset;
+        if (swim.leaves(floor)) {
+          // Higher than a step, as at a jetty: up along it first, still in the water.
+          if (floor !== null && floor > this.groundOffset + STEP_UP) {
+            this.groundOffset = Math.min(floor, this.groundOffset + 4 * dt);
+            this.group.position.y = -this.groundOffset;
+            this.placeSigns();
+            return;
+          }
+          // Onto the shore as onto any other step.
+          swim.stop();
+          this.settle = null;
+          this.walkingTarget = floor;
+          (this.lastFoot ??= new THREE.Vector2()).set(head.x, head.z);
+          this.group.position.y = -this.groundOffset;
+          this.placeSigns();
+          return;
+        }
+      }
+      const water = !m.swim || !m.ground ? -Infinity : this.inXR && swim.on ? swim.level : this.blockout.water.surfaceLevel(head.x*1000, head.z*1000)/1000;
       const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
       const left = this.inXR ? this.pressing(this.hands.find(h => h?.handedness === "left")) : undefined;
       const primary = !this.usingPrimary && this.pressing(this.hands[this.rightHand])?.[4]?.pressed;
@@ -4069,7 +4108,7 @@ export class Forge {
       if(!e||!this.playing||x*e[0]+z*e[1]<319.5||x*e[0]+z*e[1]>320.5||Math.abs(e[0]?z:x)>319.5)return false;
     }
     const target=this.blockout.stairHeight(this.lastHead,this.groundOffset,x,z)??this.groundOffset;
-    const floor = this.footing(r, x, z, target + STEP_UP, target + SLAB_STEP);
+    const floor = this.footing(r, x, z, target + (this.swimming?.reach(target, STEP_UP) ?? STEP_UP), target + (this.swimming?.reach(target, SLAB_STEP) ?? SLAB_STEP));
     const floating = r.studio?.motion?.ground === false && !r.studio.motion.gravity;
     const ground = floor === null ? (floating ? this.groundOffset : null) :
       this.playing && this.customMotion ? Math.max(this.groundOffset, floor) : floor;
