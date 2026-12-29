@@ -127,6 +127,7 @@ import { difference } from "./collaboration.js";
 import { Skybox } from "./skybox.js";
 import { PlacedModels } from "./studio-instances.js";
 import { looseProp } from "./fx-data.js";
+import { ModelChoice } from "./model-choice.js";
 import { resizedMap, type MapSide } from "./map-size.js";
 import { putModel, assetId, studioStamps } from "./studio-assets.js";
 import type { Model } from "./studio-model.js";
@@ -358,6 +359,11 @@ export class Forge {
   team?: Coop;
   readonly group = new THREE.Group();
   private readonly objects=new PlacedModels(this.group);
+  /** A placed model that Select has chosen. */
+  readonly chosenModel=new ModelChoice(this,this.objects);
+  /** Takes a placed model to the Studio, as a copy to work on (tools.ts). */
+  editModel?:(asset:import("./studio-assets.js").Asset)=>void;
+  chose(name:string){this.kit.controls.say(name);this.kit.controls.add();this.note();}
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
   readonly roomView = new RoomView();
@@ -493,6 +499,7 @@ export class Forge {
     if(!this.view.active)this.blockout.atmosphere.follow(eye,this.blockout.halfExtent/1000);
     this.blockout.water.coast.viewer(eye);
     this.objects.viewer(eye);
+    this.chosenModel.update();
     this.blockout.measure(showsLines(this,this.recipeNow));
     this.blockout.viewer(eye,this.view.active,!this.playing && !this.bench?.active,dt);
     if (this.terrainSample.moved(eye)) {
@@ -1868,7 +1875,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [this.handles.root,...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.treePen?.mesh?[this.treePen.mesh]:[]), ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [this.handles.root,this.chosenModel.frame,...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.treePen?.mesh?[this.treePen.mesh]:[]), ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -2149,12 +2156,20 @@ export class Forge {
     const { fx, blockout: b } = this, ground = fx.current.kind === "Paint" && fx.selected < 0;
     if (b.tool === "effect" ? fx.testing || fx.anchor || ground : b.tool !== "select" || b.penFace.mode || b.fitOpening) return false;
     if (!fx.choose || !this.ready || this.stream || this.team?.blocked || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.treePen?.enabled()) return false;
-    const o = this.group.worldToLocal(this.pointed.origin.clone()), d = this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
-    const found = fx.pick(new THREE.Ray(o, d), at);
+    const found = fx.pick(this.pointedHere(), at);
     if (found < 0) return false;
     fx.choose(found);
     if (!this.inXR && matchMedia(desktop).matches) this.openInspector?.(undefined, true);
     return true;
+  }
+  /** The ray of the last `hit`, in the world's own metres. */
+  private pointedHere() {
+    return new THREE.Ray(this.group.worldToLocal(this.pointed.origin.clone()), this.pointed.direction.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize());
+  }
+  /** A press on a placed model: Select takes that copy, and a decal says that it can't stick there. */
+  private takeModel(at: THREE.Vector3 | null): boolean {
+    if (!this.ready || this.stream || this.team?.blocked || this.placing || this.pen.enabled || this.elevation.open || this.view.landing || this.landforms?.rocks.active || this.treePen?.enabled()) return false;
+    return this.chosenModel.press(this.pointedHere(), at);
   }
   begin(at: THREE.Vector3, hand: number | "mouse"): boolean {
     if(this.elevation.open)return this.elevation.begin(at,hand);
@@ -5566,6 +5581,7 @@ export class Forge {
   }
 
   setMode(mode: Mode, tool: Tool | null = null, comments = false, oneRock = false) {
+    this.chosenModel.clear();
     this.blockout.penFace.cancel();
     this.blockout.fitOpening=undefined;
     if(this.covers)this.covers.selected=undefined;
@@ -5872,6 +5888,8 @@ export class Forge {
     const eye=new THREE.Vector3();
     addEventListener("contextmenu",e=>{if(mine(e)&&this.view.active)e.preventDefault();},true);
     addEventListener("dblclick",e=>{
+      // The first of the two presses chose the model.
+      if(mine(e)&&e.button===0&&!this.bench?.active&&this.chosenModel.edit()){e.stopPropagation();e.preventDefault();return;}
       if(!mine(e)||this.bench?.active||!this.view.active||this.editing||this.view.landing||e.button!==0)return;
       e.stopPropagation(); e.preventDefault();
       // Two short drags in a row aren't a wish to walk.
@@ -5967,7 +5985,7 @@ export class Forge {
         const at = aim(e);
         // A brush is chosen: a press on the view is a stroke, or is told why it isn't (never a walk, never nothing).
         e.stopPropagation();
-        if (this.takeEffect(at)) return;
+        if (this.takeEffect(at) || this.takeModel(at)) return;
         if (!at) return this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
         this.begin(at, "mouse");
       },
@@ -6482,7 +6500,7 @@ export class Forge {
         return;
       } else if (pressed && this.editing) {
         this.view.stopArrival();
-        if (this.takeEffect(at)) continue;
+        if (this.takeEffect(at) || this.takeModel(at)) continue;
         if (!at && this.drawsOnMap && this.hand === undefined) this.late.miss(i, performance.now());
         else if (!at) this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
         else this.begin(at, i);

@@ -332,6 +332,16 @@ export class PlacedModels {
   placement(hash:string,slot:number){
     return this.groups.get(hash)?.copies.find(c=>c.slot===slot)?.matrix;
   }
+  /** The box around a model's parts, in its own metres. False: no such model is drawn. */
+  bounds(hash: string, out: T.Box3) {
+    out.makeEmpty();
+    const one = new T.Box3();
+    for (const { geometry, matrix } of this.groups.get(hash)?.parts.meshes ?? []) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      out.union(one.copy(geometry.boundingBox!).applyMatrix4(matrix));
+    }
+    return !out.isEmpty();
+  }
   paintTarget(face: { hash: string; copy: number; part: number }) {
     const batch = this.groups.get(face.hash);
     const copy = batch?.copies.find(c => c.slot === face.copy);

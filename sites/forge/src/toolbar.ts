@@ -949,7 +949,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       tool === "select" && b.selectedBlock ? (drawing ? "Release to set · Esc cancels" :
         f.handles.usable==="scale" ? "Gold pulls a side · Mint sets the height · The cube scales it all" : f.handles.usable==="rotate" ? "Drag the ring to turn · Shift for single degrees" :
         "Drag it, or an arrow · Shift for fine steps") :
-      tool === "select" ? (b.pick ? "Drag a widget · Shift for fine steps" : "Pick a brush or a light.") :
+      tool === "select" ? (b.pick ? "Drag a widget · Shift for fine steps" : f.chosenModel?.name ? f.chosenModel.name + " · Edit copy" + (touch ? "" : ", or a double-click,") + " opens it in the Studio" : "Pick a brush or a light.") :
       tool === "water" ? "Tap a lake, a river or the sea to give it settings of its own" :
       tool === "light" ? "Tap a surface to place a light." :
       tool === "room" && b.selectedBlock && !b.drawing ? "Turn the door or drag another room." :

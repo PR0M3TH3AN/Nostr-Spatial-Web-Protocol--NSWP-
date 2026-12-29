@@ -21,6 +21,8 @@ export const transformStyle = (wide: string) => `
       border:1px solid var(--line);background:var(--panel);border-radius:10px;box-shadow:0 3px 10px #0003;right:84px;bottom:20px}
     .grips button{width:52px;min-width:52px;height:48px;min-height:48px;padding:0;justify-content:center;border-radius:7px}
     .grips button svg{width:21px;height:21px}
+    .grips button[hidden]{display:none}
+    .grips button[data-grip=edit]{width:auto;padding:0 14px;white-space:nowrap}
     :host([data-explore]) .grips,:host([data-expanded]) .grips{display:none}
     @media ${wide}{
       .grips{right:calc(var(--edge) + 6px);bottom:18px}
@@ -58,11 +60,25 @@ export function transformToolbar(f: Forge) {
     box.append(el);
     return el;
   });
+  // A model of the world has no widgets here. It has its way to the Studio, in the same place.
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.dataset.grip = "edit";
+  edit.textContent = "Edit copy";
+  edit.hidden = true;
+  edit.onclick = () => { edit.blur(); f.chosenModel.edit(); };
+  box.append(edit);
   return {
     box,
     update(shown: boolean) {
-      const axes = shown ? gripsNow(f) : undefined;
-      if (box.hidden !== !axes) box.hidden = !axes;
+      const model = shown ? f.chosenModel?.name : undefined, axes = shown && !model ? gripsNow(f) : undefined, none = !axes && !model;
+      if (box.hidden !== none) box.hidden = none;
+      if (edit.hidden !== !model) {
+        edit.hidden = !model;
+        for (const el of buttons) el.hidden = !!model;
+        box.setAttribute("aria-label", model ? "The chosen model" : "Move, scale or rotate");
+      }
+      if (model) edit.title = "Edit a copy of " + model + " in the Studio (double-click)";
       if (!axes) return;
       // With a drawing tool in hand none is pressed: the next drag still draws.
       const on = f.handles.source ? f.handles.usable : undefined;

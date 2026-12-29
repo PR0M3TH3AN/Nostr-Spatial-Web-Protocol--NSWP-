@@ -3,7 +3,7 @@ import { finishTitle, MIXED, studioChoice, studioNumber } from "./studio-control
 import { StudioWrist } from "./studio-wrist.js";
 import { repeatEnabled, RepeatTool } from "./studio-repeat.js";
 import { sliderStep } from "./slider-steps.js";
-import { assetId } from "./studio-assets.js";
+import { assetId, type Asset } from "./studio-assets.js";
 import { furnitureTitle, furnitureUse } from "./furniture-labels.js";
 import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
@@ -569,6 +569,12 @@ export class Workbench {
     this.pose();
     this.kit.controls.add();
   }
+  /** A model of the world on the stand, to work on. What was there comes back with one Undo. */
+  editCopy(asset: Asset) {
+    if (this.importedHistory) return this.f.refuse("Finish with the model that is open first.");
+    this.draft.restore(JSON.stringify(asset.model), nameOf(asset.model), asset.hash);
+    this.selectionDepth = -1;
+  }
   actions(register: (row: UiAction) => void) {
     const add = (row: UiAction) => register(this.wrist.wrap(row));
     if (this.mesh) return this.mesh.actions(register);
@@ -755,7 +761,7 @@ export class Workbench {
     button(
       "recall",
       () => "Edit copy · " + (furnitureTitle(asset()?.hash) ?? asset()?.hash.slice(0, 8) ?? ""),
-      () => { d.restore(JSON.stringify(asset().model), nameOf(asset().model), asset().hash); this.selectionDepth = -1; },
+      () => this.editCopy(asset()),
       () => !asset(),
     );
     button(
