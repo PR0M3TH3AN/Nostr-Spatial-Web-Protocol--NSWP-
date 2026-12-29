@@ -163,7 +163,8 @@ export class ParticleStage {
   }
   dispose() {
     this.hide();
-    for (const o of [this.floor, this.grid, this.sky, this.heat, this.batch.mesh]) { o.geometry.dispose(); (o.material as T.Material).dispose(); }
+    for (const o of [this.floor, this.grid, this.sky, this.heat]) { o.geometry.dispose(); (o.material as T.Material).dispose(); }
+    this.batch.dispose();
     this.light.dispose();
     this.fill.dispose();
   }

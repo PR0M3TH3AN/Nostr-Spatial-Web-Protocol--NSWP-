@@ -402,6 +402,7 @@ export class Workshop {
     this.solids = [];
     this.emitters = [];
     this.root.add(this.batch.mesh, this.marker);
+    for (const s of this.nodes) if (s.kind === "Emitter") this.batch.expect(styleOf(this.kit, s).layers);
     const light = this.kit.light ?? lighting;
     const timber: T.Mesh<T.BufferGeometry, T.Material>[] = [],
       valves: T.Mesh<T.BufferGeometry, T.Material>[] = [];

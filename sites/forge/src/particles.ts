@@ -3,7 +3,7 @@ import * as T from "three";
 import { spriteFootprint } from "./sprite-footprint.js";
 import { maxRate, type Burst, type Effects, type Response } from "./fx-data.js";
 import { looks } from "./effect-fields.js";
-import { inkOf, styleOf, type FullLayer } from "./effect-style.js";
+import { flame as fireLook, inkOf, styleOf, type FullLayer } from "./effect-style.js";
 import { looksGLSL } from "./effect-looks.js";
 import type { WorldKit } from "../../shared/world.js";
 
@@ -12,6 +12,13 @@ const styleRows = 256;
 /** Whether the shader has to know which way each particle of this layer is turned. */
 const turns = (f: FullLayer) => !!(f.tumble || f.spin || f.trail);
 const up = new T.Vector3(0, 1, 0);
+/**
+ * Whether this layer looks like the ones the engine always had: a flame, or a soft round dot. Those are drawn by a smaller
+ * shader. The one that can draw every look costs a close fire about half as much again.
+ */
+const plain = (f: FullLayer) => !turns(f) && (f.look === "Flame"
+  ? f.ragged === 100 && (["glow", "wide", "tall", "sway", "heart", "heartTint"] as const).every((k) => f[k] === fireLook[k])
+  : f.look === "Soft" && !f.glow && !f.heart && f.wide === 100 && f.tall === 100);
 
 // Birth rate falls continuously, leaving a few tongues even on a small fire.
 // Compensate the lost area, with a limit to protect the authored silhouette.
@@ -189,7 +196,18 @@ export class Particles {
   private readonly geometry = new T.InstancedBufferGeometry();
   readonly mesh: T.Mesh;
   count = 0;
+  /** The shader for every look is taken as soon as one layer needs it, and kept until everything is cleared. */
+  private every = false;
+  private looks?: T.ShaderMaterial;
+  /** Says which layers are about to play, so a shader isn't made in the middle of a walk. */
+  expect(layers: readonly FullLayer[]) {
+    if (this.every || layers.every(plain)) return;
+    this.every = true;
+    this.mesh.material = this.looks ??= this.material(true);
+  }
   reset() {
+    this.every = false;
+    this.mesh.material = this.dots;
     this.geometry.instanceCount = this.active = this.count = this.cursor = this.time = 0;
     this.mesh.visible = false;
   }
@@ -202,26 +220,44 @@ export class Particles {
     g.setAttribute("kin", this.kin);
     g.setAttribute("motion", this.motion);
     g.instanceCount = 0;
-    const mat = new T.ShaderMaterial({
-      uniforms: { wisps: { value: turbulence() }, styles: { value: this.styles } },
+    this.dots = this.material(false);
+    this.mesh = new T.Mesh(g, this.dots);
+    this.mesh.name = "forge-particles";
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+  private readonly dots: T.ShaderMaterial;
+  private material(every: boolean) {
+    return new T.ShaderMaterial({
+      ...(every ? { defines: { EVERY_LOOK: "" } } : {}),
+      uniforms: { wisps: { value: turbulence() }, ...(every ? { styles: { value: this.styles } } : {}) },
       premultipliedAlpha: true,
       vertexShader: `
-    uniform highp sampler2D styles;
     attribute vec3 centerFX;
-    attribute vec4 pigment, motion;
-    attribute vec2 diameter, kin;
+    attribute vec4 pigment;
+    attribute vec2 diameter;
     varying vec4 col;
     varying vec3 sprite;
+    #ifdef EVERY_LOOK
+    uniform highp sampler2D styles;
+    attribute vec4 motion;
+    attribute vec2 kin;
     flat varying vec4 look;
     flat varying vec3 heart;
+    #endif
     void main(){
       vec4 p=modelViewMatrix*vec4(centerFX,1.);
       float scale=length(modelViewMatrix[0].xyz);
       float size=min(diameter.x*scale,max(0.,-p.z)*.24);
+      #ifdef EVERY_LOOK
       int row=int(kin.x+.5);
       look=texelFetch(styles,ivec2(0,row),0);
       vec4 build=texelFetch(styles,ivec2(1,row),0);
       heart=texelFetch(styles,ivec2(2,row),0).rgb;
+      #else
+      // What a flame has where nobody changed it.
+      const vec4 build=vec4(1.51,2.16,1.,0.);
+      #endif
       if(diameter.y<0.){
         float phase=diameter.y*6.+centerFX.y*5.;
         // Lift the billboard's core off the floor. Vary silhouettes in the
@@ -230,6 +266,7 @@ export class Particles {
         // Apply the original top-edge shear linearly at every new vertex.
         p.x+=size*(position.x*build.x+.38*build.z*sin(phase+1.3)*(position.y+.5));
       }else{
+        #ifdef EVERY_LOOK
         vec2 half_=position.xy*build.xy*size;
         if(look.w>.5){
           float c=cos(motion.w),s=sin(motion.w);
@@ -245,20 +282,30 @@ export class Particles {
           half_=vec2(up.y,-up.x)*half_.x+up*half_.y;
         }
         p.xy+=half_;
+        #else
+        p.xy+=position.xy*size;
+        #endif
       }
       col=vec4(pigment.rgb,pigment.a*smoothstep(.05,.35,-p.z));
       sprite=vec3(position.xy*2.,diameter.y<0.?diameter.y*6.-centerFX.y*4.:diameter.y);
+      #ifdef EVERY_LOOK
       look.w=kin.y;
+      #endif
       gl_Position=projectionMatrix*p;
     }`,
       fragmentShader: `
     varying vec4 col;
     varying vec3 sprite;
+    uniform sampler2D wisps;
+    #ifdef EVERY_LOOK
     // Which look, how much it covers, how ragged it is, and its own random number.
     flat varying vec4 look;
     flat varying vec3 heart;
-    uniform sampler2D wisps;
-    ${looksGLSL}
+    ${every ? looksGLSL : ""}
+    #else
+    const vec4 look=vec4(0.,.72,1.,0.);
+    const vec3 heart=vec3(.5,.66,.095);
+    #endif
     void main(){
       float r=dot(sprite.xy,sprite.xy);
       // Both masks are zero outside the unit disc. Return transparent
@@ -276,7 +323,9 @@ export class Particles {
        if(alpha==0.){ gl_FragColor=vec4(0.); return; }
        float core=smoothstep(.28,1.2,heat)*col.a;
        gl_FragColor=vec4(col.rgb*(.63+.68*core)+heart*core*core,alpha*.59);
-      }else if(look.x<.5){
+      }else
+      #ifdef EVERY_LOOK
+      if(look.x<.5){
        float middle=(1.-r)*(1.-r);
        gl_FragColor=vec4(col.rgb+heart*middle,(1.-smoothstep(sprite.z,.99,r))*col.a);
       }else{
@@ -284,26 +333,35 @@ export class Particles {
        if(drawn.a<=0.){ gl_FragColor=vec4(0.); return; }
        gl_FragColor=vec4(drawn.rgb+heart*(1.-r)*(1.-r),drawn.a*col.a);
       }
+      #else
+      gl_FragColor=vec4(col.rgb,(1.-smoothstep(sprite.z,.99,r))*col.a);
+      #endif
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       // Hot gas emits more than it occludes. Light builds up where
       // tongues overlap. Other particles keep normal alpha blending.
       gl_FragColor.rgb*=gl_FragColor.a;
+      #ifndef EVERY_LOOK
+      if(sprite.z<0.)
+      #endif
       gl_FragColor.a*=look.y;
     }`,
       transparent: true,
       depthWrite: false,
     });
-    this.mesh = new T.Mesh(g, mat);
-    this.mesh.name = "forge-particles";
-    this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
+  }
+  dispose() {
+    this.geometry.dispose();
+    this.dots.dispose();
+    this.looks?.dispose();
+    this.styles.dispose();
   }
   emit(kit: Effects, key: Burst, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin, scale = 1, fade = 1) {
     this.add(styleOf(kit, key).layers[0], origin, normal, amount, seed, core, scale, fade);
   }
   /** Brings `amount` particles of one layer into the world. Everything they do from here on is in the layer's settings. `turn`: about the upright line, in radians. */
   add(f: FullLayer, origin: T.Vector3, normal = up, amount = 1, seed = 1, core = origin, scale = 1, fade = 1, turn = 0) {
+    if (!this.every && !plain(f)) this.expect([f]);
     this.q.setFromUnitVectors(up, normal);
     if (turn) this.q.multiply(this.tilt.setFromAxisAngle(up, turn));
     this.seed = Math.imul(f.seed + seed, 2654435761) >>> 0;
@@ -484,7 +542,7 @@ export class Particles {
         Math.min(1, shown),
       );
       this.radius.setXY(n, s.width, s.hard);
-      this.kin.setXY(n, this.row(f), s.priority);
+      if (this.every) this.kin.setXY(n, this.row(f), s.priority);
       if (turns(f)) {
         turning = true;
         this.motion.setXYZW(n, s.v.x, s.v.y, s.v.z,
@@ -495,7 +553,7 @@ export class Particles {
     this.mesh.visible = n > 0;
     this.count = this.geometry.instanceCount = n;
     if (n)
-      for (const a of turning ? [this.pos, this.rgba, this.radius, this.kin, this.motion] : [this.pos, this.rgba, this.radius, this.kin]) {
+      for (const a of [this.pos, this.rgba, this.radius, ...(this.every ? [this.kin] : []), ...(turning ? [this.motion] : [])]) {
         a.clearUpdateRanges();
         a.addUpdateRange(0, a.itemSize * n);
         a.needsUpdate = true;
