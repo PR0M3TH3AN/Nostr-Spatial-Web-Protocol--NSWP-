@@ -181,6 +181,28 @@ it("makes nothing for a ray that asks for what is ready: that is left out until 
   expect(copied).toBeGreaterThan(20);
 });
 
+it("goes by runs of the copies too: of thousands, only those near the ray are looked at", () => {
+  const forest = copies(6000);
+  for (let ready = 0; ready < 1; ) ready = readyShapes([forest], ready, 1);
+  let looked = 0;
+  // Each copy's own test asks once for the nearer of the ray's end and where it passes.
+  const min = vi.spyOn(Math, "max").mockImplementation((...a) => (looked++, a.length === 2 ? (a[0]! > a[1]! ? a[0]! : a[1]!) : a.reduce((x, y) => (x > y ? x : y))));
+  const looks = [] as number[];
+  try {
+    for (let i = 0; i < 40; i++) {
+      ray.set(new THREE.Vector3(chance() * 120 - 60, 14, chance() * 100 - 50), new THREE.Vector3(chance() - 0.5, 0.02, chance() - 0.5).normalize());
+      ray.far = 60;
+      looked = 0;
+      firstShape([forest], ray, null, true);
+      looks.push(looked);
+    }
+  } finally {
+    min.mockRestore();
+  }
+  // Asked of each, it was more than six thousand.
+  expect(looks.sort((a, b) => a - b)[20]).toBeLessThan(3000);
+});
+
 it("isn't held up by a shape that is changed in every picture: the rest is made ready all the same", () => {
   const [sea, trees, hill] = [land(200), copies(3000), land(100)];
   let ready = 0;
