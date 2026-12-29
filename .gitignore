@@ -13,3 +13,5 @@ trials/pages/echo-check/*.js
 
 # Trial pictures: sent by their path, never committed.
 .shots/
+
+/sites/forge/dist-preview/

@@ -98,7 +98,7 @@ it("follows the water it touches: a lake, or the sea where the ground lies lower
   const beach = (x: number) => (x > 3000 ? 1000 : 4000);
   const s = at(ocean(), beach).draw(ring(6));
   expect(s.waters).toBeUndefined();
-  expect(s.marks![0]!.points[0]![2]).toBe(2000);
+  expect([s.marks![0]!.points[0]![2], s.marks![0]!.joins]).toEqual([2000, 2]);
 });
 
 it("still makes a pond when 32 waters have settings, and says whose settings it has", () => {

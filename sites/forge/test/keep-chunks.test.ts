@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { keepChunks } from "../keep-chunks.mjs";
-import { CHUNK, keepForGood, KEPT_FOR_GOOD, PREVIEW } from "../kept-for-good.mjs";
+import { CHUNK, keepForGood, KEPT_FOR_GOOD, PREVIEW, SHEETS } from "../kept-for-good.mjs";
 
 let work = "";
 beforeEach(() => { work = mkdtempSync(join(tmpdir(), "forge-chunks-")); });
@@ -55,4 +55,11 @@ it("lets browsers keep the files that are in the build, by name, and none that i
   expect(rules.every((r) => r.source.length < 1100 && r.headers[0].value === KEPT_FOR_GOOD)).toBe(true);
   // And the build writes no other rule of that kind.
   expect(readFileSync(join(import.meta.dirname, "../build.mjs"), "utf8")).not.toContain("immutable\"");
+});
+
+it("keeps the walls' pictures for good by the hash in their name, and nothing beside them", () => {
+  const out = join(work, "sheets");
+  mkdirSync(join(out, "walls"), { recursive: true });
+  for (const name of ["sheets-0123456789abcdef.bin", "sheets.bin", "note.txt"]) writeFileSync(join(out, "walls", name), "x");
+  expect(keepForGood(out, "walls", SHEETS)).toEqual([{ source: "/walls/(sheets-0123456789abcdef\\.bin)", headers: [{ key: "Cache-Control", value: KEPT_FOR_GOOD }] }]);
 });

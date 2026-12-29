@@ -1,7 +1,6 @@
 import { landscapeWriter } from "./landscape-writer.js";
 import {transformPlant} from "./transform-selection.js";
 import {treeGenWrite} from "./tree-tools.js";
-import {transformPad} from "./transform-pad.js";
 import type { Plant } from "./voxel/studio.js";
 import {specimenKey} from "./voxel/studio.js";
 import { isSlot, type Extra } from "./tree-slots.js";
@@ -35,17 +34,8 @@ export function plantTools(f: Forge, add: Add, slider: Slider, change: Change, g
     if(!p)throw Error("Select a plant first.");
     apply(p,s.plants!);
   });
-  let posing=false;
   const noPose=()=>!treeGenWrite||disabled()||!b.selectedPlant||b.pickPlant;
-  add({id:"fg-plant-pose",hidden:noPose,label:()=>(landscapeWriter.open?"Move · ":"Size · ")+(b.selectedPlant?.scale??100)+"%",on:()=>posing,
-    act(){posing=!posing;f.note();}});
-  transformPad(add,"plant",()=>noPose()||!posing,()=>f.note(),{
-    allow:op=>landscapeWriter.open||op==="scale",
-    move:(axis,mm)=>pose((p,list)=>transformPlant(list,p,axis,mm)),
-    rotate:deg=>pose((p,list)=>transformPlant(list,p,"turn",deg)),
-    scale:factor=>pose((p,list)=>transformPlant(list,p,"size",factor))
-  });
-  add({id:"fg-plant-ground",hidden:()=>!landscapeWriter.open||noPose()||!posing||!b.selectedPlant?.lift,
+  add({id:"fg-plant-ground",hidden:()=>!landscapeWriter.open||noPose()||!b.selectedPlant?.lift,
     label:"Settle on ground",act:()=>pose(p=>{delete p.lift;})});
   let expanded = false;
   add({

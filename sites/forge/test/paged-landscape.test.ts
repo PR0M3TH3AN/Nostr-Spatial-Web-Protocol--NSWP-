@@ -68,16 +68,29 @@ it("collapses distant village shells in one batch and keeps doors, floors and ed
   const blocks=stressWorld().studio!.blocks;
   b.apply({...studio(),blocks});
   const mesh=group.children.find(m=>(m as T.InstancedMesh).isInstancedMesh && (m as T.Mesh).geometry.hasAttribute("planCenter") && m.visible) as T.InstancedMesh;
+  // Close bevels borrow instances from the box batch. Check each transform
+  // so losing one wall and drawing another twice cannot hide behind a count.
+  const edges=group.getObjectByName("forge-close-edges") as T.InstancedMesh;
+  const transforms=()=>[mesh,edges].flatMap(m=>Array.from({length:m.count},(_,i)=>
+    m.instanceMatrix.array.slice(16*i,16*(i+1)).join(","))).sort();
+  const initial=transforms();
   const before=mesh.count,far=new T.Vector3(-130,8,0);
   const floor=b.floor(22,-1,4.5,4);
   b.viewer(far);
   expect(b.distantRooms).toBe(13);
+  expect(edges.count).toBe(0);
   expect(mesh.count).toBeLessThan(before/3);
   expect(b.floor(22,-1,4.5,4)).toBe(floor);
   b.viewer(far,true);
   expect(b.distantRooms).toBe(0);
   b.viewer(new T.Vector3(41,5,0));
   b.viewer(new T.Vector3(47,5,0));
+  expect(edges.visible).toBe(true);
+  expect(edges.count).toBeGreaterThan(0);
+  expect(mesh.count+edges.count).toBe(before);
+  expect(transforms()).toEqual(initial);
+  b.viewer(new T.Vector3(47,5,0),true);
+  expect(edges.count).toBe(0);
   expect(mesh.count).toBe(before);
 });
 it("keeps BitPulse samples local, restarts on rate changes and waits for 30 active seconds",()=>{

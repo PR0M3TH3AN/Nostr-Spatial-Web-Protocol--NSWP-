@@ -11,7 +11,7 @@ Open **Scene → Studio** on a wide desktop or **Forge → Studio** on the wrist
 
 Choose a shape and add it, duplicate a part, change its finish or remove it. The workbench accepts 1–64 parts and retains 32 undo steps independently of world edits. The enamel uses a small layered color tile shared by all enamel parts. The preview has its own lights, grid and selection box. Close with **Done** or **‹ Tools** to restore the landscape.
 
-**Save on device** keeps one editable, unencrypted lantern draft in this browser profile. **Reopen draft** checks the stored recipe before replacing the working model. Undo can reverse a reopen. **Save private draft** writes one encrypted workbench slot through BitLogin. Use **Open private draft** on another signed-in device. If the saved head changed, keep a local copy and open the account draft before saving again. These are deliberate actions. Co-op peers and public visitors never receive the unplaced workbench draft.
+**Save on device** keeps one editable, unencrypted lantern draft in this browser profile. **Open what this browser keeps** checks the stored recipe before replacing the working model. Undo can reverse a reopen. **Save to my account** writes one encrypted workbench slot through BitLogin. Use **Open from my account** on another signed-in device. If the saved head changed, keep a local copy and open the account draft before saving again. These are deliberate actions. Co-op peers and public visitors never receive the unplaced workbench draft.
 
 Use **Place in world** to stamp copies in Overview. **Undo** removes a placement. **Edit copy** loads a pinned version without changing the earlier placements. A world stores a checked SHA-256 reference and the recipe once per version plus individual transforms. Each version shares a batch per finish. Publishing the world includes the placed recipes. Keep to eight versions, 64 placements and 160,000 estimated triangles in total. The lantern is a decorative model with no script or per-instance light.
 
@@ -42,7 +42,7 @@ Each part supports 48 operations, 96 faces (triangles or quads) and 128 vertices
 ### Move and combine selections
 
 - Ctrl-click or Command-click to add or remove an element. In VR, hold A or X and use the trigger. For hidden elements use **Select more**, step through the numbered elements and choose **Finish selecting**. Drag or nudge the group to move each shared corner once. **Keep last** drops the rest of the selection.
-- In Vertex mode, **Merge at center** welds the selected points at their average position. **Merge at last** keeps the white point in place. Try welding two adjacent corners of a box. The neighboring faces become triangles. A merge that pinches separate surfaces together is rejected.
+- In Vertex mode, **Merge** welds the selected points at their average position. **Merge at last** keeps the white point in place. Try welding two adjacent corners of a box. The neighboring faces become triangles. A merge that pinches separate surfaces together is rejected.
 - Switch to **Object** to move one whole part. On desktop enable **Drag part** and drag the part in the view plane. Hold Shift for fine motion. In VR use one grip to move, then add the other to turn around the vertical axis and scale proportionally. The midpoint between the hands controls position. Squeeze the trigger for one-tenth motion. Let go of both grips to finish one undo step.
 - Under **Move & resize**, choose a 1, 5 or 10 mm step and 15° or 1° turns. Fine motion uses 1 mm and 1° steps. These gestures affect the selected part only. They leave the world and other parts in place.
 
@@ -267,13 +267,74 @@ Draw a rectangular room on flat land. An 8 × 9 m room with 3 m walls is a good 
 
 ## Edit walls and openings
 
-Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open **Walls & openings** on desktop or on the wrist. The wall button starts at the main entrance and cycles around the perimeter. Rectangles use local axes. Traces count edges from one. After cycling, a green outline marks the current wall or fitted opening.
+Draw a Room brush, or use Trace for an irregular perimeter. Use Select and open **Build → Openings** on desktop or **Walls & openings** on the wrist. Press a wall in the room or on the little plan. The entrance is at the bottom. Gold marks doors and blue marks windows. The selected wall lights up. Traces count edges from one.
 
-- **Add window** and **Add passage** fit into a free interval. **Flank entrance with windows** adds a pair in one edit. Use the numbered opening button to switch between cuts, slide them along the wall and adjust width, height and window sill. Remove the last fitted cut on a wall to restore its automatic layout. The entrance stays centred.
+- Press the **Add window** or **Add passage** picture, then point and press where its centre belongs on the wall. Passages reach the floor. A window follows the height you chose. **Flank entrance with windows** adds a pair in one edit. Use the numbered opening buttons to switch between cuts, slide them along the wall and adjust width, height and window sill. Remove the last fitted cut on a wall to restore its automatic layout. The entrance stays centred.
 - A room can have up to twelve fitted cuts within its part budget. Leave 45 cm between frames, 25 cm above and space around the corners. Passages require at least 1 m width and 2.1 m height. Leave shared walls and the stair wall clear. Loft cuts apply downstairs.
 - **Project bay** and **Inset bay** reshape an unlinked, single-storey brush. Set width and depth first. Four new corners become editable handles. Existing cuts on that wall must fit on the moved face. Use Undo to recover the rectangle before connecting another room.
-- **Add connected wing** builds from a free rectangular wall at the same floor height. Set its depth before adding. Both rooms remain brushes. A shared passage follows the joint. Check the new foundation against the terrain in Explore.
+- **Add a room here** builds from a free rectangular wall at the same floor height. Set its depth before adding. Both rooms remain brushes. A shared passage follows the joint. Check the new foundation against the terrain in Explore.
 - Use **Room kit** for timber, tower, hull or civic detailing. Choose a roof and rise separately. Use **Kits** to restyle a connected building. A passage is an architectural opening. Add a travel door or a trigger separately for game behavior.
+
+## Give one surface its own material
+
+Try `?example=cabin` for a living room and study by the lake, or `?example=bunker-materials` for the guard room and corridor. The original `?example=bunker` is still available.
+
+1. Choose **Select** and point at the room surface. Click, tap or squeeze the trigger. Open **Surfaces** on a phone or the wrist. On desktop use **Build → Materials**. The wall and side you touched are selected. You can also choose a wall by its local direction or edge number, the floor or a covered room’s ceiling.
+2. Choose **Inside**, **Outside** or **Both sides** for a wall. Pick a room finish and optionally a color. A picture sets the finish, pattern, size and tint together. **More** shows the separate patterns and world materials. **Plain** leaves the finish’s own texture visible. **Edit shared material** changes every use of that finish.
+3. Move the pattern across and up the wall, or across and along a floor or ceiling. Turn it in degrees and change its size in percent. **Line up** names a neighbor with its own material. It carries the placement around a corner or through a passage. A bare face also takes the neighbor’s finish and pattern. A face you already dressed keeps its look. With more than one neighbor the button names the next one after alignment.
+4. **Use room finish** gives this face back to the room. Undo takes back a single adjustment. In **Openings** adjust the main entrance’s width and height or return to **Standard entrance**. A shared passage stays 1.5 × 2.2 m.
+
+An invited builder uses the same room edits in `build`. For example, the following `set` value dresses two inside walls in one change.
+
+```json
+{
+  "doorWidth": 1.8,
+  "doorHeight": 2.4,
+  "surfaces": [
+    { "on": "-X", "side": "in", "finish": "cobble", "pattern": "stone", "x": 0.15, "y": 0.05, "turn": 5, "scale": 110 },
+    { "on": "-Z", "side": "in", "lineUp": true }
+  ]
+}
+```
+
+Widths, heights and offsets are metres. Use `in`, `out` or `both` on walls. A traced edge starts at zero in a request. Omit the side for `floor` and `ceiling`. Use `reset: true` or `lineUp: true` alone with the face and side. The list runs in order. Ask `kinds` for finish names and `look` for the saved result.
+
+## Draw on an inside face
+
+To cut a doorway: draw a rectangle on a wall down to the floor, then drag down until the line says **through**. Visitors can walk through it. Worlds that use this are saved as format 32. Try `?example=cabin-cuts` or `?example=bunker-cuts`.
+
+1. Select a rectangular room without a loft. In **Draw and pull** press **Rectangle** or **Outline**. Close the panel for more space.
+2. Drag on an inside wall, floor or ceiling and release. **Outline** follows a stepped path with right-angle corners. The line closes when you release. The outline snaps to the middle, edges and grid, using 10 cm subdivisions on coarse grids.
+3. Drag again along the projected direction of the shape. Up also pulls a ledge into the room. Down makes a recess and stops at the far side for an opening. Watch the dimensions and depth. Release once to keep the whole edit. Escape cancels. Releasing outside the face cancels the first outline. During the pull you can continue beyond the wall and release over the panel to cancel.
+4. Keep clear of windows, entrances, other outlines and the thickness of the adjoining walls. An edit that shortens the wall past an outline is refused. A hole in a floor leaves the underlying terrain alone. Through cuts overhead require a flat roof.
+
+5. Press a finished shape, including the empty space of a passage. Amber shows a cut. Mint shows a projection. Drag the centre to move it on the face or drag near one edge to resize it. **Surfaces → Draw and pull → Pull again** changes the depth. **Delete shape** or the toolbar bin removes just that shape. Undo reverses one edit.
+
+Each room may have 12 outlines with 4 to 24 corners, within the existing 80-part limit. Each entry in `cuts` holds `on`, `points` and signed `depth` in integer millimetres. Wall points follow increasing local X or Z, then height above the floor. Horizontal points follow X and Z. Both start at the room's low corner. Positive depth projects into the room. Trial builders append outlines with the same fields in metres in a room's `set`. Finish requests also take an optional `color` such as `"#75818b"`.
+
+Use the numbered position in the room's list, starting at 1, to change a shape in the workshop. For example, `set: {changeCut: 2, cuts: [{on: "-X", points: [[1,1],[2,1],[2,2],[1,2]], depth: -0.1}]}` replaces the second shape. `set: {changeCut: 2}` removes it.
+
+## Fit room pieces · local trial
+
+Build with `node sites/forge/build.mjs --fittings` for both drawing and fittings in `.shots/forge-cuts`. The normal build reads formats 31 and 32 with both tools closed. Choose a rectangular room without a loft. Open **Surfaces → Pieces** and press a picture to add or remove a fitting. In the workshop set `fittings` to the whole list, for example `["skirting","cornice","frames","door"]`, or an empty list to clear it. Only those names are saved. Rebuilding the room fits the pieces again.
+
+* Skirting and ceiling trim follow the remaining walls and break at openings or shapes crossing the run. Ceiling trim needs a roof.
+* Frames surround fitted openings, shared passages and rectangular through cuts. They omit rails without backing. An upper rail projects beyond the jambs and a window has a deeper sill.
+* The heavy door fits a private entrance in a wall at least 16 cm thick with room for the whole leaf to slide sideways. It opens automatically as you approach and closes after you leave. Each visitor sees the door respond to their own position. A cut that takes its sliding space is refused if neither side fits.
+* Each room still has an 80-part budget including these four fittings. Simplify the trim or the openings if it runs out.
+
+### Place one piece
+
+In **Surfaces → Pieces** pick a picture below the room fittings. Press a wall of the selected room. A shelf, pipe or cable run clips to the solid stretches. A wall lamp, vent or arrow plate needs room for the whole piece. Choose the entrance wall to put a contrasting strip on every step. To place a rail, press that wall on the desired side of the stairs. Press the picture again to place another. Select a piece in the list below the pictures to move it, change its length in 25 cm steps or remove it. Each change takes one Undo.
+
+The centre snaps to 5 cm, the wall midpoint and nearby mounting heights. The room carries its pieces when moved or turned. Shortening a wall trims a run. Removing the last support or cutting through a fixed piece requires moving or removing it first. Stair pieces follow the width and rise of the flight. These attachments are decorative. Treads and doors keep their existing collision.
+
+Format 32 stores the optional `placed` list independently of `fittings`. In the workshop, set the complete list in metres, for example `[{"kind":"shelf","on":"-Z","u":1.5,"y":1.1,"length":1.2},{"kind":"lamp","on":"-Z","u":1.5,"y":1.8}]`. Use `[]` to clear. In the recipe, measurements are integer millimetres. The only other fields are the wall and kind.
+
+* `u` runs from the room's lower X along a Z wall or lower Z along an X wall before rotation. Height `y` starts at the floor.
+* `shelf`, `pipe` and `cable` require a length from 0.4 to 20 m. `lamp`, `vent` and `plate` have fixed profiles and omit length. A wall lamp uses one of the existing lights. Removing it frees the light.
+* `edge` and `rail` use the entrance wall with `y` zero. For `edge` use zero for `u`. For `rail` use −1 for the lower coordinate side or 1 for the higher side.
+* Placed pieces share a single draw. At most 24 pieces and 4,096 triangles per room, 128 pieces and 16,384 triangles per world. Each placement disappears beyond 48 m from its nearest extent.
 
 ## Make a room from a path
 

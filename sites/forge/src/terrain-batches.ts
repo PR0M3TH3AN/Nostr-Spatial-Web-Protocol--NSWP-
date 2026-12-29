@@ -113,6 +113,7 @@ function pack(members:Member[], remap:Uint16Array) {
   const mesh=new TerrainMesh(g,members[0].mesh.material);
   mesh.userData.patchTier=wireBand(members[0].mesh);
   mesh.name="forge-terrain-batch";
+  mesh.userData.members=members.map(m=>m.mesh);
   mesh.visible=false;
   mesh.raycast=()=>{};
   mesh.receiveShadow=true;

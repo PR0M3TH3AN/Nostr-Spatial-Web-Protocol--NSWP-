@@ -7,7 +7,14 @@ export class Selection {
   // legacy and newly-imported assets start as one selectable object too.
   depth = 9;
   marked: number[] = [];
+  // Picked as well as the active part or group, by part. They move, turn,
+  // copy and go together. The wrist's older Mark stays as it is.
+  extra: number[] = [];
   members(model: Model, anchor: Part) {
+    const parts = this.focus(model, anchor);
+    return this.extra.length ? model.parts.filter((p) => parts.includes(p) || this.extra.includes(p.id)) : parts;
+  }
+  focus(model: Model, anchor: Part) {
     if (!this.depth) return model.parts;
     const path = anchor.path ?? [];
     if (this.depth > path.length) return [anchor];
@@ -15,9 +22,11 @@ export class Selection {
     return model.parts.filter((p) => prefix.every((n, i) => p.path?.[i] === n));
   }
   up(p: Part) {
+    this.extra = [];
     this.depth = Math.max(0, Math.min(this.depth - 1, p.path?.length ?? 0));
   }
   enter(p: Part) {
+    this.extra = [];
     this.depth = Math.min(this.depth + 1, (p.path?.length ?? 0) + 1);
   }
   group(model: Model, anchor: Part) {
@@ -35,7 +44,7 @@ export class Selection {
   }
   ungroup(model: Model, anchor: Part) {
     if (!this.depth || this.depth > (anchor.path?.length ?? 0)) throw Error("Select a group to ungroup.");
-    for (const p of this.members(model, anchor)) {
+    for (const p of this.focus(model, anchor)) {
       p.path!.splice(this.depth - 1, 1);
       if (!p.path!.length) delete p.path;
     }
@@ -46,7 +55,7 @@ export class Selection {
     const parts = this.members(model, anchor);
     if (parts.length === 1) {
       const { x, y, z, width, height, depth, yaw } = pose;
-      if (width > 600 || height > 600 || depth > 600) return;
+      if (Math.max(width, height, depth) > dimensions.width[1]) return;
       return [{ ...anchor, x, y, z, width, height, depth, yaw }];
     }
     const axis =

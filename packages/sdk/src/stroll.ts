@@ -490,6 +490,10 @@ export function createStroll(o: {
   move(dx: number, dz: number): void;
   /** Metres a second. */
   speed?: number;
+  /** A pace of the page's own now, in metres a second, in place of `speed` (brisk.ts); undefined for the usual one. */
+  pace?: (running: boolean) => number | undefined;
+  /** The longest step made without asking on the way (brisk.ts). Left out, a frame's step is asked about whole. */
+  part?: number;
   /** Crouched now (crouch.ts): the walk goes at `CROUCH_PACE` of a walk, and a run stops. */
   crouched?: () => boolean;
   /** How far one press reaches, in metres. `TAP_REACH` when left out. */
@@ -591,7 +595,7 @@ export function createStroll(o: {
       const crouched = o.crouched?.() ?? false;
       if (crouched) running = false;
       // A long frame (a tab that was away) is not a reason to leap.
-      const step = Math.min(far, speed * (crouched ? CROUCH_PACE : running ? RUN : 1) * Math.min(Math.max(dt, 0), 0.1));
+      const step = Math.min(far, (o.pace?.(running) ?? speed * (crouched ? CROUCH_PACE : running ? RUN : 1)) * Math.min(Math.max(dt, 0), 0.1));
       /** At a spot on the path: on to the next, or done. */
       const arrived = () => {
         path.shift();
@@ -622,7 +626,9 @@ export function createStroll(o: {
       if (about) return lookAbout();
       const straight = Math.atan2(dx, dz);
       const go = (turn: number, by: number) => {
-        if (!(by > 0) || !o.canStand(x + Math.sin(turn) * by, z + Math.cos(turn) * by)) return false;
+        if (!(by > 0)) return false;
+        for (let d = o.part ?? by; d < by; d += o.part!) if (!o.canStand(x + Math.sin(turn) * d, z + Math.cos(turn) * d)) return false;
+        if (!o.canStand(x + Math.sin(turn) * by, z + Math.cos(turn) * by)) return false;
         o.move(Math.sin(turn) * by, Math.cos(turn) * by);
         return true;
       };

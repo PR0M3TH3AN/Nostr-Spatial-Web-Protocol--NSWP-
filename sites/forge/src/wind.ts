@@ -17,6 +17,8 @@ export class Wind {
   private audio = new WindAudio();
   private wait = 0;
 
+  front = 0;
+  private get force() { return this.power + (1 - this.power) * this.front * .87; }
   private angle = 90;
   private power = 0;
   private variation = 0;
@@ -53,7 +55,7 @@ export class Wind {
     this.variation += (w.gust * 0.01 - this.variation) * blend;
     const rad = (this.angle * Math.PI) / 180;
     this.elapsed += dt;
-    this.vector.value.set(Math.sin(rad), -Math.cos(rad), motion ? this.power : 0, this.variation);
+    this.vector.value.set(Math.sin(rad), -Math.cos(rad), motion ? this.force : 0, this.variation);
     if (motion) {
       this.clock.value = this.elapsed;
       const drift = this.drift.value,
@@ -64,10 +66,10 @@ export class Wind {
     }
   }
   // Normalized local intensity. Keep the travelling wave identical to windGLSL.
-  sample(x: number, z: number) {
+  sample(x: number, z: number, power = this.force) {
     const v = this.vector.value;
     const phase = this.elapsed * 1.46 - 0.46 * (v.x * x + v.y * z);
-    return this.power * (1 - this.variation * (0.5 - 0.5 * Math.sin(phase)));
+    return power * (1 - this.variation * (0.5 - 0.5 * Math.sin(phase)));
   }
   get interacted(){return this.touched || !!navigator.userActivation?.hasBeenActive;}
   touch() {
@@ -81,7 +83,8 @@ export class Wind {
     if (this.power < 0.005 && !this.audible) return;
     if (!this.interacted || kit.audio.context.state !== "running") return;
     const { x, z } = kit.head;
-    const force = underwater ? 0 : overview ? this.sample(0, 0) * 0.32 : this.sample(x, z);
+    // Keep the authored wind bed. The front brings its own delayed sound.
+    const force = underwater ? 0 : overview ? this.sample(0, 0, this.power) * 0.32 : this.sample(x, z, this.power);
     this.audible = force > 0.005;
     if (this.audible && !overview) plants.proximity(x, z);
     this.audio.update(kit.audio, sounds, this.audible ? force : 0, overview ? 0 : plants.trees, overview ? 0 : plants.brush);
