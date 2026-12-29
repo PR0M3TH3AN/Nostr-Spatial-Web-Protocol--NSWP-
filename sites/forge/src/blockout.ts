@@ -31,9 +31,10 @@ import {ViewSample} from "./detail.js";
 import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
-import { Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
+import {waterTurns, Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
+import { settleWater } from "./water-lay.js";
 import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
@@ -482,7 +483,7 @@ export class Blockout {
     const x=Math.round(at.x*1000)||0,z=Math.round(at.z*1000)||0;
     const prev=pts.at(-1);
     if(Math.abs(x)>this.halfExtent||Math.abs(z)>this.halfExtent)return;
-    const tall=(m.facing||m.kind==="outcrop") && this.maxHeightM>24;
+    const tall=(m.facing||m.kind==="outcrop"||m.kind==="pond"||m.kind==="river") && this.maxHeightM>24;
     const y=Math.max(tall?-128000:-8000,Math.min(tall?384000:24000,Math.round(at.y*1000)))||0;
     if(prev && Math.hypot(prev[0]-x,prev[1]-z,m.facing||m.falls?.layer?prev[2]-y:0)<Math.max(Math.min(400,m.radius*.38),m.radius>8000?m.radius*.24:0))return;
     if(pts.length>=96&&(this.roadActive||m.enclosed)){
@@ -502,7 +503,7 @@ export class Blockout {
       // surface that is already in place, instead of running on at the height of the bed.
       const there=waterHeight(this.plan,x,z);
       const level=m.falls?.layer ? Math.max(y,there)+35 : paintedLevel(y,there,this.state.sea,m.depth??350);
-      h=Math.min(24000,Math.max(-8000,level));
+      h=tall?level:Math.min(24000,Math.max(-8000,level));
       if(prev)h=m.kind==="pond"?prev[2]:Math.min(h,prev[2]);
     }
     pts.push([x,z,h]);
@@ -583,6 +584,7 @@ export class Blockout {
     const data=this.plan?.atlas,N=this.plan?.atlasWidth??256;
     if(this.mask?.image.data!==data){
       this.mask?.dispose();
+      waterTurns.value=Number(this.plan?.tall ?? false);
       this.mask=maps?.mask??(data?new THREE.DataTexture(data,N,data.length/(4*N)):undefined);
       if(maps?.mask)maps.mask=undefined;
       else if(this.mask)this.mask.needsUpdate=true;
@@ -2777,8 +2779,11 @@ export class Blockout {
         mark.radius=radius;
         mark.points=points.map(([x,z])=>[x,z,level]);
       }
-      if(mark.kind==="pond" || mark.kind==="river") mark.after=after;
-      if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins=true;
+      if(mark.kind==="pond" || mark.kind==="river"){
+        settleWater(mark,{ground,water,sea:s.sea,low:this.maxHeightM>24?-128000:-8000,high:this.maxHeightM*1000});
+        mark.after=after;
+      }
+      if(waterJoins.open && mark.kind==="river" && !mark.falls?.layer) mark.joins??=true;
       (s.marks??=[]).push(mark);
       if(mark.kind==="pond")this.aside=fillPond(s,mark,ground,water);
       return layout(s,this.halfExtent,this.maxHeightM>24);
